@@ -95,3 +95,24 @@ async def test_trial_variants_linked_and_limited(pg_session, cmenv, meta, monkey
         assert (await h.post("/api/cm/posts", json=body(variant_of=ids[0]))).status_code == 404
     rows = (await pg_session.execute(__import__("sqlalchemy").select(CmPost).where(CmPost.variant_of == main))).scalars().all()
     assert sorted(p.id for p in rows) == sorted(ids)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_trial_versions_share_the_main_calendar_line(pg_session, cmenv, meta):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    await pg_session.commit()
+    data = mp4_bytes(30_000)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        main, r = await _publish(h, [_trial(acc.id)], data)
+        r = await h.post("/api/cm/posts", json={"title": "Version bleue", "file_name": "b.mp4", "video_size": len(data),
+                                                "variant_of": main, "targets": [_trial(acc.id, caption="B")]})
+        vid = r.json()["post_id"]
+        await _send(h, vid, data)
+        await h.post(f"/api/cm/posts/{vid}/submit")
+        cal = (await h.get("/api/cm/calendar")).json()["items"]
+        groups = {i["post_id"]: i["group"] for i in cal if i["kind"] == "target"}
+        assert groups[main] == groups[vid] == f"p{main}"
+        assert [i["variant_of"] for i in cal if i.get("post_id") == vid] == [main]
