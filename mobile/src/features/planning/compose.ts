@@ -10,9 +10,15 @@ export interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment
   aigc?: boolean }
 export interface YouTubeOpts { title: string; description: string; privacy: string; kids: '' | 'yes' | 'no'; synthetic: boolean
   category: string; notify: boolean; tags: string }
+/** Version d'essai Instagram en plus de la principale : vidéo (vide = celle de l'étape 1), couverture, légende. */
+export interface TrialVersion { video: { uri: string; name: string; size: number } | null; cover: { uri: string; mime: string } | null; text: string }
 export interface InstaOpts { text: string; feed: boolean; collaborators: string
   /** Couverture : instant de la vidéo (ms), sauf image envoyée à part ; absent : Instagram choisit. */
-  coverMs?: number | null }
+  coverMs?: number | null
+  /** Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; auto = partagé s'il marche. */
+  trial?: '' | 'auto' | 'manual'; versions?: TrialVersion[] }
+/** Versions d'un Reel d'essai, la principale comprise (CM_IG_TRIAL_MAX côté serveur). */
+export const TRIAL_MAX = 3
 export type Opts = TikTokOpts | YouTubeOpts | InstaOpts
 export type CreatorState = CreatorInfo | 'loading' | { error: string }
 
@@ -35,7 +41,8 @@ export function fromApiOptions(k: string, v: Record<string, unknown>, base: Opts
       synthetic: bool(v.synthetic_media) ?? b.synthetic, category: str(v.category_id) ?? b.category }
   }
   const b = base as InstaOpts
-  return { ...b, text: str(v.caption) ?? b.text, feed: bool(v.share_to_feed) ?? b.feed, coverMs: num(v.thumb_offset_ms) ?? b.coverMs }
+  return { ...b, text: str(v.caption) ?? b.text, feed: bool(v.share_to_feed) ?? b.feed, coverMs: num(v.thumb_offset_ms) ?? b.coverMs,
+    trial: v.trial === 'auto' || v.trial === 'manual' ? v.trial : b.trial }
 }
 
 export const accKey = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
@@ -264,7 +271,8 @@ export function buildTarget(a: Account, o: Opts, s: Pick<ComposeState, 'when' | 
   const collaborators = parseCollaborators(i.collaborators)
   return { platform: a.platform, account_id: a.id, scheduled_at, options: {
     share_to_feed: i.feed, ...(i.coverMs != null && !s.coverImage ? { thumb_offset_ms: Math.round(i.coverMs) } : {}),
-    ...(i.text.trim() ? { caption: i.text } : {}), ...(collaborators.length ? { collaborators } : {}) } }
+    ...(i.text.trim() ? { caption: i.text } : {}), ...(collaborators.length ? { collaborators } : {}),
+    ...(i.trial ? { trial: i.trial } : {}) } }
 }
 
 /** Corps de POST /api/cm/posts : vidéo du téléphone (file_name + video_size) ou de la bibliothèque (asset_id). */
@@ -334,5 +342,6 @@ export function recapOf(a: Pick<Account, 'platform'>, o: Opts, common: { title: 
     ['Fil', i.feed ? 'Reel + fil' : 'Reel seulement'],
     ...(collab.length ? [['Collaborateurs', collab.map(x => `@${x}`).join(', ')] as [string, string]] : []),
     ['Couverture', extra.coverImage ? 'image envoyée à part' : ms(i.coverMs)],
+    ...(i.trial ? [['Reel d’essai', `${1 + (i.versions || []).length} version(s), montrées d’abord aux non-abonnés · ${i.trial === 'auto' ? 'partage automatique s’il marche' : 'partage depuis Instagram'}`] as [string, string]] : []),
   ]
 }

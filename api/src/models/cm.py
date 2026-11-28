@@ -136,6 +136,8 @@ class CmPost(Base):
     # Droits d'auteur de l'œuvre jouée : public_domain | protected | unknown (null = pas renseigné), note libre.
     rights = Column(String(16), nullable=True)
     rights_note = Column(String(300), nullable=True)
+    # Version d'essai Instagram d'une autre publication (Reels d'essai : plusieurs versions comparées).
+    variant_of = Column(Integer, ForeignKey("cm_posts.id", ondelete="SET NULL"), nullable=True, index=True)
     archive = Column(JSON, nullable=True)                 # ids Drive (dossier, vidéo, légende, couverture, infos), conte
     archive_synced_at = Column(DateTime, nullable=True)
     status = Column(String, nullable=False, default=POST_RECEIVING, index=True)

@@ -333,6 +333,30 @@ export default function NewPost() {
     [near.data, chosen.map(accKey).join(), when, at.getTime(), sameTime, times]) // eslint-disable-line react-hooks/exhaustive-deps
   const close = tooClose(nearby).map(k => known[k]?.name || k)
 
+  // Versions d'essai Instagram : une publication chacune, reliée à la principale (variant_of), en Reel d'essai sur
+  // le même compte ; vidéo et couverture de la version 1 quand la version n'en a pas.
+  const sendVersions = async (mainId: number, s: typeof state & { caption: string; rights?: string; rightsNote?: string }) => {
+    let n = 1
+    for (const a of chosen) {
+      const i = s.opts[accKey(a)] as InstaOpts | undefined
+      if (a.platform !== 'instagram' || !i?.trial) continue
+      for (const v of i.versions || []) {
+        n += 1
+        const one = { ...s, title: `${s.title.trim()} · ${t('essai {n}', { n })}`.slice(0, 200), caption: v.text, chosen: [a],
+          opts: { ...s.opts, [accKey(a)]: { ...i, text: v.text, coverMs: v.video ? null : i.coverMs } } }
+        const vid = v.video || (asset ? null : video)
+        const body = vid ? buildBody(postOrg(chosen, org).org, one, { kind: 'file', name: vid.name, size: vid.size })
+          : asset ? buildBody(postOrg(chosen, org).org, one, { kind: 'asset', id: asset.id }) : null
+        if (!body) continue
+        const made = await createPost({ ...body, variant_of: mainId })
+        if (vid) await uploadParts(made.post_id, vid.uri, vid.size, made.part_size || vid.size, () => {}, 0)
+        const cv = v.cover || cover
+        if (cv) await uploadCover(made.post_id, cv.uri, cv.mime)
+        if (vid) await submitPost(made.post_id)
+      }
+    }
+  }
+
   const publish = async () => {
     if (!state.hasVideo || problems.length || busy) return
     if (isRisky(rights || null) && n) {
@@ -348,6 +372,7 @@ export default function NewPost() {
       if (asset) {
         const made = await createPost(buildBody(postOrg(chosen, org).org, s, { kind: 'asset', id: asset.id }))
         if (cover) await uploadCover(made.post_id, cover.uri, cover.mime)
+        await sendVersions(made.post_id, s)
       } else if (video) {
         const body = buildBody(postOrg(chosen, org).org, s, { kind: 'file', name: video.name, size: video.size })
         const sig = JSON.stringify({ ...body, uri: video.uri })
@@ -366,6 +391,7 @@ export default function NewPost() {
         if (cover) await uploadCover(j.postId, cover.uri, cover.mime)
         await submitPost(j.postId)
         sent.current = null
+        await sendVersions(j.postId, s)
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
       clearDraft()
@@ -444,7 +470,7 @@ export default function NewPost() {
     if (!o) return null
     return a.platform === 'tiktok' ? <TikTokPanel account={a} o={o as TikTokOpts} ci={creators[k]} busy={busy} set={p => set<TikTokOpts>(k, p)} media={media} common={common} />
       : a.platform === 'youtube' ? <YouTubePanel o={o as YouTubeOpts} busy={busy} set={p => set<YouTubeOpts>(k, p)} common={common} />
-      : <InstaPanel o={o as InstaOpts} busy={busy} set={p => set<InstaOpts>(k, p)} media={media} common={common}
+      : <InstaPanel o={o as InstaOpts} busy={busy} set={p => set<InstaOpts>(k, p)} media={media} common={common} canTrial={a.mode !== 'routine'}
           image={{ uri: cover?.uri || null, pick: pickCover, remove: () => setCover(null), fromDrive: !!asset?.has_cover }} />
   }
   const recap = (a: Account) => {
