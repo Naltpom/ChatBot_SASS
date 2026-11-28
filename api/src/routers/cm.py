@@ -862,6 +862,10 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
     # même titre le même jour pour les vidéos publiées ailleurs).
     tids = [v.target_id for v in videos if v.target_id]
     post_of = dict((await db.execute(select(CmTarget.id, CmTarget.post_id).where(CmTarget.id.in_(tids)))).all()) if tids else {}
+    # Versions d'essai Instagram : sur la ligne de leur publication principale.
+    main_of = dict((await db.execute(select(CmPost.id, CmPost.variant_of).where(
+        CmPost.id.in_(set(post_of.values())), CmPost.variant_of.is_not(None)))).all()) if post_of else {}
+    post_of = {tid: main_of.get(pid, pid) for tid, pid in post_of.items()}
 
     def video_group(v: CmVideo) -> str:
         if v.target_id and post_of.get(v.target_id):
@@ -886,7 +890,7 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
             continue      # déjà là avec ses chiffres (vidéo relevée)
         items.append({"kind": "target", "at": cm.iso(t.published_at or t.scheduled_at), "title": post.title,
                       "rights": post.rights,
-                      "group": f"p{post.id}", **_target_out(t, names)})
+                      "group": f"p{post.variant_of or post.id}", "variant_of": post.variant_of, **_target_out(t, names)})
     items.sort(key=lambda i: i["at"] or "")
 
     first, last = start.date(), min(end, now).date()
