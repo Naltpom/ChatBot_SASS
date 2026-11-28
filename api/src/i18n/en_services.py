@@ -341,6 +341,20 @@ EN = {
     "Chapote n'a pas reçu l'autorisation de publier sur ce compte : reconnectez-le en acceptant toutes les autorisations.":
         "Chapote wasn't allowed to post to this account. Reconnect it and accept all permissions.",
     "Vous avez refusé l'accès : aucun compte n'a été connecté.": "You denied access. No account was connected.",
+    "Instagram ne répond pas pour le moment. Réessayez dans quelques minutes.":
+        "Instagram isn't responding right now. Try again in a few minutes.",
+    "Ce compte Instagram n'a pas encore accès à Chapote Publisher. Pendant la phase de test, "
+    "seuls les comptes invités comme testeurs peuvent être connectés : demandez une invitation, "
+    "acceptez-la sur instagram.com (Paramètres → Applications et sites web → Invitations de "
+    "testeur), vérifiez que le compte est professionnel, puis reconnectez-le.":
+        "This Instagram account doesn't have access to Chapote Publisher yet. During the test phase, only "
+        "accounts invited as testers can be connected: ask for an invitation, accept it on instagram.com "
+        "(Settings → Apps and websites → Tester invites), make sure the account is a professional one, "
+        "then reconnect it.",
+    "Instagram refuse l'accès à ce compte. Vérifiez qu'il s'agit d'un compte professionnel "
+    "(Créateur ou Entreprise), puis reconnectez-le en acceptant toutes les autorisations.":
+        "Instagram is denying access to this account. Make sure it's a professional account (Creator or "
+        "Business), then reconnect it and accept all permissions.",
     "Erreur Instagram": "Instagram error",
     "Erreur Instagram : {}": "Instagram error: {}",
     "Identifiant de publication absent": "Missing post ID",

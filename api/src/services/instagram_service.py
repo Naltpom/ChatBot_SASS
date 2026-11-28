@@ -89,6 +89,14 @@ ERROR_MESSAGES = {
     "scope_missing": "Chapote n'a pas reçu l'autorisation de publier sur ce compte : reconnectez-le en acceptant toutes les autorisations.",
     "access_denied": "Vous avez refusé l'accès : aucun compte n'a été connecté.",
     "network": "Instagram ne répond pas pour le moment. Réessayez dans quelques minutes.",
+    # Meta refuse de lire le compte (erreur 100 « Unsupported … request ») : en phase de test, le compte
+    # n'a pas de rôle sur l'app (testeur Instagram non ajouté ou invitation pas encore acceptée).
+    "no_access": "Ce compte Instagram n'a pas encore accès à Chapote Publisher. Pendant la phase de test, "
+                 "seuls les comptes invités comme testeurs peuvent être connectés : demandez une invitation, "
+                 "acceptez-la sur instagram.com (Paramètres → Applications et sites web → Invitations de "
+                 "testeur), vérifiez que le compte est professionnel, puis reconnectez-le.",
+    "no_access_reviewed": "Instagram refuse l'accès à ce compte. Vérifiez qu'il s'agit d'un compte professionnel "
+                          "(Créateur ou Entreprise), puis reconnectez-le en acceptant toutes les autorisations.",
 }
 
 
@@ -113,6 +121,8 @@ class InstagramError(Exception):
         return f"{self.code}, fbtrace_id={self.fbtrace_id}" if self.fbtrace_id else self.code
 
     def describe(self) -> str:
+        if self.code == "no_access" and settings.INSTAGRAM_APP_REVIEWED:
+            return ERROR_MESSAGES["no_access_reviewed"]
         txt = ERROR_MESSAGES.get(self.code)
         if txt is None:
             txt = "Erreur Instagram"
@@ -178,6 +188,8 @@ def _error(resp: httpx.Response, body: dict) -> InstagramError:
             name = "publish_limit"
         elif code == 10 or code == 200:
             name = "scope_missing"
+        elif code == 100 and str(err.get("message") or "").lower().startswith("unsupported"):
+            name = "no_access"         # « Unsupported get request » / « Unsupported request - method type: get »
         else:
             name = f"ig_{code}" if code else f"http_{resp.status_code}"
         transient = name != "invalid_token" and (

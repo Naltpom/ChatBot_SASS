@@ -239,3 +239,39 @@ async def test_push_when_account_needs_reconnect(pg_session, cmenv):
     assert "ghosthands.music" in msgs[0]["body"] and msgs[0]["data"]["account_id"] == acc.id
     # Une seule fois.
     assert [m for m in await cm_push.collect(pg_session) if m["data"]["type"] == "reconnect"] == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_account_without_app_role_gets_tester_message(pg_session, cmenv, meta, monkeypatch):
+    """Phase de test : Meta refuse de lire un compte sans rôle sur l'app (« Unsupported request »)."""
+    import os
+    from datetime import timedelta as td
+    from src.core.security import _encode
+    from src.models.cm import InstagramAccount as IA
+    from sqlalchemy import select
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/me"):
+            meta.calls.append(req)
+            return httpx.Response(400, json={"error": {"message": "Unsupported request - method type: get",
+                                                       "type": "IGApiException", "code": 100, "fbtrace_id": "X1"}})
+        return meta.handler(req)
+    monkeypatch.setattr(ig, "_transport", httpx.MockTransport(handler))
+    u = await _user(pg_session, "a@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+
+        def state():
+            return _encode({"sub": str(u.id), "scope": "instagram_oauth", "org": None, "jti": os.urandom(8).hex()},
+                           td(minutes=10))
+        r = await h.post("/api/cm/instagram/oauth/exchange", json={"code": "AQ123", "state": state()})
+        assert r.status_code == 400 and "testeurs" in r.json()["detail"] and "Invitations de testeur" in r.json()["detail"]
+        monkeypatch.setattr(settings, "INSTAGRAM_APP_REVIEWED", True)
+        r = await h.post("/api/cm/instagram/oauth/exchange", json={"code": "AQ123", "state": state()})
+        assert r.status_code == 400 and "testeur" not in r.json()["detail"] and "professionnel" in r.json()["detail"]
+    assert (await pg_session.execute(select(IA))).scalars().all() == []
+    req = httpx.Request("GET", "https://graph.instagram.com/v23.0/1/media")
+    e = ig._error(httpx.Response(400, request=req), {"error": {"message": "Unsupported get request. Object with ID '1' does not exist", "code": 100, "error_subcode": 33}})
+    assert e.code == "no_access" and not e.transient

@@ -213,6 +213,9 @@ class Settings(BaseSettings):
     INSTAGRAM_OAUTH_BASE: str = "https://api.instagram.com"
     INSTAGRAM_GRAPH_BASE: str = "https://graph.instagram.com"
     INSTAGRAM_API_VERSION: str = "v23.0"
+    # Accès « Advanced » validé par Meta (App Review) : tout compte professionnel peut se connecter.
+    # Faux = phase de test : seuls les comptes ayant un rôle sur l'app (testeurs Instagram) ont accès.
+    INSTAGRAM_APP_REVIEWED: bool = False
 
     # --- Boîtes mail pour Claude (emails.chapote.fr) ---
     # Serveur MCP distant (connecteur personnalisé claude.ai) + interface d'administration,
