@@ -9,7 +9,8 @@ import { locale, t } from '../../lib/i18n'
 import { Image } from 'expo-image'
 import { Avatar, Button, Field, Icon, Loading, Msg, Row, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
-import { YT_CATEGORIES, YT_PRIVACY, type CreatorState, type InstaOpts, type TikTokOpts, type YouTubeOpts } from './compose'
+import * as ImagePicker from 'expo-image-picker'
+import { TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY, type CreatorState, type InstaOpts, type TikTokOpts, type TrialVersion, type YouTubeOpts } from './compose'
 import { Check, Choice } from './ui'
 import { FramePicker } from './FramePicker'
 
@@ -121,8 +122,52 @@ export function YouTubePanel({ o, busy, set, common }: { o: YouTubeOpts; busy: b
   )
 }
 
-export function InstaPanel({ o, busy, set, media, common, image }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void
-  media?: Media; common: Common; image: { uri: string | null; pick: () => void; remove: () => void; fromDrive?: boolean } }) {
+/** Reel d'essai : montré d'abord aux non-abonnés ; versions en plus (vidéo, couverture, légende ; vides = étape 1). */
+function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void; mainCaption: string }) {
+  const versions = o.versions || []
+  const put = (i: number, p: Partial<TrialVersion>) => set({ versions: versions.map((v, j) => (j === i ? { ...v, ...p } : v)) })
+  const pick = async (i: number, kind: 'videos' | 'images') => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: [kind], allowsEditing: false, quality: kind === 'images' ? 0.9 : 1 }).catch(() => null)
+    const a = r && !r.canceled ? r.assets?.[0] : null
+    if (!a) return
+    if (kind === 'videos') put(i, { video: { uri: a.uri, name: a.fileName || `version-${i + 2}.mp4`, size: a.fileSize || 0 } })
+    else put(i, { cover: { uri: a.uri, mime: a.mimeType === 'image/png' ? 'image/png' : 'image/jpeg' } })
+  }
+  return (
+    <View style={{ gap: space.sm }}>
+      <Check label={t('Reel d’essai : montré d’abord aux non-abonnés')} checked={!!o.trial} disabled={busy}
+        hint={t('Pour tester une vidéo sans la montrer à vos abonnés. Chaque version part comme un Reel séparé.')}
+        onChange={v => set({ trial: v ? 'auto' : '', versions: v ? versions : [] })} />
+      {o.trial ? <>
+        <Choice label={t('Ensuite')} value={o.trial} disabled={busy} onChange={v => set({ trial: v as 'auto' | 'manual' })}
+          options={[['auto', t('Instagram le partage à mes abonnés s’il marche')], ['manual', t('Je décide moi-même dans l’app Instagram')]]} />
+        <Txt size={12} muted>{t('Version 1 : la vidéo, la couverture et la légende ci-dessus.')}</Txt>
+        {versions.map((v, i) => (
+          <View key={i} style={{ gap: space.sm, padding: space.md, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)' }}>
+            <Row gap={space.sm} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <Txt bold>{t('Version {n}', { n: i + 2 })}</Txt>
+              <Button small kind="ghost" title={t('Retirer')} disabled={busy} onPress={() => set({ versions: versions.filter((_, j) => j !== i) })} />
+            </Row>
+            <Button small icon="upload" title={v.video ? v.video.name : t('Vidéo')} disabled={busy} onPress={() => pick(i, 'videos')} style={{ alignSelf: 'flex-start' }} />
+            <Txt size={12} muted>{v.video ? t('Autre vidéo pour cette version.') : t('Vide : même vidéo que la version 1 (autre couverture ou autre légende).')}</Txt>
+            <Row gap={space.sm} style={{ alignItems: 'center' }}>
+              {v.cover ? <Image source={{ uri: v.cover.uri }} style={{ width: 40, height: 72, borderRadius: 6 }} contentFit="cover" accessibilityLabel={t('Couverture')} /> : null}
+              <Button small title={v.cover ? t('Changer l’image') : t('Couverture')} disabled={busy} onPress={() => pick(i, 'images')} />
+            </Row>
+            <Field label={t('Légende')} value={v.text} onChangeText={x => put(i, { text: x })} maxLength={2200} editable={!busy} multiline />
+          </View>
+        ))}
+        {1 + versions.length < TRIAL_MAX
+          ? <Button small icon="plus" title={t('Ajouter une version d’essai')} disabled={busy} style={{ alignSelf: 'flex-start' }}
+              onPress={() => set({ versions: [...versions, { video: null, cover: null, text: o.text || mainCaption }] })} /> : null}
+        <Txt size={12} muted>{t('{max} versions au plus. Comparez leurs vues dans les statistiques, puis gardez la meilleure.', { max: TRIAL_MAX })}</Txt>
+      </> : null}
+    </View>
+  )
+}
+
+export function InstaPanel({ o, busy, set, media, common, image, canTrial = true }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void
+  media?: Media; common: Common; image: { uri: string | null; pick: () => void; remove: () => void; fromDrive?: boolean }; canTrial?: boolean }) {
   const { c } = useTheme()
   return (
     <View style={{ gap: space.sm }}>
@@ -130,6 +175,7 @@ export function InstaPanel({ o, busy, set, media, common, image }: { o: InstaOpt
       <Field label={t('Collaborateurs (facultatif)')} value={o.collaborators} editable={!busy} onChangeText={v => set({ collaborators: v })}
         placeholder={t('@pseudo1, @pseudo2')} autoCapitalize="none" autoCorrect={false} hint={t('3 pseudos au plus : ils reçoivent une invitation de collaboration.')} />
       <Check label={t('Afficher aussi le Reel dans le fil')} checked={o.feed} disabled={busy} onChange={v => set({ feed: v })} />
+      {canTrial ? <TrialBox o={o} busy={busy} set={set} mainCaption={common.caption} /> : null}
       <Thumb media={image.uri ? undefined : media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
         note={image.uri ? t('Image envoyée à part : c’est elle qui sert de couverture.')
           : `${t('Une image de la vidéo, ou une autre image ci-dessous.')}${image.fromDrive ? ` ${t('Image trouvée à côté de la vidéo dans le Drive : utilisée si vous ne choisissez rien.')}` : ''}`}>

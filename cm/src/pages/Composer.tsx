@@ -30,7 +30,10 @@ interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment: boole
   commercial: boolean; yourBrand: boolean; branded: boolean; text: string; coverMs?: number | null; aigc?: boolean }
 interface YouTubeOpts { title: string; description: string; privacy: string; kids: '' | 'yes' | 'no'; synthetic: boolean
   category: string; notify: boolean; tags: string }
-interface InstaOpts { text: string; feed: boolean; coverMs?: number | null }
+// Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; versions = vidéos / couvertures / légendes en plus.
+interface TrialVersion { file: File | null; cover: File | null; text: string }
+interface InstaOpts { text: string; feed: boolean; coverMs?: number | null; trial?: '' | 'auto' | 'manual'; versions?: TrialVersion[] }
+const TRIAL_MAX = 3   // versions au total, la principale comprise (CM_IG_TRIAL_MAX côté serveur)
 type Opts = TikTokOpts | YouTubeOpts | InstaOpts
 
 const key = (a: Account) => `${a.platform}:${a.id}`
@@ -55,7 +58,8 @@ function fromApiOptions(k: string, v: Record<string, unknown>, base: Opts): Opts
       synthetic: bool(v.synthetic_media) ?? b.synthetic, category: str(v.category_id) ?? b.category }
   }
   const b = base as InstaOpts
-  return { ...b, text: str(v.caption) ?? b.text, feed: bool(v.share_to_feed) ?? b.feed, coverMs: num(v.thumb_offset_ms) ?? b.coverMs }
+  return { ...b, text: str(v.caption) ?? b.text, feed: bool(v.share_to_feed) ?? b.feed, coverMs: num(v.thumb_offset_ms) ?? b.coverMs,
+    trial: v.trial === 'auto' || v.trial === 'manual' ? v.trial : b.trial }
 }
 
 function defaults(a: Account): Opts {
@@ -319,7 +323,35 @@ export default function Composer() {
     }
     const i = o as InstaOpts
     return { platform: a.platform, account_id: a.id, scheduled_at, options: { share_to_feed: i.feed,
-      ...(i.coverMs != null && !cover ? { thumb_offset_ms: i.coverMs } : {}), ...(i.text.trim() ? { caption: i.text } : {}) } }
+      ...(i.coverMs != null && !cover ? { thumb_offset_ms: i.coverMs } : {}), ...(i.text.trim() ? { caption: i.text } : {}),
+      ...(i.trial ? { trial: i.trial } : {}) } }
+  }
+
+  // Versions d'essai Instagram : une publication chacune, reliée à la principale (variant_of), en Reel d'essai
+  // sur le même compte ; vidéo de l'étape 1 si aucune autre n'est choisie.
+  const sendVersions = async (mainId: number, rightsBody: Record<string, unknown>) => {
+    let n = 1
+    for (const a of chosen) {
+      const i = opts[key(a)] as InstaOpts
+      if (a.platform !== 'instagram' || !i?.trial) continue
+      for (const v of i.versions || []) {
+        n += 1
+        const target = { ...buildTarget(a), options: { ...buildTarget(a).options, caption: v.text, thumb_offset_ms: undefined } }
+        const vt = `${title.trim()} · ${t('essai {n}', { n })}`.slice(0, 200)
+        const video = v.file || file
+        if (!video && asset) {
+          const made = await createPost({ org_id: org, title: vt, caption: v.text, asset_id: asset.id, variant_of: mainId, ...rightsBody, targets: [target] })
+          if (v.cover || cover) await putCover(made.post_id, (v.cover || cover) as File)
+          continue
+        }
+        if (!video) continue
+        const plan = await createPost({ org_id: org, title: vt, caption: v.text, file_name: video.name, video_size: video.size, variant_of: mainId, ...rightsBody, targets: [target] })
+        const parts = plan.part_count || 0, partSize = plan.part_size || video.size
+        for (let p = 0; p < parts; p++) await putPart(plan.post_id, p, video.slice(p * partSize, Math.min(video.size, (p + 1) * partSize)))
+        if (v.cover || cover) await putCover(plan.post_id, (v.cover || cover) as File)
+        await submitPost(plan.post_id)
+      }
+    }
   }
 
   const publish = async () => {
@@ -332,6 +364,7 @@ export default function Composer() {
       if (asset) {
         const made = await createPost({ org_id: org, title: title.trim(), caption, asset_id: asset.id, ...rightsBody, targets: chosen.map(buildTarget) })
         if (cover) await putCover(made.post_id, cover)
+        await sendVersions(made.post_id, rightsBody)
         nav('/planning', { state: { flash: when === 'now' ? t('Publication lancée depuis la bibliothèque.') : t('Publication programmée : la vidéo sera récupérée dans le Drive à l’heure prévue.') } })
         return
       }
@@ -345,6 +378,7 @@ export default function Composer() {
       }
       if (cover) await putCover(plan.post_id, cover)
       await submitPost(plan.post_id)
+      await sendVersions(plan.post_id, rightsBody)
       nav('/planning', { state: { flash: when === 'now' ? t('Publication lancée.') : t('Publication programmée.') } })
     } catch (e) {
       setErr((e as Error).message)
@@ -364,7 +398,7 @@ export default function Composer() {
     if (!o) return null
     if (a.platform === 'tiktok') return <TikTokPanel account={a} o={o as TikTokOpts} ci={creators[k]} busy={busy} set={p => set<TikTokOpts>(k, p)} media={media} common={common} />
     if (a.platform === 'youtube') return <YouTubePanel account={a} o={o as YouTubeOpts} busy={busy} set={p => set<YouTubeOpts>(k, p)} common={common} />
-    return <InstaPanel account={a} o={o as InstaOpts} busy={busy} set={p => set<InstaOpts>(k, p)} media={media} common={common}
+    return <InstaPanel account={a} o={o as InstaOpts} busy={busy} set={p => set<InstaOpts>(k, p)} media={media} common={common} mainCaption={caption}
                        image={{ url: coverUrl, fromDrive: !!asset?.has_cover,
                                 pick: f => { if (coverUrl) URL.revokeObjectURL(coverUrl); setCover(f); setCoverUrl(f ? URL.createObjectURL(f) : null) } }} />
   }
@@ -392,7 +426,8 @@ export default function Composer() {
     }
     const i = o as InstaOpts
     return [[t('Légende'), (i.text || caption).trim() || '—'], [t('Fil'), i.feed ? t('Reel + fil') : t('Reel seulement')],
-      [t('Couverture'), cover ? t('image envoyée à part') : ms(i.coverMs)]]
+      [t('Couverture'), cover ? t('image envoyée à part') : ms(i.coverMs)],
+      ...(i.trial ? [[t('Reel d’essai'), `${t('{n} version(s), montrées d’abord aux non-abonnés', { n: 1 + (i.versions || []).length })} · ${i.trial === 'auto' ? t('partage automatique s’il marche') : t('partage depuis Instagram')}`] as [string, string]] : [])]
   }
   const canPlan = canEdit && !busy && !contentProblems.length && !targetProblems.length
   const planBtn = (
@@ -712,12 +747,59 @@ function YouTubePanel({ account, o, busy, set, common }: { account: Account; o: 
   )
 }
 
-function InstaPanel({ account, o, busy, set, media, common, image }: { account: Account; o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void
-  media: Media; common: Common; image: { url: string | null; fromDrive: boolean; pick: (f: File | null) => void } }) {
+function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void; mainCaption: string }) {
+  const versions = o.versions || []
+  const put = (i: number, p: Partial<TrialVersion>) => set({ versions: versions.map((v, j) => (j === i ? { ...v, ...p } : v)) })
+  return (
+    <div className="col" style={{ gap: 10 }}>
+      <Check label={t('Reel d’essai : montré d’abord aux non-abonnés')} checked={!!o.trial} disabled={busy}
+             hint={t('Pour tester une vidéo sans la montrer à vos abonnés. Chaque version part comme un Reel séparé.')}
+             onChange={v => set({ trial: v ? 'auto' : '', versions: v ? versions : [] })} />
+      {o.trial && <>
+        <fieldset className="col" style={{ gap: 6 }}>
+          <legend className="small">{t('Ensuite')}</legend>
+          <label className="check"><input type="radio" checked={o.trial === 'auto'} disabled={busy} onChange={() => set({ trial: 'auto' })} />{t('Instagram le partage à mes abonnés s’il marche')}</label>
+          <label className="check"><input type="radio" checked={o.trial === 'manual'} disabled={busy} onChange={() => set({ trial: 'manual' })} />{t('Je décide moi-même dans l’app Instagram')}</label>
+        </fieldset>
+        <p className="small muted" style={{ margin: 0 }}>{t('Version 1 : la vidéo, la couverture et la légende ci-dessus.')}</p>
+        {versions.map((v, i) => (
+          <div key={i} className="card col" style={{ gap: 10, padding: 14 }}>
+            <div className="row-nw" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong>{t('Version {n}', { n: i + 2 })}</strong>
+              <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => set({ versions: versions.filter((_, j) => j !== i) })}>{t('Retirer')}</button>
+            </div>
+            <label className="field">{t('Vidéo')}
+              <input type="file" accept="video/mp4,video/quicktime" disabled={busy} onChange={e => put(i, { file: e.target.files?.[0] || null })} />
+              <span className="field-hint">{v.file ? v.file.name : t('Vide : même vidéo que la version 1 (autre couverture ou autre légende).')}</span>
+            </label>
+            <label className="field">{t('Couverture')}
+              <input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={e => put(i, { cover: e.target.files?.[0] || null })} />
+              <span className="field-hint">{v.cover ? v.cover.name : t('Vide : même couverture que la version 1.')}</span>
+            </label>
+            <label className="field">{t('Légende')}
+              <textarea className="textarea" rows={3} maxLength={2200} value={v.text} disabled={busy} onChange={e => put(i, { text: e.target.value })} />
+            </label>
+          </div>
+        ))}
+        {1 + versions.length < TRIAL_MAX && (
+          <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} disabled={busy}
+                  onClick={() => set({ versions: [...versions, { file: null, cover: null, text: o.text || mainCaption }] })}>
+            <Icon name="plus" />{t('Ajouter une version d’essai')}
+          </button>
+        )}
+        <span className="field-hint">{t('{max} versions au plus. Comparez leurs vues dans les statistiques, puis gardez la meilleure.', { max: TRIAL_MAX })}</span>
+      </>}
+    </div>
+  )
+}
+
+function InstaPanel({ account, o, busy, set, media, common, image, mainCaption }: { account: Account; o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void
+  media: Media; common: Common; image: { url: string | null; fromDrive: boolean; pick: (f: File | null) => void }; mainCaption: string }) {
   return (
     <Section title="Instagram" aside={account.mode === 'routine' ? t('Reel publié par la routine sur {name}', { name: account.name }) : t('Reel sur {name}', { name: account.name })}>
       <OwnText label={t('Légende Instagram')} value={o.text} common={common.caption} onChange={v => set({ text: v })} busy={busy} max={2200} />
       <Check label={t('Afficher aussi le Reel dans le fil')} checked={o.feed} disabled={busy} onChange={v => set({ feed: v })} />
+      {account.mode !== 'routine' && <TrialBox o={o} busy={busy} set={set} mainCaption={mainCaption} />}
       <Thumb media={image.url ? undefined : media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
              note={image.url ? t('Image envoyée à part : c’est elle qui sert de couverture.')
                : <>{t('Une image de la vidéo, ou une autre image ci-dessous.')}{image.fromDrive ? <> {t('Image trouvée à côté de la vidéo dans le Drive : utilisée si vous ne choisissez rien.')}</> : null}</>}>

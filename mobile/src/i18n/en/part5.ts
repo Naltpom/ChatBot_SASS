@@ -198,5 +198,17 @@ const EN: Record<string, string> = {
   'Enregistrer le lien': 'Save link',
   '(vide pour le retirer)': '(empty to remove it)',
   'Lien de la vidéo {name} (vide pour le retirer)': '{name} video link (empty to remove it)',
+  "essai {n}": "trial {n}",
+  "Reel d’essai : montré d’abord aux non-abonnés": "Trial reel: shown to non-followers first",
+  "Pour tester une vidéo sans la montrer à vos abonnés. Chaque version part comme un Reel séparé.": "To test a video without showing it to your followers. Each version is posted as a separate reel.",
+  "Ensuite": "Then",
+  "Instagram le partage à mes abonnés s’il marche": "Instagram shares it with my followers if it performs well",
+  "Je décide moi-même dans l’app Instagram": "I decide myself in the Instagram app",
+  "Version 1 : la vidéo, la couverture et la légende ci-dessus.": "Version 1: the video, cover and caption above.",
+  "Version {n}": "Version {n}",
+  "Autre vidéo pour cette version.": "Different video for this version.",
+  "Vide : même vidéo que la version 1 (autre couverture ou autre légende).": "Empty: same video as version 1 (different cover or caption).",
+  "Ajouter une version d’essai": "Add a trial version",
+  "{max} versions au plus. Comparez leurs vues dans les statistiques, puis gardez la meilleure.": "Up to {max} versions. Compare their views in the stats, then keep the best one.",
 }
 export default EN

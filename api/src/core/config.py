@@ -129,6 +129,8 @@ class Settings(BaseSettings):
     YOUTUBE_DAILY_POSTS: int = 50
     # cm : publications créées par espace et par 24 h glissantes (garde-fou ; comptées en base).
     CM_DAILY_POSTS: int = 150
+    # cm : versions d'un Reel d'essai Instagram (montré d'abord aux non-abonnés), la principale comprise.
+    CM_IG_TRIAL_MAX: int = 3
     # cm : un Google Drive connecté est obligatoire pour créer une publication (stockage des vidéos).
     CM_STORAGE_REQUIRED: bool = True
     # Âge minimum pour utiliser cm (majorité numérique en France : 15 ans, loi du 7 juillet 2023).

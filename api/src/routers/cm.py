@@ -1289,6 +1289,9 @@ class PostIn(BaseModel):
     # Droits d'auteur de l'œuvre : public_domain | protected | unknown, et note libre (ex. « reprise — Wicked »).
     rights: Optional[Rights] = None
     rights_note: Optional[str] = Field(None, max_length=300)
+    # Version d'essai Instagram d'une publication de l'espace (Reels d'essai comparés) : une seule cible Instagram,
+    # en Reel d'essai, sur un compte où la publication principale part aussi en essai.
+    variant_of: Optional[int] = None
     targets: list[TargetIn] = Field(min_length=1, max_length=MAX_TARGETS)
 
 
@@ -1312,7 +1315,7 @@ def _post_out(post: CmPost, targets: list[CmTarget], names: dict) -> dict:
         "rights_warning": RIGHTS_WARNING if post.rights in ("protected", "unknown") else None, "caption": post.caption, "file_name": post.file_name,
         "video_size": post.video_size, "duration_sec": post.duration_sec, "status": post.status,
         "has_media": bool(post.media_path), "has_cover": bool(post.cover_path and os.path.exists(post.cover_path)),
-        "asset_id": post.asset_id, "created_at": cm.iso(post.created_at),
+        "asset_id": post.asset_id, "created_at": cm.iso(post.created_at), "variant_of": post.variant_of,
         "archive": cm_archive.archive_out(post),
         "targets": [_target_out(t, names) for t in sorted(targets, key=lambda x: (x.scheduled_at, x.id))],
     }
@@ -1368,15 +1371,38 @@ async def _check_daily_posts(db: AsyncSession, tenant: Tenant) -> None:
                             f"Limite de {settings.CM_DAILY_POSTS} publications créées par 24 h atteinte pour cet espace. Réessayez plus tard.")
 
 
+async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned: list) -> None:
+    """Version d'essai : une seule cible, Instagram en Reel d'essai, sur un compte où la publication principale
+    (même espace, pas annulée) part aussi en essai ; CM_IG_TRIAL_MAX versions au plus, la principale comprise."""
+    main = await db.get(CmPost, main_id)
+    if main is None or not _same(main, tenant) or main.variant_of is not None or main.status == POST_CANCELLED:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication principale introuvable.")
+    if len(planned) != 1 or planned[0][0].platform != "instagram" or not planned[0][1].get("trial"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "Une version d'essai part sur un seul compte Instagram, en Reel d'essai.")
+    acc_id = planned[0][0].account_id
+    mains = (await db.execute(select(CmTarget).where(CmTarget.post_id == main.id, CmTarget.platform == "instagram",
+                                                     CmTarget.account_id == acc_id))).scalars().all()
+    if not any((t.options or {}).get("trial") for t in mains):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "La publication principale ne part pas en Reel d'essai sur ce compte Instagram.")
+    n = (await db.execute(select(func.count()).select_from(CmPost).where(
+        CmPost.variant_of == main.id, CmPost.status != POST_CANCELLED))).scalar() or 0
+    if n + 1 >= settings.CM_IG_TRIAL_MAX:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            f"{settings.CM_IG_TRIAL_MAX} versions d'essai au plus (la principale comprise).")
+
+
 async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset: CmAsset, title: str,
-                             caption: str, planned: list, ref: Optional[str] = None, rights: Optional[dict] = None) -> dict:
+                             caption: str, planned: list, ref: Optional[str] = None, rights: Optional[dict] = None,
+                             variant_of: Optional[int] = None) -> dict:
     """Publication d'une vidéo de la bibliothèque : rien à envoyer, prête tout de suite. Le
     fichier sera téléchargé depuis le Drive à l'heure de la 1re publication."""
     await _check_daily_posts(db, tenant)
     post = CmPost(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id, user_id=user.id,
                   title=title, caption=caption or None, file_name=asset.name[:255], video_size=asset.size or 0,
                   received_bytes=asset.size or 0, mime_type=asset.mime_type, duration_sec=asset.duration_sec,
-                  media_path=None, asset_id=asset.id, status=POST_READY, ref=ref, **(rights or {}))
+                  media_path=None, asset_id=asset.id, status=POST_READY, ref=ref, variant_of=variant_of, **(rights or {}))
     db.add(post)
     await db.flush()
     now = utcnow()
@@ -1475,6 +1501,8 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
     planned = await _plan_targets(db, tenant, body.targets, title, body.caption,
                                   asset.mime_type if asset else None, asset.duration_sec if asset else None, size,
                                   body.rights)
+    if body.variant_of is not None:
+        await _check_variant(db, tenant, body.variant_of, planned)
     # Stockage : un Drive relié obligatoire ; la vidéo envoyée doit tenir dans le stockage choisi pour ses comptes.
     org = await db.get(Organization, tenant.org_id) if tenant.org_id else None
     owner = await db.get(User, org.owner_user_id) if org and org.owner_user_id != user.id else None
@@ -1483,7 +1511,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
                                   owner_name=(owner.name or owner.email) if owner else None)
     rights = {"rights": body.rights, "rights_note": (body.rights_note or "").strip() or None}
     if asset is not None:
-        return await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights)
+        return await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights, body.variant_of)
     receiving = (await db.execute(select(func.count()).select_from(CmPost).where(
         tenant.where(CmPost), CmPost.status == POST_RECEIVING))).scalar() or 0
     if receiving >= MAX_RECEIVING:
@@ -1499,6 +1527,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
                   title=title, caption=body.caption or None,
                   file_name=os.path.basename(body.file_name)[:255] or None, video_size=body.video_size,
                   received_bytes=0, media_path=str(path), status=POST_RECEIVING, ref=ref, **rights,
+                  variant_of=body.variant_of,
                   asset_id=await _asset_by_ref(db, tenant, ref),
                   # Publication de l'outil : archivée dans le Drive de l'espace (cm_archive).
                   archive_state="pending" if ref else None,

@@ -318,8 +318,18 @@ def normalize_options(platform: str, acc, options: dict, post_title: str, post_c
     if len(set(m.lower() for m in IG_MENTION.findall(caption))) > ig.MENTIONS_MAX:
         raise bad(f"Instagram : {ig.MENTIONS_MAX} mentions (@compte) au plus dans la légende.")
     thumb = _cover_ms(o.get("thumb_offset_ms"), "Instagram")
-    return {"caption": caption, "share_to_feed": _bool(o.get("share_to_feed"), True), "thumb_offset_ms": thumb,
-            "collaborators": collab}
+    out = {"caption": caption, "share_to_feed": _bool(o.get("share_to_feed"), True), "thumb_offset_ms": thumb,
+           "collaborators": collab}
+    # Reel d'essai : montré d'abord aux non-abonnés ; « auto » = partagé aux abonnés par Instagram s'il marche,
+    # « manual » = partagé depuis l'app Instagram. Connexion officielle seulement (pas la routine).
+    trial = o.get("trial")
+    if trial not in (None, "", False):
+        if trial not in ("auto", "manual"):
+            raise bad("Instagram : Reel d'essai « auto » ou « manual ».")
+        if getattr(acc, "mode", None) != IG_MODE_API:
+            raise bad("Instagram : les Reels d'essai demandent un compte connecté officiellement (pas la routine).")
+        out["trial"] = trial
+    return out
 
 
 def check_schedule(when: Optional[datetime]) -> datetime:

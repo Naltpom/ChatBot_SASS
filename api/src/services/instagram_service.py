@@ -70,6 +70,8 @@ MAX_VIDEO_SIZE = 300 * 1024 * 1024
 ALLOWED_MIME = {"video/mp4", "video/quicktime"}
 CAPTION_MAX = 2200
 HASHTAGS_MAX = 30
+# Reel d'essai : partagé aux abonnés automatiquement s'il marche, ou à la main dans l'app Instagram.
+TRIAL_STRATEGY = {"auto": "SS_PERFORMANCE", "manual": "MANUAL"}
 MENTIONS_MAX = 20
 
 LONG_TOKEN_TTL = timedelta(days=60)
@@ -306,9 +308,12 @@ async def daily_history(token: str, ig_user_id: str, first: date, last: date) ->
 
 async def create_reel_container(token: str, ig_user_id: str, video_url: str, caption: str,
                                 share_to_feed: bool = True, thumb_offset_ms: Optional[int] = None,
-                                cover_url: Optional[str] = None, collaborators: Optional[list] = None) -> str:
+                                cover_url: Optional[str] = None, collaborators: Optional[list] = None,
+                                trial: Optional[str] = None) -> str:
     data = {"media_type": "REELS", "video_url": video_url, "caption": caption or "",
             "share_to_feed": "true" if share_to_feed else "false"}
+    if trial in ("auto", "manual"):    # Reel d'essai : montré d'abord aux non-abonnés
+        data["trial_params"] = json.dumps({"graduation_strategy": TRIAL_STRATEGY[trial]})
     if collaborators:
         data["collaborators"] = json.dumps(list(collaborators)[:3])
     if cover_url:
