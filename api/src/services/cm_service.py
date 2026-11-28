@@ -21,7 +21,7 @@ from typing import Any, Optional
 
 import httpx
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -717,6 +717,9 @@ async def _sync_tiktok(db: AsyncSession, acc: TikTokAccount) -> CmAccountStat:
 INSIGHTS_PER_SYNC = 60
 
 
+IG_MEDIA_MAX = 500   # publications Instagram lues par relevé (au-delà, la liste n'est pas complète)
+
+
 async def _sync_instagram(db: AsyncSession, acc: InstagramAccount, full: bool = False) -> CmAccountStat:
     if acc.mode != IG_MODE_API:     # chiffres envoyés par la routine
         row = (await db.execute(select(CmAccountStat).where(
@@ -727,7 +730,11 @@ async def _sync_instagram(db: AsyncSession, acc: InstagramAccount, full: bool = 
     prof = await ig.profile(token)
     if prof.get("id") and not acc.ig_app_user_id:     # comptes connectés avant le stockage de l'ID des rappels Meta
         acc.ig_app_user_id = str(prof["id"])
-    media = await ig.all_media(token, acc.ig_user_id)
+    media = await ig.all_media(token, acc.ig_user_id, max_items=IG_MEDIA_MAX)
+    # Liste complète (moins que la limite lue) : les Reels supprimés sur Instagram sortent du calendrier et des stats.
+    if len(media) < IG_MEDIA_MAX:
+        await db.execute(delete(CmVideo).where(CmVideo.platform == "instagram", CmVideo.account_id == acc.id,
+                                               CmVideo.external_id.not_in([str(m["id"]) for m in media if m.get("id")])))
     # Vues (insights) : une requête par Reel, donc par tournées. D'abord ceux qui n'ont encore aucun
     # chiffre, puis les 15 plus récents, puis ceux dont le relevé est le plus ancien.
     reels = [m for m in media if m.get("media_type") == "VIDEO" or m.get("media_product_type") == "REELS"]
