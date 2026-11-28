@@ -16,6 +16,8 @@ import {
   transferChoices, transferDoneText,
 } from './logic'
 import { t } from '../../lib/i18n'
+import { FEATURES } from '../../lib/features'
+import type { PushState } from '../../lib/push'
 
 export function GroupEditor({ group, accounts, onClose, onSaved, org }: { group: Group | null; accounts: Account[]; onClose: () => void; onSaved: (g: Group) => void; org: number | null }) {
   const { c } = useTheme()
@@ -199,5 +201,31 @@ export function AccountRow({ a, groups, canAdmin, busy, onSync, onRemove, onReco
           accessibilityLabel={a.mode === 'routine' ? t('Retirer {nom}', { nom: name }) : t('Déconnecter {nom}', { nom: name })} /> : null}
       </Row>
     </View>
+  )
+}
+
+/** Notifications de ce téléphone pour un compte : commentaires, et messages privés (Instagram connecté). */
+export function AccountNotifs({ a, push, onChange }: {
+  a: Account; push: PushState | null; onChange: (key: `${string}:${number}:${'comments' | 'messages'}`, v: boolean) => void
+}) {
+  const { c } = useTheme()
+  if (!push?.enabled || !FEATURES.comments) return null
+  const kinds: ['comments' | 'messages', string][] = [['comments', 'Commentaires']]
+  if (a.platform === 'instagram' && a.mode === 'api') kinds.push(['messages', 'Messages privés'])
+  return (
+    <Row gap={space.md} wrap style={{ paddingLeft: space.sm }}>
+      <Txt small muted>{t('Notifications')}</Txt>
+      {kinds.map(([k, label]) => {
+        const key = `${a.platform}:${a.id}:${k}` as const
+        const globalOff = push.prefs[k] === false
+        return (
+          <Row key={k} gap={4}>
+            <Switch value={!globalOff && push.prefs[key] !== false} disabled={globalOff} onValueChange={v => onChange(key, v)}
+              accessibilityLabel={t('{type} de {compte}', { type: t(label), compte: a.name || a.username || '' })} trackColor={{ true: c.primary }} />
+            <Txt small>{t(label)}</Txt>
+          </Row>
+        )
+      })}
+    </Row>
   )
 }

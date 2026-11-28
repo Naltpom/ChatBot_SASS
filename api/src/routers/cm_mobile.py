@@ -63,7 +63,9 @@ IDLE_LIMIT = timedelta(days=7)
 REDIRECT_RE = re.compile(r"^(chapotecm|exp|exps)://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$")
 CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 PUSH_RE = re.compile(r"^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$")
-PREF_KEYS = ("published", "failed", "draft", "comments", "storage")
+PREF_KEYS = ("published", "failed", "draft", "comments", "storage", "messages")
+# Réglage par compte : « instagram:9:messages » = false coupe les messages privés de ce compte sur cet appareil.
+ACCOUNT_PREF_RE = re.compile(r"^(instagram|tiktok|youtube):\d{1,10}:(comments|messages)$")
 
 code_store = SingleUseTokens("rl:cmmobcode:", int(CODE_TTL.total_seconds()))
 connect_limiter = RateLimiter("rl:cmmobconnect:", 30, 3600)
@@ -425,7 +427,11 @@ class PushIn(BaseModel):
 
 def _prefs(raw: Optional[dict]) -> dict:
     raw = raw or {}
-    return {k: bool(raw.get(k, True)) for k in PREF_KEYS}
+    out = {k: bool(raw.get(k, True)) for k in PREF_KEYS}
+    # Seuls les comptes coupés sont gardés (au plus 200) : « vrai » = valeur par défaut.
+    muted = [k for k, v in raw.items() if ACCOUNT_PREF_RE.match(str(k)) and v is False][:200]
+    out.update({k: False for k in muted})
+    return out
 
 
 @router.get("/push")

@@ -111,3 +111,19 @@ async def test_seen_shown_on_conversation(pg_session, cmenv, live, monkeypatch):
                                   headers={"x-hub-signature-256": _sig(body), "content-type": "application/json"})).status_code == 200
         h = c.as_(u)
         assert (await h.get(f"/api/cm/inbox/conversations/cv1?account_id={acc.id}")).json()["seen_at"] == 1795903300.0
+
+
+def test_dm_events_skip_echo():
+    p = {"object": "instagram", "entry": [{"id": "1784", "messaging": [
+        {"sender": {"id": "55"}, "recipient": {"id": "1784"}, "message": {"mid": "a", "text": "salut"}},
+        {"sender": {"id": "1784"}, "recipient": {"id": "55"}, "message": {"mid": "b", "text": "moi", "is_echo": True}},
+        {"sender": {"id": "55"}, "recipient": {"id": "1784"}, "read": {"mid": "a"}}]}]}
+    assert ig_live.dm_events(p) == [{"ig_id": "1784", "mid": "a", "text": "salut"}]
+
+
+def test_push_wants_per_account():
+    from types import SimpleNamespace
+    from src.services.cm_push import wants
+    d = SimpleNamespace(push_prefs={"instagram:9:messages": False})
+    assert not wants(d, "messages", "instagram", 9) and wants(d, "messages", "instagram", 10) and wants(d, "comments", "instagram", 9)
+    assert not wants(SimpleNamespace(push_prefs={"messages": False}), "messages", "instagram", 10)
