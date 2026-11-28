@@ -36,6 +36,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -1002,6 +1003,10 @@ def _require_ig() -> None:
                             "La connexion Instagram n'est pas encore disponible (validation Meta en cours).")
 
 
+# Publications à venir annulées par la déconnexion d'un compte (remises en programmation s'il est reconnecté).
+DISCONNECTED = "account_disconnected"
+
+
 class StartIn(BaseModel):
     org_id: Optional[int] = None
 
@@ -1082,6 +1087,16 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
         (model.ig_user_id == ig_id) | (func.lower(model.username) == username.lower()))
         .order_by(model.mode)    # « api » avant « routine »
     )).scalars().first()
+    restored = False
+    if acc is None:
+        # Compte déconnecté de cet espace (par erreur, ou retiré depuis Instagram) : la même ligne est réactivée,
+        # avec son historique et ses publications à venir annulées par la déconnexion.
+        acc = (await db.execute(select(model).where(
+            tenant.where(model), model.revoked_at.is_not(None),
+            (model.ig_user_id == ig_id) | ((model.ig_app_user_id == app_id) if app_id else False)
+            | (func.lower(model.username) == username.lower()))
+            .order_by(model.revoked_at.desc()))).scalars().first()
+        restored = acc is not None
     if acc is None:
         acc = InstagramAccount(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id)
         db.add(acc)
@@ -1097,6 +1112,11 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
     acc.connected_by_user_id = user.id
     acc.revoked_at = None
     ig.apply_long_token(acc, long)
+    if restored:
+        await db.execute(sa_update(CmTarget).where(
+            CmTarget.platform == "instagram", CmTarget.account_id == acc.id, CmTarget.status == T_CANCELLED,
+            CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
+            .values(status=T_SCHEDULED, fail_reason=None))
     await db.commit()
     return {"account": _ig_out(acc), "org_id": tenant.org_id}
 
@@ -1152,6 +1172,7 @@ async def remove_instagram(account_id: int, org_id: Optional[int] = Query(None),
     ))).scalars().all()
     for t in targets:
         t.status = T_CANCELLED
+        t.fail_reason = DISCONNECTED      # remises en programmation si le compte est reconnecté
     # Assistant Chapote CM : conversations « mes données » de l'espace supprimées tout de suite.
     from src.services import cm_assistant
     await cm_assistant.erase_for_account(db, acc)

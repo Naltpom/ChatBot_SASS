@@ -1083,3 +1083,30 @@ def test_cm_proxy_forwards_real_ip_only_with_key(monkeypatch):
     assert client_ip(req({"X-Cm-Client-IP": "1.2.3.4", "X-Cm-Proxy-Key": "cle-cm"})) == "1.2.3.4"
     assert client_ip(req({"X-Cm-Client-IP": "1.2.3.4", "X-Cm-Proxy-Key": "fausse"})) == "10.0.0.5"
     assert client_ip(req({"X-Cm-Client-IP": "1.2.3.4"})) == "10.0.0.5"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_reconnecting_instagram_restores_account_and_upcoming_posts(pg_session, cmenv, meta):
+    """Déconnexion par erreur puis reconnexion : même compte (historique gardé), publications à venir reprogrammées."""
+    u = await _user(pg_session, "a@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+
+        async def connect():
+            q = parse_qs(urlparse((await h.post("/api/cm/instagram/oauth/start", json={})).json()["authorize_url"]).query)
+            r = await h.post("/api/cm/instagram/oauth/exchange", json={"code": "AQ123", "state": q["state"][0]})
+            assert r.status_code == 200, r.text
+            return r.json()["account"]["id"]
+        acc_id = await connect()
+        later = (utcnow() + timedelta(days=2)).isoformat()
+        pid, r = await _publish(h, [{"platform": "instagram", "account_id": acc_id, "scheduled_at": later, "options": {}}], mp4_bytes(30_000))
+        assert r.status_code == 200, r.text
+        assert (await h.delete(f"/api/cm/instagram/accounts/{acc_id}")).status_code == 200
+        t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == pid))).scalar_one()
+        await pg_session.refresh(t)
+        assert t.status == "CANCELLED"
+        assert await connect() == acc_id                       # même compte réactivé
+        await pg_session.refresh(t)
+        assert t.status == "SCHEDULED" and t.fail_reason is None
