@@ -542,6 +542,12 @@ async def conversation_messages(token: str, conversation_id: str, limit: int = 3
     return [m for m in ((body.get("messages") or {}).get("data") or []) if isinstance(m, dict)]
 
 
+async def subscribe_messages(token: str) -> bool:
+    """Abonne le compte aux webhooks « messages » de l'app (messages privés en direct). Idempotent."""
+    body = await _request("POST", _graph("/me/subscribed_apps"), token=token, data={"subscribed_fields": "messages"})
+    return bool(body.get("success"))
+
+
 async def send_message(token: str, ig_user_id: str, recipient_id: str, text: str) -> str:
     body = await _request("POST", _graph(f"/{ig_user_id}/messages"), token=token,
                           data={"recipient": json.dumps({"id": recipient_id}), "message": json.dumps({"text": text})})

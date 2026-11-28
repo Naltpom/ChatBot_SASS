@@ -1,0 +1,81 @@
+"""cm.chapote.fr : messages privés Instagram en direct (webhook Meta + attente longue)."""
+import hashlib
+import hmac
+import json
+
+import pytest
+
+from src.core.config import settings
+from src.services import ig_live
+from src.services import instagram_service as ig
+
+from test_cm import IG_ID, _ig_api, cmenv  # noqa: F401  (fixture)
+from test_tiktok import Client, _user
+
+SECRET = "igsecret"
+
+
+def _sig(body: bytes) -> str:
+    return "sha256=" + hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+
+
+@pytest.fixture
+def live(monkeypatch):
+    monkeypatch.setattr(settings, "INSTAGRAM_CLIENT_SECRET", SECRET)
+    monkeypatch.setattr(settings, "INSTAGRAM_WEBHOOK_VERIFY_TOKEN", "verif-123")
+    monkeypatch.setattr(settings, "REDIS_URL", "")     # repli mémoire
+    ig_live._memory.clear()
+    subs = []
+
+    async def subscribe(token):
+        subs.append(token)
+        return True
+    monkeypatch.setattr(ig, "subscribe_messages", subscribe)
+    return subs
+
+
+def test_touched_ids_reads_messaging_events():
+    payload = {"object": "instagram", "entry": [{"id": "1784", "time": 1, "messaging": [
+        {"sender": {"id": "55"}, "recipient": {"id": "1784"}, "timestamp": 1, "message": {"mid": "m", "text": "yo"}}]}]}
+    assert ig_live.touched_ids(payload) == {"1784", "55"}
+    assert ig_live.touched_ids({"object": "page", "entry": [{"id": "1"}]}) == set()
+    assert ig_live.touched_ids({"object": "instagram", "entry": [{"id": "1", "changes": [{"field": "comments"}]}]}) == set()
+
+
+def test_signature_checked():
+    body = b'{"object":"instagram"}'
+    settings_secret = settings.INSTAGRAM_CLIENT_SECRET
+    try:
+        settings.INSTAGRAM_CLIENT_SECRET = SECRET
+        assert ig_live.signature_ok(body, _sig(body))
+        assert not ig_live.signature_ok(body + b" ", _sig(body))
+        assert not ig_live.signature_ok(body, None)
+    finally:
+        settings.INSTAGRAM_CLIENT_SECRET = settings_secret
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_wakes_waiting_page(pg_session, cmenv, live):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_MESSAGES])
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        # Vérification de l'URL par Meta.
+        r = await c.http.get("/api/cm/instagram/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "verif-123", "hub.challenge": "42"})
+        assert r.status_code == 200 and r.text == "42"
+        r = await c.http.get("/api/cm/instagram/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "faux", "hub.challenge": "42"})
+        assert r.status_code == 403
+        h = c.as_(u)
+        first = (await h.get(f"/api/cm/inbox/wait?account_id={acc.id}")).json()
+        assert first["changed"] is False and first["at"] > 0 and len(live) == 1    # abonnement webhook fait une fois
+        # Envoi mal signé : refusé, rien ne bouge.
+        body = json.dumps({"object": "instagram", "entry": [{"id": IG_ID, "messaging": [{"sender": {"id": "55"}, "recipient": {"id": IG_ID}}]}]}).encode()
+        r = await c.http.post("/api/cm/instagram/webhook", content=body, headers={"x-hub-signature-256": "sha256=00", "content-type": "application/json"})
+        assert r.status_code == 403
+        r = await c.http.post("/api/cm/instagram/webhook", content=body, headers={"x-hub-signature-256": _sig(body), "content-type": "application/json"})
+        assert r.status_code == 200
+        h = c.as_(u)
+        got = (await h.get(f"/api/cm/inbox/wait?account_id={acc.id}&since={first['at'] - 1}")).json()
+        assert got["changed"] is True and len(live) == 1
