@@ -39,6 +39,9 @@ export function useGroupOf() {
     groups.find(g => items.some(i => g.accounts.some(a => a.platform === i.platform && a.id === i.account_id))) || null
 }
 
+/** Version d'un Reel d'essai Instagram (la publication d'origine ou une variante). */
+const isTrialItem = (i: CalendarItem) => i.kind === 'target' && i.platform === 'instagram' && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial)
+
 export function PlanRow({ g, group, onOpen }: { g: Group_; group: Group | null; onOpen: (g: Group_) => void }) {
   const states = g.items.map(stateOf)
   const failed = states.filter(s => s === 'failed').length
@@ -46,7 +49,7 @@ export function PlanRow({ g, group, onOpen }: { g: Group_; group: Group | null; 
   const views = g.items.reduce((s, i) => s + (i.kind === 'video' ? i.views || 0 : 0), 0)
   const title = shortTitle(g.title) || t('Sans titre')
   const risky = g.items.some(i => i.kind === 'target' && (i.rights === 'protected' || i.rights === 'unknown'))
-  const trialCount = g.items.filter(i => i.kind === 'target' && i.platform === 'instagram' && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial)).length
+  const trialCount = g.items.filter(isTrialItem).length
   return (
     <button type="button" className="prow" onClick={() => onOpen(g)}
             style={{ borderLeftColor: group ? `var(--g-${group.color || 'slate'})` : 'var(--border)' }}
@@ -55,7 +58,8 @@ export function PlanRow({ g, group, onOpen }: { g: Group_; group: Group | null; 
       <span className="prow-main">
         <span className="prow-title">{risky && <span role="img" aria-label={t('Œuvre protégée')} title={t('Œuvre protégée : risque de réclamation de droits d’auteur')}>⚠️ </span>}{title}</span>
         <span className="prow-plats" aria-hidden="true">
-          {g.items.map((i, n) => <span key={`${i.kind}-${i.id}`} className={`ppill ${states[n]}`}><PlatformLogo platform={i.platform} size={14} /></span>)}
+          {g.items.map((i, n) => (trialCount > 1 && isTrialItem(i) && i !== g.items.find(isTrialItem)) ? null
+            : <span key={`${i.kind}-${i.id}`} className={`ppill ${states[n]}`}><PlatformLogo platform={i.platform} size={14} /></span>)}
           {trialCount > 1 && <span className="chip chip-sm trial-chip">{t('essai ×{n}', { n: trialCount })}</span>}
         </span>
       </span>
