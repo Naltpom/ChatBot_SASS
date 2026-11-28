@@ -12,6 +12,8 @@ contacter les gens à la main quand l'API ne le permet pas.
 Routine (jeton de service) : POST /api/cm/routine/comments, GET /api/cm/routine/actions,
 POST /api/cm/routine/actions/{id}/done.
 """
+import logging
+import time
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -32,6 +34,7 @@ from src.services import cm_paging as paging
 from src.services import instagram_service as ig
 from src.services.rate_limit import RateLimiter
 
+logger = logging.getLogger("cm.inbox")
 router = APIRouter(prefix="/api/cm", tags=["cm-inbox"], dependencies=[Depends(_capture_account_scope)])
 reply_limiter = RateLimiter("rl:cmreply:", 300, 3600)
 sync_limiter = RateLimiter("rl:cminboxsync:", 12, 3600)
@@ -251,6 +254,31 @@ async def conversation(conversation_id: str, account_id: int, org_id: Optional[i
             "can_write": inbox.dm_window_open(msgs, acc.ig_user_id)}
 
 
+_subscribed: set[int] = set()
+
+
+@router.get("/inbox/wait")
+async def wait_messages(account_id: int, since: float = 0.0, org_id: Optional[int] = Query(None),
+                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Attente longue (25 s au plus) : rend dès qu'un message privé arrive sur ce compte (webhook Meta).
+    `since` = valeur `at` de la réponse précédente (0 au début : rend tout de suite l'heure actuelle)."""
+    from src.services import ig_live
+    tenant = await _tenant(db, user, org_id)
+    acc = await _ig_account(db, tenant, account_id)
+    ids = [i for i in (acc.ig_user_id, acc.ig_app_user_id) if i]
+    if acc.id not in _subscribed:    # abonnement de l'app aux webhooks du compte, une fois par process
+        _subscribed.add(acc.id)
+        try:
+            await ig.subscribe_messages(await ig.valid_token(db, acc))
+        except Exception as e:  # noqa: BLE001 - le direct est un plus : l'attente marche quand même
+            logger.info("Instagram : abonnement webhook messages impossible (compte %s) : %s", acc.id, getattr(e, "code", type(e).__name__))
+    await db.close()   # ne garde pas de connexion pendant l'attente
+    if since <= 0:
+        return {"at": max(await ig_live.last(ids), time.time()), "changed": False}
+    at = await ig_live.wait(ids, since)
+    return {"at": max(at, since), "changed": at > since}
+
+
 class SendIn(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
     recipient_id: str = Field(min_length=1, max_length=100)
@@ -279,6 +307,8 @@ async def send(conversation_id: str, body: SendIn, account_id: int, org_id: Opti
         raise HTTPException(status.HTTP_502_BAD_GATEWAY,
                             f"{e.describe()} Si c'est une demande de message, acceptez-la d'abord dans l'app Instagram "
                             "(Messages → Demandes → Accepter), puis renvoyez votre réponse.")
+    from src.services import ig_live
+    await ig_live.mark([i for i in (acc.ig_user_id, acc.ig_app_user_id) if i])   # autres onglets / appareils ouverts
     return {"ok": True, "message_id": mid}
 
 

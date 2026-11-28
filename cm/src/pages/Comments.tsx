@@ -4,11 +4,11 @@
 //   contacter : réponse privée quand Instagram le permet, sinon message prêt à copier + profil.
 // - Messages : conversations Instagram (fenêtre de 24 h imposée par Instagram).
 // Sans la permission de la plateforme, l'écran le dit au lieu d'échouer en silence.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { byVideo, CommentCard } from '../components/CommentCard'
 import {
-  ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, getKeyword, sendDm, syncInbox,
+  ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, getKeyword, sendDm, syncInbox, waitDm,
   type Comment, type Conversation, type DmMessage, type InboxAccount,
 } from '../api'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
@@ -153,15 +153,36 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
     if (!open || !current) return
     const load = () => getConversation(org, current.id, open.id).then(setThread).catch(e => setErr(errText(e)))
     load()
-    // Presque en direct : la conversation ouverte est relue toutes les 5 s (onglet visible seulement).
-    const timer = window.setInterval(() => { if (!document.hidden) load() }, 5000)
+    // Filet de sécurité si le direct (webhook) ne répond pas : relue toutes les 10 s (onglet visible seulement).
+    const timer = window.setInterval(() => { if (!document.hidden) load() }, 10000)
     return () => window.clearInterval(timer)
   }, [open?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (open || !current?.messages) return
-    const timer = window.setInterval(() => { if (!document.hidden) convs.reload() }, 20000)
+    const timer = window.setInterval(() => { if (!document.hidden) convs.reload() }, 30000)
     return () => window.clearInterval(timer)
   }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  // En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; la page relit aussitôt.
+  const live = useRef<() => void>(() => {})
+  live.current = () => {
+    if (open && current) getConversation(org, current.id, open.id).then(setThread).catch(() => {})
+    convs.reload()
+  }
+  useEffect(() => {
+    if (!current?.messages) return
+    let alive = true, since = 0
+    ;(async () => {
+      while (alive) {
+        try {
+          const r = await waitDm(org, current.id, since)
+          if (!alive) break
+          if (r.changed) live.current()
+          since = r.at
+        } catch { await new Promise(r => setTimeout(r, 15000)) }
+      }
+    })()
+    return () => { alive = false }
+  }, [current?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!ig.length) return <Empty title={t('Aucun compte Instagram')} icon="comment">{t('Les messages privés concernent Instagram.')}</Empty>
   return (
     <div className="col" style={{ gap: 12 }}>

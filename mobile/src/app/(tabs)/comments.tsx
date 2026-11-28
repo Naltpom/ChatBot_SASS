@@ -5,10 +5,10 @@
 // - Mot-clé : ceux qui ont écrit « SHEET » (ou un autre mot), pour les contacter.
 // - Messages : conversations Instagram (réponse possible 24 h après le dernier message reçu).
 import { useRouter } from 'expo-router'
-import { useEffect, useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
-  getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeyword, sendDm, syncInbox,
+  getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeyword, sendDm, syncInbox, waitDm,
   type Comment, type Conversation, type DmMessage, type InboxAccount,
 } from '../../lib/api'
 import { fmtAgo } from '../../lib/format'
@@ -152,6 +152,28 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   )
 }
 
+/** En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; attente longue tant que l'app est au premier plan. */
+function useLiveDm(org: number | null, accountId: number | null, onChange: () => void) {
+  const cb = useRef(onChange)
+  cb.current = onChange
+  useEffect(() => {
+    if (accountId == null) return
+    let alive = true, since = 0
+    ;(async () => {
+      while (alive) {
+        if (AppState.currentState !== 'active') { await new Promise(r => setTimeout(r, 3000)); since = 0; continue }
+        try {
+          const r = await waitDm(org, accountId, since)
+          if (!alive) break
+          if (r.changed) cb.current()
+          since = r.at
+        } catch { await new Promise(r => setTimeout(r, 15000)) }
+      }
+    })()
+    return () => { alive = false }
+  }, [org, accountId])
+}
+
 function Thread({ acc, conv, onBack }: { acc: InboxAccount; conv: Conversation; onBack: () => void }) {
   const { c } = useTheme()
   const { orgOf } = useSession()
@@ -163,10 +185,11 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount; conv: Conversation; 
   const load = () => getConversation(org, acc.id, conv.id).then(setThread).catch(e => setErr(errText(e)))
   useEffect(() => {
     setThread(null); load()
-    // Presque en direct : la conversation ouverte est relue toutes les 5 s.
-    const timer = setInterval(() => { if (AppState.currentState === 'active') load() }, 5000)
+    // Filet de sécurité si le direct (webhook) ne répond pas : relue toutes les 10 s.
+    const timer = setInterval(() => { if (AppState.currentState === 'active') load() }, 10000)
     return () => clearInterval(timer)
   }, [conv.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLiveDm(org, acc.id, load)
   const send = async () => {
     const msg = text.trim()
     if (!msg || sending) return          // un seul envoi à la fois (double appui)
@@ -224,9 +247,10 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
   const [open, setOpen] = useState<Conversation | null>(null)
   useEffect(() => {
     if (open || !current?.messages) return
-    const timer = setInterval(() => { if (AppState.currentState === 'active') convs.reload() }, 20000)
+    const timer = setInterval(() => { if (AppState.currentState === 'active') convs.reload() }, 30000)
     return () => clearInterval(timer)
   }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLiveDm(current ? orgOf('instagram', current.id) : null, open || !current?.messages ? null : current.id, () => convs.reload())
   if (open && current) return <View style={{ flex: 1 }}><Thread acc={current} conv={open} onBack={() => setOpen(null)} /></View>
   return (
     <FlatList

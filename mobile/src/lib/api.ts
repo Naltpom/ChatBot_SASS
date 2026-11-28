@@ -400,6 +400,9 @@ export const getKeyword = (s: ScopeArg, word: string) => call<Comment[]>(`/api/c
 export const getConversations = (org: number | null, accountId: number) => call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { account_id: accountId })}`)
 export const getConversation = (org: number | null, accountId: number, id: string) =>
   call<{ messages: DmMessage[]; can_write: boolean }>(`/api/cm/inbox/conversations/${encodeURIComponent(id)}${q(org, { account_id: accountId })}`)
+/** Attente longue (25 s) : rend dès qu'un message privé arrive sur le compte (webhook Meta). */
+export const waitDm = (org: number | null, accountId: number, since: number) =>
+  call<{ at: number; changed: boolean }>(`/api/cm/inbox/wait${q(org, { account_id: accountId, since })}`)
 export const sendDm = (org: number | null, accountId: number, id: string, recipient_id: string, text: string) =>
   send<{ ok: boolean }>('POST', `/api/cm/inbox/conversations/${encodeURIComponent(id)}/send${q(org, { account_id: accountId })}`, { recipient_id, text })
 

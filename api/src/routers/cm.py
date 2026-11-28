@@ -1210,6 +1210,33 @@ def _meta_user_id(signed_request: str, kind: str) -> str:
     return str(data["user_id"])
 
 
+@router.get("/instagram/webhook")
+async def instagram_webhook_verify(request: Request):
+    """Vérification de l'URL de rappel par Meta (hub.challenge renvoyé si le jeton correspond)."""
+    q = request.query_params
+    token = settings.INSTAGRAM_WEBHOOK_VERIFY_TOKEN
+    if (q.get("hub.mode") == "subscribe" and token and q.get("hub.verify_token")
+            and hmac.compare_digest(q["hub.verify_token"].encode(), token.encode())):
+        return Response(q.get("hub.challenge") or "", media_type="text/plain")
+    raise HTTPException(status.HTTP_403_FORBIDDEN, "Jeton de vérification invalide")
+
+
+@router.post("/instagram/webhook")
+async def instagram_webhook(request: Request):
+    """Webhook Meta (messages privés) : signature vérifiée, puis simple signal « du nouveau » par compte."""
+    from src.services import ig_live
+    raw = await request.body()
+    if not ig_live.signature_ok(raw, request.headers.get("x-hub-signature-256")):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Signature invalide")
+    try:
+        import json as _json
+        payload = _json.loads(raw or b"{}")
+    except ValueError:
+        return {"ok": True}
+    await ig_live.mark(ig_live.touched_ids(payload))
+    return {"ok": True}
+
+
 @router.post("/instagram/deauthorize")
 async def instagram_deauthorize(signed_request: str = Form(...), db: AsyncSession = Depends(get_db)):
     """Rappel Meta : l'utilisateur a retiré l'accès de l'app."""
