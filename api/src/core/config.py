@@ -214,7 +214,7 @@ class Settings(BaseSettings):
     INSTAGRAM_AUTHORIZE_URL: str = "https://www.instagram.com/oauth/authorize"
     INSTAGRAM_OAUTH_BASE: str = "https://api.instagram.com"
     INSTAGRAM_GRAPH_BASE: str = "https://graph.instagram.com"
-    INSTAGRAM_API_VERSION: str = "v23.0"
+    INSTAGRAM_API_VERSION: str = "v27.0"
     # Accès « Advanced » validé par Meta (App Review) : tout compte professionnel peut se connecter.
     # Faux = phase de test : seuls les comptes ayant un rôle sur l'app (testeurs Instagram) ont accès.
     INSTAGRAM_APP_REVIEWED: bool = False
