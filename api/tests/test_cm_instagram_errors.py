@@ -295,3 +295,22 @@ async def test_sync_removes_reels_deleted_on_instagram(pg_session, cmenv, meta):
     ids = {v.external_id for v in (await pg_session.execute(select(CmVideo).where(CmVideo.account_id == acc.id))).scalars()}
     assert "supprime1" not in ids and "media9" in ids
     assert (await pg_session.execute(select(CmVideo).where(CmVideo.external_id == "autre1"))).scalar_one() is not None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_published_reel_deleted_on_instagram_leaves_calendar(pg_session, cmenv, meta):
+    from src.services import cm_service as cm
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        tid = await _target(pg_session, c, u, acc)
+        t = await _reload(pg_session, CmTarget, tid)
+        t.status, t.external_id = "PUBLISHED", "efface9"            # publié par Chapote, puis supprimé sur Instagram
+        await pg_session.commit()
+        await cm.sync_account(pg_session, "instagram", acc)
+        t = await _reload(pg_session, CmTarget, tid)
+        assert t.status == "CANCELLED" and t.notice == "Supprimée sur Instagram."
+        cal = (await c.as_(u).get("/api/cm/calendar", params={"start": "2026-01-01T00:00:00Z", "end": "2026-03-01T00:00:00Z"}))
+        assert tid not in [i.get("id") for i in cal.json().get("items", []) if i.get("kind") == "target"]

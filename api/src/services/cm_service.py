@@ -21,12 +21,14 @@ from typing import Any, Optional
 
 import httpx
 from fastapi import HTTPException, status
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import (
+    T_CANCELLED,
+    T_PUBLISHED,
     IG_MODE_API,
     IG_MODE_ROUTINE,
     CmAccountStat,
@@ -733,8 +735,14 @@ async def _sync_instagram(db: AsyncSession, acc: InstagramAccount, full: bool = 
     media = await ig.all_media(token, acc.ig_user_id, max_items=IG_MEDIA_MAX)
     # Liste complète (moins que la limite lue) : les Reels supprimés sur Instagram sortent du calendrier et des stats.
     if len(media) < IG_MEDIA_MAX:
+        live = [str(m["id"]) for m in media if m.get("id")]
         await db.execute(delete(CmVideo).where(CmVideo.platform == "instagram", CmVideo.account_id == acc.id,
-                                               CmVideo.external_id.not_in([str(m["id"]) for m in media if m.get("id")])))
+                                               CmVideo.external_id.not_in(live)))
+        # Publications de Chapote supprimées depuis Instagram : retirées du calendrier (historique gardé).
+        await db.execute(update(CmTarget).where(
+            CmTarget.platform == "instagram", CmTarget.account_id == acc.id, CmTarget.status == T_PUBLISHED,
+            CmTarget.external_id.is_not(None), CmTarget.external_id.not_in(live))
+            .values(status=T_CANCELLED, notice="Supprimée sur Instagram."))
     # Vues (insights) : une requête par Reel, donc par tournées. D'abord ceux qui n'ont encore aucun
     # chiffre, puis les 15 plus récents, puis ceux dont le relevé est le plus ancien.
     reels = [m for m in media if m.get("media_type") == "VIDEO" or m.get("media_product_type") == "REELS"]
