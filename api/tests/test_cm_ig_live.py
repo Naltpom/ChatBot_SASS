@@ -79,3 +79,35 @@ async def test_webhook_wakes_waiting_page(pg_session, cmenv, live):
         h = c.as_(u)
         got = (await h.get(f"/api/cm/inbox/wait?account_id={acc.id}&since={first['at'] - 1}")).json()
         assert got["changed"] is True and len(live) == 1
+
+
+def test_seen_and_comment_events():
+    seen = {"object": "instagram", "entry": [{"id": "1784", "messaging": [
+        {"sender": {"id": "55"}, "recipient": {"id": "1784"}, "timestamp": 1795900000000, "read": {"mid": "m1"}}]}]}
+    assert ig_live.seen_events(seen) == [("1784", "55", 1795900000.0)]
+    com = {"object": "instagram", "entry": [{"id": "1784", "changes": [{"field": "comments", "value": {"id": "c1", "text": "top"}}]}]}
+    assert ig_live.comment_ids(com) == {"1784"} and ig_live.seen_events(com) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_seen_shown_on_conversation(pg_session, cmenv, live, monkeypatch):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_MESSAGES])
+    await pg_session.commit()
+    msgs = [{"id": "m2", "message": "réponse", "from": {"id": IG_ID}, "created_time": "2026-11-28T22:00:00+0000"},
+            {"id": "m1", "message": "salut", "from": {"id": "55", "username": "lea"}, "created_time": "2026-11-28T21:59:00+0000"}]
+
+    async def conv(token, cid, limit=30):
+        return msgs
+    monkeypatch.setattr(ig, "conversation_messages", conv)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        assert (await h.get(f"/api/cm/inbox/conversations/cv1?account_id={acc.id}")).json()["seen_at"] is None
+        body = json.dumps({"object": "instagram", "entry": [{"id": IG_ID, "messaging": [
+            {"sender": {"id": "55"}, "recipient": {"id": IG_ID}, "timestamp": 1795903300000, "read": {"mid": "m2"}}]}]}).encode()
+        assert (await c.http.post("/api/cm/instagram/webhook", content=body,
+                                  headers={"x-hub-signature-256": _sig(body), "content-type": "application/json"})).status_code == 200
+        h = c.as_(u)
+        assert (await h.get(f"/api/cm/inbox/conversations/cv1?account_id={acc.id}")).json()["seen_at"] == 1795903300.0

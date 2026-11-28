@@ -70,6 +70,83 @@ async def mark(ids: Iterable[str]) -> None:
         _memory[i] = now
 
 
+def comment_ids(payload: dict) -> set[str]:
+    """Comptes Instagram qui ont reçu un commentaire (champ comments) : leurs commentaires sont relus."""
+    if not isinstance(payload, dict) or payload.get("object") != "instagram":
+        return set()
+    return {str(e["id"]) for e in payload.get("entry") or [] if isinstance(e, dict) and e.get("id")
+            and any(isinstance(c, dict) and c.get("field") == "comments" for c in e.get("changes") or [])}
+
+
+async def sync_comments(ig_ids: set[str]) -> None:
+    """Relit tout de suite les commentaires des comptes concernés (tâche de fond après la réponse à Meta)."""
+    if not ig_ids:
+        return
+    from sqlalchemy import or_, select
+    from src.core.database import AsyncSessionLocal
+    from src.models.cm import IG_MODE_API, InstagramAccount
+    from src.services import cm_inbox as inbox
+    async with AsyncSessionLocal() as db:
+        accs = (await db.execute(select(InstagramAccount).where(
+            InstagramAccount.revoked_at.is_(None), InstagramAccount.mode == IG_MODE_API,
+            or_(InstagramAccount.ig_user_id.in_(ig_ids), InstagramAccount.ig_app_user_id.in_(ig_ids))))).scalars().all()
+        for acc in accs:
+            try:
+                if inbox.capabilities("instagram", acc)["read"]:
+                    await inbox.sync_account(db, "instagram", acc)
+            except Exception as exc:  # noqa: BLE001
+                await db.rollback()
+                logger.info("Instagram : relecture des commentaires impossible (compte %s) : %s", acc.id, type(exc).__name__)
+    await mark(ig_ids)
+
+
+_SEEN = "cm:igseen:"
+
+
+def seen_events(payload: dict) -> list[tuple[str, str, float]]:
+    """Accusés de lecture (champ messaging_seen) : (compte, personne qui a lu, heure de lecture en s)."""
+    out = []
+    if not isinstance(payload, dict) or payload.get("object") != "instagram":
+        return out
+    for entry in payload.get("entry") or []:
+        for ev in (entry or {}).get("messaging") or []:
+            if isinstance(ev, dict) and isinstance(ev.get("read"), dict):
+                reader, me = ((ev.get("sender") or {}).get("id")), ((ev.get("recipient") or {}).get("id"))
+                ts = ev.get("timestamp") or 0
+                if reader and me:
+                    out.append((str(me), str(reader), float(ts) / 1000 if ts > 1e11 else float(ts or time.time())))
+    return out
+
+
+async def mark_seen(events: list[tuple[str, str, float]]) -> None:
+    """Garde seulement l'heure de la dernière lecture par (compte, personne) : rien du message."""
+    if not events:
+        return
+    r = _get_redis()
+    for me, reader, at in events:
+        key = f"{_SEEN}{me}:{reader}"
+        if r is not None:
+            try:
+                await r.set(key, repr(at), ex=30 * 24 * 3600)
+                continue
+            except Exception as exc:  # pragma: no cover
+                _redis_failed(exc)
+        _memory[key] = at
+
+
+async def seen_at(my_ids: Iterable[str], reader: Optional[str]) -> float:
+    if not reader:
+        return 0.0
+    keys = [f"{_SEEN}{i}:{reader}" for i in my_ids if i]
+    r = _get_redis()
+    if r is not None and keys:
+        try:
+            return max([float(v) for v in await r.mget(keys) if v] or [0.0])
+        except Exception as exc:  # pragma: no cover
+            _redis_failed(exc)
+    return max([_memory.get(k, 0.0) for k in keys] or [0.0])
+
+
 async def last(ids: Iterable[str]) -> float:
     ids = [i for i in ids if i]
     if not ids:

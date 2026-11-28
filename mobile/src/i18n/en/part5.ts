@@ -215,5 +215,6 @@ const EN: Record<string, string> = {
   "essai ×{n}": "trial ×{n}",
   "Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.": "Shown to non-followers first; you pick the version to keep in Instagram.",
   "Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.": "Shown to non-followers first; Instagram automatically keeps the best-performing version.",
+  "Vu": "Seen",
 }
 export default EN

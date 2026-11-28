@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { byVideo, CommentCard } from '../components/CommentCard'
 import {
-  ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, getKeyword, sendDm, syncInbox, waitDm,
+  ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, getKeyword, seenId, sendDm, syncInbox, waitDm,
   type Comment, type Conversation, type DmMessage, type InboxAccount,
 } from '../api'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
@@ -144,7 +144,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
   const org = current ? orgOf('instagram', current.id) : null
   const convs = useLoad(() => (current?.messages ? getConversations(org, current.id) : Promise.resolve(null as Conversation[] | null)), [acc, current?.messages])
   const [open, setOpen] = useState<Conversation | null>(null)
-  const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean } | null>(null)
+  const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null } | null>(null)
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
   const [sending, setSending] = useState(false)
@@ -216,6 +216,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
           {!thread && <Skeleton h={60} n={2} />}
           <div className="dm">
             {(thread?.messages || []).slice().reverse().map(m => <p key={m.id} className={`dm-msg${m.from_me ? ' me' : ''}`}>{m.text}</p>)}
+            {thread && seenId(thread.messages, thread.seen_at) && <span className="dm-seen">{t('Vu')}</span>}
           </div>
           {thread && (thread.can_write ? (
             <form className="row-nw" style={{ gap: 6 }} onSubmit={async e => {
