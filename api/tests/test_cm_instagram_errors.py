@@ -275,3 +275,23 @@ async def test_account_without_app_role_gets_tester_message(pg_session, cmenv, m
     req = httpx.Request("GET", "https://graph.instagram.com/v23.0/1/media")
     e = ig._error(httpx.Response(400, request=req), {"error": {"message": "Unsupported get request. Object with ID '1' does not exist", "code": 100, "error_subcode": 33}})
     assert e.code == "no_access" and not e.transient
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_sync_removes_reels_deleted_on_instagram(pg_session, cmenv, meta):
+    """Un Reel supprimé sur Instagram (absent de la liste complète) sort des vidéos relevées."""
+    from sqlalchemy import select
+    from src.models.cm import CmVideo
+    from src.services import cm_service as cm
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    pg_session.add(CmVideo(platform="instagram", account_id=acc.id, external_id="supprime1", title="Ancien Reel"))
+    other = await _ig_api(pg_session, u)
+    pg_session.add(CmVideo(platform="instagram", account_id=other.id, external_id="autre1", title="Autre compte"))
+    await pg_session.commit()
+    stat = await cm.sync_account(pg_session, "instagram", acc)
+    assert stat.error is None
+    ids = {v.external_id for v in (await pg_session.execute(select(CmVideo).where(CmVideo.account_id == acc.id))).scalars()}
+    assert "supprime1" not in ids and "media9" in ids
+    assert (await pg_session.execute(select(CmVideo).where(CmVideo.external_id == "autre1"))).scalar_one() is not None
