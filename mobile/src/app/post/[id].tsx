@@ -9,7 +9,7 @@ import { useLoad, useRole, useSession } from '../../lib/session'
 import { Button, Chip, GroupDot, Icon, Loading, Msg, Row, Screen, Skeleton, Txt, groupHex } from '../../ui/kit'
 import { showDialog } from '../../ui/dialog'
 import { space, useTheme } from '../../ui/theme'
-import { groupOf, shortTitle, type VideoItem } from '../../features/planning/calendar'
+import { groupOf, isTrial, shortTitle, type VideoItem } from '../../features/planning/calendar'
 import { apiUrl, openLink, PostMedia } from '../../features/planning/media'
 import { PlatformCard } from '../../features/planning/PlatformCard'
 import { initialOpen, postItems, postWindow, splitCommon } from '../../features/planning/sheet'
@@ -33,6 +33,10 @@ export default function PublicationScreen() {
   const asset = useLoad(() => (assetId ? getAsset(org, assetId).catch(() => null) : Promise.resolve(null)), [assetId], 'post-sheet-asset')
 
   const items: CalendarItem[] = useMemo(() => (post.data ? postItems(post.data, cal.data?.items || []) : []), [post.data, cal.data])
+  // Reels d'essai Instagram : version 1 = la publication d'origine, puis ses variantes.
+  const trials = items.filter(isTrial).filter(i => i.platform === 'instagram')
+    .sort((x, y) => Number((x as { variant_of?: number | null }).variant_of != null) - Number((y as { variant_of?: number | null }).variant_of != null)
+      || ((x as { post_id: number }).post_id - (y as { post_id: number }).post_id))
   const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)
   const shownKey = openKey === undefined ? initialOpen(items) : openKey
   const [more, setMore] = useState(false)
@@ -124,7 +128,9 @@ export default function PublicationScreen() {
         {items.length === 0 ? <Txt small muted>{t('Aucune plateforme (publication annulée).')}</Txt> : null}
         {items.map(i => {
           const k = `${i.kind}-${i.id}`
+          const n = trials.indexOf(i)
           return <PlatformCard key={k} item={i} common={common} open={shownKey === k} canEdit={canEdit} targets={post.data?.targets}
+            trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined}
             onToggle={() => setOpenKey(shownKey === k ? null : k)} onChanged={reload} />
         })}
       </View>

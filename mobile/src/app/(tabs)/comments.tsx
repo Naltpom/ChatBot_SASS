@@ -6,7 +6,7 @@
 // - Messages : conversations Instagram (réponse possible 24 h après le dernier message reçu).
 import { useRouter } from 'expo-router'
 import { useEffect, useState, type ReactElement } from 'react'
-import { FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
   getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeyword, sendDm, syncInbox,
   type Comment, type Conversation, type DmMessage, type InboxAccount,
@@ -159,12 +159,21 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount; conv: Conversation; 
   const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean } | null>(null)
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
+  const [sending, setSending] = useState(false)
   const load = () => getConversation(org, acc.id, conv.id).then(setThread).catch(e => setErr(errText(e)))
-  useEffect(() => { setThread(null); load() }, [conv.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setThread(null); load()
+    // Presque en direct : la conversation ouverte est relue toutes les 5 s.
+    const timer = setInterval(() => { if (AppState.currentState === 'active') load() }, 5000)
+    return () => clearInterval(timer)
+  }, [conv.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const send = async () => {
-    setErr('')
-    try { await sendDm(org, acc.id, conv.id, conv.with_id || '', text.trim()); setText(''); await load() }
-    catch (e) { setErr(errText(e)) }
+    const msg = text.trim()
+    if (!msg || sending) return          // un seul envoi à la fois (double appui)
+    setErr(''); setSending(true); setText('')
+    try { await sendDm(org, acc.id, conv.id, conv.with_id || '', msg); await load() }
+    catch (e) { setErr(errText(e)); setText(msg) }
+    finally { setSending(false) }
   }
   return (
     <KeyboardAvoidingView behavior={RNPlatform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100} style={{ flex: 1 }}>
@@ -190,7 +199,7 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount; conv: Conversation; 
           {thread.can_write ? (
             <Row>
               <Field value={text} onChangeText={setText} placeholder={t('Message')} accessibilityLabel={t('Message')} maxLength={1000} style={{ flex: 1 }} />
-              <Button kind="primary" title={t('Envoyer')} disabled={!text.trim()} onPress={send} />
+              <Button kind="primary" title={sending ? t('Envoi…') : t('Envoyer')} disabled={!text.trim() || sending} onPress={send} />
             </Row>
           ) : (
             <View style={{ gap: space.sm }}>
@@ -213,6 +222,11 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
   const convs = useLoad(() => (current?.messages ? getConversations(orgOf('instagram', current.id), current.id) : Promise.resolve(null as Conversation[] | null)),
     [acc, current?.messages], 'comments-convs')
   const [open, setOpen] = useState<Conversation | null>(null)
+  useEffect(() => {
+    if (open || !current?.messages) return
+    const timer = setInterval(() => { if (AppState.currentState === 'active') convs.reload() }, 20000)
+    return () => clearInterval(timer)
+  }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
   if (open && current) return <View style={{ flex: 1 }}><Thread acc={current} conv={open} onBack={() => setOpen(null)} /></View>
   return (
     <FlatList

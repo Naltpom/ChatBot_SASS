@@ -9,7 +9,7 @@ import { locale, t } from '../../lib/i18n'
 import { Card, Icon, PlatformLogo, Row, Txt, groupHex } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { daySlots, earliestSlot, toSlot } from './compose'
-import { PILL_LABEL, pillOf, rowNote, rowSide, shortTitle, type Pill, type PlanGroup } from './calendar'
+import { isTrial, PILL_LABEL, pillOf, rowNote, rowSide, shortTitle, type Pill, type PlanGroup } from './calendar'
 
 const label = (p: CalendarItem['platform']) => PLATFORM_LABEL[p]
 
@@ -42,6 +42,7 @@ export function PlanRow({ g, group, onPress }: { g: PlanGroup; group: Group | nu
   const title = shortTitle(g.title) || t('Sans titre')
   const side = rowSide(g, short)
   const note = rowNote(g, label)
+  const trials = g.items.filter(i => i.platform === 'instagram' && isTrial(i))
   return (
     <Pressable onPress={() => { Haptics.selectionAsync().catch(() => {}); onPress() }} accessibilityRole="button"
       accessibilityLabel={rowA11y(g, fmtTime(g.at), title, group?.name)} accessibilityHint={t('Ouvre le détail')}
@@ -51,7 +52,10 @@ export function PlanRow({ g, group, onPress }: { g: PlanGroup; group: Group | nu
       <Txt bold size={14} style={{ width: 46, fontVariant: ['tabular-nums'] }}>{fmtTime(g.at)}</Txt>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <Txt bold numberOfLines={1}>{risky(g) ? '⚠️ ' : ''}{title}</Txt>
-        <Row gap={5} wrap>{g.items.map(i => <PlatformPill key={`${i.kind}-${i.id}`} item={i} />)}</Row>
+        <Row gap={5} wrap>
+          {g.items.filter(i => !(i.platform === 'instagram' && isTrial(i)) || i === trials[0]).map(i => <PlatformPill key={`${i.kind}-${i.id}`} item={i} />)}
+          {trials.length > 1 ? <Txt size={12} bold color={c.accent}>{t('essai ×{n}', { n: trials.length })}</Txt> : null}
+        </Row>
         {note ? <Txt size={12} color={note.tone === 'danger' ? c.danger : c.warn} numberOfLines={2}>{t(note.text)}</Txt> : null}
       </View>
       {side.text ? <Txt size={12} bold={side.err} color={side.err ? c.danger : c.muted} style={{ maxWidth: 84, textAlign: 'right' }}>{t(side.text)}</Txt> : null}

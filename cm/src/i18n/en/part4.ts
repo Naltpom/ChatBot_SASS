@@ -248,5 +248,9 @@ const EN: Record<string, string> = {
   "Vide : même couverture que la version 1.": "Empty: same cover as version 1.",
   "Ajouter une version d’essai": "Add a trial version",
   "{max} versions au plus. Comparez leurs vues dans les statistiques, puis gardez la meilleure.": "Up to {max} versions. Compare their views in the stats, then keep the best one.",
+  "Reel d’essai · version {n}/{total}": "Trial reel · version {n}/{total}",
+  "essai ×{n}": "trial ×{n}",
+  "Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.": "Shown to non-followers first; you pick the version to keep in Instagram.",
+  "Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.": "Shown to non-followers first; Instagram automatically keeps the best-performing version.",
 }
 export default EN

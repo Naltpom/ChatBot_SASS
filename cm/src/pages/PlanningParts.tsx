@@ -46,6 +46,7 @@ export function PlanRow({ g, group, onOpen }: { g: Group_; group: Group | null; 
   const views = g.items.reduce((s, i) => s + (i.kind === 'video' ? i.views || 0 : 0), 0)
   const title = shortTitle(g.title) || t('Sans titre')
   const risky = g.items.some(i => i.kind === 'target' && (i.rights === 'protected' || i.rights === 'unknown'))
+  const trialCount = g.items.filter(i => i.kind === 'target' && i.platform === 'instagram' && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial)).length
   return (
     <button type="button" className="prow" onClick={() => onOpen(g)}
             style={{ borderLeftColor: group ? `var(--g-${group.color || 'slate'})` : 'var(--border)' }}
@@ -55,6 +56,7 @@ export function PlanRow({ g, group, onOpen }: { g: Group_; group: Group | null; 
         <span className="prow-title">{risky && <span role="img" aria-label={t('Œuvre protégée')} title={t('Œuvre protégée : risque de réclamation de droits d’auteur')}>⚠️ </span>}{title}</span>
         <span className="prow-plats" aria-hidden="true">
           {g.items.map((i, n) => <span key={`${i.kind}-${i.id}`} className={`ppill ${states[n]}`}><PlatformLogo platform={i.platform} size={14} /></span>)}
+          {trialCount > 1 && <span className="chip chip-sm trial-chip">{t('essai ×{n}', { n: trialCount })}</span>}
         </span>
       </span>
       <span className={`prow-side${failed ? ' err' : ''}`}>
@@ -66,8 +68,9 @@ export function PlanRow({ g, group, onOpen }: { g: Group_; group: Group | null; 
 
 const HASHTAG = /#[^\s#.,;!?]+/g
 
-function PlatformCard({ item, common, open, onToggle, onChanged, targets = [] }: {
+function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], trial }: {
   item: CalendarItem; common: string; open: boolean; onToggle: () => void; onChanged: () => void; targets?: Target[]
+  trial?: { n: number; total: number }
 }) {
   const st = stateOf(item)
   const inbox = item.kind === 'target' && item.status === 'INBOX'
@@ -94,6 +97,7 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [] }:
     if (item.platform === 'youtube' && Array.isArray(o.tags) && o.tags.length) diffs.push([t('Tags'), o.tags.join(', ')])
     if (item.platform === 'youtube' && o.privacy_status) diffs.push([t('Visibilité'), `${o.privacy_status === 'public' ? t('Publique') : o.privacy_status === 'unlisted' ? t('Non répertoriée') : t('Privée')}${o.made_for_kids ? ` · ${t('pour enfants')}` : ''}`])
     if (item.platform === 'tiktok' && o.mode === 'draft' && item.status !== 'INBOX') diffs.push([t('Envoi'), t('Brouillon dans l’app TikTok')])
+    if (item.platform === 'instagram' && o.trial) diffs.push([t('Reel d’essai'), o.trial === 'manual' ? t('Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.') : t('Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.')])
     if (item.platform === 'instagram' && Array.isArray(o.collaborators) && o.collaborators.length) diffs.push([t('Collaborateurs'), o.collaborators.map((c: string) => `@${c}`).join(', ')])
   }
   const url = item.kind === 'video' ? item.url : item.url
@@ -101,9 +105,14 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [] }:
   return (
     <div className={`pcard ${st}`}>
       <button type="button" className="pcard-head" aria-expanded={open} onClick={onToggle}>
-        <PlatformLogo platform={item.platform} size={22} />
+        {trial && item.kind === 'target'
+          ? <span className="trial-thumb" aria-hidden="true">
+              <img src={`/api/cm/posts/${item.post_id}/thumbnail`} alt="" loading="lazy" onError={e => { e.currentTarget.style.visibility = 'hidden' }} />
+              <PlatformLogo platform={item.platform} size={14} />
+            </span>
+          : <PlatformLogo platform={item.platform} size={22} />}
         <span className="grow col" style={{ minWidth: 0, gap: 0, textAlign: 'left' }}>
-          <span className="strong">{PLATFORM_LABEL[item.platform]}</span>
+          <span className="strong">{PLATFORM_LABEL[item.platform]}{trial && <span className="chip chip-sm trial-chip">{t('Reel d’essai · version {n}/{total}', trial)}</span>}</span>
           <span className="small muted ellipsis">{item.account_name} · {inbox ? t('brouillon envoyé {date}', { date: fmtDateTime(when) }) : st === 'planned' ? t('prévue {date}', { date: fmtDateTime(when) }) : t('publiée {date}', { date: fmtDateTime(when) })}</span>
         </span>
         <span className={`small strong pstate ${st}`}>{inbox ? t('À publier dans l’app') : t(STATE_LABEL[st])}</span>
@@ -324,6 +333,10 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
     }).catch(() => {})
   }, [postId]) // eslint-disable-line react-hooks/exhaustive-deps
   const video = g.items.find(i => i.kind === 'video') as Extract<CalendarItem, { kind: 'video' }> | undefined
+  // Reels d'essai Instagram : version 1 = la publication d'origine, puis ses variantes (chacune sa vidéo/miniature).
+  const trials = g.items.filter(i => i.kind === 'target' && i.platform === 'instagram' && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial))
+    .sort((a, b) => Number((a as { variant_of?: number | null }).variant_of != null) - Number((b as { variant_of?: number | null }).variant_of != null)
+      || ((a as { post_id: number }).post_id - (b as { post_id: number }).post_id))
   const common = post?.caption || video?.title || ''
   const title = shortTitle(post?.title || g.title) || t('Sans titre')
   const tags = [...new Set(common.match(HASHTAG) || [])]
@@ -395,7 +408,9 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
           <h3 id="pub-plats" className="rx-h">{t('Plateformes')}</h3>
           {g.items.map(i => {
             const k = `${i.kind}-${i.id}`
-            return <PlatformCard key={k} item={i} common={common} open={openKey === k} onToggle={() => setOpenKey(openKey === k ? null : k)} onChanged={onChanged} targets={post?.targets} />
+            const n = trials.indexOf(i)
+            return <PlatformCard key={k} item={i} common={common} open={openKey === k} onToggle={() => setOpenKey(openKey === k ? null : k)} onChanged={onChanged} targets={post?.targets}
+              trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined} />
           })}
         </section>
         <p className="tiny muted" style={{ margin: 0 }}>{t('Trait plein : publiée · pointillé : programmée · rouge : échec.')}</p>

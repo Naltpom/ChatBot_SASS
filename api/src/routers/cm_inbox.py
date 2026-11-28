@@ -272,7 +272,13 @@ async def send(conversation_id: str, body: SendIn, account_id: int, org_id: Opti
     try:
         mid = await ig.send_message(token, acc.ig_user_id, body.recipient_id, body.text.strip())
     except ig.InstagramError as e:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe())
+        if e.code in ("invalid_token", "rate_limited", "network", "scope_missing", "no_access"):
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe())
+        # Cas le plus fréquent : la conversation est encore une « demande de message » (personne non suivie),
+        # à laquelle Instagram n'autorise pas de réponse par l'API tant qu'elle n'est pas acceptée.
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY,
+                            f"{e.describe()} Si c'est une demande de message, acceptez-la d'abord dans l'app Instagram "
+                            "(Messages → Demandes → Accepter), puis renvoyez votre réponse.")
     return {"ok": True, "message_id": mid}
 
 

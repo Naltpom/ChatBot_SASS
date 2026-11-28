@@ -13,7 +13,8 @@ import { locale, t } from '../../lib/i18n'
 import { Button, Field, Icon, Msg, PlatformLogo, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { STATE_LABEL, stateOf, type TargetItem } from './calendar'
-import { openLink } from './media'
+import { apiUrl, openLink, useAuthHeaders } from './media'
+import { Image } from 'expo-image'
 import { diffsOf, editableText, linkOk, LINK_EXAMPLE, manualTexts } from './sheet'
 import { DateTimeField } from './ui'
 import { showDialog } from '../../ui/dialog'
@@ -27,10 +28,13 @@ export const confirm = (title: string, message: string, ok: string, destructive 
 
 type Act = (fn: () => Promise<unknown>, ask?: { title: string; message: string; ok: string; destructive?: boolean }) => Promise<void>
 
-export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit, targets = [] }: {
+export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit, targets = [], trial }: {
   item: CalendarItem; common: string; open: boolean; onToggle: () => void; onChanged: () => void; canEdit: boolean; targets?: Target[]
+  /** Reel d'essai Instagram : numéro de la version parmi celles du post. */
+  trial?: { n: number; total: number }
 }) {
   const { c } = useTheme()
+  const headers = useAuthHeaders()
   const st = stateOf(item)
   const inbox = item.kind === 'target' && item.status === 'INBOX'
   const [editing, setEditing] = useState(false)
@@ -58,11 +62,17 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
     <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: st === 'failed' ? 1.5 : StyleSheet.hairlineWidth * 2,
       borderColor: st === 'failed' ? c.danger : c.border, overflow: 'hidden' }}>
       <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${name}, ${sub}, ${stateText}`}
+        accessibilityLabel={`${name}${trial ? `, ${t('Reel d’essai · version {n}/{total}', trial)}` : ''}, ${sub}, ${stateText}`}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, minHeight: 60, opacity: pressed ? 0.7 : 1 })}>
-        <PlatformLogo platform={item.platform} size={26} />
+        {trial && item.kind === 'target' ? (
+          <View style={{ width: 36, height: 52, borderRadius: 8, overflow: 'hidden', backgroundColor: c.surface2 }}>
+            {headers ? <Image source={{ uri: apiUrl(`/api/cm/posts/${item.post_id}/thumbnail`, null), headers }} style={{ flex: 1 }} contentFit="cover" accessible={false} /> : null}
+            <View style={{ position: 'absolute', right: 2, bottom: 2 }}><PlatformLogo platform={item.platform} size={14} /></View>
+          </View>
+        ) : <PlatformLogo platform={item.platform} size={26} />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Txt bold>{name}</Txt>
+          {trial ? <Txt small bold color={c.accent}>{t('Reel d’essai · version {n}/{total}', trial)}</Txt> : null}
           <Txt small muted numberOfLines={1}>{sub}</Txt>
         </View>
         <Txt small bold color={stateColor} style={{ maxWidth: 110, textAlign: 'right' }}>{stateText}</Txt>
