@@ -248,7 +248,11 @@ async def conversation(conversation_id: str, account_id: int, org_id: Optional[i
     acc = await _ig_account(db, tenant, account_id)
     token = await ig.valid_token(db, acc)
     msgs = await ig.conversation_messages(token, conversation_id)
-    return {"messages": [{"id": m.get("id"), "text": m.get("message"), "at": m.get("created_time"),
+    from src.services import ig_live
+    other = next((str((m.get("from") or {}).get("id")) for m in msgs
+                  if (m.get("from") or {}).get("id") and str((m.get("from") or {}).get("id")) != str(acc.ig_user_id)), None)
+    seen = await ig_live.seen_at([acc.ig_user_id, acc.ig_app_user_id], other)
+    return {"seen_at": seen or None, "messages": [{"id": m.get("id"), "text": m.get("message"), "at": m.get("created_time"),
                           "from_me": str((m.get("from") or {}).get("id")) == str(acc.ig_user_id),
                           "from": (m.get("from") or {}).get("username")} for m in msgs],
             "can_write": inbox.dm_window_open(msgs, acc.ig_user_id)}

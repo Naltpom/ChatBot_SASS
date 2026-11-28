@@ -31,7 +31,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal, Optional
 
 import httpx
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from jose import JWTError, jwt
 from pydantic import BaseModel, Field
@@ -1222,7 +1222,7 @@ async def instagram_webhook_verify(request: Request):
 
 
 @router.post("/instagram/webhook")
-async def instagram_webhook(request: Request):
+async def instagram_webhook(request: Request, background: BackgroundTasks):
     """Webhook Meta (messages privés) : signature vérifiée, puis simple signal « du nouveau » par compte."""
     from src.services import ig_live
     raw = await request.body()
@@ -1233,6 +1233,8 @@ async def instagram_webhook(request: Request):
         payload = _json.loads(raw or b"{}")
     except ValueError:
         return {"ok": True}
+    background.add_task(ig_live.sync_comments, ig_live.comment_ids(payload))
+    await ig_live.mark_seen(ig_live.seen_events(payload))
     await ig_live.mark(ig_live.touched_ids(payload))
     return {"ok": True}
 

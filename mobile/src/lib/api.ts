@@ -399,7 +399,13 @@ export const commentAction = (org: number | null, id: number, action: 'reply' | 
 export const getKeyword = (s: ScopeArg, word: string) => call<Comment[]>(`/api/cm/inbox/keyword${q(s, { word })}`)
 export const getConversations = (org: number | null, accountId: number) => call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { account_id: accountId })}`)
 export const getConversation = (org: number | null, accountId: number, id: string) =>
-  call<{ messages: DmMessage[]; can_write: boolean }>(`/api/cm/inbox/conversations/${encodeURIComponent(id)}${q(org, { account_id: accountId })}`)
+  call<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null }>(`/api/cm/inbox/conversations/${encodeURIComponent(id)}${q(org, { account_id: accountId })}`)
+/** Le dernier message envoyé (le plus récent « à moi ») a-t-il été lu ? (accusé de lecture Instagram) */
+export function seenId(messages: DmMessage[], seenAt?: number | null): string | null {
+  const mine = messages[0]       // du plus récent au plus ancien : « Vu » seulement si le dernier message est le mien
+  if (!mine?.from_me || !seenAt || !mine.at) return null
+  return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
+}
 /** Attente longue (25 s) : rend dès qu'un message privé arrive sur le compte (webhook Meta). */
 export const waitDm = (org: number | null, accountId: number, since: number) =>
   call<{ at: number; changed: boolean }>(`/api/cm/inbox/wait${q(org, { account_id: accountId, since })}`)

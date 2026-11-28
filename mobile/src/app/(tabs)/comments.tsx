@@ -8,7 +8,7 @@ import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
-  getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeyword, sendDm, syncInbox, waitDm,
+  getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeyword, seenId, sendDm, syncInbox, waitDm,
   type Comment, type Conversation, type DmMessage, type InboxAccount,
 } from '../../lib/api'
 import { fmtAgo } from '../../lib/format'
@@ -178,7 +178,7 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount; conv: Conversation; 
   const { c } = useTheme()
   const { orgOf } = useSession()
   const org = orgOf('instagram', acc.id)
-  const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean } | null>(null)
+  const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null } | null>(null)
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
   const [sending, setSending] = useState(false)
@@ -216,6 +216,7 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount; conv: Conversation; 
             <Txt selectable color={m.from_me ? c.onPrimary : c.text}>{m.text}</Txt>
           </View>
         ))}
+        {thread && seenId(thread.messages, thread.seen_at) ? <Txt size={12} muted style={{ alignSelf: 'flex-end', marginTop: -4 }}>{t('Vu')}</Txt> : null}
       </ScrollView>
       {thread ? (
         <View style={{ padding: space.lg, paddingTop: space.sm, borderTopWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>

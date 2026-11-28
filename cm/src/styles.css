@@ -635,6 +635,7 @@ th.r .th-sort { flex-direction: row-reverse; }
 .notice summary { cursor: pointer; }
 .dm { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
 .dm-msg { margin: 0; max-width: 80%; padding: 8px 12px; border-radius: 14px; background: var(--surface-2); align-self: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dm-seen { align-self: flex-end; font-size: 12px; color: var(--muted); margin-top: -4px; }
 .dm-msg.me { align-self: flex-end; background: var(--primary); color: var(--on-primary); }
 /* Commentaires (refonte) */
 .cgroup { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
