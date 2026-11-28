@@ -86,7 +86,7 @@ export function byDay(list: CalendarItem[]): Map<string, CalendarItem[]> {
 
 /** Regroupe : même publication (ou même titre le même jour, 6 h d'écart au plus), jamais deux fois le même compte. */
 /** Version d'un Reel d'essai Instagram : les versions d'une même publication restent sur une seule ligne. */
-const isTrial = (x: CalendarItem) => x.kind === 'target' && (x.variant_of != null || !!(x.options as { trial?: unknown } | undefined)?.trial)
+export const isTrial = (x: CalendarItem) => x.kind === 'target' && (x.variant_of != null || !!(x.options as { trial?: unknown } | undefined)?.trial)
 export function groupItems(list: CalendarItem[]): PlanGroup[] {
   const out: PlanGroup[] = []
   const at = new Map<string, number>()

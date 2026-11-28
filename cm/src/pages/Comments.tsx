@@ -147,10 +147,21 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
   const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean } | null>(null)
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
+  const [sending, setSending] = useState(false)
   useEffect(() => {
     setThread(null)
-    if (open && current) getConversation(org, current.id, open.id).then(setThread).catch(e => setErr(errText(e)))
+    if (!open || !current) return
+    const load = () => getConversation(org, current.id, open.id).then(setThread).catch(e => setErr(errText(e)))
+    load()
+    // Presque en direct : la conversation ouverte est relue toutes les 5 s (onglet visible seulement).
+    const timer = window.setInterval(() => { if (!document.hidden) load() }, 5000)
+    return () => window.clearInterval(timer)
   }, [open?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (open || !current?.messages) return
+    const timer = window.setInterval(() => { if (!document.hidden) convs.reload() }, 20000)
+    return () => window.clearInterval(timer)
+  }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!ig.length) return <Empty title={t('Aucun compte Instagram')} icon="comment">{t('Les messages privés concernent Instagram.')}</Empty>
   return (
     <div className="col" style={{ gap: 12 }}>
@@ -187,12 +198,16 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
           </div>
           {thread && (thread.can_write ? (
             <form className="row-nw" style={{ gap: 6 }} onSubmit={async e => {
-              e.preventDefault(); setErr('')
-              try { await sendDm(org, current.id, open.id, open.with_id || '', text.trim()); setText(''); setThread(await getConversation(org, current.id, open.id)) }
-              catch (ex) { setErr(errText(ex)) }
+              e.preventDefault()
+              const msg = text.trim()
+              if (!msg || sending) return          // un seul envoi à la fois (double clic)
+              setErr(''); setSending(true); setText('')
+              try { await sendDm(org, current.id, open.id, open.with_id || '', msg); setThread(await getConversation(org, current.id, open.id)) }
+              catch (ex) { setErr(errText(ex)); setText(msg) }
+              finally { setSending(false) }
             }}>
               <input className="input grow" value={text} onChange={e => setText(e.target.value)} placeholder={t('Message')} aria-label={t('Message')} maxLength={1000} />
-              <button className="btn btn-primary" disabled={!text.trim()}>{t('Envoyer')}</button>
+              <button className="btn btn-primary" disabled={!text.trim() || sending}>{sending ? t('Envoi…') : t('Envoyer')}</button>
             </form>
           ) : (
             <p className="small muted" style={{ margin: 0 }}>{t('Instagram n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')}

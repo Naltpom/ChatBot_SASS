@@ -25,6 +25,9 @@ export function diffsOf(item: CalendarItem, common: string): [string, string][] 
   if (item.platform === 'youtube' && o.privacy_status) out.push(['Visibilité', `${PRIVACY[o.privacy_status] || 'Privée'}${o.made_for_kids ? ' · pour enfants' : ''}`])
   if (item.platform === 'tiktok' && o.mode === 'draft' && item.status !== 'INBOX') out.push(['Envoi', 'Brouillon dans l’app TikTok'])
   if (item.platform === 'instagram' && Array.isArray(o.collaborators) && o.collaborators.length) out.push(['Collaborateurs', o.collaborators.map((c: string) => `@${c}`).join(', ')])
+  if (item.platform === 'instagram' && o.trial) out.push(['Reel d’essai', o.trial === 'manual'
+    ? 'Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.'
+    : 'Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.'])
   if (item.platform === 'instagram' && o.share_to_feed === false) out.push(['Fil', 'Reel seulement (pas dans le fil)'])
   return out
 }

@@ -899,3 +899,10 @@ body:has(.actionbar) .kc-root, body:has(.actionbar) .cm-assistant-bubble { displ
 .tags-line { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
 .tags-line::-webkit-scrollbar { display: none; }
 .tags-line > * { flex: none; white-space: nowrap; }
+/* Reels d'essai Instagram : miniature de la version + étiquette. */
+.trial-thumb { position: relative; width: 34px; height: 48px; border-radius: 8px; overflow: hidden; flex: none; background: var(--surface-2, #eee); }
+.trial-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.trial-thumb > :last-child { position: absolute; right: 2px; bottom: 2px; }
+.trial-chip { margin-left: 6px; vertical-align: middle; background: color-mix(in srgb, #d62976 14%, transparent); color: #b0175f; border-color: transparent; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .trial-chip { color: #ff8cc0; } }
+:root[data-theme="dark"] .trial-chip { color: #ff8cc0; }
