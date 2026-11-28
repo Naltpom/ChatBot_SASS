@@ -73,7 +73,7 @@ export const ALL: Scope = { org: null, group: null, scope: 'all' }
 
 export type CalendarItem =
   | (Video & { kind: 'video'; at: string; group?: string })
-  | (Target & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null })
+  | (Target & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null })
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
 export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[] }
 

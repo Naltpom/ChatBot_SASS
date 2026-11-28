@@ -56,6 +56,8 @@ function range(view: View, anchor: Date): [Date, Date] {
 
 /** Une vidéo au même moment sur plusieurs plateformes = un seul groupe. */
 type Group = Group_ & { key: string; items: CalendarItem[]; at: string; title: string | null }
+/** Version d'un Reel d'essai Instagram : les versions d'une même publication restent sur une seule ligne. */
+const isTrial = (x: CalendarItem) => x.kind === 'target' && (x.variant_of != null || !!(x.options as { trial?: unknown } | undefined)?.trial)
 function groupItems(list: CalendarItem[]): Group[] {
   const out: Group[] = []
   const at = new Map<string, number>()
@@ -63,7 +65,7 @@ function groupItems(list: CalendarItem[]): Group[] {
     const base = i.group || itemKey(i)
     let k = base, n = at.get(k), round = 0
     // Jamais deux vidéos du même compte dans un groupe ; regroupement par titre : 6 h d'écart au plus.
-    while (n !== undefined && (out[n].items.some(x => x.platform === i.platform && x.account_id === i.account_id)
+    while (n !== undefined && (out[n].items.some(x => x.platform === i.platform && x.account_id === i.account_id && !(isTrial(x) && isTrial(i)))
            || (base.startsWith('t') && Math.abs(new Date(i.at).getTime() - new Date(out[n].at).getTime()) > 6 * 3600e3))) {
       k = `${base}#${++round}`; n = at.get(k)
     }

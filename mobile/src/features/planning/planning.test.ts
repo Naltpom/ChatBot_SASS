@@ -58,6 +58,10 @@ test('filtres, jours et groupes', () => {
   assert.equal(groups[1].items.length, 2)
   // Jamais deux fois le même compte dans un groupe.
   assert.equal(groupItems([target(), target({ id: 9 })]).length, 2)
+  // Sauf les versions d'un Reel d'essai Instagram (même publication) : une seule ligne.
+  const ig = { platform: 'instagram', group: 'p20', post_id: 20 }
+  assert.equal(groupItems([target({ ...ig, options: { trial: 'auto' } }), target({ ...ig, id: 11, post_id: 21, variant_of: 20, options: { trial: 'auto' } }),
+    target({ ...ig, id: 12, post_id: 22, variant_of: 20, options: { trial: 'auto' } })]).length, 1)
   // Même titre, plus de 6 h d'écart : deux lignes.
   assert.equal(groupItems([video(), video({ id: 6, platform: 'tiktok', at: '2026-11-20T20:00:00Z' })]).length, 2)
   assert.equal(groupItems([video(), video({ id: 6, platform: 'tiktok', at: '2026-11-20T12:00:00Z' })]).length, 1)

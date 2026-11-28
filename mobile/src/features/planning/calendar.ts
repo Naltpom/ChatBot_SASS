@@ -85,13 +85,15 @@ export function byDay(list: CalendarItem[]): Map<string, CalendarItem[]> {
 }
 
 /** Regroupe : même publication (ou même titre le même jour, 6 h d'écart au plus), jamais deux fois le même compte. */
+/** Version d'un Reel d'essai Instagram : les versions d'une même publication restent sur une seule ligne. */
+const isTrial = (x: CalendarItem) => x.kind === 'target' && (x.variant_of != null || !!(x.options as { trial?: unknown } | undefined)?.trial)
 export function groupItems(list: CalendarItem[]): PlanGroup[] {
   const out: PlanGroup[] = []
   const at = new Map<string, number>()
   for (const i of [...list].sort((a, b) => a.at.localeCompare(b.at))) {
     const base = i.group || itemKey(i)
     let k = base, n = at.get(k), round = 0
-    while (n !== undefined && (out[n].items.some(x => x.platform === i.platform && x.account_id === i.account_id)
+    while (n !== undefined && (out[n].items.some(x => x.platform === i.platform && x.account_id === i.account_id && !(isTrial(x) && isTrial(i)))
            || (base.startsWith('t') && Math.abs(new Date(i.at).getTime() - new Date(out[n].at).getTime()) > 6 * 3600e3))) {
       k = `${base}#${++round}`; n = at.get(k)
     }
