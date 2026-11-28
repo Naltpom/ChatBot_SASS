@@ -70,6 +70,23 @@ async def mark(ids: Iterable[str]) -> None:
         _memory[i] = now
 
 
+def dm_events(payload: dict) -> list[dict]:
+    """Messages reçus (pas ceux envoyés par le compte lui-même : is_echo) : {ig_id, mid, text}."""
+    out = []
+    if not isinstance(payload, dict) or payload.get("object") != "instagram":
+        return out
+    for entry in payload.get("entry") or []:
+        for ev in (entry or {}).get("messaging") or []:
+            msg = (ev or {}).get("message") if isinstance(ev, dict) else None
+            if not isinstance(msg, dict) or msg.get("is_echo") or msg.get("is_deleted") or not msg.get("mid"):
+                continue
+            me = ((ev.get("recipient") or {}).get("id")) or entry.get("id")
+            if me:
+                text = msg.get("text") or ("📎" if msg.get("attachments") else "")
+                out.append({"ig_id": str(me), "mid": str(msg["mid"]), "text": text})
+    return out
+
+
 def comment_ids(payload: dict) -> set[str]:
     """Comptes Instagram qui ont reçu un commentaire (champ comments) : leurs commentaires sont relus."""
     if not isinstance(payload, dict) or payload.get("object") != "instagram":

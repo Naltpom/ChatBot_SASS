@@ -166,7 +166,8 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
   const live = useRef<() => void>(() => {})
   live.current = () => {
     if (open && current) getConversation(org, current.id, open.id).then(setThread).catch(() => {})
-    convs.reload()
+    // La liste d'Instagram se met à jour quelques secondes après le message : relue tout de suite, puis 4 s après.
+    convs.reload(); window.setTimeout(() => convs.reload(), 4000)
   }
   useEffect(() => {
     if (!current?.messages) return

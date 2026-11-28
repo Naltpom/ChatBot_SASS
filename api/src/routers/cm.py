@@ -1118,6 +1118,12 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
             CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
             .values(status=T_SCHEDULED, fail_reason=None))
     await db.commit()
+    # Messages privés en direct : le compte est abonné tout de suite aux webhooks de l'app (s'il a donné la permission).
+    if ig.SCOPE_MESSAGES in (acc.scopes or ""):
+        try:
+            await ig.subscribe_messages(long["access_token"])
+        except Exception as e:  # noqa: BLE001 - réessayé à l'ouverture des messages
+            logger.info("Instagram : abonnement webhook à la connexion impossible (%s)", getattr(e, "code", type(e).__name__))
     return {"account": _ig_out(acc), "org_id": tenant.org_id}
 
 
@@ -1234,6 +1240,8 @@ async def instagram_webhook(request: Request, background: BackgroundTasks):
     except ValueError:
         return {"ok": True}
     background.add_task(ig_live.sync_comments, ig_live.comment_ids(payload))
+    from src.services import cm_push
+    background.add_task(cm_push.direct_messages, ig_live.dm_events(payload))
     await ig_live.mark_seen(ig_live.seen_events(payload))
     await ig_live.mark(ig_live.touched_ids(payload))
     return {"ok": True}

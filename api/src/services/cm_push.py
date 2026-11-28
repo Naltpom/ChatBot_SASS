@@ -64,6 +64,14 @@ def _colon(a: str, b: str, lang: Optional[str]) -> str:
     return f"{a}: {b}" if lang == "en" else f"{a} : {b}"
 
 
+def wants(device: CmMobileDevice, kind: str, platform: Optional[str] = None, account_id: Optional[int] = None) -> bool:
+    """Réglage de l'appareil pour ce type de notification, et pour ce compte (coupé ou non)."""
+    prefs = device.push_prefs or {}
+    if prefs.get(kind, True) is False:
+        return False
+    return not (platform and account_id is not None and prefs.get(f"{platform}:{account_id}:{kind}", True) is False)
+
+
 async def _reserve(db: AsyncSession, kind: str, ref_id: int) -> bool:
     res = await db.execute(pg_insert(CmPushEvent).values(kind=kind, ref_id=ref_id, created_at=utcnow())
                            .on_conflict_do_nothing(index_elements=["kind", "ref_id"]).returning(CmPushEvent.id))
@@ -234,7 +242,7 @@ async def _collect_events(db: AsyncSession) -> list[dict]:
             continue
         for uid in await audience.users(c, c.platform, c.account_id, by_user):
             for d in by_user.get(uid, []):
-                if (d.push_prefs or {}).get("comments", True):
+                if wants(d, "comments", c.platform, c.account_id):
                     per_device.setdefault(d.id, []).append(c)
     dev_by_id = {d.id: d for d in devices}
     for dev_id, items in per_device.items():
@@ -275,6 +283,43 @@ async def send(db: AsyncSession, messages: list[dict]) -> int:
             d.push_token = None
         await db.commit()
     return sent
+
+
+async def direct_messages(events: list[dict]) -> int:
+    """Notification immédiate d'un message privé Instagram reçu (webhook Meta).
+    events : [{ig_id, mid, text}] ; un même message (renvoyé par Meta) n'est notifié qu'une fois."""
+    if not events:
+        return 0
+    import zlib
+    from sqlalchemy import or_
+    from src.models.cm import IG_MODE_API, InstagramAccount
+    async with AsyncSessionLocal() as db:
+        devices = (await db.execute(select(CmMobileDevice).where(
+            CmMobileDevice.push_token.is_not(None), CmMobileDevice.revoked_at.is_(None)))).scalars().all()
+        by_user: dict[int, list[CmMobileDevice]] = {}
+        for d in devices:
+            by_user.setdefault(d.user_id, []).append(d)
+        if not by_user:
+            return 0
+        langs = await _languages(db, by_user)
+        audience = _Audience(db)
+        messages: list[dict] = []
+        for ev in events:
+            accs = (await db.execute(select(InstagramAccount).where(
+                InstagramAccount.revoked_at.is_(None), InstagramAccount.mode == IG_MODE_API,
+                or_(InstagramAccount.ig_user_id == ev["ig_id"], InstagramAccount.ig_app_user_id == ev["ig_id"])))).scalars().all()
+            for acc in accs:
+                if not await _reserve(db, "dm", zlib.crc32(f"{acc.id}:{ev['mid']}".encode()) & 0x7FFFFFFF):
+                    continue
+                for uid in await audience.users(acc, "instagram", acc.id, by_user):
+                    lang = langs.get(uid)
+                    for d in by_user.get(uid, []):
+                        if wants(d, "messages", "instagram", acc.id):
+                            messages.append({"to": d.push_token, "title": _t("Message privé", lang) + f" · @{acc.username}",
+                                             "body": _short(ev.get("text"), 140) or _t("Nouveau message", lang),
+                                             "data": {"type": "dm", "account_id": acc.id}, "sound": "default", "_device": d.id})
+        await db.commit()
+        return await send(db, messages) if messages else 0
 
 
 async def tick(db: AsyncSession) -> int:

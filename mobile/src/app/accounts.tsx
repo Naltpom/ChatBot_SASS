@@ -11,7 +11,8 @@ import { short } from '../lib/format'
 import { useLoad, useRole, useSession } from '../lib/session'
 import { Avatar, Button, Card, Empty, Field, GroupDot, H2, IconButton, Msg, PlatformLogo, Row, Screen, SearchField, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
-import { AccountRow, GroupEditor, TransferSheet, Transfers } from '../features/accounts/components'
+import { AccountNotifs, AccountRow, GroupEditor, TransferSheet, Transfers } from '../features/accounts/components'
+import { getPush, setPushPrefs, type PushState } from '../lib/push'
 import { ShareSheet } from '../features/accounts/ShareSheet'
 import { AccountRequests } from '../features/accounts/Requests'
 import {
@@ -53,6 +54,14 @@ export default function Accounts() {
   const [transferring, setTransferring] = useState<Account | null>(null)
   const [sharing, setSharing] = useState<{ what: ShareWhat; label: string; org?: number | null } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  // Notifications de ce téléphone, réglables compte par compte (commentaires, messages privés).
+  const [push, setPush] = useState<PushState | null>(null)
+  useEffect(() => { getPush().then(setPush).catch(() => {}) }, [])
+  const setAccountPref = (key: `${string}:${number}:${'comments' | 'messages'}`, v: boolean) => {
+    if (!push) return
+    setPush({ ...push, prefs: { ...push.prefs, [key]: v } })
+    setPushPrefs({ [key]: v } as never).then(setPush).catch(() => {})
+  }
 
   const all = accounts.data || []
   const reloadAll = () => { accounts.reload(); shown.reload(); transfers.reload(); requests.reload(); reloadGroups() }
@@ -202,7 +211,7 @@ export default function Accounts() {
                 onReconnect={() => connect(p)}
                 onPublicDomain={v => run(`p${p}${a.id}`, () => setYoutubeAccount(org, a.id, { public_domain_only: v }),
                   v ? t('Cette chaîne n’accepte plus que des œuvres du domaine public.') : t('Réglage « domaine public seulement » retiré.'))} />
-            ))}
+            )).flatMap((row, n) => [row, <AccountNotifs key={`n${list[n].platform}${list[n].id}`} a={list[n]} push={push} onChange={setAccountPref} />])}
             {p === 'instagram' && canAdmin ? (
               <View style={{ gap: space.sm, borderTopWidth: 1, borderColor: c.border, paddingTop: space.md }}>
                 <Field label={t('Compte géré par la routine Claude')} value={routineName} onChangeText={setRoutineName} placeholder={t('@nom.du.compte')}

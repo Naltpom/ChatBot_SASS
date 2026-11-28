@@ -27,8 +27,9 @@ const PREF_LABEL: [keyof PushPrefs, string, string][] = [
   ['failed', 'Échec de publication', 'Avec la raison, pour réessayer vite.'],
   ['draft', 'Brouillon TikTok à publier', 'La vidéo attend dans l’app TikTok.'],
   ['comments', 'Nouveaux commentaires', 'Regroupés, une fois par minute au plus.'],
+  ['messages', 'Messages privés Instagram', 'Dès qu’un message arrive. Par compte : page Comptes.'],
   ['storage', 'Stockage Drive', 'Presque plein (90 %) ou plein.'],
-].filter(([k]) => FEATURES.comments || k !== 'comments') as [keyof PushPrefs, string, string][]
+].filter(([k]) => FEATURES.comments || (k !== 'comments' && k !== 'messages')) as [keyof PushPrefs, string, string][]
 
 export default function Settings() {
   const { c, dark, pref, setPref, palette, setPalette, langPref, setLangPref } = useTheme()

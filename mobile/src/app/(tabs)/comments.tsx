@@ -251,7 +251,8 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
     const timer = setInterval(() => { if (AppState.currentState === 'active') convs.reload() }, 30000)
     return () => clearInterval(timer)
   }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
-  useLiveDm(current ? orgOf('instagram', current.id) : null, open || !current?.messages ? null : current.id, () => convs.reload())
+  // La liste d'Instagram se met à jour quelques secondes après le message : relue tout de suite, puis 4 s après.
+  useLiveDm(current ? orgOf('instagram', current.id) : null, open || !current?.messages ? null : current.id, () => { convs.reload(); setTimeout(() => convs.reload(), 4000) })
   if (open && current) return <View style={{ flex: 1 }}><Thread acc={current} conv={open} onBack={() => setOpen(null)} /></View>
   return (
     <FlatList

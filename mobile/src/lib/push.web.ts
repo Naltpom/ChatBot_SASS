@@ -1,5 +1,7 @@
 // Version web (captures d'écran de démonstration) : pas de notifications.
-export type PushPrefs = { published: boolean; failed: boolean; draft: boolean; comments: boolean; storage?: boolean }
+export type PushPrefs = { published: boolean; failed: boolean; draft: boolean; comments: boolean; storage?: boolean; messages?: boolean
+  /** Par compte : « instagram:9:messages » = false (coupé sur ce téléphone). */
+  [account: `${string}:${number}:${'comments' | 'messages'}`]: boolean | undefined }
 export interface PushState { enabled: boolean; prefs: PushPrefs }
 const prefs: PushPrefs = { published: true, failed: true, draft: true, comments: true, storage: true }
 export const pushUnsupported = (): string | null => null

@@ -216,5 +216,10 @@ const EN: Record<string, string> = {
   "Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.": "Shown to non-followers first; you pick the version to keep in Instagram.",
   "Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.": "Shown to non-followers first; Instagram automatically keeps the best-performing version.",
   "Vu": "Seen",
+  "Messages privés Instagram": "Instagram direct messages",
+  "Dès qu’un message arrive. Par compte : page Comptes.": "As soon as a message arrives. Per account: Accounts page.",
+  "Notifications": "Notifications",
+  "Messages privés": "Direct messages",
+  "{type} de {compte}": "{type} for {compte}",
 }
 export default EN
