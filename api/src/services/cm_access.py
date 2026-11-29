@@ -55,7 +55,7 @@ from src.services.rate_limit import SingleUseTokens
 logger = logging.getLogger(__name__)
 
 LEVEL = {"viewer": 0, "editor": 1, "admin": 2}
-NEED_LABEL = {"edit": "modifier le planning", "admin": "gérer les comptes de l'équipe"}
+NEED_LABEL = {"edit": "modifier le planning", "admin": "gérer ces comptes"}
 CLAIM_SCOPE = "cm_claim"
 CLAIM_TTL = timedelta(minutes=15)
 claim_store = SingleUseTokens("rl:cmclaim:", int(CLAIM_TTL.total_seconds()))
@@ -143,11 +143,12 @@ def require(tenant, need: str, *, explicit_only: bool = False) -> None:
     role = getattr(tenant, "cm_role", "admin")
     if LEVEL.get(role, 0) < (2 if need == "admin" else 1):
         raise HTTPException(status.HTTP_403_FORBIDDEN,
-                            f"Votre rôle dans l'équipe ({ROLE_LABEL.get(role, role)}) ne permet pas de {NEED_LABEL[need]}. "
-                            "Demandez à un administrateur de l'équipe.")
+                            f"Votre niveau ({ROLE_LABEL.get(role, role)}) ne permet pas de {NEED_LABEL[need]}. "
+                            "Demandez au propriétaire des comptes.")
 
 
-ROLE_LABEL = {"admin": "administrateur", "editor": "éditeur", "viewer": "lecteur"}
+# Mêmes niveaux que Partage (services/cm_share.ROLE_LABEL) : jamais « équipe », « éditeur » dans l'interface.
+ROLE_LABEL = {"admin": "Admin", "editor": "Peut publier", "viewer": "Lecture seule"}
 
 
 def role_for(tenant, platform: str, account_id: int) -> str:
@@ -163,7 +164,7 @@ def require_account(tenant, platform: str, account_id: int, need: str = "edit") 
     role = role_for(tenant, platform, account_id)
     if LEVEL.get(role, 0) < (2 if need == "admin" else 1):
         raise HTTPException(status.HTTP_403_FORBIDDEN,
-                            f"Votre rôle sur ce compte ({ROLE_LABEL.get(role, role)}) ne permet pas de {NEED_LABEL[need]}.")
+                            f"Votre niveau sur ce compte ({ROLE_LABEL.get(role, role)}) ne permet pas de {NEED_LABEL[need]}.")
 
 
 def can_edit_account(tenant, platform: str, account_id: int) -> bool:

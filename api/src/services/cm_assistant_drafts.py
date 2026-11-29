@@ -314,7 +314,7 @@ async def create_draft(db, user, refs, consent, video_id: int = 0, accounts: lis
                          f"« Demain » = {(now + timedelta(days=1)).strftime('%Y-%m-%d')}.", "too_soon")
     for r in chosen:
         if await _account_tenant(db, r) != (src.organization_id, src.owner_user_id):
-            raise DraftError(f"{r.alias} n'est pas dans le même espace que cette vidéo : une publication par espace.",
+            raise DraftError(f"{r.alias} n'appartient pas à la même personne que cette vidéo : une publication ne réunit que des comptes du même propriétaire.",
                              "other_space")
     if any(r.platform == "youtube" for r in chosen) and made_for_kids is None:
         raise DraftError("YouTube demande si la vidéo est conçue pour les enfants (made_for_kids : true ou false). "

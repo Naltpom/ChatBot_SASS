@@ -22,7 +22,7 @@ EN = {
     "Vidéo introuvable": "Video not found",
     "{} introuvable.": "{} not found.",
     "Donnez un nom au groupe.": "Give the group a name.",
-    "{} groupes au plus par espace.": "Up to {} groups per space.",
+    "{} groupes au plus.": "Up to {} groups.",
     "Période invalide.": "Invalid period.",
     "Période de {} jours au plus.": "Period of {} days max.",
     "La connexion Instagram n'est pas encore disponible (validation Meta en cours).":
@@ -44,12 +44,12 @@ EN = {
         "The YouTube channel “{}” only accepts public domain works: this post is protected or its rights are unknown.",
     "Publication introuvable": "Post not found",
     "Vidéo introuvable dans la bibliothèque.": "Video not found in the library.",
-    "Limite de {} publications créées par 24 h atteinte pour cet espace. Réessayez plus tard.":
-        "Limit of {} posts created per 24 h reached for this space. Try again later.",
+    "Limite de {} publications créées par 24 h atteinte pour vos comptes. Réessayez plus tard.":
+        "Limit of {} posts created per 24 h reached for your accounts. Try again later.",
     "Cible sans compte : donnez « account » (ex. tiktok:@pseudo) ou « account_id ».":
         "Target without an account: provide “account” (e.g. tiktok:@handle) or “account_id”.",
-    "Compte « {} » introuvable dans cet espace (voir GET /api/cm/accounts → slug).":
-        "Account “{}” not found in this space (see GET /api/cm/accounts → slug).",
+    "Compte « {} » introuvable parmi vos comptes (voir GET /api/cm/accounts → slug).":
+        "Account “{}” not found among your accounts (see GET /api/cm/accounts → slug).",
     "Un même compte est choisi deux fois.": "The same account is selected twice.",
     "{} « {} » : publication impossible pour le moment (compte à reconnecter ou module indisponible).":
         "{} “{}”: can't post right now (account needs reconnecting or module unavailable).",
@@ -125,7 +125,7 @@ EN = {
     "La connexion Google Drive n'est pas encore configurée sur Chapote.":
         "Google Drive connection isn't set up on Chapote yet.",
     "Trop de tentatives : réessayez dans une heure.": "Too many attempts. Try again in an hour.",
-    "Connectez d'abord un Google Drive à cet espace.": "Connect a Google Drive to this space first.",
+    "Connectez d'abord votre Google Drive (Bibliothèque → Stockage).": "Connect your Google Drive first (Library → Storage).",
     "Stockage introuvable": "Storage not found",
 
     # ---- routers/cm_team.py
@@ -144,20 +144,22 @@ EN = {
     "Impossible de retirer le dernier administrateur de l'équipe.": "Can't remove the team's last admin.",
     "Invitation introuvable": "Invitation not found",
     "Trop de transferts : réessayez dans une heure.": "Too many transfers. Try again in an hour.",
-    "Pour l'envoyer vers un de vos espaces, choisissez-le dans la liste.":
-        "To send it to one of your spaces, pick it from the list.",
+    "Choisissez la destination dans la liste.":
+        "Pick the destination from the list.",
     "Transfert proposé à {} : il sera fait quand cette personne l'acceptera dans cm.":
         "Transfer offered to {}: it will happen when they accept it in cm.",
     "Choisissez la destination du compte.": "Choose where the account goes.",
-    "Le compte est déjà dans cet espace.": "The account is already in this space.",
+    "Ce compte est déjà chez vous.": "This account is already yours.",
     "Transfert introuvable": "Transfer not found",
     "Ce transfert n'est plus en attente.": "This transfer is no longer pending.",
-    "Ce compte n'est plus dans l'espace qui l'a proposé : transfert annulé.":
-        "This account is no longer in the space that offered it: transfer canceled.",
+    "Ce compte n'est plus chez la personne qui l'a proposé : transfert annulé.":
+        "This account no longer belongs to the person who offered it: transfer canceled.",
     "Ce compte n'est plus connecté ailleurs : connectez-le simplement.":
         "This account is no longer connected elsewhere: just connect it.",
     "Espace de {}": "{}'s space",
     "Mon espace": "My space",
+    "Comptes de {}": "{}'s accounts",
+    "Mes comptes": "My accounts",
     "Trop de partages : réessayez dans une heure.": "Too many shares. Try again in an hour.",
     "C'est votre propre adresse.": "That's your own address.",
     "Choisissez ce que vous partagez.": "Choose what you're sharing.",
@@ -165,7 +167,7 @@ EN = {
     "Personne introuvable": "Person not found",
     "Le rôle du propriétaire et le vôtre ne se changent pas ici.": "The owner's role and yours can't be changed here.",
     "Il faut au moins un administrateur.": "There must be at least one admin.",
-    "Le propriétaire de l'espace ne peut pas être retiré.": "The space owner can't be removed.",
+    "La personne qui a créé ces comptes ne peut pas être retirée.": "The person who owns these accounts can't be removed.",
     "Peut publier": "Can post",
     "Lecture seule": "Read-only",
     "Seul un administrateur du groupe peut le partager.": "Only a group admin can share it.",
@@ -232,7 +234,7 @@ EN = {
     "Beaucoup de messages d'un coup : réessayez dans un moment.": "Lots of messages at once. Try again in a moment.",
     "Instagram n'autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.":
         "Instagram only allows a reply within 24 h of the person's last message.",
-    "Compte Instagram inconnu dans cet espace.": "Unknown Instagram account in this space.",
+    "Compte Instagram inconnu parmi vos comptes.": "Unknown Instagram account among your accounts.",
     "Échec côté routine": "Failed on the routine side",
 
     # ---- routers/cm_invite_links.py
@@ -258,8 +260,8 @@ EN = {
     "L'assistant IA sur vos données est réservé aux personnes de {} ans et plus.":
         "The AI assistant on your data is only for people aged {} and over.",
     "Assistant IA indisponible pour le moment.": "AI assistant unavailable right now.",
-    "Seul le possesseur du compte (administrateur de l'espace) règle ce qui peut être envoyé à l'IA.":
-        "Only the account owner (space admin) controls what can be sent to the AI.",
+    "Seul le possesseur du compte règle ce qui peut être envoyé à l'IA.":
+        "Only the account owner controls what can be sent to the AI.",
 
     # ---- routers/auth.py
     "Trop de tentatives, réessayez dans quelques minutes": "Too many attempts, try again in a few minutes",
@@ -320,8 +322,8 @@ EN = {
     "Titre trop long ({} caractères maximum).": "Title too long ({} characters max).",
     "Des publications sont déjà en cours d'envoi : attendez qu'elles se terminent.":
         "Posts are already uploading. Wait for them to finish.",
-    "Limite quotidienne de publications atteinte pour votre espace. Réessayez demain.":
-        "Daily post limit reached for your space. Try again tomorrow.",
+    "Limite quotidienne de publications atteinte pour vos comptes. Réessayez demain.":
+        "Daily post limit reached for your accounts. Try again tomorrow.",
     "Envoi impossible pour le moment (capacité temporairement atteinte). Réessayez plus tard.":
         "Can't upload right now (capacity temporarily reached). Try again later.",
     "Cette publication a déjà été envoyée.": "This post has already been sent.",
@@ -347,8 +349,8 @@ EN = {
     "Cette chaîne YouTube doit être reconnectée.": "This YouTube channel must be reconnected.",
     "La mise en ligne programmée doit être entre 5 minutes et 6 mois à l'avance.":
         "Scheduled publishing must be between 5 minutes and 6 months ahead.",
-    "Limite quotidienne de vidéos YouTube atteinte pour votre espace. Réessayez demain.":
-        "Daily YouTube video limit reached for your space. Try again tomorrow.",
+    "Limite quotidienne de vidéos YouTube atteinte pour vos comptes. Réessayez demain.":
+        "Daily YouTube video limit reached for your accounts. Try again tomorrow.",
     "Vidéo trop longue pour un Short : {} s pour {} s maximum.": "Video too long for a Short: {} s, {} s max.",
     "Cette chaîne YouTube a été déconnectée.": "This YouTube channel was disconnected.",
 }

@@ -788,7 +788,7 @@ async def put_storage(body: StorageIn, org_id: Optional[int] = Query(None), db: 
     link = await cm_archive.active_link(db, tenant.org_id, tenant.owner_user_id)
     if link is None:
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "storage_required",
-                                                       "message": "Connectez d'abord un Google Drive à cet espace."})
+                                                       "message": "Connectez d'abord votre Google Drive (Bibliothèque → Stockage)."})
     await cm_storage.update_settings(db, link, body.quota_gb, body.retention, body.delete_after_days)
     return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id)
 

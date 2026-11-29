@@ -125,7 +125,7 @@ async def put_permissions(platform: Literal["tiktok", "youtube", "instagram"], a
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable")
     if not ref.owner:
         raise HTTPException(status.HTTP_403_FORBIDDEN,
-                            "Seul le possesseur du compte (administrateur de l'espace) règle ce qui peut être envoyé à l'IA.")
+                            "Seul le possesseur du compte règle ce qui peut être envoyé à l'IA.")
     perm = (await db.execute(select(CmAccountAiPermission).where(
         CmAccountAiPermission.platform == platform, CmAccountAiPermission.account_id == account_id))).scalar_one_or_none()
     if perm is None:

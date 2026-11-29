@@ -273,7 +273,8 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
     )).all()
     from src.models.cm import CmProfile
     prof = await db.get(CmProfile, user.id)
-    out = [{"org_id": None, "name": (prof.perso_name if prof else None) or "Espace perso", "role": None, "cm_role": "admin", "group_ids": None,
+    # Nom de l'espace perso : celui choisi par la personne, sinon null (les clients affichent « Mes comptes »).
+    out = [{"org_id": None, "name": (prof.perso_name if prof else None) or None, "role": None, "cm_role": "admin", "group_ids": None,
             "owner": True, "owner_name": None, "accounts": await count(None, user.id)}]
     for o, m in rows:
         t = await cm_access.enrich(db, Tenant(o.id, None, m.role), user, m.role)
@@ -789,7 +790,7 @@ async def create_group(body: GroupIn, db: AsyncSession = Depends(get_db), user: 
     cm_access.require(tenant, "admin")
     count = (await db.execute(select(func.count()).select_from(CmGroup).where(tenant.where(CmGroup)))).scalar() or 0
     if count >= MAX_GROUPS:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus par espace.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus.")
     name = _group_name(body.name)
     wanted = await _validate_members(db, tenant, body.accounts)
     group = CmGroup(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id,
@@ -1458,7 +1459,7 @@ async def _check_daily_posts(db: AsyncSession, tenant: Tenant) -> None:
         tenant.where(CmPost), CmPost.created_at >= since))).scalar() or 0
     if n >= settings.CM_DAILY_POSTS:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            f"Limite de {settings.CM_DAILY_POSTS} publications créées par 24 h atteinte pour cet espace. Réessayez plus tard.")
+                            f"Limite de {settings.CM_DAILY_POSTS} publications créées par 24 h atteinte pour vos comptes. Réessayez plus tard.")
 
 
 async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned: list) -> None:
@@ -1535,7 +1536,7 @@ async def _account_by_slug(db: AsyncSession, tenant: Tenant, platform: str, slug
     for p, a in await cm.tenant_accounts(db, tenant):
         if p == platform and cm.same_slug(slug, p, a):
             return a.id
-    raise HTTPException(status.HTTP_404_NOT_FOUND, f"Compte « {slug} » introuvable dans cet espace (voir GET /api/cm/accounts → slug).")
+    raise HTTPException(status.HTTP_404_NOT_FOUND, f"Compte « {slug} » introuvable parmi vos comptes (voir GET /api/cm/accounts → slug).")
 
 
 async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: str, caption: str,

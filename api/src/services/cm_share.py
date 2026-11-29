@@ -139,7 +139,7 @@ async def implicit_group(db: AsyncSession, tenant, email: str, name: Optional[st
             return g
     count = (await db.execute(select(func.count()).select_from(CmGroup).where(tenant.where(CmGroup)))).scalar() or 0
     if count >= MAX_GROUPS:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus par espace.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus.")
     g = CmGroup(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id,
                 name=(" ".join((name or "").split()) or auto)[:60], color=GROUP_COLORS[count % len(GROUP_COLORS)])
     db.add(g)

@@ -198,7 +198,7 @@ async def test_link_refused_when_not_shared_or_already_linked(pg_session, cmenv,
         assert r.status_code == 400 and "non reconnu" in r.json()["detail"]
         assert (await c.as_(a).post("/api/cm/sources", json={"url": _link()})).status_code == 200
         r = await c.as_(b).post("/api/cm/sources", json={"url": _link()})
-        assert r.status_code == 409 and "autre espace" in r.json()["detail"]
+        assert r.status_code == 409 and "d'autres comptes" in r.json()["detail"]
         # b ne voit ni le dossier, ni ses vidéos, ni leurs miniatures.
         assert (await c.as_(b).get("/api/cm/sources")).json() == []
         assert (await c.as_(b).get("/api/cm/assets")).json() == []

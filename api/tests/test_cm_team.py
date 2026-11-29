@@ -70,14 +70,14 @@ async def test_roles_and_group_scope(pg_session, cmenv, tiktok):
         assert (await he.post(f"/api/cm/targets/{hidden.id}/cancel")).status_code == 404
         assert [x["id"] for x in (await he.get(f"/api/cm/groups?org_id={org.id}")).json()] == [g.id]
         r = await he.post("/api/cm/groups", json={"org_id": org.id, "name": "y", "accounts": []})
-        assert r.status_code == 403 and "éditeur" in r.json()["detail"]
+        assert r.status_code == 403 and "Peut publier" in r.json()["detail"] and "équipe" not in r.json()["detail"]
         assert (await he.post("/api/tiktok/oauth/start", json={"org_id": org.id, "app": "cm"})).status_code == 403
 
         # Lecteur : voit tout, ne modifie rien.
         hv = c.as_(viewer)
         assert len((await hv.get(f"/api/cm/accounts?org_id={org.id}")).json()) == 2
         r = await hv.post("/api/cm/posts", json={"org_id": org.id, "title": "x", "video_size": 10, "targets": [_tt_target(a1.id)]})
-        assert r.status_code == 403 and "lecteur" in r.json()["detail"]
+        assert r.status_code == 403 and "Lecture seule" in r.json()["detail"]
         assert (await hv.post(f"/api/cm/targets/{hidden.id}/cancel")).status_code == 403
         spaces = {s["org_id"]: s for s in (await hv.get("/api/cm/spaces")).json()}
         assert spaces[org.id]["cm_role"] == "viewer"

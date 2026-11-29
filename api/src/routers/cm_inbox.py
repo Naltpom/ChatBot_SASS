@@ -394,7 +394,7 @@ async def routine_comments(body: RoutineComments, db: AsyncSession = Depends(get
         tenant.where(InstagramAccount), InstagramAccount.revoked_at.is_(None),
         func.lower(InstagramAccount.username) == body.username.strip().lstrip("@").lower()))).scalars().first()
     if acc is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram inconnu dans cet espace.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram inconnu parmi vos comptes.")
     return {"saved": await inbox.ingest_routine(db, acc, body.items)}
 
 

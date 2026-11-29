@@ -120,7 +120,7 @@ async def create_request(body: RequestIn, db: AsyncSession = Depends(get_db), us
     if acc is None or acc.revoked_at is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte n'est plus connecté ailleurs : connectez-le simplement.")
     if (dest.org_id is not None and acc.organization_id == dest.org_id) or (dest.org_id is None and acc.owner_user_id == user.id):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le compte est déjà dans cet espace.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce compte est déjà chez vous.")
     now = utcnow()
     same = (await db.execute(select(CmAccountRequest).where(
         CmAccountRequest.platform == platform, CmAccountRequest.account_id == acc.id,

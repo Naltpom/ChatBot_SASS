@@ -472,7 +472,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db),
                             "Des publications sont déjà en cours d'envoi : attendez qu'elles se terminent.")
     if not await post_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Limite quotidienne de publications atteinte pour votre espace. Réessayez demain.")
+                            "Limite quotidienne de publications atteinte pour vos comptes. Réessayez demain.")
     folder = tiktok_jobs.tmp_dir()
     if shutil.disk_usage(folder).free < body.video_size + DISK_MARGIN:
         logger.error("TikTok : espace disque insuffisant pour une vidéo de %s octets", body.video_size)

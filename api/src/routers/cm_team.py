@@ -267,7 +267,7 @@ async def transfer(platform: Literal["tiktok", "youtube", "instagram"], account_
     if body.to_email:
         email = body.to_email.lower()
         if email == (user.email or "").lower():
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pour l'envoyer vers un de vos espaces, choisissez-le dans la liste.")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez la destination dans la liste.")
         pending = (await db.execute(select(CmTransfer).where(CmTransfer.platform == platform, CmTransfer.account_id == acc.id,
                                                              CmTransfer.status == "pending"))).scalars().all()
         for p in pending:
@@ -281,7 +281,7 @@ async def transfer(platform: Literal["tiktok", "youtube", "instagram"], account_
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez la destination du compte.")
     dest = await _dest(db, user, None if body.to_perso else body.to_org_id)
     if dest.key == tenant.key:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le compte est déjà dans cet espace.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce compte est déjà chez vous.")
     result = await cm_access.move_account(db, platform, acc, dest, user.id)
     return {"moved": True, **result}
 
@@ -329,7 +329,7 @@ async def accept_transfer(transfer_id: int, body: AcceptIn, db: AsyncSession = D
     if not still:
         t.status, t.resolved_at = "cancelled", utcnow()
         await db.commit()
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte n'est plus dans l'espace qui l'a proposé : transfert annulé.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte n'est plus chez la personne qui l'a proposé : transfert annulé.")
     dest = await _dest(db, user, body.org_id)
     t.status, t.resolved_at, t.resolved_by_user_id = "accepted", utcnow(), user.id
     result = await cm_access.move_account(db, t.platform, acc, dest, user.id)
@@ -392,7 +392,7 @@ async def ensure_shareable(db: AsyncSession, user: User, tenant: Tenant) -> Tena
         return tenant
     from sqlalchemy import update
     from src.models.cm import CmGoogleIdentity
-    org = Organization(name=(f"Espace de {user.name}" if user.name else "Mon espace")[:120], owner_user_id=user.id)
+    org = Organization(name=(f"Comptes de {user.name}" if user.name else "Mes comptes")[:120], owner_user_id=user.id)
     db.add(org)
     await db.flush()
     db.add(Membership(user_id=user.id, organization_id=org.id, role="admin", permissions={}))
@@ -665,7 +665,7 @@ async def remove_access(db: AsyncSession, org: Organization, email: str) -> bool
         return False
     if member is not None:
         if member.user_id == org.owner_user_id:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le propriétaire de l'espace ne peut pas être retiré.")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "La personne qui a créé ces comptes ne peut pas être retirée.")
         if member.role == "admin":
             await ensure_not_last_admin(db, org.id, "Il faut au moins un administrateur.")
         await db.delete(member)

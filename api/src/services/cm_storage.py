@@ -203,7 +203,7 @@ async def check_create(db: AsyncSession, org_id: Optional[int], owner_id: Option
                                 f"{owner_name}, propriétaire de ce compte, n'a pas encore relié de Google Drive : les vidéos "
                                 "sont rangées dans son Drive. Demandez-lui de le connecter (Bibliothèque → Stockage)."})
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "storage_required", "message":
-                            "Connectez d'abord un Google Drive à cet espace (Bibliothèque → Stockage) : vos vidéos y sont "
+                            "Connectez d'abord votre Google Drive (Bibliothèque → Stockage) : vos vidéos y sont "
                             "rangées. Sans Drive, impossible de créer une publication."})
     if needed <= 0:
         return
