@@ -287,16 +287,17 @@ class _Fanout:
 
     def add(self, uids: Iterable[int], *, key: str, title, body, data: dict, bell_data: dict,
             phone: bool, bell: bool, platform: Optional[str] = None, account_id: Optional[int] = None,
-            tag: Optional[str] = None, group: Optional[str] = None) -> None:
+            tag: Optional[str] = None, group: Optional[str] = None, email: bool = True) -> None:
         """`key` : type du catalogue ; `title` et `body` en français, ou fonctions de la langue (texte composé).
-        `group` : ce qui distingue deux e-mails du même type (défaut : le compte)."""
+        `group` : ce qui distingue deux e-mails du même type (défaut : le compte). `email=False` : l'appelant
+        envoie lui-même son e-mail (invitation : texte complet de services/cm_share.py)."""
         if phone or bell:
             kind = catalog.TYPES[key].bell_kind
             self.events.append({"uids": list(uids), "key": key, "kind": kind, "title": title, "body": body,
                                 "data": data, "phone": phone, "bell": bell, "platform": platform,
                                 "account_id": account_id, "tag": tag or kind,
                                 "bell_data": {**bell_data, "pref": key, "link": bell_data.get("link") or _link(kind, bell_data)},
-                                "group": group or (f"{platform}:{account_id}" if platform else "")})
+                                "group": group or (f"{platform}:{account_id}" if platform else ""), "email": email})
 
     def comment(self, c, uids: Iterable[int], phone: bool, bell: bool) -> None:
         for uid in uids:
@@ -349,7 +350,7 @@ class _Fanout:
                 if prefs.wants(key, "web", *where):
                     for s in self.subs_by_user.get(uid, []):
                         self._web(s, *text(i, e, person.lang(s.locale)), data, e["tag"])
-                if t.email and prefs.wants(key, "email", *where):
+                if t.email and e["email"] and prefs.wants(key, "email", *where):
                     alerts.append(cm_notif_email.Alert(uid, key, e["group"], title, body,
                                                        _email_link(key, *where)))
         for uid, items in self.phone_comments.items():
@@ -561,11 +562,12 @@ async def _drafts_ready(db: AsyncSession, fan: _Fanout, audience: _Audience, sin
 
 
 async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body, data: Optional[dict] = None,
-                        link: Optional[str] = None, ref: Optional[str] = None) -> int:
+                        link: Optional[str] = None, ref: Optional[str] = None, email: bool = True) -> int:
     """Événement propre à une personne (« Nouvelle connexion »…), envoyé tout de suite selon ses réglages :
     cloche, téléphones, navigateurs et e-mail (si le type en a un). `title` / `body` : français (traduits par
     src/i18n) ou fonctions de la langue. `ref` : identifiant de l'événement (jamais envoyé deux fois, et un
-    seul e-mail par `ref` dans la fenêtre du type). Rend le nombre de téléphones servis. Ne lève jamais.
+    seul e-mail par `ref` dans la fenêtre du type). `email=False` : pas d'e-mail d'alerte (l'appelant envoie le
+    sien selon `wants(key, "email")`). Rend le nombre de téléphones servis. Ne lève jamais.
     Valide (commit) la session `db` : ce que l'appelant y a ajouté part avec ; en cas d'erreur, seul ce que cette
     fonction a écrit est annulé (point de sauvegarde), jamais les changements de l'appelant. Appels réseau (Expo,
     navigateurs) faits ici : depuis une requête, préférer une tâche de fond si la latence compte."""
@@ -575,7 +577,8 @@ async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body
             phone, bell = (await fan.reserve(key, _crc(f"{user_id}:{ref}"))) if ref else (bool(fan.devices), True)
             payload = {"type": key, **(data or {})}
             fan.add([user_id], key=key, title=title, body=body, data=payload,
-                    bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=ref or "")
+                    bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=ref or "",
+                    email=email)
             await fan.finish()
     except Exception:
         logger.exception("cm notifications : %s en échec", key)

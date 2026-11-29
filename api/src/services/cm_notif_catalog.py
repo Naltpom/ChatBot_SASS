@@ -14,7 +14,7 @@ Niveaux (fixés par un admin de la plateforme, l'utilisateur garde le dernier mo
 - important : téléphone, navigateur et e-mail activés (si le type a un e-mail) ;
 - info      : téléphone et navigateur activés ; pas d'e-mail proposé.
 L'e-mail n'existe que pour les alertes qui demandent une action (échec, compte à reconnecter, permissions,
-stockage, nouvelle connexion) : jamais pour les commentaires ni les messages privés (spam, et le texte d'un
+stockage, nouvelle connexion, invitation à un groupe — celui-ci écrit par services/cm_share.py, plus complet) : jamais pour les commentaires ni les messages privés (spam, et le texte d'un
 message privé n'a rien à faire dans une boîte mail). Exception par compte « L'important seulement » : les types
 de niveau critique ou important.
 
@@ -34,11 +34,12 @@ logger = logging.getLogger(__name__)
 
 LEVELS = ("critique", "important", "info")
 CHANNELS = ("phone", "web", "email")
-CATEGORIES = ("important", "publications", "communaute", "securite")
+CATEGORIES = ("important", "publications", "communaute", "partage", "securite")
 CATEGORY_LABEL = {
     "important": ("Important", "Important"),
     "publications": ("Publications", "Posts"),
     "communaute": ("Communauté", "Community"),
+    "partage": ("Partage", "Sharing"),
     "securite": ("Sécurité", "Security"),
 }
 LEVEL_LABEL = {"critique": ("Critique", "Critical"), "important": ("Important", "Important"), "info": ("Info", "Info")}
@@ -108,6 +109,10 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "Comptes Instagram connectés officiellement.", "Instagram accounts connected officially.",
               "communaute", "info", platforms=("instagram",), instagram_api_only=True, bell_kind="messages",
               legacy="messages"),
+    NotifType("invitation", "Invitation à un groupe", "Invitation to a group",
+              "Quelqu'un vous donne accès à ses comptes : acceptez ou refusez dans Partage.",
+              "Someone gives you access to their accounts: accept or decline in Sharing.",
+              "partage", "important", email=True, account=False, bell_kind="invitation"),
     NotifType("new_login", "Nouvelle connexion", "New sign-in",
               "Une connexion à votre compte depuis un appareil inconnu.", "A sign-in to your account from an unknown device.",
               "securite", "critique", email=True, account=False, quiet_when_on_site=False, bell_kind="new_login"),
@@ -118,7 +123,8 @@ LEGACY_KEYS: dict[str, str] = {t.legacy: t.key for t in TYPES.values() if t.lega
 # Ligne de la cloche (cm_notifications.kind) → type, pour les lignes écrites avant `data.pref`.
 BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "draft": "tiktok_inbox",
                               "comments": "comments", "messages": "messages", "storage": "storage",
-                              "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login"}
+                              "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
+                              "invitation": "invitation"}
 
 
 def email_offered(t: NotifType, level: str) -> bool:

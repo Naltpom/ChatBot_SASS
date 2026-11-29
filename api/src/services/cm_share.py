@@ -17,12 +17,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
-from src.core.time import utcnow
 from src.i18n import LANG, tr, trf
 from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
-from src.models.cm_notifications import CmNotification
 from src.models.user import Organization, User
-from src.services import cm_access
+from src.services import cm_access, cm_notif_prefs
 from src.services.email_service import EMAIL_SIGNATURE, HELLO_EMAIL, HELLO_FROM, email_languages, send_account_email
 
 ROLE_LABEL = {"admin": "Admin", "editor": "Peut publier", "viewer": "Lecture seule"}
@@ -88,8 +86,9 @@ def invitation_link(share_id: int, registered: bool) -> str:
 
 
 async def notify_invitation(db: AsyncSession, s: CmGroupShare, g: CmGroup, by: User) -> None:
-    """Prévient la personne invitée (e-mail + cloche). À appeler avant le commit : la notification de la cloche est
-    ajoutée à la session ; l'e-mail part en arrière-plan. Langue : sa préférence si elle a un compte, sinon celle
+    """Prévient la personne invitée : e-mail (en arrière-plan) et, si elle a un compte, cloche + téléphone +
+    navigateur selon ses réglages (type « invitation » du catalogue). Valide la session (services/cm_push.py
+    notify_person) : à appeler une fois le partage prêt. Langue : sa préférence si elle a un compte, sinon celle
     de la personne qui invite."""
     target = await user_by_email(db, s.email)
     lang = ((await email_languages(db, [s.email])).get(s.email) or "fr") if target is not None else LANG.get()
@@ -104,13 +103,18 @@ async def notify_invitation(db: AsyncSession, s: CmGroupShare, g: CmGroup, by: U
              tr("Si vous n'attendiez pas cette invitation, vous pouvez ignorer ce message.", lang), "",
              tr(EMAIL_SIGNATURE, lang)]
     title = trf("{} vous invite sur « {} »", lang, who, g.name)
-    send_account_email([s.email], title, "\n".join(lines), kind="cm_invite", from_addr=HELLO_FROM,
-                       reply_to=HELLO_EMAIL, lang=lang, error_label="cm invitation")
+    # Personne inscrite : ses réglages de notifications décident de l'e-mail (type « invitation ») ; cloche, téléphone
+    # et navigateur passent par le moteur commun (services/cm_push.py), qui valide la session au passage.
+    if target is None or (await cm_notif_prefs.prefs_of(db, target.id)).wants("invitation", "email"):
+        send_account_email([s.email], title, "\n".join(lines), kind="cm_invite", from_addr=HELLO_FROM,
+                           reply_to=HELLO_EMAIL, lang=lang, error_label="cm invitation")
     if target is not None:
-        db.add(CmNotification(user_id=target.id, kind="invitation", title=title[:200],
-                              body=trf("Niveau « {} ». Acceptez ou refusez dans Partage.", lang, role),
-                              data={"type": "invitation", "share_id": s.id, "group_id": g.id,
-                                    "link": f"/partage?invitation={s.id}"}, created_at=utcnow()))
+        from src.services import cm_push
+        await cm_push.notify_person(
+            db, target.id, "invitation",
+            title=lambda lg: trf("{} vous invite sur « {} »", lg, who, g.name),
+            body=lambda lg: trf("Niveau « {} ». Acceptez ou refusez dans Partage.", lg, tr(ROLE_LABEL[s.role], lg or "fr")),
+            data={"share_id": s.id, "group_id": g.id}, link=f"/partage?invitation={s.id}", email=False)
 
 
 # --------------------------------------------------------------------------
