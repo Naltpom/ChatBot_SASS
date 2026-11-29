@@ -1,7 +1,8 @@
 // Bandeau « Nos conditions évoluent » (même règle que le site) : une nouvelle version d'un texte légal demande
 // l'accord de la personne (Administration → Textes légaux, sur le site). « Lire » ouvre la nouvelle version sur
 // cm.chapote.fr, « J'accepte » enregistre l'accord pour tous les textes concernés. Il ne bloque rien ; la croix
-// le cache jusqu'à la prochaine ouverture de l'app. Monté par la racine de l'app (_layout), au-dessus des onglets.
+// le cache jusqu'à la prochaine ouverture de l'app. Monté par la racine de l'app (_layout) ; affiché sur les onglets
+// seulement, juste au-dessus de leur barre.
 import { useSegments } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useState } from 'react'
@@ -15,7 +16,6 @@ import { useSession } from '../lib/session'
 import { Button, Icon, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 
-const HIDDEN_ON = ['login', 'auth', 'onboarding', 'blocked', 'welcome', 'reset-password', 'oauth-return', 'setup', 'join']
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 const line = (p: PendingLegal) => p.in_force
   ? t('{title} : nouvelle version en vigueur depuis le {date}', { title: p.title, date: day(p.effective_at) })
@@ -39,7 +39,9 @@ export function LegalBanner() {
     const app = AppState.addEventListener('change', s => { if (s === 'active') load() })
     return () => app.remove()
   }, [ready, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!ready || hidden || !pending.length || HIDDEN_ON.includes(segments[0] as string)) return null
+  // Seulement sur les onglets (au-dessus de leur barre) : jamais par-dessus une publication en cours ou un formulaire.
+  const onTabs = !segments.length || (segments[0] as string) === '(tabs)'
+  if (!ready || hidden || !pending.length || !onTabs) return null
   const accept = async () => {
     setBusy(true); setErr('')
     try { setPending((await acceptLegal(pending.map(p => p.id))).pending) }
