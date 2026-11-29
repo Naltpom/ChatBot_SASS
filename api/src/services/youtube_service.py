@@ -548,23 +548,24 @@ async def recent_videos(access_token: str, uploads_playlist: str, limit: int = 5
 
 
 # --------------------------------------------------------------------------
-# Commentaires (lecture : youtube.readonly ; réponse / modération : youtube.force-ssl)
+# Commentaires : lecture, réponse et modération demandent youtube.force-ssl (youtube.readonly ne suffit pas
+# pour commentThreads.list : 403 insufficientPermissions, vérifié en prod).
 # --------------------------------------------------------------------------
 
 async def comment_threads(access_token: str, video_id: str, limit: int = 50) -> list[dict]:
-    body = await _api("GET", "/commentThreads", access_token, params={
+    body = await _api("GET", "/youtube/v3/commentThreads", access_token, params={
         "part": "snippet,replies", "videoId": video_id, "maxResults": str(min(100, limit)),
         "order": "time", "textFormat": "plainText"})
     return [t for t in (body.get("items") or []) if isinstance(t, dict)]
 
 
 async def reply_comment(access_token: str, parent_id: str, text: str) -> str:
-    body = await _api("POST", "/comments", access_token, params={"part": "snippet"},
+    body = await _api("POST", "/youtube/v3/comments", access_token, params={"part": "snippet"},
                       json={"snippet": {"parentId": parent_id, "textOriginal": text}})
     return str(body.get("id") or "")
 
 
 async def hold_comment(access_token: str, comment_id: str) -> None:
     """Retire le commentaire de la vue publique (« en attente d'examen »)."""
-    await _api("POST", "/comments/setModerationStatus", access_token,
+    await _api("POST", "/youtube/v3/comments/setModerationStatus", access_token,
                params={"id": comment_id, "moderationStatus": "heldForReview"})

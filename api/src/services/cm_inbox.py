@@ -45,8 +45,8 @@ PENDING = {
                    "Les messages s'afficheront dès qu'elle sera accordée et le compte reconnecté.",
     "reply_yt": "Permission en attente de validation par Google (répondre et modérer sur YouTube). "
                 "Vous pouvez répondre depuis YouTube Studio en attendant.",
-    "read_yt": "Commentaires YouTube : activés après la vérification Google en cours. "
-               "Répondez depuis YouTube Studio en attendant.",
+    "read_yt": "Commentaires YouTube : en attente de validation par Google (permission « commentaires », puis "
+               "reconnexion de la chaîne). Répondez depuis YouTube Studio en attendant.",
     "tiktok": "TikTok ne donne pas accès aux commentaires aux applications comme Chapote : répondez dans l'appli TikTok.",
     "reconnect_ig": "Reconnectez ce compte (page Comptes, « Activer ») pour lire et répondre aux commentaires et messages "
                     "depuis Chapote : la permission est disponible, il suffit de l'accepter.",
@@ -64,10 +64,10 @@ def capabilities(platform: str, acc) -> dict:
         return {"read": False, "reply": False, "hide": False, "private_reply": False, "messages": False,
                 "source": None, "notice": PENDING["tiktok"]}
     if platform == "youtube":
-        r = bool(settings.YOUTUBE_COMMENTS_ENABLED)
-        w = r and yt.has_scope(acc, yt.SCOPE_FORCE_SSL)
-        return {"read": r, "reply": w, "hide": w, "private_reply": False, "messages": False,
-                "source": "api", "notice": None if w else PENDING["read_yt" if not r else "reply_yt"]}
+        # Lire comme répondre demande youtube.force-ssl (en attente de validation Google).
+        ok = bool(settings.YOUTUBE_COMMENTS_ENABLED) and yt.has_scope(acc, yt.SCOPE_FORCE_SSL)
+        return {"read": ok, "reply": ok, "hide": ok, "private_reply": False, "messages": False,
+                "source": "api", "notice": None if ok else PENDING["read_yt"]}
     if acc.mode == IG_MODE_ROUTINE:
         return {"read": True, "reply": True, "hide": True, "private_reply": True, "messages": False,
                 "source": "routine", "notice": None}

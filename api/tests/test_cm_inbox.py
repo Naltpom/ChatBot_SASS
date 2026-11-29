@@ -118,28 +118,41 @@ async def test_official_instagram_waits_for_permission_then_works(pg_session, cm
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_youtube_reads_comments_but_reply_waits_for_google(pg_session, cmenv, monkeypatch):
+async def test_youtube_comments_need_force_ssl(pg_session, cmenv, monkeypatch):
+    """youtube.readonly ne suffit pas pour lire les commentaires (403 en prod) : tout attend youtube.force-ssl."""
     from test_youtube import _account as _yt_account
     u = await _user(pg_session, "a@t.dev")
     acc = await _yt_account(pg_session, owner=u)
-    assert inbox.capabilities("youtube", acc)["read"] is False          # désactivé par défaut (audit Google)
+    assert inbox.capabilities("youtube", acc)["read"] is False          # désactivé par défaut
     pg_session.add(CmVideo(platform="youtube", account_id=acc.id, external_id="vid1", title="Short", published_at=utcnow()))
     await pg_session.commit()
 
     from src.core.config import settings
     monkeypatch.setattr(settings, "YOUTUBE_COMMENTS_ENABLED", True)
+    caps = inbox.capabilities("youtube", acc)
+    assert caps["read"] is False and "Google" in caps["notice"]         # jeton sans force-ssl
 
     async def threads(token, video_id, limit=50):
         return [{"snippet": {"topLevelComment": {"id": "yc1", "snippet": {"textDisplay": "Super", "authorDisplayName": "@ana",
                                                                           "likeCount": 2, "publishedAt": "2026-11-23T10:00:00Z"}}}}]
+    replies = []
+
+    async def reply(token, parent, text):
+        replies.append((parent, text))
+        return "r1"
     monkeypatch.setattr(yt, "comment_threads", threads)
+    monkeypatch.setattr(yt, "reply_comment", reply)
     async with Client(pg_session) as c:
+        h = c.as_(u)
+        assert (await h.post("/api/cm/inbox/sync")).json()["comments"] == 0
+        acc.scopes = f"{acc.scopes or ''} {yt.SCOPE_FORCE_SSL}"
+        await pg_session.commit()
+        assert inbox.capabilities("youtube", acc)["read"] is True
         h = c.as_(u)
         assert (await h.post("/api/cm/inbox/sync")).json()["comments"] == 1
         cid = (await h.get("/api/cm/inbox/comments")).json()[0]["id"]
         r = await h.post(f"/api/cm/comments/{cid}/reply", json={"text": "Merci"})
-        assert r.status_code == 403 and "Google" in r.json()["detail"]["message"]
-        assert (await h.post(f"/api/cm/comments/{cid}/ignore")).json()["status"] == "ignored"
+        assert r.status_code == 200 and replies == [("yc1", "Merci")]
 
 
 @pytest.mark.real_db
