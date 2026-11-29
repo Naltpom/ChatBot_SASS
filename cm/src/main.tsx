@@ -154,6 +154,8 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/" element={<Landing />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />
+        {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
+        <Route path="/register" element={<Navigate to="/inscription" replace />} />
         <Route path="/mot-de-passe-oublie" element={<Forgot />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/terms" element={<Legal doc="terms" />} />
@@ -215,6 +217,8 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         </Route>
         <Route path="/videos/:id" element={<VideoSheet />} />
         <Route path="/equipe" element={<Navigate to="/partage" replace />} />
+        <Route path="/app" element={<Navigate to="/partage" replace />} />
+        <Route path="/register" element={<Navigate to="/partage" replace />} />
         <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
         <Route path="/tiktok/callback" element={<Callback platform="tiktok" />} />
         <Route path="/youtube/callback" element={<Callback platform="youtube" />} />
