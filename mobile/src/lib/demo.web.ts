@@ -63,9 +63,9 @@ const identity = { done: state !== 'new', first_name: state === 'new' ? null : '
 
 // Lancement (bêta privée, maintenance) : api/src/services/cm_launch.py.
 const launchStatus = { available: !state.startsWith('waitlist'), maintenance: state === 'maintenance', maintenance_end: state === 'maintenance' ? iso(now + 2 * H + 15 * 60_000) : null }
-const betaEntry = state === 'waitlist-saved' ? { role: 'cm', accounts: '6-20', instagram: 'contes.du.soir', tiktok: 'contesdusoir', youtube: '@contesdusoir', android: true,
+const betaEntry = state === 'waitlist-saved' ? { role: 'cm', accounts: '6-20', price: '10-20', instagram: 'contes.du.soir', tiktok: 'contesdusoir', youtube: '@contesdusoir', android: true,
   play_email: 'nathan.phone@gmail.com', notify: true, message: null, created_at: iso(now - 2 * D), invited_at: null, filled_at: iso(now - 2 * D) }
-  : { role: null, accounts: null, instagram: null, tiktok: null, youtube: null, android: false, play_email: null, notify: true, message: null,
+  : { role: null, accounts: null, price: null, instagram: null, tiktok: null, youtube: null, android: false, play_email: null, notify: true, message: null,
       created_at: iso(now - 5 * 60_000), invited_at: null, filled_at: null }
 const launchMe = () => ({ ...launchStatus, access: state.startsWith('waitlist') ? 'waitlist' : state === 'maintenance' ? 'maintenance' : 'ok', staff: false, beta: false,
   entry: state.startsWith('waitlist') ? betaEntry : null, position: state === 'waitlist-saved' ? 512 : 619, total: 142, play_test_url: null })

@@ -3,7 +3,7 @@
 // pseudos, test Android avec l'adresse Google que demande Google Play). En attendant : la démo de l'app.
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, leaveWaitlist, saveBetaForm, type BetaAccounts, type BetaForm, type BetaRole } from '../api'
+import { ApiError, leaveWaitlist, saveBetaForm, type BetaAccounts, type BetaForm, type BetaPrice, type BetaRole } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Brand, Msg } from '../components/ui'
 import Demo from '../landing/Demo'
@@ -15,8 +15,12 @@ const ROLES: [BetaRole, string][] = [
   ['cm', 'Community manager'], ['createur', 'Créateur ou créatrice'], ['agence', 'Agence'], ['marque', 'Marque'], ['autre', 'Autre'],
 ]
 const ACCOUNTS: [BetaAccounts, string][] = [['1', '1'], ['2-5', '2 à 5'], ['6-20', '6 à 20'], ['20+', 'Plus de 20']]
+const PRICES: [BetaPrice, string][] = [
+  ['gratuit', 'Seulement si c’est gratuit'], ['0-5', 'Moins de 5 €'], ['5-10', '5 à 10 €'], ['10-20', '10 à 20 €'],
+  ['20-50', '20 à 50 €'], ['50+', 'Plus de 50 €'], ['nsp', 'Je ne sais pas encore'],
+]
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const EMPTY: BetaForm = { role: null, accounts: null, instagram: '', tiktok: '', youtube: '', android: false, play_email: '', notify: true, message: '' }
+const EMPTY: BetaForm = { role: null, accounts: null, price: null, instagram: '', tiktok: '', youtube: '', android: false, play_email: '', notify: true, message: '' }
 
 function Tick() {
   return <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>
@@ -51,7 +55,7 @@ export default function Waitlist() {
   useEffect(() => {
     if (!entry) return
     setForm({
-      role: entry.role, accounts: entry.accounts, instagram: entry.instagram || '', tiktok: entry.tiktok || '',
+      role: entry.role, accounts: entry.accounts, price: entry.price, instagram: entry.instagram || '', tiktok: entry.tiktok || '',
       youtube: entry.youtube || '', android: entry.android, play_email: entry.play_email || '', notify: entry.notify, message: entry.message || '',
     })
     setEditing(!entry.filled_at)
@@ -171,6 +175,16 @@ export default function Waitlist() {
               </fieldset>
 
               <fieldset className="lw-set">
+                <legend>{t('Combien seriez-vous prêt à payer par mois ?')}</legend>
+                <p className="field-hint">{t('Juste pour nous aider, rien n’est décidé : Chapote CM est gratuit pendant la bêta.')}</p>
+                <div className="lw-chips">
+                  {PRICES.map(([v, l]) => (
+                    <button key={v} type="button" className="chip" aria-pressed={form.price === v} onClick={() => set('price', form.price === v ? null : v)}>{t(l)}</button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className="lw-set">
                 <legend>{t('Vos réseaux')}</legend>
                 <p className="field-hint">{t('Pour voir ce que vous publiez. Votre pseudo, ou le lien du profil.')}</p>
                 <div className="lw-nets">
@@ -241,6 +255,7 @@ export default function Waitlist() {
               <dl>
                 {entry.role && <><dt>{t('Vous êtes')}</dt><dd>{t(ROLES.find(r => r[0] === entry.role)?.[1] || '')}</dd></>}
                 {entry.accounts && <><dt>{t('Comptes gérés')}</dt><dd>{t(ACCOUNTS.find(r => r[0] === entry.accounts)?.[1] || '')}</dd></>}
+                {entry.price && <><dt>{t('Prix par mois')}</dt><dd>{t(PRICES.find(r => r[0] === entry.price)?.[1] || '')}</dd></>}
                 {(entry.instagram || entry.tiktok || entry.youtube) && <><dt>{t('Réseaux')}</dt><dd className="lw-handles">
                   {entry.instagram && <span><PlatformLogo platform="instagram" size={16} />@{entry.instagram}</span>}
                   {entry.tiktok && <span><PlatformLogo platform="tiktok" size={16} />@{entry.tiktok}</span>}

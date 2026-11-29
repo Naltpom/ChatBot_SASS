@@ -97,7 +97,8 @@ liens signés, webhooks Meta). Refus : 403 (liste d'attente) ou 503 (maintenance
 avis), les liens d'invitation et la partie publique de l'assistant.
 
 **Liste d'attente.** À sa première visite, la personne a sa place (numéro, à partir de `CM_WAITLIST_START`) ;
-elle remplit ensuite, si elle veut, son profil bêta : prénom (nom du compte, affiché sur le ticket), rôle, nombre de comptes, pseudos Instagram / TikTok / YouTube, test de l'app
+elle remplit ensuite, si elle veut, son profil bêta : prénom (nom du compte, affiché sur le ticket), rôle, nombre de comptes, prix qu'elle serait prête à payer par mois
+(seulement gratuit, moins de 5 €, 5-10, 10-20, 20-50, plus de 50 €, ne sait pas ; répartition dans l'administration), pseudos Instagram / TikTok / YouTube, test de l'app
 Android (adresse du compte Google du téléphone : celle que Google Play demande pour le test fermé), message,
 « prévenez-moi à l'ouverture ». Elle peut effacer ses réponses (sa place reste) ; tout part avec le compte.
 Site : `cm/src/pages/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/app/waitlist.tsx`, `maintenance.tsx`

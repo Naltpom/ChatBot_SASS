@@ -28,7 +28,7 @@ from src.core.database import get_db
 from src.core.security import get_current_user, require_superadmin
 from src.core.time import utcnow
 from src.i18n import tr
-from src.models.cm_launch import ACCOUNTS, ROLES, CmWaitlist
+from src.models.cm_launch import ACCOUNTS, PRICES, ROLES, CmWaitlist
 from src.models.user import User
 from src.services import cm_launch as launch
 from src.services.email_service import HELLO_EMAIL, HELLO_FROM, _greeting, send_account_email
@@ -87,6 +87,7 @@ class FormIn(BaseModel):
     name: Optional[str] = Field(None, max_length=80)          # prénom ou nom affiché (compte Chapote)
     role: Optional[Literal[ROLES]] = None                    # type: ignore[valid-type]
     accounts: Optional[Literal[ACCOUNTS]] = None             # type: ignore[valid-type]
+    price: Optional[Literal[PRICES]] = None                  # type: ignore[valid-type]
     instagram: Optional[str] = Field(None, max_length=120)
     tiktok: Optional[str] = Field(None, max_length=120)
     youtube: Optional[str] = Field(None, max_length=160)
@@ -101,7 +102,7 @@ def _entry_out(e: Optional[CmWaitlist]) -> Optional[dict]:
     if e is None:
         return None
     return {
-        "role": e.role, "accounts": e.accounts, "instagram": e.instagram, "tiktok": e.tiktok,
+        "role": e.role, "accounts": e.accounts, "price": e.price, "instagram": e.instagram, "tiktok": e.tiktok,
         "youtube": e.youtube, "android": e.android, "play_email": e.play_email, "notify": e.notify,
         "message": e.message, "created_at": e.created_at.isoformat() + "Z" if e.created_at else None,
         "filled_at": e.filled_at.isoformat() + "Z" if e.filled_at else None,
@@ -171,6 +172,7 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
         user.name = name
     e.role = body.role
     e.accounts = body.accounts
+    e.price = body.price
     e.instagram = _handle(body.instagram, "Instagram")
     e.tiktok = _handle(body.tiktok, "TikTok")
     e.youtube = _youtube(body.youtube)
@@ -188,7 +190,7 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
 async def clear_form(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     e = await db.get(CmWaitlist, user.id)
     if e is not None:
-        for k in ("role", "accounts", "instagram", "tiktok", "youtube", "play_email", "message", "filled_at"):
+        for k in ("role", "accounts", "price", "instagram", "tiktok", "youtube", "play_email", "message", "filled_at"):
             setattr(e, k, None)
         e.android = False
         e.notify = False
@@ -236,6 +238,9 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
         "beta": await count(User.cm_access == "beta"),
         "to_notify": await count(CmWaitlist.notify.is_(True), CmWaitlist.notified_at.is_(None)),
     }
+    prices = dict((await db.execute(select(CmWaitlist.price, func.count()).where(CmWaitlist.price.isnot(None))
+                                    .group_by(CmWaitlist.price))).all())
+    stats["prices"] = {p: int(prices.get(p, 0)) for p in PRICES}
     return {**launch.public_state(), "stats": stats, "rows": [_row(e, u) for e, u in rows],
             "play_test_url": settings.CM_PLAY_TEST_URL or None}
 
@@ -302,10 +307,10 @@ def _csv(rows: list[list[str]], name: str) -> Response:
 async def admin_export(db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
     rows = (await db.execute(select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
                              .order_by(CmWaitlist.created_at.asc()))).all()
-    out = [["email", "nom", "acces", "role", "comptes", "instagram", "tiktok", "youtube", "android",
+    out = [["email", "nom", "acces", "role", "comptes", "prix_par_mois", "instagram", "tiktok", "youtube", "android",
             "email_google_play", "prevenir", "message", "inscrit_le"]]
     for e, u in rows:
-        out.append([u.email, u.name, u.cm_access or "liste", e.role or "", e.accounts or "", e.instagram or "",
+        out.append([u.email, u.name, u.cm_access or "liste", e.role or "", e.accounts or "", e.price or "", e.instagram or "",
                     e.tiktok or "", e.youtube or "", "oui" if e.android else "non", e.play_email or "",
                     "oui" if e.notify else "non", (e.message or "").replace("\n", " "),
                     e.created_at.strftime("%Y-%m-%d %H:%M") if e.created_at else ""])

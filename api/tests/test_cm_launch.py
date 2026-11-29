@@ -140,7 +140,7 @@ async def test_form_validation_position_and_leave(pg_session, beta):
     await pg_session.commit()
     async with Client(pg_session) as c:
         h = c.as_(a)
-        r = await h.put("/api/cm/launch/me", json={"name": "  Léa   Martin ", "role": "cm", "accounts": "2-5",
+        r = await h.put("/api/cm/launch/me", json={"name": "  Léa   Martin ", "role": "cm", "accounts": "2-5", "price": "10-20",
                                                    "instagram": "https://www.instagram.com/kiwi.signal/",
                                                    "tiktok": "@kiwi_signal", "youtube": "ghosthandsmusic",
                                                    "android": True, "notify": True, "message": "  Planifier  "})
@@ -148,7 +148,8 @@ async def test_form_validation_position_and_leave(pg_session, beta):
         me = r.json()
         e = me["entry"]
         assert (e["instagram"], e["tiktok"], e["youtube"]) == ("kiwi.signal", "kiwi_signal", "@ghosthandsmusic")
-        assert e["play_email"] == "a@t.dev" and e["message"] == "Planifier"
+        assert e["play_email"] == "a@t.dev" and e["message"] == "Planifier" and e["price"] == "10-20"
+        assert (await h.put("/api/cm/launch/me", json={"price": "100 euros"})).status_code == 422
         assert me["position"] == 478 and me["total"] == 1 and me["access"] == "waitlist" and me["play_test_url"] is None
         assert (await h.get("/api/auth/me")).json()["name"] == "Léa Martin"     # prénom du formulaire = nom du compte
         assert me["entry"]["filled_at"] is not None
@@ -168,6 +169,7 @@ async def test_form_validation_position_and_leave(pg_session, beta):
         e = r.json()["entry"]
         assert r.json()["total"] == 2 and r.json()["position"] == 478
         assert e["filled_at"] is None and e["notify"] is False and e["android"] is False and e["instagram"] is None
+        assert e["price"] is None
         assert (await c.as_(b).get("/api/cm/launch/me")).json()["position"] == 479
 
 
@@ -180,14 +182,16 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
     lurker = await _user(pg_session, "lurker@t.dev")
     await pg_session.commit()
     async with Client(pg_session) as c:
-        await c.as_(a).put("/api/cm/launch/me", json={"android": True, "play_email": "a.phone@gmail.com", "instagram": "aaa"})
-        await c.as_(b).put("/api/cm/launch/me", json={"android": False, "notify": True})
+        await c.as_(a).put("/api/cm/launch/me", json={"android": True, "play_email": "a.phone@gmail.com", "instagram": "aaa", "price": "5-10"})
+        await c.as_(b).put("/api/cm/launch/me", json={"android": False, "notify": True, "price": "gratuit"})
         await c.as_(lurker).get("/api/cm/launch/me")          # inscrit, formulaire pas rempli : visible aussi
         # Réservé au superadmin.
         assert (await c.as_(a).get("/api/cm/launch/admin")).status_code == 403
         assert (await c.http.post(f"/api/cm/launch/admin/{a.id}/access", json={"access": "beta"})).status_code == 403
         h = c.as_(admin)
         data = (await h.get("/api/cm/launch/admin")).json()
+        assert data["stats"]["prices"] == {"gratuit": 1, "0-5": 0, "5-10": 1, "10-20": 0, "20-50": 0, "50+": 0, "nsp": 0}
+        del data["stats"]["prices"]
         assert data["stats"] == {"total": 3, "android": 1, "notify": 3, "beta": 0, "to_notify": 3}
         assert [r["email"] for r in data["rows"]] == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
         assert data["rows"][2]["filled_at"] is None
@@ -204,7 +208,7 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         assert len(beta) == 1                      # déjà bêta : pas de second e-mail
         assert (await h.get("/api/cm/launch/admin/play.csv")).text.strip() == "a.phone@gmail.com"
         csv_text = (await h.get("/api/cm/launch/admin/export.csv")).text
-        assert csv_text.splitlines()[0].startswith("email,nom,acces") and "a@t.dev,a,beta" in csv_text
+        assert csv_text.splitlines()[0].startswith("email,nom,acces,role,comptes,prix_par_mois") and "a@t.dev,a,beta,,,5-10" in csv_text
         me = (await c.as_(a).get("/api/cm/launch/me")).json()
         assert me["access"] == "ok" and me["beta"] is True and me["play_test_url"] == settings.CM_PLAY_TEST_URL
         assert (await c.http.get("/api/cm/config")).status_code == 200

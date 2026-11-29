@@ -180,8 +180,10 @@ export interface LaunchStatus {
 }
 export type BetaRole = 'cm' | 'createur' | 'agence' | 'marque' | 'autre'
 export type BetaAccounts = '1' | '2-5' | '6-20' | '20+'
+/** Prix prêt à payer par mois (« nsp » : ne sait pas encore). */
+export type BetaPrice = 'gratuit' | '0-5' | '5-10' | '10-20' | '20-50' | '50+' | 'nsp'
 export interface BetaForm {
-  role: BetaRole | null; accounts: BetaAccounts | null
+  role: BetaRole | null; accounts: BetaAccounts | null; price: BetaPrice | null
   instagram: string | null; tiktok: string | null; youtube: string | null
   android: boolean; play_email: string | null; notify: boolean; message: string | null
 }
@@ -195,7 +197,7 @@ export interface BetaRow extends BetaEntry {
   signup_at: string | null; lang: string | null; notified_at: string | null
 }
 export interface BetaAdmin extends LaunchStatus {
-  stats: { total: number; android: number; notify: number; beta: number; to_notify: number }
+  stats: { total: number; android: number; notify: number; beta: number; to_notify: number; prices: Record<BetaPrice, number> }
   rows: BetaRow[]; play_test_url: string | null
 }
 export const getLaunchStatus = () => call<LaunchStatus>('/api/cm/launch/status')
