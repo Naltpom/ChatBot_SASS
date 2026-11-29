@@ -1,0 +1,217 @@
+"""Administration de la plateforme Chapote CM (cm.chapote.fr/admin), réservée aux superadmins.
+
+Toutes les routes passent par `require_superadmin` : en production, second facteur obligatoire, et une session
+ouverte par un appareil de confiance seul répond 403 `twofa_session_required` (le site lance alors la
+re-vérification POST /api/auth/2fa/step-up puis réessaie).
+
+- `GET /api/cm/admin` : le tableau de bord (un état par rubrique).
+- Niveaux des notifications (services/cm_admin_levels.py) :
+  `GET /api/cm/admin/notifications` ; `PUT /api/cm/admin/notifications/{key} {level}` ;
+  `DELETE /api/cm/admin/notifications/{key}` (retour au niveau du catalogue). Rendent la liste à jour.
+- Textes légaux (services/cm_legal.py) : `GET /api/cm/admin/legal` ; `PUT /api/cm/admin/legal/{kind}/draft`
+  (crée ou modifie le brouillon) ; `DELETE /api/cm/admin/legal/{kind}/draft` ;
+  `POST /api/cm/admin/legal/{kind}/publish`. Rendent la liste à jour.
+- « Quoi de neuf » (services/cm_changelog.py) : `GET /api/cm/admin/changelog[?q=]` ; `POST` ;
+  `PATCH /api/cm/admin/changelog/{id}` ; `DELETE /api/cm/admin/changelog/{id}`.
+"""
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.database import get_db
+from src.core.security import require_superadmin
+from src.core.time import utcnow
+from src.i18n import lang_of
+from src.models.cm_admin import CmChangelogEntry
+from src.models.user import User
+from src.services import cm_admin_levels, cm_changelog, cm_legal
+from src.services.cm_changelog import ChangelogError
+from src.services.cm_legal import LegalError
+
+router = APIRouter(prefix="/api/cm/admin", tags=["cm-admin"])
+
+
+def _lang(request: Request) -> Optional[str]:
+    return "en" if lang_of(request.headers) == "en" else None
+
+
+# --------------------------------------------------------------------------
+# Tableau de bord
+# --------------------------------------------------------------------------
+
+@router.get("")
+async def dashboard(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    """Un état en une ligne par rubrique : niveaux modifiés, textes publiés, nouveautés."""
+    lv = await cm_admin_levels.overview(db, _lang(request))
+    legal = []
+    for kind in cm_legal.KINDS:
+        cur = await cm_legal.current(db, kind)
+        nxt = await cm_legal.upcoming(db, kind)
+        draft = await cm_legal.draft_of(db, kind)
+        legal.append({"kind": kind, "title": cm_legal.label(kind, _lang(request)),
+                      "current": cur.version if cur else None, "upcoming": nxt.version if nxt else None,
+                      "draft": draft is not None})
+    now = utcnow()
+    counts = dict((await db.execute(select(CmChangelogEntry.published, func.count()).group_by(CmChangelogEntry.published))).all())
+    last = await db.scalar(select(func.max(CmChangelogEntry.published_at)).where(
+        CmChangelogEntry.published.is_(True), CmChangelogEntry.published_at <= now))
+    return {"notifications": {"types": len(lv["types"]), "overridden": sum(1 for t in lv["types"] if t["overridden"])},
+            "legal": legal,
+            "changelog": {"published": counts.get(True, 0), "drafts": counts.get(False, 0), "last": cm_changelog.iso(last)}}
+
+
+# --------------------------------------------------------------------------
+# Niveaux des notifications
+# --------------------------------------------------------------------------
+
+class LevelIn(BaseModel):
+    level: Literal["critique", "important", "info"]
+
+
+@router.get("/notifications")
+async def list_levels(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    return await cm_admin_levels.overview(db, _lang(request))
+
+
+@router.put("/notifications/{key}")
+async def set_level(key: str, body: LevelIn, request: Request, db: AsyncSession = Depends(get_db),
+                    user: User = Depends(require_superadmin)):
+    try:
+        await cm_admin_levels.set_level(db, key, body.level, user.id)
+    except KeyError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Type de notification inconnu.")
+    await db.commit()
+    return await cm_admin_levels.overview(db, _lang(request))
+
+
+@router.delete("/notifications/{key}")
+async def reset_level(key: str, request: Request, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(require_superadmin)):
+    try:
+        await cm_admin_levels.reset(db, key)
+    except KeyError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Type de notification inconnu.")
+    await db.commit()
+    return await cm_admin_levels.overview(db, _lang(request))
+
+
+# --------------------------------------------------------------------------
+# Textes légaux
+# --------------------------------------------------------------------------
+
+class DraftIn(BaseModel):
+    content: Optional[str] = Field(None, max_length=cm_legal.MAX_CONTENT)
+    content_en: Optional[str] = Field(None, max_length=cm_legal.MAX_CONTENT)
+    summary: Optional[str] = Field(None, max_length=cm_legal.MAX_SUMMARY)
+    summary_en: Optional[str] = Field(None, max_length=cm_legal.MAX_SUMMARY)
+    effective_at: Optional[str] = Field(None, max_length=40)     # « 2027-01-01 » (jour, heure de Paris)
+    requires_acceptance: Optional[bool] = None
+    notify: Optional[bool] = None
+
+
+def _legal_error(e: LegalError) -> HTTPException:
+    return HTTPException(e.status, str(e))
+
+
+@router.get("/legal")
+async def list_legal(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    return await cm_legal.admin_out(db, _lang(request))
+
+
+@router.put("/legal/{kind}/draft")
+async def save_draft(kind: str, body: DraftIn, request: Request, db: AsyncSession = Depends(get_db),
+                     user: User = Depends(require_superadmin)):
+    try:
+        await cm_legal.save_draft(db, kind, body.model_dump(exclude_unset=True), user.id)
+    except LegalError as e:
+        raise _legal_error(e)
+    await db.commit()
+    return await cm_legal.admin_out(db, _lang(request))
+
+
+@router.delete("/legal/{kind}/draft")
+async def delete_draft(kind: str, request: Request, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_superadmin)):
+    try:
+        await cm_legal.delete_draft(db, kind)
+    except LegalError as e:
+        raise _legal_error(e)
+    await db.commit()
+    return await cm_legal.admin_out(db, _lang(request))
+
+
+@router.post("/legal/{kind}/publish")
+async def publish(kind: str, request: Request, db: AsyncSession = Depends(get_db),
+                  user: User = Depends(require_superadmin)):
+    """Publie le brouillon. Les e-mails partent ensuite par lots (tâche planifiée), jamais deux fois."""
+    try:
+        await cm_legal.publish(db, kind, user.id)
+    except LegalError as e:
+        raise _legal_error(e)
+    await db.commit()
+    return await cm_legal.admin_out(db, _lang(request))
+
+
+# --------------------------------------------------------------------------
+# « Quoi de neuf »
+# --------------------------------------------------------------------------
+
+class EntryIn(BaseModel):
+    title: Optional[str] = Field(None, max_length=cm_changelog.MAX_TITLE)
+    title_en: Optional[str] = Field(None, max_length=cm_changelog.MAX_TITLE)
+    body: Optional[str] = Field(None, max_length=cm_changelog.MAX_BODY)
+    body_en: Optional[str] = Field(None, max_length=cm_changelog.MAX_BODY)
+    platform: Optional[Literal["all", "web", "app"]] = None
+    published: Optional[bool] = None
+    date: Optional[str] = Field(None, max_length=40)            # ISO ; vide : maintenant
+
+
+@router.get("/changelog")
+async def list_entries(q: Optional[str] = None, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_superadmin)):
+    now = utcnow()
+    return [cm_changelog.admin_out(e, now) for e in await cm_changelog.admin_list(db, q)]
+
+
+@router.post("/changelog", status_code=status.HTTP_201_CREATED)
+async def create_entry(body: EntryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    now = utcnow()
+    e = CmChangelogEntry(created_by=user.id, created_at=now, published_at=now, platform="all", published=False)
+    try:
+        cm_changelog.apply(e, body.model_dump(exclude_unset=True))
+    except ChangelogError as err:
+        raise HTTPException(err.status, str(err))
+    db.add(e)
+    await db.commit()
+    await db.refresh(e)
+    return cm_changelog.admin_out(e)
+
+
+async def _entry(db: AsyncSession, entry_id: int) -> CmChangelogEntry:
+    e = await db.get(CmChangelogEntry, entry_id)
+    if e is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nouveauté introuvable.")
+    return e
+
+
+@router.patch("/changelog/{entry_id}")
+async def update_entry(entry_id: int, body: EntryIn, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_superadmin)):
+    e = await _entry(db, entry_id)
+    try:
+        cm_changelog.apply(e, body.model_dump(exclude_unset=True))
+    except ChangelogError as err:
+        raise HTTPException(err.status, str(err))
+    await db.commit()
+    await db.refresh(e)
+    return cm_changelog.admin_out(e)
+
+
+@router.delete("/changelog/{entry_id}")
+async def delete_entry(entry_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    await db.delete(await _entry(db, entry_id))
+    await db.commit()
+    return {"ok": True}

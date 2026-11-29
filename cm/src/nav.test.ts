@@ -31,6 +31,16 @@ test('pastille de l’avatar : les invitations comptées, le reste en simple poi
   assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0 }), null)
 })
 
+test('administration : titre de chaque rubrique, retour au tableau de bord ; nouveautés hors pastille de l’avatar', () => {
+  assert.equal(pageTitle('/admin'), 'Administration')
+  assert.equal(pageTitle('/admin/legal'), 'Textes légaux')
+  assert.equal(pageTitle('/admin/nouveautes'), 'Nouveautés')
+  assert.equal(pageTitle('/quoi-de-neuf'), 'Quoi de neuf')
+  assert.equal(backTo('/admin/notifications'), '/admin')
+  assert.equal(backTo('/admin'), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 3 }), null)
+})
+
 test('anciennes adresses de /reglages : vers la bonne rubrique', () => {
   assert.equal(legacyTarget('#notifications', ''), '/reglages/notifications')
   assert.equal(legacyTarget('#2fa', ''), '/reglages/securite')

@@ -24,6 +24,7 @@ import { takeResume } from '../lib/app-icon'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { PageTitle } from '../ui/ScopeBar'
+import { LegalBanner } from '../features/LegalBanner'
 import { t } from '../lib/i18n'
 
 loadFonts()
@@ -130,7 +131,9 @@ function Gate() {
         <Stack.Screen name="oauth-return" options={{ title: t('Connexion du compte'), presentation: 'modal' }} />
         <Stack.Screen name="onboarding" options={{ title: '', headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="blocked" options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="whats-new" options={{ title: t('Quoi de neuf') }} />
       </Stack>
+      <LegalBanner />
       <UpdateBanner visible={updateReady} />
     </>
   )

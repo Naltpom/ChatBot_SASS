@@ -1,0 +1,104 @@
+"""Administration de la plateforme Chapote CM (superadmin) : niveaux des notifications, versions des textes
+légaux et acceptations, « Quoi de neuf ».
+
+- `CmNotifLevel` : niveau d'importance choisi par l'admin pour un type de notification (il remplace celui du
+  catalogue services/cm_notif_catalog.py ; sans ligne : le niveau du catalogue).
+- `CmLegalVersion` : une version d'un texte légal (conditions d'utilisation, confidentialité, conditions de
+  vente). Brouillon (une seule par texte, `version` vide), puis publiée avec un numéro (1, 2…) : jamais modifiée
+  ensuite, une correction = une nouvelle version. `requires_acceptance` : un bandeau demande l'accord de chaque
+  personne inscrite avant la publication. `notify` : e-mail à chacune (envoi par lots, services/cm_legal.py).
+- `CmLegalAcceptance` : l'accord d'une personne à une version.
+- `CmLegalEmail` : l'e-mail d'une version envoyé (ou en cours d'envoi) à une personne ; la ligne est posée AVANT
+  l'envoi (une seule par personne et version) : un nouvel essai ou un deuxième serveur n'envoie jamais deux fois.
+- `CmChangelogEntry` : une nouveauté de « Quoi de neuf » (site, app ou les deux), visible à partir de sa date si
+  elle est publiée.
+- `CmChangelogSeen` : dernière ouverture de « Quoi de neuf » par une personne (pastille « nouveau »).
+"""
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, text
+
+from src.core.database import Base
+from src.core.time import utcnow
+
+
+class CmNotifLevel(Base):
+    __tablename__ = "cm_admin_notif_levels"
+
+    key = Column(String(40), primary_key=True)          # cm_notif_catalog.TYPES
+    level = Column(String(12), nullable=False)          # critique | important | info
+    updated_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmLegalVersion(Base):
+    __tablename__ = "cm_legal_versions"
+    __table_args__ = (
+        UniqueConstraint("kind", "version", name="uq_cm_legal_versions_kind_version"),
+        # Un seul brouillon par texte.
+        Index("uq_cm_legal_versions_draft", "kind", unique=True, postgresql_where=text("version IS NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(String(20), nullable=False)           # terms | privacy | sales
+    version = Column(Integer, nullable=True)            # vide tant que c'est un brouillon
+    content = Column(Text, nullable=False)              # Markdown, français
+    content_en = Column(Text, nullable=True)            # Markdown, anglais (vide : le français)
+    summary = Column(Text, nullable=True)               # ce qui change (e-mail, bandeau), français
+    summary_en = Column(Text, nullable=True)
+    effective_at = Column(DateTime, nullable=True)      # date d'entrée en vigueur (UTC)
+    requires_acceptance = Column(Boolean, nullable=False, default=False, server_default=false())
+    notify = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, nullable=False)
+    published_at = Column(DateTime, nullable=True)
+    published_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # E-mails de la publication : nombre de personnes à prévenir (figé à la publication), fin des envois.
+    emails_total = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    emails_done_at = Column(DateTime, nullable=True)
+
+
+class CmLegalAcceptance(Base):
+    __tablename__ = "cm_legal_acceptances"
+    __table_args__ = (UniqueConstraint("user_id", "version_id", name="uq_cm_legal_acceptances_user_version"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    version_id = Column(Integer, ForeignKey("cm_legal_versions.id", ondelete="CASCADE"), nullable=False, index=True)
+    accepted_at = Column(DateTime, default=utcnow, nullable=False)
+    via = Column(String(12), nullable=True)             # web | app
+
+
+class CmLegalEmail(Base):
+    __tablename__ = "cm_legal_emails"
+    __table_args__ = (UniqueConstraint("version_id", "user_id", name="uq_cm_legal_emails_version_user"),)
+
+    id = Column(Integer, primary_key=True)
+    version_id = Column(Integer, ForeignKey("cm_legal_versions.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    status = Column(String(10), nullable=False, default="reserved")   # reserved | sent | failed
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    sent_at = Column(DateTime, nullable=True)
+
+
+class CmChangelogEntry(Base):
+    __tablename__ = "cm_changelog_entries"
+    __table_args__ = (Index("ix_cm_changelog_entries_published", "published", "published_at"),)
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String(160), nullable=False)
+    title_en = Column(String(160), nullable=True)
+    body = Column(Text, nullable=False)
+    body_en = Column(Text, nullable=True)
+    platform = Column(String(8), nullable=False, default="all")       # all | web | app
+    published = Column(Boolean, nullable=False, default=False, server_default=false())
+    published_at = Column(DateTime, nullable=False, default=utcnow)   # date affichée ; visible à partir d'elle
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmChangelogSeen(Base):
+    __tablename__ = "cm_changelog_seen"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    seen_at = Column(DateTime, nullable=False, default=utcnow)

@@ -573,6 +573,11 @@ THEMES: dict[str, EmailTheme] = {
         accent="#E25549", wash="#FCEAE8", eyebrow="ACTION REQUISE",
         eyebrow_color="#C0392B", cta="Ouvrir Chapote CM",
         layout="epure"),
+    # Nouvelle version des conditions de Chapote CM (services/cm_legal.py).
+    "cm_legal": EmailTheme(
+        accent="#2C6CA8", wash="#E7F0F8", eyebrow="INFORMATION",
+        eyebrow_color="#235A8E", cta="Lire la nouvelle version",
+        layout="epure"),
 }
 
 
@@ -780,6 +785,16 @@ def send_account_email(recipients: list[str], subject: str, text: str, *,
         send_email(recipients, subject, text, reply_to=reply_to, html=html,
                    from_addr=from_addr, inline_images=_inline_logos_for(html)),
         error_label=error_label)
+
+
+async def deliver_account_email(recipients: list[str], subject: str, text: str, *, kind: str = "default",
+                                reply_to: str = SUPPORT_EMAIL, from_addr: Optional[str] = None,
+                                lang: Optional[str] = None) -> bool:
+    """Comme send_account_email, mais attendu : pour les envois en série et à un rythme choisi (e-mails à tous les
+    utilisateurs, par lots). Rend True si l'e-mail est parti ; ne lève jamais."""
+    html = render_email_html(text, theme=_theme_for(kind), lang=lang)
+    return await send_email(recipients, subject, text, reply_to=reply_to, html=html, from_addr=from_addr,
+                            inline_images=_inline_logos_for(html))
 
 
 def send_org_member_email(email: str, org_name: str, role: str, *,

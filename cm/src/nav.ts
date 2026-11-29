@@ -7,7 +7,9 @@ const TITLES: [string, string][] = [
   ...SECTIONS.map(s => [`/reglages/${s.id}`, s.label] as [string, string]),
   ['/reglages', 'Réglages'], ['/planning', 'Planning'], ['/stats', 'Stats'], ['/videos', 'Stats'],
   ['/commentaires', 'Commentaires'], ['/a-valider', 'À valider'], ['/comptes', 'Comptes'], ['/partage', 'Partage'],
-  ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'], ['/admin', 'Administration'],
+  ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
+  ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
+  ['/admin', 'Administration'],
 ]
 const under = (path: string, p: string) => path === p || path.startsWith(`${p}/`)
 
@@ -20,14 +22,17 @@ export function pageTitle(path: string): string | null {
 export function backTo(path: string): string | null {
   if (path === '/nouvelle') return '/planning'
   if (path.startsWith('/reglages/')) return '/reglages'
+  if (path.startsWith('/admin/')) return '/admin'
   return null
 }
 
-export interface Waiting { invitations: number; reconnect: number; drafts: number }
+/** Ce qui attend, par ligne du menu « Moi » ; `news` : nouveautés de « Quoi de neuf » pas encore vues. */
+export interface Waiting { invitations: number; reconnect: number; drafts: number; news: number }
 export type Badge = { kind: 'count'; n: number } | { kind: 'dot' } | null
 
 /** Pastille de l'avatar (téléphone) : le nombre d'invitations, qui attendent une réponse ; sinon un point si un
- *  compte est à reconnecter ou si des vidéos sont à valider. Jamais une somme de choses sans rapport. */
+ *  compte est à reconnecter ou si des vidéos sont à valider. Jamais une somme de choses sans rapport. Les
+ *  nouveautés ne comptent pas : rien à faire, leur point reste sur la ligne « Quoi de neuf ». */
 export function avatarBadge(w: Waiting): Badge {
   if (w.invitations > 0) return { kind: 'count', n: w.invitations }
   return w.reconnect > 0 || w.drafts > 0 ? { kind: 'dot' } : null

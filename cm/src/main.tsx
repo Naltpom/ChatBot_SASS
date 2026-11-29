@@ -67,8 +67,14 @@ const AssistantSettings = lazyPage(() => import('./pages/AssistantSettings'))
 const Help = lazyPage(() => import('./pages/settings/Help'))
 const AiPolicy = lazyPage(() => import('./pages/AiPolicy'))
 const Promo = lazyPage(() => import('./pages/Promo'))
+const WhatsNew = lazyPage(() => import('./pages/WhatsNew'))
+const Admin = lazyPage(() => import('./pages/admin/Admin'))
+const AdminHome = lazyPage(() => import('./pages/admin/Admin').then(m => ({ default: m.AdminHome })))
+const AdminNotifications = lazyPage(() => import('./pages/admin/Notifications'))
+const AdminLegal = lazyPage(() => import('./pages/admin/Legal'))
+const AdminNews = lazyPage(() => import('./pages/admin/News'))
 
-const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/avis', '/politique-ia']
+const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia']
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
 
@@ -102,7 +108,7 @@ function Shell() {
   const { me, ready } = useSession()
   const { pathname } = useLocation()
   useEffect(() => {
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname.startsWith("/promo")) return   // la landing, les pages légales et /promo posent leur titre
+    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname.startsWith("/promo")) return   // la landing, les pages légales et /promo posent leur titre
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me])
 
@@ -144,6 +150,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/mot-de-passe-oublie" element={<Forgot />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/terms" element={<Legal doc="terms" />} />
+        <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
         <Route path="/avis" element={<Contact />} />
         <Route path="*" element={ready ? <ToLogin /> : <Splash />} />
@@ -158,6 +165,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/mot-de-passe-oublie" element={<Navigate to="/" replace />} />
       <Route path="/privacy" element={<Suspense fallback={<Splash />}><Legal doc="privacy" /></Suspense>} />
       <Route path="/terms" element={<Suspense fallback={<Splash />}><Legal doc="terms" /></Suspense>} />
+      <Route path="/cgv" element={<Suspense fallback={<Splash />}><Legal doc="sales" /></Suspense>} />
       <Route path="/politique-ia" element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
@@ -189,6 +197,14 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/personnes" element={<Navigate to="/partage" replace />} />
         <Route path="/a-valider" element={<Drafts />} />
         <Route path="/commentaires" element={<Comments />} />
+        <Route path="/quoi-de-neuf" element={<WhatsNew />} />
+        <Route path="/admin" element={<Admin />}>
+          <Route index element={<AdminHome />} />
+          <Route path="notifications" element={<AdminNotifications />} />
+          <Route path="legal" element={<AdminLegal />} />
+          <Route path="nouveautes" element={<AdminNews />} />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
+        </Route>
         <Route path="/videos/:id" element={<VideoSheet />} />
         <Route path="/equipe" element={<Navigate to="/partage" replace />} />
         <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />

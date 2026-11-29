@@ -2,6 +2,6 @@
 export const FEATURES = {
   /** Commentaires (onglet, fiche vidéo, notifications) et messages privés Instagram. */
   comments: true,
-  /** « Quoi de neuf » (whats-new.tsx) dans la feuille « Moi » : à passer à true avec la page. */
-  whatsNew: false,
+  /** « Quoi de neuf » (whats-new.tsx) dans la feuille « Moi ». */
+  whatsNew: true,
 }
