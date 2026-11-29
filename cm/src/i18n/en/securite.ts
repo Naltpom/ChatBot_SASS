@@ -48,7 +48,7 @@ const EN: Record<string, string> = {
     'Your fingerprint, your face or Windows Hello: nothing to remember, and it also lets you sign in without a password.',
   'Utiliser une application d’authentification': 'Use an authenticator app',
   'Obligatoire pour votre compte.': 'Required for your account.',
-  'Demandée à chaque connexion sur un nouvel appareil.': 'Asked at each sign-in on a new device.',
+  'Demandée à la connexion, sauf sur vos appareils de confiance (14 jours).': 'Asked at sign-in, except on your trusted devices (14 days).',
   'Ajoutée {ago}': 'Added {ago}',
   'Ajouter une autre clé d’accès': 'Add another passkey',
   'Ce navigateur ne sait pas créer de clé d’accès.': 'This browser can’t create passkeys.',

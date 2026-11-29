@@ -8,7 +8,7 @@
 //   toutes les 2 semaines), s'il y en a ;
 // - Mot de passe : dans Mon compte (lien).
 // Ajouter une méthode depuis une session ouverte par un appareil de confiance demande de re-vérifier (StepUp).
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   addPasskey, get2fa, getSessions, regenerateCodes, regenerateCodesWithPasskey, removePasskey, revokeOtherSessions,
@@ -85,6 +85,9 @@ export default function Security() {
   const { hash } = useLocation()
   const { guard, dialog } = useStepUp()
   const [note, setNote] = useState<Note>(null)
+  // Le message s'affiche en haut de la page : ramené à l'écran (action lancée plus bas, sur un téléphone surtout).
+  const noteRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (note) noteRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [note])
   const [tf, setTf] = useState<TwoFAStatus | null>(null)
   const [devs, setDevs] = useState<{ sessions: SessionRow[]; trusted_devices: TrustedRow[] } | null>(null)
   const [loadErr, setLoadErr] = useState('')
@@ -239,7 +242,7 @@ export default function Security() {
       <h2 id="t-2fa">{t('Vérification en deux étapes')}</h2>
       <p className="small" style={{ margin: 0 }}>
         <span className="status-ok strong"><Icon name="check" size={16} /> {t('Activée')}</span>
-        {' · '}{tf.required ? t('Obligatoire pour votre compte.') : t('Demandée à chaque connexion sur un nouvel appareil.')}
+        {' · '}{tf.required ? t('Obligatoire pour votre compte.') : t('Demandée à la connexion, sauf sur vos appareils de confiance (14 jours).')}
       </p>
 
       <h3 className="sec-sub">{t('Clés d’accès')}</h3>
@@ -288,7 +291,7 @@ export default function Security() {
   return (
     <>
       <SetHead title={t('Sécurité et connexion')} />
-      {note && <Msg kind={note.kind}>{note.text}</Msg>}
+      {note && <div ref={noteRef}><Msg kind={note.kind}>{note.text}</Msg></div>}
       {loadErr && !tf && !devs && <Msg kind="err">{loadErr}</Msg>}
       {!enabled && verification}
 

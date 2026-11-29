@@ -1,4 +1,3 @@
-import { t } from '../../lib/i18n'
 // Réglages → Sécurité et connexion (même structure que le site, /reglages/securite) :
 // - sans vérification en deux étapes : une proposition, une phrase pour dire pourquoi ;
 // - Appareils connectés (où mène l'alerte « Nouvelle connexion ») : ce téléphone d'abord, déconnecter un appareil
@@ -24,6 +23,7 @@ import { enablePasskey, forgetPasskey, passkeyAvailable, passkeyDone, passkeyErr
 import { showDialog } from '../../ui/dialog'
 import { TwoFASheet } from '../../features/TwoFASheet'
 import { NavRow, useSaved } from '../../features/settings'
+import { t } from '../../lib/i18n'
 
 function Badge({ label }: { label: string }) {
   const { c } = useTheme()
@@ -46,6 +46,7 @@ export default function Security() {
   const [totpOpen, setTotpOpen] = useState(false)
   const [regen, setRegen] = useState(false)
   const [regenCode, setRegenCode] = useState('')
+  const [regenErr, setRegenErr] = useState('')
   const [codes, setCodes] = useState<string[] | null>(null)
 
   const load2fa = useCallback(() => get2fa().then(setTf).catch(e => setMsg({ kind: 'err', text: (e as Error).message })), [])
@@ -106,10 +107,14 @@ export default function Security() {
         { text: t('Retirer'), style: 'destructive', onPress: () => run(async () => { await deletePasskey(k.id); await load2fa(); await refresh() }) },
       ])
   }
-  const submitRegen = () => run(async () => {
-    const r = await regenerateCodes(regenCode.replace(/\s/g, ''))
-    setRegen(false); setRegenCode(''); setCodes(r.recovery_codes); await load2fa()
-  })
+  // Erreur (code faux) montrée dans la fenêtre : le message de la page est caché derrière.
+  const submitRegen = async () => {
+    setRegenErr('')
+    try {
+      const r = await regenerateCodes(regenCode.replace(/\s/g, ''))
+      setRegen(false); setRegenCode(''); setCodes(r.recovery_codes); await load2fa()
+    } catch (e) { setRegenErr((e as Error)?.message || t('Erreur')) }
+  }
 
   // ---- Appareils
   const revoke = (s: SessionRow) => {
@@ -169,7 +174,7 @@ export default function Security() {
       <Label>{t('Vérification en deux étapes')}</Label>
       <Row gap={6}>
         <Icon name="check" size={16} color={c.ok} />
-        <Txt small style={{ flex: 1 }}><Txt small bold color={c.ok}>{t('Activée')}</Txt>{' · '}{tf.required ? t('Obligatoire pour votre compte.') : t('Demandée à chaque connexion sur un nouvel appareil.')}</Txt>
+        <Txt small style={{ flex: 1 }}><Txt small bold color={c.ok}>{t('Activée')}</Txt>{' · '}{tf.required ? t('Obligatoire pour votre compte.') : t('Demandée à la connexion, sauf sur vos appareils de confiance (14 jours).')}</Txt>
       </Row>
 
       {passkeyAvailable ? (
@@ -218,7 +223,7 @@ export default function Security() {
           {tf.recovery_remaining === 0 ? t('Plus aucun code : créez-en de nouveaux.')
             : tf.recovery_remaining === 1 ? t('1 code restant, à usage unique.') : t('{n} codes restants, à usage unique.', { n: tf.recovery_remaining })}
         </Txt>
-        {tf.totp_enabled ? <Button small title={t('Nouveaux codes')} onPress={() => { setRegenCode(''); setRegen(true) }} /> : null}
+        {tf.totp_enabled ? <Button small title={t('Nouveaux codes')} onPress={() => { setRegenCode(''); setRegenErr(''); setRegen(true) }} /> : null}
       </Row>
       {!tf.totp_enabled ? <Txt size={12} muted>{t('De nouveaux codes se créent avec votre clé d’accès, sur le site (Réglages → Sécurité et connexion).')}</Txt> : null}
     </Card>
@@ -291,6 +296,7 @@ export default function Security() {
         <Txt muted>{t('Les anciens codes ne marcheront plus.')}</Txt>
         <Field label={t('Code de l’application d’authentification')} value={regenCode} onChangeText={setRegenCode}
           keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" onSubmitEditing={submitRegen} />
+        {regenErr ? <Msg kind="err">{regenErr}</Msg> : null}
         <Button kind="primary" title={t('Créer de nouveaux codes')} onPress={submitRegen} disabled={regenCode.replace(/\s/g, '').length < 6} />
       </Sheet>
       <Sheet visible={!!codes} title={t('Vos codes de secours')} onClose={() => setCodes(null)}>

@@ -163,7 +163,10 @@ export default function Login() {
             <>
               <Txt bold size={22} accessibilityRole="header">{recovery ? t('Code de secours') : t('Code de connexion')}</Txt>
               <Txt muted>{recovery ? t('Entrez un de vos codes de secours.') : t('Le code à 6 chiffres de votre application d’authentification.')}</Txt>
-              {keyOnly && !canPasskey ? <Msg>{t('Ce compte se vérifie avec une clé d’accès, que l’app ne sait pas utiliser : entrez un code de secours. Ensuite, activez l’empreinte dans Réglages → Sécurité et connexion pour ne plus en avoir besoin.')}</Msg> : null}
+              {keyOnly && !canPasskey ? <Msg>{challenge.methods.recovery
+                ? t('Ce compte se vérifie avec une clé d’accès, que l’app ne sait pas utiliser : entrez un code de secours. Ensuite, activez l’empreinte dans Réglages → Sécurité et connexion pour ne plus en avoir besoin.')
+                : t('Ce compte se vérifie avec une clé d’accès, que l’app ne sait pas utiliser, et il ne lui reste aucun code de secours. Connectez-vous sur cm.chapote.fr avec votre clé, créez de nouveaux codes (Réglages → Sécurité et connexion), puis revenez ici.')}</Msg> : null}
+              {keyOnly && !canPasskey && !challenge.methods.recovery ? null : <>
               <CodeInput value={code} recovery={recovery} onChange={v => {
                 setCode(v)
                 // 6 chiffres tapés : validé tout de suite, sans chercher le bouton.
@@ -171,6 +174,7 @@ export default function Login() {
               }} onSubmit={viaCode} />
               <Button kind="primary" title={t('Valider')} onPress={viaCode} disabled={!code.trim()} />
               {!code.trim() ? <Missing items={[t('le code')]} /> : null}
+              </>}
               {challenge.methods.recovery && challenge.methods.totp ? <Button kind="ghost" title={recovery ? t('Utiliser le code de l’application') : t('Utiliser un code de secours')} onPress={() => setRecovery(!recovery)} /> : null}
               {canPasskey ? <Button kind="ghost" icon="shield" title={t('Utiliser mon empreinte')} onPress={() => { setUseCode(false); viaPasskey() }} /> : null}
               <Button kind="ghost" title={t('Retour')} onPress={() => { setChallenge(null); setCode('') }} />

@@ -182,6 +182,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Ce navigateur cesse de recevoir les notifications (abonnement retiré avant de couper la session). Google ne
   // reconnecte plus tout seul ce navigateur (connexion automatique) : sinon « Se déconnecter » ne tiendrait pas.
   const signOut = async () => {
+    // Départ voulu : un 401 pendant la déconnexion (session déjà retirée) n'est pas une « session expirée ».
+    meRef.current = null
     forgetGoogleAuto()
     try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null) }
   }

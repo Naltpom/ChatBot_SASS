@@ -606,8 +606,6 @@ async def test_recovery_codes_regenerated_with_a_passkey(db_app, mails, monkeypa
         assert len(r.json()["recovery_codes"]) == 10
     await db.refresh(user)
     assert len(user.twofa_recovery) == 10 and "vieux" not in user.twofa_recovery
-    async with _browser() as b:
-        await _login(b, "pkother@test.dev") if False else None
     # Sans clé d'accès : rien à proposer.
     async with _browser() as c:
         nobody = await _seed_user(db, email="nokey@test.dev")

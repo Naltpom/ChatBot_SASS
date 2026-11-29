@@ -3,6 +3,8 @@ const EN: Record<string, string> = {
   // Connexion (app/login.tsx)
   'Ce compte se vérifie avec une clé d’accès, que l’app ne sait pas utiliser : entrez un code de secours. Ensuite, activez l’empreinte dans Réglages → Sécurité et connexion pour ne plus en avoir besoin.':
     'This account is verified with a passkey, which the app can’t use: enter a backup code. Then turn on fingerprint sign-in in Settings → Security and sign-in so you won’t need one again.',
+  'Ce compte se vérifie avec une clé d’accès, que l’app ne sait pas utiliser, et il ne lui reste aucun code de secours. Connectez-vous sur cm.chapote.fr avec votre clé, créez de nouveaux codes (Réglages → Sécurité et connexion), puis revenez ici.':
+    'This account is verified with a passkey, which the app can’t use, and it has no backup codes left. Sign in on cm.chapote.fr with your passkey, create new codes (Settings → Security and sign-in), then come back here.',
 
   // Réglages → Sécurité et connexion (app/settings/security.tsx)
   'C’est votre seule méthode : la vérification en deux étapes sera désactivée.': 'It’s your only method: two-step verification will be turned off.',
@@ -25,7 +27,7 @@ const EN: Record<string, string> = {
   'Ou ajoutez une clé d’accès (empreinte, visage, Windows Hello) sur le site cm.chapote.fr : Réglages → Sécurité et connexion.':
     'Or add a passkey (fingerprint, face, Windows Hello) on the cm.chapote.fr website: Settings → Security and sign-in.',
   'Obligatoire pour votre compte.': 'Required for your account.',
-  'Demandée à chaque connexion sur un nouvel appareil.': 'Asked at each sign-in on a new device.',
+  'Demandée à la connexion, sauf sur vos appareils de confiance (14 jours).': 'Asked at sign-in, except on your trusted devices (14 days).',
   'Empreinte dans l’app': 'Fingerprint in the app',
   'Activée sur ce téléphone : à la connexion, l’empreinte remplace le code.': 'On for this phone: at sign-in, your fingerprint replaces the code.',
   'À la connexion dans l’app, votre empreinte ou votre visage remplace le code.': 'When you sign in to the app, your fingerprint or face replaces the code.',
