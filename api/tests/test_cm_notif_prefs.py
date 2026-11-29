@@ -42,7 +42,8 @@ def test_catalog_platforms_and_channels():
     assert "storage" not in account_types("tiktok") and "new_login" not in account_types("youtube")
     t = catalog.TYPES
     # E-mail : seulement les alertes qui demandent une action, jamais commentaires ni messages.
-    assert [k for k in t if catalog.email_offered(t[k], t[k].level)] == ["failed", "reconnect", "permissions", "storage", "new_login"]
+    assert [k for k in t if catalog.email_offered(t[k], t[k].level)] == ["failed", "reconnect", "permissions", "storage", "invitation",
+                                                                          "new_login"]
     assert catalog.defaults(t["comments"], "critique")["email"] is False
     assert t["reconnect"].always == ("bell", "email") and t["reconnect"].key != t["failed"].key
     # Anciennes clés de l'app et du site : « draft » = À terminer dans TikTok ; rien ne mène à « reconnect ».
@@ -253,7 +254,8 @@ async def test_settings_page_filtered_by_accounts(pg_session, cmenv, vapid):
         s = (await h.get("/api/cm/notifications/settings", params={"endpoint": FCM + "me"})).json()
         keys_ = [t["key"] for t in s["types"]]
         # TikTok + Instagram (routine) : ni messages ni permissions ; commentaires grâce à Instagram.
-        assert keys_ == ["failed", "reconnect", "storage", "published", "tiktok_inbox", "drafts_ready", "comments", "new_login"]
+        assert keys_ == ["failed", "reconnect", "storage", "published", "tiktok_inbox", "drafts_ready", "comments",
+                         "invitation", "new_login"]
         comments = next(t for t in s["types"] if t["key"] == "comments")
         assert set(comments["channels"]) == {"phone", "web"} and comments["category"] == "communaute"
         accs = {x["key"]: x for x in s["accounts"]}
@@ -271,7 +273,7 @@ async def test_settings_page_filtered_by_accounts(pg_session, cmenv, vapid):
         bad = (await h.get("/api/cm/notifications/settings", headers={"x-chapote-device": str(bdev.id)})).json()
         assert not any(p["current"] for p in bad["devices"]["phones"])
         assert s["language"] == {"setting": "system", "effective": "fr"} and s["web_push"] is True
-        assert [x["key"] for x in s["categories"]] == ["important", "publications", "communaute", "securite"]
+        assert [x["key"] for x in s["categories"]] == ["important", "publications", "communaute", "partage", "securite"]
         en = (await h.get("/api/cm/notifications/settings", headers={"x-chapote-lang": "en"})).json()
         assert en["types"][0]["label"] == "A post failed" and en["categories"][2]["label"] == "Community"
 

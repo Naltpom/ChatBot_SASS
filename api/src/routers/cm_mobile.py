@@ -20,10 +20,11 @@ Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes qu
    l'appareil le refuse aussitôt (services/auth_sessions.check_session).
 3. `POST /logout {refresh_token}` : révoque l'appareil. `GET /devices` / `DELETE /devices/{id}` :
    ses appareils (depuis le site ou l'app).
-4. `PUT /push {refresh_token, push_token?, prefs?, locale?}` : jeton de notifications Expo de ce téléphone.
+4. `PUT /push {refresh_token, push_token?, prefs?, locale?, receive?}` : jeton de notifications Expo de ce
+   téléphone ; `receive` : « Recevoir ici » (le jeton est gardé quand on le coupe : réactivable d'ailleurs).
    `prefs` (ancien réglage par appareil, versions de l'app déjà installées) est traduit en réglages de la
    personne, canal téléphone (services/cm_notif_prefs.py) ; la réponse les présente dans l'ancien format, avec
-   `device_id` et `receive` (« Recevoir ici », réglé par PATCH /api/cm/notifications/settings).
+   `device_id` et `receive` (« Recevoir ici », aussi réglé par PATCH /api/cm/notifications/settings).
    Envoi : services/cm_push.py.
 """
 import base64
@@ -432,6 +433,7 @@ class PushIn(BaseModel):
     push_token: Optional[str] = Field(None, max_length=255)
     prefs: Optional[dict[str, bool]] = None
     locale: Optional[str] = Field(None, max_length=10)
+    receive: Optional[bool] = None       # « Recevoir ici » (app récente) ; absent : inchangé (anciennes versions)
 
 
 async def _push_out(db: AsyncSession, dev: CmMobileDevice) -> dict:
@@ -463,6 +465,8 @@ async def put_push(body: PushIn, request: Request, db: AsyncSession = Depends(ge
     locale = cm_notif_prefs.locale_of(body.locale) or cm_notif_prefs.client_locale(request.headers)
     if locale:
         dev.locale = locale
+    if body.receive is not None:
+        dev.enabled = body.receive
     if body.prefs is not None:
         prefs = await cm_notif_prefs.prefs_of(db, dev.user_id)
         prefs.apply_legacy("phone", body.prefs)
