@@ -79,7 +79,7 @@ def _real_db_required() -> bool:
     return os.getenv("REQUIRE_REAL_DB", "").strip().lower() in ("1", "true", "yes", "on")
 
 # Base de test dédiée, jetable. JAMAIS la base de dev.
-TEST_DB_NAME = "chatbot_saas_test"
+TEST_DB_NAME = os.getenv("TEST_DB_NAME", "chatbot_saas_test")  # surchargeable : runs parallèles
 
 # Diagnostic mis en cache : on ne retente pas la connexion à chaque test.
 #   checked  : le bootstrap a-t-il déjà été tenté ?
