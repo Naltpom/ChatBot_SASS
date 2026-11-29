@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.models.cm import CmVideo, T_FAILED, T_INBOX, T_PUBLISHED, T_SCHEDULED
 from src.models.user import User
@@ -29,7 +30,7 @@ from src.services import cm_access
 from src.services import cm_jobs
 from src.services import cm_service as cm
 
-router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
 
 BY_HAND = (T_SCHEDULED, T_FAILED, T_INBOX)
 

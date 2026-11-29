@@ -55,6 +55,10 @@ class User(Base):
     created_at = Column(DateTime, default=utcnow, nullable=False)
     # Service par lequel le compte a été créé (chapote, music…). NULL = compte antérieur (chapote).
     signup_app = Column(String(30), nullable=True)
+    # Accès à cm.chapote.fr pendant la bêta privée (CM_APP_AVAILABLE faux, services/cm_launch.py) :
+    # NULL = liste d'attente ; « beta » = bêta-testeur accepté ; « actif » = accès complet (comptes
+    # inscrits avant la liste d'attente). Sans effet quand cm est ouvert au public.
+    cm_access = Column(String(20), nullable=True)
     # --- Facturation (le User est le Customer Stripe — spec §1.3) ---
     stripe_customer_id = Column(String, unique=True, nullable=True, index=True)  # cus_...
     billing_grouping = Column(String, nullable=False, default="total",

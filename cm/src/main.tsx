@@ -60,6 +60,9 @@ const Account = lazyPage(() => import('./pages/Account'))
 const AssistantSettings = lazyPage(() => import('./pages/AssistantSettings'))
 const AiPolicy = lazyPage(() => import('./pages/AiPolicy'))
 const Promo = lazyPage(() => import('./pages/Promo'))
+const Waitlist = lazyPage(() => import('./pages/Waitlist'))
+const Maintenance = lazyPage(() => import('./pages/Maintenance'))
+const BetaAdmin = lazyPage(() => import('./pages/BetaAdmin'))
 
 const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/avis', '/politique-ia']
 const HINT = 'cm.session'
@@ -76,7 +79,7 @@ const TITLES: Record<string, string> = {
   '/': 'Planning', '/reglages': 'Réglages', '/reglages/compte': 'Mon compte', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Comptes', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'À valider', '/commentaires': 'Commentaires',
   '/reglages/assistant-ia': 'Assistant IA', '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte',
-  '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis',
+  '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/beta': 'Bêta et lancement',
 }
 
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
@@ -91,13 +94,21 @@ function AfterLogin() {
   return <Navigate to={n.startsWith('/') && !n.startsWith('//') ? n : '/'} replace />
 }
 
+/** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
+type Mode = 'app' | 'waitlist' | 'maintenance'
+
 function Shell() {
-  const { me, ready } = useSession()
+  const { me, ready, launch, launchStatus } = useSession()
   const { pathname } = useLocation()
+  // Connecté : l'accès donné par l'API (le staff passe la maintenance). Visiteur : l'état public.
+  const mode: Mode = me
+    ? (launch?.access === 'maintenance' ? 'maintenance' : launch?.access === 'waitlist' ? 'waitlist' : 'app')
+    : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
+    if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
     if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname.startsWith("/promo")) return   // la landing, les pages légales et /promo posent leur titre
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
-  }, [pathname, me])
+  }, [pathname, me, mode])
 
   // Apparence du compte (modifiable sur le site ou dans l'app) : relue à la connexion et au retour sur l'onglet.
   useEffect(() => {
@@ -118,11 +129,29 @@ function Shell() {
   if (!ready && (hadSession() || !PUBLIC.includes(pathname))) return <Splash />
   return (
     <>
-      <Pages me={!!me} ready={ready} />
-      {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth.
-          Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. */}
-      {!/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me} />}
+      {mode === 'app' ? <Pages me={!!me} ready={ready} /> : <Closed mode={mode} me={!!me} />}
+      {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth et la maintenance.
+          Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. Liste d'attente : mode visiteur. */}
+      {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
     </>
+  )
+}
+
+/** App fermée : liste d'attente (connecté sans accès) ou maintenance. Les pages légales restent lisibles ;
+ *  en maintenance, la connexion reste ouverte pour l'équipe (le staff passe). */
+function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
+  return (
+    <Suspense fallback={<Splash />}>
+      <Routes>
+        <Route path="/privacy" element={<Legal doc="privacy" />} />
+        <Route path="/terms" element={<Legal doc="terms" />} />
+        <Route path="/politique-ia" element={<AiPolicy />} />
+        {mode === 'waitlist' && <Route path="/avis" element={<Contact />} />}
+        {mode === 'maintenance' && !me && <Route path="/connexion" element={<Login />} />}
+        {mode === 'maintenance' && !me && <Route path="/mot-de-passe-oublie" element={<Forgot />} />}
+        <Route path="*" element={mode === 'waitlist' ? <Waitlist /> : <Maintenance />} />
+      </Routes>
+    </Suspense>
   )
 }
 
@@ -179,6 +208,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/youtube/callback" element={<Callback platform="youtube" />} />
         <Route path="/instagram/callback" element={<Callback platform="instagram" />} />
         <Route path="/drive/callback" element={<DriveCallback />} />
+        <Route path="/admin/beta" element={<BetaAdmin />} />
         <Route path="*" element={<div className="col"><h1>{t('Page introuvable')}</h1><Link to="/">{t('Retour à l’accueil')}</Link></div>} />
       </Route>
     </Routes>

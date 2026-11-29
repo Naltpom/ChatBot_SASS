@@ -88,6 +88,7 @@ export default function Settings() {
           <NavRow to="/partage" icon="share" label={t('Personnes et partage')} badge={invitations} />
           <NavRow to="/bibliotheque" icon="folder" label={t('Stockage Google Drive')} value={storage} />
           <NavRow to="/a-valider" icon="layers" label={t('Brouillons à valider')} badge={drafts} />
+          {me?.is_superadmin && <NavRow to="/admin/beta" icon="star" label={t('Bêta et lancement')} />}
           <label className="field" style={{ marginTop: 8 }}>{t('Nom de mon espace')}
             <input className="input" value={persoName} maxLength={80} onChange={e => setPersoName(e.target.value)} onBlur={savePerso}
                    onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} placeholder={t('Espace perso')} />

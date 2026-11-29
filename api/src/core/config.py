@@ -154,6 +154,29 @@ class Settings(BaseSettings):
     CM_SERVICE_USER_EMAIL: str | None = None
     # Clé partagée nginx de cm <-> API : vraie IP du visiteur (X-Cm-Client-IP).
     CM_PROXY_KEY: str | None = None
+    # Lancement de cm (site et app mobile), lu à chaque requête : changer le .env + redémarrer l'API suffit,
+    # sans rebuild du site ni nouvelle version de l'app (services/cm_launch.py, docs/CM.md « Lancement »).
+    # CM_APP_AVAILABLE faux = bêta privée : inscription et connexion marchent, mais un compte qui n'a pas
+    # l'accès arrive sur la liste d'attente (formulaire bêta). Vrai par défaut : rien ne change sans le .env.
+    CM_APP_AVAILABLE: bool = True
+    # Ouverture programmée (« 2026-12-15T09:00 », heure de Paris) : cm s'ouvre seul à cette heure-là, même si
+    # CM_APP_AVAILABLE est faux. Vide = pas d'ouverture programmée.
+    CM_APP_OPEN_AT: str = ""
+    # Numéro de la première place de la liste d'attente (les suivantes : +1 dans l'ordre d'inscription).
+    CM_WAITLIST_START: int = 478
+    # Le nombre d'inscrits (vrai chiffre) n'est affiché sur l'accueil qu'à partir de ce seuil.
+    CM_WAITLIST_SHOW_MIN: int = 20
+    # Maintenance : page « Maintenance en cours » pour tous, sauf le staff (superadmins, CM_ACCESS_EMAILS) et
+    # le jeton de la routine. Les publications programmées continuent de partir (tâche de fond).
+    CM_APP_MAINTENANCE: bool = False
+    # Fin prévue de la maintenance, affichée (« 2026-12-05T18:00 », heure de Paris). Vide = « bientôt ».
+    CM_APP_MAINTENANCE_FIN: str = ""
+    # Adresses qui ont toujours l'accès, même en maintenance (équipe, vérificateurs Meta / Google / TikTok),
+    # séparées par des virgules.
+    CM_ACCESS_EMAILS: str = ""
+    # Lien d'inscription au test fermé Google Play (Play Console > Test fermé > « Rejoindre sur le Web »),
+    # montré aux bêta-testeurs Android acceptés. Vide = « le lien arrive par e-mail ».
+    CM_PLAY_TEST_URL: str = ""
     # Vidéos programmées : gardées jusqu'à leur publication. PRIVÉ (volume Docker),
     # servi seulement à Instagram par un lien signé et temporaire.
     CM_MEDIA_DIR: str = "/app/cm_media"

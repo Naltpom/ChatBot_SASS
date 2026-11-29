@@ -39,6 +39,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate_cm_app as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import _encode, get_current_user, get_membership
@@ -59,7 +60,7 @@ from src.services.video_probe import ProbeError, probe
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/tiktok", tags=["tiktok"])
+router = APIRouter(prefix="/api/tiktok", tags=["tiktok"], dependencies=[Depends(cm_launch_gate)])
 
 STATE_SCOPE = "tiktok_oauth"
 STATE_TTL_SECONDS = 600

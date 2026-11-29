@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
@@ -24,7 +25,7 @@ from src.routers.cm_mobile import _prefs
 from src.services import web_push
 from src.services.rate_limit import RateLimiter
 
-router = APIRouter(prefix="/api/cm", tags=["cm-notifications"])
+router = APIRouter(prefix="/api/cm", tags=["cm-notifications"], dependencies=[Depends(cm_launch_gate)])
 
 LIMIT = 50
 KEY_RE = re.compile(r"^[A-Za-z0-9_-]+={0,2}$")
