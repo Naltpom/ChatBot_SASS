@@ -14,22 +14,25 @@ import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { t } from '../../lib/i18n'
 import {
-  akey, filterChips, initiallyOpen, isEmail, problemOf, sectionsOf, stateOf, SECTION_PAGE, type Filter, type Section,
+  akey, filterChips, initiallyOpen, isEmail, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Filter, type Section,
 } from './logic'
 
 const accName = (a: ManagedAccount) => a.name || a.username || PLATFORM_LABEL[a.platform]
 
 /** Une ligne : avatar (logo de la plateforme en pastille), nom, état. Toute la ligne ouvre la fiche. */
-export function AccountLine({ a, onOpen, first }: { a: ManagedAccount; onOpen: () => void; first?: boolean }) {
+/** `checked` (mode sélection) : une case au début, la ligne coche le compte au lieu d'ouvrir sa fiche. */
+export function AccountLine({ a, onOpen, first, checked }: { a: ManagedAccount; onOpen: () => void; first?: boolean; checked?: boolean }) {
   const { c } = useTheme()
   const st = stateOf(a)
   const tone = { ok: c.ok, warn: c.warn, danger: c.danger, muted: c.muted }[st.tone]
   const name = accName(a)
   const followers = a.stats_available && a.stats?.followers != null ? a.stats.followers : null
   return (
-    <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${name}, ${PLATFORM_LABEL[a.platform]}, ${t(st.label)}`}
+    <Pressable onPress={onOpen} accessibilityRole={checked !== undefined ? 'checkbox' : 'button'} accessibilityState={checked !== undefined ? { checked } : undefined}
+      accessibilityLabel={`${name}, ${PLATFORM_LABEL[a.platform]}, ${t(st.label)}`}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, paddingVertical: space.sm,
         borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+      {checked !== undefined ? <Box on={checked} /> : null}
       <Avatar src={a.avatar_url} name={name} platform={a.platform} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Txt bold numberOfLines={1}>{name}</Txt>
@@ -62,7 +65,20 @@ export function FilterBar({ list, value, onChange }: { list: ManagedAccount[]; v
 }
 
 /** ≥ 50 comptes : sections par groupe (sinon par plateforme), repliables, affichées par tranches de 50. */
-export function Sections({ list, groups, onOpen, forceOpen }: { list: ManagedAccount[]; groups: Group[]; onOpen: (a: ManagedAccount) => void; forceOpen: boolean }) {
+/** Case à cocher (sélection en lot) ; `some` : section en partie cochée. */
+function Box({ on, some }: { on: boolean; some?: boolean }) {
+  const { c } = useTheme()
+  return (
+    <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: on || some ? 0 : 1.5, borderColor: c.borderStrong,
+      backgroundColor: on || some ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+      {on ? <Icon name="check" size={14} color={c.onPrimary} strokeWidth={3} /> : some ? <View style={{ width: 10, height: 2, backgroundColor: c.onPrimary }} /> : null}
+    </View>
+  )
+}
+
+export type Selection = { selected: ReadonlySet<string>; onToggle: (k: string) => void; onToggleAll: (keys: string[]) => void }
+
+export function Sections({ list, groups, onOpen, forceOpen, selection }: { list: ManagedAccount[]; groups: Group[]; onOpen: (a: ManagedAccount) => void; forceOpen: boolean; selection?: Selection | null }) {
   const { c } = useTheme()
   const sections = sectionsOf(list, groups)
   const [open, setOpen] = useState<Set<string>>(() => initiallyOpen(sections))
@@ -76,15 +92,32 @@ export function Sections({ list, groups, onOpen, forceOpen }: { list: ManagedAcc
         const alerts = s.accounts.filter(a => problemOf(a)).length
         return (
           <Card key={s.key} style={{ paddingVertical: space.sm }}>
+            <Row gap={space.sm}>
+            {selection ? (() => {
+              const keys = s.accounts.map(a => akey(a.platform, a.id))
+              const st = sectionState(selection.selected, keys)
+              return (
+                <Pressable onPress={() => selection.onToggleAll(keys)} accessibilityRole="checkbox" accessibilityState={{ checked: st === 'all' ? true : st === 'some' ? 'mixed' : false }}
+                  accessibilityLabel={t('Tout le groupe')} hitSlop={8}>
+                  <Box on={st === 'all'} some={st === 'some'} />
+                </Pressable>
+              )
+            })() : null}
             <Pressable onPress={() => toggle(s.key)} accessibilityRole="button" accessibilityState={{ expanded: isOpen }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
               <SectionTitle s={s} />
               <Txt small muted>{s.accounts.length}</Txt>
               {alerts ? <Txt small color={c.danger}>{t('{n} à traiter', { n: alerts })}</Txt> : null}
               <View style={{ flex: 1 }} />
               <View style={{ transform: [{ rotate: isOpen ? '180deg' : '0deg' }] }}><Icon name="down" size={18} color={c.muted} /></View>
             </Pressable>
-            {isOpen ? s.accounts.slice(0, max).map((a, i) => <AccountLine key={akey(a.platform, a.id)} a={a} first={i === 0} onOpen={() => onOpen(a)} />) : null}
+            </Row>
+            {isOpen ? s.accounts.slice(0, max).map((a, i) => {
+              const k = akey(a.platform, a.id)
+              return selection
+                ? <AccountLine key={k} a={a} first={i === 0} checked={selection.selected.has(k)} onOpen={() => selection.onToggle(k)} />
+                : <AccountLine key={k} a={a} first={i === 0} onOpen={() => onOpen(a)} />
+            }) : null}
             {isOpen && s.accounts.length > max ? (
               <Button small title={t('Afficher {n} de plus', { n: Math.min(SECTION_PAGE, s.accounts.length - max) })}
                 onPress={() => setLimit(l => ({ ...l, [s.key]: max + SECTION_PAGE }))} style={{ alignSelf: 'flex-start' }} />

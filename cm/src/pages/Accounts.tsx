@@ -22,9 +22,11 @@ import { short } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
 import {
-  accountKey, applyFilter, filterChips, initiallyOpen, listTools, parseAccountKey, problemOf, sectionsOf, sortAccounts, stateOf,
-  SECTION_PAGE, type Filter, type Section,
+  accountKey, applyFilter, bulkTargets, filterChips, initiallyOpen, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
+  sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Filter, type Section,
 } from './accounts-logic'
+import { patchNotifSettings } from '../api/notifications'
+import { GiveAccessSheet } from '../components/groups'
 import { AccountSheet } from './AccountSheet'
 import './accounts.css'
 
@@ -58,6 +60,20 @@ export default function Accounts() {
   const all = useMemo(() => sortAccounts(accounts.data || []), [accounts.data])
   const tools = listTools(all.length)
   const shown = useMemo(() => applyFilter(all, tools.chips ? filter : 'all', tools.search ? q : ''), [all, filter, q, tools.chips, tools.search])
+  // Sélection en lot (≥ 50 comptes, spec §1.1) : cases par compte et « Tout le groupe » ; gardée quand le filtre ou la
+  // recherche change, vidée après une action ou « Annuler ».
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [sharing, setSharing] = useState<string[] | null>(null)
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()) }
+  const bulk = bulkTargets(selected, all)
+  const notifyAll = async (mode: 'none' | 'important') => {
+    const changes = Object.fromEntries(bulk.notify.map(a => [accountKey(a), { mode, off: [] as string[] }]))
+    await act('bulk-notif', () => patchNotifSettings({ accounts: changes }),
+      mode === 'none' ? t('Notifications coupées pour {n} compte(s).', { n: bulk.notify.length })
+        : t('Seulement l’important pour {n} compte(s).', { n: bulk.notify.length }))
+    stopSelecting()
+  }
 
   // Fiche ouverte : ?compte=tiktok:12 ; anciens liens des notifications (?reconnect=…) : même fiche.
   useEffect(() => {
@@ -91,13 +107,13 @@ export default function Accounts() {
 
   // Tout actualiser : les comptes que je peux actualiser (pas en lecture seule, ni à reconnecter, ni gérés par la routine).
   const refreshable = all.filter(a => a.mode !== 'routine' && !a.needs_reconnect && a.role !== 'viewer')
-  const refreshAll = async () => {
+  const refreshAll = async (list: ManagedAccount[] = refreshable) => {
     setBusy('all'); setMsg(null)
     let ok = 0, recent = 0, reconnect = 0, failed = 0
-    for (let i = 0; i < refreshable.length; i++) {
-      setProgress({ done: i, total: refreshable.length })
+    for (let i = 0; i < list.length; i++) {
+      setProgress({ done: i, total: list.length })
       try {
-        const r = await syncAccount(refreshable[i].org_id ?? null, refreshable[i])
+        const r = await syncAccount(list[i].org_id ?? null, list[i])
         if (r?.needs_reconnect) reconnect++
         else ok++
       } catch (e) {
@@ -115,7 +131,7 @@ export default function Accounts() {
   }
 
   const menu = [
-    ...(refreshable.length ? [{ label: busy === 'all' && progress ? t('Actualisation {done}/{total}…', progress) : t('Tout actualiser'), onClick: refreshAll }] : []),
+    ...(refreshable.length ? [{ label: busy === 'all' && progress ? t('Actualisation {done}/{total}…', progress) : t('Tout actualiser'), onClick: () => { refreshAll() } }] : []),
     // Équipe Chapote : connexion YouTube avec la permission « commentaires » en attente de validation Google.
     ...(me?.is_superadmin && enabled('youtube') ? [{ label: t('Connexion de test : commentaires YouTube (équipe)'), onClick: () => connect('youtube', home, { commentsTest: true }) }] : []),
   ]
@@ -156,20 +172,48 @@ export default function Accounts() {
             <div className="col" style={{ gap: 10 }}>
               {tools.chips && <FilterBar list={all} value={filter} onChange={setFilter} />}
               {tools.search && <SearchBox value={q} onChange={setQ} label={t('Rechercher un compte')} />}
+              {tools.sections && (
+                <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} aria-pressed={selecting}
+                        onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+                  <Icon name="check" size={16} />{selecting ? t('Annuler la sélection') : t('Sélectionner')}
+                </button>
+              )}
             </div>
           )}
           {shown.length === 0 ? (
             <p className="muted small">{q ? t('Aucun compte ne correspond à « {q} ».', { q }) : t('Aucun compte ici.')}</p>
           ) : tools.sections ? (
-            <Sections list={shown} groups={groups} openKey={openKey} onOpen={openSheet} forceOpen={!!q || filter !== 'all'} />
+            <Sections list={shown} groups={groups} openKey={openKey} onOpen={openSheet} forceOpen={!!q || filter !== 'all'}
+                      selection={selecting ? { selected, onToggle: k => setSelected(s => toggleKey(s, k)), onToggleAll: ks => setSelected(s => toggleSection(s, ks)) } : null} />
           ) : (
             <ul className="list card acc-list" style={{ padding: '4px 8px' }} aria-label={t('Comptes')}>
               {shown.map(a => <AccountLine key={accountKey(a)} a={a} current={openKey === accountKey(a)} onOpen={() => openSheet(a)} />)}
             </ul>
           )}
           <p className="small muted">{t('Pour organiser vos comptes en groupes ou les partager :')} <Link to="/partage">{t('Partage')}</Link></p>
+          {selecting && (
+            <div className="card row acc-bulk" role="toolbar" aria-label={t('Actions sur la sélection')}>
+              <span className="strong">{selected.size > 1 ? t('{n} sélectionnés', { n: selected.size }) : t('{n} sélectionné', { n: selected.size })}</span>
+              <button type="button" className="btn btn-sm" disabled={!bulk.refresh.length || busy != null}
+                      onClick={async () => { await refreshAll(bulk.refresh); stopSelecting() }}>
+                <Icon name="refresh" size={16} />{t('Actualiser les chiffres')}
+              </button>
+              <button type="button" className="btn btn-sm" disabled={!bulk.share.length} onClick={() => setSharing(bulk.share.map(accountKey))}>
+                <Icon name="share" size={16} />{t('Donner accès')}
+              </button>
+              <button type="button" className="btn btn-sm" disabled={!bulk.notify.length || busy != null} onClick={() => notifyAll('important')}>
+                <Icon name="bell" size={16} />{t('Seulement l’important')}
+              </button>
+              <button type="button" className="btn btn-sm" disabled={!bulk.notify.length || busy != null} onClick={() => notifyAll('none')}>
+                {t('Aucune notification')}
+              </button>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={stopSelecting}>{t('Annuler')}</button>
+            </div>
+          )}
         </>
       )}
+      {sharing && <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
+                                   onDone={text => { setSharing(null); stopSelecting(); setMsg({ kind: 'ok', text }); reloadAll() }} />}
 
       {adding && (
         <Sheet title={t('Connecter un compte')} onClose={() => setAdding(false)}>
@@ -224,14 +268,17 @@ function FilterBar({ list, value, onChange }: { list: ManagedAccount[]; value: F
   )
 }
 
-/** Une ligne : avatar (logo de la plateforme en pastille), nom, état. Toute la ligne ouvre la fiche. */
-function AccountLine({ a, current, onOpen }: { a: ManagedAccount; current: boolean; onOpen: () => void }) {
+/** Une ligne : avatar (logo de la plateforme en pastille), nom, état. Toute la ligne ouvre la fiche ; en mode
+ *  sélection, une case à cocher au début et la ligne coche le compte. */
+function AccountLine({ a, current, onOpen, checked }: { a: ManagedAccount; current: boolean; onOpen: () => void; checked?: boolean }) {
   const st = stateOf(a)
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
   const followers = a.stats_available && a.stats?.followers != null ? a.stats.followers : null
   return (
     <li>
-      <button type="button" className="acc-line" aria-current={current || undefined} onClick={onOpen}>
+      <button type="button" className="acc-line" aria-current={current || undefined} onClick={onOpen}
+              {...(checked !== undefined ? { role: 'checkbox', 'aria-checked': checked } : {})}>
+        {checked !== undefined && <input type="checkbox" checked={checked} readOnly tabIndex={-1} aria-hidden="true" />}
         <Avatar src={a.avatar_url} name={name} platform={a.platform} />
         <span className="acc-main">
           <span className="strong ellipsis">{name}</span>
@@ -248,8 +295,11 @@ function AccountLine({ a, current, onOpen }: { a: ManagedAccount; current: boole
 }
 
 /** ≥ 50 comptes : sections par groupe (sinon par plateforme), repliables, affichées par tranches de 50. */
-function Sections({ list, groups, openKey, onOpen, forceOpen }: {
+type Selection = { selected: ReadonlySet<string>; onToggle: (k: string) => void; onToggleAll: (keys: string[]) => void }
+
+function Sections({ list, groups, openKey, onOpen, forceOpen, selection }: {
   list: ManagedAccount[]; groups: ReturnType<typeof useSession>['groups']; openKey: string | null; onOpen: (a: ManagedAccount) => void; forceOpen: boolean
+  selection: Selection | null
 }) {
   const sections = useMemo(() => sectionsOf(list, groups), [list, groups])
   const [open, setOpen] = useState<Set<string>>(() => initiallyOpen(sections))
@@ -263,16 +313,34 @@ function Sections({ list, groups, openKey, onOpen, forceOpen }: {
         const alerts = s.accounts.filter(a => problemOf(a)).length
         return (
           <section key={s.key} className="card acc-section">
-            <button type="button" className="acc-section-head" aria-expanded={isOpen} onClick={() => toggle(s.key)}>
-              <SectionTitle s={s} />
-              <span className="muted" style={{ fontWeight: 400 }}>{s.accounts.length}</span>
-              {alerts > 0 && <span className="tiny status-danger">{t('{n} à traiter', { n: alerts })}</span>}
-              <Icon name={isOpen ? 'up' : 'down'} size={18} />
-            </button>
+            <div className="row-nw" style={{ gap: 8 }}>
+              {selection && (() => {
+                const keys = s.accounts.map(accountKey)
+                const st = sectionState(selection.selected, keys)
+                return (
+                  <label className="check small" style={{ flex: 'none' }}>
+                    <input type="checkbox" checked={st === 'all'} ref={el => { if (el) el.indeterminate = st === 'some' }}
+                           onChange={() => selection.onToggleAll(keys)} />
+                    <span className="sr-only">{t('Tout le groupe')}</span>
+                  </label>
+                )
+              })()}
+              <button type="button" className="acc-section-head grow" aria-expanded={isOpen} onClick={() => toggle(s.key)}>
+                <SectionTitle s={s} />
+                <span className="muted" style={{ fontWeight: 400 }}>{s.accounts.length}</span>
+                {alerts > 0 && <span className="tiny status-danger">{t('{n} à traiter', { n: alerts })}</span>}
+                <Icon name={isOpen ? 'up' : 'down'} size={18} />
+              </button>
+            </div>
             {isOpen && (
               <>
                 <ul className="list acc-list">
-                  {s.accounts.slice(0, max).map(a => <AccountLine key={accountKey(a)} a={a} current={openKey === accountKey(a)} onOpen={() => onOpen(a)} />)}
+                  {s.accounts.slice(0, max).map(a => {
+                    const k = accountKey(a)
+                    return selection
+                      ? <AccountLine key={k} a={a} current={false} checked={selection.selected.has(k)} onOpen={() => selection.onToggle(k)} />
+                      : <AccountLine key={k} a={a} current={openKey === k} onOpen={() => onOpen(a)} />
+                  })}
                 </ul>
                 {s.accounts.length > max && (
                   <button type="button" className="btn btn-sm acc-more" onClick={() => setLimit(l => ({ ...l, [s.key]: max + SECTION_PAGE }))}>

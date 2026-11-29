@@ -5,6 +5,7 @@ import {
   applyFilter, claimToken, connectEnabled, filterAccounts, filterChips, groupsOf, initiallyOpen, isEmail, listTools, matches,
   parseAccountKey, problemOf, sectionsOf, sortAccounts, stateOf,
   profileUrl,
+  bulkTargets, sectionState, toggleKey, toggleSection,
 } from './logic.ts'
 
 const acc = (platform: Account['platform'], id: number, name: string, followers = 0, extra: Partial<Account> = {}): Account => ({
@@ -96,4 +97,21 @@ test('lien « Voir sur … » : profil public de la plateforme, rien sans identi
   assert.equal(profileUrl({ platform: 'instagram', username: 'kiwi' }), 'https://www.instagram.com/kiwi/')
   assert.equal(profileUrl({ platform: 'youtube', handle: 'Chaine' }), 'https://www.youtube.com/@Chaine')
   assert.equal(profileUrl({ platform: 'youtube', handle: null }), null)
+})
+
+test('sélection en lot : un compte, tout le groupe, cibles de chaque action', () => {
+  let sel = toggleKey(new Set(), 'tiktok:1')
+  assert.equal(sectionState(sel, ['tiktok:1', 'tiktok:2']), 'some')
+  sel = toggleSection(sel, ['tiktok:1', 'tiktok:2'])
+  assert.equal(sectionState(sel, ['tiktok:1', 'tiktok:2']), 'all')
+  assert.equal(sectionState(toggleSection(sel, ['tiktok:1', 'tiktok:2']), ['tiktok:1']), 'none')
+  const list = [
+    { platform: 'tiktok' as const, id: 1 },
+    { platform: 'tiktok' as const, id: 2, role: 'viewer', mine: false },
+    { platform: 'youtube' as const, id: 3, needs_reconnect: true },
+  ]
+  const b = bulkTargets(new Set(['tiktok:1', 'tiktok:2', 'youtube:3']), list)
+  assert.deepEqual(b.refresh.map(a => a.id), [1])
+  assert.deepEqual(b.notify.map(a => a.id), [1, 2, 3])
+  assert.deepEqual(b.share.map(a => a.id), [1, 3])
 })

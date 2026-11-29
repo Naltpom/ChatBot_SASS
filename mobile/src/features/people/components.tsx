@@ -147,12 +147,16 @@ export function AccountChecklist({ accounts, picked, onChange, lockOrg }: { acco
 // « Donner accès »
 // ---------------------------------------------------------------------------
 
-export function GiveAccessSheet({ groupId, onClose, onDone }: { groupId?: number | null; onClose: () => void; onDone: (text: string) => void }) {
+/** `initialAccounts` : comptes déjà cochés (sélection en lot de Comptes) ; ceux qu'on ne peut pas partager sont ignorés. */
+export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: { groupId?: number | null; initialAccounts?: string[]; onClose: () => void; onDone: (text: string) => void }) {
   const { accounts, spaces, groups, refresh, reloadGroups } = useSession()
   const mine = (groups as ManagedGroup[]).filter(g => g.can_share)
   const shareable = useMemo(() => shareableAccounts(accounts, spaces), [accounts, spaces])
   const [mode, setMode] = useState<'accounts' | 'group'>(groupId != null && mine.some(g => g.id === groupId) ? 'group' : shareable.length ? 'accounts' : 'group')
-  const [picked, setPicked] = useState<string[]>(shareable.length === 1 ? [accKey(shareable[0])] : [])
+  const [picked, setPicked] = useState<string[]>(() => {
+    if (initialAccounts?.length) { const ok = new Set(shareable.map(accKey)); return initialAccounts.filter(k => ok.has(k)) }
+    return shareable.length === 1 ? [accKey(shareable[0])] : []
+  })
   const [gid, setGid] = useState<number | null>(groupId ?? (mine.length === 1 ? mine[0].id : null))
   const [groupName, setGroupName] = useState('')
   const [email, setEmail] = useState('')

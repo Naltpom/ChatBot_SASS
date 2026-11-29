@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account } from '../api'
 import {
-  applyFilter, filterChips, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sortAccounts, stateOf,
+  applyFilter, bulkTargets, filterChips, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sectionState,
+  sortAccounts, stateOf, toggleKey, toggleSection,
 } from './accounts-logic.ts'
 
 const acc = (platform: Account['platform'], id: number, name: string, extra: Partial<Account> = {}): Account => ({
@@ -80,4 +81,19 @@ test('lien « Voir sur … » : profil public de la plateforme, rien sans identi
   assert.equal(profileUrl({ platform: 'youtube', handle: 'Chaine' }), 'https://www.youtube.com/@Chaine')
   assert.equal(profileUrl({ platform: 'youtube', handle: null }), null)
   assert.equal(profileUrl({ platform: 'tiktok' }), null)
+})
+
+test('sélection en lot : un compte, tout le groupe, état de la section, cibles de chaque action', () => {
+  let sel = toggleKey(new Set(), 'tiktok:1')
+  assert.deepEqual([...sel], ['tiktok:1'])
+  assert.equal(sectionState(sel, ['tiktok:1', 'tiktok:2']), 'some')
+  sel = toggleSection(sel, ['tiktok:1', 'tiktok:2'])
+  assert.equal(sectionState(sel, ['tiktok:1', 'tiktok:2']), 'all')
+  sel = toggleSection(sel, ['tiktok:1', 'tiktok:2'])
+  assert.equal(sectionState(sel, ['tiktok:1', 'tiktok:2']), 'none')
+  const list = [acc('tiktok', 1, 'A'), acc('tiktok', 2, 'B', { role: 'viewer', mine: false }), acc('youtube', 3, 'C', { needs_reconnect: true })]
+  const b = bulkTargets(new Set(['tiktok:1', 'tiktok:2', 'youtube:3']), list)
+  assert.deepEqual(b.refresh.map(a => a.id), [1])
+  assert.deepEqual(b.notify.map(a => a.id), [1, 2, 3])
+  assert.deepEqual(b.share.map(a => a.id), [1, 3])
 })

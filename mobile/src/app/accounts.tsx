@@ -9,15 +9,18 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
 import {
-  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, PLATFORM_LABEL, PLATFORMS, type Platform,
+  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, PLATFORMS, type Platform,
 } from '../lib/api'
 import { getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
 import { useLoad, useRole, useSession } from '../lib/session'
-import { Button, Card, Empty, Field, Icon, Msg, PlatformLogo, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
+import { Button, Card, Empty, Field, Icon, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { AccountLine, FilterBar, Sections, TodoBlock } from '../features/accounts/components'
+import { GiveAccessSheet } from '../features/people/components'
+import { patchNotifSettings } from '../lib/api-notifications'
 import {
-  BROWSER_HINT, CONNECT_HINT, akey, applyFilter, connectEnabled, listTools, parseAccountKey, sortAccounts, type Filter,
+  BROWSER_HINT, CONNECT_HINT, akey, applyFilter, bulkTargets, connectEnabled, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
+  type Filter,
 } from '../features/accounts/logic'
 import { useDebounced } from '../features/library/hooks'
 import { t } from '../lib/i18n'
@@ -48,6 +51,27 @@ export default function Accounts() {
   const tools = listTools(all.length)
   const shown = useMemo(() => applyFilter(all, tools.chips ? filter : 'all', tools.search ? q : ''), [all, filter, q, tools.chips, tools.search])
   const open = (a: ManagedAccount) => router.push({ pathname: '/account-sheet/[key]', params: { key: akey(a.platform, a.id) } })
+  // Sélection en lot (≥ 50 comptes, spec §1.1), comme le site : actualiser, donner accès, notifications.
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [sharing, setSharing] = useState<string[] | null>(null)
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()) }
+  const bulk = bulkTargets(selected, all)
+  const bulkRefresh = async () => {
+    setBusy('bulk'); setMsg(null)
+    let ok = 0, failed = 0
+    for (const a of bulk.refresh) { try { await syncAccount(a.org_id ?? null, a); ok++ } catch { failed++ } }
+    setBusy(null); stopSelecting(); reloadAll()
+    setMsg({ kind: failed ? 'info' : 'ok', text: [ok > 1 ? t('{n} comptes actualisés', { n: ok }) : t('{n} compte actualisé', { n: ok }), failed ? t('{n} en erreur', { n: failed }) : null].filter(Boolean).join(' · ') + '.' })
+  }
+  const bulkNotify = async (mode: 'none' | 'important') => {
+    setBusy('bulk'); setMsg(null)
+    try {
+      await patchNotifSettings({ accounts: Object.fromEntries(bulk.notify.map(a => [akey(a.platform, a.id), { mode, off: [] as string[] }])) })
+      setMsg({ kind: 'ok', text: mode === 'none' ? t('Notifications coupées pour {n} compte(s).', { n: bulk.notify.length }) : t('Seulement l’important pour {n} compte(s).', { n: bulk.notify.length }) })
+      stopSelecting()
+    } catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) } finally { setBusy(null) }
+  }
 
   // Arrivée depuis une notification (?reconnect=instagram:10) : la fiche de ce compte, qui propose la reconnexion.
   const { reconnect } = useLocalSearchParams<{ reconnect?: string }>()
@@ -114,8 +138,22 @@ export default function Accounts() {
         <>
           {tools.chips ? <FilterBar list={all} value={filter} onChange={setFilter} /> : null}
           {tools.search ? <SearchField value={input} onChangeText={setInput} placeholder={t('Rechercher un compte')} /> : null}
+          {tools.sections ? <Button small icon="check" style={{ alignSelf: 'flex-start' }} title={selecting ? t('Annuler la sélection') : t('Sélectionner')}
+            onPress={() => (selecting ? stopSelecting() : setSelecting(true))} /> : null}
+          {selecting ? (
+            <Card>
+              <Txt bold>{selected.size > 1 ? t('{n} sélectionnés', { n: selected.size }) : t('{n} sélectionné', { n: selected.size })}</Txt>
+              <Row wrap>
+                <Button small icon="refresh" title={t('Actualiser les chiffres')} disabled={!bulk.refresh.length || busy === 'bulk'} onPress={bulkRefresh} />
+                <Button small icon="share" title={t('Donner accès')} disabled={!bulk.share.length} onPress={() => setSharing(bulk.share.map(a => akey(a.platform, a.id)))} />
+                <Button small icon="bell" title={t('Seulement l’important')} disabled={!bulk.notify.length || busy === 'bulk'} onPress={() => bulkNotify('important')} />
+                <Button small title={t('Aucune notification')} disabled={!bulk.notify.length || busy === 'bulk'} onPress={() => bulkNotify('none')} />
+              </Row>
+            </Card>
+          ) : null}
           {shown.length === 0 ? <Txt small muted>{q ? t('Aucun compte ne correspond à « {q} ».', { q }) : t('Aucun compte ici.')}</Txt>
-            : tools.sections ? <Sections list={shown} groups={groups} onOpen={open} forceOpen={!!q || filter !== 'all'} />
+            : tools.sections ? <Sections list={shown} groups={groups} onOpen={open} forceOpen={!!q || filter !== 'all'}
+                selection={selecting ? { selected, onToggle: k => setSelected(s => toggleKey(s, k)), onToggleAll: ks => setSelected(s => toggleSection(s, ks)) } : null} />
             : <Card style={{ paddingVertical: space.xs }}>{shown.map((a, i) => <AccountLine key={akey(a.platform, a.id)} a={a} first={i === 0} onOpen={() => open(a)} />)}</Card>}
           <Txt small muted>{t('Pour organiser vos comptes en groupes ou les partager :')} <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Partage')}</Txt></Txt>
         </>
@@ -132,6 +170,8 @@ export default function Accounts() {
       ) : null}
 
       <Sheet visible={adding} title={t('Connecter un compte')} onClose={() => setAdding(false)}>{choices}</Sheet>
+      {sharing ? <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
+        onDone={text => { setSharing(null); stopSelecting(); setMsg({ kind: 'ok', text }); reloadAll() }} /> : null}
     </Screen>
   )
 }

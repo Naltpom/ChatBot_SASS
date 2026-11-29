@@ -120,3 +120,35 @@ export function profileUrl(a: { platform: string; username?: string | null; hand
   if (a.platform === 'youtube' && a.handle) return `https://www.youtube.com/${a.handle.startsWith('@') ? encodeURI(a.handle) : '@' + encodeURIComponent(a.handle)}`
   return null
 }
+
+// ---- Sélection en lot (≥ 50 comptes, spec §1.1) : cases par compte et « Tout le groupe » par section.
+
+/** Coche ou décoche un compte. */
+export function toggleKey(sel: ReadonlySet<string>, k: string): Set<string> {
+  const n = new Set(sel); if (n.has(k)) n.delete(k); else n.add(k); return n
+}
+
+/** « Tout le groupe » : tout coché → tout décoché, sinon tout coché (comptes pas encore affichés compris). */
+export function toggleSection(sel: ReadonlySet<string>, keys: string[]): Set<string> {
+  const n = new Set(sel)
+  if (keys.length && keys.every(k => n.has(k))) keys.forEach(k => n.delete(k)); else keys.forEach(k => n.add(k))
+  return n
+}
+
+export function sectionState(sel: ReadonlySet<string>, keys: string[]): 'all' | 'some' | 'none' {
+  const on = keys.filter(k => sel.has(k)).length
+  return on === 0 ? 'none' : on === keys.length ? 'all' : 'some'
+}
+
+/** Ce que chaque action en lot peut viser dans la sélection : actualiser (pas en lecture seule, ni à reconnecter,
+ *  ni géré par la routine), notifications (réglage de la personne : tous), donner accès (mes comptes). */
+export function bulkTargets<A extends { platform: Platform; id: number; role?: string; mode?: string; needs_reconnect?: boolean; mine?: boolean }>(
+  sel: ReadonlySet<string>, accounts: A[],
+): { refresh: A[]; notify: A[]; share: A[] } {
+  const picked = accounts.filter(a => sel.has(accountKey(a)))
+  return {
+    refresh: picked.filter(a => a.mode !== 'routine' && !a.needs_reconnect && a.role !== 'viewer'),
+    notify: picked,
+    share: picked.filter(a => a.mine !== false),
+  }
+}

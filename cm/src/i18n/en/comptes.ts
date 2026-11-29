@@ -105,6 +105,16 @@ const EN: Record<string, string> = {
   'Par partage': 'Through sharing',
   'Gérer dans Partage': 'Manage in Sharing',
   'Voir sur {platform}': 'View on {platform}',
+  // Revue : actions en lot (≥ 50 comptes)
+  'Notifications coupées pour {n} compte(s).': 'Notifications muted for {n} account(s).',
+  'Seulement l’important pour {n} compte(s).': 'Only important alerts for {n} account(s).',
+  'Annuler la sélection': 'Cancel selection',
+  'Sélectionner': 'Select',
+  'Actions sur la sélection': 'Actions on the selection',
+  '{n} sélectionnés': '{n} selected',
+  '{n} sélectionné': '{n} selected',
+  'Tout le groupe': 'Whole group',
+  'Aucune notification': 'No notifications',
 }
 
 export default EN
