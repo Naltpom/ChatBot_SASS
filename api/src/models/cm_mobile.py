@@ -37,7 +37,7 @@ class CmPushEvent(Base):
     )
 
     id = Column(Integer, primary_key=True)
-    kind = Column(String(20), nullable=False)            # published | failed | draft | comment
+    kind = Column(String(40), nullable=False)            # published | failed | draft | comment ; « n_… » : cloche et Web Push
     ref_id = Column(Integer, nullable=False)             # id de la cible ou du commentaire
     created_at = Column(DateTime, default=utcnow, nullable=False)
 

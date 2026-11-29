@@ -253,5 +253,26 @@ const EN: Record<string, string> = {
   "Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.": "Shown to non-followers first; you pick the version to keep in Instagram.",
   "Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.": "Shown to non-followers first; Instagram automatically keeps the best-performing version.",
   "Vu": "Seen",
+  // Cloche et notifications du navigateur
+  'Notifications': 'Notifications',
+  'Notifications ({n} non lues)': 'Notifications ({n} unread)',
+  'Notifications (1 non lue)': 'Notifications (1 unread)',
+  'Tout marquer comme lu': 'Mark all as read',
+  'Aucune notification pour l’instant.': 'No notifications yet.',
+  '(non lue)': '(unread)',
+  'Notifications sur ce navigateur': 'Notifications on this browser',
+  'Ce navigateur ne peut pas recevoir de notifications. La cloche en haut de l’écran les montre quand même, et l’app Chapote CM les reçoit sur téléphone.':
+    'This browser can’t receive notifications. The bell at the top of the screen still shows them, and the Chapote CM app gets them on your phone.',
+  'Les notifications du navigateur ne sont pas encore activées sur Chapote. La cloche en haut de l’écran les montre quand même.':
+    'Browser notifications aren’t enabled on Chapote yet. The bell at the top of the screen still shows them.',
+  'Recevoir les notifications ici': 'Get notifications here',
+  'Même onglet fermé. Le navigateur demande d’abord votre accord.': 'Even with the tab closed. Your browser asks for permission first.',
+  'Notifications refusées : autorisez-les pour ce site dans les réglages du navigateur.': 'Notifications blocked. Allow them for this site in your browser settings.',
+  'Impossible d’activer les notifications sur ce navigateur.': 'Can’t turn on notifications in this browser.',
+  'Me prévenir pour': 'Notify me about',
+  'Vidéo publiée': 'Video posted',
+  'Échec de publication': 'Failed post',
+  'Messages privés Instagram': 'Instagram direct messages',
+  'Stockage': 'Storage',
 }
 export default EN
