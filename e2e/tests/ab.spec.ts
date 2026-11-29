@@ -27,8 +27,6 @@ test.afterAll(async ({ request }) => {
 })
 
 test.beforeEach(async ({ page }) => {
-  // window.confirm de « Désactiver la variante B » : accepté d'office.
-  page.on('dialog', d => d.accept())
   await authenticate(page, state)
   // On attend la réponse du bot (GET /api/bots/{id}) avant d'agir : son arrivée
   // monte/rerender l'onglet Arbre. Sans cette attente, un clic « Activer » peut
@@ -79,13 +77,18 @@ test('activer variante B + split → assert API non-null → désactiver → ass
   expect(b1.tree_variant_json).not.toBeNull()
   expect(b1.ab_split_pct).toBe(40)
 
-  // --- Désactiver la variante B (window.confirm accepté) ---
+  // --- Désactiver la variante B (confirmation dans la page, plus window.confirm) ---
   // Même garde anti-race que l'activation : on re-tente tant que le bouton
   // « Activer » n'est pas revenu (preuve que la variante est null en local).
   const deactivate = page.getByRole('button', { name: 'Désactiver la variante B' })
+  const confirmDrop = page.getByRole('dialog', { name: 'Désactiver la variante B ?' })
+    .getByRole('button', { name: 'Désactiver', exact: true })
   await expect(async () => {
-    if (await deactivate.isVisible()) await deactivate.click()
-    await expect(page.getByRole('button', { name: 'Activer une variante B' })).toBeVisible({ timeout: 2000 })
+    if (await deactivate.isVisible()) {
+      await deactivate.click()
+      await confirmDrop.click({ timeout: 2000 })
+    }
+    await expect(activate).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 15000 })
 
   // --- Save à nouveau ---
