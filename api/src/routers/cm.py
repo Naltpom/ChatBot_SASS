@@ -158,11 +158,18 @@ async def _service_user(db: AsyncSession, given: str) -> User:
 
 
 async def get_cm_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
-    """Bearer présent = jeton de service (jamais de repli sur le cookie) ; sinon session."""
+    """Bearer présent = jeton de service (jamais de repli sur le cookie) ; sinon session. Personne sous l'âge
+    minimum (services/cm_identity.py) : 403 `age_blocked` jusqu'à son anniversaire, sur le site comme dans l'app.
+    Restent ouverts : /api/auth (déconnexion, sessions) et /api/cm/mobile/identity (get_current_user)."""
     given = _bearer(request)
     if given is not None:
         return await _service_user(db, given)
-    return await get_current_user(request, db)
+    user = await get_current_user(request, db)
+    from src.models.cm_mobile import CmUserIdentity
+    from src.services import cm_identity
+    if cm_identity.blocked_until(await db.get(CmUserIdentity, user.id)) is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "age_blocked")
+    return user
 
 
 async def get_routine_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:

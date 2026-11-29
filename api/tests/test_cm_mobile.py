@@ -469,3 +469,9 @@ async def test_identity_terms_and_min_age(pg_session, cmenv):
         young = date(today.year - settings.CM_MIN_AGE + 1, 1, 1).isoformat()
         r = await c.as_(b).put("/api/cm/mobile/identity", json={**body, "accept_terms": True, "birth_date": young})
         assert r.status_code == 200 and r.json()["done"] and r.json()["blocked_until"] > today.isoformat()
+        # Le reste de l'API cm est fermé (site, app, ancienne version) ; l'identité et la connexion restent.
+        r = await c.as_(b).get("/api/cm/accounts")
+        assert r.status_code == 403 and r.json()["detail"] == "age_blocked"
+        assert (await c.as_(b).get("/api/cm/mobile/identity")).status_code == 200
+        assert (await c.as_(b).get("/api/auth/me")).status_code == 200
+        assert (await c.as_(a).get("/api/cm/accounts")).status_code == 200

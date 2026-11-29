@@ -52,7 +52,7 @@ from src.core.time import utcnow
 from src.models.cm_mobile import CmAppOpen, CmFeedback, CmMobileDevice, CmUserIdentity
 from src.models.user import User
 from src.i18n import browser_lang, tr
-from src.services import auth_sessions, cm_notif_prefs
+from src.services import auth_sessions, cm_identity, cm_notif_prefs
 from src.services.captcha import verify_turnstile_token
 from src.services.email_service import send_account_email
 from src.services.user_apps import client_ip
@@ -564,25 +564,20 @@ LEGAL_DOCS = {"cgu": "https://chapote.fr/legal/cgu", "cgv": "https://chapote.fr/
 
 
 def _birthday(born, years: int):
-    from datetime import date
-    try:
-        return born.replace(year=born.year + years)
-    except ValueError:  # 29 février
-        return date(born.year + years, 3, 1)
+    return cm_identity.birthday(born, years)
 
 
 def _identity_out(row: Optional[CmUserIdentity]) -> dict:
-    from datetime import date
     min_age = settings.CM_MIN_AGE
     out = {"done": False, "first_name": None, "last_name": None, "birth_date": None, "terms_version": None,
            "terms_current": settings.CM_TERMS_VERSION, "terms_ok": False, "min_age": min_age,
            "blocked_until": None, "legal": LEGAL_DOCS}
     if row is None:
         return out
-    until = _birthday(row.birth_date, min_age)
+    until = cm_identity.blocked_until(row)
     out.update(first_name=row.first_name, last_name=row.last_name, birth_date=row.birth_date.isoformat(),
                terms_version=row.terms_version, terms_ok=row.terms_version == settings.CM_TERMS_VERSION,
-               blocked_until=until.isoformat() if until > date.today() else None)
+               blocked_until=until.isoformat() if until else None)
     out["done"] = out["terms_ok"]
     return out
 
