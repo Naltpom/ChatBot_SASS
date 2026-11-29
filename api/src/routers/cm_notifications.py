@@ -298,7 +298,7 @@ async def put_web_push(body: WebPushIn, request: Request, db: AsyncSession = Dep
     if not web_push.endpoint_ok(sub.endpoint) or not KEY_RE.match(sub.keys.p256dh) or not KEY_RE.match(sub.keys.auth):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Abonnement du navigateur invalide.")
     if not await sub_limiter.check(str(user.id)):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d'essais : réessayez dans une heure.")
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d’essais : réessayez dans une heure.")
     row = (await db.execute(select(CmWebPushSubscription).where(
         CmWebPushSubscription.endpoint == sub.endpoint))).scalar_one_or_none()
     agent = " ".join((request.headers.get("user-agent") or "").split())[:120] or None

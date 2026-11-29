@@ -486,7 +486,7 @@ export function inviteToken(text: string): string | null {
 export type AbandonReason = 'no_video' | 'too_complex' | 'when' | 'accounts' | 'other'
 export const sendFeedback = (reason: AbandonReason, text?: string) =>
   send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'new_post_abandon', reason, text: text || undefined })
-/** « Donner mon avis » (Réglages → Aide et à propos), comme sur le site : copie par e-mail à l'équipe. */
+/** « Donner mon avis » (Réglages → Aide et avis), comme sur le site : copie par e-mail à l'équipe. */
 export const sendGeneralFeedback = (text: string) => send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text })
 
 // Assistant Chapote CM, mode « mes données » (docs/CM_MCP.md) : accord IA et permissions par compte. 404 = fonction éteinte.
@@ -501,6 +501,8 @@ export interface AiStatus {
   old_enough: boolean; platforms: Platform[]; accounts: AiAccount[]
 }
 export const getAiStatus = () => call<AiStatus>('/api/cm/assistant/status')
+/** L'assistant est-il proposé ? (sans erreur 404 quand il ne l'est pas ; même appel que le site). */
+export const getAiPublic = () => call<{ enabled: boolean }>('/api/cm/assistant/public')
 export const putAiConsent = (change: Partial<Pick<AiConsent, 'enabled' | AiKind | 'excluded_accounts'>> & { source?: 'mobile' }) =>
   send<AiStatus>('PUT', '/api/cm/assistant/consent', change)
 export const putAiPermissions = (platform: Platform, id: number, perms: Record<AiKind, boolean>) =>

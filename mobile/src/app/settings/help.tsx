@@ -1,5 +1,5 @@
 import { t } from '../../lib/i18n'
-// Réglages → Aide et à propos (comme sur le site) : « Donner mon avis » (les trois mêmes questions, envoyées
+// Réglages → Aide et avis (comme sur le site) : « Donner mon avis » (les trois mêmes questions, envoyées
 // à l'équipe : POST /api/cm/mobile/feedback, contexte « general »), les textes légaux et la version de l'app.
 import Constants from 'expo-constants'
 import * as WebBrowser from 'expo-web-browser'

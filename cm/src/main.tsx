@@ -77,7 +77,7 @@ const AdminLegal = lazyPage(() => import('./pages/admin/Legal'))
 const AdminNews = lazyPage(() => import('./pages/admin/News'))
 const Waitlist = lazyPage(() => import('./pages/Waitlist'))
 const Maintenance = lazyPage(() => import('./pages/Maintenance'))
-const BetaAdmin = lazyPage(() => import('./pages/BetaAdmin'))
+const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
 
 const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia']
 const HINT = 'cm.session'
@@ -242,6 +242,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="notifications" element={<AdminNotifications />} />
           <Route path="legal" element={<AdminLegal />} />
           <Route path="nouveautes" element={<AdminNews />} />
+          <Route path="beta" element={<AdminBeta />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
         <Route path="/videos/:id" element={<VideoSheet />} />
@@ -253,7 +254,6 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/youtube/callback" element={<Callback platform="youtube" />} />
         <Route path="/instagram/callback" element={<Callback platform="instagram" />} />
         <Route path="/drive/callback" element={<DriveCallback />} />
-        <Route path="/admin/beta" element={<BetaAdmin />} />
         <Route path="*" element={<div className="col"><h1>{t('Page introuvable')}</h1><Link to="/">{t('Retour à l’accueil')}</Link></div>} />
       </Route>
     </Routes>

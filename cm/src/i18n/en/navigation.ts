@@ -13,7 +13,10 @@ const EN: Record<string, string> = {
   // Réglages : sommaire
   'Rubriques des réglages': 'Settings sections',
   'Sécurité et connexion': 'Security and sign-in',
-  'Aide et à propos': 'Help and about',
+  'Langue automatique': 'Automatic language',
+  'Thème automatique': 'Automatic theme',
+  'Thème clair': 'Light theme',
+  'Thème sombre': 'Dark theme',
   'Automatique': 'Automatic',
   'Activées sur ce navigateur': 'On in this browser',
   'Désactivées sur ce navigateur': 'Off in this browser',

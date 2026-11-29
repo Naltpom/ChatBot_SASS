@@ -14,6 +14,7 @@ import { SessionProvider, useSession } from '../lib/session'
 import { CountersProvider } from '../lib/counters'
 import { autoEnablePush, usePushRouting } from '../lib/push'
 import { laterAt } from '../features/storage'
+import { drivePromptHere } from '../lib/nav-logic'
 import { IdentityProvider, useIdentity } from '../lib/identity'
 import { ShareProvider, useSharedVideo } from '../lib/share'
 import { launchUpdateChecked, UpdateBanner, useAppUpdate } from '../lib/app-update'
@@ -65,9 +66,10 @@ function Gate() {
   // Sans aucun compte (« Explorer d'abord ») : pas de Drive à réclamer, le Planning propose d'abord un compte.
   const noAccount = useNoAccount()
   useEffect(() => {
-    if (!ready || !me || noAccount || closed || storageState !== 'missing' || ['storage', 'login', 'welcome', 'onboarding', 'account', 'oauth-return', 'setup', 'join'].includes(segments[0] as string)) return
+    // Seulement là où le Drive compte (lib/nav-logic.ts, même règle que le site) : jamais sur Réglages, Aide, Partage.
+    if (!ready || !me || noAccount || closed || storageState !== 'missing' || !drivePromptHere(segments as readonly string[])) return
     laterAt(org).then(t => { if (Date.now() - t > 86_400_000) router.push('/storage') })
-  }, [ready, me, org, storageState, noAccount]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me, org, storageState, noAccount, segments.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps
   // Lien d'invitation ouvert avant la connexion : on y revient une fois connecté et inscrit.
   useEffect(() => {
     if (!ready || !me || !onboarded || closed || segments[0] === 'join') return
@@ -137,7 +139,7 @@ function Gate() {
         <Stack.Screen name="settings/preferences" options={{ title: t('Préférences') }} />
         <Stack.Screen name="settings/notifications" options={{ title: t('Notifications') }} />
         <Stack.Screen name="settings/security" options={{ title: t('Sécurité et connexion') }} />
-        <Stack.Screen name="settings/help" options={{ title: t('Aide et à propos') }} />
+        <Stack.Screen name="settings/help" options={{ title: t('Aide et avis') }} />
         <Stack.Screen name="assistant-settings" options={{ title: t('Assistant IA') }} />
         <Stack.Screen name="activity" options={{ title: t('Activité') }} />
         <Stack.Screen name="account" options={{ title: t('Mon compte') }} />

@@ -46,6 +46,7 @@ const EN: Record<string, string> = {
   'Un appareil que vous ne connaissez pas ? Déconnectez-le, puis changez votre mot de passe.': 'A device you don’t recognize? Sign it out, then change your password.',
   'dernière activité {quand}': 'last active {quand}',
   'Ce téléphone': 'This phone',
+  'Cet appareil': 'This device',
   'Appareil de confiance': 'Trusted device',
   'Afficher les {n} autres': 'Show {n} more',
   'Déconnecter tous les autres appareils': 'Sign out all other devices',

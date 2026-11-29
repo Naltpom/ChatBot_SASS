@@ -140,12 +140,17 @@ export function NotificationBell() {
         {unread > 0 && <span className="nav-badge" style={{ position: 'absolute', top: 2, right: 0, transform: 'scale(.8)' }} aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && createPortal(
+        <>
+        {/* Sur téléphone, la cloche s'ouvre en volet du bas : un voile assombrit la page dessous (styles.css). */}
+        <div className="notif-scrim" aria-hidden="true" />
         <div ref={panel} id="notif-panel" className="notif-pop" role="dialog" aria-labelledby="notif-title" tabIndex={-1}
              style={{ top: pos.top, right: pos.right }}>
           <div className="notif-head">
             <h2 id="notif-title">{t('Notifications')}</h2>
             <button type="button" className="btn btn-sm btn-ghost" disabled={!unread} onClick={() => markRead()}>{t('Tout marquer comme lu')}</button>
           </div>
+          {/* Corps qui défile seul : l'en-tête et le lien « Régler les notifications » restent toujours visibles. */}
+          <div className="notif-body">
           {todo.length > 0 && (
             <section className="notif-todo" aria-label={t('À faire')}>
               <h3 className="gearmenu-title">{t('À faire')}</h3>
@@ -156,9 +161,9 @@ export function NotificationBell() {
                   <Icon name="right" size={16} />
                 </button>
               ))}
-              <h3 className="gearmenu-title">{t('Historique')}</h3>
             </section>
           )}
+          {todo.length > 0 && <h3 className="gearmenu-title notif-section">{t('Historique')}</h3>}
           {items == null ? <p className="small muted notif-empty" role="status">{t('Chargement…')}</p>
             : items.length === 0 ? <p className="small muted notif-empty">{t('Aucune notification pour l’instant.')}</p>
             : (
@@ -183,8 +188,10 @@ export function NotificationBell() {
                 })}
               </ul>
             )}
+          </div>
           <Link to="/reglages/notifications" className="notif-foot small" onClick={() => setOpen(false)}>{t('Régler les notifications')}</Link>
-        </div>,
+        </div>
+        </>,
         document.body,
       )}
       {reco && <ReconnectDialog platform={reco.platform} accountId={reco.accountId} onClose={() => setReco(null)} />}

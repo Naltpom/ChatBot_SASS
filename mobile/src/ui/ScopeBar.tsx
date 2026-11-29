@@ -1,14 +1,15 @@
 // En-tête des pages (même rangement que le site) : le titre de la page, avec sous lui la puce « Afficher : … »
 // (Tous, un ou plusieurs groupes, un seul compte) seulement sur Planning, Stats, Commentaires et À valider ; à
-// droite la cloche (Activité) et l'avatar, qui ouvre la feuille « Moi » (Comptes, Partage, Bibliothèque,
-// À valider, Réglages, Aide et avis). Plus d'« espaces » (docs/CM_ROUTINES.md §10).
+// droite la cloche (Activité) et l'avatar, qui ouvre la feuille « Moi » (Comptes, Partage, À valider,
+// Réglages, Aide et avis ; Bibliothèque seulement si elle n'est pas dans la barre du bas). Plus d'« espaces » (docs/CM_ROUTINES.md §10).
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { acceptInvitation, declineInvitation, PLATFORM_LABEL, type Invitation } from '../lib/api'
 import { listTools, SECTION_PAGE } from '../features/accounts/logic'
 import { FEATURES } from '../lib/features'
-import { avatarBadge, type Waiting } from '../lib/nav-logic'
+import { avatarBadge, BADGE_KEYS, type Waiting } from '../lib/nav-logic'
+import { assistantAvailable } from '../lib/assistant'
 import { useCounters } from '../lib/counters'
 import { groupToken, useSession } from '../lib/session'
 import { Avatar, Button, Card, Chip, GroupDot, Icon, IconButton, Label, Row, SearchField, Sheet, Txt, type IconName } from './kit'
@@ -54,11 +55,12 @@ export function PageTitle({ title, scoped }: { title: string; scoped?: boolean }
   )
 }
 
-/** Feuille « Moi » : ce qui n'est pas dans la barre du bas. Mêmes libellés que le site. */
+/** Feuille « Moi » : ce qui n'est pas dans la barre du bas (Bibliothèque y est quand l'assistant n'est pas
+ *  proposé : elle n'est alors pas répétée ici). Mêmes libellés que le site. */
 const ME: { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }[] = [
   { to: '/accounts', label: 'Comptes', icon: 'users', wait: 'reconnect' },
   { to: '/people', label: 'Partage', icon: 'share', wait: 'invitations' },
-  { to: '/library', label: 'Bibliothèque', icon: 'folder' },
+  ...(assistantAvailable ? [{ to: '/library', label: 'Bibliothèque', icon: 'folder' as IconName }] : []),
   { to: '/drafts', label: 'À valider', icon: 'check', wait: 'drafts', hint: 'Vidéos préparées automatiquement depuis votre Drive' },
   { to: '/settings', label: 'Réglages', icon: 'settings' },
   ...(FEATURES.whatsNew ? [{ to: '/whats-new', label: 'Quoi de neuf', icon: 'star' as IconName, wait: 'news' as const }] : []),
@@ -80,7 +82,7 @@ export function HeaderActions() {
   // Comptes à reconnecter : seulement les miens (reconnecter est le geste du propriétaire).
   const waiting: Waiting = { invitations: invitations.length, reconnect: accounts.filter(a => a.needs_reconnect && a.mine !== false).length, drafts, news }
   const badge = avatarBadge(waiting)
-  const what = (Object.keys(waiting) as (keyof Waiting)[]).filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
+  const what = BADGE_KEYS.filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
   return (
     <Row gap={0} style={{ marginRight: 4 }}>
       <View>

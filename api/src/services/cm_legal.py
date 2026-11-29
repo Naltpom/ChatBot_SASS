@@ -48,17 +48,17 @@ logger = logging.getLogger(__name__)
 PARIS = ZoneInfo("Europe/Paris")
 # Texte → (libellé, libellé anglais, page du site).
 KINDS: dict[str, tuple[str, str, str]] = {
-    "terms": ("Conditions d'utilisation", "Terms of use", "/terms"),
+    "terms": ("Conditions d’utilisation", "Terms of use", "/terms"),
     "privacy": ("Politique de confidentialité", "Privacy policy", "/privacy"),
     "sales": ("Conditions de vente", "Terms of sale", "/cgv"),
 }
 SUBJECT = {
-    "terms": "Nos conditions d'utilisation évoluent",
+    "terms": "Nos conditions d’utilisation évoluent",
     "privacy": "Notre politique de confidentialité évolue",
     "sales": "Nos conditions de vente évoluent",
 }
 CHANGE = {
-    "terms": "Les conditions d'utilisation de Chapote CM changent le {}.",
+    "terms": "Les conditions d’utilisation de Chapote CM changent le {}.",
     "privacy": "La politique de confidentialité de Chapote CM change le {}.",
     "sales": "Les conditions de vente de Chapote CM changent le {}.",
 }
@@ -108,7 +108,7 @@ def parse_day(value: Optional[str]) -> Optional[datetime]:
     try:
         d = date.fromisoformat(value[:10])
     except ValueError:
-        raise LegalError("Date d'entrée en vigueur invalide.")
+        raise LegalError("Date d’entrée en vigueur invalide.")
     return datetime(d.year, d.month, d.day, tzinfo=PARIS).astimezone(timezone.utc).replace(tzinfo=None)
 
 
@@ -287,9 +287,9 @@ async def publish(db: AsyncSession, kind: str, by: Optional[int], now: Optional[
     if d is None:
         raise LegalError("Pas de brouillon à publier.", 404)
     if (d.notify or d.requires_acceptance) and not d.summary:
-        raise LegalError("Résumez ce qui change : il figure dans l'e-mail et le bandeau.")
+        raise LegalError("Résumez ce qui change : il figure dans l’e-mail et le bandeau.")
     if d.effective_at and d.effective_at < now - timedelta(days=1):
-        raise LegalError("La date d'entrée en vigueur est passée.")
+        raise LegalError("La date d’entrée en vigueur est passée.")
     last = await db.scalar(select(func.max(CmLegalVersion.version)).where(CmLegalVersion.kind == kind))
     d.version = (last or 0) + 1
     d.published_at, d.published_by, d.updated_at = now, by, now
@@ -346,7 +346,7 @@ def build_email(v: CmLegalVersion, name: str, lang: Optional[str]) -> tuple[str,
     site = settings.CM_URL.rstrip("/")
     summary = (v.summary_en if lang == "en" and v.summary_en else v.summary) or ""
     action = (trf("Un bandeau vous demandera votre accord dans Chapote CM (site ou application).", lang)
-              if v.requires_acceptance else trf("Vous n'avez rien à faire.", lang))
+              if v.requires_acceptance else trf("Vous n’avez rien à faire.", lang))
     parts = (trf("Bonjour {},", lang, name), trf(CHANGE[v.kind], lang, day_text(in_force_at(v), lang)),
              trf("Ce qui change :", lang) + "\n" + summary if summary else "", action,
              site + page_url(v.kind, v.version), trf(email_service.EMAIL_SIGNATURE, lang))

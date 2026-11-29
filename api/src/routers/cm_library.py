@@ -107,7 +107,7 @@ async def add_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
     """Associe une adresse Google PROUVÉE par Google (ID token vérifié : signature, audience,
     adresse vérifiée) : les dossiers partagés au robot depuis cette adresse sont reliés tout seuls."""
     if not await ident_limiter.check(f"{user.id}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d'essais : réessayez dans une heure.")
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d’essais : réessayez dans une heure.")
     if body.org_id is not None:
         cm_access.require(await _tenant(db, user, body.org_id), "admin")   # admin de l'équipe
     try:
@@ -177,7 +177,7 @@ async def add_source(body: SourceIn, db: AsyncSession = Depends(get_db), user: U
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "admin")
     if not await link_limiter.check(f"{user.id}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d'essais : réessayez dans une heure.")
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d’essais : réessayez dans une heure.")
     group_id = await _check_group(db, tenant, body.group_id)
     src = await lib.link_source(db, tenant, user, body.url, group_id)
     result = await lib.scan_source(db, src)

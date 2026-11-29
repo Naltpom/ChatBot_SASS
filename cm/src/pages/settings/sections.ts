@@ -12,7 +12,7 @@ export const SECTIONS: { id: SectionId; label: string; short?: string; icon: Ico
   { id: 'securite', label: 'Sécurité et connexion', short: 'Sécurité', icon: 'shield' },
   { id: 'stockage', label: 'Stockage Google Drive', short: 'Stockage', icon: 'layers' },
   { id: 'assistant-ia', label: 'Assistant IA', icon: 'bolt' },
-  { id: 'aide', label: 'Aide et à propos', icon: 'info' },
+  { id: 'aide', label: 'Aide et avis', icon: 'info' },
 ]
 
 /** Anciennes ancres de /reglages (liens d'e-mails, favoris, cloche) → rubrique. */

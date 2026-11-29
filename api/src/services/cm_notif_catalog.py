@@ -111,7 +111,7 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "communaute", "info", platforms=("instagram",), instagram_api_only=True, bell_kind="messages",
               legacy="messages"),
     NotifType("invitation", "Invitation à un groupe", "Invitation to a group",
-              "Quelqu'un vous donne accès à ses comptes : acceptez ou refusez dans Partage.",
+              "Quelqu’un vous donne accès à ses comptes : acceptez ou refusez dans Partage.",
               "Someone gives you access to their accounts: accept or decline in Sharing.",
               "partage", "important", email=True, account=False, bell_kind="invitation"),
     NotifType("new_login", "Nouvelle connexion", "New sign-in",

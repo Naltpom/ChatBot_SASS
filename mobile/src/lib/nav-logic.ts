@@ -3,12 +3,23 @@
 export interface Waiting { invitations: number; reconnect: number; drafts: number; news: number }
 export type Badge = { kind: 'count'; n: number } | { kind: 'dot' } | null
 
-/** Pastille de l'avatar : le nombre d'invitations, qui attendent une réponse ; sinon un point si un compte est à
- *  reconnecter ou si des vidéos sont à valider. Jamais une somme de choses sans rapport. Les nouveautés ne
- *  comptent pas : rien à faire, leur point reste sur la ligne « Quoi de neuf ». */
+/** Pastille de l'avatar : un simple point quand une nouveauté de « Quoi de neuf » n'est pas lue, rien d'autre.
+ *  Invitations, comptes à reconnecter et vidéos à valider sont déjà dans la cloche (Activité) : les répéter sur
+ *  l'avatar mettait deux pastilles rouges côte à côte. Leur détail reste sur les lignes de la feuille « Moi ». */
 export function avatarBadge(w: Waiting): Badge {
-  if (w.invitations > 0) return { kind: 'count', n: w.invitations }
-  return w.reconnect > 0 || w.drafts > 0 ? { kind: 'dot' } : null
+  return (w.news ?? 0) > 0 ? { kind: 'dot' } : null
+}
+
+/** Ce que la pastille couvre (libellé accessible de l'avatar). */
+export const BADGE_KEYS: (keyof Waiting)[] = ['news']
+
+/** Écrans où le Drive compte (Planning, Bibliothèque, Nouvelle publication, À valider, Comptes) : seuls à ouvrir
+ *  l'écran « Connecter votre Google Drive ». Ailleurs (Réglages, Aide, Partage…), rien. Même règle que le site
+ *  (cm/src/nav.ts, `driveMatters`). `segments` : ceux d'expo-router. */
+export function drivePromptHere(segments: readonly string[]): boolean {
+  const [a, b] = segments
+  if (a === '(tabs)') return b == null || b === 'index' || b === 'library'
+  return a === 'new' || a === 'drafts' || a === 'accounts'
 }
 
 /** Onglets où la puce « Afficher : … » apparaît sous le titre (les autres pages montrent tout). */

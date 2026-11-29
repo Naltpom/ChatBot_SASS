@@ -18,7 +18,6 @@ const EN: Record<string, string> = {
   '{n} à valider': '{n} to review',
   // Réglages : sommaire
   'Sécurité et connexion': 'Security and sign-in',
-  'Aide et à propos': 'Help and about',
   'Activées sur ce téléphone': 'On on this phone',
   'Désactivées sur ce téléphone': 'Off on this phone',
   'Non disponibles sur ce téléphone': 'Not available on this phone',
@@ -27,6 +26,10 @@ const EN: Record<string, string> = {
   'Donner mon avis, conditions': 'Feedback, terms',
   // Réglages : rubriques
   'Automatique': 'Automatic',
+  'Langue automatique': 'Automatic language',
+  'Thème automatique': 'Automatic theme',
+  'Thème clair': 'Light theme',
+  'Thème sombre': 'Dark theme',
   'Aussi pour les notifications et les e-mails. Automatique : celle du téléphone.': 'Also used for notifications and emails. Automatic: the phone’s language.',
   'Sur ce téléphone seulement. Automatique : clair ou sombre comme le téléphone.': 'On this phone only. Automatic: light or dark like the phone.',
   'La même sur le site et dans l’app.': 'The same on the website and in the app.',
@@ -34,7 +37,7 @@ const EN: Record<string, string> = {
   'L’icône orange est celle par défaut.': 'The orange icon is the default one.',
   'L’icône de l’app sur l’écran d’accueil, en {couleur}. Le téléphone peut relancer l’app.': 'The app icon on the home screen, in {couleur}. The phone may restart the app.',
   'Activité (la cloche en haut de l’écran) garde toujours l’historique.': 'Activity (the bell at the top of the screen) always keeps the history.',
-  // Aide et à propos, « Donner mon avis » (mêmes questions que le site)
+  // Aide et avis, « Donner mon avis » (mêmes questions que le site)
   'Donner mon avis': 'Give feedback',
   'Un souci, une idée : l’équipe lit chaque message.': 'A problem, an idea: the team reads every message.',
   'Politique IA': 'AI policy',

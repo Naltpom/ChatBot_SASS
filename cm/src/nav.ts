@@ -9,6 +9,7 @@ const TITLES: [string, string][] = [
   ['/commentaires', 'Commentaires'], ['/a-valider', 'À valider'], ['/comptes', 'Comptes'], ['/partage', 'Partage'],
   ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
+  ['/admin/beta', 'Bêta et lancement'],
   ['/admin', 'Administration'],
 ]
 const under = (path: string, p: string) => path === p || path.startsWith(`${p}/`)
@@ -34,21 +35,26 @@ export function backTo(path: string, superadmin = true): string | null {
 export interface Waiting { invitations: number; reconnect: number; drafts: number; news: number }
 export type Badge = { kind: 'count'; n: number } | { kind: 'dot' } | null
 
-/** Pastille de l'avatar (téléphone) : le nombre d'invitations, qui attendent une réponse ; sinon un point si un
- *  compte est à reconnecter, si des vidéos sont à valider ou si une nouveauté n'est pas lue (priorité la plus
- *  basse). Jamais une somme de choses sans rapport. */
+/** Pastille de l'avatar (téléphone et ordinateur) : un simple point quand une nouveauté de « Quoi de neuf » n'est
+ *  pas lue, rien d'autre. Invitations, comptes à reconnecter et vidéos à valider sont déjà dans la cloche (son
+ *  compteur et « À faire ») : les répéter sur l'avatar mettait deux pastilles rouges côte à côte. Leur détail
+ *  reste sur les lignes du menu « Moi ». Même règle dans l'app (mobile/src/lib/nav-logic.ts). */
 export function avatarBadge(w: Waiting): Badge {
-  if (w.invitations > 0) return { kind: 'count', n: w.invitations }
-  return w.reconnect > 0 || w.drafts > 0 || (w.news ?? 0) > 0 ? { kind: 'dot' } : null
-}
-
-/** Pastille de l'avatar sur ordinateur : la barre latérale montre déjà invitations, comptes et vidéos à valider ;
- *  « Quoi de neuf » n'est que dans le menu de l'avatar, d'où un point quand une nouveauté attend. */
-export function desktopAvatarBadge(w: Waiting): Badge {
   return (w.news ?? 0) > 0 ? { kind: 'dot' } : null
 }
 
-/** Ce que la pastille couvre (libellé accessible de l'avatar), selon l'appareil. */
-export function badgeKeys(desktop: boolean): (keyof Waiting)[] {
-  return desktop ? ['news'] : ['invitations', 'reconnect', 'drafts', 'news']
+/** Ordinateur : même règle que le téléphone (gardé pour les appels existants). */
+export const desktopAvatarBadge = avatarBadge
+
+/** Ce que la pastille couvre (libellé accessible de l'avatar). */
+export function badgeKeys(_desktop?: boolean): (keyof Waiting)[] {
+  return ['news']
+}
+
+/** Pages où le Drive compte (publier, préparer, ranger des vidéos, comptes) : seules à montrer le bandeau ou la
+ *  fenêtre « Connecter votre Google Drive ». Ailleurs (Réglages, Aide, Partage, Administration…), rien. Même
+ *  règle dans l'app (mobile/src/lib/nav-logic.ts, `drivePromptHere`). */
+const DRIVE_PAGES = ['/planning', '/nouvelle', '/brouillon', '/a-valider', '/bibliotheque', '/comptes']
+export function driveMatters(path: string): boolean {
+  return path === '/' || DRIVE_PAGES.some(p => under(path, p))
 }

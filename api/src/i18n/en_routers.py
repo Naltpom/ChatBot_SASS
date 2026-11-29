@@ -106,7 +106,7 @@ EN = {
 
     # ---- routers/cm_library.py
     "Dossier introuvable": "Folder not found",
-    "Trop d'essais : réessayez dans une heure.": "Too many attempts. Try again in an hour.",
+    "Trop d’essais : réessayez dans une heure.": "Too many attempts. Try again in an hour.",
     "Connexion Google refusée : {}": "Google sign-in refused: {}",
     "Cette adresse Google est déjà associée à un autre compte Chapote.":
         "This Google address is already linked to another Chapote account.",
@@ -192,7 +192,7 @@ EN = {
     "Type de notification inconnu.": "Unknown notification type.",
     "Ce réglage ne peut pas être coupé : sans lui, les publications du compte restent en pause.":
         "This setting can't be turned off: without it, posts on the account stay on hold.",
-    "Pas d'e-mail pour ce type de notification.": "There's no email for this type of notification.",
+    "Pas d’e-mail pour ce type de notification.": "There's no email for this type of notification.",
     "Réglage de compte invalide.": "Invalid account setting.",
     "Type de notification inconnu pour ce compte.": "Unknown notification type for this account.",
     "Trop de comptes réglés à part.": "Too many accounts with their own settings.",

@@ -1,4 +1,4 @@
-// Réglages → Aide et à propos : « Donner mon avis » (trois questions, FeedbackSheet ; ?avis=1 l'ouvre, c'est
+// Réglages → Aide et avis : « Donner mon avis » (trois questions, FeedbackSheet ; ?avis=1 l'ouvre, c'est
 // l'adresse de /avis et des anciens liens), les textes légaux et la version du site.
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -21,7 +21,7 @@ export default function Help() {
   const close = () => { setFeedback(false); if (search) nav(pathname, { replace: true }) }
   return (
     <>
-      <SetHead title={t('Aide et à propos')} />
+      <SetHead title={t('Aide et avis')} />
       <section className="card col set-card set-list" aria-label={t('Aide')}>
         <button type="button" className="set-row" onClick={() => setFeedback(true)}>
           <Icon name="comment" />

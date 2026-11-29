@@ -10,21 +10,25 @@ import { getNotifSettings } from '../api/notifications'
 import { Avatar, Icon } from '../components/ui'
 import { useDesktop } from '../hooks'
 import { locale, t } from '../i18n'
-import { getAppearance, PALETTES, THEMES } from '../palette'
+import { getAppearance, PALETTES } from '../palette'
 import { useSession } from '../session'
 import { currentSubscription, pushPermission, pushSupported } from '../webpush'
 import { legacyTarget, SECTIONS, type SectionId } from './settings/sections'
 
-const LANG_LABEL = { system: 'Automatique', fr: 'Français', en: 'English' } as const
+// Ligne d'état des Préférences : chaque valeur dit ce qu'elle règle (« Langue automatique · Thème automatique ·
+// Orange »), sinon trois « Automatique » à la suite ne veulent rien dire.
+const LANG_LABEL = { system: 'Langue automatique', fr: 'Français', en: 'English' } as const
+const THEME_LABEL = { system: 'Thème automatique', light: 'Thème clair', dark: 'Thème sombre' } as const
 
 /** État de chaque rubrique en une ligne (« Français · Automatique · Orange », « 2,3 Go utilisés »…). */
-function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean } {
+/** `ai` : l'assistant IA est-il proposé (null tant que l'API n'a pas répondu) ; sinon sa rubrique n'existe pas. */
+function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null } {
   const { me, spaces } = useSession()
   const { pathname } = useLocation()
   const [look, setLook] = useState(getAppearance)
   const [push, setPush] = useState<'on' | 'off' | 'none' | null>(null)
   const [twofa, setTwofa] = useState<boolean | null>(null)
-  const [ai, setAi] = useState(false)
+  const [ai, setAi] = useState<boolean | null>(null)
   useEffect(() => {
     const sync = () => setLook(getAppearance())
     window.addEventListener('cm-appearance', sync)
@@ -49,7 +53,7 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean } {
   const perso = spaces.find(x => x.org_id == null)
   const storage = !perso?.storage || perso.storage.state === 'missing' ? t('À relier')
     : t('{n} Go utilisés', { n: (perso.storage.used_bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
-  const theme = THEMES.find(x => x.id === look.theme)!.label
+  const theme = THEME_LABEL[look.theme]
   const palette = PALETTES.find(x => x.id === look.palette)!.label
   return {
     ai,
@@ -81,7 +85,8 @@ function Summary({ status }: { status: ReturnType<typeof useStatus> }) {
             <Icon name={s.icon} />
             <span className="grow col" style={{ gap: 0, minWidth: 0 }}>
               <span>{t(s.label)}</span>
-              {status[s.id] && <span className="tiny muted ellipsis">{status[s.id]}</span>}
+              {/* Sur deux lignes au plus : dans la colonne de gauche (ordinateur), un état long n'est pas coupé. */}
+              {status[s.id] && <span className="tiny muted clamp2">{status[s.id]}</span>}
             </span>
             <Icon name="right" size={16} />
           </NavLink>
@@ -116,6 +121,10 @@ export default function Settings() {
   const desktop = useDesktop()
   const { pathname } = useLocation()
   const ctx: Ctx = { status }
+  // Assistant IA pas proposé : sa rubrique n'existe pas (retour au sommaire, sans appeler son API).
+  const aiPage = pathname.startsWith('/reglages/assistant-ia')
+  if (aiPage && status.ai === false) return <Navigate to="/reglages" replace />
+  if (aiPage && status.ai == null) return null
   if (!desktop || pathname === '/reglages' || pathname === '/reglages/') return <Outlet context={ctx} />
   return (
     <div className="set-layout">

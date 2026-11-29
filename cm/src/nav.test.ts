@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, pageTitle } from './nav.ts'
+import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle } from './nav.ts'
 import { legacyTarget, SECTIONS } from './pages/settings/sections.ts'
 
 test('titre de la page dans la barre du haut, rubriques des Réglages comprises', () => {
@@ -25,11 +25,18 @@ test('flèche de retour sur téléphone : composeur et rubriques des Réglages s
   assert.equal(backTo('/planning'), null)
 })
 
-test('pastille de l’avatar : les invitations comptées, le reste en simple point, jamais additionnés', () => {
-  assert.deepEqual(avatarBadge({ invitations: 2, reconnect: 3, drafts: 7, news: 1 }), { kind: 'count', n: 2 })
-  assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 1, drafts: 0, news: 0 }), { kind: 'dot' })
-  assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 0, drafts: 4, news: 0 }), { kind: 'dot' })
+test('pastille de l’avatar : seulement un point pour les nouveautés, jamais ce que la cloche montre déjà', () => {
+  assert.deepEqual(avatarBadge({ invitations: 2, reconnect: 3, drafts: 7, news: 1 }), { kind: 'dot' })
+  assert.equal(avatarBadge({ invitations: 2, reconnect: 0, drafts: 0, news: 0 }), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 1, drafts: 0, news: 0 }), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 4, news: 0 }), null)
   assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 0 }), null)
+  assert.deepEqual(badgeKeys(false), ['news'])
+})
+
+test('bandeau et fenêtre Google Drive : seulement sur les pages où le Drive compte', () => {
+  for (const p of ['/', '/planning', '/nouvelle', '/brouillon/3', '/a-valider', '/bibliotheque', '/comptes']) assert.equal(driveMatters(p), true, p)
+  for (const p of ['/reglages', '/reglages/aide', '/reglages/preferences', '/partage', '/admin', '/admin/beta', '/quoi-de-neuf', '/stats', '/commentaires', '/planningx']) assert.equal(driveMatters(p), false, p)
 })
 
 test('administration : titre de chaque rubrique, retour au tableau de bord ; nouveautés en point de l’avatar', () => {
@@ -40,7 +47,9 @@ test('administration : titre de chaque rubrique, retour au tableau de bord ; nou
   assert.equal(backTo('/admin/notifications'), '/admin')
   assert.equal(backTo('/admin'), null)
   assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 3 }), { kind: 'dot' })
-  assert.deepEqual(avatarBadge({ invitations: 1, reconnect: 0, drafts: 0, news: 3 }), { kind: 'count', n: 1 })
+  assert.deepEqual(avatarBadge({ invitations: 1, reconnect: 0, drafts: 0, news: 3 }), { kind: 'dot' })
+  assert.equal(pageTitle('/admin/beta'), 'Bêta et lancement')
+  assert.equal(backTo('/admin/beta'), '/admin')
   // Ordinateur : la barre latérale montre le reste, seul « Quoi de neuf » (menu de l'avatar) donne un point.
   assert.deepEqual(desktopAvatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 2 }), { kind: 'dot' })
   assert.equal(desktopAvatarBadge({ invitations: 3, reconnect: 1, drafts: 2, news: 0 }), null)

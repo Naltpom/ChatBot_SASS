@@ -1,14 +1,14 @@
 import { t, locale } from '../../lib/i18n'
 // Réglages : un sommaire de rubriques, comme sur le site (/reglages). Chaque ligne dit l'état en une ligne et
 // ouvre sa rubrique : Mon compte, Préférences, Notifications, Sécurité et connexion, Stockage Google Drive,
-// Assistant IA (si proposé), Aide et à propos ; « Se déconnecter » en bas, bouton neutre. Comptes, Partage et
+// Assistant IA (si proposé), Aide et avis ; « Se déconnecter » en bas, bouton neutre. Comptes, Partage et
 // À valider n'y sont pas : ils sont dans la feuille « Moi » de l'avatar. Les anciennes adresses
 // (/settings?section=…, ?passkey=1) mènent à la bonne rubrique.
 import Constants from 'expo-constants'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { getAiStatus } from '../../lib/api'
+import { getAiPublic } from '../../lib/api'
 import { getPush, pushOn, pushUnsupported } from '../../lib/push'
 import { useSession } from '../../lib/session'
 import { settingsTarget } from '../../lib/settings-route'
@@ -17,8 +17,10 @@ import { PALETTE_PREVIEW, radius, space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { NavRow } from '../../features/settings'
 
-const AUTO_FR_EN = { system: 'Automatique', fr: 'Français', en: 'English' } as const
-const THEME = { system: 'Automatique', light: 'Clair', dark: 'Sombre' } as const
+// Ligne d'état des Préférences (comme le site) : chaque valeur dit ce qu'elle règle, « Langue automatique ·
+// Thème automatique · Orange », sinon trois « Automatique » à la suite ne veulent rien dire.
+const AUTO_FR_EN = { system: 'Langue automatique', fr: 'Français', en: 'English' } as const
+const THEME = { system: 'Thème automatique', light: 'Thème clair', dark: 'Thème sombre' } as const
 
 export default function SettingsHome() {
   const { c, pref, palette, langPref } = useTheme()
@@ -34,7 +36,8 @@ export default function SettingsHome() {
   const [push, setPush] = useState<boolean | null>(null)
   useFocusEffect(useCallback(() => { getPush().then(p => setPush(pushOn(p))).catch(() => setPush(null)) }, []))
   const [ai, setAi] = useState(false)
-  useEffect(() => { getAiStatus().then(() => setAi(true)).catch(e => setAi((e as { status?: number }).status !== 404)) }, [])
+  // Rubrique seulement si l'assistant est proposé (sans appeler son API privée, qui répond 404 sinon).
+  useEffect(() => { getAiPublic().then(r => setAi(!!r.enabled)).catch(() => setAi(false)) }, [])
 
   const space0 = spaces.find(x => x.org_id == null)
   const storage = !space0?.storage || space0.storage.state === 'missing' ? t('À relier')
@@ -70,7 +73,7 @@ export default function SettingsHome() {
         <NavRow icon="layers" label={t('Stockage Google Drive')} value={storage} onPress={() => router.push('/storage')} />
         {ai ? <><Divider /><NavRow icon="bolt" label={t('Assistant IA')} onPress={() => router.push('/assistant-settings')} /></> : null}
         <Divider />
-        <NavRow icon="info" label={t('Aide et à propos')} value={t('Donner mon avis, conditions')} onPress={() => router.push('/settings/help')} />
+        <NavRow icon="info" label={t('Aide et avis')} value={t('Donner mon avis, conditions')} onPress={() => router.push('/settings/help')} />
       </Card>
 
       <Button icon="logout" title={t('Se déconnecter')} onPress={logout} />

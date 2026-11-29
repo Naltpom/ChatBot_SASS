@@ -23,6 +23,6 @@ EN = {
     "Sinon, déconnectez cet appareil et changez votre mot de passe :":
         "If not, sign this device out and change your password:",
     "Vérifier mes appareils": "Review my devices",
-    "Ce réglage ne peut pas être coupé : c'est votre alerte si quelqu'un d'autre se connecte à votre compte.":
+    "Ce réglage ne peut pas être coupé : c’est votre alerte si quelqu’un d’autre se connecte à votre compte.":
         "This setting can't be turned off: it's your alert if someone else signs in to your account.",
 }

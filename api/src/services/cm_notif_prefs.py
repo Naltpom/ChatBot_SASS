@@ -43,7 +43,7 @@ SEEN_EVERY = timedelta(seconds=30)
 # Pourquoi un canal « toujours actif » ne se coupe pas (réponse 400 du PATCH).
 ALWAYS_WHY = {
     "reconnect": "Ce réglage ne peut pas être coupé : sans lui, les publications du compte restent en pause.",
-    "new_login": ("Ce réglage ne peut pas être coupé : c'est votre alerte si quelqu'un d'autre se connecte "
+    "new_login": ("Ce réglage ne peut pas être coupé : c’est votre alerte si quelqu’un d’autre se connecte "
                   "à votre compte."),
 }
 
@@ -140,7 +140,7 @@ class PersonPrefs:
             return
         if channel == "email" and not email_offered(t, self.level(key)):
             if on:
-                raise PrefsError("Pas d'e-mail pour ce type de notification.")
+                raise PrefsError("Pas d’e-mail pour ce type de notification.")
             return
         chans = self.prefs.setdefault(key, {})
         if on == defaults(t, self.level(key))[channel]:

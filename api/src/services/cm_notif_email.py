@@ -29,14 +29,14 @@ WINDOW = {"failed": timedelta(hours=3), "reconnect": timedelta(days=1), "permiss
           "storage": timedelta(hours=6), "new_login": timedelta(minutes=10)}
 MAX_LINES = 10
 INTRO = {
-    "failed": "Une publication n'a pas pu partir. Ouvrez le planning pour la relancer.",
-    "reconnect": "Un compte doit être reconnecté : tant que ce n'est pas fait, ses publications sont en pause.",
+    "failed": "Une publication n’a pas pu partir. Ouvrez le planning pour la relancer.",
+    "reconnect": "Un compte doit être reconnecté : tant que ce n’est pas fait, ses publications sont en pause.",
     "permissions": "De nouvelles permissions sont disponibles : reconnectez le compte pour les activer.",
     "storage": "Votre stockage Google Drive arrive au bout.",
-    "new_login": "Une nouvelle connexion à votre compte Chapote CM vient d'avoir lieu. Si ce n'est pas vous, "
+    "new_login": "Une nouvelle connexion à votre compte Chapote CM vient d’avoir lieu. Si ce n’est pas vous, "
                  "changez votre mot de passe et déconnectez cet appareil.",
 }
-INTRO_MANY = {"failed": "{} publications n'ont pas pu partir. Ouvrez le planning pour les relancer."}
+INTRO_MANY = {"failed": "{} publications n’ont pas pu partir. Ouvrez le planning pour les relancer."}
 
 
 @dataclass

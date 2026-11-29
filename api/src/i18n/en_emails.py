@@ -88,16 +88,16 @@ EN = {
 
     # ---- Chapote CM : alertes importantes par e-mail (services/cm_notif_email.py)
     "Ouvrir Chapote CM": "Open Chapote CM",
-    "Une publication n'a pas pu partir. Ouvrez le planning pour la relancer.":
+    "Une publication n’a pas pu partir. Ouvrez le planning pour la relancer.":
         "A post couldn't go out. Open the schedule to retry it.",
-    "{} publications n'ont pas pu partir. Ouvrez le planning pour les relancer.":
+    "{} publications n’ont pas pu partir. Ouvrez le planning pour les relancer.":
         "{} posts couldn't go out. Open the schedule to retry them.",
-    "Un compte doit être reconnecté : tant que ce n'est pas fait, ses publications sont en pause.":
+    "Un compte doit être reconnecté : tant que ce n’est pas fait, ses publications sont en pause.":
         "An account needs to be reconnected. Until then, its posts are on hold.",
     "De nouvelles permissions sont disponibles : reconnectez le compte pour les activer.":
         "New permissions are available. Reconnect the account to turn them on.",
     "Votre stockage Google Drive arrive au bout.": "Your Google Drive storage is running out.",
-    "Une nouvelle connexion à votre compte Chapote CM vient d'avoir lieu. Si ce n'est pas vous, changez votre mot de passe et déconnectez cet appareil.":
+    "Une nouvelle connexion à votre compte Chapote CM vient d’avoir lieu. Si ce n’est pas vous, changez votre mot de passe et déconnectez cet appareil.":
         "Someone just signed in to your Chapote CM account. If it wasn't you, change your password and sign that device out.",
     "… et {} autres": "… and {} more",
     "Cet e-mail ne peut pas être coupé : sans reconnexion, les publications du compte restent en pause. Vos autres réglages : {}":

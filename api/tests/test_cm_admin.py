@@ -216,7 +216,7 @@ async def test_legal_versions_draft_publish_current_and_upcoming(db_app):
         assert (await c.put("/api/cm/admin/legal/privacy/draft", json={"effective_at": "demain"})).status_code == 400
         assert (await c.put("/api/cm/admin/legal/cgu/draft", json={"content": "x"})).status_code == 404
         dash = (await c.get("/api/cm/admin")).json()["legal"]
-        assert dash[0] == {"kind": "terms", "title": "Conditions d'utilisation", "current": 1, "upcoming": 2, "draft": False}
+        assert dash[0] == {"kind": "terms", "title": "Conditions d’utilisation", "current": 1, "upcoming": 2, "draft": False}
         assert dash[1]["draft"] is True
     assert (await db.scalar(select(func.count()).select_from(CmLegalVersion).where(CmLegalVersion.version.is_(None)))) == 1
 
@@ -316,7 +316,7 @@ async def test_publication_emails_reach_cm_users_once_in_their_language(db_app, 
     by = {m["to"]: m for m in sent}
     assert by["en@t.dev"]["subject"] == "Our terms of use are changing" and by["en@t.dev"]["lang"] == "en"
     assert "Hi En," in by["en@t.dev"]["text"] and "A banner will ask for your agreement" in by["en@t.dev"]["text"]
-    assert by["fr@t.dev"]["subject"] == "Nos conditions d'utilisation évoluent" and by["fr@t.dev"]["lang"] is None
+    assert by["fr@t.dev"]["subject"] == "Nos conditions d’utilisation évoluent" and by["fr@t.dev"]["lang"] is None
     assert "Bonjour Fr," in by["fr@t.dev"]["text"] and "Ce qui change :\nRésumé" in by["fr@t.dev"]["text"]
     assert "https://cm.chapote.test/terms?version=1" in by["fr@t.dev"]["text"] and by["fr@t.dev"]["kind"] == "cm_legal"
     status = dict((await db.execute(select(CmLegalEmail.user_id, CmLegalEmail.status))).all())
@@ -363,7 +363,7 @@ def test_publication_email_text():
     subject, text = cm_legal.build_email(v, "Lou", None)
     assert subject == "Notre politique de confidentialité évolue"
     assert "La politique de confidentialité de Chapote CM change le 1 janvier 2027." in text
-    assert "Vous n'avez rien à faire." in text and "/privacy?version=3" in text
+    assert "Vous n’avez rien à faire." in text and "/privacy?version=3" in text
     subject, text = cm_legal.build_email(v, "Lou", "en")
     assert subject == "Our privacy policy is changing" and "changes on January 1, 2027." in text and "Retention periods." in text
     assert cm_legal.parse_day("2027-07-01").hour == 22                       # minuit à Paris (été) en UTC

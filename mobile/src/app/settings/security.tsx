@@ -266,13 +266,13 @@ export default function Security() {
                       <Txt bold numberOfLines={1}>{s.label}</Txt>
                       {s.current || s.trusted ? (
                         <Row gap={6} wrap>
-                          {s.current ? <Badge label={t('Ce téléphone')} /> : null}
+                          {s.current ? <Badge label={t('Cet appareil')} /> : null}
                           {s.trusted ? <Badge label={t('Appareil de confiance')} /> : null}
                         </Row>
                       ) : null}
                       {sub ? <Txt size={12} muted>{sub}</Txt> : null}
                     </View>
-                    <Button small kind="danger" title={s.current ? t('Se déconnecter') : t('Déconnecter')} onPress={() => revoke(s)} />
+                    <Button small kind="danger" title={t('Déconnecter')} onPress={() => revoke(s)} />
                   </Row>
                 </View>
               )

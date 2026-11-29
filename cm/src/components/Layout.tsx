@@ -2,7 +2,7 @@
 // Ordinateur : barre latérale [+ Nouvelle publication] Planning · Stats · Commentaires · Assistant · À valider
 // (toujours là) · « Gérer » : Comptes · Partage · Bibliothèque ; en haut, le titre de la page, la cloche et
 // l'avatar (Réglages, Aide et avis, Se déconnecter…). Téléphone : onglets en bas comme l'app ; en haut le titre,
-// la cloche et l'avatar, qui ouvre la feuille « Moi » (Comptes, Partage, Bibliothèque, À valider, Réglages…).
+// la cloche et l'avatar, qui ouvre la feuille « Moi » (Comptes, Partage, À valider, Réglages…).
 // Pages de suivi (Planning, Stats, Vidéos, Commentaires, À valider) : barre de filtres (Tous, groupes, comptes) ;
 // sur téléphone, une puce « Afficher : … ».
 // Pas d'« espaces » visibles.
@@ -18,7 +18,7 @@ import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
 import { NotificationBell } from './NotificationBell'
 import { Avatar, Brand, GroupDot, Icon, Sheet, type IconName } from './ui'
 import { ADMIN_ENABLED, WHATS_NEW_ENABLED } from '../features'
-import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, pageTitle, type Waiting } from '../nav'
+import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, type Waiting } from '../nav'
 import { TooYoungScreen } from './TooYoung'
 import LegalBanner from './LegalBanner'
 import { useNewsUnseen } from '../news'
@@ -45,9 +45,10 @@ const ME_MENU = (superadmin: boolean): NavItem[] => [
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
-/** Feuille « Moi » sur téléphone : ce qui n'est pas dans la barre du bas. Mêmes libellés que l'app. */
+/** Feuille « Moi » sur téléphone : ce qui n'est pas dans la barre du bas (Bibliothèque y est quand l'assistant
+ *  n'est pas proposé : elle n'est alors pas répétée ici). Mêmes libellés que l'app. */
 const ME_SHEET = (superadmin: boolean): NavItem[] => [
-  ...MANAGE, { to: '/a-valider', label: 'À valider', icon: 'check', wait: 'drafts', hint: 'Vidéos préparées automatiquement depuis votre Drive' },
+  ...MANAGE.filter(n => assistantEnabled || n.to !== '/bibliotheque'),{ to: '/a-valider', label: 'À valider', icon: 'check', wait: 'drafts', hint: 'Vidéos préparées automatiquement depuis votre Drive' },
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
@@ -343,7 +344,8 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
         {filtered && <ScopeBar />}
         <main id="contenu" className={`content${composing ? ' no-tabbar' : ''}`}>
           <LegalBanner />
-          {!pathname.startsWith('/drive/') && <StorageGate />}
+          {/* Bandeau ou fenêtre « Connecter votre Google Drive » : seulement là où le Drive compte (nav.ts). */}
+          {driveMatters(pathname) && <StorageGate />}
           <PageBoundary path={pathname}><Suspense fallback={fallback ?? null}><Outlet /></Suspense></PageBoundary>
         </main>
       </div>

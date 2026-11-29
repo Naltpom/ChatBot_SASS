@@ -312,7 +312,7 @@ export default function Security() {
                     </span>
                     <span className="tiny muted">{[where && t(where), s.last_seen_at && !s.current ? t('dernière activité {ago}', { ago: fmtAgo(s.last_seen_at) }) : ''].filter(Boolean).join(' · ')}</span>
                   </span>
-                  <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => revoke(s)}>{s.current ? t('Se déconnecter') : t('Déconnecter')}</button>
+                  <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => revoke(s)}>{t('Déconnecter')}</button>
                 </li>
               )
             })}</ul>
