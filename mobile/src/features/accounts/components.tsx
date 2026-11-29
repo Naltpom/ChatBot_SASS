@@ -153,7 +153,7 @@ export function AccountRow({ a, groups, canAdmin, busy, onSync, onRemove, onReco
   const st = accountState(a)
   const tone = { ok: c.ok, warn: c.warn, danger: c.danger, muted: c.muted }[st.tone]
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
-  const upgrade = a.platform === 'instagram' && (a.missing_scopes?.length ?? 0) > 0
+  const upgrade = a.platform === 'instagram' && (a.missing_scopes?.length ?? 0) > 0 && !a.needs_reconnect
   const [more, setMore] = useState(false)
   return (
     <View style={{ gap: space.sm, paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
@@ -167,13 +167,23 @@ export function AccountRow({ a, groups, canAdmin, busy, onSync, onRemove, onReco
           </Txt>
           {a.stats?.error ? <Txt small color={c.warn}>{a.stats.error}</Txt> : null}
         </View>
-        {a.stats_available && a.stats ? (
-          <View style={{ alignItems: 'flex-end' }}>
-            <Txt small><Txt small bold>{short(a.stats.followers)}</Txt>{t(' abonnés')}</Txt>
-            <Txt small muted><Txt small bold>{short(a.stats.views)}</Txt>{t(' vues')}</Txt>
-          </View>
-        ) : null}
+        {a.mode !== 'routine' && !a.needs_reconnect
+          ? <IconButton icon="refresh" label={t('Actualiser {nom}', { nom: name })} onPress={onSync} size={40} /> : null}
+        {canAdmin ? <IconButton icon="more" label={t('Plus d’actions pour {nom}', { nom: name })} onPress={() => setMore(true)} size={40} /> : null}
       </Row>
+      {a.stats_available && a.stats ? (
+        <Txt small muted style={{ marginLeft: 52 }}>
+          <Txt small bold>{short(a.stats.followers)}</Txt>{t(' abonnés')} · <Txt small bold>{short(a.stats.views)}</Txt>{t(' vues')}
+        </Txt>
+      ) : null}
+      {(a.needs_reconnect || upgrade) ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: 12,
+          backgroundColor: a.needs_reconnect ? c.dangerBg ?? c.surface2 : c.warnBg }}>
+          <Txt small style={{ flex: 1 }}>{a.needs_reconnect ? t('Connexion expirée : les publications sur ce compte sont en pause.')
+            : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.')}</Txt>
+          {canAdmin ? <Button small kind="primary" title={a.needs_reconnect ? t('Reconnecter') : t('Activer')} onPress={onReconnect} /> : null}
+        </View>
+      ) : null}
       {groups.length ? (
         <Row gap={6} wrap>
           {groups.map(g => (
@@ -193,18 +203,6 @@ export function AccountRow({ a, groups, canAdmin, busy, onSync, onRemove, onReco
             accessibilityLabel={t('Domaine public seulement pour {nom}', { nom: name })} trackColor={{ true: c.primary }} />
         </Row>
       ) : null}
-      {upgrade && !a.needs_reconnect ? (
-        <Txt small color={c.warn}>{t('Nouvelles permissions disponibles : reconnectez le compte pour lire et répondre aux commentaires et messages depuis Chapote.')}</Txt>
-      ) : null}
-      {/* Une seule action mise en avant (celle qui débloque quelque chose), l'actualisation en icône, le reste dans « … ». */}
-      <Row gap={6} style={{ justifyContent: 'flex-end' }}>
-        {a.needs_reconnect && canAdmin ? <Button small kind="primary" title={t('Reconnecter')} onPress={onReconnect} /> : null}
-        {!a.needs_reconnect && upgrade && canAdmin ? <Button small kind="primary" title={t('Activer commentaires et messages')} onPress={onReconnect} /> : null}
-        <View style={{ flex: 1 }} />
-        {a.mode !== 'routine' && !a.needs_reconnect
-          ? <IconButton icon="refresh" label={t('Actualiser {nom}', { nom: name })} onPress={onSync} /> : null}
-        {canAdmin ? <IconButton icon="more" label={t('Plus d’actions pour {nom}', { nom: name })} onPress={() => setMore(true)} /> : null}
-      </Row>
       <Sheet visible={more} title={name} onClose={() => setMore(false)}>
         <View style={{ gap: space.sm }}>
           <Button icon="users" title={t('Partager')} onPress={() => { setMore(false); onShare() }} />

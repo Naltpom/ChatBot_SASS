@@ -238,5 +238,7 @@ const EN: Record<string, string> = {
   "Actualiser {nom}": "Refresh {nom}",
   "Plus d’actions pour {nom}": "More actions for {nom}",
   "Transférer…": "Transfer…",
+  "Connexion expirée : les publications sur ce compte sont en pause.": "Connection expired: posts on this account are paused.",
+  "Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.": "New permissions: read and reply to comments and messages from Chapote.",
 }
 export default EN

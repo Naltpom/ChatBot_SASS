@@ -388,3 +388,22 @@ def test_endpoint_allowlist():
     assert not web_push.endpoint_ok("https://fcm.googleapis.com.evil.test/x")
     assert not web_push.endpoint_ok("http://fcm.googleapis.com/x")
     assert not web_push.endpoint_ok("https://127.0.0.1/x")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_new_instagram_permissions_notified_once(pg_session, cmenv, monkeypatch):
+    """Nouvelles permissions demandées par l'app : une notification par compte (cloche + téléphone), une seule fois."""
+    from src.services import instagram_service as ig
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    await _ig_api(db, a)       # connecté avec les permissions de base
+    db.add(CmMobileDevice(user_id=a.id, token_hash=secrets.token_hex(32), push_token="ExponentPushToken[bbbbbbbbbbbb]"))
+    await db.commit()
+    monkeypatch.setattr(settings, "INSTAGRAM_EXTRA_SCOPES", "")
+    assert [m["title"] for m in await cm_push.collect(db)] == []
+    monkeypatch.setattr(settings, "INSTAGRAM_EXTRA_SCOPES", f"{ig.SCOPE_COMMENTS},{ig.SCOPE_MESSAGES}")
+    msgs = await cm_push.collect(db)
+    assert [m["title"] for m in msgs] == ["Instagram : nouvelles permissions"] and "Comptes" in msgs[0]["body"]
+    assert [r.kind for r in await _rows(db, a)] == ["reconnect"]
+    assert await cm_push.collect(db) == []
