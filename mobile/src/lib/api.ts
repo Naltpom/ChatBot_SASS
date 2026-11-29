@@ -482,11 +482,6 @@ export const sendFeedback = (reason: AbandonReason, text?: string) =>
 /** « Donner mon avis » (Réglages → Aide et à propos), comme sur le site : copie par e-mail à l'équipe. */
 export const sendGeneralFeedback = (text: string) => send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text })
 
-// Connexion par empreinte (clé d'accès) : enregistrée depuis Réglages, utilisée à la place du code de double authentification.
-export const passkeyRegisterBegin = () => send<{ options: string }>('POST', '/api/cm/mobile/passkey/register/begin')
-export const passkeyRegisterComplete = (credential: unknown, name: string) =>
-  send<{ ok: boolean; name: string; recovery_codes: string[] | null }>('POST', '/api/cm/mobile/passkey/register/complete', { credential, name })
-
 // Assistant Chapote CM, mode « mes données » (docs/CM_MCP.md) : accord IA et permissions par compte. 404 = fonction éteinte.
 export type AiKind = 'stats' | 'planning' | 'captions'
 export interface AiConsent { enabled: boolean; stats: boolean; planning: boolean; captions: boolean; excluded_accounts: string[]; policy_version: string | null; provider: string | null }
@@ -505,9 +500,7 @@ export const putAiPermissions = (platform: Platform, id: number, perms: Record<A
   send<AiStatus>('PUT', `/api/cm/assistant/accounts/${platform}/${id}/permissions`, perms)
 export const eraseAiConversations = () => send<{ deleted: number }>('POST', '/api/cm/assistant/conversations/erase')
 
-// Clés d'accès du compte (les mêmes que sur le site) : lister, retirer.
-export interface PasskeyRow { id: number; name: string | null; created_at: string | null; last_used_at: string | null }
-export const getPasskeys = () => call<PasskeyRow[]>('/api/auth/2fa/webauthn/credentials')
+// Clés d'accès du compte (les mêmes que sur le site, liste dans /api/auth/2fa/status) : retirer.
 export const deletePasskey = (id: number) => send<{ ok: boolean }>('DELETE', `/api/auth/2fa/webauthn/credentials/${id}`)
 
 // Empreinte gérée par l'app (clé secrète dans la puce sécurisée) : à la place du code de double authentification.

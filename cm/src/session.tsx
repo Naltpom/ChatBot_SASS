@@ -3,13 +3,17 @@
 // confondus), ou quelques groupes, ou un seul compte. Gardé dans le navigateur.
 // `org` reste l'espace « où agir » (gestion, nouvelle publication) : celui du compte ou du groupe
 // choisi, sinon mon espace perso. Chaque action sur un élément utilise l'espace de son compte (`orgOf`).
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getMe, getSpaces, logout as apiLogout, publicConfig,
+  ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getMe, getSpaces, logout as apiLogout, onSessionLost, publicConfig,
   type Account, type Capabilities, type CmRole, type Config, type Group, type Me, type Scope, type Space,
 } from './api'
 import { t } from './i18n'
 import { disablePush } from './webpush'
+import { forgetGoogleAuto } from './components/GoogleButton'
+
+/** Session perdue en cours d'usage : la page de connexion l'explique (une fois). */
+export const EXPIRED_KEY = 'cm.session-expired'
 
 interface SessionCtx {
   me: Me | null
@@ -124,6 +128,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch { setGroups([]) }
   }, [me])
 
+  // Session perdue (401 sur un appel, voir api.ts) : une seule fois, on oublie la session ; les routes renvoient
+  // alors vers /connexion?suite=<la page>, qui y ramène après la connexion.
+  const meRef = useRef(me)
+  meRef.current = me
+  useEffect(() => {
+    onSessionLost(() => {
+      if (!meRef.current) return
+      meRef.current = null
+      try { sessionStorage.setItem(EXPIRED_KEY, '1') } catch { /* stockage indisponible */ }
+      cache.clear()
+      setMe(null)
+    })
+    return () => onSessionLost(null)
+  }, [])
+
   useEffect(() => {
     refresh()
     publicConfig().then(c => { setGoogle(c.google_client_id); setAppUrl(c.app_url) }).catch(() => {})
@@ -160,8 +179,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const setGroup = (id: number | null) => setSel({ groups: id == null ? [] : [id], account: null })
   const toggleGroup = (id: number) => setSel({ groups: sel.groups.includes(id) ? sel.groups.filter(x => x !== id) : [...sel.groups, id], account: null })
   const setAccount = (key: string | null) => setSel({ groups: key ? [] : sel.groups, account: key })
-  // Ce navigateur cesse de recevoir les notifications (abonnement retiré avant de couper la session).
-  const signOut = async () => { try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null) } }
+  // Ce navigateur cesse de recevoir les notifications (abonnement retiré avant de couper la session). Google ne
+  // reconnecte plus tout seul ce navigateur (connexion automatique) : sinon « Se déconnecter » ne tiendrait pas.
+  const signOut = async () => {
+    // Départ voulu : un 401 pendant la déconnexion (session déjà retirée) n'est pas une « session expirée ».
+    meRef.current = null
+    forgetGoogleAuto()
+    try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null) }
+  }
 
   const scope = useMemo<Scope>(() => {
     if (account) {
