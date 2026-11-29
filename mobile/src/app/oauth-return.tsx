@@ -62,7 +62,7 @@ export default function OAuthReturn() {
       })
   }, [me]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Compte relié à l'espace de quelqu'un d'autre : une demande, pas une reprise immédiate.
+  // Compte déjà géré par quelqu'un d'autre : une demande, pas une reprise immédiate.
   const [asked, setAsked] = useState<string | null>(null)
   const askOwner = async () => {
     if (!claim) return
@@ -81,7 +81,7 @@ export default function OAuthReturn() {
       {asked ? <Msg kind="ok">{asked}</Msg> : null}
       {claim ? (
         <View style={{ gap: space.sm }}>
-          <Txt muted>{t('Ce compte est déjà relié à l’espace de quelqu’un d’autre. Vous venez de vous y connecter : nous pouvons lui demander de vous le céder. Il accepte ou refuse ; en cas de litige, le support de Chapote tranche.')}</Txt>
+          <Txt muted>{t('Ce compte est déjà géré par quelqu’un d’autre dans Chapote. Vous venez de vous y connecter : nous pouvons lui demander de vous le céder. Il accepte ou refuse ; en cas de litige, le support de Chapote tranche.')}</Txt>
           <Button kind="primary" title={t('Demander ce compte')} onPress={askOwner} />
         </View>
       ) : null}
