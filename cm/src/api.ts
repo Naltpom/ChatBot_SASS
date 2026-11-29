@@ -34,10 +34,13 @@ export interface Video {
   duration_sec: number | null; views: number | null; likes: number | null; comments: number | null
   shares: number | null; saves: number | null; via_chapote: boolean
 }
-export interface SeriesPoint { day: string; views: number | null; followers: number | null; by_platform: Partial<Record<Platform, { views: number | null; followers: number | null }>> }
+/** Un jour : cumul (`views`, `followers`) et gain du jour (`*_gained`, calculé compte par compte : null le jour où un
+ *  compte apparaît, abonnés négatifs possibles). */
+export interface SeriesValues { views: number | null; followers: number | null; views_gained: number | null; followers_gained: number | null }
+export interface SeriesPoint extends SeriesValues { day: string; by_platform: Partial<Record<Platform, SeriesValues>> }
 export interface Overview {
   days: number
-  totals: { views: number | null; followers: number | null; likes: number | null; views_gained: number | null
+  totals: { views: number | null; followers: number | null; likes: number | null; views_gained: number | null; followers_gained?: number | null
     accounts: number; upcoming: number; published: number; failed_recent: number }
   series: SeriesPoint[]; accounts: Account[]; top_videos: Video[]
 }

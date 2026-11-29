@@ -45,6 +45,7 @@ from src.core.database import get_db
 from src.core.security import _encode, get_current_user
 from src.core.time import utcnow
 from src.models.cm import (
+    STATS_EXPORT,
     IG_MODE_API,
     IG_MODE_ROUTINE,
     PLATFORMS,
@@ -607,7 +608,12 @@ async def video_sheet(video_id: int, org_id: Optional[int] = Query(None),
 
 async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
     """Série jour par jour (du `since` au `until` inclus) : dernière valeur connue de
-    chaque compte (report des jours sans relevé), totalisée et par plateforme."""
+    chaque compte (report des jours sans relevé), totalisée et par plateforme.
+    `views_gained` / `followers_gained` : gain du jour, calculé compte par compte (valeur du jour moins
+    celle de la veille) ; un compte qui apparaît ce jour-là (pas de valeur la veille) n'y compte pas,
+    sinon tout son historique passerait pour un pic. Un jour sans vrai relevé (aucune ligne, ou chiffres d'un
+    export simplement repris par un relevé en échec) n'a pas de gain : inconnu, pas zéro ; le relevé suivant
+    porte tout l'écart. Vues jamais négatives (vidéo supprimée) ; abonnés oui (désabonnements)."""
     stats = (await db.execute(
         select(CmAccountStat).where(_account_filter(CmAccountStat, accounts), CmAccountStat.day <= until)
         .where(CmAccountStat.day >= since - timedelta(days=7))
@@ -623,24 +629,42 @@ async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
         before = [d for d in per_day if d < since and (per_day[d].views is not None or per_day[d].followers is not None)]
         if before:
             last_known[key] = per_day[max(before)]
+    fields = ("views", "followers")
     day = since
     while day <= until:
-        point = {"day": day.isoformat(), "views": None, "followers": None, "by_platform": {}}
+        point = {"day": day.isoformat(), **{f: None for f in fields}, **{f"{f}_gained": None for f in fields},
+                 "by_platform": {}}
         for key, per_day in by_account.items():
-            if day in per_day and (per_day[day].views is not None or per_day[day].followers is not None):
-                last_known[key] = per_day[day]
+            prev = last_known.get(key)
+            row = per_day.get(day)
+            fresh = (row is not None and (row.views is not None or row.followers is not None)
+                     and not (row.source == STATS_EXPORT and row.error))
+            if fresh:
+                last_known[key] = row
             s = last_known.get(key)
             if s is None:
                 continue
-            bp = point["by_platform"].setdefault(key[0], {"views": None, "followers": None})
-            for field in ("views", "followers"):
+            bp = point["by_platform"].setdefault(
+                key[0], {**{f: None for f in fields}, **{f"{f}_gained": None for f in fields}})
+            for field in fields:
                 v = getattr(s, field)
                 if v is not None:
                     point[field] = (point[field] or 0) + v
                     bp[field] = (bp[field] or 0) + v
+                before = getattr(prev, field) if prev is not None else None
+                if fresh and v is not None and before is not None:
+                    gain = v - before if field == "followers" else max(0, v - before)
+                    point[f"{field}_gained"] = (point[f"{field}_gained"] or 0) + gain
+                    bp[f"{field}_gained"] = (bp[f"{field}_gained"] or 0) + gain
         series.append(point)
         day += timedelta(days=1)
     return series
+
+
+def _gained(series: list[dict], field: str) -> Optional[int]:
+    """Gain sur la période : gains des jours après le premier (celui du 1er jour se rapporte à la veille)."""
+    gains = [pt[f"{field}_gained"] for pt in series[1:] if pt[f"{field}_gained"] is not None]
+    return sum(gains) if gains else None
 
 
 @router.get("/overview")
@@ -663,7 +687,6 @@ async def overview(org_id: Optional[int] = Query(None), days: int = Query(30, ge
         vals = [r["stats"][field] for r in account_rows if r["stats"] and r["stats"][field] is not None]
         return sum(vals) if vals else None
 
-    first = next((pt for pt in series if pt["views"] is not None), None)
     top = (await db.execute(
         select(CmVideo).where(_account_filter(CmVideo, accounts),
                               CmVideo.published_at >= datetime.combine(since, datetime.min.time()))
@@ -688,7 +711,10 @@ async def overview(org_id: Optional[int] = Query(None), days: int = Query(30, ge
         "days": days,
         "totals": {
             "views": total_views, "followers": total("followers"), "likes": total("likes"),
-            "views_gained": (total_views - first["views"]) if total_views is not None and first else None,
+            # Somme des gains du jour (compte par compte) sur la période : un compte ajouté en cours de route
+            # n'y apporte pas tout son historique.
+            "views_gained": _gained(series, "views"),
+            "followers_gained": _gained(series, "followers"),
             "accounts": len(accounts), "upcoming": upcoming, "published": published, "failed_recent": failed,
         },
         "series": series,

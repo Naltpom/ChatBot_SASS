@@ -34,5 +34,22 @@ const EN: Record<string, string> = {
   'Peu de visiteurs s’abonnent : soignez la bio et épinglez des vidéos du même genre que celles qui marchent.': 'Few visitors follow: polish the bio and pin videos like the ones that work.',
   'D’après les exports TikTok Studio importés': 'From the imported TikTok Studio exports',
   '{n} j’aime, {c} commentaires, {s} partages': '{n} likes, {c} comments, {s} shares',
+  // Page Stats : graphique par jour / cumul, vues faites, abonnés pour 1 000 vues.
+  '{n} vues faites sur la période': '{n} views over the period',
+  '{n} abonnés pour 1 000 vues': '{n} followers per 1,000 views',
+  'faites en {n} j, toutes vidéos': 'over {n} days, all videos',
+  '{n} interactions sur les vidéos publiées': '{n} interactions on published videos',
+  'Vues gagnées par jour': 'Views per day',
+  'Abonnés gagnés par jour': 'Followers gained per day',
+  'Lecture': 'Reading',
+  'Par jour': 'Per day',
+  'Cumul': 'Total',
+  'Vidéos publiées en {n} j': 'Videos published in {n} days',
+  'La courbe apparaîtra après deux jours de relevés des chiffres de vos comptes.': 'The chart will appear after two days of readings from your accounts.',
+  '{label}, par plateforme': '{label}, by platform',
+  'Vues faites chaque jour, toutes vidéos confondues (écart entre deux relevés). Un compte ajouté n’apporte pas son historique.': 'Views made each day, across all videos (difference between two readings). A newly added account does not bring its history.',
+  'Abonnés gagnés chaque jour, désabonnements déduits.': 'Followers gained each day, minus unfollows.',
+  'Total depuis la création de chaque compte : Instagram et YouTube comptent aussi leurs anciennes vidéos.': 'Total since each account was created: Instagram and YouTube also count their older videos.',
+  'Nombre d’abonnés de chaque compte, jour par jour.': 'Followers of each account, day by day.',
 }
 export default EN
