@@ -268,13 +268,14 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         select(YouTubeAccount).where(tenant.where(YouTubeAccount), YouTubeAccount.channel_id == ch["id"])
     )).scalar_one_or_none()
     cm_access.check_group_connect(tenant, grp, "youtube", acc)
+    is_new = acc is None
     if acc is None:
         if not tok.get("refresh_token"):
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Google n'a pas fourni d'accès durable : réessayez.")
         acc = YouTubeAccount(channel_id=ch["id"], organization_id=tenant.org_id,
                              owner_user_id=tenant.owner_user_id)
         db.add(acc)
-    acc.connected_by_user_id = user.id
+    cm_access.set_connector(tenant, "youtube", acc, user, is_new=is_new)
     acc.revoked_at = None
     yt.apply_tokens(acc, tok)
     acc.title = ch["title"] or acc.title

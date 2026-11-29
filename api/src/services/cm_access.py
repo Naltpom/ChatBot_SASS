@@ -183,6 +183,16 @@ def owns_account(tenant, platform: str, acc, user) -> bool:
     return getattr(acc, "connected_by_user_id", None) == user.id and can_edit_account(tenant, platform, acc.id)
 
 
+def set_connector(tenant, platform: str, acc, user, *, is_new: bool) -> None:
+    """Après une connexion OAuth réussie : `connected_by_user_id` (= propriétaire, voir owns_account) ne passe à
+    la personne qui vient de connecter que pour un compte NOUVEAU, sans propriétaire, ou si elle en est déjà
+    propriétaire (ou administratrice). Reconnecter un compte existant (jeton expiré, permission ajoutée) ne donne
+    donc jamais la propriété : sinon un membre d'un groupe partagé pourrait reconnecter le compte puis le déplacer
+    hors de l'équipe de son propriétaire. À appeler AVANT toute autre écriture sur `acc`."""
+    if is_new or getattr(acc, "connected_by_user_id", None) is None or owns_account(tenant, platform, acc, user):
+        acc.connected_by_user_id = user.id
+
+
 OWNER_ONLY = "Seul le propriétaire de ce compte (la personne qui l'a connecté) peut faire cela."
 
 

@@ -1126,9 +1126,11 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
             .order_by(model.revoked_at.desc()))).scalars().first()
         restored = acc is not None
     cm_access.check_group_connect(tenant, grp, "instagram", acc)
+    is_new = acc is None
     if acc is None:
         acc = InstagramAccount(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id)
         db.add(acc)
+    cm_access.set_connector(tenant, "instagram", acc, user, is_new=is_new)
     # Un compte « géré par la routine » passe en connexion officielle (même ligne : historique gardé).
     acc.mode = IG_MODE_API
     acc.ig_user_id = ig_id
@@ -1138,7 +1140,6 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
     acc.account_type = prof.get("account_type") or acc.account_type
     acc.profile_picture_url = prof.get("profile_picture_url") or acc.profile_picture_url
     acc.scopes = short.get("permissions") or ig.SCOPES
-    acc.connected_by_user_id = user.id
     acc.revoked_at = None
     ig.apply_long_token(acc, long)
     if restored:

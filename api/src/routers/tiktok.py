@@ -323,11 +323,12 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         select(TikTokAccount).where(tenant.where(TikTokAccount), TikTokAccount.open_id == open_id)
     )).scalar_one_or_none()
     cm_access.check_group_connect(tenant, grp, "tiktok", acc)
+    is_new = acc is None
     if acc is None:
         acc = TikTokAccount(open_id=open_id, organization_id=tenant.org_id,
                             owner_user_id=tenant.owner_user_id)
         db.add(acc)
-    acc.connected_by_user_id = user.id
+    cm_access.set_connector(tenant, "tiktok", acc, user, is_new=is_new)
     acc.revoked_at = None
     tt.apply_tokens(acc, tok)
     try:
