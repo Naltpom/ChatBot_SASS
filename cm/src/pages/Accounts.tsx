@@ -139,7 +139,7 @@ export default function Accounts() {
       {loaded && all.length === 0 && (
         <Empty title={t('Connectez votre premier compte')} icon="users">
           <p style={{ marginTop: 0 }}>{t('Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube et Instagram. Choisissez la plateforme : sa page de connexion s’ouvre.')}</p>
-          <PlatformChoices enabled={enabled} busy={busy} onPick={p => connect(p)} />
+          <PlatformChoices first enabled={enabled} busy={busy} onPick={p => connect(p)} />
         </Empty>
       )}
 
@@ -178,17 +178,18 @@ export default function Accounts() {
   )
 }
 
-/** Choix de la plateforme : sa page de connexion s'ouvre (avec l'astuce utile pour chacune). */
-function PlatformChoices({ enabled, busy, onPick }: { enabled: (p: Platform) => boolean; busy: string | null; onPick: (p: Platform) => void }) {
+/** Choix de la plateforme : sa page de connexion s'ouvre (avec l'astuce utile pour chacune ; celle de TikTok sur le
+ *  « compte de plus » n'a pas de sens pour un premier compte). */
+function PlatformChoices({ enabled, busy, onPick, first }: { enabled: (p: Platform) => boolean; busy: string | null; onPick: (p: Platform) => void; first?: boolean }) {
   return (
     <div className="col" style={{ gap: 10, width: '100%', textAlign: 'left' }}>
       {PLATFORMS.map(p => (
         <button key={p} type="button" className="card row-nw" disabled={!enabled(p) || busy === p} onClick={() => onPick(p)}
-                style={{ gap: 12, textAlign: 'left', cursor: enabled(p) ? 'pointer' : 'not-allowed', color: 'var(--text)', opacity: enabled(p) ? 1 : 0.6, width: '100%' }}>
+                style={{ gap: 12, textAlign: 'left', cursor: enabled(p) ? 'pointer' : 'not-allowed', color: 'var(--text)', opacity: enabled(p) ? 1 : 0.6, width: '100%', border: '1px solid var(--border)' }}>
           <PlatformLogo platform={p} size={28} />
           <span className="col grow" style={{ gap: 2 }}>
             <span className="strong">{PLATFORM_LABEL[p]}</span>
-            <span className="tiny muted">{enabled(p) ? t(HINT[p]) : t(UNAVAILABLE(p))}</span>
+            {!(first && p === 'tiktok' && enabled(p)) && <span className="tiny muted">{enabled(p) ? t(HINT[p]) : t(UNAVAILABLE(p))}</span>}
           </span>
           {enabled(p) && <Icon name="right" size={18} />}
         </button>

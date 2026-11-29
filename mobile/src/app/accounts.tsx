@@ -83,7 +83,7 @@ export default function Accounts() {
   }
 
   const loaded = !!accounts.data
-  const choices = <PlatformChoices config={config} busy={busy} onPick={p => connect(p)} />
+  const choices = <PlatformChoices config={config} busy={busy} first={loaded && all.length === 0} onPick={p => connect(p)} />
   return (
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reloadAll(); setTimeout(() => setRefreshing(false), 600) }}>
       <Txt muted>{t('Les comptes où Chapote publie et lit vos commentaires.')}</Txt>
@@ -131,7 +131,7 @@ export default function Accounts() {
 }
 
 /** Choix de la plateforme : sa page de connexion s'ouvre (avec l'astuce utile pour chacune). */
-function PlatformChoices({ config, busy, onPick }: { config: Parameters<typeof connectEnabled>[0]; busy: string | null; onPick: (p: Platform) => void }) {
+function PlatformChoices({ config, busy, onPick, first }: { config: Parameters<typeof connectEnabled>[0]; busy: string | null; onPick: (p: Platform) => void; first?: boolean }) {
   const { c } = useTheme()
   return (
     <View style={{ gap: space.sm }}>
@@ -145,7 +145,7 @@ function PlatformChoices({ config, busy, onPick }: { config: Parameters<typeof c
             <PlatformLogo platform={p} size={28} />
             <View style={{ flex: 1 }}>
               <Txt bold>{PLATFORM_LABEL[p]}</Txt>
-              <Txt small muted>{on ? t(CONNECT_HINT[p]) : p === 'instagram' ? t('Connexion officielle bientôt (validation Meta)') : t('Module indisponible')}</Txt>
+              {first && on && p === 'tiktok' ? null : <Txt small muted>{on ? t(CONNECT_HINT[p]) : p === 'instagram' ? t('Connexion officielle bientôt (validation Meta)') : t('Module indisponible')}</Txt>}
             </View>
             {on ? <Icon name="right" size={18} color={c.muted} /> : null}
           </Pressable>
