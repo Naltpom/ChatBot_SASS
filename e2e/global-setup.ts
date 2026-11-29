@@ -149,6 +149,21 @@ async function fail(label: string, res: { status(): number; text(): Promise<stri
   throw new Error(`${label} : HTTP ${res.status()} ${body}`)
 }
 
+// Inscription d'un compte annexe (member, admin) dans un contexte NEUF, sans cookie : une inscription ou une
+// connexion ferme la session que la requête porte déjà (auth_sessions.open_session → revoke_current). Faite
+// dans `ctx`, dont le jar garde le cookie du compte principal (Set-Cookie du 1er register), elle révoquait la
+// session du compte principal : 401 « Session expirée » à l'appel suivant (GET /api/orgs/{id}/members).
+async function registerFresh(label: string, data: Record<string, unknown>): Promise<{ body: any; token: string }> {
+  const fresh = await request.newContext({ baseURL: API_URL })
+  try {
+    const reg = await fresh.post('/api/auth/register', { data })
+    if (!reg.ok()) await fail(label, reg)
+    return { body: await reg.json(), token: tokenFromSetCookie(reg) }
+  } finally {
+    await fresh.dispose()
+  }
+}
+
 // Garantit le compte member « Membre E2E » (local, jetable) et sa membership
 // dans l'org partagée. Au plus 1 register (couvert par le FLUSHALL) ; les
 // runs suivants réutilisent memberToken (JWT stateless : il survit même au
@@ -182,18 +197,14 @@ async function ensureMember(ctx: APIRequestContext, state: E2EState): Promise<vo
   if (!valid) {
     const stamp = Date.now()
     const email = `e2e.member.${stamp}@e2e-chapote.fr`
-    const reg = await ctx.post('/api/auth/register', {
-      data: {
-        email,
-        password: STATE_PASSWORD,
-        name: wantedName,
-        account_type: 'perso',
-        invites: [],
-      },
+    const { body, token } = await registerFresh('POST /api/auth/register (member E2E)', {
+      email,
+      password: STATE_PASSWORD,
+      name: wantedName,
+      account_type: 'perso',
+      invites: [],
     })
-    if (!reg.ok()) await fail('POST /api/auth/register (member E2E)', reg)
-    const body = await reg.json()
-    state.memberToken = tokenFromSetCookie(reg)
+    state.memberToken = token
     state.memberUserId = body.id
     state.memberEmail = email
   }
@@ -254,18 +265,14 @@ async function ensureAdmin(ctx: APIRequestContext, state: E2EState): Promise<voi
   if (!valid) {
     const stamp = Date.now()
     const email = `e2e.admin.${stamp}@e2e-chapote.fr`
-    const reg = await ctx.post('/api/auth/register', {
-      data: {
-        email,
-        password: STATE_PASSWORD,
-        name: wantedName,
-        account_type: 'perso',
-        invites: [],
-      },
+    const { body, token } = await registerFresh('POST /api/auth/register (admin E2E)', {
+      email,
+      password: STATE_PASSWORD,
+      name: wantedName,
+      account_type: 'perso',
+      invites: [],
     })
-    if (!reg.ok()) await fail('POST /api/auth/register (admin E2E)', reg)
-    const body = await reg.json()
-    state.adminToken = tokenFromSetCookie(reg)
+    state.adminToken = token
     state.adminUserId = body.id
     state.adminEmail = email
   }
