@@ -473,6 +473,10 @@ async def put_push(body: PushIn, request: Request, db: AsyncSession = Depends(ge
         dev.locale = locale
     if body.receive is not None:
         dev.enabled = body.receive
+    elif body.push_token:
+        # Ancienne app (n'envoie jamais `receive`) qui active les notifications : choix explicite de la personne,
+        # « Recevoir ici » revient donc à oui (sinon un arrêt décidé depuis le site ne pourrait plus être levé).
+        dev.enabled = True
     if body.prefs is not None:
         prefs = await cm_notif_prefs.prefs_of(db, dev.user_id)
         prefs.apply_legacy("phone", body.prefs)

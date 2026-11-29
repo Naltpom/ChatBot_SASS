@@ -273,7 +273,15 @@ class _Fanout:
         devices = (await db.execute(q)).scalars().all()
         subs = []
         if web_push.enabled():
-            q = select(CmWebPushSubscription).where(CmWebPushSubscription.enabled.is_(True))
+            from sqlalchemy import or_
+            from src.models.auth_session import UserSession
+            # Abonnement d'une session fermée (révoquée, expirée) : plus rien n'y part, même avant son nettoyage.
+            now = utcnow()
+            q = (select(CmWebPushSubscription)
+                 .outerjoin(UserSession, UserSession.id == CmWebPushSubscription.session_id)
+                 .where(CmWebPushSubscription.enabled.is_(True),
+                        or_(CmWebPushSubscription.session_id.is_(None),
+                            (UserSession.revoked_at.is_(None)) & (UserSession.expires_at > now))))
             if user_ids is not None:
                 q = q.where(CmWebPushSubscription.user_id.in_(user_ids))
             subs = (await db.execute(q)).scalars().all()
@@ -562,11 +570,14 @@ async def _drafts_ready(db: AsyncSession, fan: _Fanout, audience: _Audience, sin
 
 
 async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body, data: Optional[dict] = None,
-                        link: Optional[str] = None, ref: Optional[str] = None, email: bool = True) -> int:
+                        link: Optional[str] = None, ref: Optional[str] = None, ref_id: Optional[int] = None,
+                        email: bool = True) -> int:
     """Événement propre à une personne (« Nouvelle connexion »…), envoyé tout de suite selon ses réglages :
     cloche, téléphones, navigateurs et e-mail (si le type en a un). `title` / `body` : français (traduits par
     src/i18n) ou fonctions de la langue. `ref` : identifiant de l'événement (jamais envoyé deux fois, et un
-    seul e-mail par `ref` dans la fenêtre du type). `email=False` : pas d'e-mail d'alerte (l'appelant envoie le
+    seul e-mail par `ref` dans la fenêtre du type). `ref_id` : identifiant entier unique de l'événement pour ce
+    type (id de la session pour `new_login`), réservé tel quel au lieu d'un CRC de `ref` : deux personnes ne se
+    volent jamais leur alerte par collision. `email=False` : pas d'e-mail d'alerte (l'appelant envoie le
     sien selon `wants(key, "email")`). Rend le nombre de téléphones servis. Ne lève jamais.
     Valide (commit) la session `db` : ce que l'appelant y a ajouté part avec ; en cas d'erreur, seul ce que cette
     fonction a écrit est annulé (point de sauvegarde), jamais les changements de l'appelant. Appels réseau (Expo,
@@ -574,7 +585,8 @@ async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body
     try:
         async with db.begin_nested():
             fan = await _Fanout.load(db, user_ids=[user_id])
-            phone, bell = (await fan.reserve(key, _crc(f"{user_id}:{ref}"))) if ref else (bool(fan.devices), True)
+            rid = ref_id if ref_id is not None else (_crc(f"{user_id}:{ref}") if ref else None)
+            phone, bell = (await fan.reserve(key, rid)) if rid is not None else (bool(fan.devices), True)
             payload = {"type": key, **(data or {})}
             fan.add([user_id], key=key, title=title, body=body, data=payload,
                     bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=ref or "",
@@ -649,9 +661,20 @@ async def send_web(db: AsyncSession, messages: list[dict]) -> int:
         return 0
 
 
+# Types propres à une personne réservés par notify_person avec un `ref` (une ligne par événement, jamais réutilisée).
+PERSON_KINDS = ("new_login",)
+
+
 async def purge(db: AsyncSession) -> None:
-    """Cloche : notifications de plus de 30 jours effacées."""
-    await db.execute(delete(CmNotification).where(CmNotification.created_at < utcnow() - KEEP_NOTIFICATIONS))
+    """Cloche : notifications de plus de 30 jours effacées, avec les réservations des alertes propres à une
+    personne (une par connexion) et les fenêtres d'e-mail (`e_*`, 1 jour au plus) dépassées."""
+    now = utcnow()
+    await db.execute(delete(CmNotification).where(CmNotification.created_at < now - KEEP_NOTIFICATIONS))
+    kinds = [k for p in PERSON_KINDS for k in (p, "n_" + p)]
+    await db.execute(delete(CmPushEvent).where(CmPushEvent.kind.in_(kinds),
+                                               CmPushEvent.created_at < now - KEEP_NOTIFICATIONS))
+    await db.execute(delete(CmPushEvent).where(CmPushEvent.kind.like("e\\_%", escape="\\"),
+                                               CmPushEvent.created_at < now - timedelta(days=2)))
     await db.commit()
 
 

@@ -34,7 +34,7 @@ from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.models.user import User
 from src.routers.cm import get_cm_user
 from src.services import cm_notif_catalog as catalog
-from src.services import cm_notif_prefs, web_push
+from src.services import auth_sessions, cm_notif_prefs, web_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
 
@@ -308,6 +308,9 @@ async def put_web_push(body: WebPushIn, request: Request, db: AsyncSession = Dep
         # Même navigateur, autre compte : l'abonnement passe au compte connecté et reçoit ici.
         row.user_id, row.enabled = user.id, True
     row.p256dh, row.auth, row.user_agent, row.last_used_at = sub.keys.p256dh, sub.keys.auth, agent, utcnow()
+    # Session de ce navigateur : la déconnecter (Sécurité, « tous les autres », mot de passe) supprime l'abonnement.
+    sess = await auth_sessions.current_session(db, request, user.id)
+    row.session_id = sess.id if sess is not None else None
     row.locale = cm_notif_prefs.locale_of(body.locale) or cm_notif_prefs.client_locale(request.headers) or row.locale
     prefs = await cm_notif_prefs.prefs_of(db, user.id)
     if body.prefs is not None:

@@ -1,9 +1,10 @@
 """Alerte « Nouvelle connexion à Chapote » (type `new_login` du catalogue des notifications).
 
 Envoyée par services/auth_sessions.open_session quand une connexion vient d'un appareil inconnu : ni appareil
-de confiance, ni navigateur / app déjà vu dans les connexions des 90 derniers jours (même libellé, par exemple
-« Chrome · Windows », pour ne pas alerter à chaque mise à jour du navigateur). Jamais à l'inscription ni à la
-première connexion qui la suit (pas d'historique à comparer).
+de confiance, ni navigateur / app déjà vu dans les connexions des 90 derniers jours (même cookie d'appareil
+`chapote_device`, ou même libellé ET même adresse ; une mise à jour du navigateur garde son cookie). Jamais à
+l'inscription ni à la première connexion qui la suit (pas d'historique à comparer), ni pendant les 14 jours qui
+suivent la première session enregistrée d'un compte antérieur à l'enregistrement des sessions (apprentissage).
 
 Canaux : l'e-mail détaillé (appareil, date) part TOUJOURS d'ici (sécurité : impossible à couper, comme la
 cloche) ; la cloche, les téléphones et les navigateurs passent par cm_push.notify_person, donc par les réglages
@@ -63,7 +64,8 @@ def build_new_login_email(user, label: str, when: datetime, lang=None) -> tuple[
     return _t("Nouvelle connexion à Chapote", lang), "\n".join(lines)
 
 
-async def notify_new_login(db: AsyncSession, user, label: str, when: datetime, ref: Optional[str] = None) -> None:
+async def notify_new_login(db: AsyncSession, user, label: str, when: datetime, ref: Optional[str] = None,
+                           ref_id: Optional[int] = None) -> None:
     """E-mail (fire-and-forget, langue choisie dans cm), puis cloche, téléphones et navigateurs selon les réglages
     (`ref` : la session ouverte, pour n'alerter qu'une fois). Ne lève jamais : une alerte ratée ne doit pas faire
     échouer la connexion."""
@@ -82,4 +84,4 @@ async def notify_new_login(db: AsyncSession, user, label: str, when: datetime, r
         db, user.id, KIND,
         title=lambda lg: _t("Nouvelle connexion à Chapote", lg),
         body=lambda lg: f"{_t(label, lg)} · {when_text(when, lg)}",
-        data={"label": label}, link=SECURITY_PATH, ref=ref, email=False)
+        data={"label": label}, link=SECURITY_PATH, ref=ref, ref_id=ref_id, email=False)

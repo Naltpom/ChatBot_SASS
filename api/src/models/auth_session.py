@@ -34,6 +34,7 @@ class UserSession(Base):
     __table_args__ = (
         Index("uq_user_sessions_sid", "sid", unique=True),
         Index("ix_user_sessions_user_created", "user_id", "created_at"),
+        Index("ix_user_sessions_user_device", "user_id", "device_hash"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -44,6 +45,8 @@ class UserSession(Base):
     expires_at = Column(DateTime, nullable=False)           # plafond absolu (90 jours)
     user_agent = Column(String(300), nullable=True)
     ip_hash = Column(String(64), nullable=True)             # HMAC de l'adresse IP, jamais l'adresse
+    # SHA-256 du cookie `chapote_device` (identifiant long du navigateur) : reconnaît un appareil déjà vu.
+    device_hash = Column(String(64), nullable=True)
     app = Column(String(30), nullable=True)                 # service de connexion : chapote | cm | music | cm-mobile…
     # password | google | passkey | totp | recovery | biometric | signup | dev | mobile_link
     method = Column(String(20), nullable=True)

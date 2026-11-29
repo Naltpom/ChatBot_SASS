@@ -36,6 +36,8 @@ class CmWebPushSubscription(Base):
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    # Session du navigateur qui s'est abonné : la déconnecter supprime l'abonnement (NULL : abonnement ancien).
+    session_id = Column(Integer, ForeignKey("user_sessions.id", ondelete="CASCADE"), nullable=True, index=True)
     endpoint = Column(String(1000), nullable=False)
     p256dh = Column(String(200), nullable=False)
     auth = Column(String(100), nullable=False)

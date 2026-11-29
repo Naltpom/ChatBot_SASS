@@ -453,21 +453,32 @@ async def test_new_login_alert_only_for_unknown_devices(db_app, mails, monkeypat
     db = db_app
     from src.routers import auth as auth_router
     monkeypatch.setattr(auth_router, "send_account_email", lambda *a, **k: None)   # e-mail de confirmation
-    async with _browser(CHROME_WIN, "10.0.4.1") as a:
-        r = await a.post("/api/auth/register", json={"name": "Nina", "email": "nina@test.dev", "password": _PW,
-                                                      "account_type": "perso", "invites": []})
-        assert r.status_code == 200
+    a = _browser(CHROME_WIN, "10.0.4.1")
+    r = await a.post("/api/auth/register", json={"name": "Nina", "email": "nina@test.dev", "password": _PW,
+                                                  "account_type": "perso", "invites": []})
+    assert r.status_code == 200
+    assert a.cookies.get(auth_sessions.DEVICE_COOKIE)
     user = (await db.execute(select(User).where(User.email == "nina@test.dev"))).scalar_one()
     # Première connexion après l'inscription, même sur un autre appareil : pas d'alerte.
     async with _browser(SAFARI_IPHONE, "10.0.4.2") as b:
         await _login(b, "nina@test.dev")
-    # Navigateur déjà vu (même mis à jour) : pas d'alerte.
+    # Navigateur déjà vu (même mis à jour, depuis une autre adresse) : son cookie d'appareil, pas d'alerte.
+    device = a.cookies.get(auth_sessions.DEVICE_COOKIE)
+    await a.aclose()
     async with _browser(CHROME_WIN_NEXT, "10.0.4.3") as c:
+        c.cookies.set(auth_sessions.DEVICE_COOKIE, device)
         await _login(c, "nina@test.dev")
     assert mails == []
+    # Même libellé « Chrome · Windows », mais autre machine (autre cookie, autre adresse) : alerte.
+    async with _browser(CHROME_WIN, "10.0.4.9") as other:
+        await _login(other, "nina@test.dev")
+    assert len(mails) == 1
+    mails.clear()
+    await db.execute(CmNotification.__table__.delete())
+    await db.commit()
     # Appareil jamais vu : e-mail + cloche.
-    async with _browser(FIREFOX_MAC, "10.0.4.4") as d:
-        await _login(d, "nina@test.dev")
+    d = _browser(FIREFOX_MAC, "10.0.4.4")
+    await _login(d, "nina@test.dev")
     assert len(mails) == 1
     m = mails[0]
     assert m["to"] == ["nina@test.dev"] and m["subject"] == "Nouvelle connexion à Chapote" and m["kind"] == "new_login"
@@ -475,9 +486,9 @@ async def test_new_login_alert_only_for_unknown_devices(db_app, mails, monkeypat
     notif = (await db.execute(select(CmNotification))).scalar_one()
     assert notif.user_id == user.id and notif.kind == "new_login" and notif.data["link"] == "/reglages/securite#appareils"
     assert notif.data["pref"] == "new_login" and notif.title == "Nouvelle connexion à Chapote" and "Firefox · Mac" in notif.body
-    # Revu ensuite : plus d'alerte. En anglais si la personne a choisi l'anglais.
-    async with _browser(FIREFOX_MAC, "10.0.4.5") as e:
-        await _login(e, "nina@test.dev")
+    # Revu ensuite (même navigateur) : plus d'alerte. En anglais si la personne a choisi l'anglais.
+    await _login(d, "nina@test.dev")
+    await d.aclose()
     assert len(mails) == 1
     db.add(CmProfile(user_id=user.id, language="en"))
     await db.commit()
@@ -516,7 +527,8 @@ async def test_new_login_alert_follows_notification_settings(db_app, mails, monk
         return httpx.Response(200, json={"data": [{"status": "ok"} for _ in body]})
     monkeypatch.setattr(cm_push, "_transport", httpx.MockTransport(handler))
     user = await _seed_user(db, email="pia@test.dev")
-    db.add(UserSession(user_id=user.id, sid="old", created_at=utcnow() - timedelta(days=3),
+    # Compte antérieur aux sessions, passé la période d'apprentissage de ses appareils (14 jours).
+    db.add(UserSession(user_id=user.id, sid="old", created_at=utcnow() - timedelta(days=20),
                        last_seen_at=utcnow() - timedelta(days=3), expires_at=utcnow() + timedelta(days=80),
                        user_agent=SAFARI_IPHONE, app="cm", method="password"))
     db.add(CmMobileDevice(user_id=user.id, token_hash="p" * 64, platform="android",
@@ -546,7 +558,7 @@ async def test_new_login_alert_follows_notification_settings(db_app, mails, monk
 async def test_no_alert_when_a_trusted_device_opens_the_session(db_app, mails):
     db = db_app
     user, secret = await _totp_user(db, "calm@test.dev")
-    db.add(UserSession(user_id=user.id, sid="old", created_at=utcnow() - timedelta(days=3),
+    db.add(UserSession(user_id=user.id, sid="old", created_at=utcnow() - timedelta(days=20),
                        last_seen_at=utcnow() - timedelta(days=3), expires_at=utcnow() + timedelta(days=80),
                        user_agent=SAFARI_IPHONE, app="cm", method="password"))
     await db.commit()

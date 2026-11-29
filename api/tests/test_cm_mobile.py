@@ -176,6 +176,14 @@ async def test_push_settings(pg_session, cmenv):
         # Couper les notifications.
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "push_token": ""})
         assert r.json()["enabled"] is False
+        # « Recevoir ici » coupé depuis le site, puis ancienne app (jamais `receive`) qui réactive : reçoit de nouveau.
+        r = await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "receive": False})
+        assert r.json()["receive"] is False
+        r = await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "push_token": PUSH})
+        assert r.json()["receive"] is True and r.json()["enabled"] is True
+        # App récente : `receive` explicite respecté.
+        r = await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "push_token": PUSH, "receive": False})
+        assert r.json()["receive"] is False
 
 
 async def _device(db, user, token):

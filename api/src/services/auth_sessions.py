@@ -54,8 +54,19 @@ TRUSTED_TTL = timedelta(days=14)
 TRUSTED_COOKIE = "chapote_trusted"
 TRUSTED_COOKIE_PATH = "/api/auth"
 TRUSTED_PER_BROWSER = 5
+# Identifiant long d'un navigateur (httpOnly, 1 an) : reconnaît un appareil déjà vu pour l'alerte « Nouvelle
+# connexion » (seule son empreinte est en base, colonne device_hash). Le libellé « Chrome · Windows » ne sert
+# plus qu'à l'affichage : deux machines différentes le partagent souvent.
+DEVICE_COOKIE = "chapote_device"
+DEVICE_COOKIE_TTL = timedelta(days=365)
 # Connexions récentes regardées pour décider si un appareil est connu (alerte « Nouvelle connexion »).
 RECENT_WINDOW = timedelta(days=90)
+# Comptes antérieurs à l'enregistrement des sessions (aucune ligne « signup ») : pendant 14 jours après leur
+# première session enregistrée, on apprend leurs appareils sans alerter (sinon chaque navigateur de plus
+# déclencherait une fausse alerte dans la journée qui suit la mise en service).
+LOGIN_ALERT_LEARNING = timedelta(days=14)
+# Purge : sessions et appareils de confiance terminés gardés le temps de l'alerte, puis supprimés.
+TRUSTED_KEEP = timedelta(days=30)
 CACHE_SECONDS = 30.0
 CACHE_MAX = 20_000
 
@@ -205,31 +216,64 @@ async def open_session(db: AsyncSession, user, request: Optional[Request], respo
     ua = (request.headers.get("user-agent") or "")[:300] if request is not None else ""
     app = request_app(request)
     label = device_label(ua, app)
+    iph = ip_hash(client_ip(request)) if request is not None else None
+    device = _device_token(request, response)
+    dev_hash = _sha(device) if device else None
     alert = (method not in NO_ALERT_METHODS and trusted_device is None
-             and await _unknown_device(db, user.id, label, now))
+             and await _unknown_device(db, user.id, label, dev_hash, iph, now))
     row = UserSession(user_id=user.id, sid=secrets.token_urlsafe(32), created_at=now, last_seen_at=now,
                       expires_at=now + (max_age or SESSION_MAX), user_agent=ua or None,
-                      ip_hash=ip_hash(client_ip(request)) if request is not None else None,
+                      ip_hash=iph, device_hash=dev_hash,
                       app=app, method=method, mfa=mfa, trusted=trusted_device is not None,
                       trusted_device_id=trusted_device.id if trusted_device is not None else None)
     db.add(row)
     await db.commit()
     _set_cookie(response, row)
     if alert:
-        await login_alerts.notify_new_login(db, user, label, now, ref=f"web-session:{row.id}")
+        await login_alerts.notify_new_login(db, user, label, now, ref=f"web-session:{row.id}", ref_id=row.id)
     return row
 
 
-async def _unknown_device(db: AsyncSession, user_id: int, label: str, now: datetime) -> bool:
-    """Vrai si ce libellé d'appareil n'apparaît dans aucune connexion récente de la personne. Sans connexion
-    passée autre que l'inscription (compte tout neuf, ou première connexion depuis la mise en service des
-    sessions) : jamais d'alerte, faute d'historique."""
+_DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]{20,80}$")
+
+
+def _device_token(request: Optional[Request], response: Optional[Response]) -> Optional[str]:
+    """Identifiant du navigateur (cookie `chapote_device`), posé s'il manque. Reposé à chaque connexion : il
+    reste un an après la dernière."""
+    if request is None:
+        return None
+    token = request.cookies.get(DEVICE_COOKIE) or ""
+    if not _DEVICE_RE.match(token):
+        token = secrets.token_urlsafe(32)
+    if response is not None:
+        response.set_cookie(key=DEVICE_COOKIE, value=token, max_age=int(DEVICE_COOKIE_TTL.total_seconds()),
+                            httponly=True, samesite="lax", secure=settings.is_production, path="/",
+                            domain=settings.cookie_domain)
+    return token
+
+
+async def _unknown_device(db: AsyncSession, user_id: int, label: str, device_hash: Optional[str],
+                          iph: Optional[str], now: datetime) -> bool:
+    """Vrai si l'appareil n'apparaît dans aucune connexion récente de la personne. Appareil connu : même cookie
+    `chapote_device` qu'une connexion des 90 derniers jours, ou même libellé ET même adresse (lignes antérieures
+    au cookie, cookie effacé), ou téléphone déjà enregistré pour l'app. Jamais d'alerte, faute d'historique :
+    - sans connexion passée autre que l'inscription (compte tout neuf) ;
+    - pour un compte antérieur à l'enregistrement des sessions (aucune ligne « signup »), pendant les 14 jours
+      qui suivent sa première session enregistrée (apprentissage de ses appareils)."""
     rows = (await db.execute(
         select(UserSession).where(UserSession.user_id == user_id, UserSession.created_at >= now - RECENT_WINDOW)
         .order_by(UserSession.created_at.desc()).limit(200))).scalars().all()
     if not any(r.method != "signup" for r in rows):
         return False
-    if any(device_label(r.user_agent, r.app) == label for r in rows):
+    oldest, signups = (await db.execute(select(
+        func.min(UserSession.created_at),
+        func.count(UserSession.id).filter(UserSession.method == "signup")).where(
+        UserSession.user_id == user_id))).one()
+    if not signups and oldest is not None and now - oldest < LOGIN_ALERT_LEARNING:
+        return False
+    if device_hash and any(r.device_hash == device_hash for r in rows):
+        return False
+    if iph and any(r.ip_hash == iph and device_label(r.user_agent, r.app) == label for r in rows):
         return False
     # L'app ne se reconnecte que rarement (jetons de l'appareil) : un téléphone déjà enregistré pour l'app, même
     # avant la mise en service des sessions, vaut connexion connue (« Application · Android »).
@@ -314,12 +358,34 @@ async def check_session(db: AsyncSession, request: Request, payload: dict) -> No
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, DEVICE_GONE)
 
 
+async def _drop_web_push(db: AsyncSession, user_id: int, *, session_ids: Optional[list[int]] = None,
+                         keep_session: Optional[int] = None) -> None:
+    """Abonnements web push des sessions fermées : un navigateur déconnecté (perdu, volé) ne reçoit plus rien,
+    textes des messages compris. `session_ids` : ceux de ces sessions ; sinon tous ceux de la personne sauf ceux
+    de `keep_session` (abonnements anciens sans session compris : le navigateur gardé se réabonne tout seul)."""
+    from sqlalchemy import delete, or_
+
+    from src.models.cm_notifications import CmWebPushSubscription
+
+    q = delete(CmWebPushSubscription).where(CmWebPushSubscription.user_id == user_id)
+    if session_ids is not None:
+        if not session_ids:
+            return
+        q = q.where(CmWebPushSubscription.session_id.in_(session_ids))
+    elif keep_session is not None:
+        q = q.where(or_(CmWebPushSubscription.session_id.is_(None), CmWebPushSubscription.session_id != keep_session))
+    await db.execute(q)
+
+
 async def revoke_session(db: AsyncSession, row: UserSession, *, with_trust: bool = False) -> None:
-    """Ferme une session (sans commit). `with_trust` : retire aussi la confiance accordée à ce navigateur."""
+    """Ferme une session (sans commit) et supprime les abonnements web push de ce navigateur. `with_trust` :
+    retire aussi la confiance accordée à ce navigateur."""
     now = utcnow()
     if row.revoked_at is None:
         row.revoked_at = now
     forget_session(row.sid)
+    if row.id is not None:
+        await _drop_web_push(db, row.user_id, session_ids=[row.id])
     if with_trust and row.trusted_device_id is not None:
         dev = await db.get(TrustedDevice, row.trusted_device_id)
         if dev is not None and dev.revoked_at is None:
@@ -351,11 +417,20 @@ async def revoke_others(db: AsyncSession, user_id: int, request: Optional[Reques
     skip_phones = mine and claims.get("via") == "mobile" and not keep_device
     now = utcnow()
     count = 0
+    kept_session: Optional[int] = None
     for row in (await db.execute(select(UserSession).where(
             UserSession.user_id == user_id, UserSession.revoked_at.is_(None)))).scalars().all():
         if row.sid != keep_sid:
             count += 1 if _alive(row, now) else 0
             await revoke_session(db, row)
+        else:
+            kept_session = row.id
+    # Navigateurs : seuls les abonnements web push de la session gardée restent (aucun si la demande vient de
+    # l'app ou d'un ancien jeton : le navigateur gardé se réabonne à sa prochaine visite).
+    if kept_session is not None:
+        await _drop_web_push(db, user_id, keep_session=kept_session)
+    else:
+        await _drop_web_push(db, user_id)
     if not skip_phones:
         for dev in (await db.execute(select(CmMobileDevice).where(
                 CmMobileDevice.user_id == user_id, CmMobileDevice.revoked_at.is_(None)))).scalars().all():
@@ -472,3 +547,21 @@ async def list_devices(db: AsyncSession, user_id: int, request: Optional[Request
                              "expires_at": _iso(d.expires_at), "last_used_at": _iso(d.last_used_at),
                              "current": d.token_hash in here} for d in trusted],
     }
+
+
+# ------------------------------------------------------------------ purge ---
+
+async def purge_expired(db: AsyncSession) -> None:
+    """Tâche périodique (cm_jobs.cleanup). Une session vit 90 jours au plus (SESSION_MAX) : au-delà de la fenêtre
+    de l'alerte (RECENT_WINDOW, 90 jours), une session terminée ne sert plus à rien et part avec son navigateur et
+    l'empreinte de son adresse. Appareils de confiance (14 jours) : gardés 30 jours après leur fin pour la page
+    Sécurité. user_sessions.trusted_device_id est ON DELETE SET NULL. Committe."""
+    from sqlalchemy import delete, or_
+
+    now = utcnow()
+    await db.execute(delete(UserSession).where(UserSession.created_at < now - max(RECENT_WINDOW, SESSION_MAX)))
+    await db.execute(delete(UserSession).where(or_(UserSession.revoked_at < now - RECENT_WINDOW,
+                                                   UserSession.expires_at < now - RECENT_WINDOW)))
+    await db.execute(delete(TrustedDevice).where(or_(TrustedDevice.expires_at < now - TRUSTED_KEEP,
+                                                     TrustedDevice.revoked_at < now - TRUSTED_KEEP)))
+    await db.commit()
