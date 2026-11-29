@@ -12,25 +12,31 @@ import { space, useTheme } from '../ui/theme'
 
 const SNOOZE = 30 * 864e5
 
-export function ProtectCard() {
-  const router = useRouter()
-  const { c } = useTheme()
+/** Clé d'accès à proposer ? null tant qu'on ne sait pas (PlanningNudge n'affiche rien pendant ce temps). */
+export function useProtect(enabled = true) {
   const { me, accounts } = useSession()
   const own = accounts.some(a => a.mine !== false)
   const key = `cm.protect.snoozed.${me?.id}`
-  const [show, setShow] = useState(false)
+  const [show, setShow] = useState<boolean | null>(null)
   useEffect(() => {
+    if (!enabled) return
     if (!own || !me) { setShow(false); return }
     let alive = true
     AsyncStorage.getItem(key).catch(() => null).then(async at => {
-      if (at && Date.now() - Number(at) < SNOOZE) return
+      if (at && Date.now() - Number(at) < SNOOZE) { if (alive) setShow(false); return }
       const s = await get2fa().catch(() => null)
-      if (alive && s) setShow(s.passkeys.length === 0)
+      if (alive) setShow(s ? s.passkeys.length === 0 : false)
     })
     return () => { alive = false }
-  }, [own, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!show) return null
+  }, [enabled, own, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const later = () => { setShow(false); AsyncStorage.setItem(key, String(Date.now())).catch(() => {}) }
+  return { needed: show, later }
+}
+
+export function ProtectCard({ onLater }: { onLater: () => void }) {
+  const router = useRouter()
+  const { c } = useTheme()
+  const later = onLater
   return (
     <Card>
       <Row gap={space.md}>

@@ -76,6 +76,9 @@ export function startOfWeek(d: Date): Date {
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7))
   return x
 }
+/** Majuscule à la première lettre seulement (« Dimanche 29 nov. ») : `text-transform: capitalize` mettrait
+ *  aussi « Nov. » en majuscule, alors que les mois s'écrivent en minuscules en français. */
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 export const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
 export const greeting = () => { const h = new Date().getHours(); return h < 5 ? t('Bonsoir') : h < 18 ? t('Bonjour') : t('Bonsoir') }
