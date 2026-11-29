@@ -628,10 +628,6 @@ export default function Waitlist() {
           ) : (
             <div className="wz-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
                  aria-label={t('Progression de ta demande')}>
-              <div className="wz-progress-top">
-                <span>{t('Question {i} sur {n}', { i: qIndex, n: QUESTIONS })}</span>
-                <b>{pct}&nbsp;%</b>
-              </div>
               <div className="wz-bar"><i style={{ width: `${shownPct}%` }} /></div>
             </div>
           )}

@@ -238,10 +238,18 @@
 @media (min-width: 980px) { .wz-main { grid-template-columns: minmax(0, 1fr) 330px; } }
 .wz-col { max-width: 700px; gap: 22px; }
 .wz-progress { display: flex; flex-direction: column; gap: 8px; }
-.wz-progress-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 13.5px; color: var(--muted); font-weight: 600; }
-.wz-progress-top b { color: var(--text); font-variant-numeric: tabular-nums; }
+/* Seulement la barre, sans texte : elle avance à chaque question, un reflet la parcourt en continu. */
 .wz-bar { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.wz-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f6c945, var(--primary)); transition: width .7s cubic-bezier(.2, .8, .2, 1); }
+.wz-bar i {
+  position: relative; display: block; height: 100%; border-radius: inherit; overflow: hidden;
+  background: linear-gradient(90deg, #f6c945, var(--primary)); transition: width .8s cubic-bezier(.2, .8, .2, 1);
+}
+.wz-bar i::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent); transform: translateX(-100%);
+  animation: wz-bar-shine 2.4s ease-in-out infinite;
+}
+@keyframes wz-bar-shine { 0% { transform: translateX(-100%); } 60%, 100% { transform: translateX(100%); } }
 .wz-editing { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-weight: 600; font-size: 14px; }
 
 .wz-step { display: flex; flex-direction: column; gap: 16px; animation: wz-step-in .42s cubic-bezier(.2, .8, .2, 1); }
@@ -438,6 +446,7 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
   .wz-name { animation: none; }
   .wz-orbs i, .wz-ticket::after, .wz-confetti { animation: none; display: none; }
   .wz-bar i { transition: none; }
+  .wz-bar i::after { animation: none; display: none; }
 }
 
 /* En-tête du questionnaire sur téléphone : « Mon récap » et « Se déconnecter » tiennent sans déborder. */

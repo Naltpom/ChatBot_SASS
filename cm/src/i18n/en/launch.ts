@@ -197,7 +197,6 @@ const EN: Record<string, string> = {
   'En attendant, essaie la démo : c’est l’écran de l’app. Rien n’est publié.': 'In the meantime, try the demo: it’s the app’s screen. Nothing gets posted.',
   'Modification de ta demande': 'Editing your request',
   'Progression de ta demande': 'Your request’s progress',
-  'Question {i} sur {n}': 'Question {i} of {n}',
   'Ton ticket pour la bêta t’attend à la fin.': 'Your beta ticket is waiting for you at the end.',
   '{n} questionnaires finalisés': '{n} finished questionnaires',
   'Volontaires pour l’app iPhone': 'iPhone app volunteers',
