@@ -5,7 +5,7 @@
 // - Messages : conversations Instagram (fenêtre de 24 h imposée par Instagram).
 // Sans la permission de la plateforme, l'écran le dit au lieu d'échouer en silence.
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { byVideo, CommentCard } from '../components/CommentCard'
 import {
   ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, getKeyword, seenId, sendDm, syncInbox, waitDm,
@@ -248,7 +248,11 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
 export default function Comments() {
   const { accounts: mine } = useSession()
   const { canEdit } = useRole()
-  const [tab, setTab] = useState<Tab>('todo')
+  // ?vue=messages (notification d'un message privé) ouvre directement l'onglet Messages.
+  const [params] = useSearchParams()
+  const vue = params.get('vue')
+  const [tab, setTab] = useState<Tab>(vue === 'messages' || vue === 'keyword' ? vue : 'todo')
+  useEffect(() => { if (vue === 'messages' || vue === 'keyword') setTab(vue) }, [vue])
   const accounts = useLoad(s => getInboxAccounts(s))
   const [syncMsg, setSyncMsg] = useState('')
   const sync = async () => {

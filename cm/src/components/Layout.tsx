@@ -10,6 +10,7 @@ import { getProposalCount, PLATFORM_LABEL, type Account, type Group } from '../a
 import { PlatformLogo } from './PlatformLogo'
 import { useDesktop } from '../hooks'
 import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
+import { NotificationBell } from './NotificationBell'
 import { Avatar, Brand, GroupDot, Icon, Sheet, type IconName } from './ui'
 import { t } from '../i18n'
 
@@ -106,10 +107,11 @@ function ScopeBar() {
   )
 }
 
-/** En haut à droite, comme l'app : Comptes et Réglages (pastille : brouillons à valider + invitations). */
+/** En haut à droite : notifications (cloche), Comptes et Réglages (pastille : brouillons à valider + invitations). */
 function HeaderActions({ badge }: { badge: number }) {
   return (
     <span className="row-nw" style={{ gap: 2 }}>
+      <NotificationBell />
       <NavLink to="/comptes" className="btn btn-ghost icon-btn" aria-label={t('Comptes connectés')} title={t('Comptes connectés')}><Icon name="users" /></NavLink>
       <NavLink to="/reglages" className="btn btn-ghost icon-btn" style={{ position: 'relative' }} title={t('Réglages')}
                aria-label={badge ? t('Réglages ({n} à voir)', { n: badge }) : t('Réglages')}>

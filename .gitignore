@@ -14,3 +14,5 @@ bot-assistant-kertios.json
 # Artefacts de build du plugin WordPress (générés au deploy) — garder seulement .gitkeep.
 app/public/downloads/*.zip
 app/public/downloads/*.json
+# Copies de travail temporaires des agents Claude Code
+.claude/worktrees/

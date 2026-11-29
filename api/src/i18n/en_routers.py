@@ -182,6 +182,8 @@ EN = {
     "Compte désactivé.": "Account disabled.",
     "Appareil introuvable": "Device not found",
     "Jeton de notifications invalide": "Invalid notification token",
+    "Les notifications du navigateur ne sont pas activées sur Chapote.": "Browser notifications aren't enabled on Chapote.",
+    "Abonnement du navigateur invalide.": "Invalid browser subscription.",
     "Adresse d'autorisation non acceptée": "Authorization address not accepted",
     "Acceptez les conditions pour continuer.": "Accept the terms to continue.",
     "Prénom et nom obligatoires.": "First and last name are required.",

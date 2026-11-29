@@ -1,11 +1,13 @@
 // Réglages, comme dans l'app mobile, rangés par portée : moi (profil, sécurité, apparence), mon espace
-// (comptes, partage, stockage, brouillons, nom de l'espace), les appareils où l'app est ouverte, puis la zone
+// (comptes, partage, stockage, brouillons, nom de l'espace), les notifications de ce navigateur, les appareils
+// où l'app est ouverte, puis la zone
 // sensible. L'apparence (couleur, clair / sombre) est enregistrée sur le compte : le site et l'app la partagent.
 import { LANGS, locale, t, type LangPref } from '../i18n'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { get2fa, getAiPublic, getDevices, getProfile, getProposalCount, removeDevice, saveProfile, ALL, type Device, type TwoFAStatus } from '../api'
 import FeedbackSheet from '../components/FeedbackSheet'
+import { WebPushSettings } from '../components/WebPushSettings'
 import { Avatar, Icon, Msg, Seg, type IconName } from '../components/ui'
 import { fmtAgo } from '../format'
 import { getAppearance, PALETTES, setAppearance, THEMES, type Palette, type ThemePref } from '../palette'
@@ -26,7 +28,7 @@ function NavRow({ to, icon, label, value, badge }: { to: string; icon: IconName;
 export default function Settings() {
   const { me, accounts, invitations, spaces, refresh, signOut } = useSession()
   const nav = useNavigate()
-  const { search, pathname } = useLocation()
+  const { search, pathname, hash } = useLocation()
   const [look, setLook] = useState(getAppearance)
   const [saved, setSaved] = useState(0)
   const [persoName, setPersoName] = useState('')
@@ -47,6 +49,8 @@ export default function Settings() {
     window.addEventListener('cm-appearance', sync)
     return () => window.removeEventListener('cm-appearance', sync)
   }, [])
+  // Lien « #notifications » (depuis la cloche) : la section à l'écran.
+  useEffect(() => { if (hash) setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }), 300) }, [hash])
   useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(0), 1800); return () => clearTimeout(t) }, [saved])
   const ok = () => setSaved(Date.now())
   const pick = (change: { palette?: Palette; theme?: ThemePref; language?: LangPref }) => { setLook(l => ({ ...l, ...change })); setAppearance(change).then(ok) }
@@ -108,6 +112,8 @@ export default function Settings() {
           </div>
           <p className="tiny muted" style={{ margin: 0 }}>{t('Enregistrée sur votre compte : l’app la reprend à l’ouverture et propose l’icône assortie.')}</p>
         </section>
+
+        <WebPushSettings onSaved={ok} />
 
         <section className="card col set-card" aria-labelledby="t-sec">
           <h2 id="t-sec">{t('Sécurité')}</h2>
