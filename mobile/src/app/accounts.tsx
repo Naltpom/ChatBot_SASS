@@ -5,8 +5,8 @@
 // (account-sheet/[key]) où se font ses actions ; les groupes et le partage se gèrent dans Partage.
 // La connexion d'un compte passe par la page web de cm.chapote.fr, ouverte dans le navigateur : la liste est
 // relue au retour dans l'app. Chaque action sur un compte vise l'espace du compte (a.org_id).
-import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
 import {
   addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, PLATFORM_LABEL, PLATFORMS, type Platform,
@@ -60,6 +60,12 @@ export default function Accounts() {
   }, [reconnect]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const reloadAll = () => { accounts.reload(); transfers.reload(); requests.reload(); reloadGroups() }
+  // Retour depuis la fiche d'un compte (déconnecté, changé de propriétaire…) : la liste est relue.
+  const focused = useRef(false)
+  useFocusEffect(useCallback(() => {
+    if (focused.current) { accounts.reload(); transfers.reload() }
+    focused.current = true
+  }, [])) // eslint-disable-line react-hooks/exhaustive-deps
   // Retour dans l'app (après la connexion d'un compte dans le navigateur) : tout est relu.
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => { if (s === 'active') { accounts.reload(); transfers.reload(); requests.reload() } })

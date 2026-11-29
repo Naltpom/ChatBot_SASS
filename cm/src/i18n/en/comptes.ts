@@ -98,6 +98,7 @@ const EN: Record<string, string> = {
   'Envoyer la demande': 'Send the request',
   'Valable 15 minutes. Votre nom et votre e-mail seront montrés à la personne qui gère le compte.':
     'Valid for 15 minutes. Your name and email will be shown to the person who manages the account.',
+  'Ce compte a été déconnecté, ou il n’est plus partagé avec vous.': 'This account was disconnected, or it’s no longer shared with you.',
 }
 
 export default EN

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { disconnect, PLATFORM_LABEL, setYoutubeAccount, syncAccount, transferAccount, type Group } from '../api'
-import { canManage, type ManagedAccount } from '../api/comptes'
+import { canManage, canReconnect, type ManagedAccount } from '../api/comptes'
 import { Avatar, Delta, GroupDot, Icon, Msg, Sheet } from '../components/ui'
 import { fmtDateTime, short } from '../format'
 import { useSession } from '../session'
@@ -34,7 +34,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const st = stateOf(a)
   const manage = canManage(a)
   const reader = a.role === 'viewer'
-  const canReconnect = manage || a.role === 'admin'
+  const reconnectable = canReconnect(a)
   const org = a.org_id ?? null
   const mine = groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
 
@@ -93,7 +93,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
               : t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')}</p>
           ) : null}
           {a.stats?.error && <p className="small status-warn" style={{ margin: 0 }}>{a.stats.error}</p>}
-          {(a.needs_reconnect || (a.missing_scopes?.length ?? 0) > 0) && (canReconnect
+          {(a.needs_reconnect || (a.missing_scopes?.length ?? 0) > 0) && (reconnectable
             ? <button type="button" className="btn btn-primary" disabled={busy} onClick={onReconnect}>{a.needs_reconnect ? t('Reconnecter') : t('Activer')}</button>
             : <p className="small muted" style={{ margin: 0 }}>{a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</p>)}
           {!reader && a.mode !== 'routine' && !a.needs_reconnect && (

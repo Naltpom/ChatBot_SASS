@@ -12,7 +12,7 @@ import {
 } from '../api'
 import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
-  type AccountRequest, type ManagedAccount, canManage,
+  type AccountRequest, type ManagedAccount, canReconnect,
 } from '../api/comptes'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Empty, GroupDot, Icon, Msg, Sheet, Skeleton } from '../components/ui'
@@ -68,6 +68,13 @@ export default function Accounts() {
   const open = openKey ? all.find(a => accountKey(a) === openKey) : undefined
   const openSheet = (a: ManagedAccount) => setParams(p => { p.set('compte', accountKey(a)); return p })
   const closeSheet = () => setParams(p => { p.delete('compte'); return p }, { replace: true })
+  // Lien vers un compte qui n'est plus là (déconnecté, plus partagé) : on le dit au lieu de ne rien ouvrir.
+  useEffect(() => {
+    if (openKey && accounts.data && !accounts.loading && !open) {
+      setMsg({ kind: 'info', text: t('Ce compte a été déconnecté, ou il n’est plus partagé avec vous.') })
+      closeSheet()
+    }
+  }, [openKey, accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const enabled = (p: Platform) => (p === 'tiktok' ? config?.tiktok : p === 'youtube' ? config?.youtube : config?.instagram_api) ?? false
   const connect = async (p: Platform, where: number | null = home, opts: { commentsTest?: boolean } = {}) => {
@@ -316,7 +323,7 @@ function TodoBlock({ accounts, transfers, requests, busy, highlight, home, showA
       {problems.slice(0, TODO_SHOWN).map(a => {
         const p = problemOf(a)
         const name = a.name || a.username || PLATFORM_LABEL[a.platform]
-        const can = canManage(a) || a.role === 'admin'
+        const can = canReconnect(a)
         return (
           <div key={accountKey(a)} className="todo-row">
             <Avatar src={a.avatar_url} name={name} platform={a.platform} size="sm" />

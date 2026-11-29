@@ -4,8 +4,10 @@ import { call, type Account, type Platform } from '../api'
 
 /** Compte de la vue « Tous », avec les droits du propriétaire (déconnecter, changer de propriétaire, réglages).
  *  `can_manage` absent (ancien serveur) : on retombe sur « admin et à moi ». */
-export type ManagedAccount = Account & { can_manage?: boolean }
+export type ManagedAccount = Account & { can_manage?: boolean; can_reconnect?: boolean }
 export const canManage = (a: ManagedAccount) => a.can_manage ?? ((a.role || 'admin') === 'admin' && a.mine !== false)
+/** Reconnecter : le serveur dit si la connexion peut être relancée dans l'espace du compte (son administrateur). */
+export const canReconnect = (a: ManagedAccount) => a.can_reconnect ?? (canManage(a) || a.role === 'admin')
 
 export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired'
 export interface AccountRequest {
