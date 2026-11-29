@@ -1,0 +1,89 @@
+// Traductions anglaises (clé = texte français exact passé à t()).
+// Parcours d'inscription cachés (pages/parcours) et leur entonnoir dans « Bêta et lancement ».
+const EN: Record<string, string> = {
+  // Cadre, retours de connexion, parcours à venir
+  'Choisissez la vidéo et l’heure d’abord. Le compte se crée ensuite, en deux minutes.': 'Pick the video and the time first. The account comes next, in two minutes.',
+  'Vous avez refusé l’accès : rien n’a été connecté.': 'You declined access: nothing was connected.',
+  'Connexion interrompue ({reason}).': 'Connection interrupted ({reason}).',
+  'Bienvenue ! Votre vidéo part dans votre Google Drive et sera publiée à l’heure prévue.': 'Welcome! Your video is going to your Google Drive and will be published at the planned time.',
+  'Connexion en cours…': 'Connecting…',
+  'Revenir à ma publication': 'Back to my post',
+  'Bientôt ici': 'Coming soon',
+  'Ce parcours n’est pas encore ouvert. Vous pouvez déjà créer votre compte.': 'This sign-up path isn’t open yet. You can already create your account.',
+  'Créer mon compte': 'Create my account',
+  // Étapes
+  'Votre vidéo': 'Your video',
+  'Où publier': 'Where to post',
+  'Votre compte': 'Your account',
+  // 1. La vidéo
+  'Planifiez votre vidéo': 'Schedule your video',
+  'Sans créer de compte d’abord : choisissez la vidéo, écrivez la légende, choisissez l’heure. Le compte se crée juste après.':
+    'No account needed first: pick the video, write the caption, choose the time. The account comes right after.',
+  'Choisissez de nouveau la vidéo : l’envoi précédent n’est pas allé au bout.': 'Pick the video again: the previous upload didn’t finish.',
+  'Choisir la vidéo': 'Choose the video',
+  'Jour et heure de publication': 'Publishing date and time',
+  'Au moins {n} minutes après maintenant : le temps de finaliser votre inscription.': 'At least {n} minutes from now: time to finish signing up.',
+  'Choisissez une heure au moins {n} minutes après maintenant : le temps de finaliser votre inscription.':
+    'Choose a time at least {n} minutes from now: time to finish signing up.',
+  'Envoi de la vidéo… {p} %': 'Uploading the video… {p}%',
+  'Continuer : choisir où publier': 'Continue: choose where to post',
+  'La vidéo est gardée sur les serveurs de Chapote le temps de votre inscription, puis rangée dans votre Google Drive.':
+    'The video stays on Chapote’s servers while you sign up, then goes to your Google Drive.',
+  'la vidéo': 'the video',
+  'le titre': 'the title',
+  // 2. Où publier
+  'Où publier ?': 'Where to post?',
+  'Connectez le compte où la vidéo doit partir. La connexion se fait chez TikTok, Google ou Instagram, puis vous revenez ici.':
+    'Connect the account the video should go to. You sign in on TikTok, Google or Instagram, then come back here.',
+  'Vidéo reçue': 'Video received',
+  'Publication impossible pour le moment': 'Can’t post for now',
+  'Programmation…': 'Scheduling…',
+  'choisissez au moins un compte': 'choose at least one account',
+  '{account} : lecture des options en cours': '{account}: reading the options',
+  '{account} : publication impossible pour le moment': '{account}: can’t post for now',
+  '{account} : choisissez qui peut voir la vidéo': '{account}: choose who can see the video',
+  '{account} : indiquez si la vidéo est conçue pour les enfants': '{account}: say whether the video is made for kids',
+  'une heure au moins {n} minutes après maintenant': 'a time at least {n} minutes from now',
+  // 3. Planning et finalisation
+  'Temps restant : {t}': 'Time left: {t}',
+  'Votre vidéo est prête. Il vous reste {n} minutes pour finaliser votre inscription et connecter un Google Drive.':
+    'Your video is ready. You have {n} minutes left to finish signing up and connect a Google Drive.',
+  'Votre planning': 'Your schedule',
+  'Programmée. Elle partira à l’heure prévue, une fois votre inscription finalisée.': 'Scheduled. It will go out at the planned time, once you’ve finished signing up.',
+  'Tout effacer (vidéo, publication et comptes connectés) et recommencer ?': 'Erase everything (video, post and connected accounts) and start over?',
+  'Tout effacer et recommencer': 'Erase everything and start over',
+  'Finaliser l’inscription': 'Finish signing up',
+  'Chapote CM est réservé aux {n} ans et plus : l’inscription ne peut pas être finalisée.': 'Chapote CM is for people aged {n} and over: sign-up can’t be finished.',
+  'Continuer : connecter Google Drive': 'Continue: connect Google Drive',
+  'Trois informations, puis Google Drive.': 'Three details, then Google Drive.',
+  'Compte : {email}': 'Account: {email}',
+  'Vos vidéos sont rangées dans votre Google Drive, dans un dossier « cm.chapote.fr ». Chapote ne voit que ce dossier.':
+    'Your videos are stored in your Google Drive, in a “cm.chapote.fr” folder. Chapote only sees that folder.',
+  'Le temps est écoulé': 'Time’s up',
+  'Votre inscription n’a pas été finalisée à temps': 'Your sign-up wasn’t finished in time',
+  'La vidéo, la publication programmée et les comptes connectés ont été effacés. Rien n’a été publié.':
+    'The video, the scheduled post and the connected accounts have been erased. Nothing was published.',
+  'Recommencer': 'Start over',
+  // Bêta et lancement : entonnoir des parcours
+  'Parcours d’inscription': 'Sign-up paths',
+  'Période': 'Period',
+  'Depuis le début': 'Since the start',
+  '30 jours': '30 days',
+  '7 jours': '7 days',
+  'Adresses cachées (à envoyer vous-même), accès bêta direct. Chaque visiteur compte une fois par étape.':
+    'Hidden links (send them yourself), direct beta access. Each visitor counts once per step.',
+  'Classique': 'Classic',
+  'Planifier d’abord': 'Schedule first',
+  'Discussion guidée': 'Guided conversation',
+  'Parcours ouvert': 'Path opened',
+  'Compte créé': 'Account created',
+  'Compte connecté': 'Account connected',
+  'Publication programmée': 'Post scheduled',
+  'Drive connecté': 'Drive connected',
+  'Première publication partie': 'First post sent',
+  '{n} comptes créés': '{n} accounts created',
+  '{n} en cours': '{n} in progress',
+  '{n} temps écoulé': '{n} timed out',
+  'Zone temporaire des vidéos : {used} utilisés sur {total}.': 'Temporary video area: {used} used of {total}.',
+}
+export default EN

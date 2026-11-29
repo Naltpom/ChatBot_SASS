@@ -27,15 +27,15 @@ import { fmtTime as fmtMs } from '../components/FramePicker'
 import { LOCALE } from '../compose'
 import { t, locale } from '../i18n'
 
-interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment: boolean; duet: boolean; stitch: boolean
+export interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment: boolean; duet: boolean; stitch: boolean
   commercial: boolean; yourBrand: boolean; branded: boolean; text: string; coverMs?: number | null; aigc?: boolean }
-interface YouTubeOpts { title: string; description: string; privacy: string; kids: '' | 'yes' | 'no'; synthetic: boolean
+export interface YouTubeOpts { title: string; description: string; privacy: string; kids: '' | 'yes' | 'no'; synthetic: boolean
   category: string; notify: boolean; tags: string }
 // Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; versions = vidéos / couvertures / légendes en plus.
 interface TrialVersion { file: File | null; cover: File | null; text: string }
-interface InstaOpts { text: string; feed: boolean; coverMs?: number | null; trial?: '' | 'auto' | 'manual'; versions?: TrialVersion[] }
+export interface InstaOpts { text: string; feed: boolean; coverMs?: number | null; trial?: '' | 'auto' | 'manual'; versions?: TrialVersion[] }
 const TRIAL_MAX = 3   // versions au total, la principale comprise (CM_IG_TRIAL_MAX côté serveur)
-type Opts = TikTokOpts | YouTubeOpts | InstaOpts
+export type Opts = TikTokOpts | YouTubeOpts | InstaOpts
 
 const key = (a: Account) => `${a.platform}:${a.id}`
 const YT_CATEGORIES: [string, string][] = [['10', 'Musique'], ['22', 'Personnes et blogs'], ['24', 'Divertissement'], ['27', 'Éducation'], ['26', 'Vie pratique et style']]
@@ -63,10 +63,34 @@ function fromApiOptions(k: string, v: Record<string, unknown>, base: Opts): Opts
     trial: v.trial === 'auto' || v.trial === 'manual' ? v.trial : b.trial }
 }
 
-function defaults(a: Account): Opts {
+export function defaults(a: Account): Opts {
   if (a.platform === 'tiktok') return { mode: a.can_direct === false ? 'draft' : 'direct', privacy: '', comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false, text: '' }
   if (a.platform === 'youtube') return { title: '', description: '', privacy: 'public', kids: '', synthetic: false, category: '10', notify: true, tags: '' }
   return { text: '', feed: true }
+}
+
+/** Réglages d'un compte (écran) → options de cible de l'API. Repris par le parcours « planifier » (pages/parcours). */
+export function apiOptions(a: Account, o: Opts, hasCover = false): Record<string, unknown> {
+  if (a.platform === 'tiktok') {
+    const t = o as TikTokOpts
+    return {
+      mode: t.mode, privacy_level: t.mode === 'direct' ? t.privacy : null, allow_comment: t.comment, allow_duet: t.duet,
+      allow_stitch: t.stitch, brand_organic: t.commercial && t.yourBrand, brand_content: t.commercial && t.branded,
+      ...(t.mode === 'direct' && t.coverMs != null ? { cover_timestamp_ms: t.coverMs } : {}),
+      ...(t.mode === 'direct' && t.aigc ? { is_aigc: true } : {}),
+      ...(t.text.trim() ? { title: t.text } : {}) }
+  }
+  if (a.platform === 'youtube') {
+    const y = o as YouTubeOpts
+    return {
+      ...(y.title.trim() ? { title: y.title.trim() } : {}), ...(y.description.trim() ? { description: y.description } : {}),
+      tags: y.tags.split(',').map(s => s.trim()).filter(Boolean), privacy_status: y.privacy, made_for_kids: y.kids === 'yes',
+      synthetic_media: y.synthetic, category_id: y.category, notify_subscribers: y.notify }
+  }
+  const i = o as InstaOpts
+  return { share_to_feed: i.feed,
+    ...(i.coverMs != null && !hasCover ? { thumb_offset_ms: i.coverMs } : {}), ...(i.text.trim() ? { caption: i.text } : {}),
+    ...(i.trial ? { trial: i.trial } : {}) }
 }
 
 const STEP_LABELS = ['Votre vidéo', 'Comptes et date', 'Réglages']
@@ -304,28 +328,9 @@ export default function Composer() {
     || chosen.some(a => accProblems(a).length > 0)
 
   const buildTarget = (a: Account) => {
-    const k = key(a), o = opts[k]
+    const k = key(a)
     const scheduled_at = when === 'now' ? null : new Date(sameTime ? at : (times[k] || at)).toISOString()
-    if (a.platform === 'tiktok') {
-      const t = o as TikTokOpts
-      return { platform: a.platform, account_id: a.id, scheduled_at, options: {
-        mode: t.mode, privacy_level: t.mode === 'direct' ? t.privacy : null, allow_comment: t.comment, allow_duet: t.duet,
-        allow_stitch: t.stitch, brand_organic: t.commercial && t.yourBrand, brand_content: t.commercial && t.branded,
-        ...(t.mode === 'direct' && t.coverMs != null ? { cover_timestamp_ms: t.coverMs } : {}),
-        ...(t.mode === 'direct' && t.aigc ? { is_aigc: true } : {}),
-        ...(t.text.trim() ? { title: t.text } : {}) } }
-    }
-    if (a.platform === 'youtube') {
-      const y = o as YouTubeOpts
-      return { platform: a.platform, account_id: a.id, scheduled_at, options: {
-        ...(y.title.trim() ? { title: y.title.trim() } : {}), ...(y.description.trim() ? { description: y.description } : {}),
-        tags: y.tags.split(',').map(s => s.trim()).filter(Boolean), privacy_status: y.privacy, made_for_kids: y.kids === 'yes',
-        synthetic_media: y.synthetic, category_id: y.category, notify_subscribers: y.notify } }
-    }
-    const i = o as InstaOpts
-    return { platform: a.platform, account_id: a.id, scheduled_at, options: { share_to_feed: i.feed,
-      ...(i.coverMs != null && !cover ? { thumb_offset_ms: i.coverMs } : {}), ...(i.text.trim() ? { caption: i.text } : {}),
-      ...(i.trial ? { trial: i.trial } : {}) } }
+    return { platform: a.platform, account_id: a.id, scheduled_at, options: apiOptions(a, opts[k], !!cover) }
   }
 
   // Versions d'essai Instagram : une publication chacune, reliée à la principale (variant_of), en Reel d'essai
@@ -630,8 +635,8 @@ export default function Composer() {
   )
 }
 
-type Media = { src: string | null; duration: number | null }
-type Common = { title: string; caption: string }
+export type Media = { src: string | null; duration: number | null }
+export type Common = { title: string; caption: string }
 
 /** Texte propre à un réseau, déjà rempli avec le texte commun (modifié ici : seulement pour ce réseau). */
 function OwnText({ label, value, common, onChange, busy, max }: { label: string; value: string; common: string; onChange: (v: string) => void; busy: boolean; max: number }) {
@@ -658,7 +663,7 @@ function Thumb({ media, value, onChange, busy, note, children }: { media?: Media
   )
 }
 
-function TikTokPanel({ account, o, ci, busy, set, media, common }: { account: Account; o: TikTokOpts; ci: CreatorInfo | 'loading' | { error: string } | undefined; busy: boolean; set: (p: Partial<TikTokOpts>) => void; media: Media; common: Common }) {
+export function TikTokPanel({ account, o, ci, busy, set, media, common }: { account: Account; o: TikTokOpts; ci: CreatorInfo | 'loading' | { error: string } | undefined; busy: boolean; set: (p: Partial<TikTokOpts>) => void; media: Media; common: Common }) {
   if (!ci || ci === 'loading') return <Section title={`TikTok · ${account.name}`}><Loading label={t('Lecture des options du compte TikTok…')} /></Section>
   if ('error' in ci) return <Section title={`TikTok · ${account.name}`}><Msg kind="err">{ci.error}</Msg></Section>
   if (!ci.can_post || !ci.creator) return <Section title={`TikTok · ${account.name}`}><Msg kind="err">{ci.message}</Msg></Section>
@@ -719,7 +724,7 @@ function TikTokPanel({ account, o, ci, busy, set, media, common }: { account: Ac
   )
 }
 
-function YouTubePanel({ account, o, busy, set, common }: { account: Account; o: YouTubeOpts; busy: boolean; set: (p: Partial<YouTubeOpts>) => void; common: Common }) {
+export function YouTubePanel({ account, o, busy, set, common }: { account: Account; o: YouTubeOpts; busy: boolean; set: (p: Partial<YouTubeOpts>) => void; common: Common }) {
   return (
     <Section title="YouTube" aside={t('Short sur {name}', { name: account.name })}>
       <div className="row" style={{ alignItems: 'flex-start' }}>

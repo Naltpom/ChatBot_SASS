@@ -119,7 +119,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const l = await getLaunchMe().catch(() => null)
       setLaunch(l)
       if (l) setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
-      if (l && (l.access === 'waitlist' || l.access === 'maintenance')) { setMe(m); return }   // app fermée : rien d'autre à lire
+      // App fermée (liste d'attente, maintenance) ou compte provisoire d'un parcours d'inscription : rien d'autre à lire.
+      if (l && (l.access === 'waitlist' || l.access === 'maintenance' || l.access === 'provisional')) { setMe(m); return }
       // Identité lue avant le reste : sous l'âge minimum, l'API cm est fermée (403 age_blocked), la coquille montre
       // l'écran « s'ouvrira le … » au lieu de conclure à une session perdue. Serveur sans cette étape : null.
       const id = await getIdentity().catch(() => null)
@@ -156,7 +157,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { window.removeEventListener('cm-access', on); window.clearTimeout(timer) }
   }, [refresh])
 
-  const blocked = launch?.access === 'waitlist' || launch?.access === 'maintenance'
+  const blocked = launch?.access === 'waitlist' || launch?.access === 'maintenance' || launch?.access === 'provisional'
   const reloadGroups = useCallback(async () => {
     if (!me || blocked || identity?.blocked_until) { setGroups([]); setAccountsReady(false); return }
     try {

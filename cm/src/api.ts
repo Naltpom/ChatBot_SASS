@@ -180,7 +180,8 @@ const send = <T>(method: string, path: string, body?: unknown) =>
 export const getMe = () => call<Me>('/api/auth/me')
 
 // Lancement (bêta privée, liste d'attente, maintenance) : routes jamais bloquées par la garde.
-export type LaunchAccess = 'ok' | 'waitlist' | 'maintenance'
+// « provisional » : compte provisoire d'un parcours d'inscription (pages/parcours) ; `journey` dit lequel.
+export type LaunchAccess = 'ok' | 'waitlist' | 'maintenance' | 'provisional'
 export interface LaunchStatus {
   available: boolean; maintenance: boolean; maintenance_end: string | null
   /** Ouverture programmée (CM_APP_OPEN_AT) ; vrai nombre d'inscrits, affiché à partir d'un seuil (sinon null). */
@@ -197,7 +198,7 @@ export interface BetaForm {
 }
 export interface BetaEntry extends BetaForm { created_at: string | null; invited_at: string | null; filled_at: string | null }
 export interface LaunchMe extends LaunchStatus {
-  access: LaunchAccess; staff: boolean; beta: boolean; entry: BetaEntry | null
+  access: LaunchAccess; journey?: 'classique' | 'planifier' | 'discussion'; staff: boolean; beta: boolean; entry: BetaEntry | null
   position: number | null; total: number; play_test_url: string | null
 }
 export interface BetaRow extends BetaEntry {
