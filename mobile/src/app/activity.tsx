@@ -14,6 +14,7 @@ import { notificationsRead } from '../lib/notifBus'
 import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
+import { appPathFor } from '../lib/web-route'
 
 type Kind = 'published' | 'failed' | 'draft'
 type Ev = { key: string; post: Post; t: Target; at: string; kind: Kind }
@@ -57,8 +58,8 @@ export default function Activity() {
     else if (n.kind === 'reconnect') router.push('/accounts')
     else if (n.kind === 'comments' || n.kind === 'messages') router.push('/comments')
     else if (n.kind === 'storage') router.push('/storage')
-    else if (n.kind === 'invitation') router.push('/people')
-    else if (n.kind === 'new_login') router.push('/settings/security')
+    else if (n.kind === 'invitation') router.push((typeof d.link === 'string' && appPathFor(d.link)) || '/people')
+    else if (n.kind === 'new_login') router.push('/settings/security?bloc=appareils')
     else if (n.kind === 'drafts_ready') router.push('/drafts')
     else if (d.video_id) router.push(`/video/${d.video_id}`)
     else if (d.post_id) router.push({ pathname: '/post/[id]', params: { id: String(d.post_id) } })
@@ -116,7 +117,7 @@ export default function Activity() {
     text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`, cta: t('Activer'),
     go: () => router.push({ pathname: '/accounts', params: { reconnect: `${a.platform}:${a.id}` } }) })
   for (const i of invitations) system.push({ key: `i${i.id}`, icon: 'users', tone: c.primary,
-    title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Une équipe') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push('/people') })
+    title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Une équipe') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push(`/people?invitation=${i.id}`) })
 
   return (
     <FlatList

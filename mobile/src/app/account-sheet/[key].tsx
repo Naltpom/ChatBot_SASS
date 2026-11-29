@@ -171,7 +171,7 @@ export default function AccountSheet() {
         {mine.length ? (
           <Row gap={6} wrap>
             {mine.map(g => (
-              <Pressable key={g.id} onPress={() => router.push({ pathname: '/people', params: { groupe: String(g.id) } })} accessibilityRole="link"
+              <Pressable key={g.id} onPress={() => router.push({ pathname: '/people', params: { group: String(g.id) } })} accessibilityRole="link"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 999, backgroundColor: c.surface2 }}>
                 <GroupDot color={g.color} size={8} /><Txt small>{g.name}</Txt>
               </Pressable>

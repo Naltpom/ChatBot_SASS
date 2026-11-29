@@ -97,8 +97,8 @@ export function usePushRouting() {
     if (!data) return
     if (data.type === 'comment' || data.type === 'dm') { if (FEATURES.comments) router.push('/comments') }
     else if (data.type === 'storage') router.push('/storage')
-    else if (data.type === 'invitation') router.push('/people')
-    else if (data.type === 'new_login') router.push('/settings/security')
+    else if (data.type === 'invitation') router.push(data.share_id ? `/people?invitation=${Number(data.share_id)}` : '/people')
+    else if (data.type === 'new_login') router.push('/settings/security?bloc=appareils')
     else if (data.type === 'drafts_ready') router.push('/drafts')
     else if (data.type === 'reconnect') {
       // Fenêtre « Reconnecter / Activer » de ce compte sur la page Comptes.

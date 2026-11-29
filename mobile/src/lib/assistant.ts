@@ -30,25 +30,9 @@ export function draftLink(url: string): { id: number; launch: string | null } | 
   return { id: Number(m[1]), launch: m[2] ? s : null }
 }
 
-/** Page de cm.chapote.fr citée par l'assistant → écran de l'app (on reste dans l'app). null : pas d'équivalent,
- * le lien part dans le navigateur. */
-const ROUTES: [RegExp, string][] = [
-  [/^\/(planning)?\/?$/, '/'], [/^\/stats\/?$/, '/stats'], [/^\/bibliotheque\/?$/, '/library'],
-  [/^\/nouvelle\/?$/, '/new'], [/^\/a-valider\/?$/, '/drafts'], [/^\/comptes\/?$/, '/accounts'],
-  [/^\/(partage|personnes|equipe)\/?$/, '/people'], [/^\/commentaires\/?$/, '/comments'], [/^\/videos\/?$/, '/videos'],
-  [/^\/reglages\/assistant-ia\/?$/, '/assistant-settings'], [/^\/reglages\/compte\/?$/, '/account'], [/^\/reglages\/?$/, '/settings'],
-  [/^\/reglages\/preferences\/?$/, '/settings/preferences'], [/^\/reglages\/notifications\/?$/, '/settings/notifications'],
-  [/^\/reglages\/securite\/?$/, '/settings/security'], [/^\/reglages\/aide\/?$/, '/settings/help'], [/^\/reglages\/stockage\/?$/, '/storage'],
-]
-export function appRoute(url: string): string | null {
-  // Pas de new URL(...).pathname : l'URL de React Native ne le fournit pas partout.
-  const m = /^https:\/\/cm\.chapote\.fr(\/[^?#]*)?(?:[?#].*)?$/.exec(url)
-  if (!m) return null
-  const path = m[1] || '/'
-  const v = /^\/videos\/(\d+)\/?$/.exec(path)
-  if (v) return `/video/${v[1]}`
-  return ROUTES.find(([re]) => re.test(path))?.[1] ?? null
-}
+/** Page de cm.chapote.fr citée par l'assistant → écran de l'app (on reste dans l'app), paramètres compris.
+ * null : pas d'équivalent, le lien part dans le navigateur. */
+export { appRoute } from './web-route'
 
 /** Réponse du jeton au cadre du bot (injectée dans la page parente), seulement vers l'origine de chapote.fr. */
 export function tokenReply(id: string, token: string | null, aliases: Record<string, string> | null): string {
