@@ -20,6 +20,12 @@ export function useSetupOrg(): number | null {
   return own[0]?.org_id ?? null
 }
 
+/** Aucun réseau connecté dans aucun espace (liste lue) : les pages principales proposent alors « Connecter un compte ». */
+export function useNoAccount(): boolean {
+  const { me, ready, spaces } = useSession()
+  return !!me && ready && spaces.length > 0 && spaces.every(s => !(s.accounts || 0))
+}
+
 /** Comptes visibles grâce à une invitation acceptée. */
 export function useSharedAccounts() {
   const { accounts } = useSession()

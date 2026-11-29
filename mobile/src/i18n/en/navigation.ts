@@ -48,6 +48,17 @@ const EN: Record<string, string> = {
   'L’envoi n’a pas marché. Réessayez dans un instant.': 'Sending failed. Try again in a moment.',
   'Merci ! Votre avis est bien arrivé. C’est ce qui décide de la suite de Chapote CM.': 'Thank you! Your feedback was received. It shapes what comes next for Chapote CM.',
   'Chapote CM {version} · cm.chapote.fr · même compte que chapote.fr': 'Chapote CM {version} · cm.chapote.fr · same account as chapote.fr',
+  // Parcours : états vides, « Explorer d'abord »
+  'Connectez un compte pour recevoir vos commentaires': 'Connect an account to receive your comments',
+  'Cette page rassemble les commentaires et les messages de vos vidéos YouTube et Instagram, pour y répondre au même endroit.': 'This page gathers the comments and messages on your YouTube and Instagram videos so you can answer them in one place.',
+  'TikTok ne permet pas de lire les commentaires': 'TikTok does not allow reading comments',
+  'TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube ou Instagram pour les retrouver ici.': 'TikTok gives no comment access to tools like Chapote: reply from the TikTok app. Connect a YouTube or Instagram account to find comments here.',
+  'Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube et Instagram, et ce qui va partir. Connectez un compte pour le remplir.': 'The planning shows what is published on your TikTok, YouTube and Instagram accounts, and what is about to go out. Connect an account to fill it.',
+  'Ouvrir la Bibliothèque': 'Open the Library',
+  'Ici arrivent les publications préparées automatiquement à partir des vidéos déposées dans vos dossiers Google Drive : légende, comptes et heure sont déjà remplis, il ne reste qu’à vérifier. Rien ne part sans vous. Pour en recevoir, activez les brouillons automatiques sur un dossier de la Bibliothèque.': 'Posts prepared automatically from the videos dropped in your Google Drive folders land here: caption, accounts and time are already filled in, you only have to check. Nothing goes out without you. To receive some, turn on automatic drafts on a Library folder.',
+  'Connectez un compte pour publier': 'Connect an account to publish',
+  'Une publication part sur un ou plusieurs comptes TikTok, YouTube ou Instagram. Connectez-en un, puis revenez ici.': 'A post goes out on one or more TikTok, YouTube or Instagram accounts. Connect one, then come back here.',
+  'Explorer d’abord': 'Explore first',
 }
 
 export default EN

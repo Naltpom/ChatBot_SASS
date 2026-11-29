@@ -139,8 +139,8 @@ export default function Drafts() {
         ListHeaderComponent={header}
         ListEmptyComponent={pages.items ? (
           <Empty title={t('Rien à valider')} icon="check"
-            action={canAdmin ? undefined : <Button small title={t('Ouvrir la bibliothèque')} onPress={() => router.navigate('/library')} />}>
-            {t('Activez la préparation automatique sur un dossier de la Bibliothèque : chaque nouvelle vidéo y arrivera prête à vérifier.')}
+            action={<Button kind="primary" title={t('Ouvrir la Bibliothèque')} onPress={() => router.navigate('/library')} />}>
+            {t('Ici arrivent les publications préparées automatiquement à partir des vidéos déposées dans vos dossiers Google Drive : légende, comptes et heure sont déjà remplis, il ne reste qu’à vérifier. Rien ne part sans vous. Pour en recevoir, activez les brouillons automatiques sur un dossier de la Bibliothèque.')}
           </Empty>
         ) : <View style={{ gap: space.md }}><Skeleton h={150} n={3} /></View>}
         renderItem={({ item }) => <ProposalCard p={item} canEdit={canEdit} headers={headers} onDismiss={() => dismiss(item)} />}

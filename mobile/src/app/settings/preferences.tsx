@@ -2,13 +2,14 @@ import { t, type LangPref } from '../../lib/i18n'
 // Réglages → Préférences (mêmes choix que sur le site) : langue, thème, couleur de l'app et, sur Android avec le
 // module natif (version 4 et plus), l'interrupteur « Icône assortie à la couleur ». La langue et la couleur sont
 // enregistrées sur le compte (lib/appearance-sync.tsx) ; le thème ne vaut que pour ce téléphone.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, Switch, View } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { Card, Icon, Label, Row, Screen, Seg, Txt } from '../../ui/kit'
 import { PALETTE_PREVIEW, radius, space, useTheme, type Palette, type ThemePref } from '../../ui/theme'
 import { Logo } from '../../ui/Logo'
-import { currentIcon, iconAvailable, offerIcon } from '../../lib/app-icon'
+import { currentIcon, getIconFollow, iconAvailable, offerIcon, setIconFollow } from '../../lib/app-icon'
+import { followsColor, shouldOfferIcon, type IconFollow } from '../../lib/icon-logic'
 import { useSaved } from '../../features/settings'
 
 const HERE = '/settings/preferences'
@@ -19,13 +20,19 @@ export default function Preferences() {
   // Icône de l'app : assortie quand elle est de la couleur choisie (l'orange est l'icône par défaut).
   const [icon, setIconState] = useState(() => currentIcon())
   const matched = icon === palette
+  // L'interrupteur est une préférence enregistrée : éteint, l'app ne reproposera plus l'icône à chaque couleur.
+  const [stored, setStored] = useState<IconFollow>(null)
+  useEffect(() => { getIconFollow().then(setStored) }, [])
+  const follow = followsColor(stored, matched)
+  const remember = (v: 'on' | 'off') => { setStored(v); setIconFollow(v) }
   const pickPalette = (k: Palette) => {
     Haptics.selectionAsync().catch(() => {})
     // Interrupteur allumé : l'icône suit la nouvelle couleur (le téléphone demande d'abord, il peut relancer l'app).
-    if (iconAvailable() && matched) offerIcon(k, HERE, () => setIconState(k))
+    if (shouldOfferIcon(follow, iconAvailable())) offerIcon(k, HERE, () => setIconState(k))
     setPalette(k); ok()
   }
   const toggleIcon = (on: boolean) => {
+    remember(on ? 'on' : 'off')
     const target: Palette = on ? palette : 'warm'
     offerIcon(target, HERE, () => { setIconState(target); ok() })
   }
@@ -72,7 +79,7 @@ export default function Preferences() {
               <Txt bold>{t('Icône assortie à la couleur')}</Txt>
               <Txt size={12} muted>{palette === 'warm' && matched ? t('L’icône orange est celle par défaut.') : t('L’icône de l’app sur l’écran d’accueil, en {couleur}. Le téléphone peut relancer l’app.', { couleur: t(PALETTE_PREVIEW[palette].label).toLowerCase() })}</Txt>
             </View>
-            <Switch value={matched} onValueChange={toggleIcon} disabled={palette === 'warm' && matched} accessibilityLabel={t('Icône assortie à la couleur')} trackColor={{ true: c.primary }} />
+            <Switch value={follow} onValueChange={toggleIcon} accessibilityLabel={t('Icône assortie à la couleur')} trackColor={{ true: c.primary }} />
           </Row>
         ) : null}
       </Card>

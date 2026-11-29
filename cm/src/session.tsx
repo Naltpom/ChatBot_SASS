@@ -44,6 +44,8 @@ interface SessionCtx {
   reloadGroups: () => Promise<void>
   /** Tous mes comptes visibles (annotés : org_id, owner, mine, role). */
   accounts: Account[]
+  /** Vrai une fois la liste des comptes lue (sinon « aucun compte » ne veut rien dire). */
+  accountsReady: boolean
   caps: Capabilities | null
   /** Espace d'un compte (pour agir sur un de ses éléments). */
   orgOf: (platform: string, id: number) => number | null
@@ -86,6 +88,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [home, setHome] = useState<number | null>(readHome)
   const [groups, setGroups] = useState<Group[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
+  const [accountsReady, setAccountsReady] = useState(false)
   const [caps, setCaps] = useState<Capabilities | null>(null)
   const [invitations, setInvitations] = useState(0)
   const [sel, setSelState] = useState<Sel>(readSel)
@@ -107,14 +110,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const reloadGroups = useCallback(async () => {
-    if (!me) { setGroups([]); return }
+    if (!me) { setGroups([]); setAccountsReady(false); return }
     try {
-      const [g, a, cp, inv] = await Promise.all([
-        getGroups(ALL), getAccounts(ALL).catch(() => [] as Account[]), getCapabilities().catch(() => null),
+      const [g, got, cp, inv] = await Promise.all([
+        getGroups(ALL), getAccounts(ALL).catch(() => null), getCapabilities().catch(() => null),
         getInvitations().catch(() => []),
       ])
       setGroups(g)
+      // Liste illisible (réseau) : on ne conclut pas « aucun compte » (les pages afficheraient « Connecter un compte »).
+      const a = got ?? [] as Account[]
       setAccounts(a)
+      setAccountsReady(got != null)
       setCaps(cp)
       setInvitations(inv.length)
       setSelState(cur => {
@@ -205,7 +211,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{ me, ready, googleClientId, appUrl, config, spaces, visibleSpaces, org, setOrg, groups,
       picked: pickedGroups.map(g => g.id), group, setGroup, toggleGroup,
-      account, setAccount, accounts, caps, orgOf, roleOf, ownerOf, invitations,
+      account, setAccount, accounts, accountsReady, caps, orgOf, roleOf, ownerOf, invitations,
       reloadGroups, scope, refresh, signOut }}>
       {children}
     </Ctx.Provider>

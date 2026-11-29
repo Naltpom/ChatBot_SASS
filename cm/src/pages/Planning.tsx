@@ -4,6 +4,7 @@
 // Mobile : vue Agenda (bande des 7 jours + liste). Ordinateur : vue Semaine en 7 colonnes. Mois partout.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SearchBox } from '../components/list'
+import { NoAccount, useNoAccount } from '../components/NoAccount'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { PlanRow, PublicationSheet, useGroupOf, type Group_ } from './PlanningParts'
 import { Link, useLocation } from 'react-router-dom'
@@ -118,6 +119,7 @@ export default function Planning() {
   }, [items])
   const stats = useMemo(() => new Map((cal.data?.days || []).map(d => [d.day, d])), [cal.data])
 
+  const noAccount = useNoAccount()
   const today = new Date()
   const week = Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
   const shift = (n: number) => {
@@ -176,6 +178,15 @@ export default function Planning() {
       </section>
     )
   }
+
+  if (noAccount) return (
+    <>
+      <div className="page-head"><div><h1>{t('Planning')}</h1><p>{t('Ce qui est parti, avec ses chiffres, et ce qui va partir.')}</p></div></div>
+      <NoAccount title={t('Connectez votre premier compte')} icon="calendar">
+        {t('Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube et Instagram, et ce qui va partir. Connectez un compte pour le remplir.')}
+      </NoAccount>
+    </>
+  )
 
   return (
     <>

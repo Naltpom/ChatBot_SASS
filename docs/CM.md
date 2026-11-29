@@ -110,44 +110,135 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
   thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `cm/src/appearance-logic.ts`,
   `mobile/src/lib/appearance-logic.ts`). App Android : interrupteur « Icône assortie à la couleur » (module natif).
 
-## Équipe, rôles et comptes uniques
+## Parcours d'un nouvel utilisateur et états vides
 
-- **Rôles cm** dans une équipe (`cm_member_roles`, par e-mail, vaut pour les invitations) : `admin` (comptes,
-  dossiers, groupes, membres ; un admin de l'équipe chapote.fr l'est toujours), `editor` (programme, modifie,
-  annule, édite la bibliothèque ; défaut d'un membre), `viewer` (consulte). Un editor / viewer peut être limité à
-  des groupes de comptes : il ne voit que leurs comptes, leurs publications et les dossiers Drive de ces groupes.
-  Contrôle central : `services/cm_access.py` (`enrich` sur chaque espace, `require`, `account_allowed`).
-  Modules TikTok / YouTube de l'Espace client : rôles appliqués seulement aux membres ayant un rôle cm explicite.
-- **Page Équipe** (`/equipe`, `routers/cm_team.py`) : créer une équipe, inviter (rôle + groupes), changer les
-  rôles, retirer.
-- **Un compte = un seul espace** : connecter un compte TikTok / YouTube / Instagram déjà relié ailleurs est
-  refusé (409 `account_taken`, « rapprochez-vous de la personne en charge »).
-- **Transfert** (Comptes → Transférer, admin) : vers un autre de ses espaces (immédiat) ou une autre personne
-  (`cm_transfers`, à accepter sous 14 jours). Le compte part avec son planning à venir (publication commune à
-  plusieurs comptes coupée en deux, fichier lié), ses chiffres et ses vidéos ; l'historique reste.
-- **Reprise par preuve** (personne partie, compte resté dans son espace) : en reconnectant le compte, la personne
-  qui vient de s'authentifier chez la plateforme reçoit un jeton signé (15 min, usage unique, nouveaux jetons
-  chiffrés dedans) et peut reprendre le compte. Sans les identifiants du compte, impossible.
+- **Quatre étapes, les mêmes sur le site et dans l'app, avec les mêmes mots** : 1 Vos informations (prénom, nom,
+  date de naissance, conditions ; âge minimum `CM_MIN_AGE`, `PUT /api/cm/mobile/identity`) · 2 Vos comptes ·
+  3 Google Drive · 4 Première vidéo. Un invité sans compte à lui s'arrête à l'étape 2.
+- **Site** : l'inscription (`/inscription`) ne demande qu'un e-mail et un mot de passe (ou Google), puis ouvre
+  `/bienvenue` (`pages/Welcome.tsx`, une seule fois : drapeau de session posé par `onboarding.ts`). L'étape de départ est
+  la première non faite ; après un aller-retour chez TikTok / Google / Instagram / Drive, la personne retombe sur
+  Comptes ou Bibliothèque et `Layout` la ramène à l'étape (30 min au plus). Rien n'est bloquant.
+- **App** : `onboarding.tsx` → `welcome.tsx` → `setup/drive.tsx` → `setup/first-video.tsx` → `setup/done.tsx`.
+  Il n'y a plus d'étape « groupes » (elles vivent dans Partage). Pas de « Passer » tant qu'on n'a rien, mais
+  **« Explorer d'abord »** (étape Vos comptes, retenu par personne sur le téléphone : `lib/explore.ts`) laisse
+  regarder l'app ; le site propose le même lien. La carte « Bien démarrer » du Planning de l'app porte la suite
+  (connecter, Drive, 1re vidéo, notifications).
+- **États vides** : chaque page principale dit en une phrase à quoi elle sert et propose l'étape suivante.
+  Planning, Stats, Nouvelle publication et Commentaires sans compte → « Connecter un compte » (composant web
+  `components/NoAccount.tsx`, hook `useNoAccount` côté app) ; Commentaires avec seulement TikTok → explique que
+  TikTok n'a pas d'API de commentaires ; À valider → explique que les brouillons sont préparés automatiquement
+  depuis les dossiers Drive de la Bibliothèque (lien).
+- Test : `api/scripts/seed_test_accounts.py` crée cm-solo / cm-agence / cm-monteur / cm-client @example.com
+  (mot de passe `chapote-test`, sans 2FA) pour essayer chaque profil, de 1 compte à une agence.
 
-### Partage simple (par compte, par groupe ou tout l'espace)
+## Partage, groupes et droits
 
-- **Comptes → Partager** (sur un compte ou un groupe) ou **Personnes → Partager l'espace** : une adresse
-  e-mail et un accès : *Admin* (tout l'espace), *Peut publier* (editor), *Lecture seule* (viewer).
-  Compte Chapote existant : accès immédiat ; sinon invitation.
-- Partager depuis l'espace perso le rend partageable une fois pour toutes : une équipe chapote.fr
-  « Espace de … » est créée, l'utilisateur en est propriétaire et admin, et comptes, publications,
-  groupes, dossiers Drive et adresses Google y passent tels quels (`ensure_shareable`).
-- Portée : `cm_member_roles.group_ids` + `account_keys` (`"tiktok:12"`) ; les deux NULL = tous les
-  comptes. Partages successifs = union. `POST /api/cm/shares`, `GET/PATCH /api/cm/people`,
-  `POST /api/cm/people/remove`, `GET /api/cm/shares/{platform}/{id}` (qui a accès à ce compte).
-- `/api/cm/spaces` renvoie `accounts`, `owner`, `owner_name` : l'interface n'affiche que les espaces
-  qui ont des comptes (un seul la plupart du temps) et ouvre d'elle-même l'espace partagé quand le
-  perso est vide.
-- Filtre d'affichage : `?account=tiktok:12` sur toutes les routes `/api/cm` (un seul compte), en plus
-  de `?group_id=`. Interface : barre de filtres (Tous · groupes · comptes, un geste) en haut des seules
-  pages de suivi (Planning, Stats, Vidéos, Commentaires, À valider) ; défile au pouce sur mobile, va à la ligne sur
-  ordinateur ; absente des pages de gestion (Comptes, Bibliothèque, Personnes), qui portent sur tout
-  l'espace. Le composeur reprend le filtre choisi. Choix de l'espace (rare) : menu du compte.
+Vocabulaire : dans l'interface on parle de **comptes**, de **groupes** et de **Partage** ; jamais d'« espace »,
+d'« organisation » ni de « tenant ». Le modèle `Organization` (l'« espace » du code, un par personne, plus les
+équipes chapote.fr) reste en base et dans les routes `/api/cm` (`org_id` absent = espace perso) : c'est un détail
+d'implémentation, personne ne le voit. Un compte TikTok / YouTube / Instagram n'appartient qu'à un seul espace :
+le connecter ailleurs est refusé (409 `account_taken`) et la personne qui le contrôle peut le **reprendre** (jeton
+signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plateforme).
+
+- **Page Partage** (web `/partage`, app `people.tsx`) : « Donner accès » (assistant : à qui, sur quels comptes, quel
+  niveau), liste des **personnes** avec leurs groupes, « Partagé avec moi », invitations reçues (Accepter / Refuser).
+  Les groupes se créent ici, au moment de partager (« Enregistrer comme groupe : Client A ») ; il n'y a plus
+  d'étape « groupes » à l'inscription. Adresses : `/partage?groupe=<id>`, `?personne=<e-mail>`,
+  `?invitation=<id>` (invitation reçue par e-mail), `?lien=<jeton>` (lien d'invitation, aperçu puis adhésion).
+- **Niveaux** : *Lecture seule* (viewer), *Peut publier* (editor, le défaut), *Admin*. Un niveau reçu sur un groupe
+  ne vaut **que pour les comptes de ce groupe** (compte par compte : `account_roles` / `group_roles` dans
+  `services/cm_access.py`). Une restriction de groupe s'applique quel que soit le rôle ; un rôle d'équipe
+  « tout l'espace » n'est jamais relevé par un partage de groupe.
+- **Qui peut quoi** :
+  - *Admin de l'espace* (propriétaire, admin d'équipe chapote.fr, admin cm sans restriction) : tout, dont créer,
+    renommer et supprimer les groupes (`CmGroup` n'a pas de `created_by` : « créateur » = admin de l'espace).
+  - *Admin d'un groupe* : publier, répondre, inviter sur CE groupe et régler les niveaux, retirer un compte du
+    groupe, ajouter SES propres comptes (connexion avec `group_id` : `oauth/start` TikTok / YouTube / Instagram,
+    le `state` porte `grp`). Pas renommer ni supprimer le groupe, pas toucher aux comptes des autres.
+  - *Propriétaire d'un compte* (admin de l'espace ou la personne qui l'a connecté, `cm_access.owns_account`) :
+    déconnecter, **Changer de propriétaire** (vers une personne ; acceptation sous 14 jours, `cm_transfers`),
+    réglage « domaine public » YouTube, retrait d'Instagram. Le compte part avec son planning à venir
+    (publication commune à plusieurs comptes coupée en deux), ses chiffres et ses vidéos ; l'historique reste.
+- **Invitations** : e-mail FR/EN (qui invite, quel groupe, combien de comptes, quel niveau, un lien) et cloche
+  (`kind="invitation"`, `data.link=/partage?invitation=<id>`) ; renvoi limité (3 par heure). Personne sans compte :
+  le lien passe par `/inscription?suite=…`. Lien d'invitation (`POST /groups/{id}/invite-link`) : `web_url`
+  (site, bouton « Continuer sur le site ») et `url` (`/api/cm/join?t=`, ouvre l'app).
+- **API de la page Partage** (`routers/cm_sharing.py`) : `GET /api/cm/sharing/people`, `PATCH|DELETE
+  /sharing/people/{email}`, `POST /sharing/people/{email}/resend`, `GET /sharing/shared-with-me`, `POST
+  /sharing/leave`, `POST /sharing/give`. Un membre restreint ne voit pas les personnes hors de ses groupes.
+- **Anciennes routes** (apps Android déjà installées, jamais cassées) : `POST /shares` crée désormais une
+  invitation à accepter (groupe implicite « Accès de <e-mail> » pour un compte seul ou « tout ») ; `PATCH /people`
+  ne sait que réduire (étendre renvoie 400 `LEGACY_NO_EXTEND`) ; `GET /people`, `/team`, `/api/cm/spaces` gardent
+  leur forme. Nom affiché d'une personne = `User.name` (Réglages → Mon compte), exposé en `display_name`.
+- **Filtre « Afficher »** : `?account=tiktok:12` ou `?group_id=` sur toutes les routes `/api/cm`. Les outils de liste
+  suivent le **nombre d'éléments**, pas la taille de l'écran : ≤ 5 liste seule ; ≥ 6 pastilles de filtre
+  (plateforme, « À traiter ») ; ≥ 15 recherche ; ≥ 50 sections par groupe repliables, actions en lot, rendu
+  progressif. La puce « Afficher : … » n'existe que sur Planning, Stats, Commentaires et À valider ; Comptes,
+  Partage et Bibliothèque portent sur tout ce que la personne gère.
+
+## Notifications : réglages par personne
+
+- **Un catalogue** (`services/cm_notif_catalog.py`) : 10 types, chacun avec une catégorie, un niveau par défaut
+  (critique / important / info), les plateformes concernées et s'il peut partir par e-mail : *failed* (échec de
+  publication), *reconnect* (compte à reconnecter : cloche + e-mail toujours actifs), *permissions*, *storage*,
+  *published*, *tiktok_inbox* (« À terminer dans TikTok »), *drafts_ready*, *comments*, *messages*, *new_login*.
+  TikTok n'a ni commentaires ni permissions à demander. Seuls les types que les comptes de la personne peuvent
+  produire s'affichent.
+- **Préférences par personne**, synchronisées partout (colonnes de `cm_profiles` : `notif_prefs`, `notif_accounts`,
+  `locale`) : trois colonnes **Téléphone** (tous mes téléphones) / **Navigateur** (tous mes navigateurs) /
+  **E-mail**, plus un interrupteur **« Recevoir ici »** par appareil (`enabled` sur `cm_mobile_devices` et
+  `cm_web_push_subscriptions`) et des exceptions par compte (`default`, `important`, `none`, `custom`). Seuls les
+  écarts au défaut sont stockés : changer un niveau côté admin s'applique à qui n'a pas touché ce type.
+  Par défaut, téléphone et navigateur sont actifs ; l'e-mail seulement pour les types critiques ou importants.
+  Jamais d'e-mail pour commentaires et messages.
+- **Anti-doublon** : pas de notification sur le téléphone quand la personne est active sur le site (appel de la
+  cloche avec `X-Chapote-App: cm` dans les 2 dernières minutes) ; la cloche et le navigateur la reçoivent. Sauf
+  *new_login* (la personne « sur le site » pourrait être l'intrus).
+- **E-mails** (`services/cm_notif_email.py`, thème `cm_alert`) groupés par personne + type + compte dans une
+  fenêtre glissante (échec 3 h, reconnexion et permissions 24 h, stockage 6 h, nouvelle connexion 10 min). Langue :
+  celle de la personne ; en « Automatique », celle que le client envoie (`X-Chapote-Lang`).
+- **API** : `GET|PATCH /api/cm/notifications/settings` (page Réglages → Notifications, web et app ; `?compte=` /
+  `?account=` pour un compte), `GET /api/cm/notifications` (cloche : `unread` ne compte que ce que la personne veut
+  voir), `PUT|DELETE /api/cm/web-push`, `GET|PUT /api/cm/mobile/push`. Les anciennes formes restent lues (apps
+  déjà installées). Envoi direct : `cm_push.notify_person(db, user_id, "new_login", …)`.
+- **Niveaux administrables** : `cm_notif_catalog.set_level_loader(fn)` permet à l'administration de la plateforme
+  de changer le niveau d'un type ; la personne garde le dernier mot, sauf pour *reconnect*.
+
+## Connexion, sessions et appareils de confiance
+
+- **Sessions web** : table `user_sessions` (identifiant, dates de création et de dernière activité, user-agent,
+  IP hachée, méthode, mfa, appareil de confiance, révocation). Le jeton porte le `sid` ; **glissante 30 jours**
+  d'inactivité (jeton renouvelé au-delà d'un jour, plafond 90 jours), révocable. Connexions simultanées
+  illimitées. Une révocation faite par un autre worker s'applique en 30 s au plus. Changer ou réinitialiser le
+  mot de passe coupe les autres navigateurs, téléphones et appareils de confiance. Les jetons d'avant sans `sid`
+  restent valables jusqu'à leur expiration (pas de déconnexion générale au déploiement). L'app porte l'identifiant de
+  son appareil (`did`) : retirer le téléphone invalide son jeton aussitôt.
+- **« C'est mon appareil »** (14 jours, case cochée par défaut) : la double vérification n'est redemandée que toutes
+  les deux semaines sur ce navigateur. Cookie `chapote_trusted` (httpOnly, `SameSite=Lax`, chemin `/api/auth`, sans
+  domaine : cm seulement, jamais chapote.fr), jeton haché en base (`trusted_devices`), révocable. Une session
+  « de confiance » n'est pas une session mfa : les zones superadmin (`/admin`, emails.chapote.fr) exigent une
+  re-vérification (`POST /api/auth/2fa/step-up`, sinon 403 `twofa_session_required`).
+- **Alerte « Nouvelle connexion »** (`services/login_alerts.py`) : e-mail + cloche quand l'appareil (type de
+  navigateur et système) n'apparaît pas dans les sessions des 90 derniers jours ; jamais à l'inscription, ni depuis un
+  appareil de confiance.
+- **Connexion** : mot de passe, Google (One Tap), **clés d'accès** (Windows Hello, Touch ID : connexion sans mot de
+  passe, ou seconde vérification), TOTP, codes de secours. Ajouter une première clé d'accès sur le site renvoie aussi
+  des codes de secours. Les routes sont dans `cm_passkey.py`, `twofa.py`, `auth.py` ; `cm/nginx.conf` doit relayer
+  chacune.
+- **Réglages → Sécurité et connexion** (web `/reglages/securite`, app `settings/security`) : vérification en deux
+  étapes, clés d'accès, « Appareils et navigateurs » (liste, retirer, tout fermer sauf celui-ci), appareils de
+  confiance.
+
+## Administration de la plateforme (superadmin)
+
+Réservée au superadmin (`require_superadmin` : session mfa exigée en production), accessible depuis l'avatar →
+« Administration » (web `/admin`, `cm/src/pages/admin/*`, drapeau `ADMIN_ENABLED` dans `cm/src/features.ts`) :
+`/admin/notifications` (niveau de chaque type de notification, qui fixe ses réglages par défaut),
+`/admin/legal` (versions des CGU / CGV / confidentialité : en publier une nouvelle prévient tout le monde par
+e-mail et affiche un bandeau d'acceptation, avec le suivi des acceptations) et `/admin/nouveautes` (journal « Quoi
+de neuf », page publique `/quoi-de-neuf`, `FEATURES.whatsNew` dans l'app). Routes `api/src/routers/cm_admin*.py`,
+modèles `models/cm_admin.py`. `/promo` n'en fait pas partie : c'est un outil personnel.
 
 ## Routines (claude-cloud) : voir docs/CM_ROUTINES.md
 
@@ -181,7 +272,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   (.txt à côté), couverture (image à côté : même nom, `couverture.jpg`, ou seule image du dossier → `cm_assets.cover_file_id`).
 - À chaque relecture du dossier, chaque nouvelle vidéo (pas encore programmée, jamais proposée) devient un
   `cm_proposals` « open » (une fois par vidéo ; « Aussi pour les vidéos déjà là » = arriéré). Date passée → heure à choisir.
-- Page **À valider** (pastille dans le menu) : « Vérifier et programmer » ouvre le composeur pré-rempli
+- Page **À valider** (toujours dans le menu, avec une pastille quand il y en a) : « Vérifier et programmer » ouvre le composeur pré-rempli
   (`/nouvelle?brouillon=<id>`) — mêmes règles qu'à la main, dont les choix TikTok ; programmer la vidéo marque le
   brouillon « used ». « Écarter » : plus jamais proposé. Rien ne part sans validation.
 
@@ -203,4 +294,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 
 ## Dev
 
-`cd cm && npm install && npm run dev` (port 3003, proxy `/api` vers `localhost:8001`). Tests : `api/tests/test_cm.py`.
+`cd cm && npm install && npm run dev` (port 3003, proxy `/api` vers `localhost:8001`). Tests : `api/tests/test_cm*.py`, `cm`
+`npm test` (logique pure : `*.test.ts`), app `npm test`. Comptes d'essai : `api/scripts/seed_test_accounts.py` (voir
+`api/scripts/README.md`). Traductions : tout texte passé à `t('…')` a son anglais dans `src/i18n/en/*.ts`
+(`npm run i18n:check` dans `cm/` et `mobile/`).

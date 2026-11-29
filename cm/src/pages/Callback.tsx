@@ -13,7 +13,7 @@ import { t } from '../i18n'
 
 export default function Callback({ platform }: { platform: Platform }) {
   const nav = useNavigate()
-  const { setOrg, org } = useSession()
+  const { setOrg, org, reloadGroups } = useSession()
   const { canAdmin } = useRole()
   const [err, setErr] = useState('')
   const [claim, setClaim] = useState<string | null>(null)
@@ -33,7 +33,7 @@ export default function Callback({ platform }: { platform: Platform }) {
       return
     }
     exchangeOAuth(platform, code, state)
-      .then(r => { setOrg(r.org_id); nav('/comptes', { replace: true, state: { flash: t('Compte {platform} connecté.', { platform: PLATFORM_LABEL[platform] }) } }) })
+      .then(async r => { setOrg(r.org_id); await reloadGroups(); nav('/comptes', { replace: true, state: { flash: t('Compte {platform} connecté.', { platform: PLATFORM_LABEL[platform] }) } }) })
       .catch(e => {
         const ae = e as ApiError
         setErr(ae.message)

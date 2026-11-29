@@ -3,6 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { Palette } from '../ui/theme'
 import { showDialog } from '../ui/dialog'
+import type { IconFollow } from './icon-logic'
 import { t } from './i18n'
 
 type Mod = typeof import('expo-alternate-app-icons')
@@ -18,6 +19,12 @@ const NAME: Record<Palette, string | null> = { warm: null, ocean: 'Ocean', fores
 export const RESUME_KEY = 'cm.resume'
 
 export const iconAvailable = () => mod != null
+
+const FOLLOW_KEY = 'cm.icon.follow'
+/** Préférence « icône assortie à la couleur » de ce téléphone (null : jamais choisie). */
+export const getIconFollow = (): Promise<IconFollow> =>
+  AsyncStorage.getItem(FOLLOW_KEY).then(v => (v === 'on' || v === 'off' ? v : null)).catch(() => null)
+export const setIconFollow = (v: 'on' | 'off') => AsyncStorage.setItem(FOLLOW_KEY, v).catch(() => {})
 
 export function currentIcon(): Palette | null {
   if (!mod) return null

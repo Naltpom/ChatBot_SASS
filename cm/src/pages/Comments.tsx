@@ -13,6 +13,7 @@ import {
 } from '../api'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
 import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
+import { NoAccount } from '../components/NoAccount'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
 
@@ -248,7 +249,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
 }
 
 export default function Comments() {
-  const { accounts: mine } = useSession()
+  const { accounts: mine, accountsReady } = useSession()
   const { canEdit } = useRole()
   // ?vue=messages (notification d'un message privé) ouvre directement l'onglet Messages.
   const [params] = useSearchParams()
@@ -268,6 +269,23 @@ export default function Comments() {
       setSyncMsg(r.comments > 1 ? t('{n} commentaires relus.', { n: r.comments }) : t('{n} commentaire relu.', { n: r.comments }))
     } catch (e) { setSyncMsg(errText(e)) }
   }
+  // Rien à lire : aucun compte, ou seulement TikTok (aucune API de commentaires). La page le dit, sans onglets ni
+  // recherche qui ne serviraient à rien.
+  const nothing = accountsReady && (!mine.length ? 'none' : mine.every(a => a.platform === 'tiktok') ? 'tiktok' : null)
+  if (nothing) return (
+    <>
+      <div className="page-head"><div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer la partition.')}</p></div></div>
+      {nothing === 'none' ? (
+        <NoAccount title={t('Connectez un compte pour recevoir vos commentaires')} icon="comment">
+          {t('Cette page rassemble les commentaires et les messages de vos vidéos YouTube et Instagram, pour y répondre au même endroit.')}
+        </NoAccount>
+      ) : (
+        <NoAccount title={t('TikTok ne permet pas de lire les commentaires')} icon="comment">
+          {t('TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube ou Instagram pour les retrouver ici.')}
+        </NoAccount>
+      )}
+    </>
+  )
   return (
     <>
       <div className="page-head">
