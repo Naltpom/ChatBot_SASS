@@ -165,6 +165,11 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
 - **Quatre étapes, les mêmes sur le site et dans l'app, avec les mêmes mots** : 1 Vos informations (prénom, nom,
   date de naissance, conditions ; âge minimum `CM_MIN_AGE`, `PUT /api/cm/mobile/identity`) · 2 Vos comptes ·
   3 Google Drive · 4 Première vidéo. Un invité sans compte à lui s'arrête à l'étape 2.
+- **Étape « Vos informations » faite une fois pour toutes** (`done` de `GET /api/cm/mobile/identity` : informations
+  enregistrées). Un compte qui ne l'a jamais faite y est envoyé une fois (site : `/bienvenue` étape 1 ; app :
+  `onboarding.tsx`). Une nouvelle version des conditions ne la rouvre pas : changer `CM_TERMS_VERSION` ne redemande
+  rien, un nouvel accord se demande en publiant une version « avec accord » (Administration → Textes légaux), qui
+  passe par le bandeau « Nos conditions évoluent ». L'âge minimum s'applique partout, quelle que soit la version.
 - **Site** : l'inscription (`/inscription`) ne demande qu'un e-mail et un mot de passe (ou Google), puis ouvre
   `/bienvenue` (`pages/Welcome.tsx`, une seule fois : drapeau de session posé par `onboarding.ts`). L'étape de départ est
   la première non faite ; après un aller-retour chez TikTok / Google / Instagram / Drive, la personne retombe sur

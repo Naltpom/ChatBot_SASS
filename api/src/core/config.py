@@ -136,7 +136,8 @@ class Settings(BaseSettings):
     CM_STORAGE_REQUIRED: bool = True
     # Âge minimum pour utiliser cm (majorité numérique en France : 15 ans, loi du 7 juillet 2023).
     CM_MIN_AGE: int = 15
-    # Version des conditions (CGU, CGV, confidentialité) à accepter dans l'app mobile.
+    # Version des conditions (CGU, CGV, confidentialité) enregistrée avec l'étape « Vos informations ». La changer ne
+    # redemande rien à personne : un nouvel accord se demande en publiant une version « avec accord » (/admin/legal).
     CM_TERMS_VERSION: str = "2026-11"
     # Jeton de service (Bearer) de la chaîne de production (claude-cloud),
     # au nom de YOUTUBE_SERVICE_USER_EMAIL. Publication seulement (chaînes,

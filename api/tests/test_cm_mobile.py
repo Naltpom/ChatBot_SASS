@@ -475,3 +475,35 @@ async def test_identity_terms_and_min_age(pg_session, cmenv):
         assert (await c.as_(b).get("/api/cm/mobile/identity")).status_code == 200
         assert (await c.as_(b).get("/api/auth/me")).status_code == 200
         assert (await c.as_(a).get("/api/cm/accounts")).status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_identity_new_terms_version_keeps_step_done(pg_session, cmenv, monkeypatch):
+    """Nouvelle version des conditions : l'étape « Vos informations » reste faite (pas de retour à /bienvenue ni
+    à l'inscription de l'app) ; l'âge minimum s'applique toujours."""
+    from datetime import date
+    a = await _user(pg_session, "a@t.dev")
+    b = await _user(pg_session, "b@t.dev")
+    await pg_session.commit()
+    body = {"first_name": "Nathan", "last_name": "Provost", "birth_date": "1995-04-12", "accept_terms": True}
+    today = date.today()
+    young = date(today.year - settings.CM_MIN_AGE + 1, 1, 1).isoformat()
+    async with Client(pg_session) as c:
+        assert (await c.as_(a).put("/api/cm/mobile/identity", json=body)).status_code == 200
+        assert (await c.as_(b).put("/api/cm/mobile/identity", json={**body, "birth_date": young})).status_code == 200
+        monkeypatch.setattr(settings, "CM_TERMS_VERSION", "2099-01")
+        out = (await c.as_(a).get("/api/cm/mobile/identity")).json()
+        assert out["done"] is True and out["terms_ok"] is False and out["terms_current"] == "2099-01"
+        assert (await c.as_(a).get("/api/cm/accounts")).status_code == 200
+        # Trop jeune : toujours bloqué, quelle que soit la version des conditions.
+        out = (await c.as_(b).get("/api/cm/mobile/identity")).json()
+        assert out["done"] is True and out["blocked_until"] > today.isoformat()
+        assert (await c.as_(b).get("/api/cm/accounts")).json()["detail"] == "age_blocked"
+        # Refaire l'étape enregistre la nouvelle version.
+        out = (await c.as_(a).put("/api/cm/mobile/identity", json=body)).json()
+        assert out["terms_version"] == "2099-01" and out["terms_ok"] is True
+        # Sans informations enregistrées : l'étape reste à faire.
+        cc = await _user(pg_session, "c@t.dev")
+        await pg_session.commit()
+        assert (await c.as_(cc).get("/api/cm/mobile/identity")).json()["done"] is False

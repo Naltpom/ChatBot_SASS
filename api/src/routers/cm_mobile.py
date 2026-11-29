@@ -578,7 +578,10 @@ def _identity_out(row: Optional[CmUserIdentity]) -> dict:
     out.update(first_name=row.first_name, last_name=row.last_name, birth_date=row.birth_date.isoformat(),
                terms_version=row.terms_version, terms_ok=row.terms_version == settings.CM_TERMS_VERSION,
                blocked_until=until.isoformat() if until else None)
-    out["done"] = out["terms_ok"]
+    # Étape faite = informations enregistrées (les conditions du moment acceptées ce jour-là). Une nouvelle version
+    # des conditions ne la rouvre pas (le site renverrait tout le monde à /bienvenue, l'app à l'inscription) : elle
+    # passe par le bandeau « Nos conditions évoluent » (services/cm_legal.py). `terms_ok` reste informatif.
+    out["done"] = True
     return out
 
 
