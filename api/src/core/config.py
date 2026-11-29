@@ -6,7 +6,8 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = "postgresql+asyncpg://chatbot:chatbot_secret@localhost:5433/chatbot_saas"
 
-    # JWT : auth dashboard (24h) et sessions widget (30 min, scope restreint)
+    # JWT : sessions widget (30 min, scope restreint) et anciens jetons dashboard sans session (24h).
+    # Les sessions dashboard (table user_sessions) durent 30 jours glissants : services/auth_sessions.py.
     JWT_SECRET_KEY: str = "change-me-minimum-32-caracteres-en-production"
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
@@ -372,10 +373,13 @@ class Settings(BaseSettings):
 
     @property
     def webauthn_origins(self) -> list[str]:
-        """Origines acceptées pour une cérémonie WebAuthn : chapote.fr, plus emails.chapote.fr
-        si le module est actif. Le RP ID (chapote.fr) ne change pas : une passkey enregistrée
-        sur chapote.fr vaut sur tous ses sous-domaines (règle WebAuthn du suffixe de domaine)."""
+        """Origines acceptées pour une cérémonie WebAuthn : chapote.fr, cm.chapote.fr (CM_URL), plus
+        emails.chapote.fr si le module est actif. Le RP ID (chapote.fr) ne change pas : une passkey
+        enregistrée sur chapote.fr vaut sur tous ses sous-domaines (règle WebAuthn du suffixe de domaine),
+        et inversement. En dev, RP ID « localhost » pour tous les ports."""
         origins = [self.webauthn_origin]
+        if self.CM_URL and self.CM_URL.rstrip("/") not in origins:
+            origins.append(self.CM_URL.rstrip("/"))
         if self.EMAILS_ENABLED and self.EMAILS_URL:
             origins.append(self.EMAILS_URL.rstrip("/"))
         return origins

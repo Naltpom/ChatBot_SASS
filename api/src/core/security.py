@@ -1,7 +1,9 @@
-"""Auth dashboard (JWT 24h) + sessions widget (JWT 30 min, scope restreint).
+"""Auth dashboard (session glissante de 30 jours, révocable) + sessions widget (JWT 30 min, scope restreint).
 
 Deux types de tokens, distingues par le claim `scope` :
-- scope="dashboard" : client SaaS connecte au back-office
+- scope="dashboard" : client SaaS connecte au back-office. Depuis les sessions en table
+  (services/auth_sessions.py), le JWT porte le `sid` de sa session : get_current_user refuse une session
+  révoquée ou expirée. Les jetons sans `sid` (émis avant, 24 h) restent valides jusqu'à leur expiration.
 - scope="widget"    : session ephemere d'un visiteur sur un site client,
                       liee a un bot + un domaine + une conversation
 """
@@ -52,14 +54,21 @@ def _encode(claims: dict, expires_delta: timedelta) -> str:
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
-def create_dashboard_token(user_id: int, mfa: bool = False) -> str:
+def create_dashboard_token(user_id: int, mfa: bool = False, sid: Optional[str] = None,
+                           trusted: bool = False, ttl: Optional[timedelta] = None) -> str:
     """JWT de session dashboard. `mfa=True` : session ouverte APRÈS un 2nd facteur validé
     (TOTP, code de secours ou passkey) ; exigé par emails.chapote.fr (superadmin), où avoir
-    une 2FA configurée ne suffit pas : la session elle-même doit l'avoir franchie."""
+    une 2FA configurée ne suffit pas : la session elle-même doit l'avoir franchie.
+    `sid` : session en table (services/auth_sessions.open_session, qui fixe `ttl`) ; `trusted` : session
+    ouverte sans second facteur grâce à un appareil de confiance. Sans `sid` : ancien jeton de 24 h."""
     claims = {"sub": str(user_id), "scope": "dashboard"}
     if mfa:
         claims["mfa"] = True
-    return _encode(claims, timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES))
+    if sid:
+        claims["sid"] = sid
+    if trusted and not mfa:
+        claims["trusted"] = True
+    return _encode(claims, ttl or timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES))
 
 
 def session_has_mfa(request: Request) -> bool:
@@ -87,9 +96,10 @@ def session_has_mfa(request: Request) -> bool:
 AUTH_COOKIE_NAME = "chapote_session"
 
 
-def set_auth_cookie(response: Response, token: str) -> None:
+def set_auth_cookie(response: Response, token: str, max_age: Optional[int] = None) -> None:
     """Pose le JWT dashboard dans le cookie de session httpOnly (durée = TTL du
-    JWT). À appeler par tout endpoint qui authentifie (login/register/SSO/2FA)."""
+    JWT, `max_age` en secondes ; défaut : celle d'un ancien jeton de 24 h). Les connexions
+    passent par services/auth_sessions.open_session, qui l'appelle."""
     domain = settings.cookie_domain
     if domain:
         # ancien cookie limité à l'hôte (avant le partage entre sous-domaines) : retiré
@@ -97,7 +107,7 @@ def set_auth_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         key=AUTH_COOKIE_NAME,
         value=token,
-        max_age=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=max_age or settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         httponly=True,
         samesite="lax",
         secure=settings.is_production,
@@ -229,6 +239,8 @@ async def get_current_user(
     la surface plugin a son propre `require_oauth_token` (Bearer), inchangé."""
     from src.models.user import User
 
+    from src.services.auth_sessions import check_session
+
     token = request.cookies.get(AUTH_COOKIE_NAME)
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Authentification requise")
@@ -237,7 +249,21 @@ async def get_current_user(
     user = result.scalar_one_or_none()
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Utilisateur introuvable")
+    # Session révoquée / expirée (sid) ou téléphone déconnecté (did) -> 401 ; session glissante.
+    await check_session(db, request, payload)
     return user
+
+
+async def renew_session_cookie(request: Request, call_next):
+    """Middleware : session glissante. get_current_user a préparé un JWT neuf (même session) quand le cookie
+    a plus d'un jour ; on le pose sur la réponse, sauf si l'endpoint a lui-même posé ou effacé le cookie
+    (connexion, déconnexion)."""
+    response = await call_next(request)
+    renewed = getattr(request.state, "renewed_session", None)
+    if renewed and not any(h.startswith(f"{AUTH_COOKIE_NAME}=") for h in response.headers.getlist("set-cookie")):
+        token, max_age = renewed
+        set_auth_cookie(response, token, max_age=max_age)
+    return response
 
 
 async def get_optional_user(
@@ -260,7 +286,16 @@ def get_widget_session(
     return decode_token(credentials.credentials, expected_scope="widget")
 
 
+def session_is_trusted_only(request: Request) -> bool:
+    """True si la session du cookie a été ouverte grâce à un appareil de confiance, SANS second facteur."""
+    from src.services.auth_sessions import session_claims
+
+    claims = session_claims(request) or {}
+    return claims.get("trusted") is True and claims.get("mfa") is not True
+
+
 async def require_superadmin(
+    request: Request,
     user: "User" = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -270,9 +305,13 @@ async def require_superadmin(
     # configuré, l'accès à l'administration est refusé. Le détail `twofa_setup_required`
     # est reconnu côté front pour rediriger vers l'enrôlement. Non appliqué en dev
     # (auto-login admin, e2e) ni si TWOFA_ENFORCE_ADMIN est désactivé.
+    # Une session ouverte par un appareil de confiance (sans second facteur) ne suffit pas :
+    # `twofa_session_required` -> re-vérification (POST /api/auth/2fa/step-up puis /2fa/login/*).
     if settings.is_production and settings.TWOFA_ENFORCE_ADMIN:
         if not await user_has_2fa(db, user):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_setup_required")
+        if session_is_trusted_only(request):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_session_required")
     return user
 
 

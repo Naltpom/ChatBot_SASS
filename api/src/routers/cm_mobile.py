@@ -16,7 +16,8 @@ Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes qu
    Les deux rendent `{refresh_token, session, expires_in, user}`. `refresh_token` : longue durée,
    révocable, gardé dans le coffre du téléphone ; seule son empreinte SHA-256 est en base.
 2. `POST /refresh {refresh_token}` → `{session, expires_in}` : un cookie de session d'une heure
-   (envoyé par l'app dans l'en-tête Cookie). Révoquer l'appareil coupe l'accès en une heure au plus.
+   (envoyé par l'app dans l'en-tête Cookie). Il porte l'identifiant de l'appareil (`did`) : révoquer
+   l'appareil le refuse aussitôt (services/auth_sessions.check_session).
 3. `POST /logout {refresh_token}` : révoque l'appareil. `GET /devices` / `DELETE /devices/{id}` :
    ses appareils (depuis le site ou l'app).
 4. `PUT /push {refresh_token, push_token, prefs}` : jeton de notifications Expo et choix
@@ -42,11 +43,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import _encode, create_dashboard_token, get_current_user, get_optional_user, set_auth_cookie
+from src.core.security import _encode, get_current_user, get_optional_user
 from src.core.time import utcnow
 from src.models.cm_mobile import CmAppOpen, CmFeedback, CmMobileDevice, CmUserIdentity
 from src.models.user import User
 from src.i18n import browser_lang, tr
+from src.services import auth_sessions
 from src.services.captcha import verify_turnstile_token
 from src.services.email_service import send_account_email
 from src.services.user_apps import client_ip
@@ -86,8 +88,8 @@ def _client_ip(request: Request) -> str:
         request.client.host if request.client else "?")
 
 
-def _session_token(user_id: int) -> str:
-    return _encode({"sub": str(user_id), "scope": "dashboard", "via": "mobile"}, SESSION_TTL)
+def _session_token(user_id: int, device_id: int) -> str:
+    return _encode({"sub": str(user_id), "scope": "dashboard", "via": "mobile", "did": device_id}, SESSION_TTL)
 
 
 def _user_out(user: User) -> dict:
@@ -103,11 +105,12 @@ async def _record_open(db: AsyncSession, user_id: int) -> None:
 async def _new_device(db: AsyncSession, user: User, name: Optional[str], platform: Optional[str]) -> dict:
     token = secrets.token_urlsafe(48)
     await _record_open(db, user.id)
-    db.add(CmMobileDevice(user_id=user.id, token_hash=_hash(token), name=(name or "").strip()[:120] or None,
-                          platform=platform if platform in ("ios", "android") else None,
-                          last_used_at=utcnow()))
+    dev = CmMobileDevice(user_id=user.id, token_hash=_hash(token), name=(name or "").strip()[:120] or None,
+                         platform=platform if platform in ("ios", "android") else None,
+                         last_used_at=utcnow())
+    db.add(dev)
     await db.commit()
-    return {"refresh_token": token, "session": _session_token(user.id),
+    return {"refresh_token": token, "session": _session_token(user.id, dev.id),
             "expires_in": int(SESSION_TTL.total_seconds()), "user": _user_out(user)}
 
 
@@ -121,6 +124,7 @@ async def _device(db: AsyncSession, token: str) -> CmMobileDevice:
     if dev.last_used_at is not None and utcnow() - dev.last_used_at > IDLE_LIMIT:
         dev.revoked_at, dev.push_token = utcnow(), None
         await db.commit()
+        auth_sessions.forget_device(dev.id)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Déconnecté après 7 jours sans ouvrir l'app : reconnectez-vous.")
     return dev
 
@@ -377,7 +381,7 @@ async def refresh(body: RefreshIn, request: Request, db: AsyncSession = Depends(
     from src.models.cm_mobile import CmPushEvent
     await db.execute(delete(CmPushEvent).where(CmPushEvent.kind == "idle", CmPushEvent.ref_id == dev.id))
     await db.commit()
-    return {"session": _session_token(user.id), "expires_in": int(SESSION_TTL.total_seconds()), "user": _user_out(user)}
+    return {"session": _session_token(user.id, dev.id), "expires_in": int(SESSION_TTL.total_seconds()), "user": _user_out(user)}
 
 
 @router.post("/logout")
@@ -388,6 +392,7 @@ async def logout(body: RefreshIn, db: AsyncSession = Depends(get_db)):
         return {"ok": True}
     dev.revoked_at, dev.push_token = utcnow(), None
     await db.commit()
+    auth_sessions.forget_device(dev.id)
     return {"ok": True}
 
 
@@ -412,6 +417,7 @@ async def revoke_device(device_id: int, db: AsyncSession = Depends(get_db), user
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Appareil introuvable")
     dev.revoked_at, dev.push_token = utcnow(), None
     await db.commit()
+    auth_sessions.forget_device(dev.id)
     return {"ok": True}
 
 
@@ -470,6 +476,7 @@ async def put_push(body: PushIn, db: AsyncSession = Depends(get_db)):
 
 WEB_SCOPE = "cm_mobile_web"
 WEB_TTL = timedelta(minutes=2)
+WEB_SESSION_TTL = timedelta(days=1)       # session ouverte dans le navigateur du téléphone par ce lien
 WEB_HOSTS = ("accounts.google.com", "www.tiktok.com", "www.instagram.com")
 web_store = SingleUseTokens("rl:cmmobweb:", int(WEB_TTL.total_seconds()) + 30)
 web_limiter = RateLimiter("rl:cmmobweblink:", 60, 3600)
@@ -518,7 +525,8 @@ async def web_session(request: Request, t: str = "", db: AsyncSession = Depends(
         return invalid
     resp = RedirectResponse(nxt, status_code=status.HTTP_303_SEE_OTHER,
                             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
-    set_auth_cookie(resp, create_dashboard_token(user.id))
+    # Vraie session (listée, révocable), courte : ce navigateur ne sert qu'à finir la connexion du compte.
+    await auth_sessions.open_session(db, user, request, resp, method="mobile_link", max_age=WEB_SESSION_TTL)
     return resp
 
 

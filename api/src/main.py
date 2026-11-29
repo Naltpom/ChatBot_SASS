@@ -130,6 +130,10 @@ install_error_handlers(app)
 from src.i18n import translate_response  # noqa: E402
 app.middleware("http")(translate_response)
 
+# Session glissante : cookie de session renouvelé quand il a plus d'un jour (voir services/auth_sessions.py).
+from src.core.security import renew_session_cookie  # noqa: E402
+app.middleware("http")(renew_session_cookie)
+
 # CORS dashboard (strict). Les /api/widget/* sont geres par le middleware dedie.
 dashboard_origins = [settings.APP_URL]
 if not settings.is_production:

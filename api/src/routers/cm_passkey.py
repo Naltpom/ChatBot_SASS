@@ -189,4 +189,4 @@ async def login_complete(body: LoginCompleteIn, request: Request, response: Resp
     cred.sign_count, cred.last_used_at = v.new_sign_count, utcnow()
     await _consume_challenge(challenge_key)
     await _reset_2fa_counters(request, user.id, challenge_key)
-    return await _issue_dashboard(db, user, response)
+    return await _issue_dashboard(db, user, response, request, method="passkey")

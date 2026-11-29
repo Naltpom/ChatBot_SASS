@@ -128,9 +128,23 @@ def authentication_options(allow_creds) -> tuple[str, str]:
     return options_to_json(options), bytes_to_base64url(options.challenge)
 
 
+def discoverable_authentication_options() -> tuple[str, str]:
+    """Connexion SANS mot de passe : options sans liste de clés (le navigateur propose les clés
+    « découvrables » enregistrées pour le RP) et vérification de l'utilisateur EXIGÉE (empreinte,
+    visage, code de l'appareil) : la clé vaut alors les deux facteurs."""
+    options = generate_authentication_options(
+        rp_id=settings.webauthn_rp_id,
+        allow_credentials=[],
+        user_verification=UserVerificationRequirement.REQUIRED,
+    )
+    return options_to_json(options), bytes_to_base64url(options.challenge)
+
+
 def verify_authentication(credential_json: str, challenge_b64: str,
-                          public_key_b64: str, current_sign_count: int) -> int:
-    """Vérifie l'assertion ; retourne le nouveau sign_count (anti-rejeu)."""
+                          public_key_b64: str, current_sign_count: int,
+                          require_user_verification: bool = False) -> int:
+    """Vérifie l'assertion ; retourne le nouveau sign_count (anti-rejeu). `require_user_verification` :
+    refuse une assertion sans vérification de l'utilisateur (connexion sans mot de passe)."""
     v = verify_authentication_response(
         credential=credential_json,
         expected_challenge=base64url_to_bytes(challenge_b64),
@@ -138,6 +152,7 @@ def verify_authentication(credential_json: str, challenge_b64: str,
         expected_origin=settings.webauthn_origins,
         credential_public_key=base64url_to_bytes(public_key_b64),
         credential_current_sign_count=current_sign_count,
+        require_user_verification=require_user_verification,
     )
     return v.new_sign_count
 

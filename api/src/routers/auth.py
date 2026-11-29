@@ -1,8 +1,9 @@
 """Auth dashboard : inscription perso/entreprise (+ invitations), login local,
 SSO Google, auto-login admin en dev, profil (nom, mdp), vérification souple de
-l'email + réinitialisation de mot de passe."""
+l'email + réinitialisation de mot de passe, appareils connectés (sessions révocables,
+services/auth_sessions.py)."""
 import secrets
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -15,14 +16,12 @@ from src.core.database import get_db
 from src.core.security import (
     account_fingerprint,
     clear_auth_cookie,
-    create_dashboard_token,
     create_password_reset_token,
     create_twofa_challenge_token,
     create_verify_email_token,
     decode_token,
     get_current_user,
     hash_password,
-    set_auth_cookie,
     user_has_2fa,
     verify_password,
 )
@@ -38,6 +37,9 @@ from src.models.user import (
     UserRegister,
 )
 from src.core.time import utcnow
+from src.models.auth_session import TrustedDevice, UserSession
+from src.models.cm_mobile import CmMobileDevice
+from src.services import auth_sessions
 from src.services.auth_service import AuthenticationError, authenticate
 from src.services.avatar import fetch_and_store_avatar
 from src.services.email_service import (
@@ -134,12 +136,9 @@ async def _user_out(db: AsyncSession, user: User) -> UserOut:
     return out
 
 
-async def _twofa_challenge_or_none(db: AsyncSession, user: User):
-    """Si la 2FA est active pour ce user, renvoie la réponse *challenge* (à
-    échanger contre un token via /api/auth/2fa/login/*). Sinon None (le login
-    peut émettre directement un token dashboard)."""
-    if not await user_has_2fa(db, user):
-        return None
+async def twofa_challenge_response(db: AsyncSession, user: User) -> JSONResponse:
+    """Réponse *challenge* d'un compte qui a une 2FA (à échanger contre une session via
+    /api/auth/2fa/login/*). Sert au login et à la re-vérification (/api/auth/2fa/step-up)."""
     has_pk = (await db.execute(
         select(WebAuthnCredential.id).where(WebAuthnCredential.user_id == user.id).limit(1)
     )).first() is not None
@@ -154,16 +153,31 @@ async def _twofa_challenge_or_none(db: AsyncSession, user: User):
     })
 
 
+async def _login(db: AsyncSession, user: User, request: Request, response: Response, *,
+                 method: str, signup: bool = False):
+    """Premier facteur validé (mot de passe, Google). 2FA active -> challenge, SANS cookie, sauf si ce
+    navigateur est un appareil de confiance de ce compte (« C'est mon appareil », cm.chapote.fr) : la
+    session s'ouvre alors sans second facteur (`trusted`, jamais `mfa`)."""
+    trusted: Optional[TrustedDevice] = None
+    if await user_has_2fa(db, user):
+        trusted = await auth_sessions.trusted_device_for(db, request, user.id)
+        if trusted is None:
+            return await twofa_challenge_response(db, user)
+    return await _issue_session(db, user, response, request, signup=signup, method=method, trusted_device=trusted)
+
+
 async def _issue_session(db: AsyncSession, user: User, response: Response,
-                         request: Optional[Request] = None, signup: bool = False) -> UserOut:
-    """Connexion réussie : pose le JWT dashboard dans le cookie httpOnly (le token
-    ne quitte JAMAIS le cookie) et renvoie l'UserOut pour hydrater le front.
+                         request: Optional[Request] = None, signup: bool = False, *,
+                         method: str = "password", trusted_device: Optional[TrustedDevice] = None) -> UserOut:
+    """Connexion réussie : ouvre une session (table user_sessions) dont le JWT vit dans le
+    cookie httpOnly (le token ne quitte JAMAIS le cookie) et renvoie l'UserOut pour hydrater le front.
     `request` : note le service utilisé (en-tête X-Chapote-App : chapote, music…)
     et, à l'inscription (`signup`), le service d'inscription du compte."""
     if request is not None:
         await record_app(db, user, app_from_request(request), signup=signup)
         await db.commit()
-    set_auth_cookie(response, create_dashboard_token(user.id))
+    await auth_sessions.open_session(db, user, request, response, method="signup" if signup else method,
+                                     trusted_device=trusted_device)
     return await _user_out(db, user)
 
 
@@ -243,10 +257,7 @@ async def login(body: UserLogin, request: Request, response: Response,
     except AuthenticationError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
     # 2FA active -> on ne pose PAS de cookie : un challenge à valider (2nd facteur).
-    challenge = await _twofa_challenge_or_none(db, user)
-    if challenge is not None:
-        return challenge
-    return await _issue_session(db, user, response, request)
+    return await _login(db, user, request, response, method="password")
 
 
 class GoogleAuthPayload(BaseModel):
@@ -305,31 +316,30 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
     await db.commit()
     await db.refresh(user)
     # 2FA active (même via SSO Google) -> challenge avant pose du cookie.
-    challenge = await _twofa_challenge_or_none(db, user)
-    if challenge is not None:
-        return challenge
-    return await _issue_session(db, user, response, request, signup=created)
+    return await _login(db, user, request, response, method="google", signup=created)
 
 
 @router.post("/dev-login", response_model=UserOut)
-async def dev_login(response: Response, db: AsyncSession = Depends(get_db)):
+async def dev_login(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     """Auto-login superadmin SANS credentials — uniquement ENV=dev +
-    AUTO_LOGIN_ADMIN_DEV=true. Le frontend l'appelle au chargement."""
+    AUTO_LOGIN_ADMIN_DEV=true. Le frontend l'appelle au chargement (comptes de test
+    sans 2FA pour cm : api/scripts/seed_test_accounts.py)."""
     if settings.is_production or not settings.AUTO_LOGIN_ADMIN_DEV:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     result = await db.execute(select(User).where(User.email == settings.ADMIN_EMAIL))
     user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Admin dev non initialisé")
-    return await _issue_session(db, user, response)
+    return await _issue_session(db, user, response, request, method="dev")
 
 
 @router.post("/logout")
-async def logout(response: Response):
-    """Déconnexion : efface le cookie de session. Idempotent (aucune session
-    requise) : un client sans cookie reçoit aussi 200, le cookie est juste
-    invalidé côté navigateur. Les JWT déjà émis restent valides jusqu'à
-    expiration (stateless), mais ne sont plus présentés par le navigateur."""
+async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    """Déconnexion : révoque la session du cookie (le JWT ne vaut plus, même rejoué) et
+    efface le cookie. Idempotent (aucune session requise) : un client sans cookie reçoit
+    aussi 200. L'appareil de confiance de ce navigateur reste valable (14 jours au plus) ;
+    un ancien jeton sans session (24 h) n'est que retiré du navigateur."""
+    await auth_sessions.revoke_current(db, request)
     clear_auth_cookie(response)
     return {"ok": True}
 
@@ -372,8 +382,8 @@ async def change_password(body: PasswordChange, request: Request,
     SSO (Google) n'ont pas de mot de passe utilisable (secret aléatoire), il
     n'y a rien à changer ici.
 
-    NB : les JWT deja emis restent valides jusqu'a expiration (tokens
-    stateless, pas de revocation) — comportement documente, pas un bug."""
+    Déconnecte tous les AUTRES appareils (sessions, téléphones, appareils de confiance) ;
+    celui-ci reste connecté."""
     await _check_auth_rate(request)  # anti-bruteforce du mot de passe actuel
     if user.auth_source != "local":
         raise HTTPException(status.HTTP_403_FORBIDDEN,
@@ -387,6 +397,7 @@ async def change_password(body: PasswordChange, request: Request,
                             f"Mot de passe trop court ({PASSWORD_MIN_LENGTH} caractères minimum)")
     user.hashed_password = hash_password(body.new_password)
     await db.commit()
+    await auth_sessions.revoke_others(db, user.id, request)
     _send_password_changed(user)
     return {"changed": True}
 
@@ -478,7 +489,8 @@ async def reset_password(body: ResetPasswordBody, request: Request,
     """Applique un nouveau mot de passe via un token de réinitialisation valide.
     Le token est lié au hash courant du mot de passe : changer le mot de passe
     l'invalide (usage unique de fait). Mêmes règles de robustesse qu'à
-    l'inscription."""
+    l'inscription. Déconnecte tous les appareils du compte, sauf la session de ce
+    navigateur si elle est à ce compte."""
     await _check_auth_rate(request)
     payload = decode_token(body.token, expected_scope="password_reset")
     user = await db.get(User, int(payload["sub"]))
@@ -493,5 +505,61 @@ async def reset_password(body: ResetPasswordBody, request: Request,
                             f"Mot de passe trop court ({PASSWORD_MIN_LENGTH} caractères minimum)")
     user.hashed_password = hash_password(body.new_password)
     await db.commit()
+    await auth_sessions.revoke_others(db, user.id, request)
     _send_password_changed(user)
     return {"changed": True}
+
+
+# ---------- Appareils et navigateurs connectés (Réglages → Sécurité) ----------
+
+@router.get("/sessions")
+async def list_sessions(request: Request, user: User = Depends(get_current_user),
+                        db: AsyncSession = Depends(get_db)):
+    """Sessions des navigateurs + téléphones (app cm) + appareils de confiance de la personne.
+    Contrat : services/auth_sessions.list_devices."""
+    return await auth_sessions.list_devices(db, user.id, request)
+
+
+@router.delete("/sessions/{kind}/{item_id}")
+async def revoke_session(kind: Literal["web", "mobile"], item_id: int, request: Request, response: Response,
+                         user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """« Déconnecter » un appareil. Navigateur : la session ET la confiance accordée à ce navigateur ;
+    c'est celui-ci (`current`) -> cookie effacé aussi. Téléphone : son jeton de l'app ne vaut plus."""
+    current = False
+    if kind == "web":
+        row = await db.get(UserSession, item_id)
+        if row is None or row.user_id != user.id or row.revoked_at is not None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Appareil introuvable")
+        current = row.sid == (auth_sessions.session_claims(request) or {}).get("sid")
+        await auth_sessions.revoke_session(db, row, with_trust=True)
+    else:
+        dev = await db.get(CmMobileDevice, item_id)
+        if dev is None or dev.user_id != user.id or dev.revoked_at is not None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Appareil introuvable")
+        dev.revoked_at, dev.push_token = utcnow(), None
+        auth_sessions.forget_device(dev.id)
+    await db.commit()
+    if current:
+        clear_auth_cookie(response)
+    return {"ok": True, "current": current}
+
+
+@router.post("/sessions/revoke-others")
+async def revoke_other_sessions(request: Request, user: User = Depends(get_current_user),
+                                db: AsyncSession = Depends(get_db)):
+    """« Se déconnecter de tous les autres appareils » : navigateurs, téléphones et appareils de confiance,
+    sauf celui-ci."""
+    return {"ok": True, "signed_out": await auth_sessions.revoke_others(db, user.id, request)}
+
+
+@router.delete("/trusted-devices/{device_id}")
+async def revoke_trusted_device(device_id: int, user: User = Depends(get_current_user),
+                                db: AsyncSession = Depends(get_db)):
+    """Retire la confiance d'un appareil : la prochaine connexion y redemandera le second facteur. Les
+    sessions déjà ouvertes restent (les déconnecter : DELETE /sessions/web/{id})."""
+    dev = await db.get(TrustedDevice, device_id)
+    if dev is None or dev.user_id != user.id or dev.revoked_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Appareil introuvable")
+    dev.revoked_at = utcnow()
+    await db.commit()
+    return {"ok": True}

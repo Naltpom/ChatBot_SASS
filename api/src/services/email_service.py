@@ -555,6 +555,10 @@ THEMES: dict[str, EmailTheme] = {
         accent="#2C6CA8", wash="#E7F0F8", eyebrow="SÉCURITÉ",
         eyebrow_color="#235A8E", cta="Sécuriser mon compte",
         layout="epure"),
+    "new_login": EmailTheme(
+        accent="#2C6CA8", wash="#E7F0F8", eyebrow="SÉCURITÉ",
+        eyebrow_color="#235A8E", cta="Vérifier mes appareils",
+        layout="epure"),
     "suspended": EmailTheme(
         accent="#E25549", wash="#FCEAE8", eyebrow="ACTION REQUISE",
         eyebrow_color="#C0392B", cta="Ouvrir mon tableau de bord",

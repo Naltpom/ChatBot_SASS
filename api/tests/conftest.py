@@ -334,6 +334,17 @@ class FakeUser:
 # Fixtures
 # --------------------------------------------------------------------------
 
+@pytest.fixture(autouse=True)
+def _fresh_session_cache():
+    """Cache des sessions / appareils (services/auth_sessions) vidé à chaque test : les tests réutilisent les
+    mêmes identifiants (TRUNCATE RESTART IDENTITY), un état mis en cache par un test ne doit pas fuiter."""
+    from src.services import auth_sessions
+
+    auth_sessions._cache.clear()
+    yield
+    auth_sessions._cache.clear()
+
+
 @pytest.fixture
 def db() -> FakeSession:
     return FakeSession()

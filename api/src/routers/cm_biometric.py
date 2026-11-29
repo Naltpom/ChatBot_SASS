@@ -107,4 +107,4 @@ async def login(body: LoginIn, request: Request, response: Response, db: AsyncSe
     k.last_used_at = utcnow()
     await _consume_challenge(challenge_key)
     await _reset_2fa_counters(request, user.id, challenge_key)
-    return await _issue_dashboard(db, user, response)
+    return await _issue_dashboard(db, user, response, request, method="biometric")
