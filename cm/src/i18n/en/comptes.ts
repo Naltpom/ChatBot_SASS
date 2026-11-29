@@ -134,7 +134,7 @@ const EN: Record<string, string> = {
   '{n} non ajouté(s) : le groupe est complet ({max} comptes au plus)': '{n} not added: the group is full ({max} accounts at most)',
   '{n} compte(s) d’un autre propriétaire n’entreront pas dans ce groupe : un groupe réunit les comptes d’un même propriétaire.': '{n} account(s) of another owner won’t go into this group: a group gathers the accounts of a single owner.',
   'Aucun des comptes choisis ne peut entrer dans ce groupe : ils sont à un autre propriétaire.': 'None of the selected accounts can go into this group: they belong to another owner.',
-  'Tous les comptes à reconnecter ({n})': 'All accounts to reconnect ({n})',
+  'Tous les comptes à traiter ({n})': 'All accounts to fix ({n})',
   '{n} compte(s) écarté(s) : seul leur propriétaire peut les reconnecter': '{n} account(s) left out: only their owner can reconnect them',
   '{n} déjà à jour': '{n} already up to date',
   '{done} reconnecté(s), {skipped} passé(s).': '{done} reconnected, {skipped} skipped.',

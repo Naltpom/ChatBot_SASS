@@ -187,7 +187,7 @@ export default function Accounts() {
           {tools.sections ? <Button small icon="check" style={{ alignSelf: 'flex-start' }} title={selecting ? t('Annuler la sélection') : t('Sélectionner')}
             onPress={() => (selecting ? stopSelecting() : setSelecting(true))} /> : null}
           {tools.sections && selecting && toReconnect.length > 0 ? <Button small kind="ghost" style={{ alignSelf: 'flex-start' }}
-            title={t('Tous les comptes à reconnecter ({n})', { n: toReconnect.length })}
+            title={t('Tous les comptes à traiter ({n})', { n: toReconnect.length })}
             onPress={() => setSelected(new Set(toReconnect.map(a => akey(a.platform, a.id))))} /> : null}
           {selecting ? (
             <Card>

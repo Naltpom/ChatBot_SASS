@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getBetaAdmin, notifyOpening, setBetaAccess, type BetaAdmin as Data, type BetaRow } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
+import { waitlistFirstName } from '../waitlist-logic'
 import { Empty, Msg, Seg, Skeleton } from '../components/ui'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
@@ -83,7 +84,7 @@ export default function BetaAdmin() {
           <div className="kpi"><div className="kpi-label">{t('Inscrits sur la liste')}</div><div className="kpi-value">{s.total}</div></div>
           {/* s.android : volontaires (accès bêta ou non) ; s.android_beta : ceux de « Adresses Google Play » à inviter. */}
           <div className="kpi"><div className="kpi-label">{t('Volontaires pour l’app Android')}</div><div className="kpi-value">{s.android}</div>
-            <div className="kpi-sub">{t('{n} avec l’accès bêta, à inviter au test Google Play', { n: s.android_beta ?? 0 })}<br />{t('Google Play demande au moins 12 testeurs')}</div></div>
+            <div className="kpi-sub">{t('{n} à inviter (12 minimum pour Google Play)', { n: s.android_beta ?? 0 })}</div></div>
           <div className="kpi"><div className="kpi-label">{t('Accès bêta donnés')}</div><div className="kpi-value">{s.beta}</div></div>
           <div className="kpi"><div className="kpi-label">{t('À prévenir à l’ouverture')}</div><div className="kpi-value">{s.to_notify}</div></div>
         </> : <Skeleton h={104} n={4} />}
@@ -119,7 +120,7 @@ export default function BetaAdmin() {
         <p className="muted small" style={{ margin: 0 }}>
           {data?.play_test_url
             ? <>{t('Lien du test Android envoyé aux testeurs :')} <a href={data.play_test_url} target="_blank" rel="noopener">{data.play_test_url}</a></>
-            : t('Pas encore de lien de test Android (réglage serveur) : les testeurs reçoivent l’e-mail sans lien.')}
+            : t('Pas encore de lien de test Android (réglage serveur) : les testeurs reçoivent l’e-mail sans lien.')}
         </p>
       </div>
 
@@ -143,7 +144,7 @@ export default function BetaAdmin() {
               <li key={r.user_id} className="card col" style={{ gap: 8 }}>
                 <div className="card-head">
                   <div className="col" style={{ gap: 2 }}>
-                    <strong>{r.name} <span className="muted" style={{ fontWeight: 400 }}>· {r.email}</span></strong>
+                    <strong>{waitlistFirstName(r, null) || <span className="muted">{t('Sans prénom')}</span>} <span className="muted" style={{ fontWeight: 400 }}>· {r.email}</span></strong>
                     <span className="muted small">
                       {[r.role && t(ROLE[r.role] || r.role), r.accounts && t(ACCOUNTS[r.accounts] || r.accounts), t('inscrit le {d}', { d: day(r.created_at) })].filter(Boolean).join(' · ')}
                     </span>

@@ -319,7 +319,7 @@ const EN: Record<string, string> = {
   "Reconnecter": "Reconnect",
   "Actualiser": "Refresh",
   "Déconnecter": "Disconnect",
-  "Pour connecter un autre compte, connectez-vous d'abord à ce compte sur tiktok.com dans ce navigateur.": "To connect another account, first sign in to that account on tiktok.com in this browser.",
+  'Pour connecter un autre compte, connectez-vous d’abord à ce compte sur tiktok.com dans ce navigateur.': "To connect another account, first sign in to that account on tiktok.com in this browser.",
   "Pour une chaîne de marque, choisissez-la sur l'écran Google qui s'ouvre.": "For a brand channel, pick it on the Google screen that opens.",
   "Compte professionnel (Créateur ou Entreprise) seulement.": "Professional account (Creator or Business) only.",
   "Bleu": "Blue",

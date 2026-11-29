@@ -49,7 +49,7 @@ const EN: Record<string, string> = {
   'Google Play demande 12 testeurs pendant 14 jours avant la sortie publique.': 'Google Play requires 12 testers for 14 days before the public release.',
   'Gardez l’app installée pendant ces 14 jours, et dites-nous ce qui manque.': 'Keep the app installed for those 14 days, and tell us what’s missing.',
   'Qu’attendez-vous de Chapote CM ?': 'What do you expect from Chapote CM?',
-  'Comment publiez-vous aujourd’hui ? Qu’est-ce qui vous fait perdre du temps ?': 'How do you post today? What wastes your time?',
+  'Comment publiez-vous aujourd’hui ? Qu’est-ce qui vous fait perdre du temps ?': 'How do you post today? What wastes your time?',
   'Prévenez-moi par e-mail quand Chapote CM ouvre au public.': 'Email me when Chapote CM opens to the public.',
   'Enregistrement…': 'Saving…',
   'Rejoindre la bêta': 'Join the beta',
@@ -105,8 +105,8 @@ const EN: Record<string, string> = {
     'API .env file: CM_APP_AVAILABLE (opening), CM_APP_MAINTENANCE and CM_APP_MAINTENANCE_FIN (maintenance), CM_ACCESS_EMAILS (direct access), CM_PLAY_TEST_URL (Android test link), then restart the API.',
   'Inscrits sur la liste': 'On the list',
   'Volontaires pour l’app Android': 'Android app volunteers',
-  '{n} avec l’accès bêta, à inviter au test Google Play': '{n} with beta access, to invite to the Google Play test',
-  'Google Play demande au moins 12 testeurs': 'Google Play requires at least 12 testers',
+  '{n} à inviter (12 minimum pour Google Play)': '{n} to invite (Google Play needs at least 12)',
+  'Sans prénom': 'No first name',
   'Accès bêta donnés': 'Beta access granted',
   'À prévenir à l’ouverture': 'To notify at launch',
   'Exporter la liste (CSV)': 'Export the list (CSV)',
@@ -116,7 +116,7 @@ const EN: Record<string, string> = {
   'Envoyer l’e-mail d’ouverture à {n} personnes ?': 'Send the launch email to {n} people?',
   '{n} e-mails d’ouverture envoyés.': '{n} launch emails sent.',
   'Lien du test Android envoyé aux testeurs :': 'Android test link sent to testers:',
-  'Pas encore de lien de test Android (réglage serveur) : les testeurs reçoivent l’e-mail sans lien.':
+  'Pas encore de lien de test Android (réglage serveur) : les testeurs reçoivent l’e-mail sans lien.':
     'No Android test link yet (server setting): testers get the email without a link.',
   'Filtre': 'Filter',
   'En attente': 'Waiting',

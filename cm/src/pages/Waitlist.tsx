@@ -231,7 +231,7 @@ export default function Waitlist() {
 
               <label className="field" htmlFor="b-msg">{t('Qu’attendez-vous de Chapote CM ?')}
                 <textarea id="b-msg" className="input" rows={3} maxLength={1000} value={form.message || ''} onChange={e => set('message', e.target.value)}
-                          placeholder={t('Comment publiez-vous aujourd’hui ? Qu’est-ce qui vous fait perdre du temps ?')} />
+                          placeholder={t('Comment publiez-vous aujourd’hui ? Qu’est-ce qui vous fait perdre du temps ?')} />
               </label>
 
               <label className="check" htmlFor="b-notify">

@@ -17,7 +17,7 @@ const EN: Record<string, string> = {
   'Chapote CM s’ouvre par petits groupes. Dites-nous en un peu plus sur vous : c’est ce qui nous aide à choisir les premiers bêta-testeurs.': 'Chapote CM opens in small groups. Tell us a little about yourself: it helps us pick the first beta testers.',
   'Chapote CM · Bêta': 'Chapote CM · Beta',
   'Combien de comptes gérez-vous ?': 'How many accounts do you manage?',
-  'Comment publiez-vous aujourd’hui ? Qu’est-ce qui vous fait perdre du temps ?': 'How do you post today? What wastes your time?',
+  'Comment publiez-vous aujourd’hui ? Qu’est-ce qui vous fait perdre du temps ?': 'How do you post today? What wastes your time?',
   'Community manager': 'Community manager',
   'Compte créé': 'Account created',
   'Comptes gérés': 'Accounts managed',

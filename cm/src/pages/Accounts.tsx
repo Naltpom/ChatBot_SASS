@@ -35,7 +35,7 @@ import { loadQueue, saveQueue } from './reconnect-store'
 import './accounts.css'
 
 const HINT: Record<Platform, string> = {
-  tiktok: "Pour connecter un autre compte, connectez-vous d'abord à ce compte sur tiktok.com dans ce navigateur.",
+  tiktok: 'Pour connecter un autre compte, connectez-vous d’abord à ce compte sur tiktok.com dans ce navigateur.',
   youtube: "Pour une chaîne de marque, choisissez-la sur l'écran Google qui s'ouvre.",
   instagram: 'Compte professionnel (Créateur ou Entreprise) seulement.',
 }
@@ -191,7 +191,7 @@ export default function Accounts() {
       {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} />}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy} highlight={Number(params.get('demande')) || null}
-                 onOpen={openSheet} onReconnect={a => connect(a.platform, a.org_id ?? null)} onAct={act} home={home} />
+                 onOpen={openSheet} onReconnect={a => connect(a.platform, a.org_id ?? null)} onAct={act} home={home} queued={queue != null} />
 
       {!loaded && accounts.loading && <Skeleton h={64} n={4} />}
       {loaded && all.length === 0 && (
@@ -216,7 +216,7 @@ export default function Accounts() {
               {tools.sections && selecting && toReconnect.length > 0 && (
                 <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }}
                         onClick={() => setSelected(new Set(toReconnect.map(accountKey)))}>
-                  {t('Tous les comptes à reconnecter ({n})', { n: toReconnect.length })}
+                  {t('Tous les comptes à traiter ({n})', { n: toReconnect.length })}
                 </button>
               )}
             </div>
@@ -442,12 +442,13 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
 
 /** « À traiter » : seulement s'il y a quelque chose à faire ; les comptes dans le même cas sont regroupés en une ligne. En dessous, en gris,
  *  ce que j'attends des autres (proposition envoyée, demande de reprise envoyée). */
-function TodoBlock({ accounts, transfers, requests, busy, highlight, home, onOpen, onReconnect, onAct }: {
+function TodoBlock({ accounts, transfers, requests, busy, highlight, home, onOpen, onReconnect, onAct, queued = false }: {
   accounts: ManagedAccount[]; transfers: { incoming: Transfer[]; outgoing: Transfer[] } | null
   requests: { incoming: AccountRequest[]; outgoing: AccountRequest[] } | null; busy: string | null; highlight: number | null
   home: number | null
   onOpen: (a: ManagedAccount) => void; onReconnect: (a: ManagedAccount) => void
   onAct: (id: string, fn: () => Promise<unknown>, ok: string) => void
+  queued?: boolean
 }) {
   const [dispute, setDispute] = useState<AccountRequest | null>(null)
   const [batch, setBatch] = useState<'reconnect' | 'permissions' | null>(null)
@@ -481,11 +482,12 @@ function TodoBlock({ accounts, transfers, requests, busy, highlight, home, onOpe
               {kind === 'reconnect' ? t('Connexion expirée : les publications sur ces comptes sont en pause.')
                 : t('Reconnectez-les pour lire et répondre aux commentaires depuis Chapote.')}
             </span>
-            <span className="todo-actions">
+            {/* Pendant « Reconnecter » en lot, le panneau du dessus s'en charge : pas de second bouton. */}
+            {!queued && <span className="todo-actions">
               <button type="button" className="btn btn-sm btn-primary" onClick={() => setBatch(kind)}>
                 {kind === 'reconnect' ? t('Reconnecter') : t('Activer')}
               </button>
-            </span>
+            </span>}
           </div>
         )
       })}

@@ -194,7 +194,7 @@ export default function Waitlist() {
           </View>
 
           <Field label={t('Qu’attendez-vous de Chapote CM ?')} multiline value={form.message || ''} onChangeText={v => set('message', v)} maxLength={1000}
-                 placeholder={t('Comment publiez-vous aujourd’hui ? Qu’est-ce qui vous fait perdre du temps ?')} />
+                 placeholder={t('Comment publiez-vous aujourd’hui ? Qu’est-ce qui vous fait perdre du temps ?')} />
           <Pressable onPress={() => set('notify', !form.notify)} accessibilityRole="checkbox" accessibilityState={{ checked: form.notify }}>
             <Row gap={space.md}>
               <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: form.notify ? c.primary : c.borderStrong, backgroundColor: form.notify ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
