@@ -162,6 +162,10 @@ EN = {
     "Votre Drive n'a que {} Go disponibles pour Chapote.": "Your Drive only has {} GB available for Chapote.",
 
     # ---- cm_inbox.py : commentaires et messages
+    "Commentaires YouTube : en attente de validation par Google (permission « commentaires », puis "
+    "reconnexion de la chaîne). Répondez depuis YouTube Studio en attendant.":
+        "YouTube comments: pending Google review (comments permission, then reconnecting the channel). "
+        "Reply from YouTube Studio in the meantime.",
     "Reconnectez ce compte (page Comptes, « Activer ») pour lire et répondre aux commentaires et messages "
     "depuis Chapote : la permission est disponible, il suffit de l'accepter.":
         "Reconnect this account (Accounts page, “Enable”) to read and reply to comments and messages from Chapote: "
