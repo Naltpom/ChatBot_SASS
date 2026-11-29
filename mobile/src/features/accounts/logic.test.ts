@@ -4,6 +4,7 @@ import type { Account, Group } from '../../lib/api'
 import {
   applyFilter, claimToken, connectEnabled, filterAccounts, filterChips, groupsOf, initiallyOpen, isEmail, listTools, matches,
   parseAccountKey, problemOf, sectionsOf, sortAccounts, stateOf,
+  profileUrl,
 } from './logic.ts'
 
 const acc = (platform: Account['platform'], id: number, name: string, followers = 0, extra: Partial<Account> = {}): Account => ({
@@ -88,4 +89,11 @@ test('claimToken reads the account_taken error', () => {
 test('isEmail', () => {
   assert.equal(isEmail('a@b.fr'), true)
   assert.equal(isEmail('a@b'), false)
+})
+
+test('lien « Voir sur … » : profil public de la plateforme, rien sans identifiant', () => {
+  assert.equal(profileUrl({ platform: 'tiktok', username: 'studio.demo' }), 'https://www.tiktok.com/@studio.demo')
+  assert.equal(profileUrl({ platform: 'instagram', username: 'kiwi' }), 'https://www.instagram.com/kiwi/')
+  assert.equal(profileUrl({ platform: 'youtube', handle: 'Chaine' }), 'https://www.youtube.com/@Chaine')
+  assert.equal(profileUrl({ platform: 'youtube', handle: null }), null)
 })

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { openAuthorize,
   addSource, disconnectDriveArchive, getDriveArchive, getIdentities, getSources, patchIdentity, patchSource, removeIdentity, removeSource,
-  scanSource, startDriveOAuth, type Asset, type DriveArchive, type Identities, type Source,
+  scanSource, spaceLabel, startDriveOAuth, type Asset, type DriveArchive, type Identities, type Source,
 } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { t } from '../../lib/i18n'
@@ -69,7 +69,7 @@ export function GoogleAddresses({ compact = false }: { compact?: boolean }) {
                 {!compact && canAdmin ? <IconButton icon="close" label={t('Retirer {email}', { email: i.email })} onPress={() => remove(i.id, i.email)} /> : null}
               </Row>
               {!compact && spaces.length > 1 && canAdmin ? (
-                <Select label="" value={String(i.org_id ?? '')} options={spaces.map(sp => [String(sp.org_id ?? ''), sp.name] as [string, string])}
+                <Select label="" value={String(i.org_id ?? '')} options={spaces.map(sp => [String(sp.org_id ?? ''), spaceLabel(sp, t)] as [string, string])}
                   onChange={v => run(() => patchIdentity(i.id, v ? Number(v) : null))} />
               ) : compact && spaces.length > 1 ? <Txt small muted>→ {spaceName(i.org_id)}</Txt> : null}
             </View>

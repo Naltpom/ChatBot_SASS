@@ -4,13 +4,12 @@
 // À valider, Réglages, Aide et avis). Plus d'« espaces » (docs/CM_ROUTINES.md §10).
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { AppState, Pressable, View } from 'react-native'
-import { acceptInvitation, declineInvitation, getNotifications, getProposalCount, PLATFORM_LABEL, type Invitation } from '../lib/api'
+import { Pressable, View } from 'react-native'
+import { acceptInvitation, declineInvitation, PLATFORM_LABEL, type Invitation } from '../lib/api'
+import { listTools, SECTION_PAGE } from '../features/accounts/logic'
 import { FEATURES } from '../lib/features'
 import { avatarBadge, type Waiting } from '../lib/nav-logic'
-import { useNewsUnseen } from '../lib/news'
-import { onNotification } from '../lib/push'
-import { onNotificationsRead } from '../lib/notifBus'
+import { useCounters } from '../lib/counters'
 import { groupToken, useSession } from '../lib/session'
 import { Avatar, Button, Card, Chip, GroupDot, Icon, IconButton, Label, Row, SearchField, Sheet, Txt, type IconName } from './kit'
 import { space, useTheme } from './theme'
@@ -73,29 +72,12 @@ const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 
 export function HeaderActions() {
   const router = useRouter()
   const { c } = useTheme()
-  const { me, invitations, accounts, scope } = useSession()
+  const { me, invitations, accounts } = useSession()
   const [open, setOpen] = useState(false)
   const go = (to: string) => { setOpen(false); router.push(to as never) }
-  // Pastille de la cloche : notifications non lues (relu toutes les 60 s, au retour dans l'app, à chaque notification).
-  const [unread, setUnread] = useState(0)
-  // Vidéos à valider (pour ce qui est affiché) : relues avec les notifications.
-  const [drafts, setDrafts] = useState(0)
-  useEffect(() => {
-    let alive = true
-    const load = () => {
-      if (AppState.currentState !== 'active') return
-      getNotifications().then(r => { if (alive) setUnread(r.unread) }).catch(() => {})
-      getProposalCount(scope).then(r => { if (alive) setDrafts(r.open) }).catch(() => {})
-    }
-    load()
-    const timer = setInterval(load, 60000)
-    const app = AppState.addEventListener('change', s => { if (s === 'active') load() })
-    const notif = onNotification(load)
-    const seen = onNotificationsRead(load)
-    return () => { alive = false; clearInterval(timer); app.remove(); notif.remove(); seen() }
-  }, [scope])
+  // Pastille de la cloche, vidéos à valider, nouveautés : un seul relevé pour toute l'app (lib/counters.tsx).
+  const { unread, drafts, news } = useCounters()
   // Comptes à reconnecter : seulement les miens (reconnecter est le geste du propriétaire).
-  const news = useNewsUnseen()
   const waiting: Waiting = { invitations: invitations.length, reconnect: accounts.filter(a => a.needs_reconnect && a.mine !== false).length, drafts, news }
   const badge = avatarBadge(waiting)
   const what = (Object.keys(waiting) as (keyof Waiting)[]).filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
@@ -172,7 +154,12 @@ export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: ()
   const { sel, setSel, groups, accounts, invitations } = useSession()
   const [q, setQ] = useState('')
   const needle = q.trim().toLowerCase()
-  const shown = accounts.filter(a => !needle || `${a.name || ''} ${a.username || ''} ${a.handle || ''} ${a.owner || ''} ${a.platform}`.toLowerCase().includes(needle))
+  const matching = accounts.filter(a => !needle || `${a.name || ''} ${a.username || ''} ${a.handle || ''} ${a.owner || ''} ${a.platform}`.toLowerCase().includes(needle))
+  // Même règle que Comptes : recherche dès 15 comptes ; au-delà de 50, rendu par tranches de 50 (« Afficher plus »).
+  const tools = listTools(accounts.length)
+  const [limit, setLimit] = useState(SECTION_PAGE)
+  useEffect(() => { setLimit(SECTION_PAGE) }, [needle, visible])
+  const shown = matching.slice(0, limit)
   const isAll = !sel.length || sel[0] === 'all'
   const groupSel = sel.filter(t => t.includes('group:'))
   const toggleGroup = (t: string) => {
@@ -205,7 +192,7 @@ export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: ()
       ) : null}
       <View style={{ gap: space.sm }}>
         <Label>{t('Un seul compte')}</Label>
-        {accounts.length > 6 ? <SearchField value={q} onChangeText={setQ} placeholder={t('Chercher un compte')} /> : null}
+        {tools.search ? <SearchField value={q} onChangeText={setQ} placeholder={t('Chercher un compte')} /> : null}
         {shown.map(a => {
           const key = `acc:${a.platform}:${a.id}`
           const on = sel.length === 1 && sel[0] === key
@@ -221,6 +208,10 @@ export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: ()
             </Pressable>
           )
         })}
+        {matching.length > limit ? (
+          <Button small kind="ghost" style={{ alignSelf: 'flex-start' }} title={t('Afficher {n} de plus', { n: Math.min(SECTION_PAGE, matching.length - limit) })}
+            onPress={() => setLimit(l => l + SECTION_PAGE)} />
+        ) : null}
       </View>
       {!isAll && groupSel.length ? <Button kind="primary" title={t('Valider')} onPress={onClose} /> : null}
     </Sheet>

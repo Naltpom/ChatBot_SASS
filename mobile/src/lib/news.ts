@@ -1,5 +1,5 @@
 // « Quoi de neuf » : nombre de nouveautés de l'app pas encore vues (point sur la ligne de la feuille « Moi »).
-// Lu à l'ouverture de l'app et à chaque retour dedans ; remis à zéro quand l'écran whats-new s'ouvre.
+// Lu par les compteurs de l'en-tête (lib/counters.tsx) ; remis à zéro quand l'écran whats-new s'ouvre.
 import { useEffect, useState } from 'react'
 import { AppState } from 'react-native'
 import { getNewsUnseen } from './api-admin'
@@ -9,7 +9,8 @@ let unseen = 0
 const listeners = new Set<(n: number) => void>()
 const set = (n: number) => { unseen = n; listeners.forEach(fn => fn(n)) }
 
-function load() {
+/** Relit le nombre (lib/counters.tsx : au lancement, toutes les 60 s, au retour dans l'app). */
+export function loadNews() {
   if (!FEATURES.whatsNew || AppState.currentState !== 'active') return
   getNewsUnseen().then(r => set(r.unseen)).catch(() => {})
 }
@@ -17,13 +18,13 @@ function load() {
 /** L'écran est ouvert : plus rien de nouveau (l'API est prévenue par l'écran). */
 export const clearNewsUnseen = () => set(0)
 
+/** Valeur partagée (aucun relevé ici : lib/counters.tsx s'en charge, une seule fois pour toute l'app). */
 export function useNewsUnseen(): number {
   const [n, setN] = useState(unseen)
   useEffect(() => {
     listeners.add(setN)
-    load()
-    const app = AppState.addEventListener('change', s => { if (s === 'active') load() })
-    return () => { listeners.delete(setN); app.remove() }
+    setN(unseen)
+    return () => { listeners.delete(setN) }
   }, [])
   return n
 }

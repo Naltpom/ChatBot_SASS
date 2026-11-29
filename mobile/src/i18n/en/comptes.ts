@@ -69,6 +69,11 @@ const EN: Record<string, string> = {
   'Adresse e-mail de la personne': 'Their email address',
   'Elle verra la proposition sur sa page Comptes et aura 14 jours pour l’accepter. Rien ne change d’ici là.':
     'They’ll see the offer on their Accounts page and have 14 days to accept it. Nothing changes until then.',
+  // Revue : fiche du compte (commentaires, qui a accès)
+  'Commentaires de ce compte': 'Comments on this account',
+  'Qui a accès': 'Who has access',
+  'Par partage': 'Through sharing',
+  'Gérer dans Partage': 'Manage in Sharing',
 }
 
 export default EN

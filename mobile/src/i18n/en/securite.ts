@@ -63,6 +63,12 @@ const EN: Record<string, string> = {
   // Où une connexion a été ouverte (lib/securite-logic.ts appLabel)
   'Application Chapote CM': 'Chapote CM app',
   'Site Chapote CM': 'Chapote CM website',
+  // Revue : carte « Protégez vos comptes », empreinte proposée sans double authentification
+  'Protégez vos comptes': 'Protect your accounts',
+  'Ajoutez une clé d’accès : connexion avec l’empreinte, le visage ou le code de l’appareil, sans mot de passe à retenir.': 'Add a passkey: sign in with your fingerprint, face or device code, no password to remember.',
+  'Ajouter une clé d’accès': 'Add a passkey',
+  'Protéger votre compte avec l’empreinte ?': 'Protect your account with your fingerprint?',
+  'À la connexion, votre empreinte ou votre visage confirmera que c’est bien vous : personne ne pourra entrer avec votre seul mot de passe.': 'When you sign in, your fingerprint or face will confirm it’s really you: nobody can get in with just your password.',
 }
 
 export default EN

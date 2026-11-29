@@ -2,7 +2,8 @@
 // l'accord de la personne (Administration → Textes légaux, sur le site). « Lire » ouvre la nouvelle version sur
 // cm.chapote.fr, « J'accepte » enregistre l'accord pour tous les textes concernés. Il ne bloque rien ; la croix
 // le cache jusqu'à la prochaine ouverture de l'app. Monté par la racine de l'app (_layout) ; affiché sur les onglets
-// seulement, juste au-dessus de leur barre.
+// seulement, juste au-dessus de leur barre, sauf l'Assistant (sa zone de saisie est en bas). Sa hauteur est publiée
+// (useLegalBannerInset) : les listes des onglets ajoutent autant d'espace en bas pour que rien ne reste caché dessous.
 import { useSegments } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useState } from 'react'
@@ -15,6 +16,18 @@ import { useIdentity } from '../lib/identity'
 import { useSession } from '../lib/session'
 import { Button, Icon, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
+
+// Hauteur occupée au-dessus de la barre des onglets (0 sans bandeau).
+let inset = 0
+const insetSubs = new Set<(n: number) => void>()
+const setInset = (n: number) => { if (n !== inset) { inset = n; insetSubs.forEach(fn => fn(n)) } }
+
+/** Espace à ajouter en bas d'une liste d'onglet tant que le bandeau est affiché. */
+export function useLegalBannerInset(): number {
+  const [n, setN] = useState(inset)
+  useEffect(() => { insetSubs.add(setN); setN(inset); return () => { insetSubs.delete(setN) } }, [])
+  return n
+}
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 const line = (p: PendingLegal) => p.in_force
@@ -41,7 +54,10 @@ export function LegalBanner() {
   }, [ready, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // Seulement sur les onglets (au-dessus de leur barre) : jamais par-dessus une publication en cours ou un formulaire.
   const onTabs = !segments.length || (segments[0] as string) === '(tabs)'
-  if (!ready || hidden || !pending.length || !onTabs) return null
+  const tab = (segments as string[])[1]
+  const visible = ready && !hidden && pending.length > 0 && onTabs && tab !== 'assistant'
+  useEffect(() => { if (!visible) setInset(0) }, [visible])
+  if (!visible) return null
   const accept = async () => {
     setBusy(true); setErr('')
     try { setPending((await acceptLegal(pending.map(p => p.id))).pending) }
@@ -49,7 +65,8 @@ export function LegalBanner() {
     finally { setBusy(false) }
   }
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 72, paddingHorizontal: space.md, alignItems: 'center' }}>
+    <View pointerEvents="box-none" onLayout={e => setInset(Math.ceil(e.nativeEvent.layout.height) + 24)}
+      style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 72, paddingHorizontal: space.md, alignItems: 'center' }}>
       <View accessibilityRole="alert" style={{ width: '100%', maxWidth: 520, backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md, gap: space.sm,
         borderWidth: 1, borderColor: c.border, shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 14, elevation: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }}>

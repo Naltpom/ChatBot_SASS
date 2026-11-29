@@ -3,6 +3,7 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
+import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t } from '../../lib/i18n'
 import { getAssetsPage, getFolders, getLibraryElsewhere, getProposalCount, getRobot, getSources, type Asset, type AssetState, type Order, type Source } from '../../lib/api'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -15,6 +16,7 @@ import { ASSET_SORTS, STATE_OPTIONS, addedFlash, assetNaturalOrder, emptyAssetsT
 import { Select, SortBar } from '../../features/library/ui'
 
 export default function Library() {
+  const bannerInset = useLegalBannerInset()   // bandeau des conditions : rien ne reste caché dessous
   const { c } = useTheme()
   const router = useRouter()
   const { org, spaces, setOrg } = useSession()
@@ -193,7 +195,7 @@ export default function Library() {
         keyExtractor={a => String(a.id)}
         numColumns={2}
         columnWrapperStyle={{ gap: 10 }}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: 48, gap: 10, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: 48 + bannerInset, gap: 10, width: '100%', maxWidth: 820, alignSelf: 'center' }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={header}

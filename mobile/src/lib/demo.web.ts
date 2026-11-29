@@ -71,7 +71,7 @@ const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
   [/\/api\/auth\/2fa\/totp\/setup$/, () => ({ secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: 'otpauth://totp/Chapote:nathan@exemple.fr?secret=JBSWY3DPEHPK3PXP&issuer=Chapote' })],
   [/\/api\/cm\/public-config$/, () => ({ google_client_id: null, app_url: 'https://cm.chapote.fr' })],
   [/\/api\/cm\/config$/, () => ({ tiktok: true, youtube: true, instagram_api: true, max_upload_bytes: 4e9, part_size: 8e6, tiktok_title_max: 2200, youtube_title_max: 100, youtube_max_duration_sec: 180, youtube_daily_posts: 50, instagram_caption_max: 2200, instagram_max_duration_sec: 90, tiktok_stats: true })],
-  [/\/api\/cm\/spaces$/, () => [{ org_id: null, name: 'Espace perso', role: 'owner', cm_role: 'admin', owner: true, accounts: own.length, storage: storage ? { ...storage } : { connected: false, state: 'missing', email: null, quota_gb: null, used_bytes: null, drive_free_bytes: null, retention: 'keep', delete_after_days: null } }]],
+  [/\/api\/cm\/spaces$/, () => [{ org_id: null, name: null, role: 'owner', cm_role: 'admin', owner: true, accounts: own.length, storage: storage ? { ...storage } : { connected: false, state: 'missing', email: null, quota_gb: null, used_bytes: null, drive_free_bytes: null, retention: 'keep', delete_after_days: null } }]],
   [/\/api\/cm\/accounts/, () => own],
   [/\/api\/cm\/groups\/\d+\/shares/, () => []],
   [/\/api\/cm\/groups/, (_m, method) => method === 'POST' ? { id: 2, name: 'Nouveau groupe', color: 'blue', accounts: [] } : groups],

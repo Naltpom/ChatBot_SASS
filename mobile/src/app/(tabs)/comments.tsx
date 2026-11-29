@@ -13,6 +13,7 @@ import {
 } from '../../lib/api'
 import { fmtAgo } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
+import { useLegalBannerInset } from '../../features/LegalBanner'
 import {
   Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Seg, Skeleton, Txt,
 } from '../../ui/kit'
@@ -28,7 +29,12 @@ type Tab = 'todo' | 'keyword' | 'messages'
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
 const PLATFORM_NAME = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram' } as const
 
-const listStyle = { padding: space.lg, paddingBottom: 48, gap: space.md, width: '100%' as const, maxWidth: 820, alignSelf: 'center' as const }
+const listBase = { padding: space.lg, gap: space.md, width: '100%' as const, maxWidth: 820, alignSelf: 'center' as const }
+/** Style des listes de l'onglet : la marge du bas laisse la place au bandeau des conditions s'il est affiché. */
+function useListStyle() {
+  const inset = useLegalBannerInset()
+  return { ...listBase, paddingBottom: 48 + inset }
+}
 
 function Notices({ accounts }: { accounts: InboxAccount[] }) {
   const { c } = useTheme()
@@ -91,6 +97,7 @@ function FeedItem({ cm, canEdit, onChanged }: { cm: Comment; canEdit: boolean; o
 }
 
 function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean; onRefresh: () => void }) {
+  const listStyle = useListStyle()
   const { c } = useTheme()
   const router = useRouter()
   const { accounts } = useSession()
@@ -148,6 +155,7 @@ function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean
 }
 
 function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean; onRefresh: () => void }) {
+  const listStyle = useListStyle()
   const { c } = useTheme()
   const [savedWord, saveWord, ready] = useStored('cm.kw', 'SHEET')
   const [tpl, setTpl] = useStored('cm.kw.msg', 'Hello {pseudo}! Thanks for your comment 🎹 Here is the sheet: ')
@@ -276,6 +284,7 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount; conv: Conversation; 
 }
 
 function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: InboxAccount[]; onRefresh: () => void }) {
+  const listStyle = useListStyle()
   const { c } = useTheme()
   const { orgOf } = useSession()
   const ig = accounts.filter(a => a.platform === 'instagram')

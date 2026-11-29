@@ -11,6 +11,7 @@ import { getCalendar, PLATFORM_LABEL, PLATFORMS, type Platform } from '../../lib
 import { short } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { StartChecklist } from '../../features/StartChecklist'
+import { ProtectCard } from '../../features/ProtectCard'
 import { AttentionBar } from '../../features/Attention'
 import { ExampleWeek } from '../../features/ExampleWeek'
 import { useNoAccount } from '../../features/steps'
@@ -22,6 +23,7 @@ import {
   shiftKey, weekKeys, weekRange, type PlanGroup, type StatusFilter,
 } from '../../features/planning/calendar'
 import { PlanRow } from '../../features/planning/ui'
+import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t, locale } from '../../lib/i18n'
 
 const STATUS_KEY = 'planning-status'
@@ -30,6 +32,7 @@ type ListRow = { type: 'head'; day: string } | { type: 'row'; g: PlanGroup }
 const longDay = (k: string) => fromKey(k).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
 
 export default function Planning() {
+  const bannerInset = useLegalBannerInset()   // bandeau des conditions : rien ne reste caché dessous
   const { c } = useTheme()
   const router = useRouter()
   const params = useLocalSearchParams<{ day?: string; flash?: string; t?: string }>()
@@ -141,6 +144,7 @@ export default function Planning() {
         <Msg kind="ok">{t(flash)}{canEdit ? <Txt bold color={c.primary} onPress={() => router.push('/new')}>{'  '}{t('Planifier la suivante →')}</Txt> : null}</Msg>
       ) : null}
       {!search ? <AttentionBar /> : null}
+      {!search ? <ProtectCard /> : null}
       {!search ? <StartChecklist /> : null}
       <SearchField value={input} onChangeText={setInput} placeholder={t('Rechercher (titre, légende)')} />
       <Select label="" value={status} onChange={setStatus} options={statusOptions} />
@@ -221,7 +225,7 @@ export default function Planning() {
           ListHeaderComponent={header}
           ListEmptyComponent={empty}
           ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
-          contentContainerStyle={{ flexGrow: 1, padding: space.lg, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+          contentContainerStyle={{ flexGrow: 1, padding: space.lg, paddingBottom: 48 + bannerInset, width: '100%', maxWidth: 820, alignSelf: 'center' }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={c.muted} />}

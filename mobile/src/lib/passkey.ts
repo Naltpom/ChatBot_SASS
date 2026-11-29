@@ -73,7 +73,7 @@ export function challengeUser(challenge: string): number | null {
 const askedKey = (userId: number) => `cm.passkey.asked.${userId}`
 
 /** Juste après une connexion : propose une fois l'empreinte. « Plus tard » : reproposé au plus tôt dans 30 jours. */
-export async function offerPasskey(userId: number, onYes: () => void) {
+export async function offerPasskey(userId: number, onYes: () => void, twofa = true) {
   try {
     const at = Number(await AsyncStorage.getItem(JUST_SIGNED_IN))
     if (!at) return
@@ -81,8 +81,11 @@ export async function offerPasskey(userId: number, onYes: () => void) {
     if (!passkeyAvailable || Date.now() - at > 10 * 60_000 || await passkeyDone(userId)) return
     const asked = Number(await AsyncStorage.getItem(askedKey(userId)))
     if (asked && Date.now() - asked < 30 * 864e5) return
-    showDialog(t('Se connecter avec l’empreinte ?'),
-      t('La prochaine fois, votre empreinte ou votre visage remplacera le code de connexion. Rien n’est demandé en dehors de la connexion.'), [
+    // Sans double authentification : l'empreinte devient la protection du compte (proposée à tous, plus seulement
+    // à qui a déjà un code de connexion).
+    showDialog(twofa ? t('Se connecter avec l’empreinte ?') : t('Protéger votre compte avec l’empreinte ?'),
+      twofa ? t('La prochaine fois, votre empreinte ou votre visage remplacera le code de connexion. Rien n’est demandé en dehors de la connexion.')
+        : t('À la connexion, votre empreinte ou votre visage confirmera que c’est bien vous : personne ne pourra entrer avec votre seul mot de passe.'), [
         { text: t('Plus tard'), style: 'cancel', onPress: () => { AsyncStorage.setItem(askedKey(userId), String(Date.now())).catch(() => {}) } },
         { text: t('Activer'), onPress: onYes },
       ])

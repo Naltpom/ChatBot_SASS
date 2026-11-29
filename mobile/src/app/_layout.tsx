@@ -11,6 +11,7 @@ import { ErrorScreen } from '../ui/ErrorScreen'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { SessionProvider, useSession } from '../lib/session'
+import { CountersProvider } from '../lib/counters'
 import { autoEnablePush, usePushRouting } from '../lib/push'
 import { laterAt } from '../features/storage'
 import { IdentityProvider, useIdentity } from '../lib/identity'
@@ -72,9 +73,9 @@ function Gate() {
   }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
   // Juste après une connexion : proposer l'empreinte (une fois ; « Plus tard » = pas avant 30 jours).
   useEffect(() => {
-    if (!ready || !me || !onboarded || !me.twofa_enabled) return
-    const id = me.id
-    const t = setTimeout(() => offerPasskey(id, () => router.push({ pathname: '/settings/security', params: { passkey: '1' } })), 1200)
+    if (!ready || !me || !onboarded) return
+    const id = me.id, twofa = !!me.twofa_enabled
+    const t = setTimeout(() => offerPasskey(id, () => router.push({ pathname: '/settings/security', params: { passkey: '1' } }), twofa), 1200)
     return () => clearTimeout(t)
   }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
   // Changement d'icône : si le téléphone a relancé l'app, on revient sur la page où l'on était (Réglages).
@@ -132,7 +133,7 @@ function Gate() {
         <Stack.Screen name="assistant-settings" options={{ title: t('Assistant IA') }} />
         <Stack.Screen name="activity" options={{ title: t('Activité') }} />
         <Stack.Screen name="account" options={{ title: t('Mon compte') }} />
-        <Stack.Screen name="storage" options={{ title: t('Stockage') }} />
+        <Stack.Screen name="storage" options={{ title: t('Stockage Google Drive') }} />
         <Stack.Screen name="reset-password" options={{ title: t('Mot de passe') }} />
         <Stack.Screen name="oauth-return" options={{ title: t('Connexion du compte'), presentation: 'modal' }} />
         <Stack.Screen name="onboarding" options={{ title: '', headerBackVisible: false, gestureEnabled: false }} />
@@ -161,6 +162,7 @@ export default function RootLayout() {
         <ThemeProvider>
           <ShareProvider>
             <SessionProvider>
+              <CountersProvider>
                 <AppearanceSync />
                 <IdentityProvider>
                   <ByLanguage>
@@ -168,6 +170,7 @@ export default function RootLayout() {
                     <DialogHost />
                   </ByLanguage>
                 </IdentityProvider>
+              </CountersProvider>
             </SessionProvider>
           </ShareProvider>
           <LaunchCover />

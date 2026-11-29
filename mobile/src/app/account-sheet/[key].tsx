@@ -5,8 +5,8 @@
 // Chaque action vise l'espace du compte (a.org_id), jamais l'espace courant de la session.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { AppState, Pressable, StyleSheet, Switch, View } from 'react-native'
-import { disconnect, openAuthorize, setYoutubeAccount, startOAuth, syncAccount, PLATFORM_LABEL } from '../../lib/api'
+import { AppState, Linking, Pressable, StyleSheet, Switch, View } from 'react-native'
+import { disconnect, openAuthorize, setYoutubeAccount, startOAuth, syncAccount, PLATFORM_LABEL, type Platform } from '../../lib/api'
 import { canManage, canReconnect, getAllAccounts, isSuperadmin } from '../../lib/api-comptes'
 import { fmtDateTime, short } from '../../lib/format'
 import { useLoad, useSession } from '../../lib/session'
@@ -14,7 +14,9 @@ import { Avatar, Button, Card, Delta, Empty, GroupDot, Icon, Label, Msg, Row, Sc
 import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { ChangeOwnerSheet } from '../../features/accounts/components'
-import { BROWSER_HINT, akey, groupsOf, parseAccountKey, stateOf } from '../../features/accounts/logic'
+import { BROWSER_HINT, akey, groupsOf, parseAccountKey, profileUrl, stateOf } from '../../features/accounts/logic'
+import { accountAccess, type AccountAccessPerson } from '../../lib/api-partage'
+import { FEATURES } from '../../lib/features'
 import { t } from '../../lib/i18n'
 
 const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
@@ -82,8 +84,8 @@ export default function AccountSheet() {
         routine ? t('{account} est retiré.', { account: name }) : t('{account} est déconnecté.', { account: name }), () => router.back()) },
     ])
   }
-  const goTo = (path: '/' | '/stats') => { setAccount(akey(a.platform, a.id)); router.navigate(path) }
-  const row = (icon: 'calendar' | 'chart' | 'bell', label: string, onPress: () => void, first = false) => (
+  const goTo = (path: '/' | '/stats' | '/comments') => { setAccount(akey(a.platform, a.id)); router.navigate(path) }
+  const row = (icon: 'calendar' | 'chart' | 'bell' | 'comment', label: string, onPress: () => void, first = false) => (
     <Pressable onPress={onPress} accessibilityRole="link" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48,
       borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
       <Icon name={icon} size={20} color={c.muted} /><Txt style={{ flex: 1 }}>{label}</Txt><Icon name="right" size={18} color={c.muted} />
@@ -102,6 +104,11 @@ export default function AccountSheet() {
           </Txt>
         </View>
       </Row>
+      {profileUrl(a) ? (
+        <Txt small bold color={c.primary} accessibilityRole="link" onPress={() => { Linking.openURL(profileUrl(a)!).catch(() => {}) }}>
+          {t('Voir sur {platform}', { platform: PLATFORM_LABEL[a.platform] })} ↗
+        </Txt>
+      ) : null}
       {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
 
       <Card>
@@ -143,6 +150,7 @@ export default function AccountSheet() {
       <Card style={{ paddingVertical: space.xs }}>
         {row('calendar', t('Planning de ce compte'), () => goTo('/'), true)}
         {row('chart', t('Statistiques de ce compte'), () => goTo('/stats'))}
+        {FEATURES.comments && a.platform !== 'tiktok' ? row('comment', t('Commentaires de ce compte'), () => goTo('/comments')) : null}
         {row('bell', t('Notifications de ce compte'), () => router.push({ pathname: '/settings/notifications', params: { account: akey(a.platform, a.id) } }))}
       </Card>
 
@@ -181,6 +189,8 @@ export default function AccountSheet() {
         <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Organiser en groupes et partager : Partage')}</Txt>
       </Card>
 
+      <WhoHasAccess platform={a.platform} id={a.id} org={a.org_id ?? null} />
+
       {isSuperadmin(me) && a.mode === 'routine' ? <Txt small muted>{t('Équipe Chapote : compte géré par la routine Claude (sans connexion officielle).')}</Txt> : null}
 
       {manage ? (
@@ -191,5 +201,33 @@ export default function AccountSheet() {
       ) : null}
       <ChangeOwnerSheet a={a} visible={owner} onClose={() => setOwner(false)} onDone={text => { setOwner(false); setMsg({ kind: 'ok', text }) }} />
     </Screen>
+  )
+}
+
+/** « Qui a accès » à ce compte (lu sur le serveur) ; masqué si la liste n'est pas lisible. Gestion dans Partage. */
+function WhoHasAccess({ platform, id, org }: { platform: Platform; id: number; org: number | null }) {
+  const router = useRouter()
+  const { c } = useTheme()
+  const [list, setList] = useState<AccountAccessPerson[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    accountAccess(platform, id, org).then(l => { if (alive) setList(l) }).catch(() => { if (alive) setList(null) })
+    return () => { alive = false }
+  }, [platform, id, org])
+  if (!list) return null
+  return (
+    <Card>
+      <Label>{t('Qui a accès')}</Label>
+      {list.map(p => (
+        <Row key={p.email} gap={space.md}>
+          <Avatar src={null} name={p.name || p.email} size={32} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Txt numberOfLines={1} bold>{p.you ? t('Vous') : p.name || p.email}</Txt>
+            <Txt small muted numberOfLines={1}>{[t(ROLE_LABEL[p.role] || 'Lecture seule'), p.scope.all ? t('Tous les comptes') : t('Par partage'), p.pending ? t('En attente') : null].filter(Boolean).join(' · ')}</Txt>
+          </View>
+        </Row>
+      ))}
+      <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Gérer dans Partage')}</Txt>
+    </Card>
   )
 }
