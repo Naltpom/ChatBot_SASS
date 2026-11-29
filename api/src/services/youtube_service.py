@@ -584,7 +584,8 @@ async def reply_comment(access_token: str, parent_id: str, text: str) -> str:
     return str(body.get("id") or "")
 
 
-async def hold_comment(access_token: str, comment_id: str) -> None:
-    """Retire le commentaire de la vue publique (« en attente d'examen »)."""
+async def hold_comment(access_token: str, comment_id: str, hidden: bool = True) -> None:
+    """Masque le commentaire pour le public (« rejected » : lui et ses réponses), ou le rétablit (« published »).
+    « heldForReview » est accepté par l'API mais sans effet sur un commentaire déjà publié (vu en prod)."""
     await _api("POST", "/youtube/v3/comments/setModerationStatus", access_token,
-               params={"id": comment_id, "moderationStatus": "heldForReview"})
+               params={"id": comment_id, "moderationStatus": "rejected" if hidden else "published"})

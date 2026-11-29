@@ -153,6 +153,15 @@ async def test_youtube_comments_need_force_ssl(pg_session, cmenv, monkeypatch):
         cid = (await h.get("/api/cm/inbox/comments")).json()[0]["id"]
         r = await h.post(f"/api/cm/comments/{cid}/reply", json={"text": "Merci"})
         assert r.status_code == 200 and replies == [("yc1", "Merci")]
+        # Masquer = « rejected » (heldForReview n'agit pas sur un commentaire publié) ; remettre à traiter = « published ».
+        holds = []
+
+        async def hold(token, cid_, hidden=True):
+            holds.append((cid_, hidden))
+        monkeypatch.setattr(yt, "hold_comment", hold)
+        assert (await h.post(f"/api/cm/comments/{cid}/hide")).json()["status"] == "hidden"
+        assert (await h.post(f"/api/cm/comments/{cid}/reopen")).json()["status"] == "new"
+        assert holds == [("yc1", True), ("yc1", False)]
 
 
 @pytest.mark.real_db
