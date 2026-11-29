@@ -224,11 +224,16 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 - **« C'est mon appareil »** (14 jours, case cochée par défaut) : la double vérification n'est redemandée que toutes
   les deux semaines sur ce navigateur. Cookie `chapote_trusted` (httpOnly, `SameSite=Lax`, chemin `/api/auth`, sans
   domaine : cm seulement, jamais chapote.fr), jeton haché en base (`trusted_devices`), révocable. Une session
-  « de confiance » n'est pas une session mfa : les zones superadmin (`/admin`, emails.chapote.fr) exigent une
-  re-vérification (`POST /api/auth/2fa/step-up`, sinon 403 `twofa_session_required`).
-- **Alerte « Nouvelle connexion »** (`services/login_alerts.py`) quand l'appareil (type de navigateur et système)
-  n'apparaît pas dans les sessions des 90 derniers jours ; jamais à l'inscription, ni depuis un appareil de
-  confiance. L'e-mail détaillé (appareil, date) part toujours ; la cloche, les téléphones (même pendant une visite
+  « de confiance » n'est pas une session mfa : les zones superadmin (`/admin` de cm, chapote.fr et music,
+  emails.chapote.fr) n'acceptent qu'une session mfa (liste blanche : jeton du téléphone, lien de l'app vers le
+  navigateur ou ancien jeton sans `sid` refusés aussi) et demandent une re-vérification (`POST /api/auth/2fa/step-up`,
+  sinon 403 `twofa_session_required`). Une session de confiance seule ne crée ni jeton de téléphone (`/cm/mobile/devices`,
+  `/connect`), ni lien vers le navigateur (`/web-link`), ni nouveau second facteur (TOTP, clé d'accès, empreinte de
+  l'app) pour un compte qui en a déjà un.
+- **Alerte « Nouvelle connexion »** (`services/login_alerts.py`) quand l'appareil n'apparaît pas dans les sessions
+  des 90 derniers jours : même cookie d'appareil `chapote_device` (httpOnly, 1 an, empreinte en base), ou même
+  libellé ET même adresse ; jamais à l'inscription, ni depuis un appareil de confiance, ni pendant les 14 jours qui
+  suivent la première session enregistrée d'un compte antérieur aux sessions (apprentissage). L'e-mail détaillé (appareil, date) part toujours ; la cloche, les téléphones (même pendant une visite
   du site) et les navigateurs passent par `cm_push.notify_person`, donc par les réglages de notifications (type
   *new_login* : cloche et e-mail impossibles à couper). Le lien mène au bloc « Appareils connectés » :
   `/reglages/securite#appareils` sur le site, `settings/security?bloc=appareils` dans l'app.
@@ -239,6 +244,9 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 - **Réglages → Sécurité et connexion** (web `/reglages/securite`, app `settings/security`) : « Appareils
   connectés » (liste, déconnecter, tout fermer sauf celui-ci), vérification en deux étapes (clés d'accès,
   application d'authentification, codes de secours), appareils de confiance.
+- **Web push et déconnexion** : un abonnement du navigateur est lié à sa session ; déconnecter cette session
+  (Sécurité, « tous les autres », mot de passe) le supprime. Purge horaire (`cm_jobs.housekeeping`) des sessions et
+  appareils de confiance terminés, de la cloche de plus de 30 jours et des réservations d'envoi.
 - **Re-vérification** (web) : `cm/src/components/StepUp.tsx` (`useStepUp().guard(fn)`) ouvre la fenêtre du second
   facteur sur un 403 `twofa_session_required`, puis rejoue l'appel ; l'administration s'en sert pour toutes ses
   lectures et écritures (une seule fenêtre même si plusieurs appels la demandent).

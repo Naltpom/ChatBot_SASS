@@ -179,6 +179,6 @@ async def join_page(request: Request, t: str = "", db: AsyncSession = Depends(ge
             f'<a class="btn" href="{html.escape(_web_url(t))}">' + tx("Continuer sur le site") + "</a>"
             f'<a class="btn btn2" href="{html.escape(app_link)}">' + tx("Ouvrir dans l'app Chapote CM") + "</a>"
             '<div class="card"><strong>' + tx("L'app ne s'ouvre pas ?") + "</strong>"
-            "<p>" + tx("Installez Chapote CM, connectez-vous, puis sur l'écran « Vos comptes » touchez « J'ai un lien d'invitation » et collez ce lien :") + "</p>"
+            "<p>" + tx("Installez Chapote CM, connectez-vous, puis dans Partage (ou à l'étape « Vos comptes » de l'inscription) touchez « J'ai un lien d'invitation » et collez ce lien :") + "</p>"
             f"<code>{html.escape(_public_base())}/api/cm/join?t={html.escape(t)}</code></div>")
     return HTMLResponse(_join_html(body, lang), headers=headers)
