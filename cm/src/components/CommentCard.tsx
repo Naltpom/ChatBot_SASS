@@ -8,6 +8,7 @@ import { PlatformLogo } from './PlatformLogo'
 import { fmtAgo } from '../format'
 import { useSession } from '../session'
 import { Icon, Msg } from './ui'
+import { confirmDialog } from './confirm'
 import { t } from '../i18n'
 
 const TINTS = [['#DBEAFE', '#1E3A8A'], ['#FFEDD5', '#9A3412'], ['#DCFCE7', '#166534'], ['#F3E8FF', '#6B21A8'], ['#FCE7F3', '#9D174D']]
@@ -115,7 +116,7 @@ export function CommentCard({ c, onChanged, canEdit, template, feed }:
     catch { setErr(t('Copie impossible : sélectionnez le message à la main.')) }
   }
   const more = [
-    ...(c.status === 'new' && c.platform !== 'tiktok' ? [{ label: t('Masquer le commentaire'), danger: true, onClick: () => { if (window.confirm(t('Masquer ce commentaire pour tout le monde ?'))) run(() => commentAction(org, c.id, 'hide')) } }] : []),
+    ...(c.status === 'new' && c.platform !== 'tiktok' ? [{ label: t('Masquer le commentaire'), danger: true, onClick: async () => { if (await confirmDialog({ message: t('Masquer ce commentaire pour tout le monde ?'), confirmLabel: t('Masquer'), danger: true })) run(() => commentAction(org, c.id, 'hide')) } }] : []),
     ...(c.status === 'new' ? [{ label: keyword ? t('Marquer comme contacté') : t('Marquer comme traité'), onClick: () => run(() => commentAction(org, c.id, keyword ? 'contacted' : 'ignore')) }] : []),
     ...(c.status !== 'new' ? [{ label: t('Remettre à traiter'), onClick: () => run(() => commentAction(org, c.id, 'reopen')) }] : []),
     ...(c.profile_url ? [{ label: t('Ouvrir le profil'), href: c.profile_url }] : []),

@@ -17,6 +17,7 @@ import {
 } from '../../api/securite'
 import { stepUpCancelled, useStepUp } from '../../components/StepUp'
 import { Icon, Msg, Sheet, Skeleton } from '../../components/ui'
+import { confirmDialog } from '../../components/confirm'
 import { fmtAgo } from '../../format'
 import { locale, t } from '../../i18n'
 import { qrMatrix, qrPath } from '../../qr'
@@ -134,10 +135,13 @@ export default function Security() {
     if (r.recovery_codes?.length) setCodes(r.recovery_codes)
     return t('Clé d’accès « {name} » ajoutée.', { name: r.name })
   })
-  const dropKey = (k: Passkey) => {
+  const dropKey = async (k: Passkey) => {
     const last = tf && !tf.totp_enabled && tf.passkeys.length === 1
-    if (!window.confirm(last ? t('Retirer « {name} » ? C’est votre seule méthode : la vérification en deux étapes sera désactivée.', { name: k.name || t('Clé d’accès') })
-      : t('Retirer la clé « {name} » ?', { name: k.name || t('Clé d’accès') }))) return
+    if (!await confirmDialog({
+      message: last ? t('Retirer « {name} » ? C’est votre seule méthode : la vérification en deux étapes sera désactivée.', { name: k.name || t('Clé d’accès') })
+        : t('Retirer la clé « {name} » ?', { name: k.name || t('Clé d’accès') }),
+      confirmLabel: t('Retirer'), danger: true,
+    })) return
     run(async () => { await removePasskey(k.id); await load2fa(); return t('Clé retirée.') })
   }
   const startTotp = () => run(async () => { setSetup(await totpSetup()); setCode(''); setCopied(false) })
@@ -162,9 +166,10 @@ export default function Security() {
   }
 
   // ---- Appareils
-  const revoke = (s: SessionRow) => {
-    if (s.current) { if (window.confirm(t('Se déconnecter de cet appareil ?'))) signOut(); return }
-    if (!window.confirm(t('Déconnecter « {name} » ? Il faudra s’y reconnecter.', { name: s.label }))) return
+  const revoke = async (s: SessionRow) => {
+    // Cet appareil : « Se déconnecter », sans question (rien n'est perdu, comme le menu du compte).
+    if (s.current) { signOut(); return }
+    if (!await confirmDialog({ message: t('Déconnecter « {name} » ? Il faudra s’y reconnecter.', { name: s.label }), confirmLabel: t('Déconnecter'), danger: true })) return
     run(async () => {
       const r = await revokeSession(s)
       if (r.current) { await signOut(); return }
@@ -172,8 +177,8 @@ export default function Security() {
       return t('Appareil déconnecté.')
     })
   }
-  const revokeOthers = () => {
-    if (!window.confirm(t('Déconnecter tous les autres appareils ? Celui-ci reste connecté.'))) return
+  const revokeOthers = async () => {
+    if (!await confirmDialog({ message: t('Déconnecter tous les autres appareils ? Celui-ci reste connecté.'), confirmLabel: t('Déconnecter les autres'), danger: true })) return
     run(async () => {
       const r = await revokeOtherSessions()
       await loadDevs()

@@ -40,6 +40,9 @@ courses. Les migrations sont une **étape dédiée**, jouée **une seule fois, A
   rien à faire de plus. Rejouer à la demande : `make migrate`.
 - **Prod** : `deploy.sh` joue `docker compose run --rm api alembic upgrade head`
   **entre** le build et le `up -d` (un seul process de migration).
+- **Versions** : chaque déploiement de `master` pose le tag suivant (`v1.1.1`, `v1.1.2`…),
+  affiché par les sites, l'app et `GET /api/version`. Le mineur se monte à la main. Mise en route
+  (tag `v1.1.0` à créer une fois) : [docs/CI.md, « Versions »](docs/CI.md#versions-tags-vmajeurmineurcorrectif).
 
 L'acquisition du verrou de migration (`pg_advisory_lock`) est **bornée** (~30 s,
 `statement_timeout`) : en cas de contention, la migration échoue avec une erreur

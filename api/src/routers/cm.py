@@ -80,6 +80,7 @@ from src.services import cm_archive
 from src.services import cm_storage
 from src.services import cm_paging as paging
 from src.services import cm_jobs
+from src.services import cm_journeys
 from src.services import cm_library
 from src.services import gdrive_service as gd
 from src.services import cm_service as cm
@@ -1234,6 +1235,7 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
             await ig.subscribe_messages(long["access_token"])
         except Exception as e:  # noqa: BLE001 - réessayé à l'ouverture des messages
             logger.info("Instagram : abonnement webhook à la connexion impossible (%s)", getattr(e, "code", type(e).__name__))
+    await cm_journeys.milestone(db, user, cm_journeys.ACCOUNT_CONNECTED)
     return {"account": _ig_out(acc), "org_id": tenant.org_id}
 
 
@@ -1587,6 +1589,7 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
     await db.execute(sa_update(CmProposal).where(CmProposal.asset_id == asset.id, CmProposal.status == "open")
                      .values(status="used"))
     await db.commit()
+    await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
     for row in targets:
         if row.scheduled_at <= now:
             due.append(row.id)
@@ -1990,6 +1993,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
             t.scheduled_at = now
             due.append(t.id)
     await db.commit()
+    await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
     for target_id in due:
         cm_jobs.launch(target_id)
     _, names = await _tenant_index(db, tenant)

@@ -16,6 +16,7 @@ import {
 } from '../api/comptes'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Empty, GroupDot, Icon, Msg, Sheet, Skeleton } from '../components/ui'
+import { confirmDialog } from '../components/confirm'
 import { MoreMenu } from '../components/CommentCard'
 import { SearchBox } from '../components/list'
 import { short } from '../format'
@@ -518,12 +519,12 @@ function TodoBlock({ accounts, transfers, requests, busy, highlight, home, onOpe
             {r.message && <span className="muted"> « {r.message} »</span>}
           </span>
           <span className="todo-actions">
-            <button type="button" className="btn btn-sm btn-primary" disabled={busy === `r${r.id}`} onClick={() => {
-              if (window.confirm(t('Donner {account} à {who} ? Le compte part avec ses publications à venir ; l’historique reste chez vous.', { account: nameOf(r), who: who(r) })))
+            <button type="button" className="btn btn-sm btn-primary" disabled={busy === `r${r.id}`} onClick={async () => {
+              if (await confirmDialog({ message: t('Donner {account} à {who} ? Le compte part avec ses publications à venir ; l’historique reste chez vous.', { account: nameOf(r), who: who(r) }), confirmLabel: t('Donner le compte') }))
                 onAct(`r${r.id}`, () => acceptAccountRequest(r.id), t('{account} a été transféré.', { account: nameOf(r) }))
             }}>{t('Accepter')}</button>
-            <button type="button" className="btn btn-sm" disabled={busy === `r${r.id}`} onClick={() => {
-              if (window.confirm(t('Refuser la demande ? Le compte reste chez vous. La personne pourra s’adresser au support de Chapote.')))
+            <button type="button" className="btn btn-sm" disabled={busy === `r${r.id}`} onClick={async () => {
+              if (await confirmDialog({ message: t('Refuser la demande ? Le compte reste chez vous. La personne pourra s’adresser au support de Chapote.'), confirmLabel: t('Refuser'), danger: true }))
                 onAct(`r${r.id}`, () => declineAccountRequest(r.id), t('Demande refusée.'))
             }}>{t('Refuser')}</button>
           </span>

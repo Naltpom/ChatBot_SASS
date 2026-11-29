@@ -5,6 +5,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { addStorage, getAccounts, getStorages, patchStorage, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage, type StorageItem, type Storages } from '../api'
 import { useLoad, useRole, useSession } from '../session'
 import { Icon, Msg, Sheet } from './ui'
+import { confirmDialog } from './confirm'
 import { locale, t } from '../i18n'
 import { noteDriveReturn } from '../drive-return'
 
@@ -88,8 +89,8 @@ export function StorageCard() {
         <StorageRow key={s.id} s={s} canAdmin={canAdmin} accounts={accounts.data || []} groups={groups}
                     first={i === 0} last={i === list.length - 1} onMove={d => move(i, d)}
                     onSave={body => run(() => patchStorage(org, s.id, body), t('Stockage enregistré.'))}
-                    onRemove={() => {
-                      if (window.confirm(list.length === 1 ? t('Retirer « {name} » ? Les fichiers déjà rangés restent dans le Drive. Sans stockage, impossible de publier.', { name: s.name }) : t('Retirer « {name} » ? Les fichiers déjà rangés restent dans le Drive.', { name: s.name })))
+                    onRemove={async () => {
+                      if (await confirmDialog({ message: list.length === 1 ? t('Retirer « {name} » ? Les fichiers déjà rangés restent dans le Drive. Sans stockage, impossible de publier.', { name: s.name }) : t('Retirer « {name} » ? Les fichiers déjà rangés restent dans le Drive.', { name: s.name }), confirmLabel: t('Retirer'), danger: true }))
                         run(() => removeStorage(org, s.id), t('Stockage retiré.'))
                     }} />
       ))}

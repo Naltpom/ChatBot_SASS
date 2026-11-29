@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { changePassword, forgotPasswordFor, saveName } from '../../api'
 import { Icon, Msg } from '../../components/ui'
+import { confirmDialog } from '../../components/confirm'
 import { useSession } from '../../session'
 import { t } from '../../i18n'
 import { SetHead } from './shared'
@@ -36,8 +37,8 @@ export default function Account() {
     run(async () => { await changePassword(pw.current, pw.next); setPw({ current: '', next: '' }); return t('Mot de passe changé.') })
   }
   const sendLink = () => run(async () => { await forgotPasswordFor(me!.email); setPwSent(true); return t('Un e-mail a été envoyé à {email} : ouvrez le lien pour choisir votre mot de passe.', { email: me!.email }) })
-  const askDelete = () => {
-    if (!window.confirm(t('Toutes vos données Chapote seront supprimées sous 7 jours (comptes connectés, planning, bibliothèque, commentaires). Un e-mail de demande va s’ouvrir. Continuer ?'))) return
+  const askDelete = async () => {
+    if (!await confirmDialog({ message: t('Toutes vos données Chapote seront supprimées sous 7 jours (comptes connectés, planning, bibliothèque, commentaires). Un e-mail de demande va s’ouvrir. Continuer ?'), confirmLabel: t('Continuer'), danger: true })) return
     const subject = encodeURIComponent('Suppression de mon compte Chapote')
     const body = encodeURIComponent(`Bonjour,\n\nJe demande la suppression de mon compte Chapote et de toutes mes données.\nCompte : ${me?.email}\n\nMerci.`)
     window.location.href = `mailto:${PRIVACY_EMAIL}?subject=${subject}&body=${body}`

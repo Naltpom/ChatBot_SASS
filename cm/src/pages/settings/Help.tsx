@@ -1,8 +1,11 @@
 // Réglages → Aide et avis : « Donner mon avis » (trois questions, FeedbackSheet ; ?avis=1 l'ouvre, c'est
-// l'adresse de /avis et des anciens liens), les textes légaux et la version du site.
-import { useState } from 'react'
+// l'adresse de /avis et des anciens liens), les textes légaux, la version du site (tag du déploiement, version.ts)
+// et celle du serveur (GET /api/version).
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { getApiVersion } from '../../api'
 import FeedbackSheet from '../../components/FeedbackSheet'
+import { WEB_VERSION } from '../../version'
 import { Icon, type IconName } from '../../components/ui'
 import { t } from '../../i18n'
 import { SetHead } from './shared'
@@ -19,6 +22,8 @@ export default function Help() {
   const nav = useNavigate()
   const [feedback, setFeedback] = useState(() => new URLSearchParams(search).get('avis') === '1')
   const close = () => { setFeedback(false); if (search) nav(pathname, { replace: true }) }
+  const [apiVersion, setApiVersion] = useState<string | null>(null)
+  useEffect(() => { getApiVersion().then(setApiVersion) }, [])
   return (
     <>
       <SetHead title={t('Aide et avis')} />
@@ -34,7 +39,8 @@ export default function Help() {
         <Row to="/politique-ia" icon="bolt" label={t('Politique IA')} />
       </section>
       <p className="tiny muted" style={{ textAlign: 'center', margin: 0 }}>
-        Chapote CM · {t('version du {date}', { date: __CM_BUILD__ })} · cm.chapote.fr · {t('même compte que chapote.fr')}
+        Chapote CM {WEB_VERSION} · {t('version du {date}', { date: __CM_BUILD__ })} · cm.chapote.fr · {t('même compte que chapote.fr')}
+        {apiVersion && <><br />{t('Serveur {version}', { version: apiVersion })}</>}
       </p>
       {feedback && <FeedbackSheet onClose={close} />}
     </>

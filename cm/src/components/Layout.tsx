@@ -1,17 +1,17 @@
 // Coque de l'application, alignée sur l'app mobile (docs/CM.md).
-// Ordinateur : barre latérale [+ Nouvelle publication] Planning · Stats · Commentaires · Assistant · À valider
+// Ordinateur : barre latérale [+ Nouvelle publication] Planning · Stats · Commentaires · À valider
 // (toujours là) · « Gérer » : Comptes · Partage · Bibliothèque ; en haut, le titre de la page, la cloche et
 // l'avatar (Réglages, Aide et avis, Se déconnecter…). Téléphone : onglets en bas comme l'app ; en haut le titre,
 // la cloche et l'avatar, qui ouvre la feuille « Moi » (Comptes, Partage, À valider, Réglages…).
 // Pages de suivi (Planning, Stats, Vidéos, Commentaires, À valider) : barre de filtres (Tous, groupes, comptes) ;
 // sur téléphone, une puce « Afficher : … ».
+// L'assistant n'est pas dans la navigation : c'est la bulle en bas à droite (ChapoteAssistant, monté dans main.tsx).
 // Pas d'« espaces » visibles.
 import { StorageGate } from './Storage'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useSession } from '../session'
 import { getProposalCount, getUnread, PLATFORM_LABEL, type Account, type Group } from '../api'
-import { assistantEnabled, openAssistant } from './ChapoteAssistant'
 import { PlatformLogo } from './PlatformLogo'
 import { useDesktop } from '../hooks'
 import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
@@ -24,8 +24,9 @@ import LegalBanner from './LegalBanner'
 import { useNewsUnseen } from '../news'
 import { takeWelcomeReturn } from '../onboarding'
 import { t } from '../i18n'
+import { AppVersion } from './AppVersion'
 
-// Barre du bas (téléphone) : Planning · Stats · « + » · Commentaires (compteur) · Assistant (ou Bibliothèque).
+// Barre du bas (téléphone) : Planning · Stats · « + » · Commentaires (compteur) · Bibliothèque.
 // Le reste est rangé dans la feuille « Moi » de l'avatar.
 const NAV: { to: string; label: string; icon: IconName; also?: string[] }[] = [
   { to: '/planning', label: 'Planning', icon: 'calendar' },
@@ -45,10 +46,11 @@ const ME_MENU = (superadmin: boolean): NavItem[] => [
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
-/** Feuille « Moi » sur téléphone : ce qui n'est pas dans la barre du bas (Bibliothèque y est quand l'assistant
- *  n'est pas proposé : elle n'est alors pas répétée ici). Mêmes libellés que l'app. */
+/** Feuille « Moi » sur téléphone : ce qui n'est pas dans la barre du bas (Bibliothèque y est toujours : elle n'est
+ *  pas répétée ici). Mêmes libellés que l'app. */
 const ME_SHEET = (superadmin: boolean): NavItem[] => [
-  ...MANAGE.filter(n => assistantEnabled || n.to !== '/bibliotheque'),{ to: '/a-valider', label: 'À valider', icon: 'check', wait: 'drafts', hint: 'Vidéos préparées automatiquement depuis votre Drive' },
+  ...MANAGE.filter(n => n.to !== '/bibliotheque'),
+  { to: '/a-valider', label: 'À valider', icon: 'check', wait: 'drafts', hint: 'Vidéos préparées automatiquement depuis votre Drive' },
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
@@ -199,7 +201,8 @@ function HeaderActions({ waiting }: { waiting: Waiting }) {
   const superadmin = !!me?.is_superadmin
   const badge = desktop ? desktopAvatarBadge(waiting) : avatarBadge(waiting)
   const what = badgeKeys(desktop).filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
-  const logout = () => { setOpen(false); if (window.confirm(t('Se déconnecter ?'))) signOut() }
+  // Se déconnecter : tout de suite, sans question (rien n'est perdu ; c'est l'usage).
+  const logout = () => { setOpen(false); signOut() }
   return (
     <span className="row-nw" style={{ gap: 2, position: 'relative' }} ref={box}>
       <NotificationBell />
@@ -291,12 +294,6 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const waiting: Waiting = { invitations, reconnect, drafts, news }
   const unread = useUnread(pathname)
   const unreadLabel = unread > 1 ? t('{n} commentaires ou messages non lus', { n: unread }) : t('{n} commentaire ou message non lu', { n: unread })
-  // L'assistant s'ouvre depuis la navigation : plus de bulle flottante dans l'application.
-  useEffect(() => {
-    if (!assistantEnabled) return
-    document.documentElement.classList.add('assistant-in-nav')
-    return () => document.documentElement.classList.remove('assistant-in-nav')
-  }, [])
 
   // Étape d'identité (même règle que l'app) : sous l'âge minimum, le site reste fermé jusqu'à l'anniversaire ;
   // étape pas faite (nom, date de naissance, conditions), retour à /bienvenue. /compte reste ouvert.
@@ -315,7 +312,6 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
               {n.to === '/commentaires' && unread > 0 && <span className="nav-badge" aria-label={unreadLabel}>{badgeText(unread)}</span>}
             </NavLink>
           ))}
-          {assistantEnabled && <button type="button" className="side-btn" onClick={openAssistant}><Icon name="star" />{t('Assistant')}</button>}
           <NavLink to="/a-valider"><Icon name="check" />{t('À valider')}
             {drafts > 0 && <span className="nav-badge" aria-label={waitLabel('drafts', drafts)}>{badgeText(drafts)}</span>}
           </NavLink>
@@ -330,6 +326,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
             )
           })}
         </nav>
+        <AppVersion />
       </aside>
 
       <div style={{ minWidth: 0 }}>
@@ -358,9 +355,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
           <NavLink to="/commentaires" className={() => (pathname.startsWith('/commentaires') ? 'active' : '')}>
             <span className="tab-ic"><Icon name="comment" size={22} /><Count n={unread} label={unreadLabel} /></span>{t('Commentaires')}
           </NavLink>
-          {assistantEnabled
-            ? <button type="button" className="tab-btn" onClick={openAssistant}><Icon name="star" size={22} />{t('Assistant')}</button>
-            : <NavLink to="/bibliotheque" className={() => (pathname.startsWith('/bibliotheque') ? 'active' : '')}><Icon name="folder" size={22} />{t('Bibliothèque')}</NavLink>}
+          <NavLink to="/bibliotheque" className={() => (pathname.startsWith('/bibliotheque') ? 'active' : '')}><Icon name="folder" size={22} />{t('Bibliothèque')}</NavLink>
         </nav>
       )}
     </div>

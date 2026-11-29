@@ -8,7 +8,6 @@ import { Pressable, View } from 'react-native'
 import { getPosts } from '../lib/api'
 import { call } from '../lib/http'
 import { t } from '../lib/i18n'
-import { enablePush, getPush, pushUnsupported } from '../lib/push'
 import { useSession } from '../lib/session'
 import { useOwnAccounts, useSetupOrg, useSharedAccounts } from './steps'
 import { Card, Icon, Txt } from '../ui/kit'
@@ -24,13 +23,11 @@ export function StartChecklist() {
   const shared = useSharedAccounts()
   const org = useSetupOrg()
   const [hidden, setHidden] = useState<boolean | null>(null)
-  const [push, setPush] = useState<boolean | null>(null)
   const [hasPost, setHasPost] = useState<boolean | null>(null)
   const [mailSent, setMailSent] = useState(false)
   const key = `cm.checklist.hidden.${me?.id}`
   useEffect(() => { AsyncStorage.getItem(key).then(v => setHidden(v === '1')).catch(() => setHidden(false)) }, [key])
   useFocusEffect(useCallback(() => {
-    getPush().then(p => setPush(p.enabled)).catch(() => setPush(null))
     if (own.length) getPosts(org, new Date(Date.now() - 90 * 864e5), new Date(Date.now() + 365 * 864e5), { limit: 1 })
       .then(p => setHasPost(p.length > 0)).catch(() => setHasPost(null))
   }, [own.length, org]))
@@ -46,12 +43,12 @@ export function StartChecklist() {
     // Vérification de l'e-mail demandée après la 1re victoire, pas à l'inscription.
     ...(hasPost && me && me.email_verified === false ? [{ key: 'email', title: mailSent ? t('E-mail envoyé à {email} : ouvrez le lien', { email: me.email }) : t('Confirmer mon adresse e-mail'), done: false,
       run: () => { call('/api/auth/verify-email/request', { method: 'POST', body: '{}' }).then(() => setMailSent(true)).catch(() => setMailSent(true)) } }] : []),
-    ...(pushUnsupported() ? [] : [{ key: 'push', title: t('Être prévenu quand une vidéo part'), done: !!push, run: () => { enablePush().then(r => { if (typeof r !== 'string') setPush(r.enabled) }) } }]),
-    { key: 'invite', title: t('Inviter quelqu’un de l’équipe (facultatif)'), done: false, run: () => router.push('/people') },
+    // Notifications et invitations : proposées ailleurs (Réglages › Notifications, Partage), jamais ici — la carte
+    // ne reste affichée que tant qu'il manque l'essentiel pour publier.
   ]
-  const total = items.length - 1  // l'invitation reste facultative
-  const count = items.filter(i => i.done && i.key !== 'invite').length
-  if (hidden !== false || push === null || count >= total) return null
+  const total = items.length
+  const count = items.filter(i => i.done).length
+  if (hidden !== false || count >= total || (own.length > 0 && hasPost === null)) return null
   const hide = () => { setHidden(true); AsyncStorage.setItem(key, '1').catch(() => {}) }
 
   return (

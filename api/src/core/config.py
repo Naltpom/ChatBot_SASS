@@ -3,6 +3,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     ENV: str = "dev"
+    # Version déployée (tag git vX.Y.Z, calculé par deploy.sh et passé au build de l'image) ; « dev » en local.
+    # Lue par GET /api/version et notée sur chaque avis envoyé (Réglages → Aide et avis).
+    APP_VERSION: str = "dev"
 
     DATABASE_URL: str = "postgresql+asyncpg://chatbot:chatbot_secret@localhost:5433/chatbot_saas"
 
@@ -184,6 +187,11 @@ class Settings(BaseSettings):
     CM_MEDIA_DIR: str = "/app/cm_media"
     CM_MEDIA_MAX_GB: int = 50
     CM_MAX_UPLOAD_MB: int = 1024
+    # Parcours d'inscription cachés (docs/CM.md « Parcours d'inscription ») : temps laissé pour finaliser
+    # l'inscription une fois la vidéo programmée (minutes), et place totale de la zone temporaire des comptes
+    # provisoires (Go, sous CM_MEDIA_DIR/parcours : privé, jamais servi).
+    CM_JOURNEY_WINDOW_MINUTES: int = 15
+    CM_TEMP_POOL_GB: int = 10
     # Relevé des statistiques de chaque compte (heures).
     CM_STATS_EVERY_HOURS: int = 1
     # Autorisations TikTok supplémentaires, à poser SEULEMENT une fois validées par

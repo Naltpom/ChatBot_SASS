@@ -149,10 +149,11 @@ async def test_contact_public(pg_session, cmenv, monkeypatch):
         assert (await c.http.post("/api/cm/mobile/contact", json={**ok, "elapsed_ms": 500})).status_code == 200
         assert sent == []
         assert (await c.http.post("/api/cm/mobile/contact", json={**ok, "email": "lea@exemple"})).status_code == 400
-        assert (await c.http.post("/api/cm/mobile/contact", json=ok)).status_code == 200
+        assert (await c.http.post("/api/cm/mobile/contact", json={**ok, "client": {"platform": "web", "app_version": "v1.1.2"}})).status_code == 200
     assert len(sent) == 1
     to, subject, body, kw = sent[0]
     assert to == ["root@t.dev"] and kw["reply_to"] == "lea@exemple.fr" and "Léa" in subject and "3 comptes" in body
+    assert "Depuis : site v1.1.2 · API " in body
 
 
 @pytest.mark.real_db

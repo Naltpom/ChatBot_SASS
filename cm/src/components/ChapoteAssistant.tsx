@@ -64,9 +64,9 @@ declare global {
 
 const widgetApi = () => window.ChapoteWidget?.[BOT_KEY]
 
-/** L'assistant est disponible (activé et clé valide) : il s'ouvre alors depuis la navigation. */
+/** L'assistant est disponible (activé et clé valide) : la bulle s'affiche alors en bas à droite. */
 export const assistantEnabled = ENABLED && /^pk_[A-Za-z0-9_-]{10,64}$/.test(BOT_KEY)
-/** Ouvre le panneau de l'assistant (charge le widget au premier appel). */
+/** Ouvre le panneau de l'assistant (charge le widget au premier appel) : pour un lien « Poser une question ». */
 export function openAssistant() { if (assistantEnabled) injectWidget(true) }
 
 /** Charge widget.js une seule fois. `openNow` : ouvrir le panneau (tout de suite s'il est prêt,
@@ -93,13 +93,32 @@ function injectWidget(openNow: boolean) {
   document.body.appendChild(s)
 }
 
-/** Bulle de l'assistant (secondaire). `loadOn="click"` : rien n'est chargé avant le clic. */
+// Info-bulle montrée d'elle-même une seule fois par navigateur (ensuite : au survol et au focus).
+const TIP_SEEN = 'cm.assistant-tip-seen'
+
+/** Bulle de l'assistant (secondaire), en bas à droite, avec son info-bulle. `loadOn="click"` : rien n'est chargé
+ *  avant le clic. Quand widget.js est prêt, sa bulle prend la place de la nôtre ; l'info-bulle reste (styles.css). */
 export default function ChapoteAssistant({ loadOn = 'idle', signedIn = false }: { loadOn?: 'idle' | 'click'; signedIn?: boolean }) {
-  const active = ENABLED && /^pk_[A-Za-z0-9_-]{10,64}$/.test(BOT_KEY)
+  const active = assistantEnabled
   const [look, setLook] = useState<Look | null>(null)
   const [ready, setReady] = useState(false)   // widget.js prêt : sa propre bulle remplace la nôtre
   const [broken, setBroken] = useState(false) // widget indisponible : plus de bulle du tout
   const [loading, setLoading] = useState(false)
+  const [intro, setIntro] = useState(false)   // info-bulle affichée d'elle-même (première visite)
+
+  // Première visite : l'info-bulle apparaît 6 s, peu après la bulle, puis plus jamais d'elle-même.
+  useEffect(() => {
+    if (!active) return
+    let seen = true
+    try { seen = localStorage.getItem(TIP_SEEN) === '1' } catch { /* stockage indisponible : on ne montre rien */ }
+    if (seen) return
+    const show = window.setTimeout(() => {
+      setIntro(true)
+      try { localStorage.setItem(TIP_SEEN, '1') } catch { /* idem */ }
+    }, 1500)
+    const hide = window.setTimeout(() => setIntro(false), 7500)
+    return () => { window.clearTimeout(show); window.clearTimeout(hide) }
+  }, [active])
 
   // Couleur et thème : lecture au montage et quand le widget devient prêt, puis à chaque
   // changement de couleur (data-palette), de thème choisi (data-theme) ou de mode de l'appareil.
@@ -172,24 +191,30 @@ export default function ChapoteAssistant({ loadOn = 'idle', signedIn = false }: 
     }
   }, [active, loadOn])
 
-  if (!active || ready || broken || !look) return null
+  if (!active || broken || !look) return null
 
-  const onClick = () => { setLoading(true); injectWidget(true) }
+  const onClick = () => { setLoading(true); setIntro(false); injectWidget(true) }
+  // Même texte que le nom de la bulle : masqué aux lecteurs d'écran (ils lisent déjà le nom).
+  const tip = <span className={intro && !loading ? 'cm-assistant-tip show' : 'cm-assistant-tip'} aria-hidden="true">{t('Une question ? Demandez à l’assistant')}</span>
+  if (ready) return tip
 
   return (
-    <button
-      type="button"
-      className="cm-assistant-bubble"
-      onClick={onClick}
-      aria-label={t('Poser une question à l’assistant')}
-      aria-busy={loading || undefined}
-      style={{ background: look.color, color: look.colorText }}
-    >
-      {/* Même icône « ? » que la bulle du widget (icon: help). */}
-      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9.2" /><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.9c-.8.35-1 .9-1 1.7" />
-        <circle cx="12" cy="16.8" r="1.15" fill="currentColor" stroke="none" />
-      </svg>
-    </button>
+    <>
+      {tip}
+      <button
+        type="button"
+        className="cm-assistant-bubble"
+        onClick={onClick}
+        aria-label={t('Poser une question à l’assistant')}
+        aria-busy={loading || undefined}
+        style={{ background: look.color, color: look.colorText }}
+      >
+        {/* Même icône « ? » que la bulle du widget (icon: help). */}
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.2" /><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.9c-.8.35-1 .9-1 1.7" />
+          <circle cx="12" cy="16.8" r="1.15" fill="currentColor" stroke="none" />
+        </svg>
+      </button>
+    </>
   )
 }

@@ -24,6 +24,14 @@ git fetch origin --quiet
 git checkout "${DEPLOY_BRANCH}"
 git reset --hard "origin/${DEPLOY_BRANCH}"
 
+# Version déployée (docs/CI.md « Versions ») : le tag vX.Y.Z posé par le workflow Deploy sur master
+# (« v1.1.2 »), sinon le dernier tag + l'écart (« v1.1.2-3-gabc1234 », autre branche), sinon le sha court.
+# Passée aux builds (docker-compose.prod.yml) : API (GET /api/version), cm, chapote.fr, music.
+git fetch origin --tags --force --quiet || echo "   ⚠ tags non récupérés : version approximative" >&2
+APP_VERSION="$(git describe --tags --match 'v[0-9]*' --always 2>/dev/null || git rev-parse --short HEAD)"
+export APP_VERSION
+echo "==> version : ${APP_VERSION}"
+
 # -----------------------------------------------------------------------------
 # Build du plugin WordPress « Chapote Bot Manager » (AVANT le build de l'app)
 # -----------------------------------------------------------------------------

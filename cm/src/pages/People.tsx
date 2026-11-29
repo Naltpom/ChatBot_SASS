@@ -19,6 +19,7 @@ import {
 } from '../components/groups-logic'
 import { SearchBox } from '../components/list'
 import { Avatar, Empty, GroupDot, Icon, Msg, Sheet, Skeleton } from '../components/ui'
+import { confirmDialog } from '../components/confirm'
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
 
@@ -134,7 +135,7 @@ function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose: () =>
             {p.groups.map(g => (
               <ShareRow key={g.share_id} lead={<GroupDot color={g.group_color} />} title={g.group_name} sub={`${n_comptes(g.accounts)} · ${t(STATUS_NAME[g.status])}`}
                         busy={busy === `x${g.share_id}`} removeLabel={t('Retirer de {group}', { group: g.group_name })}
-                        onRemove={p.can_manage ? () => window.confirm(t('Retirer l’accès de {email} au groupe « {group} » ?', { email: p.email, group: g.group_name }))
+                        onRemove={p.can_manage ? async () => await confirmDialog({ message: t('Retirer l’accès de {email} au groupe « {group} » ?', { email: p.email, group: g.group_name }), confirmLabel: t('Retirer l’accès'), danger: true })
                           && run(`x${g.share_id}`, () => removeGroupShare(g.group_id, g.share_id), t('Accès retiré.'), p.groups.length === 1 && !p.other_access.length) : undefined}
                         controls={<RoleSelect value={g.role} label={t('Niveau sur {group}', { group: g.group_name })} disabled={!p.can_manage || g.status === 'declined' || busy === `r${g.share_id}`}
                           onChange={r => run(`r${g.share_id}`, () => setPersonRole(p.email, r, [g.group_id]), t('Niveau sur « {group} » : {role}.', { group: g.group_name, role: t(ROLE_NAME[r]) }))} />} />
@@ -166,7 +167,7 @@ function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose: () =>
         <div className="row" style={{ gap: 8 }}>
           {hasPending(p) && <button type="button" className="btn btn-sm" disabled={busy === 'resend'} onClick={() => run('resend', () => resendPerson(p.email), t('Invitation renvoyée à {email}.', { email: p.email }))}>{t('Renvoyer l’invitation')}</button>}
           <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy === 'rm'}
-                  onClick={() => window.confirm(t('Retirer tous les accès de {email} ? Vos comptes, le planning et la bibliothèque restent.', { email: p.email }))
+                  onClick={async () => await confirmDialog({ message: t('Retirer tous les accès de {email} ? Vos comptes, le planning et la bibliothèque restent.', { email: p.email }), confirmLabel: t('Retirer l’accès partout'), danger: true })
                     && run('rm', () => removeEverywhere(p.email), t('Accès de {email} retirés.', { email: p.email }), true)}>
             {t('Retirer l’accès partout')}
           </button>
@@ -226,7 +227,7 @@ function WithMeView({ list, onChanged }: { list: SharedWithMe[]; onChanged: (tex
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const leave = async (key: string, question: string, org: number, group?: number) => {
-    if (!window.confirm(question)) return
+    if (!await confirmDialog({ message: question, confirmLabel: group != null ? t('Quitter') : t('Tout quitter'), danger: true })) return
     setBusy(key); setErr('')
     try { await leaveShare(org, group); await refresh(); await reloadGroups(); onChanged(t('C’est fait : vous n’y avez plus accès.')) }
     catch (e) { setErr((e as Error).message) } finally { setBusy(null) }

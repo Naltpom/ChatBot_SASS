@@ -150,9 +150,14 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
 ## Navigation et Réglages (web et app, mêmes libellés)
 
 - **Ordinateur** (`cm/src/components/Layout.tsx`) : barre latérale [+ Nouvelle publication] Planning · Stats ·
-  Commentaires · Assistant (si activé) · À valider (toujours visible) · « Gérer » : Comptes (● si un de mes comptes
+  Commentaires · À valider (toujours visible) · « Gérer » : Comptes (● si un de mes comptes
   est à reconnecter) · Partage (● invitations) · Bibliothèque. Barre du haut : titre de la page · cloche · avatar ▾
-  (Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin · Se déconnecter).
+  (Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin · Se déconnecter, sans question).
+- **Assistant** (site, si activé) : pas dans la navigation ; une bulle en bas à droite avec une info-bulle
+  (`ChapoteAssistant`, voir `docs/WIDGET_CM.md`). Sur téléphone, la barre du bas finit toujours par Bibliothèque
+  (elle n'est donc pas répétée dans la feuille « Moi » du site).
+- **Confirmations** (site) : jamais de fenêtre du navigateur ; `confirmDialog()` (`cm/src/components/confirm.tsx`)
+  ouvre une feuille « Annuler / geste », seulement pour ce qui retire, efface ou ne se défait pas.
 - **Téléphone** (web et app, `mobile/src/ui/ScopeBar.tsx`) : en-tête = titre de la page · cloche · avatar ; l'avatar
   ouvre la feuille « Moi » (Comptes · Partage · Bibliothèque · À valider · Réglages · Quoi de neuf · Aide et avis).
   Sa pastille : le nombre d'invitations, sinon un point (compte à reconnecter, vidéos à valider), jamais une somme.
@@ -194,6 +199,138 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
   depuis les dossiers Drive de la Bibliothèque (lien).
 - Test : `api/scripts/seed_test_accounts.py` crée cm-solo / cm-agence / cm-monteur / cm-client @example.com
   (mot de passe `chapote-test`, sans 2FA) pour essayer chaque profil, de 1 compte à une agence.
+
+## Parcours d'inscription
+
+Trois parcours cachés pour comparer des façons de s'inscrire avec des personnes invitées par le product owner. Il
+envoie lui-même les liens : ils ne sont liés nulle part et les pages sont en `noindex`. Les adresses sont dans
+**une seule constante**, `cm/src/parcours.ts` (`JOURNEY_PATHS`) : `/parcours/classique`, `/parcours/planifier`,
+`/parcours/discussion`. Une personne déjà connectée qui ouvre un de ces liens va sur `/planning`.
+Code : `api/src/services/cm_journeys.py` (parcours, accès bêta, étapes), `cm_provisional.py` (compte provisoire),
+`cm_temp_storage.py` (zone temporaire), `routers/cm_journeys.py` (routes `/api/cm/journeys/…`),
+`models/cm_journey.py` + `users.cm_signup_journey` (migration `c1a0de5e5509`) ; site : `cm/src/pages/parcours/*`,
+`cm/src/parcours-logic.ts` (compte à rebours, testé), entonnoir `cm/src/pages/JourneyFunnel.tsx` ; tests
+`api/tests/test_cm_journeys.py`. Parcours « discussion » : voir plus bas.
+
+| Variable | Défaut | Effet |
+|---|---|---|
+| `CM_JOURNEY_WINDOW_MINUTES` | `15` | temps laissé pour finaliser l'inscription une fois la vidéo programmée |
+| `CM_TEMP_POOL_GB` | `10` | place totale de la zone temporaire, tous comptes provisoires confondus |
+
+**Accès bêta direct, décidé par le serveur.** Toute personne qui crée son compte par un parcours a l'accès bêta
+(`users.cm_access = beta`, sans l'e-mail « vous faites partie de la bêta ») et son parcours est noté
+(`users.cm_signup_journey`). Rien n'est cru du site : « classique » pose au départ un marqueur **signé** (cookie
+httpOnly `chapote_journey`, 24 h, limité à `/api/auth`) que `POST /api/auth/register` et la création d'un compte
+Google vérifient (`cm_journeys.apply_signup_marker`) ; un marqueur absent ou falsifié ne donne rien. Les comptes
+provisoires reçoivent l'accès à leur finalisation.
+
+**Étapes mesurées** (`cm_journey_milestones`, aucun outil tiers) : parcours ouvert, compte créé, compte connecté,
+publication programmée, Drive connecté, première publication partie, et « temps écoulé » (compte provisoire effacé).
+Une fois par visiteur et par étape ; le visiteur est tiré au départ, les chiffres restent après l'effacement d'un
+compte. `cm_journeys.milestone(db, user, étape)` ne fait jamais échouer l'action mesurée. Entonnoir par parcours
+dans **Bêta et lancement** (`/admin/beta`, `GET /api/cm/journeys/admin`), avec les comptes créés, ceux en cours et
+la place utilisée dans la zone temporaire.
+
+**Parcours 1 « classique ».** L'inscription habituelle (`/inscription` puis `/bienvenue`), inchangée ; elle ne parle
+simplement pas de liste d'attente.
+
+**Parcours 2 « planifier ».** On programme d'abord, on s'inscrit après (`pages/parcours/Planifier.tsx`) :
+1. vidéo, titre, légende, jour et heure (au moins 20 minutes plus tard : `cm_provisional.MIN_LEAD`) ; au clic, le
+   compte provisoire est créé et la vidéo part dans la zone temporaire (les morceaux passent par la route habituelle
+   `PUT /api/cm/posts/{id}/parts/{n}`) ;
+2. connexion du compte TikTok, YouTube ou Instagram (vraie connexion ; les retours `/…/callback` reviennent au
+   parcours), réglages obligatoires du réseau (panneaux de « Nouvelle publication »), « Planifier » : mêmes contrôles
+   que toute publication (`_plan_targets`, puis `submit_post`), et le compte à rebours commence ;
+3. le planning, avec le bandeau « Votre vidéo est prête. Il vous reste 15 minutes… » et le temps restant en direct ;
+   finalisation : e-mail + mot de passe ou Google, l'étape « Vos informations » (âge minimum compris), puis Google
+   Drive. À la connexion du Drive (`cm_library.drive_oauth_exchange` → `cm_provisional.on_drive_connected`), la vidéo
+   sort de la zone temporaire et part dans le Drive (même rangement que les publications archivées,
+   `<compte>/<AAAA-MM>/<date — titre>/`, par `cm_archive` dans la minute), l'accès bêta est donné et une session
+   normale remplace la session provisoire. Sans finalisation à temps, tout est effacé et l'onglet le dit.
+
+**Compte provisoire** (`cm_provisional.py`, table `cm_provisional_users`). Une ligne `users` ordinaire, sans adresse
+réelle (`p-…@provisoire.invalid` : aucun e-mail n'y part jamais, `email_service.send_email` les écarte, les alertes
+aussi), mot de passe aléatoire jamais donné. Création limitée par adresse IP (5 par heure ; 30 départs par heure tous
+parcours). Lié au navigateur : la seule entrée est la session posée au départ (`method = provisional`, courte), dont
+le jeton porte `prov`. `cm_provisional.path_allowed` (lu par `get_current_user` et la garde cm, sans lecture en base)
+ne laisse passer que le parcours, l'envoi de sa vidéo, la connexion des comptes et du Drive, l'étape d'identité,
+l'apparence et la déconnexion (le compte et l'état du lancement en lecture seulement ; chemin entier comparé) ; tout
+le reste répond 403 `X-Cm-Access: provisional`, y compris chapote.fr et music qui partagent le cookie. Maintenance :
+le parcours s'arrête comme le reste (503), et aucun départ. Connexion par mot de passe ou Google, app mobile, lien vers le navigateur et réinitialisation
+du mot de passe : refusés tant que le compte n'est pas finalisé. Durée : 2 h après le départ, puis
+`CM_JOURNEY_WINDOW_MINUTES` à partir de `start_window`. Le ménage (`cm_provisional.purge_expired`, chaque minute dans
+la tâche de fond `cm_jobs.tick`) révoque les jetons des comptes connectés chez la plateforme quand elle le permet
+(TikTok, Google ; Instagram : jetons effacés), retire l'accès Drive éventuel, supprime la vidéo puis le compte (la
+publication, les comptes, les sessions suivent en cascade). Une révocation en échec ne bloque jamais le ménage.
+Finalisation et ménage verrouillent la ligne du compte provisoire : un compte finalisé n'est jamais supprimé ; une
+fois le temps écoulé, il est trop tard pour finaliser et plus rien ne se prépare (410 `journey_expired`). Sous l'âge
+minimum, `GET /me` reste ouvert (l'écran dit pourquoi) et « Recommencer » aussi.
+Adresse seulement tapée (e-mail + mot de passe, jamais vérifiée) : dès que Google prouve ailleurs qu'elle appartient
+à quelqu'un, le compte provisoire la rend (`release_unproven_claim`) ; personne ne bloque ainsi la connexion ou
+l'inscription d'une autre personne.
+
+**Zone temporaire** (`cm_temp_storage.py`) : `<CM_MEDIA_DIR>/parcours/`, dans le volume privé des vidéos programmées
+(jamais servi, jamais sous `UPLOAD_DIR`, fichiers 0600). `CM_TEMP_POOL_GB` pour tous ensemble, réservés avant
+l'envoi sous un verrou Postgres ; zone pleine : 507 `temp_full` et un message poli. Une seule vidéo par compte
+provisoire (une nouvelle remplace l'ancienne), limites d'envoi habituelles (`CM_MAX_UPLOAD_MB`). Pour qu'une seule
+personne ne bloque pas les parcours de tous : une même adresse IP réserve au plus le quart de la zone (une vidéo au
+moins ; 507 `temp_ip_full`), et un envoi arrêté (vidéo pas entière, aucun morceau depuis 10 minutes) rend sa place.
+
+**Publier exige un compte finalisé.** Une seule règle, à un seul endroit : `cm_provisional.publish_refusal`, appelée
+par `cm_jobs.dispatch_target` (heure arrivée, « Publier maintenant », « Réessayer », nouvelles tentatives) et par
+l'envoi des modules TikTok et YouTube (`tiktok_jobs` / `youtube_jobs.process_post`). Refus : la cible passe en échec
+`signup_unfinished`, rien n'est envoyé. Seule exception : la publication de test du parcours « discussion ». Les routes de publication elles-mêmes sont fermées à la session provisoire.
+
+**Parcours 3 « discussion ».** Une conversation guidée, surtout scriptée (`pages/parcours/Discussion.tsx`), qui
+fait publier une vraie vidéo de test avant de créer le compte. Serveur : `services/cm_discussion.py`, routes
+`/api/cm/journeys/discussion/…` (`routers/cm_journeys_discussion.py`, ouvertes à la session provisoire comme tout
+`/journeys/`), migration `c1a0de5e5510` ; tests `api/tests/test_cm_journey_discussion.py`, `cm/src/parcours-estimate.test.ts`,
+`cm/src/parcours-discussion.test.ts`.
+1. Pour qui (ses comptes, ceux d'autres personnes), combien de comptes, quelles plateformes (TikTok, YouTube,
+   Instagram : Facebook n'est pas branché). Le compte provisoire est créé à la première réponse.
+2. Place dans Google Drive : « 0 » ou « Je ne sais pas » montre l'offre au Go « bientôt » avec « Me prévenir »
+   (`PUT /discussion/plan-notify`, `users.cm_plan_notify_at`, étape `plan_notify` comptée dans Bêta et lancement ;
+   aucun paiement, aucun envoi). Tailles et limites expliquées : `cm/src/parcours-estimate.ts` (logique pure, testée)
+   lit les limites que l'API rend (`platform_limits`), reprises des constantes du code : TikTok
+   `tiktok_service.MAX_DURATION_SEC` (600 s) et `max_upload_bytes()`, YouTube Shorts `youtube_service.MAX_DURATION_SEC`
+   (180 s) et `max_upload_bytes()`, Instagram `instagram_service.MAX_VIDEO_SIZE` (300 Mo), `MIN_DURATION_SEC` (3 s),
+   `MAX_DURATION_SEC` (900 s), le tout borné par `CM_MAX_UPLOAD_MB` (les mêmes que `cm_service.check_video_for`).
+   Estimation : N vidéos à la fois × durée × débit (1080p ≈ 10 Mbit/s par défaut, puis le débit mesuré sur la vidéo
+   de test) + 10 %, arrondie au demi-Go ; dite « estimation », elle se précise avec les publications. Chapote ne
+   compresse pas : au-delà de la limite d'une plateforme, la vidéo est refusée pour elle avant la programmation.
+3. Vidéo de test : même zone temporaire et même envoi que « planifier » (`POST /video`, morceaux) ; poids et durée
+   montrés, « C'est typique ? » ajuste l'estimation.
+4. Légende : écrite par la personne (« Corriger l'orthographe seulement », « Reformuler » seulement sur demande) ou
+   proposée à partir de ce qu'elle dit de la vidéo (`POST /discussion/caption`, modes `suggest`, `spelling`,
+   `reword`). Même prestataire, même modèle, même clé que l'assistant de cm (bot assistant de chapote.fr, adaptateurs
+   d'`ai_service`), dans la langue de la personne, 12 demandes par heure et par compte provisoire. « Orthographe
+   seulement » ne change jamais un mot : `cm_discussion.keeps_wording` compare mot à mot et rend le texte d'origine
+   sinon. `MOCK_AI` : réponse fixe, sans appel.
+5. UN compte connecté (vraie connexion, retour au parcours), puis « dans 3 minutes » : `POST /schedule` décide l'heure
+   côté serveur (`cm_discussion.test_time` : maintenant + 3 min ; une heure proposée n'est gardée qu'entre 2 et 5
+   minutes), un seul compte, un seul essai (409 `test_used`), sous le verrou de la ligne provisoire ; il pose
+   `CmProvisional.test_post_id` (retiré si le format est refusé). C'est **la seule exception** à « publier exige un
+   compte finalisé » : `publish_refusal` laisse partir cette publication-là, seulement au parcours « discussion » et
+   avant expiration ; « planifier » reste refusé. À son envoi, `note_test_sent` lance les 15 minutes
+   (`start_window`) et note l'étape `test_published` (filet : `GET /discussion/state` le fait si l'envoi a échoué
+   avant). La vidéo reste dans la zone temporaire après sa publication (`cm_jobs.cleanup` ne la retire pas) pour
+   partir dans le Drive à la finalisation.
+6. Pendant l'attente : couleur et clair / sombre (`/api/cm/profile`, déjà ouvert), notifications « Tout / Seulement
+   l'important / Le strict minimum » (réglages de la personne, `GET|PATCH /api/cm/notifications/settings` : seule
+   entrée ajoutée à la liste de la session provisoire, ces deux méthodes seulement), et les trois écrans (Planning,
+   Comptes, Commentaires).
+7. En ligne : lien vers la publication, puis le commentaire guetté (`GET /discussion/comments`, toutes les 20 s
+   pendant 10 minutes, relecture limitée) : la lecture habituelle des commentaires (`cm_inbox.sync_one_video`, même
+   code que la boîte de réception, pour cette seule vidéo ; Instagram routine : ceux remontés par la routine).
+   « … c'est vous ! » quand l'auteur est le compte lui-même ; TikTok (pas de lecture) ou Instagram sans la
+   permission : on passe poliment. Étape `comment_seen`.
+8. Finalisation de « planifier » (compte, identité, Drive) avec le bandeau des minutes restantes ; la vidéo de test
+   part dans le Drive.
+La conversation se déduit des réponses (`PUT /discussion/chat`, `cm_provisional_users.chat`, aussi gardées dans
+l'onglet) et de l'état du serveur (`cm/src/parcours-discussion.ts`) : elle reprend au même endroit après la connexion
+chez la plateforme ou un rechargement. Temps écoulé : 410 `journey_expired`, puis l'écran « Le temps est écoulé ».
+Entonnoir : parcours ouvert, compte connecté, publication programmée, publication de test envoyée, commentaire vu,
+compte créé, Drive connecté.
 
 ## Partage, groupes et droits
 

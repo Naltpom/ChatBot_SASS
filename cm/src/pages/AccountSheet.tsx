@@ -11,6 +11,7 @@ import { disconnect, PLATFORM_LABEL, setYoutubeAccount, syncAccount, transferAcc
 import { canManage, canReconnect, type ManagedAccount } from '../api/comptes'
 import { accountAccess, type AccountAccessPerson } from '../api/partage'
 import { Avatar, Delta, GroupDot, Icon, Msg, Sheet } from '../components/ui'
+import { confirmDialog } from '../components/confirm'
 import { fmtDateTime, short } from '../format'
 import { useSession } from '../session'
 import { t } from '../i18n'
@@ -58,10 +59,13 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
       onChanged(r && typeof r === 'object' && r.warning ? { kind: 'info', text: r.warning } : { kind: 'ok', text: ok }, gone)
     } catch (e) { setErr((e as Error).message) } finally { setWorking(null) }
   }
-  const remove = () => {
+  const remove = async () => {
     const routine = a.mode === 'routine'
-    if (!window.confirm(routine ? t('Retirer {account} ? Les publications à venir sur ce compte ne partiront plus.', { account: name })
-      : t('Déconnecter {account} ? Les publications à venir sur ce compte ne partiront plus.', { account: name }))) return
+    if (!await confirmDialog({
+      message: routine ? t('Retirer {account} ? Les publications à venir sur ce compte ne partiront plus.', { account: name })
+        : t('Déconnecter {account} ? Les publications à venir sur ce compte ne partiront plus.', { account: name }),
+      confirmLabel: routine ? t('Retirer') : t('Déconnecter'), danger: true,
+    })) return
     run('remove', () => disconnect(org, a), routine ? t('{account} est retiré.', { account: name }) : t('{account} est déconnecté.', { account: name }), true)
   }
   const goTo = (path: string) => { setAccount(key); nav(path) }

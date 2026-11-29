@@ -16,7 +16,8 @@ La garde (`gate`) est posée sur les routeurs /api/cm/… : elle ne regarde que 
 session, elle laisse passer (la route répond elle-même 401, ou elle est publique : liens signés des
 vidéos, webhooks Meta). Un jeton Bearer (routine, plugin) n'est jamais bloqué. Refus : 403 (liste
 d'attente) ou 503 (maintenance), avec l'en-tête `X-Cm-Access` que le site et l'app lisent pour
-afficher la bonne page.
+afficher la bonne page. Session d'un compte provisoire (parcours d'inscription, jeton `prov`) : seulement les
+routes du parcours (services/cm_provisional.path_allowed), sinon 403 `X-Cm-Access: provisional`.
 """
 from __future__ import annotations
 
@@ -150,6 +151,17 @@ async def _session_user(request: Request, db: AsyncSession):
 async def gate(request: Request, db: AsyncSession = Depends(get_db)) -> None:
     """Garde des routeurs /api/cm/… (voir l'en-tête du module)."""
     path = request.url.path
+    from src.services import auth_sessions, cm_provisional
+    if (auth_sessions.session_claims(request) or {}).get("prov"):
+        # Compte provisoire d'un parcours d'inscription : seulement les routes du parcours (sans lecture en base),
+        # et jamais pendant une maintenance (pas de staff parmi eux).
+        if not cm_provisional.path_allowed(path, request.method):
+            raise cm_provisional.refused_response()
+        if settings.CM_APP_MAINTENANCE:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                                "Chapote CM est en maintenance. Revenez un peu plus tard.",
+                                headers={HEADER: MAINTENANCE})
+        return
     if path.startswith(OPEN_PREFIXES):
         return
     if (request.headers.get("authorization") or "")[:7].lower() == "bearer ":

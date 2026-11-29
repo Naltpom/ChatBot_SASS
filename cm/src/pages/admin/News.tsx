@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createAdminNews, deleteAdminNews, getAdminNews, updateAdminNews, type AdminNews, type NewsFields } from '../../api/admin'
 import { SearchBox } from '../../components/list'
 import { Empty, Icon, Msg, Seg, Sheet, Skeleton } from '../../components/ui'
+import { confirmDialog } from '../../components/confirm'
 import { locale, t } from '../../i18n'
 import { NewsBody } from '../WhatsNew'
 import { useSaved } from '../settings/shared'
@@ -45,7 +46,7 @@ function Editor({ item, onClose, onSaved }: { item: AdminNews | null; onClose: (
   }
   const submit = (e: FormEvent) => { e.preventDefault(); save(true) }
   const remove = async () => {
-    if (!item || !window.confirm(t('Supprimer cette nouveauté ?'))) return
+    if (!item || !await confirmDialog({ message: t('Supprimer cette nouveauté ?'), confirmLabel: t('Supprimer'), danger: true })) return
     setBusy(true)
     try { await run(() => deleteAdminNews(item.id)); onSaved(null, item.id) } catch (e) { setErr(errorText(e)); setBusy(false) }
   }

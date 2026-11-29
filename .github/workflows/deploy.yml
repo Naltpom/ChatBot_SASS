@@ -14,7 +14,25 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Écriture : pousser le tag de version (étape suivante, master seulement).
+    permissions:
+      contents: write
     steps:
+      # Version (docs/CI.md « Versions ») : sur master, tag vX.Y.Z suivant posé sur le commit déployé, AVANT le
+      # déploiement, pour que deploy.sh le lise (git describe) et l'inscrive dans les images. Déjà tagué (relance,
+      # tag mis à la main) : rien. Le mineur se monte à la main (git tag v1.2.0 ; git push origin v1.2.0).
+      - name: Récupérer le dépôt et ses tags (master)
+        if: github.ref_name == 'master'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Tag de version (master)
+        id: version
+        if: github.ref_name == 'master'
+        run: bash .github/scripts/tag-version.sh "$GITHUB_SHA"
+
       - name: Configurer la clé SSH
         run: |
           mkdir -p ~/.ssh
@@ -32,3 +50,10 @@ jobs:
           ssh -i ~/.ssh/id_ed25519 \
             "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
             "cd /home/ubuntu/apps/ChatBot_SASS && ./deploy.sh '$DEPLOY_BRANCH'"
+
+      - name: Résumé
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          echo "Version déployée : **${VERSION}**" >> "$GITHUB_STEP_SUMMARY"

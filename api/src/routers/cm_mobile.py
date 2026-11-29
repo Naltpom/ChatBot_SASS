@@ -676,14 +676,61 @@ FEEDBACK_MAX = {"general": 2000}   # texte libre plus long pour « Donner mon av
 FEEDBACK_REASONS = ("no_video", "too_complex", "when", "accounts", "other")
 
 
+class ClientInfo(BaseModel):
+    """D'où part l'avis (ajouté tout seul par le site et l'app) : pour retrouver un bogue. Tout est facultatif."""
+    platform: Optional[str] = Field(None, max_length=20)      # web, android, ios
+    os: Optional[str] = Field(None, max_length=120)           # app : « Android 14 · Pixel 7 » (site : lu dans l'agent)
+    app_version: Optional[str] = Field(None, max_length=40)   # site : tag du déploiement ; app : 1.0.0
+    app_build: Optional[str] = Field(None, max_length=40)     # app : numéro de build
+    bundle: Optional[str] = Field(None, max_length=80)        # app : mise à jour EAS en cours
+
+
 class FeedbackIn(BaseModel):
     context: str = Field(..., max_length=40)
     reason: Optional[str] = Field(None, max_length=40)
     text: Optional[str] = Field(None, max_length=2000)
+    client: Optional[ClientInfo] = None
+
+
+CLIENT_PLATFORMS = ("web", "android", "ios")
+
+
+def _one_line(value: Optional[str], limit: int) -> Optional[str]:
+    return " ".join((value or "").split())[:limit] or None
+
+
+def client_fields(client: Optional[ClientInfo], request: Request) -> dict:
+    """Colonnes « version » d'un avis : ce que le site ou l'app dit d'eux-mêmes, le système lu dans l'agent du
+    navigateur s'ils ne le disent pas, et la version de l'API (celle du serveur, jamais celle annoncée)."""
+    c = client or ClientInfo()
+    platform = (c.platform or "").strip().lower()
+    return {
+        "platform": platform if platform in CLIENT_PLATFORMS else None,
+        "os": _one_line(c.os, 120) or _one_line(auth_sessions.device_label(request.headers.get("user-agent")), 120),
+        "app_version": _one_line(c.app_version, 40),
+        "app_build": _one_line(c.app_build, 40),
+        "bundle": _one_line(c.bundle, 80),
+        "api_version": settings.APP_VERSION,
+    }
+
+
+def client_line(f: dict) -> str:
+    """« site v1.1.2 · API v1.1.2 · Chrome · Windows », « app Android 1.0.0 (build 7, mise à jour 1a2b3c4d) · … »."""
+    if f.get("platform") in ("android", "ios"):
+        extra = ", ".join(x for x in (f.get("app_build") and f"build {f['app_build']}",
+                                      f.get("bundle") and f"mise à jour {f['bundle']}") if x)
+        app = f"app {'Android' if f['platform'] == 'android' else 'iOS'} {f.get('app_version') or '?'}"
+        app += f" ({extra})" if extra else ""
+    elif f.get("platform") == "web":
+        app = f"site {f.get('app_version') or '?'}"
+    else:                                   # ancien site ou ancienne app : ne disent rien d'eux-mêmes
+        app = "version inconnue"
+    return " · ".join(x for x in (app, f"API {f.get('api_version') or '?'}", f.get("os")) if x)
 
 
 @router.post("/feedback")
-async def feedback(body: FeedbackIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def feedback(body: FeedbackIn, request: Request, db: AsyncSession = Depends(get_db),
+                   user: User = Depends(get_current_user)):
     if body.context not in FEEDBACK_CONTEXTS or (body.reason and body.reason not in FEEDBACK_REASONS):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Réponse non reconnue")
     if body.context == "general" and body.reason:
@@ -693,10 +740,11 @@ async def feedback(body: FeedbackIn, db: AsyncSession = Depends(get_db), user: U
     if not await feedback_limiter.check(str(user.id)):
         return {"ok": True}
     text = (body.text or "").strip()[:FEEDBACK_MAX.get(body.context, 500)] or None
-    db.add(CmFeedback(user_id=user.id, context=body.context, reason=body.reason, text=text, created_at=utcnow()))
+    fields = client_fields(body.client, request)
+    db.add(CmFeedback(user_id=user.id, context=body.context, reason=body.reason, text=text, created_at=utcnow(), **fields))
     await db.commit()
     if body.context == "general" and text:
-        await _mail_feedback(db, user, text)
+        await _mail_feedback(db, user, text, client_line(fields))
     return {"ok": True}
 
 
@@ -704,16 +752,17 @@ async def _admin_emails(db: AsyncSession) -> list[str]:
     return list((await db.execute(select(User.email).where(User.is_superadmin.is_(True)))).scalars())
 
 
-async def _mail_feedback(db: AsyncSession, user: User, text: str) -> None:
-    """« Donner mon avis » : copie par e-mail aux superadmins (l'équipe Chapote), avec qui l'a écrit. Répondre
-    à l'e-mail répond à l'auteur. Envoi en arrière-plan : n'échoue jamais l'enregistrement."""
+async def _mail_feedback(db: AsyncSession, user: User, text: str, versions: str = "") -> None:
+    """« Donner mon avis » : copie par e-mail aux superadmins (l'équipe Chapote), avec qui l'a écrit et depuis
+    quelle version. Répondre à l'e-mail répond à l'auteur. Envoi en arrière-plan : n'échoue jamais l'enregistrement."""
     to = await _admin_emails(db)
     if not to:
         return
     when = utcnow().strftime("%d/%m/%Y %H:%M UTC")
     body = (f"Nouvel avis sur Chapote CM.\n\n"
             f"De : {user.name} <{user.email}> (compte n° {user.id}, inscrit le {user.created_at:%d/%m/%Y})\n"
-            f"Envoyé le : {when}\n\n{text}\n\nRépondez à cet e-mail pour lui répondre directement.")
+            f"Envoyé le : {when}\n" + (f"Depuis : {versions}\n" if versions else "") +
+            f"\n{text}\n\nRépondez à cet e-mail pour lui répondre directement.")
     send_account_email(to, f"Avis Chapote CM — {user.name}", body, error_label="cm_feedback_mail", reply_to=user.email)
 
 
@@ -723,7 +772,9 @@ async def list_feedback(limit: int = 100, db: AsyncSession = Depends(get_db), us
     if not user.is_superadmin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé à l'administration.")
     rows = (await db.execute(select(CmFeedback).order_by(CmFeedback.id.desc()).limit(max(1, min(limit, 500))))).scalars()
-    return [{"context": f.context, "reason": f.reason, "text": f.text, "created_at": f.created_at.isoformat()} for f in rows]
+    return [{"context": f.context, "reason": f.reason, "text": f.text, "created_at": f.created_at.isoformat(),
+             "platform": f.platform, "os": f.os, "app_version": f.app_version, "app_build": f.app_build,
+             "bundle": f.bundle, "api_version": f.api_version} for f in rows]
 
 
 # --------------------------------------------------------------------------
@@ -749,6 +800,7 @@ class ContactIn(BaseModel):
     website: str = Field("", max_length=200)          # champ piège : invisible pour un humain
     elapsed_ms: int = Field(0, ge=0)
     turnstile_token: Optional[str] = Field(None, max_length=4000)
+    client: Optional[ClientInfo] = None
 
 
 @router.get("/contact-config")
@@ -777,7 +829,8 @@ async def contact(body: ContactIn, request: Request, db: AsyncSession = Depends(
     if to:
         name = " ".join(body.name.split())[:80] or email.split("@")[0]
         text = (f"Nouvel avis sur Chapote CM, par un visiteur sans compte.\n\n"
-                f"De : {name} <{email}>\nEnvoyé le : {utcnow():%d/%m/%Y %H:%M UTC}\n\n{message}\n\n"
+                f"De : {name} <{email}>\nEnvoyé le : {utcnow():%d/%m/%Y %H:%M UTC}\n"
+                f"Depuis : {client_line(client_fields(body.client, request))}\n\n{message}\n\n"
                 f"Répondez à cet e-mail pour lui répondre directement.")
         send_account_email(to, f"Avis Chapote CM (visiteur) — {name}", text, error_label="cm_contact_mail", reply_to=email)
     return {"ok": True}

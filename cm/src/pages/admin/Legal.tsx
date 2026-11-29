@@ -10,6 +10,7 @@ import {
   deleteLegalDraft, getAdminLegal, publishLegal, saveLegalDraft, type AdminLegal, type DraftFields, type LegalKind, type LegalVersionRow,
 } from '../../api/admin'
 import { Icon, Msg, Skeleton } from '../../components/ui'
+import { confirmDialog } from '../../components/confirm'
 import { locale, t } from '../../i18n'
 import privacy from '../../legal/privacy.md?raw'
 import terms from '../../legal/terms.md?raw'
@@ -119,19 +120,19 @@ function Editor({ d, onSaved, onDone }: { d: AdminLegal; onSaved: (list: AdminLe
   }
   // La liste suit : le brouillon apparaît sur la carte du texte au retour, et « Supprimer le brouillon » s'offre ici.
   const save = () => go(async () => { onSaved(await run(() => saveLegalDraft(d.kind, fields()))); ok() })
-  const publish = () => {
+  const publish = async () => {
     const mail = f.notify ? t('Chaque utilisateur inscrit recevra un e-mail (envoi progressif, 50 par minute).') : t('Aucun e-mail ne sera envoyé.')
     const accept = f.requires_acceptance ? ` ${t('Un bandeau demandera l’accord de chacun.')}` : ''
-    if (!window.confirm(`${t('Publier la version {n} ? Elle ne pourra plus être modifiée.', { n: nextVersion })} ${mail}${accept}`)) return
+    if (!await confirmDialog({ message: `${t('Publier la version {n} ? Elle ne pourra plus être modifiée.', { n: nextVersion })} ${mail}${accept}`, confirmLabel: t('Publier') })) return
     go(async () => {
       await run(() => saveLegalDraft(d.kind, fields()))
       const done = t('Version {n} publiée.', { n: nextVersion })
       onDone(await run(() => publishLegal(d.kind)), f.notify ? `${done} ${t('Les e-mails partent par lots de 50 par minute ; le suivi se met à jour ici.')}` : done)
     })
   }
-  const drop = () => {
+  const drop = async () => {
     if (!d.draft) { onDone([]); return }
-    if (!window.confirm(t('Supprimer ce brouillon ?'))) return
+    if (!await confirmDialog({ message: t('Supprimer ce brouillon ?'), confirmLabel: t('Supprimer'), danger: true })) return
     go(async () => onDone(await run(() => deleteLegalDraft(d.kind))))
   }
   const needSummary = (f.notify || f.requires_acceptance) && !f.summary.trim()

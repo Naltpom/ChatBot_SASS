@@ -8,6 +8,7 @@ import {
   type AiAccount, type AiKind, type AiStatus,
 } from '../api'
 import { Icon, Msg } from '../components/ui'
+import { confirmDialog } from '../components/confirm'
 import { SetHead } from './settings/shared'
 import { t } from '../i18n'
 
@@ -44,8 +45,8 @@ export default function AssistantSettings() {
     const [platform, id] = a.key.split(':')
     return run(() => putAiPermissions(platform as AiAccount['platform'], Number(id), { ...cur, [kind]: value }))
   }
-  const erase = () => {
-    if (!window.confirm(t('Effacer toutes vos conversations avec l’assistant ? C’est définitif.'))) return
+  const erase = async () => {
+    if (!await confirmDialog({ message: t('Effacer toutes vos conversations avec l’assistant ? C’est définitif.'), confirmLabel: t('Tout effacer'), danger: true })) return
     run(async () => { const r = await eraseAiConversations(); setDone(t('{n} conversation(s) effacée(s)', { n: r.deleted })) }, '')
   }
 

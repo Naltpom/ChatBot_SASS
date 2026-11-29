@@ -12,7 +12,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ALL, get2fa, getPosts, requestEmailVerification, type Platform } from '../api'
 import { useRole, useSession } from '../session'
 import { t } from '../i18n'
-import { currentSubscription, enablePush, pushPermission, pushSupported, serverKey } from '../webpush'
 import { PlatformLogo } from './PlatformLogo'
 import { Icon } from './ui'
 
@@ -28,13 +27,8 @@ export function StartChecklist() {
   const shared = accounts.filter(a => a.mine === false)
   const key = `cm.checklist.hidden.${me?.id}`
   const [hidden, setHidden] = useState(() => read(key) === '1')
-  const [push, setPush] = useState<boolean | null>(null)
   const [hasPost, setHasPost] = useState<boolean | null>(null)
   const [mailSent, setMailSent] = useState(false)
-  useEffect(() => {
-    if (!pushSupported()) { setPush(false); return }
-    currentSubscription().then(s => setPush(!!s && pushPermission() === 'granted')).catch(() => setPush(false))
-  }, [])
   useEffect(() => {
     if (!own.length) return
     getPosts(ALL, new Date(Date.now() - 90 * 864e5), new Date(Date.now() + 365 * 864e5), { limit: 1 })
@@ -52,13 +46,12 @@ export function StartChecklist() {
     // Vérification de l'e-mail demandée après la 1re victoire, pas à l'inscription.
     ...(hasPost && me && me.email_verified === false ? [{ key: 'email', title: mailSent ? t('E-mail envoyé à {email} : ouvrez le lien', { email: me.email }) : t('Confirmer mon adresse e-mail'), done: false,
       run: () => { requestEmailVerification().then(() => setMailSent(true)).catch(() => setMailSent(true)) } }] : []),
-    ...(pushSupported() ? [{ key: 'push', title: t('Être prévenu quand une vidéo part'), done: !!push,
-      run: () => { serverKey().then(k => (k ? enablePush(k) : null)).then(r => { if (r) setPush(true) }).catch(() => {}) } }] : []),
-    { key: 'invite', title: t('Inviter quelqu’un de l’équipe (facultatif)'), done: false, run: () => nav('/partage') },
+    // Notifications et invitations : proposées ailleurs (Réglages › Notifications, Partage), jamais ici — la carte
+    // ne reste affichée que tant qu'il manque l'essentiel pour publier.
   ]
-  const total = items.length - 1   // l'invitation reste facultative
-  const count = items.filter(i => i.done && i.key !== 'invite').length
-  if (hidden || push === null || count >= total) return null
+  const total = items.length
+  const count = items.filter(i => i.done).length
+  if (hidden || count >= total || (own.length > 0 && hasPost === null)) return null
   const hide = () => { setHidden(true); write(key, '1') }
 
   return (

@@ -9,6 +9,9 @@ COPY . .
 ARG VITE_CM_ASSISTANT=""
 ARG VITE_CM_ASSISTANT_KEY=""
 ENV VITE_CM_ASSISTANT=$VITE_CM_ASSISTANT VITE_CM_ASSISTANT_KEY=$VITE_CM_ASSISTANT_KEY
+# Version affichée (barre latérale, Aide et avis) et jointe aux avis : tag du déploiement (deploy.sh), « dev » sinon.
+ARG VITE_APP_VERSION=dev
+ENV VITE_APP_VERSION=$VITE_APP_VERSION
 RUN npm run build
 
 FROM nginx:1.27-alpine

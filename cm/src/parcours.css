@@ -1,0 +1,21 @@
+/* Parcours d'inscription cachés (pages/parcours) : bandeau du temps restant, barre d'envoi, étapes de finalisation. */
+.auth-form.pc-wide { max-width: 520px; }
+.pc-banner { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 16px;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface)); color: var(--text); font-size: 15px; line-height: 1.4; }
+.pc-banner.urgent { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); }
+.pc-banner.expired { align-items: center; font-weight: 600; background: color-mix(in srgb, var(--danger) 14%, var(--surface)); }
+.pc-clock { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: 700; font-size: 20px;
+  font-variant-numeric: tabular-nums; min-width: 72px; }
+.pc-banner.urgent .pc-clock { color: var(--danger); }
+.pc-bar { display: block; height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.pc-bar > span { display: block; height: 100%; background: var(--primary); border-radius: 99px; transition: width .2s; }
+.pc-thumb { width: 48px; height: 64px; border-radius: 10px; background: var(--surface-2); display: grid; place-items: center; flex: none; color: var(--muted); }
+.pc-acc { gap: 12px; align-items: center; cursor: pointer; }
+.pc-acc input { width: 20px; height: 20px; flex: none; }
+.pc-final { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+.pc-final li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; font-size: 13px;
+  background: var(--surface-2); color: var(--muted); }
+.pc-final li.on { background: color-mix(in srgb, var(--primary) 16%, var(--surface)); color: var(--text); font-weight: 600; }
+.pc-final li.done { color: var(--ok); }
+.pc-funnels { display: grid; gap: 22px; }
+@media (min-width: 1100px) { .pc-funnels { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

@@ -14,6 +14,7 @@ import {
 import { linkOk, LINK_EXAMPLE, manualTexts } from '../manual'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { GroupDot, Icon, Msg, Sheet } from '../components/ui'
+import { confirmDialog, type ConfirmOptions } from '../components/confirm'
 import { fmtDateTime, fmtDuration, fmtTime, num, short, toLocalInput } from '../format'
 import { useSession } from '../session'
 import { t } from '../i18n'
@@ -86,8 +87,8 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
   const [linkEdit, setLinkEdit] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const act = async (fn: () => Promise<unknown>, confirmText?: string) => {
-    if (confirmText && !window.confirm(confirmText)) return
+  const act = async (fn: () => Promise<unknown>, ask?: ConfirmOptions) => {
+    if (ask && !await confirmDialog(ask)) return
     setErr(''); setBusy(true)
     try { await fn(); onChanged() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
@@ -152,10 +153,10 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
             <div className="row" style={{ gap: 8 }}>
               {item.status === 'SCHEDULED' && !manual && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setManual(true)}>{t('Publier moi-même')}</button>}
               {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setEditing(true)}>{t('Changer l’heure ou le texte')}</button>}
-              {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(() => publishNow(item.id), t('Publier maintenant sur {platform} ?', { platform: PLATFORM_LABEL[item.platform] }))}>{t('Publier maintenant')}</button>}
+              {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(() => publishNow(item.id), { message: t('Publier maintenant sur {platform} ?', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Publier maintenant') })}>{t('Publier maintenant')}</button>}
               {item.can_retry && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => act(() => retryTarget(item.id))}>{t('Réessayer')}</button>}
-              {item.can_edit && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), t('Annuler la publication sur {platform} ?', { platform: PLATFORM_LABEL[item.platform] }))}>{t('Annuler')}</button>}
-              {!item.can_edit && item.can_cancel && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), t('Retirer cette publication en échec sur {platform} du planning ? Vous pourrez rajouter la plateforme ensuite.', { platform: PLATFORM_LABEL[item.platform] }))}>{t('Retirer')}</button>}
+              {item.can_edit && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), { message: t('Annuler la publication sur {platform} ?', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Annuler la publication'), cancelLabel: t('Garder'), danger: true })}>{t('Annuler')}</button>}
+              {!item.can_edit && item.can_cancel && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), { message: t('Retirer cette publication en échec sur {platform} du planning ? Vous pourrez rajouter la plateforme ensuite.', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Retirer'), danger: true })}>{t('Retirer')}</button>}
             </div>
           )}
         </div>
@@ -169,7 +170,7 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
  *  « Publier moi-même » (la publication prévue est alors retirée, rien ne part en double). */
 function ManualBox({ item, common, busy, act, onClose }: {
   item: Extract<CalendarItem, { kind: 'target' }>; common: string; busy: boolean; onClose?: () => void
-  act: (fn: () => Promise<unknown>, confirmText?: string) => Promise<void>
+  act: (fn: () => Promise<unknown>, ask?: ConfirmOptions) => Promise<void>
 }) {
   const inbox = item.status === 'INBOX'
   const name = PLATFORM_LABEL[item.platform]
@@ -213,9 +214,9 @@ function ManualBox({ item, common, busy, act, onClose }: {
         <>
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => setAsking(true)}>{t('Publié dans l’app')}</button>
-            {inbox && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(() => resendDraft(item.id), t('Renvoyer la vidéo dans vos brouillons TikTok ? (à faire seulement si le brouillon a été supprimé)'))}>{t('Renvoyer le brouillon')}</button>}
+            {inbox && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(() => resendDraft(item.id), { message: t('Renvoyer la vidéo dans vos brouillons TikTok ? (à faire seulement si le brouillon a été supprimé)'), confirmLabel: t('Renvoyer') })}>{t('Renvoyer le brouillon')}</button>}
             {inbox && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy}
-                    onClick={() => act(() => cancelTarget(item.id), t('Retirer ce brouillon du planning ? Il reste dans vos brouillons TikTok : supprimez-le vous-même dans l’app.'))}>{t('Retirer')}</button>}
+                    onClick={() => act(() => cancelTarget(item.id), { message: t('Retirer ce brouillon du planning ? Il reste dans vos brouillons TikTok : supprimez-le vous-même dans l’app.'), confirmLabel: t('Retirer'), danger: true })}>{t('Retirer')}</button>}
             {onClose && <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>{t('Fermer')}</button>}
           </div>
           {item.status === 'SCHEDULED' && <p className="tiny muted" style={{ margin: 0 }}>{t('« Publié dans l’app » : collez le lien si vous l’avez. La publication prévue est alors retirée, rien ne partira en double.')}</p>}
@@ -228,7 +229,7 @@ function ManualBox({ item, common, busy, act, onClose }: {
 /** Lien d'une publication publiée, corrigé ou retiré (vide). */
 function LinkEdit({ target, busy, act, onDone }: {
   target: Target; busy: boolean; onDone: () => void
-  act: (fn: () => Promise<unknown>, confirmText?: string) => Promise<void>
+  act: (fn: () => Promise<unknown>, ask?: ConfirmOptions) => Promise<void>
 }) {
   const name = PLATFORM_LABEL[target.platform]
   const [link, setLink] = useState(target.url || '')

@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { PlatformLogo } from './PlatformLogo'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, type GroupColor, type Platform, type TargetStatus } from '../api'
 import { STATUS, signed } from '../format'
@@ -87,30 +87,60 @@ export function Avatar({ src, name, platform, size }: { src: string | null | und
   return <span className="avatar-wrap">{img}<span className="pbadge"><PlatformLogo platform={platform} size={size === 'sm' ? 12 : 16} /></span></span>
 }
 
-/** Feuille qui monte du bas sur mobile, fenêtre centrée sur ordinateur. Échap et clic à côté ferment. */
-export function Sheet({ title, onClose, children, labelledBy = 'sheet-title' }: { title: ReactNode; onClose: () => void; children: ReactNode; labelledBy?: string }) {
+/** Feuilles ouvertes, de la plus ancienne à la plus récente : Échap ne ferme que celle du dessus (une demande
+ *  de confirmation par-dessus une feuille ne ferme pas les deux). */
+const openSheets: number[] = []
+let sheetSeq = 0
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Feuille qui monte du bas sur mobile, fenêtre centrée sur ordinateur. Échap et clic à côté ferment.
+ *  `role="alertdialog"` (demande de confirmation, components/confirm.tsx) : focus sur `initialFocus`, Tab gardé
+ *  dans la fenêtre ; sans `title`, ni titre ni croix (`labelledBy` désigne alors un texte du contenu). */
+export function Sheet({ title, onClose, children, labelledBy = 'sheet-title', describedBy, role = 'dialog', initialFocus, className }: {
+  title?: ReactNode; onClose: () => void; children: ReactNode; labelledBy?: string; describedBy?: string
+  role?: 'dialog' | 'alertdialog'; initialFocus?: RefObject<HTMLElement>; className?: string
+}) {
   const box = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
   // Une seule fois à l'ouverture (onClose change à chaque rendu du parent : ne pas reprendre le focus).
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
+    const id = ++sheetSeq
+    openSheets.push(id)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && openSheets[openSheets.length - 1] === id) close.current() }
     document.addEventListener('keydown', onKey)
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    box.current?.focus()
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; prev?.focus?.() }
-  }, [])
+    ;(initialFocus?.current || box.current)?.focus()
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      openSheets.splice(openSheets.indexOf(id), 1)
+      document.body.style.overflow = overflow
+      prev?.focus?.()
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const trap = (e: ReactKeyboardEvent) => {
+    if (role !== 'alertdialog' || e.key !== 'Tab' || !box.current) return
+    const all = Array.from(box.current.querySelectorAll<HTMLElement>(FOCUSABLE))
+    if (!all.length) return
+    const first = all[0], last = all[all.length - 1]
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+  }
+  const head = role !== 'alertdialog' || title !== undefined
   // Rendue dans <body> : un parent avec backdrop-filter / transform (barre du haut) servirait sinon de
   // repère au position: fixed, et la fenêtre serait coupée dans ce parent.
   return createPortal(
     <div className="sheet-back" role="presentation" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={labelledBy} ref={box} tabIndex={-1} onClick={e => e.stopPropagation()}>
-        <div className="sheet-head">
-          <h2 id={labelledBy}>{title}</h2>
-          <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={onClose}><Icon name="close" /></button>
-        </div>
+      <div className={className ? `sheet ${className}` : 'sheet'} role={role} aria-modal="true" aria-labelledby={labelledBy} aria-describedby={describedBy}
+           ref={box} tabIndex={-1} onClick={e => e.stopPropagation()} onKeyDown={trap}>
+        {head && (
+          <div className="sheet-head">
+            <h2 id={labelledBy}>{title}</h2>
+            <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={onClose}><Icon name="close" /></button>
+          </div>
+        )}
         {children}
       </div>
     </div>,

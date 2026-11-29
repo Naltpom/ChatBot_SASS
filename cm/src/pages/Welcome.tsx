@@ -26,7 +26,8 @@ function Steps({ step }: { step: number }) {
   )
 }
 
-function IdentityStep({ id, onDone }: { id: Identity; onDone: (i: Identity) => void }) {
+/** Étape « Vos informations » (aussi celle de la finalisation des parcours d'inscription, pages/parcours). */
+export function IdentityStep({ id, onDone, cta, intro }: { id: Identity; onDone: (i: Identity) => void; cta?: string; intro?: string }) {
   const [first, setFirst] = useState(id.first_name || '')
   const [last, setLast] = useState(id.last_name || '')
   const [born, setBorn] = useState(id.birth_date || '')
@@ -45,7 +46,7 @@ function IdentityStep({ id, onDone }: { id: Identity; onDone: (i: Identity) => v
     <form className="col" style={{ gap: 16 }} onSubmit={submit}>
       <div className="col" style={{ gap: 6 }}>
         <h1>{t('Faisons connaissance')}</h1>
-        <p className="muted">{t('Trois informations, puis on connecte vos comptes.')}</p>
+        <p className="muted">{intro ?? t('Trois informations, puis on connecte vos comptes.')}</p>
       </div>
       {err && <Msg kind="err">{err}</Msg>}
       <label className="field" htmlFor="w-first">{t('Prénom')}
@@ -66,7 +67,7 @@ function IdentityStep({ id, onDone }: { id: Identity; onDone: (i: Identity) => v
           <a href={id.legal.privacy} target="_blank" rel="noreferrer">{t('politique de confidentialité')}</a>.</span>
       </label>
       <p className="tiny muted">{t('Chapote CM est réservé aux {n} ans et plus. Votre date de naissance ne sert qu’à le vérifier.', { n: id.min_age })}</p>
-      <button className="btn btn-primary btn-lg btn-block" disabled={busy || missing.length > 0}>{t('Continuer : connecter mes comptes')}</button>
+      <button className="btn btn-primary btn-lg btn-block" disabled={busy || missing.length > 0}>{cta ?? t('Continuer : connecter mes comptes')}</button>
       {missing.length > 0 && <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Il manque : {items}.', { items: missing.join(', ') })}</p>}
     </form>
   )

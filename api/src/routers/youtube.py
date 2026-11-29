@@ -284,6 +284,8 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     acc.thumbnail_url = ch["thumbnail_url"] or acc.thumbnail_url
     await cm_access.attach_to_group(db, grp, "youtube", acc)
     await db.commit()
+    from src.services import cm_journeys
+    await cm_journeys.milestone(db, user, cm_journeys.ACCOUNT_CONNECTED)
     return {"account": _account_out(acc, tenant, user), "org_id": tenant.org_id}
 
 
