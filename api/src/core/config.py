@@ -222,6 +222,14 @@ class Settings(BaseSettings):
     # Meta (Webhooks > Instagram > URL de rappel https://cm.chapote.fr/api/cm/instagram/webhook).
     INSTAGRAM_WEBHOOK_VERIFY_TOKEN: str | None = None
 
+    # --- Notifications du navigateur (Web Push) sur cm.chapote.fr ---
+    # Paire de clés VAPID (base64url : clé publique P-256 non compressée, clé privée brute de 32 octets),
+    # générée une fois : `python -m src.services.web_push`. Vides = Web Push désactivé (la cloche marche quand même).
+    WEB_PUSH_VAPID_PUBLIC_KEY: str = ""
+    WEB_PUSH_VAPID_PRIVATE_KEY: str = ""
+    # Contact donné aux services de notification (Google, Mozilla, Apple) : « mailto:… ».
+    WEB_PUSH_CONTACT: str = ""
+
     # --- Boîtes mail pour Claude (emails.chapote.fr) ---
     # Serveur MCP distant (connecteur personnalisé claude.ai) + interface d'administration,
     # réservés au superadmin (2FA obligatoire en prod). Désactivé par défaut : routes en 404.

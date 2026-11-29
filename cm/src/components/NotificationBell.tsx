@@ -1,0 +1,141 @@
+// Cloche de l'en-tête : les notifications du site (vidéo publiée, échec, brouillon TikTok, commentaires, messages
+// privés, stockage, compte à reconnecter), les mêmes que sur le téléphone. Pastille : non lues. Relue toutes les
+// 60 s, au retour sur l'onglet et quand une notification du navigateur arrive. Clic : ouvre la page et marque lue.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { getNotifications, PLATFORMS, readNotifications, type Notif, type NotifKind } from '../api'
+import { fmtAgo } from '../format'
+import { t } from '../i18n'
+import { pushPermission, pushWorker } from '../webpush'
+import { PlatformLogo } from './PlatformLogo'
+import { Icon, type IconName } from './ui'
+
+const REFRESH_MS = 60_000
+const KIND_ICON: Record<NotifKind, IconName> = {
+  published: 'check', failed: 'info', draft: 'edit', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'link',
+}
+const FALLBACK: Record<NotifKind, string> = {
+  published: '/planning', failed: '/planning', draft: '/planning', comments: '/commentaires',
+  messages: '/commentaires?vue=messages', storage: '/bibliotheque', reconnect: '/comptes',
+}
+const linkOf = (n: Notif) => (n.data?.link && n.data.link.startsWith('/') && !n.data.link.startsWith('//') ? n.data.link : FALLBACK[n.kind] || '/planning')
+
+export function NotificationBell() {
+  const nav = useNavigate()
+  const [items, setItems] = useState<Notif[] | null>(null)
+  const [unread, setUnread] = useState(0)
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ top: number; right: number }>({ top: 64, right: 8 })
+  const btn = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+
+  const load = useCallback(() => {
+    getNotifications().then(r => { setItems(r.items); setUnread(r.unread) }).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    load()
+    const every = setInterval(() => { if (document.visibilityState === 'visible') load() }, REFRESH_MS)
+    const back = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', back)
+    // Messages du service worker : notification reçue (relire), clic sur une notification (ouvrir la page).
+    const fromWorker = (e: MessageEvent) => {
+      if (e.data?.type === 'cm-notification') load()
+      if (e.data?.type === 'cm-open' && typeof e.data.url === 'string' && e.data.url.startsWith('/') && !e.data.url.startsWith('//')) {
+        nav(e.data.url)
+        load()
+      }
+    }
+    const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null
+    sw?.addEventListener('message', fromWorker)
+    // Notifications déjà acceptées : le service worker reste à jour.
+    if (pushPermission() === 'granted') pushWorker()
+    return () => { clearInterval(every); document.removeEventListener('visibilitychange', back); sw?.removeEventListener('message', fromWorker) }
+  }, [load, nav])
+
+  // Panneau sous le bouton, collé à droite, jamais plus large que l'écran (390 px compris).
+  useLayoutEffect(() => {
+    if (!open) return
+    const place = () => {
+      const r = btn.current?.getBoundingClientRect()
+      if (!r) return
+      setPos({ top: Math.round(r.bottom + 8), right: Math.max(8, Math.round(window.innerWidth - r.right)) })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    load()
+    panel.current?.focus()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus() } }
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      const el = e.target as Node
+      if (!panel.current?.contains(el) && !btn.current?.contains(el)) setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('touchstart', onDown)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onDown); document.removeEventListener('touchstart', onDown) }
+  }, [open, load])
+
+  const markRead = (ids?: number[]) => {
+    setItems(list => (list || []).map(n => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)))
+    setUnread(u => (ids ? Math.max(0, u - (items || []).filter(n => ids.includes(n.id) && !n.read).length) : 0))
+    readNotifications(ids).then(r => setUnread(r.unread)).catch(() => {})
+  }
+  const openOne = (n: Notif) => {
+    if (!n.read) markRead([n.id])
+    setOpen(false)
+    nav(linkOf(n))
+  }
+
+  const label = unread ? (unread > 1 ? t('Notifications ({n} non lues)', { n: unread }) : t('Notifications (1 non lue)')) : t('Notifications')
+  return (
+    <>
+      <button ref={btn} type="button" className="btn btn-ghost icon-btn" style={{ position: 'relative' }} aria-label={label} title={label}
+              aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? 'notif-panel' : undefined} onClick={() => setOpen(o => !o)}>
+        <Icon name="bell" />
+        {unread > 0 && <span className="nav-badge" style={{ position: 'absolute', top: 2, right: 0, transform: 'scale(.8)' }} aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+      </button>
+      {open && createPortal(
+        <div ref={panel} id="notif-panel" className="notif-pop" role="dialog" aria-labelledby="notif-title" tabIndex={-1}
+             style={{ top: pos.top, right: pos.right }}>
+          <div className="notif-head">
+            <h2 id="notif-title">{t('Notifications')}</h2>
+            <button type="button" className="btn btn-sm btn-ghost" disabled={!unread} onClick={() => markRead()}>{t('Tout marquer comme lu')}</button>
+          </div>
+          {items == null ? <p className="small muted notif-empty" role="status">{t('Chargement…')}</p>
+            : items.length === 0 ? <p className="small muted notif-empty">{t('Aucune notification pour l’instant.')}</p>
+            : (
+              <ul className="notif-list">
+                {items.map(n => {
+                  const platform = PLATFORMS.find(p => p === n.data?.platform)
+                  return (
+                    <li key={n.id}>
+                      <button type="button" className={`notif-item${n.read ? '' : ' unread'}`} onClick={() => openOne(n)}>
+                        <span className="notif-ico" aria-hidden="true">
+                          {platform ? <PlatformLogo platform={platform} size={20} /> : <Icon name={KIND_ICON[n.kind] || 'bell'} size={18} />}
+                        </span>
+                        <span className="notif-txt">
+                          <span className="strong">{n.title}{!n.read && <span className="sr-only"> {t('(non lue)')}</span>}</span>
+                          {n.body && <span className="small muted clamp2">{n.body}</span>}
+                          <span className="tiny muted">{fmtAgo(n.created_at)}</span>
+                        </span>
+                        {!n.read && <span className="notif-dot" aria-hidden="true" />}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          <Link to="/reglages#notifications" className="notif-foot small" onClick={() => setOpen(false)}>{t('Notifications sur ce navigateur')}</Link>
+        </div>,
+        document.body,
+      )}
+    </>
+  )
+}

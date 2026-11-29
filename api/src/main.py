@@ -31,6 +31,7 @@ from src.routers.external import oauth as ext_oauth
 from src.routers.external import onboarding as ext_onboarding
 from src.services import cm_jobs, tiktok_jobs, youtube_jobs
 from src.routers import cm_mobile
+from src.routers import cm_notifications
 from src.routers import cm_assistant as cm_assistant_router
 from src.routers import cm_invite_links
 from src.routers import cm_account_requests
@@ -370,6 +371,7 @@ app.include_router(cm_library.router)
 app.include_router(cm_inbox.router)
 app.include_router(cm_team.router)
 app.include_router(cm_mobile.router)
+app.include_router(cm_notifications.router)
 app.include_router(cm_assistant_router.router)
 app.include_router(cm_invite_links.router)
 app.include_router(cm_account_requests.router)
