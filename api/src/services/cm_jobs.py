@@ -12,7 +12,8 @@
 - `scheduler_loop()` : 1 tick / min, un seul worker par tick (jeton Redis) :
   cibles arrivées à leur heure, suivi des envois, jetons Instagram, relevés des
   statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées,
-  e-mails des nouvelles versions des textes légaux (services/cm_legal.py, par lots).
+  e-mails des nouvelles versions des textes légaux (services/cm_legal.py, par lots), comptes provisoires des
+  parcours d'inscription arrivés au bout de leur temps (services/cm_provisional.purge_expired, chaque minute).
 
 Aucun jeton ni lien signé n'est jamais loggé.
 """
@@ -63,6 +64,8 @@ from src.services import cm_archive
 from src.services import cm_inbox
 from src.services import cm_legal
 from src.services import cm_library
+from src.services import cm_journeys
+from src.services import cm_provisional
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
 from src.services import tiktok_jobs
@@ -324,6 +327,10 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
     try:
         if post is None or post.status != POST_READY:
             raise _Fail("media_missing", "La vidéo n'est plus disponible : recréez la publication.")
+        # Compte pas encore finalisé (parcours d'inscription) : rien ne part (cm_provisional.publish_refusal).
+        refusal = await cm_provisional.publish_refusal(db, (post.user_id, post.owner_user_id), post.id)
+        if refusal:
+            raise _Fail("signup_unfinished", refusal)
         if not post.media_path or not os.path.exists(post.media_path):
             # Vidéo de la bibliothèque : téléchargée depuis le Drive maintenant (une fois par publication).
             try:
@@ -401,6 +408,8 @@ def _tiktok_url(t: CmTarget, video_id: str) -> Optional[str]:
 async def _record_published(db: AsyncSession, t: CmTarget, post: Optional[CmPost]) -> None:
     t.status = T_PUBLISHED
     t.published_at = t.published_at or utcnow()
+    if post is not None and post.user_id:      # parcours d'inscription : « première publication partie »
+        await cm_journeys.milestone(db, post.user_id, cm_journeys.FIRST_PUBLISHED, commit=False)
     if t.external_id:
         o = t.options or {}
         await cm.upsert_video(db, t.platform, t.account_id, t.external_id, target_id=t.id, url=t.url,
@@ -634,7 +643,8 @@ async def cleanup(db: AsyncSession) -> None:
     live = {p for p in (await db.execute(select(CmPost.media_path).where(CmPost.media_path.is_not(None)))).scalars()}
     live |= {p for p in (await db.execute(select(CmPost.cover_path).where(CmPost.cover_path.is_not(None)))).scalars()}
     for f in cm.media_dir().iterdir():
-        if str(f) not in live and time.time() - f.stat().st_mtime > 3600:
+        # Sous-dossiers (zone temporaire des parcours : cm_temp_storage, ménage à part) : laissés tels quels.
+        if f.is_file() and str(f) not in live and time.time() - f.stat().st_mtime > 3600:
             f.unlink(missing_ok=True)
 
     # Données des comptes déconnectés (règles des API : suppression des données).
@@ -684,7 +694,7 @@ async def housekeeping(db: AsyncSession) -> None:
 async def tick(db: AsyncSession) -> None:
     for step in (dispatch_due, follow_pending, refresh_instagram_tokens, sync_due, cleanup,
                  cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published, cm_inbox.sync_due,
-                 cm_archive.launch_due, cm_legal.send_due, housekeeping):
+                 cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, housekeeping):
         try:
             await step(db)
         except Exception:

@@ -73,7 +73,7 @@ CACHE_MAX = 20_000
 SESSION_GONE = "Session expirée : reconnectez-vous."
 DEVICE_GONE = "Appareil déconnecté : reconnectez-vous."
 # Connexions qui ne déclenchent jamais d'alerte : auto-login de dev, navigateur ouvert par l'app déjà connectée.
-NO_ALERT_METHODS = ("signup", "dev", "mobile_link")
+NO_ALERT_METHODS = ("signup", "dev", "mobile_link", "provisional")
 
 
 # ------------------------------------------------------------------- libellés ---
@@ -190,7 +190,8 @@ def _token_for(row: UserSession) -> tuple[str, int]:
     ttl = min(SESSION_IDLE, row.expires_at - utcnow())
     seconds = max(int(ttl.total_seconds()), 60)
     token = create_dashboard_token(row.user_id, mfa=bool(row.mfa), sid=row.sid,
-                                   trusted=bool(row.trusted), ttl=timedelta(seconds=seconds))
+                                   trusted=bool(row.trusted), ttl=timedelta(seconds=seconds),
+                                   prov=row.method == "provisional")
     return token, seconds
 
 

@@ -95,6 +95,12 @@ def _fail(post: TikTokPost, code: str, message: str) -> None:
     remove_tmp(post)
 
 
+async def _cm_post_id(db: AsyncSession, post) -> Optional[int]:
+    """Publication cm d'où vient cet envoi (exception de la publication de test des parcours), ou None."""
+    from src.models.cm import CmTarget
+    return (await db.execute(select(CmTarget.post_id).where(CmTarget.tiktok_post_id == post.id).limit(1))).scalar_one_or_none()
+
+
 # --------------------------------------------------------------------------
 # Envoi d'une publication
 # --------------------------------------------------------------------------
@@ -120,6 +126,13 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
     """Init TikTok + envoi des chunks depuis le fichier temporaire. Le fichier
     est supprimé dans tous les cas. Ne lève pas : l'échec est porté par le post."""
     if post.status != POST_QUEUED:
+        return
+    # Compte pas encore finalisé (parcours d'inscription cm) : rien ne part, même par une nouvelle tentative.
+    from src.services import cm_provisional
+    refusal = await cm_provisional.publish_refusal(db, (post.owner_user_id, post.user_id), await _cm_post_id(db, post))
+    if refusal:
+        _fail(post, "signup_unfinished", refusal)
+        await db.commit()
         return
     acc = await db.get(TikTokAccount, post.tiktok_account_id)
     try:

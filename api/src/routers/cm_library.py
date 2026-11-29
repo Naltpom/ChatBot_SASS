@@ -727,7 +727,8 @@ class DriveExchangeIn(BaseModel):
 
 
 @router.post("/drive/oauth/exchange")
-async def drive_oauth_exchange(body: DriveExchangeIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def drive_oauth_exchange(body: DriveExchangeIn, request: Request, response: Response,
+                               db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     if not cm_archive.oauth_enabled():
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "La connexion Google Drive n'est pas encore configurée sur Chapote.")
     try:
@@ -745,6 +746,10 @@ async def drive_oauth_exchange(body: DriveExchangeIn, db: AsyncSession = Depends
         link = await cm_archive.connect(db, tenant, user, tok, claims.get("name"))
     except cm_archive.ArchiveError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST if e.code != "drive_error" else status.HTTP_502_BAD_GATEWAY, e.message)
+    # Parcours d'inscription : étape mesurée ; un compte provisoire prêt est finalisé ici (vidéo vers ce Drive,
+    # accès bêta, session normale : services/cm_provisional.py).
+    from src.services import cm_provisional
+    await cm_provisional.on_drive_connected(db, user, request, response)
     return {**cm_archive.link_out(link), "org_id": tenant.org_id}
 
 

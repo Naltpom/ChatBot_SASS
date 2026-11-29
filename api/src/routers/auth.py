@@ -39,7 +39,7 @@ from src.models.user import (
 from src.core.time import utcnow
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmMobileDevice
-from src.services import auth_sessions
+from src.services import auth_sessions, cm_journeys, cm_provisional
 from src.services.auth_service import AuthenticationError, authenticate
 from src.services.avatar import fetch_and_store_avatar
 from src.services.email_service import (
@@ -247,6 +247,8 @@ async def register(body: UserRegister, request: Request, response: Response,
         lang = prefs.get(inv_email.lower()) if existing else _request_lang()
         send_org_member_email(inv_email, org_name, role, lang=lang,
                               existing=existing, app_url=settings.APP_URL)
+    # Parcours d'inscription caché (cm.chapote.fr/parcours/…) : marqueur signé vérifié ici -> accès bêta.
+    await cm_journeys.apply_signup_marker(db, user, request, response)
     return await _issue_session(db, user, response, request, signup=True)
 
 
@@ -258,6 +260,9 @@ async def login(body: UserLogin, request: Request, response: Response,
         user = await authenticate(db, body.email.lower().strip(), body.password)
     except AuthenticationError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
+    if await cm_provisional.is_provisional(db, user.id):
+        # Compte d'un parcours d'inscription pas encore finalisé : seulement dans son navigateur d'origine.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, cm_provisional.LOGIN_REFUSED)
     # 2FA active -> on ne pose PAS de cookie : un challenge à valider (2nd facteur).
     return await _login(db, user, request, response, method="password")
 
@@ -297,6 +302,8 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
         await consume_invitations(db, user)
     elif not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Compte désactivé")
+    elif await cm_provisional.is_provisional(db, user.id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, cm_provisional.LOGIN_REFUSED)
     else:
         if user.auth_source != "google":
             # Anti pre-hijacking : un attaquant a pu créer ce compte avec l'email
@@ -317,6 +324,8 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
     user.last_login = utcnow()
     await db.commit()
     await db.refresh(user)
+    if created:
+        await cm_journeys.apply_signup_marker(db, user, request, response)
     # 2FA active (même via SSO Google) -> challenge avant pose du cookie.
     return await _login(db, user, request, response, method="google", signup=created)
 
@@ -477,6 +486,7 @@ async def forgot_password(body: ForgotPasswordBody, request: Request,
     # pas la victime d'un attaquant multi-IP). Vérifié uniquement quand un envoi
     # est dû -> ne révèle rien (réponse neutre identique quoi qu'il arrive).
     if (user is not None and user.is_active and user.auth_source == "local"
+            and not await cm_provisional.is_provisional(db, user.id)
             and await password_reset_email_limiter.check(email)):
         token = create_password_reset_token(user.id, user.hashed_password)
         link = f"{settings.APP_URL}/reset-password?token={token}"

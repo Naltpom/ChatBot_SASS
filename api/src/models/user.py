@@ -59,6 +59,9 @@ class User(Base):
     # NULL = liste d'attente ; « beta » = bêta-testeur accepté ; « actif » = accès complet (comptes
     # inscrits avant la liste d'attente). Sans effet quand cm est ouvert au public.
     cm_access = Column(String(20), nullable=True)
+    # Parcours d'inscription caché par lequel le compte a été créé (services/cm_journeys.py : classique,
+    # planifier, discussion). NULL = inscription ordinaire.
+    cm_signup_journey = Column(String(20), nullable=True)
     # --- Facturation (le User est le Customer Stripe — spec §1.3) ---
     stripe_customer_id = Column(String, unique=True, nullable=True, index=True)  # cus_...
     billing_grouping = Column(String, nullable=False, default="total",

@@ -55,13 +55,17 @@ def _encode(claims: dict, expires_delta: timedelta) -> str:
 
 
 def create_dashboard_token(user_id: int, mfa: bool = False, sid: Optional[str] = None,
-                           trusted: bool = False, ttl: Optional[timedelta] = None) -> str:
+                           trusted: bool = False, ttl: Optional[timedelta] = None, prov: bool = False) -> str:
     """JWT de session dashboard. `mfa=True` : session ouverte APRÈS un 2nd facteur validé
     (TOTP, code de secours ou passkey) ; exigé par emails.chapote.fr (superadmin), où avoir
     une 2FA configurée ne suffit pas : la session elle-même doit l'avoir franchie.
     `sid` : session en table (services/auth_sessions.open_session, qui fixe `ttl`) ; `trusted` : session
-    ouverte sans second facteur grâce à un appareil de confiance. Sans `sid` : ancien jeton de 24 h."""
+    ouverte sans second facteur grâce à un appareil de confiance. Sans `sid` : ancien jeton de 24 h.
+    `prov` : session d'un compte provisoire (parcours d'inscription, services/cm_provisional.py), limitée aux
+    routes du parcours par get_current_user et la garde cm."""
     claims = {"sub": str(user_id), "scope": "dashboard"}
+    if prov:
+        claims["prov"] = True
     if mfa:
         claims["mfa"] = True
     if sid:
@@ -245,6 +249,12 @@ async def get_current_user(
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Authentification requise")
     payload = decode_token(token, expected_scope="dashboard")
+    if payload.get("prov"):
+        # Compte provisoire (parcours d'inscription) : seulement les routes du parcours, partout où le cookie va
+        # (cm, chapote.fr, music) : services/cm_provisional.path_allowed.
+        from src.services import cm_provisional
+        if not cm_provisional.path_allowed(request.url.path):
+            raise cm_provisional.refused_response()
     result = await db.execute(select(User).where(User.id == int(payload["sub"])))
     user = result.scalar_one_or_none()
     if user is None or not user.is_active:
