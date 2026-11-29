@@ -16,6 +16,7 @@ import pytest
 
 from src.models.user import Organization, User
 from src.services.email_service import (
+    CM_LOGO_CID,
     DEFAULT_THEME,
     LOGO_CID,
     LOGO_WHITE_CID,
@@ -108,10 +109,15 @@ def test_render_each_theme_uses_accent_cta_and_one_inline_logo(kind):
     # Le libellé du bouton est HTML-échappé (ex. « l'équipe » -> « l&#x27;équipe »).
     assert escape(theme.cta) in html
 
-    want = LOGO_WHITE_CID if theme.layout == "banner" else LOGO_CID
-    other = LOGO_CID if theme.layout == "banner" else LOGO_WHITE_CID
+    # Chapote CM (product="cm") : logo de l'app cm, nom « Chapote CM » et pied de page cm.chapote.fr.
+    if theme.product == "cm":
+        want = CM_LOGO_CID
+        assert "Chapote CM · https://cm.chapote.fr" in html and "Chapote · https://chapote.fr" not in html
+    else:
+        want = LOGO_WHITE_CID if theme.layout == "banner" else LOGO_CID
+    for other in {LOGO_CID, LOGO_WHITE_CID, CM_LOGO_CID} - {want}:
+        assert f'src="cid:{other}"' not in html
     assert f'src="cid:{want}"' in html
-    assert f'src="cid:{other}"' not in html
     # On n'attache que le logo référencé, et ses octets sont bien chargés.
     logos = _inline_logos_for(html)
     assert set(logos) == {want}

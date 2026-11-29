@@ -460,10 +460,12 @@ _FONT = ("-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,"
 _ASSETS_DIR = Path(__file__).parent / "assets"
 LOGO_CID = "chapote-logo"          # logo navy (fond clair : hero / epure)
 LOGO_WHITE_CID = "chapote-logo-w"  # logo blanc (bandeau couleur : banner)
+CM_LOGO_CID = "chapote-cm-logo"   # logo de Chapote CM (cm.chapote.fr) : cartes vidéo sur fond orange
 LOGO_URL = f"cid:{LOGO_CID}"
 LOGO_WHITE_URL = f"cid:{LOGO_WHITE_CID}"
+CM_LOGO_URL = f"cid:{CM_LOGO_CID}"
 # cid -> fichier PNG du logo (source unique pour l'embed inline).
-_LOGO_FILES = {LOGO_CID: "icon.png", LOGO_WHITE_CID: "icon-white.png"}
+_LOGO_FILES = {LOGO_CID: "icon.png", LOGO_WHITE_CID: "icon-white.png", CM_LOGO_CID: "cm-icon.png"}
 
 
 _LOGO_CACHE: dict[str, bytes] = {}
@@ -516,6 +518,8 @@ class EmailTheme:
     emoji: str = ""
     cta: str = "Ouvrir le lien"
     layout: str = "epure"          # hero | banner | epure
+    # Produit : « chapote » (chapote.fr, chatbots) ou « cm » (Chapote CM, cm.chapote.fr) : logo, nom et pied de page.
+    product: str = "chapote"
 
 
 # Thème par défaut (compat : rendu neutre si kind inconnu).
@@ -559,6 +563,19 @@ THEMES: dict[str, EmailTheme] = {
         accent="#E25549", wash="#FCEAE8", eyebrow="ACTION REQUISE",
         eyebrow_color="#C0392B", cta="Ouvrir mon tableau de bord",
         layout="epure"),
+    # — Chapote CM (cm.chapote.fr) : orange de l'app, logo et pied de page de cm —
+    "cm_waitlist": EmailTheme(
+        accent="#C93F17", wash="#FFF1EA", eyebrow="LISTE D'ATTENTE",
+        eyebrow_color="#B23612", emoji="🎟️", cta="Compléter mon profil bêta",
+        layout="hero", product="cm"),
+    "cm_beta": EmailTheme(
+        accent="#C93F17", wash="#FFF1EA", eyebrow="BÊTA",
+        eyebrow_color="#B23612", emoji="🎉", cta="Ouvrir Chapote CM",
+        layout="hero", product="cm"),
+    "cm_open": EmailTheme(
+        accent="#C93F17", wash="#FFF1EA", eyebrow="OUVERTURE",
+        eyebrow_color="#B23612", emoji="🚀", cta="Ouvrir Chapote CM",
+        layout="hero", product="cm"),
 }
 
 
@@ -613,7 +630,18 @@ def _render_blocks(text_body: str, theme: EmailTheme, *, center: bool,
 
 def _logo_header(theme: EmailTheme) -> str:
     """En-tête logo. Bandeau couleur (layout='banner') => logo blanc + wordmark
-    blanc + emoji sur fond accent. Sinon => logo navy + wordmark navy sur blanc."""
+    blanc + emoji sur fond accent. Sinon => logo navy + wordmark navy sur blanc.
+    Chapote CM (product='cm') : logo de l'app et « Chapote CM »."""
+    if theme.product == "cm":
+        return (
+            '<tr><td style="padding:24px 32px 4px 32px;">'
+            '<table role="presentation" cellpadding="0" cellspacing="0" border="0">'
+            f'<tr><td><img src="{CM_LOGO_URL}" width="34" height="34" alt="" '
+            'style="border-radius:8px;border:0;display:block;"></td>'
+            f'<td style="padding-left:10px;color:#1C1917;font-size:20px;'
+            f'font-weight:bold;font-family:{_FONT};">Chapote CM</td>'
+            '</tr></table></td></tr>'
+        )
     if theme.layout == "banner":
         emoji = (f'<td align="right" style="font-size:26px;line-height:1;">'
                  f'{theme.emoji}</td>') if theme.emoji else ''
@@ -668,7 +696,15 @@ def _eyebrow_badge(theme: EmailTheme, lang: Optional[str] = None) -> str:
     )
 
 
-def _footer(lang: Optional[str] = None) -> str:
+def _footer(lang: Optional[str] = None, product: str = "chapote") -> str:
+    if product == "cm":
+        return (
+            '<tr><td style="padding:6px 32px 28px 32px;">'
+            f'<div style="border-top:1px solid {_HAIRLINE};margin-bottom:14px;"></div>'
+            f'<div style="color:{_MUTED_COLOR};font-size:12.5px;line-height:1.6;'
+            f'font-family:{_FONT};">Chapote CM · https://cm.chapote.fr<br>'
+            f'{_t("Une question ?", lang)} support@chapote.fr</div></td></tr>'
+        )
     return (
         '<tr><td style="padding:6px 32px 28px 32px;">'
         f'<div style="border-top:1px solid {_HAIRLINE};margin-bottom:14px;"></div>'
@@ -721,7 +757,7 @@ def render_email_html(text_body: str, *, theme: Optional[EmailTheme] = None,
             'text-align:center;">'
             f'{emoji}{eyebrow}{body}</td></tr>'
         )
-        inner = header + hero + _footer(lang)
+        inner = header + hero + _footer(lang, th.product)
         return _shell(inner, lang)
 
     if th.layout == "banner":
@@ -729,14 +765,14 @@ def render_email_html(text_body: str, *, theme: Optional[EmailTheme] = None,
         eyebrow = _eyebrow_line(th, spacing=".06em", upper=True, lang=lang)
         block = (f'<tr><td style="padding:26px 32px 6px 32px;">'
                  f'{eyebrow}{body}</td></tr>')
-        inner = header + block + _footer(lang)
+        inner = header + block + _footer(lang, th.product)
         return _shell(inner, lang)
 
     # epure (défaut)
     body = _render_blocks(text_body, th, center=False, pill_button=False, lang=lang)
     block = (f'<tr><td style="padding:14px 32px 6px 32px;">'
              f'{_eyebrow_badge(th, lang)}{body}</td></tr>')
-    inner = header + block + _footer(lang)
+    inner = header + block + _footer(lang, th.product)
     return _shell(inner, lang)
 
 

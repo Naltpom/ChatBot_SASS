@@ -32,4 +32,10 @@ EN = {
         "In the meantime, fill in your beta profile (one minute): it helps us pick the first beta testers, and Android app testers go first.",
     "Une question, une idée ? Répondez simplement à cet e-mail.": "A question, an idea? Just reply to this email.",
     "Votre place est réservée · Chapote CM": "Your spot is saved · Chapote CM",
+    "Lien du test Android : {}": "Android test link: {}",
+    "LISTE D'ATTENTE": "WAITING LIST",
+    "BÊTA": "BETA",
+    "OUVERTURE": "LAUNCH",
+    "Compléter mon profil bêta": "Complete my beta profile",
+    "Ouvrir Chapote CM": "Open Chapote CM",
 }

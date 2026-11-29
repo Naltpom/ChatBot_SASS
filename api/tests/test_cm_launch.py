@@ -67,7 +67,8 @@ async def test_waitlist_blocks_new_accounts_only(pg_session, beta):
         assert (await c.http.get("/api/cm/launch/me")).json()["total"] == 1      # pas de doublon
         # E-mail « vous êtes sur la liste », une seule fois, avec le numéro.
         welcome = [m for m in beta if m["to"] == ["new@t.dev"]]
-        assert len(welcome) == 1 and "n° 478" in welcome[0]["text"] and "réservée" in welcome[0]["subject"]
+        assert len(welcome) == 1 and "n°\u00a0478" in welcome[0]["text"] and "réservée" in welcome[0]["subject"]
+        assert welcome[0]["kind"] == "cm_waitlist"                               # gabarit Chapote CM, pas chapote.fr
         assert (await c.http.get("/api/cm/public-config")).status_code == 200
         assert (await c.http.get("/api/cm/profile")).status_code == 200      # apparence et langue du compte
         for u in (old, tester, admin):
