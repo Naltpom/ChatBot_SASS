@@ -1,19 +1,23 @@
 // Retour de TikTok, Google ou Instagram après l'autorisation : échange du code côté serveur,
 // puis retour à la page Comptes. Le code n'est jamais gardé dans l'adresse.
-// Compte déjà connecté dans un autre espace Chapote : refusé. La personne qui vient de s'y
-// connecter chez la plateforme (preuve qu'elle le contrôle) peut le reprendre.
+// Compte déjà connecté chez quelqu'un d'autre : refusé. La personne qui vient de s'y connecter chez la
+// plateforme peut le DEMANDER à celle qui le gère (comme dans l'app) : elle accepte ou refuse sur sa page
+// Comptes ; en cas de refus ou sans réponse, le support de Chapote tranche (routers/cm_account_requests.py).
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, claimAccount, exchangeOAuth, PLATFORM_LABEL, type Platform } from '../api'
+import { ApiError, exchangeOAuth, PLATFORM_LABEL, type Platform } from '../api'
+import { requestAccount } from '../api/comptes'
 import { Loading, Msg } from '../components/ui'
-import { useSession } from '../session'
+import { useRole, useSession } from '../session'
 import { t } from '../i18n'
 
 export default function Callback({ platform }: { platform: Platform }) {
   const nav = useNavigate()
-  const { setOrg, org, spaces } = useSession()
+  const { setOrg, org } = useSession()
+  const { canAdmin } = useRole()
   const [err, setErr] = useState('')
   const [claim, setClaim] = useState<string | null>(null)
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const once = useRef(false)
   useEffect(() => {
@@ -37,15 +41,12 @@ export default function Callback({ platform }: { platform: Platform }) {
       })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const space = spaces.find(s => s.org_id === org)?.name || t('Espace perso')
-  const takeOver = async () => {
-    if (!claim || !window.confirm(t('Reprendre ce compte dans « {space} » ? Il sera retiré de l’autre espace, avec son planning à venir.', { space }))) return
+  const ask = async () => {
+    if (!claim) return
     setBusy(true)
     try {
-      const r = await claimAccount(claim, org)
-      nav('/comptes', { replace: true, state: { flash: !r.moved_targets ? t('Compte {platform} repris dans « {space} ».', { platform: PLATFORM_LABEL[platform], space })
-        : r.moved_targets > 1 ? t('Compte {platform} repris dans « {space} », avec {n} publications à venir.', { platform: PLATFORM_LABEL[platform], space, n: r.moved_targets })
-        : t('Compte {platform} repris dans « {space} », avec {n} publication à venir.', { platform: PLATFORM_LABEL[platform], space, n: r.moved_targets }) } })
+      const r = await requestAccount(claim, canAdmin ? org : null, note.trim())
+      nav('/comptes', { replace: true, state: { flash: r.message } })
     } catch (e) { setErr((e as Error).message); setClaim(null) } finally { setBusy(false) }
   }
 
@@ -55,13 +56,16 @@ export default function Callback({ platform }: { platform: Platform }) {
       {!err && <Loading label={t('Connexion du compte…')} />}
       {err && <Msg kind="err">{err}</Msg>}
       {claim && (
-        <div className="card col" style={{ gap: 10 }}>
-          <h2>{t('Vous êtes responsable de ce compte ?')}</h2>
+        <div className="card col" style={{ gap: 12 }}>
+          <h2>{t('Ce compte est géré par quelqu’un d’autre')}</h2>
           <p className="small muted" style={{ margin: 0 }}>
-            {t('Vous venez de vous connecter au compte {platform} lui-même : c’est la preuve que vous le contrôlez. Vous pouvez donc le reprendre (par exemple après le départ de la personne qui l’avait relié). Il quittera l’autre espace avec ses publications à venir, et arrivera dans « {space} ».', { platform: PLATFORM_LABEL[platform], space })}
+            {t('Vous venez de vous connecter au compte {platform} lui-même : nous pouvons demander à la personne qui le gère dans Chapote de vous le céder. Il arrivera dans vos comptes avec ses publications à venir, seulement si elle accepte. En cas de refus ou sans réponse, vous pourrez faire une réclamation au support de Chapote.', { platform: PLATFORM_LABEL[platform] })}
           </p>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={takeOver}>{t('Reprendre ce compte dans « {space} »', { space })}</button>
-          <p className="tiny muted" style={{ margin: 0 }}>{t('Valable 15 minutes. Sinon, demandez à la personne en charge de vous le transférer.')}</p>
+          <label className="field">{t('Un mot pour la personne (facultatif)')}
+            <input className="input" value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder={t('Ex. : je gère ce compte pour la marque depuis janvier')} />
+          </label>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={ask}>{t('Envoyer la demande')}</button>
+          <p className="tiny muted" style={{ margin: 0 }}>{t('Valable 15 minutes. Votre nom et votre e-mail seront montrés à la personne qui gère le compte.')}</p>
         </div>
       )}
       {err && <Link to="/comptes">{t('Retour aux comptes')}</Link>}

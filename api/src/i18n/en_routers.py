@@ -213,10 +213,10 @@ EN = {
     "Demande introuvable": "Request not found",
     "Cette demande n'est plus en attente.": "This request is no longer pending.",
     "Trop de demandes : réessayez dans une heure.": "Too many requests. Try again in an hour.",
-    "Demande envoyée : l'espace actuel du compte a 7 jours pour répondre. Vous serez prévenu ici.":
-        "Request sent: the account's current space has 7 days to respond. You'll be notified here.",
-    "La personne n'a plus accès à l'espace d'arrivée : demande annulée.":
-        "That person no longer has access to the destination space: request canceled.",
+    "Demande envoyée : la personne qui gère ce compte a 7 jours pour répondre. Vous recevrez sa réponse par e-mail.":
+        "Request sent: the person who manages this account has 7 days to respond. You'll get their answer by email.",
+    "La personne qui demande ne peut plus recevoir ce compte : demande annulée.":
+        "The person asking can no longer receive this account: request canceled.",
     "Réclamation déjà envoyée : le support vous répond par e-mail.": "Claim already sent: support will reply by email.",
     "Réclamation possible après un refus, ou sans réponse au bout de 3 jours.":
         "You can file a claim after a refusal, or if there's no response after 3 days.",

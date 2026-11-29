@@ -1,0 +1,218 @@
+// Fiche d'un compte (/comptes?compte=<platform>:<id>) : panneau à droite sur ordinateur, plein écran sur téléphone.
+// Tout ce qui concerne UN compte est ici, pas sur la ligne de la liste : état et reconnexion, chiffres,
+// raccourcis, réglages de publication, groupes (gérés dans Partage), lien vers ses notifications, puis, pour
+// le propriétaire du compte seulement (spec §1.7 : l'administrateur de l'espace ou la personne qui l'a connecté),
+// « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { disconnect, PLATFORM_LABEL, setYoutubeAccount, syncAccount, transferAccount, type Group } from '../api'
+import { canManage, canReconnect, type ManagedAccount } from '../api/comptes'
+import { Avatar, Delta, GroupDot, Icon, Msg, Sheet } from '../components/ui'
+import { fmtDateTime, short } from '../format'
+import { useSession } from '../session'
+import { t } from '../i18n'
+import { accountKey, stateOf } from './accounts-logic'
+
+const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
+
+export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged }: {
+  a: ManagedAccount; groups: Group[]; busy: boolean; onClose: () => void; onReconnect: () => void
+  /** Après une action : message à afficher sur la page, `gone` si le compte n'est plus dans la liste. */
+  onChanged: (msg: { kind: 'ok' | 'err' | 'info'; text: string }, gone?: boolean) => void
+}) {
+  const { me, config, setAccount } = useSession()
+  const nav = useNavigate()
+  const box = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
+  const [err, setErr] = useState('')
+  const [working, setWorking] = useState<string | null>(null)
+  const [owner, setOwner] = useState(false)
+  const name = a.name || a.username || PLATFORM_LABEL[a.platform]
+  const key = accountKey(a)
+  const st = stateOf(a)
+  const manage = canManage(a)
+  const reader = a.role === 'viewer'
+  const reconnectable = canReconnect(a)
+  const org = a.org_id ?? null
+  const mine = groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
+
+  // Ouverture : focus dans le panneau, Échap ferme (sauf si une fenêtre est ouverte par-dessus), page figée dessous.
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.sheet-back')) close.current() }
+    document.addEventListener('keydown', onKey)
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    box.current?.focus()
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; prev?.focus?.() }
+  }, [])
+
+  const run = async (id: string, fn: () => Promise<unknown>, ok: string, gone = false) => {
+    setErr(''); setWorking(id)
+    try {
+      const r = await fn() as { warning?: string | null } | undefined
+      onChanged(r && typeof r === 'object' && r.warning ? { kind: 'info', text: r.warning } : { kind: 'ok', text: ok }, gone)
+    } catch (e) { setErr((e as Error).message) } finally { setWorking(null) }
+  }
+  const remove = () => {
+    const routine = a.mode === 'routine'
+    if (!window.confirm(routine ? t('Retirer {account} ? Les publications à venir sur ce compte ne partiront plus.', { account: name })
+      : t('Déconnecter {account} ? Les publications à venir sur ce compte ne partiront plus.', { account: name }))) return
+    run('remove', () => disconnect(org, a), routine ? t('{account} est retiré.', { account: name }) : t('{account} est déconnecté.', { account: name }), true)
+  }
+  const goTo = (path: string) => { setAccount(key); nav(path) }
+
+  const stats = a.stats_available && a.stats ? a.stats : null
+  return createPortal(
+    <div className="acc-panel-back" role="presentation" onClick={onClose}>
+      <div className="acc-panel" role="dialog" aria-modal="true" aria-labelledby="acc-panel-title" ref={box} tabIndex={-1} onClick={e => e.stopPropagation()}>
+        <div className="acc-panel-head">
+          <Avatar src={a.avatar_url} name={name} platform={a.platform} />
+          <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
+            <h2 id="acc-panel-title" className="ellipsis">{name}</h2>
+            <span className="small muted ellipsis">
+              {PLATFORM_LABEL[a.platform]}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
+            </span>
+          </div>
+          <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={onClose}><Icon name="close" /></button>
+        </div>
+
+        {/* État : la reconnexion d'abord, c'est ce qui bloque les publications. */}
+        <section className="card col acc-panel-card" aria-label={t('État')}>
+          <div className="row between" style={{ gap: 8 }}>
+            <span className={`strong status-${st.tone}`}>{t(st.label)}</span>
+            {stats?.updated_at && <span className="tiny muted">{t('Chiffres du {date}', { date: fmtDateTime(stats.updated_at) })}</span>}
+          </div>
+          {a.needs_reconnect ? (
+            <p className="small" style={{ margin: 0 }}>{t('La connexion à {platform} a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.', { platform: PLATFORM_LABEL[a.platform] })}</p>
+          ) : (a.missing_scopes?.length ?? 0) > 0 ? (
+            <p className="small" style={{ margin: 0 }}>{a.platform === 'youtube'
+              ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.')
+              : t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')}</p>
+          ) : null}
+          {a.stats?.error && <p className="small status-warn" style={{ margin: 0 }}>{a.stats.error}</p>}
+          {(a.needs_reconnect || (a.missing_scopes?.length ?? 0) > 0) && (reconnectable
+            ? <button type="button" className="btn btn-primary" disabled={busy} onClick={onReconnect}>{a.needs_reconnect ? t('Reconnecter') : t('Activer')}</button>
+            : <p className="small muted" style={{ margin: 0 }}>{a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</p>)}
+          {!reader && a.mode !== 'routine' && !a.needs_reconnect && (
+            <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} disabled={working === 'sync'}
+                    onClick={() => run('sync', () => syncAccount(org, a), a.stats_available ? t('Chiffres actualisés.') : t('Nom et photo du compte actualisés.'))}>
+              <Icon name="refresh" size={16} />{a.stats_available ? t('Actualiser les chiffres') : t('Actualiser le nom et la photo')}
+            </button>
+          )}
+          {a.platform === 'tiktok' && config && !config.tiktok_stats && (
+            <p className="tiny muted" style={{ margin: 0 }}>{t("Statistiques TikTok : elles s'afficheront après la validation de l'accès aux chiffres par TikTok, puis une reconnexion des comptes.")}</p>
+          )}
+        </section>
+
+        {stats && (
+          <section className="acc-kpis" aria-label={t('Chiffres')}>
+            <Kpi label={t('Abonnés')} value={short(stats.followers)} delta={stats.delta_followers} />
+            <Kpi label={t('Vues')} value={short(stats.views)} delta={stats.delta_views} />
+            <Kpi label={t('J’aime')} value={short(stats.likes)} />
+            <Kpi label={t('Vidéos')} value={short(stats.videos)} />
+          </section>
+        )}
+
+        <nav className="card set-card set-list" aria-label={t('Raccourcis')}>
+          <button type="button" className="set-row" onClick={() => goTo('/planning')}><Icon name="calendar" /><span className="grow">{t('Planning de ce compte')}</span><Icon name="right" size={16} /></button>
+          <button type="button" className="set-row" onClick={() => goTo('/stats')}><Icon name="chart" /><span className="grow">{t('Statistiques de ce compte')}</span><Icon name="right" size={16} /></button>
+          <Link to={`/reglages/notifications?compte=${encodeURIComponent(key)}`} className="set-row"><Icon name="bell" /><span className="grow">{t('Notifications de ce compte')}</span><Icon name="right" size={16} /></Link>
+        </nav>
+
+        {(a.platform === 'youtube' || a.platform === 'tiktok') && (
+          <section className="card col acc-panel-card" aria-labelledby="acc-pub">
+            <h3 id="acc-pub" className="acc-panel-h">{t('Publication')}</h3>
+            {a.platform === 'tiktok' && (
+              <p className="small" style={{ margin: 0 }}>
+                {t('Publication directe : {v}', { v: a.can_direct ? t('oui') : t('non') })} · {t('Brouillons : {v}', { v: a.can_draft ? t('oui') : t('non') })}
+              </p>
+            )}
+            {a.platform === 'youtube' && (
+              <label className={`check small${manage ? '' : ' disabled'}`}>
+                <input type="checkbox" checked={!!a.public_domain_only} disabled={!manage || working === 'pd'}
+                       onChange={e => { const v = e.target.checked; run('pd', () => setYoutubeAccount(org, a.id, { public_domain_only: v }),
+                         v ? t('Cette chaîne n’accepte plus que des œuvres du domaine public.') : t('Réglage « domaine public seulement » retiré.')) }} />
+                <span>{t('N’accepter que le domaine public')}<br /><span className="muted tiny">{t('Refuse les vidéos marquées « Œuvre protégée » ou « Droits inconnus », pour éviter les réclamations de droits d’auteur.')}</span></span>
+              </label>
+            )}
+          </section>
+        )}
+
+        <section className="card col acc-panel-card" aria-labelledby="acc-groups">
+          <h3 id="acc-groups" className="acc-panel-h">{t('Groupes')}</h3>
+          {mine.length ? (
+            <div className="row" style={{ gap: 6 }}>
+              {mine.map(g => <Link key={g.id} to={`/partage?groupe=${g.id}`} className="chip"><GroupDot color={g.color} />{g.name}</Link>)}
+            </div>
+          ) : <p className="small muted" style={{ margin: 0 }}>{t('Dans aucun groupe.')}</p>}
+          <Link to="/partage" className="small">{t('Organiser en groupes et partager : Partage')}</Link>
+        </section>
+
+        {me?.is_superadmin && a.mode === 'routine' && (
+          <p className="tiny muted" style={{ margin: 0 }}>{t('Équipe Chapote : compte géré par la routine Claude (sans connexion officielle).')}</p>
+        )}
+
+        {err && <Msg kind="err">{err}</Msg>}
+
+        {manage && (
+          <section className="col acc-panel-danger" aria-label={t('Propriétaire du compte')}>
+            <button type="button" className="btn" onClick={() => setOwner(true)}>{t('Changer de propriétaire…')}</button>
+            <button type="button" className="btn btn-danger" disabled={working === 'remove'} onClick={remove}>
+              {a.mode === 'routine' ? t('Retirer le compte') : t('Déconnecter le compte')}
+            </button>
+          </section>
+        )}
+        {owner && (
+          <ChangeOwnerSheet a={a} name={name} onClose={() => setOwner(false)}
+                            onDone={text => { setOwner(false); onChanged({ kind: 'ok', text }) }} />
+        )}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+function Kpi({ label, value, delta }: { label: string; value: ReactNode; delta?: number | null }) {
+  return (
+    <div className="kpi">
+      <div className="kpi-label">{label}</div>
+      <div className="kpi-value">{value}</div>
+      {delta != null && <div className="kpi-sub"><Delta value={delta} /> {t('en 7 jours')}</div>}
+    </div>
+  )
+}
+
+/** Changer de propriétaire : vers une autre personne, qui doit accepter. Rien ne change d'ici là. */
+function ChangeOwnerSheet({ a, name, onClose, onDone }: { a: ManagedAccount; name: string; onClose: () => void; onDone: (text: string) => void }) {
+  const [email, setEmail] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setErr(''); setBusy(true)
+    try {
+      await transferAccount(a.org_id ?? null, a, { to_email: email.trim() })
+      onDone(t('Proposition envoyée à {email} : {account} changera de propriétaire quand cette personne acceptera.', { email: email.trim(), account: name }))
+    } catch (ex) { setErr((ex as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <Sheet title={t('Changer de propriétaire')} onClose={onClose} labelledBy="owner-title">
+      <form className="col" style={{ gap: 14 }} onSubmit={submit}>
+        <p className="small muted" style={{ margin: 0 }}>
+          {t('{account} partira chez cette personne avec son planning à venir, ses chiffres et ses vidéos. Les publications déjà parties restent dans votre historique.', { account: name })}
+        </p>
+        <label className="field">{t('Adresse e-mail de la personne')}
+          <input className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} required autoFocus autoComplete="off" />
+          <span className="field-hint">{t('Elle verra la proposition sur sa page Comptes et aura 14 jours pour l’accepter. Rien ne change d’ici là.')}</span>
+        </label>
+        {err && <Msg kind="err">{err}</Msg>}
+        <div className="row-nw">
+          <button type="button" className="btn grow" onClick={onClose}>{t('Annuler')}</button>
+          <button className="btn btn-primary grow" disabled={busy || !email.trim()}>{t('Proposer')}</button>
+        </div>
+      </form>
+    </Sheet>
+  )
+}

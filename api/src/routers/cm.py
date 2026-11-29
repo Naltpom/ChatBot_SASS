@@ -373,9 +373,15 @@ async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) 
             owners[k] = {"name": (u.name or u.email) if u else None, "you": uid == user.id}
             tenants[k] = await _tenant_of(db, user, a)
         t = tenants[k]
+        # can_manage : droits réservés au propriétaire du compte (déconnecter, changer de propriétaire, réglages).
+        # can_reconnect : même règle que POST …/oauth/start (connect_group sans groupe) dans l'espace du compte :
+        # l'administrateur ; pour TikTok et YouTube, aussi un membre sans rôle cm explicite (explicit_only).
+        role = getattr(t, "cm_role", "admin")
         v.update({"org_id": a.organization_id, "owner": owners[k]["name"], "mine": owners[k]["you"],
                   "groups": sorted(groups.get((p, a.id), [])),
-                  "role": cm_access.role_for(t, p, a.id) if t is not None else "viewer"})
+                  "role": cm_access.role_for(t, p, a.id) if t is not None else "viewer",
+                  "can_manage": t is not None and cm_access.owns_account(t, p, a, user),
+                  "can_reconnect": t is not None and (role == "admin" or (p != "instagram" and not getattr(t, "cm_explicit", False)))})
 
 
 def _sort_rows(rows: list, sort: str, order: str, value) -> list:

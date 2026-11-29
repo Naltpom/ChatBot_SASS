@@ -1,5 +1,5 @@
 // Fenêtre ouverte depuis une notification « compte à reconnecter » ou « nouvelles permissions » :
-// reconnecter tout de suite (connexion chez la plateforme), ou aller à la page Comptes.
+// reconnecter tout de suite (connexion chez la plateforme), ou ouvrir la fiche du compte.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, startOAuth, type Platform } from '../api'
@@ -44,7 +44,7 @@ export function ReconnectDialog({ platform, accountId, onClose }: { platform: Pl
               {expired ? t('Reconnecter maintenant') : t('Activer maintenant')}
             </button>
           )}
-          <Link to={`/comptes#${platform}`} className="btn btn-block" onClick={onClose}>{t('Voir la page Comptes')}</Link>
+          <Link to={`/comptes?compte=${platform}:${accountId}`} className="btn btn-block" onClick={onClose}>{t('Voir la fiche du compte')}</Link>
         </div>
       </div>
     </Sheet>

@@ -142,7 +142,7 @@ async def test_request_emails_in_each_recipient_language(pg_session, cmenv, tikt
         _, subject, text, lang = mails[("boss@t.dev",)]
         assert lang == "en" and subject.startswith("Request to take over")
         assert "is asking to take over the TikTok account" in text and "Their message: “C'est le mien”" in text
-        assert "Accounts tab" in text and "demande" not in text
+        assert "Accounts page" in text and "demande à" not in text and "Acceptez" not in text
         _, subject, text, lang = mails[("other@t.dev",)]
         assert lang is None and subject.startswith("Demande de reprise du compte")
         assert "demande à reprendre le compte TikTok" in text and "Son message : « C'est le mien »" in text

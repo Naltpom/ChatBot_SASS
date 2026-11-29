@@ -1,24 +1,18 @@
-// Logique pure des comptes, groupes, transferts et du partage (testée avec Node, sans React Native).
-import type { Account, CmRole, Config, Group, GroupColor, Order, Person, Platform, Space } from '../../lib/api'
+// Logique pure des comptes, groupes et du partage (testée avec Node, sans React Native).
+// Liste des comptes : même règle que le site (cm/src/pages/accounts-logic.ts) : ce qui demande une action
+// d'abord, puis par plateforme et par nom ; outils selon le NOMBRE de comptes : ≥ 6 pastilles de filtre,
+// ≥ 15 recherche, ≥ 50 sections (par groupe, sinon par plateforme), repliables, affichées par tranches.
+import type { Account, CmRole, Config, Group, GroupColor, Person, Platform } from '../../lib/api'
 
 export const akey = (p: Platform, id: number) => `${p}:${id}`
 export function parseKey(k: string): { platform: Platform; account_id: number } {
   const [platform, id] = k.split(':')
   return { platform: platform as Platform, account_id: Number(id) }
 }
-
-export type Tone = 'ok' | 'warn' | 'danger' | 'muted'
-/** État d'un compte (comme l'accueil du site). */
-export function accountState(a: Pick<Account, 'needs_reconnect' | 'mode' | 'stats'>): { label: string; tone: Tone } {
-  if (a.needs_reconnect) return { label: 'À reconnecter', tone: 'danger' }
-  if (a.mode === 'routine') return { label: 'Routine', tone: 'muted' }
-  if (a.stats?.error) return { label: 'Relevé en échec', tone: 'warn' }
-  return { label: 'Connecté', tone: 'ok' }
-}
-
-export const COLOR_LABEL: Record<GroupColor, string> = {
-  blue: 'Bleu', orange: 'Orange', green: 'Vert', purple: 'Violet', pink: 'Rose', teal: 'Turquoise', amber: 'Ambre', slate: 'Gris',
-  red: 'Rouge', indigo: 'Indigo', cyan: 'Cyan', lime: 'Citron vert', rose: 'Framboise', sky: 'Ciel', emerald: 'Émeraude', brown: 'Marron',
+/** Clé de la fiche compte (« tiktok:12 ») ; null si elle est mal formée. */
+export function parseAccountKey(k: string | null | undefined): { platform: Platform; id: number } | null {
+  const m = /^(tiktok|youtube|instagram):(\d{1,10})$/.exec(k || '')
+  return m ? { platform: m[1] as Platform, id: Number(m[2]) } : null
 }
 
 export const CONNECT_HINT: Record<Platform, string> = {
@@ -32,14 +26,8 @@ export function connectEnabled(config: Pick<Config, 'tiktok' | 'youtube' | 'inst
   return (p === 'tiktok' ? config?.tiktok : p === 'youtube' ? config?.youtube : config?.instagram_api) ?? false
 }
 
-export const groupsOf = (groups: Group[], a: Pick<Account, 'platform' | 'id'>) =>
+export const groupsOf = <G extends Group>(groups: G[], a: Pick<Account, 'platform' | 'id'>) =>
   groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
-
-export function groupMembers<A extends Pick<Account, 'platform' | 'id'>>(g: Group, accounts: A[]): A[] {
-  const byKey = new Map(accounts.map(a => [akey(a.platform, a.id), a]))
-  return g.accounts.map(x => byKey.get(akey(x.platform, x.id))).filter((a): a is A => !!a)
-}
-export const followersSum = (list: Pick<Account, 'stats'>[]) => list.reduce((s, a) => s + (a.stats?.followers || 0), 0)
 
 export const toggleIn = <T>(list: T[], v: T): T[] => (list.includes(v) ? list.filter(x => x !== v) : [...list, v])
 
@@ -55,40 +43,110 @@ export type GroupBody = { name: string; color: GroupColor; accounts: { platform:
 export const groupBody = (name: string, color: GroupColor, picked: string[]): GroupBody =>
   ({ name: name.trim(), color, accounts: picked.map(parseKey) })
 
-// ---------- Transferts ----------
-
-const spaceKey = (s: Pick<Space, 'org_id'>) => String(s.org_id ?? 'perso')
-/** Mes autres espaces (où je suis admin) vers lesquels transférer, puis « une autre personne ». */
-export function transferChoices(spaces: Space[], org: number | null): [string, string][] {
-  const mine = spaces.filter(s => s.org_id !== org && (s.cm_role || 'admin') === 'admin')
-  return [...mine.map(s => [spaceKey(s), s.name] as [string, string]), ['email', 'Une autre personne']]
-}
-export function transferBody(to: string, email: string): { to_email?: string; to_perso?: boolean; to_org_id?: number } {
-  if (to === 'email') return { to_email: email.trim() }
-  if (to === 'perso') return { to_perso: true }
-  return { to_org_id: Number(to) }
-}
-export function transferDoneText(r: { pending?: boolean; message?: string; moved_targets?: number }, name: string | null, dest: string | undefined): string {
-  if (r.pending) return r.message || 'Transfert proposé.'
-  const n = r.moved_targets || 0
-  return `${name} est maintenant dans « ${dest} »${n ? `, avec ${n} publication${n > 1 ? 's' : ''} à venir` : ''}.`
-}
-/** Espaces où accepter un transfert reçu. */
-export const adminSpaceChoices = (spaces: Space[]): [string, string][] =>
-  spaces.filter(s => (s.cm_role || 'admin') === 'admin').map(s => [spaceKey(s), s.name])
-export const orgFromKey = (k: string | undefined): number | null => (!k || k === 'perso' ? null : Number(k))
-
-/** Jeton de reprise quand le compte est déjà relié à un autre espace (erreur `account_taken`). */
+/** Jeton de reprise quand le compte est déjà relié ailleurs (erreur `account_taken`). */
 export function claimToken(e: unknown): string | null {
   const d = (e as { data?: Record<string, unknown> } | null)?.data
   return d && d.code === 'account_taken' && typeof d.claim_token === 'string' ? d.claim_token : null
 }
-export const claimDoneText = (space: string, moved: number) =>
-  `Compte repris dans « ${space} »${moved ? `, avec ${moved} publication${moved > 1 ? 's' : ''} à venir` : ''}.`
 
-export type AccountSort = 'connected' | 'name' | 'followers' | 'views'
-export const ACCOUNT_SORTS: [AccountSort, string][] = [['connected', 'Date de connexion'], ['name', 'Nom'], ['followers', 'Abonnés'], ['views', 'Vues']]
-export const accountNaturalOrder = (s: AccountSort): Order => (s === 'name' || s === 'connected' ? 'asc' : 'desc')
+// ---------- Liste des comptes ----------
+
+type Acc = Pick<Account, 'platform' | 'id' | 'name' | 'needs_reconnect' | 'mode' | 'stats'>
+  & { missing_scopes?: string[]; username?: string; handle?: string | null }
+
+export const PLATFORM_ORDER: Platform[] = ['tiktok', 'youtube', 'instagram']
+
+/** Ce qui demande une action : connexion expirée (publications en pause), ou nouvelles permissions à donner. */
+export type Problem = 'reconnect' | 'permissions'
+export function problemOf(a: Acc): Problem | null {
+  if (a.needs_reconnect) return 'reconnect'
+  if ((a.missing_scopes?.length ?? 0) > 0) return 'permissions'
+  return null
+}
+
+export type Tone = 'ok' | 'warn' | 'danger' | 'muted'
+/** État affiché sur la ligne d'un compte. */
+export function stateOf(a: Acc): { label: string; tone: Tone } {
+  if (a.needs_reconnect) return { label: 'À reconnecter', tone: 'danger' }
+  if ((a.missing_scopes?.length ?? 0) > 0) return { label: 'Permissions à donner', tone: 'warn' }
+  if (a.mode === 'routine') return { label: 'Routine', tone: 'muted' }
+  if (a.stats?.error) return { label: 'Relevé en échec', tone: 'warn' }
+  return { label: 'Connecté', tone: 'ok' }
+}
+
+const rank = (a: Acc) => (a.needs_reconnect ? 0 : (a.missing_scopes?.length ?? 0) > 0 ? 1 : a.stats?.error ? 2 : 3)
+const nameOf = (a: Acc) => fold(a.name || a.username || a.handle || '').replace(/^@/, '')
+
+/** À traiter d'abord, puis TikTok · YouTube · Instagram, puis par nom (sans accents ni @). */
+export function sortAccounts<A extends Acc>(list: A[]): A[] {
+  return [...list].sort((x, y) => rank(x) - rank(y)
+    || PLATFORM_ORDER.indexOf(x.platform) - PLATFORM_ORDER.indexOf(y.platform)
+    || nameOf(x).localeCompare(nameOf(y)) || x.id - y.id)
+}
+
+export function listTools(n: number): { chips: boolean; search: boolean; sections: boolean } {
+  return { chips: n >= 6, search: n >= 15, sections: n >= 50 }
+}
+
+export type Filter = 'all' | 'todo' | Platform
+export interface FilterChip { value: Filter; count: number; alert: boolean }
+/** Pastilles : Tous · À traiter (s'il y en a) · une par plateforme présente (s'il y en a au moins deux). */
+export function filterChips(list: Acc[]): FilterChip[] {
+  const todo = list.filter(a => problemOf(a)).length
+  const chips: FilterChip[] = [{ value: 'all', count: list.length, alert: false }]
+  if (todo) chips.push({ value: 'todo', count: todo, alert: true })
+  const present = PLATFORM_ORDER.filter(p => list.some(a => a.platform === p))
+  if (present.length > 1) {
+    for (const p of present) {
+      const mine = list.filter(a => a.platform === p)
+      chips.push({ value: p, count: mine.length, alert: mine.some(a => problemOf(a) !== null) })
+    }
+  }
+  return chips
+}
+
+export function matches(a: Acc, q: string): boolean {
+  const needle = fold(q.trim()).replace(/^@/, '')
+  if (!needle) return true
+  return fold(`${a.name || ''} ${a.username || ''} ${a.handle || ''}`).includes(needle)
+}
+
+export function applyFilter<A extends Acc>(list: A[], filter: Filter, q: string): A[] {
+  return list.filter(a => (filter === 'all' || (filter === 'todo' ? problemOf(a) !== null : a.platform === filter)) && matches(a, q))
+}
+
+export type Section<A> =
+  | { key: string; kind: 'group'; group: { id: number; name: string; color: GroupColor | null }; accounts: A[] }
+  | { key: string; kind: 'platform'; platform: Platform; accounts: A[] }
+  | { key: string; kind: 'none'; accounts: A[] }
+
+/** Sections : par groupe (un compte dans deux groupes apparaît dans les deux), puis « Sans groupe » ;
+ *  sans aucun groupe utile : par plateforme. L'ordre de `list` est gardé. */
+export function sectionsOf<A extends Acc>(list: A[], groups: Pick<Group, 'id' | 'name' | 'color' | 'accounts'>[]): Section<A>[] {
+  const keys = new Set(list.map(a => akey(a.platform, a.id)))
+  const inGroup = new Set<string>()
+  const out: Section<A>[] = []
+  const sorted = [...groups].sort((x, y) => fold(x.name).localeCompare(fold(y.name)) || x.id - y.id)
+  for (const g of sorted) {
+    const members = new Set(g.accounts.map(x => akey(x.platform, x.id)).filter(k => keys.has(k)))
+    if (!members.size) continue
+    members.forEach(k => inGroup.add(k))
+    out.push({ key: `g${g.id}`, kind: 'group', group: { id: g.id, name: g.name, color: g.color }, accounts: list.filter(a => members.has(akey(a.platform, a.id))) })
+  }
+  if (!out.length) {
+    return PLATFORM_ORDER.map(p => ({ key: p, kind: 'platform' as const, platform: p, accounts: list.filter(a => a.platform === p) }))
+      .filter(s => s.accounts.length)
+  }
+  const rest = list.filter(a => !inGroup.has(akey(a.platform, a.id)))
+  if (rest.length) out.push({ key: 'none', kind: 'none', accounts: rest })
+  return out
+}
+
+export const SECTION_PAGE = 50
+export function initiallyOpen<A extends Acc>(sections: Section<A>[]): Set<string> {
+  if (sections.length <= 3) return new Set(sections.map(s => s.key))
+  return new Set(sections.filter(s => s.accounts.some(a => problemOf(a))).map(s => s.key))
+}
 
 // ---------- Personnes et partage ----------
 
