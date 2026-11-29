@@ -1,8 +1,8 @@
 """Statistiques : import des exports TikTok Studio
 
-Revision ID: c1a0de5e5508
-Revises: c1a0de5e5507
-Create Date: 2026-11-29 17:00:00.000000
+Revision ID: c1a0de5e5511
+Revises: c1a0de5e5510
+Create Date: 2026-12-24 10:00:00.000000
 
 - cm_export_days : un jour d'un compte tel qu'un export TikTok Studio le donne (vues, visites du profil, j'aime,
   commentaires, partages, abonnés, spectateurs). Unique par (plateforme, compte, jour).
@@ -15,8 +15,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = 'c1a0de5e5508'
-down_revision: Union[str, None] = 'c1a0de5e5507'
+revision: str = 'c1a0de5e5511'
+down_revision: Union[str, None] = 'c1a0de5e5510'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
