@@ -122,7 +122,20 @@ async def upsert(db: AsyncSession, acc, platform: str, item: dict, *, media_id: 
     row.text = (item.get("text") if item.get("text") is not None else row.text)
     row.like_count = cm._num(item.get("like_count")) if item.get("like_count") is not None else row.like_count
     row.published_at = cm._parse_time(item.get("timestamp")) or row.published_at
+    # Écrit par le compte lui-même (sa réponse, relue au relevé suivant) : rien à traiter.
+    if row.status == "new" and _is_own(acc, platform, row):
+        row.status = "ignored"
     return row
+
+
+def _is_own(acc, platform: str, row: CmComment) -> bool:
+    if platform == "instagram":
+        mine = (getattr(acc, "username", None) or "").lstrip("@").lower()
+        return bool(mine) and (row.author or "").lstrip("@").lower() == mine \
+            or bool(row.author_id) and row.author_id in {str(getattr(acc, "ig_user_id", "") or ""), str(getattr(acc, "ig_app_user_id", "") or "")}
+    if platform == "youtube":
+        return bool(row.author_id) and row.author_id == (getattr(acc, "channel_id", None) or "")
+    return False
 
 
 async def _video_title(db: AsyncSession, platform: str, acc_id: int, media_id: str) -> tuple[Optional[str], Optional[str]]:
