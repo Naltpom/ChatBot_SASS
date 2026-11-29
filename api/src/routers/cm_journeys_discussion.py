@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
+from src.core.security import get_current_user
 from src.i18n import lang_of
 from src.models.user import User
 from src.routers.cm import get_cm_user
@@ -44,7 +45,8 @@ async def _discussion_prov(db: AsyncSession, user: User):
 
 
 @router.get("/state")
-async def state(response: Response, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def state(response: Response, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """Ouvert aussi sous l’âge minimum (comme GET /me) : la finalisation dit pourquoi elle ne peut pas aboutir."""
     response.headers["Cache-Control"] = "no-store"
     prov = await _discussion_prov(db, user)
     test = await discussion.test_view(db, prov)          # peut lancer les 15 minutes (filet) : avant l'état

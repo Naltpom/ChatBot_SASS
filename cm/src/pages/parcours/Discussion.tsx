@@ -36,7 +36,7 @@ import {
 import {
   DEFAULT_SECONDS, driveFit, estimate, GB, measuredRate, platformFit, sizeRange, typicalSeconds, type PlatformLimits,
 } from '../../parcours-estimate'
-import { clearExpired, clockSkew, expiredJourney, markExpired, remaining, urgency } from '../../parcours-logic'
+import { clearExpired, clockSkew, expiredJourney, markExpired, minutesLeft, remaining, urgency } from '../../parcours-logic'
 import { useSession } from '../../session'
 import { Finalise } from './Planifier'
 import { discussionWelcome, JourneyFrame, openPlanning, useNoIndex } from './shared'
@@ -94,7 +94,9 @@ export default function Discussion() {
       setErr('')
     } catch (e) {
       const ae = e as ApiError
-      if (ae.status === 401) setSt(cur => { if (cur?.window_started_at) { markExpired('discussion'); setExpired(true) } return null })
+      // Temps écoulé : 410 tant que le ménage n'est pas passé, puis 401 (compte effacé, session avec lui).
+      if (ae.status === 410) { markExpired('discussion'); setExpired(true) }
+      else if (ae.status === 401) setSt(cur => { if (cur?.window_started_at) { markExpired('discussion'); setExpired(true) } return null })
       else setErr(ae.message)
     } finally { setLoading(false) }
   }, [])
@@ -815,13 +817,18 @@ function CommentWatch({ st, answer, comments, setComments }: ActionProps) {
 function FinaliseStep({ st, skew, setSt, reload }: ActionProps & { st: DiscussionState }) {
   const now = useNow()
   const left = remaining(st.expires_at, now, skew)
+  const minutes = minutesLeft(left.ms, st.window_minutes)
+  // Fin du temps : relu (410 journey_expired) -> l'écran « Le temps est écoulé ».
+  useEffect(() => { if (left.known && left.expired) reload() }, [left.known, left.expired]) // eslint-disable-line react-hooks/exhaustive-deps
   const onState = (s: JourneyState) => setSt(cur => (cur ? { ...cur, ...s } : cur))
   return (
     <div className="col" style={{ gap: 12 }}>
       {st.window_started_at && (
-        <div className={`pc-banner${urgency(left.ms) === 'urgent' ? ' urgent' : ''}`} role="status">
-          <span className="pc-clock" aria-label={t('Temps restant : {t}', { t: left.label })}><Icon name="clock" size={18} />{left.label}</span>
-          <span>{t('Il vous reste {n} minutes pour finaliser votre inscription et connecter un Google Drive.', { n: st.window_minutes })}</span>
+        <div className={`pc-banner${urgency(left.ms) === 'urgent' ? ' urgent' : ''}`}>
+          <span className="pc-clock" role="timer" aria-label={t('Temps restant : {t}', { t: left.label })}><Icon name="clock" size={18} />{left.label}</span>
+          <span>{minutes > 1
+            ? t('Il vous reste {n} minutes pour finaliser votre inscription et connecter un Google Drive.', { n: minutes })
+            : t('Il vous reste moins d’une minute pour finaliser votre inscription et connecter un Google Drive.')}</span>
         </div>
       )}
       <Finalise st={st} onState={onState} reload={reload} />

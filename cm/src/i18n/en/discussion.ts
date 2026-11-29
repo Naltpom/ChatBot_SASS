@@ -136,6 +136,7 @@ const EN: Record<string, string> = {
   // 11. Finalisation, temps écoulé
   'Dernière étape : créez votre compte pour garder tout ça. Votre vidéo de test partira dans votre Google Drive.': 'Last step: create your account to keep all this. Your test video will go to your Google Drive.',
   'Il vous reste {n} minutes pour finaliser votre inscription et connecter un Google Drive.': 'You have {n} minutes left to finish signing up and connect a Google Drive.',
+  'Il vous reste moins d’une minute pour finaliser votre inscription et connecter un Google Drive.': 'You have less than a minute left to finish signing up and connect a Google Drive.',
   'La vidéo gardée par Chapote et les comptes connectés ont été effacés. Si la vidéo de test a été publiée, elle reste sur votre compte : vous pouvez la supprimer depuis la plateforme.': 'The video kept by Chapote and the connected accounts were erased. If the test video was posted, it stays on your account: you can delete it on the platform.',
   // Bêta et lancement : entonnoir du parcours
   'Publication de test envoyée': 'Test post sent',

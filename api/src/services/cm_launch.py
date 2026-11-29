@@ -153,10 +153,15 @@ async def gate(request: Request, db: AsyncSession = Depends(get_db)) -> None:
     path = request.url.path
     from src.services import auth_sessions, cm_provisional
     if (auth_sessions.session_claims(request) or {}).get("prov"):
-        # Compte provisoire d'un parcours d'inscription : seulement les routes du parcours (sans lecture en base).
-        if cm_provisional.path_allowed(path):
-            return
-        raise cm_provisional.refused_response()
+        # Compte provisoire d'un parcours d'inscription : seulement les routes du parcours (sans lecture en base),
+        # et jamais pendant une maintenance (pas de staff parmi eux).
+        if not cm_provisional.path_allowed(path, request.method):
+            raise cm_provisional.refused_response()
+        if settings.CM_APP_MAINTENANCE:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                                "Chapote CM est en maintenance. Revenez un peu plus tard.",
+                                headers={HEADER: MAINTENANCE})
+        return
     if path.startswith(OPEN_PREFIXES):
         return
     if (request.headers.get("authorization") or "")[:7].lower() == "bearer ":

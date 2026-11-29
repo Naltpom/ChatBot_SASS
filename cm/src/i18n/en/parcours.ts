@@ -57,6 +57,11 @@ const EN: Record<string, string> = {
   'Continuer : connecter Google Drive': 'Continue: connect Google Drive',
   'Trois informations, puis Google Drive.': 'Three details, then Google Drive.',
   'Compte : {email}': 'Account: {email}',
+  'Votre vidéo est prête. Il vous reste moins d’une minute pour finaliser votre inscription et connecter un Google Drive.':
+    'Your video is ready. You have less than a minute left to finish signing up and connect a Google Drive.',
+  'Ex. : Tuto coiffure en 30 secondes': 'E.g.: 30-second hair tutorial',
+  'Il manque : {items}.': 'Still missing: {items}.',
+  'Mot de passe trop court : 8 caractères minimum.': 'Password too short: 8 characters minimum.',
   'Vos vidéos sont rangées dans votre Google Drive, dans un dossier « cm.chapote.fr ». Chapote ne voit que ce dossier.':
     'Your videos are stored in your Google Drive, in a “cm.chapote.fr” folder. Chapote only sees that folder.',
   'Le temps est écoulé': 'Time’s up',

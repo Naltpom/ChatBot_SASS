@@ -335,3 +335,51 @@ async def test_discussion_funnel_order(pg_session, disc):
         assert by["discussion"]["steps"][0]["count"] == 1 and by["discussion"]["plan_notify"] == 0
     rows = (await pg_session.execute(select(CmJourneyMilestone).where(CmJourneyMilestone.journey == "discussion"))).scalars().all()
     assert [r.step for r in rows] == ["started"]
+
+
+def test_notification_settings_allowed_only_to_read_and_change():
+    ok = cm_provisional.path_allowed
+    assert ok("/api/cm/notifications/settings", "GET") and ok("/api/cm/notifications/settings", "PATCH")
+    assert not ok("/api/cm/notifications/settings", "POST") and not ok("/api/cm/notifications/settings", "DELETE")
+    assert not ok("/api/cm/notifications/settings/x", "GET") and not ok("/api/cm/notifications/settings\n", "GET")
+    assert not ok("/api/cm/notifications", "GET") and not ok("/api/cm/web-push", "PUT")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_expired_discussion_is_closed_and_its_test_post_refused(pg_session, disc):
+    async with Client(pg_session) as c:
+        u, pid, acc = await _ready(c, pg_session)
+        assert (await c.http.post("/api/cm/journeys/schedule", json=_target(acc))).status_code == 200
+        prov = await pg_session.get(CmProvisional, u.id)
+        await pg_session.refresh(prov)
+        prov.expires_at = utcnow() - timedelta(seconds=1)
+        await pg_session.commit()
+        for method, path, body in (("GET", "/api/cm/journeys/discussion/state", None),
+                                   ("PUT", "/api/cm/journeys/discussion/chat", {"step": "x", "answers": {}}),
+                                   ("POST", "/api/cm/journeys/discussion/caption", {"mode": "suggest", "description": "abc"}),
+                                   ("GET", "/api/cm/journeys/discussion/comments", None)):
+            r = await c.http.request(method, path, json=body)
+            assert r.status_code == 410 and r.json()["detail"]["code"] == "journey_expired", (path, r.status_code)
+    # Le ménage n'est pas encore passé : la publication de test ne part pas pour autant.
+    assert await cm_provisional.publish_refusal(pg_session, [u.id], pid) is not None
+    await pg_session.refresh(prov)
+    assert prov.window_started_at is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_refused_format_leaves_the_test_to_do(pg_session, disc, monkeypatch):
+    from fastapi import HTTPException
+
+    from src.routers import cm as cm_router
+
+    async def refuse(post_id, db, user):
+        raise HTTPException(400, "Instagram : un Reel dure de 3 s à 15 min.")
+    monkeypatch.setattr(cm_router, "submit_post", refuse)
+    async with Client(pg_session) as c:
+        u, pid, acc = await _ready(c, pg_session)
+        assert (await c.http.post("/api/cm/journeys/schedule", json=_target(acc))).status_code == 400
+        prov = await pg_session.get(CmProvisional, u.id)
+        await pg_session.refresh(prov)
+        assert prov.test_post_id is None

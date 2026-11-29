@@ -284,6 +284,9 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
 
     email = claims["email"].lower().strip()
+    # Adresse seulement tapée (jamais prouvée) sur un compte provisoire de parcours d'inscription : rendue, Google
+    # vient de prouver qu'elle est à l'appelant (sinon n'importe qui bloquerait sa connexion pendant un parcours).
+    await cm_provisional.release_unproven_claim(db, email)
     user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
     created = user is None
     if user is None:

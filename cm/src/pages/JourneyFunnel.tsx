@@ -42,7 +42,7 @@ export default function JourneyFunnel() {
                 </div>
                 {j.steps.map(s => (
                   <div key={s.step} className="row-nw" style={{ gap: 10 }}>
-                    <span className="small" style={{ width: 170, flex: 'none' }}>{t(STEP[s.step] || s.step)}</span>
+                    <span className="small" style={{ flex: '0 1 170px', minWidth: 0 }}>{t(STEP[s.step] || s.step)}</span>
                     <span style={{ flex: 1, height: 10, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
                       <span style={{ display: 'block', height: '100%', width: `${first ? (s.count / first) * 100 : 0}%`, background: 'var(--primary)', borderRadius: 99 }} />
                     </span>

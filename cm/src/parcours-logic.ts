@@ -30,6 +30,12 @@ export function tooSoon(at: Date, now: number, leadMin: number): boolean {
   return leadMin > 0 && at.getTime() < now + leadMin * 60_000
 }
 
+/** Minutes annoncées dans le bandeau (« Il vous reste N minutes ») : celles qui restent, arrondies au-dessus, sans
+ *  dépasser la durée laissée (`windowMin`). 1 ou moins : « moins d’une minute ». */
+export function minutesLeft(ms: number, windowMin: number): number {
+  return Math.min(Math.max(windowMin, 1), Math.ceil(Math.max(0, ms) / 60_000))
+}
+
 /** Ton du compte à rebours : normal, puis urgent à moins de 3 minutes. */
 export const urgency = (ms: number): 'ok' | 'urgent' => (ms < 3 * 60_000 ? 'urgent' : 'ok')
 

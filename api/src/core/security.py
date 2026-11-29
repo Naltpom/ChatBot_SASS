@@ -253,7 +253,7 @@ async def get_current_user(
         # Compte provisoire (parcours d'inscription) : seulement les routes du parcours, partout où le cookie va
         # (cm, chapote.fr, music) : services/cm_provisional.path_allowed.
         from src.services import cm_provisional
-        if not cm_provisional.path_allowed(request.url.path):
+        if not cm_provisional.path_allowed(request.url.path, request.method):
             raise cm_provisional.refused_response()
     result = await db.execute(select(User).where(User.id == int(payload["sub"])))
     user = result.scalar_one_or_none()

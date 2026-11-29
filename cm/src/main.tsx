@@ -158,8 +158,9 @@ function Shell() {
   // Parcours d'inscription cachés (cm/src/parcours.ts) : même page pour un visiteur, un compte provisoire ou un compte
   // déjà connecté (elle redirige elle-même), sans changer d'arbre quand la session devient provisoire en cours de route.
   const journey = journeyOfPath(pathname)
-  if (journey && mode !== 'maintenance') return <JourneyPage journey={journey} />
-  if (mode === 'journey') return <JourneyRoutes journey={launch?.journey || 'planifier'} />
+  // Demandes de confirmation (confirmDialog) : leur hôte est monté ici aussi.
+  if (journey && mode !== 'maintenance') return <><JourneyPage journey={journey} /><ConfirmHost /></>
+  if (mode === 'journey') return <><JourneyRoutes journey={launch?.journey || 'planifier'} /><ConfirmHost /></>
   return (
     <>
       {mode === 'app' ? <Pages me={!!me} ready={ready} /> : <Closed mode={mode as Exclude<Mode, 'app' | 'journey'>} me={!!me} />}
@@ -177,8 +178,6 @@ function JourneyPage({ journey }: { journey: Journey }) {
   return (
     <Suspense fallback={<Splash />}>
       {journey === 'classique' ? <JourneyClassique /> : journey === 'planifier' ? <JourneyPlanifier /> : <JourneyDiscussion />}
-      {/* Demandes de confirmation (confirmDialog) : les parcours ont leur propre arbre, donc leur hôte. */}
-      <ConfirmHost />
     </Suspense>
   )
 }
