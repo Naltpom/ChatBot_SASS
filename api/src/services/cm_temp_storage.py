@@ -59,7 +59,8 @@ def in_area(path: Optional[str]) -> bool:
     if not path:
         return False
     try:
-        return Path(path).resolve().parent == area().resolve()
+        # Sans créer le dossier (appelé aussi par le ménage des vidéos publiées, cm_jobs.cleanup).
+        return Path(path).resolve().parent == (Path(settings.CM_MEDIA_DIR) / SUBDIR).resolve()
     except OSError:
         return False
 
