@@ -112,3 +112,11 @@ export function initiallyOpen<A extends Acc>(sections: Section<A>[]): Set<string
   if (sections.length <= 3) return new Set(sections.map(s => s.key))
   return new Set(sections.filter(s => s.accounts.some(a => problemOf(a))).map(s => s.key))
 }
+
+/** Profil du compte chez la plateforme (lien « Voir sur … ») ; null sans identifiant public connu. */
+export function profileUrl(a: { platform: string; username?: string | null; handle?: string | null }): string | null {
+  if (a.platform === 'tiktok' && a.username) return `https://www.tiktok.com/@${encodeURIComponent(a.username)}`
+  if (a.platform === 'instagram' && a.username) return `https://www.instagram.com/${encodeURIComponent(a.username)}/`
+  if (a.platform === 'youtube' && a.handle) return `https://www.youtube.com/${a.handle.startsWith('@') ? encodeURI(a.handle) : '@' + encodeURIComponent(a.handle)}`
+  return null
+}

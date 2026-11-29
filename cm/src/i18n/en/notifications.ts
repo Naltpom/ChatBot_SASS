@@ -53,8 +53,8 @@ const EN: Record<string, string> = {
   'Seulement l’important': 'Only what matters',
   'Aucune': 'None',
   'Personnalisé': 'Custom',
-  'Connectez un compte : ses publications, échecs et commentaires apparaîtront ici, à régler de la même façon.':
-    'Connect an account: its posts, failures and comments will show up here, set the same way.',
+  'D’autres alertes s’ajouteront ici quand vous aurez connecté un compte : commentaires et messages (YouTube, Instagram), vidéos à terminer dans TikTok.':
+    'More alerts will show up here once you connect an account: comments and messages (YouTube, Instagram), videos to finish in TikTok.',
   'Personnalisé · 1 coupé': 'Custom · 1 off',
   'Personnalisé · {n} coupés': 'Custom · {n} off',
   'Réglés à part ({n})': 'Set separately ({n})',

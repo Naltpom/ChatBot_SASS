@@ -1,6 +1,7 @@
 // Fiche d'un compte (/comptes?compte=<platform>:<id>) : panneau à droite sur ordinateur, plein écran sur téléphone.
 // Tout ce qui concerne UN compte est ici, pas sur la ligne de la liste : état et reconnexion, chiffres,
-// raccourcis, réglages de publication, groupes (gérés dans Partage), lien vers ses notifications, puis, pour
+// raccourcis (planning, statistiques, commentaires, notifications), réglages de publication, groupes et « Qui a
+// accès » (gérés dans Partage), lien vers le profil chez la plateforme, puis, pour
 // le propriétaire du compte seulement (spec §1.7 : l'administrateur de l'espace ou la personne qui l'a connecté),
 // « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -8,11 +9,12 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { disconnect, PLATFORM_LABEL, setYoutubeAccount, syncAccount, transferAccount, type Group } from '../api'
 import { canManage, canReconnect, type ManagedAccount } from '../api/comptes'
+import { accountAccess, type AccountAccessPerson } from '../api/partage'
 import { Avatar, Delta, GroupDot, Icon, Msg, Sheet } from '../components/ui'
 import { fmtDateTime, short } from '../format'
 import { useSession } from '../session'
 import { t } from '../i18n'
-import { accountKey, stateOf } from './accounts-logic'
+import { accountKey, profileUrl, stateOf } from './accounts-logic'
 
 const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
 
@@ -78,6 +80,11 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           </div>
           <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={onClose}><Icon name="close" /></button>
         </div>
+        {profileUrl(a) && (
+          <a href={profileUrl(a)!} target="_blank" rel="noopener noreferrer" className="small" style={{ alignSelf: 'flex-start' }}>
+            {t('Voir sur {platform}', { platform: PLATFORM_LABEL[a.platform] })} ↗
+          </a>
+        )}
 
         {/* État : la reconnexion d'abord, c'est ce qui bloque les publications. */}
         <section className="card col acc-panel-card" aria-label={t('État')}>
@@ -119,6 +126,9 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
         <nav className="card set-card set-list" aria-label={t('Raccourcis')}>
           <button type="button" className="set-row" onClick={() => goTo('/planning')}><Icon name="calendar" /><span className="grow">{t('Planning de ce compte')}</span><Icon name="right" size={16} /></button>
           <button type="button" className="set-row" onClick={() => goTo('/stats')}><Icon name="chart" /><span className="grow">{t('Statistiques de ce compte')}</span><Icon name="right" size={16} /></button>
+          {a.platform !== 'tiktok' && (
+            <button type="button" className="set-row" onClick={() => goTo('/commentaires')}><Icon name="comment" /><span className="grow">{t('Commentaires de ce compte')}</span><Icon name="right" size={16} /></button>
+          )}
           <Link to={`/reglages/notifications?compte=${encodeURIComponent(key)}`} className="set-row"><Icon name="bell" /><span className="grow">{t('Notifications de ce compte')}</span><Icon name="right" size={16} /></Link>
         </nav>
 
@@ -150,6 +160,8 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           ) : <p className="small muted" style={{ margin: 0 }}>{t('Dans aucun groupe.')}</p>}
           <Link to="/partage" className="small">{t('Organiser en groupes et partager : Partage')}</Link>
         </section>
+
+        <WhoHasAccess a={a} />
 
         {me?.is_superadmin && a.mode === 'routine' && (
           <p className="tiny muted" style={{ margin: 0 }}>{t('Équipe Chapote : compte géré par la routine Claude (sans connexion officielle).')}</p>
@@ -214,5 +226,34 @@ function ChangeOwnerSheet({ a, name, onClose, onDone }: { a: ManagedAccount; nam
         </div>
       </form>
     </Sheet>
+  )
+}
+
+/** « Qui a accès » à ce compte : lu sur le serveur (toute l'équipe, ou par partage du compte ou d'un groupe).
+ *  Masqué si la liste n'est pas lisible (niveau insuffisant, ancien serveur). La gestion reste dans Partage. */
+function WhoHasAccess({ a }: { a: ManagedAccount }) {
+  const [list, setList] = useState<AccountAccessPerson[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    accountAccess(a.platform, a.id, a.org_id ?? null).then(l => { if (alive) setList(l) }).catch(() => { if (alive) setList(null) })
+    return () => { alive = false }
+  }, [a.platform, a.id, a.org_id])
+  if (!list) return null
+  return (
+    <section className="card col acc-panel-card" aria-labelledby="acc-access">
+      <h3 id="acc-access" className="acc-panel-h">{t('Qui a accès')}</h3>
+      <ul className="list">
+        {list.map(p => (
+          <li key={p.email} className="row-nw" style={{ gap: 10 }}>
+            <Avatar src={null} name={p.name || p.email} size="sm" />
+            <span className="col grow" style={{ gap: 0, minWidth: 0 }}>
+              <span className="strong ellipsis">{p.you ? t('Vous') : p.name || p.email}</span>
+              <span className="tiny muted ellipsis">{[t(ROLE_LABEL[p.role] || 'Lecture seule'), p.scope.all ? t('Tous les comptes') : t('Par partage'), p.pending && t('En attente')].filter(Boolean).join(' · ')}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Link to="/partage" className="small">{t('Gérer dans Partage')}</Link>
+    </section>
   )
 }

@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, getPosts, PLATFORM_LABEL, PLATFORMS, type Platform } from '../api'
 import { getNotifications, readNotifications, type Notif, type NotifKind } from '../api/notifications'
+import { canReconnect, type ManagedAccount } from '../api/comptes'
 import { useSession } from '../session'
 import { ReconnectDialog } from './ReconnectDialog'
 import { fmtAgo } from '../format'
@@ -118,7 +119,10 @@ export function NotificationBell() {
   const todo: { key: string; icon: IconName; platform?: Platform; title: string; text: string; go: () => void }[] = []
   if (drafts) todo.push({ key: 'drafts', icon: 'clock', platform: 'tiktok', title: drafts > 1 ? t('{n} vidéos à terminer dans TikTok', { n: drafts }) : t('1 vidéo à terminer dans TikTok'),
     text: t('Elles attendent dans votre boîte TikTok : ouvrez TikTok pour les publier.'), go: () => { setOpen(false); nav('/planning') } })
+  // Seulement les comptes que la personne peut reconnecter (même règle que la connexion côté serveur) : un compte
+  // partagé avec elle se reconnecte chez son propriétaire, rien à faire ici.
   for (const a of accounts) {
+    if (!canReconnect(a as ManagedAccount)) continue
     if (a.needs_reconnect) todo.push({ key: `r${a.platform}${a.id}`, icon: 'link', platform: a.platform, title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }),
       text: `${a.name || ''} · ${t('les publications sur ce compte sont en pause')}`, go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
     else if ((a.missing_scopes?.length ?? 0) > 0) todo.push({ key: `u${a.platform}${a.id}`, icon: 'link', platform: a.platform,

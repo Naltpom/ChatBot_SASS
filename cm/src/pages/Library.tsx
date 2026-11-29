@@ -54,7 +54,7 @@ function GoogleAddresses({ compact = false }: { compact?: boolean }) {
               {spaces.length > 1 && !compact ? (
                 <select className="input select-sm" style={{ width: 'auto' }} aria-label={t('Comptes reliés aux dossiers de {email}', { email: i.email })} value={i.org_id ?? ''}
                         onChange={e => run(() => patchIdentity(i.id, e.target.value ? Number(e.target.value) : null))}>
-                  {spaces.map(sp => <option key={sp.org_id ?? 'perso'} value={sp.org_id ?? ''}>{sp.name}</option>)}
+                  {spaces.map(sp => <option key={sp.org_id ?? 'perso'} value={sp.org_id ?? ''}>{sp.name || t('Mes comptes')}</option>)}
                 </select>
               ) : <span className="tiny muted">→ {spaceName(i.org_id)}</span>}
               {!compact && <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Retirer {email}', { email: i.email })} onClick={() => run(() => removeIdentity(i.id))}><Icon name="close" /></button>}

@@ -219,7 +219,7 @@ function Matrix({ data, onChange }: { data: NotifSettings; onChange: (x: NotifTy
       <h2 id="t-what">{t('Ce qui vous prévient')}</h2>
       <p className="tiny muted" style={{ margin: 0 }}>{t('Téléphone : tous vos téléphones. Navigateur : tous vos navigateurs. Réglable même avant d’autoriser un appareil.')}</p>
       {data.accounts.length === 0 && (
-        <Msg>{t('Connectez un compte : ses publications, échecs et commentaires apparaîtront ici, à régler de la même façon.')}{' '}
+        <Msg>{t('D’autres alertes s’ajouteront ici quand vous aurez connecté un compte : commentaires et messages (YouTube, Instagram), vidéos à terminer dans TikTok.')}{' '}
           <Link to="/comptes">{t('Connecter un compte')}</Link></Msg>
       )}
       {byCategory(data.types, data.categories).map(cat => (

@@ -99,6 +99,12 @@ const EN: Record<string, string> = {
   'Valable 15 minutes. Votre nom et votre e-mail seront montrés à la personne qui gère le compte.':
     'Valid for 15 minutes. Your name and email will be shown to the person who manages the account.',
   'Ce compte a été déconnecté, ou il n’est plus partagé avec vous.': 'This account was disconnected, or it’s no longer shared with you.',
+  // Revue : fiche du compte (commentaires, qui a accès, profil)
+  'Commentaires de ce compte': 'Comments on this account',
+  'Qui a accès': 'Who has access',
+  'Par partage': 'Through sharing',
+  'Gérer dans Partage': 'Manage in Sharing',
+  'Voir sur {platform}': 'View on {platform}',
 }
 
 export default EN

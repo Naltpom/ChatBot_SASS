@@ -67,3 +67,11 @@ export const startOAuthInGroup = (platform: Platform, org: number | null, group_
   platform === 'instagram'
     ? send<{ authorize_url: string }>('POST', '/api/cm/instagram/oauth/start', { org_id: org, group_id })
     : send<{ authorize_url: string }>('POST', `/api/${platform}/oauth/start`, { org_id: org, app: 'cm', group_id })
+
+/** Qui a accès à un compte (fiche du compte) : toute l'équipe, ou par partage du compte ou d'un de ses groupes. */
+export interface AccountAccessPerson {
+  user_id: number | null; name: string | null; email: string; role: CmRole; owner?: boolean; you?: boolean; pending?: boolean
+  scope: { all: boolean; groups: number[]; accounts: string[] }
+}
+export const accountAccess = (platform: Platform, id: number, org: number | null) =>
+  call<AccountAccessPerson[]>(`/api/cm/shares/${platform}/${id}${org != null ? `?org_id=${org}` : ''}`)

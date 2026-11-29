@@ -6,6 +6,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Navigate, NavLink, Outlet, useLocation, useOutletContext } from 'react-router-dom'
 import { get2fa, getAiPublic } from '../api'
+import { getNotifSettings } from '../api/notifications'
 import { Avatar, Icon } from '../components/ui'
 import { useDesktop } from '../hooks'
 import { locale, t } from '../i18n'
@@ -33,7 +34,15 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean } {
   // Relu en changeant de rubrique : un réglage fait dans une rubrique se voit dans le sommaire.
   useEffect(() => {
     if (!pushSupported()) setPush('none')
-    else currentSubscription().then(s => setPush(s && pushPermission() === 'granted' ? 'on' : 'off'))
+    // Abonné ici ET « Recevoir ici » laissé ouvert côté serveur (il peut être coupé depuis un autre appareil).
+    else currentSubscription().then(async s => {
+      if (!s || pushPermission() !== 'granted') { setPush('off'); return }
+      try {
+        const d = await getNotifSettings(s.endpoint)
+        const cur = d.devices.browsers.find(b => b.current)
+        setPush(d.web_push && cur?.enabled ? 'on' : 'off')
+      } catch { setPush(null) }   // inconnu : pas de ligne d'état plutôt qu'une fausse
+    })
     get2fa().then(s => setTwofa(s.enabled)).catch(() => setTwofa(null))
   }, [pathname])
 

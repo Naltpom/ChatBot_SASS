@@ -1,8 +1,10 @@
 // Fenêtre ouverte depuis une notification « compte à reconnecter » ou « nouvelles permissions » :
-// reconnecter tout de suite (connexion chez la plateforme), ou ouvrir la fiche du compte.
+// reconnecter tout de suite (connexion chez la plateforme), ou ouvrir la fiche du compte. Compte partagé que la
+// personne ne peut pas reconnecter : on dit à qui le demander (comme la fiche du compte), sans bouton qui échouerait.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, startOAuth, type Platform } from '../api'
+import { canReconnect, type ManagedAccount } from '../api/comptes'
 import { useSession } from '../session'
 import { t } from '../i18n'
 import { Avatar, Msg, Sheet } from './ui'
@@ -14,6 +16,7 @@ export function ReconnectDialog({ platform, accountId, onClose }: { platform: Pl
   const [err, setErr] = useState('')
   const expired = !!a?.needs_reconnect
   const upgrade = !expired && (a?.missing_scopes?.length ?? 0) > 0
+  const can = a ? canReconnect(a as ManagedAccount) : false
   const name = a?.name || PLATFORM_LABEL[platform]
   const go = async () => {
     setBusy(true); setErr('')
@@ -39,11 +42,11 @@ export function ReconnectDialog({ platform, accountId, onClose }: { platform: Pl
         </p>
         {err && <Msg kind="err">{err}</Msg>}
         <div className="col" style={{ gap: 8 }}>
-          {(expired || upgrade) && (
+          {(expired || upgrade) && (can ? (
             <button type="button" className="btn btn-primary btn-block" disabled={busy || !a} onClick={go}>
               {expired ? t('Reconnecter maintenant') : t('Activer maintenant')}
             </button>
-          )}
+          ) : <p className="small muted" style={{ margin: 0 }}>{a?.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</p>)}
           <Link to={`/comptes?compte=${platform}:${accountId}`} className="btn btn-block" onClick={onClose}>{t('Voir la fiche du compte')}</Link>
         </div>
       </div>

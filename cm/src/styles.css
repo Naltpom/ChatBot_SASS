@@ -996,3 +996,5 @@ body:has(.actionbar) .kc-root, body:has(.actionbar) .cm-assistant-bubble { displ
    d'élargir la page (colonne de grille sans largeur minimale). */
 .auth-main { min-width: 0; }
 .auth-form .btn-block { white-space: normal; text-align: center; }
+/* Carte Stockage sur téléphone : le bouton passe sous le texte, pleine largeur (plus de colonne de 2 mots). */
+@media (max-width: 480px) { .storage-cta { width: 100%; justify-content: center; } }

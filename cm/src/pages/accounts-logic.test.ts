@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account } from '../api'
 import {
-  applyFilter, filterChips, initiallyOpen, listTools, matches, parseAccountKey, problemOf, sectionsOf, sortAccounts, stateOf,
+  applyFilter, filterChips, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sortAccounts, stateOf,
 } from './accounts-logic.ts'
 
 const acc = (platform: Account['platform'], id: number, name: string, extra: Partial<Account> = {}): Account => ({
@@ -71,4 +71,13 @@ test('adresse de la fiche compte', () => {
   assert.equal(parseAccountKey('youtube:'), null)
   assert.equal(parseAccountKey('facebook:1'), null)
   assert.equal(parseAccountKey(null), null)
+})
+
+test('lien « Voir sur … » : profil public de la plateforme, rien sans identifiant', () => {
+  assert.equal(profileUrl({ platform: 'tiktok', username: 'studio.demo' }), 'https://www.tiktok.com/@studio.demo')
+  assert.equal(profileUrl({ platform: 'instagram', username: 'kiwi' }), 'https://www.instagram.com/kiwi/')
+  assert.equal(profileUrl({ platform: 'youtube', handle: '@Chaine' }), 'https://www.youtube.com/@Chaine')
+  assert.equal(profileUrl({ platform: 'youtube', handle: 'Chaine' }), 'https://www.youtube.com/@Chaine')
+  assert.equal(profileUrl({ platform: 'youtube', handle: null }), null)
+  assert.equal(profileUrl({ platform: 'tiktok' }), null)
 })
