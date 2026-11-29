@@ -14,8 +14,11 @@ import imgBibliotheque from '../landing/bibliotheque.webp'
 import imgGroupes from '../landing/groupes.webp'
 import Demo from '../landing/Demo'
 import { t } from '../i18n'
+import '../launch.css'
 
 const CTA = 'Planifier mes vidéos gratuitement'
+// Bêta privée (CM_APP_AVAILABLE=false, lu à l'ouverture de la page) : l'inscription réserve une place sur la liste.
+const CTA_BETA = 'Rejoindre la bêta privée'
 // « Donner mon avis » : le formulaire de l'app (connexion ou inscription d'abord) : on sait qui écrit.
 const FEEDBACK = '/avis'
 // Lien du Play Store : à renseigner quand l'app sera publique. Vide = badge masqué.
@@ -64,7 +67,9 @@ export const FAQ: [string, string][] = [
 ]
 
 export default function Landing() {
-  const { appUrl } = useSession()
+  const { appUrl, launchStatus } = useSession()
+  const beta = launchStatus ? !launchStatus.available : false
+  const cta = beta ? CTA_BETA : CTA
   useEffect(() => { document.title = t('Chapote CM · Planifier ses vidéos TikTok, YouTube Shorts et Instagram Reels (gratuit)') }, [])
   // Apparition au défilement : un seul observateur pour toute la page. Sans lui, tout reste visible.
   const page = useRef<HTMLDivElement>(null)
@@ -96,15 +101,16 @@ export default function Landing() {
         <section className="lp-hero" aria-labelledby="lp-titre">
           <div className="lp-wrap lp-hero-in">
             <div>
+              {beta && <p className="lp-beta"><i aria-hidden="true" />{t('Bêta privée · ouverture par petits groupes')}</p>}
               <ul className="lp-plats" aria-label={t('Réseaux pris en charge')}>
                 <li><i className="lp-dot tt" />TikTok</li><li><i className="lp-dot yt" />YouTube</li><li><i className="lp-dot ig" />Instagram</li>
               </ul>
               <h1 id="lp-titre">{t('Planifiez une fois.')} <em>{t('Publiez partout.')}</em></h1>
               <p className="lp-lead">{t('Vos vidéos courtes sur TikTok, YouTube et Instagram, à l’heure choisie, sur tous vos comptes. Et toutes vos statistiques au même endroit.')}</p>
               <div className="lp-act">
-                <Link to="/inscription" className="lp-cta">{t(CTA)}<span aria-hidden="true" className="lp-arrow">→</span></Link>
+                <Link to="/inscription" className="lp-cta">{t(cta)}<span aria-hidden="true" className="lp-arrow">→</span></Link>
                 <ul className="lp-proof">
-                  <li><Check />{t('Gratuit pendant la bêta')}</li>
+                  <li><Check />{beta ? t('Testeurs Android en avant-première') : t('Gratuit pendant la bêta')}</li>
                   <li><Check />{t('Connexion officielle TikTok, Google et Meta')}</li>
                   <li><Check />{t('Vos vidéos restent dans votre Google Drive')}</li>
                 </ul>
@@ -171,7 +177,7 @@ export default function Landing() {
             <div className="lp-final lp-rv">
               <h2 id="lp-fin">{t('Votre prochaine vidéo part à l’heure, partout.')}</h2>
               <div className="lp-act center">
-                <Link to="/inscription" className="lp-cta">{t(CTA)}<span aria-hidden="true" className="lp-arrow">→</span></Link>
+                <Link to="/inscription" className="lp-cta">{t(cta)}<span aria-hidden="true" className="lp-arrow">→</span></Link>
                 <Link to="/connexion" className="lp-link">{t('J’ai déjà un compte')}</Link>
               </div>
               {PLAY_STORE_URL && <a className="lp-store" href={PLAY_STORE_URL} rel="noopener">{t('Disponible sur Google Play')}</a>}

@@ -26,6 +26,21 @@ let refreshing: Promise<string> | null = null
 const signedOutListeners = new Set<() => void>()
 
 export const onSignedOut = (fn: () => void) => { signedOutListeners.add(fn); return () => { signedOutListeners.delete(fn) } }
+// Bêta privée ou maintenance (en-tête X-Cm-Access d'un refus, api/src/services/cm_launch.py) : la session relit l'état.
+const accessListeners = new Set<(access: string) => void>()
+export const onAccessChange = (fn: (access: string) => void) => { accessListeners.add(fn); return () => { accessListeners.delete(fn) } }
+
+/** État public du lancement (sans session) : bêta privée, maintenance et sa fin prévue. */
+export async function fetchLaunchStatus<T>(): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}/api/cm/launch/status`, { credentials: 'omit', headers: { 'X-Chapote-App': 'cm-mobile', 'X-Chapote-Lang': getLang() } })
+  } catch {
+    throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
+  }
+  if (!res.ok) throw new ApiError(res.status, t('Erreur {status}', { status: res.status }))
+  return await res.json() as T
+}
 
 export async function loadDevice(): Promise<string | null> {
   // Version web de démonstration (captures d'écran) : voir ./demo.web.ts.
@@ -103,7 +118,11 @@ export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ bo
       throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
     }
     if (res.status === 401 && attempt === 0 && deviceToken) continue
-    if (!res.ok) throw await readError(res)
+    if (!res.ok) {
+      const access = res.headers.get('X-Cm-Access')
+      if (access) accessListeners.forEach(fn => fn(access))
+      throw await readError(res)
+    }
     return { body: await res.json() as T, res }
   }
 }

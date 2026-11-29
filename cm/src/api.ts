@@ -124,6 +124,9 @@ async function callRaw<T>(path: string, init?: RequestInit): Promise<{ body: T; 
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
   }
   if (!res.ok) {
+    // Bêta privée ou maintenance (services/cm_launch.py) : la session relit l'état et affiche la bonne page.
+    const access = res.headers.get('X-Cm-Access')
+    if (access && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cm-access', { detail: access }))
     let message = t('Erreur {status}', { status: res.status })
     let data: Record<string, any> | undefined
     try {
@@ -167,6 +170,44 @@ const send = <T>(method: string, path: string, body?: unknown) =>
 
 // Compte
 export const getMe = () => call<Me>('/api/auth/me')
+
+// Lancement (bêta privée, liste d'attente, maintenance) : routes jamais bloquées par la garde.
+export type LaunchAccess = 'ok' | 'waitlist' | 'maintenance'
+export interface LaunchStatus { available: boolean; maintenance: boolean; maintenance_end: string | null }
+export type BetaRole = 'cm' | 'createur' | 'agence' | 'marque' | 'autre'
+export type BetaAccounts = '1' | '2-5' | '6-20' | '20+'
+export interface BetaForm {
+  role: BetaRole | null; accounts: BetaAccounts | null
+  instagram: string | null; tiktok: string | null; youtube: string | null
+  android: boolean; play_email: string | null; notify: boolean; message: string | null
+}
+export interface BetaEntry extends BetaForm { created_at: string | null; invited_at: string | null; filled_at: string | null }
+export interface LaunchMe extends LaunchStatus {
+  access: LaunchAccess; staff: boolean; beta: boolean; entry: BetaEntry | null
+  position: number | null; total: number; play_test_url: string | null
+}
+export interface BetaRow extends BetaEntry {
+  user_id: number; email: string; name: string; cm_access: 'beta' | 'actif' | null
+  signup_at: string | null; lang: string | null; notified_at: string | null
+}
+export interface BetaAdmin extends LaunchStatus {
+  stats: { total: number; android: number; notify: number; beta: number; to_notify: number }
+  rows: BetaRow[]; play_test_url: string | null
+}
+export const getLaunchStatus = () => call<LaunchStatus>('/api/cm/launch/status')
+export const getLaunchMe = () => call<LaunchMe>('/api/cm/launch/me')
+export const saveBetaForm = (f: BetaForm) => send<LaunchMe>('PUT', '/api/cm/launch/me', { ...f, lang: getLang() })
+export const leaveWaitlist = () => send<LaunchMe>('DELETE', '/api/cm/launch/me')
+export const getBetaAdmin = (p: { q?: string; only?: 'android' | 'waiting' | 'beta' } = {}) => {
+  const u = new URLSearchParams()
+  if (p.q) u.set('q', p.q)
+  if (p.only) u.set('only', p.only)
+  const s = u.toString()
+  return call<BetaAdmin>(`/api/cm/launch/admin${s ? `?${s}` : ''}`)
+}
+export const setBetaAccess = (userId: number, access: 'beta' | 'actif' | null, email = true) =>
+  send<{ user_id: number; cm_access: string | null }>('POST', `/api/cm/launch/admin/${userId}/access`, { access, email })
+export const notifyOpening = () => send<{ sent: number }>('POST', '/api/cm/launch/admin/notify-open')
 /** « Donner mon avis » : texte libre, lu par l'administration. */
 export const sendFeedback = (text: string) => send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text })
 

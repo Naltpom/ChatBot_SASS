@@ -4,16 +4,21 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import {
-  getAccounts, getAllGroups, getCapabilities, getConfig, getGroups, getInvitations, getMe, getSpaces,
-  type Account, type Capability, type Config, type Group, type Invitation, type Me, type Scope, type Space,
+  getAccounts, getAllGroups, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
+  type Account, type Capability, type Config, type Group, type Invitation, type LaunchMe, type LaunchStatus, type Me, type Scope, type Space,
 } from './api'
-import { loadDevice, onSignedOut } from './http'
+import { loadDevice, onAccessChange, onSignedOut } from './http'
 import { logout as authLogout } from './auth'
 import { t } from './i18n'
 
 interface SessionCtx {
   me: Me | null
   ready: boolean
+  /** Lancement (bêta privée, maintenance) : état public, lu aussi sans être connecté. */
+  launchStatus: LaunchStatus | null
+  /** Mon accès pendant la bêta privée ; `access` ≠ 'ok' : l'app est fermée (liste d'attente ou maintenance). */
+  launch: LaunchMe | null
+  reloadLaunch: () => Promise<void>
   config: Config | null
   spaces: Space[]
   visibleSpaces: Space[]
@@ -51,6 +56,8 @@ export const groupToken = (g: { id: number; org_id: number | null }) => g.org_id
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null)
   const [ready, setReady] = useState(false)
+  const [launch, setLaunch] = useState<LaunchMe | null>(null)
+  const [launchStatus, setLaunchStatus] = useState<LaunchStatus | null>(null)
   const [config, setConfig] = useState<Config | null>(null)
   const [spaces, setSpaces] = useState<Space[]>([])
   const [groups, setGroups] = useState<(Group & { org_id: number | null })[]>([])
@@ -77,7 +84,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         try { const v = raw ? JSON.parse(raw) : null; if (Array.isArray(v) && v.length) next = v } catch { /* illisible */ }
         setSelState(next)
       }
+      const l = await getLaunchMe().catch(() => null)
+      setLaunch(l)
+      if (l) setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
       setMe(m)
+      if (l && (l.access === 'waitlist' || l.access === 'maintenance')) return   // app fermée : rien d'autre à lire
       const [c, s] = await Promise.all([getConfig(), getSpaces()])
       setConfig(c)
       setSpaces(s)
@@ -90,8 +101,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const reloadLaunch = useCallback(async () => {
+    try {
+      const l = await getLaunchMe()
+      setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
+      if (l.access === 'ok' && (launch?.access === 'waitlist' || launch?.access === 'maintenance')) { setLaunch(l); await refresh(); return }   // accès ouvert : l'app se charge
+      setLaunch(l)
+    } catch { /* garde l'état connu */ }
+  }, [launch, refresh])
+  // Une route a répondu « liste d'attente » ou « maintenance » : on relit l'état (une fois par rafale).
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const off = onAccessChange(() => { if (timer) clearTimeout(timer); timer = setTimeout(() => { refresh() }, 200) })
+    return () => { off(); if (timer) clearTimeout(timer) }
+  }, [refresh])
+  useEffect(() => { getLaunchStatus().then(st => setLaunchStatus(cur => cur ?? st)).catch(() => {}) }, [])
+
+  const blocked = launch?.access === 'waitlist' || launch?.access === 'maintenance'
   const reloadGroups = useCallback(async () => {
-    if (!me) { setGroups([]); setAccounts([]); return }
+    if (!me || blocked) { setGroups([]); setAccounts([]); return }
     try {
       const [lists, a] = await Promise.all([
         getAllGroups().catch(() => Promise.all(spaces.map(sp => getGroups(sp.org_id).then(gs => gs.map(g => ({ ...g, org_id: sp.org_id }))).catch(() => []))).then(l => l.flat())),
@@ -109,7 +137,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return ok ? cur : ['all']
       })
     } catch { setGroups([]) }
-  }, [me, spaces])
+  }, [me, spaces, blocked])
 
   useEffect(() => { refresh() }, [refresh])
   useEffect(() => { reloadGroups() }, [reloadGroups])
@@ -117,6 +145,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const forget = useCallback(() => {
     clearCache(); selFor.current = null
     setSelState(['all']); setSpaces([]); setGroups([]); setAccounts([]); setCaps(null); setInvitations([])
+    setLaunch(null)
     setMe(null)
   }, [])
   useEffect(() => onSignedOut(forget), [forget])
@@ -164,7 +193,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [spaces, org])
 
   return (
-    <Ctx.Provider value={{ me, ready, config, spaces, visibleSpaces, org, setOrg, groups, group, setGroup,
+    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, config, spaces, visibleSpaces, org, setOrg, groups, group, setGroup,
       account, setAccount, accounts, sel, setSel, caps, invitations, reloadGroups, orgOf, scope, refresh, signedIn, signOut }}>
       {children}
     </Ctx.Provider>

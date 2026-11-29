@@ -1,7 +1,8 @@
 // Appels à l'API de cm.chapote.fr, les mêmes que le site (copie de cm/src/api.ts), avec la session
 // de l'application mobile (voir ./http.ts) : /api/cm/..., /api/tiktok/..., /api/youtube/..., /api/auth/...
 import * as WebBrowser from 'expo-web-browser'
-import { API_URL, ApiError, authHeaders, call, callPage, type Page } from './http'
+import { getLang } from './i18n'
+import { API_URL, ApiError, authHeaders, call, callPage, fetchLaunchStatus, type Page } from './http'
 export { ApiError, type Page }
 
 
@@ -138,6 +139,26 @@ const send = <T>(method: string, path: string, body?: unknown) =>
 
 // Compte
 export const getMe = () => call<Me>('/api/auth/me')
+
+// Lancement (bêta privée, liste d'attente, maintenance : api/src/services/cm_launch.py), comme cm/src/api.ts.
+export type LaunchAccess = 'ok' | 'waitlist' | 'maintenance'
+export interface LaunchStatus { available: boolean; maintenance: boolean; maintenance_end: string | null }
+export type BetaRole = 'cm' | 'createur' | 'agence' | 'marque' | 'autre'
+export type BetaAccounts = '1' | '2-5' | '6-20' | '20+'
+export interface BetaForm {
+  role: BetaRole | null; accounts: BetaAccounts | null
+  instagram: string | null; tiktok: string | null; youtube: string | null
+  android: boolean; play_email: string | null; notify: boolean; message: string | null
+}
+export interface BetaEntry extends BetaForm { created_at: string | null; invited_at: string | null; filled_at: string | null }
+export interface LaunchMe extends LaunchStatus {
+  access: LaunchAccess; staff: boolean; beta: boolean; entry: BetaEntry | null
+  position: number | null; total: number; play_test_url: string | null
+}
+export const getLaunchStatus = () => fetchLaunchStatus<LaunchStatus>()
+export const getLaunchMe = () => call<LaunchMe>('/api/cm/launch/me')
+export const saveBetaForm = (f: BetaForm) => call<LaunchMe>('/api/cm/launch/me', { method: 'PUT', body: JSON.stringify({ ...f, lang: getLang() }) })
+export const leaveWaitlist = () => call<LaunchMe>('/api/cm/launch/me', { method: 'DELETE' })
 export const login = (email: string, password: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/login', { email, password })
 export const register = (name: string, email: string, password: string) =>
   send<Me>('POST', '/api/auth/register', { name, email, password, account_type: 'perso', invites: [] })

@@ -35,7 +35,7 @@ function GoogleG({ size = 20 }: { size?: number }) {
 export default function Login() {
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
-  const { signedIn } = useSession()
+  const { signedIn, launchStatus } = useSession()
   const [mode, setMode] = useState<'choose' | 'email'>('choose')
   // Formulaire (e-mail, code, empreinte) : seulement l'essentiel en haut, pour que le clavier ne cache rien.
   const [tab, setTab] = useState<'in' | 'up'>('in')
@@ -142,6 +142,9 @@ export default function Login() {
         </View>
 
         <View style={{ gap: space.md, marginTop: compact ? 0 : 'auto' }}>
+          {/* Lancement (api/src/services/cm_launch.py) : maintenance (seule l'équipe entre) ou bêta privée. */}
+          {launchStatus?.maintenance ? <Msg kind="warn">{t('Maintenance en cours : l’app rouvre bientôt. Seule l’équipe peut se connecter.')}</Msg>
+            : launchStatus && !launchStatus.available && !compact ? <Msg kind="info">{t('Bêta privée : créez votre compte pour réserver votre place. Les testeurs Android passent en premier.')}</Msg> : null}
           {error ? <Msg kind="err">{error}</Msg> : null}
           {info ? <Msg kind="ok">{info}</Msg> : null}
           {challenge && canPasskey && !useCode ? (

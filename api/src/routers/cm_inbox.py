@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm import IG_MODE_ROUTINE, CmComment, InstagramAccount
@@ -35,7 +36,7 @@ from src.services import instagram_service as ig
 from src.services.rate_limit import RateLimiter
 
 logger = logging.getLogger("cm.inbox")
-router = APIRouter(prefix="/api/cm", tags=["cm-inbox"], dependencies=[Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm-inbox"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
 reply_limiter = RateLimiter("rl:cmreply:", 300, 3600)
 sync_limiter = RateLimiter("rl:cminboxsync:", 12, 3600)
 
