@@ -11,11 +11,15 @@ import { AppState, Pressable, View } from 'react-native'
 import {
   addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, PLATFORMS, type Platform,
 } from '../lib/api'
-import { getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
+import { canReconnect, getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
+import type { ManagedGroup } from '../lib/api-partage'
 import { useLoad, useRole, useSession } from '../lib/session'
 import { Button, Card, Empty, Field, Icon, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { AccountLine, FilterBar, Sections, TodoBlock } from '../features/accounts/components'
+import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from '../features/accounts/bulk'
+import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../features/accounts/reconnect-logic'
+import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 import { GiveAccessSheet } from '../features/people/components'
 import { patchNotifSettings } from '../lib/api-notifications'
 import {
@@ -30,7 +34,7 @@ type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 export default function Accounts() {
   const router = useRouter()
   const { c } = useTheme()
-  const { org, config, groups, reloadGroups, me } = useSession()
+  const { org, config, groups, reloadGroups, me, spaces } = useSession()
   const { canAdmin } = useRole()
   const accounts = useLoad(() => getAllAccounts(), [], 'accounts.all')
   const transfers = useLoad(() => getTransfers().catch(() => null), [], 'accounts.transfers')
@@ -51,12 +55,49 @@ export default function Accounts() {
   const tools = listTools(all.length)
   const shown = useMemo(() => applyFilter(all, tools.chips ? filter : 'all', tools.search ? q : ''), [all, filter, q, tools.chips, tools.search])
   const open = (a: ManagedAccount) => router.push({ pathname: '/account-sheet/[key]', params: { key: akey(a.platform, a.id) } })
-  // Sélection en lot (≥ 50 comptes, spec §1.1), comme le site : actualiser, donner accès, notifications.
+  // Sélection en lot (≥ 50 comptes, spec §1.1), comme le site : actualiser, donner accès, ajouter à un groupe,
+  // reconnecter à la suite, notifications.
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [sharing, setSharing] = useState<string[] | null>(null)
+  const [grouping, setGrouping] = useState<ManagedAccount[] | null>(null)
   const stopSelecting = () => { setSelecting(false); setSelected(new Set()) }
   const bulk = bulkTargets(selected, all)
+  const toReconnect = all.filter(needsReconnect)
+
+  // Reconnexion en lot (reconnect-logic.ts) : la file est gardée dans AsyncStorage. À chaque retour dans l'app (et à
+  // l'ouverture de l'écran), elle est relue avec les comptes frais : écran oauth-return passé par là, ou connexion
+  // finie dans le navigateur (le compte n'est plus à reconnecter).
+  const [queue, setQueueState] = useState<ReconnectQueue | null>(null)
+  const setQueue = (q: ReconnectQueue | null) => { setQueueState(q); saveQueue(q) }
+  const afterReturn = async () => {
+    const q = await loadQueue()
+    if (!q) { setQueueState(null); return }
+    try {
+      const fresh = await getAllAccounts()
+      accounts.setData(fresh)
+      // Relue après le chargement : l'écran oauth-return a pu noter le retour entre-temps.
+      const latest = await loadQueue()
+      if (latest) setQueue(syncQueue(latest, fresh, true, Date.now()))
+      else setQueueState(null)
+    } catch { setQueueState(q) }
+  }
+  useEffect(() => { afterReturn() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const startReconnect = () => {
+    const plan = planReconnect(all, selected, canReconnect, Date.now())
+    stopSelecting()
+    const notes = [
+      plan.notAllowed.length ? t('{n} compte(s) écarté(s) : seul leur propriétaire peut les reconnecter', { n: plan.notAllowed.length }) : null,
+      plan.upToDate.length ? t('{n} déjà à jour', { n: plan.upToDate.length }) : null,
+    ].filter(Boolean)
+    setMsg(notes.length ? { kind: 'info', text: notes.join(' · ') + '.' } : null)
+    setQueue(plan.queue)
+  }
+  const stopReconnect = (q: ReconnectQueue) => {
+    const p = queueProgress(q)
+    setQueue(null)
+    setMsg({ kind: 'ok', text: t('{done} reconnecté(s), {skipped} passé(s).', { done: p.done, skipped: p.skipped }) })
+  }
   const bulkRefresh = async () => {
     setBusy('bulk'); setMsg(null)
     let ok = 0, failed = 0
@@ -87,12 +128,12 @@ export default function Accounts() {
   // Retour depuis la fiche d'un compte (déconnecté, changé de propriétaire…) : la liste est relue.
   const focused = useRef(false)
   useFocusEffect(useCallback(() => {
-    if (focused.current) { accounts.reload(); transfers.reload() }
+    if (focused.current) { accounts.reload(); transfers.reload(); afterReturn() }
     focused.current = true
   }, [])) // eslint-disable-line react-hooks/exhaustive-deps
   // Retour dans l'app (après la connexion d'un compte dans le navigateur) : tout est relu.
   useEffect(() => {
-    const sub = AppState.addEventListener('change', s => { if (s === 'active') { accounts.reload(); transfers.reload(); requests.reload() } })
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') { accounts.reload(); transfers.reload(); requests.reload(); afterReturn() } })
     return () => sub.remove()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -122,6 +163,8 @@ export default function Accounts() {
       {browserHint ? <Msg>{t(BROWSER_HINT)}</Msg> : null}
       {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
 
+      {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(CONNECT_HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} /> : null}
+
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} home={home} busy={busy}
         onOpen={open} onReconnect={a => connect(a.platform, a.org_id ?? null)}
         onChanged={(text, err) => { setMsg(err ? { kind: 'err', text: err } : { kind: 'ok', text: text || '' }); reloadAll() }} />
@@ -140,12 +183,17 @@ export default function Accounts() {
           {tools.search ? <SearchField value={input} onChangeText={setInput} placeholder={t('Rechercher un compte')} /> : null}
           {tools.sections ? <Button small icon="check" style={{ alignSelf: 'flex-start' }} title={selecting ? t('Annuler la sélection') : t('Sélectionner')}
             onPress={() => (selecting ? stopSelecting() : setSelecting(true))} /> : null}
+          {tools.sections && selecting && toReconnect.length > 0 ? <Button small kind="ghost" style={{ alignSelf: 'flex-start' }}
+            title={t('Tous les comptes à reconnecter ({n})', { n: toReconnect.length })}
+            onPress={() => setSelected(new Set(toReconnect.map(a => akey(a.platform, a.id))))} /> : null}
           {selecting ? (
             <Card>
               <Txt bold>{selected.size > 1 ? t('{n} sélectionnés', { n: selected.size }) : t('{n} sélectionné', { n: selected.size })}</Txt>
               <Row wrap>
                 <Button small icon="refresh" title={t('Actualiser les chiffres')} disabled={!bulk.refresh.length || busy === 'bulk'} onPress={bulkRefresh} />
                 <Button small icon="share" title={t('Donner accès')} disabled={!bulk.share.length} onPress={() => setSharing(bulk.share.map(a => akey(a.platform, a.id)))} />
+                <Button small icon="plus" title={t('Ajouter à un groupe')} disabled={!canAddToGroup(bulk.group, groups as ManagedGroup[], spaces)} onPress={() => setGrouping(bulk.group)} />
+                <Button small icon="refresh" title={t('Reconnecter')} disabled={!bulk.reconnect.length || queue != null} onPress={startReconnect} />
                 <Button small icon="bell" title={t('Seulement l’important')} disabled={!bulk.notify.length || busy === 'bulk'} onPress={() => bulkNotify('important')} />
                 <Button small title={t('Aucune notification')} disabled={!bulk.notify.length || busy === 'bulk'} onPress={() => bulkNotify('none')} />
               </Row>
@@ -170,6 +218,8 @@ export default function Accounts() {
       ) : null}
 
       <Sheet visible={adding} title={t('Connecter un compte')} onClose={() => setAdding(false)}>{choices}</Sheet>
+      {grouping ? <AddToGroupSheet picked={grouping} onClose={() => setGrouping(null)}
+        onDone={m => { setGrouping(null); stopSelecting(); setMsg(m); reloadAll() }} /> : null}
       {sharing ? <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
         onDone={text => { setSharing(null); stopSelecting(); setMsg({ kind: 'ok', text }); reloadAll() }} /> : null}
     </Screen>

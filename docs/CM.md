@@ -230,6 +230,14 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   (plateforme, « À traiter ») ; ≥ 15 recherche ; ≥ 50 sections par groupe repliables, actions en lot, rendu
   progressif. La puce « Afficher : … » n'existe que sur Planning, Stats, Commentaires et À valider ; Comptes,
   Partage et Bibliothèque portent sur tout ce que la personne gère.
+- **Actions en lot de Comptes** (≥ 50 comptes, site et app) : actualiser, donner accès, notifications, et :
+  « Ajouter à un groupe » = `POST /api/cm/groups/add-accounts?org_id=` `{group_id | group_name, accounts}` (une
+  transaction, résultat par compte `added | already | not_yours | not_found | full`, mêmes droits que
+  `PATCH /groups/{id}` ; les comptes d'un autre propriétaire que le groupe sont écartés avant l'envoi et signalés) ;
+  « Reconnecter » = file guidée (`cm/src/pages/reconnect-logic.ts`, `mobile/src/features/accounts/reconnect-logic.ts`)
+  gardée en sessionStorage / AsyncStorage : une page d'autorisation par compte (chaque plateforme ne rend qu'un
+  compte par connexion), « Compte 3 sur 12 — Passer / Arrêter », comptes que seul leur propriétaire peut
+  reconnecter écartés et expliqués. Limite des démarrages OAuth : 20 par heure et par plateforme.
 
 ## Notifications : réglages par personne
 

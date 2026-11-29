@@ -5,7 +5,7 @@ import {
   applyFilter, claimToken, connectEnabled, filterAccounts, filterChips, groupsOf, initiallyOpen, isEmail, listTools, matches,
   parseAccountKey, problemOf, sectionsOf, sortAccounts, stateOf,
   profileUrl,
-  bulkTargets, sectionState, toggleKey, toggleSection,
+  bulkTargets, sectionState, toggleKey, toggleSection, groupAddReport, groupChoices, newGroupOrg, splitForGroup,
 } from './logic.ts'
 
 const acc = (platform: Account['platform'], id: number, name: string, followers = 0, extra: Partial<Account> = {}): Account => ({
@@ -114,4 +114,21 @@ test('sélection en lot : un compte, tout le groupe, cibles de chaque action', (
   assert.deepEqual(b.refresh.map(a => a.id), [1])
   assert.deepEqual(b.notify.map(a => a.id), [1, 2, 3])
   assert.deepEqual(b.share.map(a => a.id), [1, 3])
+})
+
+test('ajouter à un groupe en lot : groupes proposés, propriétaire du nouveau groupe, comptes d’un autre propriétaire, bilan', () => {
+  assert.deepEqual(groupChoices([{ id: 1, can_share: true }, { id: 2, can_share: false }, { id: 3 }]).map(g => g.id), [1])
+  const spaces = [{ org_id: null, cm_role: 'admin' }, { org_id: 7, cm_role: 'admin' }, { org_id: 9, cm_role: 'editor' }]
+  const picked = [{ org_id: 9 }, { org_id: 9 }, { org_id: 9 }, { org_id: 7 }, { org_id: 7 }, { org_id: null }]
+  assert.equal(newGroupOrg(picked, spaces), 7)
+  assert.equal(newGroupOrg([{ org_id: 9 }], spaces), undefined)
+  assert.equal(newGroupOrg([{}], []), null)
+  const s = splitForGroup(picked, 9)
+  assert.equal(s.send.length, 3); assert.equal(s.otherOwner.length, 3)
+  assert.deepEqual(groupAddReport({ added: 2, already: 1, not_yours: 1, not_found: 1, full: 0 }, 2),
+    { added: 2, already: 1, notYours: 1, elsewhere: 3, full: 0, complete: false })
+  assert.equal(groupAddReport({ added: 2 }, 0).complete, true)
+  const b = bulkTargets(new Set(['tiktok:1', 'youtube:3']), [{ platform: 'tiktok' as const, id: 1 }, { platform: 'youtube' as const, id: 3, missing_scopes: ['x'] }])
+  assert.deepEqual(b.group.map(a => a.id), [1, 3])
+  assert.deepEqual(b.reconnect.map(a => a.id), [3])
 })

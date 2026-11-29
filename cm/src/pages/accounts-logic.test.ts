@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account } from '../api'
 import {
-  applyFilter, bulkTargets, filterChips, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sectionState,
+  applyFilter, bulkTargets, filterChips, groupAddReport, groupChoices, newGroupOrg, splitForGroup, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection,
 } from './accounts-logic.ts'
 
@@ -96,4 +96,22 @@ test('sélection en lot : un compte, tout le groupe, état de la section, cibles
   assert.deepEqual(b.refresh.map(a => a.id), [1])
   assert.deepEqual(b.notify.map(a => a.id), [1, 2, 3])
   assert.deepEqual(b.share.map(a => a.id), [1, 3])
+})
+
+test('ajouter à un groupe en lot : groupes proposés, propriétaire du nouveau groupe, comptes d’un autre propriétaire, bilan', () => {
+  assert.deepEqual(groupChoices([{ id: 1, can_share: true }, { id: 2, can_share: false }, { id: 3 }]).map(g => g.id), [1])
+  const spaces = [{ org_id: null, cm_role: 'admin' }, { org_id: 7, cm_role: 'admin' }, { org_id: 9, cm_role: 'editor' }]
+  const picked = [{ org_id: 9 }, { org_id: 9 }, { org_id: 9 }, { org_id: 7 }, { org_id: 7 }, { org_id: null }]
+  assert.equal(newGroupOrg(picked, spaces), 7)                  // 9 a plus de comptes, mais je ne l'administre pas
+  assert.equal(newGroupOrg([{ org_id: 9 }], spaces), undefined)
+  assert.equal(newGroupOrg([{}], []), null)                      // espace perso (sans ligne) : à moi
+  const s = splitForGroup(picked, 9)
+  assert.equal(s.send.length, 3); assert.equal(s.otherOwner.length, 3)
+  assert.equal(splitForGroup(picked, null).send.length, 1)
+  assert.deepEqual(groupAddReport({ added: 2, already: 1, not_yours: 1, not_found: 1, full: 0 }, 2),
+    { added: 2, already: 1, notYours: 1, elsewhere: 3, full: 0, complete: false })
+  assert.equal(groupAddReport({ added: 2, already: 1 }, 0).complete, true)
+  const b = bulkTargets(new Set(['tiktok:1', 'youtube:3']), [acc('tiktok', 1, 'A'), acc('youtube', 3, 'C', { needs_reconnect: true })])
+  assert.deepEqual(b.group.map(a => a.id), [1, 3])
+  assert.deepEqual(b.reconnect.map(a => a.id), [3])
 })

@@ -168,13 +168,53 @@ export function sectionState(sel: ReadonlySet<string>, keys: string[]): 'all' | 
 
 /** Cibles de chaque action : actualiser (pas en lecture seule, ni à reconnecter, ni routine), notifications (tous),
  *  donner accès (mes comptes). */
-export function bulkTargets<A extends { platform: Platform; id: number; role?: string; mode?: string; needs_reconnect?: boolean; mine?: boolean }>(
+export function bulkTargets<A extends { platform: Platform; id: number; role?: string; mode?: string; needs_reconnect?: boolean; mine?: boolean; missing_scopes?: string[] }>(
   sel: ReadonlySet<string>, accounts: A[],
-): { refresh: A[]; notify: A[]; share: A[] } {
+): { refresh: A[]; notify: A[]; share: A[]; group: A[]; reconnect: A[] } {
   const picked = accounts.filter(a => sel.has(akey(a.platform, a.id)))
   return {
     refresh: picked.filter(a => a.mode !== 'routine' && !a.needs_reconnect && a.role !== 'viewer'),
     notify: picked,
     share: picked.filter(a => a.mine !== false),
+    // Ajouter à un groupe : tous ; le serveur dit, compte par compte, ce qui n'a pas pu entrer (jamais ignoré en silence).
+    group: picked,
+    reconnect: picked.filter(a => a.needs_reconnect || (a.missing_scopes?.length ?? 0) > 0),
   }
 }
+
+// ---- « Ajouter à un groupe » en lot. Un groupe vit chez UN propriétaire (l'espace de ses comptes) : les comptes
+// d'un autre propriétaire n'y entrent pas (signalés, pas envoyés). Créer un groupe : chez un propriétaire dont je
+// suis administrateur (mon espace perso compris).
+
+type SpaceRole = { org_id: number | null; cm_role?: string }
+const admins = (spaces: SpaceRole[], org: number | null) => (spaces.find(s => s.org_id === org)?.cm_role || 'admin') === 'admin'
+
+/** Groupes où je peux ajouter des comptes : ceux dont je suis admin (créateur compris). */
+export const groupChoices = <G extends { can_share?: boolean }>(groups: G[]): G[] => groups.filter(g => g.can_share)
+
+/** Où créer le nouveau groupe : le propriétaire (que j'administre) qui a le plus de comptes choisis ;
+ *  undefined si je n'administre aucun d'eux. */
+export function newGroupOrg(picked: { org_id?: number | null }[], spaces: SpaceRole[]): number | null | undefined {
+  const count = new Map<number | null, number>()
+  for (const a of picked) {
+    const org = a.org_id ?? null
+    if (admins(spaces, org)) count.set(org, (count.get(org) || 0) + 1)
+  }
+  let best: number | null | undefined, n = 0
+  for (const [org, c] of count) if (c > n) { best = org; n = c }
+  return best
+}
+
+/** Comptes à envoyer pour un groupe de ce propriétaire, et ceux d'un autre propriétaire (signalés). */
+export function splitForGroup<A extends { org_id?: number | null }>(picked: A[], groupOrg: number | null | undefined): { send: A[]; otherOwner: A[] } {
+  const org = groupOrg ?? null
+  return { send: picked.filter(a => (a.org_id ?? null) === org), otherOwner: picked.filter(a => (a.org_id ?? null) !== org) }
+}
+
+/** Bilan d'un ajout : réponse du serveur + comptes d'un autre propriétaire écartés avant l'envoi. */
+export function groupAddReport(counts: Partial<Record<'added' | 'already' | 'not_yours' | 'not_found' | 'full', number>>, otherOwner: number) {
+  const c = (k: keyof typeof counts) => counts[k] || 0
+  return { added: c('added'), already: c('already'), notYours: c('not_yours'), elsewhere: c('not_found') + otherOwner, full: c('full'),
+    complete: c('not_yours') + c('not_found') + c('full') + otherOwner === 0 }
+}
+
