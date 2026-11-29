@@ -440,59 +440,55 @@ function PlatformPager({ tab, onTab, counts, children }: { tab: Platform; onTab:
 function AccountRow({ a, groups, busy, canAdmin, owner, onSync, onRemove, onReconnect, onTransfer, onPublicDomain }:
   { a: Account; groups: Group[]; busy: string | null; canAdmin: boolean; owner: string | null; onSync: () => void; onRemove: () => void; onReconnect: () => void; onTransfer: () => void; onPublicDomain: (v: boolean) => void }) {
   const st = accountState(a)
-  const upgrade = a.platform === 'instagram' && (a.missing_scopes?.length ?? 0) > 0
+  const upgrade = a.platform === 'instagram' && (a.missing_scopes?.length ?? 0) > 0 && !a.needs_reconnect
+  // Ce qui demande une action : une alerte pleine largeur, avec son bouton.
+  const alert = a.needs_reconnect
+    ? { text: t('Connexion expirée : les publications sur ce compte sont en pause.'), cta: t('Reconnecter') }
+    : upgrade ? { text: t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.'), cta: t('Activer') } : null
   return (
-    <li style={{ flexWrap: 'wrap' }}>
-      <Avatar src={a.avatar_url} name={a.name} platform={a.platform} />
-      <div className="grow" style={{ flex: '1 1 180px' }}>
-        <div className="strong ellipsis">{a.name}</div>
-        <div className="tiny muted">
-          {owner && <span>{t('De {owner}', { owner })} · {a.role === 'viewer' ? t('Lecture seule') : a.role === 'editor' ? t('Peut publier') : t('Admin')} · </span>}
-          <span className={`status-${st.tone}`}>{t(st.label)}</span>
-          {a.stats?.updated_at && ` · ${t('chiffres du {date}', { date: fmtDateTime(a.stats.updated_at) })}`}
-          {a.stats?.error && <> · <span className="status-warn">{a.stats.error}</span></>}
-        </div>
-        {upgrade && !a.needs_reconnect && (
-          <div className="tiny status-warn" style={{ marginTop: 4 }}>{t('Nouvelles permissions disponibles : reconnectez le compte pour lire et répondre aux commentaires et messages depuis Chapote.')}</div>
-        )}
-        {a.platform === 'youtube' && (
-          <label className={`check tiny${canAdmin ? '' : ' disabled'}`} style={{ marginTop: 6 }}>
-            <input type="checkbox" checked={!!a.public_domain_only} disabled={!canAdmin || busy === `p${a.platform}${a.id}`}
-                   onChange={e => onPublicDomain(e.target.checked)} />
-            <span>{t('Domaine public seulement')} <span className="muted">{t('(refuse les œuvres protégées ou aux droits inconnus)')}</span></span>
-          </label>
-        )}
-        {groups.length > 0 && (
-          <div className="row" style={{ gap: 4, marginTop: 6 }}>
-            {groups.map(g => <span key={g.id} className="chip chip-sm"><GroupDot color={g.color} />{g.name}</span>)}
+    <li className="acc-row">
+      <div className="acc-top">
+        <Avatar src={a.avatar_url} name={a.name} platform={a.platform} />
+        <div className="acc-main">
+          <div className="strong ellipsis">{a.name}</div>
+          <div className="tiny muted acc-meta" title={a.stats?.updated_at ? t('chiffres du {date}', { date: fmtDateTime(a.stats.updated_at) }) : undefined}>
+            <span className={`status-${st.tone}`}>{t(st.label)}</span>
+            {owner && <span>{t('De {owner}', { owner })} · {a.role === 'viewer' ? t('Lecture seule') : a.role === 'editor' ? t('Peut publier') : t('Admin')}</span>}
+            {a.stats_available && a.stats && <span><b>{short(a.stats.followers)}</b> {t('abonnés')}</span>}
+            {a.stats_available && a.stats && <span><b>{short(a.stats.views)}</b> {t('vues')}</span>}
           </div>
-        )}
+          {a.stats?.error && <div className="tiny status-warn">{a.stats.error}</div>}
+        </div>
+        <div className="row-nw acc-actions">
+          {/* Aussi sans statistiques (TikTok en attente de validation) : relit le nom et la photo du compte. */}
+          {a.mode !== 'routine' && !a.needs_reconnect && (
+            <button type="button" className="btn btn-ghost icon-btn btn-sm" onClick={onSync} disabled={busy === `s${a.platform}${a.id}`}
+                    aria-label={t('Actualiser {account}', { account: a.name })} title={t('Actualiser le nom, la photo et les chiffres')}><Icon name="refresh" size={16} /></button>
+          )}
+          {canAdmin && <MoreMenu items={[
+            { label: t('Transférer…'), onClick: onTransfer },
+            { label: a.mode === 'routine' ? t('Retirer') : t('Déconnecter'), danger: true, onClick: onRemove },
+          ]} />}
+        </div>
       </div>
-      {a.stats_available && a.stats && (
-        <div className="metrics" style={{ fontSize: 13 }}>
-          <span><b>{short(a.stats.followers)}</b> {t('abonnés')}</span>
-          <span><b>{short(a.stats.views)}</b> {t('vues')}</span>
+      {alert && (
+        <div className={`acc-alert${a.needs_reconnect ? ' danger' : ''}`} role="status">
+          <span className="grow">{alert.text}</span>
+          {canAdmin && <button type="button" className="btn btn-sm btn-primary" onClick={onReconnect}>{alert.cta}</button>}
         </div>
       )}
-      {/* Une seule action mise en avant (celle qui débloque quelque chose), l'actualisation en icône,
-          le reste (transférer, déconnecter) dans « … ». */}
-      <div className="row-nw acc-actions">
-        {a.needs_reconnect && canAdmin && <button type="button" className="btn btn-sm btn-primary" onClick={onReconnect}>{t('Reconnecter')}</button>}
-        {!a.needs_reconnect && upgrade && canAdmin && (
-          <button type="button" className="btn btn-sm btn-primary" onClick={onReconnect} title={t('Reconnecter le compte pour donner les nouvelles permissions')}>
-            {t('Activer commentaires et messages')}
-          </button>
-        )}
-        {/* Aussi sans statistiques (TikTok en attente de validation) : relit le nom et la photo du compte. */}
-        {a.mode !== 'routine' && !a.needs_reconnect && (
-          <button type="button" className="btn btn-ghost icon-btn btn-sm" onClick={onSync} disabled={busy === `s${a.platform}${a.id}`}
-                  aria-label={t('Actualiser {account}', { account: a.name })} title={t('Actualiser le nom, la photo et les chiffres')}><Icon name="refresh" size={16} /></button>
-        )}
-        {canAdmin && <MoreMenu items={[
-          { label: t('Transférer…'), onClick: onTransfer },
-          { label: a.mode === 'routine' ? t('Retirer') : t('Déconnecter'), danger: true, onClick: onRemove },
-        ]} />}
-      </div>
+      {a.platform === 'youtube' && (
+        <label className={`check tiny${canAdmin ? '' : ' disabled'}`}>
+          <input type="checkbox" checked={!!a.public_domain_only} disabled={!canAdmin || busy === `p${a.platform}${a.id}`}
+                 onChange={e => onPublicDomain(e.target.checked)} />
+          <span>{t('Domaine public seulement')} <span className="muted">{t('(refuse les œuvres protégées ou aux droits inconnus)')}</span></span>
+        </label>
+      )}
+      {groups.length > 0 && (
+        <div className="row" style={{ gap: 4 }}>
+          {groups.map(g => <span key={g.id} className="chip chip-sm"><GroupDot color={g.color} />{g.name}</span>)}
+        </div>
+      )}
     </li>
   )
 }

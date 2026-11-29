@@ -432,5 +432,7 @@ const EN: Record<string, string> = {
   'Activer commentaires et messages': 'Enable comments and messages',
   'Actualiser le nom, la photo et les chiffres': 'Refresh name, photo and numbers',
   'Transférer…': 'Transfer…',
+  'Connexion expirée : les publications sur ce compte sont en pause.': 'Connection expired: posts on this account are paused.',
+  'Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.': 'New permissions: read and reply to comments and messages from Chapote.',
 }
 export default EN

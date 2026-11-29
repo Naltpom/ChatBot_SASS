@@ -397,6 +397,29 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
                     data=data, bell_data=data, phone=phone, bell=bell, platform=platform, account_id=acc.id,
                     tag=f"reconnect-{platform}-{acc.id}")
 
+    # Nouvelles permissions Instagram disponibles (commentaires, messages) pour un compte connecté avant :
+    # une notification par compte et par ensemble de permissions manquantes (une reconnexion suffit).
+    import zlib
+    from src.models.cm import IG_MODE_API, InstagramAccount
+    from src.services import instagram_service as ig
+    igs = (await db.execute(select(InstagramAccount).where(
+        InstagramAccount.mode == IG_MODE_API, InstagramAccount.revoked_at.is_(None),
+        InstagramAccount.needs_reconnect.is_(False)))).scalars().all()
+    for acc in igs:
+        missing = ig.missing_scopes(acc)
+        if not missing:
+            continue
+        phone, bell = await fan.reserve("perm_instagram", zlib.crc32(f"{acc.id}:{','.join(sorted(missing))}".encode()) & 0x7FFFFFFF)
+        if not (phone or bell):
+            continue
+        data = {"type": "reconnect", "platform": "instagram", "account_id": acc.id}
+        fan.add(await audience.users(acc, "instagram", acc.id), kind="reconnect", pref="failed",
+                title="Instagram : nouvelles permissions",
+                body=lambda lang, name=acc.username or "Instagram": _colon(
+                    f"@{name}", _t("activez les commentaires et messages (page Comptes)", lang), lang),
+                data=data, bell_data=data, phone=phone, bell=bell, platform="instagram", account_id=acc.id,
+                tag=f"perm-instagram-{acc.id}")
+
     comments = (await db.execute(select(CmComment).where(
         CmComment.status == "new", CmComment.created_at >= since).order_by(CmComment.id))).scalars().all()
     for c in comments:

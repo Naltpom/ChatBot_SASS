@@ -239,6 +239,8 @@ EN = {
     "Plus de 90 % utilisés : pensez à libérer de la place ou à changer la conservation.":
         "Over 90% used. Consider freeing up space or changing the retention setting.",
     "Nouveau commentaire": "New comment",
+    "Instagram : nouvelles permissions": "Instagram: new permissions",
+    "activez les commentaires et messages (page Comptes)": "enable comments and messages (Accounts page)",
     "Message privé": "Direct message",
     "Nouveau message": "New message",
     "{} nouveaux commentaires": "{} new comments",
