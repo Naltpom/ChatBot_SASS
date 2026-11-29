@@ -1,4 +1,5 @@
 import { getLang, t } from './i18n'
+import { isAuthFlow } from './securite-logic'
 // Appels à l'API, sur la même origine (cm.chapote.fr) : /api/cm/... (planning, chiffres,
 // Instagram), /api/tiktok/... et /api/youtube/... (comptes, options du créateur), /api/auth/...
 // (compte partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
@@ -108,6 +109,12 @@ export class ApiError extends Error {
   constructor(public status: number, message: string, public data?: Record<string, any>) { super(message) }
 }
 
+// Session perdue en cours d'usage (expirée, ou déconnectée depuis un autre appareil) : tout appel répond 401.
+// La session (session.tsx) est prévenue une fois et renvoie vers la connexion, qui ramène ensuite à la page.
+// Pas pendant les étapes de connexion : un 401 y veut dire « mauvais mot de passe ou code ».
+let sessionLost: (() => void) | null = null
+export const onSessionLost = (fn: (() => void) | null) => { sessionLost = fn }
+
 export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (await callRaw<T>(path, init)).body
 }
@@ -123,6 +130,7 @@ export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ bo
   } catch {
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
   }
+  if (res.status === 401 && !isAuthFlow(path)) sessionLost?.()
   if (!res.ok) {
     let message = t('Erreur {status}', { status: res.status })
     let data: Record<string, any> | undefined
@@ -179,8 +187,6 @@ export const login = (email: string, password: string) => send<Me | TwoFAChallen
 export const register = (name: string, email: string, password: string) =>
   send<Me>('POST', '/api/auth/register', { name, email, password, account_type: 'perso', invites: [] })
 export const googleLogin = (credential: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/google', { credential })
-export const totpLogin = (challenge: string, code: string, recovery = false) =>
-  send<Me>('POST', recovery ? '/api/auth/2fa/login/recovery' : '/api/auth/2fa/login/totp', { challenge, code })
 export const forgotPassword = (email: string) => send<unknown>('POST', '/api/auth/password/forgot', { email })
 export const logout = () => send<{ ok: boolean }>('POST', '/api/auth/logout', {})
 export const publicConfig = () => call<{ google_client_id: string | null; app_url: string }>('/api/cm/public-config')
@@ -489,22 +495,14 @@ export interface Profile { perso_name: string; palette: 'warm' | 'ocean' | 'fore
 export const getProfile = () => call<Profile>('/api/cm/profile')
 export const saveProfile = (perso_name: string) => send<Profile>('PATCH', '/api/cm/profile', { perso_name })
 
-// Mon compte (même compte que chapote.fr) : nom, mot de passe, double authentification, appareils de l'app.
-export interface TwoFAStatus { totp_enabled: boolean; passkeys: { id: number; name: string | null }[]; recovery_remaining: number; required: boolean; enabled: boolean }
+// Mon compte (même compte que chapote.fr) : nom, mot de passe. Sécurité et connexion (appareils, vérification en
+// deux étapes, clés d'accès) : api/securite.ts ; l'état de la vérification sert aussi au sommaire des Réglages.
 export interface Passkey { id: number; name: string | null; created_at: string | null; last_used_at: string | null }
+export interface TwoFAStatus { totp_enabled: boolean; passkeys: Passkey[]; recovery_remaining: number; required: boolean; enabled: boolean }
 export const saveName = (name: string) => send<Me>('PATCH', '/api/auth/me', { name })
 export const changePassword = (current_password: string, new_password: string) => send<unknown>('POST', '/api/auth/password', { current_password, new_password })
 export const forgotPasswordFor = (email: string) => send<unknown>('POST', '/api/auth/password/forgot', { email })
 export const get2fa = () => call<TwoFAStatus>('/api/auth/2fa/status')
-export const totpSetup = () => send<{ secret: string; otpauth_uri: string }>('POST', '/api/auth/2fa/totp/setup')
-export const totpEnable = (code: string) => send<{ recovery_codes: string[] }>('POST', '/api/auth/2fa/totp/enable', { code })
-export const totpDisable = (code: string) => send<unknown>('POST', '/api/auth/2fa/totp/disable', { code })
-export const regenerateCodes = (code: string) => send<{ recovery_codes: string[] }>('POST', '/api/auth/2fa/recovery/regenerate', { code })
-export const getPasskeys = () => call<Passkey[]>('/api/auth/2fa/webauthn/credentials')
-export const removePasskey = (id: number) => send<unknown>('DELETE', `/api/auth/2fa/webauthn/credentials/${id}`)
-export interface Device { id: number; name: string | null; platform: string | null; push: boolean; created_at: string | null; last_used_at: string | null }
-export const getDevices = () => call<Device[]>('/api/cm/mobile/devices')
-export const removeDevice = (id: number) => send<unknown>('DELETE', `/api/cm/mobile/devices/${id}`)
 
 // Cloche (centre de notifications) et notifications du navigateur (Web Push).
 export type NotifKind = 'published' | 'failed' | 'draft' | 'comments' | 'messages' | 'storage' | 'reconnect'

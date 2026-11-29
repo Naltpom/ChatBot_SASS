@@ -979,3 +979,16 @@ body:has(.actionbar) .kc-root, body:has(.actionbar) .cm-assistant-bubble { displ
 
 /* Cloche : bloc « À faire » au-dessus de l'historique */
 .notif-todo { display: flex; flex-direction: column; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+
+/* Réglages → Sécurité et connexion */
+.sec-sub { font-size: 14px; font-weight: 600; margin: 14px 0 0; }
+.sec-start { align-self: flex-start; }
+.sec-offer { border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); }
+.sec-offer-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; flex: none;
+  background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
+.sec-setup-grid { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 16px; align-items: start; }
+.sec-qr { width: 168px; height: 168px; border-radius: 10px; border: 1px solid var(--border); }
+@media (max-width: 520px) {
+  .sec-setup-grid { grid-template-columns: minmax(0, 1fr); }
+  .sec-qr { justify-self: center; }
+}

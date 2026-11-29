@@ -572,6 +572,50 @@ async def test_first_passkey_on_site_gives_recovery_codes(db_app, monkeypatch):
     assert len(user.twofa_recovery) == 10
 
 
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_recovery_codes_regenerated_with_a_passkey(db_app, mails, monkeypatch):
+    """Compte protégé par clé d'accès seulement (pas d'application d'authentification) : la clé remplace le code à
+    6 chiffres pour refaire les codes de secours. Défi limité aux clés du compte, à usage unique."""
+    db = db_app
+    monkeypatch.setattr(tf, "verify_authentication", lambda *a, **k: 5)
+    user = await _seed_user(db, email="pkcodes@test.dev")
+    other = await _seed_user(db, email="pkother@test.dev")
+    mine, theirs = bytes_to_base64url(b"\x21\x22"), bytes_to_base64url(b"\x31\x32")
+    db.add_all([WebAuthnCredential(user_id=user.id, credential_id=mine, public_key="pub", sign_count=0, name="PC"),
+                WebAuthnCredential(user_id=other.id, credential_id=theirs, public_key="pub", sign_count=0, name="PC")])
+    user.twofa_recovery = ["vieux"]
+    await db.commit()
+    async with _browser() as a:
+        begin = (await a.post("/api/auth/2fa/passkey/begin")).json()
+        assert (await a.post("/api/auth/2fa/passkey/complete",
+                             json={"ceremony": begin["ceremony"], "credential": {"id": mine}})).status_code == 200
+        # Complete sans begin : refusé.
+        r = await a.post("/api/auth/2fa/recovery/regenerate/passkey/complete", json={"credential": {"id": mine}})
+        assert r.status_code == 400
+        begin = (await a.post("/api/auth/2fa/recovery/regenerate/passkey/begin")).json()
+        assert mine in begin["options"] and theirs not in begin["options"]
+        # La clé d'un autre compte ne vaut pas, et le défi est consommé.
+        r = await a.post("/api/auth/2fa/recovery/regenerate/passkey/complete", json={"credential": {"id": theirs}})
+        assert r.status_code == 400
+        r = await a.post("/api/auth/2fa/recovery/regenerate/passkey/complete", json={"credential": {"id": mine}})
+        assert r.status_code == 400
+        assert (await a.post("/api/auth/2fa/recovery/regenerate/passkey/begin")).status_code == 200
+        r = await a.post("/api/auth/2fa/recovery/regenerate/passkey/complete", json={"credential": {"id": mine}})
+        assert r.status_code == 200, r.text
+        assert len(r.json()["recovery_codes"]) == 10
+    await db.refresh(user)
+    assert len(user.twofa_recovery) == 10 and "vieux" not in user.twofa_recovery
+    async with _browser() as b:
+        await _login(b, "pkother@test.dev") if False else None
+    # Sans clé d'accès : rien à proposer.
+    async with _browser() as c:
+        nobody = await _seed_user(db, email="nokey@test.dev")
+        assert nobody.id
+        await _login(c, "nokey@test.dev")
+        assert (await c.post("/api/auth/2fa/recovery/regenerate/passkey/begin")).status_code == 400
+
+
 def test_cm_nginx_exposes_the_auth_routes_of_the_cm_front():
     """Routes que le front cm appelle (phase 2) : relayées par le nginx de cm.chapote.fr."""
     conf = (Path(__file__).resolve().parents[2] / "cm/nginx.conf").read_text()
@@ -581,7 +625,8 @@ def test_cm_nginx_exposes_the_auth_routes_of_the_cm_front():
                  "/api/auth/2fa/passkey/begin", "/api/auth/2fa/passkey/complete",
                  "/api/auth/2fa/webauthn/register/begin", "/api/auth/2fa/webauthn/register/complete",
                  "/api/auth/2fa/login/webauthn/begin", "/api/auth/2fa/login/webauthn/complete",
-                 "/api/auth/password/reset", "/api/auth/login", "/api/auth/2fa/login/totp"):
+                 "/api/auth/password/reset", "/api/auth/login", "/api/auth/2fa/login/totp",
+                 "/api/auth/2fa/recovery/regenerate/passkey/begin", "/api/auth/2fa/recovery/regenerate/passkey/complete"):
         assert rx.match(path), path
     for closed in ("/api/auth/dev-login", "/api/auth/sessions/web/x", "/api/auth/verify-email/confirm"):
         assert not rx.match(closed), closed

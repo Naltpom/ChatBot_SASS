@@ -5,7 +5,7 @@ Deux familles d'endpoints sous /api/auth/2fa :
 1. Enrôlement / gestion (token dashboard requis, get_current_user) :
    - TOTP   : setup -> enable(code) -> disable(code)
    - Passkey: register/begin -> register/complete ; list ; delete
-   - Codes de secours : regenerate
+   - Codes de secours : regenerate (code TOTP) ou regenerate/passkey/begin -> complete (clé d'accès)
    - status
 
 2. Login 2nd facteur (PAS de token dashboard : un *challenge* 2FA émis par
@@ -312,6 +312,56 @@ async def recovery_regenerate(body: CodeBody, request: Request,
     secret = decrypt_secret(user.totp_secret)
     if not (user.totp_enabled and secret and tf.verify_totp(secret, body.code)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code TOTP invalide.")
+    plain, hashed = tf.new_recovery_codes()
+    user.twofa_recovery = hashed
+    await db.commit()
+    return TotpEnableOut(recovery_codes=plain)
+
+
+class PasskeyAssertion(BaseModel):
+    credential: dict      # réponse brute de navigator.credentials.get()
+
+
+@router.post("/recovery/regenerate/passkey/begin")
+async def recovery_regenerate_passkey_begin(user: User = Depends(get_current_user),
+                                            db: AsyncSession = Depends(get_db)):
+    """Nouveaux codes de secours pour un compte protégé par clé d'accès (sans application d'authentification) :
+    la clé est présentée à la place du code à 6 chiffres. Défi limité aux clés du compte."""
+    creds = await _passkeys(db, user.id)
+    if not creds:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Aucune passkey enregistrée.")
+    options_json, ceremony = tf.authentication_options(creds)
+    user.webauthn_challenge = ceremony
+    user.webauthn_challenge_at = utcnow()
+    await db.commit()
+    return {"options": options_json}
+
+
+@router.post("/recovery/regenerate/passkey/complete", response_model=TotpEnableOut)
+async def recovery_regenerate_passkey_complete(body: PasskeyAssertion, request: Request,
+                                               user: User = Depends(get_current_user),
+                                               db: AsyncSession = Depends(get_db)):
+    """Vérifie la clé d'accès (défi de /begin, usage unique) puis remplace les codes de secours."""
+    await _throttle_2fa_mgmt(request, user.id)
+    if not _challenge_fresh(user):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cérémonie expirée — réessayez.")
+    challenge = user.webauthn_challenge
+    # Usage unique, réussite ou non : le défi est effacé avant la vérification.
+    user.webauthn_challenge = None
+    user.webauthn_challenge_at = None
+    await db.commit()
+    cred_id = tf.credential_id_from_assertion(json.dumps(body.credential))
+    cred = (await db.execute(select(WebAuthnCredential).where(
+        WebAuthnCredential.credential_id == cred_id,
+        WebAuthnCredential.user_id == user.id))).scalar_one_or_none() if cred_id else None
+    if cred is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Passkey inconnue.")
+    try:
+        cred.sign_count = tf.verify_authentication(json.dumps(body.credential), challenge,
+                                                   cred.public_key, cred.sign_count)
+    except Exception:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vérification de la passkey échouée.")
+    cred.last_used_at = utcnow()
     plain, hashed = tf.new_recovery_codes()
     user.twofa_recovery = hashed
     await db.commit()
