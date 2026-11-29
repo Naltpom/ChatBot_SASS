@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Link } from 'react-router-dom'
 import { getAccounts, getFunnel, getOverview, getStats, getVideos, syncAccount, PLATFORM_LABEL, type DetailedStats, type Metric, type Platform } from '../api'
-import ViewsChart from '../components/ViewsChart'
+import ViewsChart, { type ChartMode } from '../components/ViewsChart'
 import { StatsTabs } from '../components/StatsTabs'
 import { ExportSheet, FunnelCard, useImportableTikTok } from '../components/TikTokExport'
 import { NoAccount } from '../components/NoAccount'
@@ -13,7 +13,7 @@ import { Avatar, Delta, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui
 import { METRIC_LABEL, num, pct, short } from '../format'
 import { useLoad, useSession } from '../session'
 import { LiveCount, SearchBox, SortControl, useListState } from '../components/list'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 
 const ALL: Metric[] = ['followers', 'views', 'likes', 'comments', 'shares', 'saves']
 const SLOTS = ['0h', '3h', '6h', '9h', '12h', '15h', '18h', '21h']
@@ -72,6 +72,22 @@ function MetricCell({ m, row, available }: { m: Metric; row: Record<string, any>
   )
 }
 
+/** Vues faites sur la période (toutes vidéos), part du total, et abonnés gagnés pour 1 000 vues : ce qui convertit. */
+function PlatformGains({ gained, share, platform }: { gained: { views: number | null; followers: number | null } | undefined; share: number | null; platform: Platform }) {
+  if (!gained || gained.views == null) return null
+  const per1000 = gained.followers != null && gained.views > 0 ? (gained.followers / gained.views) * 1000 : null
+  return (
+    <div className="col" style={{ gap: 4 }}>
+      {share != null && <div className="bar" aria-hidden="true"><span style={{ width: `${Math.round(100 * share)}%`, background: `var(--${platform})` }} /></div>}
+      <span className="tiny muted">
+        {t('{n} vues faites sur la période', { n: short(gained.views) })}
+        {share != null ? ` (${t('{n} %', { n: Math.round(100 * share) })})` : ''}
+        {per1000 != null ? ` · ${t('{n} abonnés pour 1 000 vues', { n: per1000.toLocaleString(locale(), { maximumFractionDigits: 1 }) })}` : ''}
+      </span>
+    </div>
+  )
+}
+
 type AccSort = 'views' | 'posts' | 'engagement_rate' | 'followers' | 'followers_delta' | 'likes' | 'name'
 const ACC_SORTS: [AccSort, string][] = [['views', 'Vues'], ['followers', 'Abonnés'], ['followers_delta', 'Abonnés gagnés'],
   ['engagement_rate', 'Engagement'], ['posts', 'Vidéos'], ['likes', 'J’aime'], ['name', 'Nom']]
@@ -85,6 +101,20 @@ export default function Stats() {
   // Ancien « Accueil » : courbe jour par jour et publications en échec, dans la même page.
   const ov = useLoad(s => getOverview(s, days), [days])
   const [metric, setMetric] = useState<'views' | 'followers'>('views')
+  const [chartMode, setChartMode] = useState<ChartMode>('daily')
+  // Gains de la période par plateforme (somme des gains du jour, compte par compte) : vues faites et abonnés gagnés.
+  const gains = useMemo(() => {
+    const out: Partial<Record<Platform, { views: number | null; followers: number | null }>> = {}
+    for (const pt of (ov.data?.series || []).slice(1)) {
+      for (const [p, v] of Object.entries(pt.by_platform) as [Platform, NonNullable<typeof pt.by_platform[Platform]>][]) {
+        const g = out[p] ??= { views: null, followers: null }
+        if (v.views_gained != null) g.views = (g.views ?? 0) + v.views_gained
+        if (v.followers_gained != null) g.followers = (g.followers ?? 0) + v.followers_gained
+      }
+    }
+    return out
+  }, [ov.data])
+  const gainedTotal = Object.values(gains).reduce((s, g) => s + (g?.views ?? 0), 0)
   const top = useLoad(s => getVideos(s, { sort, days, limit: 12 }), [sort, days])
   const funnel = useLoad(s => getFunnel(s, days), [days])
   const importable = useImportableTikTok()
@@ -135,10 +165,10 @@ export default function Stats() {
           <section className="kpis k6" aria-label={t('Totaux')}>
             <div className="kpi"><div className="kpi-label">{t('Abonnés')}</div><div className="kpi-value">{short(d.totals.followers)}</div>
               <div className="kpi-sub">{d.totals.followers_delta != null ? <><Delta value={d.totals.followers_delta} /> {t('en {n} j', { n: days })}</> : d.totals.accounts > 1 ? t('{n} comptes', { n: d.totals.accounts }) : t('{n} compte', { n: d.totals.accounts })}</div></div>
-            <div className="kpi"><div className="kpi-label">{t('Vues')}</div><div className="kpi-value">{short(d.totals.views)}</div>
-              <div className="kpi-sub">{d.totals.avg_views != null ? t('{n} par vidéo', { n: short(d.totals.avg_views) }) : '—'}</div></div>
+            <div className="kpi"><div className="kpi-label">{t('Vues')}</div><div className="kpi-value">{short(ov.data?.totals.views_gained)}</div>
+              <div className="kpi-sub">{t('faites en {n} j, toutes vidéos', { n: days })}</div></div>
             <div className="kpi"><div className="kpi-label">{t('Engagement')}</div><div className="kpi-value">{pct(d.totals.engagement_rate)}</div>
-              <div className="kpi-sub">{t('{n} interactions', { n: short(d.totals.interactions) })}</div></div>
+              <div className="kpi-sub">{t('{n} interactions sur les vidéos publiées', { n: short(d.totals.interactions) })}</div></div>
             <div className="kpi"><div className="kpi-label">{t('Vidéos')}</div><div className="kpi-value">{num(d.totals.posts)}</div>
               <div className="kpi-sub">{t('publiées en {n} j', { n: days })}</div></div>
             <div className="kpi"><div className="kpi-label">{t('J’aime')}</div><div className="kpi-value">{short(d.totals.likes)}</div>
@@ -155,10 +185,15 @@ export default function Stats() {
           {ov.data && (
             <section className="card col" aria-labelledby="t-courbe">
               <div className="card-head">
-                <h2 id="t-courbe">{metric === 'views' ? t('Vues cumulées') : t('Abonnés')}</h2>
-                <Seg label={t('Mesure')} value={metric} onChange={setMetric} options={[['views', t('Vues')], ['followers', t('Abonnés')]]} />
+                <h2 id="t-courbe">{metric === 'views'
+                  ? (chartMode === 'daily' ? t('Vues gagnées par jour') : t('Vues cumulées'))
+                  : (chartMode === 'daily' ? t('Abonnés gagnés par jour') : t('Abonnés'))}</h2>
+                <div className="row" style={{ gap: 8 }}>
+                  <Seg label={t('Mesure')} value={metric} onChange={setMetric} options={[['views', t('Vues')], ['followers', t('Abonnés')]]} />
+                  <Seg label={t('Lecture')} value={chartMode} onChange={setChartMode} options={[['daily', t('Par jour')], ['total', t('Cumul')]]} />
+                </div>
               </div>
-              <ViewsChart series={ov.data.series} metric={metric} />
+              <ViewsChart series={ov.data.series} metric={metric} mode={chartMode} />
             </section>
           )}
 
@@ -170,13 +205,9 @@ export default function Stats() {
                   <div className="grow"><h2>{PLATFORM_LABEL[p.platform]}</h2><div className="tiny muted">{p.accounts > 1 ? t('{n} comptes', { n: p.accounts }) : t('{n} compte', { n: p.accounts })} · {p.posts > 1 ? t('{n} vidéos', { n: p.posts }) : t('{n} vidéo', { n: p.posts })}</div></div>
                   <div style={{ textAlign: 'right' }}><div className="strong">{pct(p.engagement_rate)}</div><div className="tiny muted">{t('engagement')}</div></div>
                 </div>
+                <div className="tiny muted">{t('Vidéos publiées en {n} j', { n: days })}</div>
                 <div className="mgrid">{ALL.map(m => <MetricCell key={m} m={m} row={p} available={p.metrics.includes(m)} />)}</div>
-                {d.totals.views ? (
-                  <div className="col" style={{ gap: 4 }}>
-                    <div className="bar" aria-hidden="true"><span style={{ width: `${Math.round(100 * (p.views || 0) / d.totals.views)}%`, background: `var(--${p.platform})` }} /></div>
-                    <span className="tiny muted">{t('{n} % des vues de la période', { n: Math.round(100 * (p.views || 0) / d.totals.views) })}</span>
-                  </div>
-                ) : null}
+                <PlatformGains gained={gains[p.platform]} share={gainedTotal ? (gains[p.platform]?.views ?? 0) / gainedTotal : null} platform={p.platform} />
               </article>
             ))}
           </section>
