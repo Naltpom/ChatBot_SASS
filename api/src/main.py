@@ -34,6 +34,7 @@ from src.routers import cm_mobile
 from src.routers import cm_notifications
 from src.routers import cm_assistant as cm_assistant_router
 from src.routers import cm_invite_links
+from src.routers import cm_sharing
 from src.routers import cm_account_requests
 from src.routers import cm_passkey
 from src.routers import cm_biometric
@@ -378,6 +379,7 @@ app.include_router(cm_mobile.router)
 app.include_router(cm_notifications.router)
 app.include_router(cm_assistant_router.router)
 app.include_router(cm_invite_links.router)
+app.include_router(cm_sharing.router)
 app.include_router(cm_account_requests.router)
 app.include_router(cm_passkey.router)
 app.include_router(cm_biometric.router)

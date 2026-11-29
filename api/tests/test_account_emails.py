@@ -150,5 +150,5 @@ def test_themes_cover_every_kind_used_at_call_sites():
     widget, invitations) doit avoir une entrée THEMES. Si on renomme/supprime une
     clé sans mettre à jour un appel, ce test casse au lieu d'un rendu neutre muet."""
     used = {"verify", "password_changed", "welcome", "reset", "suspended",
-            "overage", "added", "invite"}
+            "overage", "added", "invite", "cm_invite"}
     assert used <= set(THEMES), f"kinds sans thème : {used - set(THEMES)}"

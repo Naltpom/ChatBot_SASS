@@ -135,8 +135,7 @@ def _http_error(e: yt.YouTubeError) -> HTTPException:
 
 
 def _can_disconnect(acc: YouTubeAccount, tenant: Tenant, user: User) -> bool:
-    return (acc.owner_user_id == user.id or tenant.role == "admin" or tenant.cm_role == "admin"
-            or (acc.connected_by_user_id == user.id and tenant.cm_role != "viewer"))
+    return cm_access.owns_account(tenant, "youtube", acc, user)
 
 
 def _account_out(acc: YouTubeAccount, tenant: Tenant, user: User) -> dict:
@@ -204,6 +203,8 @@ class StartIn(BaseModel):
     # Connexion de test (superadmin seulement) : demande youtube.force-ssl, en attente de validation Google,
     # pour filmer la vidéo de démonstration sans le montrer aux autres utilisateurs.
     comments_test: bool = False
+    # Groupe partagé où ranger la chaîne : permet à l'admin du groupe d'y connecter ses propres chaînes.
+    group_id: Optional[int] = None
 
 
 @router.post("/oauth/start")
@@ -211,14 +212,14 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_current_user)):
     _require_enabled()
     tenant = await _tenant(db, user, body.org_id)
-    cm_access.require(tenant, "admin", explicit_only=True)
+    grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
     if not await oauth_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives de connexion YouTube. Réessayez dans une heure.")
     if body.comments_test and not user.is_superadmin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Connexion de test réservée à l'équipe Chapote.")
     state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id,
-                     "jti": uuid.uuid4().hex, "app": body.app},
+                     "jti": uuid.uuid4().hex, "app": body.app, "grp": grp},
                     timedelta(seconds=STATE_TTL_SECONDS))
     return {"authorize_url": yt.authorize_url(state, body.app, force_ssl=body.comments_test)}
 
@@ -242,7 +243,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     if claims.get("scope") != STATE_SCOPE or claims.get("sub") != str(user.id) or not claims.get("jti"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
     tenant = await _tenant(db, user, claims.get("org"))
-    cm_access.require(tenant, "admin", explicit_only=True)
+    grp = await cm_access.connect_group(db, tenant, claims.get("grp"), explicit_only=True)
     if not await state_store.claim(claims["jti"]):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
 
@@ -266,6 +267,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     acc = (await db.execute(
         select(YouTubeAccount).where(tenant.where(YouTubeAccount), YouTubeAccount.channel_id == ch["id"])
     )).scalar_one_or_none()
+    cm_access.check_group_connect(tenant, grp, "youtube", acc)
     if acc is None:
         if not tok.get("refresh_token"):
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Google n'a pas fourni d'accès durable : réessayez.")
@@ -278,6 +280,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     acc.title = ch["title"] or acc.title
     acc.handle = ch["handle"] or acc.handle
     acc.thumbnail_url = ch["thumbnail_url"] or acc.thumbnail_url
+    await cm_access.attach_to_group(db, grp, "youtube", acc)
     await db.commit()
     return {"account": _account_out(acc, tenant, user), "org_id": tenant.org_id}
 

@@ -533,6 +533,11 @@ THEMES: dict[str, EmailTheme] = {
         accent="#5667C9", wash="#ECEEFB", eyebrow="INVITATION",
         eyebrow_color="#4453B0", emoji="👋", cta="Rejoindre l'équipe",
         layout="hero"),
+    # Chapote CM : un groupe de comptes partagé (services/cm_share.py).
+    "cm_invite": EmailTheme(
+        accent="#5667C9", wash="#ECEEFB", eyebrow="INVITATION",
+        eyebrow_color="#4453B0", emoji="👋", cta="Voir l'invitation",
+        layout="hero"),
     # — Onboarding / info : bandeau couleur —
     "verify": EmailTheme(
         accent="#2F9E79", wash="#E7F4EF", eyebrow="CONFIRMATION",

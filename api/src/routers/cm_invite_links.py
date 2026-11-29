@@ -5,7 +5,8 @@ taper une adresse e-mail. Ajouts seulement : le partage par e-mail (cm_team) res
 - `DELETE /api/cm/groups/{id}/invite-link` : désactive les liens du groupe.
 - `GET /api/cm/invite-links/{token}` (connecté) : aperçu (groupe, propriétaire, rôle, nombre de comptes).
 - `POST /api/cm/invite-links/{token}/accept` (connecté) : rejoint le groupe avec ce rôle (comme une invitation acceptée).
-- `GET /api/cm/join?t=…` : page web du lien, qui ouvre l'app (ou explique comment).
+- `GET /api/cm/join?t=…` : page web du lien (celle qu'on envoie) : continuer sur le site (`web_url` :
+  cm.chapote.fr/partage?lien=<jeton>, connexion ou inscription d'abord, puis aperçu et « Rejoindre ») ou ouvrir l'app.
 """
 import hashlib
 import html
@@ -29,7 +30,7 @@ from src.models.cm_mobile import CmGroupInviteLink
 from src.models.user import User
 from src.routers.cm import get_cm_user
 from src.routers import cm_team
-from src.services import cm_access
+from src.services import cm_access, cm_share
 from src.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/api/cm", tags=["cm-invite-links"])
@@ -45,6 +46,11 @@ def _hash(token: str) -> str:
 
 def _public_base() -> str:
     return (settings.CM_URL or "https://cm.chapote.fr").rstrip("/")
+
+
+def _web_url(token: str) -> str:
+    """Le lien côté site : page Partage, qui montre l'invitation et la fait rejoindre (après connexion / inscription)."""
+    return f"{_public_base()}/partage?lien={quote(token)}"
 
 
 class LinkIn(BaseModel):
@@ -64,8 +70,9 @@ async def create_link(group_id: int, body: LinkIn, db: AsyncSession = Depends(ge
                              created_at=utcnow(), expires_at=utcnow() + LINK_TTL)
     db.add(link)
     await db.commit()
-    return {"token": token, "url": f"{_public_base()}/api/cm/join?t={quote(token)}", "role": body.role,
-            "role_label": cm_team.SHARE_ROLE_LABEL[body.role], "expires_at": link.expires_at.isoformat(), "group_name": g.name}
+    return {"token": token, "url": f"{_public_base()}/api/cm/join?t={quote(token)}", "web_url": _web_url(token),
+            "role": body.role, "role_label": cm_share.ROLE_LABEL[body.role], "expires_at": link.expires_at.isoformat(),
+            "group_name": g.name}
 
 
 @router.delete("/groups/{group_id}/invite-link")
@@ -94,10 +101,20 @@ async def _valid(db: AsyncSession, token: str) -> tuple[CmGroupInviteLink, CmGro
 async def preview(token: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     link, g = await _valid(db, token)
     by = await db.get(User, link.created_by_user_id) if link.created_by_user_id else None
-    return {"group_name": g.name, "group_color": g.color, "role": link.role, "role_label": cm_team.SHARE_ROLE_LABEL[link.role],
-            "accounts": len(await cm_access._group_accounts(db, g.id)),
-            "owner": await cm_team._owner_name(db, g.organization_id, g.owner_user_id),
-            "invited_by": (by.name or by.email) if by else None, "expires_at": link.expires_at.isoformat()}
+    email = (user.email or "").lower()
+    mine = (await db.execute(select(CmGroupShare.status).where(CmGroupShare.group_id == g.id,
+                                                               CmGroupShare.email == email))).scalar_one_or_none()
+    return {"group_id": g.id, "group_name": g.name, "group_color": g.color, "role": link.role,
+            "role_label": cm_share.ROLE_LABEL[link.role], "accounts": len(await cm_access._group_accounts(db, g.id)),
+            "owner": await cm_share.owner_name(db, g.organization_id, g.owner_user_id),
+            "invited_by": cm_share.display_name(by), "expires_at": link.expires_at.isoformat(),
+            "already_member": mine == "accepted" or await _owns_group(db, user, g)}
+
+
+async def _owns_group(db: AsyncSession, user: User, g: CmGroup) -> bool:
+    """Le groupe est à moi (mon espace, ou une équipe que j'administre) : rien à rejoindre."""
+    t = await cm_access._tenant_for_group(db, user, g)
+    return t is not None and t.cm_role == "admin"
 
 
 @router.post("/invite-links/{token}/accept")
@@ -105,6 +122,8 @@ async def accept(token: str, db: AsyncSession = Depends(get_db), user: User = De
     if not await join_limiter.check(str(user.id)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez plus tard.")
     link, g = await _valid(db, token)
+    if await _owns_group(db, user, g):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ce groupe est déjà à vous : rien à rejoindre.")
     email = (user.email or "").lower()
     s = (await db.execute(select(CmGroupShare).where(CmGroupShare.group_id == g.id, CmGroupShare.email == email))).scalar_one_or_none()
     if s is None:
@@ -129,6 +148,7 @@ main{{max-width:440px;margin:0 auto;padding:48px 20px;display:flex;flex-directio
 h1{{font-size:26px;line-height:1.2;margin:0}} p{{margin:0;color:var(--mute)}}
 .card{{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px}}
 .btn{{display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:14px;background:var(--accent);color:#fff;font-weight:600;text-decoration:none}}
+.btn2{{background:var(--card);color:var(--accent);border:1px solid var(--line)}}
 code{{word-break:break-all;font-size:13px}}</style></head><body><main>{body}</main></body></html>"""
 
 
@@ -156,7 +176,8 @@ async def join_page(request: Request, t: str = "", db: AsyncSession = Depends(ge
     app_link = f"chapotecm://join?t={quote(t)}"
     body = ("<h1>" + html.escape(trf("Rejoindre « {} »", lang, g.name), quote=False) + "</h1>"
             "<p>" + tx("On vous invite à suivre ce groupe de comptes TikTok, YouTube et Instagram dans Chapote CM.") + "</p>"
-            f'<a class="btn" href="{html.escape(app_link)}">' + tx("Ouvrir dans l'app Chapote CM") + "</a>"
+            f'<a class="btn" href="{html.escape(_web_url(t))}">' + tx("Continuer sur le site") + "</a>"
+            f'<a class="btn btn2" href="{html.escape(app_link)}">' + tx("Ouvrir dans l'app Chapote CM") + "</a>"
             '<div class="card"><strong>' + tx("L'app ne s'ouvre pas ?") + "</strong>"
             "<p>" + tx("Installez Chapote CM, connectez-vous, puis sur l'écran « Vos comptes » touchez « J'ai un lien d'invitation » et collez ce lien :") + "</p>"
             f"<code>{html.escape(_public_base())}/api/cm/join?t={html.escape(t)}</code></div>")
