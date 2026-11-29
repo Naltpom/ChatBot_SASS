@@ -159,6 +159,7 @@ const EN: Record<string, string> = {
   'Repasser en brouillon': 'Back to draft',
   'Supprimer': 'Delete',
   'Supprimer cette nouveauté ?': 'Delete this update?',
+  'Liste d’attente, accès, maintenance': 'Waitlist, access, maintenance',
 }
 
 export default EN

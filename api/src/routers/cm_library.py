@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import _encode
@@ -48,7 +49,7 @@ from src.services import gdrive_service as gd
 from src.services.google_oauth import GoogleAuthError, verify_google_id_token
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 
-router = APIRouter(prefix="/api/cm", tags=["cm-library"], dependencies=[Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm-library"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
 
 link_limiter = RateLimiter("rl:cmsrclink:", 30, 3600)
 scan_limiter = RateLimiter("rl:cmsrcscan:", 20, 3600)

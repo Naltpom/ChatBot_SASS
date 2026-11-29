@@ -5,8 +5,9 @@
 // choisi, sinon mon espace perso. Chaque action sur un élément utilise l'espace de son compte (`orgOf`).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getMe, getSpaces, logout as apiLogout, onSessionLost, publicConfig,
-  type Account, type Capabilities, type CmRole, type Config, type Group, type Invitation, type Me, type Scope, type Space,
+  ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
+  logout as apiLogout, onSessionLost, publicConfig,
+  type Account, type Capabilities, type CmRole, type Config, type Group, type Invitation, type LaunchMe, type LaunchStatus, type Me, type Scope, type Space,
 } from './api'
 import { getIdentity, type Identity } from './api/parcours'
 import { t } from './i18n'
@@ -19,6 +20,12 @@ export const EXPIRED_KEY = 'cm.session-expired'
 interface SessionCtx {
   me: Me | null
   ready: boolean
+  /** Lancement (bêta privée, maintenance) : état public, lu aussi sans être connecté. */
+  launchStatus: LaunchStatus | null
+  /** Mon accès pendant la bêta privée (null tant que pas connecté). `access` ≠ 'ok' : l'app est fermée. */
+  launch: LaunchMe | null
+  /** Relit mon accès et mon formulaire bêta. */
+  reloadLaunch: () => Promise<void>
   googleClientId: string | null
   appUrl: string
   config: Config | null
@@ -88,6 +95,8 @@ function readHome(): number | null {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null)
   const [ready, setReady] = useState(false)
+  const [launch, setLaunch] = useState<LaunchMe | null>(null)
+  const [launchStatus, setLaunchStatus] = useState<LaunchStatus | null>(null)
   const [googleClientId, setGoogle] = useState<string | null>(null)
   const [appUrl, setAppUrl] = useState('https://chapote.fr')
   const [config, setConfig] = useState<Config | null>(null)
@@ -107,6 +116,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const m = await getMe()
+      const l = await getLaunchMe().catch(() => null)
+      setLaunch(l)
+      if (l) setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
+      if (l && (l.access === 'waitlist' || l.access === 'maintenance')) { setMe(m); return }   // app fermée : rien d'autre à lire
       // Identité lue avant le reste : sous l'âge minimum, l'API cm est fermée (403 age_blocked), la coquille montre
       // l'écran « s'ouvrira le … » au lieu de conclure à une session perdue. Serveur sans cette étape : null.
       const id = await getIdentity().catch(() => null)
@@ -119,13 +132,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setHome(cur => (cur != null && !s.some(x => x.org_id === cur) ? null : cur))
     } catch {
       setMe(null)
+      setLaunch(null)
     } finally {
       setReady(true)
     }
   }, [])
 
+  const reloadLaunch = useCallback(async () => {
+    try {
+      const l = await getLaunchMe()
+      const opened = (launch?.access === 'waitlist' || launch?.access === 'maintenance') && l.access === 'ok'
+      setLaunch(l)
+      setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
+      if (opened) await refresh()                  // accès ouvert entre-temps : l'app se charge
+    } catch { /* garde l'état connu */ }
+  }, [launch, refresh])
+
+  // Une route a répondu « liste d'attente » ou « maintenance » (en-tête X-Cm-Access) : on relit l'état.
+  useEffect(() => {
+    let timer: number | undefined
+    const on = () => { window.clearTimeout(timer); timer = window.setTimeout(() => { refresh() }, 150) }
+    window.addEventListener('cm-access', on)
+    return () => { window.removeEventListener('cm-access', on); window.clearTimeout(timer) }
+  }, [refresh])
+
+  const blocked = launch?.access === 'waitlist' || launch?.access === 'maintenance'
   const reloadGroups = useCallback(async () => {
-    if (!me || identity?.blocked_until) { setGroups([]); setAccountsReady(false); return }
+    if (!me || blocked || identity?.blocked_until) { setGroups([]); setAccountsReady(false); return }
     try {
       const [g, got, cp, inv] = await Promise.all([
         getGroups(ALL), getAccounts(ALL).catch(() => null), getCapabilities().catch(() => null),
@@ -147,7 +180,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return next
       })
     } catch { setGroups([]) }
-  }, [me, identity?.blocked_until])
+  }, [me, blocked, identity?.blocked_until])
 
   // Session perdue (401 sur un appel, voir api.ts) : une seule fois, on oublie la session ; les routes renvoient
   // alors vers /connexion?suite=<la page>, qui y ramène après la connexion.
@@ -166,6 +199,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     refresh()
+    getLaunchStatus().then(st => setLaunchStatus(cur => cur ?? st)).catch(() => {})
     publicConfig().then(c => { setGoogle(c.google_client_id); setAppUrl(c.app_url) }).catch(() => {})
   }, [refresh])
   useEffect(() => { reloadGroups() }, [reloadGroups, spaces])
@@ -206,7 +240,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Départ voulu : un 401 pendant la déconnexion (session déjà retirée) n'est pas une « session expirée ».
     meRef.current = null
     forgetGoogleAuto()
-    try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null) }
+    try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null); setLaunch(null) }
   }
 
   const scope = useMemo<Scope>(() => {
@@ -224,7 +258,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [spaces, org])
 
   return (
-    <Ctx.Provider value={{ me, ready, googleClientId, appUrl, config, spaces, visibleSpaces, org, setOrg, groups,
+    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appUrl, config, spaces, visibleSpaces, org, setOrg, groups,
       picked: pickedGroups.map(g => g.id), group, setGroup, toggleGroup,
       account, setAccount, accounts, accountsReady, caps, orgOf, roleOf, ownerOf, invitations, invitationList,
       identity, setIdentity, reloadGroups, scope, refresh, signOut }}>

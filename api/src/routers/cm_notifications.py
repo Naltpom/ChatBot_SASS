@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.i18n import lang_of
@@ -38,7 +39,7 @@ from src.services import auth_sessions, cm_notif_prefs, web_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
 
-router = APIRouter(prefix="/api/cm", tags=["cm-notifications"])
+router = APIRouter(prefix="/api/cm", tags=["cm-notifications"], dependencies=[Depends(cm_launch_gate)])
 
 LIMIT = 50
 # Pastille calculée sur les non lues (30 jours au plus) : au-delà de ce nombre, le compte reste approché.

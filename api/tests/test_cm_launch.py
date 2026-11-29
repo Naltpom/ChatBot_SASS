@@ -1,0 +1,250 @@
+"""cm.chapote.fr : lancement (bêta privée, liste d'attente, maintenance) — services/cm_launch.py,
+routers/cm_launch.py. Vraie base jetable."""
+import pytest
+
+from src.core.config import settings
+from src.models.cm import CmGroup, CmGroupShare
+from src.models.user import Membership, Organization
+from src.routers import cm_launch as launch_router
+
+from test_tiktok import Client, _user
+
+
+@pytest.fixture
+def beta(monkeypatch):
+    """Bêta privée, sans maintenance ; e-mails capturés."""
+    monkeypatch.setattr(settings, "CM_APP_AVAILABLE", False)
+    monkeypatch.setattr(settings, "CM_APP_MAINTENANCE", False)
+    monkeypatch.setattr(settings, "CM_APP_MAINTENANCE_FIN", "")
+    monkeypatch.setattr(settings, "CM_APP_OPEN_AT", "")
+    monkeypatch.setattr(settings, "CM_WAITLIST_START", 478)
+    monkeypatch.setattr(settings, "CM_WAITLIST_SHOW_MIN", 2)
+    monkeypatch.setattr(settings, "CM_ACCESS_EMAILS", "")
+    monkeypatch.setattr(settings, "CM_PLAY_TEST_URL", "https://play.google.com/apps/testing/fr.chapote.cm")
+    sent = []
+    monkeypatch.setattr(launch_router, "send_account_email",
+                        lambda to, subject, text, **kw: sent.append({"to": to, "subject": subject, "text": text, **kw}))
+    return sent
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_open_by_default_no_gate(pg_session):
+    assert settings.CM_APP_AVAILABLE is True and settings.CM_APP_MAINTENANCE is False
+    u = await _user(pg_session, "new@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        assert (await h.get("/api/cm/config")).status_code == 200
+        me = (await h.get("/api/cm/launch/me")).json()
+        assert me["access"] == "ok" and me["available"] is True and me["entry"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_waitlist_blocks_new_accounts_only(pg_session, beta):
+    new = await _user(pg_session, "new@t.dev")
+    old = await _user(pg_session, "old@t.dev", cm_access="actif")
+    tester = await _user(pg_session, "tester@t.dev", cm_access="beta")
+    admin = await _user(pg_session, "root@t.dev", is_superadmin=True)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.as_(new).get("/api/cm/config")
+        assert r.status_code == 403 and r.headers["x-cm-access"] == "waitlist"
+        assert "liste d'attente" in r.json()["detail"]
+        # Les routes TikTok / YouTube appelées par le site cm sont gardées aussi ; pas celles de chapote.fr.
+        r = await c.http.get("/api/tiktok/accounts", headers={"X-Chapote-App": "cm"})
+        assert r.status_code == 403 and r.headers["x-cm-access"] == "waitlist"
+        assert (await c.http.get("/api/tiktok/accounts", headers={"X-Chapote-App": "cm-mobile"})).status_code == 403
+        assert (await c.http.get("/api/tiktok/accounts")).status_code != 403
+        # Restent ouverts : l'état, mon formulaire, la connexion de l'app.
+        assert (await c.http.get("/api/cm/launch/status")).json() == {
+            "available": False, "opens_at": None, "maintenance": False, "maintenance_end": None, "waitlist_count": None}
+        # Première visite : place réservée tout de suite (numéro), profil pas encore rempli.
+        me = (await c.http.get("/api/cm/launch/me")).json()
+        assert me["access"] == "waitlist" and me["staff"] is False and me["position"] == 478 and me["total"] == 1
+        assert me["entry"]["filled_at"] is None and me["entry"]["notify"] is True
+        assert (await c.http.get("/api/cm/launch/me")).json()["total"] == 1      # pas de doublon
+        # E-mail « vous êtes sur la liste », une seule fois, avec le numéro.
+        welcome = [m for m in beta if m["to"] == ["new@t.dev"]]
+        assert len(welcome) == 1 and "n° 478" in welcome[0]["text"] and "réservée" in welcome[0]["subject"]
+        assert (await c.http.get("/api/cm/public-config")).status_code == 200
+        assert (await c.http.get("/api/cm/profile")).status_code == 200      # apparence et langue du compte
+        for u in (old, tester, admin):
+            assert (await c.as_(u).get("/api/cm/config")).status_code == 200, u.email
+            assert (await c.http.get("/api/cm/launch/me")).json()["access"] == "ok"
+    # Sans session : la route répond elle-même (401), la garde ne s'en mêle pas.
+    async with Client(pg_session) as c:
+        r = await c.http.get("/api/cm/config")
+        assert r.status_code == 401 and "x-cm-access" not in r.headers
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_access_emails_invited_people_and_service_token(pg_session, beta, monkeypatch):
+    monkeypatch.setattr(settings, "CM_ACCESS_EMAILS", " Reviewer@Meta.dev , x@y.dev")
+    monkeypatch.setattr(settings, "CM_SERVICE_TOKEN", "svc-token")
+    monkeypatch.setattr(settings, "CM_SERVICE_USER_EMAIL", "routine@t.dev")
+    reviewer = await _user(pg_session, "reviewer@meta.dev")
+    routine = await _user(pg_session, "routine@t.dev")
+    owner = await _user(pg_session, "owner@t.dev", cm_access="actif")
+    member = await _user(pg_session, "member@t.dev")
+    shared = await _user(pg_session, "shared@t.dev")
+    declined = await _user(pg_session, "declined@t.dev")
+    org = Organization(name="Agence", owner_user_id=owner.id)
+    pg_session.add(org)
+    await pg_session.flush()
+    pg_session.add(Membership(user_id=member.id, organization_id=org.id, role="member", permissions={}))
+    g = CmGroup(name="Client", owner_user_id=owner.id)
+    pg_session.add(g)
+    await pg_session.flush()
+    pg_session.add(CmGroupShare(group_id=g.id, email="Shared@t.dev", role="viewer", status="pending"))
+    pg_session.add(CmGroupShare(group_id=g.id, email="declined@t.dev", role="viewer", status="declined"))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        for u in (reviewer, routine, member, shared):
+            assert (await c.as_(u).get("/api/cm/config")).status_code == 200, u.email
+        assert (await c.as_(declined).get("/api/cm/config")).status_code == 403
+        assert (await c.http.get("/api/cm/launch/me")).json()["access"] == "waitlist"
+    async with Client(pg_session) as c:
+        r = await c.http.get("/api/cm/config", headers={"Authorization": "Bearer svc-token"})
+        assert r.status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_maintenance_only_staff_and_end_in_paris_time(pg_session, beta, monkeypatch):
+    monkeypatch.setattr(settings, "CM_APP_AVAILABLE", True)
+    monkeypatch.setattr(settings, "CM_APP_MAINTENANCE", True)
+    monkeypatch.setattr(settings, "CM_APP_MAINTENANCE_FIN", "2026-12-05T18:00")
+    monkeypatch.setattr(settings, "CM_ACCESS_EMAILS", "team@t.dev")
+    old = await _user(pg_session, "old@t.dev", cm_access="actif")
+    team = await _user(pg_session, "team@t.dev")
+    admin = await _user(pg_session, "root@t.dev", is_superadmin=True)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        st = (await c.http.get("/api/cm/launch/status")).json()
+        assert st == {"available": True, "opens_at": None, "maintenance": True, "maintenance_end": "2026-12-05T17:00:00Z", "waitlist_count": None}
+        r = await c.as_(old).get("/api/cm/config")
+        assert r.status_code == 503 and r.headers["x-cm-access"] == "maintenance"
+        assert (await c.http.get("/api/cm/launch/me")).json()["access"] == "maintenance"
+        for u in (team, admin):
+            assert (await c.as_(u).get("/api/cm/config")).status_code == 200
+    monkeypatch.setattr(settings, "CM_APP_MAINTENANCE_FIN", "demain")
+    async with Client(pg_session) as c:
+        assert (await c.http.get("/api/cm/launch/status")).json()["maintenance_end"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_form_validation_position_and_leave(pg_session, beta):
+    a = await _user(pg_session, "a@t.dev")
+    b = await _user(pg_session, "b@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(a)
+        r = await h.put("/api/cm/launch/me", json={"name": "  Léa   Martin ", "role": "cm", "accounts": "2-5", "price": "10-20",
+                                                   "instagram": "https://www.instagram.com/kiwi.signal/",
+                                                   "tiktok": "@kiwi_signal", "youtube": "ghosthandsmusic",
+                                                   "android": True, "notify": True, "message": "  Planifier  "})
+        assert r.status_code == 200, r.text
+        me = r.json()
+        e = me["entry"]
+        assert (e["instagram"], e["tiktok"], e["youtube"]) == ("kiwi.signal", "kiwi_signal", "@ghosthandsmusic")
+        assert e["play_email"] == "a@t.dev" and e["message"] == "Planifier" and e["price"] == "10-20"
+        assert (await h.put("/api/cm/launch/me", json={"price": "100 euros"})).status_code == 422
+        assert me["position"] == 478 and me["total"] == 1 and me["access"] == "waitlist" and me["play_test_url"] is None
+        assert (await h.get("/api/auth/me")).json()["name"] == "Léa Martin"     # prénom du formulaire = nom du compte
+        assert me["entry"]["filled_at"] is not None
+        assert (await h.put("/api/cm/launch/me", json={"instagram": "pas un pseudo !"})).status_code == 422
+        assert (await h.put("/api/cm/launch/me", json={"youtube": "https://evil.example/x"})).status_code == 422
+        assert (await h.put("/api/cm/launch/me", json={"android": True, "play_email": "nope"})).status_code == 422
+        assert (await h.put("/api/cm/launch/me", json={"role": "pirate"})).status_code == 422
+        # Sans Android : pas d'adresse Google Play gardée.
+        r = await h.put("/api/cm/launch/me", json={"android": False, "play_email": "x@gmail.com"})
+        assert r.json()["entry"]["play_email"] is None
+        r = await c.as_(b).put("/api/cm/launch/me", json={"android": True, "play_email": "B.Phone@Gmail.com"})
+        assert r.json()["position"] == 479 and r.json()["entry"]["play_email"] == "b.phone@gmail.com"
+        # Accueil : le vrai nombre d'inscrits, affiché à partir du seuil (2 ici).
+        assert (await c.http.get("/api/cm/launch/status")).json()["waitlist_count"] == 2
+        # Effacer mes réponses : la place reste, plus d'e-mail, profil vide.
+        r = await c.as_(a).delete("/api/cm/launch/me")
+        e = r.json()["entry"]
+        assert r.json()["total"] == 2 and r.json()["position"] == 478
+        assert e["filled_at"] is None and e["notify"] is False and e["android"] is False and e["instagram"] is None
+        assert e["price"] is None
+        assert (await c.as_(b).get("/api/cm/launch/me")).json()["position"] == 479
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
+    admin = await _user(pg_session, "root@t.dev", is_superadmin=True)
+    a = await _user(pg_session, "a@t.dev")
+    b = await _user(pg_session, "b@t.dev")
+    lurker = await _user(pg_session, "lurker@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        await c.as_(a).put("/api/cm/launch/me", json={"android": True, "play_email": "a.phone@gmail.com", "instagram": "aaa", "price": "5-10"})
+        await c.as_(b).put("/api/cm/launch/me", json={"android": False, "notify": True, "price": "gratuit"})
+        await c.as_(lurker).get("/api/cm/launch/me")          # inscrit, formulaire pas rempli : visible aussi
+        # Réservé au superadmin.
+        assert (await c.as_(a).get("/api/cm/launch/admin")).status_code == 403
+        assert (await c.http.post(f"/api/cm/launch/admin/{a.id}/access", json={"access": "beta"})).status_code == 403
+        h = c.as_(admin)
+        data = (await h.get("/api/cm/launch/admin")).json()
+        assert data["stats"]["prices"] == {"gratuit": 1, "0-5": 0, "5-10": 1, "10-20": 0, "20-50": 0, "50+": 0, "nsp": 0}
+        del data["stats"]["prices"]
+        assert data["stats"] == {"total": 3, "android": 1, "notify": 3, "beta": 0, "to_notify": 3}
+        assert [r["email"] for r in data["rows"]] == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
+        assert data["rows"][2]["filled_at"] is None
+        assert [r["email"] for r in (await h.get("/api/cm/launch/admin?only=android")).json()["rows"]] == ["a@t.dev"]
+        assert [r["email"] for r in (await h.get("/api/cm/launch/admin?q=AAA")).json()["rows"]] == ["a@t.dev"]
+        # Pas encore de testeur accepté : la liste Google Play est vide.
+        assert (await h.get("/api/cm/launch/admin/play.csv")).text.strip() == ""
+        assert "a.phone@gmail.com" in (await h.get("/api/cm/launch/admin/play.csv?only_beta=false")).text
+        # Chaque inscrit a reçu une fois l'e-mail « vous êtes sur la liste ».
+        assert sorted(m["to"][0] for m in beta if m["error_label"] == "cm waitlist welcome") == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
+        # Accès bêta donné : e-mail avec le lien du test Android, accès ouvert.
+        r = await h.post(f"/api/cm/launch/admin/{a.id}/access", json={"access": "beta"})
+        assert r.status_code == 200 and r.json()["cm_access"] == "beta"
+        access = [m for m in beta if m["error_label"] == "cm beta access"]
+        assert len(access) == 1 and access[0]["to"] == ["a@t.dev"] and settings.CM_PLAY_TEST_URL in access[0]["text"]
+        await h.post(f"/api/cm/launch/admin/{a.id}/access", json={"access": "beta"})
+        assert len([m for m in beta if m["error_label"] == "cm beta access"]) == 1   # déjà bêta : pas de second e-mail
+        assert (await h.get("/api/cm/launch/admin/play.csv")).text.strip() == "a.phone@gmail.com"
+        csv_text = (await h.get("/api/cm/launch/admin/export.csv")).text
+        assert csv_text.splitlines()[0].startswith("email,nom,acces,role,comptes,prix_par_mois") and "a@t.dev,a,beta,,,5-10" in csv_text
+        me = (await c.as_(a).get("/api/cm/launch/me")).json()
+        assert me["access"] == "ok" and me["beta"] is True and me["play_test_url"] == settings.CM_PLAY_TEST_URL
+        assert (await c.http.get("/api/cm/config")).status_code == 200
+        # Retirer l'accès : retour sur la liste.
+        h = c.as_(admin)
+        await h.post(f"/api/cm/launch/admin/{a.id}/access", json={"access": None})
+        assert (await c.as_(a).get("/api/cm/config")).status_code == 403
+        # Ouverture : refusée tant que cm n'est pas ouvert, puis une fois par personne.
+        h = c.as_(admin)
+        assert (await h.post("/api/cm/launch/admin/notify-open")).status_code == 409
+        monkeypatch.setattr(settings, "CM_APP_AVAILABLE", True)
+        n = len(beta)
+        assert (await h.post("/api/cm/launch/admin/notify-open")).json() == {"sent": 3}
+        assert {x["to"][0] for x in beta[n:] if x["error_label"] == "cm open notify"} == {"a@t.dev", "b@t.dev", "lurker@t.dev"}
+        assert (await h.post("/api/cm/launch/admin/notify-open")).json() == {"sent": 0}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_scheduled_opening(pg_session, beta, monkeypatch):
+    """CM_APP_OPEN_AT : fermé avant l'heure (annoncée), ouvert après, sans toucher à CM_APP_AVAILABLE."""
+    u = await _user(pg_session, "new@t.dev")
+    await pg_session.commit()
+    monkeypatch.setattr(settings, "CM_APP_OPEN_AT", "2999-01-01T09:00")
+    async with Client(pg_session) as c:
+        st = (await c.http.get("/api/cm/launch/status")).json()
+        assert st["available"] is False and st["opens_at"] == "2999-01-01T08:00:00Z"
+        assert (await c.as_(u).get("/api/cm/config")).status_code == 403
+    monkeypatch.setattr(settings, "CM_APP_OPEN_AT", "2000-01-01T09:00")
+    async with Client(pg_session) as c:
+        st = (await c.http.get("/api/cm/launch/status")).json()
+        assert st["available"] is True and st["opens_at"] is None and st["waitlist_count"] is None
+        assert (await c.as_(u).get("/api/cm/config")).status_code == 200

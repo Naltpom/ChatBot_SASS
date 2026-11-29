@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.time import utcnow
@@ -33,7 +34,7 @@ from src.routers import cm_team
 from src.services import cm_access, cm_share
 from src.services.rate_limit import RateLimiter
 
-router = APIRouter(prefix="/api/cm", tags=["cm-invite-links"])
+router = APIRouter(prefix="/api/cm", tags=["cm-invite-links"], dependencies=[Depends(cm_launch_gate)])
 
 LINK_TTL = timedelta(days=7)
 link_limiter = RateLimiter("rl:cminvitelink:", 30, 3600)

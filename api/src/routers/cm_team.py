@@ -25,6 +25,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.time import utcnow
@@ -39,7 +40,7 @@ from src.services.email_service import email_languages, send_org_member_email
 from src.services.org_service import ensure_not_last_admin
 from src.services.rate_limit import RateLimiter
 
-router = APIRouter(prefix="/api/cm", tags=["cm-team"])
+router = APIRouter(prefix="/api/cm", tags=["cm-team"], dependencies=[Depends(cm_launch_gate)])
 
 invite_limiter = RateLimiter("rl:cminvite:", 40, 3600)
 transfer_limiter = RateLimiter("rl:cmtransfer:", 20, 3600)

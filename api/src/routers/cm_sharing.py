@@ -22,6 +22,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.models.cm import CmGroup, CmGroupShare, CmMemberRole
@@ -33,7 +34,7 @@ from src.services import cm_access, cm_share
 from src.services import cm_service as cm
 from src.services.email_service import send_org_member_email
 
-router = APIRouter(prefix="/api/cm/sharing", tags=["cm-sharing"])
+router = APIRouter(prefix="/api/cm/sharing", tags=["cm-sharing"], dependencies=[Depends(cm_launch_gate)])
 
 Role = Literal["admin", "editor", "viewer"]
 LEVEL = cm_access.LEVEL

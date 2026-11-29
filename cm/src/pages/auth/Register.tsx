@@ -14,12 +14,15 @@ import { TwoFactor, useAuthDone } from './Login'
 import { markNewAccount } from '../../onboarding'
 import { demoChoiceText, readDemoChoice } from '../../landing/Demo'
 import { t } from '../../i18n'
+import '../../launch.css'
 
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const emailProblem = (v: string) => !v.trim() ? t('Indiquez votre e-mail.') : !v.includes('@') ? t('Il manque le @ (ex. vous@exemple.fr).') : !EMAIL_OK.test(v.trim()) ? t('Adresse incomplète : vérifiez la partie après le @ (ex. vous@exemple.fr).') : ''
 
 export default function Register() {
-  const { googleClientId, appUrl } = useSession()
+  const { googleClientId, appUrl, launchStatus } = useSession()
+  // Bêta privée (CM_APP_AVAILABLE=false) : le compte créé arrive sur la liste d'attente.
+  const beta = launchStatus ? !launchStatus.available : false
   const { challenge, setChallenge, done } = useAuthDone()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -56,9 +59,19 @@ export default function Register() {
     <AuthLayout aside={<h2>{t('Planifiez une fois.')}<br /><span className="em">{t('Publiez partout.')}</span></h2>}>
       {challenge ? <TwoFactor challenge={challenge} onDone={done} onBack={() => setChallenge(null)} /> : (
         <>
+          <ol className="reg-steps" aria-label={t('Étapes')}>
+            {beta
+              ? <><li className="on" aria-current="step">{t('Compte')}</li><li>{t('Profil bêta')}</li><li>{t('Votre accès')}</li></>
+              : <><li className="on" aria-current="step">{t('Compte')}</li><li>{t('Vos informations')}</li><li>{t('Réseaux')}</li><li>{t('Première vidéo')}</li></>}
+          </ol>
           <div className="col" style={{ gap: 6 }}>
-            <h1>{t('Créer un compte')}</h1>
-            <p className="muted">{t('Un e-mail et un mot de passe. Ensuite, quatre étapes rapides : vos informations, vos comptes, Google Drive, votre première vidéo.')}</p>
+            {beta && <p className="lp-beta"><i aria-hidden="true" />{launchStatus?.waitlist_count
+              ? t('Bêta privée · {n} personnes déjà sur la liste', { n: launchStatus.waitlist_count })
+              : t('Bêta privée')}</p>}
+            <h1>{beta ? t('Rejoindre la bêta') : t('Créer un compte')}</h1>
+            <p className="muted">{beta
+              ? t('Créez votre compte pour réserver votre place. Nous ouvrons l’accès par petits groupes, et les testeurs de l’app Android passent en premier.')
+              : t('Un e-mail et un mot de passe. Ensuite, quatre étapes rapides : vos informations, vos comptes, Google Drive, votre première vidéo.')}</p>
           </div>
           {demo && <p className="reg-demo">{t('Comme dans la démo, vous pourrez programmer sur {choice}. Créez votre compte pour le faire avec vos vraies vidéos.', { choice: demoChoiceText(demo) })}</p>}
           {googleClientId && (
@@ -88,7 +101,7 @@ export default function Register() {
                 <span>{t('Activer l’assistant IA sur mes données (facultatif). L’assistant peut lire vos statistiques et votre planning pour répondre à vos questions. Ces données sont traitées par {provider}, notre fournisseur d’IA.', { provider: ai.provider || t('notre prestataire d’IA') })} <Link to="/politique-ia" target="_blank">{t('Politique IA')}</Link></span>
               </label>
             )}
-            <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Création du compte…')}</> : t('Créer mon compte gratuitement')}</button>
+            <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Création du compte…')}</> : beta ? t('Réserver ma place') : t('Créer mon compte gratuitement')}</button>
             <p className="tiny muted" style={{ textAlign: 'center' }}>
               {t('En créant un compte, vous acceptez les')} <a href={`${legal}/cgu`} target="_blank" rel="noreferrer">{t('conditions d’utilisation')}</a>{' '}
               {t('et la')} <a href={`${legal}/confidentialite`} target="_blank" rel="noreferrer">{t('politique de confidentialité')}</a>.

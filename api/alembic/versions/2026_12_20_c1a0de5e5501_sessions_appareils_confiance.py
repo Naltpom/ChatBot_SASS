@@ -1,7 +1,7 @@
 """auth : sessions de connexion révocables (user_sessions) et appareils de confiance (trusted_devices)
 
 Revision ID: c1a0de5e5501
-Revises: f1b3d5e7a9c2
+Revises: a2c4e6f8b1d3
 Create Date: 2026-12-20 10:00:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'c1a0de5e5501'
-down_revision: Union[str, None] = 'f1b3d5e7a9c2'
+down_revision: Union[str, None] = 'a2c4e6f8b1d3'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -45,7 +45,9 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 const hideSplash = () => { launchUpdateChecked.then(launchDone).catch(launchDone) }
 
 function Gate() {
-  const { me, ready, spaces, org } = useSession()
+  const { me, ready, spaces, org, launch } = useSession()
+  // Bêta privée / maintenance (api/src/services/cm_launch.py) : l'app reste fermée, sauf pour le staff.
+  const closed = me && (launch?.access === 'waitlist' || launch?.access === 'maintenance') ? launch.access : null
   const { c, dark } = useTheme()
   const segments = useSegments()
   // Inscription : informations et conditions (obligatoires), âge minimum (null = pas encore lues).
@@ -63,36 +65,39 @@ function Gate() {
   // Sans aucun compte (« Explorer d'abord ») : pas de Drive à réclamer, le Planning propose d'abord un compte.
   const noAccount = useNoAccount()
   useEffect(() => {
-    if (!ready || !me || noAccount || storageState !== 'missing' || ['storage', 'login', 'welcome', 'onboarding', 'account', 'oauth-return', 'setup', 'join'].includes(segments[0] as string)) return
+    if (!ready || !me || noAccount || closed || storageState !== 'missing' || ['storage', 'login', 'welcome', 'onboarding', 'account', 'oauth-return', 'setup', 'join'].includes(segments[0] as string)) return
     laterAt(org).then(t => { if (Date.now() - t > 86_400_000) router.push('/storage') })
   }, [ready, me, org, storageState, noAccount]) // eslint-disable-line react-hooks/exhaustive-deps
   // Lien d'invitation ouvert avant la connexion : on y revient une fois connecté et inscrit.
   useEffect(() => {
-    if (!ready || !me || !onboarded || segments[0] === 'join') return
+    if (!ready || !me || !onboarded || closed || segments[0] === 'join') return
     AsyncStorage.getItem('cm.pending-join').then(t => { if (t) router.push({ pathname: '/join', params: { t } }) }).catch(() => {})
   }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
   // Juste après une connexion : proposer l'empreinte (une fois ; « Plus tard » = pas avant 30 jours).
   useEffect(() => {
-    if (!ready || !me || !onboarded) return
+    if (!ready || !me || !onboarded || closed) return
     const id = me.id, twofa = !!me.twofa_enabled
     const t = setTimeout(() => offerPasskey(id, () => router.push({ pathname: '/settings/security', params: { passkey: '1' } }), twofa), 1200)
     return () => clearTimeout(t)
   }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
   // Changement d'icône : si le téléphone a relancé l'app, on revient sur la page où l'on était (Réglages).
   useEffect(() => {
-    if (!ready || !me || !onboarded) return
+    if (!ready || !me || !onboarded || closed) return
     takeResume().then(path => { if (path) router.push(path as never) })
   }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
   // Vidéo partagée depuis la galerie : nouvelle publication avec ce fichier (une fois connecté).
   const shared = useSharedVideo()
   useEffect(() => {
-    if (ready && me && shared.file && segments[0] !== 'new') router.push({ pathname: '/new', params: { shared: '1' } })
+    if (ready && me && !closed && shared.file && segments[0] !== 'new') router.push({ pathname: '/new', params: { shared: '1' } })
   }, [ready, me, shared.file]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { SystemUI.setBackgroundColorAsync(c.bg).catch(() => {}) }, [c.bg])
   useEffect(() => {
     if (!ready || (me && (onboarded === null || explored === null))) return
     if (me && blocked) { if (!['blocked', 'account'].includes(segments[0] as string)) router.replace('/blocked'); hideSplash(); return }
+    // Maintenance : tout est fermé (même l'inscription). Retour automatique quand l'API rouvre.
+    if (closed === 'maintenance') { if (segments[0] !== 'maintenance') router.replace('/maintenance'); hideSplash(); return }
+    if (segments[0] === 'maintenance' && me && !closed) { router.replace('/'); hideSplash(); return }
     hideSplash()
     const onLogin = segments[0] === 'login'
     const isPublic = onLogin || segments[0] === 'reset-password' || segments[0] === 'join'
@@ -102,9 +107,12 @@ function Gate() {
     if (!me && !isPublic) router.replace('/login')
     else if (me && onboarded === false && !['onboarding', 'account', 'reset-password', 'oauth-return', 'setup', 'join'].includes(segments[0] as string)) router.replace('/onboarding')
     else if (me && onboarded === false) return
+    // Liste d'attente (inscription faite) : l'écran de la bêta, et Mon compte (supprimer le compte).
+    else if (closed === 'waitlist') { if (!['waitlist', 'account', 'reset-password'].includes(segments[0] as string)) router.replace('/waitlist') }
+    else if (me && segments[0] === 'waitlist') router.replace('/')
     else if (me && empty && !explored && !free.includes(segments[0] as string)) router.replace('/welcome')
     else if (me && onLogin) router.replace('/')
-  }, [me, ready, spaces, segments, router, onboarded, blocked, explored])
+  }, [me, ready, spaces, segments, router, onboarded, blocked, explored, closed])
 
   return (
     <>
@@ -139,6 +147,8 @@ function Gate() {
         <Stack.Screen name="onboarding" options={{ title: '', headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="blocked" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="whats-new" options={{ title: t('Quoi de neuf') }} />
+        <Stack.Screen name="waitlist" options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="maintenance" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       </Stack>
       <LegalBanner />
       <UpdateBanner visible={updateReady} />

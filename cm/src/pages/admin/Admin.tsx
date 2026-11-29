@@ -68,6 +68,7 @@ export function AdminHome() {
           <Row to="/admin/nouveautes" icon="star" label={t('Nouveautés')}
                status={c!.published ? `${c!.published > 1 ? t('{n} publiées', { n: c!.published }) : t('1 publiée')}${c!.last ? ` · ${t('dernière le {date}', { date: day(c!.last) })}` : ''}${c!.drafts ? ` · ${c!.drafts > 1 ? t('{n} brouillons', { n: c!.drafts }) : t('1 brouillon')}` : ''}`
                  : c!.drafts ? (c!.drafts > 1 ? t('{n} brouillons', { n: c!.drafts }) : t('1 brouillon')) : t('Aucune nouveauté publiée')} />
+          <Row to="/admin/beta" icon="users" label={t('Bêta et lancement')} status={t('Liste d’attente, accès, maintenance')} />
         </nav>
       )}
     </>
