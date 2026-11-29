@@ -414,5 +414,18 @@ const EN: Record<string, string> = {
   'Masquer les réponses': 'Hide replies',
   'Voir les {n} réponses': 'View {n} replies',
   'Voir la réponse': 'View reply',
+  'Menu': 'Menu',
+  'Menu ({n} à voir)': 'Menu ({n} to review)',
+  '{n} commentaires ou messages non lus': '{n} unread comments or messages',
+  '{n} commentaire ou message non lu': '{n} unread comment or message',
+  'Assistant': 'Assistant',
+  'Contenu': 'Content',
+  'Préférences': 'Preferences',
+  'Vidéos, couvertures, stockage Drive': 'Videos, covers, Drive storage',
+  'Brouillons proposés par l’équipe': 'Drafts suggested by the team',
+  'TikTok, Instagram, YouTube, groupes': 'TikTok, Instagram, YouTube, groups',
+  'Équipe, invitations, accès': 'Team, invitations, access',
+  'Sur ce navigateur, par type et par compte': 'On this browser, by type and account',
+  'Apparence, langue, sécurité, compte': 'Appearance, language, security, account',
 }
 export default EN

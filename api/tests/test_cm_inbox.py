@@ -194,3 +194,25 @@ async def test_comment_thread(pg_session, cmenv):
         other = await _user(pg_session, "b@t.dev")
         await pg_session.commit()
         assert (await c.as_(other).get(f"/api/cm/inbox/comments/{r2}/thread")).status_code == 404
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_unread_counter(pg_session, cmenv):
+    from src.models.cm_notifications import CmNotification
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    pg_session.add(CmNotification(user_id=u.id, kind="messages", title="Message privé", data={"type": "dm", "account_id": acc.id}))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        s = _service(c.http)
+        await s.post("/api/cm/routine/comments", json={"username": "ghosthands.music", "items": [
+            {"id": "c1", "media_id": "m1", "username": "lea", "text": "a", "timestamp": _ts(3)},
+            {"id": "c2", "media_id": "m1", "username": "tom", "text": "b", "timestamp": _ts(2)}]})
+        s.headers.pop("Authorization")
+        h = c.as_(u)
+        assert (await h.get("/api/cm/inbox/unread")).json() == {"comments": 2, "messages": 1, "total": 3}
+        assert (await h.get(f"/api/cm/inbox/unread?off=instagram:{acc.id}:comments")).json()["comments"] == 0
+        assert (await h.get("/api/cm/inbox/unread?off=messages")).json()["messages"] == 0
+        await h.post(f"/api/cm/inbox/messages/seen?account_id={acc.id}")
+        assert (await h.get("/api/cm/inbox/unread")).json()["messages"] == 0

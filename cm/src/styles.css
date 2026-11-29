@@ -210,6 +210,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font-size: 11px; font-weight: 500; text-decoration: none; }
 .tabbar a.active { color: var(--primary); }
+.tabbar .tab-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font: inherit; font-size: 11px; font-weight: 500; background: none; border: 0; cursor: pointer; }
+.tab-ic { position: relative; display: inline-flex; }
+.tab-count { position: absolute; top: -6px; left: 14px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; border: 2px solid var(--surface); }
+.side-btn { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+/* Menu de la roue crantée */
+.gearmenu-pop { width: 320px; padding: 6px; }
+.gearmenu { display: flex; flex-direction: column; gap: 6px; }
+.gearmenu-group + .gearmenu-group { border-top: 1px solid var(--border); padding-top: 6px; }
+.gearmenu-title { margin: 6px 10px 2px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.gearmenu-item { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 10px; border-radius: 12px; color: var(--text); text-decoration: none; }
+.gearmenu-item:hover { background: var(--surface-2); text-decoration: none; color: var(--text); }
+.gearmenu-ic { width: 34px; height: 34px; border-radius: 10px; background: var(--surface-2); display: grid; place-items: center; flex: none; }
+/* L'assistant s'ouvre depuis la navigation : pas de bulle flottante dans l'application. */
+.assistant-in-nav .cm-assistant-bubble, .assistant-in-nav .kc-bubble { display: none !important; }
 .tabbar a.active svg { color: var(--primary); }
 .tabbar .fab { align-self: center; justify-self: center; width: 52px; height: 52px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; box-shadow: var(--shadow); }
 .tabbar .fab:hover { text-decoration: none; background: var(--primary-hover); }
@@ -224,8 +238,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   }
   .sidebar .brand { padding: 4px 10px 14px; }
   .side-nav { display: flex; flex-direction: column; gap: 2px; }
-  .side-nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--muted); font-weight: 500; text-decoration: none; }
-  .side-nav a:hover { background: var(--surface-2); color: var(--text); }
+  .side-nav a, .side-nav .side-btn { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--muted); font-weight: 500; text-decoration: none; }
+  .side-nav a:hover, .side-nav .side-btn:hover { background: var(--surface-2); color: var(--text); }
   .side-nav a.active { background: var(--surface-2); color: var(--text); }
   .side-nav a.active svg { color: var(--primary); }
   .side-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding: 18px 12px 6px; }
