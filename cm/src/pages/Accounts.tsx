@@ -14,6 +14,7 @@ import {
 import { GroupShareSheet } from './People'
 import { AccountPicker } from '../components/AccountPicker'
 import { Avatar, GroupDot, Icon, Msg, Sheet, Skeleton } from '../components/ui'
+import { MoreMenu } from '../components/CommentCard'
 import { fmtDateTime, short } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { SearchBox, SortControl, useListState } from '../components/list'
@@ -439,6 +440,7 @@ function PlatformPager({ tab, onTab, counts, children }: { tab: Platform; onTab:
 function AccountRow({ a, groups, busy, canAdmin, owner, onSync, onRemove, onReconnect, onTransfer, onPublicDomain }:
   { a: Account; groups: Group[]; busy: string | null; canAdmin: boolean; owner: string | null; onSync: () => void; onRemove: () => void; onReconnect: () => void; onTransfer: () => void; onPublicDomain: (v: boolean) => void }) {
   const st = accountState(a)
+  const upgrade = a.platform === 'instagram' && (a.missing_scopes?.length ?? 0) > 0
   return (
     <li style={{ flexWrap: 'wrap' }}>
       <Avatar src={a.avatar_url} name={a.name} platform={a.platform} />
@@ -450,6 +452,9 @@ function AccountRow({ a, groups, busy, canAdmin, owner, onSync, onRemove, onReco
           {a.stats?.updated_at && ` · ${t('chiffres du {date}', { date: fmtDateTime(a.stats.updated_at) })}`}
           {a.stats?.error && <> · <span className="status-warn">{a.stats.error}</span></>}
         </div>
+        {upgrade && !a.needs_reconnect && (
+          <div className="tiny status-warn" style={{ marginTop: 4 }}>{t('Nouvelles permissions disponibles : reconnectez le compte pour lire et répondre aux commentaires et messages depuis Chapote.')}</div>
+        )}
         {a.platform === 'youtube' && (
           <label className={`check tiny${canAdmin ? '' : ' disabled'}`} style={{ marginTop: 6 }}>
             <input type="checkbox" checked={!!a.public_domain_only} disabled={!canAdmin || busy === `p${a.platform}${a.id}`}
@@ -469,18 +474,24 @@ function AccountRow({ a, groups, busy, canAdmin, owner, onSync, onRemove, onReco
           <span><b>{short(a.stats.views)}</b> {t('vues')}</span>
         </div>
       )}
-      <div className="row" style={{ gap: 6 }}>
+      {/* Une seule action mise en avant (celle qui débloque quelque chose), l'actualisation en icône,
+          le reste (transférer, déconnecter) dans « … ». */}
+      <div className="row-nw acc-actions">
         {a.needs_reconnect && canAdmin && <button type="button" className="btn btn-sm btn-primary" onClick={onReconnect}>{t('Reconnecter')}</button>}
-        {/* Aussi sans statistiques (TikTok en attente de validation) : relit le nom et la photo du compte. */}
-        {a.mode !== 'routine' && !a.needs_reconnect && (
-          <button type="button" className="btn btn-sm" onClick={onSync} disabled={busy === `s${a.platform}${a.id}`} aria-label={t('Actualiser {account}', { account: a.name })}><Icon name="refresh" size={16} /><span className="only-desktop">{t('Actualiser')}</span></button>
-        )}
-        {canAdmin && <button type="button" className="btn btn-sm" onClick={onTransfer}>{t('Transférer')}</button>}
-        {canAdmin && (
-          <button type="button" className="btn btn-sm btn-danger" onClick={onRemove} disabled={busy === `d${a.platform}${a.id}`}>
-            {a.mode === 'routine' ? t('Retirer') : t('Déconnecter')}
+        {!a.needs_reconnect && upgrade && canAdmin && (
+          <button type="button" className="btn btn-sm btn-primary" onClick={onReconnect} title={t('Reconnecter le compte pour donner les nouvelles permissions')}>
+            {t('Activer commentaires et messages')}
           </button>
         )}
+        {/* Aussi sans statistiques (TikTok en attente de validation) : relit le nom et la photo du compte. */}
+        {a.mode !== 'routine' && !a.needs_reconnect && (
+          <button type="button" className="btn btn-ghost icon-btn btn-sm" onClick={onSync} disabled={busy === `s${a.platform}${a.id}`}
+                  aria-label={t('Actualiser {account}', { account: a.name })} title={t('Actualiser le nom, la photo et les chiffres')}><Icon name="refresh" size={16} /></button>
+        )}
+        {canAdmin && <MoreMenu items={[
+          { label: t('Transférer…'), onClick: onTransfer },
+          { label: a.mode === 'routine' ? t('Retirer') : t('Déconnecter'), danger: true, onClick: onRemove },
+        ]} />}
       </div>
     </li>
   )

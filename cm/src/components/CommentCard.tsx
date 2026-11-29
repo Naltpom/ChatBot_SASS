@@ -19,7 +19,7 @@ function tint(name: string | null) {
 const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')
 const STATUS_LABEL: Record<string, string> = { replied: 'Répondu', contacted: 'Contacté', hidden: 'Masqué', ignored: 'Traité' }
 
-function MoreMenu({ items }: { items: { label: string; onClick?: () => void; href?: string; danger?: boolean }[] }) {
+export function MoreMenu({ items }: { items: { label: string; onClick?: () => void; href?: string; danger?: boolean }[] }) {
   const [open, setOpen] = useState(false)
   const [up, setUp] = useState(false)   // trop près du bas de l'écran : le menu s'ouvre vers le haut
   const box = useRef<HTMLDivElement>(null)

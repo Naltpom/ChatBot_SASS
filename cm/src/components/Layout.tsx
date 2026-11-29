@@ -219,7 +219,7 @@ class PageBoundary extends Component<{ children: ReactNode; path: string }, { fa
 
 export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const { pathname } = useLocation()
-  const { invitations } = useSession()
+  const { invitations, me, signOut } = useSession()
   const { canEdit } = useRole()
   const composing = pathname === '/nouvelle'
   const filtered = FILTERED(pathname)
@@ -264,7 +264,12 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
           </NavLink>)}
         </nav>
         <div className="side-foot small muted" style={{ padding: '12px 12px 0' }}>
-          {t('Même compte que chapote.fr')}
+          <div className="row-nw" style={{ gap: 8 }}>
+            <span className="grow ellipsis" title={me?.email || ''}>{me?.email || t('Même compte que chapote.fr')}</span>
+            <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Se déconnecter')} title={t('Se déconnecter')}
+                    onClick={() => { if (window.confirm(t('Se déconnecter ?'))) signOut() }}><Icon name="logout" size={18} /></button>
+          </div>
+          <span className="tiny">{t('Même compte que chapote.fr')}</span>
         </div>
       </aside>
 

@@ -127,3 +127,18 @@ def test_push_wants_per_account():
     d = SimpleNamespace(push_prefs={"instagram:9:messages": False})
     assert not wants(d, "messages", "instagram", 9) and wants(d, "messages", "instagram", 10) and wants(d, "comments", "instagram", 9)
     assert not wants(SimpleNamespace(push_prefs={"messages": False}), "messages", "instagram", 10)
+
+
+def test_missing_scopes_offer_reconnect(monkeypatch):
+    from types import SimpleNamespace
+    from src.services import cm_inbox as inbox
+    monkeypatch.setattr(settings, "INSTAGRAM_EXTRA_SCOPES", f"{ig.SCOPE_COMMENTS},{ig.SCOPE_MESSAGES}")
+    old = SimpleNamespace(mode="api", scopes=ig.SCOPES)
+    assert ig.missing_scopes(old) == [ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES]
+    caps = inbox.capabilities("instagram", old)
+    assert caps["reconnect"] is True and "Reconnectez" in caps["notice"]
+    new = SimpleNamespace(mode="api", scopes=ig.scopes())
+    assert ig.missing_scopes(new) == [] and inbox.capabilities("instagram", new)["notice"] is None
+    assert ig.missing_scopes(SimpleNamespace(mode="routine", scopes="")) == []
+    monkeypatch.setattr(settings, "INSTAGRAM_EXTRA_SCOPES", "")
+    assert "Meta" in inbox.capabilities("instagram", old)["notice"]

@@ -48,6 +48,8 @@ PENDING = {
     "read_yt": "Commentaires YouTube : activés après la vérification Google en cours. "
                "Répondez depuis YouTube Studio en attendant.",
     "tiktok": "TikTok ne donne pas accès aux commentaires aux applications comme Chapote : répondez dans l'appli TikTok.",
+    "reconnect_ig": "Reconnectez ce compte (page Comptes, « Activer ») pour lire et répondre aux commentaires et messages "
+                    "depuis Chapote : la permission est disponible, il suffit de l'accepter.",
     "routine_dm": "Les messages de ce compte (géré par la routine) se lisent dans Instagram.",
 }
 
@@ -70,8 +72,10 @@ def capabilities(platform: str, acc) -> dict:
         return {"read": True, "reply": True, "hide": True, "private_reply": True, "messages": False,
                 "source": "routine", "notice": None}
     c, m = ig.has_scope(acc, ig.SCOPE_COMMENTS), ig.has_scope(acc, ig.SCOPE_MESSAGES)
-    return {"read": c, "reply": c, "hide": c, "private_reply": m, "messages": m, "source": "api",
-            "notice": None if c and m else PENDING["comments_ig" if not c else "messages_ig"]}
+    # Permission déjà demandée par l'app (testeurs, ou après validation Meta) : il suffit de reconnecter le compte.
+    upgrade = bool(ig.missing_scopes(acc)) and not (c and m)
+    return {"read": c, "reply": c, "hide": c, "private_reply": m, "messages": m, "source": "api", "reconnect": upgrade,
+            "notice": None if c and m else PENDING["reconnect_ig" if upgrade else "comments_ig" if not c else "messages_ig"]}
 
 
 def comment_out(c: CmComment, names: dict) -> dict:

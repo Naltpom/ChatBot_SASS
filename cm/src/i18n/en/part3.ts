@@ -427,5 +427,10 @@ const EN: Record<string, string> = {
   'Équipe, invitations, accès': 'Team, invitations, access',
   'Sur ce navigateur, par type et par compte': 'On this browser, by type and account',
   'Apparence, langue, sécurité, compte': 'Appearance, language, security, account',
+  'Nouvelles permissions disponibles : reconnectez le compte pour lire et répondre aux commentaires et messages depuis Chapote.': 'New permissions available: reconnect the account to read and reply to comments and messages from Chapote.',
+  'Reconnecter le compte pour donner les nouvelles permissions': 'Reconnect the account to grant the new permissions',
+  'Activer commentaires et messages': 'Enable comments and messages',
+  'Actualiser le nom, la photo et les chiffres': 'Refresh name, photo and numbers',
+  'Transférer…': 'Transfer…',
 }
 export default EN

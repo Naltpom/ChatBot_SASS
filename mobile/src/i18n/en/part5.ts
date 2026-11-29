@@ -233,5 +233,10 @@ const EN: Record<string, string> = {
   "Équipe, invitations, accès": "Team, invitations, access",
   "Notifications, apparence, langue, sécurité": "Notifications, appearance, language, security",
   "Commentaires, {n} non lus": "Comments, {n} unread",
+  "Nouvelles permissions disponibles : reconnectez le compte pour lire et répondre aux commentaires et messages depuis Chapote.": "New permissions available: reconnect the account to read and reply to comments and messages from Chapote.",
+  "Activer commentaires et messages": "Enable comments and messages",
+  "Actualiser {nom}": "Refresh {nom}",
+  "Plus d’actions pour {nom}": "More actions for {nom}",
+  "Transférer…": "Transfer…",
 }
 export default EN

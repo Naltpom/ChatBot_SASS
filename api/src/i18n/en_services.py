@@ -162,6 +162,10 @@ EN = {
     "Votre Drive n'a que {} Go disponibles pour Chapote.": "Your Drive only has {} GB available for Chapote.",
 
     # ---- cm_inbox.py : commentaires et messages
+    "Reconnectez ce compte (page Comptes, « Activer ») pour lire et répondre aux commentaires et messages "
+    "depuis Chapote : la permission est disponible, il suffit de l'accepter.":
+        "Reconnect this account (Accounts page, “Enable”) to read and reply to comments and messages from Chapote: "
+        "the permission is available, you just need to accept it.",
     "Permission en attente de validation par Meta (gérer les commentaires Instagram). Les commentaires de ce compte "
     "s'afficheront dès qu'elle sera accordée et le compte reconnecté.":
         "Permission pending Meta review (manage Instagram comments). This account's comments will show up once "
