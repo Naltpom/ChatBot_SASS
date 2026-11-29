@@ -380,10 +380,12 @@ class _Fanout:
     async def _email(self, alerts: list, people: dict) -> None:
         """E-mails des alertes importantes ; une erreur ici ne bloque jamais le reste du passage."""
         try:
-            users = {u.id: u for u in (await self.db.execute(select(User).where(
-                User.id.in_({a.user_id for a in alerts})))).scalars() if u.is_active and u.email}
-            await cm_notif_email.send(self.db, alerts, {
-                uid: (u.email, u.name or u.email, people[uid].lang()) for uid, u in users.items()})
+            # Point de sauvegarde : une erreur de base ici n'annule pas la cloche ni les téléphones du passage.
+            async with self.db.begin_nested():
+                users = {u.id: u for u in (await self.db.execute(select(User).where(
+                    User.id.in_({a.user_id for a in alerts})))).scalars() if u.is_active and u.email}
+                await cm_notif_email.send(self.db, alerts, {
+                    uid: (u.email, u.name or u.email, people[uid].lang()) for uid, u in users.items()})
         except Exception:
             logger.exception("cm notifications : e-mails en échec")
 
@@ -563,24 +565,36 @@ async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body
     """Événement propre à une personne (« Nouvelle connexion »…), envoyé tout de suite selon ses réglages :
     cloche, téléphones, navigateurs et e-mail (si le type en a un). `title` / `body` : français (traduits par
     src/i18n) ou fonctions de la langue. `ref` : identifiant de l'événement (jamais envoyé deux fois, et un
-    seul e-mail par `ref` dans la fenêtre du type). Rend le nombre de téléphones servis. Ne lève jamais."""
+    seul e-mail par `ref` dans la fenêtre du type). Rend le nombre de téléphones servis. Ne lève jamais.
+    Valide (commit) la session `db` : ce que l'appelant y a ajouté part avec ; en cas d'erreur, seul ce que cette
+    fonction a écrit est annulé (point de sauvegarde), jamais les changements de l'appelant. Appels réseau (Expo,
+    navigateurs) faits ici : depuis une requête, préférer une tâche de fond si la latence compte."""
     try:
-        fan = await _Fanout.load(db, user_ids=[user_id])
-        phone, bell = (await fan.reserve(key, _crc(f"{user_id}:{ref}"))) if ref else (bool(fan.devices), True)
-        payload = {"type": key, **(data or {})}
-        fan.add([user_id], key=key, title=title, body=body, data=payload,
-                bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=ref or "")
-        await fan.finish()
-        await db.commit()
-        sent = await send(db, fan.mobile) if fan.mobile else 0
-        await send_web(db, fan.web)
-        return sent
+        async with db.begin_nested():
+            fan = await _Fanout.load(db, user_ids=[user_id])
+            phone, bell = (await fan.reserve(key, _crc(f"{user_id}:{ref}"))) if ref else (bool(fan.devices), True)
+            payload = {"type": key, **(data or {})}
+            fan.add([user_id], key=key, title=title, body=body, data=payload,
+                    bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=ref or "")
+            await fan.finish()
     except Exception:
         logger.exception("cm notifications : %s en échec", key)
+        return 0
+    try:
+        await db.commit()
+    except Exception:
+        logger.exception("cm notifications : %s non enregistré", key)
         try:
             await db.rollback()
         except Exception:  # noqa: BLE001
             pass
+        return 0
+    try:
+        sent = await send(db, fan.mobile) if fan.mobile else 0
+        await send_web(db, fan.web)
+        return sent
+    except Exception:
+        logger.exception("cm notifications : envoi de %s en échec", key)
         return 0
 
 

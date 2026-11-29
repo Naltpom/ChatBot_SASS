@@ -263,6 +263,13 @@ async def test_settings_page_filtered_by_accounts(pg_session, cmenv, vapid):
                                              "created_at": s["devices"]["browsers"][0]["created_at"],
                                              "last_used_at": s["devices"]["browsers"][0]["last_used_at"], "current": True}]
         assert [p["name"] for p in s["devices"]["phones"]] == ["Pixel"] and s["email"] == "a@t.dev"
+        assert s["devices"]["phones"][0]["current"] is False
+        # L'app se reconnaît par son `device_id` (jamais par son jeton) ; un autre id ne marque rien.
+        me = (await h.get("/api/cm/notifications/settings",
+                          headers={"x-chapote-device": str(s["devices"]["phones"][0]["id"])})).json()
+        assert me["devices"]["phones"][0]["current"] is True and me["devices"]["browsers"][0]["current"] is False
+        bad = (await h.get("/api/cm/notifications/settings", headers={"x-chapote-device": str(bdev.id)})).json()
+        assert not any(p["current"] for p in bad["devices"]["phones"])
         assert s["language"] == {"setting": "system", "effective": "fr"} and s["web_push"] is True
         assert [x["key"] for x in s["categories"]] == ["important", "publications", "communaute", "securite"]
         en = (await h.get("/api/cm/notifications/settings", headers={"x-chapote-lang": "en"})).json()
@@ -475,6 +482,25 @@ async def test_notify_person_new_login(pg_session, cmenv, mails):
     rows = (await db.execute(select(CmNotification))).scalars().all()
     assert [(r.kind, r.data["link"]) for r in rows] == [("new_login", "/reglages/securite")]
     assert len(mails) == 1 and "/reglages/securite" in mails[0]["text"] and "Chrome · Windows, Paris" in mails[0]["text"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_notify_person_failure_keeps_caller_changes(pg_session, cmenv, mails, monkeypatch):
+    """Une erreur dans notify_person n'annule jamais ce que l'appelant a mis dans la session (connexion…)."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    await db.commit()
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("panne")
+    monkeypatch.setattr(cm_push._Fanout, "finish", boom)
+    db.add(CmProfile(user_id=a.id, perso_name="Chez moi"))
+    assert await cm_push.notify_person(db, a.id, "new_login", title="Nouvelle connexion", body="x", ref="s-1") == 0
+    await db.commit()
+    db.expunge_all()
+    assert (await db.get(CmProfile, a.id)).perso_name == "Chez moi"
+    assert (await db.execute(select(CmNotification))).scalars().all() == []
 
 
 @pytest.mark.real_db

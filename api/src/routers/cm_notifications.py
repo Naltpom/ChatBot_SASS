@@ -6,8 +6,8 @@ des notifications d'une personne (les mêmes sur tous ses appareils, services/cm
   depuis le site, l'activité récente (pas de téléphone pendant qu'on est sur le site).
 - `POST /api/cm/notifications/read {ids?}` : marque lues celles-ci (ou toutes, sans `ids`).
 - `GET /api/cm/notifications/settings[?endpoint=]` : tout ce que la page Notifications affiche (voir `_settings`).
-  `endpoint` (abonnement Web Push de ce navigateur) ou l'en-tête `X-Chapote-Device` (jeton de l'app) : marque
-  « Cet appareil » dans la liste.
+  `endpoint` (abonnement Web Push de ce navigateur) ou l'en-tête `X-Chapote-Device` (`device_id` rendu par
+  GET /api/cm/mobile/push, jamais le jeton de l'app) : marque « Cet appareil » dans la liste.
 - `PATCH /api/cm/notifications/settings[?endpoint=]` : change les réglages (voir `SettingsIn`) ; rend la même
   chose que GET.
 - `GET /api/cm/web-push/key` : clé publique VAPID (null = Web Push désactivé sur le serveur).
@@ -33,7 +33,6 @@ from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.models.user import User
 from src.routers.cm import get_cm_user
-from src.routers.cm_mobile import _hash
 from src.services import cm_notif_catalog as catalog
 from src.services import cm_notif_prefs, web_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError
@@ -174,7 +173,8 @@ async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Op
         entry["channels"] = {c: {"on": prefs.channel_on(t.key, c), "locked": c in t.always}
                              for c in catalog.CHANNELS if c != "email" or entry["email_offered"]}
         types.append(entry)
-    device = request.headers.get("x-chapote-device") or ""
+    device = (request.headers.get("x-chapote-device") or "").strip()
+    device_id = int(device) if device.isdigit() and len(device) <= 10 else None
     phones = (await db.execute(select(CmMobileDevice).where(
         CmMobileDevice.user_id == user.id, CmMobileDevice.revoked_at.is_(None))
         .order_by(CmMobileDevice.last_used_at.desc().nullslast(), CmMobileDevice.id.desc()))).scalars().all()
@@ -187,7 +187,7 @@ async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Op
         "devices": {
             "phones": [{"id": d.id, "name": d.name, "platform": d.platform, "enabled": d.enabled,
                         "push": bool(d.push_token), "last_used_at": _iso(d.last_used_at),
-                        "current": bool(device) and len(device) <= 200 and d.token_hash == _hash(device)} for d in phones],
+                        "current": d.id == device_id} for d in phones],
             "browsers": [{"id": s.id, "label": browser_label(s.user_agent), "enabled": s.enabled,
                           "created_at": _iso(s.created_at), "last_used_at": _iso(s.last_used_at),
                           "current": bool(endpoint) and s.endpoint == endpoint} for s in browsers],
