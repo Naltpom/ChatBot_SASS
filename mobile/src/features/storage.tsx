@@ -45,7 +45,7 @@ export function StorageBanner({ space }: { space: Space | undefined }) {
   const router = useRouter()
   const st = space?.storage?.state
   if (!st || st === 'ok') return null
-  const text = st === 'missing' ? t('Connectez un Google Drive à cet espace pour publier.')
+  const text = st === 'missing' ? t('Connectez un Google Drive pour publier sur ces comptes.')
     : st === 'full' ? t('Stockage Drive plein : libérez de la place ou augmentez le quota pour publier.')
     : t('Stockage Drive presque plein (90 %).')
   return (

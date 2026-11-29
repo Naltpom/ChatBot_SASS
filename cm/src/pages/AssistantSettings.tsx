@@ -82,7 +82,7 @@ export default function AssistantSettings() {
 
       <section className="card col set-card" aria-labelledby="t-acc">
         <h2 id="t-acc">{t('Comptes')}</h2>
-        <p className="small muted" style={{ margin: 0 }}>{t('Pour chaque compte, son possesseur (l’administrateur de l’espace) décide de ce qui peut être envoyé à l’IA. Les personnes invitées voient ces réglages sans pouvoir les changer. Un compte jamais réglé n’envoie rien. Sous les noms, l’IA ne voit que « Compte TikTok 1 », jamais vos pseudos.')}</p>
+        <p className="small muted" style={{ margin: 0 }}>{t('Pour chaque compte, son propriétaire décide de ce qui peut être envoyé à l’IA. Les personnes invitées voient ces réglages sans pouvoir les changer. Un compte jamais réglé n’envoie rien. Sous les noms, l’IA ne voit que « Compte TikTok 1 », jamais vos pseudos.')}</p>
         {st.accounts.length === 0 && <p className="small muted" style={{ margin: 0 }}>{t('Aucun compte connecté.')}</p>}
         {st.accounts.map(a => (
           <div key={a.key} className="col" style={{ gap: 2, paddingTop: 10, borderTop: '1px solid var(--border)' }}>

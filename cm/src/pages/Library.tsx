@@ -37,7 +37,7 @@ function GoogleAddresses({ compact = false }: { compact?: boolean }) {
   const ids = useLoad(() => getIdentities(), [])
   const [err, setErr] = useState('')
   const [adding, setAdding] = useState(false)
-  const spaceName = (o: number | null) => spaces.find(x => x.org_id === o)?.name || t('Espace perso')
+  const spaceName = (o: number | null) => spaces.find(x => x.org_id === o)?.name || t('Mes comptes')
   const run = async (fn: () => Promise<Identities>) => {
     setErr('')
     try { ids.setData(await fn()); setAdding(false) } catch (e) { setErr((e as Error).message) }
@@ -52,7 +52,7 @@ function GoogleAddresses({ compact = false }: { compact?: boolean }) {
             <li key={i.id} className="row-nw" style={{ gap: 8 }}>
               <Icon name="check" size={16} /><span className="ellipsis grow">{i.email}</span>
               {spaces.length > 1 && !compact ? (
-                <select className="input select-sm" style={{ width: 'auto' }} aria-label={t('Espace des dossiers de {email}', { email: i.email })} value={i.org_id ?? ''}
+                <select className="input select-sm" style={{ width: 'auto' }} aria-label={t('Comptes reliés aux dossiers de {email}', { email: i.email })} value={i.org_id ?? ''}
                         onChange={e => run(() => patchIdentity(i.id, e.target.value ? Number(e.target.value) : null))}>
                   {spaces.map(sp => <option key={sp.org_id ?? 'perso'} value={sp.org_id ?? ''}>{sp.name}</option>)}
                 </select>
@@ -368,7 +368,7 @@ function Elsewhere() {
         <span className="row" style={{ gap: 8 }}>
           {other.data.map(o => (
             <button key={o.org_id ?? 'perso'} type="button" className="btn btn-sm btn-primary" onClick={() => setOrg(o.org_id)}>
-              <Icon name="layers" size={14} />{t('Ouvrir « {space} » ({n} vidéos)', { space: spaces.find(x => x.org_id === o.org_id)?.name || t('Espace perso'), n: o.videos })}
+              <Icon name="layers" size={14} />{t('Ouvrir « {space} » ({n} vidéos)', { space: spaces.find(x => x.org_id === o.org_id)?.name || t('Mes comptes'), n: o.videos })}
             </button>
           ))}
         </span>

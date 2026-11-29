@@ -46,7 +46,7 @@ export function GoogleAddresses({ compact = false }: { compact?: boolean }) {
   const [d, setD] = useState<Identities | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => { getIdentities().then(setD).catch(e => setErr((e as Error).message)) }, [])
-  const spaceName = (o: number | null) => spaces.find(x => x.org_id === o)?.name || t('Espace perso')
+  const spaceName = (o: number | null) => spaces.find(x => x.org_id === o)?.name || t('Mes comptes')
   const run = async (fn: () => Promise<Identities>) => {
     setErr('')
     try { setD(await fn()) } catch (e) { setErr((e as Error).message) }

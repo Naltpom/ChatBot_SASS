@@ -60,6 +60,13 @@ const EN: Record<string, string> = {
   'Une publication part sur un ou plusieurs comptes TikTok, YouTube ou Instagram. Connectez-en un, puis revenez ici.': 'A post goes out on one or more TikTok, YouTube or Instagram accounts. Connect one, then come back here.',
   'Explorer d’abord': 'Explore first',
   'Voir les invitations dans Partage': 'See the invitations in Sharing',
+  'Aucun dossier Drive relié à ces comptes pour l’instant : la personne qui les gère peut en ajouter.': 'No Drive folder linked to these accounts yet: the person who manages them can add some.',
+  'Aucune vidéo parmi les comptes affichés. Vos dossiers Drive sont reliés à d’autres comptes :': 'No videos among the accounts shown. Your Drive folders are linked to other accounts:',
+  'Pour chaque compte, son propriétaire décide de ce qui peut être envoyé à l’IA. Les personnes invitées voient ces réglages sans pouvoir les changer. Un compte jamais réglé n’envoie rien. L’IA ne voit que « Compte TikTok 1 », jamais vos pseudos.': 'For each account, its owner decides what can be sent to the AI. Invited people see these settings without being able to change them. An account never set sends nothing. The AI only sees “TikTok account 1”, never your handles.',
+  'Les vidéos de vos comptes sont rangées dans votre Google Drive le temps de la publication. Chapote ne voit que les fichiers qu’il crée, et vous choisissez ce qui est gardé après publication.': 'Your accounts’ videos are stored in your Google Drive until they are posted. Chapote only sees the files it creates, and you choose what is kept after posting.',
+  'Les vidéos des comptes de « {name} » sont rangées dans votre Google Drive le temps de la publication. Chapote ne voit que les fichiers qu’il crée, et vous choisissez ce qui est gardé après publication.': 'The videos of the “{name}” accounts are stored in your Google Drive until they are posted. Chapote only sees the files it creates, and you choose what is kept after posting.',
+  'La personne qui gère ces comptes doit connecter son Google Drive.': 'The person who manages these accounts must connect their Google Drive.',
+  'Connectez un Google Drive pour publier sur ces comptes.': 'Connect a Google Drive to post on these accounts.',
 }
 
 export default EN

@@ -61,12 +61,12 @@ export default function StorageScreen() {
           <View style={{ gap: space.sm, paddingTop: space.md }}>
             <H1>{t('Connecter votre Google Drive')}</H1>
             <Txt muted>{current?.org_id == null
-              ? t('Les vidéos de votre espace sont rangées dans votre Google Drive le temps de la publication. Chapote ne voit que les fichiers qu’il crée, et vous choisissez ce qui est gardé après publication.')
-              : t('Les vidéos de l’espace « {name} » sont rangées dans votre Google Drive le temps de la publication. Chapote ne voit que les fichiers qu’il crée, et vous choisissez ce qui est gardé après publication.', { name: current?.name })}</Txt>
+              ? t('Les vidéos de vos comptes sont rangées dans votre Google Drive le temps de la publication. Chapote ne voit que les fichiers qu’il crée, et vous choisissez ce qui est gardé après publication.')
+              : t('Les vidéos des comptes de « {name} » sont rangées dans votre Google Drive le temps de la publication. Chapote ne voit que les fichiers qu’il crée, et vous choisissez ce qui est gardé après publication.', { name: current?.name })}</Txt>
           </View>
           {canAdmin
             ? <Button kind="primary" title={t('Connecter Google Drive')} onPress={connect} />
-            : <Msg>{t('Un administrateur de l’équipe doit connecter le Drive de l’espace.')}</Msg>}
+            : <Msg>{t('La personne qui gère ces comptes doit connecter son Google Drive.')}</Msg>}
           <Button kind="ghost" title={t('Plus tard')} onPress={() => { markLater(org); router.back() }} />
         </>
       ) : (

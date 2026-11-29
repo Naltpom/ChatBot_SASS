@@ -158,7 +158,7 @@ async def test_own_other_space_and_direct_transfer_splits_mixed_posts(pg_session
         await _plan(h, [_tt_target(acc.id, scheduled_at=later), _tt_target(other.id, scheduled_at=later)])
         # Connecter le même compte dans l'équipe : refusé, sans reprise (c'est son propre espace).
         r = await h.post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(u.id, org.id)})
-        assert r.status_code == 409 and "votre espace perso" in r.json()["detail"]["message"]
+        assert r.status_code == 409 and "vos comptes" in r.json()["detail"]["message"]
         assert "claim_token" not in r.json()["detail"]
         # Transfert direct vers l'équipe : la publication commune est coupée en deux.
         r = await h.post(f"/api/cm/accounts/tiktok/{acc.id}/transfer", json={"to_org_id": org.id})

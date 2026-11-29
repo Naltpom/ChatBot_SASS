@@ -103,6 +103,9 @@ const EN: Record<string, string> = {
   'Chapote CM est réservé aux personnes de {age} ans et plus. Votre compte est créé et s’ouvrira à cet âge.': 'Chapote CM is for people aged {age} and over. Your account is created and will open at that age.',
   'Une erreur sur votre date de naissance ?': 'Wrong date of birth?',
   'Écrivez-nous : nous la corrigerons.': 'Write to us: we’ll fix it.',
+  'Pour chaque compte, son propriétaire décide de ce qui peut être envoyé à l’IA. Les personnes invitées voient ces réglages sans pouvoir les changer. Un compte jamais réglé n’envoie rien. Sous les noms, l’IA ne voit que « Compte TikTok 1 », jamais vos pseudos.': 'For each account, its owner decides what can be sent to the AI. Invited people see these settings without being able to change them. An account never set sends nothing. Instead of names, the AI only sees “TikTok account 1”, never your handles.',
+  'Mes comptes': 'My accounts',
+  'Comptes reliés aux dossiers de {email}': 'Accounts linked to the folders of {email}',
 }
 
 export default EN

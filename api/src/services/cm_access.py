@@ -225,13 +225,14 @@ async def taken_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str]
 
 
 async def _space_label(db: AsyncSession, row, user) -> Optional[str]:
-    """Nom de l'autre espace SEULEMENT s'il appartient à l'utilisateur (perso ou équipe dont il est membre)."""
+    """Où est déjà le compte, SEULEMENT si c'est chez l'utilisateur (ses comptes, ou ceux d'une équipe dont il est
+    membre) ; sans le mot « espace » (un seul ensemble de comptes par personne dans l'interface)."""
     from src.models.user import Membership, Organization
     if row.owner_user_id is not None:
-        return "votre espace perso" if row.owner_user_id == user.id else None
+        return "vos comptes" if row.owner_user_id == user.id else None
     m = (await db.execute(select(Organization.name).join(Membership, Membership.organization_id == Organization.id)
                           .where(Membership.user_id == user.id, Organization.id == row.organization_id))).scalar_one_or_none()
-    return f"l'équipe « {m} »" if m else None
+    return f"les comptes de « {m} »" if m else None
 
 
 def make_claim_token(user_id: int, platform: str, account_id: int, tokens: dict) -> str:
@@ -259,7 +260,7 @@ async def refuse_taken(db: AsyncSession, platform: str, row, user, claim_tokens:
     """409 « déjà connecté ». Avec `claim_tokens` (l'utilisateur vient de prouver qu'il contrôle
     le compte chez la plateforme) : jeton de reprise joint."""
     where = await _space_label(db, row, user)
-    msg = (f"{LABEL[platform]} est déjà connecté dans {where} : transférez-le depuis cet espace (Comptes → Transférer)."
+    msg = (f"{LABEL[platform]} est déjà connecté dans {where} : retrouvez-le sur la page Comptes."
            if where else
            f"{LABEL[platform]} est déjà connecté à Chapote par une autre personne. Rapprochez-vous de la personne en "
            "charge (ou de l'administrateur de votre équipe) pour qu'elle vous le transfère.")

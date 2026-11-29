@@ -14,13 +14,13 @@ EN = {
     "Ce compte TikTok": "This TikTok account",
     "Cette chaîne YouTube": "This YouTube channel",
     "Ce compte Instagram": "This Instagram account",
-    "votre espace perso": "your personal space",
-    "l'équipe « {} »": "the “{}” team",
+    "vos comptes": "your accounts",
+    "les comptes de « {} »": "the accounts of “{}”",
     "Votre rôle dans l'équipe ({}) ne permet pas de {}. Demandez à un administrateur de l'équipe.":
         "Your team role ({}) doesn't allow you to {}. Ask a team admin.",
     "Votre rôle sur ce compte ({}) ne permet pas de {}.": "Your role on this account ({}) doesn't allow you to {}.",
-    "{} est déjà connecté dans {} : transférez-le depuis cet espace (Comptes → Transférer).":
-        "{} is already connected in {}: transfer it from that space (Accounts → Transfer).",
+    "{} est déjà connecté dans {} : retrouvez-le sur la page Comptes.":
+        "{} is already connected in {}: find it on the Accounts page.",
     "{} est déjà connecté à Chapote par une autre personne. Rapprochez-vous de la personne en charge (ou de "
     "l'administrateur de votre équipe) pour qu'elle vous le transfère.":
         "{} is already connected to Chapote by someone else. Contact the person in charge (or your team admin) "
