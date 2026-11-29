@@ -96,7 +96,8 @@ liens signés, webhooks Meta). Refus : 403 (liste d'attente) ou 503 (maintenance
 `/profile` (apparence, langue), `/public-config`, `/health`, `/mobile/…` (connexion de l'app, identité,
 avis), les liens d'invitation et la partie publique de l'assistant.
 
-**Liste d'attente.** À sa première visite, la personne a sa place (numéro, à partir de `CM_WAITLIST_START`) ;
+**Liste d'attente.** À sa première visite, la personne a sa place (numéro, à partir de `CM_WAITLIST_START`)
+et reçoit une fois l'e-mail « Votre place est réservée » (numéro, lien vers son profil bêta ; `welcomed_at`) ;
 elle remplit ensuite, si elle veut, son profil bêta : prénom (nom du compte, affiché sur le ticket), rôle, nombre de comptes, prix qu'elle serait prête à payer par mois
 (seulement gratuit, moins de 5 €, 5-10, 10-20, 20-50, plus de 50 €, ne sait pas ; répartition dans l'administration), pseudos Instagram / TikTok / YouTube, test de l'app
 Android (adresse du compte Google du téléphone : celle que Google Play demande pour le test fermé), message,
