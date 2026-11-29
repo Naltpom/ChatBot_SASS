@@ -15,6 +15,9 @@
 #                    les specs billing-*.spec.ts qui DOIVENT s'exécuter (un garde
 #                    échoue si elles skippent — c'est le faux-vert qu'on retire).
 #
+# Seuls les jobs des parties touchées tournent (job `changes`, voir docs/CI.md
+# « Jobs selon les fichiers modifiés ») ; `ci-ok` résume le tout.
+#
 # Voir docs/CI.md pour la matrice complète (jobs / env / décisions).
 name: CI
 
@@ -23,6 +26,11 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # Lancement à la main (onglet Actions → CI → Run workflow) : TOUS les jobs.
+  workflow_dispatch:
+  # Filet de sécurité : tout, une fois par semaine (lundi 4 h 17 UTC), même sans changement.
+  schedule:
+    - cron: "17 4 * * 1"
 
 # Annule les runs obsolètes d'une même branche/PR (économie de runners).
 concurrency:
@@ -31,9 +39,81 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # Quelles parties du dépôt ont changé ? Chaque job ne tourne que pour la sienne.
+  # Base de comparaison : la branche cible (PR) ou le commit d'avant (push sur
+  # master). Lancement à la main, hebdomadaire, base inconnue (1er push, historique
+  # réécrit) ou modification de ce fichier : tout tourne.
+  #
+  #   api      api/**                                   → pytest + e2e (l'API sert chapote.fr)
+  #   chapote  app/**, widget/**, demo/**, e2e/**,
+  #            docker-compose.yml                       → e2e-full + e2e-billing
+  #   cm       cm/**                                    → cm-web
+  #   mobile   mobile/**                                → mobile
+  #   music    music/**                                 → music-front
+  #   emails   emails/**                                → emails-front
+  #   wp       integrations/wordpress/**                → wp-plugin
+  #
+  # Les sites cm, music, emails et l'app mobile n'importent rien de l'API ni les uns
+  # des autres : une modification de l'API ne change ni leur typage ni leur build.
+  # Ce qui vérifie l'API, ce sont pytest et les e2e (qui l'appellent pour de vrai).
+  # ---------------------------------------------------------------------------
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.diff.outputs.api }}
+      chapote: ${{ steps.diff.outputs.chapote }}
+      cm: ${{ steps.diff.outputs.cm }}
+      mobile: ${{ steps.diff.outputs.mobile }}
+      music: ${{ steps.diff.outputs.music }}
+      emails: ${{ steps.diff.outputs.emails }}
+      wp: ${{ steps.diff.outputs.wp }}
+    steps:
+      - name: Checkout (historique complet, pour comparer)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fichiers modifiés → parties à vérifier
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          all=false
+          case "$EVENT" in workflow_dispatch|schedule) all=true ;; esac
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            all=true
+          fi
+          files=""
+          if [ "$all" = false ]; then
+            files=$(git diff --name-only "$BASE" "$HEAD")
+            echo "$files" | grep -qx '.github/workflows/ci.yml' && all=true
+          fi
+          {
+            echo "### Parties vérifiées"
+            [ "$all" = true ] && echo "Tout (lancement $EVENT, base inconnue ou CI modifiée)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          part() {
+            if [ "$all" = true ] || echo "$files" | grep -qE "$2"; then v=true; else v=false; fi
+            echo "$1=$v" >> "$GITHUB_OUTPUT"
+            echo "- $1 : $v" >> "$GITHUB_STEP_SUMMARY"
+          }
+          part api     '^api/'
+          part chapote '^(app|widget|demo|e2e)/|^docker-compose\.yml$'
+          part cm      '^cm/'
+          part mobile  '^mobile/'
+          part music   '^music/'
+          part emails  '^emails/'
+          part wp      '^integrations/wordpress/'
+
+  # ---------------------------------------------------------------------------
   # JOB 1 — pytest backend sur vraie base Postgres (harness real_db PR-10).
   # ---------------------------------------------------------------------------
   pytest:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
 
     services:
@@ -120,6 +200,8 @@ jobs:
   # échouerait ici plutôt qu'en production. `api` est résolu par un --add-host.
   # ---------------------------------------------------------------------------
   emails-front:
+    needs: changes
+    if: needs.changes.outputs.emails == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -147,6 +229,8 @@ jobs:
   # JOB 2 — e2e billing : stack complète, billing ARMÉ, specs qui NE SKIPPENT PAS.
   # ---------------------------------------------------------------------------
   e2e-billing:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.chapote == 'true'
     runs-on: ubuntu-24.04  # Playwright ne supporte pas encore ubuntu 26.04 (ubuntu-latest)
     # Job BLOQUANT : la stack est armée (billing_enabled via clés Stripe factices,
     # MOCK_BILLING=true => zéro appel sortant, BILLING_ENFORCE=True, admin dev seedé
@@ -269,6 +353,8 @@ jobs:
   # significative ; l'extension de couverture du plugin = PR-16/PR-17.
   # ---------------------------------------------------------------------------
   wp-plugin:
+    needs: changes
+    if: needs.changes.outputs.wp == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -313,6 +399,8 @@ jobs:
   # deux jobs = couverture e2e totale.
   # ---------------------------------------------------------------------------
   e2e-full:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.chapote == 'true'
     runs-on: ubuntu-24.04  # Playwright ne supporte pas encore ubuntu 26.04 (ubuntu-latest)
 
     steps:
@@ -415,3 +503,126 @@ jobs:
       - name: Arrêter la stack
         if: always()
         run: docker compose down -v
+
+  # ---------------------------------------------------------------------------
+  # JOB — site cm.chapote.fr : tests, traductions, typage + build (pré-rendu compris).
+  # ---------------------------------------------------------------------------
+  cm-web:
+    needs: changes
+    if: needs.changes.outputs.cm == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: cm/package-lock.json
+
+      - name: Dépendances
+        working-directory: cm
+        run: npm ci --no-audit --no-fund
+
+      - name: Tests
+        working-directory: cm
+        run: npm test
+
+      - name: Traductions anglaises complètes
+        working-directory: cm
+        run: npm run i18n:check
+
+      - name: Typage + build (tsc && vite build && pré-rendu)
+        working-directory: cm
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
+  # JOB — app mobile Chapote CM (Expo) : typage, tests, traductions. Pas de build
+  # natif ici (EAS, à la main).
+  # ---------------------------------------------------------------------------
+  mobile:
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Dépendances
+        working-directory: mobile
+        run: npm ci --no-audit --no-fund
+
+      - name: Typage
+        working-directory: mobile
+        run: npm run typecheck
+
+      - name: Tests
+        working-directory: mobile
+        run: npm test
+
+      - name: Traductions anglaises complètes
+        working-directory: mobile
+        run: npm run i18n:check
+
+  # ---------------------------------------------------------------------------
+  # JOB — boutique music.chapote.fr : tests, typage + build.
+  # ---------------------------------------------------------------------------
+  music-front:
+    needs: changes
+    if: needs.changes.outputs.music == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: music/package-lock.json
+
+      - name: Dépendances
+        working-directory: music
+        run: npm ci --no-audit --no-fund
+
+      - name: Tests
+        working-directory: music
+        run: npm test
+
+      - name: Typage + build (tsc && vite build)
+        working-directory: music
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
+  # Résumé : vert si chaque job a réussi ou n'avait pas à tourner (partie non
+  # touchée), rouge si un job a échoué ou a été annulé. C'est le check à exiger
+  # dans la protection de branche : la liste des jobs peut changer sans y toucher.
+  # ---------------------------------------------------------------------------
+  ci-ok:
+    if: always()
+    needs: [changes, pytest, emails-front, e2e-billing, wp-plugin, e2e-full, cm-web, mobile, music-front]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Résultat des jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key) : \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'any(.[]; .result == "failure" or .result == "cancelled")' >/dev/null; then
+            echo "::error::Au moins un job a échoué ou a été annulé."
+            exit 1
+          fi
