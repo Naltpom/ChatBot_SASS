@@ -5,8 +5,10 @@ import react from '@vitejs/plugin-react'
 // du conteneur `cm` relaie /api/cm/, /api/tiktok/, /api/youtube/ et /api/auth/ vers `api`).
 // `npm run build` fait aussi un build SSR (src/prerender.tsx → dist-ssr/) pour pré-rendre les pages
 // publiques (scripts/prerender.mjs) ; le manifeste du build client lui donne les CSS de chaque page.
+// __CM_BUILD__ : date du build, affichée comme version du site (Réglages → Aide et à propos).
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react()],
+  define: { __CM_BUILD__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
   server: { port: 3003, proxy: { '/api': 'http://localhost:8001' } },
   build: isSsrBuild
     ? { target: 'node18', outDir: 'dist-ssr', emptyOutDir: true }

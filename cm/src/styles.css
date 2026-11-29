@@ -198,7 +198,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   -webkit-backdrop-filter: saturate(180%) blur(14px); border-bottom: 1px solid var(--border);
 }
 .appbar .brand { flex: none; }
-.appbar-title { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.appbar-title { font-family: var(--display); font-weight: 600; font-size: 18px; min-width: 0; }
+/* Téléphone : le titre de la page est dans la barre du haut ; le h1 de la page reste pour les lecteurs d'écran. */
+@media (max-width: 1023px) { .app .page-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .content { padding: 16px 16px calc(var(--tabbar-h) + 32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .content.no-tabbar { padding-bottom: 120px; }
 
@@ -214,7 +216,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tab-ic { position: relative; display: inline-flex; }
 .tab-count { position: absolute; top: -6px; left: 14px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; border: 2px solid var(--surface); }
 .side-btn { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-/* Menu de la roue crantée */
 .acc-actions { gap: 2px; align-items: center; margin-left: auto; flex: none; }
 .list > li.acc-row { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 0; }
 .acc-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -225,13 +226,22 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: color-mix(in srgb, var(--warn, #B45309) 12%, transparent); color: var(--text); }
 .acc-alert.danger { background: color-mix(in srgb, var(--danger, #B91C1C) 12%, transparent); }
 .acc-alert .btn { flex: none; }
+/* Menu de l'avatar (popover sur ordinateur, feuille « Moi » sur téléphone) ; .gearmenu-title sert aussi à la cloche. */
 .gearmenu-pop { width: 320px; padding: 6px; }
-.gearmenu { display: flex; flex-direction: column; gap: 6px; }
-.gearmenu-group + .gearmenu-group { border-top: 1px solid var(--border); padding-top: 6px; }
+.gearmenu { display: flex; flex-direction: column; gap: 2px; }
 .gearmenu-title { margin: 6px 10px 2px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .gearmenu-item { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 10px; border-radius: 12px; color: var(--text); text-decoration: none; }
 .gearmenu-item:hover { background: var(--surface-2); text-decoration: none; color: var(--text); }
 .gearmenu-ic { width: 34px; height: 34px; border-radius: 10px; background: var(--surface-2); display: grid; place-items: center; flex: none; }
+.me-btn { position: relative; gap: 4px; min-height: 44px; padding: 4px 6px; border-radius: 999px; }
+.me-badge { position: absolute; top: 2px; right: -2px; }
+.nav-badge.me-badge { margin: 0; transform: scale(.8); }
+.me-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--primary); flex: none; }
+.me-dot.me-badge { top: 6px; right: 4px; border: 2px solid var(--bg); width: 12px; height: 12px; }
+.side-dot { margin-left: auto; background: var(--danger); }
+.me-head { display: flex; align-items: center; gap: 12px; padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.me-logout { width: 100%; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 12px 12px; margin-top: 4px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.me-logout:hover { background: var(--surface-2); }
 /* L'assistant s'ouvre depuis la navigation : pas de bulle flottante dans l'application. */
 .assistant-in-nav .cm-assistant-bubble, .assistant-in-nav .kc-bubble { display: none !important; }
 .tabbar a.active svg { color: var(--primary); }
@@ -874,10 +884,17 @@ body:has(.actionbar) .kc-root, body:has(.actionbar) .cm-assistant-bubble { displ
 .stats-tabs > a { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; }
 .stats-tabs > a.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 
-/* ---------- Réglages et Mon compte (comme l'app : cartes par portée, lignes cliquables) ---------- */
-.settings { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; }
-.set-grid { display: grid; gap: 16px; grid-template-columns: 1fr; align-items: start; }
-@media (min-width: 900px) { .set-grid { grid-template-columns: 1fr 1fr; } }
+/* ---------- Réglages (comme l'app : sommaire de rubriques, lignes cliquables) ---------- */
+/* Téléphone : sommaire puis rubrique en pleine page ; ordinateur : sommaire à gauche, rubrique à droite. */
+.settings { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
+.set-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1100px; }
+.set-side { position: sticky; top: 88px; }
+.set-sum { gap: 12px; }
+.set-list { padding-top: 6px; padding-bottom: 6px; }
+.set-row.active { background: var(--surface-2); }
+.set-row.active > span > span:first-child { font-weight: 600; }
+.set-row.active + .set-row { border-top-color: transparent; }
+.set-me.active { border-color: var(--primary); }
 .set-card { gap: 6px; }
 .set-card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 4px; }
 .set-me { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--text); }
@@ -887,7 +904,6 @@ body:has(.actionbar) .kc-root, body:has(.actionbar) .cm-assistant-bubble { displ
 .set-row > svg:first-child { color: var(--muted); }
 .set-row:hover { background: var(--surface-2); }
 .set-row + .set-row { border-top: 1px solid var(--border); border-radius: 0; }
-.set-danger { border-color: var(--danger-border); }
 .look-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .look-pick button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 14px; border: 1.5px solid var(--border);
   background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; min-height: 44px; }

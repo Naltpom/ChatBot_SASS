@@ -125,7 +125,7 @@ export default function Accounts() {
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reloadAll(); setTimeout(() => setRefreshing(false), 600) }}>
       <Txt muted>{t('Les comptes et les groupes de cet espace ne sont visibles que dans cet espace.')}</Txt>
       <Row gap={space.sm}>
-        <Button small icon="users" title={t('Personnes')} flex onPress={() => router.push('/people')} />
+        <Button small icon="users" title={t('Partage')} flex onPress={() => router.push('/people')} />
         <Button small icon="folder" title={t('Bibliothèque')} flex onPress={() => router.navigate('/library')} />
       </Row>
       {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}

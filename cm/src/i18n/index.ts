@@ -6,8 +6,8 @@
 // Les traductions anglaises sont dans i18n/en/*.ts (un fichier par partie du site, même clé = le texte français).
 // Texte absent du dictionnaire : affiché en français (scripts : `npm run i18n:check` liste les manquants).
 //
-// Choix de la langue : réglage « Langue » (Réglages → Apparence), comme le thème : « Comme l'appareil »
-// par défaut (français si le navigateur est en français, sinon anglais), enregistré sur le compte.
+// Choix de la langue : réglage « Langue » (Réglages → Préférences) : « Automatique » par défaut (français si le
+// navigateur est en français, sinon anglais), enregistré sur le compte.
 export type Lang = 'fr' | 'en'
 export type LangPref = 'system' | Lang
 
@@ -86,5 +86,5 @@ export function locale(): string {
 }
 
 export const LANGS: { id: LangPref; label: string }[] = [
-  { id: 'system', label: 'Comme l’appareil' }, { id: 'fr', label: 'Français' }, { id: 'en', label: 'English' },
+  { id: 'system', label: 'Automatique' }, { id: 'fr', label: 'Français' }, { id: 'en', label: 'English' },
 ]

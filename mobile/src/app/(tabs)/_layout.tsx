@@ -2,7 +2,8 @@ import { FEATURES } from '../../lib/features'
 import { Tabs, useRouter } from 'expo-router'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ScopeTitle, HeaderActions } from '../../ui/ScopeBar'
+import { PageTitle, HeaderActions } from '../../ui/ScopeBar'
+import { SCOPED_TABS } from '../../lib/nav-logic'
 import { Icon, type IconName } from '../../ui/kit'
 import { useTheme } from '../../ui/theme'
 import { useRole } from '../../lib/session'
@@ -19,15 +20,17 @@ export default function TabsLayout() {
   const { canEdit } = useRole()
   const unread = useUnread()
   return (
-    <Tabs screenOptions={{
+    <Tabs screenOptions={({ route }) => ({
       headerStyle: { backgroundColor: c.bg }, headerShadowVisible: false, headerTitleAlign: 'left',
-      headerTitle: () => <ScopeTitle />, headerRight: () => <HeaderActions />,
+      // Titre de la page ; puce « Afficher : … » dessous sur Planning, Stats et Commentaires seulement.
+      headerTitle: ({ children }) => <PageTitle title={children} scoped={(SCOPED_TABS as readonly string[]).includes(route.name)} />,
+      headerRight: () => <HeaderActions />,
       tabBarActiveTintColor: c.primary, tabBarInactiveTintColor: c.muted,
       tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.border, height: 58 + insets.bottom, paddingTop: 6 },
       tabBarLabelStyle: { fontSize: 11, fontWeight: '600' }, sceneStyle: { backgroundColor: c.bg },
-    }}>
+    })}>
       {/* Barre du bas : Planning · Stats · « + » · Commentaires (compteur) · Assistant.
-          Bibliothèque, comptes, partage et réglages sont dans le menu de la roue crantée (en haut). */}
+          Bibliothèque, comptes, partage et réglages sont dans la feuille « Moi » de l'avatar (en haut). */}
       <Tabs.Screen name="index" options={{ title: t('Planning'), tabBarIcon: icon('calendar') }} />
       <Tabs.Screen name="stats" options={{ title: t('Stats'), tabBarIcon: icon('chart') }} />
       <Tabs.Screen name="publish" options={{

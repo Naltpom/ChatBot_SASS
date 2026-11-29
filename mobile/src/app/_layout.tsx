@@ -23,6 +23,7 @@ import { loadFonts } from '../ui/fonts'
 import { takeResume } from '../lib/app-icon'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
+import { PageTitle } from '../ui/ScopeBar'
 import { t } from '../lib/i18n'
 
 loadFonts()
@@ -66,7 +67,7 @@ function Gate() {
   useEffect(() => {
     if (!ready || !me || !onboarded || !me.twofa_enabled) return
     const id = me.id
-    const t = setTimeout(() => offerPasskey(id, () => router.push({ pathname: '/settings', params: { passkey: '1' } })), 1200)
+    const t = setTimeout(() => offerPasskey(id, () => router.push({ pathname: '/settings/security', params: { passkey: '1' } })), 1200)
     return () => clearTimeout(t)
   }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
   // Changement d'icône : si le téléphone a relancé l'app, on revient sur la page où l'on était (Réglages).
@@ -113,10 +114,14 @@ function Gate() {
         <Stack.Screen name="video/[id]" options={{ title: t('Fiche vidéo') }} />
         <Stack.Screen name="asset/[id]" options={{ title: t('Vidéo de la bibliothèque') }} />
         <Stack.Screen name="accounts" options={{ title: t('Comptes') }} />
-        <Stack.Screen name="people" options={{ title: t('Personnes et partage') }} />
-        <Stack.Screen name="drafts" options={{ title: t('Brouillons à valider') }} />
+        <Stack.Screen name="people" options={{ title: t('Partage') }} />
+        <Stack.Screen name="drafts" options={{ title: t('À valider'), headerTitle: ({ children }) => <PageTitle title={children} scoped /> }} />
         <Stack.Screen name="videos" options={{ title: t('Vidéos') }} />
-        <Stack.Screen name="settings" options={{ title: t('Réglages') }} />
+        <Stack.Screen name="settings/index" options={{ title: t('Réglages') }} />
+        <Stack.Screen name="settings/preferences" options={{ title: t('Préférences') }} />
+        <Stack.Screen name="settings/notifications" options={{ title: t('Notifications') }} />
+        <Stack.Screen name="settings/security" options={{ title: t('Sécurité et connexion') }} />
+        <Stack.Screen name="settings/help" options={{ title: t('Aide et à propos') }} />
         <Stack.Screen name="assistant-settings" options={{ title: t('Assistant IA') }} />
         <Stack.Screen name="activity" options={{ title: t('Activité') }} />
         <Stack.Screen name="account" options={{ title: t('Mon compte') }} />

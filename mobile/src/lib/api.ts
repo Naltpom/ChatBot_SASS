@@ -455,7 +455,6 @@ export const removeGroupShare = (org: number | null, groupId: number, shareId: n
 /** Profil : nom de l'espace perso et apparence commune au site et à l'app (`prefs_rev` : numéro de l'apparence). */
 export interface Profile { perso_name: string | null; palette?: 'warm' | 'ocean' | 'forest'; theme?: 'system' | 'light' | 'dark'; language?: 'system' | 'fr' | 'en'; prefs_rev?: number }
 export const getProfile = () => call<Profile>('/api/cm/profile')
-export const patchProfile = (perso_name: string) => send<Profile>('PATCH', '/api/cm/profile', { perso_name })
 export const patchAppearance = (body: { palette?: Profile['palette']; theme?: Profile['theme']; language?: Profile['language'] }) => send<Profile>('PATCH', '/api/cm/profile', body)
 
 // Inscription dans l'app : informations, conditions, âge minimum (api/src/routers/cm_mobile.py)
@@ -487,6 +486,8 @@ export function inviteToken(text: string): string | null {
 export type AbandonReason = 'no_video' | 'too_complex' | 'when' | 'accounts' | 'other'
 export const sendFeedback = (reason: AbandonReason, text?: string) =>
   send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'new_post_abandon', reason, text: text || undefined })
+/** « Donner mon avis » (Réglages → Aide et à propos), comme sur le site : copie par e-mail à l'équipe. */
+export const sendGeneralFeedback = (text: string) => send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text })
 
 // Connexion par empreinte (clé d'accès) : enregistrée depuis Réglages, utilisée à la place du code de double authentification.
 export const passkeyRegisterBegin = () => send<{ options: string }>('POST', '/api/cm/mobile/passkey/register/begin')
