@@ -1,6 +1,7 @@
 // Bêta et lancement (/admin/beta) : l'entonnoir de chaque parcours d'inscription caché (cm/src/parcours.ts), mesuré
 // par l'API (cm_journey_milestones, aucun outil tiers). Un visiteur compte une fois par étape ; « Temps écoulé » :
-// comptes provisoires effacés faute de finalisation.
+// comptes provisoires effacés faute de finalisation ; « Me prévenir » : intéressés par la future offre au Go (parcours
+// « discussion »).
 import { useEffect, useState } from 'react'
 import { getJourneyFunnel, type JourneyFunnel as Data } from '../api/parcours'
 import { Msg, Seg, Skeleton } from '../components/ui'
@@ -13,6 +14,7 @@ const NAME: Record<Journey, string> = { classique: 'Classique', planifier: 'Plan
 const STEP: Record<string, string> = {
   started: 'Parcours ouvert', account_created: 'Compte créé', account_connected: 'Compte connecté',
   post_scheduled: 'Publication programmée', drive_connected: 'Drive connecté', first_published: 'Première publication partie',
+  test_published: 'Publication de test envoyée', comment_seen: 'Commentaire vu',
 }
 
 export default function JourneyFunnel() {
@@ -50,7 +52,7 @@ export default function JourneyFunnel() {
                   </div>
                 ))}
                 <span className="small muted">
-                  {t('{n} comptes créés', { n: j.accounts })}{j.in_progress ? ` · ${t('{n} en cours', { n: j.in_progress })}` : ''}{j.expired ? ` · ${t('{n} temps écoulé', { n: j.expired })}` : ''}
+                  {t('{n} comptes créés', { n: j.accounts })}{j.in_progress ? ` · ${t('{n} en cours', { n: j.in_progress })}` : ''}{j.expired ? ` · ${t('{n} temps écoulé', { n: j.expired })}` : ''}{j.plan_notify ? ` · ${t('« Me prévenir » : {n}', { n: j.plan_notify })}` : ''}
                 </span>
               </section>
             )

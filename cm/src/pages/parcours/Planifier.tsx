@@ -365,7 +365,7 @@ function PlanningStep({ st, skew, onState, reload, onExpired, onRestart }: {
   )
 }
 
-function Finalise({ st, onState, reload }: { st: JourneyState; onState: (s: JourneyState) => void; reload: () => Promise<void> }) {
+export function Finalise({ st, onState, reload }: { st: JourneyState; onState: (s: JourneyState) => void; reload: () => Promise<void> }) {
   const { googleClientId } = useSession()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')

@@ -244,10 +244,11 @@ def _mock(mode: str, prompt: str) -> str:
     """MOCK_AI (dev, tests sans prestataire) : réponse fixe et prévisible, aucun appel réseau."""
     data = json.loads(prompt)
     if mode == "suggest":
-        words = [w for w in re.findall(r"[\wÀ-ÿ]+", data["description"]) if len(w) > 3][:4]
         first = data["description"].strip().rstrip(".")
-        return json.dumps({"title": first[:60], "caption": f"{first[:1].upper()}{first[1:]}. Dites-moi en commentaire ce que vous en pensez !",
-                           "hashtags": ["#" + w.lower() for w in words] or ["#video"]}, ensure_ascii=False)
+        words = sorted({w.lower() for w in re.findall(r"[\wÀ-ÿ]+", first) if len(w) > 5}, key=len, reverse=True)[:3]
+        title = " ".join(first.split()[:6])
+        return json.dumps({"title": title[:1].upper() + title[1:], "caption": f"{first[:1].upper()}{first[1:]}. Dites-moi en commentaire ce que vous en pensez !",
+                           "hashtags": ["#" + w for w in words] or ["#video"]}, ensure_ascii=False)
     return json.dumps({"title": data.get("title", ""), "caption": data.get("caption", ""),
                        "hashtags": data.get("hashtags", [])}, ensure_ascii=False)
 

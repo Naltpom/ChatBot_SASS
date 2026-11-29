@@ -82,7 +82,7 @@ const Maintenance = lazyPage(() => import('./pages/Maintenance'))
 const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
 const JourneyClassique = lazyPage(() => import('./pages/parcours/Classique'))
 const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
-const JourneySoon = lazyPage(() => import('./pages/parcours/shared').then(m => ({ default: m.JourneySoon })))
+const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
 const JourneyCallback = lazyPage(() => import('./pages/parcours/shared').then(m => ({ default: m.JourneyCallback })))
 
 const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia',
@@ -176,7 +176,9 @@ function Shell() {
 function JourneyPage({ journey }: { journey: Journey }) {
   return (
     <Suspense fallback={<Splash />}>
-      {journey === 'classique' ? <JourneyClassique /> : journey === 'planifier' ? <JourneyPlanifier /> : <JourneySoon />}
+      {journey === 'classique' ? <JourneyClassique /> : journey === 'planifier' ? <JourneyPlanifier /> : <JourneyDiscussion />}
+      {/* Demandes de confirmation (confirmDialog) : les parcours ont leur propre arbre, donc leur hôte. */}
+      <ConfirmHost />
     </Suspense>
   )
 }

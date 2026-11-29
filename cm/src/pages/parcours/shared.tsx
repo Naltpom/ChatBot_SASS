@@ -1,12 +1,11 @@
 // Pièces communes des parcours d'inscription cachés (cm/src/parcours.ts) : pages en noindex, cadre (même mise en
 // page que l'inscription), retour des connexions TikTok / YouTube / Instagram / Google Drive pendant un parcours
-// provisoire, et la petite page d'attente du parcours « discussion ».
+// provisoire.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { exchangeDriveOAuth, exchangeOAuth, PLATFORM_LABEL, type Platform } from '../../api'
 import { getJourney } from '../../api/parcours'
 import { Brand, Loading, Msg } from '../../components/ui'
-import { useSession } from '../../session'
 import { JOURNEY_PATHS, type Journey } from '../../parcours'
 import { t } from '../../i18n'
 import '../../parcours.css'
@@ -22,7 +21,7 @@ export function useNoIndex() {
 }
 
 /** Cadre des écrans de parcours : formulaire à gauche, panneau de marque à droite sur ordinateur. */
-export function JourneyFrame({ children, top, wide }: { children: ReactNode; top?: ReactNode; wide?: boolean }) {
+export function JourneyFrame({ children, top, wide, aside }: { children: ReactNode; top?: ReactNode; wide?: boolean; aside?: ReactNode }) {
   return (
     <div className="auth">
       <div className="auth-main">
@@ -32,7 +31,7 @@ export function JourneyFrame({ children, top, wide }: { children: ReactNode; top
       <aside className="auth-aside" aria-hidden="true">
         <div style={{ fontSize: 15, fontWeight: 600, color: '#a1a1a6' }}>TikTok · YouTube Shorts · Instagram Reels</div>
         <h2>{t('Planifiez une fois.')}<br /><span className="em">{t('Publiez partout.')}</span></h2>
-        <p style={{ color: '#d1d1d6', fontSize: 17, maxWidth: 420 }}>{t('Choisissez la vidéo et l’heure d’abord. Le compte se crée ensuite, en deux minutes.')}</p>
+        <p style={{ color: '#d1d1d6', fontSize: 17, maxWidth: 420 }}>{aside ?? t('Choisissez la vidéo et l’heure d’abord. Le compte se crée ensuite, en deux minutes.')}</p>
       </aside>
     </div>
   )
@@ -40,10 +39,13 @@ export function JourneyFrame({ children, top, wide }: { children: ReactNode; top
 
 /** Inscription finalisée (nouvelle session normale) : rechargement complet sur le planning, avec le message de bienvenue
  *  (état d'historique lu par le routeur comme `location.state`). */
-export function openPlanning() {
-  window.history.replaceState({ usr: { flash: t('Bienvenue ! Votre vidéo part dans votre Google Drive et sera publiée à l’heure prévue.') }, key: 'parcours', idx: 0 }, '', '/planning')
+export function openPlanning(flash?: string) {
+  window.history.replaceState({ usr: { flash: flash ?? t('Bienvenue ! Votre vidéo part dans votre Google Drive et sera publiée à l’heure prévue.') }, key: 'parcours', idx: 0 }, '', '/planning')
   window.location.reload()
 }
+
+/** Message d'arrivée sur le planning à la fin du parcours « discussion » (la vidéo de test est déjà publiée). */
+export const discussionWelcome = () => t('Bienvenue ! Votre compte est prêt et votre vidéo de test part dans votre Google Drive.')
 
 /** Retour d'une connexion (plateforme ou Google Drive) pendant un parcours provisoire : échange du code, puis retour
  *  au parcours. Drive : c'est la dernière étape ; si l'inscription est finalisée, la session devient normale et on
@@ -69,7 +71,7 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
       if (platform === 'drive') {
         await exchangeDriveOAuth(code, state)
         const s = await getJourney().catch(() => null)
-        if (s && !s.provisional) { openPlanning(); return }
+        if (s && !s.provisional) { openPlanning(journey === 'discussion' ? discussionWelcome() : undefined); return }
       } else {
         await exchangeOAuth(platform, code, state)
       }
@@ -83,20 +85,6 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
       <h1>{t('Connexion {platform}', { platform: label })}</h1>
       {!err && <Loading label={t('Connexion en cours…')} />}
       {err && <><Msg kind="err">{err}</Msg><Link to={back} className="btn btn-block">{t('Revenir à ma publication')}</Link></>}
-    </JourneyFrame>
-  )
-}
-
-/** Parcours « discussion » : construit ensuite sur les mêmes briques. En attendant, l'adresse ne mène à rien de cassé. */
-export function JourneySoon() {
-  useNoIndex()
-  const { me, launch } = useSession()
-  if (me && launch && launch.access !== 'provisional') return <Navigate to="/planning" replace />
-  return (
-    <JourneyFrame>
-      <h1>{t('Bientôt ici')}</h1>
-      <p className="muted">{t('Ce parcours n’est pas encore ouvert. Vous pouvez déjà créer votre compte.')}</p>
-      <Link className="btn btn-primary btn-lg btn-block" to={JOURNEY_PATHS.classique}>{t('Créer mon compte')}</Link>
     </JourneyFrame>
   )
 }
