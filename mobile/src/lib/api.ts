@@ -352,20 +352,6 @@ export const acceptAccountRequest = (id: number) => send<{ moved: boolean; moved
 export const declineAccountRequest = (id: number) => send<{ ok: boolean }>('POST', `/api/cm/account-requests/${id}/decline`)
 export const cancelAccountRequest = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/account-requests/${id}`)
 export const disputeAccountRequest = (id: number, message: string) => send<{ ok: boolean; message: string }>('POST', `/api/cm/account-requests/${id}/dispute`, { message })
-/** Ancienne reprise immédiate : gardée côté serveur pour le site, l'app passe par une demande. */
-export const claimAccount = (claim_token: string, org_id: number | null) => send<{ moved: boolean; moved_targets: number }>('POST', '/api/cm/accounts/claim', { claim_token, org_id })
-
-// Personnes et partage (par compte, par groupe ou tout l'espace)
-export interface PersonScope { all: boolean; groups: number[]; accounts: string[] }
-export interface Person {
-  user_id: number | null; invitation_id?: number; name: string | null; email: string; role: CmRole
-  owner: boolean; you: boolean; pending: boolean; scope: PersonScope
-}
-export type ShareWhat = { platform: Platform; account_id: number } | { group_id: number } | { all: true }
-export const share = (org: number | null, email: string, role: CmRole, what: ShareWhat) =>
-  send<{ org_id: number; ok: boolean; invited?: boolean; message?: string }>('POST', '/api/cm/shares', { org_id: org, email, role, ...what })
-export const accountAccess = (org: number | null, platform: Platform, id: number) =>
-  call<Person[]>(`/api/cm/shares/${platform}/${id}${org != null ? `?org_id=${org}` : ''}`)
 
 // Boîte de réception (commentaires, mot-clé, messages Instagram)
 export interface InboxAccount {
@@ -437,12 +423,6 @@ export interface Invitation {
 export const getInvitations = () => call<Invitation[]>('/api/cm/invitations')
 export const acceptInvitation = (id: number) => send<{ org_id: number }>('POST', `/api/cm/invitations/${id}/accept`)
 export const declineInvitation = (id: number) => send<{ ok: boolean }>('POST', `/api/cm/invitations/${id}/decline`)
-export interface GroupShare { id: number; email: string; name?: string | null; role: CmRole; pending?: boolean }
-export const getGroupShares = (org: number | null, groupId: number) => call<GroupShare[]>(`/api/cm/groups/${groupId}/shares${q(org)}`)
-export const addGroupShare = (org: number | null, groupId: number, email: string, role: CmRole) =>
-  send<GroupShare>('POST', `/api/cm/groups/${groupId}/shares${q(org)}`, { email, role })
-export const removeGroupShare = (org: number | null, groupId: number, shareId: number) =>
-  send<{ ok: boolean }>('DELETE', `/api/cm/groups/${groupId}/shares/${shareId}${q(org)}`)
 /** Profil : nom de l'espace perso et apparence commune au site et à l'app (`prefs_rev` : numéro de l'apparence). */
 export interface Profile { perso_name: string | null; palette?: 'warm' | 'ocean' | 'forest'; theme?: 'system' | 'light' | 'dark'; language?: 'system' | 'fr' | 'en'; prefs_rev?: number }
 export const getProfile = () => call<Profile>('/api/cm/profile')

@@ -21,11 +21,6 @@ import { Avatar, Empty, GroupDot, Icon, Msg, Sheet, Skeleton } from '../componen
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
 
-// Compatibilité : Accounts.tsx (chantier Comptes) ouvre encore la fiche d'un groupe d'ici ; à retirer avec lui.
-export function GroupShareSheet({ g, onClose }: { g: ManagedGroup; onClose: () => void }) {
-  return <GroupSheet g={g} onClose={onClose} onChanged={() => {}} />
-}
-
 const n_comptes = (n: number) => (n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n }))
 type Note = { kind: 'ok' | 'err' | 'info'; text: string } | null
 const VIEW_LABEL: Record<View, string> = { personnes: 'Personnes', groupes: 'Mes groupes', 'avec-moi': 'Partagé avec moi' }

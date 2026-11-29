@@ -1,14 +1,10 @@
-// Logique pure des comptes, groupes et du partage (testée avec Node, sans React Native).
+// Logique pure des comptes (testée avec Node, sans React Native).
 // Liste des comptes : même règle que le site (cm/src/pages/accounts-logic.ts) : ce qui demande une action
 // d'abord, puis par plateforme et par nom ; outils selon le NOMBRE de comptes : ≥ 6 pastilles de filtre,
 // ≥ 15 recherche, ≥ 50 sections (par groupe, sinon par plateforme), repliables, affichées par tranches.
-import type { Account, CmRole, Config, Group, GroupColor, Person, Platform } from '../../lib/api'
+import type { Account, Config, Group, GroupColor, Platform } from '../../lib/api'
 
 export const akey = (p: Platform, id: number) => `${p}:${id}`
-export function parseKey(k: string): { platform: Platform; account_id: number } {
-  const [platform, id] = k.split(':')
-  return { platform: platform as Platform, account_id: Number(id) }
-}
 /** Clé de la fiche compte (« tiktok:12 ») ; null si elle est mal formée. */
 export function parseAccountKey(k: string | null | undefined): { platform: Platform; id: number } | null {
   const m = /^(tiktok|youtube|instagram):(\d{1,10})$/.exec(k || '')
@@ -29,8 +25,6 @@ export function connectEnabled(config: Pick<Config, 'tiktok' | 'youtube' | 'inst
 export const groupsOf = <G extends Group>(groups: G[], a: Pick<Account, 'platform' | 'id'>) =>
   groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
 
-export const toggleIn = <T>(list: T[], v: T): T[] => (list.includes(v) ? list.filter(x => x !== v) : [...list, v])
-
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 /** Filtre d'une liste déjà chargée (choix des comptes d'un groupe ou d'un accès). */
 export function filterAccounts<A extends Pick<Account, 'name' | 'platform'> & { username?: string; handle?: string | null }>(list: A[], q: string): A[] {
@@ -38,10 +32,6 @@ export function filterAccounts<A extends Pick<Account, 'name' | 'platform'> & { 
   if (!t) return list
   return list.filter(a => fold(`${a.name || ''} ${a.username || ''} ${a.handle || ''} ${a.platform}`).includes(t))
 }
-
-export type GroupBody = { name: string; color: GroupColor; accounts: { platform: Platform; account_id: number }[] }
-export const groupBody = (name: string, color: GroupColor, picked: string[]): GroupBody =>
-  ({ name: name.trim(), color, accounts: picked.map(parseKey) })
 
 /** Jeton de reprise quand le compte est déjà relié ailleurs (erreur `account_taken`). */
 export function claimToken(e: unknown): string | null {
@@ -148,28 +138,4 @@ export function initiallyOpen<A extends Acc>(sections: Section<A>[]): Set<string
   return new Set(sections.filter(s => s.accounts.some(a => problemOf(a))).map(s => s.key))
 }
 
-// ---------- Personnes et partage ----------
-
-export const ROLE_CHOICES: [CmRole, string, string][] = [
-  ['editor', 'Peut publier', 'Programme, modifie et annule les publications.'],
-  ['viewer', 'Lecture seule', 'Voit le planning et les statistiques.'],
-  ['admin', 'Admin', 'Tout l’espace : comptes, groupes, personnes.'],
-]
-export const ROLE_NAME: Record<CmRole, string> = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' }
-export type PeopleSort = 'added' | 'name' | 'role'
-export const PEOPLE_SORTS: [PeopleSort, string][] = [['added', 'Ajout'], ['name', 'Nom'], ['role', 'Accès']]
-
-export function scopeText(p: Pick<Person, 'role' | 'scope'>, groupName: (id: number) => string | undefined, accountName: (k: string) => string | undefined): string {
-  if (p.role === 'admin' || p.scope.all) return 'Tous les comptes'
-  const parts = [...p.scope.groups.map(groupName), ...p.scope.accounts.map(accountName)].filter(Boolean)
-  return parts.length ? parts.join(', ') : 'Aucun compte'
-}
-export function personLine(p: Pick<Person, 'pending' | 'owner' | 'role' | 'scope'>, scope: string): string {
-  return `${p.pending ? 'Invitation envoyée · ' : ''}${p.owner ? 'Propriétaire · ' : ''}${scope}`
-}
-export function shareDoneText(r: { invited?: boolean; message?: string }, email: string, label: string): string {
-  if (r.message) return r.message
-  return r.invited ? `Invitation envoyée à ${email} : l’accès s’ouvrira à son inscription.` : `${email} a maintenant accès à ${label}.`
-}
-export const roleHint = (role: CmRole, desc: string, label: string) => (role === 'admin' ? desc : `${desc} Seulement ${label}.`)
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())

@@ -59,6 +59,7 @@ const EN: Record<string, string> = {
   'Connectez un compte pour publier': 'Connect an account to publish',
   'Une publication part sur un ou plusieurs comptes TikTok, YouTube ou Instagram. Connectez-en un, puis revenez ici.': 'A post goes out on one or more TikTok, YouTube or Instagram accounts. Connect one, then come back here.',
   'Explorer d’abord': 'Explore first',
+  'Voir les invitations dans Partage': 'See the invitations in Sharing',
 }
 
 export default EN

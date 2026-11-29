@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account, Group } from '../../lib/api'
 import {
-  applyFilter, claimToken, connectEnabled, filterAccounts, filterChips, groupBody, groupsOf, initiallyOpen, isEmail, listTools, matches,
-  parseAccountKey, parseKey, personLine, problemOf, scopeText, sectionsOf, shareDoneText, sortAccounts, stateOf, toggleIn,
+  applyFilter, claimToken, connectEnabled, filterAccounts, filterChips, groupsOf, initiallyOpen, isEmail, listTools, matches,
+  parseAccountKey, problemOf, sectionsOf, sortAccounts, stateOf,
 } from './logic.ts'
 
 const acc = (platform: Account['platform'], id: number, name: string, followers = 0, extra: Partial<Account> = {}): Account => ({
@@ -62,11 +62,6 @@ test('sections by group, then without group; by platform when no group', () => {
 test('groups', () => {
   assert.deepEqual(groupsOf([group], accounts[0]).map(g => g.id), [9])
   assert.deepEqual(groupsOf([group], accounts[2]), [])
-  assert.deepEqual(groupBody('  Ghost ', 'red', ['tiktok:1', 'youtube:2']),
-    { name: 'Ghost', color: 'red', accounts: [{ platform: 'tiktok', account_id: 1 }, { platform: 'youtube', account_id: 2 }] })
-  assert.deepEqual(parseKey('instagram:3'), { platform: 'instagram', account_id: 3 })
-  assert.deepEqual(toggleIn([1, 2], 2), [1])
-  assert.deepEqual(toggleIn([1], 2), [1, 2])
 })
 
 test('filterAccounts ignores case and accents', () => {
@@ -90,15 +85,7 @@ test('claimToken reads the account_taken error', () => {
   assert.equal(claimToken(null), null)
 })
 
-test('people texts', () => {
-  const gName = (id: number) => (id === 9 ? 'Ghost' : undefined)
-  const aName = (k: string) => (k === 'tiktok:1' ? 'Ghost Hands' : undefined)
-  assert.equal(scopeText({ role: 'admin', scope: { all: false, groups: [], accounts: [] } }, gName, aName), 'Tous les comptes')
-  assert.equal(scopeText({ role: 'editor', scope: { all: false, groups: [9], accounts: ['tiktok:1', 'x:2'] } }, gName, aName), 'Ghost, Ghost Hands')
-  assert.equal(scopeText({ role: 'viewer', scope: { all: false, groups: [], accounts: [] } }, gName, aName), 'Aucun compte')
-  assert.equal(personLine({ pending: true, owner: false, role: 'editor', scope: { all: true, groups: [], accounts: [] } }, 'Tous'), 'Invitation envoyée · Tous')
-  assert.equal(shareDoneText({ invited: true }, 'a@b.fr', 'X'), 'Invitation envoyée à a@b.fr : l’accès s’ouvrira à son inscription.')
-  assert.equal(shareDoneText({}, 'a@b.fr', 'tout l’espace'), 'a@b.fr a maintenant accès à tout l’espace.')
+test('isEmail', () => {
   assert.equal(isEmail('a@b.fr'), true)
   assert.equal(isEmail('a@b'), false)
 })

@@ -148,6 +148,8 @@ export function HeaderActions() {
   )
 }
 
+/** Invitation reçue, acceptée ou refusée sur place : utilisée par l'inscription (welcome). Ailleurs, les invitations
+ *  se traitent dans Partage ; la feuille « Afficher » n'y renvoie que par un lien. */
 export function InvitationCard({ inv }: { inv: Invitation }) {
   const { refresh, reloadGroups } = useSession()
   const n = Array.isArray(inv.accounts) ? inv.accounts.length : inv.accounts
@@ -166,6 +168,7 @@ export function InvitationCard({ inv }: { inv: Invitation }) {
 
 export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { c } = useTheme()
+  const router = useRouter()
   const { sel, setSel, groups, accounts, invitations } = useSession()
   const [q, setQ] = useState('')
   const needle = q.trim().toLowerCase()
@@ -179,10 +182,14 @@ export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: ()
   return (
     <Sheet visible={visible} title={t('Afficher')} onClose={onClose}>
       {invitations.length ? (
-        <View style={{ gap: space.sm }}>
-          <Label>{t('Invitations')}</Label>
-          {invitations.map(inv => <InvitationCard key={inv.id} inv={inv} />)}
-        </View>
+        <Card onPress={() => { onClose(); router.push('/people') }} accessibilityLabel={t('Voir les invitations dans Partage')}>
+          <Row gap={8}>
+            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} />
+            <Txt bold style={{ flex: 1 }}>{invitations.length > 1 ? t('{n} invitations', { n: invitations.length }) : t('{n} invitation', { n: invitations.length })}</Txt>
+            <Txt small color={c.primary}>{t('Voir dans Partage')}</Txt>
+            <Icon name="right" size={16} color={c.faint} />
+          </Row>
+        </Card>
       ) : null}
       <Chip label={t('Tous mes comptes et groupes')} selected={isAll} onPress={() => { setSel(['all']); onClose() }} />
       {groups.length ? (
