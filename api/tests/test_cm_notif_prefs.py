@@ -46,6 +46,7 @@ def test_catalog_platforms_and_channels():
                                                                           "new_login"]
     assert catalog.defaults(t["comments"], "critique")["email"] is False
     assert t["reconnect"].always == ("bell", "email") and t["reconnect"].key != t["failed"].key
+    assert t["new_login"].always == ("bell", "email")             # alerte de sécurité : jamais coupée
     # Anciennes clés de l'app et du site : « draft » = À terminer dans TikTok ; rien ne mène à « reconnect ».
     assert catalog.LEGACY_KEYS["draft"] == "tiktok_inbox" and "reconnect" not in catalog.LEGACY_KEYS.values()
     out = {e["key"]: e for e in catalog.catalog_out("en", {k: v.level for k, v in t.items()})}
@@ -482,7 +483,7 @@ async def test_notify_person_new_login(pg_session, cmenv, mails):
         cm_push._transport = None
     assert n == 0 and [m["title"] for m in expo] == ["Nouvelle connexion"] and expo[0]["data"]["type"] == "new_login"
     rows = (await db.execute(select(CmNotification))).scalars().all()
-    assert [(r.kind, r.data["link"]) for r in rows] == [("new_login", "/reglages/securite")]
+    assert [(r.kind, r.data["link"]) for r in rows] == [("new_login", "/reglages/securite#appareils")]
     assert len(mails) == 1 and "/reglages/securite" in mails[0]["text"] and "Chrome · Windows, Paris" in mails[0]["text"]
 
 

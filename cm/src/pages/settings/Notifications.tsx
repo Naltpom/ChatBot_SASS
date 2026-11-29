@@ -230,7 +230,7 @@ function Matrix({ data, onChange }: { data: NotifSettings; onChange: (x: NotifTy
               <span className="nt-txt">
                 <span className="strong">{x.label}</span>
                 <span className="small muted">{x.description}</span>
-                {x.always.includes('email') && <span className="tiny muted"><Icon name="shield" size={12} /> {t('Cloche et e-mail toujours actifs : sinon les publications de ce compte restent en pause sans que vous le sachiez.')}</span>}
+                {x.always.includes('email') && <span className="tiny muted"><Icon name="shield" size={12} /> {(x.key === 'new_login' ? t('Cloche et e-mail toujours actifs : c’est votre alerte si quelqu’un d’autre se connecte à votre compte.') : t('Cloche et e-mail toujours actifs : sinon les publications de ce compte restent en pause sans que vous le sachiez.'))}</span>}
               </span>
               <span className="nt-chans">
                 {CHANNELS.map(ch => {

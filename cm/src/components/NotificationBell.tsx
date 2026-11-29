@@ -24,7 +24,7 @@ const KIND_ICON: Record<NotifKind, IconName> = {
 const FALLBACK: Record<NotifKind, string> = {
   published: '/planning', failed: '/planning', draft: '/planning', comments: '/commentaires',
   messages: '/commentaires?vue=messages', storage: '/reglages/stockage', reconnect: '/comptes',
-  drafts_ready: '/a-valider', new_login: '/reglages/securite', invitation: '/partage',
+  drafts_ready: '/a-valider', new_login: '/reglages/securite#appareils', invitation: '/partage',
 }
 const linkOf = (n: Notif) => (n.data?.link && n.data.link.startsWith('/') && !n.data.link.startsWith('//') ? n.data.link : FALLBACK[n.kind] || '/planning')
 

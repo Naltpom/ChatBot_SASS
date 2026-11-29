@@ -216,7 +216,7 @@ async def open_session(db: AsyncSession, user, request: Optional[Request], respo
     await db.commit()
     _set_cookie(response, row)
     if alert:
-        await login_alerts.notify_new_login(db, user, label, now)
+        await login_alerts.notify_new_login(db, user, label, now, ref=f"web-session:{row.id}")
     return row
 
 

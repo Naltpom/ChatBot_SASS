@@ -8,9 +8,11 @@
 // - Appareils de confiance (« C'est mon appareil », choisi à la connexion sur le site), s'il y en a ;
 // - Mot de passe : dans Mon compte.
 // ?passkey=1 (proposition après la connexion, « Activer ») lance l'activation de l'empreinte une fois.
+// ?bloc=appareils (alerte « Nouvelle connexion », comme /reglages/securite#appareils sur le site) : l'écran
+// défile jusqu'aux appareils connectés.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
+import { View, type ScrollViewInstance } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { fmtAgo } from '../../lib/format'
 import { useSession } from '../../lib/session'
@@ -90,7 +92,7 @@ export default function Security() {
       }) },
     ])
   // Arrivée depuis la proposition après connexion (« Activer ») : on lance l'activation une fois.
-  const { passkey: autoPk } = useLocalSearchParams<{ passkey?: string }>()
+  const { passkey: autoPk, bloc } = useLocalSearchParams<{ passkey?: string; bloc?: string }>()
   const started = useRef(false)
   useEffect(() => {
     if (autoPk !== '1' || started.current || !me || !passkeyAvailable) return
@@ -229,12 +231,25 @@ export default function Security() {
     </Card>
   ) : null
 
+  // Arrivée depuis l'alerte « Nouvelle connexion » : une fois la page chargée, défiler jusqu'aux appareils.
+  const scroll = useRef<ScrollViewInstance>(null)
+  const devicesY = useRef<number | null>(null)
+  const scrolled = useRef(false)
+  const toDevices = () => {
+    if (bloc !== 'appareils' || scrolled.current || devicesY.current == null || !devs || !tf) return
+    scrolled.current = true
+    setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, (devicesY.current ?? 0) - 12), animated: true }), 150)
+  }
+  useEffect(toDevices, [bloc, devs, tf]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { scrolled.current = false }, [bloc])
+
   return (
     <View style={{ flex: 1 }}>
-    <Screen onRefresh={() => { load2fa(); loadDevs() }}>
+    <Screen onRefresh={() => { load2fa(); loadDevs() }} scrollRef={scroll}>
       {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
       {offer}
 
+      <View onLayout={e => { devicesY.current = e.nativeEvent.layout.y; toDevices() }}>
       <Card>
         <Label>{devs ? t('Appareils connectés · {n}', { n: sessions.length }) : t('Appareils connectés')}</Label>
         {!devs ? <Skeleton h={48} n={2} /> : (
@@ -267,6 +282,7 @@ export default function Security() {
           </>
         )}
       </Card>
+      </View>
 
       {verification}
 

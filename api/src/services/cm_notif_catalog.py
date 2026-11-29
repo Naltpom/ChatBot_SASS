@@ -19,7 +19,8 @@ message privé n'a rien à faire dans une boîte mail). Exception par compte « 
 de niveau critique ou important.
 
 « Un compte doit être reconnecté » : cloche et e-mail toujours actifs (sinon les publications du compte restent
-en pause sans que personne ne le sache) ; téléphone et navigateur réglables.
+en pause sans que personne ne le sache) ; téléphone et navigateur réglables. « Nouvelle connexion » : de même
+(c'est l'alerte quand quelqu'un d'autre ouvre le compte), son e-mail détaillé part de services/login_alerts.py.
 
 Niveaux réglés par l'admin : `levels(db)` part des niveaux du catalogue et applique ceux que rend le chargeur
 enregistré par `set_level_loader()` (le chantier admin y branche sa table ; sans chargeur : le catalogue).
@@ -115,7 +116,8 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "partage", "important", email=True, account=False, bell_kind="invitation"),
     NotifType("new_login", "Nouvelle connexion", "New sign-in",
               "Une connexion à votre compte depuis un appareil inconnu.", "A sign-in to your account from an unknown device.",
-              "securite", "critique", email=True, account=False, quiet_when_on_site=False, bell_kind="new_login"),
+              "securite", "critique", email=True, always=("bell", "email"), account=False, quiet_when_on_site=False,
+              bell_kind="new_login"),
 )}
 
 # Ancienne clé du réglage par appareil (app déjà installée, ancien site) → type du catalogue.

@@ -471,9 +471,10 @@ async def test_new_login_alert_only_for_unknown_devices(db_app, mails, monkeypat
     assert len(mails) == 1
     m = mails[0]
     assert m["to"] == ["nina@test.dev"] and m["subject"] == "Nouvelle connexion à Chapote" and m["kind"] == "new_login"
-    assert "Firefox · Mac" in m["body"] and "/reglages/securite" in m["body"] and "heure de Paris" in m["body"]
+    assert "Firefox · Mac" in m["body"] and "/reglages/securite#appareils" in m["body"] and "heure de Paris" in m["body"]
     notif = (await db.execute(select(CmNotification))).scalar_one()
-    assert notif.user_id == user.id and notif.kind == "new_login" and notif.data["link"] == "/reglages/securite"
+    assert notif.user_id == user.id and notif.kind == "new_login" and notif.data["link"] == "/reglages/securite#appareils"
+    assert notif.data["pref"] == "new_login" and notif.title == "Nouvelle connexion à Chapote" and "Firefox · Mac" in notif.body
     # Revu ensuite : plus d'alerte. En anglais si la personne a choisi l'anglais.
     async with _browser(FIREFOX_MAC, "10.0.4.5") as e:
         await _login(e, "nina@test.dev")
@@ -493,6 +494,51 @@ async def test_new_login_alert_only_for_unknown_devices(db_app, mails, monkeypat
     async with _browser("Expo/1017 CFNetwork/1490 Darwin/23.2.0", "10.0.4.8", app_name="cm-mobile") as h:
         await _login(h, "nina@test.dev")
     assert len(mails) == 3
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_new_login_alert_follows_notification_settings(db_app, mails, monkeypatch):
+    """L'alerte passe par les réglages de notifications : téléphone (même pendant une visite du site) et
+    navigateur réglables ; l'e-mail détaillé et la cloche toujours (impossible à couper), jamais un second
+    e-mail générique ; une seule alerte par connexion."""
+    import json
+
+    from src.services import cm_notif_email, cm_notif_prefs, cm_push
+    db = db_app
+    generic: list = []
+    monkeypatch.setattr(cm_notif_email, "send_account_email", lambda *a, **k: generic.append(a))
+    expo: list = []
+
+    def handler(request: httpx.Request):
+        body = json.loads(request.content)
+        expo.extend(body)
+        return httpx.Response(200, json={"data": [{"status": "ok"} for _ in body]})
+    monkeypatch.setattr(cm_push, "_transport", httpx.MockTransport(handler))
+    user = await _seed_user(db, email="pia@test.dev")
+    db.add(UserSession(user_id=user.id, sid="old", created_at=utcnow() - timedelta(days=3),
+                       last_seen_at=utcnow() - timedelta(days=3), expires_at=utcnow() + timedelta(days=80),
+                       user_agent=SAFARI_IPHONE, app="cm", method="password"))
+    db.add(CmMobileDevice(user_id=user.id, token_hash="p" * 64, platform="android",
+                          push_token="ExponentPushToken[pppppppppppp]", last_used_at=utcnow()))
+    db.add(CmProfile(user_id=user.id, web_seen_at=utcnow()))      # sur le site en ce moment : téléphone quand même
+    await db.commit()
+    async with _browser(FIREFOX_MAC, "10.0.5.1") as a:
+        await _login(a, "pia@test.dev")
+    assert len(mails) == 1 and generic == []
+    assert [m["title"] for m in expo] == ["Nouvelle connexion à Chapote"] and expo[0]["data"]["type"] == "new_login"
+    # L'e-mail ne se coupe pas ; le téléphone, si.
+    prefs = await cm_notif_prefs.prefs_of(db, user.id)
+    with pytest.raises(cm_notif_prefs.PrefsError):
+        prefs.set_channel("new_login", "email", False)
+    prefs.set_channel("new_login", "phone", False)
+    await cm_notif_prefs.save_prefs(db, user.id, prefs)
+    await db.commit()
+    async with _browser(EDGE_WIN, "10.0.5.2") as b:
+        await _login(b, "pia@test.dev")
+    assert len(mails) == 2 and len(expo) == 1 and generic == []
+    rows = (await db.execute(select(CmNotification).where(CmNotification.user_id == user.id))).scalars().all()
+    assert len(rows) == 2 and all(r.kind == "new_login" for r in rows)
 
 
 @pytest.mark.real_db

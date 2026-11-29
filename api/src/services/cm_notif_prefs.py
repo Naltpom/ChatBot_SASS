@@ -40,6 +40,13 @@ MAX_ACCOUNTS = 500
 ON_SITE = timedelta(minutes=2)
 SEEN_EVERY = timedelta(seconds=30)
 
+# Pourquoi un canal « toujours actif » ne se coupe pas (réponse 400 du PATCH).
+ALWAYS_WHY = {
+    "reconnect": "Ce réglage ne peut pas être coupé : sans lui, les publications du compte restent en pause.",
+    "new_login": ("Ce réglage ne peut pas être coupé : c'est votre alerte si quelqu'un d'autre se connecte "
+                  "à votre compte."),
+}
+
 
 class PrefsError(ValueError):
     """Réglage refusé (type ou canal inconnu, canal impossible à couper) : message pour l'utilisateur."""
@@ -129,7 +136,7 @@ class PersonPrefs:
             raise PrefsError("Type de notification inconnu.")
         if channel in t.always:
             if not on:
-                raise PrefsError("Ce réglage ne peut pas être coupé : sans lui, les publications du compte restent en pause.")
+                raise PrefsError(ALWAYS_WHY.get(key, ALWAYS_WHY["reconnect"]))
             return
         if channel == "email" and not email_offered(t, self.level(key)):
             if on:

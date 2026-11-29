@@ -56,6 +56,7 @@ const EN: Record<string, string> = {
   'Notifications de ce compte': 'Notifications for this account',
   'Les canaux (téléphone, navigateur, e-mail) restent ceux du réglage général.': 'Channels (phone, browser, email) stay those of the general setting.',
   'Ouvrir la fiche du compte': 'Open the account page',
+  'Cloche et e-mail toujours actifs : c’est votre alerte si quelqu’un d’autre se connecte à votre compte.': 'Bell and email always on: it’s your alert if someone else signs in to your account.',
 }
 
 export default EN
