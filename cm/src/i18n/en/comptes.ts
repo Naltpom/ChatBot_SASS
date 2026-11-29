@@ -115,6 +115,14 @@ const EN: Record<string, string> = {
   '{n} sélectionné': '{n} selected',
   'Tout le groupe': 'Whole group',
   'Aucune notification': 'No notifications',
+  // « À traiter » : comptes regroupés
+  '{n} comptes à reconnecter': '{n} accounts to reconnect',
+  '{n} comptes avec de nouvelles permissions': '{n} accounts with new permissions',
+  'Connexion expirée : les publications sur ces comptes sont en pause.': 'Connection expired: posts on these accounts are paused.',
+  'Reconnectez-les pour lire et répondre aux commentaires depuis Chapote.': 'Reconnect them to read and reply to comments from Chapote.',
+  'Comptes à reconnecter': 'Accounts to reconnect',
+  'Nouvelles permissions': 'New permissions',
+  'La page de connexion de la plateforme s’ouvre pour chaque compte ; revenez ici pour le suivant.': 'The platform’s sign-in page opens for each account; come back here for the next one.',
 }
 
 export default EN

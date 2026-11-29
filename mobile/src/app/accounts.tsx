@@ -123,7 +123,7 @@ export default function Accounts() {
       {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} home={home} busy={busy}
-        onOpen={open} onReconnect={a => connect(a.platform, a.org_id ?? null)} onShowAll={tools.chips ? () => setFilter('todo') : undefined}
+        onOpen={open} onReconnect={a => connect(a.platform, a.org_id ?? null)}
         onChanged={(text, err) => { setMsg(err ? { kind: 'err', text: err } : { kind: 'ok', text: text || '' }); reloadAll() }} />
 
       {!loaded && accounts.loading ? <Skeleton h={64} n={4} /> : null}

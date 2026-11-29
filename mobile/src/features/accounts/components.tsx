@@ -2,7 +2,7 @@
 // ligne d'un compte, pastilles de filtre, sections (≥ 50 comptes), bloc « À traiter » (comptes à reconnecter,
 // changements de propriétaire proposés, demandes de reprise), changement de propriétaire.
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import {
   acceptAccountRequest, acceptTransfer, cancelAccountRequest, cancelTransfer, declineAccountRequest, declineTransfer, disputeAccountRequest,
   transferAccount, PLATFORM_LABEL, type AccountRequest, type Group, type Platform, type Transfer,
@@ -52,7 +52,8 @@ export function FilterBar({ list, value, onChange }: { list: ManagedAccount[]; v
   const chips = filterChips(list)
   const label = (f: Filter) => (f === 'all' ? t('Tous') : f === 'todo' ? t('À traiter') : PLATFORM_LABEL[f])
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }} accessibilityLabel={t('Filtrer les comptes')}>
+    // Passe à la ligne plutôt que de couper une puce au bord de l'écran.
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }} accessibilityLabel={t('Filtrer les comptes')}>
       {chips.map(ch => (
         <Chip key={ch.value} selected={ch.value === value} onPress={() => onChange(ch.value)} label={`${label(ch.value)} ${ch.count}`}
           left={<>
@@ -60,7 +61,7 @@ export function FilterBar({ list, value, onChange }: { list: ManagedAccount[]; v
             {ch.alert ? <View accessibilityLabel={t('à traiter')} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.danger }} /> : null}
           </>} />
       ))}
-    </ScrollView>
+    </View>
   )
 }
 
@@ -138,18 +139,43 @@ function SectionTitle({ s }: { s: Section<ManagedAccount> }) {
 const REQUEST_STATUS: Record<AccountRequest['status'], string> = {
   pending: 'en attente de réponse', accepted: 'acceptée', declined: 'refusée', cancelled: 'annulée', expired: 'sans réponse',
 }
-const TODO_SHOWN = 5
+/** Un compte à reconnecter (ou à qui donner les nouvelles permissions), avec son bouton. */
+function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
+  a: ManagedAccount; busy: string | null; compact?: boolean; onOpen: (a: ManagedAccount) => void; onReconnect: (a: ManagedAccount) => void
+}) {
+  const { c } = useTheme()
+  const p = problemOf(a)
+  const can = canReconnect(a)
+  return (
+    <View style={{ gap: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
+      <Row gap={space.md}>
+        <Avatar src={a.avatar_url} name={accName(a)} platform={a.platform} size={32} />
+        <Txt small style={{ flex: 1 }}>
+          <Txt small bold onPress={() => onOpen(a)}>{accName(a)}</Txt>{' '}
+          {compact ? <Txt small muted>{PLATFORM_LABEL[a.platform]}</Txt>
+            : p === 'reconnect' ? t('Connexion expirée : les publications sur ce compte sont en pause.')
+            : a.platform === 'youtube' ? t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.')
+            : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.')}
+          {!can ? ` ${a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}` : ''}
+        </Txt>
+      </Row>
+      {can ? <Button small kind="primary" title={p === 'reconnect' ? t('Reconnecter') : t('Activer')} loading={busy === a.platform}
+        onPress={() => onReconnect(a)} style={{ alignSelf: 'flex-end' }} /> : null}
+    </View>
+  )
+}
 
 /** « À traiter » : seulement s'il y a quelque chose à faire, chaque ligne avec son bouton. En dessous, ce que
  *  j'attends des autres (proposition envoyée, demande de reprise envoyée). */
-export function TodoBlock({ accounts, transfers, requests, home, busy, onOpen, onReconnect, onChanged, onShowAll }: {
+export function TodoBlock({ accounts, transfers, requests, home, busy, onOpen, onReconnect, onChanged }: {
   accounts: ManagedAccount[]; transfers: { incoming: Transfer[]; outgoing: Transfer[] } | null
   requests: { incoming: AccountRequest[]; outgoing: AccountRequest[] } | null; home: number | null; busy: string | null
   onOpen: (a: ManagedAccount) => void; onReconnect: (a: ManagedAccount) => void
-  onChanged: (text: string | null, err?: string) => void; onShowAll?: () => void
+  onChanged: (text: string | null, err?: string) => void
 }) {
   const { c } = useTheme()
   const [dispute, setDispute] = useState<AccountRequest | null>(null)
+  const [batch, setBatch] = useState<'reconnect' | 'permissions' | null>(null)
   const [text, setText] = useState('')
   const [working, setWorking] = useState(false)
   const problems = accounts.filter(a => problemOf(a))
@@ -169,29 +195,29 @@ export function TodoBlock({ accounts, transfers, requests, home, busy, onOpen, o
   return (
     <Card style={todo ? { borderLeftWidth: 3, borderLeftColor: c.danger } : undefined}>
       <Txt bold size={17} accessibilityRole="header">{todo ? t('À traiter') : t('En attente')}</Txt>
-      {problems.slice(0, TODO_SHOWN).map(a => {
-        const p = problemOf(a)
-        const can = canReconnect(a)
+      {/* Une ligne par compte quand il est seul dans son cas ; sinon UNE ligne « 5 comptes à reconnecter » dont le
+          bouton ouvre la petite liste (une reconnexion à la fois). Chaque compte reste une seule fois dans la liste. */}
+      {(['reconnect', 'permissions'] as const).map(kind => {
+        const list = problems.filter(a => problemOf(a) === kind)
+        if (!list.length) return null
+        if (list.length === 1) return <ProblemRow key={kind} a={list[0]} busy={busy} onOpen={onOpen} onReconnect={onReconnect} />
         return (
-          <View key={akey(a.platform, a.id)} style={line}>
-            <Row gap={space.md}>
-              <Avatar src={a.avatar_url} name={accName(a)} platform={a.platform} size={32} />
-              <Txt small style={{ flex: 1 }}>
-                <Txt small bold onPress={() => onOpen(a)}>{accName(a)}</Txt>{' '}
-                {p === 'reconnect' ? t('Connexion expirée : les publications sur ce compte sont en pause.')
-                  : a.platform === 'youtube' ? t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.')
-                  : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.')}
-                {!can ? ` ${a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}` : ''}
-              </Txt>
-            </Row>
-            {can ? <Button small kind="primary" title={p === 'reconnect' ? t('Reconnecter') : t('Activer')} loading={busy === a.platform}
-              onPress={() => onReconnect(a)} style={{ alignSelf: 'flex-end' }} /> : null}
+          <View key={kind} style={line}>
+            <Txt small>
+              <Txt small bold>{kind === 'reconnect' ? t('{n} comptes à reconnecter', { n: list.length }) : t('{n} comptes avec de nouvelles permissions', { n: list.length })}</Txt>{' '}
+              {kind === 'reconnect' ? t('Connexion expirée : les publications sur ces comptes sont en pause.')
+                : t('Reconnectez-les pour lire et répondre aux commentaires depuis Chapote.')}
+            </Txt>
+            <Button small kind="primary" title={kind === 'reconnect' ? t('Reconnecter') : t('Activer')} onPress={() => setBatch(kind)} style={{ alignSelf: 'flex-end' }} />
           </View>
         )
       })}
-      {problems.length > TODO_SHOWN && onShowAll ? (
-        <Button small kind="ghost" title={t('Voir les {n} comptes à traiter', { n: problems.length })} onPress={onShowAll} style={{ alignSelf: 'flex-start' }} />
-      ) : null}
+      <Sheet visible={!!batch} title={batch === 'permissions' ? t('Nouvelles permissions') : t('Comptes à reconnecter')} onClose={() => setBatch(null)}>
+        <Txt small muted>{t('La page de connexion de la plateforme s’ouvre pour chaque compte ; revenez ici pour le suivant.')}</Txt>
+        {problems.filter(a => problemOf(a) === batch).map(a => (
+          <ProblemRow key={akey(a.platform, a.id)} a={a} busy={busy} compact onOpen={x => { setBatch(null); onOpen(x) }} onReconnect={onReconnect} />
+        ))}
+      </Sheet>
       {inT.map(tr => (
         <View key={`t${tr.id}`} style={line}>
           <Txt small>{t('{from} vous propose de devenir propriétaire de {account}.', { from: tr.from || t('Quelqu’un'), account: nameOf(tr) })}</Txt>
