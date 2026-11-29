@@ -89,6 +89,27 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
   « Mon Drive » (seulement dans un Drive partagé Workspace).
 - Routes : `routers/cm_library.py` ; services `gdrive_service.py`, `cm_library.py` ; tests `test_cm_library.py`.
 
+## Navigation et Réglages (web et app, mêmes libellés)
+
+- **Ordinateur** (`cm/src/components/Layout.tsx`) : barre latérale [+ Nouvelle publication] Planning · Stats ·
+  Commentaires · Assistant (si activé) · À valider (toujours visible) · « Gérer » : Comptes (● si un de mes comptes
+  est à reconnecter) · Partage (● invitations) · Bibliothèque. Barre du haut : titre de la page · cloche · avatar ▾
+  (Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin · Se déconnecter).
+- **Téléphone** (web et app, `mobile/src/ui/ScopeBar.tsx`) : en-tête = titre de la page · cloche · avatar ; l'avatar
+  ouvre la feuille « Moi » (Comptes · Partage · Bibliothèque · À valider · Réglages · Quoi de neuf · Aide et avis).
+  Sa pastille : le nombre d'invitations, sinon un point (compte à reconnecter, vidéos à valider), jamais une somme.
+  Puce « Afficher : … » sous le titre seulement sur Planning, Stats, Commentaires et À valider.
+  « Quoi de neuf » et « Administration » n'apparaissent qu'une fois leur page livrée (`cm/src/features.ts`,
+  `FEATURES.whatsNew` dans l'app).
+- **Réglages** = sommaire de rubriques, chacune avec son adresse : web `/reglages/compte|preferences|notifications|
+  securite|stockage|assistant-ia|aide` (sommaire à gauche sur ordinateur, `/reglages` ouvre « Mon compte ») ; app
+  `/settings` (sommaire), `/settings/preferences|notifications|security|help`, `/account`, `/storage`,
+  `/assistant-settings`. Les anciennes adresses (`/reglages#notifications`, `?avis=1`, `/avis`, `/settings?section=…`,
+  `?passkey=1`) mènent à la bonne rubrique.
+- **Préférences** : la langue et la couleur sont enregistrées sur le compte (`/api/cm/profile`, `prefs_rev`) ; le
+  thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `cm/src/appearance-logic.ts`,
+  `mobile/src/lib/appearance-logic.ts`). App Android : interrupteur « Icône assortie à la couleur » (module natif).
+
 ## Équipe, rôles et comptes uniques
 
 - **Rôles cm** dans une équipe (`cm_member_roles`, par e-mail, vaut pour les invitations) : `admin` (comptes,
@@ -124,7 +145,7 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
   perso est vide.
 - Filtre d'affichage : `?account=tiktok:12` sur toutes les routes `/api/cm` (un seul compte), en plus
   de `?group_id=`. Interface : barre de filtres (Tous · groupes · comptes, un geste) en haut des seules
-  pages de suivi (Accueil, Planning, Stats, Vidéos) ; défile au pouce sur mobile, va à la ligne sur
+  pages de suivi (Planning, Stats, Vidéos, Commentaires, À valider) ; défile au pouce sur mobile, va à la ligne sur
   ordinateur ; absente des pages de gestion (Comptes, Bibliothèque, Personnes), qui portent sur tout
   l'espace. Le composeur reprend le filtre choisi. Choix de l'espace (rare) : menu du compte.
 

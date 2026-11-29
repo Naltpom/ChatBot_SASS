@@ -1,5 +1,53 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : refonte « navigation ».
 const EN: Record<string, string> = {
+  // En-tête : titre de la page, puce « Afficher », avatar et feuille « Moi » (mêmes libellés que le site)
+  '{titre}. Afficher : {label}. Changer': '{titre}. Showing: {label}. Change',
+  'Afficher : {label}': 'Showing: {label}',
+  'Moi': 'Me',
+  'Moi ({what})': 'Me ({what})',
+  'Partage': 'Sharing',
+  'À valider': 'To review',
+  'Préférences': 'Preferences',
+  'Aide et avis': 'Help and feedback',
+  'Quoi de neuf': 'What’s new',
+  'Vidéos préparées automatiquement depuis votre Drive': 'Videos prepared automatically from your Drive',
+  '{n} invitation': '{n} invitation',
+  '{n} invitations': '{n} invitations',
+  '{n} compte à reconnecter': '{n} account to reconnect',
+  '{n} comptes à reconnecter': '{n} accounts to reconnect',
+  '{n} à valider': '{n} to review',
+  // Réglages : sommaire
+  'Sécurité et connexion': 'Security and sign-in',
+  'Aide et à propos': 'Help and about',
+  'Activées sur ce téléphone': 'On on this phone',
+  'Désactivées sur ce téléphone': 'Off on this phone',
+  'Non disponibles sur ce téléphone': 'Not available on this phone',
+  'Vérification en deux étapes activée': 'Two-step verification on',
+  'Vérification en deux étapes désactivée': 'Two-step verification off',
+  'Donner mon avis, conditions': 'Feedback, terms',
+  // Réglages : rubriques
+  'Automatique': 'Automatic',
+  'Aussi pour les notifications et les e-mails. Automatique : celle du téléphone.': 'Also used for notifications and emails. Automatic: the phone’s language.',
+  'Sur ce téléphone seulement. Automatique : clair ou sombre comme le téléphone.': 'On this phone only. Automatic: light or dark like the phone.',
+  'La même sur le site et dans l’app.': 'The same on the website and in the app.',
+  'Icône assortie à la couleur': 'Icon matching the colour',
+  'L’icône orange est celle par défaut.': 'The orange icon is the default one.',
+  'L’icône de l’app sur l’écran d’accueil, en {couleur}. Le téléphone peut relancer l’app.': 'The app icon on the home screen, in {couleur}. The phone may restart the app.',
+  'Activité (la cloche en haut de l’écran) garde toujours l’historique.': 'Activity (the bell at the top of the screen) always keeps the history.',
+  // Aide et à propos, « Donner mon avis » (mêmes questions que le site)
+  'Donner mon avis': 'Give feedback',
+  'Un souci, une idée : l’équipe lit chaque message.': 'A problem, an idea: the team reads every message.',
+  'Politique IA': 'AI policy',
+  'Trois questions, toutes facultatives. Seul ce que vous écrivez est envoyé.': 'Three questions, all optional. Only what you write is sent.',
+  'Comment publiez-vous vos vidéos aujourd’hui ?': 'How do you post your videos today?',
+  'Ex. 4 comptes, je publie le soir depuis mon téléphone…': 'E.g. 4 accounts, I post in the evening from my phone…',
+  'Qu’est-ce qui vous a bloqué ou agacé dans Chapote CM ?': 'What blocked or annoyed you in Chapote CM?',
+  'Un écran, une étape, un mot pas clair…': 'A screen, a step, an unclear word…',
+  'Que manque-t-il pour que vous l’utilisiez tous les jours ?': 'What’s missing for you to use it every day?',
+  'Répondez à au moins une question.': 'Answer at least one question.',
+  'L’envoi n’a pas marché. Réessayez dans un instant.': 'Sending failed. Try again in a moment.',
+  'Merci ! Votre avis est bien arrivé. C’est ce qui décide de la suite de Chapote CM.': 'Thank you! Your feedback was received. It shapes what comes next for Chapote CM.',
+  'Chapote CM {version} · cm.chapote.fr · même compte que chapote.fr': 'Chapote CM {version} · cm.chapote.fr · same account as chapote.fr',
 }
 
 export default EN
