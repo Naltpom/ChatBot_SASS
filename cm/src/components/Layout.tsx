@@ -18,6 +18,8 @@ import { NotificationBell } from './NotificationBell'
 import { Avatar, Brand, GroupDot, Icon, Sheet, type IconName } from './ui'
 import { ADMIN_ENABLED, WHATS_NEW_ENABLED } from '../features'
 import { avatarBadge, backTo, pageTitle, type Waiting } from '../nav'
+import LegalBanner from './LegalBanner'
+import { useNewsUnseen } from '../news'
 import { t } from '../i18n'
 
 // Barre du bas (téléphone) : Planning · Stats · « + » · Commentaires (compteur) · Assistant (ou Bibliothèque).
@@ -33,7 +35,7 @@ const MANAGE: NavItem[] = [
   { to: '/partage', label: 'Partage', icon: 'share', wait: 'invitations' },
   { to: '/bibliotheque', label: 'Bibliothèque', icon: 'folder' },
 ]
-const WHATS_NEW: NavItem[] = WHATS_NEW_ENABLED ? [{ to: '/quoi-de-neuf', label: 'Quoi de neuf', icon: 'star' }] : []
+const WHATS_NEW: NavItem[] = WHATS_NEW_ENABLED ? [{ to: '/quoi-de-neuf', label: 'Quoi de neuf', icon: 'star', wait: 'news' }] : []
 const ADMIN: NavItem[] = ADMIN_ENABLED ? [{ to: '/admin', label: 'Administration', icon: 'shield' }] : []
 /** Menu de l'avatar sur ordinateur (la barre latérale a déjà le reste) ; « Se déconnecter » en dessous. */
 const ME_MENU = (superadmin: boolean): NavItem[] => [
@@ -51,6 +53,7 @@ const isOn = (path: string, n: { to: string; also?: string[] }) => [n.to, ...(n.
 /** Ce qui attend, en clair (sous-titres de la feuille « Moi » et lecteurs d'écran). */
 const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))
   : k === 'reconnect' ? (n > 1 ? t('{n} comptes à reconnecter', { n }) : t('{n} compte à reconnecter', { n }))
+  : k === 'news' ? (n > 1 ? t('{n} nouveautés', { n }) : t('{n} nouveauté', { n }))
   : t('{n} à valider', { n })
 const badgeText = (n: number) => (n > 99 ? '99+' : String(n))
 
@@ -255,7 +258,8 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   useEffect(() => { getProposalCount(scope).then(r => setDrafts(r.open)).catch(() => setDrafts(0)) }, [scope, pathname])
   // Comptes à reconnecter : seulement les miens (reconnecter est le geste du propriétaire).
   const reconnect = accounts.filter(a => a.needs_reconnect && a.mine !== false).length
-  const waiting: Waiting = { invitations, reconnect, drafts }
+  const news = useNewsUnseen()
+  const waiting: Waiting = { invitations, reconnect, drafts, news }
   const unread = useUnread(pathname)
   const unreadLabel = unread > 1 ? t('{n} commentaires ou messages non lus', { n: unread }) : t('{n} commentaire ou message non lu', { n: unread })
   // L'assistant s'ouvre depuis la navigation : plus de bulle flottante dans l'application.
@@ -297,7 +301,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
       <div style={{ minWidth: 0 }}>
         <header className="appbar">
           {back
-            ? <Link to={back} className="btn btn-ghost icon-btn only-mobile" aria-label={back === '/reglages' ? t('Retour aux réglages') : t('Retour au planning')}><Icon name="left" /></Link>
+            ? <Link to={back} className="btn btn-ghost icon-btn only-mobile" aria-label={back === '/reglages' ? t('Retour aux réglages') : back === '/admin' ? t('Retour à l’administration') : t('Retour au planning')}><Icon name="left" /></Link>
             : <span className="only-mobile row-nw" style={{ flex: 'none' }}><Brand to="/planning" /></span>}
           {title && <span className="appbar-title ellipsis">{title}</span>}
           <span className="grow" />
@@ -305,6 +309,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
         </header>
         {filtered && <ScopeBar />}
         <main id="contenu" className={`content${composing ? ' no-tabbar' : ''}`}>
+          <LegalBanner />
           {!pathname.startsWith('/drive/') && <StorageGate />}
           <PageBoundary path={pathname}><Suspense fallback={fallback ?? null}><Outlet /></Suspense></PageBoundary>
         </main>
