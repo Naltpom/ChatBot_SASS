@@ -1568,9 +1568,11 @@ async def _check_daily_posts(db: AsyncSession, tenant: Tenant) -> None:
                             f"Limite de {settings.CM_DAILY_POSTS} publications créées par 24 h atteinte pour vos comptes. Réessayez plus tard.")
 
 
-async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned: list) -> None:
+async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned: list, illimite: bool = False) -> None:
     """Version d'essai : une seule cible, Instagram en Reel d'essai, sur un compte où la publication principale
-    (même espace, pas annulée) part aussi en essai ; CM_IG_TRIAL_MAX versions au plus, la principale comprise."""
+    (même espace, pas annulée) part aussi en essai ; CM_IG_TRIAL_MAX versions au plus, la principale comprise.
+    `illimite` (superadmin) : pas de plafond de versions ; reste la limite d'Instagram (50 publications par compte
+    sur 24 h glissantes, content_publishing_limit), vérifiée à la publication."""
     main = await db.get(CmPost, main_id)
     if main is None or not _same(main, tenant) or main.variant_of is not None or main.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication principale introuvable.")
@@ -1585,7 +1587,7 @@ async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned
                             "La publication principale ne part pas en Reel d'essai sur ce compte Instagram.")
     n = (await db.execute(select(func.count()).select_from(CmPost).where(
         CmPost.variant_of == main.id, CmPost.status != POST_CANCELLED))).scalar() or 0
-    if n + 1 >= settings.CM_IG_TRIAL_MAX:
+    if not illimite and n + 1 >= settings.CM_IG_TRIAL_MAX:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             f"{settings.CM_IG_TRIAL_MAX} versions d'essai au plus (la principale comprise).")
 
@@ -1700,7 +1702,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
                                   asset.mime_type if asset else None, asset.duration_sec if asset else None, size,
                                   body.rights)
     if body.variant_of is not None:
-        await _check_variant(db, tenant, body.variant_of, planned)
+        await _check_variant(db, tenant, body.variant_of, planned, illimite=bool(getattr(user, "is_superadmin", False)))
     # Stockage : un Drive relié obligatoire ; la vidéo envoyée doit tenir dans le stockage choisi pour ses comptes.
     org = await db.get(Organization, tenant.org_id) if tenant.org_id else None
     owner = await db.get(User, org.owner_user_id) if org and org.owner_user_id != user.id else None
