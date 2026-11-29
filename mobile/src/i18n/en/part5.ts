@@ -254,5 +254,9 @@ const EN: Record<string, string> = {
   "Instagram : nouvelles permissions": "Instagram: new permissions",
   "commentaires et messages depuis Chapote": "comments and messages from Chapote",
   "Tout marquer comme lu": "Mark all as read",
+  "Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.": "New permission: read and reply to YouTube comments from Chapote.",
+  "Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.": "Google can now give Chapote access to this channel’s comments. Reconnect it and accept the new permission: nothing else changes.",
+  "YouTube : nouvelle permission": "YouTube: new permission",
+  "commentaires depuis Chapote": "comments from Chapote",
 }
 export default EN

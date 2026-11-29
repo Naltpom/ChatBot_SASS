@@ -13,7 +13,7 @@ export function ReconnectDialog({ platform, accountId, onClose }: { platform: Pl
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const expired = !!a?.needs_reconnect
-  const upgrade = !expired && platform === 'instagram' && (a?.missing_scopes?.length ?? 0) > 0
+  const upgrade = !expired && (a?.missing_scopes?.length ?? 0) > 0
   const name = a?.name || PLATFORM_LABEL[platform]
   const go = async () => {
     setBusy(true); setErr('')
@@ -34,7 +34,7 @@ export function ReconnectDialog({ platform, accountId, onClose }: { platform: Pl
         </div>
         <p className="small" style={{ margin: 0 }}>
           {expired ? t('La connexion à {platform} a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.', { platform: PLATFORM_LABEL[platform] })
-            : upgrade ? t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')
+            : upgrade ? (platform === 'youtube' ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.') : t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.'))
             : t('Ce compte est déjà à jour : rien à faire.')}
         </p>
         {err && <Msg kind="err">{err}</Msg>}

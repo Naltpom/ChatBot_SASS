@@ -1,6 +1,6 @@
 # Politique de confidentialité – Module de publication YouTube (Chapote Publisher)
 
-Dernière mise à jour : 24 novembre 2026.
+Dernière mise à jour : 29 novembre 2026.
 
 La présente politique décrit comment le module de publication YouTube de Chapote (**Chapote Publisher**), utilisé depuis l'Espace client et depuis **Chapote CM** ([cm.chapote.fr](https://cm.chapote.fr), gestion des réseaux sociaux), traite les données obtenues auprès de Google et de YouTube, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés. Elle complète la [Politique de confidentialité de Chapote](/legal/confidentialite).
 
@@ -17,6 +17,8 @@ Chapote Publisher est un module de l'Espace client de Chapote. Il permet aux cli
 
 - `https://www.googleapis.com/auth/youtube.upload` : envoyer des vidéos sur la chaîne ;
 - `https://www.googleapis.com/auth/youtube.readonly` : lire le nom, l'identifiant et l'image de la chaîne connectée, l'état de traitement des vidéos envoyées par Chapote et, dans Chapote CM, les **chiffres publics** de la chaîne (vues, abonnés, nombre de vidéos) et de ses vidéos récentes (titre, date, durée, miniature, vues, j'aime, commentaires).
+
+**Boîte de réception des commentaires (Chapote CM).** Pour lire les commentaires des vidéos de la chaîne, y répondre et en masquer depuis Chapote CM, Chapote demande l'autorisation `https://www.googleapis.com/auth/youtube.force-ssl`. Cette autorisation couvre aussi l'envoi des vidéos et la lecture de la chaîne : une fois validée par Google, **elle est demandée seule**, à la place des deux autorisations ci-dessus (minimum nécessaire). Les chaînes connectées avant gardent leurs autorisations jusqu'à ce que leur titulaire choisisse de les reconnecter (bouton « Activer » de la page Comptes). Chapote n'utilise cette autorisation que pour : envoyer les vidéos programmées par le client, lire les informations et chiffres publics de la chaîne et de ses vidéos, lire les commentaires de ses vidéos récentes, publier les réponses écrites par le client et masquer (« en attente d'examen ») les commentaires qu'il choisit. Chapote ne supprime jamais de vidéo, ne modifie ni notes, ni sous-titres, ni métadonnées existantes, et n'agit jamais sans une action du client.
 
 ## 3. Données traitées
 
@@ -60,7 +62,7 @@ Ces mesures protègent les données obtenues via les API Google et YouTube (jeto
 - **Contrôle d'accès** : une chaîne connectée n'est accessible qu'aux membres de l'espace du client (espace personnel ou équipe), selon leur rôle ; chaque demande est vérifiée par le serveur. Seul un administrateur de l'espace peut connecter une chaîne, et seuls le membre qui l'a connectée ou un administrateur peuvent la déconnecter. Les comptes d'administration du service Chapote sont protégés par une double authentification obligatoire (application d'authentification ou clé d'accès).
 - **Cloisonnement** : les vidéos sont stockées dans un espace temporaire du serveur, jamais publié sur Internet. La base de données n'est pas exposée sur Internet : seule l'application y accède.
 - **Journaux** : les jetons OAuth et le contenu des vidéos ne sont jamais écrits dans les journaux. Les journaux d'accès de l'application et de ses serveurs web n'enregistrent aucun paramètre d'adresse (codes d'autorisation OAuth, liens signés). Seule exception : si l'application est momentanément injoignable (par exemple pendant une mise à jour), le journal d'erreurs du serveur web peut noter l'adresse complète d'une requête. Ces journaux sont conservés 14 jours au plus, et un code d'autorisation OAuth ne sert qu'une fois et expire rapidement.
-- **Minimisation** : seules les autorisations nécessaires sont demandées : `https://www.googleapis.com/auth/youtube.upload` et `https://www.googleapis.com/auth/youtube.readonly`. L'autorisation `https://www.googleapis.com/auth/youtube.force-ssl` n'est demandée que pour la boîte de réception, une fois celle-ci activée (section 3). Les données ne sont conservées que pendant les durées de la section 7.
+- **Minimisation** : seules les autorisations nécessaires sont demandées : `https://www.googleapis.com/auth/youtube.upload` et `https://www.googleapis.com/auth/youtube.readonly`, ou, une fois la boîte de réception validée par Google, `https://www.googleapis.com/auth/youtube.force-ssl` seule, qui les remplace (section 2). Les commentaires sont lus pour les vidéos des 30 derniers jours seulement ; les réponses et le masquage ne partent que sur une action explicite du client. Les données ne sont conservées que pendant les durées de la section 7.
 - **Violation de données** : en cas de violation de données à caractère personnel, l'éditeur notifie la CNIL dans les 72 heures et informe les personnes concernées lorsque la loi l'exige (articles 33 et 34 du RGPD).
 
 ## 7. Durées de conservation
@@ -70,6 +72,7 @@ Ces mesures protègent les données obtenues via les API Google et YouTube (jeto
 - **Historique des publications** et informations de la chaîne : **12 mois** après la publication, puis supprimés.
 - **Informations de la chaîne** : actualisées au moins tous les 30 jours tant que la chaîne est connectée.
 - **Chiffres** (Chapote CM) : actualisés au plus tard tous les 30 jours tant que la chaîne est connectée ; supprimés dès que la chaîne est déconnectée.
+- **Commentaires** (boîte de réception, Chapote CM) : relus au plus toutes les quelques heures pour les vidéos des 30 derniers jours ; tous les commentaires de la chaîne et les réponses enregistrées sont supprimés **dès la déconnexion** de la chaîne, et au plus tard **12 mois** après leur relevé.
 - La suppression du compte Chapote ou de l'équipe entraîne la suppression des chaînes connectées et de l'historique associé.
 
 ## 8. Révocation de l'accès

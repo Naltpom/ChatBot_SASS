@@ -168,7 +168,7 @@ function Transfers({ onChanged }: { onChanged: (text: string) => void }) {
 }
 
 export default function Accounts() {
-  const { org, config, groups, reloadGroups, picked, toggleGroup, spaces, ownerOf } = useSession()
+  const { org, config, groups, reloadGroups, picked, toggleGroup, spaces, ownerOf, me } = useSession()
   const loc = useLocation()
   const accounts = useLoad(() => getAccounts(ALL), ['all'])
   type ASort = 'name' | 'followers' | 'views' | 'connected'
@@ -340,6 +340,14 @@ export default function Accounts() {
                     {!lst.q && !enabled(p) && <p className="muted small" style={{ margin: 0 }}>{t(UNAVAILABLE(p))}</p>}
                   </div>
                 )}
+                {/* Équipe Chapote : connexion YouTube avec la permission « commentaires » en attente de validation
+                    Google (vidéo de démonstration). Invisible pour les autres. */}
+                {p === 'youtube' && me?.is_superadmin && canAdmin && (
+                  <button type="button" className="linkbtn small" style={{ alignSelf: 'flex-start' }} disabled={busy === 'yt-test'}
+                          onClick={async () => { setBusy('yt-test'); try { window.location.assign((await startOAuth('youtube', org, { commentsTest: true })).authorize_url) } catch (e) { setMsg({ kind: 'err', text: (e as Error).message }); setBusy(null) } }}>
+                    {t('Connexion de test : commentaires YouTube (équipe)')}
+                  </button>
+                )}
                 {list.length > 0 && (
                   <ul className="list">
                     {list.map(a => <AccountRow key={a.id} a={a} groups={groupsOf(a)} busy={busy} canAdmin={adminOf(a)} owner={ownerOf(a)}
@@ -447,11 +455,11 @@ function PlatformPager({ tab, onTab, counts, children }: { tab: Platform; onTab:
 function AccountRow({ a, groups, busy, canAdmin, owner, onSync, onRemove, onReconnect, onTransfer, onPublicDomain }:
   { a: Account; groups: Group[]; busy: string | null; canAdmin: boolean; owner: string | null; onSync: () => void; onRemove: () => void; onReconnect: () => void; onTransfer: () => void; onPublicDomain: (v: boolean) => void }) {
   const st = accountState(a)
-  const upgrade = a.platform === 'instagram' && (a.missing_scopes?.length ?? 0) > 0 && !a.needs_reconnect
+  const upgrade = (a.missing_scopes?.length ?? 0) > 0 && !a.needs_reconnect
   // Ce qui demande une action : une alerte pleine largeur, avec son bouton.
   const alert = a.needs_reconnect
     ? { text: t('Connexion expirée : les publications sur ce compte sont en pause.'), cta: t('Reconnecter') }
-    : upgrade ? { text: t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.'), cta: t('Activer') } : null
+    : upgrade ? { text: a.platform === 'youtube' ? t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.') : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.'), cta: t('Activer') } : null
   return (
     <li className="acc-row">
       <div className="acc-top">

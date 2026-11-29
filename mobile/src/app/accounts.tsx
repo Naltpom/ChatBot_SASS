@@ -70,7 +70,7 @@ export default function Accounts() {
   useEffect(() => { if (reconnect) setReco(reconnect) }, [reconnect])
   const recoAcc = reco ? all.find(a => `${a.platform}:${a.id}` === reco) : undefined
   const recoExpired = !!recoAcc?.needs_reconnect
-  const recoUpgrade = !recoExpired && recoAcc?.platform === 'instagram' && (recoAcc?.missing_scopes?.length ?? 0) > 0
+  const recoUpgrade = !recoExpired && (recoAcc?.missing_scopes?.length ?? 0) > 0
   const reloadAll = () => { accounts.reload(); shown.reload(); transfers.reload(); requests.reload(); reloadGroups() }
   // Retour dans l'app (après la connexion d'un compte dans le navigateur) : comptes et transferts relus.
   useEffect(() => {
@@ -241,7 +241,7 @@ export default function Accounts() {
         onClose={() => setReco(null)}>
         <View style={{ gap: space.md }}>
           <Txt>{recoExpired ? t('La connexion a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.')
-            : recoUpgrade ? t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')
+            : recoUpgrade ? (recoAcc?.platform === 'youtube' ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.') : t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.'))
             : t('Ce compte est déjà à jour : rien à faire.')}</Txt>
           {(recoExpired || recoUpgrade) && recoAcc ? (
             <Button kind="primary" title={recoExpired ? t('Reconnecter maintenant') : t('Activer maintenant')} loading={busy === recoAcc.platform}

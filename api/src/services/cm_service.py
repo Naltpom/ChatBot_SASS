@@ -153,6 +153,8 @@ def account_view(platform: str, acc, stat: Optional[CmAccountStat] = None,
         out["can_draft"] = "video.upload" in (acc.scopes or "").split(",")
     if platform == "youtube":
         out["handle"] = acc.handle
+        # Nouvelles permissions (commentaires) une fois YOUTUBE_SCOPE_MODE=force_ssl : une reconnexion suffit.
+        out["missing_scopes"] = yt.missing_scopes(acc)
         out["public_domain_only"] = bool(getattr(acc, "public_domain_only", False))
     if platform == "instagram":
         out["username"] = acc.username

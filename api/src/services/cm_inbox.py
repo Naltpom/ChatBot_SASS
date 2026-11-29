@@ -50,6 +50,8 @@ PENDING = {
     "tiktok": "TikTok ne donne pas accès aux commentaires aux applications comme Chapote : répondez dans l'appli TikTok.",
     "reconnect_ig": "Reconnectez ce compte (page Comptes, « Activer ») pour lire et répondre aux commentaires et messages "
                     "depuis Chapote : la permission est disponible, il suffit de l'accepter.",
+    "reconnect_yt": "Reconnectez cette chaîne (page Comptes, « Activer ») pour lire et répondre aux commentaires YouTube "
+                    "depuis Chapote : la permission est disponible, il suffit de l'accepter.",
     "routine_dm": "Les messages de ce compte (géré par la routine) se lisent dans Instagram.",
 }
 
@@ -66,8 +68,9 @@ def capabilities(platform: str, acc) -> dict:
     if platform == "youtube":
         # Lire comme répondre demande youtube.force-ssl (en attente de validation Google).
         ok = bool(settings.YOUTUBE_COMMENTS_ENABLED) and yt.has_scope(acc, yt.SCOPE_FORCE_SSL)
-        return {"read": ok, "reply": ok, "hide": ok, "private_reply": False, "messages": False,
-                "source": "api", "notice": None if ok else PENDING["read_yt"]}
+        upgrade = not ok and bool(yt.missing_scopes(acc))      # permission validée : il suffit de reconnecter
+        return {"read": ok, "reply": ok, "hide": ok, "private_reply": False, "messages": False, "reconnect": upgrade,
+                "source": "api", "notice": None if ok else PENDING["reconnect_yt" if upgrade else "read_yt"]}
     if acc.mode == IG_MODE_ROUTINE:
         return {"read": True, "reply": True, "hide": True, "private_reply": True, "messages": False,
                 "source": "routine", "notice": None}

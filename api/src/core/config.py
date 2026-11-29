@@ -206,6 +206,9 @@ class Settings(BaseSettings):
     INSTAGRAM_EXTRA_SCOPES: str = ""
     # Google : https://www.googleapis.com/auth/youtube.force-ssl (répondre / modérer les commentaires).
     YOUTUBE_EXTRA_SCOPES: str = ""
+    # « force_ssl » une fois youtube.force-ssl validé par Google : demandé seul à la connexion (commentaires
+    # compris) ; les chaînes connectées avant voient « Activer » (reconnexion). Vide = upload + readonly.
+    YOUTUBE_SCOPE_MODE: str = ""
     # Lecture des commentaires YouTube (scope readonly déjà accordé) : activée après la vérification Google.
     YOUTUBE_COMMENTS_ENABLED: bool = False
     INSTAGRAM_CLIENT_ID: str | None = None

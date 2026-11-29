@@ -114,8 +114,10 @@ export function NotificationBell() {
   for (const a of accounts) {
     if (a.needs_reconnect) todo.push({ key: `r${a.platform}${a.id}`, icon: 'link', platform: a.platform, title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }),
       text: `${a.name || ''} · ${t('les publications sur ce compte sont en pause')}`, go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
-    else if (a.platform === 'instagram' && (a.missing_scopes?.length ?? 0) > 0) todo.push({ key: `u${a.id}`, icon: 'link', platform: 'instagram', title: t('Instagram : nouvelles permissions'),
-      text: `${a.name || ''} · ${t('commentaires et messages depuis Chapote')}`, go: () => { setOpen(false); setReco({ platform: 'instagram', accountId: a.id }) } })
+    else if ((a.missing_scopes?.length ?? 0) > 0) todo.push({ key: `u${a.platform}${a.id}`, icon: 'link', platform: a.platform,
+      title: a.platform === 'youtube' ? t('YouTube : nouvelle permission') : t('Instagram : nouvelles permissions'),
+      text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`,
+      go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
   }
 
   const label = unread ? (unread > 1 ? t('Notifications ({n} non lues)', { n: unread }) : t('Notifications (1 non lue)')) : t('Notifications')

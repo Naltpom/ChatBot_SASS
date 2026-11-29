@@ -201,6 +201,9 @@ class StartIn(BaseModel):
     org_id: Optional[int] = None
     # Site d'où part la connexion (retour sur chapote.fr ou cm.chapote.fr).
     app: Literal["chapote", "cm"] = "chapote"
+    # Connexion de test (superadmin seulement) : demande youtube.force-ssl, en attente de validation Google,
+    # pour filmer la vidéo de démonstration sans le montrer aux autres utilisateurs.
+    comments_test: bool = False
 
 
 @router.post("/oauth/start")
@@ -212,10 +215,12 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
     if not await oauth_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives de connexion YouTube. Réessayez dans une heure.")
+    if body.comments_test and not user.is_superadmin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Connexion de test réservée à l'équipe Chapote.")
     state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id,
                      "jti": uuid.uuid4().hex, "app": body.app},
                     timedelta(seconds=STATE_TTL_SECONDS))
-    return {"authorize_url": yt.authorize_url(state, body.app)}
+    return {"authorize_url": yt.authorize_url(state, body.app, force_ssl=body.comments_test)}
 
 
 class ExchangeIn(BaseModel):
@@ -248,7 +253,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         raise _http_error(e)
     if not tok.get("access_token"):
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Réponse Google incomplète : réessayez.")
-    if yt.SCOPE_UPLOAD not in (tok.get("scope") or "").split():
+    if yt.SCOPE_UPLOAD not in yt.granted(tok.get("scope")):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, yt.ERROR_MESSAGES["scope_missing"])
     try:
         ch = await yt.my_channel(tok["access_token"])
