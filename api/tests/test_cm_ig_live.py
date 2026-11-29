@@ -122,11 +122,11 @@ def test_dm_events_skip_echo():
 
 
 def test_push_wants_per_account():
-    from types import SimpleNamespace
-    from src.services.cm_push import wants
-    d = SimpleNamespace(push_prefs={"instagram:9:messages": False})
-    assert not wants(d, "messages", "instagram", 9) and wants(d, "messages", "instagram", 10) and wants(d, "comments", "instagram", 9)
-    assert not wants(SimpleNamespace(push_prefs={"messages": False}), "messages", "instagram", 10)
+    from src.services.cm_notif_prefs import PersonPrefs
+    p = PersonPrefs({}, accounts={"instagram:9": {"mode": "custom", "off": ["messages"]}})
+    assert not p.wants("messages", "phone", "instagram", 9) and p.wants("messages", "phone", "instagram", 10)
+    assert p.wants("comments", "phone", "instagram", 9)
+    assert not PersonPrefs({}, {"messages": {"phone": False}}).wants("messages", "phone", "instagram", 10)
 
 
 def test_missing_scopes_offer_reconnect(monkeypatch):

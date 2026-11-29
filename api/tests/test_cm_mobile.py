@@ -20,7 +20,7 @@ from src.models.cm import CmComment, CmMemberRole, CmPost, CmProfile, CmTarget
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.services import cm_push
 
-from test_cm import cmenv  # noqa: F401  (fixture)
+from test_cm import _ig_routine, cmenv  # noqa: F401  (fixture)
 from test_tiktok import Client, _org, _user  # noqa: F401
 from test_tiktok import _account as _tt_account
 
@@ -156,12 +156,15 @@ async def test_push_settings(pg_session, cmenv):
         t1 = (await h.post("/api/cm/mobile/devices", json={})).json()["refresh_token"]
         t2 = (await h.post("/api/cm/mobile/devices", json={})).json()["refresh_token"]
         r = await h.get("/api/cm/mobile/push", params={"refresh_token": t1})
-        assert r.json() == {"enabled": False, "prefs": {"published": True, "failed": True, "draft": True, "comments": True, "storage": True, "messages": True}}
+        assert r.json() == {"enabled": False, "prefs": {"published": True, "failed": True, "draft": True, "comments": True, "storage": True, "messages": True},
+                            "device_id": r.json()["device_id"], "receive": True}
         assert (await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "push_token": "nimporte"})).status_code == 400
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "push_token": PUSH, "prefs": {"comments": False}})
         assert r.status_code == 200 and r.json()["enabled"] and r.json()["prefs"]["comments"] is False
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "prefs": {"published": False}})
         assert r.json()["prefs"] == {"published": False, "failed": True, "draft": True, "comments": False, "storage": True, "messages": True}
+        # Réglage de la personne : le même sur son autre téléphone.
+        assert (await h.get("/api/cm/mobile/push", params={"refresh_token": t2})).json()["prefs"] == r.json()["prefs"]
         # Réglage par compte : seuls les comptes coupés sont gardés ; une clé inconnue est ignorée.
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "prefs": {"instagram:9:messages": False, "x:1:y": False}})
         assert r.json()["prefs"]["instagram:9:messages"] is False and "x:1:y" not in r.json()["prefs"]
@@ -175,8 +178,8 @@ async def test_push_settings(pg_session, cmenv):
         assert r.json()["enabled"] is False
 
 
-async def _device(db, user, token, prefs=None):
-    d = CmMobileDevice(user_id=user.id, token_hash=secrets.token_hex(32), push_token=token, push_prefs=prefs)
+async def _device(db, user, token):
+    d = CmMobileDevice(user_id=user.id, token_hash=secrets.token_hex(32), push_token=token)
     db.add(d)
     await db.flush()
     return d
@@ -203,7 +206,8 @@ async def test_push_collect_and_send(pg_session, cmenv):
     # Le lecteur est limité à un groupe vide : il ne voit pas ce compte.
     db.add(CmMemberRole(organization_id=org.id, email="v@t.dev", role="viewer", group_ids=[]))
     da = await _device(db, a, "ExponentPushToken[aaaaaaaaaaaa]")
-    db_ = await _device(db, b, "ExponentPushToken[bbbbbbbbbbbb]", prefs={"published": False, "failed": True, "draft": True, "comments": True})
+    db_ = await _device(db, b, "ExponentPushToken[bbbbbbbbbbbb]")
+    db.add(CmProfile(user_id=b.id, notif_prefs={"published": {"phone": False}}))
     await _device(db, viewer, "ExponentPushToken[vvvvvvvvvvvv]")
     await _device(db, outsider, "ExponentPushToken[oooooooooooo]")
     post = CmPost(organization_id=org.id, user_id=a.id, title="Clair de lune", video_size=1, status="READY")
@@ -214,8 +218,9 @@ async def test_push_collect_and_send(pg_session, cmenv):
     old = await _target(db, post, acc, "PUBLISHED")
     old.updated_at = utcnow() - timedelta(hours=2)
     await _target(db, post, acc, "SCHEDULED")
+    ig = await _ig_routine(db, org=org)
     for i in range(3):
-        db.add(CmComment(organization_id=org.id, platform="tiktok", account_id=acc.id, external_id=f"c{i}",
+        db.add(CmComment(organization_id=org.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
                          author=f"fan{i}", text=f"Bravo {i}", status="new"))
     await db.commit()
 
@@ -277,8 +282,9 @@ async def test_push_in_recipient_language(pg_session, cmenv):
     await db.flush()
     await _target(db, post, acc, "PUBLISHED", url="https://www.tiktok.com/@x/video/1")
     await _target(db, post, acc, "FAILED", error_message="Publication refusée par TikTok.")
+    ig = await _ig_routine(db, org=org)
     for i in range(2):
-        db.add(CmComment(organization_id=org.id, platform="tiktok", account_id=acc.id, external_id=f"c{i}",
+        db.add(CmComment(organization_id=org.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
                          author=None, text=f"Bravo {i}", status="new"))
     await db.commit()
 
@@ -319,7 +325,7 @@ async def test_push_nothing_without_devices(pg_session, cmenv):
     await _device(db, a, PUSH)
     await db.commit()
     msgs = await cm_push.collect(db)
-    assert [m["title"] for m in msgs] == ["Brouillon TikTok à publier"]
+    assert [m["title"] for m in msgs] == ["À terminer dans TikTok"]
 
 
 @pytest.mark.real_db

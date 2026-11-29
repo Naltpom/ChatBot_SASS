@@ -85,4 +85,23 @@ EN = {
         "The space that manages the {} account “{}” declined your takeover request.",
     "Si ce compte vous appartient, vous pouvez faire une réclamation au support depuis Chapote CM (Comptes).":
         "If this account is yours, you can file a claim with support from Chapote CM (Accounts).",
+
+    # ---- Chapote CM : alertes importantes par e-mail (services/cm_notif_email.py)
+    "Ouvrir Chapote CM": "Open Chapote CM",
+    "Une publication n'a pas pu partir. Ouvrez le planning pour la relancer.":
+        "A post couldn't go out. Open the schedule to retry it.",
+    "{} publications n'ont pas pu partir. Ouvrez le planning pour les relancer.":
+        "{} posts couldn't go out. Open the schedule to retry them.",
+    "Un compte doit être reconnecté : tant que ce n'est pas fait, ses publications sont en pause.":
+        "An account needs to be reconnected. Until then, its posts are on hold.",
+    "De nouvelles permissions sont disponibles : reconnectez le compte pour les activer.":
+        "New permissions are available. Reconnect the account to turn them on.",
+    "Votre stockage Google Drive arrive au bout.": "Your Google Drive storage is running out.",
+    "Une nouvelle connexion à votre compte Chapote CM vient d'avoir lieu. Si ce n'est pas vous, changez votre mot de passe et déconnectez cet appareil.":
+        "Someone just signed in to your Chapote CM account. If it wasn't you, change your password and sign that device out.",
+    "… et {} autres": "… and {} more",
+    "Cet e-mail ne peut pas être coupé : sans reconnexion, les publications du compte restent en pause. Vos autres réglages : {}":
+        "This email can't be turned off: until the account is reconnected, its posts stay on hold. Your other settings: {}",
+    "Vous recevez cet e-mail pour les alertes importantes. Pour le régler : {}":
+        "You get this email for important alerts. To change this: {}",
 }

@@ -533,4 +533,11 @@ class CmProfile(Base):
     theme = Column(String(10), nullable=True)            # system (défaut) | light | dark
     language = Column(String(10), nullable=True)         # system (défaut : langue de l'appareil) | fr | en
     prefs_rev = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    # Notifications, les mêmes sur tous les appareils (services/cm_notif_prefs.py) : réglages qui diffèrent du
+    # défaut {type: {phone|web|email: bool}}, exceptions par compte {"instagram:9": {mode, off}}, langue signalée
+    # en dernier par un appareil (langue « Automatique ») et dernière activité sur le site (anti-doublon).
+    notif_prefs = Column(JSON, nullable=True)
+    notif_accounts = Column(JSON, nullable=True)
+    locale = Column(String(10), nullable=True)           # fr | en
+    web_seen_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

@@ -1,20 +1,28 @@
-"""Notifications de l'application mobile (Expo Push), envoyées une fois par minute.
+"""Notifications de Chapote CM, envoyées une fois par minute : téléphones (Expo Push), cloche du site,
+navigateurs (Web Push) et e-mails des alertes importantes.
 
 Lit ce qui vient de se passer (15 dernières minutes) sans toucher au code de publication :
 - cible passée `PUBLISHED` → « Vidéo publiée » ; `FAILED` → « Échec de publication » ;
-  `INBOX` → « Brouillon TikTok à publier » ;
-- commentaires `new` arrivés → « N nouveaux commentaires » (un message par téléphone).
+  `INBOX` → « À terminer dans TikTok » ;
+- commentaires `new` arrivés → « N nouveaux commentaires » (un message par téléphone) ;
+- brouillons préparés depuis le Drive → « Nouvelles vidéos à valider » ;
+- stockage Drive à 90 % / 100 %, compte à reconnecter, nouvelles permissions à accorder.
 Chaque événement est réservé dans `cm_push_events` (clé unique) avant l'envoi : jamais deux fois.
 Destinataires : les personnes qui voient le compte (espace perso : son propriétaire ; équipe : ses
-membres, selon leur périmètre cm), sur chaque téléphone qui a accepté ce type de notification.
+membres, selon leur périmètre cm).
 
-Le même événement va aussi dans la cloche du site (une ligne `cm_notifications` par personne, gardée 30 jours)
-et, si le navigateur l'a accepté, en notification du navigateur (Web Push, services/web_push.py). Le navigateur
-est envoyé après le téléphone et ne peut jamais le bloquer ni le faire échouer.
+Types et règles : services/cm_notif_catalog.py ; réglages de chaque personne (les mêmes sur tous ses
+appareils, exceptions par compte) : services/cm_notif_prefs.py. La cloche reçoit tout (une ligne
+`cm_notifications` par personne, gardée 30 jours) ; chaque téléphone et chaque navigateur dont « Recevoir ici »
+est activé reçoit ce que la personne a gardé. Personne active sur le site depuis moins de 2 minutes : pas de
+téléphone pour le même événement (elle le voit déjà ; sauf alerte de sécurité). E-mails :
+services/cm_notif_email.py. Le navigateur et l'e-mail partent après le téléphone et ne peuvent jamais le
+bloquer ni le faire échouer.
 """
 import asyncio
 import logging
 import time
+import zlib
 from datetime import timedelta
 from typing import Callable, Iterable, Optional
 
@@ -27,10 +35,11 @@ from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.i18n import tr
-from src.models.cm import T_FAILED, T_INBOX, T_PUBLISHED, CmComment, CmDriveLink, CmPost, CmProfile, CmTarget
+from src.models.cm import T_FAILED, T_INBOX, T_PUBLISHED, CmComment, CmDriveLink, CmPost, CmTarget
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
-from src.services import web_push
+from src.services import cm_notif_catalog as catalog
+from src.services import cm_notif_email, cm_notif_prefs, web_push
 from src.models.user import Membership, User
 from src.services.rate_limit import SingleUseTokens
 
@@ -41,7 +50,8 @@ WINDOW = timedelta(minutes=15)
 KEEP_NOTIFICATIONS = timedelta(days=30)
 TICK_SECONDS = 60
 PLATFORM_LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram"}
-KIND_OF_STATUS = {T_PUBLISHED: "published", T_FAILED: "failed", T_INBOX: "draft"}
+# Statut de la cible → type du catalogue.
+KIND_OF_STATUS = {T_PUBLISHED: "published", T_FAILED: "failed", T_INBOX: "tiktok_inbox"}
 
 _tick_lock = SingleUseTokens("rl:cmpushtick:", TICK_SECONDS - 5)
 _task: Optional[asyncio.Task] = None
@@ -54,15 +64,6 @@ def _short(text: Optional[str], n: int) -> str:
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
-async def _languages(db: AsyncSession, user_ids: Iterable[int]) -> dict[int, str]:
-    """Langue choisie par chaque destinataire (cm_profiles.language) : une requête pour tout le lot."""
-    ids = set(user_ids)
-    if not ids:
-        return {}
-    rows = await db.execute(select(CmProfile.user_id, CmProfile.language).where(CmProfile.user_id.in_(ids)))
-    return {uid: lang for uid, lang in rows if lang}
-
-
 def _t(text: str, lang: Optional[str]) -> str:
     """Texte français, traduit en anglais si le destinataire a choisi « en »."""
     return tr(text, "en") if lang == "en" else text
@@ -72,23 +73,14 @@ def _colon(a: str, b: str, lang: Optional[str]) -> str:
     return f"{a}: {b}" if lang == "en" else f"{a} : {b}"
 
 
-def wants(device: CmMobileDevice, kind: str, platform: Optional[str] = None, account_id: Optional[int] = None) -> bool:
-    """Réglage de l'appareil pour ce type de notification, et pour ce compte (coupé ou non)."""
-    return _wants(device.push_prefs, kind, platform, account_id)
-
-
-def _wants(prefs: Optional[dict], kind: str, platform: Optional[str] = None, account_id: Optional[int] = None) -> bool:
-    """Même règle pour un téléphone (push_prefs) et un navigateur (prefs de l'abonnement Web Push)."""
-    prefs = prefs or {}
-    if prefs.get(kind, True) is False:
-        return False
-    return not (platform and account_id is not None and prefs.get(f"{platform}:{account_id}:{kind}", True) is False)
-
-
 async def _reserve(db: AsyncSession, kind: str, ref_id: int) -> bool:
     res = await db.execute(pg_insert(CmPushEvent).values(kind=kind, ref_id=ref_id, created_at=utcnow())
                            .on_conflict_do_nothing(index_elements=["kind", "ref_id"]).returning(CmPushEvent.id))
     return res.scalar_one_or_none() is not None
+
+
+def _crc(text: str) -> int:
+    return zlib.crc32(text.encode()) & 0x7FFFFFFF
 
 
 class _Audience:
@@ -109,9 +101,8 @@ class _Audience:
                 self._tenants[key] = None
         return self._tenants[key]
 
-    async def users(self, row, platform: str, account_id: int, devices_by_user: Optional[dict] = None) -> list[int]:
-        """Personnes qui voient ce compte ; `devices_by_user` donné : seulement celles qui y figurent."""
-        from src.services import cm_access
+    async def _people(self, row) -> list[User]:
+        """Personnes actives de l'espace de `row` (son propriétaire, ou les membres de l'équipe)."""
         if row.organization_id is None:
             candidates = [row.owner_user_id]
         else:
@@ -121,14 +112,41 @@ class _Audience:
             candidates = self._members[row.organization_id]
         out = []
         for uid in candidates:
-            if devices_by_user is not None and uid not in devices_by_user:
-                continue
             user = await self.db.get(User, uid)
-            if user is None or not user.is_active:
-                continue
+            if user is not None and user.is_active:
+                out.append(user)
+        return out
+
+    async def users(self, row, platform: str, account_id: int) -> list[int]:
+        """Personnes qui voient ce compte."""
+        from src.services import cm_access
+        out = []
+        for user in await self._people(row):
             tenant = await self._tenant(user, row.organization_id)
             if tenant is not None and cm_access.account_allowed(tenant, platform, account_id):
-                out.append(uid)
+                out.append(user.id)
+        return out
+
+    async def reviewers(self, row, proposals: list, sources: dict) -> list[int]:
+        """Personnes qui peuvent valider au moins un de ces brouillons (dossier visible, « Peut publier » sur un
+        compte visé ; sans compte visé : rôle d'édition dans l'espace)."""
+        from src.services import cm_access
+        out = []
+        for user in await self._people(row):
+            tenant = await self._tenant(user, row.organization_id)
+            if tenant is None:
+                continue
+            for p in proposals:
+                src = sources.get(p.source_id)
+                if src is None or not cm_access.group_allowed(tenant, src.group_id):
+                    continue
+                keys = [k.split(":", 1) for k in p.accounts or [] if ":" in k]
+                roles = [cm_access.role_for(tenant, pl, int(a)) for pl, a in keys
+                         if a.isdigit() and cm_access.account_allowed(tenant, pl, int(a))] if keys else [
+                    getattr(tenant, "cm_role", "admin")]
+                if any(cm_access.LEVEL.get(r, 0) >= 1 for r in roles):
+                    out.append(user.id)
+                    break
         return out
 
 
@@ -144,9 +162,9 @@ async def idle_messages(db: AsyncSession) -> list[dict]:
     rows = (await db.execute(select(CmMobileDevice).where(
         CmMobileDevice.push_token.is_not(None), CmMobileDevice.revoked_at.is_(None),
         CmMobileDevice.last_used_at.is_not(None), CmMobileDevice.last_used_at <= now - IDLE_WARN))).scalars().all()
-    langs = await _languages(db, (d.user_id for d in rows))
+    people = await cm_notif_prefs.people(db, (d.user_id for d in rows), {})
     for d in rows:
-        lang = langs.get(d.user_id)
+        lang = people[d.user_id].lang(d.locale)
         if now - d.last_used_at > IDLE_LIMIT:
             out.append({"to": d.push_token, "title": _t("Déconnecté de Chapote CM", lang),
                         "body": _t("7 jours sans ouvrir l’app : reconnectez-vous pour recevoir à nouveau les notifications.", lang),
@@ -161,7 +179,8 @@ async def idle_messages(db: AsyncSession) -> list[dict]:
 
 
 async def collect(db: AsyncSession) -> list[dict]:
-    """Messages du téléphone à envoyer (et événements réservés, lignes de la cloche écrites). Aucun appel réseau."""
+    """Messages du téléphone à envoyer (et événements réservés, lignes de la cloche écrites, e-mails partis).
+    Aucun appel réseau vers Expo ni les navigateurs."""
     return (await gather(db)).mobile
 
 
@@ -182,7 +201,7 @@ async def gather(db: AsyncSession) -> Outbox:
 
 
 def _link(kind: str, data: dict) -> str:
-    """Page du site ouverte au clic sur la notification (cloche ou navigateur)."""
+    """Page du site ouverte au clic sur la notification (cloche ou navigateur). `kind` : celui de la cloche."""
     if kind == "comments":
         return "/commentaires"
     if kind == "messages":
@@ -193,10 +212,21 @@ def _link(kind: str, data: dict) -> str:
             return f"/comptes?reconnect={data['platform']}:{int(data['account_id'])}#{data['platform']}"
         return "/comptes"
     if kind == "storage":
-        return "/bibliotheque"
+        return "/reglages/stockage"
+    if kind == "drafts_ready":
+        return "/a-valider"
+    if kind == "new_login":
+        return "/reglages/securite"
     if data.get("video_id"):
         return f"/videos/{data['video_id']}"
     return "/planning"
+
+
+def _email_link(key: str, platform: Optional[str], account_id: Optional[int]) -> str:
+    """Page ouverte depuis l'e-mail d'une alerte importante."""
+    if key in ("reconnect", "permissions") and platform and account_id is not None:
+        return f"/comptes?compte={platform}:{int(account_id)}"
+    return {"failed": "/planning", "storage": "/reglages/stockage", "new_login": "/reglages/securite"}.get(key, "/comptes")
 
 
 def _comments_text(items: list, lang: Optional[str]) -> tuple[str, str]:
@@ -210,15 +240,17 @@ def _comments_text(items: list, lang: Optional[str]) -> tuple[str, str]:
 
 
 class _Fanout:
-    """Un événement → téléphones (Expo), cloche du site (une ligne par personne) et navigateurs (Web Push).
+    """Un événement → téléphones (Expo), cloche du site (une ligne par personne), navigateurs (Web Push) et
+    e-mail, selon les réglages de chaque personne.
 
     Le téléphone et la cloche ont chacun leur réservation (`kind` et `n_kind` dans cm_push_events) : la cloche
     reçoit tout, même sans téléphone ; le téléphone garde son comportement (événement gardé tant qu'aucun
-    appareil n'existe). Le navigateur suit la cloche et les réglages de chaque abonnement."""
+    appareil ne le reçoit). Le navigateur et l'e-mail suivent la cloche."""
 
-    def __init__(self, db: AsyncSession, devices: list, subs: list):
+    def __init__(self, db: AsyncSession, devices: list, subs: list, levels: dict[str, str]):
         self.db = db
         self.devices = devices
+        self.levels = levels
         self.by_user: dict[int, list[CmMobileDevice]] = {}
         for d in devices:
             self.by_user.setdefault(d.user_id, []).append(d)
@@ -226,19 +258,26 @@ class _Fanout:
         for s in subs:
             self.subs_by_user.setdefault(s.user_id, []).append(s)
         self.events: list[dict] = []
-        self.phone_comments: dict[int, list] = {}      # appareil → commentaires
-        self.bell_comments: dict[int, list] = {}       # personne → commentaires
+        self.phone_comments: dict[int, list] = {}      # personne → commentaires (téléphones)
+        self.bell_comments: dict[int, list] = {}       # personne → commentaires (cloche, navigateurs)
         self.mobile: list[dict] = []
         self.web: list[dict] = []
 
     @classmethod
-    async def load(cls, db: AsyncSession) -> "_Fanout":
-        devices = (await db.execute(select(CmMobileDevice).where(
-            CmMobileDevice.push_token.is_not(None), CmMobileDevice.revoked_at.is_(None)))).scalars().all()
+    async def load(cls, db: AsyncSession, user_ids: Optional[list[int]] = None) -> "_Fanout":
+        """Téléphones et navigateurs qui reçoivent ici (« Recevoir ici » activé) ; `user_ids` : ceux-là seulement."""
+        q = select(CmMobileDevice).where(CmMobileDevice.push_token.is_not(None), CmMobileDevice.revoked_at.is_(None),
+                                         CmMobileDevice.enabled.is_(True))
+        if user_ids is not None:
+            q = q.where(CmMobileDevice.user_id.in_(user_ids))
+        devices = (await db.execute(q)).scalars().all()
         subs = []
         if web_push.enabled():
-            subs = (await db.execute(select(CmWebPushSubscription))).scalars().all()
-        return cls(db, list(devices), list(subs))
+            q = select(CmWebPushSubscription).where(CmWebPushSubscription.enabled.is_(True))
+            if user_ids is not None:
+                q = q.where(CmWebPushSubscription.user_id.in_(user_ids))
+            subs = (await db.execute(q)).scalars().all()
+        return cls(db, list(devices), list(subs), await catalog.levels(db))
 
     async def reserve(self, key: str, ref_id: int) -> tuple[bool, bool]:
         """(téléphone, cloche) : chaque canal ne part qu'une fois par événement."""
@@ -246,74 +285,107 @@ class _Fanout:
         bell = await _reserve(self.db, "n_" + key, ref_id)
         return phone, bell
 
-    def add(self, uids: Iterable[int], *, kind: str, pref: str, title, body, data: dict, bell_data: dict,
+    def add(self, uids: Iterable[int], *, key: str, title, body, data: dict, bell_data: dict,
             phone: bool, bell: bool, platform: Optional[str] = None, account_id: Optional[int] = None,
-            tag: Optional[str] = None) -> None:
-        """`title` et `body` en français, ou fonctions de la langue (texte composé)."""
+            tag: Optional[str] = None, group: Optional[str] = None) -> None:
+        """`key` : type du catalogue ; `title` et `body` en français, ou fonctions de la langue (texte composé).
+        `group` : ce qui distingue deux e-mails du même type (défaut : le compte)."""
         if phone or bell:
-            self.events.append({"uids": list(uids), "kind": kind, "pref": pref, "title": title, "body": body,
-                                "data": data, "bell_data": {**bell_data, "link": _link(kind, bell_data)},
-                                "phone": phone, "bell": bell, "platform": platform, "account_id": account_id,
-                                "tag": tag or kind})
+            kind = catalog.TYPES[key].bell_kind
+            self.events.append({"uids": list(uids), "key": key, "kind": kind, "title": title, "body": body,
+                                "data": data, "phone": phone, "bell": bell, "platform": platform,
+                                "account_id": account_id, "tag": tag or kind,
+                                "bell_data": {**bell_data, "pref": key, "link": bell_data.get("link") or _link(kind, bell_data)},
+                                "group": group or (f"{platform}:{account_id}" if platform else "")})
 
     def comment(self, c, uids: Iterable[int], phone: bool, bell: bool) -> None:
         for uid in uids:
             if phone:
-                for d in self.by_user.get(uid, []):
-                    if wants(d, "comments", c.platform, c.account_id):
-                        self.phone_comments.setdefault(d.id, []).append(c)
+                self.phone_comments.setdefault(uid, []).append(c)
             if bell:
                 self.bell_comments.setdefault(uid, []).append(c)
 
     def _web(self, sub: CmWebPushSubscription, title: str, body: str, data: dict, tag: str) -> None:
         self.web.append({"sub_id": sub.id, "endpoint": sub.endpoint, "p256dh": sub.p256dh, "auth": sub.auth,
                          "payload": {"title": title, "body": body, "url": data.get("link") or "/", "tag": tag,
-                                     "kind": data.get("kind"), "platform": data.get("platform")}})
+                                     "kind": data.get("kind"), "pref": data.get("pref"),
+                                     "platform": data.get("platform")}})
 
     def _bell(self, uid: int, kind: str, title: str, body: str, data: dict) -> None:
         self.db.add(CmNotification(user_id=uid, kind=kind, title=_short(title, 200), body=body, data=data,
                                    created_at=utcnow()))
 
     async def finish(self) -> None:
-        uids: set[int] = set(self.bell_comments)
+        uids: set[int] = set(self.bell_comments) | set(self.phone_comments)
         for e in self.events:
             uids.update(e["uids"])
-        uids.update(d.user_id for d in self.devices if d.id in self.phone_comments)
-        langs = await _languages(self.db, uids)
-        for e in self.events:
+        people = await cm_notif_prefs.people(self.db, uids, self.levels)
+        now = utcnow()
+        alerts: list[cm_notif_email.Alert] = []
+        cache: dict[tuple[int, Optional[str]], tuple[str, str]] = {}
+
+        def text(i: int, e: dict, lang: Optional[str]) -> tuple[str, str]:
+            if (i, lang) not in cache:
+                cache[(i, lang)] = (e["title"](lang) if callable(e["title"]) else _t(e["title"], lang),
+                                    e["body"](lang) if callable(e["body"]) else _t(e["body"], lang))
+            return cache[(i, lang)]
+
+        for i, e in enumerate(self.events):
+            key, t = e["key"], catalog.TYPES[e["key"]]
+            where = (e["platform"], e["account_id"])
             for uid in e["uids"]:
-                lang = langs.get(uid)
-                title = e["title"](lang) if callable(e["title"]) else _t(e["title"], lang)
-                body = e["body"](lang) if callable(e["body"]) else _t(e["body"], lang)
-                if e["phone"]:
+                person = people[uid]
+                prefs = person.prefs
+                if e["phone"] and not (t.quiet_when_on_site and person.on_site(now)) and prefs.wants(key, "phone", *where):
                     for d in self.by_user.get(uid, []):
-                        if wants(d, e["pref"], e["platform"], e["account_id"]):
-                            self.mobile.append({"to": d.push_token, "title": title, "body": body, "data": e["data"],
-                                                "sound": "default", "_device": d.id})
-                if e["bell"]:
-                    data = {**e["bell_data"], "kind": e["kind"]}
-                    self._bell(uid, e["kind"], title, body, data)
+                        title, body = text(i, e, person.lang(d.locale))
+                        self.mobile.append({"to": d.push_token, "title": title, "body": body, "data": e["data"],
+                                            "sound": "default", "_device": d.id})
+                if not e["bell"]:
+                    continue
+                title, body = text(i, e, person.lang())
+                data = {**e["bell_data"], "kind": e["kind"]}
+                self._bell(uid, e["kind"], title, body, data)
+                if prefs.wants(key, "web", *where):
                     for s in self.subs_by_user.get(uid, []):
-                        if _wants(s.prefs, e["pref"], e["platform"], e["account_id"]):
-                            self._web(s, title, body, data, e["tag"])
-        dev_by_id = {d.id: d for d in self.devices}
-        for dev_id, items in self.phone_comments.items():
-            title, body = _comments_text(items, langs.get(dev_by_id[dev_id].user_id))
-            self.mobile.append({"to": dev_by_id[dev_id].push_token, "title": title, "body": body,
-                                "data": {"type": "comment", "comment_id": items[0].id}, "sound": "default",
-                                "_device": dev_id})
+                        self._web(s, *text(i, e, person.lang(s.locale)), data, e["tag"])
+                if t.email and prefs.wants(key, "email", *where):
+                    alerts.append(cm_notif_email.Alert(uid, key, e["group"], title, body,
+                                                       _email_link(key, *where)))
+        for uid, items in self.phone_comments.items():
+            person = people[uid]
+            mine = [c for c in items if person.prefs.wants("comments", "phone", c.platform, c.account_id)]
+            if not mine or person.on_site(now):
+                continue
+            for d in self.by_user.get(uid, []):
+                title, body = _comments_text(mine, person.lang(d.locale))
+                self.mobile.append({"to": d.push_token, "title": title, "body": body,
+                                    "data": {"type": "comment", "comment_id": mine[0].id}, "sound": "default",
+                                    "_device": d.id})
         for uid, items in self.bell_comments.items():
-            lang = langs.get(uid)
+            person = people[uid]
             first = items[0]
-            data = {"type": "comment", "kind": "comments", "comment_id": first.id, "platform": first.platform,
-                    "account_id": first.account_id, "count": len(items), "link": _link("comments", {})}
-            title, body = _comments_text(items, lang)
+            data = {"type": "comment", "kind": "comments", "pref": "comments", "comment_id": first.id,
+                    "platform": first.platform, "account_id": first.account_id, "count": len(items),
+                    "link": _link("comments", {})}
+            title, body = _comments_text(items, person.lang())
             self._bell(uid, "comments", title, body, data)
-            for s in self.subs_by_user.get(uid, []):
-                mine = [c for c in items if _wants(s.prefs, "comments", c.platform, c.account_id)]
-                if mine:
-                    t, b = _comments_text(mine, lang)
-                    self._web(s, t, b, {**data, "platform": mine[0].platform}, "comments")
+            mine = [c for c in items if person.prefs.wants("comments", "web", c.platform, c.account_id)]
+            for s in self.subs_by_user.get(uid, []) if mine else []:
+                t, b = _comments_text(mine, person.lang(s.locale))
+                self._web(s, t, b, {**data, "platform": mine[0].platform}, "comments")
+        if alerts:
+            await self._email(alerts, people)
+
+    async def _email(self, alerts: list, people: dict) -> None:
+        """E-mails des alertes importantes ; une erreur ici ne bloque jamais le reste du passage."""
+        try:
+            users = {u.id: u for u in (await self.db.execute(select(User).where(
+                User.id.in_({a.user_id for a in alerts})))).scalars() if u.is_active and u.email}
+            await cm_notif_email.send(self.db, alerts, {
+                uid: (u.email, u.name or u.email, people[uid].lang()) for uid, u in users.items()})
+        except Exception:
+            logger.exception("cm notifications : e-mails en échec")
 
 
 async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
@@ -324,7 +396,8 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
     rows = (await db.execute(select(CmTarget, CmPost).join(CmPost, CmPost.id == CmTarget.post_id).where(
         CmTarget.status.in_(list(KIND_OF_STATUS)), CmTarget.updated_at >= since).order_by(CmTarget.id))).all()
     for t, post in rows:
-        kind = KIND_OF_STATUS[t.status]
+        key = KIND_OF_STATUS[t.status]
+        kind = catalog.TYPES[key].bell_kind           # « draft » pour TikTok : clés de réservation et données inchangées
         phone, bell = await fan.reserve(kind, t.id)
         if not (phone or bell):
             continue
@@ -333,29 +406,29 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
         title = _short(post.title, 80)
         data = {"type": kind, "post_id": post.id, "target_id": t.id}
         bell_data = {**data, "platform": t.platform, "account_id": t.account_id}
-        if kind == "published":
+        if key == "published":
             video_id = (await db.execute(select(CmVideo.id).where(CmVideo.target_id == t.id).limit(1))).scalar_one_or_none()
             if video_id:
                 bell_data["video_id"] = video_id
-        common = dict(phone=phone, bell=bell, platform=t.platform, account_id=t.account_id, tag=f"{kind}-{t.id}")
-        if kind == "published" and post.rights in ("protected", "unknown"):
+        common = dict(key=key, phone=phone, bell=bell, platform=t.platform, account_id=t.account_id, tag=f"{kind}-{t.id}")
+        if key == "published" and post.rights in ("protected", "unknown"):
             # Œuvre protégée (ou droits inconnus) : publiée, mais à surveiller (réclamations de droits d'auteur).
             extra = {"url": t.url, "rights": post.rights}
-            fan.add(uids, kind=kind, pref="published", title="⚠️ Œuvre protégée publiée",
+            fan.add(uids, title="⚠️ Œuvre protégée publiée",
                     body=f"{title} · {label} : surveillez les réclamations de droits d'auteur (son coupé, vidéo bloquée).",
                     data={**data, **extra}, bell_data={**bell_data, **extra}, **common)
-        elif kind == "published":
-            fan.add(uids, kind=kind, pref="published", title="Vidéo publiée",
+        elif key == "published":
+            fan.add(uids, title="Vidéo publiée",
                     body=lambda lang, title=title, label=label: f"{title} · {label}",
                     data={**data, "url": t.url}, bell_data={**bell_data, "url": t.url}, **common)
-        elif kind == "failed":
+        elif key == "failed":
             err = t.error_message
-            fan.add(uids, kind=kind, pref="failed", title=f"Échec sur {label}",
+            fan.add(uids, title=f"Échec sur {label}",
                     body=lambda lang, err=err, title=title: _colon(
                         title, _short(_t(err or "", lang), 120) or _t("voir le planning", lang), lang),
                     data=data, bell_data=bell_data, **common)
         else:
-            fan.add(uids, kind=kind, pref="draft", title="Brouillon TikTok à publier",
+            fan.add(uids, title="À terminer dans TikTok",
                     body=f"{title} : copiez la légende et publiez dans TikTok.", data=data, bell_data=bell_data, **common)
 
     # Stockage Drive de l'espace : passage à 90 % puis à 100 % (une fois par passage, noté par cm_storage.alerts).
@@ -373,7 +446,8 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
             uids = list((await db.execute(select(Membership.user_id).where(
                 Membership.organization_id == link.organization_id))).scalars())
         data = {"type": "storage", "state": link.storage_alert, "org_id": link.organization_id}
-        common = dict(kind="storage", pref="storage", data=data, bell_data=data, phone=phone, bell=bell, tag="storage")
+        common = dict(key="storage", data=data, bell_data=data, phone=phone, bell=bell, tag="storage",
+                      group=f"drive:{link.id}:{link.storage_alert}")      # « plein » part même après « presque plein »
         if link.storage_alert == "full":
             fan.add(uids, title="Stockage Drive plein",
                     body="Les nouvelles publications sont bloquées : libérez de la place ou changez la conservation.", **common)
@@ -394,7 +468,7 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
             label = PLATFORM_LABEL.get(platform, platform)
             name = getattr(acc, "username", None) or getattr(acc, "display_name", None) or getattr(acc, "title", None) or ""
             data = {"type": "reconnect", "platform": platform, "account_id": acc.id}
-            fan.add(await audience.users(acc, platform, acc.id), kind="reconnect", pref="failed",
+            fan.add(await audience.users(acc, platform, acc.id), key="reconnect",
                     title=f"{label} à reconnecter",
                     body=lambda lang, name=name, label=label: _colon(
                         name or label, _t("les publications sur ce compte sont en pause", lang), lang),
@@ -403,7 +477,6 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
 
     # Nouvelles permissions Instagram disponibles (commentaires, messages) pour un compte connecté avant :
     # une notification par compte et par ensemble de permissions manquantes (une reconnexion suffit).
-    import zlib
     from src.models.cm import IG_MODE_API, InstagramAccount
     from src.services import instagram_service as ig
     igs = (await db.execute(select(InstagramAccount).where(
@@ -413,11 +486,11 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
         missing = ig.missing_scopes(acc)
         if not missing:
             continue
-        phone, bell = await fan.reserve("perm_instagram", zlib.crc32(f"{acc.id}:{','.join(sorted(missing))}".encode()) & 0x7FFFFFFF)
+        phone, bell = await fan.reserve("perm_instagram", _crc(f"{acc.id}:{','.join(sorted(missing))}"))
         if not (phone or bell):
             continue
         data = {"type": "reconnect", "platform": "instagram", "account_id": acc.id}
-        fan.add(await audience.users(acc, "instagram", acc.id), kind="reconnect", pref="failed",
+        fan.add(await audience.users(acc, "instagram", acc.id), key="permissions",
                 title="Instagram : nouvelles permissions",
                 body=lambda lang, name=acc.username or "Instagram": _colon(
                     f"@{name}", _t("activez les commentaires et messages (page Comptes)", lang), lang),
@@ -433,15 +506,17 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
             missing = yt.missing_scopes(acc)
             if not missing:
                 continue
-            phone, bell = await fan.reserve("perm_youtube", zlib.crc32(f"{acc.id}:{','.join(sorted(missing))}".encode()) & 0x7FFFFFFF)
+            phone, bell = await fan.reserve("perm_youtube", _crc(f"{acc.id}:{','.join(sorted(missing))}"))
             if not (phone or bell):
                 continue
             data = {"type": "reconnect", "platform": "youtube", "account_id": acc.id}
-            fan.add(await audience.users(acc, "youtube", acc.id), kind="reconnect", pref="failed",
+            fan.add(await audience.users(acc, "youtube", acc.id), key="permissions",
                     title="YouTube : nouvelle permission",
                     body=lambda lang, name=(acc.title or "YouTube"): _colon(name, _t("activez les commentaires (page Comptes)", lang), lang),
                     data=data, bell_data=data, phone=phone, bell=bell, platform="youtube", account_id=acc.id,
                     tag=f"perm-youtube-{acc.id}")
+
+    await _drafts_ready(db, fan, audience, since)
 
     comments = (await db.execute(select(CmComment).where(
         CmComment.status == "new", CmComment.created_at >= since).order_by(CmComment.id))).scalars().all()
@@ -449,6 +524,64 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
         phone, bell = await fan.reserve("comment", c.id)
         if phone or bell:
             fan.comment(c, await audience.users(c, c.platform, c.account_id), phone, bell)
+
+
+async def _drafts_ready(db: AsyncSession, fan: _Fanout, audience: _Audience, since) -> None:
+    """Brouillons préparés automatiquement depuis le Drive (cm_recipe) : une notification par espace et par
+    passage (« 3 nouvelles vidéos à valider »), pour qui peut les valider. Ceux de l'Assistant (préparés en
+    discutant) ne sont pas annoncés : la personne vient de les demander."""
+    from sqlalchemy import or_
+    from src.models.cm import CmProposal, CmSource
+    rows = (await db.execute(select(CmProposal).where(
+        CmProposal.status == "open", CmProposal.created_at >= since,
+        or_(CmProposal.origin.is_(None), CmProposal.origin == "auto")).order_by(CmProposal.id))).scalars().all()
+    by_space: dict[tuple, list] = {}
+    for p in rows:
+        phone, bell = await fan.reserve("drafts", p.id)
+        if phone or bell:
+            by_space.setdefault((p.organization_id, p.owner_user_id), []).append((p, phone, bell))
+    if not by_space:
+        return
+    sources = {s.id: s for s in (await db.execute(select(CmSource).where(
+        CmSource.id.in_({p.source_id for items in by_space.values() for p, _, _ in items})))).scalars()}
+    for items in by_space.values():
+        proposals = [p for p, _, _ in items]
+        n = len(proposals)
+        first = _short(proposals[0].title, 80) or None
+        data = {"type": "drafts_ready", "count": n}
+        fan.add(await audience.reviewers(proposals[0], proposals, sources), key="drafts_ready",
+                title="Nouvelles vidéos à valider",
+                body=lambda lang, n=n, first=first: (
+                    _t(f"{n} vidéos préparées depuis votre Drive", lang) if n > 1 or not first
+                    else _colon(first, _t("préparée depuis votre Drive, à valider", lang), lang)),
+                data=data, bell_data=data, phone=any(ph for _, ph, _ in items), bell=any(b for _, _, b in items),
+                tag="drafts_ready")
+
+
+async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body, data: Optional[dict] = None,
+                        link: Optional[str] = None, ref: Optional[str] = None) -> int:
+    """Événement propre à une personne (« Nouvelle connexion »…), envoyé tout de suite selon ses réglages :
+    cloche, téléphones, navigateurs et e-mail (si le type en a un). `title` / `body` : français (traduits par
+    src/i18n) ou fonctions de la langue. `ref` : identifiant de l'événement (jamais envoyé deux fois, et un
+    seul e-mail par `ref` dans la fenêtre du type). Rend le nombre de téléphones servis. Ne lève jamais."""
+    try:
+        fan = await _Fanout.load(db, user_ids=[user_id])
+        phone, bell = (await fan.reserve(key, _crc(f"{user_id}:{ref}"))) if ref else (bool(fan.devices), True)
+        payload = {"type": key, **(data or {})}
+        fan.add([user_id], key=key, title=title, body=body, data=payload,
+                bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=ref or "")
+        await fan.finish()
+        await db.commit()
+        sent = await send(db, fan.mobile) if fan.mobile else 0
+        await send_web(db, fan.web)
+        return sent
+    except Exception:
+        logger.exception("cm notifications : %s en échec", key)
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return 0
 
 
 async def send(db: AsyncSession, messages: list[dict]) -> int:
@@ -510,7 +643,6 @@ async def direct_messages(events: list[dict], session_factory: Optional[Callable
     events : [{ig_id, mid, text}] ; un même message (renvoyé par Meta) n'est notifié qu'une fois."""
     if not events:
         return 0
-    import zlib
     from sqlalchemy import or_
     from src.models.cm import IG_MODE_API, InstagramAccount
     async with (session_factory or AsyncSessionLocal)() as db:
@@ -521,12 +653,12 @@ async def direct_messages(events: list[dict], session_factory: Optional[Callable
                 InstagramAccount.revoked_at.is_(None), InstagramAccount.mode == IG_MODE_API,
                 or_(InstagramAccount.ig_user_id == ev["ig_id"], InstagramAccount.ig_app_user_id == ev["ig_id"])))).scalars().all()
             for acc in accs:
-                phone, bell = await fan.reserve("dm", zlib.crc32(f"{acc.id}:{ev['mid']}".encode()) & 0x7FFFFFFF)
+                phone, bell = await fan.reserve("dm", _crc(f"{acc.id}:{ev['mid']}"))
                 if not (phone or bell):
                     continue
                 text = ev.get("text")
                 data = {"type": "dm", "account_id": acc.id}
-                fan.add(await audience.users(acc, "instagram", acc.id), kind="messages", pref="messages",
+                fan.add(await audience.users(acc, "instagram", acc.id), key="messages",
                         title=lambda lang, u=acc.username: _t("Message privé", lang) + f" · @{u}",
                         body=lambda lang, text=text: _short(text, 140) or _t("Nouveau message", lang),
                         data=data, bell_data={**data, "platform": "instagram"}, phone=phone, bell=bell,

@@ -1,14 +1,24 @@
-"""cm.chapote.fr : cloche du site (centre de notifications) et notifications du navigateur (Web Push).
+"""cm.chapote.fr : cloche du site (centre de notifications), notifications du navigateur (Web Push) et réglages
+des notifications d'une personne (les mêmes sur tous ses appareils, services/cm_notif_prefs.py).
 
-- `GET /api/cm/notifications` : les 50 dernières notifications et le nombre de non lues.
+- `GET /api/cm/notifications` : les 50 dernières notifications (`muted` : type coupé partout pour ce compte) et
+  le nombre de non lues que la personne veut voir (pastille). Relue par la cloche : note la langue du client et,
+  depuis le site, l'activité récente (pas de téléphone pendant qu'on est sur le site).
 - `POST /api/cm/notifications/read {ids?}` : marque lues celles-ci (ou toutes, sans `ids`).
+- `GET /api/cm/notifications/settings[?endpoint=]` : tout ce que la page Notifications affiche (voir `_settings`).
+  `endpoint` (abonnement Web Push de ce navigateur) ou l'en-tête `X-Chapote-Device` (jeton de l'app) : marque
+  « Cet appareil » dans la liste.
+- `PATCH /api/cm/notifications/settings[?endpoint=]` : change les réglages (voir `SettingsIn`) ; rend la même
+  chose que GET.
 - `GET /api/cm/web-push/key` : clé publique VAPID (null = Web Push désactivé sur le serveur).
-- `PUT /api/cm/web-push {subscription, prefs?}` : enregistre ce navigateur (ou le met à jour) ; rend ses réglages.
-- `DELETE /api/cm/web-push?endpoint=` : ce navigateur ne reçoit plus rien.
+- `PUT /api/cm/web-push {subscription, prefs?, locale?}` : enregistre ce navigateur (ou le met à jour). `prefs` :
+  ancien réglage par navigateur (anciennes pages encore ouvertes), traduit en réglages de la personne (canal
+  navigateur). Rend `{enabled, prefs, id, receive}` (`receive` : « Recevoir ici »).
+- `DELETE /api/cm/web-push?endpoint=` : ce navigateur ne reçoit plus rien (aussi à la déconnexion du site).
 Les notifications sont écrites par services/cm_push.py (même texte que sur le téléphone).
 """
 import re
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
@@ -17,16 +27,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.core.time import utcnow
+from src.i18n import lang_of
+from src.models.cm import CmProfile
+from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.models.user import User
 from src.routers.cm import get_cm_user
-from src.routers.cm_mobile import _prefs
-from src.services import web_push
+from src.routers.cm_mobile import _hash
+from src.services import cm_notif_catalog as catalog
+from src.services import cm_notif_prefs, web_push
+from src.services.cm_notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/api/cm", tags=["cm-notifications"])
 
 LIMIT = 50
+# Pastille calculée sur les non lues (30 jours au plus) : au-delà de ce nombre, le compte reste approché.
+MAX_UNREAD_SCAN = 5000
 KEY_RE = re.compile(r"^[A-Za-z0-9_-]+={0,2}$")
 sub_limiter = RateLimiter("rl:cmwebpush:", 60, 3600)
 
@@ -35,18 +52,33 @@ def _iso(dt) -> Optional[str]:
     return dt.isoformat() + "Z" if dt else None
 
 
-def _out(n: CmNotification) -> dict:
+def _type_of(n_kind: str, data: Optional[dict]) -> Optional[str]:
+    """Type du catalogue d'une ligne de la cloche (`data.pref`, sinon d'après `kind` pour les anciennes lignes)."""
+    pref = (data or {}).get("pref")
+    return pref if pref in catalog.TYPES else catalog.BELL_KINDS.get(n_kind)
+
+
+def _wanted(prefs: PersonPrefs, kind: str, data: Optional[dict]) -> bool:
+    data = data or {}
+    key = _type_of(kind, data)
+    if key is None:
+        return True
+    acc = data.get("account_id")
+    return prefs.wanted(key, data.get("platform"), int(acc) if isinstance(acc, int) else None)
+
+
+def _out(n: CmNotification, prefs: PersonPrefs) -> dict:
     return {"id": n.id, "kind": n.kind, "title": n.title, "body": n.body, "data": n.data or {},
-            "read": n.read_at is not None, "created_at": _iso(n.created_at)}
+            "read": n.read_at is not None, "created_at": _iso(n.created_at), "muted": not _wanted(prefs, n.kind, n.data)}
 
 
 @router.get("/notifications")
-async def list_notifications(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def list_notifications(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    await cm_notif_prefs.note_client(db, user.id, request.headers)
+    prefs = await cm_notif_prefs.prefs_of(db, user.id)
     rows = (await db.execute(select(CmNotification).where(CmNotification.user_id == user.id)
                              .order_by(CmNotification.created_at.desc(), CmNotification.id.desc()).limit(LIMIT))).scalars().all()
-    unread = (await db.execute(select(func.count()).select_from(CmNotification).where(
-        CmNotification.user_id == user.id, CmNotification.read_at.is_(None)))).scalar_one()
-    return {"items": [_out(n) for n in rows], "unread": unread}
+    return {"items": [_out(n, prefs) for n in rows], "unread": await _unread(db, user, prefs)}
 
 
 class ReadIn(BaseModel):
@@ -57,18 +89,178 @@ class ReadIn(BaseModel):
 async def read_notifications(body: Optional[ReadIn] = None, db: AsyncSession = Depends(get_db),
                              user: User = Depends(get_cm_user)):
     q = update(CmNotification).where(CmNotification.user_id == user.id, CmNotification.read_at.is_(None))
+    prefs = await cm_notif_prefs.prefs_of(db, user.id)
     if body is not None and body.ids is not None:
         if not body.ids:
-            return {"ok": True, "unread": await _unread(db, user)}
+            return {"ok": True, "unread": await _unread(db, user, prefs)}
         q = q.where(CmNotification.id.in_(body.ids))
     await db.execute(q.values(read_at=utcnow()))
     await db.commit()
-    return {"ok": True, "unread": await _unread(db, user)}
+    return {"ok": True, "unread": await _unread(db, user, prefs)}
 
 
-async def _unread(db: AsyncSession, user: User) -> int:
-    return (await db.execute(select(func.count()).select_from(CmNotification).where(
-        CmNotification.user_id == user.id, CmNotification.read_at.is_(None)))).scalar_one()
+async def _unread(db: AsyncSession, user: User, prefs: PersonPrefs) -> int:
+    """Non lues que la personne veut voir : ce qu'elle a coupé partout reste dans la liste, hors pastille."""
+    unread = (CmNotification.user_id == user.id, CmNotification.read_at.is_(None))
+    if not prefs.mutes_anything():
+        return (await db.execute(select(func.count()).select_from(CmNotification).where(*unread))).scalar_one()
+    rows = (await db.execute(select(CmNotification.kind, CmNotification.data).where(*unread)
+                             .order_by(CmNotification.id.desc()).limit(MAX_UNREAD_SCAN))).all()
+    return sum(1 for kind, data in rows if _wanted(prefs, kind, data))
+
+
+# --------------------------------------------------------------------------
+# Réglages des notifications (page Notifications du site et de l'app)
+# --------------------------------------------------------------------------
+
+BROWSERS = (("Edg/", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser", "Samsung Internet"), ("Firefox/", "Firefox"),
+            ("FxiOS", "Firefox"), ("CriOS", "Chrome"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+SYSTEMS = (("Windows", "Windows"), ("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("CrOS", "ChromeOS"),
+           ("Mac OS X", "macOS"), ("Macintosh", "macOS"), ("Linux", "Linux"))
+
+
+def browser_label(user_agent: Optional[str]) -> str:
+    """« Chrome · Windows » d'après l'agent du navigateur (« Navigateur » s'il est inconnu)."""
+    ua = user_agent or ""
+    name = next((label for token, label in BROWSERS if token in ua), None)
+    system = next((label for token, label in SYSTEMS if token in ua), None)
+    return " · ".join(x for x in (name, system) if x) or "Navigateur"
+
+
+async def _accounts(db: AsyncSession, user: User) -> list:
+    """Comptes que la personne voit (tous ses espaces) : [(plateforme, compte)]."""
+    from src.services import cm_access
+    from src.services.cm_service import MODELS
+    scope = await cm_access.resolve_scope(db, user, "all")
+    out = []
+    for platform, model in MODELS.items():
+        ids = [a for p, a in scope.allowed if p == platform]
+        if ids:
+            out += [(platform, a) for a in (await db.execute(select(model).where(
+                model.id.in_(ids), model.revoked_at.is_(None)).order_by(model.id))).scalars()]
+    return out
+
+
+async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Optional[str]) -> dict:
+    """Réglages pour la page Notifications :
+    - `types` : les types que la personne peut recevoir avec ses comptes (catalogue, dans sa langue), chacun avec
+      `channels` {phone, web[, email]} → {on, locked} (email seulement quand il est proposé) ;
+    - `categories` : ordre et libellés des rubriques ;
+    - `accounts` : ses comptes, avec leur exception (`mode`, `off`) et les types que chacun peut produire ;
+    - `devices` : `phones` (app) et `browsers` (Web Push), « Recevoir ici » (`enabled`) et `current` ;
+    - `email` : son adresse ; `language` : réglage du profil et langue effective des notifications ;
+    - `web_push` : notifications du navigateur activées sur le serveur."""
+    from src.services import cm_service as cm
+    lang = "en" if lang_of(request.headers) == "en" else None
+    levels = await catalog.levels(db)
+    profile = await db.get(CmProfile, user.id)
+    person = cm_notif_prefs.person_of(profile, levels)
+    prefs = person.prefs
+    accounts, present = [], set()
+    for platform, acc in await _accounts(db, user):
+        ig_mode = getattr(acc, "mode", None) if platform == "instagram" else None
+        present.add((platform, ig_mode))
+        exc = prefs.account_mode(platform, acc.id)
+        accounts.append({"key": f"{platform}:{acc.id}", "platform": platform, "id": acc.id,
+                         "name": cm.account_name(platform, acc), "avatar_url": cm.account_avatar(platform, acc),
+                         "org_id": acc.organization_id, "needs_reconnect": bool(acc.needs_reconnect),
+                         "mode": exc["mode"], "off": exc["off"],
+                         "types": cm_notif_prefs.account_types(platform, ig_mode)})
+    types = []
+    for entry in catalog.catalog_out(lang, levels):
+        t = catalog.TYPES[entry["key"]]
+        if t.platforms is not None and not any(t.applies(p, m) for p, m in present):
+            continue
+        entry["channels"] = {c: {"on": prefs.channel_on(t.key, c), "locked": c in t.always}
+                             for c in catalog.CHANNELS if c != "email" or entry["email_offered"]}
+        types.append(entry)
+    device = request.headers.get("x-chapote-device") or ""
+    phones = (await db.execute(select(CmMobileDevice).where(
+        CmMobileDevice.user_id == user.id, CmMobileDevice.revoked_at.is_(None))
+        .order_by(CmMobileDevice.last_used_at.desc().nullslast(), CmMobileDevice.id.desc()))).scalars().all()
+    browsers = (await db.execute(select(CmWebPushSubscription).where(CmWebPushSubscription.user_id == user.id)
+                                 .order_by(CmWebPushSubscription.id))).scalars().all()
+    return {
+        "types": types,
+        "categories": [{"key": k, "label": v[1] if lang == "en" else v[0]} for k, v in catalog.CATEGORY_LABEL.items()],
+        "accounts": accounts,
+        "devices": {
+            "phones": [{"id": d.id, "name": d.name, "platform": d.platform, "enabled": d.enabled,
+                        "push": bool(d.push_token), "last_used_at": _iso(d.last_used_at),
+                        "current": bool(device) and len(device) <= 200 and d.token_hash == _hash(device)} for d in phones],
+            "browsers": [{"id": s.id, "label": browser_label(s.user_agent), "enabled": s.enabled,
+                          "created_at": _iso(s.created_at), "last_used_at": _iso(s.last_used_at),
+                          "current": bool(endpoint) and s.endpoint == endpoint} for s in browsers],
+        },
+        "email": user.email,
+        "language": {"setting": (profile.language if profile else None) or "system",
+                     "effective": "en" if person.lang() == "en" else "fr"},
+        "web_push": web_push.enabled(),
+    }
+
+
+@router.get("/notifications/settings")
+async def get_settings(request: Request, endpoint: Optional[str] = Query(None, max_length=1000),
+                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    return await _settings(db, user, request, endpoint)
+
+
+class ChannelsIn(BaseModel):
+    phone: Optional[bool] = None
+    web: Optional[bool] = None
+    email: Optional[bool] = None
+
+
+class AccountIn(BaseModel):
+    mode: Literal["default", "important", "none", "custom"]
+    off: list[str] = Field(default_factory=list, max_length=20)
+
+
+class DeviceIn(BaseModel):
+    kind: Literal["phone", "browser"]
+    id: int
+    enabled: bool
+
+
+class SettingsIn(BaseModel):
+    """Seulement ce qui change :
+    - `prefs` : {type: {phone?, web?, email?}} (réglage général, pour tous les appareils) ;
+    - `accounts` : {"instagram:9": {mode, off} | null} (null ou mode « default » : comme le réglage général) ;
+    - `devices` : [{kind: phone|browser, id, enabled}] (« Recevoir ici »)."""
+    prefs: Optional[dict[str, ChannelsIn]] = Field(None, max_length=50)
+    accounts: Optional[dict[str, Optional[AccountIn]]] = Field(None, max_length=500)
+    devices: Optional[list[DeviceIn]] = Field(None, max_length=200)
+
+
+@router.patch("/notifications/settings")
+async def patch_settings(body: SettingsIn, request: Request, endpoint: Optional[str] = Query(None, max_length=1000),
+                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    prefs = await cm_notif_prefs.prefs_of(db, user.id)
+    try:
+        for key, chans in (body.prefs or {}).items():
+            for channel, on in chans.model_dump(exclude_none=True).items():
+                prefs.set_channel(key, channel, on)
+        if body.accounts:
+            visible = {f"{p}:{a.id}" for p, a in await _accounts(db, user)}
+            for acc, exc in body.accounts.items():
+                if exc is None or exc.mode == "default":
+                    prefs.set_account(acc, "default")
+                elif acc not in visible:
+                    raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+                else:
+                    prefs.set_account(acc, exc.mode, exc.off)
+    except PrefsError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
+    for d in body.devices or []:
+        model = CmMobileDevice if d.kind == "phone" else CmWebPushSubscription
+        row = await db.get(model, d.id)
+        if row is None or row.user_id != user.id or getattr(row, "revoked_at", None) is not None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Appareil introuvable.")
+        row.enabled = d.enabled
+    if body.prefs or body.accounts:
+        await cm_notif_prefs.save_prefs(db, user.id, prefs)
+    await db.commit()
+    return await _settings(db, user, request, endpoint)
 
 
 # --------------------------------------------------------------------------
@@ -93,6 +285,7 @@ class SubIn(BaseModel):
 class WebPushIn(BaseModel):
     subscription: SubIn
     prefs: Optional[dict[str, bool]] = None
+    locale: Optional[str] = Field(None, max_length=10)
 
 
 @router.put("/web-push")
@@ -109,16 +302,19 @@ async def put_web_push(body: WebPushIn, request: Request, db: AsyncSession = Dep
         CmWebPushSubscription.endpoint == sub.endpoint))).scalar_one_or_none()
     agent = " ".join((request.headers.get("user-agent") or "").split())[:120] or None
     if row is None:
-        row = CmWebPushSubscription(endpoint=sub.endpoint, user_id=user.id, created_at=utcnow())
+        row = CmWebPushSubscription(endpoint=sub.endpoint, user_id=user.id, created_at=utcnow(), enabled=True)
         db.add(row)
     elif row.user_id != user.id:
-        # Même navigateur, autre compte : l'abonnement passe au compte connecté, réglages remis à zéro.
-        row.user_id, row.prefs = user.id, None
+        # Même navigateur, autre compte : l'abonnement passe au compte connecté et reçoit ici.
+        row.user_id, row.enabled = user.id, True
     row.p256dh, row.auth, row.user_agent, row.last_used_at = sub.keys.p256dh, sub.keys.auth, agent, utcnow()
+    row.locale = cm_notif_prefs.locale_of(body.locale) or cm_notif_prefs.client_locale(request.headers) or row.locale
+    prefs = await cm_notif_prefs.prefs_of(db, user.id)
     if body.prefs is not None:
-        row.prefs = _prefs({**_prefs(row.prefs), **body.prefs})
+        prefs.apply_legacy("web", body.prefs)
+        await cm_notif_prefs.save_prefs(db, user.id, prefs)
     await db.commit()
-    return {"enabled": True, "prefs": _prefs(row.prefs)}
+    return {"enabled": True, "prefs": prefs.legacy_view("web"), "id": row.id, "receive": row.enabled}
 
 
 @router.delete("/web-push")

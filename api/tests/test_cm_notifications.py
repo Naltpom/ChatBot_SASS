@@ -18,7 +18,7 @@ from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.services import cm_push, web_push
 
-from test_cm import _ig_api, cmenv  # noqa: F401  (fixture)
+from test_cm import _ig_api, _ig_routine, cmenv  # noqa: F401  (fixture)
 from test_tiktok import Client, _org, _user
 from test_tiktok import _account as _tt_account
 
@@ -68,10 +68,10 @@ async def _target(db, post, acc, status, **kw):
     return t
 
 
-async def _sub(db, user, name, prefs=None):
+async def _sub(db, user, name, enabled=True):
     _, keys, _ = _browser_keys()
     s = CmWebPushSubscription(user_id=user.id, endpoint=FCM + name, p256dh=keys["p256dh"], auth=keys["auth"],
-                              prefs=prefs, created_at=utcnow())
+                              enabled=enabled, created_at=utcnow())
     db.add(s)
     await db.flush()
     return s
@@ -101,8 +101,9 @@ async def test_bell_rows_for_everyone_who_sees_the_account(pg_session, cmenv):
     pub = await _target(db, post, acc, "PUBLISHED", url="https://www.tiktok.com/@x/video/1")
     db.add(CmVideo(platform="tiktok", account_id=acc.id, external_id="v1", target_id=pub.id))
     await _target(db, post, acc, "FAILED", error_message="Publication refusée par TikTok.")
+    ig = await _ig_routine(db, org=org)
     for i in range(3):
-        db.add(CmComment(organization_id=org.id, platform="tiktok", account_id=acc.id, external_id=f"c{i}",
+        db.add(CmComment(organization_id=org.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
                          author=f"fan{i}", text=f"Bravo {i}", status="new"))
     await db.commit()
 
@@ -142,7 +143,7 @@ async def test_bell_without_any_phone_keeps_phone_behaviour(pg_session, cmenv):
     assert [r.kind for r in await _rows(db, a)] == ["draft"]
     db.add(CmMobileDevice(user_id=a.id, token_hash=secrets.token_hex(32), push_token="ExponentPushToken[aaaaaaaaaaaa]"))
     await db.commit()
-    assert [m["title"] for m in await cm_push.collect(db)] == ["Brouillon TikTok à publier"]
+    assert [m["title"] for m in await cm_push.collect(db)] == ["À terminer dans TikTok"]
     assert len(await _rows(db, a)) == 1
 
 
@@ -222,13 +223,15 @@ async def test_web_push_subscription_routes(pg_session, cmenv, vapid):
         r = await h.put("/api/cm/web-push", json={"subscription": sub}, headers=ua)
         assert r.status_code == 200, r.text
         assert r.json() == {"enabled": True, "prefs": {"published": True, "failed": True, "draft": True,
-                                                       "comments": True, "storage": True, "messages": True}}
+                                                       "comments": True, "storage": True, "messages": True},
+                            "id": r.json()["id"], "receive": True}
+        # Ancien réglage par navigateur : traduit en réglage de la personne (canal navigateur).
         r = await h.put("/api/cm/web-push", json={"subscription": sub, "prefs": {"published": False, "instagram:9:messages": False}},
                         headers=ua)
         assert r.json()["prefs"]["published"] is False and r.json()["prefs"]["instagram:9:messages"] is False
         rows = (await db.execute(select(CmWebPushSubscription))).scalars().all()
         assert len(rows) == 1 and rows[0].user_id == a.id and len(rows[0].user_agent) == 120
-        # Même navigateur, autre compte : l'abonnement change de main, réglages remis à zéro.
+        # Même navigateur, autre compte : l'abonnement change de main (réglages de b : les siens).
         b_id = b.id
         hb = c.as_(b)
         r = await hb.put("/api/cm/web-push", json={"subscription": sub})
@@ -248,14 +251,14 @@ async def test_web_push_subscription_routes(pg_session, cmenv, vapid):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_web_push_sent_in_tick_with_prefs(pg_session, cmenv, vapid):
-    """Envoyé au même passage que le téléphone, selon les réglages de chaque navigateur ; un navigateur
+    """Envoyé au même passage que le téléphone, à chaque navigateur qui reçoit ici ; un navigateur
     disparu (410) est supprimé ; un service injoignable ne gêne pas le téléphone."""
     db = pg_session
     a = await _user(db, "a@t.dev")
     acc = await _tt_account(db, owner=a, open_id="oid-1")
     db.add(CmMobileDevice(user_id=a.id, token_hash=secrets.token_hex(32), push_token="ExponentPushToken[aaaaaaaaaaaa]"))
     await _sub(db, a, "all")
-    await _sub(db, a, "quiet", prefs={"published": False, f"tiktok:{acc.id}:comments": False})
+    await _sub(db, a, "quiet", enabled=False)                       # « Recevoir ici » coupé
     s_gone = await _sub(db, a, "gone")
     s_down = await _sub(db, a, "down")
     vapid.codes[s_gone.endpoint] = 410
@@ -264,7 +267,8 @@ async def test_web_push_sent_in_tick_with_prefs(pg_session, cmenv, vapid):
     db.add(post)
     await db.flush()
     await _target(db, post, acc, "PUBLISHED", url="https://www.tiktok.com/@x/video/1")
-    db.add(CmComment(owner_user_id=a.id, platform="tiktok", account_id=acc.id, external_id="c1", author="fan",
+    ig = await _ig_routine(db, owner=a)
+    db.add(CmComment(owner_user_id=a.id, platform="instagram", account_id=ig.id, external_id="c1", author="fan",
                      text="Bravo", status="new"))
     await db.commit()
 
@@ -284,7 +288,7 @@ async def test_web_push_sent_in_tick_with_prefs(pg_session, cmenv, vapid):
     for m in vapid.sent:
         by_end.setdefault(m["endpoint"].rsplit("/", 1)[1], []).append(m["payload"])
     assert sorted(p["title"] for p in by_end["all"]) == ["Nouveau commentaire", "Vidéo publiée"]
-    assert "quiet" not in by_end                                      # type coupé + compte coupé
+    assert "quiet" not in by_end
     pub = next(p for p in by_end["all"] if p["kind"] == "published")
     assert pub["body"] == "Clair de lune · TikTok" and pub["url"] == "/planning" and pub["platform"] == "tiktok"
     com = next(p for p in by_end["all"] if p["kind"] == "comments")
@@ -323,12 +327,13 @@ async def test_web_push_failure_never_breaks_phone(pg_session, cmenv, vapid, mon
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_direct_message_bell_and_web(pg_session, cmenv, vapid):
-    """Message privé Instagram : cloche (lien vers l'onglet Messages) et navigateur, une seule fois ; compte coupé respecté."""
+    """Message privé Instagram : cloche (lien vers l'onglet Messages) et navigateur, une seule fois ; navigateur
+    « Recevoir ici » coupé respecté."""
     db = pg_session
     a = await _user(db, "a@t.dev")
     acc = await _ig_api(db, a)
     s_on = await _sub(db, a, "on")
-    await _sub(db, a, "off", prefs={f"instagram:{acc.id}:messages": False})
+    await _sub(db, a, "off", enabled=False)
     await db.commit()
 
     @asynccontextmanager

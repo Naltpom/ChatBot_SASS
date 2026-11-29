@@ -559,6 +559,11 @@ THEMES: dict[str, EmailTheme] = {
         accent="#E25549", wash="#FCEAE8", eyebrow="ACTION REQUISE",
         eyebrow_color="#C0392B", cta="Ouvrir mon tableau de bord",
         layout="epure"),
+    # Alertes importantes de Chapote CM (échec, compte à reconnecter, stockage… : services/cm_notif_email.py).
+    "cm_alert": EmailTheme(
+        accent="#E25549", wash="#FCEAE8", eyebrow="ACTION REQUISE",
+        eyebrow_color="#C0392B", cta="Ouvrir Chapote CM",
+        layout="epure"),
 }
 
 
