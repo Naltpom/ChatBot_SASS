@@ -24,4 +24,12 @@ EN = {
     "Vous recevez cet e-mail parce que vous avez demandé à être prévenu à l'ouverture.":
         "You are receiving this email because you asked to be told when it opens.",
     "Chapote CM est ouvert": "Chapote CM is open",
+    "Votre place sur la liste de Chapote CM est réservée : vous êtes le n° {}.":
+        "Your spot on the Chapote CM waiting list is saved: you are number {}.",
+    "Nous ouvrons la bêta par petits groupes, pour écouter chaque retour. Vous recevrez un e-mail dès que votre accès est prêt.":
+        "We open the beta in small groups, so we can listen to every piece of feedback. You'll get an email as soon as your access is ready.",
+    "En attendant, complétez votre profil bêta (une minute) : c'est ce qui nous aide à choisir les premiers bêta-testeurs, et les testeurs de l'app Android passent en premier.":
+        "In the meantime, fill in your beta profile (one minute): it helps us pick the first beta testers, and Android app testers go first.",
+    "Une question, une idée ? Répondez simplement à cet e-mail.": "A question, an idea? Just reply to this email.",
+    "Votre place est réservée · Chapote CM": "Your spot is saved · Chapote CM",
 }

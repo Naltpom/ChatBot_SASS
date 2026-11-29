@@ -65,6 +65,9 @@ async def test_waitlist_blocks_new_accounts_only(pg_session, beta):
         assert me["access"] == "waitlist" and me["staff"] is False and me["position"] == 478 and me["total"] == 1
         assert me["entry"]["filled_at"] is None and me["entry"]["notify"] is True
         assert (await c.http.get("/api/cm/launch/me")).json()["total"] == 1      # pas de doublon
+        # E-mail « vous êtes sur la liste », une seule fois, avec le numéro.
+        welcome = [m for m in beta if m["to"] == ["new@t.dev"]]
+        assert len(welcome) == 1 and "n° 478" in welcome[0]["text"] and "réservée" in welcome[0]["subject"]
         assert (await c.http.get("/api/cm/public-config")).status_code == 200
         assert (await c.http.get("/api/cm/profile")).status_code == 200      # apparence et langue du compte
         for u in (old, tester, admin):
@@ -200,12 +203,15 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         # Pas encore de testeur accepté : la liste Google Play est vide.
         assert (await h.get("/api/cm/launch/admin/play.csv")).text.strip() == ""
         assert "a.phone@gmail.com" in (await h.get("/api/cm/launch/admin/play.csv?only_beta=false")).text
+        # Chaque inscrit a reçu une fois l'e-mail « vous êtes sur la liste ».
+        assert sorted(m["to"][0] for m in beta if m["error_label"] == "cm waitlist welcome") == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
         # Accès bêta donné : e-mail avec le lien du test Android, accès ouvert.
         r = await h.post(f"/api/cm/launch/admin/{a.id}/access", json={"access": "beta"})
         assert r.status_code == 200 and r.json()["cm_access"] == "beta"
-        assert len(beta) == 1 and beta[0]["to"] == ["a@t.dev"] and settings.CM_PLAY_TEST_URL in beta[0]["text"]
+        access = [m for m in beta if m["error_label"] == "cm beta access"]
+        assert len(access) == 1 and access[0]["to"] == ["a@t.dev"] and settings.CM_PLAY_TEST_URL in access[0]["text"]
         await h.post(f"/api/cm/launch/admin/{a.id}/access", json={"access": "beta"})
-        assert len(beta) == 1                      # déjà bêta : pas de second e-mail
+        assert len([m for m in beta if m["error_label"] == "cm beta access"]) == 1   # déjà bêta : pas de second e-mail
         assert (await h.get("/api/cm/launch/admin/play.csv")).text.strip() == "a.phone@gmail.com"
         csv_text = (await h.get("/api/cm/launch/admin/export.csv")).text
         assert csv_text.splitlines()[0].startswith("email,nom,acces,role,comptes,prix_par_mois") and "a@t.dev,a,beta,,,5-10" in csv_text
@@ -222,7 +228,7 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         monkeypatch.setattr(settings, "CM_APP_AVAILABLE", True)
         n = len(beta)
         assert (await h.post("/api/cm/launch/admin/notify-open")).json() == {"sent": 3}
-        assert {x["to"][0] for x in beta[n:]} == {"a@t.dev", "b@t.dev", "lurker@t.dev"}
+        assert {x["to"][0] for x in beta[n:] if x["error_label"] == "cm open notify"} == {"a@t.dev", "b@t.dev", "lurker@t.dev"}
         assert (await h.post("/api/cm/launch/admin/notify-open")).json() == {"sent": 0}
 
 

@@ -35,5 +35,6 @@ class CmWaitlist(Base):
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
     filled_at = Column(DateTime, nullable=True)              # profil bêta rempli (NULL = seulement inscrit)
+    welcomed_at = Column(DateTime, nullable=True)            # e-mail « vous êtes sur la liste » envoyé (une fois)
     invited_at = Column(DateTime, nullable=True)             # accès bêta donné (e-mail envoyé)
     notified_at = Column(DateTime, nullable=True)            # e-mail d'ouverture envoyé

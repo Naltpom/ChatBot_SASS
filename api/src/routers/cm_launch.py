@@ -20,6 +20,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
+from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -134,13 +135,16 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
             await db.rollback()
             e = await db.get(CmWaitlist, user.id)
     beta = user.cm_access == "beta"
+    position = await _position(db, e)
+    if e is not None and access == launch.WAITLIST and e.welcomed_at is None:
+        await _send_welcome(db, user, e, position)
     return {
         **launch.public_state(),
         "access": access,
         "staff": launch.is_staff(user),
         "beta": beta,
         "entry": _entry_out(e),
-        "position": await _position(db, e),
+        "position": position,
         "total": await _count(db),
         "play_test_url": (settings.CM_PLAY_TEST_URL or None) if (beta and e is not None and e.android) else None,
     }
@@ -264,6 +268,34 @@ def _beta_email(user: User, e: Optional[CmWaitlist]) -> tuple[str, str]:
     lines += [tr("Vos retours sont la vraie monnaie de la bêta : répondez simplement à cet e-mail.", lang), "",
               tr("Nathan, créateur de Chapote", lang)]
     return tr("Votre accès à la bêta de Chapote CM", lang), "\n".join(lines)
+
+
+def _welcome_email(user: User, e: CmWaitlist, position: Optional[int]) -> tuple[str, str]:
+    lang = e.lang
+    url = settings.CM_URL.rstrip("/")
+    lines = [_greeting(user.name or "", lang), "",
+             tr("Votre place sur la liste de Chapote CM est réservée : vous êtes le n° {}.", lang).replace("{}", str(position or "")), "",
+             tr("Nous ouvrons la bêta par petits groupes, pour écouter chaque retour. Vous recevrez un e-mail dès que votre accès est prêt.", lang), "",
+             tr("En attendant, complétez votre profil bêta (une minute) : c'est ce qui nous aide à choisir les premiers bêta-testeurs, et les testeurs de l'app Android passent en premier.", lang), "",
+             f"{url}/", "",
+             tr("Une question, une idée ? Répondez simplement à cet e-mail.", lang), "",
+             tr("Nathan, créateur de Chapote", lang)]
+    return tr("Votre place est réservée · Chapote CM", lang), "\n".join(lines)
+
+
+async def _send_welcome(db: AsyncSession, user: User, e: CmWaitlist, position: Optional[int]) -> None:
+    """E-mail « vous êtes sur la liste », une seule fois par personne (réservation atomique : deux onglets
+    ouverts en même temps n'envoient qu'un e-mail). Aussi pour les inscrits d'avant cet e-mail, à leur visite."""
+    now = utcnow()
+    res = await db.execute(sa_update(CmWaitlist).where(CmWaitlist.user_id == e.user_id, CmWaitlist.welcomed_at.is_(None))
+                           .values(welcomed_at=now).execution_options(synchronize_session=False))
+    await db.commit()
+    if not res.rowcount:
+        return
+    e.welcomed_at = now
+    subject, text = _welcome_email(user, e, position)
+    send_account_email([user.email], subject, text, error_label="cm waitlist welcome", kind="welcome",
+                       from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang)
 
 
 def _open_email(user: User, e: CmWaitlist) -> tuple[str, str]:
