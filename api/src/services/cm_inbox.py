@@ -32,6 +32,10 @@ from src.services.rate_limit import SingleUseTokens
 logger = logging.getLogger(__name__)
 
 SYNC_EVERY = timedelta(minutes=15)
+# YouTube n'a pas de webhook pour les commentaires (Instagram, si) : relu plus souvent, mais seulement les
+# vidéos dont le nombre de commentaires a changé (1 unité de quota pour toutes, au lieu d'une par vidéo).
+SYNC_EVERY_BY = {"instagram": SYNC_EVERY, "youtube": timedelta(minutes=5)}
+_yt_counts: dict[str, int] = {}
 VIDEO_WINDOW = timedelta(days=30)
 VIDEOS_PER_ACCOUNT = 15
 PRIVATE_REPLY_DAYS = 7
@@ -141,8 +145,28 @@ async def ingest_routine(db: AsyncSession, acc: InstagramAccount, items: list[di
     return n
 
 
-async def sync_account(db: AsyncSession, platform: str, acc) -> int:
-    """Commentaires des vidéos récentes, par l'API (si la permission le permet)."""
+async def _seen_count(key: str, value: Optional[int] = None) -> Optional[int]:
+    """Dernier nombre de commentaires vu pour une vidéo YouTube (Redis partagé, repli mémoire)."""
+    from src.services.rate_limit import _get_redis, _redis_failed
+    r = _get_redis()
+    if r is not None:
+        try:
+            if value is None:
+                v = await r.get("cm:ytcc:" + key)
+                return int(v) if v is not None else None
+            await r.set("cm:ytcc:" + key, str(value), ex=40 * 24 * 3600)
+            return value
+        except Exception as exc:  # pragma: no cover
+            _redis_failed(exc)
+    if value is None:
+        return _yt_counts.get(key)
+    _yt_counts[key] = value
+    return value
+
+
+async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False) -> int:
+    """Commentaires des vidéos récentes, par l'API (si la permission le permet). `force` : toutes les vidéos
+    (bouton « Relire ») ; sinon, sur YouTube, seulement celles dont le nombre de commentaires a changé."""
     caps = capabilities(platform, acc)
     if not caps["read"] or caps["source"] != "api":
         return 0
@@ -162,15 +186,27 @@ async def sync_account(db: AsyncSession, platform: str, acc) -> int:
                         n += 1
     else:
         token = await yt.valid_access_token(db, acc)
+        counts = await yt.comment_counts(token, [v.external_id for v in videos])
+
+        def item_of(c: dict) -> dict:
+            sn = c.get("snippet") or {}
+            return {"id": c.get("id"), "text": sn.get("textDisplay") or sn.get("textOriginal"),
+                    "username": sn.get("authorDisplayName"), "user_id": (sn.get("authorChannelId") or {}).get("value"),
+                    "like_count": sn.get("likeCount"), "timestamp": sn.get("publishedAt")}
         for v in videos:
+            key = f"{acc.id}:{v.external_id}"
+            count = counts.get(v.external_id)
+            if not force and count is not None and await _seen_count(key) == count:
+                continue                                   # rien de nouveau sur cette vidéo
             for th in await yt.comment_threads(token, v.external_id):
                 top = (th.get("snippet") or {}).get("topLevelComment") or {}
-                sn = top.get("snippet") or {}
-                item = {"id": top.get("id"), "text": sn.get("textDisplay") or sn.get("textOriginal"),
-                        "username": sn.get("authorDisplayName"), "user_id": (sn.get("authorChannelId") or {}).get("value"),
-                        "like_count": sn.get("likeCount"), "timestamp": sn.get("publishedAt")}
-                if await upsert(db, acc, platform, item, media_id=v.external_id, title=v.title, url=v.url):
+                if await upsert(db, acc, platform, item_of(top), media_id=v.external_id, title=v.title, url=v.url):
                     n += 1
+                for r in ((th.get("replies") or {}).get("comments") or []):    # réponses du fil
+                    if await upsert(db, acc, platform, item_of(r), media_id=v.external_id, title=v.title, url=v.url, parent=top.get("id")):
+                        n += 1
+            if count is not None:
+                await _seen_count(key, count)
     await db.commit()
     return n
 
@@ -189,7 +225,8 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
                 continue
             if not capabilities(platform, acc)["read"] or capabilities(platform, acc)["source"] != "api":
                 continue
-            if not await sync_lock.claim(f"{platform}:{acc.id}:{int(utcnow().timestamp() // SYNC_EVERY.total_seconds())}"):
+            every = SYNC_EVERY_BY.get(platform, SYNC_EVERY)
+            if not await sync_lock.claim(f"{platform}:{acc.id}:{int(utcnow().timestamp() // every.total_seconds())}"):
                 continue
             try:
                 await sync_account(db, platform, acc)

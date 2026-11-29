@@ -123,7 +123,7 @@ async def sync_now(org_id: Optional[int] = Query(None), db: AsyncSession = Depen
             notices.add(caps["notice"])
         if caps["read"] and caps["source"] == "api":
             try:
-                total += await inbox.sync_account(db, p, a)
+                total += await inbox.sync_account(db, p, a, force=True)
             except Exception:
                 await db.rollback()
     return {"comments": total, "notices": sorted(notices)}
