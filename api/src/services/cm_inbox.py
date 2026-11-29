@@ -164,6 +164,38 @@ async def _seen_count(key: str, value: Optional[int] = None) -> Optional[int]:
     return value
 
 
+def _yt_item(c: dict) -> dict:
+    sn = c.get("snippet") or {}
+    return {"id": c.get("id"), "text": sn.get("textDisplay") or sn.get("textOriginal"),
+            "username": sn.get("authorDisplayName"), "user_id": (sn.get("authorChannelId") or {}).get("value"),
+            "like_count": sn.get("likeCount"), "timestamp": sn.get("publishedAt")}
+
+
+async def _sync_video(db: AsyncSession, platform: str, acc, v: CmVideo, token: str) -> int:
+    """Commentaires (et réponses) d'UNE vidéo, par l'API. Pas de commit."""
+    n = 0
+    if platform == "instagram":
+        for c in await ig.media_comments(token, v.external_id):
+            if await upsert(db, acc, platform, c, media_id=v.external_id, title=v.title, url=v.url):
+                n += 1
+            for r in ((c.get("replies") or {}).get("data") or []):
+                if await upsert(db, acc, platform, r, media_id=v.external_id, title=v.title, url=v.url, parent=c.get("id")):
+                    n += 1
+        return n
+    for th in await yt.comment_threads(token, v.external_id):
+        top = (th.get("snippet") or {}).get("topLevelComment") or {}
+        if await upsert(db, acc, platform, _yt_item(top), media_id=v.external_id, title=v.title, url=v.url):
+            n += 1
+        for r in ((th.get("replies") or {}).get("comments") or []):    # réponses du fil
+            if await upsert(db, acc, platform, _yt_item(r), media_id=v.external_id, title=v.title, url=v.url, parent=top.get("id")):
+                n += 1
+    return n
+
+
+async def _token(db: AsyncSession, platform: str, acc) -> str:
+    return await (ig.valid_token(db, acc) if platform == "instagram" else yt.valid_access_token(db, acc))
+
+
 async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False) -> int:
     """Commentaires des vidéos récentes, par l'API (si la permission le permet). `force` : toutes les vidéos
     (bouton « Relire ») ; sinon, sur YouTube, seulement celles dont le nombre de commentaires a changé."""
@@ -175,38 +207,31 @@ async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False
                                                      CmVideo.published_at >= since)
                                .order_by(CmVideo.published_at.desc()).limit(VIDEOS_PER_ACCOUNT))).scalars().all()
     n = 0
+    token = await _token(db, platform, acc)
     if platform == "instagram":
-        token = await ig.valid_token(db, acc)
         for v in videos:
-            for c in await ig.media_comments(token, v.external_id):
-                if await upsert(db, acc, platform, c, media_id=v.external_id, title=v.title, url=v.url):
-                    n += 1
-                for r in ((c.get("replies") or {}).get("data") or []):
-                    if await upsert(db, acc, platform, r, media_id=v.external_id, title=v.title, url=v.url, parent=c.get("id")):
-                        n += 1
+            n += await _sync_video(db, platform, acc, v, token)
     else:
-        token = await yt.valid_access_token(db, acc)
         counts = await yt.comment_counts(token, [v.external_id for v in videos])
-
-        def item_of(c: dict) -> dict:
-            sn = c.get("snippet") or {}
-            return {"id": c.get("id"), "text": sn.get("textDisplay") or sn.get("textOriginal"),
-                    "username": sn.get("authorDisplayName"), "user_id": (sn.get("authorChannelId") or {}).get("value"),
-                    "like_count": sn.get("likeCount"), "timestamp": sn.get("publishedAt")}
         for v in videos:
             key = f"{acc.id}:{v.external_id}"
             count = counts.get(v.external_id)
             if not force and count is not None and await _seen_count(key) == count:
                 continue                                   # rien de nouveau sur cette vidéo
-            for th in await yt.comment_threads(token, v.external_id):
-                top = (th.get("snippet") or {}).get("topLevelComment") or {}
-                if await upsert(db, acc, platform, item_of(top), media_id=v.external_id, title=v.title, url=v.url):
-                    n += 1
-                for r in ((th.get("replies") or {}).get("comments") or []):    # réponses du fil
-                    if await upsert(db, acc, platform, item_of(r), media_id=v.external_id, title=v.title, url=v.url, parent=top.get("id")):
-                        n += 1
+            n += await _sync_video(db, platform, acc, v, token)
             if count is not None:
                 await _seen_count(key, count)
+    await db.commit()
+    return n
+
+
+async def sync_one_video(db: AsyncSession, platform: str, acc, v: CmVideo) -> int:
+    """Relit tout de suite les commentaires d'une seule vidéo (parcours « discussion » : le commentaire écrit sous la
+    publication de test). Même lecture que sync_account ; rien si le compte ne le permet pas. Committe."""
+    caps = capabilities(platform, acc)
+    if not caps["read"] or caps["source"] != "api":
+        return 0
+    n = await _sync_video(db, platform, acc, v, await _token(db, platform, acc))
     await db.commit()
     return n
 

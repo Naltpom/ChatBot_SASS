@@ -291,18 +291,17 @@ async def test_publish_refused_until_finalised_on_every_path(pg_session, parcour
     await pg_session.refresh(tp)
     assert tp.status == "FAILED" and tp.fail_reason == "signup_unfinished"
     assert not [x for x in tiktok.calls if "/post/publish/" in x.url.path]
-    # Parcours « discussion » : la publication de test (une seule) est la seule exception, lue au même endroit.
+    # L'exception de la publication de test ne vaut que pour le parcours « discussion » (test_cm_journey_discussion) :
+    # même marquée, une publication du parcours « planifier » reste refusée.
     prov = await pg_session.get(CmProvisional, u.id)
-    assert await cm_provisional.publish_refusal(pg_session, [u.id], pid) is not None
     prov.test_post_id = pid
     await pg_session.commit()
-    assert await cm_provisional.publish_refusal(pg_session, [u.id], pid) is None
-    assert await cm_provisional.publish_refusal(pg_session, [u.id], pid + 1000) is not None
+    assert await cm_provisional.publish_refusal(pg_session, [u.id], pid) is not None
     t.status, t.fail_reason, t.scheduled_at = "SCHEDULED", None, utcnow() - timedelta(minutes=1)
     await pg_session.commit()
     await cm_jobs.dispatch_target(pg_session, t.id)
     await pg_session.refresh(t)
-    assert t.status == "AWAITING_ROUTINE"
+    assert t.fail_reason == "signup_unfinished"
 
 
 @pytest.mark.real_db
@@ -376,7 +375,8 @@ def test_provisional_paths():
     ok = ["/api/cm/journeys/me", "/api/cm/posts/12/parts/0", "/api/tiktok/oauth/start", "/api/cm/mobile/identity",
           "/api/cm/drive/oauth/exchange", "/api/auth/logout", "/api/tiktok/accounts/3/creator-info"]
     ko = ["/api/cm/posts", "/api/cm/posts/12/submit", "/api/cm/mobile/devices", "/api/auth/password", "/api/bots",
-          "/api/cm/targets/1/publish-now", "/api/cm/assistant/chat", "/api/cm/posts/12/parts/0/x"]
+          "/api/cm/targets/1/publish-now", "/api/cm/assistant/chat", "/api/cm/posts/12/parts/0/x",
+          "/api/cm/notifications", "/api/cm/inbox/comments"]
     assert all(cm_provisional.path_allowed(p) for p in ok)
     assert not any(cm_provisional.path_allowed(p) for p in ko)
     assert create_dashboard_token(1, prov=True) != create_dashboard_token(1)

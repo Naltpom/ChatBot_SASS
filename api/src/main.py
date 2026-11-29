@@ -32,6 +32,7 @@ from src.routers.external import onboarding as ext_onboarding
 from src.services import cm_jobs, tiktok_jobs, youtube_jobs
 from src.routers import cm_mobile
 from src.routers import cm_journeys as cm_journeys_router
+from src.routers import cm_journeys_discussion as cm_journeys_discussion_router
 from src.routers import cm_notifications
 from src.routers import cm_assistant as cm_assistant_router
 from src.routers import cm_invite_links
@@ -397,6 +398,7 @@ app.include_router(cm_admin.router)
 app.include_router(cm_admin_public.router)
 app.include_router(cm_launch_router.router)
 app.include_router(cm_journeys_router.router)
+app.include_router(cm_journeys_discussion_router.router)
 app.include_router(music.router)
 app.include_router(admin_music.router)
 app.include_router(uploads.router)

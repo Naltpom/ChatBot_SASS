@@ -10,7 +10,7 @@ programmée, Drive connecté, première publication partie, temps écoulé), une
 visiteur est un identifiant tiré au départ du parcours : les étapes restent comptées après la suppression d'un
 compte provisoire expiré (`user_id` passe à NULL). Aucun outil tiers.
 """
-from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -31,6 +31,9 @@ class CmProvisional(Base):
     # Parcours « discussion » : la seule publication de test autorisée avant la finalisation (une seule vidéo).
     # Lue à un seul endroit : services/cm_provisional.publish_refusal.
     test_post_id = Column(Integer, ForeignKey("cm_posts.id", ondelete="SET NULL"), nullable=True)
+    # Parcours « discussion » : où en est la conversation (étape et réponses, services/cm_discussion.py), pour la
+    # reprendre après une connexion chez la plateforme ou un rechargement de la page. Petit JSON borné.
+    chat = Column(JSON, nullable=True)
 
 
 class CmJourneyMilestone(Base):

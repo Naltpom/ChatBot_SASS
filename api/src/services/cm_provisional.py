@@ -66,11 +66,12 @@ LOGIN_REFUSED = ("Votre inscription n'est pas terminée : finissez-la dans le na
                  "Sans finalisation, tout est effacé au bout de quelques minutes.")
 
 # Ce qu'une session provisoire peut appeler : le parcours, l'envoi de SA vidéo, la connexion des comptes
-# (TikTok, YouTube, Instagram, Google Drive), l'étape d'identité, l'apparence et la déconnexion.
+# (TikTok, YouTube, Instagram, Google Drive), l'étape d'identité, l'apparence, ses réglages de notifications
+# (question du parcours « discussion ») et la déconnexion.
 _ALLOWED = re.compile(
     r"^/api/(?:"
     r"auth/(?:me|logout)"
-    r"|cm/(?:journeys(?:/.*)?|launch/[a-z]+|profile|public-config|health|mobile/identity"
+    r"|cm/(?:journeys(?:/.*)?|launch/[a-z]+|profile|public-config|health|mobile/identity|notifications/settings"
     r"|posts/\d+/parts/\d+|instagram/oauth/(?:start|exchange)|drive/oauth/(?:start|exchange))"
     r"|tiktok/(?:oauth/(?:start|exchange)|accounts/\d+/creator-info)"
     r"|youtube/oauth/(?:start|exchange)"
@@ -158,10 +159,19 @@ async def publish_refusal(db: AsyncSession, user_ids: Iterable[Optional[int]], c
         return None
     rows = (await db.execute(select(CmProvisional).where(CmProvisional.user_id.in_(ids)))).scalars().all()
     for prov in rows:
-        if cm_post_id is not None and prov.test_post_id == cm_post_id:
+        if cm_post_id is not None and prov.test_post_id == cm_post_id and prov.journey == journeys.DISCUSSION:
+            await note_test_sent(db, prov)       # elle part : les 15 minutes pour finaliser commencent
             continue
         return REFUSED
     return None
+
+
+async def note_test_sent(db: AsyncSession, prov: CmProvisional) -> None:
+    """Publication de test du parcours « discussion » envoyée : le temps laissé pour finaliser commence (une fois)
+    et l'étape « publication de test envoyée » est notée. Pas de commit (celui de l'envoi, ou de l'appelant)."""
+    if prov.window_started_at is None:
+        start_window(prov)
+    await journeys.milestone(db, prov.user_id, journeys.TEST_PUBLISHED, commit=False)
 
 
 # -------------------------------------------------------------- réclamation ---

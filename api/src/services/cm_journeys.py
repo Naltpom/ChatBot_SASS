@@ -4,7 +4,7 @@ Trois parcours, ouverts par des adresses que le product owner envoie lui-même (
 adresses du site sont dans cm/src/parcours.ts) :
 - `classique`  : l'inscription habituelle (/inscription puis /bienvenue) ;
 - `planifier`  : on programme d'abord, on s'inscrit après (compte provisoire : services/cm_provisional.py) ;
-- `discussion` : conversation guidée (même compte provisoire ; construit ensuite sur ces briques).
+- `discussion` : conversation guidée (même compte provisoire ; services/cm_discussion.py).
 
 Accès bêta (`grant_beta`) : décidé ici, côté serveur, jamais sur la seule parole du site.
 - Parcours « classique » : POST /api/cm/journeys/classique/start pose un marqueur SIGNÉ (cookie httpOnly
@@ -45,12 +45,17 @@ PROVISIONAL_JOURNEYS = (PLANIFIER, DISCUSSION)
 STARTED, ACCOUNT_CREATED, ACCOUNT_CONNECTED = "started", "account_created", "account_connected"
 POST_SCHEDULED, DRIVE_CONNECTED, FIRST_PUBLISHED = "post_scheduled", "drive_connected", "first_published"
 EXPIRED = "expired"            # compte provisoire supprimé faute de finalisation (hors entonnoir)
-STEPS = (STARTED, ACCOUNT_CREATED, ACCOUNT_CONNECTED, POST_SCHEDULED, DRIVE_CONNECTED, FIRST_PUBLISHED, EXPIRED)
+# Parcours « discussion » (services/cm_discussion.py) : publication de test envoyée, commentaire vu dans la
+# conversation, et « Me prévenir » de la future offre de stockage au Go (compté à part, hors entonnoir).
+TEST_PUBLISHED, COMMENT_SEEN, PLAN_NOTIFY = "test_published", "comment_seen", "plan_notify"
+STEPS = (STARTED, ACCOUNT_CREATED, ACCOUNT_CONNECTED, POST_SCHEDULED, DRIVE_CONNECTED, FIRST_PUBLISHED, EXPIRED,
+         TEST_PUBLISHED, COMMENT_SEEN, PLAN_NOTIFY)
 # Ordre naturel de chaque parcours (entonnoir de /admin/beta).
 ORDER = {
     CLASSIQUE: (STARTED, ACCOUNT_CREATED, ACCOUNT_CONNECTED, DRIVE_CONNECTED, POST_SCHEDULED, FIRST_PUBLISHED),
     PLANIFIER: (STARTED, ACCOUNT_CONNECTED, POST_SCHEDULED, ACCOUNT_CREATED, DRIVE_CONNECTED, FIRST_PUBLISHED),
-    DISCUSSION: (STARTED, ACCOUNT_CONNECTED, POST_SCHEDULED, FIRST_PUBLISHED, ACCOUNT_CREATED, DRIVE_CONNECTED),
+    DISCUSSION: (STARTED, ACCOUNT_CONNECTED, POST_SCHEDULED, TEST_PUBLISHED, COMMENT_SEEN, ACCOUNT_CREATED,
+                 DRIVE_CONNECTED),
 }
 
 MARKER_COOKIE = "chapote_journey"
@@ -178,5 +183,5 @@ async def funnel(db: AsyncSession, days: Optional[int] = None) -> list[dict]:
     out = []
     for j in JOURNEYS:
         out.append({"journey": j, "steps": [{"step": s, "count": counts.get((j, s), 0)} for s in ORDER[j]],
-                    "expired": counts.get((j, EXPIRED), 0)})
+                    "expired": counts.get((j, EXPIRED), 0), "plan_notify": counts.get((j, PLAN_NOTIFY), 0)})
     return out

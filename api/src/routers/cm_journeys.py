@@ -9,7 +9,9 @@ cm_temp_storage.py ; docs/CM.md « Parcours d'inscription »).
 - `POST /video`, `PATCH /video` : la vidéo (une seule, zone temporaire), son titre, sa légende, son heure ; les
   octets passent par `PUT /api/cm/posts/{id}/parts/{n}` comme toute publication.
 - `POST /schedule` : les comptes choisis, puis programmation (format vérifié) ; le temps laissé pour finaliser
-  commence (« planifier » : CM_JOURNEY_WINDOW_MINUTES).
+  commence (« planifier » : CM_JOURNEY_WINDOW_MINUTES). « discussion » : la publication de test, dans 3 minutes,
+  un seul compte, une seule fois (cm_discussion.test_time) ; ses 15 minutes commencent à son envoi.
+- `/discussion/…` (routers/cm_journeys_discussion.py) : la conversation du parcours « discussion ».
 - `POST /account` (e-mail + mot de passe) et `POST /account/google` : le compte provisoire prend son adresse.
 - `POST /finalise` : finalise si plus rien ne manque (aussi fait tout seul à la connexion du Drive).
 - `GET /admin` (superadmin) : les chiffres de chaque parcours pour « Bêta et lancement ».
@@ -29,6 +31,7 @@ from src.models.cm import POST_CANCELLED, POST_RECEIVING, T_DRAFT, CmPost, CmTar
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
 from src.routers.cm import get_cm_user
+from src.services import cm_discussion as discussion
 from src.services import cm_journeys as journeys
 from src.services import cm_provisional as provisional
 from src.services import cm_service as cm
@@ -237,6 +240,8 @@ async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: U
     if post.received_bytes != post.video_size:
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'a pas été entièrement reçue.")
     when = cm.to_utc_naive(body.scheduled_at) or prov.planned_at
+    if prov.journey == journeys.DISCUSSION:      # publication de test : dans 3 minutes, un compte, une seule fois
+        when = discussion.test_time(prov, len(body.targets), cm.to_utc_naive(body.scheduled_at))
     if when is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez le jour et l'heure de la publication.")
     provisional.check_lead(prov.journey, when)
@@ -255,6 +260,8 @@ async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: U
     prov = await _prov(db, user)
     if prov.journey == journeys.PLANIFIER:
         provisional.start_window(prov)
+    elif prov.journey == journeys.DISCUSSION:    # la seule publication que publish_refusal laissera partir
+        prov.test_post_id = post.id
     await db.commit()
     return await _state(db, user, prov)
 

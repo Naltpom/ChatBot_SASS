@@ -62,6 +62,9 @@ class User(Base):
     # Parcours d'inscription caché par lequel le compte a été créé (services/cm_journeys.py : classique,
     # planifier, discussion). NULL = inscription ordinaire.
     cm_signup_journey = Column(String(20), nullable=True)
+    # « Me prévenir » de la future offre de stockage au Go (parcours « discussion », services/cm_discussion.py) :
+    # depuis quand la personne veut être prévenue ; NULL = non. Aucun paiement, aucun e-mail envoyé pour l'instant.
+    cm_plan_notify_at = Column(DateTime, nullable=True)
     # --- Facturation (le User est le Customer Stripe — spec §1.3) ---
     stripe_customer_id = Column(String, unique=True, nullable=True, index=True)  # cus_...
     billing_grouping = Column(String, nullable=False, default="total",

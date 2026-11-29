@@ -67,6 +67,7 @@ from src.services import cm_library
 from src.services import cm_journeys
 from src.services import cm_provisional
 from src.services import cm_service as cm
+from src.services import cm_temp_storage
 from src.services import instagram_service as ig
 from src.services import tiktok_jobs
 from src.services import tiktok_service as tt
@@ -634,6 +635,8 @@ async def cleanup(db: AsyncSession) -> None:
             continue
         if cm_archive.keep_media(post):       # pas encore archivée dans le Drive
             continue
+        if cm_temp_storage.in_area(post.media_path):   # publication de test d'un compte provisoire : la vidéo
+            continue                                   # part dans le Drive à la finalisation, ou au ménage
         cm.remove_media(post)
     await db.commit()
 
