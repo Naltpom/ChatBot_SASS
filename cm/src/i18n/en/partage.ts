@@ -119,6 +119,7 @@ const EN: Record<string, string> = {
   // Votre nom affiché
   'Votre nom affiché': 'Your display name',
   'Ce que voient les personnes avec qui vous partagez, dans leurs invitations et leur page Partage. C’est aussi le nom de votre compte.': 'What the people you share with see, in their invitations and on their Sharing page. It is also your account name.',
+  'Compte {platform} connecté et ajouté au groupe.': '{platform} account connected and added to the group.',
 }
 
 export default EN

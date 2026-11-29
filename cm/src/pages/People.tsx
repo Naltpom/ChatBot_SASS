@@ -6,7 +6,7 @@
 // ?groupe=<id> ouvre la fiche du groupe, ?personne=<e-mail> celle de la personne, ?vue= choisit la vue.
 // Sans session, /partage?… passe par la connexion ou l'inscription (?suite=) puis revient ici.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { acceptInvitation, declineInvitation, getInvitations, removeGroupShare, type CmRole, type Invitation } from '../api'
 import {
   acceptInviteLink, getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, previewInviteLink, removeEverywhere,
@@ -366,7 +366,9 @@ export default function People() {
   const people = useLoad(() => getSharingPeople(), [])
   const withMe = useLoad(() => getSharedWithMe(), [])
   const inv = useLoad(() => getInvitations(), [])
-  const [note, setNote] = useState<Note>(null)
+  // Retour d'une connexion de compte lancée depuis la fiche d'un groupe (pages/Callback.tsx) : son message.
+  const flash = (useLocation().state as { flash?: string } | null)?.flash
+  const [note, setNote] = useState<Note>(flash ? { kind: 'ok', text: flash } : null)
   const [giving, setGiving] = useState<{ group?: number } | null>(null)
   const [creating, setCreating] = useState(false)
   useEffect(() => { reloadGroups() }, []) // eslint-disable-line react-hooks/exhaustive-deps

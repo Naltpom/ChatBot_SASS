@@ -136,3 +136,25 @@ export function views(n: { people: number; groups: number; withMe: number; canCr
   const tabs = VIEWS.filter(v => v === 'personnes' ? n.people > 0 : v === 'groupes' ? n.groups > 0 || (n.canCreate && n.people > 0) : n.withMe > 0)
   return { tabs, open: asked && tabs.includes(asked) ? asked : tabs[0] ?? null }
 }
+
+// Connexion d'un compte directement dans un groupe (fiche du groupe → TikTok, Google ou Instagram) : au retour
+// (pages/Callback.tsx), on revient sur ce groupe dans Partage au lieu de la page Comptes. Drapeau de session de
+// 30 minutes au plus (une connexion abandonnée ne détourne pas la suivante).
+const GROUP_CONNECT = 'cm.partage.connect'
+export const GROUP_CONNECT_TTL = 30 * 60_000
+
+/** Groupe à rouvrir d'après la valeur gardée (« <id>:<horodatage> ») ; null si absente, abîmée ou trop vieille. */
+export function groupReturn(raw: string | null, now: number): number | null {
+  const m = /^(\d{1,10}):(\d{1,15})$/.exec(raw || '')
+  if (!m) return null
+  const at = Number(m[2])
+  return now - at >= 0 && now - at < GROUP_CONNECT_TTL ? Number(m[1]) : null
+}
+export function markGroupConnect(groupId: number, now = Date.now()): void {
+  try { sessionStorage.setItem(GROUP_CONNECT, `${groupId}:${now}`) } catch { /* stockage indisponible */ }
+}
+/** Lu une seule fois (effacé), au retour de la connexion. */
+export function takeGroupConnect(now = Date.now()): number | null {
+  try { const v = sessionStorage.getItem(GROUP_CONNECT); sessionStorage.removeItem(GROUP_CONNECT); return groupReturn(v, now) }
+  catch { return null }
+}

@@ -15,7 +15,7 @@ import {
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
 import {
-  accKey, addableToGroup, filterAccounts, fromKey, listTools, lockedSpace, platformsOf, RESERVED, ROLE_NAME, ROLES,
+  accKey, addableToGroup, filterAccounts, fromKey, listTools, markGroupConnect, lockedSpace, platformsOf, RESERVED, ROLE_NAME, ROLES,
   sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
 } from './groups-logic'
 import { SearchBox } from './list'
@@ -347,7 +347,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
     if (!window.confirm(t('Retirer {account} du groupe « {group} » ? Le compte reste connecté ; les personnes du groupe n’y ont plus accès.', { account: a.name || PLATFORM_LABEL[a.platform], group: g.name }))) return
     saveAccounts(g.accounts.map(accKey).filter(k => k !== accKey(a)), t('Compte retiré du groupe.'))
   }
-  const connect = (p: Platform) => run(`c${p}`, async () => { const r = await startOAuthInGroup(p, g.org_id ?? null, g.id); window.location.href = r.authorize_url })
+  const connect = (p: Platform) => run(`c${p}`, async () => { const r = await startOAuthInGroup(p, g.org_id ?? null, g.id); markGroupConnect(g.id); window.location.href = r.authorize_url })
   const invite = (e: FormEvent) => {
     e.preventDefault()
     const to = email.trim().toLowerCase()

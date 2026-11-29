@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addableToGroup, filterAccounts, filterPeople, listTools, lockedSpace, peopleByGroup, platformsOf, readParams,
+  addableToGroup, filterAccounts, filterPeople, groupReturn, listTools, lockedSpace, peopleByGroup, platformsOf, readParams,
   sectionsByGroup, shareableAccounts, toggleAll, views, type AccountLike, type PersonLike,
 } from './groups-logic.ts'
 
@@ -77,4 +77,13 @@ test('onglets : une vue vide n’a pas d’onglet ; vue demandée si elle existe
   assert.deepEqual(views({ people: 0, groups: 0, withMe: 0, canCreate: true }, null), { tabs: [], open: null })
   assert.deepEqual(views({ people: 2, groups: 1, withMe: 0, canCreate: true }, 'groupes'), { tabs: ['personnes', 'groupes'], open: 'groupes' })
   assert.deepEqual(views({ people: 0, groups: 0, withMe: 1, canCreate: false }, 'groupes'), { tabs: ['avec-moi'], open: 'avec-moi' })
+})
+
+test('retour sur le groupe après une connexion lancée depuis sa fiche', () => {
+  const now = 1_700_000_000_000
+  assert.equal(groupReturn(`12:${now - 60_000}`, now), 12)
+  assert.equal(groupReturn(`12:${now - 31 * 60_000}`, now), null)
+  assert.equal(groupReturn(`12:${now + 60_000}`, now), null)
+  assert.equal(groupReturn('abc', now), null)
+  assert.equal(groupReturn(null, now), null)
 })

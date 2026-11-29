@@ -1,5 +1,6 @@
 // Retour de TikTok, Google ou Instagram après l'autorisation : échange du code côté serveur,
-// puis retour à la page Comptes. Le code n'est jamais gardé dans l'adresse.
+// puis retour à la page Comptes (ou au groupe de Partage d'où la connexion est partie : ?groupe=).
+// Le code n'est jamais gardé dans l'adresse.
 // Compte déjà connecté chez quelqu'un d'autre : refusé. La personne qui vient de s'y connecter chez la
 // plateforme peut le DEMANDER à celle qui le gère (comme dans l'app) : elle accepte ou refuse sur sa page
 // Comptes ; en cas de refus ou sans réponse, le support de Chapote tranche (routers/cm_account_requests.py).
@@ -7,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ApiError, exchangeOAuth, PLATFORM_LABEL, type Platform } from '../api'
 import { requestAccount } from '../api/comptes'
+import { takeGroupConnect } from '../components/groups-logic'
 import { Loading, Msg } from '../components/ui'
 import { useRole, useSession } from '../session'
 import { t } from '../i18n'
@@ -32,8 +34,14 @@ export default function Callback({ platform }: { platform: Platform }) {
         : t('Connexion {platform} interrompue ({reason}).', { platform: PLATFORM_LABEL[platform], reason: p.get('error_description') || p.get('error') || t('réponse incomplète') }))
       return
     }
+    const group = takeGroupConnect()
     exchangeOAuth(platform, code, state)
-      .then(async r => { setOrg(r.org_id); await reloadGroups(); nav('/comptes', { replace: true, state: { flash: t('Compte {platform} connecté.', { platform: PLATFORM_LABEL[platform] }) } }) })
+      .then(async r => {
+        setOrg(r.org_id); await reloadGroups()
+        nav(group != null ? `/partage?groupe=${group}` : '/comptes', { replace: true, state: { flash: group != null
+          ? t('Compte {platform} connecté et ajouté au groupe.', { platform: PLATFORM_LABEL[platform] })
+          : t('Compte {platform} connecté.', { platform: PLATFORM_LABEL[platform] }) } })
+      })
       .catch(e => {
         const ae = e as ApiError
         setErr(ae.message)
