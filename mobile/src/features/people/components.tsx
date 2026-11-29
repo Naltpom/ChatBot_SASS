@@ -156,15 +156,15 @@ export function GiveAccessSheet({ groupId, onClose, onDone }: { groupId?: number
       onDone(r.share?.status === 'accepted'
         ? t('{email} a maintenant le niveau « {role} » sur « {group} ».', { email: to, role: t(ROLE_NAME[role]), group: r.group.name })
         : r.invited
-          ? t('Invitation envoyée à {email}. Son accès s’ouvrira quand elle aura créé son compte Chapote avec cette adresse et accepté.', { email: to })
-          : t('Invitation envoyée à {email}. Son accès s’ouvrira quand elle l’aura acceptée.', { email: to }))
+          ? t('Invitation envoyée à {email}. L’accès s’ouvrira quand cette personne aura créé son compte Chapote avec cette adresse, puis accepté.', { email: to })
+          : t('Invitation envoyée à {email}. L’accès s’ouvrira quand cette personne l’aura acceptée.', { email: to }))
     } catch (e) { setErr((e as Error).message) }
   }
   return (
     <Sheet visible title={t('Donner accès')} onClose={onClose}
       footer={<Row gap={space.sm}><Button title={t('Annuler')} onPress={onClose} flex /><Button kind="primary" title={t('Envoyer l’invitation')} disabled={!ready} onPress={submit} flex /></Row>}>
       <Field label={t('1. À qui ?')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
-        placeholder={t('prenom@exemple.fr')} hint={t('Elle reçoit un e-mail et accepte l’invitation dans sa page Partage. Sans compte Chapote, elle en crée un avec cette adresse.')} />
+        placeholder={t('prenom@exemple.fr')} hint={t('La personne reçoit un e-mail et accepte l’invitation dans sa page Partage. Sans compte Chapote, elle en crée un avec cette adresse.')} />
       <View style={{ gap: space.sm }}>
         <Txt small bold>{t('2. Sur quels comptes ?')}</Txt>
         {mine.length > 0 && shareable.length > 0 ? (
@@ -300,7 +300,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
           {!shares ? <Skeleton h={48} /> : null}
           {shares && !shares.length ? <Txt small muted>{t('Personne d’autre n’a accès à ce groupe.')}</Txt> : null}
           {(shares || []).map(s => (
-            <ShareRow key={s.id} lead={<Avatar src={null} name={s.email} size={32} />} title={s.email} sub={t(STATUS_NAME[s.status])} removeLabel={t('Retirer {email}', { email: s.email })}
+            <ShareRow key={s.id} lead={<Avatar src={null} name={s.name || s.email} size={32} />} title={s.name || s.email} sub={t(STATUS_NAME[s.status])} removeLabel={t('Retirer {email}', { email: s.email })}
               onRemove={() => confirm(t('Retirer l’accès de {email} au groupe « {group} » ?', { email: s.email, group: g.name }), '', t('Retirer'),
                 () => run(async () => { await removeShare(g.id, s.id); load(); onChanged() }, t('Accès retiré.')))}>
               <RoleSelect label="" value={s.role} disabled={s.status === 'declined'}
@@ -322,7 +322,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
             <RoleSelect label={t('Niveau donné par le lien')} value={linkRole} onChange={setLinkRole} />
             <Button icon="link" title={t('Créer et envoyer un lien')} onPress={() => run(async () => {
               const l = await createInviteLink(g.org_id, g.id, linkRole)
-              await RNShare.share({ message: t('Rejoins « {groupe} » sur Chapote CM ({role}) : {url}', { groupe: l.group_name, role: t(l.role_label), url: l.url }) })
+              await RNShare.share({ message: t('Rejoignez « {groupe} » sur Chapote CM ({role}) : {url}', { groupe: l.group_name, role: t(l.role_label), url: l.url }) })
             })} />
             <Button small kind="ghost" title={t('Désactiver les liens de ce groupe')} style={{ alignSelf: 'flex-start' }}
               onPress={() => run(() => revokeInviteLinks(g.org_id, g.id), t('Les liens d’invitation de ce groupe ne marchent plus.'))} />

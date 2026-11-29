@@ -24,7 +24,7 @@ const EN: Record<string, string> = {
   'Un compte reste à la personne qui l’a connecté : retirer un accès ne le déconnecte pas, et vos publications restent.': 'An account stays with the person who connected it: removing access does not disconnect it, and your posts stay.',
   'Ce groupe n’existe plus, ou vous ne le gérez pas.': 'This group no longer exists, or you do not manage it.',
   '{email} n’a accès à rien de ce que vous gérez.': '{email} has no access to anything you manage.',
-  'Cette invitation a déjà reçu une réponse, ou elle a été retirée.': 'This invitation has already been answered, or it was withdrawn.',
+  'Cette invitation n’attend plus de réponse, ou elle a été envoyée à une autre adresse que la vôtre.': 'This invitation is no longer waiting for an answer, or it was sent to another address than yours.',
 
   // Invitations reçues, lien
   'Invitation par lien': 'Invitation link',
@@ -102,11 +102,11 @@ const EN: Record<string, string> = {
   'Nom du groupe (facultatif)': 'Group name (optional)',
   'Ex. Client A, Montage': 'E.g. Client A, Editing',
   'Les comptes cochés forment un groupe, que vous retrouverez dans « Mes groupes ».': 'The selected accounts form a group, which you will find in “My groups”.',
-  'Elle reçoit un e-mail et accepte l’invitation dans sa page Partage. Sans compte Chapote, elle en crée un avec cette adresse.': 'They get an email and accept the invitation on their Sharing page. Without a Chapote account, they create one with this address.',
+  'La personne reçoit un e-mail et accepte l’invitation dans sa page Partage. Sans compte Chapote, elle en crée un avec cette adresse.': 'They get an email and accept the invitation on their Sharing page. Without a Chapote account, they create one with this address.',
   'Envoyer l’invitation': 'Send invitation',
   '{email} a maintenant le niveau « {role} » sur « {group} ».': '{email} now has the “{role}” level on “{group}”.',
-  'Invitation envoyée à {email}. Son accès s’ouvrira quand elle aura créé son compte Chapote avec cette adresse et accepté.': 'Invitation sent to {email}. Their access will open once they have created their Chapote account with this address and accepted.',
-  'Invitation envoyée à {email}. Son accès s’ouvrira quand elle l’aura acceptée.': 'Invitation sent to {email}. Their access will open once they accept it.',
+  'Invitation envoyée à {email}. L’accès s’ouvrira quand cette personne aura créé son compte Chapote avec cette adresse, puis accepté.': 'Invitation sent to {email}. Their access will open once they have created their Chapote account with this address and accepted.',
+  'Invitation envoyée à {email}. L’accès s’ouvrira quand cette personne l’aura acceptée.': 'Invitation sent to {email}. Their access will open once they accept it.',
 
   // Partagé avec moi
   'Tous ses comptes': 'All their accounts',

@@ -202,8 +202,8 @@ export function GiveAccessSheet({ groupId, onClose, onDone }: { groupId?: number
       onDone(r.share?.status === 'accepted'
         ? t('{email} a maintenant le niveau « {role} » sur « {group} ».', { email: to, role: t(ROLE_NAME[role]), group: r.group.name })
         : r.invited
-          ? t('Invitation envoyée à {email}. Son accès s’ouvrira quand elle aura créé son compte Chapote avec cette adresse et accepté.', { email: to })
-          : t('Invitation envoyée à {email}. Son accès s’ouvrira quand elle l’aura acceptée.', { email: to }))
+          ? t('Invitation envoyée à {email}. L’accès s’ouvrira quand cette personne aura créé son compte Chapote avec cette adresse, puis accepté.', { email: to })
+          : t('Invitation envoyée à {email}. L’accès s’ouvrira quand cette personne l’aura acceptée.', { email: to }))
     } catch (ex) { setErr((ex as Error).message) } finally { setBusy(false) }
   }
 
@@ -212,7 +212,7 @@ export function GiveAccessSheet({ groupId, onClose, onDone }: { groupId?: number
       <form className="col" style={{ gap: 16 }} onSubmit={submit}>
         <label className="field">{t('1. À qui ?')}
           <input className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} required autoFocus placeholder={t('prenom@exemple.fr')} autoCapitalize="none" autoComplete="off" aria-describedby="ga-who-hint" />
-          <span className="field-hint" id="ga-who-hint">{t('Elle reçoit un e-mail et accepte l’invitation dans sa page Partage. Sans compte Chapote, elle en crée un avec cette adresse.')}</span>
+          <span className="field-hint" id="ga-who-hint">{t('La personne reçoit un e-mail et accepte l’invitation dans sa page Partage. Sans compte Chapote, elle en crée un avec cette adresse.')}</span>
         </label>
         <fieldset className="col" style={{ gap: 8 }}>
           <legend>{t('2. Sur quels comptes ?')}</legend>

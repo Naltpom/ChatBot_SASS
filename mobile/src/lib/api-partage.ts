@@ -43,7 +43,7 @@ export interface GiveResult {
 }
 export const giveAccess = (body: GiveBody) => send<GiveResult>('POST', '/api/cm/sharing/give', body)
 
-export interface Share { id: number; group_id: number; email: string; role: CmRole; role_label?: string; status: ShareStatus }
+export interface Share { id: number; group_id: number; email: string; name?: string | null; role: CmRole; role_label?: string; status: ShareStatus }
 export const getShares = (groupId: number) => call<Share[]>(`/api/cm/groups/${groupId}/shares`)
 /** Invite, ou change le niveau de quelqu'un déjà invité (même route). */
 export const putShare = (groupId: number, email: string, role: CmRole) => send<Share>('POST', `/api/cm/groups/${groupId}/shares`, { email, role })

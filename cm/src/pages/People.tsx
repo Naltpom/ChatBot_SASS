@@ -382,7 +382,8 @@ export default function People() {
   const withMeList = withMe.data || []
   const invList = inv.data || []
   const v = views({ people: peopleList.length, groups: mine.length, withMe: withMeList.length, canCreate: shareable.length > 0 }, p.view)
-  const loading = !people.data && !withMe.data && !inv.data && !people.error
+  // Tant qu'une des trois listes n'a pas répondu : squelette (sinon l'état vide clignote chez un invité).
+  const loading = [people, withMe, inv].some(x => !x.data && !x.error)
   const canGive = shareable.length > 0 || mine.length > 0
 
   const patch = (changes: Record<string, string | null>) => setParams(prev => {
@@ -407,7 +408,7 @@ export default function People() {
   }, [p.person, openPerson, people.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const staleInvitation = p.invitation != null && !!inv.data && !invList.some(i => i.id === p.invitation)
 
-  const nothing = !loading && !v.tabs.length && !invList.length && !p.link
+  const nothing = !loading && !people.error && !v.tabs.length && !invList.length && !p.link
   return (
     <>
       <div className="page-head">
@@ -420,7 +421,7 @@ export default function People() {
       {note && <Msg kind={note.kind}>{note.text}</Msg>}
       {people.error && <Msg kind="err">{people.error}</Msg>}
       {p.link && <LinkInvite token={p.link} onClose={() => patch({ lien: null })} onDone={text => { patch({ lien: null, vue: 'avec-moi' }); done(text) }} />}
-      {staleInvitation && <Msg kind="info">{t('Cette invitation a déjà reçu une réponse, ou elle a été retirée.')}</Msg>}
+      {staleInvitation && <Msg kind="info">{t('Cette invitation n’attend plus de réponse, ou elle a été envoyée à une autre adresse que la vôtre.')}</Msg>}
       {invList.length > 0 && <Invitations list={invList} highlight={p.invitation} onAnswered={text => { patch({ invitation: null }); done(text) }} />}
 
       {loading && <Skeleton h={64} n={3} />}

@@ -21,12 +21,12 @@ import { space, useTheme } from '../ui/theme'
 const VIEW_LABEL: Record<Vue, string> = { personnes: 'Personnes', groupes: 'Mes groupes', 'avec-moi': 'Partagé avec moi' }
 type Note = { kind: 'ok' | 'err' | 'info'; text: string } | null
 
-function Invitations({ list, highlight, onAnswered }: { list: Invitation[]; highlight: number | null; onAnswered: (text: string) => void }) {
+function Invitations({ list, highlight, onStart, onAnswered }: { list: Invitation[]; highlight: number | null; onStart: () => void; onAnswered: (text: string) => void }) {
   const { c } = useTheme()
   const { refresh, reloadGroups } = useSession()
   const [err, setErr] = useState('')
   const answer = async (i: Invitation, yes: boolean) => {
-    setErr('')
+    setErr(''); onStart()
     try {
       if (yes) await acceptInvitation(i.id); else await declineInvitation(i.id)
       await refresh(); await reloadGroups()
@@ -198,17 +198,23 @@ export default function People() {
   const [view, setView] = useState<Vue | null>((params.view as Vue) || null)
   const [groupId, setGroupId] = useState<number | null>(params.group ? Number(params.group) || null : null)
   const [person, setPerson] = useState<string | null>(params.person ? String(params.person).toLowerCase() : null)
-  const highlight = params.invitation ? Number(params.invitation) || null : null
+  const [highlight, setHighlight] = useState<number | null>(params.invitation ? Number(params.invitation) || null : null)
   useEffect(() => { reloadGroups() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Écran déjà ouvert et nouveau lien (cloche, join) : les paramètres reprennent la main.
+  useEffect(() => { if (params.view) setView(params.view as Vue) }, [params.view])
+  useEffect(() => { if (params.group) setGroupId(Number(params.group) || null) }, [params.group])
+  useEffect(() => { if (params.person) setPerson(String(params.person).toLowerCase()) }, [params.person])
+  useEffect(() => { if (params.invitation) setHighlight(Number(params.invitation) || null) }, [params.invitation])
 
   const mine = (groups as ManagedGroup[]).filter(g => g.can_share)
   const shareable = shareableAccounts(accounts, spaces)
   const peopleList = people.data || []
   const withMeList = withMe.data || []
   const v = views({ people: peopleList.length, groups: mine.length, withMe: withMeList.length, canCreate: shareable.length > 0 }, view)
-  const loading = !people.data && !withMe.data && !people.error
+  // Tant qu'une des deux listes n'a pas répondu : squelette (sinon l'état vide clignote chez un invité).
+  const loading = [people, withMe].some(x => !x.data && !x.error)
   const canGive = shareable.length > 0 || mine.length > 0
-  const nothing = !loading && !v.tabs.length && !invitations.length
+  const nothing = !loading && !people.error && !v.tabs.length && !invitations.length
   const openGroup = groupId != null ? mine.find(g => g.id === groupId) || null : null
   const openPerson = person ? peopleList.find(p => p.email === person) || null : null
   const reload = () => { people.reload(); withMe.reload() }
@@ -230,8 +236,8 @@ export default function People() {
       {canGive && !nothing ? <Button kind="primary" icon="plus" title={t('Donner accès')} onPress={() => setGiving(true)} /> : null}
       {note ? <Msg kind={note.kind}>{note.text}</Msg> : null}
       {people.error ? <Msg kind="err">{people.error}</Msg> : null}
-      {highlight != null && !invitations.some(i => i.id === highlight) && !loading ? <Msg kind="info">{t('Cette invitation a déjà reçu une réponse, ou elle a été retirée.')}</Msg> : null}
-      {invitations.length ? <Invitations list={invitations} highlight={highlight} onAnswered={text => done(text)} /> : null}
+      {highlight != null && !invitations.some(i => i.id === highlight) && !loading ? <Msg kind="info">{t('Cette invitation n’attend plus de réponse, ou elle a été envoyée à une autre adresse que la vôtre.')}</Msg> : null}
+      {invitations.length ? <Invitations list={invitations} highlight={highlight} onStart={() => setHighlight(null)} onAnswered={text => done(text)} /> : null}
       {loading ? <Skeleton h={64} n={3} /> : null}
       {nothing ? (
         <Empty title={shareable.length ? t('Travaillez à plusieurs') : t('Rien de partagé pour l’instant')} icon="users"
