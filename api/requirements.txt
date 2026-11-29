@@ -27,6 +27,8 @@ webauthn==2.5.2
 # Boutique de partitions : aperçus des pages (le rendu PDF est fait par
 # pdftoppm, paquet poppler-utils installé dans le Dockerfile).
 pillow>=10.0
+# Statistiques cm.chapote.fr : lecture des exports TikTok Studio (.xlsx).
+openpyxl==3.1.5
 # Serveur MCP distant d'emails.chapote.fr (SDK officiel, FastMCP + Streamable HTTP).
 # Borné à la v1 : le montage utilise StreamableHTTPSessionManager et le serveur bas niveau.
 mcp>=1.20,<2

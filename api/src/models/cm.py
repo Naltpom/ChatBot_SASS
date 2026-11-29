@@ -15,6 +15,8 @@ perso, CHECK ; accès toujours scopé dans routers/cm.py).
   (tiktok_posts / youtube_posts), qui fait l'envoi ; Instagram est publié ici.
 - CmVideo : vidéos récentes de chaque compte et leurs chiffres (vues, j'aime…).
 - CmAccountStat : relevé quotidien d'un compte (abonnés, vues, j'aime, vidéos).
+- CmExportDay : chiffres jour par jour importés d'un export TikTok Studio (vues, visites du profil,
+  abonnés, spectateurs) ; ils remplissent CmAccountStat tant que l'API ne donne pas ces chiffres.
 """
 from sqlalchemy import (
     BigInteger,
@@ -197,6 +199,9 @@ class CmVideo(Base):
     shares = Column(BigInteger, nullable=True)
     saves = Column(BigInteger, nullable=True)
     stats_updated_at = Column(DateTime, nullable=True)
+    # STATS_EXPORT : chiffres venus d'un export TikTok Studio (le prochain relevé de l'API les remplace).
+    # NULL : chiffres de l'API (jamais écrasés par un export).
+    stats_source = Column(String(10), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
 
@@ -215,6 +220,39 @@ class CmAccountStat(Base):
     likes = Column(BigInteger, nullable=True)
     videos = Column(Integer, nullable=True)
     error = Column(Text, nullable=True)                  # dernier relevé en échec
+    # STATS_EXPORT : au moins un chiffre du jour vient d'un export TikTok Studio, faute de chiffre de l'API.
+    # Un chiffre de l'API remplace toujours celui de l'export ; l'export ne remplace jamais celui de l'API.
+    source = Column(String(10), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+STATS_EXPORT = "export"
+
+
+class CmExportDay(Base):
+    """Un jour d'un compte, tel qu'un export TikTok Studio le donne (onglets Vue d'ensemble, Abonnés,
+    Spectateurs). Chiffres DU JOUR (pas cumulés), sauf `followers` (total en fin de journée). Un nouvel
+    import du même jour remplace les colonnes qu'il fournit. Visites du profil et spectateurs : l'API
+    ne les donne pas, ils ne viennent que d'ici."""
+    __tablename__ = "cm_export_days"
+    __table_args__ = (
+        Index("uq_cm_export_days_day", "platform", "account_id", "day", unique=True),
+    )
+
+    id = Column(Integer, primary_key=True)
+    platform = Column(String(20), nullable=False)
+    account_id = Column(Integer, nullable=False)
+    day = Column(Date, nullable=False)
+    views = Column(BigInteger, nullable=True)             # vues des vidéos ce jour-là
+    profile_views = Column(BigInteger, nullable=True)     # visites du profil
+    likes = Column(BigInteger, nullable=True)
+    comments = Column(BigInteger, nullable=True)
+    shares = Column(BigInteger, nullable=True)
+    followers = Column(BigInteger, nullable=True)         # abonnés en fin de journée
+    followers_gained = Column(BigInteger, nullable=True)  # écart avec la veille (peut être négatif)
+    viewers = Column(BigInteger, nullable=True)           # spectateurs uniques
+    new_viewers = Column(BigInteger, nullable=True)
+    returning_viewers = Column(BigInteger, nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 

@@ -41,6 +41,7 @@ from src.routers import cm_account_requests
 from src.routers import cm_passkey
 from src.routers import cm_biometric
 from src.routers import cm_manual
+from src.routers import cm_exports as cm_exports_router
 from src.routers import cm_admin, cm_admin_public
 from src.routers import cm_launch as cm_launch_router
 from src.services import cm_push
@@ -394,6 +395,7 @@ app.include_router(cm_account_requests.router)
 app.include_router(cm_passkey.router)
 app.include_router(cm_biometric.router)
 app.include_router(cm_manual.router)
+app.include_router(cm_exports_router.router)
 app.include_router(cm_admin.router)
 app.include_router(cm_admin_public.router)
 app.include_router(cm_launch_router.router)

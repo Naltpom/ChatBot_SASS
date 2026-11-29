@@ -15,6 +15,8 @@ export interface TwoFAChallenge { twofa_required: true; challenge: string; metho
 export interface Stats {
   followers: number | null; views: number | null; likes: number | null; videos: number | null
   updated_at: string | null; error: string | null; delta_followers?: number | null; delta_views?: number | null
+  /** « export » : chiffres d'un export TikTok Studio, affichés tant que l'API ne les donne pas. */
+  source?: 'api' | 'export'
 }
 export interface Account {
   platform: Platform; id: number; name: string | null; avatar_url: string | null
@@ -126,7 +128,8 @@ export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ bo
     res = await fetch(path, {
       ...init,
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang(), ...(init?.headers || {}) },
+      // Fichiers (FormData) : le navigateur pose lui-même l'en-tête multipart et sa limite.
+      headers: { ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang(), ...(init?.headers || {}) },
     })
   } catch {
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
@@ -262,6 +265,28 @@ export const getVideosPage = (s: ScopeArg, opts: { platform?: string; sort?: str
 export const getCalendar = (s: ScopeArg, start: Date, end: Date, search?: string) =>
   call<Calendar>(`/api/cm/calendar${q(s, { start: start.toISOString(), end: end.toISOString(), ...(search ? { q: search } : {}) })}`)
 export const getStats = (s: ScopeArg, days: number, opts: ListOpts = {}) => call<DetailedStats>(`/api/cm/stats${q(s, { days, ...opts })}`)
+
+/** Chiffres d'une période d'export TikTok Studio (jours importés). */
+export interface FunnelRow {
+  views: number | null; profile_views: number | null; followers_gained: number | null; likes: number | null
+  comments: number | null; shares: number | null; viewers: number | null; new_viewers: number | null; returning_viewers: number | null
+}
+export interface Funnel {
+  days: number; totals: FunnelRow | null; series: (FunnelRow & { day: string })[]
+  accounts: (FunnelRow & { id: number; name: string | null; first_day: string; last_day: string; updated_at: string; followers: number | null })[]
+}
+export interface ExportImport {
+  sheets: { file: string; kind: 'overview' | 'followers' | 'viewers' | 'content'; label: string; rows: number }[]
+  ignored: string[]; first_day: string | null; last_day: string | null; days: number; snapshots: number
+  videos: number; videos_kept: number; account: Account
+}
+export const getFunnel = (s: ScopeArg, days: number) => call<Funnel>(`/api/cm/stats/funnel${q(s, { days })}`)
+/** Exports TikTok Studio (.zip tels quels, .xlsx ou .csv) d'un compte TikTok. */
+export function importTikTokExport(org: number | null, accountId: number, files: File[]) {
+  const body = new FormData()
+  for (const f of files) body.append('files', f, f.name)
+  return call<ExportImport>(`/api/cm/accounts/tiktok/${accountId}/export${q(org)}`, { method: 'POST', body })
+}
 
 // Groupes de comptes
 type GroupBody = { name?: string; color?: GroupColor; accounts?: { platform: Platform; account_id: number }[] }
