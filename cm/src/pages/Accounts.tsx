@@ -36,7 +36,6 @@ const HINT: Record<Platform, string> = {
   instagram: 'Compte professionnel (Créateur ou Entreprise) seulement.',
 }
 const UNAVAILABLE = (p: Platform) => p === 'instagram' ? 'Connexion officielle bientôt (validation Meta)' : 'Module indisponible'
-const TODO_SHOWN = 5
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
 export default function Accounts() {
@@ -155,8 +154,7 @@ export default function Accounts() {
       {accounts.error && <Msg kind="err">{accounts.error}</Msg>}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy} highlight={Number(params.get('demande')) || null}
-                 onOpen={openSheet} onReconnect={a => connect(a.platform, a.org_id ?? null)} onAct={act}
-                 onShowAll={() => setFilter('todo')} home={home} showAllPossible={tools.chips} />
+                 onOpen={openSheet} onReconnect={a => connect(a.platform, a.org_id ?? null)} onAct={act} home={home} />
 
       {!loaded && accounts.loading && <Skeleton h={64} n={4} />}
       {loaded && all.length === 0 && (
@@ -255,7 +253,7 @@ function FilterBar({ list, value, onChange }: { list: ManagedAccount[]; value: F
   useEffect(() => { if (!chips.some(c => c.value === value)) onChange('all') }, [chips.map(c => c.value).join(), value]) // eslint-disable-line react-hooks/exhaustive-deps
   const label = (f: Filter) => (f === 'all' ? t('Tous') : f === 'todo' ? t('À traiter') : PLATFORM_LABEL[f])
   return (
-    <div className="chips" role="group" aria-label={t('Filtrer les comptes')}>
+    <div className="chips chips-wrap" role="group" aria-label={t('Filtrer les comptes')}>
       {chips.map(c => (
         <button key={c.value} type="button" className="chip" aria-pressed={c.value === value} onClick={() => onChange(c.value)}
                 aria-label={`${label(c.value)} ${c.count}${c.alert ? ` · ${t('à traiter')}` : ''}`}>
@@ -362,16 +360,46 @@ function SectionTitle({ s }: { s: Section<ManagedAccount> }) {
   return <span>{t('Sans groupe')}</span>
 }
 
-/** « À traiter » : seulement s'il y a quelque chose à faire, chaque ligne avec son bouton. En dessous, en gris,
+/** Un compte à reconnecter (ou à qui donner les nouvelles permissions), avec son bouton. */
+function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
+  a: ManagedAccount; busy: string | null; compact?: boolean; onOpen: (a: ManagedAccount) => void; onReconnect: (a: ManagedAccount) => void
+}) {
+  const p = problemOf(a)
+  const name = a.name || a.username || PLATFORM_LABEL[a.platform]
+  const can = canReconnect(a)
+  return (
+    <div className="todo-row">
+      <Avatar src={a.avatar_url} name={name} platform={a.platform} size="sm" />
+      <span className="grow small">
+        <button type="button" className="linkbtn strong" onClick={() => onOpen(a)}>{name}</button>{' '}
+        {compact ? <span className="muted">{PLATFORM_LABEL[a.platform]}</span>
+          : p === 'reconnect' ? t('Connexion expirée : les publications sur ce compte sont en pause.')
+          : a.platform === 'youtube' ? t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.')
+          : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.')}
+        {!can && <span className="muted"> {a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</span>}
+      </span>
+      {can && (
+        <span className="todo-actions">
+          <button type="button" className="btn btn-sm btn-primary" disabled={busy === a.platform} onClick={() => onReconnect(a)}>
+            {p === 'reconnect' ? t('Reconnecter') : t('Activer')}
+          </button>
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** « À traiter » : seulement s'il y a quelque chose à faire ; les comptes dans le même cas sont regroupés en une ligne. En dessous, en gris,
  *  ce que j'attends des autres (proposition envoyée, demande de reprise envoyée). */
-function TodoBlock({ accounts, transfers, requests, busy, highlight, home, showAllPossible, onOpen, onReconnect, onAct, onShowAll }: {
+function TodoBlock({ accounts, transfers, requests, busy, highlight, home, onOpen, onReconnect, onAct }: {
   accounts: ManagedAccount[]; transfers: { incoming: Transfer[]; outgoing: Transfer[] } | null
   requests: { incoming: AccountRequest[]; outgoing: AccountRequest[] } | null; busy: string | null; highlight: number | null
-  home: number | null; showAllPossible: boolean
+  home: number | null
   onOpen: (a: ManagedAccount) => void; onReconnect: (a: ManagedAccount) => void
-  onAct: (id: string, fn: () => Promise<unknown>, ok: string) => void; onShowAll: () => void
+  onAct: (id: string, fn: () => Promise<unknown>, ok: string) => void
 }) {
   const [dispute, setDispute] = useState<AccountRequest | null>(null)
+  const [batch, setBatch] = useState<'reconnect' | 'permissions' | null>(null)
   useEffect(() => {
     if (highlight && requests) document.getElementById(`req-${highlight}`)?.scrollIntoView({ block: 'center' })
   }, [highlight, requests])
@@ -388,34 +416,37 @@ function TodoBlock({ accounts, transfers, requests, busy, highlight, home, showA
   return (
     <section className={`card col${todo ? ' todo-card' : ''}`} aria-labelledby="t-todo">
       <h2 id="t-todo">{todo ? t('À traiter') : t('En attente')}</h2>
-      {problems.slice(0, TODO_SHOWN).map(a => {
-        const p = problemOf(a)
-        const name = a.name || a.username || PLATFORM_LABEL[a.platform]
-        const can = canReconnect(a)
+      {/* Une ligne par compte quand il est seul dans son cas ; sinon UNE ligne « 5 comptes à reconnecter » dont le
+          bouton ouvre la petite liste (chaque reconnexion passe par la page de la plateforme, une à la fois).
+          Chaque compte reste une seule fois dans la liste du dessous, avec son état. */}
+      {(['reconnect', 'permissions'] as const).map(kind => {
+        const list = problems.filter(a => problemOf(a) === kind)
+        if (!list.length) return null
+        if (list.length === 1) return <ProblemRow key={kind} a={list[0]} busy={busy} onOpen={onOpen} onReconnect={onReconnect} />
         return (
-          <div key={accountKey(a)} className="todo-row">
-            <Avatar src={a.avatar_url} name={name} platform={a.platform} size="sm" />
+          <div key={kind} className="todo-row">
             <span className="grow small">
-              <button type="button" className="linkbtn strong" onClick={() => onOpen(a)}>{name}</button>{' '}
-              {p === 'reconnect' ? t('Connexion expirée : les publications sur ce compte sont en pause.')
-                : a.platform === 'youtube' ? t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.')
-                : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.')}
-              {!can && <span className="muted"> {a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</span>}
+              <b>{kind === 'reconnect' ? t('{n} comptes à reconnecter', { n: list.length }) : t('{n} comptes avec de nouvelles permissions', { n: list.length })}</b>{' '}
+              {kind === 'reconnect' ? t('Connexion expirée : les publications sur ces comptes sont en pause.')
+                : t('Reconnectez-les pour lire et répondre aux commentaires depuis Chapote.')}
             </span>
-            {can && (
-              <span className="todo-actions">
-                <button type="button" className="btn btn-sm btn-primary" disabled={busy === a.platform} onClick={() => onReconnect(a)}>
-                  {p === 'reconnect' ? t('Reconnecter') : t('Activer')}
-                </button>
-              </span>
-            )}
+            <span className="todo-actions">
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setBatch(kind)}>
+                {kind === 'reconnect' ? t('Reconnecter') : t('Activer')}
+              </button>
+            </span>
           </div>
         )
       })}
-      {problems.length > TODO_SHOWN && showAllPossible && (
-        <button type="button" className="linkbtn small" style={{ alignSelf: 'flex-start' }} onClick={onShowAll}>
-          {t('Voir les {n} comptes à traiter', { n: problems.length })}
-        </button>
+      {batch && (
+        <Sheet title={batch === 'reconnect' ? t('Comptes à reconnecter') : t('Nouvelles permissions')} onClose={() => setBatch(null)} labelledBy="batch-title">
+          <div className="col" style={{ gap: 0 }}>
+            <p className="small muted" style={{ margin: '0 0 4px' }}>{t('La page de connexion de la plateforme s’ouvre pour chaque compte ; revenez ici pour le suivant.')}</p>
+            {problems.filter(a => problemOf(a) === batch).map(a => (
+              <ProblemRow key={accountKey(a)} a={a} busy={busy} compact onOpen={x => { setBatch(null); onOpen(x) }} onReconnect={onReconnect} />
+            ))}
+          </div>
+        </Sheet>
       )}
       {inT.map(tr => (
         <div key={`t${tr.id}`} className="todo-row">

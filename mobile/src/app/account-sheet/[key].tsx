@@ -61,6 +61,13 @@ export default function AccountSheet() {
   const org = a.org_id ?? null
   const upgrade = !a.needs_reconnect && (a.missing_scopes?.length ?? 0) > 0
   const stats = a.stats_available && a.stats ? a.stats : null
+  // Seulement les chiffres connus : pas de tuiles « — » (même fiche pour toutes les plateformes, comme le site).
+  const kpis = (stats ? [
+    { label: t('Abonnés'), value: stats.followers, delta: stats.delta_followers },
+    { label: t('Vues'), value: stats.views, delta: stats.delta_views },
+    { label: t('J’aime'), value: stats.likes, delta: null },
+    { label: t('Vidéos'), value: stats.videos, delta: null },
+  ] : []).filter(k => k.value != null)
   const mine = groupsOf(groups, a)
   const run = async (id: string, fn: () => Promise<unknown>, ok: string, after?: () => void) => {
     setBusy(id); setMsg(null)
@@ -114,13 +121,14 @@ export default function AccountSheet() {
       <Card>
         <Row style={{ justifyContent: 'space-between' }} wrap>
           <Txt bold color={tone}>{t(st.label)}</Txt>
-          {stats?.updated_at ? <Txt small muted>{t('Chiffres du {date}', { date: fmtDateTime(stats.updated_at) })}</Txt> : null}
+          {stats?.updated_at && kpis.length ? <Txt small muted>{t('Chiffres du {date}', { date: fmtDateTime(stats.updated_at) })}</Txt> : null}
         </Row>
         {a.needs_reconnect ? <Txt small>{t('La connexion a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.')}</Txt>
           : upgrade ? <Txt small>{a.platform === 'youtube'
             ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.')
             : t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')}</Txt> : null}
-        {a.stats?.error ? <Txt small color={c.warn}>{a.stats.error}</Txt> : null}
+        {/* Une seule ligne d'état : l'erreur du relevé (« Compte à reconnecter. ») redirait le titre. */}
+        {a.stats?.error && !a.needs_reconnect && !upgrade ? <Txt small color={c.warn}>{a.stats.error}</Txt> : null}
         {a.needs_reconnect || upgrade ? (canReconnect(a)
           ? <Button kind="primary" title={a.needs_reconnect ? t('Reconnecter') : t('Activer')} loading={busy === 'reconnect'} onPress={reconnect} />
           : <Txt small muted>{a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</Txt>) : null}
@@ -134,15 +142,12 @@ export default function AccountSheet() {
           ? <Txt small muted>{t('Statistiques TikTok : elles s’afficheront après la validation de l’accès aux chiffres par TikTok, puis une reconnexion des comptes.')}</Txt> : null}
       </Card>
 
-      {stats ? (
+      {kpis.length ? (
         <Card>
           <Row gap={space.md} wrap>
-            <Stat label={t('Abonnés')} value={short(stats.followers)} sub={stats.delta_followers != null ? <Row gap={4}><Delta value={stats.delta_followers} /><Txt small muted>{t('en 7 jours')}</Txt></Row> : undefined} />
-            <Stat label={t('Vues')} value={short(stats.views)} sub={stats.delta_views != null ? <Row gap={4}><Delta value={stats.delta_views} /><Txt small muted>{t('en 7 jours')}</Txt></Row> : undefined} />
-          </Row>
-          <Row gap={space.md} wrap>
-            <Stat label={t('J’aime')} value={short(stats.likes)} />
-            <Stat label={t('Vidéos')} value={short(stats.videos)} />
+            {kpis.map(k => (
+              <Stat key={k.label} label={k.label} value={short(k.value)} sub={k.delta != null ? <Row gap={4}><Delta value={k.delta} /><Txt small muted>{t('en 7 jours')}</Txt></Row> : undefined} />
+            ))}
           </Row>
         </Card>
       ) : null}

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SearchBox } from '../components/list'
 import { NoAccount, useNoAccount } from '../components/NoAccount'
-import { ExampleWeek, ProtectCard, StartChecklist } from '../components/StartChecklist'
+import { ExampleWeek, PlanningNudge } from '../components/StartChecklist'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { PlanRow, PublicationSheet, useGroupOf, type Group_ } from './PlanningParts'
 import { Link, useLocation } from 'react-router-dom'
@@ -14,7 +14,7 @@ import {
   type CalendarDay, type CalendarItem, type Platform,
 } from '../api'
 import { Delta, Empty, Icon, Msg, PlatformTag, Seg, Sheet, Skeleton, StatusText } from '../components/ui'
-import { addDays, dayKey, fmtDateTime, fmtTime, num, sameDay, short, startOfWeek, toLocalInput } from '../format'
+import { addDays, cap, dayKey, fmtDateTime, fmtTime, num, sameDay, short, startOfWeek, toLocalInput } from '../format'
 import { useDesktop } from '../hooks'
 import { useLoad, useRole, useSession } from '../session'
 import { t, locale } from '../i18n'
@@ -134,9 +134,9 @@ export default function Planning() {
     if (view !== 'month') setSelected(k => dayKey(addDays(new Date(`${k}T12:00:00`), 7 * n)))   // même jour, autre semaine
   }
   const label = view === 'day'
-    ? new Date(`${selected}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
+    ? cap(new Date(`${selected}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))
     : view === 'month'
-    ? anchor.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })
+    ? cap(anchor.toLocaleDateString(locale(), { month: 'long', year: 'numeric' }))
     : `${week[0].toLocaleDateString(locale(), { day: 'numeric', month: 'short' })} – ${week[6].toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}`
   const isCurrent = view === 'day' ? selected === dayKey(today) : view === 'month' ? anchor.getMonth() === today.getMonth() && anchor.getFullYear() === today.getFullYear()
     : sameDay(startOfWeek(anchor), startOfWeek(today))
@@ -171,7 +171,7 @@ export default function Planning() {
     return (
       <section key={k} id={`jour-${k}`} className="agenda-day" aria-label={date.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })}>
         <div className={`agenda-day-head${sameDay(date, today) ? ' today' : ''}`}>
-          <h2>{date.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short' })}</h2>
+          <h2>{cap(date.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short' }))}</h2>
           <DayStats d={stats.get(k)} />
         </div>
         {list.length === 0
@@ -202,9 +202,7 @@ export default function Planning() {
       </div>
 
       {flash && <Msg kind="ok">{flash}</Msg>}
-      {!search && <><ProtectCard /><StartChecklist /></>}
-      {/* Rien de prévu ni de publié sur la période en cours : une semaine type pour montrer à quoi ça ressemble. */}
-      {!search && isCurrent && canEdit && cal.data && items.length === 0 && <ExampleWeek canEdit={canEdit} />}
+      {!search && <PlanningNudge />}
 
       <div className="cal-toolbar">
         <div className="cal-nav">
@@ -242,7 +240,7 @@ export default function Planning() {
           )}
           {results.map(([k, list]) => (
             <section key={k} className="agenda-day" aria-label={new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}>
-              <div className="agenda-day-head"><h2>{new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}</h2></div>
+              <div className="agenda-day-head"><h2>{cap(new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }))}</h2></div>
               {groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} />)}
             </section>
           ))}
@@ -256,6 +254,8 @@ export default function Planning() {
             <span><b className="num" style={{ color: 'var(--text)' }}>{planned.length}</b> {planned.length > 1 ? t('programmées') : t('programmée')}</span>
           </span>
         )}
+      {/* Aucune publication du tout : une semaine type, sous l'en-tête du calendrier (le calendrier reste visible). */}
+      {!search && isCurrent && canEdit && cal.data && items.length === 0 && <ExampleWeek canEdit={canEdit} />}
 
       {cal.error && <Msg kind="err">{cal.error}</Msg>}
       {!cal.data && cal.loading && <div className="col"><Skeleton h={56} /><Skeleton h={84} n={3} /></div>}

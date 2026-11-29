@@ -10,10 +10,9 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import { getCalendar, PLATFORM_LABEL, PLATFORMS, type Platform } from '../../lib/api'
 import { short } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
-import { StartChecklist } from '../../features/StartChecklist'
-import { ProtectCard } from '../../features/ProtectCard'
+import { PlanningNudge } from '../../features/PlanningNudge'
 import { AttentionBar } from '../../features/Attention'
-import { ExampleWeek } from '../../features/ExampleWeek'
+import { ExampleWeek, useNoPostYet } from '../../features/ExampleWeek'
 import { useNoAccount } from '../../features/steps'
 import { Select } from '../../features/library/ui'
 import { Button, Chip, Delta, Empty, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt } from '../../ui/kit'
@@ -39,6 +38,7 @@ export default function Planning() {
   const { groups, accounts } = useSession()
   const { canEdit } = useRole()
   const noAccount = useNoAccount()
+  const noPostYet = useNoPostYet()
   const today = dayKey(new Date())
   const [selected, setSelected] = useState(today)
   const [platforms, setPlatforms] = useState<Platform[]>([])
@@ -144,8 +144,7 @@ export default function Planning() {
         <Msg kind="ok">{t(flash)}{canEdit ? <Txt bold color={c.primary} onPress={() => router.push('/new')}>{'  '}{t('Planifier la suivante →')}</Txt> : null}</Msg>
       ) : null}
       {!search ? <AttentionBar /> : null}
-      {!search ? <ProtectCard /> : null}
-      {!search ? <StartChecklist /> : null}
+      {!search ? <PlanningNudge /> : null}
       <SearchField value={input} onChangeText={setInput} placeholder={t('Rechercher (titre, légende)')} />
       <Select label="" value={status} onChange={setStatus} options={statusOptions} />
       {connected.length > 1 ? (
@@ -198,7 +197,7 @@ export default function Planning() {
         {t('Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube et Instagram, et ce qui va partir. Connectez un compte pour le remplir.')}
       </Empty>
     )
-    : !isPast && canEdit && summary.planned + summary.done === 0 ? <ExampleWeek canEdit={canEdit} />
+    : !isPast && canEdit && noPostYet && summary.planned + summary.done === 0 ? <ExampleWeek canEdit={canEdit} />
     : status !== 'all' ? (
       <Empty title={t('Rien pour ce filtre ce jour-là')} icon="calendar" action={<Button title={t('Tout afficher')} onPress={() => setStatus('all')} />} />
     ) : (
@@ -218,7 +217,7 @@ export default function Planning() {
           keyExtractor={r => (r.type === 'head' ? `h-${r.day}` : r.g.key)}
           renderItem={({ item: r }) => r.type === 'head'
             ? <Txt bold size={15} style={{ marginTop: space.sm }} accessibilityRole="header">
-                {fromKey(r.day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
+                {fromKey(r.day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^./, x => x.toUpperCase())}
               </Txt>
             : search ? <PlanRow g={r.g} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} />
             : <Animated.View style={face}><PlanRow g={r.g} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} /></Animated.View>}

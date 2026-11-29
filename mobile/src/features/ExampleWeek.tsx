@@ -1,7 +1,11 @@
 // Planning d'un compte neuf : jamais vide. Un aperçu grisé d'une semaine type, marqué « Exemple »,
-// et l'action pour programmer la vraie première vidéo.
+// et l'action pour programmer la vraie première vidéo. Seulement quand rien n'a jamais été programmé, sous
+// l'en-tête du calendrier (le calendrier reste visible).
 import { useRouter } from 'expo-router'
+import { useEffect, useState } from 'react'
 import { View } from 'react-native'
+import { getPosts } from '../lib/api'
+import { useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import { Button, Card, PlatformLogo, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
@@ -11,6 +15,17 @@ const SAMPLE: [string, string, ('tiktok' | 'youtube' | 'instagram')[]][] = [
   ['Mer. 12:00', 'Astuce de la semaine', ['youtube', 'tiktok']],
   ['Ven. 19:00', 'Avant / après', ['tiktok', 'youtube', 'instagram']],
 ]
+
+/** Rien n'a jamais été programmé (la semaine affichée peut être vide alors que d'autres existent) : true. */
+export function useNoPostYet() {
+  const { scope } = useSession()
+  const [none, setNone] = useState(false)
+  useEffect(() => {
+    getPosts(scope, new Date(Date.now() - 365 * 864e5), new Date(Date.now() + 365 * 864e5), { limit: 1 })
+      .then(p => setNone(p.length === 0)).catch(() => setNone(false))
+  }, [scope])
+  return none
+}
 
 export function ExampleWeek({ canEdit }: { canEdit: boolean }) {
   const router = useRouter()

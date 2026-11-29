@@ -2,6 +2,7 @@
 // 1 Vos informations · 2 Vos comptes · 3 Google Drive · 4 Première vidéo.
 // L'étape de départ est la première non faite (on peut quitter et revenir) ; « Explorer d'abord » laisse regarder
 // le planning sans rien connecter. Rien n'est bloquant : le site reste utilisable à tout moment.
+// Ordinateur : même mise en page que connexion et inscription (formulaire à gauche, panneau de marque à droite).
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { getStorages, PLATFORM_LABEL, PLATFORMS, startDriveOAuth, startOAuth, type Platform } from '../api'
@@ -10,17 +11,17 @@ import { Brand, Icon, Loading, Msg } from '../components/ui'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { TooYoung } from '../components/TooYoung'
 import { Invitations } from '../components/Invitations'
-import { markWelcomeLeave, takeNewAccount, takeWelcomeReturn } from '../onboarding'
+import { markWelcomeLeave, takeNewAccount, takeWelcomeReturn, WELCOME_STEPS } from '../onboarding'
+import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { locale, t } from '../i18n'
 
-const STEP_LABELS = ['Vos informations', 'Vos comptes', 'Google Drive', 'Première vidéo']
 const HINT: Record<Platform, string> = { tiktok: 'Compte TikTok', youtube: 'Chaîne YouTube (Shorts)', instagram: 'Compte pro ou créateur' }
 
 function Steps({ step }: { step: number }) {
   return (
     <ol className="reg-steps" aria-label={t('Étapes')}>
-      {STEP_LABELS.map((l, i) => <li key={l} className={i + 1 <= step ? 'on' : ''} aria-current={i + 1 === step ? 'step' : undefined}>{t(l)}</li>)}
+      {WELCOME_STEPS.map((l, i) => <li key={l} className={i + 1 <= step ? 'on' : ''} aria-current={i + 1 === step ? 'step' : undefined}>{t(l)}</li>)}
     </ol>
   )
 }
@@ -200,6 +201,11 @@ export default function Welcome() {
           )}
         </div>
       </div>
+      <aside className="auth-aside" aria-hidden="true">
+        <div style={{ fontSize: 15, fontWeight: 600, color: '#a1a1a6' }}>TikTok · YouTube Shorts · Instagram Reels</div>
+        <h2>{t('Planifiez une fois.')}<br /><span className="em">{t('Publiez partout.')}</span></h2>
+        <div className="dm-frame"><Demo autoOnly /></div>
+      </aside>
     </div>
   )
 }

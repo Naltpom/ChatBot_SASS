@@ -67,6 +67,12 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const goTo = (path: string) => { setAccount(key); nav(path) }
 
   const stats = a.stats_available && a.stats ? a.stats : null
+  const kpis = (stats ? [
+    { label: t('Abonnés'), value: stats.followers, delta: stats.delta_followers },
+    { label: t('Vues'), value: stats.views, delta: stats.delta_views },
+    { label: t('J’aime'), value: stats.likes, delta: null },
+    { label: t('Vidéos'), value: stats.videos, delta: null },
+  ] : []).filter(k => k.value != null)
   return createPortal(
     <div className="acc-panel-back" role="presentation" onClick={onClose}>
       <div className="acc-panel" role="dialog" aria-modal="true" aria-labelledby="acc-panel-title" ref={box} tabIndex={-1} onClick={e => e.stopPropagation()}>
@@ -90,7 +96,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
         <section className="card col acc-panel-card" aria-label={t('État')}>
           <div className="row between" style={{ gap: 8 }}>
             <span className={`strong status-${st.tone}`}>{t(st.label)}</span>
-            {stats?.updated_at && <span className="tiny muted">{t('Chiffres du {date}', { date: fmtDateTime(stats.updated_at) })}</span>}
+            {stats?.updated_at && kpis.length > 0 && <span className="tiny muted">{t('Chiffres du {date}', { date: fmtDateTime(stats.updated_at) })}</span>}
           </div>
           {a.needs_reconnect ? (
             <p className="small" style={{ margin: 0 }}>{t('La connexion à {platform} a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.', { platform: PLATFORM_LABEL[a.platform] })}</p>
@@ -99,7 +105,8 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
               ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.')
               : t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')}</p>
           ) : null}
-          {a.stats?.error && <p className="small status-warn" style={{ margin: 0 }}>{a.stats.error}</p>}
+          {/* Une seule ligne d'état : l'erreur du relevé (« Compte à reconnecter. ») redirait le titre. */}
+          {a.stats?.error && !a.needs_reconnect && !(a.missing_scopes?.length) && <p className="small status-warn" style={{ margin: 0 }}>{a.stats.error}</p>}
           {(a.needs_reconnect || (a.missing_scopes?.length ?? 0) > 0) && (reconnectable
             ? <button type="button" className="btn btn-primary" disabled={busy} onClick={onReconnect}>{a.needs_reconnect ? t('Reconnecter') : t('Activer')}</button>
             : <p className="small muted" style={{ margin: 0 }}>{a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</p>)}
@@ -114,12 +121,10 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           )}
         </section>
 
-        {stats && (
+        {/* Seulement les chiffres connus : pas de tuiles « — » (même fiche pour toutes les plateformes). */}
+        {kpis.length > 0 && (
           <section className="acc-kpis" aria-label={t('Chiffres')}>
-            <Kpi label={t('Abonnés')} value={short(stats.followers)} delta={stats.delta_followers} />
-            <Kpi label={t('Vues')} value={short(stats.views)} delta={stats.delta_views} />
-            <Kpi label={t('J’aime')} value={short(stats.likes)} />
-            <Kpi label={t('Vidéos')} value={short(stats.videos)} />
+            {kpis.map(k => <Kpi key={k.label} label={k.label} value={short(k.value)} delta={k.delta} />)}
           </section>
         )}
 

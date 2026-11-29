@@ -129,7 +129,7 @@ export function AccountChecklist({ accounts, picked, onChange, lockOrg }: {
     <div className="col" style={{ gap: 8 }}>
       {tools.search && <SearchBox value={q} onChange={setQ} label={t('Rechercher un compte')} />}
       {tools.chips && plats.length > 1 && (
-        <div className="chips" role="group" aria-label={t('Plateforme')}>
+        <div className="chips chips-wrap" role="group" aria-label={t('Plateforme')}>
           <button type="button" className="chip" aria-pressed={!platform} onClick={() => setPlatform(null)}>{t('Toutes')}</button>
           {plats.map(p => (
             <button key={p} type="button" className="chip" aria-pressed={platform === p} onClick={() => setPlatform(platform === p ? null : p)}>

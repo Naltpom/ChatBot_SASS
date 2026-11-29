@@ -2,12 +2,15 @@
 // - « Bien démarrer » : de vraies actions, une progression qui ne part jamais de zéro (compte créé) ; la carte
 //   disparaît quand tout est fait ou si on la masque (mémorisé par personne, sur ce navigateur).
 // - « À quoi ressemblera votre semaine » : aperçu grisé d'une semaine type, marqué « Exemple », tant que rien
-//   n'est prévu ni publié.
+//   n'est prévu ni publié, sous l'en-tête du calendrier.
 // - « Protégez vos comptes » : après le premier compte connecté, proposer une clé d'accès (masquable 30 jours).
+// Une seule carte à la fois au-dessus du calendrier (PlanningNudge) : sur téléphone, empilées, elles repoussaient le
+// planning trois écrans plus bas. Priorité : connecter un compte (écran vide du Planning) > Google Drive (bandeau
+// général de Layout) > clé d'accès > Bien démarrer.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, get2fa, getPosts, requestEmailVerification, type Platform } from '../api'
-import { useSession } from '../session'
+import { useRole, useSession } from '../session'
 import { t } from '../i18n'
 import { currentSubscription, enablePush, pushPermission, pushSupported, serverKey } from '../webpush'
 import { PlatformLogo } from './PlatformLogo'
@@ -92,6 +95,13 @@ const SAMPLE: [string, string, Platform[]][] = [
 ]
 
 export function ExampleWeek({ canEdit }: { canEdit: boolean }) {
+  // Seulement quand rien n'a jamais été programmé (la semaine affichée peut être vide alors que d'autres existent).
+  const [none, setNone] = useState(false)
+  useEffect(() => {
+    getPosts(ALL, new Date(Date.now() - 365 * 864e5), new Date(Date.now() + 365 * 864e5), { limit: 1 })
+      .then(p => setNone(p.length === 0)).catch(() => setNone(false))
+  }, [])
+  if (!none) return null
   return (
     <section className="card col" style={{ gap: 10 }} aria-labelledby="t-example">
       <div className="row between" style={{ alignItems: 'center' }}>
@@ -118,19 +128,39 @@ export function ExampleWeek({ canEdit }: { canEdit: boolean }) {
 
 const PROTECT_SNOOZE = 30 * 864e5
 
-/** Après le premier compte connecté, tant qu'aucune clé d'accès n'est enregistrée : la proposer. */
-export function ProtectCard() {
+/** Clé d'accès à proposer ? null tant qu'on ne sait pas (pas de carte pendant le chargement, pour ne pas sauter). */
+function useProtect(enabled: boolean) {
   const { me, accounts } = useSession()
   const key = `cm.protect.snoozed.${me?.id}`
   const [snoozed, setSnoozed] = useState(() => Date.now() - Number(read(key) || 0) < PROTECT_SNOOZE)
-  const [needed, setNeeded] = useState(false)
+  const [needed, setNeeded] = useState<boolean | null>(null)
   const own = accounts.some(a => a.mine !== false)
   useEffect(() => {
-    if (!own || snoozed) return
+    if (!enabled || !own || snoozed) return
     get2fa().then(s => setNeeded(s.passkeys.length === 0)).catch(() => setNeeded(false))
-  }, [own, snoozed])
-  if (!own || snoozed || !needed) return null
+  }, [enabled, own, snoozed])
   const later = () => { write(key, String(Date.now())); setSnoozed(true) }
+  return { needed: !own || snoozed ? false : needed, later }
+}
+
+/** Le bandeau « Connectez un Google Drive » (StorageGate, Layout) est affiché : c'est déjà LA carte de la page. */
+function useDriveMissing() {
+  const { spaces, org } = useSession()
+  const { canAdmin } = useRole()
+  const sp = spaces.find(x => (x.org_id ?? null) === org)
+  return !!sp?.storage && canAdmin && !!sp.accounts && sp.storage.state === 'missing'
+}
+
+/** La carte d'accueil du Planning : une seule, la plus utile (voir l'en-tête du fichier). */
+export function PlanningNudge() {
+  const drive = useDriveMissing()
+  const protect = useProtect(!drive)
+  if (drive || protect.needed === null) return null
+  return protect.needed ? <ProtectCard onLater={protect.later} /> : <StartChecklist />
+}
+
+/** Après le premier compte connecté, tant qu'aucune clé d'accès n'est enregistrée : la proposer. */
+function ProtectCard({ onLater }: { onLater: () => void }) {
   return (
     <section className="card row" style={{ gap: 12, alignItems: 'center' }} aria-labelledby="t-protect">
       <span className="empty-ico" style={{ width: 36, height: 36, flex: 'none' }}><Icon name="shield" /></span>
@@ -139,7 +169,7 @@ export function ProtectCard() {
         <span className="small muted">{t('Ajoutez une clé d’accès : connexion avec l’empreinte, le visage ou le code de l’appareil, sans mot de passe à retenir.')}</span>
       </span>
       <span className="row-nw" style={{ gap: 8 }}>
-        <button type="button" className="btn btn-sm btn-ghost" onClick={later}>{t('Plus tard')}</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={onLater}>{t('Plus tard')}</button>
         <Link to="/reglages/securite" className="btn btn-sm btn-primary">{t('Ajouter une clé d’accès')}</Link>
       </span>
     </section>

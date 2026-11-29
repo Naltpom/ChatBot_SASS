@@ -11,7 +11,7 @@ import { useSession } from '../../session'
 import AuthLayout, { PasswordStrength } from './AuthLayout'
 import { PasswordInput } from './fields'
 import { TwoFactor, useAuthDone } from './Login'
-import { markNewAccount } from '../../onboarding'
+import { markNewAccount, WELCOME_STEPS } from '../../onboarding'
 import { demoChoiceText, readDemoChoice } from '../../landing/Demo'
 import { t } from '../../i18n'
 import '../../launch.css'
@@ -62,7 +62,7 @@ export default function Register() {
           <ol className="reg-steps" aria-label={t('Étapes')}>
             {beta
               ? <><li className="on" aria-current="step">{t('Compte')}</li><li>{t('Profil bêta')}</li><li>{t('Votre accès')}</li></>
-              : <><li className="on" aria-current="step">{t('Compte')}</li><li>{t('Vos informations')}</li><li>{t('Réseaux')}</li><li>{t('Première vidéo')}</li></>}
+              : <><li className="on" aria-current="step">{t('Compte')}</li>{WELCOME_STEPS.map(l => <li key={l}>{t(l)}</li>)}</>}
           </ol>
           <div className="col" style={{ gap: 6 }}>
             {beta && <p className="lp-beta"><i aria-hidden="true" />{launchStatus?.waitlist_count
