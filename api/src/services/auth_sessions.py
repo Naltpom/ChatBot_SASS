@@ -38,7 +38,7 @@ from typing import Optional
 
 from fastapi import HTTPException, Request, Response, status
 from jose import JWTError, jwt
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -229,7 +229,20 @@ async def _unknown_device(db: AsyncSession, user_id: int, label: str, now: datet
         .order_by(UserSession.created_at.desc()).limit(200))).scalars().all()
     if not any(r.method != "signup" for r in rows):
         return False
-    return all(device_label(r.user_agent, r.app) != label for r in rows)
+    if any(device_label(r.user_agent, r.app) == label for r in rows):
+        return False
+    # L'app ne se reconnecte que rarement (jetons de l'appareil) : un téléphone déjà enregistré pour l'app, même
+    # avant la mise en service des sessions, vaut connexion connue (« Application · Android »).
+    if label.startswith("Application"):
+        from src.models.cm_mobile import CmMobileDevice
+
+        phones = (await db.execute(select(CmMobileDevice.platform).where(
+            CmMobileDevice.user_id == user_id,
+            func.coalesce(CmMobileDevice.last_used_at, CmMobileDevice.created_at) >= now - RECENT_WINDOW))).scalars().all()
+        systems = {"android": "Android", "ios": "iPhone"}
+        if any(label in ("Application", f"Application · {systems.get(p or '', '')}") for p in phones):
+            return False
+    return True
 
 
 async def current_session(db: AsyncSession, request: Optional[Request], user_id: int) -> Optional[UserSession]:

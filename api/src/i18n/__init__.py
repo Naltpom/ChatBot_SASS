@@ -127,7 +127,12 @@ async def translate_response(request, call_next):
         data = json.loads(body or b"null")
     except ValueError:
         from starlette.responses import Response
-        return Response(content=body, status_code=response.status_code, headers=dict(response.headers), media_type=response.media_type)
+        raw = Response(content=body, status_code=response.status_code)
+        raw.raw_headers = [(k, v) for k, v in response.raw_headers if k.lower() != b"content-length"] + [
+            (k, v) for k, v in raw.raw_headers if k.lower() == b"content-length"]
+        return raw
     from starlette.responses import JSONResponse
-    headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "content-type")}
-    return JSONResponse(tr_json(data, lang), status_code=response.status_code, headers=headers)
+    out = JSONResponse(tr_json(data, lang), status_code=response.status_code)
+    # En-têtes recopiés un à un (pas en dict) : plusieurs Set-Cookie (session + appareil de confiance) restent tous.
+    out.raw_headers.extend((k, v) for k, v in response.raw_headers if k.lower() not in (b"content-length", b"content-type"))
+    return out

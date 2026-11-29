@@ -406,6 +406,10 @@ async def test_superadmin_trusted_session_needs_step_up_for_admin_and_emails(db_
         await _login(a, "boss@test.dev")                       # appareil de confiance : sans second facteur
         trusted_token = a.cookies.get(AUTH_COOKIE_NAME)
         sid = _claims(a)["sid"]
+        # Session de confiance : pas d'ajout de méthode de vérification (sinon elle franchirait la re-vérification).
+        for path in ("/api/auth/2fa/webauthn/register/begin", "/api/auth/2fa/totp/setup"):
+            r = await a.post(path)
+            assert r.status_code == 403 and r.json()["detail"] == "twofa_session_required", path
         # Re-vérification : même challenge que le login, puis la session COURANTE devient mfa.
         r = await a.post("/api/auth/2fa/step-up")
         assert r.json()["twofa_required"] is True and r.json()["methods"]["totp"] is True
@@ -415,6 +419,7 @@ async def test_superadmin_trusted_session_needs_step_up_for_admin_and_emails(db_
         upgraded = _claims(a)
         assert upgraded["sid"] == sid and upgraded["mfa"] is True and "trusted" not in upgraded
         mfa_token = a.cookies.get(AUTH_COOKIE_NAME)
+        assert (await a.post("/api/auth/2fa/webauthn/register/begin")).status_code == 200   # après re-vérification
     rows = await _sessions(db, user.id)
     assert rows[-1].mfa and rows[-1].sid == sid and len([r for r in rows if r.revoked_at is None]) == 1
     # Règles de production : admin et emails.chapote.fr refusent la session de confiance, acceptent la mfa.
@@ -479,6 +484,15 @@ async def test_new_login_alert_only_for_unknown_devices(db_app, mails, monkeypat
         await _login(f, "nina@test.dev")
     assert len(mails) == 2 and mails[1]["subject"] == "New sign-in to Chapote" and mails[1]["lang"] == "en"
     assert "Paris time" in mails[1]["body"] and "Edge · Windows" in mails[1]["body"]
+    # L'app : un téléphone déjà enregistré (même avant les sessions) vaut appareil connu ; un autre système, non.
+    db.add(CmMobileDevice(user_id=user.id, token_hash="h" * 64, platform="android", last_used_at=utcnow()))
+    await db.commit()
+    async with _browser("okhttp/4.12.0 (Linux; Android 14)", "10.0.4.7", app_name="cm-mobile") as g:
+        await _login(g, "nina@test.dev")
+    assert len(mails) == 2
+    async with _browser("Expo/1017 CFNetwork/1490 Darwin/23.2.0", "10.0.4.8", app_name="cm-mobile") as h:
+        await _login(h, "nina@test.dev")
+    assert len(mails) == 3
 
 
 @pytest.mark.real_db
@@ -601,3 +615,18 @@ async def test_seed_test_accounts_dev_only_and_idempotent(pg_engine, monkeypatch
         assert len(users) == len(seed.ACCOUNTS)
         assert all(not u.totp_enabled and not u.twofa_recovery and not u.is_superadmin for u in users)
         assert all(verify_password("autre-mot-de-passe", u.hashed_password) for u in users)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_english_client_keeps_every_cookie_of_the_response(db_app, mails):
+    """Réponse traduite en anglais (middleware translate_response) : les en-têtes Set-Cookie multiples (session +
+    appareil de confiance) sont tous gardés, sinon « C'est mon appareil » en anglais ne connecterait personne."""
+    db = db_app
+    _, secret = await _totp_user(db, "en-trust@test.dev")
+    async with _browser() as a:
+        a.headers["X-Chapote-Lang"] = "en"
+        r = await _login_2fa(a, "en-trust@test.dev", secret, remember=True)
+        names = [h.split("=", 1)[0] for h in r.headers.get_list("set-cookie")]
+        assert AUTH_COOKIE_NAME in names and auth_sessions.TRUSTED_COOKIE in names
+        assert (await a.get("/api/auth/me")).status_code == 200

@@ -42,6 +42,7 @@ from src.core.security import (
     decode_token,
     decode_twofa_challenge_payload,
     get_current_user,
+    session_is_trusted_only,
     user_has_2fa,
 )
 from src.core.time import utcnow
@@ -164,6 +165,15 @@ async def _consume_challenge(challenge_key: str) -> None:
                             "Challenge 2FA déjà utilisé ou expiré.")
 
 
+async def _require_verified_session(request: Request, db: AsyncSession, user: User) -> None:
+    """Ajout d'une méthode de vérification (clé d'accès, TOTP) à un compte qui en a déjà une : refusé dans une
+    session ouverte par un appareil de confiance SANS second facteur (403 `twofa_session_required`, re-vérifier
+    par /step-up). Sinon la nouvelle méthode servirait à franchir la re-vérification exigée de l'administration
+    sans jamais avoir présenté l'ancienne."""
+    if session_is_trusted_only(request) and await user_has_2fa(db, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_session_required")
+
+
 async def _issue_dashboard(db: AsyncSession, user: User, response: Response,
                            request: Optional[Request] = None, *,
                            method: str, remember_device: bool = False) -> UserOut:
@@ -231,9 +241,10 @@ class TotpSetupOut(BaseModel):
 
 
 @router.post("/totp/setup", response_model=TotpSetupOut)
-async def totp_setup(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def totp_setup(request: Request, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Génère un secret TOTP *en attente* (chiffré en base). À confirmer via
     /totp/enable avec un 1er code valide. Refusé si TOTP déjà actif."""
+    await _require_verified_session(request, db, user)
     if user.totp_enabled:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "TOTP déjà activé — désactivez-le d'abord pour le régénérer.")
@@ -319,8 +330,9 @@ class RegisterComplete(BaseModel):
 
 
 @router.post("/webauthn/register/begin", response_model=WebAuthnBeginOut)
-async def webauthn_register_begin(user: User = Depends(get_current_user),
+async def webauthn_register_begin(request: Request, user: User = Depends(get_current_user),
                                   db: AsyncSession = Depends(get_db)):
+    await _require_verified_session(request, db, user)
     existing = await _passkeys(db, user.id)
     options_json, challenge = tf.registration_options(user, existing)
     user.webauthn_challenge = challenge
@@ -330,12 +342,13 @@ async def webauthn_register_begin(user: User = Depends(get_current_user),
 
 
 @router.post("/webauthn/register/complete")
-async def webauthn_register_complete(body: RegisterComplete,
+async def webauthn_register_complete(body: RegisterComplete, request: Request,
                                      user: User = Depends(get_current_user),
                                      db: AsyncSession = Depends(get_db)):
     """Enregistre la clé d'accès (site chapote.fr ou cm.chapote.fr). Première méthode de vérification
     du compte : renvoie aussi des codes de secours (`recovery_codes`, affichés une fois), sinon None —
     perdre l'appareil fermerait le compte."""
+    await _require_verified_session(request, db, user)
     if not _challenge_fresh(user):
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             "Cérémonie expirée — relancez l'ajout de la passkey.")
