@@ -8,7 +8,7 @@
 //    pas PAR OÙ. ?account=<plateforme>:<id> ouvre directement ce compte (lien « Notifications de ce compte »).
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Linking, Pressable, Switch, View } from 'react-native'
+import { AppState, Linking, Pressable, Switch, View } from 'react-native'
 import { PLATFORM_LABEL, PLATFORMS } from '../../lib/api'
 import { getNotifSettings, patchNotifSettings, type AccountMode, type Channel, type NotifAccount, type NotifSettings, type NotifSettingsPatch, type NotifType } from '../../lib/api-notifications'
 import { fmtAgo } from '../../lib/format'
@@ -30,7 +30,7 @@ function modeText(a: NotifAccount): string {
   if (a.mode === 'none') return t('Aucune')
   if (a.mode === 'custom') {
     const n = offCount(a)
-    return n > 1 ? t('Personnalisé · {n} coupés', { n }) : t('Personnalisé · 1 coupé')
+    return n > 1 ? t('Personnalisé · {n} coupés', { n }) : n === 1 ? t('Personnalisé · 1 coupé') : t('Personnalisé')
   }
   return t('Comme d’habitude')
 }
@@ -55,6 +55,11 @@ export default function NotificationSettings() {
     try { setData(await getNotifSettings(p?.device_id)) } catch (e) { setLoadErr((e as Error).message) }
   }, [])
   useEffect(() => { load() }, [load])
+  // Retour des réglages du téléphone (permission accordée ou retirée là-bas) : état relu.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') pushPermission().then(setPerm).catch(() => {}) })
+    return () => sub.remove()
+  }, [])
 
   const save = async (body: NotifSettingsPatch, optimistic?: NotifSettings) => {
     const before = data
@@ -85,10 +90,12 @@ export default function NotificationSettings() {
     setErr(null); setBusy(true)
     try {
       let p: PushState | string
+      // Permission retirée dans Android (jeton encore là) : on la redemande, comme la première fois.
       if (!on) p = await setReceive(false)
-      else if (push?.enabled) p = await setReceive(true)
+      else if (push?.enabled && perm === 'granted') p = await setReceive(true)
       else p = await enablePush()
-      if (typeof p === 'string') { setErr(p); setPerm(await pushPermission()); return }
+      setPerm(await pushPermission())
+      if (typeof p === 'string') { setErr(p); return }
       setPush(p)
       setData(await getNotifSettings(p.device_id))
       ok()
@@ -181,10 +188,17 @@ function Where({ data, push, perm, busy, onHere, onDevice }: {
 
 function Matrix({ data, onChange }: { data: NotifSettings; onChange: (x: NotifType, ch: Channel, on: boolean) => void }) {
   const { c } = useTheme()
+  const router = useRouter()
   return (
     <Card>
       <Label>{t('Ce qui vous prévient')}</Label>
       <Txt size={12} muted>{t('Téléphone : tous vos téléphones. Navigateur : tous vos navigateurs. Réglable même avant d’autoriser un appareil.')}</Txt>
+      {data.accounts.length === 0 ? (
+        <View style={{ gap: space.sm }}>
+          <Msg kind="info">{t('Connectez un compte : ses publications, échecs et commentaires apparaîtront ici, à régler de la même façon.')}</Msg>
+          <Button small kind="ghost" icon="right" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />
+        </View>
+      ) : null}
       {byCategory(data.types, data.categories).map(cat => (
         <View key={cat.key} style={{ gap: space.sm, marginTop: space.sm }}>
           <Txt bold>{cat.label}</Txt>
@@ -277,7 +291,7 @@ function Accounts({ data, onOpen, onBatch }: { data: NotifSettings; onOpen: (k: 
     <Card>
       <Label>{t('Par compte')}</Label>
       <Txt size={12} muted>{t('Pour entendre moins parler d’un compte, ou plus du tout. Les autres suivent le réglage ci-dessus.')}</Txt>
-      {tools.chips ? (
+      {tools.chips && (platforms.length > 1 || nSpecial > 0) ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           <Chip label={t('Tous')} selected={!platform && !special} onPress={() => { setPlatform(null); setSpecial(false) }} />
           {platforms.length > 1 ? platforms.map(p => (

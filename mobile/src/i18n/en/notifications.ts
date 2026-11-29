@@ -41,6 +41,8 @@ const EN: Record<string, string> = {
   'Seulement l’important': 'Only what matters',
   'Aucune': 'None',
   'Personnalisé': 'Custom',
+  'Connectez un compte : ses publications, échecs et commentaires apparaîtront ici, à régler de la même façon.':
+    'Connect an account: its posts, failures and comments will show up here, set the same way.',
   'Personnalisé · 1 coupé': 'Custom · 1 off',
   'Personnalisé · {n} coupés': 'Custom · {n} off',
   'Réglés à part ({n})': 'Set separately ({n})',

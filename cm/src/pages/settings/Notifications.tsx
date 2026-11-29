@@ -36,7 +36,7 @@ function modeText(a: NotifAccount): string {
   if (a.mode === 'none') return t('Aucune')
   if (a.mode === 'custom') {
     const n = offCount(a)
-    return n > 1 ? t('Personnalisé · {n} coupés', { n }) : t('Personnalisé · 1 coupé')
+    return n > 1 ? t('Personnalisé · {n} coupés', { n }) : n === 1 ? t('Personnalisé · 1 coupé') : t('Personnalisé')
   }
   return t('Comme d’habitude')
 }
@@ -218,6 +218,10 @@ function Matrix({ data, onChange }: { data: NotifSettings; onChange: (x: NotifTy
     <section className="card col set-card nt-card" aria-labelledby="t-what">
       <h2 id="t-what">{t('Ce qui vous prévient')}</h2>
       <p className="tiny muted" style={{ margin: 0 }}>{t('Téléphone : tous vos téléphones. Navigateur : tous vos navigateurs. Réglable même avant d’autoriser un appareil.')}</p>
+      {data.accounts.length === 0 && (
+        <Msg>{t('Connectez un compte : ses publications, échecs et commentaires apparaîtront ici, à régler de la même façon.')}{' '}
+          <Link to="/comptes">{t('Connecter un compte')}</Link></Msg>
+      )}
       {byCategory(data.types, data.categories).map(cat => (
         <div key={cat.key} role="group" aria-labelledby={`nt-c-${cat.key}`}>
           <h3 id={`nt-c-${cat.key}`}>{cat.label}</h3>
@@ -294,7 +298,7 @@ function Accounts({ data, onOpen, onBatch }: { data: NotifSettings; onOpen: (key
     <section className="card col set-card" aria-labelledby="t-acc">
       <h2 id="t-acc">{t('Par compte')}</h2>
       <p className="tiny muted" style={{ margin: 0 }}>{t('Pour entendre moins parler d’un compte, ou plus du tout. Les autres suivent le réglage ci-dessus.')}</p>
-      {tools.chips && (
+      {tools.chips && (platforms.length > 1 || nSpecial > 0) && (
         <div className="chips" role="group" aria-label={t('Afficher')}>
           <button type="button" className="chip" aria-pressed={!platform && !special} onClick={() => { setPlatform(null); setSpecial(false) }}>{t('Tous')}</button>
           {platforms.length > 1 && platforms.map(p => (
