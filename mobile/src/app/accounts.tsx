@@ -127,9 +127,12 @@ export default function Accounts() {
   const reloadAll = () => { accounts.reload(); transfers.reload(); requests.reload(); reloadGroups() }
   // Retour depuis la fiche d'un compte (déconnecté, changé de propriétaire…) : la liste est relue.
   const focused = useRef(false)
+  const [onTop, setOnTop] = useState(true)
   useFocusEffect(useCallback(() => {
     if (focused.current) { accounts.reload(); transfers.reload(); afterReturn() }
     focused.current = true
+    setOnTop(true)
+    return () => setOnTop(false)
   }, [])) // eslint-disable-line react-hooks/exhaustive-deps
   // Retour dans l'app (après la connexion d'un compte dans le navigateur) : tout est relu.
   useEffect(() => {
@@ -163,7 +166,7 @@ export default function Accounts() {
       {browserHint ? <Msg>{t(BROWSER_HINT)}</Msg> : null}
       {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
 
-      {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(CONNECT_HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} /> : null}
+      {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(CONNECT_HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} focused={onTop} /> : null}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} home={home} busy={busy}
         onOpen={open} onReconnect={a => connect(a.platform, a.org_id ?? null)}

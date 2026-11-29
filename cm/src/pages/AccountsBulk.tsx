@@ -62,7 +62,7 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
   return (
     <Sheet title={t('Ajouter à un groupe')} onClose={onClose} labelledBy="atg-title">
       <form className="col" style={{ gap: 16 }} onSubmit={submit}>
-        <p className="small muted" style={{ margin: 0 }}>{t('{n} sélectionnés', { n: picked.length })}</p>
+        <p className="small muted" style={{ margin: 0 }}>{picked.length > 1 ? t('{n} sélectionnés', { n: picked.length }) : t('{n} sélectionné', { n: picked.length })}</p>
         {choices.length > 0 && createOrg !== undefined && (
           <Seg<'existing' | 'new'> label={t('Groupe')} value={mode} onChange={setMode}
                options={[['existing', t('Un groupe existant')], ['new', t('Nouveau groupe')]]} />
@@ -94,7 +94,7 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
         {err && <Msg kind="err">{err}</Msg>}
         <div className="row-nw">
           <button type="button" className="btn grow" onClick={onClose}>{t('Annuler')}</button>
-          <button className="btn btn-primary grow" disabled={!ready}><Icon name="plus" size={16} />{t('Ajouter ({n})', { n: split.send.length })}</button>
+          <button className="btn btn-primary grow" disabled={!ready}><Icon name="plus" size={16} />{t('Ajouter ({n})', { n: org === undefined ? picked.length : split.send.length })}</button>
         </div>
       </form>
     </Sheet>
@@ -139,6 +139,13 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop }: {
     return () => window.clearInterval(id)
   }, [auto, key])
   useEffect(() => { if (auto && secs === 0) go() }, [secs]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Retour arrière depuis la page de la plateforme, page restaurée telle quelle par le navigateur (cache « précédent ») :
+  // les boutons ne doivent pas rester bloqués sur « en cours ».
+  useEffect(() => {
+    const restored = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false) }
+    window.addEventListener('pageshow', restored)
+    return () => window.removeEventListener('pageshow', restored)
+  }, [])
 
   if (finished(queue) || !item) {
     return (

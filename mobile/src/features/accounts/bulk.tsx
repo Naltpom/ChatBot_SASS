@@ -35,15 +35,17 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
   const [gq, setGq] = useState('')
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
   const target = mode === 'existing' ? choices.find(g => g.id === gid) ?? null : null
   const org = mode === 'existing' ? (target ? target.org_id ?? null : undefined) : createOrg
   const split = splitForGroup(picked, org)
   const shown = choices.filter(g => !gq.trim() || g.name.toLowerCase().includes(gq.trim().toLowerCase()))
-  const ready = split.send.length > 0 && (mode === 'existing' ? target != null : createOrg !== undefined && name.trim().length > 0)
+  const ready = !busy && split.send.length > 0 && (mode === 'existing' ? target != null : createOrg !== undefined && name.trim().length > 0)
 
   const submit = async () => {
     setErr('')
     if (!ready) return
+    setBusy(true)               // deux appuis : un seul envoi (un nouveau groupe ne doit pas être créé deux fois)
     try {
       const r = await addAccountsToGroup(org ?? null, mode === 'existing' ? { group_id: target!.id } : { group_name: name.trim() },
         split.send.map(a => ({ platform: a.platform, account_id: a.id })))
@@ -56,13 +58,13 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
       if (rep.full) parts.push(t('{n} non ajouté(s) : le groupe est complet ({max} comptes au plus)', { n: rep.full, max: GROUP_MAX }))
       await reloadGroups()
       onDone({ kind: rep.complete ? 'ok' : 'info', text: parts.join(' · ') + '.' })
-    } catch (e) { setErr((e as Error).message) }
+    } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
 
   return (
     <Sheet visible title={t('Ajouter à un groupe')} onClose={onClose}
-      footer={<Row gap={space.sm}><Button title={t('Annuler')} onPress={onClose} flex /><Button kind="primary" icon="plus" title={t('Ajouter ({n})', { n: split.send.length })} disabled={!ready} onPress={submit} flex /></Row>}>
-      <Txt small muted>{t('{n} sélectionnés', { n: picked.length })}</Txt>
+      footer={<Row gap={space.sm}><Button title={t('Annuler')} onPress={onClose} flex /><Button kind="primary" icon="plus" title={t('Ajouter ({n})', { n: org === undefined ? picked.length : split.send.length })} disabled={!ready} loading={busy} onPress={submit} flex /></Row>}>
+      <Txt small muted>{picked.length > 1 ? t('{n} sélectionnés', { n: picked.length }) : t('{n} sélectionné', { n: picked.length })}</Txt>
       {choices.length > 0 && createOrg !== undefined ? (
         <Seg<'existing' | 'new'> label={t('Groupe')} value={mode} onChange={setMode}
           options={[['existing', t('Un groupe existant')], ['new', t('Nouveau groupe')]]} />
@@ -91,9 +93,11 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
 const AUTO_DELAY = 5
 
 /** Suivi de la reconnexion en lot, en haut de l'écran Comptes. `onChange` garde la file. */
-export function ReconnectPanel({ queue, accounts, hint, onChange, onStop }: {
+export function ReconnectPanel({ queue, accounts, hint, onChange, onStop, focused = true }: {
   queue: ReconnectQueue; accounts: ManagedAccount[]; hint: (p: Platform) => string | null
   onChange: (q: ReconnectQueue) => void; onStop: (q: ReconnectQueue) => void
+  /** L'écran Comptes est devant : le compte suivant ne s'ouvre pas tout seul derrière un autre écran (oauth-return…). */
+  focused?: boolean
 }) {
   const { c } = useTheme()
   const item = current(queue)
@@ -103,7 +107,7 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop }: {
   const [secs, setSecs] = useState<number | null>(null)
   const latest = useRef(queue)
   latest.current = queue
-  const auto = shouldAutoOpen(queue) && pr.done + pr.skipped > 0 && !busy && !err
+  const auto = focused && shouldAutoOpen(queue) && pr.done + pr.skipped > 0 && !busy && !err
   const a = item ? accounts.find(x => akey(x.platform, x.id) === itemKey(item)) : undefined
   const name = item ? item.name || PLATFORM_LABEL[item.platform] : ''
 
