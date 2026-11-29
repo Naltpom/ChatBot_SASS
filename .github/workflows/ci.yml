@@ -516,10 +516,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Node 20
+      - name: Node 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # 22 : les tests lancent `node --test --experimental-strip-types` (Node ≥ 22.6).
+          node-version: "22"
           cache: npm
           cache-dependency-path: cm/package-lock.json
 
@@ -552,10 +553,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Node 20
+      - name: Node 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # 22 : les tests lancent `node --test --experimental-strip-types` (Node ≥ 22.6).
+          node-version: "22"
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
@@ -587,10 +589,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Node 20
+      - name: Node 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # 22 : les tests lancent `node --test --experimental-strip-types` (Node ≥ 22.6).
+          node-version: "22"
           cache: npm
           cache-dependency-path: music/package-lock.json
 
