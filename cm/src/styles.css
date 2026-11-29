@@ -212,10 +212,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font-size: 11px; font-weight: 500; text-decoration: none; }
 .tabbar a.active { color: var(--primary); }
-.tabbar .tab-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font: inherit; font-size: 11px; font-weight: 500; background: none; border: 0; cursor: pointer; }
 .tab-ic { position: relative; display: inline-flex; }
 .tab-count { position: absolute; top: -6px; left: 14px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; border: 2px solid var(--surface); }
-.side-btn { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .acc-actions { gap: 2px; align-items: center; margin-left: auto; flex: none; }
 .list > li.acc-row { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 0; }
 .acc-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -242,8 +240,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .me-head { display: flex; align-items: center; gap: 12px; padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .me-logout { width: 100%; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 12px 12px; margin-top: 4px; background: none; font: inherit; text-align: left; cursor: pointer; }
 .me-logout:hover { background: var(--surface-2); }
-/* L'assistant s'ouvre depuis la navigation : pas de bulle flottante dans l'application. */
-.assistant-in-nav .cm-assistant-bubble, .assistant-in-nav .kc-bubble { display: none !important; }
 .tabbar a.active svg { color: var(--primary); }
 .tabbar .fab { align-self: center; justify-self: center; width: 52px; height: 52px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; box-shadow: var(--shadow); }
 .tabbar .fab:hover { text-decoration: none; background: var(--primary-hover); }
@@ -258,8 +254,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   }
   .sidebar .brand { padding: 4px 10px 14px; }
   .side-nav { display: flex; flex-direction: column; gap: 2px; }
-  .side-nav a, .side-nav .side-btn { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--muted); font-weight: 500; text-decoration: none; }
-  .side-nav a:hover, .side-nav .side-btn:hover { background: var(--surface-2); color: var(--text); }
+  .side-nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--muted); font-weight: 500; text-decoration: none; }
+  .side-nav a:hover { background: var(--surface-2); color: var(--text); }
   .side-nav a.active { background: var(--surface-2); color: var(--text); }
   .side-nav a.active svg { color: var(--primary); }
   .side-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding: 18px 12px 6px; }
@@ -338,6 +334,8 @@ a.kpi:hover { border-color: var(--border-strong); text-decoration: none; }
 .chip-sm { min-height: 26px; padding: 2px 9px; font-size: 12px; cursor: default; }
 .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 13.5px; min-width: 0; }
 .field-hint { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+/* Explication ouverte par un « i » à côté d'un libellé : petit encadré, sous le libellé. */
+.field-help { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; line-height: 1.45; color: var(--text); }
 .field-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .input, .select, .textarea { width: 100%; font-weight: 400; font-size: 17px; padding: 12px 14px; min-height: 52px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface); color: var(--text); }
 .input::placeholder, .textarea::placeholder { color: var(--faint); }
@@ -519,6 +517,19 @@ table.data tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 5
   .sheet { max-width: 520px; border-radius: 20px; padding: 22px; max-height: 86dvh; animation: pop .2s ease; box-shadow: var(--shadow-lg); }
   .sheet::before { display: none; }
 }
+/* Demande de confirmation (components/confirm.tsx) : même feuille, plus étroite ; Annuler à gauche, le geste à droite
+   (au-dessus si les deux ne tiennent pas sur une ligne). */
+.confirm-sheet { gap: 18px; }
+.confirm-msg { margin: 0; font-size: 15px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.confirm-msg-only { font-size: 16px; font-weight: 500; padding-top: 4px; }
+.confirm-actions { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 10px; }
+.confirm-actions > .btn { flex: 1 1 140px; }
+@media (min-width: 768px) {
+  .confirm-sheet { max-width: 440px; }
+  .confirm-actions > .btn { flex: 0 1 auto; }
+}
+.btn-danger-fill { background: var(--danger); border-color: var(--danger); color: var(--bg); }
+.btn-danger-fill:hover { background: var(--danger); border-color: var(--danger); color: var(--bg); filter: brightness(.92); }
 @keyframes fade { from { opacity: 0; } }
 @keyframes up { from { transform: translateY(40px); opacity: .4; } }
 @keyframes pop { from { transform: scale(.97); opacity: 0; } }
@@ -883,10 +894,32 @@ video.pub-media { width: min(100%, 220px); cursor: default; }
 @media (max-width: 1023px) {
   :root:has(.tabbar) { --chapote-widget-lift: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
 }
-/* Masqués quand une feuille est ouverte, et sur « Nouvelle publication » (barre d'action en bas,
-   bouton Programmer à droite) : l'assistant ne recouvre jamais une action. .kc-root = racine du widget. */
-body:has(> .sheet-back) .kc-root, body:has(> .sheet-back) .cm-assistant-bubble,
-body:has(.actionbar) .kc-root, body:has(.actionbar) .cm-assistant-bubble { display: none; }
+/* Info-bulle de la bulle (« Poser une question à l'assistant ») : à gauche de la bulle, au survol et au focus
+   clavier (la nôtre ou celle du widget, .kc-bubble), et une fois à la première visite (.show). Jamais quand le
+   panneau est ouvert. Ne capte pas les clics. */
+.cm-assistant-tip {
+  position: fixed; right: 76px; bottom: calc(42px + var(--chapote-widget-lift, 0px)); z-index: 2147483000;
+  width: max-content; max-width: min(300px, calc(100vw - 100px)); padding: 7px 12px; border-radius: 10px;
+  background: var(--text); color: var(--bg); font-size: 13px; font-weight: 600; line-height: 1.35;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 22%); pointer-events: none;
+  opacity: 0; transform: translate(6px, 50%); transition: opacity .16s ease, transform .16s ease;
+}
+.cm-assistant-tip::after {
+  content: ""; position: absolute; right: -5px; top: 50%; width: 10px; height: 10px; margin-top: -5px;
+  background: inherit; border-radius: 2px; transform: rotate(45deg);
+}
+.cm-assistant-tip.show,
+:root:has(.cm-assistant-bubble:hover, .cm-assistant-bubble:focus-visible, .kc-bubble:not(.open):hover, .kc-bubble:not(.open):focus-visible) .cm-assistant-tip {
+  opacity: 1; transform: translate(0, 50%);
+}
+:root:has(.kc-bubble.open) .cm-assistant-tip { display: none; }
+@media (prefers-reduced-motion: reduce) { .cm-assistant-tip { transition: none; } }
+/* Jamais par-dessus une action ou une fenêtre : masqués quand une feuille, une fiche ou une demande de
+   confirmation est ouverte (.sheet-back, .acc-panel-back), sur « Nouvelle publication » (barre d'action en bas,
+   bouton Programmer à droite), pendant une vidéo plein écran (.vfull), et la bulle seule pendant une sélection
+   de comptes (.acc-bulk, barre collée en bas) ou les notifications ouvertes (.notif-pop). .kc-root = racine du widget. */
+body:has(> .sheet-back, > .acc-panel-back, .actionbar, .vfull) :is(.kc-root, .cm-assistant-bubble, .cm-assistant-tip),
+body:has(.acc-bulk, .notif-pop) :is(.kc-bubble, .cm-assistant-bubble, .cm-assistant-tip) { display: none; }
 
 /* Onglets de Stats (Vue d'ensemble / Vidéos) : liens, même aspect que les onglets du sélecteur. */
 .stats-tabs { max-width: 420px; }

@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { ApiError, leaveWaitlist, saveBetaForm, type BetaAccounts, type BetaForm, type BetaPrice, type BetaRole } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Brand, Msg } from '../components/ui'
+import { confirmDialog } from '../components/confirm'
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
@@ -92,7 +93,7 @@ export default function Waitlist() {
   }
 
   const clear = async () => {
-    if (!window.confirm(t('Effacer vos réponses ? Votre place reste réservée, mais vous ne serez plus prévenu par e-mail.'))) return
+    if (!await confirmDialog({ message: t('Effacer vos réponses ? Votre place reste réservée, mais vous ne serez plus prévenu par e-mail.'), confirmLabel: t('Effacer'), danger: true })) return
     try { await leaveWaitlist(); await reloadLaunch(); setForm({ ...EMPTY, notify: false }); setEditing(true) } catch (x) { setErr((x as ApiError).message) }
   }
 

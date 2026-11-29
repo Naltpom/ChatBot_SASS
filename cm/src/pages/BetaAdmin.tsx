@@ -7,6 +7,7 @@ import { ApiError, getBetaAdmin, notifyOpening, setBetaAccess, type BetaAdmin as
 import { PlatformLogo } from '../components/PlatformLogo'
 import { waitlistFirstName } from '../waitlist-logic'
 import { Empty, Msg, Seg, Skeleton } from '../components/ui'
+import { confirmDialog } from '../components/confirm'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
 import '../launch.css'
@@ -47,7 +48,7 @@ export default function BetaAdmin() {
     } catch (e) { setErr((e as ApiError).message) } finally { setBusy(null) }
   }
   const notify = async () => {
-    if (!data || !window.confirm(t('Envoyer l’e-mail d’ouverture à {n} personnes ?', { n: data.stats.to_notify }))) return
+    if (!data || !await confirmDialog({ message: t('Envoyer l’e-mail d’ouverture à {n} personnes ?', { n: data.stats.to_notify }), confirmLabel: t('Envoyer') })) return
     setBusy('notify'); setInfo('')
     try { const r = await notifyOpening(); setInfo(t('{n} e-mails d’ouverture envoyés.', { n: r.sent })); await load() }
     catch (e) { setErr((e as ApiError).message) } finally { setBusy(null) }

@@ -16,6 +16,7 @@ import {
   type Proposal,
 } from '../api'
 import { Avatar, GroupDot, Icon, Loading, Msg, Seg, Sheet } from '../components/ui'
+import { confirmDialog } from '../components/confirm'
 import { AssetGrid } from './Library'
 import { NoAccount } from '../components/NoAccount'
 import { fmtDuration, fmtSize, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY, toLocalInput } from '../format'
@@ -128,6 +129,7 @@ export default function Composer() {
   const [kids, setKids] = useState<'' | 'yes' | 'no'>('')
   const [ai, setAi] = useState(false)
   const [review, setReview] = useState(false)
+  const [titleHelp, setTitleHelp] = useState(false)   // explication du titre, ouverte par le « i »
   const [captionOpen, setCaptionOpen] = useState(false)
   const textCard = useRef<HTMLElement>(null)
   const [pickQ, setPickQ] = useState('')
@@ -358,7 +360,10 @@ export default function Composer() {
   const publish = async () => {
     if ((!file && !asset) || problems.length) return
     if ((rights === 'protected' || rights === 'unknown') && chosen.length
-        && !window.confirm(`${t(RIGHTS_WARNING)}\n\n${t('Publier quand même sur {platforms} ?', { platforms: [...new Set(chosen.map(a => PLATFORM_LABEL[a.platform]))].join(', ') })}`)) return
+        && !await confirmDialog({
+          title: t('Publier quand même sur {platforms} ?', { platforms: [...new Set(chosen.map(a => PLATFORM_LABEL[a.platform]))].join(', ') }),
+          message: t(RIGHTS_WARNING), confirmLabel: t('Publier quand même'), danger: true,
+        })) return
     setReview(false); setErr(''); setProgress(0)
     const rightsBody = rights ? { rights, rights_note: rightsNote.trim() || undefined } : {}
     try {
@@ -488,15 +493,18 @@ export default function Composer() {
 
           {hasVideo && (
             <section className="card col" style={{ gap: 14, scrollMarginTop: 80 }} ref={textCard} aria-label={t('Titre et légende')}>
-              <label className="field">
-                <span className="row-nw" style={{ gap: 6 }}>{t('Titre')}
+              {/* « i » : l'explication s'ouvre sous le libellé (pas de fenêtre du navigateur). */}
+              <div className="field">
+                <span className="row-nw" style={{ gap: 6 }}><label htmlFor="cm-post-title">{t('Titre')}</label>
                   <button type="button" className="icon-btn btn-ghost" style={{ minHeight: 0, padding: 2 }} aria-label={t('À quoi sert le titre')}
-                          onClick={() => window.alert(t('Le titre est le nom de la publication dans votre planning. Il est aussi proposé aux réseaux qui acceptent un titre (modifiable pour chacun dans les réglages).'))}>
+                          aria-expanded={titleHelp} aria-controls="cm-post-title-help" onClick={() => setTitleHelp(o => !o)}>
                     <Icon name="info" size={16} />
                   </button>
                 </span>
-                <input className="input" value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder={t('Ex. : Tuto coiffure en 30 secondes')} />
-              </label>
+                {titleHelp && <span id="cm-post-title-help" className="field-hint field-help">{t('Le titre est le nom de la publication dans votre planning. Il est aussi proposé aux réseaux qui acceptent un titre (modifiable pour chacun dans les réglages).')}</span>}
+                <input id="cm-post-title" className="input" value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder={t('Ex. : Tuto coiffure en 30 secondes')}
+                       aria-describedby={titleHelp ? 'cm-post-title-help' : undefined} />
+              </div>
               <label className="field">
                 <span className="row between">{t('Légende')}
                   {caption.length > 120 && <button type="button" className="linkbtn small" onClick={() => setCaptionOpen(o => !o)} aria-expanded={captionOpen}>{captionOpen ? t('Réduire') : t('Tout afficher')}</button>}

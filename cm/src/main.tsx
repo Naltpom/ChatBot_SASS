@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
 import ChapoteAssistant from './components/ChapoteAssistant'
+import { ConfirmHost } from './components/confirm'
 import { BrandMark, Skeleton } from './components/ui'
 import { SessionProvider, useSession } from './session'
 import './styles.css'
@@ -150,8 +151,11 @@ function Shell() {
   return (
     <>
       {mode === 'app' ? <Pages me={!!me} ready={ready} /> : <Closed mode={mode} me={!!me} />}
+      {/* Demandes de confirmation (confirmDialog) : une seule fenêtre pour tout le site, liste d'attente comprise. */}
+      <ConfirmHost />
       {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth et la maintenance.
-          Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. Liste d'attente : mode visiteur. */}
+          Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. Liste d'attente : mode visiteur.
+          Bulle en bas à droite, avec une info-bulle ; jamais par-dessus la barre d'onglets ni une fenêtre. */}
       {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
     </>
   )

@@ -5,7 +5,7 @@
 // handlers viennent de BotPage / useBotEditor.
 import { RefObject, useMemo, useState } from 'react'
 import { Download, Sparkles, Upload } from 'lucide-react'
-import { Btn, Card, Chip, Field, Seg } from '../../ui'
+import { Btn, Card, Chip, Field, Modal, Seg } from '../../ui'
 import TreeFlow from '../TreeFlow'
 import ModuleLockBanner from '../billing/ModuleLockBanner'
 import { MODULE_BADGE, nodesDependingOnModule, treeUsesAi } from '../tree-editor/treeGraph'
@@ -60,6 +60,7 @@ export default function TreeTab({
     return out
   }, [activeTree])
   const [highlightModule, setHighlightModule] = useState<ModuleKey | null>(null)
+  const [askDropB, setAskDropB] = useState(false)   // confirmation « Désactiver la variante B »
 
   return (
     <div className="col g14">
@@ -93,12 +94,24 @@ export default function TreeTab({
                      onChange={e => patch({ ab_split_pct: Number(e.target.value) })} />
             </Field>
             <div>
-              <Btn kind="danger" small onClick={() => {
-                if (!window.confirm('Désactiver la variante B ? Son contenu sera perdu à l\'enregistrement.')) return
-                patch({ tree_variant_json: null, ab_split_pct: 0 })
-                setTreeView('a')
-              }}>Désactiver la variante B</Btn>
+              <Btn kind="danger" small onClick={() => setAskDropB(true)}>Désactiver la variante B</Btn>
             </div>
+            {/* Confirmation dans la page (pas de fenêtre du navigateur) : « Annuler » d'abord, il reçoit le focus. */}
+            {askDropB && (
+              <Modal title="Désactiver la variante B ?" onClose={() => setAskDropB(false)}>
+                <p style={{ fontSize: 13.5, color: 'var(--mut)', lineHeight: 1.55, margin: '10px 0 0' }}>
+                  Son contenu sera perdu à l’enregistrement.
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 22 }}>
+                  <Btn kind="ghost" onClick={() => setAskDropB(false)}>Annuler</Btn>
+                  <Btn kind="danger" onClick={() => {
+                    setAskDropB(false)
+                    patch({ tree_variant_json: null, ab_split_pct: 0 })
+                    setTreeView('a')
+                  }}>Désactiver</Btn>
+                </div>
+              </Modal>
+            )}
           </div>
         )}
       </Card>

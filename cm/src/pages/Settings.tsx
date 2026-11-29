@@ -92,7 +92,7 @@ function Summary({ status }: { status: ReturnType<typeof useStatus> }) {
           </NavLink>
         ))}
       </div>
-      <button type="button" className="btn" onClick={() => { if (window.confirm(t('Se déconnecter ?'))) signOut() }}><Icon name="logout" />{t('Se déconnecter')}</button>
+      <button type="button" className="btn" onClick={() => signOut()}><Icon name="logout" />{t('Se déconnecter')}</button>
     </nav>
   )
 }

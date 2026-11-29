@@ -77,8 +77,13 @@ Composant : `cm/src/components/ChapoteAssistant.tsx`, placé une seule fois dans
 Règles d'affichage (`cm/src/styles.css`) :
 - mobile, app connectée : la bulle et le panneau montent au-dessus de la barre d'onglets
   (`--chapote-widget-lift`, lu par widget.js ; 0 px par défaut pour les autres sites) ;
-- masqué quand une feuille est ouverte (`.sheet-back`) et sur « Nouvelle publication »
-  (`.actionbar`) : l'assistant ne recouvre jamais une action.
+- masqué quand une feuille, une fiche de compte ou une demande de confirmation est ouverte (`.sheet-back`,
+  `.acc-panel-back`), pendant une vidéo plein écran (`.vfull`) et sur « Nouvelle publication » (`.actionbar`) ;
+  la bulle seule est masquée pendant une sélection de comptes (`.acc-bulk`) et avec les notifications ouvertes
+  (`.notif-pop`) : l'assistant ne recouvre jamais une action ;
+- info-bulle « Une question ? Demandez à l’assistant » à gauche de la bulle : au survol et au focus clavier
+  (notre bulle ou celle du widget), et une fois d'elle-même à la première visite (`cm.assistant-tip-seen`).
+  L'assistant n'est pas dans la navigation du site.
 
 Il ne fait rien tant que ces variables ne sont pas fournies **au build** de `cm` :
 

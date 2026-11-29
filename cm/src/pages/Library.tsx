@@ -12,6 +12,7 @@ import GoogleButton from '../components/GoogleButton'
 import { RecipeSheet } from '../components/RecipeSheet'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Empty, GroupDot, Icon, Msg, Sheet, Skeleton } from '../components/ui'
+import { confirmDialog } from '../components/confirm'
 import { fmtDate, fmtDateTime, fmtDuration, fmtSize } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
@@ -195,7 +196,7 @@ function SourceCard({ s, onChanged, onRemoved }: { s: Source; onChanged: (s: Sou
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn btn-sm" onClick={() => run(() => scanSource(org, s.id))}><Icon name="refresh" />{t('Relire maintenant')}</button>
             <button type="button" className="btn btn-sm btn-danger" onClick={async () => {
-              if (!window.confirm(t('Retirer « {name} » de Chapote ? Les publications pas encore parties depuis ce dossier seront annulées. Les fichiers restent dans votre Drive.', { name: s.name }))) return
+              if (!await confirmDialog({ message: t('Retirer « {name} » de Chapote ? Les publications pas encore parties depuis ce dossier seront annulées. Les fichiers restent dans votre Drive.', { name: s.name }), confirmLabel: t('Retirer'), danger: true })) return
               try { await removeSource(org, s.id); onRemoved() } catch (e) { setErr((e as Error).message) }
             }}><Icon name="trash" />{t('Retirer')}</button>
           </div>

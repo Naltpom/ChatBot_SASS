@@ -21,6 +21,7 @@ import {
 import { SearchBox } from './list'
 import { PlatformLogo } from './PlatformLogo'
 import { Avatar, GroupDot, Icon, Msg, Seg, Sheet } from './ui'
+import { confirmDialog } from './confirm'
 
 export const COLOR_LABEL: Record<GroupColor, string> = { blue: 'Bleu', orange: 'Orange', green: 'Vert', purple: 'Violet', pink: 'Rose', teal: 'Turquoise', amber: 'Ambre', slate: 'Gris',
   red: 'Rouge', indigo: 'Indigo', cyan: 'Cyan', lime: 'Citron vert', rose: 'Framboise', sky: 'Ciel', emerald: 'Émeraude', brown: 'Marron' }
@@ -348,8 +349,8 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
     await updateGroup(g.org_id ?? null, g.id, { accounts: keys.map(fromKey) })
     await reloadGroups(); onChanged()
   }, done)
-  const removeAccount = (a: Account) => {
-    if (!window.confirm(t('Retirer {account} du groupe « {group} » ? Le compte reste connecté ; les personnes du groupe n’y ont plus accès.', { account: a.name || PLATFORM_LABEL[a.platform], group: g.name }))) return
+  const removeAccount = async (a: Account) => {
+    if (!await confirmDialog({ message: t('Retirer {account} du groupe « {group} » ? Le compte reste connecté ; les personnes du groupe n’y ont plus accès.', { account: a.name || PLATFORM_LABEL[a.platform], group: g.name }), confirmLabel: t('Retirer'), danger: true })) return
     saveAccounts(g.accounts.map(accKey).filter(k => k !== accKey(a)), t('Compte retiré du groupe.'))
   }
   const connect = (p: Platform) => run(`c${p}`, async () => { const r = await startOAuthInGroup(p, g.org_id ?? null, g.id); markGroupConnect(g.id); window.location.href = r.authorize_url })
@@ -365,15 +366,15 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
   }
   const setShareRole = (s: GroupShare, r: CmRole) => run(`r${s.id}`, async () => { await addGroupShare(g.id, s.email, r); shares.reload(); onChanged() }, t('Niveau de {email} : {role}.', { email: s.email, role: t(ROLE_NAME[r]) }))
   const resend = (s: GroupShare) => run(`s${s.id}`, () => resendGroupShare(g.id, s.id), t('Invitation renvoyée à {email}.', { email: s.email }))
-  const unshare = (s: GroupShare) => {
-    if (!window.confirm(t('Retirer l’accès de {email} au groupe « {group} » ?', { email: s.email, group: g.name }))) return
+  const unshare = async (s: GroupShare) => {
+    if (!await confirmDialog({ message: t('Retirer l’accès de {email} au groupe « {group} » ?', { email: s.email, group: g.name }), confirmLabel: t('Retirer l’accès'), danger: true })) return
     run(`x${s.id}`, async () => { await removeGroupShare(g.id, s.id); shares.reload(); onChanged() }, t('Accès retiré.'))
   }
   const makeLink = () => run('link', async () => { setLink(await createInviteLink(g.id, linkRole)); setCopied(false) })
   const revoke = () => run('revoke', async () => { await revokeInviteLinks(g.id); setLink(null) }, t('Les liens d’invitation de ce groupe ne marchent plus.'))
   const copy = async () => { if (!link) return; try { await navigator.clipboard.writeText(link.web_url); setCopied(true) } catch { setCopied(false) } }
-  const remove = () => {
-    if (!window.confirm(t('Supprimer le groupe « {group} » ? Les comptes restent connectés ; les personnes invitées sur ce groupe perdent leur accès.', { group: g.name }))) return
+  const remove = async () => {
+    if (!await confirmDialog({ message: t('Supprimer le groupe « {group} » ? Les comptes restent connectés ; les personnes invitées sur ce groupe perdent leur accès.', { group: g.name }), confirmLabel: t('Supprimer'), danger: true })) return
     run('del', async () => { await deleteGroup(g.org_id ?? null, g.id); await reloadGroups(); onChanged(t('Groupe « {group} » supprimé.', { group: g.name })); onClose() })
   }
 

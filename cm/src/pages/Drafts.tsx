@@ -7,6 +7,7 @@ import { archiveProposals, dismissProposal, getProposalsPage, getProposalCount, 
 import { LiveCount, useMorePages } from '../components/list'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
+import { confirmDialog } from '../components/confirm'
 import { fmtDateTime, fmtDuration } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
@@ -55,7 +56,10 @@ export default function Drafts() {
   const [note, setNote] = useState('')
   const archiveAll = async () => {
     const n = count.data?.open ?? items.length
-    if (!window.confirm(n > 1 ? t('Ranger les {n} brouillons affichés en archive ? Rien n’est publié ; les vidéos restent dans la bibliothèque et ne seront plus proposées.', { n }) : t('Ranger le brouillon affiché en archive ? Rien n’est publié ; la vidéo reste dans la bibliothèque et ne sera plus proposée.'))) return
+    if (!await confirmDialog({
+      message: n > 1 ? t('Ranger les {n} brouillons affichés en archive ? Rien n’est publié ; les vidéos restent dans la bibliothèque et ne seront plus proposées.', { n }) : t('Ranger le brouillon affiché en archive ? Rien n’est publié ; la vidéo reste dans la bibliothèque et ne sera plus proposée.'),
+      confirmLabel: t('Ranger en archive'),
+    })) return
     setErr('')
     try { const r = await archiveProposals(scope); setNote(r.archived > 1 ? t('{n} brouillons rangés en archive.', { n: r.archived }) : t('{n} brouillon rangé en archive.', { n: r.archived })); first.reload(); count.reload() }
     catch (e) { setErr((e as Error).message) }

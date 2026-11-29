@@ -142,9 +142,14 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
 ## Navigation et Réglages (web et app, mêmes libellés)
 
 - **Ordinateur** (`cm/src/components/Layout.tsx`) : barre latérale [+ Nouvelle publication] Planning · Stats ·
-  Commentaires · Assistant (si activé) · À valider (toujours visible) · « Gérer » : Comptes (● si un de mes comptes
+  Commentaires · À valider (toujours visible) · « Gérer » : Comptes (● si un de mes comptes
   est à reconnecter) · Partage (● invitations) · Bibliothèque. Barre du haut : titre de la page · cloche · avatar ▾
-  (Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin · Se déconnecter).
+  (Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin · Se déconnecter, sans question).
+- **Assistant** (site, si activé) : pas dans la navigation ; une bulle en bas à droite avec une info-bulle
+  (`ChapoteAssistant`, voir `docs/WIDGET_CM.md`). Sur téléphone, la barre du bas finit toujours par Bibliothèque
+  (elle n'est donc pas répétée dans la feuille « Moi » du site).
+- **Confirmations** (site) : jamais de fenêtre du navigateur ; `confirmDialog()` (`cm/src/components/confirm.tsx`)
+  ouvre une feuille « Annuler / geste », seulement pour ce qui retire, efface ou ne se défait pas.
 - **Téléphone** (web et app, `mobile/src/ui/ScopeBar.tsx`) : en-tête = titre de la page · cloche · avatar ; l'avatar
   ouvre la feuille « Moi » (Comptes · Partage · Bibliothèque · À valider · Réglages · Quoi de neuf · Aide et avis).
   Sa pastille : le nombre d'invitations, sinon un point (compte à reconnecter, vidéos à valider), jamais une somme.
