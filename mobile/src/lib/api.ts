@@ -149,8 +149,10 @@ export interface LaunchStatus {
 }
 export type BetaRole = 'cm' | 'createur' | 'agence' | 'marque' | 'autre'
 export type BetaAccounts = '1' | '2-5' | '6-20' | '20+'
+/** Prix prêt à payer par mois (« nsp » : ne sait pas encore). */
+export type BetaPrice = 'gratuit' | '0-5' | '5-10' | '10-20' | '20-50' | '50+' | 'nsp'
 export interface BetaForm {
-  role: BetaRole | null; accounts: BetaAccounts | null
+  role: BetaRole | null; accounts: BetaAccounts | null; price: BetaPrice | null
   instagram: string | null; tiktok: string | null; youtube: string | null
   android: boolean; play_email: string | null; notify: boolean; message: string | null
 }

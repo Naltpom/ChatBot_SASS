@@ -13,6 +13,8 @@ from src.core.time import utcnow
 
 ROLES = ("cm", "createur", "agence", "marque", "autre")
 ACCOUNTS = ("1", "2-5", "6-20", "20+")
+# Prix prêt à payer par mois : seulement gratuit, fourchettes en euros, ne sait pas.
+PRICES = ("gratuit", "0-5", "5-10", "10-20", "20-50", "50+", "nsp")
 
 
 class CmWaitlist(Base):
@@ -21,6 +23,7 @@ class CmWaitlist(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     role = Column(String(20), nullable=True)                 # ROLES
     accounts = Column(String(10), nullable=True)             # ACCOUNTS : nombre de comptes gérés
+    price = Column(String(10), nullable=True)                # PRICES : prix prêt à payer par mois
     instagram = Column(String(60), nullable=True)            # pseudo sans @
     tiktok = Column(String(60), nullable=True)
     youtube = Column(String(120), nullable=True)             # @pseudo ou lien de chaîne

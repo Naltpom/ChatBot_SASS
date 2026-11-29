@@ -11,6 +11,7 @@ import '../launch.css'
 
 type Only = '' | 'waiting' | 'android' | 'beta'
 const ACCOUNTS: Record<string, string> = { '1': '1 compte', '2-5': '2 à 5 comptes', '6-20': '6 à 20 comptes', '20+': 'Plus de 20 comptes' }
+const PRICE: Record<string, string> = { gratuit: 'Gratuit seulement', '0-5': 'Moins de 5 €', '5-10': '5 à 10 €', '10-20': '10 à 20 €', '20-50': '20 à 50 €', '50+': 'Plus de 50 €', nsp: 'Prix : ne sait pas' }
 const ROLE: Record<string, string> = { cm: 'Community manager', createur: 'Créateur ou créatrice', agence: 'Agence', marque: 'Marque', autre: 'Autre' }
 
 const day = (iso: string | null) => {
@@ -73,6 +74,24 @@ export default function BetaAdmin() {
         </> : <Skeleton h={104} n={4} />}
       </div>
 
+      {s && Object.values(s.prices).some(Boolean) && (
+        <div className="card col" style={{ gap: 10 }}>
+          <h2 style={{ fontSize: 17, margin: 0 }}>{t('Prix prêt à payer par mois')}</h2>
+          {(() => {
+            const max = Math.max(...Object.values(s.prices))
+            return (Object.entries(s.prices) as [string, number][]).map(([k, n]) => (
+              <div key={k} className="row-nw" style={{ gap: 10 }}>
+                <span className="small" style={{ width: 150, flex: 'none' }}>{t(PRICE[k])}</span>
+                <span style={{ flex: 1, height: 10, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
+                  <span style={{ display: 'block', height: '100%', width: `${max ? (n / max) * 100 : 0}%`, background: 'var(--primary)', borderRadius: 99 }} />
+                </span>
+                <span className="small strong" style={{ width: 28, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{n}</span>
+              </div>
+            ))
+          })()}
+        </div>
+      )}
+
       <div className="card col" style={{ gap: 12 }}>
         <div className="row" style={{ gap: 8 }}>
           <a className="btn btn-sm" href="/api/cm/launch/admin/export.csv" download>{t('Exporter la liste (CSV)')}</a>
@@ -125,6 +144,7 @@ export default function BetaAdmin() {
                   {r.tiktok && <a href={`https://www.tiktok.com/@${r.tiktok}`} target="_blank" rel="noopener"><span><PlatformLogo platform="tiktok" size={16} />@{r.tiktok}</span></a>}
                   {r.youtube && <a href={r.youtube.startsWith('@') ? `https://www.youtube.com/${r.youtube}` : (r.youtube.startsWith('http') ? r.youtube : `https://${r.youtube}`)} target="_blank" rel="noopener"><span><PlatformLogo platform="youtube" size={16} />{r.youtube}</span></a>}
                   {r.android && <span className="chip chip-sm" style={{ background: 'color-mix(in srgb, #34A853 16%, transparent)' }}>{t('Android')} · {r.play_email}</span>}
+                  {r.price && <span className="chip chip-sm">{t(PRICE[r.price] || r.price)}{r.price !== 'gratuit' && r.price !== 'nsp' ? ` ${t('/ mois')}` : ''}</span>}
                   {granted && <span className="chip chip-sm">{r.cm_access === 'beta' ? t('Bêta') : t('Actif')}</span>}
                   {!r.filled_at && <span className="chip chip-sm">{t('Profil non rempli')}</span>}
                   {r.notify && <span className="chip chip-sm">{t('À prévenir')}{r.notified_at ? ` ✓` : ''}</span>}

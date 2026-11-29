@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { Linking, Pressable, Switch, View } from 'react-native'
-import { ApiError, leaveWaitlist, saveBetaForm, type BetaAccounts, type BetaForm, type BetaRole } from '../lib/api'
+import { ApiError, leaveWaitlist, saveBetaForm, type BetaAccounts, type BetaForm, type BetaPrice, type BetaRole } from '../lib/api'
 import { useSession } from '../lib/session'
 import { showDialog } from '../ui/dialog'
 import { Button, Card, Chip, Field, H1, H2, Icon, Msg, PlatformLogo, Row, Screen, Txt } from '../ui/kit'
@@ -16,8 +16,12 @@ const ROLES: [BetaRole, string][] = [
   ['cm', 'Community manager'], ['createur', 'Créateur ou créatrice'], ['agence', 'Agence'], ['marque', 'Marque'], ['autre', 'Autre'],
 ]
 const ACCOUNTS: [BetaAccounts, string][] = [['1', '1'], ['2-5', '2 à 5'], ['6-20', '6 à 20'], ['20+', 'Plus de 20']]
+const PRICES: [BetaPrice, string][] = [
+  ['gratuit', 'Seulement si c’est gratuit'], ['0-5', 'Moins de 5 €'], ['5-10', '5 à 10 €'], ['10-20', '10 à 20 €'],
+  ['20-50', '20 à 50 €'], ['50+', 'Plus de 50 €'], ['nsp', 'Je ne sais pas encore'],
+]
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const EMPTY: BetaForm = { role: null, accounts: null, instagram: '', tiktok: '', youtube: '', android: false, play_email: '', notify: true, message: '' }
+const EMPTY: BetaForm = { role: null, accounts: null, price: null, instagram: '', tiktok: '', youtube: '', android: false, play_email: '', notify: true, message: '' }
 
 function Step({ n, title, sub, state }: { n: number; title: string; sub: string; state: 'done' | 'now' | 'next' }) {
   const { c } = useTheme()
@@ -53,7 +57,7 @@ export default function Waitlist() {
 
   useEffect(() => {
     if (!entry) return
-    setForm({ role: entry.role, accounts: entry.accounts, instagram: entry.instagram || '', tiktok: entry.tiktok || '', youtube: entry.youtube || '',
+    setForm({ role: entry.role, accounts: entry.accounts, price: entry.price, instagram: entry.instagram || '', tiktok: entry.tiktok || '', youtube: entry.youtube || '',
       android: entry.android, play_email: entry.play_email || '', notify: entry.notify, message: entry.message || '' })
     setEditing(!entry.filled_at)
   }, [entry?.created_at, entry?.filled_at]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -145,6 +149,13 @@ export default function Waitlist() {
             </Row>
           </View>
           <View style={{ gap: space.sm }}>
+            <Txt small bold>{t('Combien seriez-vous prêt à payer par mois ?')}</Txt>
+            <Txt small muted>{t('Juste pour nous aider, rien n’est décidé : Chapote CM est gratuit pendant la bêta.')}</Txt>
+            <Row wrap gap={space.sm}>
+              {PRICES.map(([v, l]) => <Chip key={v} label={t(l)} selected={form.price === v} onPress={() => set('price', form.price === v ? null : v)} />)}
+            </Row>
+          </View>
+          <View style={{ gap: space.sm }}>
             <Txt small bold>{t('Vos réseaux')}</Txt>
             <Txt small muted>{t('Pour voir ce que vous publiez. Votre pseudo, ou le lien du profil.')}</Txt>
             {([['instagram', t('@pseudo Instagram')], ['tiktok', t('@pseudo TikTok')], ['youtube', t('@chaîne YouTube')]] as const).map(([p, ph]) => (
@@ -200,6 +211,7 @@ export default function Waitlist() {
           </Row>
           {entry.role ? <Txt><Txt muted>{t('Vous êtes')} : </Txt>{t(ROLES.find(r => r[0] === entry.role)?.[1] || '')}</Txt> : null}
           {entry.accounts ? <Txt><Txt muted>{t('Comptes gérés')} : </Txt>{t(ACCOUNTS.find(r => r[0] === entry.accounts)?.[1] || '')}</Txt> : null}
+          {entry.price ? <Txt><Txt muted>{t('Prix par mois')} : </Txt>{t(PRICES.find(r => r[0] === entry.price)?.[1] || '')}</Txt> : null}
           {entry.instagram ? <Row gap={6}><PlatformLogo platform="instagram" size={16} /><Txt>@{entry.instagram}</Txt></Row> : null}
           {entry.tiktok ? <Row gap={6}><PlatformLogo platform="tiktok" size={16} /><Txt>@{entry.tiktok}</Txt></Row> : null}
           {entry.youtube ? <Row gap={6}><PlatformLogo platform="youtube" size={16} /><Txt>{entry.youtube}</Txt></Row> : null}
