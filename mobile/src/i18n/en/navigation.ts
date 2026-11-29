@@ -23,7 +23,7 @@ const EN: Record<string, string> = {
   'Non disponibles sur ce téléphone': 'Not available on this phone',
   'Vérification en deux étapes activée': 'Two-step verification on',
   'Vérification en deux étapes désactivée': 'Two-step verification off',
-  'Donner mon avis, conditions': 'Feedback, terms',
+  'Donner mon avis, conditions, version': 'Feedback, terms, version',
   // Réglages : rubriques
   'Automatique': 'Automatic',
   'Langue automatique': 'Automatic language',
@@ -41,7 +41,7 @@ const EN: Record<string, string> = {
   'Donner mon avis': 'Give feedback',
   'Un souci, une idée : l’équipe lit chaque message.': 'A problem, an idea: the team reads every message.',
   'Politique IA': 'AI policy',
-  'Trois questions, toutes facultatives. Seul ce que vous écrivez est envoyé.': 'Three questions, all optional. Only what you write is sent.',
+  'Trois questions, toutes facultatives. Vos réponses partent avec la version de l’app et du téléphone, pour retrouver un souci.': 'Three questions, all optional. Your answers are sent with the app and phone version, to help track down issues.',
   'Comment publiez-vous vos vidéos aujourd’hui ?': 'How do you post your videos today?',
   'Ex. 4 comptes, je publie le soir depuis mon téléphone…': 'E.g. 4 accounts, I post in the evening from my phone…',
   'Qu’est-ce qui vous a bloqué ou agacé dans Chapote CM ?': 'What blocked or annoyed you in Chapote CM?',
@@ -51,6 +51,14 @@ const EN: Record<string, string> = {
   'L’envoi n’a pas marché. Réessayez dans un instant.': 'Sending failed. Try again in a moment.',
   'Merci ! Votre avis est bien arrivé. C’est ce qui décide de la suite de Chapote CM.': 'Thank you! Your feedback was received. It shapes what comes next for Chapote CM.',
   'Chapote CM {version} · cm.chapote.fr · même compte que chapote.fr': 'Chapote CM {version} · cm.chapote.fr · same account as chapote.fr',
+  // Aide et avis › À propos (version de l'app, build, mise à jour EAS, serveur)
+  'À propos': 'About',
+  'Version de l’app': 'App version',
+  'Build': 'Build',
+  'Mise à jour': 'Update',
+  'Celle de l’installation': 'The one installed',
+  'Serveur': 'Server',
+  'Injoignable': 'Unreachable',
   // Parcours : états vides, « Explorer d'abord »
   'Connectez un compte pour recevoir vos commentaires': 'Connect an account to receive your comments',
   'Cette page rassemble les commentaires et les messages de vos vidéos YouTube et Instagram, pour y répondre au même endroit.': 'This page gathers the comments and messages on your YouTube and Instagram videos so you can answer them in one place.',

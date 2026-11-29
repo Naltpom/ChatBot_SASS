@@ -3,6 +3,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     ENV: str = "dev"
+    # Version déployée (tag git vX.Y.Z, calculé par deploy.sh et passé au build de l'image) ; « dev » en local.
+    # Lue par GET /api/version et notée sur chaque avis envoyé (Réglages → Aide et avis).
+    APP_VERSION: str = "dev"
 
     DATABASE_URL: str = "postgresql+asyncpg://chatbot:chatbot_secret@localhost:5433/chatbot_saas"
 

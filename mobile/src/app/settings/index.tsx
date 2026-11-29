@@ -73,7 +73,7 @@ export default function SettingsHome() {
         <NavRow icon="layers" label={t('Stockage Google Drive')} value={storage} onPress={() => router.push('/storage')} />
         {ai ? <><Divider /><NavRow icon="bolt" label={t('Assistant IA')} onPress={() => router.push('/assistant-settings')} /></> : null}
         <Divider />
-        <NavRow icon="info" label={t('Aide et avis')} value={t('Donner mon avis, conditions')} onPress={() => router.push('/settings/help')} />
+        <NavRow icon="info" label={t('Aide et avis')} value={t('Donner mon avis, conditions, version')} onPress={() => router.push('/settings/help')} />
       </Card>
 
       <Button icon="logout" title={t('Se déconnecter')} onPress={logout} />

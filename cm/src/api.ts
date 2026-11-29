@@ -1,5 +1,6 @@
 import { getLang, t } from './i18n'
 import { isAuthFlow } from './securite-logic'
+import { webClient } from './version'
 // Appels à l'API, sur la même origine (cm.chapote.fr) : /api/cm/... (planning, chiffres,
 // Instagram), /api/tiktok/... et /api/youtube/... (comptes, options du créateur), /api/auth/...
 // (compte partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
@@ -222,13 +223,17 @@ export const getBetaAdmin = (p: { q?: string; only?: 'android' | 'waiting' | 'be
 export const setBetaAccess = (userId: number, access: 'beta' | 'actif' | null, email = true) =>
   send<{ user_id: number; cm_access: string | null }>('POST', `/api/cm/launch/admin/${userId}/access`, { access, email })
 export const notifyOpening = () => send<{ sent: number }>('POST', '/api/cm/launch/admin/notify-open')
-/** « Donner mon avis » : texte libre, lu par l'administration. */
-export const sendFeedback = (text: string) => send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text })
+/** « Donner mon avis » : texte libre, lu par l'administration. La version du site part avec (version.ts). */
+export const sendFeedback = (text: string) =>
+  send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text, client: webClient() })
 
 /** « Donner mon avis » sans compte : formulaire public (anti-robot Turnstile). */
 export const getContactConfig = () => send<{ enabled: boolean; turnstile_site_key: string | null }>('GET', '/api/cm/mobile/contact-config')
 export const sendContact = (body: { name: string; email: string; message: string; website: string; elapsed_ms: number; turnstile_token: string | null }) =>
-  send<{ ok: boolean }>('POST', '/api/cm/mobile/contact', body)
+  send<{ ok: boolean }>('POST', '/api/cm/mobile/contact', { ...body, client: webClient() })
+
+/** Version de l'API (GET /api/version, ex. « v1.1.2 ») ; null si elle ne répond pas. */
+export const getApiVersion = () => call<{ version: string }>('/api/version').then(r => r.version, () => null)
 
 export const login = (email: string, password: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/login', { email, password })
 export const register = (name: string, email: string, password: string) =>

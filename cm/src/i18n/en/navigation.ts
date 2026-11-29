@@ -38,6 +38,8 @@ const EN: Record<string, string> = {
   'Où sont gardées vos vidéos. Obligatoire pour publier.': 'Where your videos are kept. Required to publish.',
   'Un souci, une idée : l’équipe lit chaque message.': 'A problem, an idea: the team reads every message.',
   'version du {date}': 'version of {date}',
+  'Serveur {version}': 'Server {version}',
+  'Version du site': 'Site version',
   // Parcours : bienvenue, états vides
   'Connectez un compte pour recevoir vos commentaires': 'Connect an account to receive your comments',
   'Cette page rassemble les commentaires et les messages de vos vidéos YouTube et Instagram, pour y répondre au même endroit.': 'This page gathers the comments and messages on your YouTube and Instagram videos so you can answer them in one place.',

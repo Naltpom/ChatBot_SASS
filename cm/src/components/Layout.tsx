@@ -24,6 +24,7 @@ import LegalBanner from './LegalBanner'
 import { useNewsUnseen } from '../news'
 import { takeWelcomeReturn } from '../onboarding'
 import { t } from '../i18n'
+import { AppVersion } from './AppVersion'
 
 // Barre du bas (téléphone) : Planning · Stats · « + » · Commentaires (compteur) · Bibliothèque.
 // Le reste est rangé dans la feuille « Moi » de l'avatar.
@@ -325,6 +326,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
             )
           })}
         </nav>
+        <AppVersion />
       </aside>
 
       <div style={{ minWidth: 0 }}>

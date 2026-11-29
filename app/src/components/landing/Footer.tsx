@@ -2,6 +2,9 @@
 import { Link, useLocation } from 'react-router-dom'
 import { CLASH, FOOTER_COLUMNS } from './data'
 
+// Version du site : tag du déploiement (VITE_APP_VERSION, posé par deploy.sh), « dev » en local.
+const APP_VERSION: string = (import.meta.env.VITE_APP_VERSION as string | undefined) || 'dev'
+
 export function Footer() {
   // Hors landing (ex. /demo), les ancres « #tarifs » sont préfixées par « / »
   // pour pointer vers la section de l'accueil (cf. Header — même logique).
@@ -40,7 +43,7 @@ export function Footer() {
         </div>
         <div style={{ marginTop: 40, paddingTop: 20, borderTop: '1px solid rgba(255,255,255,.1)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, fontSize: 13 }}>
           <span>Hébergement français · Données locales · Conforme RGPD</span>
-          <span>© {new Date().getFullYear()} Chapote</span>
+          <span>© {new Date().getFullYear()} Chapote <span style={{ opacity: 0.6 }}>· {APP_VERSION}</span></span>
         </div>
       </div>
     </footer>

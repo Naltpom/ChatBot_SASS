@@ -74,7 +74,7 @@ const EN: Record<string, string> = {
   'Répondez à au moins une question.': 'Answer at least one question.',
   'L’envoi n’a pas marché. Réessayez dans un instant.': 'Sending failed. Try again in a moment.',
   'Merci ! Votre avis est bien arrivé. C’est ce qui décide de la suite de Chapote CM.': 'Thank you! Your feedback was received. It shapes what comes next for Chapote CM.',
-  'Trois questions, toutes facultatives. Vos réponses sont lues une par une.': 'Three questions, all optional. Every answer is read.',
+  'Trois questions, toutes facultatives. Vos réponses sont lues une par une ; la version du site et du navigateur part avec, pour retrouver un souci.': 'Three questions, all optional. Every answer is read; the site and browser version are sent along, to help track down issues.',
   'Envoi…': 'Sending…',
   'Envoyer mon avis': 'Send my feedback',
 

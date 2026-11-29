@@ -5,6 +5,9 @@ import { useAuth } from '../auth'
 import { LANGS, useI18n, type Lang } from '../i18n'
 import { consentState, setConsent, track, trackCode } from '../track'
 
+// Version du site : tag du déploiement (VITE_APP_VERSION, posé par deploy.sh), « dev » en local.
+const APP_VERSION: string = (import.meta.env.VITE_APP_VERSION as string | undefined) || 'dev'
+
 export function Logo({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 34 34" aria-hidden="true">
@@ -138,6 +141,7 @@ export function Footer() {
             {trackCode() && <button type="button" className="linkish" onClick={() => window.dispatchEvent(new Event('gh-track-manage'))}>{t.trackManage}</button>}
             <a href="mailto:music@chapote.fr">{t.contact}</a>
             <Link to="/studio">{t.studio} <span className="beta">BETA</span></Link>
+            <span className="foot-version">{APP_VERSION}</span>
           </nav>
         </div>
       </div>

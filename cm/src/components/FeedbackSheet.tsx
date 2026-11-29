@@ -1,5 +1,5 @@
 // « Donner mon avis » : trois questions courtes, toutes facultatives. Les réponses arrivent dans les retours
-// de l'app (liste réservée à l'administration). Rien d'autre n'est envoyé que ce que la personne écrit.
+// de l'app (liste réservée à l'administration), avec la version du site (le serveur ajoute la sienne et le navigateur).
 import { useState, type FormEvent } from 'react'
 import { sendFeedback } from '../api'
 import { Msg, Sheet } from './ui'
@@ -35,7 +35,7 @@ export default function FeedbackSheet({ onClose }: { onClose: () => void }) {
         </div>
       ) : (
         <form className="col" style={{ gap: 14 }} onSubmit={submit}>
-          <p className="muted small">{t('Trois questions, toutes facultatives. Vos réponses sont lues une par une.')}</p>
+          <p className="muted small">{t('Trois questions, toutes facultatives. Vos réponses sont lues une par une ; la version du site et du navigateur part avec, pour retrouver un souci.')}</p>
           {QUESTIONS.map(([k, q, ph]) => (
             <label key={k} className="field" htmlFor={`fb-${k}`}>{t(q)}
               <textarea id={`fb-${k}`} className="input" rows={3} maxLength={600} placeholder={ph ? t(ph) : ''}
