@@ -44,7 +44,7 @@ function AcceptBar({ doc }: { doc: LegalDoc }) {
     try { await accept(mine.map(p => p.id)); setDone(true) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <div className="msg msg-info col" style={{ gap: 10, alignItems: 'flex-start' }}>
+    <div className="msg msg-info col" style={{ gap: 10, alignItems: 'flex-start', marginTop: 24 }}>
       <span>{t('Cette version demande votre accord.')}</span>
       <button type="button" className="btn btn-primary" disabled={busy} onClick={onAccept}>{busy ? t('Enregistrement…') : t('J’accepte')}</button>
       {err && <span className="field-err" role="alert">{err}</span>}
@@ -72,7 +72,7 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
       <header style={{ maxWidth: 760, margin: '0 auto', padding: '16px 16px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
         <Link to="/" className="row-nw" style={{ gap: 8, color: 'var(--text)', fontWeight: 700 }} aria-label={t('Chapote CM, accueil')}><BrandMark size={28} />Chapote CM</Link>
       </header>
-      <main className="legal col" style={{ maxWidth: 760, margin: '0 auto', padding: '8px 16px 48px', lineHeight: 1.6, overflowWrap: 'anywhere', gap: 0 }}>
+      <main className="legal" style={{ maxWidth: 760, margin: '0 auto', padding: '8px 16px 48px', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
         {pub && (
           <p className="small muted" style={{ margin: '16px 0 0' }}>
             {pub.in_force ? t('Version {n}, en vigueur depuis le {date}.', { n: pub.version, date: day(pub.effective_at) })
