@@ -510,10 +510,11 @@ table.data tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 5
 .sheet::before { content: ""; width: 40px; height: 5px; border-radius: 99px; background: var(--border-strong); align-self: center; margin-bottom: 4px; flex: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 /* Titre et × restent visibles quand le contenu défile (assistant « Donner accès », longues fiches) : collés en haut,
-   par-dessus la marge haute de la feuille. */
-.sheet-head { position: sticky; top: 0; z-index: 2; background: var(--surface); margin: -8px -16px 0; padding: 8px 16px 6px; }
+   par-dessus la marge haute de la feuille. Le collage se fait au bord du contenu (sous le padding de la feuille) :
+   « top » négatif de la valeur du padding, sinon le texte qui défile apparaît dans la bande au-dessus du titre. */
+.sheet-head { position: sticky; top: -8px; z-index: 2; background: var(--surface); margin: -8px -16px 0; padding: 8px 16px 6px; }
 @media (min-width: 768px) {
-  .sheet-head { margin: -22px -22px 0; padding: 18px 22px 8px; border-radius: 20px 20px 0 0; }
+  .sheet-head { top: -22px; margin: -22px -22px 0; padding: 18px 22px 8px; border-radius: 20px 20px 0 0; }
   .sheet-back { align-items: center; padding: 24px; }
   .sheet { max-width: 520px; border-radius: 20px; padding: 22px; max-height: 86dvh; animation: pop .2s ease; box-shadow: var(--shadow-lg); }
   .sheet::before { display: none; }
