@@ -9,6 +9,7 @@ import { Brand, Msg } from '../components/ui'
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
+import { waitlistFirstName } from '../waitlist-logic'
 import '../launch.css'
 
 const ROLES: [BetaRole, string][] = [
@@ -40,11 +41,12 @@ const dateFmt = (iso: string | null) => {
 }
 
 export default function Waitlist() {
-  const { me, launch, reloadLaunch, refresh, signOut } = useSession()
+  const { me, identity, launch, reloadLaunch, refresh, signOut } = useSession()
   const entry = launch?.entry ?? null
   const filled = !!entry?.filled_at                  // la place est réservée dès l'arrivée ; le profil, ensuite
   const [form, setForm] = useState<BetaForm>(EMPTY)
-  const [name, setName] = useState(me?.name || '')
+  // Jamais le début de l'adresse e-mail (nom posé par défaut à l'inscription) : champ vide, ticket neutre.
+  const [name, setName] = useState(() => waitlistFirstName(me, identity?.first_name))
   const [editing, setEditing] = useState(!filled)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -125,7 +127,7 @@ export default function Waitlist() {
                 <span className="lw-ticket-s">{position ? t('Place réservée') : t('Votre numéro arrive avec votre profil')}</span>
               </div>
               <div className="lw-ticket-side">
-                <span>{me?.name}</span>
+                {name.trim() ? <span>{name.trim()}</span> : <span className="lw-ticket-noname">{t('Votre prénom')}</span>}
                 {entry?.created_at && <small>{t('Inscrit le {d}', { d: dateFmt(entry.created_at) })}</small>}
                 {filled && entry?.android && <span className="lw-tag"><AndroidMark />{t('Testeur Android')}</span>}
               </div>
@@ -152,7 +154,7 @@ export default function Waitlist() {
               </div>
 
               <label className="field" htmlFor="b-name">{t('Votre prénom')}
-                <input id="b-name" className="input" value={name} onChange={e => { setName(e.target.value); setSaved(false) }} maxLength={80} autoComplete="given-name" />
+                <input id="b-name" className="input" value={name} onChange={e => { setName(e.target.value); setSaved(false) }} maxLength={80} autoComplete="given-name" placeholder={t('Ex. Camille')} />
                 <span className="field-hint">{t('Affiché sur votre ticket, et dans nos e-mails.')}</span>
               </label>
 

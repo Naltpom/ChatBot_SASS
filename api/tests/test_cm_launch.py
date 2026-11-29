@@ -196,7 +196,7 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         data = (await h.get("/api/cm/launch/admin")).json()
         assert data["stats"]["prices"] == {"gratuit": 1, "0-5": 0, "5-10": 1, "10-20": 0, "20-50": 0, "50+": 0, "nsp": 0}
         del data["stats"]["prices"]
-        assert data["stats"] == {"total": 3, "android": 1, "notify": 3, "beta": 0, "to_notify": 3}
+        assert data["stats"] == {"total": 3, "android": 1, "android_beta": 0, "notify": 3, "beta": 0, "to_notify": 3}
         assert [r["email"] for r in data["rows"]] == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
         assert data["rows"][2]["filled_at"] is None
         assert [r["email"] for r in (await h.get("/api/cm/launch/admin?only=android")).json()["rows"]] == ["a@t.dev"]
@@ -214,6 +214,7 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         await h.post(f"/api/cm/launch/admin/{a.id}/access", json={"access": "beta"})
         assert len([m for m in beta if m["error_label"] == "cm beta access"]) == 1   # déjà bêta : pas de second e-mail
         assert (await h.get("/api/cm/launch/admin/play.csv")).text.strip() == "a.phone@gmail.com"
+        assert (await h.get("/api/cm/launch/admin")).json()["stats"]["android_beta"] == 1
         csv_text = (await h.get("/api/cm/launch/admin/export.csv")).text
         assert csv_text.splitlines()[0].startswith("email,nom,acces,role,comptes,prix_par_mois") and "a@t.dev,a,beta,,,5-10" in csv_text
         me = (await c.as_(a).get("/api/cm/launch/me")).json()

@@ -205,7 +205,7 @@ export interface BetaRow extends BetaEntry {
   signup_at: string | null; lang: string | null; notified_at: string | null
 }
 export interface BetaAdmin extends LaunchStatus {
-  stats: { total: number; android: number; notify: number; beta: number; to_notify: number; prices: Record<BetaPrice, number> }
+  stats: { total: number; android: number; android_beta?: number; notify: number; beta: number; to_notify: number; prices: Record<BetaPrice, number> }
   rows: BetaRow[]; play_test_url: string | null
 }
 export const getLaunchStatus = () => call<LaunchStatus>('/api/cm/launch/status')

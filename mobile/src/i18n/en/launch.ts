@@ -76,6 +76,7 @@ const EN: Record<string, string> = {
   'Profil non rempli': 'Profile not filled in',
   'Place réservée': 'Spot saved',
   'Votre prénom': 'Your first name',
+  'Ex. Camille': 'E.g. Camille',
   'Affiché sur votre ticket, et dans nos e-mails.': 'Shown on your ticket and in our emails.',
   'Bêta privée · {n} personnes déjà sur la liste': 'Private beta · {n} people already on the list',
   'Combien seriez-vous prêt à payer par mois ?': 'How much would you be willing to pay per month?',

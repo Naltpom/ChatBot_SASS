@@ -238,6 +238,8 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
     stats = {
         "total": await count(),
         "android": await count(CmWaitlist.android.is_(True)),
+        # Volontaires Android avec l'accès bêta : ceux de play.csv, à inviter au test Google Play.
+        "android_beta": await count(CmWaitlist.android.is_(True), User.cm_access.in_(launch.GRANTED)),
         "notify": await count(CmWaitlist.notify.is_(True)),
         "beta": await count(User.cm_access == "beta"),
         "to_notify": await count(CmWaitlist.notify.is_(True), CmWaitlist.notified_at.is_(None)),

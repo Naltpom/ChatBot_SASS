@@ -1,6 +1,7 @@
 // Bêta et lancement (réservé au superadmin, /admin/beta) : la liste d'attente, l'accès bêta donné un par un
 // (e-mail de bienvenue, lien du test Android), la liste des adresses à coller dans la Play Console, et
-// l'e-mail d'ouverture. Les interrupteurs eux-mêmes sont dans le .env de l'API (CM_APP_AVAILABLE…).
+// l'e-mail d'ouverture. Les interrupteurs eux-mêmes sont dans le .env de l'API (CM_APP_AVAILABLE…) : la page
+// les dit en clair, les noms des variables restent sous « Pour le développeur ».
 import { useEffect, useState } from 'react'
 import { ApiError, getBetaAdmin, notifyOpening, setBetaAccess, type BetaAdmin as Data, type BetaRow } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
@@ -57,18 +58,32 @@ export default function BetaAdmin() {
       <div className="col" style={{ gap: 6 }}>
         <h1>{t('Bêta et lancement')}</h1>
         {data && (
-          <div className="row" style={{ gap: 8 }}>
-            <span className={`lp-beta`} style={{ margin: 0 }}><i aria-hidden="true" />{data.available ? t('Ouvert au public') : t('Bêta privée')}</span>
-            {data.maintenance && <span className="lw-eyebrow warn" style={{ textTransform: 'none', letterSpacing: 0 }}><i aria-hidden="true" />{t('Maintenance')}{data.maintenance_end ? ` · ${day(data.maintenance_end)}` : ''}</span>}
+          <div className="col" style={{ gap: 4 }}>
+            {/* L'état en clair ; les réglages eux-mêmes sont sur le serveur (nommés plus bas pour le développeur). */}
+            <p className="small" style={{ margin: 0 }}>
+              <span className="strong">{t('Ouverture au public :')}</span> {data.available ? t('ouverte') : t('fermée (bêta privée)')}
+              {!data.available && data.opens_at ? ` · ${t('prévue le {d}', { d: day(data.opens_at) })}` : ''} <span className="muted">· {t('réglage serveur')}</span>
+            </p>
+            <p className="small" style={{ margin: 0 }}>
+              <span className="strong">{t('Maintenance :')}</span> {data.maintenance ? (data.maintenance_end ? t('en cours, fin prévue le {d}', { d: day(data.maintenance_end) }) : t('en cours')) : t('non')} <span className="muted">· {t('réglage serveur')}</span>
+            </p>
+            <p className="small" style={{ margin: 0 }}>
+              <span className="strong">{t('Accès direct, sans liste d’attente :')}</span> {t('l’administration et les adresses autorisées')} <span className="muted">· {t('réglage serveur')}</span>
+            </p>
+            <details className="muted small">
+              <summary>{t('Pour le développeur')}</summary>
+              {t('Fichier .env de l’API : CM_APP_AVAILABLE (ouverture), CM_APP_MAINTENANCE et CM_APP_MAINTENANCE_FIN (maintenance), CM_ACCESS_EMAILS (accès direct), CM_PLAY_TEST_URL (lien du test Android), puis redémarrer l’API.')}
+            </details>
           </div>
         )}
-        <p className="muted small">{t('Se règle dans le .env de l’API (CM_APP_AVAILABLE, CM_APP_MAINTENANCE, CM_APP_MAINTENANCE_FIN, CM_ACCESS_EMAILS, CM_PLAY_TEST_URL), puis redémarrer l’API.')}</p>
       </div>
 
       <div className="kpis">
         {s ? <>
           <div className="kpi"><div className="kpi-label">{t('Inscrits sur la liste')}</div><div className="kpi-value">{s.total}</div></div>
-          <div className="kpi"><div className="kpi-label">{t('Testeurs Android')}</div><div className="kpi-value">{s.android}</div><div className="kpi-sub">{t('Google Play en demande 12')}</div></div>
+          {/* s.android : volontaires (accès bêta ou non) ; s.android_beta : ceux de « Adresses Google Play » à inviter. */}
+          <div className="kpi"><div className="kpi-label">{t('Volontaires pour l’app Android')}</div><div className="kpi-value">{s.android}</div>
+            <div className="kpi-sub">{t('{n} avec l’accès bêta, à inviter au test Google Play', { n: s.android_beta ?? 0 })}<br />{t('Google Play demande au moins 12 testeurs')}</div></div>
           <div className="kpi"><div className="kpi-label">{t('Accès bêta donnés')}</div><div className="kpi-value">{s.beta}</div></div>
           <div className="kpi"><div className="kpi-label">{t('À prévenir à l’ouverture')}</div><div className="kpi-value">{s.to_notify}</div></div>
         </> : <Skeleton h={104} n={4} />}
@@ -97,14 +112,14 @@ export default function BetaAdmin() {
           <a className="btn btn-sm" href="/api/cm/launch/admin/export.csv" download>{t('Exporter la liste (CSV)')}</a>
           <a className="btn btn-sm" href="/api/cm/launch/admin/play.csv" download>{t('Adresses Google Play (testeurs acceptés)')}</a>
           <button type="button" className="btn btn-sm btn-primary" onClick={notify} disabled={!data?.available || !s?.to_notify || busy === 'notify'}
-                  title={!data?.available ? t('Passez CM_APP_AVAILABLE=true d’abord.') : undefined}>
+                  title={!data?.available ? t('Ouvrez d’abord au public (réglage serveur).') : undefined}>
             {t('Prévenir l’ouverture ({n})', { n: s?.to_notify ?? 0 })}
           </button>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
           {data?.play_test_url
             ? <>{t('Lien du test Android envoyé aux testeurs :')} <a href={data.play_test_url} target="_blank" rel="noopener">{data.play_test_url}</a></>
-            : t('Pas encore de lien de test Android (CM_PLAY_TEST_URL) : les testeurs reçoivent l’e-mail sans lien.')}
+            : t('Pas encore de lien de test Android (réglage serveur) : les testeurs reçoivent l’e-mail sans lien.')}
         </p>
       </div>
 

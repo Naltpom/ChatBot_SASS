@@ -11,6 +11,8 @@ import { Button, Card, Chip, Field, H1, H2, Icon, Msg, PlatformLogo, Row, Screen
 import { Logo } from '../ui/Logo'
 import { radius, space, useTheme } from '../ui/theme'
 import { locale, t } from '../lib/i18n'
+import { useIdentity } from '../lib/identity'
+import { waitlistFirstName } from '../lib/waitlist-logic'
 
 const ROLES: [BetaRole, string][] = [
   ['cm', 'Community manager'], ['createur', 'Créateur ou créatrice'], ['agence', 'Agence'], ['marque', 'Marque'], ['autre', 'Autre'],
@@ -47,7 +49,10 @@ export default function Waitlist() {
   const entry = launch?.entry ?? null
   const filled = !!entry?.filled_at                  // la place est réservée dès l'arrivée ; le profil, ensuite
   const [form, setForm] = useState<BetaForm>(EMPTY)
-  const [name, setName] = useState(me?.name || '')
+  // Jamais le début de l'adresse e-mail (nom posé par défaut à l'inscription) : champ vide, ticket neutre.
+  const { identity } = useIdentity()
+  const [name, setName] = useState(() => waitlistFirstName(me, identity?.first_name))
+  useEffect(() => { const f = identity?.first_name?.trim(); if (f) setName(n => n || f) }, [identity?.first_name])
   const [editing, setEditing] = useState(!filled)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -114,7 +119,7 @@ export default function Waitlist() {
         </Txt>
         <View style={{ borderTopWidth: 1, borderStyle: 'dashed', borderColor: c.onInk, opacity: 0.3, marginVertical: space.sm }} />
         <Row style={{ justifyContent: 'space-between' }}>
-          <Txt small bold color={c.onInk} numberOfLines={1} style={{ flex: 1 }}>{me?.name}</Txt>
+          <Txt small bold color={c.onInk} numberOfLines={1} style={{ flex: 1, opacity: name.trim() ? 1 : 0.6 }}>{name.trim() || t('Votre prénom')}</Txt>
           {since ? <Txt small color={c.onInk} style={{ opacity: 0.75 }}>{t('Inscrit le {d}', { d: since })}</Txt> : null}
         </Row>
         {filled && entry?.android ? <Txt small bold color={c.onInk}>🤖 {t('Testeur Android')}</Txt> : null}
@@ -134,7 +139,7 @@ export default function Waitlist() {
             <H2>{t('Votre profil bêta')}</H2>
             <Txt small muted>{t('Tout est facultatif. Plus vous en dites, mieux on prépare l’app pour vous.')}</Txt>
           </View>
-          <Field label={t('Votre prénom')} value={name} onChangeText={v => { setName(v); setSaved(false) }} maxLength={80}
+          <Field label={t('Votre prénom')} value={name} onChangeText={v => { setName(v); setSaved(false) }} maxLength={80} placeholder={t('Ex. Camille')}
                  autoComplete="given-name" hint={t('Affiché sur votre ticket, et dans nos e-mails.')} />
           <View style={{ gap: space.sm }}>
             <Txt small bold>{t('Vous êtes')}</Txt>

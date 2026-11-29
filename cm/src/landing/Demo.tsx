@@ -158,7 +158,7 @@ export default function Demo({ autoOnly = false }: { autoOnly?: boolean }) {
               <li key={n.p} style={{ animationDelay: `${i * 120}ms` }}>
                 <span className="dm-time">{when ? WHEN[when].time : ''}</span>
                 <span className="dm-what"><b>{t(TITLE)}</b><span className="dm-net"><PlatformLogo platform={n.p} size={13} />{n.label}</span></span>
-                <span className={`dm-st ${s}`}>{s === 'ok' ? <><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>{t('Publiée')}</> : s === 'run' ? t('Envoi…') : t('Programmée')}</span>
+                <span className={`dm-st ${s}`}>{s === 'ok' ? <><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>{t('Publiée')}</> : s === 'run' ? t('En cours') : t('Programmée')}</span>
               </li>
             )
           })}
