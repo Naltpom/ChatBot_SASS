@@ -64,6 +64,11 @@ declare global {
 
 const widgetApi = () => window.ChapoteWidget?.[BOT_KEY]
 
+/** L'assistant est disponible (activé et clé valide) : il s'ouvre alors depuis la navigation. */
+export const assistantEnabled = ENABLED && /^pk_[A-Za-z0-9_-]{10,64}$/.test(BOT_KEY)
+/** Ouvre le panneau de l'assistant (charge le widget au premier appel). */
+export function openAssistant() { if (assistantEnabled) injectWidget(true) }
+
 /** Charge widget.js une seule fois. `openNow` : ouvrir le panneau (tout de suite s'il est prêt,
  *  sinon dès qu'il l'est). Échec de chargement (réseau, CSP) : la bulle d'attente disparaît. */
 function injectWidget(openNow: boolean) {

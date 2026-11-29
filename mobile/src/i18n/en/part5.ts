@@ -222,5 +222,16 @@ const EN: Record<string, string> = {
   "Messages privés": "Direct messages",
   "{type} de {compte}": "{type} for {compte}",
   "Réponse à un commentaire": "Reply to a comment",
+  "Menu": "Menu",
+  "Menu ({n} à voir)": "Menu ({n} to review)",
+  "Contenu": "Content",
+  "Préférences": "Preferences",
+  "Vidéos, couvertures": "Videos, covers",
+  "Brouillons proposés par l’équipe": "Drafts suggested by the team",
+  "Où sont gardées les vidéos": "Where videos are kept",
+  "TikTok, Instagram, YouTube, groupes": "TikTok, Instagram, YouTube, groups",
+  "Équipe, invitations, accès": "Team, invitations, access",
+  "Notifications, apparence, langue, sécurité": "Notifications, appearance, language, security",
+  "Commentaires, {n} non lus": "Comments, {n} unread",
 }
 export default EN

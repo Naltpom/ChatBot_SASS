@@ -272,6 +272,47 @@ async def conversation(conversation_id: str, account_id: int, org_id: Optional[i
             "can_write": inbox.dm_window_open(msgs, acc.ig_user_id)}
 
 
+@router.get("/inbox/unread")
+async def unread(off: Optional[str] = Query(None, max_length=4000), org_id: Optional[int] = Query(None),
+                 db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Compteur de l'onglet Commentaires : commentaires « à traiter » + messages privés non lus.
+    `off` : réglages de notifications coupés sur cet appareil (« comments », « messages », ou par compte
+    « instagram:9:messages »), séparés par des virgules : ces comptes ne comptent pas."""
+    from src.models.cm_notifications import CmNotification
+    muted = {x.strip() for x in (off or "").split(",") if x.strip()}
+    tenant = await _tenant(db, user, org_id)
+    accounts, _ = await _tenant_index(db, tenant)
+    keep = [(p, a) for p, a in accounts if f"{p}:{a.id}:comments" not in muted]
+    comments = 0
+    if "comments" not in muted and keep:
+        comments = (await db.execute(select(func.count()).select_from(CmComment).where(
+            _account_filter(CmComment, keep), CmComment.status == "new"))).scalar_one()
+    messages = 0
+    if "messages" not in muted:
+        rows = (await db.execute(select(CmNotification.data).where(
+            CmNotification.user_id == user.id, CmNotification.kind == "messages",
+            CmNotification.read_at.is_(None)).limit(500))).scalars().all()
+        allowed = {a.id for p, a in accounts if p == "instagram"}
+        messages = sum(1 for d in rows if (d or {}).get("account_id") in allowed
+                       and f"instagram:{(d or {}).get('account_id')}:messages" not in muted)
+    return {"comments": comments, "messages": messages, "total": comments + messages}
+
+
+@router.post("/inbox/messages/seen")
+async def messages_seen(account_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                        user: User = Depends(get_cm_user)):
+    """Onglet Messages ouvert : les notifications de messages privés (de ce compte) passent en lues."""
+    from sqlalchemy import update
+    from src.models.cm_notifications import CmNotification
+    rows = (await db.execute(select(CmNotification).where(
+        CmNotification.user_id == user.id, CmNotification.kind == "messages", CmNotification.read_at.is_(None)))).scalars().all()
+    for n in rows:
+        if account_id is None or (n.data or {}).get("account_id") == account_id:
+            n.read_at = utcnow()
+    await db.commit()
+    return {"ok": True}
+
+
 _subscribed: set[int] = set()
 
 

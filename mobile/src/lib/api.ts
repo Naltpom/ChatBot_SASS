@@ -406,6 +406,11 @@ export function seenId(messages: DmMessage[], seenAt?: number | null): string | 
   if (!mine?.from_me || !seenAt || !mine.at) return null
   return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
 }
+/** Compteur de l'onglet Commentaires ; `off` = réglages de notifications coupés sur ce téléphone. */
+export const getUnread = (off?: string[]) =>
+  call<{ comments: number; messages: number; total: number }>(`/api/cm/inbox/unread${off && off.length ? `?off=${encodeURIComponent(off.join(','))}` : ''}`)
+export const markMessagesSeen = (accountId?: number) =>
+  send<{ ok: boolean }>('POST', `/api/cm/inbox/messages/seen${accountId != null ? `?account_id=${accountId}` : ''}`)
 /** Attente longue (25 s) : rend dès qu'un message privé arrive sur le compte (webhook Meta). */
 export const waitDm = (org: number | null, accountId: number, since: number) =>
   call<{ at: number; changed: boolean }>(`/api/cm/inbox/wait${q(org, { account_id: accountId, since })}`)

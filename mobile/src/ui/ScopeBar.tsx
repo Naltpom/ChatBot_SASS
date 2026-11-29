@@ -1,12 +1,11 @@
 // En-tête des onglets : ce qui est affiché (Tous, un ou plusieurs groupes, un seul compte), invitations reçues,
 // accès aux comptes et réglages. Plus d'« espaces » (docs/CM_ROUTINES.md §10).
 import { useRouter } from 'expo-router'
-import { assistantAvailable } from '../lib/assistant'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { acceptInvitation, declineInvitation, PLATFORM_LABEL, type Invitation } from '../lib/api'
 import { groupToken, useSession } from '../lib/session'
-import { Avatar, Button, Card, Chip, GroupDot, Icon, IconButton, Label, Row, SearchField, Sheet, Txt } from './kit'
+import { Avatar, Button, Card, Chip, GroupDot, Icon, IconButton, Label, Row, SearchField, Sheet, Txt, type IconName } from './kit'
 import { space, useTheme } from './theme'
 import { showDialog } from './dialog'
 import { t } from '../lib/i18n'
@@ -48,14 +47,58 @@ export function ScopeTitle() {
   )
 }
 
+/** Menu de la roue crantée : trois blocs, du plus utilisé au moins utilisé (même rangement que le site). */
+const MENU: { title: string; items: { to: string; label: string; hint: string; icon: IconName }[] }[] = [
+  { title: 'Contenu', items: [
+    { to: '/library', label: 'Bibliothèque', hint: 'Vidéos, couvertures', icon: 'folder' },
+    { to: '/drafts', label: 'À valider', hint: 'Brouillons proposés par l’équipe', icon: 'check' },
+    { to: '/storage', label: 'Stockage Google Drive', hint: 'Où sont gardées les vidéos', icon: 'layers' },
+  ] },
+  { title: 'Comptes', items: [
+    { to: '/accounts', label: 'Comptes connectés', hint: 'TikTok, Instagram, YouTube, groupes', icon: 'users' },
+    { to: '/people', label: 'Personnes et partage', hint: 'Équipe, invitations, accès', icon: 'share' },
+  ] },
+  { title: 'Préférences', items: [
+    { to: '/settings', label: 'Réglages', hint: 'Notifications, apparence, langue, sécurité', icon: 'settings' },
+  ] },
+]
+
 export function HeaderActions() {
   const router = useRouter()
+  const { c } = useTheme()
+  const { invitations } = useSession()
+  const [open, setOpen] = useState(false)
+  const go = (to: string) => { setOpen(false); router.push(to as never) }
   return (
     <Row gap={0} style={{ marginRight: 4 }}>
-      {assistantAvailable ? <IconButton icon="star" label={t('Assistant')} onPress={() => router.push('/assistant')} /> : null}
       <IconButton icon="bell" label={t('Activité')} onPress={() => router.push('/activity')} />
-      <IconButton icon="users" label={t('Comptes connectés')} onPress={() => router.push('/accounts')} />
-      <IconButton icon="settings" label={t('Réglages')} onPress={() => router.push('/settings')} />
+      <View>
+        <IconButton icon="settings" label={invitations.length ? t('Menu ({n} à voir)', { n: invitations.length }) : t('Menu')} onPress={() => setOpen(true)} />
+        {invitations.length ? <View pointerEvents="none" style={{ position: 'absolute', top: 8, right: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} /> : null}
+      </View>
+      <Sheet visible={open} title={t('Menu')} onClose={() => setOpen(false)}>
+        <View style={{ gap: space.md }}>
+          {MENU.map(g => (
+            <View key={g.title} style={{ gap: 2 }}>
+              <Txt size={11} bold muted style={{ letterSpacing: 0.6, textTransform: 'uppercase', marginLeft: 4 }} accessibilityRole="header">{t(g.title)}</Txt>
+              {g.items.map(it => (
+                <Pressable key={it.to} onPress={() => go(it.to)} accessibilityRole="button" accessibilityLabel={`${t(it.label)}. ${t(it.hint)}`}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: 4, borderRadius: 12, opacity: pressed ? 0.6 : 1 })}>
+                  <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name={it.icon} size={18} color={c.text} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Txt bold>{t(it.label)}</Txt>
+                    <Txt small muted numberOfLines={1}>{t(it.hint)}</Txt>
+                  </View>
+                  {it.to === '/people' && invitations.length ? <Txt small bold color={c.primary}>{invitations.length}</Txt> : null}
+                  <Icon name="right" size={16} color={c.faint} />
+                </Pressable>
+              ))}
+            </View>
+          ))}
+        </View>
+      </Sheet>
     </Row>
   )
 }

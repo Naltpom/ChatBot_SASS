@@ -87,3 +87,6 @@ export function usePushRouting() {
     else if (data.post_id) router.push({ pathname: '/post/[id]', params: { id: String(data.post_id) } })
   }, [last, router])
 }
+
+/** Une notification arrive pendant que l'app est ouverte (compteurs à relire). */
+export const onNotification = (fn: () => void) => Notifications.addNotificationReceivedListener(() => fn())

@@ -6,7 +6,8 @@ import { StorageGate } from './Storage'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useRole, useSession } from '../session'
-import { getProposalCount, PLATFORM_LABEL, type Account, type Group } from '../api'
+import { getProposalCount, getUnread, PLATFORM_LABEL, type Account, type Group } from '../api'
+import { assistantEnabled, openAssistant } from './ChapoteAssistant'
 import { PlatformLogo } from './PlatformLogo'
 import { useDesktop } from '../hooks'
 import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
@@ -16,16 +17,33 @@ import { t } from '../i18n'
 
 // Pages « suivi » : filtrées par la barre de comptes. Pages « gestion » : tout l'espace.
 // Mêmes onglets que l'app mobile, dans le même ordre (« + » au centre sur téléphone).
+// Barre du bas (téléphone) : Planning · Stats · « + » · Commentaires (compteur) · Assistant.
+// Le reste (Bibliothèque, comptes, partage, notifications, réglages) est rangé dans le menu de la roue crantée.
 const NAV: { to: string; label: string; icon: IconName; also?: string[] }[] = [
   { to: '/planning', label: 'Planning', icon: 'calendar' },
-  { to: '/commentaires', label: 'Commentaires', icon: 'comment' },
   { to: '/stats', label: 'Stats', icon: 'chart', also: ['/videos'] },
-  { to: '/bibliotheque', label: 'Bibliothèque', icon: 'folder' },
+  { to: '/commentaires', label: 'Commentaires', icon: 'comment' },
 ]
 const MANAGE: { to: string; label: string; icon: IconName }[] = [
+  { to: '/bibliotheque', label: 'Bibliothèque', icon: 'folder' },
   { to: '/comptes', label: 'Comptes', icon: 'users' },
   { to: '/partage', label: 'Partage', icon: 'share' },
   { to: '/reglages', label: 'Réglages', icon: 'settings' },
+]
+/** Menu de la roue crantée : trois blocs, du plus utilisé au moins utilisé. */
+const MENU: { title: string; items: { to: string; label: string; hint: string; icon: IconName; badge?: 'drafts' | 'invitations' }[] }[] = [
+  { title: 'Contenu', items: [
+    { to: '/bibliotheque', label: 'Bibliothèque', hint: 'Vidéos, couvertures, stockage Drive', icon: 'folder' },
+    { to: '/a-valider', label: 'À valider', hint: 'Brouillons proposés par l’équipe', icon: 'check', badge: 'drafts' },
+  ] },
+  { title: 'Comptes', items: [
+    { to: '/comptes', label: 'Comptes connectés', hint: 'TikTok, Instagram, YouTube, groupes', icon: 'users' },
+    { to: '/partage', label: 'Partage', hint: 'Équipe, invitations, accès', icon: 'share', badge: 'invitations' },
+  ] },
+  { title: 'Préférences', items: [
+    { to: '/reglages#notifications', label: 'Notifications', hint: 'Sur ce navigateur, par type et par compte', icon: 'bell' },
+    { to: '/reglages', label: 'Réglages', hint: 'Apparence, langue, sécurité, compte', icon: 'settings' },
+  ] },
 ]
 const TITLES: [string, string][] = [['/a-valider', 'À valider'], ['/videos', 'Stats'], ['/reglages', 'Réglages']]
 const FILTERED = (path: string) => ['/planning', '/a-valider', '/stats', '/videos', '/commentaires'].some(p => path.startsWith(p))
@@ -107,20 +125,80 @@ function ScopeBar() {
   )
 }
 
-/** En haut à droite : notifications (cloche), Comptes et Réglages (pastille : brouillons à valider + invitations). */
-function HeaderActions({ badge }: { badge: number }) {
+/** Contenu du menu de la roue crantée (popover sur ordinateur, panneau sur téléphone). */
+function MenuList({ drafts, invitations, onPick }: { drafts: number; invitations: number; onPick: () => void }) {
   return (
-    <span className="row-nw" style={{ gap: 2 }}>
+    <nav className="gearmenu" aria-label={t('Menu')}>
+      {MENU.map(g => (
+        <section key={g.title} className="gearmenu-group" aria-label={t(g.title)}>
+          <h3 className="gearmenu-title">{t(g.title)}</h3>
+          {g.items.map(it => {
+            const n = it.badge === 'drafts' ? drafts : it.badge === 'invitations' ? invitations : 0
+            return (
+              <Link key={it.to} to={it.to} className="gearmenu-item" onClick={onPick}>
+                <span className="gearmenu-ic"><Icon name={it.icon} size={18} /></span>
+                <span className="grow col" style={{ minWidth: 0, gap: 0 }}>
+                  <span className="strong">{t(it.label)}</span>
+                  <span className="tiny muted ellipsis">{t(it.hint)}</span>
+                </span>
+                {n > 0 && <span className="nav-badge">{n > 99 ? '99+' : n}</span>}
+              </Link>
+            )
+          })}
+        </section>
+      ))}
+    </nav>
+  )
+}
+
+/** En haut à droite : notifications (cloche) et menu (roue crantée ; pastille : brouillons à valider + invitations). */
+function HeaderActions({ drafts, invitations }: { drafts: number; invitations: number }) {
+  const desktop = useDesktop()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  const { pathname } = useLocation()
+  useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => {
+    if (!open || !desktop) return
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
+  }, [open, desktop])
+  const badge = drafts + invitations
+  return (
+    <span className="row-nw" style={{ gap: 2, position: 'relative' }} ref={box}>
       <NotificationBell />
-      <NavLink to="/comptes" className="btn btn-ghost icon-btn" aria-label={t('Comptes connectés')} title={t('Comptes connectés')}><Icon name="users" /></NavLink>
-      <NavLink to="/reglages" className="btn btn-ghost icon-btn" style={{ position: 'relative' }} title={t('Réglages')}
-               aria-label={badge ? t('Réglages ({n} à voir)', { n: badge }) : t('Réglages')}>
+      <button type="button" className="btn btn-ghost icon-btn" style={{ position: 'relative' }} aria-haspopup="menu" aria-expanded={open}
+              aria-label={badge ? t('Menu ({n} à voir)', { n: badge }) : t('Menu')} title={t('Menu')} onClick={() => setOpen(o => !o)}>
         <Icon name="settings" />
         {badge > 0 && <span className="nav-badge" style={{ position: 'absolute', top: 2, right: 0, transform: 'scale(.8)' }} aria-hidden="true">{badge > 99 ? '99+' : badge}</span>}
-      </NavLink>
+      </button>
+      {open && desktop && <div className="menu-pop gearmenu-pop"><MenuList drafts={drafts} invitations={invitations} onPick={() => setOpen(false)} /></div>}
+      {open && !desktop && <Sheet title={t('Menu')} onClose={() => setOpen(false)}><MenuList drafts={drafts} invitations={invitations} onPick={() => setOpen(false)} /></Sheet>}
     </span>
   )
 }
+
+/** Compteur de l'onglet Commentaires : commentaires à traiter + messages privés non lus (relu toutes les 60 s,
+ *  au retour sur l'onglet et à chaque notification reçue). */
+function useUnread(pathname: string) {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    let alive = true
+    const load = () => { if (!document.hidden) getUnread().then(r => { if (alive) setN(r.total) }).catch(() => {}) }
+    load()
+    const timer = window.setInterval(load, 60000)
+    const onMsg = (e: MessageEvent) => { if (e.data?.type === 'cm-notification') load() }
+    document.addEventListener('visibilitychange', load)
+    navigator.serviceWorker?.addEventListener?.('message', onMsg)
+    return () => { alive = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', load); navigator.serviceWorker?.removeEventListener?.('message', onMsg) }
+  }, [pathname])
+  return n
+}
+
+const Count = ({ n, label }: { n: number; label: string }) =>
+  n > 0 ? <span className="tab-count" aria-label={label}>{n > 99 ? '99+' : n}</span> : null
 
 /** Une page qui ne charge pas (ex. ancienne version après une mise en ligne) : message clair, pas d'écran blanc. */
 class PageBoundary extends Component<{ children: ReactNode; path: string }, { failed: boolean }> {
@@ -153,6 +231,14 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const [drafts, setDrafts] = useState<number | null>(null)
   const { scope } = useSession()
   useEffect(() => { getProposalCount(scope).then(r => setDrafts(r.open)).catch(() => setDrafts(0)) }, [scope, pathname])
+  const unread = useUnread(pathname)
+  const unreadLabel = unread > 1 ? t('{n} commentaires ou messages non lus', { n: unread }) : t('{n} commentaire ou message non lu', { n: unread })
+  // L'assistant s'ouvre depuis la navigation : plus de bulle flottante dans l'application.
+  useEffect(() => {
+    if (!assistantEnabled) return
+    document.documentElement.classList.add('assistant-in-nav')
+    return () => document.documentElement.classList.remove('assistant-in-nav')
+  }, [])
 
   return (
     <div className="app">
@@ -162,8 +248,11 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
         <Link to="/nouvelle" className="btn btn-primary btn-block" style={{ margin: '8px 0 10px' }}><Icon name="plus" />{t('Nouvelle publication')}</Link>
         <nav className="side-nav" aria-label={t('Navigation principale')}>
           {NAV.map(n => (
-            <NavLink key={n.to} to={n.to} className={() => (isOn(pathname, n) ? 'active' : '')}><Icon name={n.icon} />{t(n.label)}</NavLink>
+            <NavLink key={n.to} to={n.to} className={() => (isOn(pathname, n) ? 'active' : '')}><Icon name={n.icon} />{t(n.label)}
+              {n.to === '/commentaires' && unread > 0 && <span className="nav-badge" aria-label={unreadLabel}>{unread > 99 ? '99+' : unread}</span>}
+            </NavLink>
           ))}
+          {assistantEnabled && <button type="button" className="side-btn" onClick={openAssistant}><Icon name="star" />{t('Assistant')}</button>}
           {(!!drafts || pathname.startsWith('/a-valider')) && (
             <NavLink to="/a-valider"><Icon name="check" />{t('À valider')}
               {!!drafts && <span className="nav-badge" aria-label={t('{n} à valider', { n: drafts })}>{drafts > 99 ? '99+' : drafts}</span>}
@@ -186,7 +275,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
             : <span className="only-mobile row-nw" style={{ gap: 8, minWidth: 0 }}><Brand to="/planning" /></span>}
           <span className={`appbar-title${composing ? '' : ' only-desktop'}`}>{title}</span>
           <span className="grow" />
-          {!composing && <HeaderActions badge={(drafts || 0) + invitations} />}
+          {!composing && <HeaderActions drafts={drafts || 0} invitations={invitations} />}
         </header>
         {filtered && <ScopeBar />}
         <main id="contenu" className={`content${composing ? ' no-tabbar' : ''}`}>
@@ -198,8 +287,13 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
       {!composing && (
         <nav className="tabbar" aria-label={t('Navigation principale')}>
           {NAV.slice(0, 2).map(n => <NavLink key={n.to} to={n.to} className={() => (isOn(pathname, n) ? 'active' : '')}><Icon name={n.icon} size={22} />{t(n.label)}</NavLink>)}
-          {canEdit && <Link to="/nouvelle" className="fab" aria-label={t('Nouvelle publication')}><Icon name="plus" size={26} /></Link>}
-          {NAV.slice(2).map(n => <NavLink key={n.to} to={n.to} className={() => (isOn(pathname, n) ? 'active' : '')}><Icon name={n.icon} size={22} />{t(n.label)}</NavLink>)}
+          {canEdit ? <Link to="/nouvelle" className="fab" aria-label={t('Nouvelle publication')}><Icon name="plus" size={26} /></Link> : <span />}
+          <NavLink to="/commentaires" className={() => (pathname.startsWith('/commentaires') ? 'active' : '')}>
+            <span className="tab-ic"><Icon name="comment" size={22} /><Count n={unread} label={unreadLabel} /></span>{t('Commentaires')}
+          </NavLink>
+          {assistantEnabled
+            ? <button type="button" className="tab-btn" onClick={openAssistant}><Icon name="star" size={22} />{t('Assistant')}</button>
+            : <NavLink to="/bibliotheque" className={() => (pathname.startsWith('/bibliotheque') ? 'active' : '')}><Icon name="folder" size={22} />{t('Bibliothèque')}</NavLink>}
         </nav>
       )}
     </div>

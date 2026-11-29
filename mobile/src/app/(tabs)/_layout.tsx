@@ -7,6 +7,8 @@ import { Icon, type IconName } from '../../ui/kit'
 import { useTheme } from '../../ui/theme'
 import { useRole } from '../../lib/session'
 import { t } from '../../lib/i18n'
+import { assistantAvailable } from '../../lib/assistant'
+import { useUnread } from '../../lib/unread'
 
 const icon = (name: IconName) => ({ color }: { color: unknown }) => <Icon name={name} size={24} color={String(color)} />
 
@@ -15,6 +17,7 @@ export default function TabsLayout() {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { canEdit } = useRole()
+  const unread = useUnread()
   return (
     <Tabs screenOptions={{
       headerStyle: { backgroundColor: c.bg }, headerShadowVisible: false, headerTitleAlign: 'left',
@@ -23,8 +26,9 @@ export default function TabsLayout() {
       tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.border, height: 58 + insets.bottom, paddingTop: 6 },
       tabBarLabelStyle: { fontSize: 11, fontWeight: '600' }, sceneStyle: { backgroundColor: c.bg },
     }}>
+      {/* Barre du bas : Planning · Stats · « + » · Commentaires (compteur) · Assistant.
+          Bibliothèque, comptes, partage et réglages sont dans le menu de la roue crantée (en haut). */}
       <Tabs.Screen name="index" options={{ title: t('Planning'), tabBarIcon: icon('calendar') }} />
-      <Tabs.Screen name="comments" options={{ title: t('Commentaires'), tabBarIcon: icon('comment'), href: FEATURES.comments ? undefined : null }} />
       <Tabs.Screen name="stats" options={{ title: t('Stats'), tabBarIcon: icon('chart') }} />
       <Tabs.Screen name="publish" options={{
         title: t('Planifier'), tabBarAccessibilityLabel: t('Nouvelle publication'),
@@ -38,9 +42,14 @@ export default function TabsLayout() {
           </Pressable>
         ),
       }} />
-      <Tabs.Screen name="library" options={{ title: t('Bibliothèque'), tabBarIcon: icon('folder') }} />
-      {/* L'assistant s'ouvre depuis l'en-tête (étoile) : la barre du bas garde les Commentaires. */}
-      <Tabs.Screen name="assistant" options={{ title: t('Assistant'), tabBarIcon: icon('star'), href: null }} />
+      <Tabs.Screen name="comments" options={{
+        title: t('Commentaires'), tabBarIcon: icon('comment'), href: FEATURES.comments ? undefined : null,
+        tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
+        tabBarBadgeStyle: { backgroundColor: c.primary, color: c.onPrimary, fontSize: 11 },
+        tabBarAccessibilityLabel: unread > 0 ? t('Commentaires, {n} non lus', { n: unread }) : t('Commentaires'),
+      }} />
+      <Tabs.Screen name="assistant" options={{ title: t('Assistant'), tabBarIcon: icon('star'), href: assistantAvailable ? undefined : null }} />
+      <Tabs.Screen name="library" options={{ title: t('Bibliothèque'), tabBarIcon: icon('folder'), href: assistantAvailable ? null : undefined }} />
     </Tabs>
   )
 }

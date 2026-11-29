@@ -8,7 +8,7 @@ import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
-  getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeyword, seenId, sendDm, syncInbox, waitDm,
+  getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeyword, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
   type Comment, type Conversation, type DmMessage, type InboxAccount,
 } from '../../lib/api'
 import { fmtAgo } from '../../lib/format'
@@ -267,6 +267,8 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
   const convs = useLoad(() => (current?.messages ? getConversations(orgOf('instagram', current.id), current.id) : Promise.resolve(null as Conversation[] | null)),
     [acc, current?.messages], 'comments-convs')
   const [open, setOpen] = useState<Conversation | null>(null)
+  // Onglet Messages ouvert sur ce compte : ses messages privés ne comptent plus comme non lus.
+  useEffect(() => { if (current?.messages) markMessagesSeen(current.id).catch(() => {}) }, [current?.id, current?.messages, open?.id])
   useEffect(() => {
     if (open || !current?.messages) return
     const timer = setInterval(() => { if (AppState.currentState === 'active') convs.reload() }, 30000)

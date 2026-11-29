@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { byVideo, CommentCard } from '../components/CommentCard'
 import {
-  ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, getKeyword, seenId, sendDm, syncInbox, waitDm,
+  ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, getKeyword, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
   type Comment, type Conversation, type DmMessage, type InboxAccount,
 } from '../api'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
@@ -165,6 +165,8 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
     const timer = window.setInterval(() => { if (!document.hidden) convs.reload() }, 30000)
     return () => window.clearInterval(timer)
   }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Onglet Messages ouvert sur ce compte : ses messages privés ne comptent plus comme non lus.
+  useEffect(() => { if (current?.messages) markMessagesSeen(current.id).catch(() => {}) }, [current?.id, current?.messages, thread?.messages?.[0]?.id])
   // En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; la page relit aussitôt.
   const live = useRef<() => void>(() => {})
   live.current = () => {
