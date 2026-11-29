@@ -156,6 +156,8 @@ def account_view(platform: str, acc, stat: Optional[CmAccountStat] = None,
         out["public_domain_only"] = bool(getattr(acc, "public_domain_only", False))
     if platform == "instagram":
         out["username"] = acc.username
+        # Nouvelles permissions (commentaires, messages) : une reconnexion suffit à les donner.
+        out["missing_scopes"] = ig.missing_scopes(acc)
     stats = None
     if stat is not None:
         stats = {"followers": stat.followers, "views": stat.views, "likes": stat.likes, "videos": stat.videos,

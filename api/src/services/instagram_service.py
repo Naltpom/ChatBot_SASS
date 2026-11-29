@@ -53,6 +53,15 @@ COMMENT_FIELDS = ("id,text,username,from{id,username},timestamp,like_count,"
                   "replies{id,text,username,from{id,username},timestamp,like_count}")
 
 
+def missing_scopes(acc) -> list[str]:
+    """Permissions que l'app demande maintenant mais que ce compte n'a pas encore données (connecté avant) :
+    une reconnexion les ajoute. Vide pour un compte géré par la routine."""
+    if getattr(acc, "mode", "api") != "api":
+        return []
+    have = set((acc.scopes or "").replace(" ", "").split(","))
+    return [s for s in scopes().split(",") if s and s not in have]
+
+
 def scopes() -> str:
     extra = [x.strip() for x in (settings.INSTAGRAM_EXTRA_SCOPES or "").split(",") if x.strip() in EXTRA_KNOWN]
     return ",".join([SCOPES] + extra)

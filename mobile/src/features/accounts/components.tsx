@@ -8,7 +8,7 @@ import {
 } from '../../lib/api'
 import { fmtDateTime, short } from '../../lib/format'
 import { useSession } from '../../lib/session'
-import { Avatar, Button, Card, Field, GroupDot, Icon, Label, Msg, Row, SearchField, Sheet, Txt, groupHex } from '../../ui/kit'
+import { Avatar, Button, Card, Field, GroupDot, Icon, IconButton, Label, Msg, Row, SearchField, Sheet, Txt, groupHex } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { Choice, Select } from '../library/ui'
 import {
@@ -153,6 +153,8 @@ export function AccountRow({ a, groups, canAdmin, busy, onSync, onRemove, onReco
   const st = accountState(a)
   const tone = { ok: c.ok, warn: c.warn, danger: c.danger, muted: c.muted }[st.tone]
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
+  const upgrade = a.platform === 'instagram' && (a.missing_scopes?.length ?? 0) > 0
+  const [more, setMore] = useState(false)
   return (
     <View style={{ gap: space.sm, paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
       <Row gap={space.md}>
@@ -191,15 +193,26 @@ export function AccountRow({ a, groups, canAdmin, busy, onSync, onRemove, onReco
             accessibilityLabel={t('Domaine public seulement pour {nom}', { nom: name })} trackColor={{ true: c.primary }} />
         </Row>
       ) : null}
-      <Row gap={6} wrap>
+      {upgrade && !a.needs_reconnect ? (
+        <Txt small color={c.warn}>{t('Nouvelles permissions disponibles : reconnectez le compte pour lire et répondre aux commentaires et messages depuis Chapote.')}</Txt>
+      ) : null}
+      {/* Une seule action mise en avant (celle qui débloque quelque chose), l'actualisation en icône, le reste dans « … ». */}
+      <Row gap={6} style={{ justifyContent: 'flex-end' }}>
         {a.needs_reconnect && canAdmin ? <Button small kind="primary" title={t('Reconnecter')} onPress={onReconnect} /> : null}
-        {a.stats_available && a.mode !== 'routine' && !a.needs_reconnect
-          ? <Button small icon="refresh" title={t('Actualiser')} loading={busy === `s${a.platform}${a.id}`} onPress={onSync} accessibilityLabel={t('Actualiser les chiffres de {nom}', { nom: name })} /> : null}
-        {canAdmin ? <Button small icon="users" title={t('Partager')} onPress={onShare} accessibilityLabel={t('Partager {nom}', { nom: name })} /> : null}
-        {canAdmin ? <Button small title={t('Transférer')} onPress={onTransfer} accessibilityLabel={t('Transférer {nom}', { nom: name })} /> : null}
-        {canAdmin ? <Button small kind="danger" title={a.mode === 'routine' ? t('Retirer') : t('Déconnecter')} loading={busy === `d${a.platform}${a.id}`} onPress={onRemove}
-          accessibilityLabel={a.mode === 'routine' ? t('Retirer {nom}', { nom: name }) : t('Déconnecter {nom}', { nom: name })} /> : null}
+        {!a.needs_reconnect && upgrade && canAdmin ? <Button small kind="primary" title={t('Activer commentaires et messages')} onPress={onReconnect} /> : null}
+        <View style={{ flex: 1 }} />
+        {a.mode !== 'routine' && !a.needs_reconnect
+          ? <IconButton icon="refresh" label={t('Actualiser {nom}', { nom: name })} onPress={onSync} /> : null}
+        {canAdmin ? <IconButton icon="more" label={t('Plus d’actions pour {nom}', { nom: name })} onPress={() => setMore(true)} /> : null}
       </Row>
+      <Sheet visible={more} title={name} onClose={() => setMore(false)}>
+        <View style={{ gap: space.sm }}>
+          <Button icon="users" title={t('Partager')} onPress={() => { setMore(false); onShare() }} />
+          <Button title={t('Transférer…')} onPress={() => { setMore(false); onTransfer() }} />
+          <Button kind="danger" title={a.mode === 'routine' ? t('Retirer') : t('Déconnecter')} loading={busy === `d${a.platform}${a.id}`}
+            onPress={() => { setMore(false); onRemove() }} />
+        </View>
+      </Sheet>
     </View>
   )
 }

@@ -215,6 +215,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tab-count { position: absolute; top: -6px; left: 14px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; border: 2px solid var(--surface); }
 .side-btn { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 /* Menu de la roue crantée */
+.acc-actions { gap: 4px; align-items: center; margin-left: auto; }
 .gearmenu-pop { width: 320px; padding: 6px; }
 .gearmenu { display: flex; flex-direction: column; gap: 6px; }
 .gearmenu-group + .gearmenu-group { border-top: 1px solid var(--border); padding-top: 6px; }
