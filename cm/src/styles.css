@@ -264,6 +264,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .side-nav a.active svg { color: var(--primary); }
   .side-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding: 18px 12px 6px; }
   .side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
+  .side-version { margin: auto 0 0; padding: 16px 12px 0; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
   .appbar { padding: 0 32px; height: 64px; background: color-mix(in srgb, var(--bg) 90%, transparent); }
   .appbar .brand { display: none; }
   .content { padding: 28px 32px 64px; gap: 24px; }

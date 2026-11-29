@@ -2,6 +2,7 @@
 // de l'application mobile (voir ./http.ts) : /api/cm/..., /api/tiktok/..., /api/youtube/..., /api/auth/...
 import * as WebBrowser from 'expo-web-browser'
 import { getLang } from './i18n'
+import { appClient } from './app-info'
 import { API_URL, ApiError, authHeaders, call, callPage, fetchLaunchStatus, type Page } from './http'
 export { ApiError, type Page }
 
@@ -490,12 +491,16 @@ export function inviteToken(text: string): string | null {
   return /^[A-Za-z0-9_-]{16,100}$/.test(t) ? t : null
 }
 
-// Question courte au moment d'un abandon (api/src/routers/cm_mobile.py)
+// Question courte au moment d'un abandon (api/src/routers/cm_mobile.py). Chaque avis part avec la version de
+// l'app, son build, la mise à jour en cours et le téléphone (app-info.ts) ; le serveur ajoute la sienne.
 export type AbandonReason = 'no_video' | 'too_complex' | 'when' | 'accounts' | 'other'
 export const sendFeedback = (reason: AbandonReason, text?: string) =>
-  send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'new_post_abandon', reason, text: text || undefined })
+  send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'new_post_abandon', reason, text: text || undefined, client: appClient() })
 /** « Donner mon avis » (Réglages → Aide et avis), comme sur le site : copie par e-mail à l'équipe. */
-export const sendGeneralFeedback = (text: string) => send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text })
+export const sendGeneralFeedback = (text: string) =>
+  send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text, client: appClient() })
+/** Version de l'API (GET /api/version, ex. « v1.1.2 ») ; null si elle ne répond pas. */
+export const getApiVersion = () => call<{ version: string }>('/api/version').then(r => r.version, () => null)
 
 // Assistant Chapote CM, mode « mes données » (docs/CM_MCP.md) : accord IA et permissions par compte. 404 = fonction éteinte.
 export type AiKind = 'stats' | 'planning' | 'captions'

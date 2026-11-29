@@ -100,6 +100,13 @@ class CmFeedback(Base):
     reason = Column(String(40), nullable=True)          # choix proposé
     text = Column(Text, nullable=True)                  # « Autre » : texte libre (500 caractères au plus)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+    # D'où vient l'avis, pour retrouver un bogue : envoyé par le site ou l'app, sauf api_version (celle du serveur).
+    platform = Column(String(20), nullable=True)        # web, android, ios
+    os = Column(String(120), nullable=True)             # « Chrome · Windows », « Android 14 · Pixel 7 »
+    app_version = Column(String(40), nullable=True)     # site : tag du déploiement ; app : version (1.0.0)
+    app_build = Column(String(40), nullable=True)       # app : numéro de build Android (versionCode)
+    bundle = Column(String(80), nullable=True)          # app : mise à jour EAS en cours (id), « embedded » sinon
+    api_version = Column(String(40), nullable=True)     # version de l'API au moment de l'envoi
 
 
 class CmAccountRequest(Base):
