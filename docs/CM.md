@@ -277,7 +277,8 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   « de confiance » n'est pas une session mfa : les zones superadmin (`/admin` de cm, chapote.fr et music,
   emails.chapote.fr) n'acceptent qu'une session mfa (liste blanche : jeton du téléphone, lien de l'app vers le
   navigateur ou ancien jeton sans `sid` refusés aussi) et demandent une re-vérification (`POST /api/auth/2fa/step-up`,
-  sinon 403 `twofa_session_required`). Une session de confiance seule ne crée ni jeton de téléphone (`/cm/mobile/devices`,
+  sinon 403 `twofa_session_required`) : cm, chapote.fr (`app/src/components/StepUpHost.tsx`) et music
+  (`music/src/components/StepUp.tsx`) l'ouvrent dans une fenêtre puis rejouent l'appel. Une session de confiance seule ne crée ni jeton de téléphone (`/cm/mobile/devices`,
   `/connect`), ni lien vers le navigateur (`/web-link`), ni nouveau second facteur (TOTP, clé d'accès, empreinte de
   l'app) pour un compte qui en a déjà un.
 - **Alerte « Nouvelle connexion »** (`services/login_alerts.py`) quand l'appareil n'apparaît pas dans les sessions

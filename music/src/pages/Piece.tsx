@@ -9,6 +9,8 @@ import { PlayBar, SheetCursor, useScorePlayer } from '../components/Player'
 import Reviews from '../components/Reviews'
 import { track } from '../track'
 import { PdfButton, SubscriptionCard, useOffer } from '../components/Subscription'
+import { StepUpDialog } from '../components/StepUp'
+import { adminBlock, pieceAdminBlock, securityUrl } from '../stepup-logic'
 
 export default function PiecePage() {
   const { slug = '' } = useParams()
@@ -19,7 +21,11 @@ export default function PiecePage() {
   const { eur: euros } = useMoney()
   const cart = useCart()
   const [piece, setPiece] = useState<Piece | null>(null)
-  const [error, setError] = useState<'gone' | 'net' | null>(null)
+  const [error, setError] = useState<'gone' | 'net' | 'verify' | 'setup' | null>(null)
+  // Administrateur pas encore re-vérifié (session d'appareil de confiance) : fenêtre, puis la fiche est relue.
+  const [verifying, setVerifying] = useState(false)
+  const [reload, setReload] = useState(0)
+  const [setupUrl, setSetupUrl] = useState('')
   const [picked, setPicked] = useState<number[]>([])
   const [page, setPage] = useState(0)
   const [added, setAdded] = useState(false)
@@ -39,11 +45,17 @@ export default function PiecePage() {
       setPicked(first.published !== false && !first.owned ? [first.id] : [first.id, ...(buyable[0] ? [buyable[0].id] : [])])
     }).catch((e: ApiError) => {
       if (!alive) return
-      // fiche privée ou inconnue : même réponse de l'API (404 not_found), rien ne dit qu'elle existe
+      // fiche privée ou inconnue : même réponse de l'API (404 not_found), rien ne dit qu'elle existe ;
+      // seul un superadmin pas encore re-vérifié reçoit un 403 (re-vérification ou second facteur à activer)
+      const block = adminBlock(e)
+      if (block === 'twofa_session_required') { setError('verify'); setVerifying(true); return }
+      if (block === 'twofa_setup_required') { setSetupUrl(securityUrl(e.detail)); setError('setup'); return }
       setError(e.status === 404 ? 'gone' : 'net')
     })
     return () => { alive = false }
-  }, [slug]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slug, reload]) // eslint-disable-line react-hooks/exhaustive-deps
+  const verified = () => { setVerifying(false); setReload(n => n + 1) }
+  const stepUpDialog = <StepUpDialog open={verifying} onDone={verified} onClose={() => setVerifying(false)} />
 
   // aperçu montré : la première partition choisie
   const shown = useMemo(() => piece?.sheets.find(s => s.id === picked[0]) || piece?.sheets[0], [piece, picked])
@@ -57,6 +69,17 @@ export default function PiecePage() {
     if (Math.round(el.scrollLeft / w) !== pos.page) el.scrollTo({ left: pos.page * w, behavior: 'smooth' })
   }), [player.playing, player.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (error === 'verify') return (
+    <Center>
+      <p>{t.adminLocked}</p>
+      <button type="button" className="btn" onClick={() => setVerifying(true)}>{t.stepUpTitle}</button>
+      <Link to="/">{t.backHome}</Link>
+      {stepUpDialog}
+    </Center>
+  )
+  if (error === 'setup') return (
+    <Center><p>{t.setup2faText}</p><a href={setupUrl}>{t.setup2faLink}</a><Link to="/">{t.backHome}</Link></Center>
+  )
   if (error) return <Center><p>{error === 'gone' ? t.pieceGone : t.errNetwork}</p><Link to="/">{t.backHome}</Link></Center>
   if (!piece || !shown) return <Center>{t.loading}</Center>
 
@@ -88,6 +111,15 @@ export default function PiecePage() {
   return (
     <main className="wrap">
       {piece.private && <div className="private-banner" role="status">{Icon.lock}<span>{piece.admin ? t.privateAdmin : t.privateOwner}</span></div>}
+      {pieceAdminBlock(piece) === 'twofa_session_required' && (
+        <div className="private-banner" role="status">{Icon.lock}<span>{t.adminHidden}{' '}
+          <button type="button" className="linkish" onClick={() => setVerifying(true)}>{t.stepUpTitle}</button></span></div>
+      )}
+      {pieceAdminBlock(piece) === 'twofa_session_required' && stepUpDialog}
+      {pieceAdminBlock(piece) === 'twofa_setup_required' && (
+        <div className="private-banner" role="status">{Icon.lock}<span>{t.setup2faText}{' '}
+          <a href={securityUrl(piece)}>{t.setup2faLink}</a></span></div>
+      )}
       <nav className="crumbs" aria-label="Breadcrumb"><Link to="/">{t.allSheetsLink}</Link> › <span>{piece.title}</span></nav>
       <div className="piece">
         <section className="piece-gallery" aria-label={full ? t.fullSheet : t.freePreview}>

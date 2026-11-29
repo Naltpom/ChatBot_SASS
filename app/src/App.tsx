@@ -38,6 +38,7 @@ import TikTokPage from './pages/tiktok/TikTokPage'
 import TikTokComposer from './pages/tiktok/TikTokComposer'
 import AdminTikTok from './pages/AdminTikTok'
 import AdminMusic from './pages/AdminMusic'
+import StepUpHost from './components/StepUpHost'
 import TikTokCallback from './pages/tiktok/TikTokCallback'
 import YouTubePage from './pages/youtube/YouTubePage'
 import YouTubeComposer from './pages/youtube/YouTubeComposer'
@@ -107,7 +108,8 @@ function Protected({ children, adminOnly = false }: { children: React.ReactNode;
   if (adminOnly && user.twofa_required && !user.twofa_enabled && twofaEnforcedHere()) {
     return <Layout><TwoFAGate /></Layout>
   }
-  return <Layout>{children}</Layout>
+  // StepUpHost : fenêtre de re-vérification quand l'API la demande (session d'appareil de confiance).
+  return <Layout>{children}<StepUpHost /></Layout>
 }
 
 // Scroll vers l'ancre après navigation. Indispensable pour les liens INTER-pages

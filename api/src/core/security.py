@@ -339,9 +339,9 @@ async def require_superadmin(
     # Liste blanche (même règle qu'emails.chapote.fr) : seule une session qui a franchi le second facteur
     # (claim `mfa`) passe. Appareil de confiance, jeton du téléphone, lien de l'app vers le navigateur, ancien
     # jeton sans `sid` : `twofa_session_required` -> re-vérification (POST /api/auth/2fa/step-up puis
-    # /2fa/login/*), qui fait passer la session courante en `mfa`. cm.chapote.fr ouvre cette re-vérification
-    # elle-même ; chapote.fr et music n'ont qu'un message (re-vérifier depuis cm.chapote.fr/admin, ou se
-    # reconnecter avec le second facteur : le cookie de session est commun aux trois sites).
+    # /2fa/login/*), qui fait passer la session courante en `mfa`. cm.chapote.fr, chapote.fr (app/) et
+    # music.chapote.fr ouvrent cette re-vérification dans une fenêtre puis relancent l'appel refusé (le cookie
+    # de session est commun aux trois sites ; la boutique applique la même règle dans routers/music._admin_ok).
     if settings.is_production and settings.TWOFA_ENFORCE_ADMIN:
         if not await user_has_2fa(db, user):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_setup_required")

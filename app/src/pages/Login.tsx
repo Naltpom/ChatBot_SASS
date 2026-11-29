@@ -310,10 +310,15 @@ export default function Login() {
 
 // Étape « 2nd facteur » : code TOTP, passkey, ou code de secours. Échange le
 // challenge contre un vrai token (finish2fa) puis laisse le parent naviguer.
-function TwoFAStep({ challenge, onCancel, onSuccess }: {
-  challenge: LoginChallenge
+// Aussi la re-vérification d'une session ouverte (components/StepUpHost.tsx, même
+// challenge via /api/auth/2fa/step-up) : `heading` false (titre porté par la fenêtre),
+// `cancelLabel` pour fermer au lieu de revenir au mot de passe.
+export function TwoFAStep({ challenge, onCancel, onSuccess, heading = true, cancelLabel = '← Retour' }: {
+  challenge: Pick<LoginChallenge, 'challenge' | 'methods'>
   onCancel: () => void
   onSuccess: () => void
+  heading?: boolean
+  cancelLabel?: string
 }) {
   const { finish2fa } = useAuth()
   const [code, setCode] = useState('')
@@ -338,9 +343,11 @@ function TwoFAStep({ challenge, onCancel, onSuccess }: {
 
   return (
     <div>
-      <h3 style={{ fontFamily: "'Clash Display', sans-serif", fontWeight: 600, fontSize: 23, margin: '0 0 8px' }}>
-        Vérification en deux étapes
-      </h3>
+      {heading && (
+        <h3 style={{ fontFamily: "'Clash Display', sans-serif", fontWeight: 600, fontSize: 23, margin: '0 0 8px' }}>
+          Vérification en deux étapes
+        </h3>
+      )}
       <p style={{ fontSize: 13.5, color: '#6B7B8D', margin: '0 0 22px', lineHeight: 1.5 }}>
         {recoveryMode
           ? 'Saisissez un de vos codes de secours à usage unique.'
@@ -395,7 +402,7 @@ function TwoFAStep({ challenge, onCancel, onSuccess }: {
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18, fontSize: 13.5 }}>
         <button type="button" onClick={onCancel}
                 style={{ background: 'none', border: 'none', padding: 0, color: '#6B7B8D', cursor: 'pointer', fontFamily: 'inherit' }}>
-          ← Retour
+          {cancelLabel}
         </button>
         {challenge.methods.recovery && (
           <button type="button" onClick={() => { setRecoveryMode(m => !m); setCode(''); setError('') }}

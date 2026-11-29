@@ -27,12 +27,12 @@ const CODE_MESSAGES: Record<string, string> = {
   service_unavailable: 'Le service est momentanément indisponible. Réessayez plus tard.',
 }
 
-// Refus de l'administration renvoyés comme `detail` machine (api core/security.require_superadmin) : ce site n'a
-// pas de fenêtre de re-vérification, on explique quoi faire. Le cookie de session est commun avec cm.chapote.fr :
-// re-vérifier là-bas (ou se reconnecter ici avec le second facteur) rouvre l'administration ici aussi.
+// Refus de l'administration renvoyés comme `detail` machine (api core/security.require_superadmin). La fenêtre
+// de re-vérification (components/StepUpHost.tsx) s'ouvre d'elle-même et relance l'appel : ce message ne reste
+// que si elle a été fermée sans valider.
 const DETAIL_MESSAGES: Record<string, string> = {
   twofa_session_required:
-    'Re-vérification nécessaire : déconnectez-vous puis reconnectez-vous en validant la double authentification (ou ouvrez l’administration de cm.chapote.fr, qui la propose).',
+    'Confirmez que c’est vous : réessayez, puis validez votre second facteur (code de l’application d’authentification, passkey ou code de secours).',
   twofa_setup_required: 'Activez la double authentification (Profil → Sécurité) pour accéder à l’administration.',
 }
 
