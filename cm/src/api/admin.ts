@@ -78,12 +78,3 @@ export const getAdminNews = () => call<AdminNews[]>('/api/cm/admin/changelog')
 export const createAdminNews = (fields: NewsFields) => send<AdminNews>('POST', '/api/cm/admin/changelog', fields)
 export const updateAdminNews = (id: number, fields: NewsFields) => send<AdminNews>('PATCH', `/api/cm/admin/changelog/${id}`, fields)
 export const deleteAdminNews = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/admin/changelog/${id}`)
-
-// ---------- Re-vérification (session ouverte par un appareil de confiance) ----------
-export interface StepUpChallenge { twofa_required: true; challenge: string; methods: { totp: boolean; passkey: boolean; recovery: boolean } }
-export const startStepUp = () => send<StepUpChallenge>('POST', '/api/auth/2fa/step-up')
-export const stepUpCode = (challenge: string, code: string, recovery: boolean) =>
-  send<unknown>('POST', recovery ? '/api/auth/2fa/login/recovery' : '/api/auth/2fa/login/totp', { challenge, code })
-export const stepUpPasskeyBegin = (challenge: string) => send<{ options: string }>('POST', '/api/auth/2fa/login/webauthn/begin', { challenge })
-export const stepUpPasskeyComplete = (challenge: string, credential: unknown) =>
-  send<unknown>('POST', '/api/auth/2fa/login/webauthn/complete', { challenge, credential })

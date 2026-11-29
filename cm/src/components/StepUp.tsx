@@ -29,20 +29,29 @@ export function useStepUp(): { guard: <T>(fn: () => Promise<T>) => Promise<T>; v
   const [pending, setPending] = useState<Pending | null>(null)
   const current = useRef<Pending | null>(null)
 
+  // Plusieurs appels peuvent demander la vérification en même temps (une page qui charge plusieurs listes) :
+  // une seule fenêtre, et tous attendent la même réponse.
+  const inFlight = useRef<Promise<void> | null>(null)
+
   /** Demande le second facteur ; résolue quand la session est vérifiée. */
-  const verify = useCallback(async () => {
-    let challenge: TwoFAChallenge
-    try { challenge = await stepUp() }
-    catch (e) {
-      // Compte sans second facteur : rien à re-vérifier (ne devrait pas arriver après un 403 twofa_session_required).
-      if ((e as ApiError).message === 'twofa_setup_required') throw new Error(t('Activez d’abord la vérification en deux étapes.'))
-      throw e
-    }
-    return new Promise<void>((resolve, reject) => {
-      const p = { challenge, resolve, reject }
-      current.current = p
-      setPending(p)
-    })
+  const verify = useCallback((): Promise<void> => {
+    if (inFlight.current) return inFlight.current
+    const run = (async () => {
+      let challenge: TwoFAChallenge
+      try { challenge = await stepUp() }
+      catch (e) {
+        // Compte sans second facteur : rien à re-vérifier (ne devrait pas arriver après un 403 twofa_session_required).
+        if ((e as ApiError).message === 'twofa_setup_required') throw new Error(t('Activez d’abord la vérification en deux étapes.'))
+        throw e
+      }
+      return new Promise<void>((resolve, reject) => {
+        const p = { challenge, resolve, reject }
+        current.current = p
+        setPending(p)
+      })
+    })().finally(() => { inFlight.current = null })
+    inFlight.current = run
+    return run
   }, [])
 
   const guard = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
