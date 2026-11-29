@@ -130,16 +130,20 @@ async def test_account_connected_elsewhere_is_refused_then_claimed(pg_session, c
         d = r.json()["detail"]
         assert d["code"] == "account_taken" and "Rapprochez-vous" in d["message"] and d["claim_token"]
         assert (await pg_session.execute(select(TikTokAccount))).scalars().all() == [acc]
-        # Jeton de reprise : lié à la personne, usage unique.
-        assert (await c.as_(stagiaire).post("/api/cm/accounts/claim", json={"claim_token": d["claim_token"]})).status_code == 400
+        # Reprise immédiate retirée (410) : le compte ne bouge pas, la reprise passe par une demande au propriétaire.
         r = await c.as_(referent).post("/api/cm/accounts/claim", json={"claim_token": d["claim_token"]})
-        assert r.status_code == 200 and r.json()["moved_targets"] == 1
-        assert (await c.as_(referent).post("/api/cm/accounts/claim", json={"claim_token": d["claim_token"]})).status_code == 400
+        assert r.status_code == 410 and r.json()["detail"]["code"] == "claim_removed"
         await pg_session.refresh(acc)
-        assert acc.owner_user_id == referent.id and acc.connected_by_user_id == referent.id
-        assert [a["id"] for a in (await c.as_(referent).get("/api/cm/accounts")).json()] == [acc.id]
-        assert (await c.as_(stagiaire).get("/api/cm/accounts")).json() == []
-        # Le planning à venir a suivi le compte.
+        assert acc.owner_user_id == stagiaire.id
+        r = await c.as_(referent).post("/api/cm/account-requests", json={"claim_token": d["claim_token"]})
+        assert r.status_code == 200, r.text
+        await pg_session.refresh(acc)
+        assert acc.owner_user_id == stagiaire.id
+        # La propriétaire accepte : le compte et son planning à venir partent chez le référent.
+        req = (await c.as_(stagiaire).get("/api/cm/account-requests")).json()["incoming"][0]
+        assert (await c.as_(stagiaire).post(f"/api/cm/account-requests/{req['id']}/accept")).status_code == 200
+        await pg_session.refresh(acc)
+        assert acc.owner_user_id == referent.id
         assert len((await c.as_(referent).get("/api/cm/posts")).json()) == 1
         assert (await c.as_(stagiaire).get("/api/cm/posts")).json() == []
 

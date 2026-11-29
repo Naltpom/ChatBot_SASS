@@ -85,11 +85,13 @@ def invitation_link(share_id: int, registered: bool) -> str:
     return f"{base}{path}" if registered else f"{base}/inscription?suite={quote(path, safe='')}"
 
 
-async def notify_invitation(db: AsyncSession, s: CmGroupShare, g: CmGroup, by: User) -> None:
+async def notify_invitation(db: AsyncSession, s: CmGroupShare, g: CmGroup, by: User, *, email: bool = True,
+                            others: int = 0) -> None:
     """Prévient la personne invitée : e-mail (en arrière-plan) et, si elle a un compte, cloche + téléphone +
     navigateur selon ses réglages (type « invitation » du catalogue). Valide la session (services/cm_push.py
     notify_person) : à appeler une fois le partage prêt. Langue : sa préférence si elle a un compte, sinon celle
-    de la personne qui invite."""
+    de la personne qui invite. Renvoi groupé (routers/cm_sharing.py) : un seul e-mail (`email=False` pour les
+    autres partages), qui mentionne les `others` autres invitations en attente."""
     target = await user_by_email(db, s.email)
     lang = ((await email_languages(db, [s.email])).get(s.email) or "fr") if target is not None else LANG.get()
     who, role = display_name(by), tr(ROLE_LABEL[s.role], lang)
@@ -99,13 +101,15 @@ async def notify_invitation(db: AsyncSession, s: CmGroupShare, g: CmGroup, by: U
     how = tr("Acceptez ou refusez l'invitation dans Chapote CM, page Partage :", lang) if target is not None else \
         trf("Créez votre compte Chapote CM avec cette adresse ({}), puis acceptez l'invitation dans la page Partage :", lang, s.email)
     lines = [trf("{} vous invite à rejoindre le groupe « {} » sur Chapote CM, avec le niveau « {} ».", lang, who, g.name, role),
-             "", count, "", how, "", invitation_link(s.id, target is not None), "",
+             "", count, *(["", trf("Vous avez aussi {} autre(s) invitation(s) en attente, dans la même page.", lang,
+                                  others)] if others else []),
+             "", how, "", invitation_link(s.id, target is not None), "",
              tr("Si vous n'attendiez pas cette invitation, vous pouvez ignorer ce message.", lang), "",
              tr(EMAIL_SIGNATURE, lang)]
     title = trf("{} vous invite sur « {} »", lang, who, g.name)
     # Personne inscrite : ses réglages de notifications décident de l'e-mail (type « invitation ») ; cloche, téléphone
     # et navigateur passent par le moteur commun (services/cm_push.py), qui valide la session au passage.
-    if target is None or (await cm_notif_prefs.prefs_of(db, target.id)).wants("invitation", "email"):
+    if email and (target is None or (await cm_notif_prefs.prefs_of(db, target.id)).wants("invitation", "email")):
         send_account_email([s.email], title, "\n".join(lines), kind="cm_invite", from_addr=HELLO_FROM,
                            reply_to=HELLO_EMAIL, lang=lang, error_label="cm invitation")
     if target is not None:

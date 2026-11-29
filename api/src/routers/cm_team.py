@@ -28,15 +28,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.time import utcnow
-from src.models.cm import IG_MODE_API, CmGroup, CmGroupShare, CmMemberRole, CmProfile, CmTransfer
+from src.models.cm import CmGroup, CmGroupShare, CmMemberRole, CmProfile, CmTransfer
 from src.models.user import Invitation, Membership, Organization, User
 from src.routers.cm import get_cm_user
 from src.routers.tiktok import Tenant, _tenant
 from src.services import cm_access, cm_share
 from src.services import cm_service as cm
-from src.services import instagram_service as ig
-from src.services import tiktok_service as tt
-from src.services import youtube_service as yt
 from src.i18n import LANG
 from src.services.email_service import email_languages, send_org_member_email
 from src.services.org_service import ensure_not_last_admin
@@ -358,37 +355,16 @@ async def cancel_transfer(transfer_id: int, db: AsyncSession = Depends(get_db), 
     return {"ok": True}
 
 
-class ClaimIn(BaseModel):
-    claim_token: str = Field(min_length=20, max_length=8000)
-    org_id: Optional[int] = None
+CLAIM_REMOVED = ("La reprise d'un compte passe désormais par une demande à son propriétaire. "
+                 "Mettez à jour l'application puis reconnectez le compte.")
 
 
 @router.post("/accounts/claim")
-async def claim(body: ClaimIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Reprise d'un compte relié ailleurs : la personne vient de s'y connecter chez la plateforme
-    (preuve qu'elle le contrôle). Le compte arrive ici avec son planning à venir et les nouveaux jetons."""
-    platform, account_id, tok = await cm_access.read_claim_token(body.claim_token, user.id)
-    dest = await _dest(db, user, body.org_id)
-    acc = await db.get(cm_access.MODELS[platform], account_id)
-    if acc is None or acc.revoked_at is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte n'est plus connecté ailleurs : connectez-le simplement.")
-    if platform == "tiktok":
-        tt.apply_tokens(acc, tok)
-    elif platform == "youtube":
-        yt.apply_tokens(acc, tok)
-    else:
-        prof = tok.get("_profile") or {}
-        ig.apply_long_token(acc, tok)
-        acc.mode, acc.ig_user_id = IG_MODE_API, tok.get("_ig_id") or acc.ig_user_id
-        acc.ig_app_user_id = tok.get("_ig_app_id") or acc.ig_app_user_id
-        acc.username = prof.get("username") or acc.username
-        acc.scopes = tok.get("_scopes") or acc.scopes
-    acc.needs_reconnect = False
-    for p in (await db.execute(select(CmTransfer).where(CmTransfer.platform == platform, CmTransfer.account_id == acc.id,
-                                                        CmTransfer.status == "pending"))).scalars():
-        p.status, p.resolved_at, p.resolved_by_user_id = "cancelled", utcnow(), user.id
-    result = await cm_access.move_account(db, platform, acc, dest, user.id)
-    return {"moved": True, **result}
+async def claim():
+    """Retiré : la reprise immédiate d'un compte par preuve OAuth prenait le compte sans prévenir son propriétaire.
+    Une seule règle désormais, la demande (POST /api/cm/account-requests, même jeton de reprise). Aucun client
+    publié ne l'appelle plus ; 410 pour les clients d'API et les anciennes versions du site restées ouvertes."""
+    raise HTTPException(status.HTTP_410_GONE, {"code": "claim_removed", "message": CLAIM_REMOVED})
 
 
 
@@ -730,6 +706,19 @@ async def account_access(platform: Literal["tiktok", "youtube", "instagram"], ac
 # --------------------------------------------------------------------------
 
 resend_limiter = RateLimiter("rl:cmresend:", 3, 3600)
+# Renvois par personne qui invite ET adresse invitée (tous groupes confondus), et par adresse invitée toutes
+# personnes confondues : un compte ne peut pas faire partir des dizaines d'e-mails vers une même adresse en
+# multipliant les groupes partagés avec elle.
+resend_person_limiter = RateLimiter("rl:cmresendp:", 3, 3600)
+resend_to_limiter = RateLimiter("rl:cmresendto:", 10, 3600)
+RESEND_PERSON_LIMIT = "Invitations déjà renvoyées plusieurs fois à cette personne : réessayez dans une heure."
+
+
+async def check_resend_person(user: User, email: str) -> None:
+    """429 avant tout envoi si la personne qui invite (ou l'ensemble des personnes) a trop renvoyé à cette adresse."""
+    email = (email or "").lower()
+    if not await resend_person_limiter.check(f"{user.id}:{email}") or not await resend_to_limiter.check(f"to:{email}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, RESEND_PERSON_LIMIT)
 
 
 async def _group_admin(db: AsyncSession, user: User, group_id: int) -> tuple[CmGroup, Tenant]:
@@ -745,8 +734,13 @@ async def _group_admin(db: AsyncSession, user: User, group_id: int) -> tuple[CmG
 @router.get("/groups/{group_id}/shares")
 async def group_shares(group_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     g, _ = await _group_admin(db, user, group_id)
-    rows = (await db.execute(select(CmGroupShare).where(CmGroupShare.group_id == g.id).order_by(CmGroupShare.created_at))).scalars()
-    return [cm_share.share_out(s) for s in rows]
+    rows = list((await db.execute(select(CmGroupShare).where(CmGroupShare.group_id == g.id)
+                                  .order_by(CmGroupShare.created_at))).scalars())
+    # Nom de la personne quand elle a un compte (comme la vue Personnes) ; sinon null : l'adresse suffit.
+    users = {(u.email or "").lower(): u for u in (await db.execute(select(User).where(
+        func.lower(User.email).in_([s.email for s in rows] or [""])))).scalars()}
+    return [{**cm_share.share_out(s), "name": ((u.name or "").strip() or None) if (u := users.get(s.email)) else None}
+            for s in rows]
 
 
 class GroupShareIn(BaseModel):
@@ -791,6 +785,7 @@ async def resend_share(db: AsyncSession, s: CmGroupShare, g: CmGroup, user: User
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette personne a déjà répondu à l'invitation.")
     if not await resend_limiter.check(str(s.id)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Invitation déjà renvoyée plusieurs fois : réessayez dans une heure.")
+    await check_resend_person(user, s.email)
     await cm_share.notify_invitation(db, s, g, user)
 
 
@@ -820,7 +815,9 @@ async def my_invitations(db: AsyncSession = Depends(get_db), user: User = Depend
         n = len(await cm_access._group_accounts(db, g.id))
         out.append({**cm_share.share_out(s), "group_name": g.name, "group_color": g.color, "accounts": n,
                     "org_id": g.organization_id, "owner": await cm_share.owner_name(db, g.organization_id, g.owner_user_id),
-                    "invited_by": cm_share.display_name(by)})
+                    "invited_by": cm_share.display_name(by),
+                    # Adresse pas encore confirmée : accepter est refusé, Partage propose de renvoyer la confirmation.
+                    "needs_verification": not user.email_verified})
     return out
 
 
@@ -831,9 +828,16 @@ async def _my_share(db: AsyncSession, user: User, share_id: int) -> CmGroupShare
     return s
 
 
+NEEDS_VERIFICATION = "Confirmez d'abord votre adresse e-mail pour accepter cette invitation."
+
+
 @router.post("/invitations/{share_id}/accept")
 async def accept_invitation(share_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     s = await _my_share(db, user, share_id)
+    # L'invitation vise une adresse : il faut l'avoir prouvée (lien de confirmation, ou compte Google), sinon
+    # quiconque inscrit cette adresse avant la personne invitée prendrait sa place. Refuser reste possible.
+    if not user.email_verified:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, NEEDS_VERIFICATION)
     g = await db.get(CmGroup, s.group_id)
     s.status, s.user_id, s.responded_at = "accepted", user.id, utcnow()
     await db.flush()

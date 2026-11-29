@@ -45,6 +45,17 @@ EN = {
     "Niveau « {} ». Acceptez ou refusez dans Partage.": "Level “{}”. Accept or decline in Sharing.",
     "Voir l'invitation": "View invitation",
 
+    "Vous avez aussi {} autre(s) invitation(s) en attente, dans la même page.":
+        "You also have {} other pending invitation(s), on the same page.",
+    "Invitations déjà renvoyées plusieurs fois à cette personne : réessayez dans une heure.":
+        "Invitations already resent several times to this person: try again in an hour.",
+
+    "Confirmez d'abord votre adresse e-mail pour accepter cette invitation.":
+        "Please confirm your email address first to accept this invitation.",
+
+    "La reprise d'un compte passe désormais par une demande à son propriétaire. Mettez à jour l'application puis reconnectez le compte.":
+        "Taking over an account now goes through a request to its owner. Update the app, then reconnect the account.",
+
     # ---- Page du lien d'invitation (/api/cm/join)
     "Continuer sur le site": "Continue on the website",
 }

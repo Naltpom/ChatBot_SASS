@@ -229,9 +229,11 @@ async def register(body: UserRegister, request: Request, response: Response,
                 db.add(Invitation(organization_id=org.id, email=inv_email, role=inv.role))
                 org_member_mails.append((inv_email, org.name, inv.role, False))
 
-    # Un perso peut aussi avoir des invitations en attente vers des equipes :
-    # consommees dans LES DEUX cas
-    await consume_invitations(db, user)
+    # Invitations en attente vers des équipes (pour cette adresse) : consommées seulement une fois l'adresse
+    # prouvée (confirm_email_verification, ou Google). Sinon quiconque inscrit l'adresse d'une personne invitée
+    # avant elle hériterait de son rôle dans l'équipe.
+    if user.email_verified:
+        await consume_invitations(db, user)
     await db.commit()
     await db.refresh(user)
     # Vérification souple : le compte est déjà actif. On envoie le mail de
@@ -440,6 +442,8 @@ async def confirm_email_verification(body: TokenBody, db: AsyncSession = Depends
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Lien de confirmation invalide ou expiré")
     if not user.email_verified:
         user.email_verified = True
+        # Adresse prouvée : les invitations d'équipe en attente pour elle deviennent des appartenances.
+        await consume_invitations(db, user)
         await db.commit()
         # Bienvenue : envoyé UNE SEULE fois, à la transition False->True (jamais à
         # l'inscription ni sur un confirm idempotent déjà vérifié).

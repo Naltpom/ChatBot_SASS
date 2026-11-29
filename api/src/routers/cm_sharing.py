@@ -206,25 +206,34 @@ async def set_person_role(email: str, body: RoleIn, db: AsyncSession = Depends(g
 
 @router.post("/people/{email}/resend")
 async def resend(email: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Renvoie ses invitations en attente (e-mail + cloche ; invitation à l'équipe d'avant : son e-mail)."""
+    """Renvoie ses invitations en attente : UN seul e-mail (qui mentionne les autres) et une cloche par partage ;
+    invitation à l'équipe d'avant : son e-mail. Limites vérifiées avant tout envoi (par partage, par personne qui
+    invite et adresse, par adresse) : un refus ne laisse jamais une partie des e-mails déjà partis."""
     email = email.lower()
-    sent = 0
+    shares: list[tuple] = []
+    invites: list[tuple] = []
     for ctx in await _contexts(db, user):
         for s in await cm_team.org_shares(db, ctx["org"].id, email):
             if s.group_id in ctx["groups"] and s.status == "pending":
-                await cm_team.resend_share(db, s, ctx["groups"][s.group_id], user)
-                sent += 1
+                shares.append((s, ctx["groups"][s.group_id]))
         _, invite, _ = await cm_team._member_rows(db, ctx["org"].id, email)
         if ctx["full"] and invite is not None:
-            if not await cm_team.resend_limiter.check(f"inv:{invite.id}"):
-                raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Invitation déjà renvoyée plusieurs fois : réessayez dans une heure.")
-            send_org_member_email(email, ctx["org"].name, invite.role, existing=False,
-                                  app_url=settings.CM_URL or settings.APP_URL, lang=await cm_team._invitee_lang(db, email, None))
-            sent += 1
-    if not sent:
+            invites.append((ctx["org"], invite))
+    if not shares and not invites:
         raise HTTPException(status.HTTP_409_CONFLICT, "Aucune invitation en attente pour cette personne.")
+    await cm_team.check_resend_person(user, email)
+    # Partage déjà renvoyé 3 fois dans l'heure : sauté (les autres partent quand même).
+    shares = [(s, g) for s, g in shares if await cm_team.resend_limiter.check(str(s.id))]
+    invites = [(o, i) for o, i in invites if await cm_team.resend_limiter.check(f"inv:{i.id}")]
+    if not shares and not invites:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Invitation déjà renvoyée plusieurs fois : réessayez dans une heure.")
+    for i, (s, g) in enumerate(shares):
+        await cm_share.notify_invitation(db, s, g, user, email=i == 0, others=len(shares) - 1 if i == 0 else 0)
+    for org, invite in invites:
+        send_org_member_email(email, org.name, invite.role, existing=False,
+                              app_url=settings.CM_URL or settings.APP_URL, lang=await cm_team._invitee_lang(db, email, None))
     await db.commit()
-    return {"ok": True, "resent": sent}
+    return {"ok": True, "resent": len(shares) + len(invites)}
 
 
 @router.delete("/people/{email}")

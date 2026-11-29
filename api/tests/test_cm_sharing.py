@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from sqlalchemy import select
 
-from src.models.cm import CmGroupShare, CmProfile
+from src.models.cm import CmGroupShare, CmMemberRole, CmProfile
 from src.models.cm_notifications import CmNotification
 from src.models.user import Membership, Organization
 from src.routers import cm_team
@@ -26,6 +26,8 @@ def mails(monkeypatch):
     monkeypatch.setattr("src.services.cm_share.send_account_email",
                         lambda to, subject, text, **kw: sent.append({"to": to, "subject": subject, "text": text, **kw}))
     monkeypatch.setattr(cm_team, "resend_limiter", RateLimiter(f"rl:test-cmresend:{uuid.uuid4().hex}:", 2, 3600))
+    monkeypatch.setattr(cm_team, "resend_person_limiter", RateLimiter(f"rl:test-cmresendp:{uuid.uuid4().hex}:", 3, 3600))
+    monkeypatch.setattr(cm_team, "resend_to_limiter", RateLimiter(f"rl:test-cmresendto:{uuid.uuid4().hex}:", 10, 3600))
     return sent
 
 
@@ -267,3 +269,54 @@ async def test_invite_link_web_flow(pg_session, cmenv, tiktok):
         assert p["group_id"] == g["id"] and p["already_member"] is False and p["role_label"] == "Peut publier"
         assert (await c.as_(b).post(f"/api/cm/invite-links/{token}/accept")).status_code == 200
         assert (await c.as_(b).get(f"/api/cm/invite-links/{token}")).json()["already_member"] is True
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_bulk_resend_sends_one_email_and_is_limited_per_recipient(pg_session, cmenv, tiktok, mails, monkeypatch):
+    monkeypatch.setattr(cm_team, "resend_limiter", RateLimiter(f"rl:test-cmresend:{uuid.uuid4().hex}:", 10, 3600))
+    boss = await _named(pg_session, "boss@t.dev", "Agence")
+    accs = [await _account(pg_session, owner=boss, open_id=f"bulk{i}") for i in range(3)]
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        groups = [await _group(c, boss, None, f"Client {i}", a) for i, a in enumerate(accs)]
+        for g in groups:
+            assert (await c.as_(boss).post(f"/api/cm/groups/{g['id']}/shares",
+                                           json={"email": "victim@t.dev", "role": "viewer"})).status_code == 200
+        before = len(mails)
+        r = await c.as_(boss).post("/api/cm/sharing/people/victim@t.dev/resend")
+        assert r.status_code == 200 and r.json()["resent"] == 3
+        assert len(mails) == before + 1 and "2 autre(s) invitation(s)" in mails[-1]["text"]
+        for _ in range(2):
+            assert (await c.as_(boss).post("/api/cm/sharing/people/victim@t.dev/resend")).status_code == 200
+        sent = len(mails)
+        r = await c.as_(boss).post("/api/cm/sharing/people/victim@t.dev/resend")
+        assert r.status_code == 429 and len(mails) == sent
+        # La limite par personne vaut aussi pour le renvoi groupe par groupe.
+        shares = (await c.as_(boss).get("/api/cm/sharing/people")).json()
+        g0 = next(p for p in shares if p["email"] == "victim@t.dev")["groups"][0]
+        r = await c.as_(boss).post(f"/api/cm/groups/{g0['group_id']}/shares/{g0['share_id']}/resend")
+        assert r.status_code == 429 and len(mails) == sent
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_unverified_address_cannot_accept_an_invitation(pg_session, cmenv, tiktok, mails):
+    boss = await _named(pg_session, "boss@t.dev", "Agence")
+    squat = await _user(pg_session, "invitee@t.dev", email_verified=False)
+    a1 = await _account(pg_session, owner=boss, open_id="uv1")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        g = await _group(c, boss, None, "Client", a1)
+        await c.as_(boss).post(f"/api/cm/groups/{g['id']}/shares", json={"email": "invitee@t.dev", "role": "admin"})
+        await c.as_(boss).post(f"/api/cm/groups/{g['id']}/shares", json={"email": "nobody@t.dev", "role": "viewer"})
+        names = {x["email"]: x["name"] for x in (await c.as_(boss).get(f"/api/cm/groups/{g['id']}/shares")).json()}
+        assert names == {"invitee@t.dev": "invitee", "nobody@t.dev": None}
+        inv = (await c.as_(squat).get("/api/cm/invitations")).json()[0]
+        assert inv["needs_verification"] is True
+        r = await c.as_(squat).post(f"/api/cm/invitations/{inv['id']}/accept")
+        assert r.status_code == 403
+        assert (await pg_session.execute(select(CmMemberRole))).scalars().all() == []
+        squat.email_verified = True
+        await pg_session.commit()
+        assert (await c.as_(squat).post(f"/api/cm/invitations/{inv['id']}/accept")).status_code == 200

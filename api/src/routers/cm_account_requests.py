@@ -2,7 +2,7 @@
 
 Quand on connecte un compte (TikTok, YouTube, Instagram) déjà relié ailleurs, l'API répond 409 avec un
 jeton de reprise (preuve que la personne contrôle le compte chez la plateforme). Plutôt que de prendre
-le compte tout de suite (POST /api/cm/accounts/claim, inchangé), le site et l'app envoient une DEMANDE :
+le compte tout de suite (POST /api/cm/accounts/claim, retiré : 410), le site et l'app envoient une DEMANDE :
 
   POST   /api/cm/account-requests                 créer la demande (jeton de reprise, espace d'arrivée, mot)
   GET    /api/cm/account-requests                 reçues (comptes de mes espaces) et envoyées
