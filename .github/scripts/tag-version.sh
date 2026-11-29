@@ -3,7 +3,7 @@
 # - Le commit déployé a déjà un tag v* (redéploiement, tag mis à la main) : rien à faire.
 # - Sinon : tag suivant du dernier vMAJEUR.MINEUR.CORRECTIF (v1.1.0 -> v1.1.1), poussé sur origin.
 #   Le mineur et le majeur ne bougent qu'à la main (git tag v1.2.0 ; git push origin v1.2.0).
-# - Aucun tag vX.Y.Z encore : on n'invente pas de numéro, simple avertissement.
+# - Aucun tag vX.Y.Z encore (premier déploiement versionné) : le commit déployé devient v1.1.0.
 # Sûr si deux déploiements se croisent : le workflow n'en lance qu'un à la fois (concurrency), et un tag déjà
 # poussé par ailleurs n'est jamais écrasé (push sans --force : refusé, on relit les tags et on recommence).
 # Usage : tag-version.sh [commit]   (HEAD par défaut). Écrit « version=… » dans $GITHUB_OUTPUT s'il existe.
@@ -22,11 +22,11 @@ for attempt in 1 2 3; do
   fi
   last="$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed -n 1p || true)"
   if [ -z "$last" ]; then
-    echo "::warning::Aucun tag vX.Y.Z dans le dépôt : créez v1.1.0 à la main (docs/CI.md, « Versions »). Pas de tag posé."
-    exit 0
+    next="${FIRST_VERSION:-v1.1.0}"; last="aucun"
+  else
+    IFS=. read -r major minor patch <<< "${last#v}"
+    next="v${major}.${minor}.$((patch + 1))"
   fi
-  IFS=. read -r major minor patch <<< "${last#v}"
-  next="v${major}.${minor}.$((patch + 1))"
   git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
     tag -a "$next" -m "Déploiement ${next}" "$commit"
   if git push --quiet "$remote" "refs/tags/${next}"; then

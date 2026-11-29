@@ -101,16 +101,8 @@ Chaque déploiement de `master` porte un numéro de version, visible partout :
   mise à jour, la plateforme, le système et la version de l'API (table `cm_feedback`, liste
   `GET /api/cm/mobile/feedback` réservée aux superadmins, ligne « Depuis : … » dans l'e-mail à l'équipe).
 
-**À faire une seule fois (le PO)** : la production actuelle est `v1.1.0`, mais aucun tag n'existe encore. Tant
-qu'il manque, le workflow ne pose rien (simple avertissement) et le VPS affiche un sha court. Sur le commit de
-`master` actuellement en production (`5d9cd6567d6349604a363d608aa9e8ead3ba5e5e`) :
-
-```sh
-git tag -a v1.1.0 -m "v1.1.0" 5d9cd6567d6349604a363d608aa9e8ead3ba5e5e
-git push origin v1.1.0
-```
-
-Le déploiement suivant de `master` sera alors `v1.1.1`.
+**Premier tag** : tant qu'aucun tag `vX.Y.Z` n'existe, le premier déploiement de `master` pose `v1.1.0` tout seul
+(variable `FIRST_VERSION` pour un autre départ). Rien à faire à la main.
 
 ## Job `e2e-billing` (NON BLOQUANT — `continue-on-error: true`)
 
