@@ -638,7 +638,8 @@ th.r .th-sort { flex-direction: row-reverse; }
 .dm-seen { align-self: flex-end; font-size: 12px; color: var(--muted); margin-top: -4px; }
 .dm-msg.me { align-self: flex-end; background: var(--primary); color: var(--on-primary); }
 /* Commentaires (refonte) */
-.cgroup { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.cgroup { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+.cgroup > :first-child { border-radius: 14px 14px 0 0; }
 .cgroup-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--border); min-height: 44px; }
 a.cgroup-head:hover { background: var(--surface-2); color: var(--text); }
 .cgroup-thumb { width: 34px; height: 48px; border-radius: 6px; background: var(--surface-2); object-fit: cover; flex: none; display: block; }
@@ -649,6 +650,17 @@ a.cgroup-head:hover { background: var(--surface-2); color: var(--text); }
 .ccard-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; }
 .ccard-head a.strong { color: var(--text); }
 .ccard-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cfeed { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+.cctx { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
+.cctx-video { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: inherit; text-decoration: none; }
+a.cctx-video:hover { color: var(--text); text-decoration: underline; }
+.cctx-thumb { width: 18px; height: 26px; border-radius: 4px; object-fit: cover; flex: none; }
+.cthread { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.cthread-list { list-style: none; margin: 0; padding: 0 0 0 12px; border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.cthread-list p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cthread-me { color: var(--muted); }
+.creplies { margin-left: 48px; border-left: 2px solid var(--border); }
+.creplies .ccard { padding-left: 12px; }
 .ccard-reply { display: flex; gap: 10px; margin-top: 4px; padding: 10px 12px; background: var(--surface-2); border-radius: 10px; font-size: 14px; }
 .ccard-reply b { white-space: nowrap; }
 .ccard-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; margin-top: 2px; }

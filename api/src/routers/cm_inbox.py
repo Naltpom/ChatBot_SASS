@@ -140,6 +140,20 @@ async def _comment(db: AsyncSession, user: User, comment_id: int, org_id: Option
     return c, tenant, acc
 
 
+@router.get("/inbox/comments/{comment_id}/thread")
+async def comment_thread(comment_id: int, org_id: Optional[int] = Query(None),
+                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Le fil d'un commentaire : le commentaire de départ puis toutes ses réponses, dans l'ordre."""
+    c, tenant, _acc = await _comment(db, user, comment_id, org_id)
+    root_ext = c.parent_external_id or c.external_id
+    rows = (await db.execute(select(CmComment).where(
+        CmComment.platform == c.platform, CmComment.account_id == c.account_id,
+        (CmComment.external_id == root_ext) | (CmComment.parent_external_id == root_ext))
+        .order_by(CmComment.published_at.asc().nulls_last(), CmComment.id))).scalars().all()
+    names = (await _tenant_index(db, tenant))[1]
+    return await _with_videos(db, [inbox.comment_out(x, names) for x in rows])
+
+
 class TextIn(BaseModel):
     text: str = Field(min_length=1, max_length=2200)
 

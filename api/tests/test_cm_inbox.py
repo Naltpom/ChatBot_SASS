@@ -170,3 +170,27 @@ async def test_instagram_messages_respect_24h_window(pg_session, cmenv, monkeypa
         msgs[0]["created_time"] = _ts(30)
         r = await h.post(f"/api/cm/inbox/conversations/cv1/send?account_id={acc.id}", json={"text": "hey", "recipient_id": "55"})
         assert r.status_code == 200 and sent == [("55", "hey")]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_comment_thread(pg_session, cmenv):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        s = _service(c.http)
+        items = [{"id": "c1", "media_id": "m1", "username": "lea", "text": "coucou", "timestamp": _ts(10)},
+                 {"id": "r1", "media_id": "m1", "parent_id": "c1", "username": "ghosthands.music", "text": "coucou toi", "timestamp": _ts(5)},
+                 {"id": "r2", "media_id": "m1", "parent_id": "c1", "username": "tom", "text": "coucou aussi", "timestamp": _ts(2)},
+                 {"id": "c9", "media_id": "m1", "username": "zoe", "text": "autre", "timestamp": _ts(1)}]
+        await s.post("/api/cm/routine/comments", json={"username": "ghosthands.music", "items": items})
+        s.headers.pop("Authorization")
+        h = c.as_(u)
+        rows = (await h.get("/api/cm/inbox/comments?status=all")).json()
+        r2 = next(x["id"] for x in rows if x["external_id"] == "r2")
+        thread = (await h.get(f"/api/cm/inbox/comments/{r2}/thread")).json()
+        assert [x["external_id"] for x in thread] == ["c1", "r1", "r2"]
+        other = await _user(pg_session, "b@t.dev")
+        await pg_session.commit()
+        assert (await c.as_(other).get(f"/api/cm/inbox/comments/{r2}/thread")).status_code == 404

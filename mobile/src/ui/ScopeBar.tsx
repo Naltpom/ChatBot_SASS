@@ -1,6 +1,7 @@
 // En-tête des onglets : ce qui est affiché (Tous, un ou plusieurs groupes, un seul compte), invitations reçues,
 // accès aux comptes et réglages. Plus d'« espaces » (docs/CM_ROUTINES.md §10).
 import { useRouter } from 'expo-router'
+import { assistantAvailable } from '../lib/assistant'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { acceptInvitation, declineInvitation, PLATFORM_LABEL, type Invitation } from '../lib/api'
@@ -51,6 +52,7 @@ export function HeaderActions() {
   const router = useRouter()
   return (
     <Row gap={0} style={{ marginRight: 4 }}>
+      {assistantAvailable ? <IconButton icon="star" label={t('Assistant')} onPress={() => router.push('/assistant')} /> : null}
       <IconButton icon="bell" label={t('Activité')} onPress={() => router.push('/activity')} />
       <IconButton icon="users" label={t('Comptes connectés')} onPress={() => router.push('/accounts')} />
       <IconButton icon="settings" label={t('Réglages')} onPress={() => router.push('/settings')} />

@@ -2,7 +2,9 @@
 // le texte ; une action visible (Répondre, et Réponse privée sur Instagram), le reste dans « … ».
 // La réponse s'ouvre sous le commentaire ; envoyée, elle s'affiche en bulle « Vous ».
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, commentAction, PLATFORM_LABEL, type Comment } from '../api'
+import { Link } from 'react-router-dom'
+import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, type Comment } from '../api'
+import { PlatformLogo } from './PlatformLogo'
 import { fmtAgo } from '../format'
 import { useSession } from '../session'
 import { Icon, Msg } from './ui'
@@ -19,6 +21,7 @@ const STATUS_LABEL: Record<string, string> = { replied: 'Répondu', contacted: '
 
 function MoreMenu({ items }: { items: { label: string; onClick?: () => void; href?: string; danger?: boolean }[] }) {
   const [open, setOpen] = useState(false)
+  const [up, setUp] = useState(false)   // trop près du bas de l'écran : le menu s'ouvre vers le haut
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -30,11 +33,12 @@ function MoreMenu({ items }: { items: { label: string; onClick?: () => void; hre
   if (!items.length) return null
   return (
     <div ref={box} style={{ position: 'relative' }}>
-      <button type="button" className="btn btn-ghost icon-btn" aria-label={t('Plus d’actions')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+      <button type="button" className="btn btn-ghost icon-btn" aria-label={t('Plus d’actions')} aria-haspopup="menu" aria-expanded={open}
+        onClick={() => { const r = box.current?.getBoundingClientRect(); setUp(!!r && window.innerHeight - r.bottom < 60 + items.length * 48); setOpen(o => !o) }}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
       </button>
       {open && (
-        <div className="menu-pop" role="menu" style={{ right: 0, left: 'auto', minWidth: 220 }}>
+        <div className="menu-pop" role="menu" style={{ right: 0, left: 'auto', minWidth: 220, ...(up ? { top: 'auto', bottom: 'calc(100% + 8px)' } : {}) }}>
           {items.map(it => it.href
             ? <a key={it.label} className="menu-item" role="menuitem" href={it.href} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>{it.label}</a>
             : <button key={it.label} type="button" className="menu-item" role="menuitem" style={it.danger ? { color: 'var(--danger, #B91C1C)' } : undefined}
@@ -45,8 +49,52 @@ function MoreMenu({ items }: { items: { label: string; onClick?: () => void; hre
   )
 }
 
-export function CommentCard({ c, onChanged, canEdit, template }:
-  { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string }) {
+/** Contexte d'un commentaire dans le fil : plateforme, compte, vidéo (lien vers sa fiche). */
+function Context({ c }: { c: Comment }) {
+  const video = (
+    <>
+      {c.video_thumb ? <img className="cctx-thumb" src={c.video_thumb} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}
+      <span className="ellipsis">{c.video_title || t('Vidéo')}</span>
+    </>
+  )
+  return (
+    <div className="cctx">
+      <PlatformLogo platform={c.platform} size={14} />
+      <span className="strong ellipsis" style={{ maxWidth: '40%' }}>{c.account_name || PLATFORM_LABEL[c.platform]}</span>
+      <span aria-hidden="true">·</span>
+      {c.video_id ? <Link className="cctx-video" to={`/videos/${c.video_id}`}>{video}</Link> : <span className="cctx-video">{video}</span>}
+    </div>
+  )
+}
+
+/** Fil d'une réponse : les messages précédents, chargés à la demande. */
+function Thread({ c }: { c: Comment }) {
+  const { orgOf } = useSession()
+  const [items, setItems] = useState<Comment[] | null>(null)
+  const [open, setOpen] = useState(false)
+  const [err, setErr] = useState('')
+  const toggle = () => {
+    setOpen(o => !o)
+    if (!items) getCommentThread(orgOf(c.platform, c.account_id), c.id).then(setItems).catch(e => setErr(errText(e)))
+  }
+  const before = (items || []).filter(x => x.id !== c.id && (!c.published_at || !x.published_at || x.published_at <= c.published_at))
+  return (
+    <div className="cthread">
+      <button type="button" className="linkbtn muted" aria-expanded={open} onClick={toggle}>{open ? t('Masquer la conversation') : t('Voir la conversation')}</button>
+      {open && err && <Msg kind="err">{err}</Msg>}
+      {open && items && (before.length
+        ? <ol className="cthread-list">{before.map(x => (
+            <li key={x.id}><b>{x.author ? `@${x.author}` : t('Anonyme')}</b> <span className="tiny muted">{fmtAgo(x.published_at)}</span><p>{x.text}</p>
+              {x.reply_text ? <p className="cthread-me"><b>{t('Vous')}</b> {x.reply_text}</p> : null}</li>))}</ol>
+        : <p className="tiny muted" style={{ margin: 0 }}>{t('Le commentaire d’origine n’a pas encore été relu.')}</p>)}
+    </div>
+  )
+}
+
+export function CommentCard({ c, onChanged, canEdit, template, feed }:
+  { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string
+    /** Fil de la page Commentaires : affiche plateforme, compte et vidéo, et la conversation d'une réponse. */
+    feed?: boolean }) {
   const { orgOf } = useSession()
   const org = orgOf(c.platform, c.account_id)
   const [mode, setMode] = useState<'reply' | 'private' | null>(null)
@@ -76,11 +124,14 @@ export function CommentCard({ c, onChanged, canEdit, template }:
     <article className="ccard">
       <span className="ccard-av" aria-hidden="true" style={{ background: bg, color: fg }}>{(c.author || '?').replace('@', '').slice(0, 1).toUpperCase()}</span>
       <div className="ccard-body">
+        {feed && <Context c={c} />}
         <div className="ccard-head">
           {c.profile_url ? <a className="strong" href={c.profile_url} target="_blank" rel="noreferrer">@{c.author}</a> : <span className="strong">{c.author || t('Anonyme')}</span>}
           <span className="muted">{PLATFORM_LABEL[c.platform]} · {fmtAgo(c.published_at)}{c.count && c.count > 1 ? ` · ${t('{n} commentaires', { n: c.count })}` : ''}</span>
         </div>
+        {feed && c.parent_id && <span className="tiny muted">{t('Réponse à un commentaire')}</span>}
         <p className="ccard-text">{c.text}</p>
+        {feed && c.parent_id && <Thread c={c} />}
         {c.reply_text && <div className="ccard-reply"><b>{t('Vous')}</b><span>{c.reply_text}</span></div>}
         {c.status !== 'new' && STATUS_LABEL[c.status] && !c.pending && <span className="tiny" style={{ color: 'var(--ok, #166534)' }}>{t(STATUS_LABEL[c.status])}</span>}
         {c.pending && <span className="tiny muted">{t('Envoi en cours par la routine…')}</span>}
@@ -112,6 +163,38 @@ export function CommentCard({ c, onChanged, canEdit, template }:
         )}
       </div>
     </article>
+  )
+}
+
+/** Commentaires d'une vidéo comme sur Instagram : chaque commentaire, puis ses réponses repliées
+ *  (« Voir les 3 réponses »). Les réponses sans commentaire d'origine connu restent à leur place. */
+export function CommentThreads({ items, canEdit, onChanged }: { items: Comment[]; canEdit: boolean; onChanged: (id: number, c: Comment | null) => void }) {
+  const ids = new Set(items.map(c => c.external_id))
+  const replies = new Map<string, Comment[]>()
+  for (const c of items) if (c.parent_id && ids.has(c.parent_id)) replies.set(c.parent_id, [...(replies.get(c.parent_id) || []), c])
+  const tops = items.filter(c => !c.parent_id || !ids.has(c.parent_id))
+  return (
+    <div className="cfeed">
+      {tops.map(c => <ThreadItem key={c.id} c={c} replies={(replies.get(c.external_id) || []).slice().sort((a, b) => (a.published_at || '').localeCompare(b.published_at || ''))}
+        canEdit={canEdit} onChanged={onChanged} />)}
+    </div>
+  )
+}
+
+function ThreadItem({ c, replies, canEdit, onChanged }: { c: Comment; replies: Comment[]; canEdit: boolean; onChanged: (id: number, c: Comment | null) => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <CommentCard c={c} canEdit={canEdit} onChanged={n => onChanged(c.id, n)} />
+      {replies.length > 0 && (
+        <div className="creplies">
+          <button type="button" className="linkbtn muted" style={{ padding: '0 12px 10px', minHeight: 32 }} aria-expanded={open} onClick={() => setOpen(o => !o)}>
+            {open ? t('Masquer les réponses') : replies.length > 1 ? t('Voir les {n} réponses', { n: replies.length }) : t('Voir la réponse')}
+          </button>
+          {open && replies.map(r => <CommentCard key={r.id} c={r} canEdit={canEdit} onChanged={n => onChanged(r.id, n)} />)}
+        </div>
+      )}
+    </>
   )
 }
 
