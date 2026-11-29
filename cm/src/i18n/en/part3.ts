@@ -407,5 +407,12 @@ const EN: Record<string, string> = {
   'Amis': 'Friends',
   'Moi uniquement': 'Only me',
   'Enregistrements': 'Saves',
+  'Masquer la conversation': 'Hide conversation',
+  'Voir la conversation': 'Show conversation',
+  'Le commentaire d’origine n’a pas encore été relu.': 'The original comment hasn’t been fetched yet.',
+  'Réponse à un commentaire': 'Reply to a comment',
+  'Masquer les réponses': 'Hide replies',
+  'Voir les {n} réponses': 'View {n} replies',
+  'Voir la réponse': 'View reply',
 }
 export default EN

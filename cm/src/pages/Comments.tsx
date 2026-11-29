@@ -92,9 +92,12 @@ function Todo({ canEdit }: { canEdit: boolean }) {
           {list.q ? t('Rien ne correspond à « {q} ».', { q: list.q }) : t('Les nouveaux commentaires de vos vidéos arrivent ici.')}
         </Empty>
       )}
-      <div className="col" style={{ gap: 14 }}>
-        {byVideo(shown).map(g => <VideoGroup key={g.key} g={g} canEdit={canEdit} onChanged={(id, n) => setChanged(m => ({ ...m, [id]: n }))} />)}
-      </div>
+      {/* Un fil, du plus récent au plus ancien : plateforme, compte, vidéo, auteur, date et message sur chaque carte. */}
+      {shown.length > 0 && (
+        <div className="cfeed">
+          {shown.map(c => <CommentCard key={c.id} c={c} feed canEdit={canEdit} onChanged={n => setChanged(m => ({ ...m, [c.id]: n }))} />)}
+        </div>
+      )}
       <div ref={pages.sentinel} />
       {pages.busy && <Skeleton h={70} />}
     </>

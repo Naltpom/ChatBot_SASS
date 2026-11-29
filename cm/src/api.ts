@@ -432,6 +432,7 @@ export interface Comment {
 }
 export interface Conversation { id: string; with: string | null; with_id: string | null; updated_at: string | null; last: string | null; last_from_me: boolean }
 export interface DmMessage { id: string; text: string | null; at: string | null; from_me: boolean; from: string | null }
+export const getCommentThread = (org: number | null, id: number) => call<Comment[]>(`/api/cm/inbox/comments/${id}/thread${q(org)}`)
 export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/inbox/accounts${q(s)}`)
 export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string }) =>
   callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)

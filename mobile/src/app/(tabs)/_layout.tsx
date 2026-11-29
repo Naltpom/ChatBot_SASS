@@ -6,7 +6,6 @@ import { ScopeTitle, HeaderActions } from '../../ui/ScopeBar'
 import { Icon, type IconName } from '../../ui/kit'
 import { useTheme } from '../../ui/theme'
 import { useRole } from '../../lib/session'
-import { assistantAvailable } from '../../lib/assistant'
 import { t } from '../../lib/i18n'
 
 const icon = (name: IconName) => ({ color }: { color: unknown }) => <Icon name={name} size={24} color={String(color)} />
@@ -40,7 +39,8 @@ export default function TabsLayout() {
         ),
       }} />
       <Tabs.Screen name="library" options={{ title: t('Bibliothèque'), tabBarIcon: icon('folder') }} />
-      <Tabs.Screen name="assistant" options={{ title: t('Assistant'), tabBarIcon: icon('comment'), href: assistantAvailable ? undefined : null }} />
+      {/* L'assistant s'ouvre depuis l'en-tête (étoile) : la barre du bas garde les Commentaires. */}
+      <Tabs.Screen name="assistant" options={{ title: t('Assistant'), tabBarIcon: icon('star'), href: null }} />
     </Tabs>
   )
 }

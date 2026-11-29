@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ALL, getCommentsPage, getVideoSheet, PLATFORM_LABEL, type Comment, type Platform } from '../api'
-import { CommentCard } from '../components/CommentCard'
+import { CommentThreads } from '../components/CommentCard'
 import { useMorePages } from '../components/list'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
@@ -119,9 +119,7 @@ export default function VideoSheet() {
                 </Empty>
               )}
               {comments.length > 0 && (
-                <div className="cgroup">
-                  {comments.map(c => <CommentCard key={c.id} c={c} canEdit={canEdit} onChanged={n => setChanged(m => ({ ...m, [c.id]: n }))} />)}
-                </div>
+                <CommentThreads items={comments} canEdit={canEdit} onChanged={(id, n) => setChanged(m => ({ ...m, [id]: n }))} />
               )}
               <div ref={pages.sentinel} />
               <Link to="/commentaires" className="small">{t('Tous les commentaires')}</Link>

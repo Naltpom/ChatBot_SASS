@@ -221,5 +221,6 @@ const EN: Record<string, string> = {
   "Notifications": "Notifications",
   "Messages privés": "Direct messages",
   "{type} de {compte}": "{type} for {compte}",
+  "Réponse à un commentaire": "Reply to a comment",
 }
 export default EN

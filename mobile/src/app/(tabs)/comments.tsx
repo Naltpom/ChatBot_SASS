@@ -14,7 +14,7 @@ import {
 import { fmtAgo } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import {
-  Button, Card, Chip, Divider, Empty, Field, Icon, Msg, Row, SearchField, Seg, Skeleton, Txt,
+  Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Seg, Skeleton, Txt,
 } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { CommentCard, GroupHead } from '../../features/insights/CommentCard'
@@ -68,6 +68,27 @@ function VideoGroup({ g, canEdit, template, onChanged }: { g: CommentGroup; canE
   )
 }
 
+/** Une carte du fil « À traiter » : plateforme, compte et vidéo au-dessus du commentaire. */
+function FeedItem({ cm, canEdit, onChanged }: { cm: Comment; canEdit: boolean; onChanged: (c: Comment | null) => void }) {
+  const { c } = useTheme()
+  const router = useRouter()
+  return (
+    <Card style={{ paddingVertical: space.md, gap: space.xs }}>
+      <Pressable disabled={!cm.video_id} onPress={() => router.push(`/video/${cm.video_id}`)} accessibilityRole={cm.video_id ? 'link' : undefined}
+        accessibilityLabel={`${PLATFORM_NAME[cm.platform]}, ${cm.account_name || ''}, ${cm.video_title || t('Vidéo')}`}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: space.md }}>
+        <PlatformLogo platform={cm.platform} size={14} />
+        <Txt size={12} bold color={c.muted} numberOfLines={1} style={{ maxWidth: '40%' }}>{cm.account_name || PLATFORM_NAME[cm.platform]}</Txt>
+        <Txt size={12} color={c.muted}>·</Txt>
+        <Txt size={12} color={c.muted} numberOfLines={1} style={{ flex: 1 }}>{cm.video_title || t('Vidéo')}</Txt>
+        {cm.video_id ? <Icon name="right" size={14} color={c.faint} /> : null}
+      </Pressable>
+      {cm.parent_id ? <Txt size={12} muted style={{ paddingHorizontal: space.md }}>{t('Réponse à un commentaire')}</Txt> : null}
+      <CommentCard c={cm} canEdit={canEdit} onChanged={onChanged} />
+    </Card>
+  )
+}
+
 function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean; onRefresh: () => void }) {
   const { c } = useTheme()
   const [st, setSt] = useState('todo')
@@ -76,12 +97,12 @@ function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean
     [st, list.q, list.sort, list.order], 'comments-todo')
   const [changed, setChanged] = useState<Record<number, Comment | null>>({})
   const shown = applyChanges(pages.items || [], changed, st)
-  const groups = byVideo(shown)
+  // Un fil à plat, du plus récent au plus ancien (comme sur le web) : chaque carte dit où est le commentaire.
   return (
     <FlatList
-      data={groups}
-      keyExtractor={g => g.key}
-      renderItem={({ item }) => <VideoGroup g={item} canEdit={canEdit} onChanged={(id, n) => setChanged(m => ({ ...m, [id]: n }))} />}
+      data={shown}
+      keyExtractor={x => String(x.id)}
+      renderItem={({ item }) => <FeedItem cm={item} canEdit={canEdit} onChanged={n => setChanged(m => ({ ...m, [item.id]: n }))} />}
       contentContainerStyle={listStyle}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets
       onEndReached={pages.more} onEndReachedThreshold={0.6}
