@@ -399,7 +399,6 @@ export const getTransfers = () => call<{ incoming: Transfer[]; outgoing: Transfe
 export const acceptTransfer = (id: number, org_id: number | null) => send<{ moved: boolean; moved_targets: number }>('POST', `/api/cm/transfers/${id}/accept`, { org_id })
 export const declineTransfer = (id: number) => send<{ ok: boolean }>('POST', `/api/cm/transfers/${id}/decline`)
 export const cancelTransfer = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/transfers/${id}`)
-export const claimAccount = (claim_token: string, org_id: number | null) => send<{ moved: boolean; moved_targets: number }>('POST', '/api/cm/accounts/claim', { claim_token, org_id })
 
 // Personnes et partage (par compte, par groupe ou tout l'espace)
 export interface PersonScope { all: boolean; groups: number[]; accounts: string[] }

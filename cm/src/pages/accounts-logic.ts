@@ -1,0 +1,114 @@
+// Logique pure de la page Comptes (testée avec Node, sans React) ; la même règle vit dans l'app
+// (mobile/src/features/accounts/logic.ts). Ordre : ce qui demande une action d'abord, puis par plateforme et
+// par nom. Les outils de liste apparaissent selon le NOMBRE de comptes, pas selon la taille de l'écran :
+// ≤ 5 : la liste seule ; ≥ 6 : pastilles de filtre ; ≥ 15 : recherche ; ≥ 50 : sections (par groupe, sinon par
+// plateforme), repliables, affichées par tranches.
+import type { Account, Group, GroupColor, Platform } from '../api'
+
+type Acc = Pick<Account, 'platform' | 'id' | 'name' | 'needs_reconnect' | 'mode' | 'stats'>
+  & { missing_scopes?: string[]; username?: string; handle?: string | null; groups?: number[] }
+
+export const PLATFORM_ORDER: Platform[] = ['tiktok', 'youtube', 'instagram']
+export const accountKey = (a: { platform: Platform; id: number }) => `${a.platform}:${a.id}`
+/** « tiktok:12 » → { platform, id } (null si l'adresse est mal formée). */
+export function parseAccountKey(k: string | null | undefined): { platform: Platform; id: number } | null {
+  const m = /^(tiktok|youtube|instagram):(\d{1,10})$/.exec(k || '')
+  return m ? { platform: m[1] as Platform, id: Number(m[2]) } : null
+}
+
+/** Ce qui demande une action : connexion expirée (publications en pause), ou nouvelles permissions à donner. */
+export type Problem = 'reconnect' | 'permissions'
+export function problemOf(a: Acc): Problem | null {
+  if (a.needs_reconnect) return 'reconnect'
+  if ((a.missing_scopes?.length ?? 0) > 0) return 'permissions'
+  return null
+}
+
+export type Tone = 'ok' | 'warn' | 'danger' | 'muted'
+/** État affiché sur la ligne d'un compte. */
+export function stateOf(a: Acc): { label: string; tone: Tone } {
+  if (a.needs_reconnect) return { label: 'À reconnecter', tone: 'danger' }
+  if ((a.missing_scopes?.length ?? 0) > 0) return { label: 'Permissions à donner', tone: 'warn' }
+  if (a.mode === 'routine') return { label: 'Routine', tone: 'muted' }
+  if (a.stats?.error) return { label: 'Relevé en échec', tone: 'warn' }
+  return { label: 'Connecté', tone: 'ok' }
+}
+
+const rank = (a: Acc) => (a.needs_reconnect ? 0 : (a.missing_scopes?.length ?? 0) > 0 ? 1 : a.stats?.error ? 2 : 3)
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^@/, '')
+const nameOf = (a: Acc) => fold(a.name || a.username || a.handle || '')
+
+/** À traiter d'abord, puis TikTok · YouTube · Instagram, puis par nom (sans accents ni @). */
+export function sortAccounts<A extends Acc>(list: A[]): A[] {
+  return [...list].sort((x, y) => rank(x) - rank(y)
+    || PLATFORM_ORDER.indexOf(x.platform) - PLATFORM_ORDER.indexOf(y.platform)
+    || nameOf(x).localeCompare(nameOf(y)) || x.id - y.id)
+}
+
+/** Outils de liste selon le nombre de comptes. */
+export function listTools(n: number): { chips: boolean; search: boolean; sections: boolean } {
+  return { chips: n >= 6, search: n >= 15, sections: n >= 50 }
+}
+
+export type Filter = 'all' | 'todo' | Platform
+export interface FilterChip { value: Filter; count: number; alert: boolean }
+/** Pastilles : Tous · À traiter (s'il y en a) · une par plateforme présente (s'il y en a au moins deux). */
+export function filterChips(list: Acc[]): FilterChip[] {
+  const todo = list.filter(a => problemOf(a)).length
+  const chips: FilterChip[] = [{ value: 'all', count: list.length, alert: false }]
+  if (todo) chips.push({ value: 'todo', count: todo, alert: true })
+  const present = PLATFORM_ORDER.filter(p => list.some(a => a.platform === p))
+  if (present.length > 1) {
+    for (const p of present) {
+      const mine = list.filter(a => a.platform === p)
+      chips.push({ value: p, count: mine.length, alert: mine.some(a => problemOf(a) !== null) })
+    }
+  }
+  return chips
+}
+
+export function matches(a: Acc, q: string): boolean {
+  const needle = fold(q.trim())
+  if (!needle) return true
+  return fold(`${a.name || ''} ${a.username || ''} ${a.handle || ''}`).includes(needle)
+}
+
+export function applyFilter<A extends Acc>(list: A[], filter: Filter, q: string): A[] {
+  return list.filter(a => (filter === 'all' || (filter === 'todo' ? problemOf(a) !== null : a.platform === filter)) && matches(a, q))
+}
+
+export type Section<A> =
+  | { key: string; kind: 'group'; group: { id: number; name: string; color: GroupColor | null }; accounts: A[] }
+  | { key: string; kind: 'platform'; platform: Platform; accounts: A[] }
+  | { key: string; kind: 'none'; accounts: A[] }
+
+/** Sections : par groupe (un groupe = un client ; un compte dans deux groupes apparaît dans les deux),
+ *  puis « Sans groupe » ; sans aucun groupe utile : par plateforme. L'ordre de `list` est gardé. */
+export function sectionsOf<A extends Acc>(list: A[], groups: Pick<Group, 'id' | 'name' | 'color' | 'accounts'>[]): Section<A>[] {
+  const keys = new Set(list.map(accountKey))
+  const inGroup = new Set<string>()
+  const out: Section<A>[] = []
+  const sorted = [...groups].sort((x, y) => fold(x.name).localeCompare(fold(y.name)) || x.id - y.id)
+  for (const g of sorted) {
+    const members = new Set(g.accounts.map(accountKey).filter(k => keys.has(k)))
+    if (!members.size) continue
+    members.forEach(k => inGroup.add(k))
+    out.push({ key: `g${g.id}`, kind: 'group', group: { id: g.id, name: g.name, color: g.color }, accounts: list.filter(a => members.has(accountKey(a))) })
+  }
+  if (!out.length) {
+    return PLATFORM_ORDER.map(p => ({ key: p, kind: 'platform' as const, platform: p, accounts: list.filter(a => a.platform === p) }))
+      .filter(s => s.accounts.length)
+  }
+  const rest = list.filter(a => !inGroup.has(accountKey(a)))
+  if (rest.length) out.push({ key: 'none', kind: 'none', accounts: rest })
+  return out
+}
+
+/** Rendu progressif : nombre de lignes montrées d'une section avant « Afficher plus ». */
+export const SECTION_PAGE = 50
+
+/** Sections ouvertes au départ : toutes s'il y en a peu, sinon celles qui contiennent un compte à traiter. */
+export function initiallyOpen<A extends Acc>(sections: Section<A>[]): Set<string> {
+  if (sections.length <= 3) return new Set(sections.map(s => s.key))
+  return new Set(sections.filter(s => s.accounts.some(a => problemOf(a))).map(s => s.key))
+}
