@@ -70,10 +70,11 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/music", tags=["music"])
 
 
-async def _music_user(db: AsyncSession = Depends(get_db),
+async def _music_user(request: Request, db: AsyncSession = Depends(get_db),
                       user: Optional[User] = Depends(get_optional_user)) -> Optional[User]:
-    """Visiteur éventuellement connecté ; un superadmin sans 2nd facteur (production) n'a pas les droits admin ici."""
-    return await _admin_ok(db, user)
+    """Visiteur éventuellement connecté ; un superadmin dont la session n'a pas franchi le second facteur
+    (production) n'a pas les droits admin ici (voir _admin_ok)."""
+    return await _admin_ok(db, user, request)
 
 
 def _err(exc: ms.MusicError) -> HTTPException:
@@ -230,7 +231,13 @@ async def piece(slug: str, db: AsyncSession = Depends(get_db), user: Optional[Us
         else:
             owned |= {s.id for s in sheets if s.published}
     visible = [s for s in sheets if s.published or admin or s.id in owned]
+    # Superadmin pas encore re-vérifié : des partitions privées lui sont cachées. Fiche entièrement privée ->
+    # 403 (le site ouvre la re-vérification puis recharge) ; fiche mixte -> `admin_verify` (bandeau).
+    block = _admin_block(user)
+    hidden = block is not None and any(not s.published and s.id not in owned for s in sheets)
     if not visible:
+        if hidden:
+            raise _admin_refused(block)
         raise HTTPException(404, {"code": "not_found", "message": "This piece is not available."})
     p = _pieces(visible, st, await _sheet_stats(db, [s.id for s in visible]))[0]
     by_id = {s.id: s for s in visible}
@@ -250,6 +257,9 @@ async def piece(slug: str, db: AsyncSession = Depends(get_db), user: Optional[Us
             MusicSubDownload.subscription_id == sub.id, MusicSubDownload.in_trial.is_(True)))).scalar_one()
         p["trial_left"] = max(0, settings.MUSIC_TRIAL_DOWNLOADS - int(used))
     p["admin"] = admin
+    if hidden:
+        p["admin_verify"] = block
+        p["security_url"] = _security_url()
     p["pricing"] = {"unit_cents": st.unit_price_cents, "bundle_cents": st.bundle_price_cents, "currency": st.currency}
     return p
 
@@ -260,12 +270,43 @@ def _is_admin(user: Optional[User]) -> bool:
     return bool(user is not None and getattr(user, "is_superadmin", False) and getattr(user, "_music_admin_ok", True))
 
 
-async def _admin_ok(db: AsyncSession, user: Optional[User]) -> Optional[User]:
-    """Marque un superadmin sans 2nd facteur (en production) comme non-admin pour la boutique."""
+def _admin_block(user: Optional[User]) -> Optional[str]:
+    """Ce qui manque à un superadmin pour voir la boutique en administrateur (production) :
+    `twofa_setup_required` (aucun second facteur) ou `twofa_session_required` (session non re-vérifiée).
+    None : rien ne manque, ou pas un superadmin."""
+    return getattr(user, "_music_admin_block", None) if user is not None else None
+
+
+async def _admin_ok(db: AsyncSession, user: Optional[User], request: Optional[Request] = None) -> Optional[User]:
+    """Même règle que core.security.require_superadmin (production) : un superadmin n'est admin de la boutique
+    que si son compte a un second facteur ET si la session courante l'a franchi (claim `mfa`). Une session
+    ouverte par un appareil de confiance (« C'est mon appareil », cm.chapote.fr : cookie commun à .chapote.fr)
+    ne suffit pas : le site propose la re-vérification (POST /api/auth/2fa/step-up). Sinon le superadmin est
+    un visiteur comme un autre ici ; le jeton de la production (ingest) ne passe pas par là."""
     if user is not None and getattr(user, "is_superadmin", False) and settings.is_production and settings.TWOFA_ENFORCE_ADMIN:
-        from src.core.security import user_has_2fa
-        user._music_admin_ok = await user_has_2fa(db, user)
+        from src.core.security import session_has_mfa, user_has_2fa
+        if not await user_has_2fa(db, user):
+            block: Optional[str] = "twofa_setup_required"
+        elif request is None or not session_has_mfa(request):
+            block = "twofa_session_required"
+        else:
+            block = None
+        user._music_admin_block = block
+        user._music_admin_ok = block is None
     return user
+
+
+def _admin_refused(block: str) -> HTTPException:
+    """403 lisible par le site (detail {code, message, security_url}) : il ouvre la re-vérification, ou explique
+    comment activer la vérification en deux étapes (même page que « Mon compte » : security_url)."""
+    message = ("Confirm it is you to see this page as an administrator." if block == "twofa_session_required"
+               else "Turn on two-step verification to see this page as an administrator.")
+    return HTTPException(403, {"code": block, "message": message, "security_url": _security_url()})
+
+
+def _security_url() -> str:
+    """Page où activer la vérification en deux étapes (la même que « Mon compte » sur la boutique)."""
+    return f"{settings.APP_URL.rstrip('/')}/app/profile"
 
 
 async def _owned_ids(db: AsyncSession, user: Optional[User], sheet_ids: list[int]) -> set[int]:
@@ -996,7 +1037,7 @@ async def account(db: AsyncSession = Depends(get_db), user: User = Depends(get_c
                      "email_verified": bool(user.email_verified), "nickname": user.nickname,
                      "avatar": "/api/music/account/avatar" if user.avatar_url else None,
                      "password_login": user.auth_source == "local", "twofa_enabled": await user_has_2fa(db, user),
-                     "security_url": f"{settings.APP_URL.rstrip('/')}/app/profile"}, "sheets": sheets,
+                     "security_url": _security_url()}, "sheets": sheets,
             "subscription": sub_out}
 
 

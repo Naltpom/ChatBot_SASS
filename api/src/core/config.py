@@ -397,8 +397,8 @@ class Settings(BaseSettings):
 
     @property
     def webauthn_origins(self) -> list[str]:
-        """Origines acceptées pour une cérémonie WebAuthn : chapote.fr, cm.chapote.fr (CM_URL), plus
-        emails.chapote.fr si le module est actif. Le RP ID (chapote.fr) ne change pas : une passkey
+        """Origines acceptées pour une cérémonie WebAuthn : chapote.fr, cm.chapote.fr (CM_URL), music.chapote.fr
+        (MUSIC_URL), plus emails.chapote.fr si le module est actif. Le RP ID (chapote.fr) ne change pas : une passkey
         enregistrée sur chapote.fr vaut sur tous ses sous-domaines (règle WebAuthn du suffixe de domaine),
         et inversement. En dev, RP ID « localhost » pour tous les ports."""
         origins = [self.webauthn_origin]
@@ -406,6 +406,9 @@ class Settings(BaseSettings):
             origins.append(self.CM_URL.rstrip("/"))
         if self.EMAILS_ENABLED and self.EMAILS_URL:
             origins.append(self.EMAILS_URL.rstrip("/"))
+        # music.chapote.fr : re-vérification d'un superadmin (step-up) par clé d'accès sur la boutique.
+        if self.MUSIC_URL and self.MUSIC_URL.rstrip("/") not in origins:
+            origins.append(self.MUSIC_URL.rstrip("/"))
         return origins
 
     @property

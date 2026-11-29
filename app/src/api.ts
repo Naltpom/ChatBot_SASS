@@ -1,3 +1,5 @@
+import { withStepUp } from './utils/stepUp'
+
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001'
 
 export class ApiError extends Error {
@@ -35,7 +37,13 @@ async function toApiError(res: Response, fallback: string): Promise<ApiError> {
 // Le JWT dashboard vit dans un cookie httpOnly `chapote_session` : inaccessible
 // au JS. `credentials: 'include'` fait porter ce cookie sur chaque
 // requête (l'API renvoie Access-Control-Allow-Credentials + origine explicite).
-export async function api<T = any>(path: string, options: { method?: string; body?: any } = {}): Promise<T> {
+// Refus `twofa_session_required` (administration depuis une session d'appareil de confiance) : fenêtre de
+// re-vérification puis une relance (utils/stepUp.ts) — vrai aussi pour postFile, postForm et putBytes.
+export function api<T = any>(path: string, options: { method?: string; body?: any } = {}): Promise<T> {
+  return withStepUp(() => request<T>(path, options), path)
+}
+
+async function request<T>(path: string, options: { method?: string; body?: any }): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
 
   const res = await fetch(`${API_URL}${path}`, {
@@ -54,7 +62,11 @@ export async function api<T = any>(path: string, options: { method?: string; bod
 
 // Upload multipart générique (PDF de la base de connaissances, image…) — pas de
 // Content-Type manuel (le navigateur pose le boundary).
-export async function postFile<T = any>(path: string, file: File, field = 'file'): Promise<T> {
+export function postFile<T = any>(path: string, file: File, field = 'file'): Promise<T> {
+  return withStepUp(() => postFileOnce<T>(path, file, field), path)
+}
+
+async function postFileOnce<T>(path: string, file: File, field: string): Promise<T> {
   const form = new FormData()
   form.append(field, file)
   const res = await fetch(`${API_URL}${path}`, {
@@ -72,7 +84,11 @@ export async function postFile<T = any>(path: string, file: File, field = 'file'
 // fichiers, ex. génération d'arbre depuis sources). Comme postFile : pas de
 // Content-Type manuel (boundary auto), et MÊME gestion 401/
 // ApiError que api(). À utiliser quand le caller assemble lui-même le FormData.
-export async function postForm<T = any>(path: string, form: FormData): Promise<T> {
+export function postForm<T = any>(path: string, form: FormData): Promise<T> {
+  return withStepUp(() => postFormOnce<T>(path, form), path)
+}
+
+async function postFormOnce<T>(path: string, form: FormData): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     method: 'POST',
     credentials: 'include',
@@ -87,7 +103,11 @@ export async function postForm<T = any>(path: string, form: FormData): Promise<T
 
 // Envoi d'octets bruts (PUT application/octet-stream) — morceaux de la vidéo
 // du module TikTok, reçus par l'API avant l'envoi à TikTok. Même gestion 401/ApiError.
-export async function putBytes<T = any>(path: string, body: Blob, signal?: AbortSignal): Promise<T> {
+export function putBytes<T = any>(path: string, body: Blob, signal?: AbortSignal): Promise<T> {
+  return withStepUp(() => putBytesOnce<T>(path, body, signal), path)
+}
+
+async function putBytesOnce<T>(path: string, body: Blob, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     method: 'PUT',
     credentials: 'include',

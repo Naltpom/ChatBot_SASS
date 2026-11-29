@@ -926,3 +926,77 @@ async def test_subscription_codes_scope_consumption_and_trial_guards(pg_session,
         assert s3.status == "active" and s3.trial_end is None
         # un code « partitions » ne donne rien sur l'offre d'abonnement
         assert (await c.http.get("/api/music/offer?code=SHEETONLY")).json()["first_discount_pct"] == 0
+
+
+async def test_admin_view_requires_a_verified_session_in_production(pg_session, music, monkeypatch):
+    """Même règle que l'administration (require_superadmin) : en production, un superadmin n'est admin de la
+    boutique qu'avec un second facteur ET une session qui l'a franchi (claim `mfa`). Session d'appareil de
+    confiance : 403 `twofa_session_required` sur une fiche entièrement privée (le site ouvre la re-vérification),
+    `admin_verify` sur une fiche en partie privée. Visiteurs : inchangés (404 sans indice)."""
+    solo = await _sheet(pg_session, "gh/v1", piece="Hidden Gem", published=False)
+    await _sheet(pg_session, "gh/v2", piece="Mixed", instrument="piano")
+    await _sheet(pg_session, "gh/v3", piece="Mixed", instrument="violon", published=False)
+    boss = await _user(pg_session, "boss-mfa@t.dev", is_superadmin=True, totp_enabled=True)
+    bare = await _user(pg_session, "boss-bare@t.dev", is_superadmin=True)
+    fan = await _user(pg_session, "fan-mfa@t.dev", email_verified=True)
+    await pg_session.commit()
+    solo_id, boss_id, bare_id, fan_id = solo.id, boss.id, bare.id, fan.id
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "TWOFA_ENFORCE_ADMIN", True)
+    monkeypatch.setattr(settings, "APP_URL", "https://chapote.test")
+    async with Client(pg_session) as c:
+        def as_session(user_id, **claims):
+            c.http.cookies.set(AUTH_COOKIE_NAME, create_dashboard_token(user_id, **claims))
+            return c.http
+
+        # appareil de confiance (sans second facteur) : fiche privée -> 403 lisible, pas de pages
+        h = as_session(boss_id, trusted=True)
+        r = await h.get("/api/music/pieces/hidden-gem")
+        assert r.status_code == 403, r.text
+        assert r.json()["detail"]["code"] == "twofa_session_required"
+        assert r.json()["detail"]["security_url"] == "https://chapote.test/app/profile"
+        assert (await h.get(f"/api/music/sheets/{solo_id}/pages/1.png")).status_code == 404
+        p = (await h.get("/api/music/pieces/mixed")).json()
+        assert p["admin"] is False and p["admin_verify"] == "twofa_session_required"
+        assert [s["instrument"] for s in p["sheets"]] == ["piano"]
+        # ancien jeton sans claim : même refus
+        h = as_session(boss_id)
+        assert (await h.get("/api/music/pieces/hidden-gem")).json()["detail"]["code"] == "twofa_session_required"
+        # session re-vérifiée : administrateur, sans indice
+        h = as_session(boss_id, mfa=True)
+        p = (await h.get("/api/music/pieces/hidden-gem")).json()
+        assert p["admin"] is True and p["private"] is True and "admin_verify" not in p
+        p = (await h.get("/api/music/pieces/mixed")).json()
+        assert p["admin"] is True and len(p["sheets"]) == 2 and "admin_verify" not in p
+        # superadmin sans second facteur : explication (activer la vérification), même avec une session `mfa`
+        h = as_session(bare_id, mfa=True)
+        r = await h.get("/api/music/pieces/hidden-gem")
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "twofa_setup_required"
+        assert (await h.get("/api/music/pieces/mixed")).json()["admin_verify"] == "twofa_setup_required"
+        # visiteur connecté et anonyme : 404 identique à une fiche inconnue, jamais d'indice
+        h = as_session(fan_id)
+        r = await h.get("/api/music/pieces/hidden-gem")
+        assert r.status_code == 404 and r.json()["detail"]["code"] == "not_found"
+        assert "admin_verify" not in (await h.get("/api/music/pieces/mixed")).json()
+        c.http.cookies.clear()
+        assert (await c.http.get("/api/music/pieces/hidden-gem")).status_code == 404
+
+
+async def test_admin_view_unchanged_outside_production(pg_session, music, monkeypatch):
+    """En dev (auto-login admin, e2e), le superadmin reste administrateur de la boutique sans second facteur."""
+    await _sheet(pg_session, "gh/d1", piece="Dev Only", published=False)
+    boss = await _user(pg_session, "boss-dev@t.dev", is_superadmin=True)
+    await pg_session.commit()
+    monkeypatch.setattr(settings, "ENV", "development")
+    async with Client(pg_session) as c:
+        p = (await c.as_(boss).get("/api/music/pieces/dev-only")).json()
+        assert p["admin"] is True and "admin_verify" not in p
+
+
+async def test_ingest_token_does_not_depend_on_the_admin_session(pg_session, music, monkeypatch):
+    """La production envoie ses partitions avec son jeton, sans session : la règle de l'admin ne s'y applique pas."""
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "TWOFA_ENFORCE_ADMIN", True)
+    async with Client(pg_session) as c:
+        r = await _ingest(c.http, "gh/i1", piece="Ingested")
+        assert r.status_code == 200, r.text
