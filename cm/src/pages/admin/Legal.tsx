@@ -96,7 +96,7 @@ function DocCard({ d, onEdit }: { d: AdminLegal; onEdit: () => void }) {
 }
 
 /** Rédaction du brouillon d'un texte, puis publication. */
-function Editor({ d, onDone }: { d: AdminLegal; onDone: (list: AdminLegal[], note?: string) => void }) {
+function Editor({ d, onSaved, onDone }: { d: AdminLegal; onSaved: (list: AdminLegal[]) => void; onDone: (list: AdminLegal[], note?: string) => void }) {
   const run = useAdmin()
   const cur = d.versions.find(v => v.version === (d.upcoming ?? d.current))
   const start = d.draft ?? {
@@ -117,7 +117,8 @@ function Editor({ d, onDone }: { d: AdminLegal; onDone: (list: AdminLegal[], not
     setBusy(true); setErr('')
     try { await fn() } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
   }
-  const save = () => go(async () => { await run(() => saveLegalDraft(d.kind, fields())); ok() })
+  // La liste suit : le brouillon apparaît sur la carte du texte au retour, et « Supprimer le brouillon » s'offre ici.
+  const save = () => go(async () => { onSaved(await run(() => saveLegalDraft(d.kind, fields()))); ok() })
   const publish = () => {
     const mail = f.notify ? t('Chaque utilisateur inscrit recevra un e-mail (envoi progressif, 50 par minute).') : t('Aucun e-mail ne sera envoyé.')
     const accept = f.requires_acceptance ? ` ${t('Un bandeau demandera l’accord de chacun.')}` : ''
@@ -202,7 +203,7 @@ export default function AdminLegalPage() {
   useEffect(() => { run(getAdminLegal).then(setList).catch(e => setErr(errorText(e))) }, [run])
   const doc = list?.find(d => d.kind === editing)
   if (doc) {
-    return <Editor key={doc.kind} d={doc} onDone={(next, msg) => { if (next.length) setList(next); setNote(msg || ''); nav('/admin/legal') }} />
+    return <Editor key={doc.kind} d={doc} onSaved={setList} onDone={(next, msg) => { if (next.length) setList(next); setNote(msg || ''); nav('/admin/legal') }} />
   }
   return (
     <>

@@ -109,7 +109,10 @@ def _text(value, limit: int, required: bool, what: str) -> Optional[str]:
 
 
 def apply(e: CmChangelogEntry, fields: dict) -> None:
-    """Champs donnés seulement (création : titre et texte obligatoires)."""
+    """Champs donnés seulement (création : titre et texte obligatoires). Un brouillon publié avec une date passée
+    (sa date de création, le plus souvent) prend la date de publication : sinon il ne serait « nouveau » pour
+    personne ayant ouvert la page entre-temps, et se rangerait sous des nouveautés plus récentes."""
+    was_published = bool(e.published)
     if "title" in fields or e.title is None:
         e.title = _text(fields.get("title"), MAX_TITLE, True, "Titre")
     if "body" in fields or e.body is None:
@@ -130,4 +133,7 @@ def apply(e: CmChangelogEntry, fields: dict) -> None:
         except ValueError:
             raise ChangelogError("Date invalide.")
         e.published_at = when if when.tzinfo is None else when.astimezone(timezone.utc).replace(tzinfo=None)
-    e.updated_at = utcnow()
+    now = utcnow()
+    if e.published and not was_published and (e.published_at is None or e.published_at < now):
+        e.published_at = now
+    e.updated_at = now

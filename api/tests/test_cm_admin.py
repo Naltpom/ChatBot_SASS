@@ -431,3 +431,62 @@ async def test_changelog_unseen_count(db_app):
     await db.commit()
     later = utcnow() + timedelta(minutes=2)
     assert await cm_changelog.unseen(db, old, "web", now=later) == 1
+
+
+async def test_changelog_draft_published_later_counts_as_new(db_app):
+    """Brouillon écrit il y a trois jours, publié aujourd'hui : il prend la date de publication, donc il est
+    « nouveau » pour qui a ouvert la page entre-temps (sinon : aucune pastille, rangé sous des plus récentes)."""
+    db = db_app
+    now = utcnow()
+    boss = await _user(db, "boss@t.dev", superadmin=True)
+    reader = await _user(db, "reader@t.dev", created=now - timedelta(days=60))
+    draft = CmChangelogEntry(title="Brouillon", body="…", platform="all", published=False,
+                             published_at=now - timedelta(days=3), created_at=now - timedelta(days=3), updated_at=now)
+    db.add(draft)
+    await db.commit()
+    await cm_changelog.mark_seen(db, reader, now=now - timedelta(days=1))
+    await db.commit()
+    async with _client(boss) as c:
+        old_date = (now - timedelta(days=3)).isoformat() + "Z"          # le formulaire renvoie la date du brouillon
+        r = await c.patch(f"/api/cm/admin/changelog/{draft.id}", json={"published": True, "date": old_date})
+        assert r.json()["state"] == "published"
+    assert await cm_changelog.unseen(db, reader, "web", now=utcnow() + timedelta(seconds=5)) == 1
+    async with _client(boss) as c:                                      # déjà publiée : la date choisie est gardée
+        r = await c.patch(f"/api/cm/admin/changelog/{draft.id}", json={"date": old_date})
+        assert r.json()["date"].startswith((now - timedelta(days=3)).date().isoformat())
+
+
+async def test_publication_emails_not_closed_by_a_lot_taken_elsewhere(db_app, pg_engine, mails, monkeypatch):
+    """Un lot vide parce qu'un autre serveur a réservé les mêmes personnes au même instant ne clôt pas l'envoi
+    tant que d'autres attendent ; une erreur sur un e-mail n'arrête pas le lot."""
+    db = db_app
+    sent, _ = mails
+    factory = async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False)
+    before = utcnow() - timedelta(days=3)
+    await _user(db, "a@t.dev", created=before)
+    await _user(db, "b@t.dev", created=before)
+    await db.commit()
+    v = await _publish(db, notify=True)
+    real = cm_legal._reserve
+
+    async def taken(db_, v_):
+        return []
+    monkeypatch.setattr(cm_legal, "_reserve", taken)
+    assert await cm_legal.send_due(db, factory, background=False) == 0
+    await db.refresh(v)
+    assert v.emails_done_at is None                                             # deux personnes attendent encore
+    monkeypatch.setattr(cm_legal, "_reserve", real)
+    real_deliver = email_service.deliver_account_email
+
+    async def flaky(to, subject, text, **kw):
+        if to[0] == "a@t.dev":
+            raise RuntimeError("smtp")
+        return await real_deliver(to, subject, text, **kw)
+    monkeypatch.setattr(email_service, "deliver_account_email", flaky)
+    assert await cm_legal.send_due(db, factory, background=False) == 2
+    assert [m["to"] for m in sent] == ["b@t.dev"]
+    status = sorted((await db.execute(select(CmLegalEmail.status))).scalars().all())
+    assert status == ["failed", "sent"]
+    assert await cm_legal.send_due(db, factory, background=False) == 0
+    await db.refresh(v)
+    assert v.emails_done_at is not None

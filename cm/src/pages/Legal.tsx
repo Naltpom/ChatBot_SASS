@@ -19,7 +19,7 @@ import { useSession } from '../session'
 // Ancres stables des titres (#instagram…), déclarées chez les plateformes : « 8. Instagram » -> instagram.
 function slug(children: unknown): string {
   const text = (Array.isArray(children) ? children : [children]).map(c => typeof c === 'string' ? c : '').join('')
-  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/^[0-9.\s]+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 

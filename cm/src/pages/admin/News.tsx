@@ -29,7 +29,9 @@ function Editor({ item, onClose, onSaved }: { item: AdminNews | null; onClose: (
   const run = useAdmin()
   const [f, setF] = useState({
     title: item?.title || '', body: item?.body || '', title_en: item?.title_en || '', body_en: item?.body_en || '',
-    platform: (item?.platform || 'all') as Platform, date: localInput(item?.date || new Date().toISOString()),
+    // Brouillon daté du passé (sa création) : publié maintenant, il prend la date du jour (l'API fait de même).
+    platform: (item?.platform || 'all') as Platform,
+    date: localInput(item && (item.published || new Date(item.date).getTime() > Date.now()) ? item.date : new Date().toISOString()),
   })
   const [english, setEnglish] = useState(!!(item?.title_en || item?.body_en))
   const [preview, setPreview] = useState(false)

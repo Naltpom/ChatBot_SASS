@@ -378,8 +378,12 @@ async def deliver(session_factory, version_id: int, user_ids: list[int], interva
             if i and interval:
                 await asyncio.sleep(interval)
             lang = resolve_lang(language, locale)
-            subject, text = build_email(v, (name or "").split(" ")[0] or email, lang)
-            sent = await email_service.deliver_account_email([email], subject, text, kind="cm_legal", lang=lang)
+            try:
+                subject, text = build_email(v, (name or "").split(" ")[0] or email, lang)
+                sent = await email_service.deliver_account_email([email], subject, text, kind="cm_legal", lang=lang)
+            except Exception:  # noqa: BLE001 - un e-mail raté ne bloque pas le reste du lot
+                logger.exception("cm : e-mail de texte légal en échec (version %s)", version_id)
+                sent = False
             ok += 1 if sent else 0
             await db.execute(update(CmLegalEmail).where(CmLegalEmail.version_id == version_id, CmLegalEmail.user_id == uid)
                              .values(status="sent" if sent else "failed", sent_at=utcnow() if sent else None))
@@ -408,7 +412,12 @@ async def send_due(db: AsyncSession, session_factory=None, background: bool = Tr
             continue
         ids = await _reserve(db, v)
         if not ids:
-            v.emails_done_at = now
+            # Fin seulement si plus personne n'attend : un lot réservé au même moment par un autre serveur (conflit,
+            # rien de rendu ici) ne clôt pas l'envoi.
+            left = select(User.id).where(_audience(v.published_at), User.id.not_in(
+                select(CmLegalEmail.user_id).where(CmLegalEmail.version_id == v.id)))
+            if not await db.scalar(select(left.exists())):
+                v.emails_done_at = now
             await db.commit()
             continue
         await db.commit()       # réservation posée avant le moindre envoi
