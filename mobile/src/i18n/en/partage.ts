@@ -136,6 +136,14 @@ const EN: Record<string, string> = {
   'Mes groupes': 'My groups',
   'A refusé': 'Declined',
   'Rejoignez « {groupe} » sur Chapote CM ({role}) : {url}': 'Join “{groupe}” on Chapote CM ({role}): {url}',
+  // Revue : adresse à confirmer, lien d'invitation, groupe sans partage, connexion dans un groupe
+  'E-mail de confirmation envoyé : ouvrez le lien qu’il contient, puis revenez accepter.': 'Confirmation email sent: open the link it contains, then come back to accept.',
+  'Pour accepter, confirmez d’abord votre adresse e-mail : cela prouve que l’invitation vous est bien destinée.': 'To accept, first confirm your email address: it proves the invite is really meant for you.',
+  'Confirmer mon adresse': 'Confirm my address',
+  'Donnez accès à vos comptes à un monteur, un client ou un associé : vous choisissez les comptes et ce qu’il peut faire. Ou rangez vos comptes en groupes (un par client) pour filtrer le planning et les statistiques.': 'Give an editor, a client or a partner access to your accounts: you choose the accounts and what they can do. Or sort your accounts into groups (one per client) to filter the schedule and stats.',
+  'Un lien reçu par message ne s’ouvre pas dans l’app ? Collez-le ici.': 'A link you got by message doesn’t open in the app? Paste it here.',
+  'J’ai un lien d’invitation': 'I have an invite link',
+  'Connectez un de vos comptes directement dans ce groupe :': 'Connect one of your accounts straight into this group:',
 }
 
 export default EN

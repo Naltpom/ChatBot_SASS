@@ -4,11 +4,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Share as RNShare, View } from 'react-native'
 import {
-  createGroup, createInviteLink, deleteGroup, GROUP_COLORS, PLATFORM_LABEL, revokeInviteLinks, updateGroup,
+  createGroup, createInviteLink, deleteGroup, GROUP_COLORS, openAuthorize, PLATFORM_LABEL, PLATFORMS, revokeInviteLinks, updateGroup,
   type Account, type CmRole, type GroupColor, type Platform,
 } from '../../lib/api'
 import {
-  getShares, giveAccess, putShare, removeEverywhere, removeShare, resendPerson, resendShare, setPersonRole,
+  getShares, giveAccess, putShare, removeEverywhere, removeShare, resendPerson, resendShare, setPersonRole, startOAuthInGroup,
   type ManagedGroup, type SharePerson, type Share,
 } from '../../lib/api-partage'
 import { useSession } from '../../lib/session'
@@ -21,6 +21,7 @@ import {
   accKey, addableToGroup, filterAccounts, fromKey, hasPending, listTools, lockedSpace, platformsOf, RESERVED, ROLE_NAME, ROLES,
   sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
 } from './logic'
+import { SECTION_PAGE } from '../accounts/logic'
 
 export const COLOR_LABEL: Record<GroupColor, string> = { blue: 'Bleu', orange: 'Orange', green: 'Vert', purple: 'Violet', pink: 'Rose', teal: 'Turquoise', amber: 'Ambre', slate: 'Gris',
   red: 'Rouge', indigo: 'Indigo', cyan: 'Cyan', lime: 'Citron vert', rose: 'Framboise', sky: 'Ciel', emerald: 'Émeraude', brown: 'Marron' }
@@ -96,6 +97,20 @@ export function AccountChecklist({ accounts, picked, onChange, lockOrg }: { acco
   )
   const sections = tools.sections && !q && !platform ? sectionsByGroup(shown, groups) : null
   const plats = platformsOf(accounts)
+  // Rendu par tranches de 50 (liste filtrée, ou section ouverte), comme Comptes ; « Tout cocher » et la case d'une
+  // section valent toujours pour toute la liste, pas seulement ce qui est affiché.
+  const [limit, setLimit] = useState<Record<string, number>>({})
+  useEffect(() => { setLimit(l => ({ ...l, flat: SECTION_PAGE })) }, [q, platform])
+  const paged = (key: string, list: Account[], sk = '') => {
+    const max = limit[key] ?? SECTION_PAGE
+    return (
+      <>
+        {list.slice(0, max).map(a => row(a, sk))}
+        {list.length > max ? <Button small kind="ghost" style={{ alignSelf: 'flex-start' }} title={t('Afficher {n} de plus', { n: Math.min(SECTION_PAGE, list.length - max) })}
+          onPress={() => setLimit(l => ({ ...l, [key]: max + SECTION_PAGE }))} /> : null}
+      </>
+    )
+  }
   return (
     <View style={{ gap: space.sm }}>
       {tools.search ? <SearchField value={q} onChangeText={setQ} placeholder={t('Rechercher un compte')} /> : null}
@@ -120,10 +135,10 @@ export function AccountChecklist({ accounts, picked, onChange, lockOrg }: { acco
               left={s.group ? <GroupDot color={s.group.color as GroupColor | null} /> : undefined} onPress={() => onChange(toggleAll(picked, keysOf(s.items)))} />
             <Button small kind="ghost" style={{ alignSelf: 'flex-start' }} title={isOpen ? t('Masquer') : t('Voir les comptes')}
               onPress={() => setOpen(o => isOpen ? o.filter(x => x !== s.key) : [...o, s.key])} />
-            {isOpen ? <View style={{ paddingLeft: space.lg }}>{s.items.map(a => row(a, s.key))}</View> : null}
+            {isOpen ? <View style={{ paddingLeft: space.lg }}>{paged(s.key, s.items, s.key)}</View> : null}
           </View>
         )
-      }) : shown.map(a => row(a))}
+      }) : paged('flat', shown)}
     </View>
   )
 }
@@ -244,6 +259,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
   const [ok, setOk] = useState('')
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState<string[] | null>(null)
+  const [connecting, setConnecting] = useState<Platform | null>(null)
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<CmRole>('editor')
   const [linkRole, setLinkRole] = useState<CmRole>('viewer')
@@ -291,7 +307,21 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
             </Row>
           </View>
         ) : g.can_rename && addable.length ? <Button small icon="plus" title={t('Ajouter des comptes')} style={{ alignSelf: 'flex-start', marginTop: space.sm }} onPress={() => setAdding([])} />
-          : !g.can_rename && g.can_share ? <Txt small muted>{t('Pour ajouter un de vos comptes à ce groupe, ouvrez ce groupe dans Partage sur le site et connectez-le depuis là.')}</Txt> : null}
+          : !g.can_rename && g.can_share ? (
+            // Administrateur du groupe sans en être le créateur : il y connecte un de SES comptes (spec §1.7).
+            <View style={{ gap: space.sm, marginTop: space.sm }}>
+              <Txt small muted>{t('Connectez un de vos comptes directement dans ce groupe :')}</Txt>
+              <Row wrap>
+                {PLATFORMS.map(p => (
+                  <Button key={p} small icon="plus" title={PLATFORM_LABEL[p]} disabled={connecting != null}
+                    onPress={() => { setConnecting(p); run(async () => {
+                      await openAuthorize((await startOAuthInGroup(p, g.org_id ?? null, g.id)).authorize_url)
+                      await reloadGroups(); onChanged()
+                    }).finally(() => setConnecting(null)) }} />
+                ))}
+              </Row>
+            </View>
+          ) : null}
       </View>
 
       {g.can_share ? (

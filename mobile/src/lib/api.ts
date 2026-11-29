@@ -58,7 +58,8 @@ export const RIGHTS_LABEL: Record<Rights, string> = { public_domain: 'Domaine pu
 export const RIGHTS_WARNING = '⚠️ Œuvre protégée : risque de réclamation de droits d’auteur (Content ID, son coupé, vidéo bloquée).'
 export const isRisky = (r: Rights | null | undefined) => r === 'protected' || r === 'unknown'
 export type CmRole = 'admin' | 'editor' | 'viewer'
-export interface Space { org_id: number | null; name: string; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage | null }
+/** `name` null : espace perso sans nom choisi (affiché « Mes comptes », voir spaceLabel). */
+export interface Space { org_id: number | null; name: string | null; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage | null }
 /** Stockage Drive de l'espace (obligatoire pour publier, voir docs/CM_ROUTINES.md §9). */
 export type StorageState = 'ok' | 'almost_full' | 'full' | 'missing'
 export type Retention = 'keep' | 'delete_after_publish' | 'delete_after_days'
@@ -419,7 +420,10 @@ export const getCapabilities = () => call<{ can_publish_any: boolean; accounts: 
 export interface Invitation {
   id: number; group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string
   owner: string | null; invited_by: string | null; accounts: number | { platform: Platform; id: number; name?: string | null }[]; created_at: string
+  /** Adresse pas encore confirmée : accepter est refusé (on propose de renvoyer l'e-mail de confirmation). */
+  needs_verification?: boolean
 }
+export const requestEmailVerification = () => send<{ ok?: boolean }>('POST', '/api/auth/verify-email/request', {})
 export const getInvitations = () => call<Invitation[]>('/api/cm/invitations')
 export const acceptInvitation = (id: number) => send<{ org_id: number }>('POST', `/api/cm/invitations/${id}/accept`)
 export const declineInvitation = (id: number) => send<{ ok: boolean }>('POST', `/api/cm/invitations/${id}/decline`)
@@ -484,3 +488,6 @@ export interface BioKey { id: number; name: string | null; created_at: string; l
 export const bioEnable = (name: string) => send<BioKey & { secret: string; recovery_codes: string[] | null }>('POST', '/api/cm/mobile/biometric/enable', { name })
 export const getBioKeys = () => call<BioKey[]>('/api/cm/mobile/biometric/keys')
 export const deleteBioKey = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/mobile/biometric/keys/${id}`)
+
+/** Nom affiché d'un espace : son nom, sinon « Mes comptes » pour l'espace perso (jamais « Espace perso »). */
+export const spaceLabel = (sp: Pick<Space, 'name' | 'org_id'>, tr: (k: string) => string) => sp.name || (sp.org_id == null ? tr('Mes comptes') : '')

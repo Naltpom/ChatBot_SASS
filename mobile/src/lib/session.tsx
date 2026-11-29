@@ -33,6 +33,8 @@ interface SessionCtx {
   setSel: (sel: string[]) => void
   caps: Capabilities | null
   invitations: Invitation[]
+  /** Invitations reçues relues (Partage à l'ouverture, renvoi d'une notification, compteurs de l'en-tête). */
+  reloadInvitations: () => Promise<void>
   reloadGroups: () => Promise<void>
   /** Espace d'un compte (pour agir sur un élément vu dans « Tous ») ; à défaut l'espace courant. */
   orgOf: (platform: string, id: number) => number | null
@@ -89,6 +91,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setReady(true)
     }
   }, [])
+
+  const reloadInvitations = useCallback(async () => {
+    if (!me) return
+    try { setInvitations(await getInvitations()) } catch { /* liste précédente gardée */ }
+  }, [me])
 
   const reloadGroups = useCallback(async () => {
     if (!me) { setGroups([]); setAccounts([]); return }
@@ -165,7 +172,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={{ me, ready, config, spaces, visibleSpaces, org, setOrg, groups, group, setGroup,
-      account, setAccount, accounts, sel, setSel, caps, invitations, reloadGroups, orgOf, scope, refresh, signedIn, signOut }}>
+      account, setAccount, accounts, sel, setSel, caps, invitations, reloadInvitations, reloadGroups, orgOf, scope, refresh, signedIn, signOut }}>
       {children}
     </Ctx.Provider>
   )

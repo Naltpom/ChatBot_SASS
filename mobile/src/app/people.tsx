@@ -6,13 +6,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
-import { acceptInvitation, declineInvitation, type Invitation } from '../lib/api'
+import { acceptInvitation, declineInvitation, requestEmailVerification, type Invitation } from '../lib/api'
 import {
   getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, saveDisplayName, type ManagedGroup, type SharePerson, type SharedWithMe,
 } from '../lib/api-partage'
 import { useLoad, useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import { GiveAccessSheet, GroupEditor, GroupSheet, nComptes, PersonSheet } from '../features/people/components'
+import { JoinByLink } from '../features/people/JoinByLink'
 import { filterPeople, hasPending, listTools, peopleByGroup, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View as Vue } from '../features/people/logic'
 import { showDialog } from '../ui/dialog'
 import { Avatar, Button, Card, Chip, Empty, Field, GroupDot, Icon, Label, Msg, Row, Screen, SearchField, Seg, Skeleton, Txt } from '../ui/kit'
@@ -25,6 +26,7 @@ function Invitations({ list, highlight, onStart, onAnswered }: { list: Invitatio
   const { c } = useTheme()
   const { refresh, reloadGroups } = useSession()
   const [err, setErr] = useState('')
+  const [sent, setSent] = useState(false)
   const answer = async (i: Invitation, yes: boolean) => {
     setErr(''); onStart()
     try {
@@ -33,9 +35,17 @@ function Invitations({ list, highlight, onStart, onAnswered }: { list: Invitatio
       onAnswered(yes ? t('Vous avez maintenant accès à « {group} ».', { group: i.group_name }) : t('Invitation refusée.'))
     } catch (e) { setErr((e as Error).message) }
   }
+  // Adresse pas encore confirmée : le serveur refuse d'accepter ; on renvoie l'e-mail de confirmation.
+  const confirm = async () => {
+    setErr('')
+    try { await requestEmailVerification(); setSent(true) } catch (e) { setErr((e as Error).message) }
+  }
   return (
     <Card style={{ borderColor: c.primary, borderWidth: 1 }}>
       <Label>{t('Invitations reçues')}</Label>
+      {list.some(i => i.needs_verification) ? <Msg kind={sent ? 'ok' : 'info'}>{sent
+        ? t('E-mail de confirmation envoyé : ouvrez le lien qu’il contient, puis revenez accepter.')
+        : t('Pour accepter, confirmez d’abord votre adresse e-mail : cela prouve que l’invitation vous est bien destinée.')}</Msg> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
       {list.map(i => {
         const n = Array.isArray(i.accounts) ? i.accounts.length : i.accounts
@@ -45,7 +55,9 @@ function Invitations({ list, highlight, onStart, onAnswered }: { list: Invitatio
             <Txt small muted>{[(i.invited_by || i.owner) && t('De {owner}', { owner: i.invited_by || i.owner }), nComptes(n), t(i.role_label)].filter(Boolean).join(' · ')}</Txt>
             <Row gap={space.sm}>
               <Button small flex title={t('Refuser')} onPress={() => answer(i, false)} />
-              <Button small flex kind="primary" title={t('Accepter')} onPress={() => answer(i, true)} />
+              {i.needs_verification
+                ? <Button small flex kind="primary" title={t('Confirmer mon adresse')} disabled={sent} onPress={confirm} />
+                : <Button small flex kind="primary" title={t('Accepter')} onPress={() => answer(i, true)} />}
             </Row>
           </View>
         )
@@ -188,7 +200,7 @@ function DisplayName() {
 export default function People() {
   const router = useRouter()
   const params = useLocalSearchParams<{ group?: string; person?: string; invitation?: string; view?: string }>()
-  const { groups, accounts, spaces, invitations, reloadGroups } = useSession()
+  const { groups, accounts, spaces, invitations, reloadGroups, reloadInvitations } = useSession()
   const people = useLoad(() => getSharingPeople(), [], 'partage.people')
   const withMe = useLoad(() => getSharedWithMe(), [], 'partage.withme')
   const [note, setNote] = useState<Note>(null)
@@ -202,6 +214,10 @@ export default function People() {
   // `groupsRead` : groupes relus, même vides (?group= d'un groupe disparu : la note au lieu d'attendre).
   const [groupsRead, setGroupsRead] = useState(false)
   useEffect(() => { reloadGroups().catch(() => {}).finally(() => setGroupsRead(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Invitations relues à l'ouverture et à chaque nouveau lien (notification touchée app ouverte : pas de retour au
+  // premier plan, donc pas de relecture par la session) ; « n'attend plus » seulement une fois relues.
+  const [invRead, setInvRead] = useState(false)
+  useEffect(() => { setInvRead(false); reloadInvitations().finally(() => setInvRead(true)) }, [params.invitation]) // eslint-disable-line react-hooks/exhaustive-deps
   // Écran déjà ouvert et nouveau lien (cloche, join) : les paramètres reprennent la main.
   useEffect(() => { if (params.view) setView(params.view as Vue) }, [params.view])
   useEffect(() => { if (params.group) setGroupId(Number(params.group) || null) }, [params.group])
@@ -233,21 +249,24 @@ export default function People() {
   }, [person, openPerson, people.data])
 
   return (
-    <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reload(); await reloadGroups(); setRefreshing(false) }}>
+    <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reload(); await Promise.all([reloadGroups(), reloadInvitations()]); setRefreshing(false) }}>
       <Txt muted>{t('Choisissez qui peut voir ou publier sur vos comptes.')}</Txt>
       {canGive && !nothing ? <Button kind="primary" icon="plus" title={t('Donner accès')} onPress={() => setGiving(true)} /> : null}
       {note ? <Msg kind={note.kind}>{note.text}</Msg> : null}
       {people.error ? <Msg kind="err">{people.error}</Msg> : null}
-      {highlight != null && !invitations.some(i => i.id === highlight) && !loading ? <Msg kind="info">{t('Cette invitation n’attend plus de réponse, ou elle a été envoyée à une autre adresse que la vôtre.')}</Msg> : null}
+      {highlight != null && invRead && !invitations.some(i => i.id === highlight) && !loading ? <Msg kind="info">{t('Cette invitation n’attend plus de réponse, ou elle a été envoyée à une autre adresse que la vôtre.')}</Msg> : null}
       {invitations.length ? <Invitations list={invitations} highlight={highlight} onStart={() => setHighlight(null)} onAnswered={text => done(text)} /> : null}
       {loading ? <Skeleton h={64} n={3} /> : null}
       {nothing ? (
         <Empty title={shareable.length ? t('Travaillez à plusieurs') : t('Rien de partagé pour l’instant')} icon="users"
           action={shareable.length
-            ? <Button kind="primary" icon="plus" title={t('Donner accès')} onPress={() => setGiving(true)} />
+            ? <View style={{ gap: space.sm, alignSelf: 'stretch' }}>
+                <Button kind="primary" icon="plus" title={t('Donner accès')} onPress={() => setGiving(true)} />
+                <Button icon="plus" title={t('Nouveau groupe')} onPress={() => setCreating(true)} />
+              </View>
             : <Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
           {shareable.length
-            ? t('Donnez accès à vos comptes à un monteur, un client ou un associé : vous choisissez les comptes et ce qu’il peut faire.')
+            ? t('Donnez accès à vos comptes à un monteur, un client ou un associé : vous choisissez les comptes et ce qu’il peut faire. Ou rangez vos comptes en groupes (un par client) pour filtrer le planning et les statistiques.')
             : t('Connectez un compte pour pouvoir le partager. Si quelqu’un partage ses comptes avec vous, son invitation apparaîtra ici.')}
         </Empty>
       ) : null}
@@ -256,6 +275,7 @@ export default function People() {
       {v.open === 'personnes' ? <PeopleView people={peopleList} onOpen={p => setPerson(p.email)} /> : null}
       {v.open === 'groupes' ? <GroupsView groups={mine} people={peopleList} canCreate={shareable.length > 0} onOpen={g => setGroupId(g.id)} onCreate={() => setCreating(true)} /> : null}
       {v.open === 'avec-moi' ? <WithMeView list={withMeList} onChanged={text => done(text)} /> : null}
+      {!loading ? <JoinByLink hint={t('Un lien reçu par message ne s’ouvre pas dans l’app ? Collez-le ici.')} /> : null}
       {!nothing && !loading ? <DisplayName /> : null}
       {!nothing && !loading ? <Txt small faint>{t('Un compte reste à la personne qui l’a connecté : retirer un accès ne le déconnecte pas, et vos publications restent.')}</Txt> : null}
 

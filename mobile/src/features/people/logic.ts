@@ -131,8 +131,10 @@ export function readParams(search: string | URLSearchParams): PageParams {
 }
 
 /** Vues à montrer (une vue vide n'a pas d'onglet) et vue ouverte : celle demandée si elle existe, sinon la première.
- *  « Mes groupes » existe dès que je peux créer un groupe (j'ai des comptes à moi) ou que j'en gère un. */
+ *  « Mes groupes » existe dès que j'en gère un, ou que je peux en créer (comptes à moi) et que la page a déjà
+ *  autre chose (personnes, partagé avec moi). Tout vide : l'état vide propose « Donner accès » et « Nouveau groupe ». */
 export function views(n: { people: number; groups: number; withMe: number; canCreate: boolean }, asked: View | null): { tabs: View[]; open: View | null } {
-  const tabs = VIEWS.filter(v => v === 'personnes' ? n.people > 0 : v === 'groupes' ? n.groups > 0 || (n.canCreate && n.people > 0) : n.withMe > 0)
+  const tabs = VIEWS.filter(v => v === 'personnes' ? n.people > 0
+    : v === 'groupes' ? n.groups > 0 || (n.canCreate && (n.people > 0 || n.withMe > 0)) : n.withMe > 0)
   return { tabs, open: asked && tabs.includes(asked) ? asked : tabs[0] ?? null }
 }
