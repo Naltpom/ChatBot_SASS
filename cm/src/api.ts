@@ -401,22 +401,6 @@ export const declineTransfer = (id: number) => send<{ ok: boolean }>('POST', `/a
 export const cancelTransfer = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/transfers/${id}`)
 export const claimAccount = (claim_token: string, org_id: number | null) => send<{ moved: boolean; moved_targets: number }>('POST', '/api/cm/accounts/claim', { claim_token, org_id })
 
-// Personnes et partage (par compte, par groupe ou tout l'espace)
-export interface PersonScope { all: boolean; groups: number[]; accounts: string[] }
-export interface Person {
-  user_id: number | null; invitation_id?: number; name: string | null; email: string; role: CmRole
-  owner: boolean; you: boolean; pending: boolean; scope: PersonScope
-}
-export interface People { org_id: number | null; name?: string; my_role: CmRole; can_manage: boolean; people: Person[] }
-export type ShareWhat = { platform: Platform; account_id: number } | { group_id: number } | { all: true }
-export const getPeople = (org: number | null, opts: ListOpts = {}) => call<People>(`/api/cm/people${q(org, { ...opts })}`)
-export const share = (org: number | null, email: string, role: CmRole, what: ShareWhat) =>
-  send<{ org_id: number; ok: boolean; invited?: boolean; message?: string }>('POST', '/api/cm/shares', { org_id: org, email, role, ...what })
-export const updatePerson = (org: number, email: string, role: CmRole, scope: PersonScope) =>
-  send<{ ok: boolean }>('PATCH', '/api/cm/people', { org_id: org, email, role, all: scope.all, groups: scope.groups, accounts: scope.accounts })
-export const removePerson = (org: number, email: string) => send<{ ok: boolean }>('POST', '/api/cm/people/remove', { org_id: org, email })
-export const accountAccess = (org: number | null, platform: Platform, id: number) =>
-  call<Person[]>(`/api/cm/shares/${platform}/${id}${org != null ? `?org_id=${org}` : ''}`)
 
 // Boîte de réception (commentaires, mot-clé, messages Instagram)
 export interface InboxAccount {
@@ -471,7 +455,7 @@ export interface VideoSheet {
 }
 export const getVideoSheet = (org: ScopeArg, id: number) => call<VideoSheet>(`/api/cm/videos/${id}/sheet${q(org)}`)
 
-// Partage par groupe, invitations reçues, capacités, nom de l'espace perso (docs/CM_ROUTINES.md §10)
+// Partage par groupe, invitations reçues, capacités (docs/CM_ROUTINES.md §10 ; page Partage : ./api/partage.ts)
 export interface GroupShare { id: number; email: string; name?: string | null; role: CmRole; role_label?: string; status: 'pending' | 'accepted' | 'declined'; created_at?: string }
 export const getGroupShares = (id: number) => call<GroupShare[]>(`/api/cm/groups/${id}/shares`)
 export const addGroupShare = (id: number, email: string, role: CmRole) => send<GroupShare>('POST', `/api/cm/groups/${id}/shares`, { email, role })
@@ -485,9 +469,6 @@ export const acceptInvitation = (id: number) => send<{ org_id: number }>('POST',
 export const declineInvitation = (id: number) => send<{ status: string }>('POST', `/api/cm/invitations/${id}/decline`)
 export interface Capabilities { can_publish_any: boolean; accounts: { key: string; platform: Platform; id: number; org_id: number | null; role: CmRole; owner: string | null; mine: boolean }[] }
 export const getCapabilities = () => call<Capabilities>('/api/cm/me/capabilities')
-export interface Profile { perso_name: string; palette: 'warm' | 'ocean' | 'forest'; theme: 'system' | 'light' | 'dark'; prefs_rev: number }
-export const getProfile = () => call<Profile>('/api/cm/profile')
-export const saveProfile = (perso_name: string) => send<Profile>('PATCH', '/api/cm/profile', { perso_name })
 
 // Mon compte (même compte que chapote.fr) : nom, mot de passe, double authentification, appareils de l'app.
 export interface TwoFAStatus { totp_enabled: boolean; passkeys: { id: number; name: string | null }[]; recovery_remaining: number; required: boolean; enabled: boolean }
