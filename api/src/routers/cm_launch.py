@@ -263,7 +263,8 @@ def _beta_email(user: User, e: Optional[CmWaitlist]) -> tuple[str, str]:
     if e is not None and e.android:
         lines += [tr("Pour l'app Android : rejoignez le test sur Google Play avec le compte Google que vous nous avez donné.", lang)]
         if settings.CM_PLAY_TEST_URL:
-            lines += ["", settings.CM_PLAY_TEST_URL]
+            # Pas seul sur sa ligne : sinon le gabarit en ferait un 2e bouton « Ouvrir Chapote CM ».
+            lines += ["", tr("Lien du test Android : {}", lang).replace("{}", settings.CM_PLAY_TEST_URL)]
         lines += ["", tr("Google Play demande de garder l'app installée 14 jours pendant le test.", lang), ""]
     lines += [tr("Vos retours sont la vraie monnaie de la bêta : répondez simplement à cet e-mail.", lang), "",
               tr("Nathan, créateur de Chapote", lang)]
@@ -274,7 +275,8 @@ def _welcome_email(user: User, e: CmWaitlist, position: Optional[int]) -> tuple[
     lang = e.lang
     url = settings.CM_URL.rstrip("/")
     lines = [_greeting(user.name or "", lang), "",
-             tr("Votre place sur la liste de Chapote CM est réservée : vous êtes le n° {}.", lang).replace("{}", str(position or "")), "",
+             tr("Votre place sur la liste de Chapote CM est réservée : vous êtes le n° {}.", lang)
+             .replace("{}", str(position or "")).replace("n° ", "n°\u00a0"), "",
              tr("Nous ouvrons la bêta par petits groupes, pour écouter chaque retour. Vous recevrez un e-mail dès que votre accès est prêt.", lang), "",
              tr("En attendant, complétez votre profil bêta (une minute) : c'est ce qui nous aide à choisir les premiers bêta-testeurs, et les testeurs de l'app Android passent en premier.", lang), "",
              f"{url}/", "",
@@ -294,7 +296,7 @@ async def _send_welcome(db: AsyncSession, user: User, e: CmWaitlist, position: O
         return
     e.welcomed_at = now
     subject, text = _welcome_email(user, e, position)
-    send_account_email([user.email], subject, text, error_label="cm waitlist welcome", kind="welcome",
+    send_account_email([user.email], subject, text, error_label="cm waitlist welcome", kind="cm_waitlist",
                        from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang)
 
 
@@ -323,7 +325,7 @@ async def admin_access(user_id: int, body: AccessIn, db: AsyncSession = Depends(
     await db.commit()
     if body.email and body.access and before not in launch.GRANTED:
         subject, text = _beta_email(u, e)
-        send_account_email([u.email], subject, text, error_label="cm beta access", kind="welcome",
+        send_account_email([u.email], subject, text, error_label="cm beta access", kind="cm_beta",
                            from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang if e else None)
     return {"user_id": u.id, "cm_access": u.cm_access}
 
@@ -376,6 +378,6 @@ async def admin_notify_open(db: AsyncSession = Depends(get_db), _: User = Depend
     await db.commit()
     for e, u in rows:
         subject, text = _open_email(u, e)
-        send_account_email([u.email], subject, text, error_label="cm open notify", kind="welcome",
+        send_account_email([u.email], subject, text, error_label="cm open notify", kind="cm_open",
                            from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang)
     return {"sent": len(rows)}
