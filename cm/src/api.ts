@@ -108,11 +108,11 @@ export class ApiError extends Error {
   constructor(public status: number, message: string, public data?: Record<string, any>) { super(message) }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (await callRaw<T>(path, init)).body
 }
 
-async function callRaw<T>(path: string, init?: RequestInit): Promise<{ body: T; res: Response }> {
+export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ body: T; res: Response }> {
   let res: Response
   try {
     res = await fetch(path, {
@@ -141,7 +141,7 @@ async function callRaw<T>(path: string, init?: RequestInit): Promise<{ body: T; 
 
 /** Une page de résultats et le curseur de la suivante (en-tête X-Next-Cursor). */
 export interface Page<T> { items: T[]; next: string | null }
-async function callPage<T>(path: string): Promise<Page<T>> {
+export async function callPage<T>(path: string): Promise<Page<T>> {
   const { body, res } = await callRaw<T[]>(path)
   return { items: body, next: res.headers.get('X-Next-Cursor') }
 }
