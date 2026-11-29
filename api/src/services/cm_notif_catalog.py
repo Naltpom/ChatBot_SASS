@@ -1,0 +1,178 @@
+"""Catalogue des notifications de Chapote CM : la seule liste des types, avec leurs règles.
+
+Chaque type a une clé (celle des réglages), un libellé et une description (français, anglais), une catégorie
+(rangement de la page Notifications), un niveau d'importance par défaut, les plateformes qui le produisent et
+les canaux qu'on peut régler. Tout le reste en découle : la page Notifications (web et app) n'affiche que les
+types que la personne peut recevoir, le moteur d'envoi (services/cm_push.py) applique les mêmes règles.
+
+Canaux : `phone` (tous les téléphones de la personne, app Chapote CM), `web` (tous ses navigateurs, Web Push),
+`email`. La cloche du site reçoit toujours tout (30 jours d'historique) ; sa pastille ne compte que ce que la
+personne veut voir (au moins un canal actif pour ce type et ce compte, ou un type « cloche toujours »).
+
+Niveaux (fixés par un admin de la plateforme, l'utilisateur garde le dernier mot) et réglages PAR DÉFAUT :
+- critique  : téléphone, navigateur et e-mail activés (si le type a un e-mail) ;
+- important : téléphone, navigateur et e-mail activés (si le type a un e-mail) ;
+- info      : téléphone et navigateur activés ; pas d'e-mail proposé.
+L'e-mail n'existe que pour les alertes qui demandent une action (échec, compte à reconnecter, permissions,
+stockage, nouvelle connexion) : jamais pour les commentaires ni les messages privés (spam, et le texte d'un
+message privé n'a rien à faire dans une boîte mail). Exception par compte « L'important seulement » : les types
+de niveau critique ou important.
+
+« Un compte doit être reconnecté » : cloche et e-mail toujours actifs (sinon les publications du compte restent
+en pause sans que personne ne le sache) ; téléphone et navigateur réglables.
+
+Niveaux réglés par l'admin : `levels(db)` part des niveaux du catalogue et applique ceux que rend le chargeur
+enregistré par `set_level_loader()` (le chantier admin y branche sa table ; sans chargeur : le catalogue).
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Awaitable, Callable, Optional
+
+logger = logging.getLogger(__name__)
+
+LEVELS = ("critique", "important", "info")
+CHANNELS = ("phone", "web", "email")
+CATEGORIES = ("important", "publications", "communaute", "securite")
+CATEGORY_LABEL = {
+    "important": ("Important", "Important"),
+    "publications": ("Publications", "Posts"),
+    "communaute": ("Communauté", "Community"),
+    "securite": ("Sécurité", "Security"),
+}
+LEVEL_LABEL = {"critique": ("Critique", "Critical"), "important": ("Important", "Important"), "info": ("Info", "Info")}
+PLATFORMS = ("tiktok", "youtube", "instagram")
+
+
+@dataclass(frozen=True)
+class NotifType:
+    key: str
+    label: str
+    label_en: str
+    description: str
+    description_en: str
+    category: str
+    level: str                                   # niveau par défaut (avant réglage de l'admin)
+    platforms: Optional[tuple[str, ...]] = None  # plateformes qui le produisent (None : toutes, ou sans compte)
+    email: bool = False                          # un e-mail existe pour ce type
+    always: tuple[str, ...] = ()                 # canaux impossibles à couper (« bell », « email »)
+    account: bool = True                         # lié à un compte : exceptions par compte possibles
+    instagram_api_only: bool = False             # Instagram : seulement les comptes connectés par l'API officielle
+    quiet_when_on_site: bool = True              # pas de téléphone si la personne est sur le site au même moment
+    bell_kind: str = ""                          # cm_notifications.kind (stable : lu par les apps déjà installées)
+    legacy: Optional[str] = None                 # ancienne clé du réglage par appareil (« draft » …)
+
+    def text(self, lang: Optional[str]) -> tuple[str, str]:
+        return (self.label_en, self.description_en) if lang == "en" else (self.label, self.description)
+
+    def applies(self, platform: Optional[str], ig_mode: Optional[str] = None) -> bool:
+        """Ce type peut-il venir d'un compte de cette plateforme (et de ce mode Instagram) ?"""
+        if platform is None or self.platforms is None:
+            return True
+        if platform not in self.platforms:
+            return False
+        return not (self.instagram_api_only and platform == "instagram" and ig_mode not in (None, "api"))
+
+
+TYPES: dict[str, NotifType] = {t.key: t for t in (
+    NotifType("failed", "Une publication a échoué", "A post failed",
+              "Vous pouvez la relancer depuis le planning.", "You can retry it from the schedule.",
+              "important", "important", email=True, bell_kind="failed", legacy="failed"),
+    NotifType("reconnect", "Un compte doit être reconnecté", "An account needs to be reconnected",
+              "Sinon les publications de ce compte sont en pause.", "Otherwise posts on this account are on hold.",
+              "important", "critique", email=True, always=("bell", "email"), bell_kind="reconnect"),
+    NotifType("permissions", "Nouvelles permissions à accorder", "New permissions to grant",
+              "Une reconnexion active les commentaires ou les messages du compte.",
+              "Reconnecting turns on the account's comments or messages.",
+              "important", "important", platforms=("instagram", "youtube"), email=True,
+              instagram_api_only=True, bell_kind="reconnect"),
+    NotifType("storage", "Stockage presque plein ou plein", "Storage almost full or full",
+              "Google Drive à 90 % puis à 100 % : les nouvelles publications sont bloquées quand il est plein.",
+              "Google Drive at 90% then 100%: new posts are blocked when it is full.",
+              "important", "important", email=True, account=False, bell_kind="storage", legacy="storage"),
+    NotifType("published", "Vidéo publiée", "Video posted",
+              "Chaque vidéo mise en ligne.", "Every video that goes live.",
+              "publications", "info", bell_kind="published", legacy="published"),
+    NotifType("tiktok_inbox", "À terminer dans TikTok", "Finish in TikTok",
+              "La vidéo attend dans votre boîte TikTok : ouvrez TikTok pour la publier.",
+              "The video is waiting in your TikTok inbox: open TikTok to post it.",
+              "publications", "important", platforms=("tiktok",), bell_kind="draft", legacy="draft"),
+    NotifType("drafts_ready", "Nouvelles vidéos à valider", "New videos to review",
+              "Vidéos préparées automatiquement depuis votre Drive.", "Videos prepared automatically from your Drive.",
+              "publications", "info", account=False, bell_kind="drafts_ready"),
+    NotifType("comments", "Nouveaux commentaires", "New comments",
+              "Sur YouTube et Instagram.", "On YouTube and Instagram.",
+              "communaute", "info", platforms=("youtube", "instagram"), bell_kind="comments", legacy="comments"),
+    NotifType("messages", "Messages privés Instagram", "Instagram direct messages",
+              "Comptes Instagram connectés officiellement.", "Instagram accounts connected officially.",
+              "communaute", "info", platforms=("instagram",), instagram_api_only=True, bell_kind="messages",
+              legacy="messages"),
+    NotifType("new_login", "Nouvelle connexion", "New sign-in",
+              "Une connexion à votre compte depuis un appareil inconnu.", "A sign-in to your account from an unknown device.",
+              "securite", "critique", email=True, account=False, quiet_when_on_site=False, bell_kind="new_login"),
+)}
+
+# Ancienne clé du réglage par appareil (app déjà installée, ancien site) → type du catalogue.
+LEGACY_KEYS: dict[str, str] = {t.legacy: t.key for t in TYPES.values() if t.legacy}
+# Ligne de la cloche (cm_notifications.kind) → type, pour les lignes écrites avant `data.pref`.
+BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "draft": "tiktok_inbox",
+                              "comments": "comments", "messages": "messages", "storage": "storage",
+                              "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login"}
+
+
+def email_offered(t: NotifType, level: str) -> bool:
+    """Colonne E-mail proposée : type avec e-mail et niveau critique ou important (toujours si imposé)."""
+    return "email" in t.always or (t.email and level in ("critique", "important"))
+
+
+def defaults(t: NotifType, level: str) -> dict[str, bool]:
+    """Réglage par défaut de chaque canal pour ce type à ce niveau."""
+    return {"phone": True, "web": True, "email": email_offered(t, level)}
+
+
+def important(level: str) -> bool:
+    return level in ("critique", "important")
+
+
+# --------------------------------------------------------------------------
+# Niveaux réglés par l'admin de la plateforme (point d'extension)
+# --------------------------------------------------------------------------
+
+LevelLoader = Callable[[object], Awaitable[dict]]
+_level_loader: Optional[LevelLoader] = None
+
+
+def set_level_loader(loader: Optional[LevelLoader]) -> None:
+    """Branche la lecture des niveaux choisis par l'admin : `async loader(db) -> {clé: niveau}`.
+    Les clés ou niveaux inconnus sont ignorés ; une erreur du chargeur laisse les niveaux du catalogue."""
+    global _level_loader
+    _level_loader = loader
+
+
+async def levels(db) -> dict[str, str]:
+    """Niveau effectif de chaque type : catalogue, puis réglages de l'admin s'il y en a."""
+    out = {k: t.level for k, t in TYPES.items()}
+    if _level_loader is None:
+        return out
+    try:
+        overrides = await _level_loader(db) or {}
+    except Exception:  # noqa: BLE001 - une table admin absente ou cassée ne bloque jamais les notifications
+        logger.exception("cm notifications : niveaux de l'admin illisibles, niveaux du catalogue utilisés")
+        return out
+    for k, v in overrides.items():
+        if k in out and v in LEVELS:
+            out[k] = v
+    return out
+
+
+def catalog_out(lang: Optional[str], lvls: dict[str, str]) -> list[dict]:
+    """Le catalogue tel que le lit un client (libellés dans sa langue), dans l'ordre d'affichage."""
+    out = []
+    for t in TYPES.values():
+        label, desc = t.text(lang)
+        lvl = lvls.get(t.key, t.level)
+        out.append({"key": t.key, "label": label, "description": desc, "category": t.category, "level": lvl,
+                    "platforms": list(t.platforms) if t.platforms else None, "account_scoped": t.account,
+                    "email_offered": email_offered(t, lvl), "always": list(t.always), "defaults": defaults(t, lvl)})
+    return out

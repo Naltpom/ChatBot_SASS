@@ -20,8 +20,11 @@ Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes qu
    l'appareil le refuse aussitôt (services/auth_sessions.check_session).
 3. `POST /logout {refresh_token}` : révoque l'appareil. `GET /devices` / `DELETE /devices/{id}` :
    ses appareils (depuis le site ou l'app).
-4. `PUT /push {refresh_token, push_token, prefs}` : jeton de notifications Expo et choix
-   (vidéo publiée, échec, brouillon TikTok, nouveaux commentaires). Envoi : services/cm_push.py.
+4. `PUT /push {refresh_token, push_token?, prefs?, locale?}` : jeton de notifications Expo de ce téléphone.
+   `prefs` (ancien réglage par appareil, versions de l'app déjà installées) est traduit en réglages de la
+   personne, canal téléphone (services/cm_notif_prefs.py) ; la réponse les présente dans l'ancien format, avec
+   `device_id` et `receive` (« Recevoir ici », réglé par PATCH /api/cm/notifications/settings).
+   Envoi : services/cm_push.py.
 """
 import base64
 import hashlib
@@ -48,7 +51,7 @@ from src.core.time import utcnow
 from src.models.cm_mobile import CmAppOpen, CmFeedback, CmMobileDevice, CmUserIdentity
 from src.models.user import User
 from src.i18n import browser_lang, tr
-from src.services import auth_sessions
+from src.services import auth_sessions, cm_notif_prefs
 from src.services.captcha import verify_turnstile_token
 from src.services.email_service import send_account_email
 from src.services.user_apps import client_ip
@@ -65,9 +68,6 @@ IDLE_LIMIT = timedelta(days=7)
 REDIRECT_RE = re.compile(r"^(chapotecm|exp|exps)://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$")
 CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 PUSH_RE = re.compile(r"^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$")
-PREF_KEYS = ("published", "failed", "draft", "comments", "storage", "messages")
-# Réglage par compte : « instagram:9:messages » = false coupe les messages privés de ce compte sur cet appareil.
-ACCOUNT_PREF_RE = re.compile(r"^(instagram|tiktok|youtube):\d{1,10}:(comments|messages)$")
 
 code_store = SingleUseTokens("rl:cmmobcode:", int(CODE_TTL.total_seconds()))
 connect_limiter = RateLimiter("rl:cmmobconnect:", 30, 3600)
@@ -377,6 +377,8 @@ async def refresh(body: RefreshIn, request: Request, db: AsyncSession = Depends(
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Compte désactivé.")
     dev.last_used_at = utcnow()
+    # Langue affichée par l'app (langue « Automatique » des notifications de ce téléphone).
+    dev.locale = cm_notif_prefs.client_locale(request.headers) or dev.locale
     # Ouverte à nouveau : le prochain avertissement « déconnexion demain » pourra repartir.
     from src.models.cm_mobile import CmPushEvent
     await db.execute(delete(CmPushEvent).where(CmPushEvent.kind == "idle", CmPushEvent.ref_id == dev.id))
@@ -429,25 +431,24 @@ class PushIn(BaseModel):
     refresh_token: str = Field(..., max_length=200)
     push_token: Optional[str] = Field(None, max_length=255)
     prefs: Optional[dict[str, bool]] = None
+    locale: Optional[str] = Field(None, max_length=10)
 
 
-def _prefs(raw: Optional[dict]) -> dict:
-    raw = raw or {}
-    out = {k: bool(raw.get(k, True)) for k in PREF_KEYS}
-    # Seuls les comptes coupés sont gardés (au plus 200) : « vrai » = valeur par défaut.
-    muted = [k for k, v in raw.items() if ACCOUNT_PREF_RE.match(str(k)) and v is False][:200]
-    out.update({k: False for k in muted})
-    return out
+async def _push_out(db: AsyncSession, dev: CmMobileDevice) -> dict:
+    """Ancien format (réglage du téléphone) lu dans les réglages de la personne, canal téléphone."""
+    prefs = await cm_notif_prefs.prefs_of(db, dev.user_id)
+    return {"enabled": bool(dev.push_token), "prefs": prefs.legacy_view("phone"), "device_id": dev.id,
+            "receive": dev.enabled}
 
 
 @router.get("/push")
 async def get_push(refresh_token: str, db: AsyncSession = Depends(get_db)):
     dev = await _device(db, refresh_token)
-    return {"enabled": bool(dev.push_token), "prefs": _prefs(dev.push_prefs)}
+    return await _push_out(db, dev)
 
 
 @router.put("/push")
-async def put_push(body: PushIn, db: AsyncSession = Depends(get_db)):
+async def put_push(body: PushIn, request: Request, db: AsyncSession = Depends(get_db)):
     dev = await _device(db, body.refresh_token)
     if body.push_token is not None and body.push_token != "" and not PUSH_RE.match(body.push_token):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Jeton de notifications invalide")
@@ -459,10 +460,15 @@ async def put_push(body: PushIn, db: AsyncSession = Depends(get_db)):
                     CmMobileDevice.push_token == token, CmMobileDevice.id != dev.id))).scalars():
                 other.push_token = None
         dev.push_token = token
+    locale = cm_notif_prefs.locale_of(body.locale) or cm_notif_prefs.client_locale(request.headers)
+    if locale:
+        dev.locale = locale
     if body.prefs is not None:
-        dev.push_prefs = _prefs({**_prefs(dev.push_prefs), **body.prefs})
+        prefs = await cm_notif_prefs.prefs_of(db, dev.user_id)
+        prefs.apply_legacy("phone", body.prefs)
+        await cm_notif_prefs.save_prefs(db, dev.user_id, prefs)
     await db.commit()
-    return {"enabled": bool(dev.push_token), "prefs": _prefs(dev.push_prefs)}
+    return await _push_out(db, dev)
 
 
 # --------------------------------------------------------------------------

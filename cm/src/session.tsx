@@ -9,6 +9,7 @@ import {
   type Account, type Capabilities, type CmRole, type Config, type Group, type Me, type Scope, type Space,
 } from './api'
 import { t } from './i18n'
+import { disablePush } from './webpush'
 
 interface SessionCtx {
   me: Me | null
@@ -159,7 +160,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const setGroup = (id: number | null) => setSel({ groups: id == null ? [] : [id], account: null })
   const toggleGroup = (id: number) => setSel({ groups: sel.groups.includes(id) ? sel.groups.filter(x => x !== id) : [...sel.groups, id], account: null })
   const setAccount = (key: string | null) => setSel({ groups: key ? [] : sel.groups, account: key })
-  const signOut = async () => { try { await apiLogout() } finally { cache.clear(); setMe(null) } }
+  // Ce navigateur cesse de recevoir les notifications (abonnement retiré avant de couper la session).
+  const signOut = async () => { try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null) } }
 
   const scope = useMemo<Scope>(() => {
     if (account) {

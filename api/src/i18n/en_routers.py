@@ -184,6 +184,16 @@ EN = {
     "Jeton de notifications invalide": "Invalid notification token",
     "Les notifications du navigateur ne sont pas activées sur Chapote.": "Browser notifications aren't enabled on Chapote.",
     "Abonnement du navigateur invalide.": "Invalid browser subscription.",
+    # ---- cm_notifications.py : réglages des notifications (services/cm_notif_prefs.py)
+    "Navigateur": "Browser",
+    "Appareil introuvable.": "Device not found.",
+    "Type de notification inconnu.": "Unknown notification type.",
+    "Ce réglage ne peut pas être coupé : sans lui, les publications du compte restent en pause.":
+        "This setting can't be turned off: without it, posts on the account stay on hold.",
+    "Pas d'e-mail pour ce type de notification.": "There's no email for this type of notification.",
+    "Réglage de compte invalide.": "Invalid account setting.",
+    "Type de notification inconnu pour ce compte.": "Unknown notification type for this account.",
+    "Trop de comptes réglés à part.": "Too many accounts with their own settings.",
     "Adresse d'autorisation non acceptée": "Authorization address not accepted",
     "Acceptez les conditions pour continuer.": "Accept the terms to continue.",
     "Prénom et nom obligatoires.": "First and last name are required.",
