@@ -120,6 +120,11 @@ const EN: Record<string, string> = {
   'Votre nom affiché': 'Your display name',
   'Ce que voient les personnes avec qui vous partagez, dans leurs invitations et leur page Partage. C’est aussi le nom de votre compte.': 'What the people you share with see, in their invitations and on their Sharing page. It is also your account name.',
   'Compte {platform} connecté et ajouté au groupe.': '{platform} account connected and added to the group.',
+  // Revue : adresse à confirmer avant d'accepter, groupe sans partage
+  'Confirmer mon adresse': 'Confirm my address',
+  'E-mail de confirmation envoyé : ouvrez le lien qu’il contient, puis revenez accepter.': 'Confirmation email sent: open the link it contains, then come back to accept.',
+  'Pour accepter, confirmez d’abord votre adresse e-mail : cela prouve que l’invitation vous est bien destinée.': 'To accept, first confirm your email address: it proves the invite is really meant for you.',
+  'Donnez accès à vos comptes à un monteur, un client ou un associé : vous choisissez les comptes et ce qu’il peut faire. Ou rangez vos comptes en groupes (un par client) pour filtrer le planning et les statistiques.': 'Give an editor, a client or a partner access to your accounts: you choose the accounts and what they can do. Or sort your accounts into groups (one per client) to filter the schedule and stats.',
 }
 
 export default EN

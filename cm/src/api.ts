@@ -8,7 +8,7 @@ export type Platform = 'tiktok' | 'youtube' | 'instagram'
 export const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram']
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram' }
 
-export interface Me { id: number; email: string; name: string; avatar_url?: string | null; auth_source?: 'local' | 'google'; is_superadmin?: boolean }
+export interface Me { id: number; email: string; name: string; avatar_url?: string | null; auth_source?: 'local' | 'google'; is_superadmin?: boolean; email_verified?: boolean }
 export interface TwoFAChallenge { twofa_required: true; challenge: string; methods: { totp: boolean; passkey: boolean; recovery: boolean } }
 
 export interface Stats {
@@ -64,7 +64,7 @@ export interface Storage {
   connected: boolean; email: string | null; folder_url?: string | null; quota_gb: number | null; used_bytes: number; drive_free_bytes: number | null
   retention: Retention | null; delete_after_days: number | null; state: StorageState; max_quota_gb?: number | null
 }
-export interface Space { org_id: number | null; name: string; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage }
+export interface Space { org_id: number | null; name: string | null; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage }
 export type GroupColor = 'blue' | 'orange' | 'green' | 'purple' | 'pink' | 'teal' | 'amber' | 'slate'
   | 'red' | 'indigo' | 'cyan' | 'lime' | 'rose' | 'sky' | 'emerald' | 'brown'
 export const GROUP_COLORS: GroupColor[] = ['blue', 'sky', 'cyan', 'teal', 'emerald', 'green', 'lime', 'amber', 'orange', 'brown', 'red', 'rose', 'pink', 'purple', 'indigo', 'slate']
@@ -468,7 +468,10 @@ export const removeGroupShare = (id: number, shareId: number) => send<{ ok: bool
 export interface Invitation {
   id: number; group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string
   owner: string | null; invited_by: string | null; accounts: number; created_at: string
+  /** Adresse pas encore confirmée : accepter est refusé (on propose de renvoyer l'e-mail de confirmation). */
+  needs_verification?: boolean
 }
+export const requestEmailVerification = () => send<{ ok?: boolean }>('POST', '/api/auth/verify-email/request')
 export const getInvitations = () => call<Invitation[]>('/api/cm/invitations')
 export const acceptInvitation = (id: number) => send<{ org_id: number }>('POST', `/api/cm/invitations/${id}/accept`)
 export const declineInvitation = (id: number) => send<{ status: string }>('POST', `/api/cm/invitations/${id}/decline`)

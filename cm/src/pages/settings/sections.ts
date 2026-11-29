@@ -4,12 +4,13 @@ import type { IconName } from '../../components/ui'
 
 export type SectionId = 'compte' | 'preferences' | 'notifications' | 'securite' | 'stockage' | 'assistant-ia' | 'aide'
 
-export const SECTIONS: { id: SectionId; label: string; icon: IconName }[] = [
+/** `short` : titre de la barre du haut (téléphone : place comptée) ; `label` reste celui du sommaire et de la page. */
+export const SECTIONS: { id: SectionId; label: string; short?: string; icon: IconName }[] = [
   { id: 'compte', label: 'Mon compte', icon: 'users' },
   { id: 'preferences', label: 'Préférences', icon: 'settings' },
   { id: 'notifications', label: 'Notifications', icon: 'bell' },
-  { id: 'securite', label: 'Sécurité et connexion', icon: 'shield' },
-  { id: 'stockage', label: 'Stockage Google Drive', icon: 'layers' },
+  { id: 'securite', label: 'Sécurité et connexion', short: 'Sécurité', icon: 'shield' },
+  { id: 'stockage', label: 'Stockage Google Drive', short: 'Stockage', icon: 'layers' },
   { id: 'assistant-ia', label: 'Assistant IA', icon: 'bolt' },
   { id: 'aide', label: 'Aide et à propos', icon: 'info' },
 ]

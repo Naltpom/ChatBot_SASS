@@ -7,7 +7,8 @@
 // Sans session, /partage?… passe par la connexion ou l'inscription (?suite=) puis revient ici.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { acceptInvitation, declineInvitation, getInvitations, removeGroupShare, type CmRole, type Invitation } from '../api'
+import { getInvitations, removeGroupShare, type CmRole } from '../api'
+import { Invitations } from '../components/Invitations'
 import {
   acceptInviteLink, getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, previewInviteLink, removeEverywhere,
   resendPerson, saveDisplayName, setPersonRole, type ManagedGroup, type SharePerson, type SharedWithMe,
@@ -60,49 +61,6 @@ function LinkInvite({ token, onDone, onClose }: { token: string; onDone: (text: 
         <button type="button" className="btn grow" onClick={onClose}>{d?.already_member || info.error ? t('Fermer') : t('Plus tard')}</button>
         {d && !d.already_member && <button type="button" className="btn btn-primary grow" disabled={busy} onClick={join}>{t('Rejoindre')}</button>}
       </div>
-    </section>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Invitations reçues
-// ---------------------------------------------------------------------------
-
-function Invitations({ list, highlight, onAnswered }: { list: Invitation[]; highlight: number | null; onAnswered: (text: string) => void }) {
-  const { refresh, reloadGroups } = useSession()
-  const [busy, setBusy] = useState<number | null>(null)
-  const [err, setErr] = useState('')
-  const ref = useRef<HTMLLIElement>(null)
-  useEffect(() => { ref.current?.scrollIntoView({ block: 'center' }) }, [highlight])
-  const answer = async (i: Invitation, yes: boolean) => {
-    setBusy(i.id); setErr('')
-    try {
-      if (yes) await acceptInvitation(i.id); else await declineInvitation(i.id)
-      await refresh(); await reloadGroups()
-      onAnswered(yes ? t('Vous avez maintenant accès à « {group} ».', { group: i.group_name }) : t('Invitation refusée.'))
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(null) }
-  }
-  return (
-    <section className="card col" aria-labelledby="t-inv" style={{ gap: 6, borderColor: 'var(--primary)' }}>
-      <h2 id="t-inv">{t('Invitations reçues')}</h2>
-      {err && <Msg kind="err">{err}</Msg>}
-      <ul className="list">
-        {list.map(i => (
-          <li key={i.id} ref={i.id === highlight ? ref : undefined} style={{ flexWrap: 'wrap', ...(i.id === highlight ? { background: 'var(--surface-2)', margin: '0 -12px', padding: '12px' } : {}) }}>
-            <GroupDot color={i.group_color} />
-            <div className="grow" style={{ flex: '1 1 200px', minWidth: 0 }}>
-              <div className="strong ellipsis">{i.group_name}</div>
-              <div className="tiny muted">
-                {[(i.invited_by || i.owner) && t('De {owner}', { owner: i.invited_by || i.owner }), n_comptes(i.accounts), t(i.role_label)].filter(Boolean).join(' · ')}
-              </div>
-            </div>
-            <div className="row-nw" style={{ gap: 8, marginLeft: 'auto' }}>
-              <button type="button" className="btn btn-sm" disabled={busy === i.id} onClick={() => answer(i, false)}>{t('Refuser')}</button>
-              <button type="button" className="btn btn-sm btn-primary" disabled={busy === i.id} onClick={() => answer(i, true)}>{t('Accepter')}</button>
-            </div>
-          </li>
-        ))}
-      </ul>
     </section>
   )
 }
@@ -428,10 +386,13 @@ export default function People() {
       {nothing && (
         <Empty title={shareable.length ? t('Travaillez à plusieurs') : t('Rien de partagé pour l’instant')} icon="users">
           <p style={{ margin: '0 0 14px' }}>{shareable.length
-            ? t('Donnez accès à vos comptes à un monteur, un client ou un associé : vous choisissez les comptes et ce qu’il peut faire.')
+            ? t('Donnez accès à vos comptes à un monteur, un client ou un associé : vous choisissez les comptes et ce qu’il peut faire. Ou rangez vos comptes en groupes (un par client) pour filtrer le planning et les statistiques.')
             : t('Connectez un compte pour pouvoir le partager. Si quelqu’un partage ses comptes avec vous, son invitation apparaîtra ici.')}</p>
           {shareable.length
-            ? <button type="button" className="btn btn-primary" onClick={() => setGiving({})}><Icon name="plus" />{t('Donner accès')}</button>
+            ? <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
+                <button type="button" className="btn btn-primary" onClick={() => setGiving({})}><Icon name="plus" />{t('Donner accès')}</button>
+                <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" />{t('Nouveau groupe')}</button>
+              </div>
             : <Link to="/comptes" className="btn btn-primary"><Icon name="plus" />{t('Connecter un compte')}</Link>}
         </Empty>
       )}

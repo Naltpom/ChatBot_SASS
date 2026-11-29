@@ -75,6 +75,9 @@ test('paramètres de l’adresse', () => {
 
 test('onglets : une vue vide n’a pas d’onglet ; vue demandée si elle existe', () => {
   assert.deepEqual(views({ people: 0, groups: 0, withMe: 0, canCreate: true }, null), { tabs: [], open: null })
+  // Seulement « Partagé avec moi », mais des comptes à moi : « Mes groupes » reste là pour en créer un.
+  assert.deepEqual(views({ people: 0, groups: 0, withMe: 1, canCreate: true }, null), { tabs: ['groupes', 'avec-moi'], open: 'groupes' })
+  assert.deepEqual(views({ people: 0, groups: 0, withMe: 1, canCreate: false }, null), { tabs: ['avec-moi'], open: 'avec-moi' })
   assert.deepEqual(views({ people: 2, groups: 1, withMe: 0, canCreate: true }, 'groupes'), { tabs: ['personnes', 'groupes'], open: 'groupes' })
   assert.deepEqual(views({ people: 0, groups: 0, withMe: 1, canCreate: false }, 'groupes'), { tabs: ['avec-moi'], open: 'avec-moi' })
 })

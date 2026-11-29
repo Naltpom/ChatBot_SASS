@@ -431,7 +431,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
           {shares.data && people.length === 0 && <p className="small muted" style={{ margin: 0 }}>{t('Personne d’autre n’a accès à ce groupe.')}</p>}
           <ul className="list">
             {people.map(s => (
-              <ShareRow key={s.id} lead={<Avatar src={null} name={s.name || s.email} size="sm" />} title={s.name || s.email} sub={t(STATUS_NAME[s.status])}
+              <ShareRow key={s.id} lead={<Avatar src={null} name={s.name || s.email} size="sm" />} title={s.name || s.email} sub={s.name ? `${s.email} · ${t(STATUS_NAME[s.status])}` : t(STATUS_NAME[s.status])}
                         onRemove={() => unshare(s)} removeLabel={t('Retirer {email}', { email: s.email })} busy={busy === `x${s.id}`}
                         controls={<>
                           <RoleSelect value={s.role} label={t('Niveau de {email}', { email: s.email })} disabled={busy === `r${s.id}` || s.status === 'declined'} onChange={r => setShareRole(s, r)} />

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { avatarBadge, backTo, pageTitle } from './nav.ts'
+import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, pageTitle } from './nav.ts'
 import { legacyTarget, SECTIONS } from './pages/settings/sections.ts'
 
 test('titre de la page dans la barre du haut, rubriques des Réglages comprises', () => {
@@ -8,13 +8,14 @@ test('titre de la page dans la barre du haut, rubriques des Réglages comprises'
   assert.equal(pageTitle('/videos/12'), 'Stats')
   assert.equal(pageTitle('/reglages'), 'Réglages')
   assert.equal(pageTitle('/reglages/preferences'), 'Préférences')
-  assert.equal(pageTitle('/reglages/securite'), 'Sécurité et connexion')
+  assert.equal(pageTitle('/reglages/securite'), 'Sécurité')
+  assert.equal(pageTitle('/reglages/stockage'), 'Stockage')
   assert.equal(pageTitle('/a-valider'), 'À valider')
   assert.equal(pageTitle('/partage'), 'Partage')
   // Un préfixe ne vaut que pour un segment entier.
   assert.equal(pageTitle('/planningx'), null)
   assert.equal(pageTitle('/inconnue'), null)
-  for (const s of SECTIONS) assert.equal(pageTitle(`/reglages/${s.id}`), s.label)
+  for (const s of SECTIONS) assert.equal(pageTitle(`/reglages/${s.id}`), s.short ?? s.label)
 })
 
 test('flèche de retour sur téléphone : composeur et rubriques des Réglages seulement', () => {
@@ -25,20 +26,30 @@ test('flèche de retour sur téléphone : composeur et rubriques des Réglages s
 })
 
 test('pastille de l’avatar : les invitations comptées, le reste en simple point, jamais additionnés', () => {
-  assert.deepEqual(avatarBadge({ invitations: 2, reconnect: 3, drafts: 7 }), { kind: 'count', n: 2 })
-  assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 1, drafts: 0 }), { kind: 'dot' })
-  assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 0, drafts: 4 }), { kind: 'dot' })
-  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0 }), null)
+  assert.deepEqual(avatarBadge({ invitations: 2, reconnect: 3, drafts: 7, news: 1 }), { kind: 'count', n: 2 })
+  assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 1, drafts: 0, news: 0 }), { kind: 'dot' })
+  assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 0, drafts: 4, news: 0 }), { kind: 'dot' })
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 0 }), null)
 })
 
-test('administration : titre de chaque rubrique, retour au tableau de bord ; nouveautés hors pastille de l’avatar', () => {
+test('administration : titre de chaque rubrique, retour au tableau de bord ; nouveautés en point de l’avatar', () => {
   assert.equal(pageTitle('/admin'), 'Administration')
   assert.equal(pageTitle('/admin/legal'), 'Textes légaux')
   assert.equal(pageTitle('/admin/nouveautes'), 'Nouveautés')
   assert.equal(pageTitle('/quoi-de-neuf'), 'Quoi de neuf')
   assert.equal(backTo('/admin/notifications'), '/admin')
   assert.equal(backTo('/admin'), null)
-  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 3 }), null)
+  assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 3 }), { kind: 'dot' })
+  assert.deepEqual(avatarBadge({ invitations: 1, reconnect: 0, drafts: 0, news: 3 }), { kind: 'count', n: 1 })
+  // Ordinateur : la barre latérale montre le reste, seul « Quoi de neuf » (menu de l'avatar) donne un point.
+  assert.deepEqual(desktopAvatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 2 }), { kind: 'dot' })
+  assert.equal(desktopAvatarBadge({ invitations: 3, reconnect: 1, drafts: 2, news: 0 }), null)
+  assert.deepEqual(badgeKeys(true), ['news'])
+  // Sans être superadmin : l'administration est une adresse inconnue (ni titre ni retour).
+  assert.equal(pageTitle('/admin', false), null)
+  assert.equal(pageTitle('/admin/legal', false), null)
+  assert.equal(backTo('/admin/legal', false), null)
+  assert.equal(pageTitle('/planning', false), 'Planning')
 })
 
 test('anciennes adresses de /reglages : vers la bonne rubrique', () => {

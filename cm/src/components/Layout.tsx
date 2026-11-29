@@ -3,12 +3,13 @@
 // (toujours là) · « Gérer » : Comptes · Partage · Bibliothèque ; en haut, le titre de la page, la cloche et
 // l'avatar (Réglages, Aide et avis, Se déconnecter…). Téléphone : onglets en bas comme l'app ; en haut le titre,
 // la cloche et l'avatar, qui ouvre la feuille « Moi » (Comptes, Partage, Bibliothèque, À valider, Réglages…).
-// Pages de suivi (Planning, Stats, Vidéos, Commentaires, À valider) : barre de filtres (Tous, groupes, comptes).
+// Pages de suivi (Planning, Stats, Vidéos, Commentaires, À valider) : barre de filtres (Tous, groupes, comptes) ;
+// sur téléphone, une puce « Afficher : … ».
 // Pas d'« espaces » visibles.
 import { StorageGate } from './Storage'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useRole, useSession } from '../session'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useSession } from '../session'
 import { getProposalCount, getUnread, PLATFORM_LABEL, type Account, type Group } from '../api'
 import { assistantEnabled, openAssistant } from './ChapoteAssistant'
 import { PlatformLogo } from './PlatformLogo'
@@ -17,7 +18,8 @@ import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
 import { NotificationBell } from './NotificationBell'
 import { Avatar, Brand, GroupDot, Icon, Sheet, type IconName } from './ui'
 import { ADMIN_ENABLED, WHATS_NEW_ENABLED } from '../features'
-import { avatarBadge, backTo, pageTitle, type Waiting } from '../nav'
+import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, pageTitle, type Waiting } from '../nav'
+import { TooYoungScreen } from './TooYoung'
 import LegalBanner from './LegalBanner'
 import { useNewsUnseen } from '../news'
 import { takeWelcomeReturn } from '../onboarding'
@@ -58,9 +60,10 @@ const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 
   : t('{n} à valider', { n })
 const badgeText = (n: number) => (n > 99 ? '99+' : String(n))
 
-/** Barre de filtres des pages de suivi : « Tous » (mes comptes + les groupes partagés avec moi), vos
+/** Barre de filtres des pages de suivi (ordinateur) : « Tous » (mes comptes + les groupes partagés avec moi), vos
  *  épinglés, vos derniers choix, et « Choisir… » (recherche, onglets Groupes / Comptes). Les groupes
- *  se cumulent (plusieurs à la fois) ; un compte s'affiche seul. Toujours une seule ligne. */
+ *  se cumulent (plusieurs à la fois) ; un compte s'affiche seul. Toujours une seule ligne. Téléphone : une puce
+ *  « Afficher : … » qui ouvre le même choix (comme l'app). */
 function ScopeBar() {
   const { groups, picked, toggleGroup, setGroup, accounts, account, setAccount, ownerOf } = useSession()
   const desktop = useDesktop()
@@ -99,6 +102,25 @@ function ScopeBar() {
                    initialTab={account || !groups.length ? 'accounts' : 'groups'}
                    footer={<p className="tiny muted" style={{ margin: 0 }}>{t('Cochez plusieurs groupes pour les voir ensemble, ou un compte pour le voir seul.')}</p>} />
   )
+  // Téléphone : une seule puce « Afficher : … ▾ » sous le titre, comme l'app ; elle ouvre le même choix.
+  if (!desktop) {
+    const oneAcc = account ? accounts.find(x => accKey(x) === account) : undefined
+    const oneGroup = !account && picked.length === 1 ? groups.find(g => g.id === picked[0]) : undefined
+    const sel = oneAcc ? (oneAcc.name || PLATFORM_LABEL[oneAcc.platform]) : oneGroup ? oneGroup.name
+      : picked.length > 1 ? t('{n} groupes', { n: picked.length }) : t('Tous')
+    return (
+      <div className="scopebar scopebar-one">
+        <div className="scopebar-in">
+          <button type="button" className="fchip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
+                  aria-label={t('Afficher : {label}. Changer', { label: sel })}>
+            {oneGroup && <GroupDot color={oneGroup.color} />}
+            {t('Afficher : {label}', { label: sel })}<Icon name="down" size={14} />
+          </button>
+        </div>
+        {open && <Sheet title={t('Groupes et comptes affichés')} onClose={() => setOpen(false)}>{picker}</Sheet>}
+      </div>
+    )
+  }
   return (
     <div className="scopebar" ref={box} onKeyDown={e => { if (e.key === 'Escape' && open) { setOpen(false) } }}>
       <div className="scopebar-in" role="toolbar" aria-label={t('Filtrer par groupe ou compte')}
@@ -157,7 +179,8 @@ function MeList({ items, waiting, onPick }: { items: NavItem[]; waiting: Waiting
 }
 
 /** En haut à droite : la cloche, puis l'avatar (menu sur ordinateur, feuille « Moi » sur téléphone). La pastille
- *  de l'avatar (téléphone seulement : sur ordinateur, la barre latérale montre déjà tout) dit ce qui attend. */
+ *  de l'avatar dit ce qui attend ; sur ordinateur, seulement les nouveautés (le reste est dans la barre latérale,
+ *  « Quoi de neuf » n'est que dans ce menu). */
 function HeaderActions({ waiting }: { waiting: Waiting }) {
   const desktop = useDesktop()
   const { me, signOut } = useSession()
@@ -173,8 +196,8 @@ function HeaderActions({ waiting }: { waiting: Waiting }) {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
   }, [open, desktop])
   const superadmin = !!me?.is_superadmin
-  const badge = desktop ? null : avatarBadge(waiting)
-  const what = (Object.keys(waiting) as (keyof Waiting)[]).filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
+  const badge = desktop ? desktopAvatarBadge(waiting) : avatarBadge(waiting)
+  const what = badgeKeys(desktop).filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
   const logout = () => { setOpen(false); if (window.confirm(t('Se déconnecter ?'))) signOut() }
   return (
     <span className="row-nw" style={{ gap: 2, position: 'relative' }} ref={box}>
@@ -245,13 +268,14 @@ class PageBoundary extends Component<{ children: ReactNode; path: string }, { fa
 
 export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const { pathname } = useLocation()
-  const { invitations, accounts, scope } = useSession()
-  const { canEdit } = useRole()
+  const { invitations, accounts, scope, me, identity, signOut } = useSession()
   const composing = pathname === '/nouvelle'
   const filtered = FILTERED(pathname)
-  const rawTitle = pageTitle(pathname)
+  // Sans être superadmin, l'administration se présente comme une adresse inconnue (ni titre ni retour).
+  const superadmin = !!me?.is_superadmin
+  const rawTitle = pageTitle(pathname, superadmin)
   const title = rawTitle ? t(rawTitle) : null
-  const back = backTo(pathname)
+  const back = backTo(pathname, superadmin)
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   // Retour d'une connexion (compte, Drive) lancée depuis /bienvenue : on reprend l'étape où l'on était.
   const goTo = useNavigate()
@@ -272,6 +296,11 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
     document.documentElement.classList.add('assistant-in-nav')
     return () => document.documentElement.classList.remove('assistant-in-nav')
   }, [])
+
+  // Étape d'identité (même règle que l'app) : sous l'âge minimum, le site reste fermé jusqu'à l'anniversaire ;
+  // étape pas faite (nom, date de naissance, conditions), retour à /bienvenue. /compte reste ouvert.
+  if (identity?.blocked_until) return <TooYoungScreen id={identity} onSignOut={signOut} />
+  if (identity && !identity.done && !pathname.startsWith('/compte')) return <Navigate to="/bienvenue" replace />
 
   return (
     <div className="app">
@@ -322,7 +351,8 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
       {!composing && (
         <nav className="tabbar" aria-label={t('Navigation principale')}>
           {NAV.slice(0, 2).map(n => <NavLink key={n.to} to={n.to} className={() => (isOn(pathname, n) ? 'active' : '')}><Icon name={n.icon} size={22} />{t(n.label)}</NavLink>)}
-          {canEdit ? <Link to="/nouvelle" className="fab" aria-label={t('Nouvelle publication')}><Icon name="plus" size={26} /></Link> : <span />}
+          {/* Toujours là, comme sur ordinateur : /nouvelle explique quoi faire sans compte ou en « Lecture seule ». */}
+          <Link to="/nouvelle" className="fab" aria-label={t('Nouvelle publication')}><Icon name="plus" size={26} /></Link>
           <NavLink to="/commentaires" className={() => (pathname.startsWith('/commentaires') ? 'active' : '')}>
             <span className="tab-ic"><Icon name="comment" size={22} /><Count n={unread} label={unreadLabel} /></span>{t('Commentaires')}
           </NavLink>

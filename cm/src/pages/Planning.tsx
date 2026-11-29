@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SearchBox } from '../components/list'
 import { NoAccount, useNoAccount } from '../components/NoAccount'
+import { ExampleWeek, ProtectCard, StartChecklist } from '../components/StartChecklist'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { PlanRow, PublicationSheet, useGroupOf, type Group_ } from './PlanningParts'
 import { Link, useLocation } from 'react-router-dom'
@@ -15,7 +16,7 @@ import {
 import { Delta, Empty, Icon, Msg, PlatformTag, Seg, Sheet, Skeleton, StatusText } from '../components/ui'
 import { addDays, dayKey, fmtDateTime, fmtTime, num, sameDay, short, startOfWeek, toLocalInput } from '../format'
 import { useDesktop } from '../hooks'
-import { useLoad, useSession } from '../session'
+import { useLoad, useRole, useSession } from '../session'
 import { t, locale } from '../i18n'
 
 type View = 'agenda' | 'day' | 'week' | 'month'
@@ -120,6 +121,7 @@ export default function Planning() {
   const stats = useMemo(() => new Map((cal.data?.days || []).map(d => [d.day, d])), [cal.data])
 
   const noAccount = useNoAccount()
+  const { canEdit } = useRole()
   const today = new Date()
   const week = Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
   const shift = (n: number) => {
@@ -200,6 +202,9 @@ export default function Planning() {
       </div>
 
       {flash && <Msg kind="ok">{flash}</Msg>}
+      {!search && <><ProtectCard /><StartChecklist /></>}
+      {/* Rien de prévu ni de publié sur la période en cours : une semaine type pour montrer à quoi ça ressemble. */}
+      {!search && isCurrent && canEdit && cal.data && items.length === 0 && <ExampleWeek canEdit={canEdit} />}
 
       <div className="cal-toolbar">
         <div className="cal-nav">

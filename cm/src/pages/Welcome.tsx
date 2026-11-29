@@ -8,6 +8,8 @@ import { getStorages, PLATFORM_LABEL, PLATFORMS, startDriveOAuth, startOAuth, ty
 import { getIdentity, putIdentity, type Identity } from '../api/parcours'
 import { Brand, Icon, Loading, Msg } from '../components/ui'
 import { PlatformLogo } from '../components/PlatformLogo'
+import { TooYoung } from '../components/TooYoung'
+import { Invitations } from '../components/Invitations'
 import { markWelcomeLeave, takeNewAccount, takeWelcomeReturn } from '../onboarding'
 import { useSession } from '../session'
 import { locale, t } from '../i18n'
@@ -69,23 +71,10 @@ function IdentityStep({ id, onDone }: { id: Identity; onDone: (i: Identity) => v
   )
 }
 
-function TooYoung({ id, onSignOut }: { id: Identity; onSignOut: () => void }) {
-  const until = id.blocked_until ? new Date(`${id.blocked_until}T12:00:00`) : null
-  return (
-    <div className="col" style={{ gap: 16 }}>
-      <h1>{t('Inscription réussie')}</h1>
-      <p className="muted">{until
-        ? t('Chapote CM est réservé aux personnes de {age} ans et plus. Votre compte est créé et s’ouvrira le {date}.', { age: id.min_age, date: until.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })
-        : t('Chapote CM est réservé aux personnes de {age} ans et plus. Votre compte est créé et s’ouvrira à cet âge.', { age: id.min_age })}</p>
-      <p className="small muted">{t('Une erreur sur votre date de naissance ?')} <a href="mailto:contact@chapote.fr">{t('Écrivez-nous : nous la corrigerons.')}</a></p>
-      <button type="button" className="btn btn-block" onClick={onSignOut}><Icon name="logout" size={16} />{t('Se déconnecter')}</button>
-    </div>
-  )
-}
-
 export default function Welcome() {
   const nav = useNavigate()
-  const { me, accounts, accountsReady, org, spaces, refresh, signOut } = useSession()
+  const { me, accounts, accountsReady, org, spaces, refresh, signOut, invitationList, setIdentity } = useSession()
+  const [answered, setAnswered] = useState('')
   const [id, setId] = useState<Identity | null>(null)
   const [drive, setDrive] = useState<boolean | null>(null)
   const [step, setStep] = useState<number | null>(null)
@@ -117,7 +106,7 @@ export default function Welcome() {
   return (
     <div className="auth">
       <div className="auth-main">
-        <div className="auth-top"><Brand />{!id?.blocked_until && <Link to="/planning" className="small muted">{t('Explorer d’abord')}</Link>}</div>
+        <div className="auth-top"><Brand />{!id?.blocked_until && step != null && step >= 2 && <Link to="/planning" className="small muted">{t('Explorer d’abord')}</Link>}</div>
         <div className="auth-form">
           {loading ? <Loading /> : (
             <>
@@ -125,11 +114,19 @@ export default function Welcome() {
               {err && <Msg kind="err">{err}</Msg>}
               {/* Sous l'âge minimum : même règle que l'app (compte créé, ouvert à l'anniversaire). */}
               {id.blocked_until ? <TooYoung id={id} onSignOut={signOut} /> : <>
-              {step === 1 && <IdentityStep id={id} onDone={i => { setId(i); refresh(); setStep(2) }} />}
+              {step === 1 && <IdentityStep id={id} onDone={i => { setId(i); setIdentity(i); refresh(); setStep(2) }} />}
               {step === 2 && (
                 <>
+                  {/* Invité par quelqu'un : l'invitation d'abord (on n'a pas forcément de comptes à soi). */}
+                  {answered && <Msg kind="ok">{answered}</Msg>}
+                  {invitationList.length > 0 && (
+                    <Invitations list={invitationList} title={invitationList.length > 1 ? t('{n} invitations vous attendent', { n: invitationList.length }) : t('Une invitation vous attend')}
+                                 onAnswered={text => setAnswered(text)} />
+                  )}
+                  {invitationList.length > 1 && <Link to="/partage" className="small">{t('Voir toutes les invitations')}</Link>}
                   <div className="col" style={{ gap: 6 }}>
-                    <h1>{me?.name ? t('{prenom}, connectez vos comptes', { prenom: me.name.split(' ')[0] }) : t('Connectez vos comptes')}</h1>
+                    <h1>{invitationList.length > 0 || answered ? t('Vous avez aussi vos propres comptes ? Connectez-les')
+                      : me?.name ? t('{prenom}, connectez vos comptes', { prenom: me.name.split(' ')[0] }) : t('Connectez vos comptes')}</h1>
                     <p className="muted">{t('Chapote publie à votre place et relève vos chiffres. La connexion se fait chez TikTok, Google ou Instagram, puis vous revenez ici.')}</p>
                   </div>
                   <div className="col" style={{ gap: 10 }}>
