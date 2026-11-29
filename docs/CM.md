@@ -202,7 +202,7 @@ Code : `api/src/services/cm_journeys.py` (parcours, accès bêta, étapes), `cm_
 `cm_temp_storage.py` (zone temporaire), `routers/cm_journeys.py` (routes `/api/cm/journeys/…`),
 `models/cm_journey.py` + `users.cm_signup_journey` (migration `c1a0de5e5509`) ; site : `cm/src/pages/parcours/*`,
 `cm/src/parcours-logic.ts` (compte à rebours, testé), entonnoir `cm/src/pages/JourneyFunnel.tsx` ; tests
-`api/tests/test_cm_journeys.py`.
+`api/tests/test_cm_journeys.py`. Parcours « discussion » : voir plus bas.
 
 | Variable | Défaut | Effet |
 |---|---|---|
@@ -271,18 +271,58 @@ moins ; 507 `temp_ip_full`), et un envoi arrêté (vidéo pas entière, aucun mo
 **Publier exige un compte finalisé.** Une seule règle, à un seul endroit : `cm_provisional.publish_refusal`, appelée
 par `cm_jobs.dispatch_target` (heure arrivée, « Publier maintenant », « Réessayer », nouvelles tentatives) et par
 l'envoi des modules TikTok et YouTube (`tiktok_jobs` / `youtube_jobs.process_post`). Refus : la cible passe en échec
-`signup_unfinished`, rien n'est envoyé. Les routes de publication elles-mêmes sont fermées à la session provisoire.
+`signup_unfinished`, rien n'est envoyé. Seule exception : la publication de test du parcours « discussion ». Les routes de publication elles-mêmes sont fermées à la session provisoire.
 
-**Parcours 3 « discussion » : comment il s'appuie sur ces briques.** Même compte provisoire
-(`POST /api/cm/journeys/discussion/start`, déjà accepté), même zone temporaire et même vidéo
-(`POST /api/cm/journeys/video`, `POST /api/cm/journeys/schedule` : `MIN_LEAD` n'a pas d'entrée pour « discussion »,
-donc pas de minimum de 20 minutes ; `schedule` ne lance pas le compte à rebours pour ce parcours), même finalisation
-(`/account`, `/account/google`, identité, Drive) et mêmes étapes mesurées. L'**exception** de la publication de test
-n'est pas encore branchée, mais tout est prêt : poser `CmProvisional.test_post_id = <id de la publication>` (une seule,
-donc une seule vidéo) au moment où la conversation programme le test « dans 3 minutes » ; `publish_refusal` la laisse
-alors partir, et elle seule. Les 15 minutes commencent quand la publication est partie : appeler
-`cm_provisional.start_window(prov)` à ce moment-là (par exemple quand la cible passe `PUBLISHED`, ou depuis l'écran).
-La page du site est aujourd'hui une simple attente (`JourneySoon`) à remplacer.
+**Parcours 3 « discussion ».** Une conversation guidée, surtout scriptée (`pages/parcours/Discussion.tsx`), qui
+fait publier une vraie vidéo de test avant de créer le compte. Serveur : `services/cm_discussion.py`, routes
+`/api/cm/journeys/discussion/…` (`routers/cm_journeys_discussion.py`, ouvertes à la session provisoire comme tout
+`/journeys/`), migration `c1a0de5e5510` ; tests `api/tests/test_cm_journey_discussion.py`, `cm/src/parcours-estimate.test.ts`,
+`cm/src/parcours-discussion.test.ts`.
+1. Pour qui (ses comptes, ceux d'autres personnes), combien de comptes, quelles plateformes (TikTok, YouTube,
+   Instagram : Facebook n'est pas branché). Le compte provisoire est créé à la première réponse.
+2. Place dans Google Drive : « 0 » ou « Je ne sais pas » montre l'offre au Go « bientôt » avec « Me prévenir »
+   (`PUT /discussion/plan-notify`, `users.cm_plan_notify_at`, étape `plan_notify` comptée dans Bêta et lancement ;
+   aucun paiement, aucun envoi). Tailles et limites expliquées : `cm/src/parcours-estimate.ts` (logique pure, testée)
+   lit les limites que l'API rend (`platform_limits`), reprises des constantes du code : TikTok
+   `tiktok_service.MAX_DURATION_SEC` (600 s) et `max_upload_bytes()`, YouTube Shorts `youtube_service.MAX_DURATION_SEC`
+   (180 s) et `max_upload_bytes()`, Instagram `instagram_service.MAX_VIDEO_SIZE` (300 Mo), `MIN_DURATION_SEC` (3 s),
+   `MAX_DURATION_SEC` (900 s), le tout borné par `CM_MAX_UPLOAD_MB` (les mêmes que `cm_service.check_video_for`).
+   Estimation : N vidéos à la fois × durée × débit (1080p ≈ 10 Mbit/s par défaut, puis le débit mesuré sur la vidéo
+   de test) + 10 %, arrondie au demi-Go ; dite « estimation », elle se précise avec les publications. Chapote ne
+   compresse pas : au-delà de la limite d'une plateforme, la vidéo est refusée pour elle avant la programmation.
+3. Vidéo de test : même zone temporaire et même envoi que « planifier » (`POST /video`, morceaux) ; poids et durée
+   montrés, « C'est typique ? » ajuste l'estimation.
+4. Légende : écrite par la personne (« Corriger l'orthographe seulement », « Reformuler » seulement sur demande) ou
+   proposée à partir de ce qu'elle dit de la vidéo (`POST /discussion/caption`, modes `suggest`, `spelling`,
+   `reword`). Même prestataire, même modèle, même clé que l'assistant de cm (bot assistant de chapote.fr, adaptateurs
+   d'`ai_service`), dans la langue de la personne, 12 demandes par heure et par compte provisoire. « Orthographe
+   seulement » ne change jamais un mot : `cm_discussion.keeps_wording` compare mot à mot et rend le texte d'origine
+   sinon. `MOCK_AI` : réponse fixe, sans appel.
+5. UN compte connecté (vraie connexion, retour au parcours), puis « dans 3 minutes » : `POST /schedule` décide l'heure
+   côté serveur (`cm_discussion.test_time` : maintenant + 3 min ; une heure proposée n'est gardée qu'entre 2 et 5
+   minutes), un seul compte, un seul essai (409 `test_used`), sous le verrou de la ligne provisoire ; il pose
+   `CmProvisional.test_post_id` (retiré si le format est refusé). C'est **la seule exception** à « publier exige un
+   compte finalisé » : `publish_refusal` laisse partir cette publication-là, seulement au parcours « discussion » et
+   avant expiration ; « planifier » reste refusé. À son envoi, `note_test_sent` lance les 15 minutes
+   (`start_window`) et note l'étape `test_published` (filet : `GET /discussion/state` le fait si l'envoi a échoué
+   avant). La vidéo reste dans la zone temporaire après sa publication (`cm_jobs.cleanup` ne la retire pas) pour
+   partir dans le Drive à la finalisation.
+6. Pendant l'attente : couleur et clair / sombre (`/api/cm/profile`, déjà ouvert), notifications « Tout / Seulement
+   l'important / Le strict minimum » (réglages de la personne, `GET|PATCH /api/cm/notifications/settings` : seule
+   entrée ajoutée à la liste de la session provisoire, ces deux méthodes seulement), et les trois écrans (Planning,
+   Comptes, Commentaires).
+7. En ligne : lien vers la publication, puis le commentaire guetté (`GET /discussion/comments`, toutes les 20 s
+   pendant 10 minutes, relecture limitée) : la lecture habituelle des commentaires (`cm_inbox.sync_one_video`, même
+   code que la boîte de réception, pour cette seule vidéo ; Instagram routine : ceux remontés par la routine).
+   « … c'est vous ! » quand l'auteur est le compte lui-même ; TikTok (pas de lecture) ou Instagram sans la
+   permission : on passe poliment. Étape `comment_seen`.
+8. Finalisation de « planifier » (compte, identité, Drive) avec le bandeau des minutes restantes ; la vidéo de test
+   part dans le Drive.
+La conversation se déduit des réponses (`PUT /discussion/chat`, `cm_provisional_users.chat`, aussi gardées dans
+l'onglet) et de l'état du serveur (`cm/src/parcours-discussion.ts`) : elle reprend au même endroit après la connexion
+chez la plateforme ou un rechargement. Temps écoulé : 410 `journey_expired`, puis l'écran « Le temps est écoulé ».
+Entonnoir : parcours ouvert, compte connecté, publication programmée, publication de test envoyée, commentaire vu,
+compte créé, Drive connecté.
 
 ## Partage, groupes et droits
 

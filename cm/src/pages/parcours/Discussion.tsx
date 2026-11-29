@@ -582,7 +582,8 @@ function videoSeconds(f: File): Promise<number | null> {
   return new Promise(resolve => {
     const url = URL.createObjectURL(f)
     const el = document.createElement('video')
-    const done = (v: number | null) => { URL.revokeObjectURL(url); resolve(v) }
+    let over = false
+    const done = (v: number | null) => { if (over) return; over = true; el.removeAttribute('src'); el.load(); URL.revokeObjectURL(url); resolve(v) }
     el.preload = 'metadata'
     el.onloadedmetadata = () => done(Number.isFinite(el.duration) ? el.duration : null)
     el.onerror = () => done(null)
