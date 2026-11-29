@@ -146,6 +146,10 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   Les groupes se créent ici, au moment de partager (« Enregistrer comme groupe : Client A ») ; il n'y a plus
   d'étape « groupes » à l'inscription. Adresses : `/partage?groupe=<id>`, `?personne=<e-mail>`,
   `?invitation=<id>` (invitation reçue par e-mail), `?lien=<jeton>` (lien d'invitation, aperçu puis adhésion).
+  Dans l'app, les mêmes liens (cloche, assistant, « Quoi de neuf ») passent par `mobile/src/lib/web-route.ts` :
+  `/people?group=&person=&invitation=&view=`, `/comptes?compte=` → `account-sheet/<clé>`. Un compte connecté
+  depuis la fiche d'un groupe (site) ramène à `/partage?groupe=<id>`, pas à Comptes. Seule la page Partage gère
+  les groupes (plus rien sur Comptes ni dans la feuille « Afficher », qui renvoie vers Partage pour les invitations).
 - **Niveaux** : *Lecture seule* (viewer), *Peut publier* (editor, le défaut), *Admin*. Un niveau reçu sur un groupe
   ne vaut **que pour les comptes de ce groupe** (compte par compte : `account_roles` / `group_roles` dans
   `services/cm_access.py`). Une restriction de groupe s'applique quel que soit le rôle ; un rôle d'équipe
@@ -179,10 +183,12 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 
 ## Notifications : réglages par personne
 
-- **Un catalogue** (`services/cm_notif_catalog.py`) : 10 types, chacun avec une catégorie, un niveau par défaut
+- **Un catalogue** (`services/cm_notif_catalog.py`) : 11 types, chacun avec une catégorie, un niveau par défaut
   (critique / important / info), les plateformes concernées et s'il peut partir par e-mail : *failed* (échec de
   publication), *reconnect* (compte à reconnecter : cloche + e-mail toujours actifs), *permissions*, *storage*,
-  *published*, *tiktok_inbox* (« À terminer dans TikTok »), *drafts_ready*, *comments*, *messages*, *new_login*.
+  *published*, *tiktok_inbox* (« À terminer dans TikTok »), *drafts_ready*, *comments*, *messages*, *invitation*
+  (catégorie Partage ; e-mail complet écrit par `services/cm_share.py`), *new_login* (cloche + e-mail toujours
+  actifs, comme *reconnect*).
   TikTok n'a ni commentaires ni permissions à demander. Seuls les types que les comptes de la personne peuvent
   produire s'affichent.
 - **Préférences par personne**, synchronisées partout (colonnes de `cm_profiles` : `notif_prefs`, `notif_accounts`,
@@ -203,7 +209,8 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   voir), `PUT|DELETE /api/cm/web-push`, `GET|PUT /api/cm/mobile/push`. Les anciennes formes restent lues (apps
   déjà installées). Envoi direct : `cm_push.notify_person(db, user_id, "new_login", …)`.
 - **Niveaux administrables** : `cm_notif_catalog.set_level_loader(fn)` permet à l'administration de la plateforme
-  de changer le niveau d'un type ; la personne garde le dernier mot, sauf pour *reconnect*.
+  de changer le niveau d'un type ; la personne garde le dernier mot, sauf pour la cloche et l'e-mail de
+  *reconnect* et de *new_login*.
 
 ## Connexion, sessions et appareils de confiance
 
@@ -219,26 +226,43 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   domaine : cm seulement, jamais chapote.fr), jeton haché en base (`trusted_devices`), révocable. Une session
   « de confiance » n'est pas une session mfa : les zones superadmin (`/admin`, emails.chapote.fr) exigent une
   re-vérification (`POST /api/auth/2fa/step-up`, sinon 403 `twofa_session_required`).
-- **Alerte « Nouvelle connexion »** (`services/login_alerts.py`) : e-mail + cloche quand l'appareil (type de
-  navigateur et système) n'apparaît pas dans les sessions des 90 derniers jours ; jamais à l'inscription, ni depuis un
-  appareil de confiance.
+- **Alerte « Nouvelle connexion »** (`services/login_alerts.py`) quand l'appareil (type de navigateur et système)
+  n'apparaît pas dans les sessions des 90 derniers jours ; jamais à l'inscription, ni depuis un appareil de
+  confiance. L'e-mail détaillé (appareil, date) part toujours ; la cloche, les téléphones (même pendant une visite
+  du site) et les navigateurs passent par `cm_push.notify_person`, donc par les réglages de notifications (type
+  *new_login* : cloche et e-mail impossibles à couper). Le lien mène au bloc « Appareils connectés » :
+  `/reglages/securite#appareils` sur le site, `settings/security?bloc=appareils` dans l'app.
 - **Connexion** : mot de passe, Google (One Tap), **clés d'accès** (Windows Hello, Touch ID : connexion sans mot de
   passe, ou seconde vérification), TOTP, codes de secours. Ajouter une première clé d'accès sur le site renvoie aussi
   des codes de secours. Les routes sont dans `cm_passkey.py`, `twofa.py`, `auth.py` ; `cm/nginx.conf` doit relayer
   chacune.
-- **Réglages → Sécurité et connexion** (web `/reglages/securite`, app `settings/security`) : vérification en deux
-  étapes, clés d'accès, « Appareils et navigateurs » (liste, retirer, tout fermer sauf celui-ci), appareils de
-  confiance.
+- **Réglages → Sécurité et connexion** (web `/reglages/securite`, app `settings/security`) : « Appareils
+  connectés » (liste, déconnecter, tout fermer sauf celui-ci), vérification en deux étapes (clés d'accès,
+  application d'authentification, codes de secours), appareils de confiance.
+- **Re-vérification** (web) : `cm/src/components/StepUp.tsx` (`useStepUp().guard(fn)`) ouvre la fenêtre du second
+  facteur sur un 403 `twofa_session_required`, puis rejoue l'appel ; l'administration s'en sert pour toutes ses
+  lectures et écritures (une seule fenêtre même si plusieurs appels la demandent).
 
 ## Administration de la plateforme (superadmin)
 
-Réservée au superadmin (`require_superadmin` : session mfa exigée en production), accessible depuis l'avatar →
-« Administration » (web `/admin`, `cm/src/pages/admin/*`, drapeau `ADMIN_ENABLED` dans `cm/src/features.ts`) :
-`/admin/notifications` (niveau de chaque type de notification, qui fixe ses réglages par défaut),
-`/admin/legal` (versions des CGU / CGV / confidentialité : en publier une nouvelle prévient tout le monde par
-e-mail et affiche un bandeau d'acceptation, avec le suivi des acceptations) et `/admin/nouveautes` (journal « Quoi
-de neuf », page publique `/quoi-de-neuf`, `FEATURES.whatsNew` dans l'app). Routes `api/src/routers/cm_admin*.py`,
-modèles `models/cm_admin.py`. `/promo` n'en fait pas partie : c'est un outil personnel.
+Réservée au superadmin (`require_superadmin` : session mfa exigée en production ; sur une session « de confiance »,
+la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible depuis l'avatar → « Administration »
+(web `/admin`, `cm/src/pages/admin/*`, drapeau `ADMIN_ENABLED` dans `cm/src/features.ts`) :
+- `/admin/notifications` : niveau de chaque type (critique / important / info), qui fixe ses réglages par défaut ;
+  « Rétablir » revient au niveau du catalogue (`PUT|DELETE /api/cm/admin/notifications/{key}`, branché sur
+  `cm_notif_catalog.set_level_loader` par `services/cm_admin_levels.py`).
+- `/admin/legal` : versions des CGU, de la confidentialité et des CGV (page publique `/cgv`) ; un brouillon par
+  document, publication numérotée et figée, date d'effet, résumé, e-mail à tous et / ou acceptation demandée
+  (`services/cm_legal.py`). Les e-mails partent en arrière-plan (tâche planifiée de cm, 50 par minute, jamais deux
+  fois) ; le bandeau d'acceptation (web `components/LegalBanner.tsx`, app `features/LegalBanner.tsx`) ne bloque
+  rien. Lecture publique : `GET /api/cm/legal/{terms|privacy|sales}[?version=N]` ; `GET /api/cm/legal/pending`,
+  `POST /api/cm/legal/accept`.
+- `/admin/nouveautes` : journal « Quoi de neuf » (site, app ou les deux ; une date future le programme), lu sur
+  `/quoi-de-neuf` (web, avec le point « N nouveautés » du menu de l'avatar) et `whats-new` (app, feuille « Moi »,
+  `FEATURES.whatsNew`) : `GET /api/cm/changelog?platform=`, `/changelog/unseen`, `POST /changelog/seen`.
+
+Routes `api/src/routers/cm_admin.py` (superadmin) et `cm_admin_public.py`, modèles `models/cm_admin.py`, tests
+`api/tests/test_cm_admin.py`. `/promo` n'en fait pas partie : c'est un outil personnel.
 
 ## Routines (claude-cloud) : voir docs/CM_ROUTINES.md
 
