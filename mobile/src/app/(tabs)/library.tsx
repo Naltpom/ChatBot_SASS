@@ -3,6 +3,7 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
+import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t } from '../../lib/i18n'
 import { getAssetsPage, getFolders, getLibraryElsewhere, getProposalCount, getRobot, getSources, type Asset, type AssetState, type Order, type Source } from '../../lib/api'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -15,6 +16,7 @@ import { ASSET_SORTS, STATE_OPTIONS, addedFlash, assetNaturalOrder, emptyAssetsT
 import { Select, SortBar } from '../../features/library/ui'
 
 export default function Library() {
+  const bannerInset = useLegalBannerInset()   // bandeau des conditions : rien ne reste caché dessous
   const { c } = useTheme()
   const router = useRouter()
   const { org, spaces, setOrg } = useSession()
@@ -81,14 +83,14 @@ export default function Library() {
       {flash ? <Msg kind={flash.kind}>{t(flash.text)}</Msg> : null}
       {robot.data && !robot.data.enabled ? <Msg>{t('La bibliothèque Google Drive n’est pas encore activée sur Chapote.')}</Msg> : null}
       {robot.data?.enabled && !canAdmin && sources.data && !hasSources
-        ? <Msg>{t('Aucun dossier Drive relié à cet espace pour l’instant : un administrateur de l’équipe peut en ajouter.')}</Msg> : null}
+        ? <Msg>{t('Aucun dossier Drive relié à ces comptes pour l’instant : la personne qui les gère peut en ajouter.')}</Msg> : null}
       {sources.error ? <Msg kind="err">{sources.error}</Msg> : null}
       {emptyHere && elsewhere.data?.length ? (
         <Card style={{ gap: space.sm }}>
-          <Txt bold>{t('Aucune vidéo dans cet espace. Vos dossiers Drive sont reliés à un autre espace :')}</Txt>
+          <Txt bold>{t('Aucune vidéo parmi les comptes affichés. Vos dossiers Drive sont reliés à d’autres comptes :')}</Txt>
           {elsewhere.data.map(o => (
             <Button key={o.org_id ?? 'perso'} kind="primary" icon="folder" onPress={() => setOrg(o.org_id)}
-              title={t('Ouvrir « {space} » ({n} vidéos)', { space: spaces.find(x => x.org_id === o.org_id)?.name || t('Espace perso'), n: o.videos })} />
+              title={t('Ouvrir « {space} » ({n} vidéos)', { space: spaces.find(x => x.org_id === o.org_id)?.name || t('Mes comptes'), n: o.videos })} />
           ))}
           <Txt small muted>{t('Seuls les dossiers partagés avec l’adresse du robot de Chapote apparaissent ici : le reste de votre Drive reste privé.')}</Txt>
         </Card>
@@ -193,7 +195,7 @@ export default function Library() {
         keyExtractor={a => String(a.id)}
         numColumns={2}
         columnWrapperStyle={{ gap: 10 }}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: 48, gap: 10, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: 48 + bannerInset, gap: 10, width: '100%', maxWidth: 820, alignSelf: 'center' }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={header}

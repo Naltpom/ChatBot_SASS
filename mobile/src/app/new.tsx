@@ -22,7 +22,7 @@ import {
 import { fmtDuration, fmtSize, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from '../lib/format'
 import { useLoad, useRole, useSession } from '../lib/session'
 import { uploadCover, uploadParts } from '../lib/upload'
-import { Avatar, Button, Chip, Field, Icon, Loading, Msg, Row, Screen, Seg, Sheet, Txt } from '../ui/kit'
+import { Avatar, Button, Chip, Empty, Field, Icon, Loading, Msg, Row, Screen, Seg, Sheet, Txt } from '../ui/kit'
 import { Missing, StepProgress } from '../ui/Progress'
 import { locale, t } from '../lib/i18n'
 import { radius, space, useTheme } from '../ui/theme'
@@ -585,7 +585,10 @@ export default function NewPost() {
           <>
             {accounts.loading && !accounts.data ? <Loading /> : null}
             {accounts.data && all.length === 0 ? (
-              <Msg>{t('Aucun compte connecté. Connectez TikTok, YouTube ou Instagram dans Comptes pour publier.')}</Msg>
+              <Empty title={t('Connectez un compte pour publier')} icon="plus"
+                action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
+                {t('Une publication part sur un ou plusieurs comptes TikTok, YouTube ou Instagram. Connectez-en un, puis revenez ici.')}
+              </Empty>
             ) : null}
             <Section title={n ? t('Comptes · {n}', { n }) : t('Comptes')} aside={n ? <Button small kind="ghost" title={t('Modifier')} disabled={busy} onPress={() => setPicking(true)} /> : undefined}>
               {!n ? <Button kind="secondary" icon="plus" title={t('Choisir les comptes')} onPress={() => setPicking(true)} /> : null}

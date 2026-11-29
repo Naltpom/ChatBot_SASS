@@ -16,6 +16,7 @@ import pytest
 
 from src.models.user import Organization, User
 from src.services.email_service import (
+    CM_LOGO_CID,
     DEFAULT_THEME,
     LOGO_CID,
     LOGO_WHITE_CID,
@@ -108,10 +109,15 @@ def test_render_each_theme_uses_accent_cta_and_one_inline_logo(kind):
     # Le libellé du bouton est HTML-échappé (ex. « l'équipe » -> « l&#x27;équipe »).
     assert escape(theme.cta) in html
 
-    want = LOGO_WHITE_CID if theme.layout == "banner" else LOGO_CID
-    other = LOGO_CID if theme.layout == "banner" else LOGO_WHITE_CID
+    # Chapote CM (product="cm") : logo de l'app cm, nom « Chapote CM » et pied de page cm.chapote.fr.
+    if theme.product == "cm":
+        want = CM_LOGO_CID
+        assert "Chapote CM · https://cm.chapote.fr" in html and "Chapote · https://chapote.fr" not in html
+    else:
+        want = LOGO_WHITE_CID if theme.layout == "banner" else LOGO_CID
+    for other in {LOGO_CID, LOGO_WHITE_CID, CM_LOGO_CID} - {want}:
+        assert f'src="cid:{other}"' not in html
     assert f'src="cid:{want}"' in html
-    assert f'src="cid:{other}"' not in html
     # On n'attache que le logo référencé, et ses octets sont bien chargés.
     logos = _inline_logos_for(html)
     assert set(logos) == {want}
@@ -150,5 +156,5 @@ def test_themes_cover_every_kind_used_at_call_sites():
     widget, invitations) doit avoir une entrée THEMES. Si on renomme/supprime une
     clé sans mettre à jour un appel, ce test casse au lieu d'un rendu neutre muet."""
     used = {"verify", "password_changed", "welcome", "reset", "suspended",
-            "overage", "added", "invite"}
+            "overage", "added", "invite", "cm_invite"}
     assert used <= set(THEMES), f"kinds sans thème : {used - set(THEMES)}"

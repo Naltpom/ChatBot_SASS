@@ -17,6 +17,7 @@ import {
 } from '../api'
 import { Avatar, GroupDot, Icon, Loading, Msg, Seg, Sheet } from '../components/ui'
 import { AssetGrid } from './Library'
+import { NoAccount } from '../components/NoAccount'
 import { fmtDuration, fmtSize, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY, toLocalInput } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { DateParts } from '../components/DateParts'
@@ -437,6 +438,13 @@ export default function Composer() {
   )
   const blocking = step === 1 ? contentProblems : step === 2 ? targetProblems : problems
 
+  // Rien à publier sans compte : on le dit d'abord, au lieu de laisser remplir un formulaire qui ne peut pas partir.
+  if (accounts.data && all.length === 0) return (
+    <NoAccount title={t('Connectez un compte pour publier')} icon="plus">
+      {t('Une publication part sur un ou plusieurs comptes TikTok, YouTube ou Instagram. Connectez-en un, puis revenez ici.')}
+    </NoAccount>
+  )
+
   return (
     <div className="compose-flow col" style={{ gap: 16 }}>
       <div className="steps" aria-label={t('Étape {step} sur {total} : {label}', { step, total, label: t(STEP_LABELS[step - 1]) })}>
@@ -445,9 +453,6 @@ export default function Composer() {
       </div>
       {!canEdit && <Msg kind="err">{t('Vous êtes en « Lecture seule » sur ces comptes : demandez « Peut publier » à leur propriétaire.')}</Msg>}
       {accounts.loading && !accounts.data && <Loading />}
-      {accounts.data && all.length === 0 && (
-        <Msg>{t('Aucun compte connecté.')} <Link to="/comptes">{t('Connectez TikTok, YouTube ou Instagram')}</Link> {t('pour publier.')}</Msg>
-      )}
 
       {step === 1 && (
         <>

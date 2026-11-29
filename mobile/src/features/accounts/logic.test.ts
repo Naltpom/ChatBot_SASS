@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Account, Group, Space } from '../../lib/api'
+import type { Account, Group } from '../../lib/api'
 import {
-  accountState, adminSpaceChoices, claimToken, connectEnabled, filterAccounts, followersSum, groupBody, groupMembers, groupsOf,
-  isEmail, orgFromKey, parseKey, personLine, scopeText, shareDoneText, toggleIn, transferBody, transferChoices, transferDoneText,
+  applyFilter, claimToken, connectEnabled, filterAccounts, filterChips, groupsOf, initiallyOpen, isEmail, listTools, matches,
+  parseAccountKey, problemOf, sectionsOf, sortAccounts, stateOf,
+  profileUrl,
+  bulkTargets, sectionState, toggleKey, toggleSection, groupAddReport, groupChoices, newGroupOrg, splitForGroup,
 } from './logic.ts'
 
 const acc = (platform: Account['platform'], id: number, name: string, followers = 0, extra: Partial<Account> = {}): Account => ({
@@ -12,28 +14,56 @@ const acc = (platform: Account['platform'], id: number, name: string, followers 
 })
 const accounts = [acc('tiktok', 1, 'Ghost Hands', 100), acc('youtube', 2, 'Élodie', 50), acc('instagram', 3, 'piano.fr', 0, { username: 'piano.fr' })]
 const group: Group = { id: 9, name: 'Ghost', color: 'blue', accounts: [{ platform: 'tiktok', id: 1 }, { platform: 'youtube', id: 2 }, { platform: 'tiktok', id: 99 }] }
-const spaces: Space[] = [
-  { org_id: null, name: 'Espace perso', role: null },
-  { org_id: 4, name: 'Studio', role: 'member', cm_role: 'admin' },
-  { org_id: 5, name: 'Client', role: 'member', cm_role: 'editor' },
-]
 
 test('account state priority', () => {
-  assert.equal(accountState({ needs_reconnect: true, mode: 'routine', stats: null }).label, 'À reconnecter')
-  assert.equal(accountState({ needs_reconnect: false, mode: 'routine', stats: null }).tone, 'muted')
-  assert.equal(accountState({ needs_reconnect: false, mode: 'api', stats: { error: 'x' } as Account['stats'] }).label, 'Relevé en échec')
-  assert.equal(accountState({ needs_reconnect: false, mode: 'api', stats: null }).tone, 'ok')
+  assert.equal(stateOf({ ...acc('tiktok', 1, 'a'), needs_reconnect: true, mode: 'routine' }).label, 'À reconnecter')
+  assert.equal(stateOf({ ...acc('tiktok', 1, 'a'), mode: 'routine' }).tone, 'muted')
+  assert.equal(stateOf(acc('instagram', 1, 'a', 0, { missing_scopes: ['x'] })).label, 'Permissions à donner')
+  assert.equal(stateOf(acc('tiktok', 1, 'a', 0, { stats: { error: 'x' } as Account['stats'] })).label, 'Relevé en échec')
+  assert.equal(stateOf(acc('tiktok', 1, 'a')).tone, 'ok')
+})
+
+test('accounts list: problems first, then platform and name', () => {
+  const list = [
+    acc('instagram', 1, 'zeta'), acc('tiktok', 2, '@Élodie'), acc('youtube', 3, 'Alpha', 0, { missing_scopes: ['x'] }),
+    acc('tiktok', 4, 'beta'), acc('instagram', 5, 'Omega', 0, { needs_reconnect: true }),
+  ]
+  assert.deepEqual(sortAccounts(list).map(a => a.id), [5, 3, 4, 2, 1])
+  assert.equal(problemOf(list[4]), 'reconnect')
+  assert.equal(problemOf(list[0]), null)
+})
+
+test('list tools by count, filter chips, search', () => {
+  assert.deepEqual(listTools(5), { chips: false, search: false, sections: false })
+  assert.deepEqual(listTools(15), { chips: true, search: true, sections: false })
+  assert.deepEqual(listTools(50), { chips: true, search: true, sections: true })
+  const tiktoks = [acc('tiktok', 1, 'a'), acc('tiktok', 2, 'b')]
+  assert.deepEqual(filterChips(tiktoks).map(c => c.value), ['all'])
+  const mixed = [...tiktoks, acc('instagram', 3, 'c', 0, { needs_reconnect: true })]
+  assert.deepEqual(filterChips(mixed).map(c => [c.value, c.count, c.alert]), [['all', 3, false], ['todo', 1, true], ['tiktok', 2, false], ['instagram', 1, true]])
+  assert.deepEqual(applyFilter(mixed, 'todo', '').map(a => a.id), [3])
+  assert.deepEqual(applyFilter(mixed, 'tiktok', 'B').map(a => a.id), [2])
+  assert.ok(matches(acc('tiktok', 1, 'Élodie.Piano'), '@elodie'))
+  assert.ok(!matches(acc('tiktok', 1, 'x'), 'y'))
+})
+
+test('sections by group, then without group; by platform when no group', () => {
+  const list = sortAccounts([acc('tiktok', 1, 'a'), acc('youtube', 2, 'b'), acc('instagram', 3, 'c'), acc('tiktok', 4, 'd', 0, { needs_reconnect: true })])
+  const groups = [
+    { id: 7, name: 'Zoé', color: null, accounts: [{ platform: 'tiktok' as const, id: 1 }, { platform: 'tiktok' as const, id: 4 }] },
+    { id: 8, name: 'Client A', color: 'blue' as const, accounts: [{ platform: 'tiktok' as const, id: 1 }] },
+  ]
+  const s = sectionsOf(list, groups)
+  assert.deepEqual(s.map(x => [x.key, x.accounts.map(a => a.id)]), [['g8', [1]], ['g7', [4, 1]], ['none', [2, 3]]])
+  assert.deepEqual(sectionsOf(list, []).map(x => x.key), ['tiktok', 'youtube', 'instagram'])
+  assert.equal(initiallyOpen(s).size, 3)
+  assert.deepEqual(parseAccountKey('youtube:12'), { platform: 'youtube', id: 12 })
+  assert.equal(parseAccountKey('youtube:x'), null)
 })
 
 test('groups', () => {
-  assert.deepEqual(groupMembers(group, accounts).map(a => a.id), [1, 2])
-  assert.equal(followersSum(groupMembers(group, accounts)), 150)
+  assert.deepEqual(groupsOf([group], accounts[0]).map(g => g.id), [9])
   assert.deepEqual(groupsOf([group], accounts[2]), [])
-  assert.deepEqual(groupBody('  Ghost ', 'red', ['tiktok:1', 'youtube:2']),
-    { name: 'Ghost', color: 'red', accounts: [{ platform: 'tiktok', account_id: 1 }, { platform: 'youtube', account_id: 2 }] })
-  assert.deepEqual(parseKey('instagram:3'), { platform: 'instagram', account_id: 3 })
-  assert.deepEqual(toggleIn([1, 2], 2), [1])
-  assert.deepEqual(toggleIn([1], 2), [1, 2])
 })
 
 test('filterAccounts ignores case and accents', () => {
@@ -50,19 +80,6 @@ test('connectEnabled', () => {
   assert.equal(connectEnabled(null, 'instagram'), false)
 })
 
-test('transfers', () => {
-  assert.deepEqual(transferChoices(spaces, 4), [['perso', 'Espace perso'], ['email', 'Une autre personne']])
-  assert.deepEqual(transferChoices(spaces, null), [['4', 'Studio'], ['email', 'Une autre personne']])
-  assert.deepEqual(transferBody('email', ' a@b.fr '), { to_email: 'a@b.fr' })
-  assert.deepEqual(transferBody('perso', ''), { to_perso: true })
-  assert.deepEqual(transferBody('4', ''), { to_org_id: 4 })
-  assert.equal(transferDoneText({ pending: true }, 'X', undefined), 'Transfert proposé.')
-  assert.equal(transferDoneText({ moved_targets: 2 }, 'Ghost', 'Studio'), 'Ghost est maintenant dans « Studio », avec 2 publications à venir.')
-  assert.deepEqual(adminSpaceChoices(spaces).map(x => x[0]), ['perso', '4'])
-  assert.equal(orgFromKey('perso'), null)
-  assert.equal(orgFromKey('4'), 4)
-})
-
 test('claimToken reads the account_taken error', () => {
   assert.equal(claimToken({ data: { code: 'account_taken', claim_token: 'tok' } }), 'tok')
   assert.equal(claimToken({ data: { code: 'other' } }), null)
@@ -70,15 +87,48 @@ test('claimToken reads the account_taken error', () => {
   assert.equal(claimToken(null), null)
 })
 
-test('people texts', () => {
-  const gName = (id: number) => (id === 9 ? 'Ghost' : undefined)
-  const aName = (k: string) => (k === 'tiktok:1' ? 'Ghost Hands' : undefined)
-  assert.equal(scopeText({ role: 'admin', scope: { all: false, groups: [], accounts: [] } }, gName, aName), 'Tous les comptes')
-  assert.equal(scopeText({ role: 'editor', scope: { all: false, groups: [9], accounts: ['tiktok:1', 'x:2'] } }, gName, aName), 'Ghost, Ghost Hands')
-  assert.equal(scopeText({ role: 'viewer', scope: { all: false, groups: [], accounts: [] } }, gName, aName), 'Aucun compte')
-  assert.equal(personLine({ pending: true, owner: false, role: 'editor', scope: { all: true, groups: [], accounts: [] } }, 'Tous'), 'Invitation envoyée · Tous')
-  assert.equal(shareDoneText({ invited: true }, 'a@b.fr', 'X'), 'Invitation envoyée à a@b.fr : l’accès s’ouvrira à son inscription.')
-  assert.equal(shareDoneText({}, 'a@b.fr', 'tout l’espace'), 'a@b.fr a maintenant accès à tout l’espace.')
+test('isEmail', () => {
   assert.equal(isEmail('a@b.fr'), true)
   assert.equal(isEmail('a@b'), false)
+})
+
+test('lien « Voir sur … » : profil public de la plateforme, rien sans identifiant', () => {
+  assert.equal(profileUrl({ platform: 'tiktok', username: 'studio.demo' }), 'https://www.tiktok.com/@studio.demo')
+  assert.equal(profileUrl({ platform: 'instagram', username: 'kiwi' }), 'https://www.instagram.com/kiwi/')
+  assert.equal(profileUrl({ platform: 'youtube', handle: 'Chaine' }), 'https://www.youtube.com/@Chaine')
+  assert.equal(profileUrl({ platform: 'youtube', handle: null }), null)
+})
+
+test('sélection en lot : un compte, tout le groupe, cibles de chaque action', () => {
+  let sel = toggleKey(new Set(), 'tiktok:1')
+  assert.equal(sectionState(sel, ['tiktok:1', 'tiktok:2']), 'some')
+  sel = toggleSection(sel, ['tiktok:1', 'tiktok:2'])
+  assert.equal(sectionState(sel, ['tiktok:1', 'tiktok:2']), 'all')
+  assert.equal(sectionState(toggleSection(sel, ['tiktok:1', 'tiktok:2']), ['tiktok:1']), 'none')
+  const list = [
+    { platform: 'tiktok' as const, id: 1 },
+    { platform: 'tiktok' as const, id: 2, role: 'viewer', mine: false },
+    { platform: 'youtube' as const, id: 3, needs_reconnect: true },
+  ]
+  const b = bulkTargets(new Set(['tiktok:1', 'tiktok:2', 'youtube:3']), list)
+  assert.deepEqual(b.refresh.map(a => a.id), [1])
+  assert.deepEqual(b.notify.map(a => a.id), [1, 2, 3])
+  assert.deepEqual(b.share.map(a => a.id), [1, 3])
+})
+
+test('ajouter à un groupe en lot : groupes proposés, propriétaire du nouveau groupe, comptes d’un autre propriétaire, bilan', () => {
+  assert.deepEqual(groupChoices([{ id: 1, can_share: true }, { id: 2, can_share: false }, { id: 3 }]).map(g => g.id), [1])
+  const spaces = [{ org_id: null, cm_role: 'admin' }, { org_id: 7, cm_role: 'admin' }, { org_id: 9, cm_role: 'editor' }]
+  const picked = [{ org_id: 9 }, { org_id: 9 }, { org_id: 9 }, { org_id: 7 }, { org_id: 7 }, { org_id: null }]
+  assert.equal(newGroupOrg(picked, spaces), 7)
+  assert.equal(newGroupOrg([{ org_id: 9 }], spaces), undefined)
+  assert.equal(newGroupOrg([{}], []), null)
+  const s = splitForGroup(picked, 9)
+  assert.equal(s.send.length, 3); assert.equal(s.otherOwner.length, 3)
+  assert.deepEqual(groupAddReport({ added: 2, already: 1, not_yours: 1, not_found: 1, full: 0 }, 2),
+    { added: 2, already: 1, notYours: 1, elsewhere: 3, full: 0, complete: false })
+  assert.equal(groupAddReport({ added: 2 }, 0).complete, true)
+  const b = bulkTargets(new Set(['tiktok:1', 'youtube:3']), [{ platform: 'tiktok' as const, id: 1 }, { platform: 'youtube' as const, id: 3, missing_scopes: ['x'] }])
+  assert.deepEqual(b.group.map(a => a.id), [1, 3])
+  assert.deepEqual(b.reconnect.map(a => a.id), [3])
 })

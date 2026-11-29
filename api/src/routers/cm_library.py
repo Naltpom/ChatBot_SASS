@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import _encode
@@ -48,7 +49,7 @@ from src.services import gdrive_service as gd
 from src.services.google_oauth import GoogleAuthError, verify_google_id_token
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 
-router = APIRouter(prefix="/api/cm", tags=["cm-library"], dependencies=[Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm-library"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
 
 link_limiter = RateLimiter("rl:cmsrclink:", 30, 3600)
 scan_limiter = RateLimiter("rl:cmsrcscan:", 20, 3600)
@@ -106,7 +107,7 @@ async def add_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
     """Associe une adresse Google PROUVÉE par Google (ID token vérifié : signature, audience,
     adresse vérifiée) : les dossiers partagés au robot depuis cette adresse sont reliés tout seuls."""
     if not await ident_limiter.check(f"{user.id}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d'essais : réessayez dans une heure.")
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d’essais : réessayez dans une heure.")
     if body.org_id is not None:
         cm_access.require(await _tenant(db, user, body.org_id), "admin")   # admin de l'équipe
     try:
@@ -176,7 +177,7 @@ async def add_source(body: SourceIn, db: AsyncSession = Depends(get_db), user: U
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "admin")
     if not await link_limiter.check(f"{user.id}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d'essais : réessayez dans une heure.")
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d’essais : réessayez dans une heure.")
     group_id = await _check_group(db, tenant, body.group_id)
     src = await lib.link_source(db, tenant, user, body.url, group_id)
     result = await lib.scan_source(db, src)
@@ -788,7 +789,7 @@ async def put_storage(body: StorageIn, org_id: Optional[int] = Query(None), db: 
     link = await cm_archive.active_link(db, tenant.org_id, tenant.owner_user_id)
     if link is None:
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "storage_required",
-                                                       "message": "Connectez d'abord un Google Drive à cet espace."})
+                                                       "message": "Connectez d'abord votre Google Drive (Bibliothèque → Stockage)."})
     await cm_storage.update_settings(db, link, body.quota_gb, body.retention, body.delete_after_days)
     return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id)
 

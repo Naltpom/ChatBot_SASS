@@ -2,6 +2,10 @@
 // Le bouton est dessiné par Google dans un cadre : on lui donne la largeur réelle du conteneur
 // (400 px au plus, limite de Google), le thème de l'appareil (clair / sombre), une forme arrondie
 // comme nos boutons, et une place réservée pendant le chargement pour éviter tout saut.
+// `oneTap` (page de connexion) : Google propose aussi son encart « Se connecter en tant que … » (One Tap) et
+// reconnecte tout seul quelqu'un qui s'est déjà connecté avec Google sur ce navigateur. Même ID token, même route
+// (/api/auth/google). Encart refermé : Google attend de lui-même avant de le reproposer (rien à gérer ici).
+// Après « Se déconnecter », plus de reconnexion automatique sur ce navigateur jusqu'à la prochaine connexion.
 import { useEffect, useRef, useState } from 'react'
 import { googleLogin } from '../api'
 import { Msg } from './ui'
@@ -28,11 +32,25 @@ function loadGsi(): Promise<void> {
 
 const dark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches
 
-export default function GoogleButton({ clientId, onResult, onCredential, text = 'continue_with' }:
+const NO_AUTO = 'cm.google.no-auto'
+/** « Se déconnecter » : Google ne reconnecte plus tout seul ce navigateur (l'encart reste proposé). */
+export function forgetGoogleAuto() {
+  try { localStorage.setItem(NO_AUTO, '1') } catch { /* stockage indisponible */ }
+  try { window.google?.accounts?.id?.disableAutoSelect?.() } catch { /* script pas chargé */ }
+}
+/** Connexion réussie : la reconnexion automatique par Google redevient possible. */
+export function allowGoogleAuto() {
+  try { localStorage.removeItem(NO_AUTO) } catch { /* stockage indisponible */ }
+}
+const autoAllowed = () => { try { return localStorage.getItem(NO_AUTO) !== '1' } catch { return false } }
+
+export default function GoogleButton({ clientId, onResult, onCredential, text = 'continue_with', oneTap = false }:
   { clientId: string; onResult?: (r: unknown) => void | Promise<void>
     /** Mode « preuve » : reçoit l'ID token Google au lieu de connecter le compte. */
     onCredential?: (credential: string) => void | Promise<void>
-    text?: 'continue_with' | 'signup_with' | 'signin_with' }) {
+    text?: 'continue_with' | 'signup_with' | 'signin_with'
+    /** Encart One Tap et reconnexion automatique (page de connexion seulement). */
+    oneTap?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null)
   const slot = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
@@ -64,6 +82,8 @@ export default function GoogleButton({ clientId, onResult, onCredential, text = 
         ux_mode: 'popup',
         cancel_on_tap_outside: true,
         itp_support: true,
+        auto_select: oneTap && autoAllowed(),
+        use_fedcm_for_prompt: true,
         callback: async (r: { credential: string }) => {
           setErr('')
           try {
@@ -73,14 +93,18 @@ export default function GoogleButton({ clientId, onResult, onCredential, text = 
         },
       })
       render()
+      if (oneTap) window.google.accounts.id.prompt()
     }).catch(() => alive && setErr(t('Connexion Google indisponible pour le moment : utilisez votre e-mail.')))
     const ro = new ResizeObserver(() => render())
     if (wrap.current) ro.observe(wrap.current)
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
     const onScheme = () => { lastWidth = 0; render() }
     mq?.addEventListener?.('change', onScheme)
-    return () => { alive = false; ro.disconnect(); mq?.removeEventListener?.('change', onScheme) }
-  }, [clientId, text])
+    return () => {
+      alive = false; ro.disconnect(); mq?.removeEventListener?.('change', onScheme)
+      if (oneTap) try { window.google?.accounts?.id?.cancel?.() } catch { /* rien */ }
+    }
+  }, [clientId, text, oneTap])
 
   return (
     <div className="col" style={{ gap: 8 }}>

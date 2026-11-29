@@ -6,7 +6,8 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = "postgresql+asyncpg://chatbot:chatbot_secret@localhost:5433/chatbot_saas"
 
-    # JWT : auth dashboard (24h) et sessions widget (30 min, scope restreint)
+    # JWT : sessions widget (30 min, scope restreint) et anciens jetons dashboard sans session (24h).
+    # Les sessions dashboard (table user_sessions) durent 30 jours glissants : services/auth_sessions.py.
     JWT_SECRET_KEY: str = "change-me-minimum-32-caracteres-en-production"
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
@@ -135,7 +136,8 @@ class Settings(BaseSettings):
     CM_STORAGE_REQUIRED: bool = True
     # Âge minimum pour utiliser cm (majorité numérique en France : 15 ans, loi du 7 juillet 2023).
     CM_MIN_AGE: int = 15
-    # Version des conditions (CGU, CGV, confidentialité) à accepter dans l'app mobile.
+    # Version des conditions (CGU, CGV, confidentialité) enregistrée avec l'étape « Vos informations ». La changer ne
+    # redemande rien à personne : un nouvel accord se demande en publiant une version « avec accord » (/admin/legal).
     CM_TERMS_VERSION: str = "2026-11"
     # Jeton de service (Bearer) de la chaîne de production (claude-cloud),
     # au nom de YOUTUBE_SERVICE_USER_EMAIL. Publication seulement (chaînes,
@@ -154,6 +156,29 @@ class Settings(BaseSettings):
     CM_SERVICE_USER_EMAIL: str | None = None
     # Clé partagée nginx de cm <-> API : vraie IP du visiteur (X-Cm-Client-IP).
     CM_PROXY_KEY: str | None = None
+    # Lancement de cm (site et app mobile), lu à chaque requête : changer le .env + redémarrer l'API suffit,
+    # sans rebuild du site ni nouvelle version de l'app (services/cm_launch.py, docs/CM.md « Lancement »).
+    # CM_APP_AVAILABLE faux = bêta privée : inscription et connexion marchent, mais un compte qui n'a pas
+    # l'accès arrive sur la liste d'attente (formulaire bêta). Vrai par défaut : rien ne change sans le .env.
+    CM_APP_AVAILABLE: bool = True
+    # Ouverture programmée (« 2026-12-15T09:00 », heure de Paris) : cm s'ouvre seul à cette heure-là, même si
+    # CM_APP_AVAILABLE est faux. Vide = pas d'ouverture programmée.
+    CM_APP_OPEN_AT: str = ""
+    # Numéro de la première place de la liste d'attente (les suivantes : +1 dans l'ordre d'inscription).
+    CM_WAITLIST_START: int = 478
+    # Le nombre d'inscrits (vrai chiffre) n'est affiché sur l'accueil qu'à partir de ce seuil.
+    CM_WAITLIST_SHOW_MIN: int = 20
+    # Maintenance : page « Maintenance en cours » pour tous, sauf le staff (superadmins, CM_ACCESS_EMAILS) et
+    # le jeton de la routine. Les publications programmées continuent de partir (tâche de fond).
+    CM_APP_MAINTENANCE: bool = False
+    # Fin prévue de la maintenance, affichée (« 2026-12-05T18:00 », heure de Paris). Vide = « bientôt ».
+    CM_APP_MAINTENANCE_FIN: str = ""
+    # Adresses qui ont toujours l'accès, même en maintenance (équipe, vérificateurs Meta / Google / TikTok),
+    # séparées par des virgules.
+    CM_ACCESS_EMAILS: str = ""
+    # Lien d'inscription au test fermé Google Play (Play Console > Test fermé > « Rejoindre sur le Web »),
+    # montré aux bêta-testeurs Android acceptés. Vide = « le lien arrive par e-mail ».
+    CM_PLAY_TEST_URL: str = ""
     # Vidéos programmées : gardées jusqu'à leur publication. PRIVÉ (volume Docker),
     # servi seulement à Instagram par un lien signé et temporaire.
     CM_MEDIA_DIR: str = "/app/cm_media"
@@ -372,12 +397,18 @@ class Settings(BaseSettings):
 
     @property
     def webauthn_origins(self) -> list[str]:
-        """Origines acceptées pour une cérémonie WebAuthn : chapote.fr, plus emails.chapote.fr
-        si le module est actif. Le RP ID (chapote.fr) ne change pas : une passkey enregistrée
-        sur chapote.fr vaut sur tous ses sous-domaines (règle WebAuthn du suffixe de domaine)."""
+        """Origines acceptées pour une cérémonie WebAuthn : chapote.fr, cm.chapote.fr (CM_URL), music.chapote.fr
+        (MUSIC_URL), plus emails.chapote.fr si le module est actif. Le RP ID (chapote.fr) ne change pas : une passkey
+        enregistrée sur chapote.fr vaut sur tous ses sous-domaines (règle WebAuthn du suffixe de domaine),
+        et inversement. En dev, RP ID « localhost » pour tous les ports."""
         origins = [self.webauthn_origin]
+        if self.CM_URL and self.CM_URL.rstrip("/") not in origins:
+            origins.append(self.CM_URL.rstrip("/"))
         if self.EMAILS_ENABLED and self.EMAILS_URL:
             origins.append(self.EMAILS_URL.rstrip("/"))
+        # music.chapote.fr : re-vérification d'un superadmin (step-up) par clé d'accès sur la boutique.
+        if self.MUSIC_URL and self.MUSIC_URL.rstrip("/") not in origins:
+            origins.append(self.MUSIC_URL.rstrip("/"))
         return origins
 
     @property

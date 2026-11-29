@@ -16,11 +16,16 @@ Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes qu
    Les deux rendent `{refresh_token, session, expires_in, user}`. `refresh_token` : longue durée,
    révocable, gardé dans le coffre du téléphone ; seule son empreinte SHA-256 est en base.
 2. `POST /refresh {refresh_token}` → `{session, expires_in}` : un cookie de session d'une heure
-   (envoyé par l'app dans l'en-tête Cookie). Révoquer l'appareil coupe l'accès en une heure au plus.
+   (envoyé par l'app dans l'en-tête Cookie). Il porte l'identifiant de l'appareil (`did`) : révoquer
+   l'appareil le refuse aussitôt (services/auth_sessions.check_session).
 3. `POST /logout {refresh_token}` : révoque l'appareil. `GET /devices` / `DELETE /devices/{id}` :
    ses appareils (depuis le site ou l'app).
-4. `PUT /push {refresh_token, push_token, prefs}` : jeton de notifications Expo et choix
-   (vidéo publiée, échec, brouillon TikTok, nouveaux commentaires). Envoi : services/cm_push.py.
+4. `PUT /push {refresh_token, push_token?, prefs?, locale?, receive?}` : jeton de notifications Expo de ce
+   téléphone ; `receive` : « Recevoir ici » (le jeton est gardé quand on le coupe : réactivable d'ailleurs).
+   `prefs` (ancien réglage par appareil, versions de l'app déjà installées) est traduit en réglages de la
+   personne, canal téléphone (services/cm_notif_prefs.py) ; la réponse les présente dans l'ancien format, avec
+   `device_id` et `receive` (« Recevoir ici », aussi réglé par PATCH /api/cm/notifications/settings).
+   Envoi : services/cm_push.py.
 """
 import base64
 import hashlib
@@ -42,11 +47,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import _encode, create_dashboard_token, get_current_user, get_optional_user, set_auth_cookie
+from src.core.security import _encode, get_current_user, get_optional_user, require_verified_session
 from src.core.time import utcnow
 from src.models.cm_mobile import CmAppOpen, CmFeedback, CmMobileDevice, CmUserIdentity
 from src.models.user import User
 from src.i18n import browser_lang, tr
+from src.services import auth_sessions, cm_identity, cm_notif_prefs
 from src.services.captcha import verify_turnstile_token
 from src.services.email_service import send_account_email
 from src.services.user_apps import client_ip
@@ -63,9 +69,6 @@ IDLE_LIMIT = timedelta(days=7)
 REDIRECT_RE = re.compile(r"^(chapotecm|exp|exps)://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$")
 CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 PUSH_RE = re.compile(r"^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$")
-PREF_KEYS = ("published", "failed", "draft", "comments", "storage", "messages")
-# Réglage par compte : « instagram:9:messages » = false coupe les messages privés de ce compte sur cet appareil.
-ACCOUNT_PREF_RE = re.compile(r"^(instagram|tiktok|youtube):\d{1,10}:(comments|messages)$")
 
 code_store = SingleUseTokens("rl:cmmobcode:", int(CODE_TTL.total_seconds()))
 connect_limiter = RateLimiter("rl:cmmobconnect:", 30, 3600)
@@ -86,8 +89,8 @@ def _client_ip(request: Request) -> str:
         request.client.host if request.client else "?")
 
 
-def _session_token(user_id: int) -> str:
-    return _encode({"sub": str(user_id), "scope": "dashboard", "via": "mobile"}, SESSION_TTL)
+def _session_token(user_id: int, device_id: int) -> str:
+    return _encode({"sub": str(user_id), "scope": "dashboard", "via": "mobile", "did": device_id}, SESSION_TTL)
 
 
 def _user_out(user: User) -> dict:
@@ -103,11 +106,12 @@ async def _record_open(db: AsyncSession, user_id: int) -> None:
 async def _new_device(db: AsyncSession, user: User, name: Optional[str], platform: Optional[str]) -> dict:
     token = secrets.token_urlsafe(48)
     await _record_open(db, user.id)
-    db.add(CmMobileDevice(user_id=user.id, token_hash=_hash(token), name=(name or "").strip()[:120] or None,
-                          platform=platform if platform in ("ios", "android") else None,
-                          last_used_at=utcnow()))
+    dev = CmMobileDevice(user_id=user.id, token_hash=_hash(token), name=(name or "").strip()[:120] or None,
+                         platform=platform if platform in ("ios", "android") else None,
+                         last_used_at=utcnow())
+    db.add(dev)
     await db.commit()
-    return {"refresh_token": token, "session": _session_token(user.id),
+    return {"refresh_token": token, "session": _session_token(user.id, dev.id),
             "expires_in": int(SESSION_TTL.total_seconds()), "user": _user_out(user)}
 
 
@@ -121,6 +125,7 @@ async def _device(db: AsyncSession, token: str) -> CmMobileDevice:
     if dev.last_used_at is not None and utcnow() - dev.last_used_at > IDLE_LIMIT:
         dev.revoked_at, dev.push_token = utcnow(), None
         await db.commit()
+        auth_sessions.forget_device(dev.id)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Déconnecté après 7 jours sans ouvrir l'app : reconnectez-vous.")
     return dev
 
@@ -252,6 +257,8 @@ async def connect_confirm(request: Request, redirect_uri: str = Form(""), challe
     _check_connect(redirect_uri, challenge, state)
     lang = browser_lang(request)
     user = await get_current_user(request, db)
+    # Jeton de téléphone sans marque `trusted` : jamais depuis une session ouverte par la seule confiance.
+    await require_verified_session(request, db, user)
     if not await connect_limiter.check(f"u:{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez dans une heure.")
     code = _encode({"sub": str(user.id), "scope": CODE_SCOPE, "ch": challenge, "jti": uuid.uuid4().hex}, CODE_TTL)
@@ -355,8 +362,12 @@ class DeviceIn(BaseModel):
 
 
 @router.post("/devices")
-async def create_device(body: DeviceIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    """Après une connexion par le formulaire de l'app (cookie de session de /api/auth/login)."""
+async def create_device(body: DeviceIn, request: Request, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(get_current_user)):
+    """Après une connexion par le formulaire de l'app (cookie de session de /api/auth/login). Refusé (403
+    `twofa_session_required`) depuis une session ouverte par un appareil de confiance seul : le jeton du téléphone
+    ne porte pas cette marque et franchirait sinon la re-vérification de l'administration."""
+    await require_verified_session(request, db, user)
     return await _new_device(db, user, body.name, body.platform)
 
 
@@ -373,11 +384,13 @@ async def refresh(body: RefreshIn, request: Request, db: AsyncSession = Depends(
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Compte désactivé.")
     dev.last_used_at = utcnow()
+    # Langue affichée par l'app (langue « Automatique » des notifications de ce téléphone).
+    dev.locale = cm_notif_prefs.client_locale(request.headers) or dev.locale
     # Ouverte à nouveau : le prochain avertissement « déconnexion demain » pourra repartir.
     from src.models.cm_mobile import CmPushEvent
     await db.execute(delete(CmPushEvent).where(CmPushEvent.kind == "idle", CmPushEvent.ref_id == dev.id))
     await db.commit()
-    return {"session": _session_token(user.id), "expires_in": int(SESSION_TTL.total_seconds()), "user": _user_out(user)}
+    return {"session": _session_token(user.id, dev.id), "expires_in": int(SESSION_TTL.total_seconds()), "user": _user_out(user)}
 
 
 @router.post("/logout")
@@ -388,6 +401,7 @@ async def logout(body: RefreshIn, db: AsyncSession = Depends(get_db)):
         return {"ok": True}
     dev.revoked_at, dev.push_token = utcnow(), None
     await db.commit()
+    auth_sessions.forget_device(dev.id)
     return {"ok": True}
 
 
@@ -412,6 +426,7 @@ async def revoke_device(device_id: int, db: AsyncSession = Depends(get_db), user
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Appareil introuvable")
     dev.revoked_at, dev.push_token = utcnow(), None
     await db.commit()
+    auth_sessions.forget_device(dev.id)
     return {"ok": True}
 
 
@@ -423,25 +438,25 @@ class PushIn(BaseModel):
     refresh_token: str = Field(..., max_length=200)
     push_token: Optional[str] = Field(None, max_length=255)
     prefs: Optional[dict[str, bool]] = None
+    locale: Optional[str] = Field(None, max_length=10)
+    receive: Optional[bool] = None       # « Recevoir ici » (app récente) ; absent : inchangé (anciennes versions)
 
 
-def _prefs(raw: Optional[dict]) -> dict:
-    raw = raw or {}
-    out = {k: bool(raw.get(k, True)) for k in PREF_KEYS}
-    # Seuls les comptes coupés sont gardés (au plus 200) : « vrai » = valeur par défaut.
-    muted = [k for k, v in raw.items() if ACCOUNT_PREF_RE.match(str(k)) and v is False][:200]
-    out.update({k: False for k in muted})
-    return out
+async def _push_out(db: AsyncSession, dev: CmMobileDevice) -> dict:
+    """Ancien format (réglage du téléphone) lu dans les réglages de la personne, canal téléphone."""
+    prefs = await cm_notif_prefs.prefs_of(db, dev.user_id)
+    return {"enabled": bool(dev.push_token), "prefs": prefs.legacy_view("phone"), "device_id": dev.id,
+            "receive": dev.enabled}
 
 
 @router.get("/push")
 async def get_push(refresh_token: str, db: AsyncSession = Depends(get_db)):
     dev = await _device(db, refresh_token)
-    return {"enabled": bool(dev.push_token), "prefs": _prefs(dev.push_prefs)}
+    return await _push_out(db, dev)
 
 
 @router.put("/push")
-async def put_push(body: PushIn, db: AsyncSession = Depends(get_db)):
+async def put_push(body: PushIn, request: Request, db: AsyncSession = Depends(get_db)):
     dev = await _device(db, body.refresh_token)
     if body.push_token is not None and body.push_token != "" and not PUSH_RE.match(body.push_token):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Jeton de notifications invalide")
@@ -453,10 +468,21 @@ async def put_push(body: PushIn, db: AsyncSession = Depends(get_db)):
                     CmMobileDevice.push_token == token, CmMobileDevice.id != dev.id))).scalars():
                 other.push_token = None
         dev.push_token = token
+    locale = cm_notif_prefs.locale_of(body.locale) or cm_notif_prefs.client_locale(request.headers)
+    if locale:
+        dev.locale = locale
+    if body.receive is not None:
+        dev.enabled = body.receive
+    elif body.push_token:
+        # Ancienne app (n'envoie jamais `receive`) qui active les notifications : choix explicite de la personne,
+        # « Recevoir ici » revient donc à oui (sinon un arrêt décidé depuis le site ne pourrait plus être levé).
+        dev.enabled = True
     if body.prefs is not None:
-        dev.push_prefs = _prefs({**_prefs(dev.push_prefs), **body.prefs})
+        prefs = await cm_notif_prefs.prefs_of(db, dev.user_id)
+        prefs.apply_legacy("phone", body.prefs)
+        await cm_notif_prefs.save_prefs(db, dev.user_id, prefs)
     await db.commit()
-    return {"enabled": bool(dev.push_token), "prefs": _prefs(dev.push_prefs)}
+    return await _push_out(db, dev)
 
 
 # --------------------------------------------------------------------------
@@ -470,6 +496,7 @@ async def put_push(body: PushIn, db: AsyncSession = Depends(get_db)):
 
 WEB_SCOPE = "cm_mobile_web"
 WEB_TTL = timedelta(minutes=2)
+WEB_SESSION_TTL = timedelta(days=1)       # session ouverte dans le navigateur du téléphone par ce lien
 WEB_HOSTS = ("accounts.google.com", "www.tiktok.com", "www.instagram.com")
 web_store = SingleUseTokens("rl:cmmobweb:", int(WEB_TTL.total_seconds()) + 30)
 web_limiter = RateLimiter("rl:cmmobweblink:", 60, 3600)
@@ -488,8 +515,11 @@ class WebLinkIn(BaseModel):
 
 
 @router.post("/web-link")
-async def web_link(body: WebLinkIn, user: User = Depends(get_current_user)):
-    """Lien à ouvrir dans le navigateur : `/api/cm/mobile/web-session?t=…`."""
+async def web_link(body: WebLinkIn, request: Request, user: User = Depends(get_current_user),
+                   db: AsyncSession = Depends(get_db)):
+    """Lien à ouvrir dans le navigateur : `/api/cm/mobile/web-session?t=…`. Pas depuis une session ouverte par
+    un appareil de confiance seul (même raison que POST /devices)."""
+    await require_verified_session(request, db, user)
     if not _web_next_ok(body.next):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Adresse d'autorisation non acceptée")
     if not await web_limiter.check(str(user.id)):
@@ -518,7 +548,8 @@ async def web_session(request: Request, t: str = "", db: AsyncSession = Depends(
         return invalid
     resp = RedirectResponse(nxt, status_code=status.HTTP_303_SEE_OTHER,
                             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
-    set_auth_cookie(resp, create_dashboard_token(user.id))
+    # Vraie session (listée, révocable), courte : ce navigateur ne sert qu'à finir la connexion du compte.
+    await auth_sessions.open_session(db, user, request, resp, method="mobile_link", max_age=WEB_SESSION_TTL)
     return resp
 
 
@@ -533,26 +564,24 @@ LEGAL_DOCS = {"cgu": "https://chapote.fr/legal/cgu", "cgv": "https://chapote.fr/
 
 
 def _birthday(born, years: int):
-    from datetime import date
-    try:
-        return born.replace(year=born.year + years)
-    except ValueError:  # 29 février
-        return date(born.year + years, 3, 1)
+    return cm_identity.birthday(born, years)
 
 
 def _identity_out(row: Optional[CmUserIdentity]) -> dict:
-    from datetime import date
     min_age = settings.CM_MIN_AGE
     out = {"done": False, "first_name": None, "last_name": None, "birth_date": None, "terms_version": None,
            "terms_current": settings.CM_TERMS_VERSION, "terms_ok": False, "min_age": min_age,
            "blocked_until": None, "legal": LEGAL_DOCS}
     if row is None:
         return out
-    until = _birthday(row.birth_date, min_age)
+    until = cm_identity.blocked_until(row)
     out.update(first_name=row.first_name, last_name=row.last_name, birth_date=row.birth_date.isoformat(),
                terms_version=row.terms_version, terms_ok=row.terms_version == settings.CM_TERMS_VERSION,
-               blocked_until=until.isoformat() if until > date.today() else None)
-    out["done"] = out["terms_ok"]
+               blocked_until=until.isoformat() if until else None)
+    # Étape faite = informations enregistrées (les conditions du moment acceptées ce jour-là). Une nouvelle version
+    # des conditions ne la rouvre pas (le site renverrait tout le monde à /bienvenue, l'app à l'inscription) : elle
+    # passe par le bandeau « Nos conditions évoluent » (services/cm_legal.py). `terms_ok` reste informatif.
+    out["done"] = True
     return out
 
 

@@ -1,0 +1,23 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { appPathFor, appRoute } from './web-route.ts'
+
+test('pages du site vers les écrans de l’app, paramètres compris', () => {
+  assert.equal(appRoute('https://cm.chapote.fr/partage'), '/people')
+  assert.equal(appRoute('https://cm.chapote.fr/partage?invitation=12'), '/people?invitation=12')
+  assert.equal(appRoute('https://cm.chapote.fr/partage?groupe=3&vue=groupes'), '/people?group=3&view=groupes')
+  assert.equal(appPathFor('/partage?personne=a%40b.fr'), '/people?person=a%40b.fr')
+  assert.equal(appPathFor('/comptes?compte=tiktok:12'), '/account-sheet/tiktok:12')
+  assert.equal(appPathFor('/accounts?reconnect=youtube:4#youtube'), '/accounts?reconnect=youtube%3A4')
+  assert.equal(appPathFor('/comptes?compte=bad'), '/accounts')
+  assert.equal(appPathFor('/reglages/notifications?compte=instagram:9'), '/settings/notifications?account=instagram%3A9')
+  assert.equal(appPathFor('/reglages/securite#appareils'), '/settings/security?bloc=appareils')
+  assert.equal(appPathFor('/reglages/securite'), '/settings/security')
+  assert.equal(appPathFor('/reglages/stockage'), '/storage')
+  assert.equal(appPathFor('/quoi-de-neuf'), '/whats-new')
+  assert.equal(appPathFor('/videos/7'), '/video/7')
+  assert.equal(appRoute('https://cm.chapote.fr'), '/')
+  assert.equal(appRoute('https://cm.chapote.fr/?x=1'), '/')
+  assert.equal(appRoute('https://cm.chapote.fr/promo'), null)
+  assert.equal(appRoute('https://chapote.fr/partage'), null)
+})

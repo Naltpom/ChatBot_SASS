@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import get_current_user
@@ -25,7 +26,7 @@ from src.models.conversation import Conversation
 from src.models.user import User
 from src.services import cm_assistant as ca
 
-router = APIRouter(prefix="/api/cm/assistant", tags=["cm-assistant"])
+router = APIRouter(prefix="/api/cm/assistant", tags=["cm-assistant"], dependencies=[Depends(cm_launch_gate)])
 
 
 def _feature() -> None:
@@ -125,7 +126,7 @@ async def put_permissions(platform: Literal["tiktok", "youtube", "instagram"], a
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable")
     if not ref.owner:
         raise HTTPException(status.HTTP_403_FORBIDDEN,
-                            "Seul le possesseur du compte (administrateur de l'espace) règle ce qui peut être envoyé à l'IA.")
+                            "Seul le possesseur du compte règle ce qui peut être envoyé à l'IA.")
     perm = (await db.execute(select(CmAccountAiPermission).where(
         CmAccountAiPermission.platform == platform, CmAccountAiPermission.account_id == account_id))).scalar_one_or_none()
     if perm is None:

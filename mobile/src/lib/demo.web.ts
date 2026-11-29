@@ -1,6 +1,7 @@
 // Version web de démonstration, pour les captures d'écran : l'API est simulée avec de fausses données.
-// État choisi par l'adresse : ?demo=out | new | young | welcome | drive | groups | popup | full (défaut).
-type S = 'out' | 'new' | 'young' | 'welcome' | 'drive' | 'groups' | 'popup' | 'full' | 'empty'
+// État choisi par l'adresse : ?demo=out | new | young | welcome | drive | groups | popup | full (défaut)
+// | waitlist | waitlist-saved (bêta privée) | maintenance.
+type S = 'out' | 'new' | 'young' | 'welcome' | 'drive' | 'groups' | 'popup' | 'full' | 'empty' | 'waitlist' | 'waitlist-saved' | 'maintenance'
 const qs = new URLSearchParams(globalThis.location?.search || '')
 let state = (qs.get('demo') || globalThis.sessionStorage?.getItem('cm.demo') || 'full') as S
 try { if (qs.get('demo')) { sessionStorage.setItem('cm.demo', state); localStorage.clear() } } catch { /* */ }
@@ -60,7 +61,18 @@ const identity = { done: state !== 'new', first_name: state === 'new' ? null : '
   terms_ok: state !== 'new', min_age: 15, blocked_until: state === 'young' ? day(now + 2 * 365 * D) : null,
   legal: { cgu: 'https://chapote.fr/legal/cgu', cgv: 'https://chapote.fr/legal/cgv', privacy: 'https://chapote.fr/legal/confidentialite' } }
 
+// Lancement (bêta privée, maintenance) : api/src/services/cm_launch.py.
+const launchStatus = { available: !state.startsWith('waitlist'), maintenance: state === 'maintenance', maintenance_end: state === 'maintenance' ? iso(now + 2 * H + 15 * 60_000) : null }
+const betaEntry = state === 'waitlist-saved' ? { role: 'cm', accounts: '6-20', price: '10-20', instagram: 'contes.du.soir', tiktok: 'contesdusoir', youtube: '@contesdusoir', android: true,
+  play_email: 'nathan.phone@gmail.com', notify: true, message: null, created_at: iso(now - 2 * D), invited_at: null, filled_at: iso(now - 2 * D) }
+  : { role: null, accounts: null, price: null, instagram: null, tiktok: null, youtube: null, android: false, play_email: null, notify: true, message: null,
+      created_at: iso(now - 5 * 60_000), invited_at: null, filled_at: null }
+const launchMe = () => ({ ...launchStatus, access: state.startsWith('waitlist') ? 'waitlist' : state === 'maintenance' ? 'maintenance' : 'ok', staff: false, beta: false,
+  entry: state.startsWith('waitlist') ? betaEntry : null, position: state === 'waitlist-saved' ? 512 : 619, total: 142, play_test_url: null })
+
 const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
+  [/\/api\/cm\/launch\/status$/, () => launchStatus],
+  [/\/api\/cm\/launch\/me$/, () => launchMe()],
   [/\/api\/cm\/invite-links\/[^/]+$/, () => ({ group_name: 'Agence Lumen', group_color: 'blue', role: 'editor', role_label: 'Peut publier', accounts: 4, owner: 'Camille Martin', invited_by: 'Camille Martin', expires_at: iso(now + 6 * D) })],
   [/\/api\/cm\/mobile\/refresh$/, () => ({ session: 'demo', expires_in: 3600, user: me })],
   [/\/api\/cm\/mobile\/identity$/, () => identity],
@@ -71,7 +83,7 @@ const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
   [/\/api\/auth\/2fa\/totp\/setup$/, () => ({ secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: 'otpauth://totp/Chapote:nathan@exemple.fr?secret=JBSWY3DPEHPK3PXP&issuer=Chapote' })],
   [/\/api\/cm\/public-config$/, () => ({ google_client_id: null, app_url: 'https://cm.chapote.fr' })],
   [/\/api\/cm\/config$/, () => ({ tiktok: true, youtube: true, instagram_api: true, max_upload_bytes: 4e9, part_size: 8e6, tiktok_title_max: 2200, youtube_title_max: 100, youtube_max_duration_sec: 180, youtube_daily_posts: 50, instagram_caption_max: 2200, instagram_max_duration_sec: 90, tiktok_stats: true })],
-  [/\/api\/cm\/spaces$/, () => [{ org_id: null, name: 'Espace perso', role: 'owner', cm_role: 'admin', owner: true, accounts: own.length, storage: storage ? { ...storage } : { connected: false, state: 'missing', email: null, quota_gb: null, used_bytes: null, drive_free_bytes: null, retention: 'keep', delete_after_days: null } }]],
+  [/\/api\/cm\/spaces$/, () => [{ org_id: null, name: null, role: 'owner', cm_role: 'admin', owner: true, accounts: own.length, storage: storage ? { ...storage } : { connected: false, state: 'missing', email: null, quota_gb: null, used_bytes: null, drive_free_bytes: null, retention: 'keep', delete_after_days: null } }]],
   [/\/api\/cm\/accounts/, () => own],
   [/\/api\/cm\/groups\/\d+\/shares/, () => []],
   [/\/api\/cm\/groups/, (_m, method) => method === 'POST' ? { id: 2, name: 'Nouveau groupe', color: 'blue', accounts: [] } : groups],

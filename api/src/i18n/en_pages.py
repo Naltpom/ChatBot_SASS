@@ -33,6 +33,6 @@ EN = {
         "You're invited to follow this group of TikTok, YouTube, and Instagram accounts in Chapote CM.",
     "Ouvrir dans l'app Chapote CM": "Open in the Chapote CM app",
     "L'app ne s'ouvre pas ?": "App not opening?",
-    "Installez Chapote CM, connectez-vous, puis sur l'écran « Vos comptes » touchez « J'ai un lien d'invitation » et collez ce lien :":
-        "Install Chapote CM and sign in. Then, on the “Your accounts” screen, paste this link under “Invite link”:",
+    "Installez Chapote CM, connectez-vous, puis dans Partage (ou à l'étape « Vos comptes » de l'inscription) touchez « J'ai un lien d'invitation » et collez ce lien :":
+        "Install Chapote CM and sign in. Then, in Sharing (or at the “Your accounts” sign-up step), tap “I have an invite link” and paste this link:",
 }

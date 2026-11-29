@@ -226,7 +226,7 @@ async def link_source(db: AsyncSession, tenant, user: User, link: str, group_id:
         return mine
     if taken:
         raise HTTPException(status.HTTP_409_CONFLICT,
-                            "Ce dossier est déjà relié à un autre espace Chapote. Retirez-le de cet espace d'abord.")
+                            "Ce dossier est déjà relié à d'autres comptes Chapote. Retirez-le d'abord de là-bas.")
     sharer = ((meta.get("sharingUser") or {}).get("emailAddress") or "").lower()
     owners = [(o.get("emailAddress") or "").lower() for o in meta.get("owners") or []]
     known = await _tenant_emails(db, tenant, user)
@@ -246,7 +246,7 @@ async def link_source(db: AsyncSession, tenant, user: User, link: str, group_id:
         if not ((tenant.org_id and again.organization_id == tenant.org_id)
                 or (not tenant.org_id and again.owner_user_id == tenant.owner_user_id)):
             raise HTTPException(status.HTTP_409_CONFLICT,
-                                "Ce dossier est déjà relié à un autre espace Chapote. Retirez-le de cet espace d'abord.")
+                                "Ce dossier est déjà relié à d'autres comptes Chapote. Retirez-le d'abord de là-bas.")
         return again
     return src
 

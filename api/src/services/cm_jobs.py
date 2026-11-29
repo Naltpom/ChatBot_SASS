@@ -11,7 +11,8 @@
   Prise en charge atomique (UPDATE … WHERE status = SCHEDULED) : jamais deux envois.
 - `scheduler_loop()` : 1 tick / min, un seul worker par tick (jeton Redis) :
   cibles arrivées à leur heure, suivi des envois, jetons Instagram, relevés des
-  statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées.
+  statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées,
+  e-mails des nouvelles versions des textes légaux (services/cm_legal.py, par lots).
 
 Aucun jeton ni lien signé n'est jamais loggé.
 """
@@ -60,6 +61,7 @@ from src.models.tiktok import TikTokAccount, TikTokPost
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import cm_archive
 from src.services import cm_inbox
+from src.services import cm_legal
 from src.services import cm_library
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
@@ -188,7 +190,7 @@ async def _dispatch_tiktok(db: AsyncSession, t: CmTarget, post: CmPost) -> None:
         direct = False
         t.notice = DRAFT_FALLBACK_NOTICE
     if not await tiktok_router.post_limiter.check(tenant.key):
-        raise _Fail("daily_limit", "Limite quotidienne de publications TikTok atteinte pour votre espace.")
+        raise _Fail("daily_limit", "Limite quotidienne de publications TikTok atteinte pour vos comptes.")
     path = await _copy_media(post, tiktok_jobs.tmp_dir())
     tp = TikTokPost(
         organization_id=post.organization_id, owner_user_id=post.owner_user_id,
@@ -226,7 +228,7 @@ async def _dispatch_youtube(db: AsyncSession, t: CmTarget, post: CmPost) -> None
     if await _active_count(db, YouTubePost, tenant) >= MAX_ACTIVE_POSTS:
         raise _Later()
     if not await youtube_router.post_limiter.check(tenant.key):
-        raise _Fail("daily_limit", f"Limite de {settings.YOUTUBE_DAILY_POSTS} vidéos YouTube par 24 h atteinte pour votre espace : réessayez plus tard.")
+        raise _Fail("daily_limit", f"Limite de {settings.YOUTUBE_DAILY_POSTS} vidéos YouTube par 24 h atteinte pour vos comptes : réessayez plus tard.")
     o = t.options or {}
     path = await _copy_media(post, youtube_jobs.tmp_dir())
     yp = YouTubePost(
@@ -662,10 +664,27 @@ async def cleanup(db: AsyncSession) -> None:
     await db.commit()
 
 
+HOUSEKEEPING_EVERY = 3600.0
+_housekeeping_at = 0.0
+
+
+async def housekeeping(db: AsyncSession) -> None:
+    """Une fois par heure : sessions et appareils de confiance terminés (navigateur et empreinte de l'adresse
+    gardés le temps de l'alerte de nouvelle connexion), cloche de plus de 30 jours et réservations d'envoi
+    dépassées."""
+    global _housekeeping_at
+    if time.time() - _housekeeping_at < HOUSEKEEPING_EVERY:
+        return
+    _housekeeping_at = time.time()
+    from src.services import auth_sessions, cm_push
+    await auth_sessions.purge_expired(db)
+    await cm_push.purge(db)
+
+
 async def tick(db: AsyncSession) -> None:
     for step in (dispatch_due, follow_pending, refresh_instagram_tokens, sync_due, cleanup,
                  cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published, cm_inbox.sync_due,
-                 cm_archive.launch_due):
+                 cm_archive.launch_due, cm_legal.send_due, housekeeping):
         try:
             await step(db)
         except Exception:

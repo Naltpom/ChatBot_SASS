@@ -1,10 +1,11 @@
-// Rejoindre un groupe avec un lien d'invitation (chapotecm://join?t=…, ou lien collé dans l'app).
-// Pas connecté : le lien est gardé, et l'écran revient après la connexion.
+// Rejoindre un groupe avec un lien d'invitation (chapotecm://join?t=…, ou lien collé dans l'app) ; même parcours
+// que /partage?lien=… sur le site. Pas connecté : le lien est gardé, et l'écran revient après la connexion.
+// Après « Rejoindre » : l'écran Partage, vue « Partagé avec moi ».
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { acceptInviteLink, previewInviteLink } from '../lib/api'
+import { acceptInviteLink, previewInviteLink, type LinkPreview } from '../lib/api-partage'
 import { useSession } from '../lib/session'
 import { StickyFooter } from '../features/steps'
 import { Button, Card, GroupDot, H1, Msg, Row, Screen, Skeleton, Txt } from '../ui/kit'
@@ -17,13 +18,13 @@ export default function Join() {
   const { t: token } = useLocalSearchParams<{ t?: string }>()
   const router = useRouter()
   const { me, refresh, reloadGroups } = useSession()
-  const [info, setInfo] = useState<Awaited<ReturnType<typeof previewInviteLink>> | null>(null)
+  const [info, setInfo] = useState<LinkPreview | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     if (!token) { setErr(t('Lien incomplet.')); return }
     if (!me) { AsyncStorage.setItem(PENDING_JOIN, token).catch(() => {}); return }
     AsyncStorage.removeItem(PENDING_JOIN).catch(() => {})
-    previewInviteLink(token).then(setInfo).catch(e => setErr(e?.message || t('Lien invalide')))
+    previewInviteLink(token).then(setInfo).catch((e: Error) => setErr(e?.message || t('Lien invalide')))
   }, [token, me])
   const join = async () => {
     if (!token) return
@@ -31,11 +32,11 @@ export default function Join() {
     try {
       await acceptInviteLink(token)
       await refresh(); await reloadGroups()
-      router.replace('/')
+      router.replace({ pathname: '/people', params: { view: 'avec-moi' } })
     } catch (e: any) { setErr(e?.message || t('Impossible de rejoindre')) }
   }
   return (
-    <Screen footer={info ? (
+    <Screen footer={info && !info.already_member ? (
       <StickyFooter>
         <Button kind="primary" title={t('Rejoindre « {groupe} »', { groupe: info.group_name })} onPress={join} style={{ minHeight: 52 }} />
         <Button kind="ghost" title={t('Plus tard')} onPress={() => router.replace('/')} />
@@ -58,6 +59,12 @@ export default function Join() {
             <Txt small muted>{info.accounts > 1 ? t('{n} comptes', { n: info.accounts }) : t('{n} compte', { n: info.accounts })}{info.owner ? t(' de {nom}', { nom: info.owner }) : ''}{info.invited_by ? t(' · invité par {nom}', { nom: info.invited_by }) : ''}</Txt>
             <Txt small>{t('Votre accès : ')}<Txt small bold>{t(info.role_label)}</Txt></Txt>
           </Card>
+          {info.already_member ? (
+            <>
+              <Msg kind="info">{t('Vous avez déjà accès à ce groupe.')}</Msg>
+              <Button kind="primary" title={t('Voir dans Partage')} onPress={() => router.replace({ pathname: '/people', params: { view: 'avec-moi' } })} />
+            </>
+          ) : null}
         </View>
       ) : null}
     </Screen>

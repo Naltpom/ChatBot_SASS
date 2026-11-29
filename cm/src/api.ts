@@ -1,4 +1,5 @@
 import { getLang, t } from './i18n'
+import { isAuthFlow } from './securite-logic'
 // Appels à l'API, sur la même origine (cm.chapote.fr) : /api/cm/... (planning, chiffres,
 // Instagram), /api/tiktok/... et /api/youtube/... (comptes, options du créateur), /api/auth/...
 // (compte partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
@@ -7,7 +8,7 @@ export type Platform = 'tiktok' | 'youtube' | 'instagram'
 export const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram']
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram' }
 
-export interface Me { id: number; email: string; name: string; avatar_url?: string | null; auth_source?: 'local' | 'google'; is_superadmin?: boolean }
+export interface Me { id: number; email: string; name: string; avatar_url?: string | null; auth_source?: 'local' | 'google'; is_superadmin?: boolean; email_verified?: boolean }
 export interface TwoFAChallenge { twofa_required: true; challenge: string; methods: { totp: boolean; passkey: boolean; recovery: boolean } }
 
 export interface Stats {
@@ -63,7 +64,7 @@ export interface Storage {
   connected: boolean; email: string | null; folder_url?: string | null; quota_gb: number | null; used_bytes: number; drive_free_bytes: number | null
   retention: Retention | null; delete_after_days: number | null; state: StorageState; max_quota_gb?: number | null
 }
-export interface Space { org_id: number | null; name: string; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage }
+export interface Space { org_id: number | null; name: string | null; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage }
 export type GroupColor = 'blue' | 'orange' | 'green' | 'purple' | 'pink' | 'teal' | 'amber' | 'slate'
   | 'red' | 'indigo' | 'cyan' | 'lime' | 'rose' | 'sky' | 'emerald' | 'brown'
 export const GROUP_COLORS: GroupColor[] = ['blue', 'sky', 'cyan', 'teal', 'emerald', 'green', 'lime', 'amber', 'orange', 'brown', 'red', 'rose', 'pink', 'purple', 'indigo', 'slate']
@@ -108,11 +109,17 @@ export class ApiError extends Error {
   constructor(public status: number, message: string, public data?: Record<string, any>) { super(message) }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+// Session perdue en cours d'usage (expirée, ou déconnectée depuis un autre appareil) : tout appel répond 401.
+// La session (session.tsx) est prévenue une fois et renvoie vers la connexion, qui ramène ensuite à la page.
+// Pas pendant les étapes de connexion : un 401 y veut dire « mauvais mot de passe ou code ».
+let sessionLost: (() => void) | null = null
+export const onSessionLost = (fn: (() => void) | null) => { sessionLost = fn }
+
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (await callRaw<T>(path, init)).body
 }
 
-async function callRaw<T>(path: string, init?: RequestInit): Promise<{ body: T; res: Response }> {
+export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ body: T; res: Response }> {
   let res: Response
   try {
     res = await fetch(path, {
@@ -123,7 +130,11 @@ async function callRaw<T>(path: string, init?: RequestInit): Promise<{ body: T; 
   } catch {
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
   }
+  if (res.status === 401 && !isAuthFlow(path)) sessionLost?.()
   if (!res.ok) {
+    // Bêta privée ou maintenance (services/cm_launch.py) : la session relit l'état et affiche la bonne page.
+    const access = res.headers.get('X-Cm-Access')
+    if (access && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cm-access', { detail: access }))
     let message = t('Erreur {status}', { status: res.status })
     let data: Record<string, any> | undefined
     try {
@@ -141,7 +152,7 @@ async function callRaw<T>(path: string, init?: RequestInit): Promise<{ body: T; 
 
 /** Une page de résultats et le curseur de la suivante (en-tête X-Next-Cursor). */
 export interface Page<T> { items: T[]; next: string | null }
-async function callPage<T>(path: string): Promise<Page<T>> {
+export async function callPage<T>(path: string): Promise<Page<T>> {
   const { body, res } = await callRaw<T[]>(path)
   return { items: body, next: res.headers.get('X-Next-Cursor') }
 }
@@ -167,6 +178,50 @@ const send = <T>(method: string, path: string, body?: unknown) =>
 
 // Compte
 export const getMe = () => call<Me>('/api/auth/me')
+
+// Lancement (bêta privée, liste d'attente, maintenance) : routes jamais bloquées par la garde.
+export type LaunchAccess = 'ok' | 'waitlist' | 'maintenance'
+export interface LaunchStatus {
+  available: boolean; maintenance: boolean; maintenance_end: string | null
+  /** Ouverture programmée (CM_APP_OPEN_AT) ; vrai nombre d'inscrits, affiché à partir d'un seuil (sinon null). */
+  opens_at?: string | null; waitlist_count?: number | null
+}
+export type BetaRole = 'cm' | 'createur' | 'agence' | 'marque' | 'autre'
+export type BetaAccounts = '1' | '2-5' | '6-20' | '20+'
+/** Prix prêt à payer par mois (« nsp » : ne sait pas encore). */
+export type BetaPrice = 'gratuit' | '0-5' | '5-10' | '10-20' | '20-50' | '50+' | 'nsp'
+export interface BetaForm {
+  role: BetaRole | null; accounts: BetaAccounts | null; price: BetaPrice | null
+  instagram: string | null; tiktok: string | null; youtube: string | null
+  android: boolean; play_email: string | null; notify: boolean; message: string | null
+}
+export interface BetaEntry extends BetaForm { created_at: string | null; invited_at: string | null; filled_at: string | null }
+export interface LaunchMe extends LaunchStatus {
+  access: LaunchAccess; staff: boolean; beta: boolean; entry: BetaEntry | null
+  position: number | null; total: number; play_test_url: string | null
+}
+export interface BetaRow extends BetaEntry {
+  user_id: number; email: string; name: string; cm_access: 'beta' | 'actif' | null
+  signup_at: string | null; lang: string | null; notified_at: string | null
+}
+export interface BetaAdmin extends LaunchStatus {
+  stats: { total: number; android: number; android_beta?: number; notify: number; beta: number; to_notify: number; prices: Record<BetaPrice, number> }
+  rows: BetaRow[]; play_test_url: string | null
+}
+export const getLaunchStatus = () => call<LaunchStatus>('/api/cm/launch/status')
+export const getLaunchMe = () => call<LaunchMe>('/api/cm/launch/me')
+export const saveBetaForm = (f: BetaForm & { name?: string }) => send<LaunchMe>('PUT', '/api/cm/launch/me', { ...f, lang: getLang() })
+export const leaveWaitlist = () => send<LaunchMe>('DELETE', '/api/cm/launch/me')
+export const getBetaAdmin = (p: { q?: string; only?: 'android' | 'waiting' | 'beta' } = {}) => {
+  const u = new URLSearchParams()
+  if (p.q) u.set('q', p.q)
+  if (p.only) u.set('only', p.only)
+  const s = u.toString()
+  return call<BetaAdmin>(`/api/cm/launch/admin${s ? `?${s}` : ''}`)
+}
+export const setBetaAccess = (userId: number, access: 'beta' | 'actif' | null, email = true) =>
+  send<{ user_id: number; cm_access: string | null }>('POST', `/api/cm/launch/admin/${userId}/access`, { access, email })
+export const notifyOpening = () => send<{ sent: number }>('POST', '/api/cm/launch/admin/notify-open')
 /** « Donner mon avis » : texte libre, lu par l'administration. */
 export const sendFeedback = (text: string) => send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text })
 
@@ -179,8 +234,6 @@ export const login = (email: string, password: string) => send<Me | TwoFAChallen
 export const register = (name: string, email: string, password: string) =>
   send<Me>('POST', '/api/auth/register', { name, email, password, account_type: 'perso', invites: [] })
 export const googleLogin = (credential: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/google', { credential })
-export const totpLogin = (challenge: string, code: string, recovery = false) =>
-  send<Me>('POST', recovery ? '/api/auth/2fa/login/recovery' : '/api/auth/2fa/login/totp', { challenge, code })
 export const forgotPassword = (email: string) => send<unknown>('POST', '/api/auth/password/forgot', { email })
 export const logout = () => send<{ ok: boolean }>('POST', '/api/auth/logout', {})
 export const publicConfig = () => call<{ google_client_id: string | null; app_url: string }>('/api/cm/public-config')
@@ -210,6 +263,14 @@ export const getGroups = (s: ScopeArg) => call<Group[]>(`/api/cm/groups${q(s)}`)
 export const createGroup = (org: number | null, body: GroupBody) => send<Group>('POST', '/api/cm/groups', { org_id: org, ...body })
 export const updateGroup = (org: number | null, id: number, body: GroupBody) => send<Group>('PATCH', `/api/cm/groups/${id}${q(org)}`, body)
 export const deleteGroup = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${id}${q(org)}`)
+/** « Ajouter à un groupe » en lot (page Comptes) : groupe existant ou nouveau (par son nom), un résultat par compte. */
+export type GroupAddStatus = 'added' | 'already' | 'not_yours' | 'not_found' | 'full'
+export interface GroupAddResult {
+  group: Group & { org_id?: number | null; can_share?: boolean; can_rename?: boolean }; created: boolean
+  results: { platform: Platform; account_id: number; status: GroupAddStatus }[]; counts: Record<GroupAddStatus, number>
+}
+export const addAccountsToGroup = (org: number | null, target: { group_id: number } | { group_name: string }, accounts: { platform: Platform; account_id: number }[]) =>
+  send<GroupAddResult>('POST', `/api/cm/groups/add-accounts${q(org)}`, { ...target, accounts })
 export const createPost = (body: unknown) => send<{ post_id: number; part_size?: number; part_count?: number; ready?: boolean }>('POST', '/api/cm/posts', body)
 export const submitPost = (id: number) => send<Post>('POST', `/api/cm/posts/${id}/submit`)
 export const deletePost = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/posts/${id}`)
@@ -399,24 +460,7 @@ export const getTransfers = () => call<{ incoming: Transfer[]; outgoing: Transfe
 export const acceptTransfer = (id: number, org_id: number | null) => send<{ moved: boolean; moved_targets: number }>('POST', `/api/cm/transfers/${id}/accept`, { org_id })
 export const declineTransfer = (id: number) => send<{ ok: boolean }>('POST', `/api/cm/transfers/${id}/decline`)
 export const cancelTransfer = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/transfers/${id}`)
-export const claimAccount = (claim_token: string, org_id: number | null) => send<{ moved: boolean; moved_targets: number }>('POST', '/api/cm/accounts/claim', { claim_token, org_id })
 
-// Personnes et partage (par compte, par groupe ou tout l'espace)
-export interface PersonScope { all: boolean; groups: number[]; accounts: string[] }
-export interface Person {
-  user_id: number | null; invitation_id?: number; name: string | null; email: string; role: CmRole
-  owner: boolean; you: boolean; pending: boolean; scope: PersonScope
-}
-export interface People { org_id: number | null; name?: string; my_role: CmRole; can_manage: boolean; people: Person[] }
-export type ShareWhat = { platform: Platform; account_id: number } | { group_id: number } | { all: true }
-export const getPeople = (org: number | null, opts: ListOpts = {}) => call<People>(`/api/cm/people${q(org, { ...opts })}`)
-export const share = (org: number | null, email: string, role: CmRole, what: ShareWhat) =>
-  send<{ org_id: number; ok: boolean; invited?: boolean; message?: string }>('POST', '/api/cm/shares', { org_id: org, email, role, ...what })
-export const updatePerson = (org: number, email: string, role: CmRole, scope: PersonScope) =>
-  send<{ ok: boolean }>('PATCH', '/api/cm/people', { org_id: org, email, role, all: scope.all, groups: scope.groups, accounts: scope.accounts })
-export const removePerson = (org: number, email: string) => send<{ ok: boolean }>('POST', '/api/cm/people/remove', { org_id: org, email })
-export const accountAccess = (org: number | null, platform: Platform, id: number) =>
-  call<Person[]>(`/api/cm/shares/${platform}/${id}${org != null ? `?org_id=${org}` : ''}`)
 
 // Boîte de réception (commentaires, mot-clé, messages Instagram)
 export interface InboxAccount {
@@ -471,7 +515,7 @@ export interface VideoSheet {
 }
 export const getVideoSheet = (org: ScopeArg, id: number) => call<VideoSheet>(`/api/cm/videos/${id}/sheet${q(org)}`)
 
-// Partage par groupe, invitations reçues, capacités, nom de l'espace perso (docs/CM_ROUTINES.md §10)
+// Partage par groupe, invitations reçues, capacités (docs/CM_ROUTINES.md §10 ; page Partage : ./api/partage.ts)
 export interface GroupShare { id: number; email: string; name?: string | null; role: CmRole; role_label?: string; status: 'pending' | 'accepted' | 'declined'; created_at?: string }
 export const getGroupShares = (id: number) => call<GroupShare[]>(`/api/cm/groups/${id}/shares`)
 export const addGroupShare = (id: number, email: string, role: CmRole) => send<GroupShare>('POST', `/api/cm/groups/${id}/shares`, { email, role })
@@ -479,48 +523,26 @@ export const removeGroupShare = (id: number, shareId: number) => send<{ ok: bool
 export interface Invitation {
   id: number; group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string
   owner: string | null; invited_by: string | null; accounts: number; created_at: string
+  /** Adresse pas encore confirmée : accepter est refusé (on propose de renvoyer l'e-mail de confirmation). */
+  needs_verification?: boolean
 }
+export const requestEmailVerification = () => send<{ ok?: boolean }>('POST', '/api/auth/verify-email/request')
 export const getInvitations = () => call<Invitation[]>('/api/cm/invitations')
 export const acceptInvitation = (id: number) => send<{ org_id: number }>('POST', `/api/cm/invitations/${id}/accept`)
 export const declineInvitation = (id: number) => send<{ status: string }>('POST', `/api/cm/invitations/${id}/decline`)
 export interface Capabilities { can_publish_any: boolean; accounts: { key: string; platform: Platform; id: number; org_id: number | null; role: CmRole; owner: string | null; mine: boolean }[] }
 export const getCapabilities = () => call<Capabilities>('/api/cm/me/capabilities')
-export interface Profile { perso_name: string; palette: 'warm' | 'ocean' | 'forest'; theme: 'system' | 'light' | 'dark'; prefs_rev: number }
-export const getProfile = () => call<Profile>('/api/cm/profile')
-export const saveProfile = (perso_name: string) => send<Profile>('PATCH', '/api/cm/profile', { perso_name })
 
-// Mon compte (même compte que chapote.fr) : nom, mot de passe, double authentification, appareils de l'app.
-export interface TwoFAStatus { totp_enabled: boolean; passkeys: { id: number; name: string | null }[]; recovery_remaining: number; required: boolean; enabled: boolean }
+// Mon compte (même compte que chapote.fr) : nom, mot de passe. Sécurité et connexion (appareils, vérification en
+// deux étapes, clés d'accès) : api/securite.ts ; l'état de la vérification sert aussi au sommaire des Réglages.
 export interface Passkey { id: number; name: string | null; created_at: string | null; last_used_at: string | null }
+export interface TwoFAStatus { totp_enabled: boolean; passkeys: Passkey[]; recovery_remaining: number; required: boolean; enabled: boolean }
 export const saveName = (name: string) => send<Me>('PATCH', '/api/auth/me', { name })
 export const changePassword = (current_password: string, new_password: string) => send<unknown>('POST', '/api/auth/password', { current_password, new_password })
 export const forgotPasswordFor = (email: string) => send<unknown>('POST', '/api/auth/password/forgot', { email })
 export const get2fa = () => call<TwoFAStatus>('/api/auth/2fa/status')
-export const totpSetup = () => send<{ secret: string; otpauth_uri: string }>('POST', '/api/auth/2fa/totp/setup')
-export const totpEnable = (code: string) => send<{ recovery_codes: string[] }>('POST', '/api/auth/2fa/totp/enable', { code })
-export const totpDisable = (code: string) => send<unknown>('POST', '/api/auth/2fa/totp/disable', { code })
-export const regenerateCodes = (code: string) => send<{ recovery_codes: string[] }>('POST', '/api/auth/2fa/recovery/regenerate', { code })
-export const getPasskeys = () => call<Passkey[]>('/api/auth/2fa/webauthn/credentials')
-export const removePasskey = (id: number) => send<unknown>('DELETE', `/api/auth/2fa/webauthn/credentials/${id}`)
-export interface Device { id: number; name: string | null; platform: string | null; push: boolean; created_at: string | null; last_used_at: string | null }
-export const getDevices = () => call<Device[]>('/api/cm/mobile/devices')
-export const removeDevice = (id: number) => send<unknown>('DELETE', `/api/cm/mobile/devices/${id}`)
 
-// Cloche (centre de notifications) et notifications du navigateur (Web Push).
-export type NotifKind = 'published' | 'failed' | 'draft' | 'comments' | 'messages' | 'storage' | 'reconnect'
-export interface Notif {
-  id: number; kind: NotifKind; title: string; body: string | null; read: boolean; created_at: string
-  data: { link?: string; platform?: Platform; post_id?: number; comment_id?: number; account_id?: number; type?: string }
-}
-export const getNotifications = () => call<{ items: Notif[]; unread: number }>('/api/cm/notifications')
-/** Sans `ids` : toutes. */
-export const readNotifications = (ids?: number[]) => send<{ ok: boolean; unread: number }>('POST', '/api/cm/notifications/read', ids ? { ids } : {})
-export type WebPushPref = 'published' | 'failed' | 'draft' | 'comments' | 'messages' | 'storage'
-export type WebPushPrefs = Record<WebPushPref, boolean>
-export const getWebPushKey = () => call<{ key: string | null }>('/api/cm/web-push/key')
-export const putWebPush = (subscription: PushSubscriptionJSON, prefs?: Partial<WebPushPrefs>) =>
-  send<{ enabled: boolean; prefs: WebPushPrefs }>('PUT', '/api/cm/web-push', { subscription, ...(prefs ? { prefs } : {}) })
-export const deleteWebPush = (endpoint: string) => send<unknown>('DELETE', `/api/cm/web-push?endpoint=${encodeURIComponent(endpoint)}`)
+// Cloche, notifications du navigateur et réglages des notifications : ./api/notifications.ts
 
 // Assistant Chapote CM, mode « mes données » (docs/CM_MCP.md). 404 / enabled:false = fonction éteinte.
 export type AiKind = 'stats' | 'planning' | 'captions'

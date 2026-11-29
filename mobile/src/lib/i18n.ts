@@ -12,11 +12,19 @@ import part2 from '../i18n/en/part2'
 import part3 from '../i18n/en/part3'
 import part4 from '../i18n/en/part4'
 import part5 from '../i18n/en/part5'
+import securite from '../i18n/en/securite'
+import notifications from '../i18n/en/notifications'
+import partage from '../i18n/en/partage'
+import comptes from '../i18n/en/comptes'
+import navigation from '../i18n/en/navigation'
+import admin from '../i18n/en/admin'
+import launch from '../i18n/en/launch'
 
 export type Lang = 'fr' | 'en'
 export type LangPref = 'system' | Lang
 
-const EN: Record<string, string> = { ...common, ...part1, ...part2, ...part3, ...part4, ...part5 }
+const EN: Record<string, string> = { ...common, ...part1, ...part2, ...part3, ...part4, ...part5,
+  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...launch }
 
 // Langue du téléphone : donnée par ui/theme.tsx (expo-localization) au démarrage. Ce fichier n'importe rien de
 // natif pour rester utilisable dans les tests (node --test), où tout est en français.

@@ -1,11 +1,16 @@
-// En-tête des onglets : ce qui est affiché (Tous, un ou plusieurs groupes, un seul compte), invitations reçues,
-// accès aux comptes et réglages. Plus d'« espaces » (docs/CM_ROUTINES.md §10).
+// En-tête des pages (même rangement que le site) : le titre de la page, avec sous lui la puce « Afficher : … »
+// (Tous, un ou plusieurs groupes, un seul compte) seulement sur Planning, Stats, Commentaires et À valider ; à
+// droite la cloche (Activité) et l'avatar, qui ouvre la feuille « Moi » (Comptes, Partage, À valider,
+// Réglages, Aide et avis ; Bibliothèque seulement si elle n'est pas dans la barre du bas). Plus d'« espaces » (docs/CM_ROUTINES.md §10).
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { AppState, Pressable, View } from 'react-native'
-import { acceptInvitation, declineInvitation, getNotifications, PLATFORM_LABEL, type Invitation } from '../lib/api'
-import { onNotification } from '../lib/push'
-import { onNotificationsRead } from '../lib/notifBus'
+import { Pressable, View } from 'react-native'
+import { acceptInvitation, declineInvitation, PLATFORM_LABEL, type Invitation } from '../lib/api'
+import { listTools, SECTION_PAGE } from '../features/accounts/logic'
+import { FEATURES } from '../lib/features'
+import { avatarBadge, BADGE_KEYS, type Waiting } from '../lib/nav-logic'
+import { assistantAvailable } from '../lib/assistant'
+import { useCounters } from '../lib/counters'
 import { groupToken, useSession } from '../lib/session'
 import { Avatar, Button, Card, Chip, GroupDot, Icon, IconButton, Label, Row, SearchField, Sheet, Txt, type IconName } from './kit'
 import { space, useTheme } from './theme'
@@ -26,22 +31,23 @@ function useSelLabel(): string {
   return t('{n} groupes', { n: sel.length })
 }
 
-export function ScopeTitle() {
+/** Titre de la page ; `scoped` : avec la puce « Afficher : … » dessous, qui ouvre le choix de ce qui est affiché. */
+export function PageTitle({ title, scoped }: { title: string; scoped?: boolean }) {
   const { c } = useTheme()
-  const { invitations, sel, groups } = useSession()
+  const { sel, groups } = useSession()
   const [open, setOpen] = useState(false)
   const label = useSelLabel()
+  if (!scoped) return <Txt bold size={17} numberOfLines={1} accessibilityRole="header">{title}</Txt>
   const one = sel.length === 1 ? groups.find(g => groupToken(g) === sel[0]) : null
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={t('Affiché : {label}. Changer', { label })}
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={t('{titre}. Afficher : {label}. Changer', { titre: title, label })}
         style={{ minHeight: 44, justifyContent: 'center', maxWidth: 260 }}>
-        <Row gap={6}>
-          {one ? <GroupDot color={one.color} /> : null}
-          <Txt bold size={17} numberOfLines={1}>{label}</Txt>
-          <Icon name="down" size={16} color={c.muted} />
-          {invitations.length ? <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: c.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-            <Txt size={11} bold color="#fff">{invitations.length}</Txt></View> : null}
+        <Txt bold size={17} numberOfLines={1}>{title}</Txt>
+        <Row gap={4}>
+          {one ? <GroupDot color={one.color} size={8} /> : null}
+          <Txt size={13} muted numberOfLines={1} style={{ flexShrink: 1 }}>{t('Afficher : {label}', { label })}</Txt>
+          <Icon name="down" size={14} color={c.muted} />
         </Row>
       </Pressable>
       <ScopeSheet visible={open} onClose={() => setOpen(false)} />
@@ -49,40 +55,34 @@ export function ScopeTitle() {
   )
 }
 
-/** Menu de la roue crantée : trois blocs, du plus utilisé au moins utilisé (même rangement que le site). */
-const MENU: { title: string; items: { to: string; label: string; hint: string; icon: IconName }[] }[] = [
-  { title: 'Contenu', items: [
-    { to: '/library', label: 'Bibliothèque', hint: 'Vidéos, couvertures', icon: 'folder' },
-    { to: '/drafts', label: 'À valider', hint: 'Brouillons proposés par l’équipe', icon: 'check' },
-    { to: '/storage', label: 'Stockage Google Drive', hint: 'Où sont gardées les vidéos', icon: 'layers' },
-  ] },
-  { title: 'Comptes', items: [
-    { to: '/accounts', label: 'Comptes connectés', hint: 'TikTok, Instagram, YouTube, groupes', icon: 'users' },
-    { to: '/people', label: 'Personnes et partage', hint: 'Équipe, invitations, accès', icon: 'share' },
-  ] },
-  { title: 'Préférences', items: [
-    { to: '/settings', label: 'Réglages', hint: 'Notifications, apparence, langue, sécurité', icon: 'settings' },
-  ] },
+/** Feuille « Moi » : ce qui n'est pas dans la barre du bas (Bibliothèque y est quand l'assistant n'est pas
+ *  proposé : elle n'est alors pas répétée ici). Mêmes libellés que le site. */
+const ME: { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }[] = [
+  { to: '/accounts', label: 'Comptes', icon: 'users', wait: 'reconnect' },
+  { to: '/people', label: 'Partage', icon: 'share', wait: 'invitations' },
+  ...(assistantAvailable ? [{ to: '/library', label: 'Bibliothèque', icon: 'folder' as IconName }] : []),
+  { to: '/drafts', label: 'À valider', icon: 'check', wait: 'drafts', hint: 'Vidéos préparées automatiquement depuis votre Drive' },
+  { to: '/settings', label: 'Réglages', icon: 'settings' },
+  ...(FEATURES.whatsNew ? [{ to: '/whats-new', label: 'Quoi de neuf', icon: 'star' as IconName, wait: 'news' as const }] : []),
+  { to: '/settings/help', label: 'Aide et avis', icon: 'info' },
 ]
+const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))
+  : k === 'reconnect' ? (n > 1 ? t('{n} comptes à reconnecter', { n }) : t('{n} compte à reconnecter', { n }))
+  : k === 'news' ? (n > 1 ? t('{n} nouveautés', { n }) : t('{n} nouveauté', { n }))
+  : t('{n} à valider', { n })
 
 export function HeaderActions() {
   const router = useRouter()
   const { c } = useTheme()
-  const { invitations } = useSession()
+  const { me, invitations, accounts } = useSession()
   const [open, setOpen] = useState(false)
   const go = (to: string) => { setOpen(false); router.push(to as never) }
-  // Pastille de la cloche : notifications non lues (relu toutes les 60 s, au retour dans l'app, à chaque notification).
-  const [unread, setUnread] = useState(0)
-  useEffect(() => {
-    let alive = true
-    const load = () => { if (AppState.currentState === 'active') getNotifications().then(r => { if (alive) setUnread(r.unread) }).catch(() => {}) }
-    load()
-    const timer = setInterval(load, 60000)
-    const app = AppState.addEventListener('change', s => { if (s === 'active') load() })
-    const notif = onNotification(load)
-    const seen = onNotificationsRead(load)
-    return () => { alive = false; clearInterval(timer); app.remove(); notif.remove(); seen() }
-  }, [])
+  // Pastille de la cloche, vidéos à valider, nouveautés : un seul relevé pour toute l'app (lib/counters.tsx).
+  const { unread, drafts, news } = useCounters()
+  // Comptes à reconnecter : seulement les miens (reconnecter est le geste du propriétaire).
+  const waiting: Waiting = { invitations: invitations.length, reconnect: accounts.filter(a => a.needs_reconnect && a.mine !== false).length, drafts, news }
+  const badge = avatarBadge(waiting)
+  const what = BADGE_KEYS.filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
   return (
     <Row gap={0} style={{ marginRight: 4 }}>
       <View>
@@ -94,37 +94,46 @@ export function HeaderActions() {
           </View>
         ) : null}
       </View>
-      <View>
-        <IconButton icon="settings" label={invitations.length ? t('Menu ({n} à voir)', { n: invitations.length }) : t('Menu')} onPress={() => setOpen(true)} />
-        {invitations.length ? <View pointerEvents="none" style={{ position: 'absolute', top: 8, right: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} /> : null}
-      </View>
-      <Sheet visible={open} title={t('Menu')} onClose={() => setOpen(false)}>
-        <View style={{ gap: space.md }}>
-          {MENU.map(g => (
-            <View key={g.title} style={{ gap: 2 }}>
-              <Txt size={11} bold muted style={{ letterSpacing: 0.6, textTransform: 'uppercase', marginLeft: 4 }} accessibilityRole="header">{t(g.title)}</Txt>
-              {g.items.map(it => (
-                <Pressable key={it.to} onPress={() => go(it.to)} accessibilityRole="button" accessibilityLabel={`${t(it.label)}. ${t(it.hint)}`}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: 4, borderRadius: 12, opacity: pressed ? 0.6 : 1 })}>
-                  <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon name={it.icon} size={18} color={c.text} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Txt bold>{t(it.label)}</Txt>
-                    <Txt small muted numberOfLines={1}>{t(it.hint)}</Txt>
-                  </View>
-                  {it.to === '/people' && invitations.length ? <Txt small bold color={c.primary}>{invitations.length}</Txt> : null}
-                  <Icon name="right" size={16} color={c.faint} />
-                </Pressable>
-              ))}
-            </View>
-          ))}
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={what ? t('Moi ({what})', { what }) : t('Moi')}
+        style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+        <Avatar src={me?.avatar_url} name={me?.name || me?.email} size={30} />
+        {badge?.kind === 'count' ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 0, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9,
+            backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: c.bg }}>
+            <Txt size={10} bold color={c.onPrimary}>{badge.n > 99 ? '99+' : badge.n}</Txt>
+          </View>
+        ) : badge?.kind === 'dot' ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 6, right: 4, width: 12, height: 12, borderRadius: 6, backgroundColor: c.primary, borderWidth: 2, borderColor: c.bg }} />
+        ) : null}
+      </Pressable>
+      <Sheet visible={open} title={t('Moi')} onClose={() => setOpen(false)}>
+        <View style={{ gap: 2 }}>
+          {ME.map(it => {
+            const n = it.wait ? waiting[it.wait] : 0
+            const sub = it.wait && n > 0 ? waitLabel(it.wait, n) : it.hint ? t(it.hint) : null
+            return (
+              <Pressable key={it.to} onPress={() => go(it.to)} accessibilityRole="button" accessibilityLabel={sub ? `${t(it.label)}. ${sub}` : t(it.label)}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: 4, borderRadius: 12, opacity: pressed ? 0.6 : 1 })}>
+                <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={it.icon} size={18} color={c.text} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Txt bold>{t(it.label)}</Txt>
+                  {sub ? <Txt small muted numberOfLines={1}>{sub}</Txt> : null}
+                </View>
+                {n > 0 ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} /> : null}
+                <Icon name="right" size={16} color={c.faint} />
+              </Pressable>
+            )
+          })}
         </View>
       </Sheet>
     </Row>
   )
 }
 
+/** Invitation reçue, acceptée ou refusée sur place : utilisée par l'inscription (welcome). Ailleurs, les invitations
+ *  se traitent dans Partage ; la feuille « Afficher » n'y renvoie que par un lien. */
 export function InvitationCard({ inv }: { inv: Invitation }) {
   const { refresh, reloadGroups } = useSession()
   const n = Array.isArray(inv.accounts) ? inv.accounts.length : inv.accounts
@@ -143,10 +152,16 @@ export function InvitationCard({ inv }: { inv: Invitation }) {
 
 export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { c } = useTheme()
+  const router = useRouter()
   const { sel, setSel, groups, accounts, invitations } = useSession()
   const [q, setQ] = useState('')
   const needle = q.trim().toLowerCase()
-  const shown = accounts.filter(a => !needle || `${a.name || ''} ${a.username || ''} ${a.handle || ''} ${a.owner || ''} ${a.platform}`.toLowerCase().includes(needle))
+  const matching = accounts.filter(a => !needle || `${a.name || ''} ${a.username || ''} ${a.handle || ''} ${a.owner || ''} ${a.platform}`.toLowerCase().includes(needle))
+  // Même règle que Comptes : recherche dès 15 comptes ; au-delà de 50, rendu par tranches de 50 (« Afficher plus »).
+  const tools = listTools(accounts.length)
+  const [limit, setLimit] = useState(SECTION_PAGE)
+  useEffect(() => { setLimit(SECTION_PAGE) }, [needle, visible])
+  const shown = matching.slice(0, limit)
   const isAll = !sel.length || sel[0] === 'all'
   const groupSel = sel.filter(t => t.includes('group:'))
   const toggleGroup = (t: string) => {
@@ -156,10 +171,14 @@ export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: ()
   return (
     <Sheet visible={visible} title={t('Afficher')} onClose={onClose}>
       {invitations.length ? (
-        <View style={{ gap: space.sm }}>
-          <Label>{t('Invitations')}</Label>
-          {invitations.map(inv => <InvitationCard key={inv.id} inv={inv} />)}
-        </View>
+        <Card onPress={() => { onClose(); router.push('/people') }} accessibilityLabel={t('Voir les invitations dans Partage')}>
+          <Row gap={8}>
+            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} />
+            <Txt bold style={{ flex: 1 }}>{invitations.length > 1 ? t('{n} invitations', { n: invitations.length }) : t('{n} invitation', { n: invitations.length })}</Txt>
+            <Txt small color={c.primary}>{t('Voir dans Partage')}</Txt>
+            <Icon name="right" size={16} color={c.faint} />
+          </Row>
+        </Card>
       ) : null}
       <Chip label={t('Tous mes comptes et groupes')} selected={isAll} onPress={() => { setSel(['all']); onClose() }} />
       {groups.length ? (
@@ -175,7 +194,7 @@ export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: ()
       ) : null}
       <View style={{ gap: space.sm }}>
         <Label>{t('Un seul compte')}</Label>
-        {accounts.length > 6 ? <SearchField value={q} onChangeText={setQ} placeholder={t('Chercher un compte')} /> : null}
+        {tools.search ? <SearchField value={q} onChangeText={setQ} placeholder={t('Chercher un compte')} /> : null}
         {shown.map(a => {
           const key = `acc:${a.platform}:${a.id}`
           const on = sel.length === 1 && sel[0] === key
@@ -191,6 +210,10 @@ export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: ()
             </Pressable>
           )
         })}
+        {matching.length > limit ? (
+          <Button small kind="ghost" style={{ alignSelf: 'flex-start' }} title={t('Afficher {n} de plus', { n: Math.min(SECTION_PAGE, matching.length - limit) })}
+            onPress={() => setLimit(l => l + SECTION_PAGE)} />
+        ) : null}
       </View>
       {!isAll && groupSel.length ? <Button kind="primary" title={t('Valider')} onPress={onClose} /> : null}
     </Sheet>

@@ -11,8 +11,10 @@ import { ErrorScreen } from '../ui/ErrorScreen'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { SessionProvider, useSession } from '../lib/session'
+import { CountersProvider } from '../lib/counters'
 import { autoEnablePush, usePushRouting } from '../lib/push'
 import { laterAt } from '../features/storage'
+import { drivePromptHere } from '../lib/nav-logic'
 import { IdentityProvider, useIdentity } from '../lib/identity'
 import { ShareProvider, useSharedVideo } from '../lib/share'
 import { launchUpdateChecked, UpdateBanner, useAppUpdate } from '../lib/app-update'
@@ -21,8 +23,12 @@ import { DialogHost } from '../ui/dialog'
 import { LaunchCover, launchDone } from '../ui/LaunchCover'
 import { loadFonts } from '../ui/fonts'
 import { takeResume } from '../lib/app-icon'
+import { useExplored } from '../lib/explore'
+import { useNoAccount } from '../features/steps'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
+import { PageTitle } from '../ui/ScopeBar'
+import { LegalBanner } from '../features/LegalBanner'
 import { t } from '../lib/i18n'
 
 loadFonts()
@@ -40,7 +46,9 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 const hideSplash = () => { launchUpdateChecked.then(launchDone).catch(launchDone) }
 
 function Gate() {
-  const { me, ready, spaces, org } = useSession()
+  const { me, ready, spaces, org, launch } = useSession()
+  // Bêta privée / maintenance (api/src/services/cm_launch.py) : l'app reste fermée, sauf pour le staff.
+  const closed = me && (launch?.access === 'waitlist' || launch?.access === 'maintenance') ? launch.access : null
   const { c, dark } = useTheme()
   const segments = useSegments()
   // Inscription : informations et conditions (obligatoires), âge minimum (null = pas encore lues).
@@ -48,42 +56,50 @@ function Gate() {
   const onboarded = identity ? identity.done : null
   const blocked = !!identity?.blocked_until
   const router = useRouter()
+  // « Explorer d'abord » (écran Vos comptes) : sans compte connecté, on laisse regarder l'app.
+  const explored = useExplored(me?.id)
   usePushRouting()
   const updateReady = useAppUpdate()
   useEffect(() => { if (me?.id) autoEnablePush() }, [me?.id])
   // Espace sans Drive (obligatoire pour publier) : écran « Connecter votre Google Drive » une fois par jour au plus.
   const storageState = spaces.find(s => s.org_id === org)?.storage?.state
+  // Sans aucun compte (« Explorer d'abord ») : pas de Drive à réclamer, le Planning propose d'abord un compte.
+  const noAccount = useNoAccount()
   useEffect(() => {
-    if (!ready || !me || storageState !== 'missing' || ['storage', 'login', 'welcome', 'onboarding', 'account', 'oauth-return', 'setup', 'join'].includes(segments[0] as string)) return
+    // Seulement là où le Drive compte (lib/nav-logic.ts, même règle que le site) : jamais sur Réglages, Aide, Partage.
+    if (!ready || !me || noAccount || closed || storageState !== 'missing' || !drivePromptHere(segments as readonly string[])) return
     laterAt(org).then(t => { if (Date.now() - t > 86_400_000) router.push('/storage') })
-  }, [ready, me, org, storageState]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me, org, storageState, noAccount, segments.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps
   // Lien d'invitation ouvert avant la connexion : on y revient une fois connecté et inscrit.
   useEffect(() => {
-    if (!ready || !me || !onboarded || segments[0] === 'join') return
+    if (!ready || !me || !onboarded || closed || segments[0] === 'join') return
     AsyncStorage.getItem('cm.pending-join').then(t => { if (t) router.push({ pathname: '/join', params: { t } }) }).catch(() => {})
   }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
   // Juste après une connexion : proposer l'empreinte (une fois ; « Plus tard » = pas avant 30 jours).
   useEffect(() => {
-    if (!ready || !me || !onboarded || !me.twofa_enabled) return
-    const id = me.id
-    const t = setTimeout(() => offerPasskey(id, () => router.push({ pathname: '/settings', params: { passkey: '1' } })), 1200)
+    if (!ready || !me || !onboarded || closed) return
+    const id = me.id, twofa = !!me.twofa_enabled
+    const t = setTimeout(() => offerPasskey(id, () => router.push({ pathname: '/settings/security', params: { passkey: '1' } }), twofa), 1200)
     return () => clearTimeout(t)
   }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
   // Changement d'icône : si le téléphone a relancé l'app, on revient sur la page où l'on était (Réglages).
   useEffect(() => {
-    if (!ready || !me || !onboarded) return
+    if (!ready || !me || !onboarded || closed) return
     takeResume().then(path => { if (path) router.push(path as never) })
   }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
   // Vidéo partagée depuis la galerie : nouvelle publication avec ce fichier (une fois connecté).
   const shared = useSharedVideo()
   useEffect(() => {
-    if (ready && me && shared.file && segments[0] !== 'new') router.push({ pathname: '/new', params: { shared: '1' } })
+    if (ready && me && !closed && shared.file && segments[0] !== 'new') router.push({ pathname: '/new', params: { shared: '1' } })
   }, [ready, me, shared.file]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { SystemUI.setBackgroundColorAsync(c.bg).catch(() => {}) }, [c.bg])
   useEffect(() => {
-    if (!ready || (me && onboarded === null)) return
+    if (!ready || (me && (onboarded === null || explored === null))) return
     if (me && blocked) { if (!['blocked', 'account'].includes(segments[0] as string)) router.replace('/blocked'); hideSplash(); return }
+    // Maintenance : tout est fermé (même l'inscription). Retour automatique quand l'API rouvre.
+    if (closed === 'maintenance') { if (segments[0] !== 'maintenance') router.replace('/maintenance'); hideSplash(); return }
+    if (segments[0] === 'maintenance' && me && !closed) { router.replace('/'); hideSplash(); return }
     hideSplash()
     const onLogin = segments[0] === 'login'
     const isPublic = onLogin || segments[0] === 'reset-password' || segments[0] === 'join'
@@ -93,9 +109,12 @@ function Gate() {
     if (!me && !isPublic) router.replace('/login')
     else if (me && onboarded === false && !['onboarding', 'account', 'reset-password', 'oauth-return', 'setup', 'join'].includes(segments[0] as string)) router.replace('/onboarding')
     else if (me && onboarded === false) return
-    else if (me && empty && !free.includes(segments[0] as string)) router.replace('/welcome')
+    // Liste d'attente (inscription faite) : l'écran de la bêta, et Mon compte (supprimer le compte).
+    else if (closed === 'waitlist') { if (!['waitlist', 'account', 'reset-password'].includes(segments[0] as string)) router.replace('/waitlist') }
+    else if (me && segments[0] === 'waitlist') router.replace('/')
+    else if (me && empty && !explored && !free.includes(segments[0] as string)) router.replace('/welcome')
     else if (me && onLogin) router.replace('/')
-  }, [me, ready, spaces, segments, router, onboarded, blocked])
+  }, [me, ready, spaces, segments, router, onboarded, blocked, explored, closed])
 
   return (
     <>
@@ -113,19 +132,27 @@ function Gate() {
         <Stack.Screen name="video/[id]" options={{ title: t('Fiche vidéo') }} />
         <Stack.Screen name="asset/[id]" options={{ title: t('Vidéo de la bibliothèque') }} />
         <Stack.Screen name="accounts" options={{ title: t('Comptes') }} />
-        <Stack.Screen name="people" options={{ title: t('Personnes et partage') }} />
-        <Stack.Screen name="drafts" options={{ title: t('Brouillons à valider') }} />
+        <Stack.Screen name="people" options={{ title: t('Partage') }} />
+        <Stack.Screen name="drafts" options={{ title: t('À valider'), headerTitle: ({ children }) => <PageTitle title={children} scoped /> }} />
         <Stack.Screen name="videos" options={{ title: t('Vidéos') }} />
-        <Stack.Screen name="settings" options={{ title: t('Réglages') }} />
+        <Stack.Screen name="settings/index" options={{ title: t('Réglages') }} />
+        <Stack.Screen name="settings/preferences" options={{ title: t('Préférences') }} />
+        <Stack.Screen name="settings/notifications" options={{ title: t('Notifications') }} />
+        <Stack.Screen name="settings/security" options={{ title: t('Sécurité et connexion') }} />
+        <Stack.Screen name="settings/help" options={{ title: t('Aide et avis') }} />
         <Stack.Screen name="assistant-settings" options={{ title: t('Assistant IA') }} />
         <Stack.Screen name="activity" options={{ title: t('Activité') }} />
         <Stack.Screen name="account" options={{ title: t('Mon compte') }} />
-        <Stack.Screen name="storage" options={{ title: t('Stockage') }} />
+        <Stack.Screen name="storage" options={{ title: t('Stockage Google Drive') }} />
         <Stack.Screen name="reset-password" options={{ title: t('Mot de passe') }} />
         <Stack.Screen name="oauth-return" options={{ title: t('Connexion du compte'), presentation: 'modal' }} />
         <Stack.Screen name="onboarding" options={{ title: '', headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="blocked" options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="whats-new" options={{ title: t('Quoi de neuf') }} />
+        <Stack.Screen name="waitlist" options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="maintenance" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       </Stack>
+      <LegalBanner />
       <UpdateBanner visible={updateReady} />
     </>
   )
@@ -147,6 +174,7 @@ export default function RootLayout() {
         <ThemeProvider>
           <ShareProvider>
             <SessionProvider>
+              <CountersProvider>
                 <AppearanceSync />
                 <IdentityProvider>
                   <ByLanguage>
@@ -154,6 +182,7 @@ export default function RootLayout() {
                     <DialogHost />
                   </ByLanguage>
                 </IdentityProvider>
+              </CountersProvider>
             </SessionProvider>
           </ShareProvider>
           <LaunchCover />

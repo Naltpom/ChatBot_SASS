@@ -2,11 +2,12 @@
 
 - `CmMobileDevice` : un téléphone connecté. Il garde un jeton longue durée (seulement son empreinte
   SHA-256 est stockée) qui lui donne des sessions courtes (cookie `chapote_session` d'une heure),
-  révocable à tout moment, et, si l'utilisateur l'accepte, son jeton de notifications Expo.
+  révocable à tout moment, et, si l'utilisateur l'accepte, son jeton de notifications Expo (« Recevoir ici » :
+  `enabled` ; les réglages par type sont ceux de la personne, services/cm_notif_prefs.py).
 - `CmPushEvent` : une notification déjà envoyée (vidéo publiée, échec, brouillon, commentaire) pour
   ne jamais l'envoyer deux fois, quel que soit le nombre de workers.
 """
-from sqlalchemy import JSON, Column, Date, DateTime, ForeignKey, Index, Integer, PrimaryKeyConstraint, String, Text
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, PrimaryKeyConstraint, String, Text, true
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -24,7 +25,11 @@ class CmMobileDevice(Base):
     name = Column(String(120), nullable=True)            # « iPhone de Nathan » (donné par l'app)
     platform = Column(String(20), nullable=True)         # ios | android
     push_token = Column(String(255), nullable=True, index=True)  # ExponentPushToken[…]
-    push_prefs = Column(JSON, nullable=True)             # {published, failed, draft, comments} : booléens
+    # Ancien réglage par appareil : migré vers les réglages de la personne (cm_profiles.notif_prefs), plus lu ;
+    # gardé pour un retour arrière de la migration.
+    push_prefs = Column(JSON, nullable=True)
+    enabled = Column(Boolean, nullable=False, default=True, server_default=true())   # « Recevoir ici »
+    locale = Column(String(10), nullable=True)           # langue signalée par l'app : fr | en
     created_at = Column(DateTime, default=utcnow, nullable=False)
     last_used_at = Column(DateTime, nullable=True)
     revoked_at = Column(DateTime, nullable=True)

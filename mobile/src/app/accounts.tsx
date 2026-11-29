@@ -1,262 +1,255 @@
-// Comptes connectés (TikTok, YouTube, Instagram) et groupes de comptes de l'espace courant
-// (comme cm/src/pages/Accounts.tsx). La connexion d'un compte passe par la page web de cm.chapote.fr,
-// ouverte dans le navigateur : la liste est relue au retour dans l'app.
-import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useState } from 'react'
-import { AppState, View } from 'react-native'
-import { openAuthorize,
-  addRoutineAccount, deleteGroup, getAccountRequests, requestAccount, disconnect, getAccounts, getTransfers, startOAuth, syncAccount,
-  PLATFORM_LABEL, PLATFORMS, type Account, type Group, type Order, type Platform, type ShareWhat, setYoutubeAccount } from '../lib/api'
-import { short } from '../lib/format'
-import { useLoad, useRole, useSession } from '../lib/session'
-import { Avatar, Button, Card, Empty, Field, GroupDot, H2, IconButton, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
-import { space, useTheme } from '../ui/theme'
-import { AccountNotifs, AccountRow, GroupEditor, TransferSheet, Transfers } from '../features/accounts/components'
-import { getPush, setPushPrefs, type PushState } from '../lib/push'
-import { ShareSheet } from '../features/accounts/ShareSheet'
-import { AccountRequests } from '../features/accounts/Requests'
+// Comptes (comme cm/src/pages/Accounts.tsx) : une action principale « Connecter un compte », un bloc
+// « À traiter » seulement s'il y a quelque chose à faire, puis la liste de TOUS mes comptes (le filtre
+// « Afficher » est ignoré), triée : à traiter d'abord, puis plateforme et nom. Les outils de liste apparaissent
+// selon le nombre de comptes (features/accounts/logic.ts). Une ligne ouvre la fiche du compte
+// (account-sheet/[key]) où se font ses actions ; les groupes et le partage se gèrent dans Partage.
+// La connexion d'un compte passe par la page web de cm.chapote.fr, ouverte dans le navigateur : la liste est
+// relue au retour dans l'app. Chaque action sur un compte vise l'espace du compte (a.org_id).
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AppState, Pressable, View } from 'react-native'
 import {
-  ACCOUNT_SORTS, BROWSER_HINT, CONNECT_HINT, accountNaturalOrder, akey, claimToken, connectEnabled, followersSum, groupMembers,
-  groupsOf, type AccountSort,
+  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, PLATFORMS, type Platform,
+} from '../lib/api'
+import { canReconnect, getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
+import type { ManagedGroup } from '../lib/api-partage'
+import { useLoad, useRole, useSession } from '../lib/session'
+import { Button, Card, Empty, Field, Icon, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
+import { space, useTheme } from '../ui/theme'
+import { AccountLine, FilterBar, Sections, TodoBlock } from '../features/accounts/components'
+import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from '../features/accounts/bulk'
+import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../features/accounts/reconnect-logic'
+import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
+import { GiveAccessSheet } from '../features/people/components'
+import { patchNotifSettings } from '../lib/api-notifications'
+import {
+  BROWSER_HINT, CONNECT_HINT, akey, applyFilter, bulkTargets, connectEnabled, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
+  type Filter,
 } from '../features/accounts/logic'
 import { useDebounced } from '../features/library/hooks'
-import { SortBar } from '../features/library/ui'
-import { showDialog } from '../ui/dialog'
 import { t } from '../lib/i18n'
 
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
 export default function Accounts() {
-  const { c } = useTheme()
   const router = useRouter()
-  const { org, config, groups, reloadGroups, group: current, setGroup, spaces } = useSession()
-  const { canAdmin, role } = useRole()
-  const { spaces: allSpaces } = useSession()
-  // Un groupe se gère dans son espace : le mien (perso), ou une équipe où je suis administrateur.
-  const manages = (g: Group & { org_id?: number | null }) => (g.org_id ?? null) == null
-    ? true : allSpaces.find(sp => sp.org_id === g.org_id)?.cm_role === 'admin'
-  const accounts = useLoad(s => getAccounts(s), [], 'accounts.all')
-  const transfers = useLoad(() => getTransfers(), [], 'accounts.transfers')
+  const { c } = useTheme()
+  const { org, config, groups, reloadGroups, me, spaces } = useSession()
+  const { canAdmin } = useRole()
+  const accounts = useLoad(() => getAllAccounts(), [], 'accounts.all')
+  const transfers = useLoad(() => getTransfers().catch(() => null), [], 'accounts.transfers')
   const requests = useLoad(() => getAccountRequests().catch(() => null), [], 'accounts.requests')
-  const [claimNote, setClaimNote] = useState('')
-  const [input, setInput] = useState('')
-  const q = useDebounced(input.trim(), 300)
-  const [sort, setSort] = useState<AccountSort>('connected')
-  const [order, setOrder] = useState<Order>('asc')
-  const filtered = !!q || sort !== 'connected' || order !== 'asc'
-  const shown = useLoad(s => (filtered ? getAccounts(s, { q: q || undefined, sort, order }) : Promise.resolve(null)), [q, sort, order, filtered], 'accounts.shown')
   const [msg, setMsg] = useState<Flash>(null)
-  const [routineName, setRoutineName] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [browserHint, setBrowserHint] = useState(false)
-  const [claim, setClaim] = useState<string | null>(null)
-  const [editing, setEditing] = useState<Group | 'new' | null>(null)
-  const [transferring, setTransferring] = useState<Account | null>(null)
-  const [sharing, setSharing] = useState<{ what: ShareWhat; label: string; org?: number | null } | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [input, setInput] = useState('')
+  const q = useDebounced(input.trim(), 200)
+  const [routineName, setRoutineName] = useState('')
   const [refreshing, setRefreshing] = useState(false)
-  // Notifications de ce téléphone, réglables compte par compte (commentaires, messages privés).
-  const [push, setPush] = useState<PushState | null>(null)
-  useEffect(() => { getPush().then(setPush).catch(() => {}) }, [])
-  const setAccountPref = (key: `${string}:${number}:${'comments' | 'messages'}`, v: boolean) => {
-    if (!push) return
-    setPush({ ...push, prefs: { ...push.prefs, [key]: v } })
-    setPushPrefs({ [key]: v } as never).then(setPush).catch(() => {})
+
+  // Où connecter un nouveau compte : l'espace où j'agis si je l'administre, sinon le mien.
+  const home = canAdmin ? org : null
+  const all = useMemo(() => sortAccounts(accounts.data || []), [accounts.data])
+  const tools = listTools(all.length)
+  const shown = useMemo(() => applyFilter(all, tools.chips ? filter : 'all', tools.search ? q : ''), [all, filter, q, tools.chips, tools.search])
+  const open = (a: ManagedAccount) => router.push({ pathname: '/account-sheet/[key]', params: { key: akey(a.platform, a.id) } })
+  // Sélection en lot (≥ 50 comptes, spec §1.1), comme le site : actualiser, donner accès, ajouter à un groupe,
+  // reconnecter à la suite, notifications.
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [sharing, setSharing] = useState<string[] | null>(null)
+  const [grouping, setGrouping] = useState<ManagedAccount[] | null>(null)
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()) }
+  const bulk = bulkTargets(selected, all)
+  const toReconnect = all.filter(needsReconnect)
+
+  // Reconnexion en lot (reconnect-logic.ts) : la file est gardée dans AsyncStorage. À chaque retour dans l'app (et à
+  // l'ouverture de l'écran), elle est relue avec les comptes frais : écran oauth-return passé par là, ou connexion
+  // finie dans le navigateur (le compte n'est plus à reconnecter).
+  const [queue, setQueueState] = useState<ReconnectQueue | null>(null)
+  const setQueue = (q: ReconnectQueue | null) => { setQueueState(q); saveQueue(q) }
+  const afterReturn = async () => {
+    const q = await loadQueue()
+    if (!q) { setQueueState(null); return }
+    try {
+      const fresh = await getAllAccounts()
+      accounts.setData(fresh)
+      // Relue après le chargement : l'écran oauth-return a pu noter le retour entre-temps.
+      const latest = await loadQueue()
+      if (latest) setQueue(syncQueue(latest, fresh, true, Date.now()))
+      else setQueueState(null)
+    } catch { setQueueState(q) }
+  }
+  useEffect(() => { afterReturn() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const startReconnect = () => {
+    const plan = planReconnect(all, selected, canReconnect, Date.now())
+    stopSelecting()
+    const notes = [
+      plan.notAllowed.length ? t('{n} compte(s) écarté(s) : seul leur propriétaire peut les reconnecter', { n: plan.notAllowed.length }) : null,
+      plan.upToDate.length ? t('{n} déjà à jour', { n: plan.upToDate.length }) : null,
+    ].filter(Boolean)
+    setMsg(notes.length ? { kind: 'info', text: notes.join(' · ') + '.' } : null)
+    setQueue(plan.queue)
+  }
+  const stopReconnect = (q: ReconnectQueue) => {
+    const p = queueProgress(q)
+    setQueue(null)
+    setMsg({ kind: 'ok', text: t('{done} reconnecté(s), {skipped} passé(s).', { done: p.done, skipped: p.skipped }) })
+  }
+  const bulkRefresh = async () => {
+    setBusy('bulk'); setMsg(null)
+    let ok = 0, failed = 0
+    for (const a of bulk.refresh) { try { await syncAccount(a.org_id ?? null, a); ok++ } catch { failed++ } }
+    setBusy(null); stopSelecting(); reloadAll()
+    setMsg({ kind: failed ? 'info' : 'ok', text: [ok > 1 ? t('{n} comptes actualisés', { n: ok }) : t('{n} compte actualisé', { n: ok }), failed ? t('{n} en erreur', { n: failed }) : null].filter(Boolean).join(' · ') + '.' })
+  }
+  const bulkNotify = async (mode: 'none' | 'important') => {
+    setBusy('bulk'); setMsg(null)
+    try {
+      await patchNotifSettings({ accounts: Object.fromEntries(bulk.notify.map(a => [akey(a.platform, a.id), { mode, off: [] as string[] }])) })
+      setMsg({ kind: 'ok', text: mode === 'none' ? t('Notifications coupées pour {n} compte(s).', { n: bulk.notify.length }) : t('Seulement l’important pour {n} compte(s).', { n: bulk.notify.length }) })
+      stopSelecting()
+    } catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) } finally { setBusy(null) }
   }
 
-  const all = accounts.data || []
-  // Arrivée depuis une notification (?reconnect=instagram:10) : fenêtre « Reconnecter / Activer » de ce compte.
+  // Arrivée depuis une notification (?reconnect=instagram:10) : la fiche de ce compte, qui propose la reconnexion.
   const { reconnect } = useLocalSearchParams<{ reconnect?: string }>()
-  const [reco, setReco] = useState<string | null>(reconnect || null)
-  useEffect(() => { if (reconnect) setReco(reconnect) }, [reconnect])
-  const recoAcc = reco ? all.find(a => `${a.platform}:${a.id}` === reco) : undefined
-  const recoExpired = !!recoAcc?.needs_reconnect
-  const recoUpgrade = !recoExpired && (recoAcc?.missing_scopes?.length ?? 0) > 0
-  const reloadAll = () => { accounts.reload(); shown.reload(); transfers.reload(); requests.reload(); reloadGroups() }
-  // Retour dans l'app (après la connexion d'un compte dans le navigateur) : comptes et transferts relus.
+  const handled = useRef<string | null>(null)
   useEffect(() => {
-    const sub = AppState.addEventListener('change', s => { if (s === 'active') { accounts.reload(); shown.reload(); transfers.reload() } })
+    if (reconnect && handled.current !== reconnect && parseAccountKey(reconnect)) {
+      handled.current = reconnect
+      router.push({ pathname: '/account-sheet/[key]', params: { key: reconnect } })
+    }
+  }, [reconnect]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const reloadAll = () => { accounts.reload(); transfers.reload(); requests.reload(); reloadGroups() }
+  // Retour depuis la fiche d'un compte (déconnecté, changé de propriétaire…) : la liste est relue.
+  const focused = useRef(false)
+  const [onTop, setOnTop] = useState(true)
+  useFocusEffect(useCallback(() => {
+    if (focused.current) { accounts.reload(); transfers.reload(); afterReturn() }
+    focused.current = true
+    setOnTop(true)
+    return () => setOnTop(false)
+  }, [])) // eslint-disable-line react-hooks/exhaustive-deps
+  // Retour dans l'app (après la connexion d'un compte dans le navigateur) : tout est relu.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') { accounts.reload(); transfers.reload(); requests.reload(); afterReturn() } })
     return () => sub.remove()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const connect = async (p: Platform) => {
-    setBusy(p); setMsg(null); setBrowserHint(true)
-    try { await openAuthorize((await startOAuth(p, org)).authorize_url) }
+  const connect = async (p: Platform, where: number | null = home) => {
+    setBusy(p); setMsg(null); setBrowserHint(true); setAdding(false)
+    try { await openAuthorize((await startOAuth(p, where)).authorize_url) }
     catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) }
     finally { setBusy(null); reloadAll() }
   }
-  const run = async (id: string, fn: () => Promise<unknown>, ok?: string) => {
-    setBusy(id); setMsg(null)
-    try {
-      const r = await fn() as { warning?: string | null } | undefined
-      setMsg(r && typeof r === 'object' && 'warning' in r && r.warning ? { kind: 'info', text: r.warning } : ok ? { kind: 'ok', text: ok } : null)
-      reloadAll()
-      return true
-    } catch (e) {
-      const token = claimToken(e)
-      if (token) setClaim(token)
-      setMsg({ kind: 'err', text: (e as Error).message })
-      return false
-    } finally { setBusy(null) }
-  }
-  const spaceName = spaces.find(s => s.org_id === org)?.name || t('Espace perso')
-  // Compte relié à l'espace de quelqu'un d'autre : on lui DEMANDE (il accepte ou refuse) ; en cas de litige, le support tranche.
-  const askOwner = async () => {
-    if (!claim) return
-    try {
-      const r = await requestAccount(claim, org, claimNote.trim())
-      setClaim(null); setClaimNote(''); setMsg({ kind: 'ok', text: r.message }); requests.reload()
-    } catch (e) { setClaim(null); setMsg({ kind: 'err', text: (e as Error).message }) }
-  }
+  // Équipe Chapote seulement : compte Instagram géré par la routine Claude (sans connexion officielle).
   const addRoutine = async () => {
     if (!routineName.trim()) return
-    if (await run('routine', () => addRoutineAccount(org, routineName.trim()), t('Compte ajouté : la routine publiera les Reels programmés et enverra les chiffres.'))) setRoutineName('')
+    setBusy('routine'); setMsg(null)
+    try {
+      await addRoutineAccount(home, routineName.trim())
+      setRoutineName(''); setMsg({ kind: 'ok', text: t('Compte ajouté : la routine publiera les Reels programmés et enverra les chiffres.') }); reloadAll()
+    } catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) } finally { setBusy(null) }
   }
-  const removeGroup = (g: Group) => showDialog(t('Supprimer le groupe « {nom} » ?', { nom: g.name }), t('Les comptes restent connectés.'), [
-    { text: t('Annuler'), style: 'cancel' },
-    { text: t('Supprimer'), style: 'destructive', onPress: () => run(`g${g.id}`, async () => { await deleteGroup((g as Group & { org_id?: number | null }).org_id ?? null, g.id); if (current?.id === g.id) setGroup(null) }, t('Groupe supprimé.')) },
-  ])
-  const removeAccount = (a: Account) => showDialog(a.mode === 'routine' ? t('Retirer {nom} ?', { nom: a.name || PLATFORM_LABEL[a.platform] }) : t('Déconnecter {nom} ?', { nom: a.name || PLATFORM_LABEL[a.platform] }),
-    t('Les publications à venir sur ce compte ne partiront plus.'), [
-      { text: t('Annuler'), style: 'cancel' },
-      { text: a.mode === 'routine' ? t('Retirer') : t('Déconnecter'), style: 'destructive', onPress: () => run(`d${a.platform}${a.id}`, () => disconnect(org, a)) },
-    ])
 
+  const loaded = !!accounts.data
+  const choices = <PlatformChoices config={config} busy={busy} first={loaded && all.length === 0} onPick={p => connect(p)} />
   return (
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reloadAll(); setTimeout(() => setRefreshing(false), 600) }}>
-      <Txt muted>{t('Les comptes et les groupes de cet espace ne sont visibles que dans cet espace.')}</Txt>
-      <Row gap={space.sm}>
-        <Button small icon="users" title={t('Personnes')} flex onPress={() => router.push('/people')} />
-        <Button small icon="folder" title={t('Bibliothèque')} flex onPress={() => router.navigate('/library')} />
-      </Row>
+      <Txt muted>{t('Les comptes où Chapote publie et lit vos commentaires.')}</Txt>
+      {loaded && all.length > 0 ? <Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => setAdding(true)} /> : null}
       {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
-      {claim ? (
-        <Card>
-          <H2>{t('Ce compte est déjà relié à l’espace de quelqu’un d’autre')}</H2>
-          <Txt small muted>{t('Vous venez de vous y connecter : nous pouvons demander à cet espace de vous le céder. Le compte arrivera dans « {espace} » avec ses publications à venir, seulement s’il accepte. En cas de refus ou sans réponse, vous pourrez faire une réclamation au support de Chapote.', { espace: spaceName })}</Txt>
-          <Field label={t('Un mot pour la personne (facultatif)')} value={claimNote} onChangeText={setClaimNote} maxLength={500} placeholder={t('Ex. : je gère ce compte pour la marque depuis janvier')} />
-          <Button kind="primary" title={t('Envoyer la demande')} onPress={askOwner} />
-          <Button kind="ghost" title={t('Laisser tomber')} onPress={() => { setClaim(null); setClaimNote('') }} />
-          <Txt small faint>{t('Valable 15 minutes. Votre nom et votre e-mail seront montrés aux administrateurs de l’autre espace.')}</Txt>
-        </Card>
-      ) : null}
-      <AccountRequests data={requests.data} onChanged={(text, err) => {
-        setMsg(err ? { kind: 'err', text: err } : { kind: 'ok', text: text || '' })
-        reloadAll()
-      }} />
-      {!canAdmin ? <Msg>{role === 'viewer' ? t('Votre rôle dans cette équipe (lecteur) ne permet pas de connecter, retirer ou transférer des comptes.') : t('Votre rôle dans cette équipe (éditeur) ne permet pas de connecter, retirer ou transférer des comptes.')}</Msg> : null}
-      <Transfers data={transfers.data} onChanged={(text, err) => {
-        setMsg(err ? { kind: 'err', text: err } : { kind: 'ok', text: text || '' })
-        if (!err) reloadAll()
-      }} />
+      {browserHint ? <Msg>{t(BROWSER_HINT)}</Msg> : null}
       {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
 
-      <Row style={{ justifyContent: 'space-between', marginTop: space.sm }}>
-        <H2>{t('Groupes')}</H2>
-        {canAdmin ? <Button small icon="plus" title={t('Nouveau groupe')} onPress={() => setEditing('new')} /> : null}
-      </Row>
-      <Txt small muted>{t('Par artiste, client, langue… Filtrez l’accueil, le planning et les stats, et publiez sur un groupe en un geste.')}</Txt>
-      {groups.length === 0 ? (
-        <Empty title={t('Créer un premier groupe')} icon="layers" action={canAdmin ? <Button small icon="plus" title={t('Nouveau groupe')} onPress={() => setEditing('new')} /> : undefined}>
-          {t('Ex. « Ghost Hands » = TikTok + YouTube + Instagram de l’artiste.')}
+      {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(CONNECT_HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} focused={onTop} /> : null}
+
+      <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} home={home} busy={busy}
+        onOpen={open} onReconnect={a => connect(a.platform, a.org_id ?? null)}
+        onChanged={(text, err) => { setMsg(err ? { kind: 'err', text: err } : { kind: 'ok', text: text || '' }); reloadAll() }} />
+
+      {!loaded && accounts.loading ? <Skeleton h={64} n={4} /> : null}
+      {loaded && all.length === 0 ? (
+        <Empty title={t('Connectez votre premier compte')} icon="users">
+          <Txt muted center small>{t('Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube et Instagram. Choisissez la plateforme : sa page de connexion s’ouvre.')}</Txt>
+          <View style={{ alignSelf: 'stretch', marginTop: space.sm }}>{choices}</View>
         </Empty>
-      ) : groups.map(g => {
-        const members = groupMembers(g, all)
-        const followers = followersSum(members)
-        const on = current?.id === g.id
+      ) : null}
+
+      {loaded && all.length > 0 ? (
+        <>
+          {tools.chips ? <FilterBar list={all} value={filter} onChange={setFilter} /> : null}
+          {tools.search ? <SearchField value={input} onChangeText={setInput} placeholder={t('Rechercher un compte')} /> : null}
+          {tools.sections ? <Button small icon="check" style={{ alignSelf: 'flex-start' }} title={selecting ? t('Annuler la sélection') : t('Sélectionner')}
+            onPress={() => (selecting ? stopSelecting() : setSelecting(true))} /> : null}
+          {tools.sections && selecting && toReconnect.length > 0 ? <Button small kind="ghost" style={{ alignSelf: 'flex-start' }}
+            title={t('Tous les comptes à traiter ({n})', { n: toReconnect.length })}
+            onPress={() => setSelected(new Set(toReconnect.map(a => akey(a.platform, a.id))))} /> : null}
+          {selecting ? (
+            <Card>
+              <Txt bold>{selected.size > 1 ? t('{n} sélectionnés', { n: selected.size }) : t('{n} sélectionné', { n: selected.size })}</Txt>
+              <Row wrap>
+                <Button small icon="refresh" title={t('Actualiser les chiffres')} disabled={!bulk.refresh.length || busy === 'bulk'} onPress={bulkRefresh} />
+                <Button small icon="share" title={t('Donner accès')} disabled={!bulk.share.length} onPress={() => setSharing(bulk.share.map(a => akey(a.platform, a.id)))} />
+                <Button small icon="plus" title={t('Ajouter à un groupe')} disabled={!canAddToGroup(bulk.group, groups as ManagedGroup[], spaces)} onPress={() => setGrouping(bulk.group)} />
+                <Button small icon="refresh" title={t('Reconnecter')} disabled={!bulk.reconnect.length || queue != null} onPress={startReconnect} />
+                <Button small icon="bell" title={t('Seulement l’important')} disabled={!bulk.notify.length || busy === 'bulk'} onPress={() => bulkNotify('important')} />
+                <Button small title={t('Aucune notification')} disabled={!bulk.notify.length || busy === 'bulk'} onPress={() => bulkNotify('none')} />
+              </Row>
+            </Card>
+          ) : null}
+          {shown.length === 0 ? <Txt small muted>{q ? t('Aucun compte ne correspond à « {q} ».', { q }) : t('Aucun compte ici.')}</Txt>
+            : tools.sections ? <Sections list={shown} groups={groups} onOpen={open} forceOpen={!!q || filter !== 'all'}
+                selection={selecting ? { selected, onToggle: k => setSelected(s => toggleKey(s, k)), onToggleAll: ks => setSelected(s => toggleSection(s, ks)) } : null} />
+            : <Card style={{ paddingVertical: space.xs }}>{shown.map((a, i) => <AccountLine key={akey(a.platform, a.id)} a={a} first={i === 0} onOpen={() => open(a)} />)}</Card>}
+          <Txt small muted>{t('Pour organiser vos comptes en groupes ou les partager :')} <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Partage')}</Txt></Txt>
+        </>
+      ) : null}
+
+      {isSuperadmin(me) ? (
+        <Card>
+          <Txt small bold>{t('Équipe Chapote')}</Txt>
+          <Field label={t('Compte géré par la routine Claude')} value={routineName} onChangeText={setRoutineName} placeholder={t('@nom.du.compte')}
+            autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={addRoutine}
+            hint={t('Sans connexion officielle : la routine publie les Reels programmés et envoie les chiffres.')} />
+          <Button title={t('Ajouter')} loading={busy === 'routine'} disabled={!routineName.trim()} onPress={addRoutine} style={{ alignSelf: 'flex-start' }} />
+        </Card>
+      ) : null}
+
+      <Sheet visible={adding} title={t('Connecter un compte')} onClose={() => setAdding(false)}>{choices}</Sheet>
+      {grouping ? <AddToGroupSheet picked={grouping} onClose={() => setGrouping(null)}
+        onDone={m => { setGrouping(null); stopSelecting(); setMsg(m); reloadAll() }} /> : null}
+      {sharing ? <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
+        onDone={text => { setSharing(null); stopSelecting(); setMsg({ kind: 'ok', text }); reloadAll() }} /> : null}
+    </Screen>
+  )
+}
+
+/** Choix de la plateforme : sa page de connexion s'ouvre (avec l'astuce utile pour chacune). */
+function PlatformChoices({ config, busy, onPick, first }: { config: Parameters<typeof connectEnabled>[0]; busy: string | null; onPick: (p: Platform) => void; first?: boolean }) {
+  const { c } = useTheme()
+  return (
+    <View style={{ gap: space.sm }}>
+      {PLATFORMS.map(p => {
+        const on = connectEnabled(config, p)
         return (
-          <Card key={g.id}>
-            <Row gap={space.sm}>
-              <GroupDot color={g.color} size={12} />
-              <Txt bold size={16} numberOfLines={1} style={{ flex: 1 }}>{g.name}</Txt>
-              {manages(g) ? <IconButton icon="users" label={t('Partager {nom}', { nom: g.name })} onPress={() => setSharing({ what: { group_id: g.id }, label: t('le groupe « {nom} »', { nom: g.name }), org: g.org_id ?? null })} /> : null}
-              {manages(g) ? <IconButton icon="edit" label={t('Modifier {nom}', { nom: g.name })} onPress={() => setEditing(g)} /> : null}
-              {manages(g) ? <IconButton icon="trash" color={c.danger} label={t('Supprimer {nom}', { nom: g.name })} onPress={() => removeGroup(g)} /> : null}
-            </Row>
-            {!manages(g) ? <Txt small muted>{members[0]?.owner ? t('Partagé avec vous par {nom}', { nom: members[0].owner }) : t('Partagé avec vous')}{members[0]?.role ? ` · ${members[0].role === 'admin' ? t('Admin') : members[0].role === 'editor' ? t('Peut publier') : t('Lecture seule')}` : ''}</Txt> : null}
-            <Row gap={6} wrap>
-              {members.length === 0 ? <Txt small muted>{t('Aucun compte')}</Txt>
-                : members.map(a => <Avatar key={akey(a.platform, a.id)} src={a.avatar_url} name={a.name} platform={a.platform} size={32} />)}
-            </Row>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Txt small muted>{members.length > 1 ? t('{n} comptes', { n: members.length }) : t('{n} compte', { n: members.length })}{followers ? t(' · {n} abonnés', { n: short(followers) }) : ''}</Txt>
-              <Button small kind="ghost" icon={on ? 'check' : undefined} title={on ? t('Affiché') : t('Afficher')} onPress={() => setGroup(on ? null : g.id)}
-                accessibilityLabel={on ? t('{nom} affiché. Tout afficher', { nom: g.name }) : t('Afficher seulement {nom}', { nom: g.name })} />
-            </Row>
-          </Card>
+          <Pressable key={p} disabled={!on || busy === p} onPress={() => onPick(p)} accessibilityRole="button"
+            accessibilityLabel={t('Connecter un compte {plateforme}', { plateforme: PLATFORM_LABEL[p] })} accessibilityState={{ disabled: !on }}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: 14,
+              backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, opacity: !on ? 0.5 : pressed ? 0.7 : 1 })}>
+            <PlatformLogo platform={p} size={28} />
+            <View style={{ flex: 1 }}>
+              <Txt bold>{PLATFORM_LABEL[p]}</Txt>
+              {first && on && p === 'tiktok' ? null : <Txt small muted>{on ? t(CONNECT_HINT[p]) : p === 'instagram' ? t('Connexion officielle bientôt (validation Meta)') : t('Module indisponible')}</Txt>}
+            </View>
+            {on ? <Icon name="right" size={18} color={c.muted} /> : null}
+          </Pressable>
         )
       })}
-
-      {all.length > 4 ? (
-        <View style={{ gap: space.sm, marginTop: space.sm }}>
-          <SearchField value={input} onChangeText={setInput} placeholder={t('Rechercher un compte')} />
-          <SortBar sort={sort} order={order} options={ACCOUNT_SORTS.map(([v, l]) => [v, t(l)] as [AccountSort, string])} onSort={s => { setSort(s); setOrder(accountNaturalOrder(s)) }} onOrder={setOrder} />
-        </View>
-      ) : null}
-      {!accounts.data && accounts.loading ? <Skeleton h={120} n={3} /> : null}
-      {browserHint ? <Msg>{t(BROWSER_HINT)}</Msg> : null}
-      {accounts.data ? PLATFORMS.map(p => {
-        const list = ((filtered && shown.data) || all).filter(a => a.platform === p)
-        if (filtered && q && !list.length) return null
-        const enabled = connectEnabled(config, p)
-        return (
-          <Card key={p}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Row gap={space.sm}><PlatformLogo platform={p} size={22} /><H2>{PLATFORM_LABEL[p]}</H2></Row>
-              {!canAdmin ? null : enabled
-                ? <Button small icon="plus" title={list.length ? t('Autre compte') : t('Connecter')} loading={busy === p} onPress={() => connect(p)}
-                    accessibilityLabel={t('Connecter un compte {plateforme}', { plateforme: PLATFORM_LABEL[p] })} />
-                : null}
-            </Row>
-            {canAdmin && !enabled ? <Txt small muted>{p === 'instagram' ? t('Connexion officielle bientôt (validation Meta)') : t('Module indisponible')}</Txt> : null}
-            {list.length === 0 ? <Txt small muted>{t('Aucun compte.')} {enabled ? t(CONNECT_HINT[p]) : ''}</Txt> : null}
-            {list.map(a => (
-              <AccountRow key={`${a.platform}${a.id}`} a={a} groups={groupsOf(groups, a)} busy={busy} canAdmin={a.role ? a.role === 'admin' : canAdmin}
-                onTransfer={() => setTransferring(a)}
-                onShare={() => setSharing({ what: { platform: a.platform, account_id: a.id }, label: a.name || PLATFORM_LABEL[a.platform] })}
-                onSync={() => run(`s${p}${a.id}`, () => syncAccount(a.org_id ?? org, a), t('Chiffres actualisés.'))}
-                onRemove={() => removeAccount(a)}
-                onReconnect={() => connect(p)}
-                onPublicDomain={v => run(`p${p}${a.id}`, () => setYoutubeAccount(org, a.id, { public_domain_only: v }),
-                  v ? t('Cette chaîne n’accepte plus que des œuvres du domaine public.') : t('Réglage « domaine public seulement » retiré.'))} />
-            )).flatMap((row, n) => [row, <AccountNotifs key={`n${list[n].platform}${list[n].id}`} a={list[n]} push={push} onChange={setAccountPref} />])}
-            {p === 'instagram' && canAdmin ? (
-              <View style={{ gap: space.sm, borderTopWidth: 1, borderColor: c.border, paddingTop: space.md }}>
-                <Field label={t('Compte géré par la routine Claude')} value={routineName} onChangeText={setRoutineName} placeholder={t('@nom.du.compte')}
-                  autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={addRoutine}
-                  hint={t('Sans connexion officielle : la routine publie les Reels programmés et envoie les chiffres.')} />
-                <Button title={t('Ajouter')} loading={busy === 'routine'} disabled={!routineName.trim()} onPress={addRoutine} style={{ alignSelf: 'flex-start' }} />
-              </View>
-            ) : null}
-          </Card>
-        )
-      }) : null}
-      {config && !config.tiktok_stats
-        ? <Txt small muted>{t('Statistiques TikTok : elles s’afficheront après la validation de l’accès aux chiffres par TikTok, puis une reconnexion des comptes.')}</Txt> : null}
-
-      {transferring ? (
-        <TransferSheet a={transferring} onClose={() => setTransferring(null)}
-          onDone={txt => { setTransferring(null); setMsg({ kind: 'ok', text: txt }); reloadAll() }} />
-      ) : null}
-      <Sheet visible={!!recoAcc} title={recoExpired ? t('Reconnecter {name}', { name: recoAcc?.name || '' }) : recoUpgrade ? t('Activer les nouvelles permissions') : (recoAcc?.name || '')}
-        onClose={() => setReco(null)}>
-        <View style={{ gap: space.md }}>
-          <Txt>{recoExpired ? t('La connexion a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.')
-            : recoUpgrade ? (recoAcc?.platform === 'youtube' ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.') : t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.'))
-            : t('Ce compte est déjà à jour : rien à faire.')}</Txt>
-          {(recoExpired || recoUpgrade) && recoAcc ? (
-            <Button kind="primary" title={recoExpired ? t('Reconnecter maintenant') : t('Activer maintenant')} loading={busy === recoAcc.platform}
-              onPress={() => { const p = recoAcc.platform; setReco(null); connect(p) }} />
-          ) : null}
-          <Button title={t('Plus tard')} onPress={() => setReco(null)} />
-        </View>
-      </Sheet>
-      {sharing ? <ShareSheet what={sharing.what} label={sharing.label} org={sharing.org} onClose={() => setSharing(null)} /> : null}
-      {editing ? (
-        <GroupEditor group={editing === 'new' ? null : editing} org={editing === 'new' ? null : (editing as Group & { org_id?: number | null }).org_id ?? null}
-          accounts={all.filter(a => (a.org_id ?? null) === (editing === 'new' ? null : (editing as Group & { org_id?: number | null }).org_id ?? null) && a.role !== 'viewer')}
-          onClose={() => setEditing(null)}
-          onSaved={g => { setEditing(null); reloadGroups(); setMsg({ kind: 'ok', text: t('Groupe « {nom} » enregistré.', { nom: g.name }) }) }} />
-      ) : null}
-    </Screen>
+    </View>
   )
 }

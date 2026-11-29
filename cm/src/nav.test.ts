@@ -1,0 +1,73 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle } from './nav.ts'
+import { legacyTarget, SECTIONS } from './pages/settings/sections.ts'
+
+test('titre de la page dans la barre du haut, rubriques des Réglages comprises', () => {
+  assert.equal(pageTitle('/planning'), 'Planning')
+  assert.equal(pageTitle('/videos/12'), 'Stats')
+  assert.equal(pageTitle('/reglages'), 'Réglages')
+  assert.equal(pageTitle('/reglages/preferences'), 'Préférences')
+  assert.equal(pageTitle('/reglages/securite'), 'Sécurité')
+  assert.equal(pageTitle('/reglages/stockage'), 'Stockage')
+  assert.equal(pageTitle('/a-valider'), 'À valider')
+  assert.equal(pageTitle('/partage'), 'Partage')
+  // Un préfixe ne vaut que pour un segment entier.
+  assert.equal(pageTitle('/planningx'), null)
+  assert.equal(pageTitle('/inconnue'), null)
+  for (const s of SECTIONS) assert.equal(pageTitle(`/reglages/${s.id}`), s.short ?? s.label)
+})
+
+test('flèche de retour sur téléphone : composeur et rubriques des Réglages seulement', () => {
+  assert.equal(backTo('/nouvelle'), '/planning')
+  assert.equal(backTo('/reglages/compte'), '/reglages')
+  assert.equal(backTo('/reglages'), null)
+  assert.equal(backTo('/planning'), null)
+})
+
+test('pastille de l’avatar : seulement un point pour les nouveautés, jamais ce que la cloche montre déjà', () => {
+  assert.deepEqual(avatarBadge({ invitations: 2, reconnect: 3, drafts: 7, news: 1 }), { kind: 'dot' })
+  assert.equal(avatarBadge({ invitations: 2, reconnect: 0, drafts: 0, news: 0 }), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 1, drafts: 0, news: 0 }), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 4, news: 0 }), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 0 }), null)
+  assert.deepEqual(badgeKeys(false), ['news'])
+})
+
+test('bandeau et fenêtre Google Drive : seulement sur les pages où le Drive compte', () => {
+  for (const p of ['/', '/planning', '/nouvelle', '/brouillon/3', '/a-valider', '/bibliotheque', '/comptes']) assert.equal(driveMatters(p), true, p)
+  for (const p of ['/reglages', '/reglages/aide', '/reglages/preferences', '/partage', '/admin', '/admin/beta', '/quoi-de-neuf', '/stats', '/commentaires', '/planningx']) assert.equal(driveMatters(p), false, p)
+})
+
+test('administration : titre de chaque rubrique, retour au tableau de bord ; nouveautés en point de l’avatar', () => {
+  assert.equal(pageTitle('/admin'), 'Administration')
+  assert.equal(pageTitle('/admin/legal'), 'Textes légaux')
+  assert.equal(pageTitle('/admin/nouveautes'), 'Nouveautés')
+  assert.equal(pageTitle('/quoi-de-neuf'), 'Quoi de neuf')
+  assert.equal(backTo('/admin/notifications'), '/admin')
+  assert.equal(backTo('/admin'), null)
+  assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 3 }), { kind: 'dot' })
+  assert.deepEqual(avatarBadge({ invitations: 1, reconnect: 0, drafts: 0, news: 3 }), { kind: 'dot' })
+  assert.equal(pageTitle('/admin/beta'), 'Bêta et lancement')
+  assert.equal(backTo('/admin/beta'), '/admin')
+  // Ordinateur : la barre latérale montre le reste, seul « Quoi de neuf » (menu de l'avatar) donne un point.
+  assert.deepEqual(desktopAvatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 2 }), { kind: 'dot' })
+  assert.equal(desktopAvatarBadge({ invitations: 3, reconnect: 1, drafts: 2, news: 0 }), null)
+  assert.deepEqual(badgeKeys(true), ['news'])
+  // Sans être superadmin : l'administration est une adresse inconnue (ni titre ni retour).
+  assert.equal(pageTitle('/admin', false), null)
+  assert.equal(pageTitle('/admin/legal', false), null)
+  assert.equal(backTo('/admin/legal', false), null)
+  assert.equal(pageTitle('/planning', false), 'Planning')
+})
+
+test('anciennes adresses de /reglages : vers la bonne rubrique', () => {
+  assert.equal(legacyTarget('#notifications', ''), '/reglages/notifications')
+  assert.equal(legacyTarget('#2fa', ''), '/reglages/securite')
+  assert.equal(legacyTarget('#mot-de-passe', ''), '/reglages/compte')
+  assert.equal(legacyTarget('#supprimer', ''), '/reglages/compte')
+  assert.equal(legacyTarget('', '?avis=1'), '/reglages/aide?avis=1')
+  assert.equal(legacyTarget('#notifications', '?avis=1'), '/reglages/aide?avis=1')
+  assert.equal(legacyTarget('', ''), null)
+  assert.equal(legacyTarget('#inconnue', '?x=1'), null)
+})

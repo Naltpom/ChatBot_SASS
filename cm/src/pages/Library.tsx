@@ -37,7 +37,7 @@ function GoogleAddresses({ compact = false }: { compact?: boolean }) {
   const ids = useLoad(() => getIdentities(), [])
   const [err, setErr] = useState('')
   const [adding, setAdding] = useState(false)
-  const spaceName = (o: number | null) => spaces.find(x => x.org_id === o)?.name || t('Espace perso')
+  const spaceName = (o: number | null) => spaces.find(x => x.org_id === o)?.name || t('Mes comptes')
   const run = async (fn: () => Promise<Identities>) => {
     setErr('')
     try { ids.setData(await fn()); setAdding(false) } catch (e) { setErr((e as Error).message) }
@@ -52,9 +52,9 @@ function GoogleAddresses({ compact = false }: { compact?: boolean }) {
             <li key={i.id} className="row-nw" style={{ gap: 8 }}>
               <Icon name="check" size={16} /><span className="ellipsis grow">{i.email}</span>
               {spaces.length > 1 && !compact ? (
-                <select className="input select-sm" style={{ width: 'auto' }} aria-label={t('Espace des dossiers de {email}', { email: i.email })} value={i.org_id ?? ''}
+                <select className="input select-sm" style={{ width: 'auto' }} aria-label={t('Comptes reliés aux dossiers de {email}', { email: i.email })} value={i.org_id ?? ''}
                         onChange={e => run(() => patchIdentity(i.id, e.target.value ? Number(e.target.value) : null))}>
-                  {spaces.map(sp => <option key={sp.org_id ?? 'perso'} value={sp.org_id ?? ''}>{sp.name}</option>)}
+                  {spaces.map(sp => <option key={sp.org_id ?? 'perso'} value={sp.org_id ?? ''}>{sp.name || t('Mes comptes')}</option>)}
                 </select>
               ) : <span className="tiny muted">→ {spaceName(i.org_id)}</span>}
               {!compact && <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Retirer {email}', { email: i.email })} onClick={() => run(() => removeIdentity(i.id))}><Icon name="close" /></button>}
@@ -364,11 +364,11 @@ function Elsewhere() {
   return (
     <Msg>
       <span className="col" style={{ gap: 8 }}>
-        <span>{t('Aucune vidéo dans cet espace. Vos dossiers Drive sont reliés à un autre espace :')}</span>
+        <span>{t('Aucune vidéo parmi les comptes affichés. Vos dossiers Drive sont reliés à d’autres comptes :')}</span>
         <span className="row" style={{ gap: 8 }}>
           {other.data.map(o => (
             <button key={o.org_id ?? 'perso'} type="button" className="btn btn-sm btn-primary" onClick={() => setOrg(o.org_id)}>
-              <Icon name="layers" size={14} />{t('Ouvrir « {space} » ({n} vidéos)', { space: spaces.find(x => x.org_id === o.org_id)?.name || t('Espace perso'), n: o.videos })}
+              <Icon name="layers" size={14} />{t('Ouvrir « {space} » ({n} vidéos)', { space: spaces.find(x => x.org_id === o.org_id)?.name || t('Mes comptes'), n: o.videos })}
             </button>
           ))}
         </span>
@@ -415,7 +415,7 @@ export default function Library() {
       </div>
       {flash && <Msg kind="ok">{flash}</Msg>}
       {robot.data && !robot.data.enabled && <Msg>{t("La bibliothèque Google Drive n'est pas encore activée sur Chapote.")}</Msg>}
-      {robot.data?.enabled && !canAdmin && sources.data && list.length === 0 && <Msg>{t("Aucun dossier Drive relié à cet espace pour l'instant : un administrateur de l'équipe peut en ajouter.")}</Msg>}
+      {robot.data?.enabled && !canAdmin && sources.data && list.length === 0 && <Msg>{t('Aucun dossier Drive n’est relié pour l’instant : un administrateur peut en ajouter.')}</Msg>}
       {sources.error && <Msg kind="err">{sources.error}</Msg>}
       {!sources.data && sources.loading && <Skeleton h={90} n={2} />}
 

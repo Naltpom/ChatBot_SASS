@@ -334,6 +334,35 @@ class FakeUser:
 # Fixtures
 # --------------------------------------------------------------------------
 
+@pytest.fixture(autouse=True)
+def _fresh_session_cache():
+    """Cache des sessions / appareils (services/auth_sessions) vidé à chaque test : les tests réutilisent les
+    mêmes identifiants (TRUNCATE RESTART IDENTITY), un état mis en cache par un test ne doit pas fuiter."""
+    from src.services import auth_sessions
+
+    auth_sessions._cache.clear()
+    yield
+    auth_sessions._cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cm_share_limits():
+    """Limiteurs en mémoire du partage cm (invitations, renvois par personne) vidés à chaque test : les tests
+    réutilisent les mêmes identifiants (TRUNCATE RESTART IDENTITY), un compteur ne doit pas passer d'un test à
+    l'autre (faux 429 selon l'ordre d'exécution)."""
+    from src.routers import cm_team
+    from src.services.rate_limit import RateLimiter
+
+    def _clear():
+        for obj in vars(cm_team).values():
+            if isinstance(obj, RateLimiter) and hasattr(obj._memory, "_events"):
+                obj._memory._events.clear()
+
+    _clear()
+    yield
+    _clear()
+
+
 @pytest.fixture
 def db() -> FakeSession:
     return FakeSession()

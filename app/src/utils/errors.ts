@@ -27,6 +27,15 @@ const CODE_MESSAGES: Record<string, string> = {
   service_unavailable: 'Le service est momentanément indisponible. Réessayez plus tard.',
 }
 
+// Refus de l'administration renvoyés comme `detail` machine (api core/security.require_superadmin). La fenêtre
+// de re-vérification (components/StepUpHost.tsx) s'ouvre d'elle-même et relance l'appel : ce message ne reste
+// que si elle a été fermée sans valider.
+const DETAIL_MESSAGES: Record<string, string> = {
+  twofa_session_required:
+    'Confirmez que c’est vous : réessayez, puis validez votre second facteur (code de l’application d’authentification, passkey ou code de secours).',
+  twofa_setup_required: 'Activez la double authentification (Profil → Sécurité) pour accéder à l’administration.',
+}
+
 // `fetch` signale l'échec réseau par un TypeError ; on reconnaît les libellés
 // usuels des navigateurs (Chrome « Failed to fetch », Firefox « NetworkError… »,
 // Safari « Load failed »). On ne se fie pas qu'au texte : un TypeError issu de
@@ -48,7 +57,7 @@ export function errMsg(err: unknown, fallback = 'Une erreur est survenue.'): str
   // déjà FR) prime ; à défaut on mappe le `code` machine ; sinon le fallback.
   const code = (err as { code?: unknown } | null)?.code
   const message = err instanceof Error ? err.message : ''
-  if (message) return message
+  if (message) return DETAIL_MESSAGES[message] ?? message
   if (typeof code === 'string' && CODE_MESSAGES[code]) return CODE_MESSAGES[code]
   return fallback
 }

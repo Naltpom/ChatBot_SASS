@@ -2,7 +2,7 @@
 
 Quand on connecte un compte (TikTok, YouTube, Instagram) déjà relié ailleurs, l'API répond 409 avec un
 jeton de reprise (preuve que la personne contrôle le compte chez la plateforme). Plutôt que de prendre
-le compte tout de suite (POST /api/cm/accounts/claim, inchangé), l'app mobile envoie une DEMANDE :
+le compte tout de suite (POST /api/cm/accounts/claim, retiré : 410), le site et l'app envoient une DEMANDE :
 
   POST   /api/cm/account-requests                 créer la demande (jeton de reprise, espace d'arrivée, mot)
   GET    /api/cm/account-requests                 reçues (comptes de mes espaces) et envoyées
@@ -11,7 +11,8 @@ le compte tout de suite (POST /api/cm/accounts/claim, inchangé), l'app mobile e
   DELETE /api/cm/account-requests/{id}            la personne qui demande annule
   POST   /api/cm/account-requests/{id}/dispute    refus ou pas de réponse après 3 jours : réclamation au support
 
-Les administrateurs de l'espace actuel sont prévenus par e-mail ; le support reçoit les réclamations.
+Les administrateurs de l'espace actuel sont prévenus par e-mail, avec un lien vers /comptes?demande=<id> (le site
+affiche la demande en tête de la page Comptes) ; le support reçoit les réclamations.
 Le compte part avec son planning À VENIR ; l'historique reste dans l'ancien espace (comme un transfert).
 """
 from datetime import timedelta
@@ -22,6 +23,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.time import utcnow
@@ -36,7 +38,7 @@ from src.i18n import trf
 from src.services.email_service import SUPPORT_EMAIL, email_languages, send_account_email
 from src.services.rate_limit import RateLimiter
 
-router = APIRouter(prefix="/api/cm", tags=["cm-account-requests"])
+router = APIRouter(prefix="/api/cm", tags=["cm-account-requests"], dependencies=[Depends(cm_launch_gate)])
 
 request_limiter = RateLimiter("rl:cmacctreq:", 10, 3600)
 REQUEST_TTL = timedelta(days=7)
@@ -119,7 +121,7 @@ async def create_request(body: RequestIn, db: AsyncSession = Depends(get_db), us
     if acc is None or acc.revoked_at is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte n'est plus connecté ailleurs : connectez-le simplement.")
     if (dest.org_id is not None and acc.organization_id == dest.org_id) or (dest.org_id is None and acc.owner_user_id == user.id):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le compte est déjà dans cet espace.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce compte est déjà chez vous.")
     now = utcnow()
     same = (await db.execute(select(CmAccountRequest).where(
         CmAccountRequest.platform == platform, CmAccountRequest.account_id == acc.id,
@@ -138,17 +140,17 @@ async def create_request(body: RequestIn, db: AsyncSession = Depends(get_db), us
     admins = await _admin_emails(db, acc)
     langs = await email_languages(db, admins)
     for lang in {langs.get(e.lower()) for e in admins}:
-        text = (trf("{} demande à reprendre le compte {} « {} », relié à votre espace Chapote CM.", lang, who, LABEL[platform], name)
+        text = (trf("{} demande à reprendre le compte {} « {} », que vous gérez dans Chapote CM.", lang, who, LABEL[platform], name)
                 + "\n\n" + trf("Cette personne vient de se connecter au compte chez {}.", lang, LABEL[platform]) + "\n"
                 + (trf("Son message : « {} »", lang, r.message) + "\n" if r.message else "")
-                + "\n" + trf("Acceptez ou refusez dans Chapote CM, onglet Comptes (sous 7 jours) :", lang)
-                + f"\n{settings.CM_URL.rstrip('/')}/accounts\n\n"
+                + "\n" + trf("Acceptez ou refusez dans Chapote CM, page Comptes (sous 7 jours) :", lang)
+                + f"\n{settings.CM_URL.rstrip('/')}/comptes?demande={r.id}\n\n"
                 + trf("Sans réponse, ou en cas de refus, elle pourra s'adresser au support de Chapote, qui tranchera.", lang))
         send_account_email([e for e in admins if langs.get(e.lower()) == lang],
                            trf("Demande de reprise du compte {}", lang, name), text,
                            error_label="cm account request", lang=lang)
     return {"request": await _out(db, r, incoming=False),
-            "message": "Demande envoyée : l'espace actuel du compte a 7 jours pour répondre. Vous serez prévenu ici."}
+            "message": "Demande envoyée : la personne qui gère ce compte a 7 jours pour répondre. Vous recevrez sa réponse par e-mail."}
 
 
 @router.get("/account-requests")
@@ -189,7 +191,7 @@ async def accept_request(request_id: int, db: AsyncSession = Depends(get_db), us
     if dest is None:
         r.status, r.resolved_at, r.resolved_by_user_id = "cancelled", utcnow(), user.id
         await db.commit()
-        raise HTTPException(status.HTTP_409_CONFLICT, "La personne n'a plus accès à l'espace d'arrivée : demande annulée.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "La personne qui demande ne peut plus recevoir ce compte : demande annulée.")
     now = utcnow()
     r.status, r.resolved_at, r.resolved_by_user_id = "accepted", now, user.id
     for t in (await db.execute(select(CmTransfer).where(CmTransfer.platform == r.platform, CmTransfer.account_id == acc.id,
@@ -205,7 +207,7 @@ async def accept_request(request_id: int, db: AsyncSession = Depends(get_db), us
         name = cm.account_name(r.platform, acc) or LABEL[r.platform]
         lang = (await email_languages(db, [requester.email])).get(requester.email.lower())
         send_account_email([requester.email], trf("Compte {} : demande acceptée", lang, name),
-                           trf("Votre demande a été acceptée : le compte {} « {} » est maintenant dans votre espace Chapote CM, "
+                           trf("Votre demande a été acceptée : le compte {} « {} » est maintenant dans vos comptes Chapote CM, "
                                "avec ses publications à venir.", lang, LABEL[r.platform], name),
                            error_label="cm account request accepted", lang=lang)
     return {"moved": True, **result}
@@ -221,8 +223,8 @@ async def decline_request(request_id: int, db: AsyncSession = Depends(get_db), u
         name = cm.account_name(r.platform, acc) or LABEL[r.platform]
         lang = (await email_languages(db, [requester.email])).get(requester.email.lower())
         send_account_email([requester.email], trf("Compte {} : demande refusée", lang, name),
-                           trf("L'espace qui gère le compte {} « {} » a refusé votre demande de reprise.", lang, LABEL[r.platform], name)
-                           + "\n\n" + trf("Si ce compte vous appartient, vous pouvez faire une réclamation au support depuis Chapote CM (Comptes).", lang),
+                           trf("La personne qui gère le compte {} « {} » a refusé votre demande de reprise.", lang, LABEL[r.platform], name)
+                           + "\n\n" + trf("Si ce compte vous appartient, vous pouvez faire une réclamation au support depuis Chapote CM (page Comptes).", lang),
                            error_label="cm account request declined", lang=lang)
     return {"ok": True}
 

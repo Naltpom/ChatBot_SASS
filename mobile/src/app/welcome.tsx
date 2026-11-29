@@ -3,13 +3,15 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { inviteToken, openAuthorize, PLATFORM_LABEL, PLATFORMS, startOAuth, type Platform } from '../lib/api'
+import { openAuthorize, PLATFORM_LABEL, PLATFORMS, startOAuth, type Platform } from '../lib/api'
 import { STEPS } from '../lib/onboarding'
+import { setExplored } from '../lib/explore'
 import { useSession } from '../lib/session'
 import { StepHeader, StickyFooter, useOwnAccounts, useSetupOrg, useSharedAccounts } from '../features/steps'
 import { InvitationCard } from '../ui/ScopeBar'
+import { JoinByLink } from '../features/people/JoinByLink'
 import { Missing, StepProgress } from '../ui/Progress'
-import { Button, Card, Field, H1, Icon, Msg, PlatformLogo, Row, Screen, Txt } from '../ui/kit'
+import { Button, Card, H1, Icon, Msg, PlatformLogo, Row, Screen, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { showDialog } from '../ui/dialog'
 import { t } from '../lib/i18n'
@@ -24,7 +26,6 @@ export default function Welcome() {
   const own = useOwnAccounts()
   const shared = useSharedAccounts()
   const [err, setErr] = useState<string | null>(null)
-  const [link, setLink] = useState('')
   const connect = async (p: Platform) => {
     setErr(null)
     try { const { authorize_url } = await startOAuth(p, org); await openAuthorize(authorize_url); await refresh() }
@@ -37,7 +38,10 @@ export default function Welcome() {
       <StickyFooter>
         {own.length ? <Button kind="primary" title={t('Continuer : où ranger les vidéos')} onPress={() => router.push('/setup/drive')} style={{ minHeight: 52 }} />
           : shared.length ? <Button kind="primary" title={t('Terminer l’inscription')} onPress={() => router.replace('/')} style={{ minHeight: 52 }} />
-          : <><Button kind="primary" title={t('Continuer')} disabled style={{ minHeight: 52 }} /><Missing items={[t('un compte connecté ou une invitation acceptée')]} /></>}
+          : <>
+              <Button kind="primary" title={t('Continuer')} disabled style={{ minHeight: 52 }} /><Missing items={[t('un compte connecté ou une invitation acceptée')]} />
+              <Button kind="ghost" title={t('Explorer d’abord')} onPress={() => { if (me) setExplored(me.id).then(() => router.replace('/')) }} />
+            </>}
       </StickyFooter>
     }>
       <StepHeader n={2} backTo="/onboarding" />
@@ -74,12 +78,7 @@ export default function Welcome() {
         })}
       </View>
       <Txt small muted>{t('Vous pouvez en connecter plusieurs, et en ajouter d’autres plus tard.')}</Txt>
-      <Card>
-        <Txt bold>{t('Invité par une équipe ?')}</Txt>
-        <Txt small muted>{t('Collez le lien d’invitation reçu par message, ou demandez qu’on vous invite avec {email}.', { email: me?.email })}</Txt>
-        <Field label={t('Lien d’invitation')} value={link} onChangeText={setLink} placeholder="https://cm.chapote.fr/api/cm/join?t=…" autoCapitalize="none" autoCorrect={false} />
-        <Button title={t('Ouvrir l’invitation')} disabled={!inviteToken(link)} onPress={() => { const tok = inviteToken(link); if (tok) router.push({ pathname: '/join', params: { t: tok } }) }} />
-      </Card>
+      <JoinByLink email={me?.email} />
       <Button kind="ghost" small title={t('Pas le bon compte ({email}) ? Changer', { email: me?.email })} onPress={() => showDialog(t('Changer de compte ?'), t('Vous serez déconnecté de ce téléphone.'), [
         { text: t('Annuler'), style: 'cancel' }, { text: t('Se déconnecter'), style: 'destructive', onPress: () => { signOut() } },
       ])} />

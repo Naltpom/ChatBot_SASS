@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && NODE_ENV=production vite build --mode production && bun scripts/prerender.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test --experimental-strip-types \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.0.0",

@@ -39,6 +39,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate_cm_app as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import _encode, get_current_user, get_membership
@@ -59,7 +60,7 @@ from src.services.video_probe import ProbeError, probe
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/tiktok", tags=["tiktok"])
+router = APIRouter(prefix="/api/tiktok", tags=["tiktok"], dependencies=[Depends(cm_launch_gate)])
 
 STATE_SCOPE = "tiktok_oauth"
 STATE_TTL_SECONDS = 600
@@ -203,8 +204,7 @@ def _scopes(acc: TikTokAccount) -> set[str]:
 
 
 def _can_disconnect(acc: TikTokAccount, tenant: Tenant, user: User) -> bool:
-    return (acc.owner_user_id == user.id or tenant.role == "admin" or tenant.cm_role == "admin"
-            or (acc.connected_by_user_id == user.id and tenant.cm_role != "viewer"))
+    return cm_access.owns_account(tenant, "tiktok", acc, user)
 
 
 def _account_out(acc: TikTokAccount, tenant: Tenant, user: User) -> dict:
@@ -262,6 +262,8 @@ class StartIn(BaseModel):
     org_id: Optional[int] = None
     # Site d'où part la connexion (retour sur chapote.fr ou cm.chapote.fr).
     app: Literal["chapote", "cm"] = "chapote"
+    # Groupe partagé où ranger le compte : permet à l'admin du groupe d'y connecter ses propres comptes.
+    group_id: Optional[int] = None
 
 
 @router.post("/oauth/start")
@@ -271,12 +273,12 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
     + jti), valable 10 min et consommé une seule fois au retour."""
     _require_enabled()
     tenant = await _tenant(db, user, body.org_id)
-    cm_access.require(tenant, "admin", explicit_only=True)
+    grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
     if not await oauth_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives de connexion TikTok. Réessayez dans une heure.")
     state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id,
-                     "jti": uuid.uuid4().hex, "app": body.app},
+                     "jti": uuid.uuid4().hex, "app": body.app, "grp": grp},
                     timedelta(seconds=STATE_TTL_SECONDS))
     return {"authorize_url": tt.authorize_url(state, body.app)}
 
@@ -302,7 +304,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     if claims.get("scope") != STATE_SCOPE or claims.get("sub") != str(user.id) or not claims.get("jti"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
     tenant = await _tenant(db, user, claims.get("org"))
-    cm_access.require(tenant, "admin", explicit_only=True)
+    grp = await cm_access.connect_group(db, tenant, claims.get("grp"), explicit_only=True)
     if not await state_store.claim(claims["jti"]):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
 
@@ -321,11 +323,13 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     acc = (await db.execute(
         select(TikTokAccount).where(tenant.where(TikTokAccount), TikTokAccount.open_id == open_id)
     )).scalar_one_or_none()
+    cm_access.check_group_connect(tenant, grp, "tiktok", acc)
+    is_new = acc is None
     if acc is None:
         acc = TikTokAccount(open_id=open_id, organization_id=tenant.org_id,
                             owner_user_id=tenant.owner_user_id)
         db.add(acc)
-    acc.connected_by_user_id = user.id
+    cm_access.set_connector(tenant, "tiktok", acc, user, is_new=is_new)
     acc.revoked_at = None
     tt.apply_tokens(acc, tok)
     try:
@@ -334,6 +338,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         acc.avatar_url = info.get("avatar_url") or acc.avatar_url
     except tt.TikTokError as e:
         logger.warning("TikTok : user/info en échec après connexion (%s)", e.code)
+    await cm_access.attach_to_group(db, grp, "tiktok", acc)
     await db.commit()
     return {"account": _account_out(acc, tenant, user), "org_id": tenant.org_id}
 
@@ -468,7 +473,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db),
                             "Des publications sont déjà en cours d'envoi : attendez qu'elles se terminent.")
     if not await post_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Limite quotidienne de publications atteinte pour votre espace. Réessayez demain.")
+                            "Limite quotidienne de publications atteinte pour vos comptes. Réessayez demain.")
     folder = tiktok_jobs.tmp_dir()
     if shutil.disk_usage(folder).free < body.video_size + DISK_MARGIN:
         logger.error("TikTok : espace disque insuffisant pour une vidéo de %s octets", body.video_size)

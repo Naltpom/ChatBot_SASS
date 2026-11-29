@@ -39,6 +39,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import _encode, get_current_user
@@ -119,7 +120,7 @@ def _only_account(accounts):
     return kept
 
 
-router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
 
 STATE_SCOPE = "instagram_oauth"
 STATE_TTL_SECONDS = 600
@@ -158,11 +159,18 @@ async def _service_user(db: AsyncSession, given: str) -> User:
 
 
 async def get_cm_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
-    """Bearer présent = jeton de service (jamais de repli sur le cookie) ; sinon session."""
+    """Bearer présent = jeton de service (jamais de repli sur le cookie) ; sinon session. Personne sous l'âge
+    minimum (services/cm_identity.py) : 403 `age_blocked` jusqu'à son anniversaire, sur le site comme dans l'app.
+    Restent ouverts : /api/auth (déconnexion, sessions) et /api/cm/mobile/identity (get_current_user)."""
     given = _bearer(request)
     if given is not None:
         return await _service_user(db, given)
-    return await get_current_user(request, db)
+    user = await get_current_user(request, db)
+    from src.models.cm_mobile import CmUserIdentity
+    from src.services import cm_identity
+    if cm_identity.blocked_until(await db.get(CmUserIdentity, user.id)) is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "age_blocked")
+    return user
 
 
 async def get_routine_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
@@ -273,7 +281,8 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
     )).all()
     from src.models.cm import CmProfile
     prof = await db.get(CmProfile, user.id)
-    out = [{"org_id": None, "name": (prof.perso_name if prof else None) or "Espace perso", "role": None, "cm_role": "admin", "group_ids": None,
+    # Nom de l'espace perso : celui choisi par la personne, sinon null (les clients affichent « Mes comptes »).
+    out = [{"org_id": None, "name": (prof.perso_name if prof else None) or None, "role": None, "cm_role": "admin", "group_ids": None,
             "owner": True, "owner_name": None, "accounts": await count(None, user.id)}]
     for o, m in rows:
         t = await cm_access.enrich(db, Tenant(o.id, None, m.role), user, m.role)
@@ -373,9 +382,15 @@ async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) 
             owners[k] = {"name": (u.name or u.email) if u else None, "you": uid == user.id}
             tenants[k] = await _tenant_of(db, user, a)
         t = tenants[k]
+        # can_manage : droits réservés au propriétaire du compte (déconnecter, changer de propriétaire, réglages).
+        # can_reconnect : même règle que POST …/oauth/start (connect_group sans groupe) dans l'espace du compte :
+        # l'administrateur ; pour TikTok et YouTube, aussi un membre sans rôle cm explicite (explicit_only).
+        role = getattr(t, "cm_role", "admin")
         v.update({"org_id": a.organization_id, "owner": owners[k]["name"], "mine": owners[k]["you"],
                   "groups": sorted(groups.get((p, a.id), [])),
-                  "role": cm_access.role_for(t, p, a.id) if t is not None else "viewer"})
+                  "role": cm_access.role_for(t, p, a.id) if t is not None else "viewer",
+                  "can_manage": t is not None and cm_access.owns_account(t, p, a, user),
+                  "can_reconnect": t is not None and (role == "admin" or (p != "instagram" and not getattr(t, "cm_explicit", False)))})
 
 
 def _sort_rows(rows: list, sort: str, order: str, value) -> list:
@@ -422,7 +437,7 @@ async def update_youtube_account(account_id: int, body: AccountSettingsIn, org_i
     """Réglages d'une chaîne YouTube dans cm : « domaine public seulement » (refuse les œuvres protégées)."""
     tenant = await _tenant(db, user, org_id)
     acc = await cm.get_account(db, tenant, "youtube", account_id)
-    cm_access.require(tenant, "admin")
+    cm_access.require_owner(tenant, "youtube", acc, user)
     if body.public_domain_only is not None:
         acc.public_domain_only = body.public_domain_only
     await db.commit()
@@ -436,6 +451,7 @@ async def sync_account(platform: Literal["tiktok", "youtube", "instagram"], acco
     tenant = await _tenant(db, user, org_id)
     acc = await cm.get_account(db, tenant, platform, account_id)
     cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, platform, acc.id, "edit")
     if not await sync_limiter.check(f"{platform}:{acc.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Chiffres déjà actualisés récemment : réessayez plus tard.")
     full = platform == "instagram" and await full_sync_limiter.check(f"{platform}:{acc.id}")
@@ -720,7 +736,14 @@ async def _groups_out(db: AsyncSession, tenant: Tenant, groups: list[CmGroup]) -
             if (m.platform, m.account_id) in active:     # compte déconnecté : ignoré
                 members.setdefault(m.group_id, []).append({"platform": m.platform, "id": m.account_id})
     return [{"id": g.id, "org_id": g.organization_id, "name": g.name, "color": g.color, "accounts": members.get(g.id, []),
-             "created_at": cm.iso(g.created_at)} for g in groups]
+             "created_at": cm.iso(g.created_at), **_group_rights(tenant, g)} for g in groups]
+
+
+def _group_rights(tenant: Tenant, g: CmGroup) -> dict:
+    """Mon rôle sur le groupe et ce que je peux y faire (renommer / supprimer : créateur = administrateur de l'espace)."""
+    t = next((x for x in tenant.tenants if cm_access._same_tenant(g, x)), None) if getattr(tenant, "multi", False) else tenant
+    role = cm_access.role_for_group(t, g.id) if t is not None else "viewer"
+    return {"my_role": role, "can_share": role == "admin", "can_rename": t is not None and t.cm_role == "admin"}
 
 
 async def _validate_members(db: AsyncSession, tenant: Tenant, accounts: list[GroupAccountIn]) -> list[tuple[str, int]]:
@@ -775,7 +798,7 @@ async def create_group(body: GroupIn, db: AsyncSession = Depends(get_db), user: 
     cm_access.require(tenant, "admin")
     count = (await db.execute(select(func.count()).select_from(CmGroup).where(tenant.where(CmGroup)))).scalar() or 0
     if count >= MAX_GROUPS:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus par espace.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus.")
     name = _group_name(body.name)
     wanted = await _validate_members(db, tenant, body.accounts)
     group = CmGroup(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id,
@@ -790,11 +813,23 @@ async def create_group(body: GroupIn, db: AsyncSession = Depends(get_db), user: 
 @router.patch("/groups/{group_id}")
 async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = Query(None),
                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Administrateur de l'espace : tout. Admin d'un groupe partagé : ses comptes seulement (y ajouter les siens,
+    en retirer) ; le nom et la couleur restent au créateur du groupe."""
     tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "admin")
+    creator = tenant.cm_role == "admin"
+    if not creator and not (cm_access.group_allowed(tenant, group_id) and cm_access.role_for_group(tenant, group_id) == "admin"):
+        cm_access.require(tenant, "admin")
     group = await _get_group(db, tenant, group_id, lock=True)
+    if not creator and (body.name is not None or body.color is not None):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul le créateur du groupe peut le renommer ou changer sa couleur.")
     name = _group_name(body.name) if body.name is not None else None
     wanted = await _validate_members(db, tenant, body.accounts) if body.accounts is not None else None
+    if wanted is not None and not creator:
+        current = await cm_access._group_accounts(db, group.id)
+        for p, aid in wanted:
+            acc = await db.get(cm_access.MODELS[p], aid)
+            if (p, aid) not in current and getattr(acc, "connected_by_user_id", None) != user.id:
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "Vous ne pouvez ajouter au groupe que vos propres comptes.")
     if name is not None:
         group.name = name
     if body.color is not None:
@@ -804,6 +839,76 @@ async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = 
     group.updated_at = utcnow()
     await db.commit()
     return (await _groups_out(db, tenant, [group]))[0]
+
+
+class GroupAddIn(BaseModel):
+    """Un groupe existant (`group_id`) OU un nouveau groupe (`group_name`), et les comptes à y ajouter."""
+    group_id: Optional[int] = None
+    group_name: Optional[str] = Field(default=None, max_length=60)
+    accounts: list[GroupAccountIn] = Field(min_length=1, max_length=MAX_GROUP_ACCOUNTS)
+
+
+@router.post("/groups/add-accounts")
+async def add_accounts_to_group(body: GroupAddIn, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                                user: User = Depends(get_cm_user)):
+    """« Ajouter à un groupe » en lot (page Comptes, à partir de 50 comptes) : un seul appel, une seule transaction,
+    un résultat par compte au lieu d'un refus global (PATCH /groups/{id} remplace toute la liste et refuse tout si un
+    seul compte ne va pas). Mêmes droits que PATCH : l'administrateur de l'espace ajoute n'importe lequel de ses
+    comptes ; l'admin d'un groupe partagé, seulement ceux qu'il a connectés ; créer un groupe reste à
+    l'administrateur de l'espace. Résultats : added ; already (déjà dans le groupe : rien ne change, l'appel peut être
+    rejoué) ; not_yours (compte d'un autre, pour un admin de groupe) ; not_found (pas un compte actif visible de cet
+    espace : autre propriétaire, déconnecté) ; full (le groupe a déjà MAX_GROUP_ACCOUNTS comptes)."""
+    if (body.group_id is None) == (body.group_name is None):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez un groupe, ou donnez un nom au nouveau groupe.")
+    tenant = await _tenant(db, user, org_id)
+    creator = tenant.cm_role == "admin"
+    created = False
+    if body.group_id is not None:
+        if not creator and not (cm_access.group_allowed(tenant, body.group_id)
+                                and cm_access.role_for_group(tenant, body.group_id) == "admin"):
+            cm_access.require(tenant, "admin")
+        group = await _get_group(db, tenant, body.group_id, lock=True)
+    else:
+        cm_access.require(tenant, "admin")
+        name = _group_name(body.group_name or "")
+        count = (await db.execute(select(func.count()).select_from(CmGroup).where(tenant.where(CmGroup)))).scalar() or 0
+        if count >= MAX_GROUPS:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus.")
+        group = CmGroup(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id,
+                        name=name, color=GROUP_COLORS[count % len(GROUP_COLORS)])
+        db.add(group)
+        await db.flush()
+        created = True
+    active = {(p, a.id): a for p, a in await cm.tenant_accounts(db, tenant)}
+    current = await cm_access._group_accounts(db, group.id)
+    size = len(current & set(active))             # comptes déconnectés : ne comptent pas (comme GET /groups)
+    results: list[dict] = []
+    seen: set = set()
+    for item in body.accounts:
+        key = (item.platform, item.account_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        acc = active.get(key)
+        if acc is None:
+            state = "not_found"
+        elif key in current:
+            state = "already"
+        elif not creator and getattr(acc, "connected_by_user_id", None) != user.id:
+            state = "not_yours"
+        elif size >= MAX_GROUP_ACCOUNTS:
+            state = "full"
+        else:
+            db.add(CmGroupAccount(group_id=group.id, platform=item.platform, account_id=item.account_id))
+            current.add(key)
+            size += 1
+            state = "added"
+        results.append({"platform": item.platform, "account_id": item.account_id, "status": state})
+    counts = {s: sum(1 for r in results if r["status"] == s) for s in ("added", "already", "not_yours", "not_found", "full")}
+    if counts["added"] or created:
+        group.updated_at = utcnow()
+    await db.commit()
+    return {"group": (await _groups_out(db, tenant, [group]))[0], "created": created, "results": results, "counts": counts}
 
 
 @router.delete("/groups/{group_id}")
@@ -1009,17 +1114,19 @@ DISCONNECTED = "account_disconnected"
 
 class StartIn(BaseModel):
     org_id: Optional[int] = None
+    # Groupe partagé où ranger le compte : permet à l'admin du groupe d'y connecter ses propres comptes.
+    group_id: Optional[int] = None
 
 
 @router.post("/instagram/oauth/start")
 async def instagram_start(body: StartIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     _require_ig()
     tenant = await _tenant(db, user, body.org_id)
-    cm_access.require(tenant, "admin")
+    grp = await cm_access.connect_group(db, tenant, body.group_id)
     if not await oauth_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives de connexion Instagram. Réessayez dans une heure.")
-    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id, "jti": uuid.uuid4().hex},
+    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id, "jti": uuid.uuid4().hex, "grp": grp},
                     timedelta(seconds=STATE_TTL_SECONDS))
     return {"authorize_url": ig.authorize_url(state)}
 
@@ -1053,7 +1160,7 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
     if claims.get("scope") != STATE_SCOPE or claims.get("sub") != str(user.id) or not claims.get("jti"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
     tenant = await _tenant(db, user, claims.get("org"))
-    cm_access.require(tenant, "admin")
+    grp = await cm_access.connect_group(db, tenant, claims.get("grp"))
     if not await state_store.claim(claims["jti"]):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
     try:
@@ -1097,9 +1204,12 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
             | (func.lower(model.username) == username.lower()))
             .order_by(model.revoked_at.desc()))).scalars().first()
         restored = acc is not None
+    cm_access.check_group_connect(tenant, grp, "instagram", acc)
+    is_new = acc is None
     if acc is None:
         acc = InstagramAccount(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id)
         db.add(acc)
+    cm_access.set_connector(tenant, "instagram", acc, user, is_new=is_new)
     # Un compte « géré par la routine » passe en connexion officielle (même ligne : historique gardé).
     acc.mode = IG_MODE_API
     acc.ig_user_id = ig_id
@@ -1109,7 +1219,6 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
     acc.account_type = prof.get("account_type") or acc.account_type
     acc.profile_picture_url = prof.get("profile_picture_url") or acc.profile_picture_url
     acc.scopes = short.get("permissions") or ig.SCOPES
-    acc.connected_by_user_id = user.id
     acc.revoked_at = None
     ig.apply_long_token(acc, long)
     if restored:
@@ -1117,6 +1226,7 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
             CmTarget.platform == "instagram", CmTarget.account_id == acc.id, CmTarget.status == T_CANCELLED,
             CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
             .values(status=T_SCHEDULED, fail_reason=None))
+    await cm_access.attach_to_group(db, grp, "instagram", acc)
     await db.commit()
     # Messages privés en direct : le compte est abonné tout de suite aux webhooks de l'app (s'il a donné la permission).
     if ig.SCOPE_MESSAGES in (acc.scopes or ""):
@@ -1165,10 +1275,7 @@ async def remove_instagram(account_id: int, org_id: Optional[int] = Query(None),
                            user: User = Depends(get_current_user)):
     tenant = await _tenant(db, user, org_id)
     acc = await cm.get_account(db, tenant, "instagram", account_id)
-    cm_access.require(tenant, "admin")
-    if tenant.org_id and tenant.role != "admin" and acc.connected_by_user_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN,
-                            "Seul le membre qui a connecté ce compte ou un administrateur de l'équipe peut le retirer.")
+    cm_access.require_owner(tenant, "instagram", acc, user)
     ig.clear_tokens(acc)
     acc.revoked_at = utcnow()
     acc.needs_reconnect = False
@@ -1430,7 +1537,7 @@ async def _check_daily_posts(db: AsyncSession, tenant: Tenant) -> None:
         tenant.where(CmPost), CmPost.created_at >= since))).scalar() or 0
     if n >= settings.CM_DAILY_POSTS:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            f"Limite de {settings.CM_DAILY_POSTS} publications créées par 24 h atteinte pour cet espace. Réessayez plus tard.")
+                            f"Limite de {settings.CM_DAILY_POSTS} publications créées par 24 h atteinte pour vos comptes. Réessayez plus tard.")
 
 
 async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned: list) -> None:
@@ -1507,7 +1614,7 @@ async def _account_by_slug(db: AsyncSession, tenant: Tenant, platform: str, slug
     for p, a in await cm.tenant_accounts(db, tenant):
         if p == platform and cm.same_slug(slug, p, a):
             return a.id
-    raise HTTPException(status.HTTP_404_NOT_FOUND, f"Compte « {slug} » introuvable dans cet espace (voir GET /api/cm/accounts → slug).")
+    raise HTTPException(status.HTTP_404_NOT_FOUND, f"Compte « {slug} » introuvable parmi vos comptes (voir GET /api/cm/accounts → slug).")
 
 
 async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: str, caption: str,
@@ -2192,7 +2299,7 @@ async def delete_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
     cm_access.require(tenant, "edit")
     targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
     for t in targets:
-        if t.status in T_EDITABLE and cm_access.account_allowed(tenant, t.platform, t.account_id):
+        if t.status in T_EDITABLE and cm_access.can_edit_account(tenant, t.platform, t.account_id):
             t.status = T_CANCELLED
     if all(t.status in T_FINAL for t in targets):
         cm.remove_media(post)

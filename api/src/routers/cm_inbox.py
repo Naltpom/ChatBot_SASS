@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm import IG_MODE_ROUTINE, CmComment, InstagramAccount
@@ -35,7 +36,7 @@ from src.services import instagram_service as ig
 from src.services.rate_limit import RateLimiter
 
 logger = logging.getLogger("cm.inbox")
-router = APIRouter(prefix="/api/cm", tags=["cm-inbox"], dependencies=[Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm-inbox"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
 reply_limiter = RateLimiter("rl:cmreply:", 300, 3600)
 sync_limiter = RateLimiter("rl:cminboxsync:", 12, 3600)
 
@@ -164,6 +165,7 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     c, tenant, acc = await _comment(db, user, comment_id, org_id)
     cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, c.platform, c.account_id, "edit")      # rôle par groupe partagé
     names = (await _tenant_index(db, tenant))[1]
     if action in ("ignore", "contacted", "reopen"):
         if action == "reopen":
@@ -351,6 +353,7 @@ async def send(conversation_id: str, body: SendIn, account_id: int, org_id: Opti
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "edit")
     acc = await _ig_account(db, tenant, account_id)
+    cm_access.require_account(tenant, "instagram", acc.id, "edit")
     if not await reply_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de messages d'un coup : réessayez dans un moment.")
     token = await ig.valid_token(db, acc)
@@ -392,7 +395,7 @@ async def routine_comments(body: RoutineComments, db: AsyncSession = Depends(get
         tenant.where(InstagramAccount), InstagramAccount.revoked_at.is_(None),
         func.lower(InstagramAccount.username) == body.username.strip().lstrip("@").lower()))).scalars().first()
     if acc is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram inconnu dans cet espace.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram inconnu parmi vos comptes.")
     return {"saved": await inbox.ingest_routine(db, acc, body.items)}
 
 

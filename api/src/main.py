@@ -34,10 +34,13 @@ from src.routers import cm_mobile
 from src.routers import cm_notifications
 from src.routers import cm_assistant as cm_assistant_router
 from src.routers import cm_invite_links
+from src.routers import cm_sharing
 from src.routers import cm_account_requests
 from src.routers import cm_passkey
 from src.routers import cm_biometric
 from src.routers import cm_manual
+from src.routers import cm_admin, cm_admin_public
+from src.routers import cm_launch as cm_launch_router
 from src.services import cm_push
 from src.services import cm_mcp, emails_mcp
 from src.services.auth_service import ensure_dev_admin
@@ -129,6 +132,10 @@ install_error_handlers(app)
 # Langue de cm (site et app) : X-Chapote-Lang: en → réponses JSON traduites (src/i18n). Sans l'en-tête : français.
 from src.i18n import translate_response  # noqa: E402
 app.middleware("http")(translate_response)
+
+# Session glissante : cookie de session renouvelé quand il a plus d'un jour (voir services/auth_sessions.py).
+from src.core.security import renew_session_cookie  # noqa: E402
+app.middleware("http")(renew_session_cookie)
 
 # CORS dashboard (strict). Les /api/widget/* sont geres par le middleware dedie.
 dashboard_origins = [settings.APP_URL]
@@ -374,10 +381,14 @@ app.include_router(cm_mobile.router)
 app.include_router(cm_notifications.router)
 app.include_router(cm_assistant_router.router)
 app.include_router(cm_invite_links.router)
+app.include_router(cm_sharing.router)
 app.include_router(cm_account_requests.router)
 app.include_router(cm_passkey.router)
 app.include_router(cm_biometric.router)
 app.include_router(cm_manual.router)
+app.include_router(cm_admin.router)
+app.include_router(cm_admin_public.router)
+app.include_router(cm_launch_router.router)
 app.include_router(music.router)
 app.include_router(admin_music.router)
 app.include_router(uploads.router)

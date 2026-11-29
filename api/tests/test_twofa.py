@@ -726,7 +726,7 @@ async def test_challenge_cap_atomic_under_concurrent_multi_ip():
     challenge_key = "jti-concurrency"
 
     def _req(i: int):
-        return SimpleNamespace(client=SimpleNamespace(host=f"203.0.113.{i}"))
+        return SimpleNamespace(client=SimpleNamespace(host=f"203.0.113.{i}"), headers={})
 
     async def _attempt(i: int) -> bool:
         try:

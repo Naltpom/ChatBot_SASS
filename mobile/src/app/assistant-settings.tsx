@@ -81,7 +81,7 @@ export default function AssistantSettings() {
 
       <Card style={{ gap: space.sm }}>
         <Label>{t('Comptes')}</Label>
-        <Txt small muted>{t('Pour chaque compte, son possesseur (l’administrateur de l’espace) décide de ce qui peut être envoyé à l’IA. Les personnes invitées voient ces réglages sans pouvoir les changer. Un compte jamais réglé n’envoie rien. L’IA ne voit que « Compte TikTok 1 », jamais vos pseudos.')}</Txt>
+        <Txt small muted>{t('Pour chaque compte, son propriétaire décide de ce qui peut être envoyé à l’IA. Les personnes invitées voient ces réglages sans pouvoir les changer. Un compte jamais réglé n’envoie rien. L’IA ne voit que « Compte TikTok 1 », jamais vos pseudos.')}</Txt>
         {st.accounts.length === 0 ? <Txt small muted>{t('Aucun compte connecté.')}</Txt> : null}
         {st.accounts.map(a => (
           <View key={a.key} style={{ gap: 4, paddingTop: space.sm, borderTopWidth: 1, borderColor: c.border }}>

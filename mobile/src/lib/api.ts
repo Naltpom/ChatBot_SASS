@@ -1,7 +1,8 @@
 // Appels à l'API de cm.chapote.fr, les mêmes que le site (copie de cm/src/api.ts), avec la session
 // de l'application mobile (voir ./http.ts) : /api/cm/..., /api/tiktok/..., /api/youtube/..., /api/auth/...
 import * as WebBrowser from 'expo-web-browser'
-import { API_URL, ApiError, authHeaders, call, callPage, type Page } from './http'
+import { getLang } from './i18n'
+import { API_URL, ApiError, authHeaders, call, callPage, fetchLaunchStatus, type Page } from './http'
 export { ApiError, type Page }
 
 
@@ -58,7 +59,8 @@ export const RIGHTS_LABEL: Record<Rights, string> = { public_domain: 'Domaine pu
 export const RIGHTS_WARNING = '⚠️ Œuvre protégée : risque de réclamation de droits d’auteur (Content ID, son coupé, vidéo bloquée).'
 export const isRisky = (r: Rights | null | undefined) => r === 'protected' || r === 'unknown'
 export type CmRole = 'admin' | 'editor' | 'viewer'
-export interface Space { org_id: number | null; name: string; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage | null }
+/** `name` null : espace perso sans nom choisi (affiché « Mes comptes », voir spaceLabel). */
+export interface Space { org_id: number | null; name: string | null; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage | null }
 /** Stockage Drive de l'espace (obligatoire pour publier, voir docs/CM_ROUTINES.md §9). */
 export type StorageState = 'ok' | 'almost_full' | 'full' | 'missing'
 export type Retention = 'keep' | 'delete_after_publish' | 'delete_after_days'
@@ -75,10 +77,6 @@ export interface DriveStorage {
   assign: { accounts?: [Platform, number][]; groups?: number[] } | null; state: StorageState; error?: string | null
 }
 export const getStorages = (org: number | null) => call<Storage & { storages: DriveStorage[] }>(`/api/cm/drive/storages${q(org)}`)
-export const addStorageFolder = (org: number | null, from_id: number, name: string) =>
-  send<Storage & { storages: DriveStorage[] }>('POST', `/api/cm/drive/storages${q(org)}`, { from_id, name })
-export const assignStorage = (org: number | null, id: number, assign: { accounts?: [Platform, number][]; groups?: number[] }) =>
-  send<Storage & { storages: DriveStorage[] }>('PATCH', `/api/cm/drive/storages/${id}${q(org)}`, { assign, set_assign: true })
 export type GroupColor = 'blue' | 'orange' | 'green' | 'purple' | 'pink' | 'teal' | 'amber' | 'slate'
   | 'red' | 'indigo' | 'cyan' | 'lime' | 'rose' | 'sky' | 'emerald' | 'brown'
 export const GROUP_COLORS: GroupColor[] = ['blue', 'sky', 'cyan', 'teal', 'emerald', 'green', 'lime', 'amber', 'orange', 'brown', 'red', 'rose', 'pink', 'purple', 'indigo', 'slate']
@@ -138,6 +136,32 @@ const send = <T>(method: string, path: string, body?: unknown) =>
 
 // Compte
 export const getMe = () => call<Me>('/api/auth/me')
+
+// Lancement (bêta privée, liste d'attente, maintenance : api/src/services/cm_launch.py), comme cm/src/api.ts.
+export type LaunchAccess = 'ok' | 'waitlist' | 'maintenance'
+export interface LaunchStatus {
+  available: boolean; maintenance: boolean; maintenance_end: string | null
+  /** Ouverture programmée (CM_APP_OPEN_AT) ; vrai nombre d'inscrits, affiché à partir d'un seuil (sinon null). */
+  opens_at?: string | null; waitlist_count?: number | null
+}
+export type BetaRole = 'cm' | 'createur' | 'agence' | 'marque' | 'autre'
+export type BetaAccounts = '1' | '2-5' | '6-20' | '20+'
+/** Prix prêt à payer par mois (« nsp » : ne sait pas encore). */
+export type BetaPrice = 'gratuit' | '0-5' | '5-10' | '10-20' | '20-50' | '50+' | 'nsp'
+export interface BetaForm {
+  role: BetaRole | null; accounts: BetaAccounts | null; price: BetaPrice | null
+  instagram: string | null; tiktok: string | null; youtube: string | null
+  android: boolean; play_email: string | null; notify: boolean; message: string | null
+}
+export interface BetaEntry extends BetaForm { created_at: string | null; invited_at: string | null; filled_at: string | null }
+export interface LaunchMe extends LaunchStatus {
+  access: LaunchAccess; staff: boolean; beta: boolean; entry: BetaEntry | null
+  position: number | null; total: number; play_test_url: string | null
+}
+export const getLaunchStatus = () => fetchLaunchStatus<LaunchStatus>()
+export const getLaunchMe = () => call<LaunchMe>('/api/cm/launch/me')
+export const saveBetaForm = (f: BetaForm & { name?: string }) => call<LaunchMe>('/api/cm/launch/me', { method: 'PUT', body: JSON.stringify({ ...f, lang: getLang() }) })
+export const leaveWaitlist = () => call<LaunchMe>('/api/cm/launch/me', { method: 'DELETE' })
 export const login = (email: string, password: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/login', { email, password })
 export const register = (name: string, email: string, password: string) =>
   send<Me>('POST', '/api/auth/register', { name, email, password, account_type: 'perso', invites: [] })
@@ -175,6 +199,14 @@ export const getAllGroups = () => call<(Group & { org_id: number | null })[]>('/
 export const createGroup = (org: number | null, body: GroupBody) => send<Group>('POST', '/api/cm/groups', { org_id: org, ...body })
 export const updateGroup = (org: number | null, id: number, body: GroupBody) => send<Group>('PATCH', `/api/cm/groups/${id}${q(org)}`, body)
 export const deleteGroup = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${id}${q(org)}`)
+/** « Ajouter à un groupe » en lot (page Comptes) : groupe existant ou nouveau (par son nom), un résultat par compte. */
+export type GroupAddStatus = 'added' | 'already' | 'not_yours' | 'not_found' | 'full'
+export interface GroupAddResult {
+  group: Group & { org_id?: number | null; can_share?: boolean; can_rename?: boolean }; created: boolean
+  results: { platform: Platform; account_id: number; status: GroupAddStatus }[]; counts: Record<GroupAddStatus, number>
+}
+export const addAccountsToGroup = (org: number | null, target: { group_id: number } | { group_name: string }, accounts: { platform: Platform; account_id: number }[]) =>
+  send<GroupAddResult>('POST', `/api/cm/groups/add-accounts${q(org)}`, { ...target, accounts })
 export const createPost = (body: unknown) => send<{ post_id: number; part_size?: number; part_count?: number; ready?: boolean }>('POST', '/api/cm/posts', body)
 export const submitPost = (id: number) => send<Post>('POST', `/api/cm/posts/${id}/submit`)
 export const deletePost = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/posts/${id}`)
@@ -356,25 +388,6 @@ export const acceptAccountRequest = (id: number) => send<{ moved: boolean; moved
 export const declineAccountRequest = (id: number) => send<{ ok: boolean }>('POST', `/api/cm/account-requests/${id}/decline`)
 export const cancelAccountRequest = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/account-requests/${id}`)
 export const disputeAccountRequest = (id: number, message: string) => send<{ ok: boolean; message: string }>('POST', `/api/cm/account-requests/${id}/dispute`, { message })
-/** Ancienne reprise immédiate : gardée côté serveur pour le site, l'app passe par une demande. */
-export const claimAccount = (claim_token: string, org_id: number | null) => send<{ moved: boolean; moved_targets: number }>('POST', '/api/cm/accounts/claim', { claim_token, org_id })
-
-// Personnes et partage (par compte, par groupe ou tout l'espace)
-export interface PersonScope { all: boolean; groups: number[]; accounts: string[] }
-export interface Person {
-  user_id: number | null; invitation_id?: number; name: string | null; email: string; role: CmRole
-  owner: boolean; you: boolean; pending: boolean; scope: PersonScope
-}
-export interface People { org_id: number | null; name?: string; my_role: CmRole; can_manage: boolean; people: Person[] }
-export type ShareWhat = { platform: Platform; account_id: number } | { group_id: number } | { all: true }
-export const getPeople = (org: number | null, opts: ListOpts = {}) => call<People>(`/api/cm/people${q(org, { ...opts })}`)
-export const share = (org: number | null, email: string, role: CmRole, what: ShareWhat) =>
-  send<{ org_id: number; ok: boolean; invited?: boolean; message?: string }>('POST', '/api/cm/shares', { org_id: org, email, role, ...what })
-export const updatePerson = (org: number, email: string, role: CmRole, scope: PersonScope) =>
-  send<{ ok: boolean }>('PATCH', '/api/cm/people', { org_id: org, email, role, all: scope.all, groups: scope.groups, accounts: scope.accounts })
-export const removePerson = (org: number, email: string) => send<{ ok: boolean }>('POST', '/api/cm/people/remove', { org_id: org, email })
-export const accountAccess = (org: number | null, platform: Platform, id: number) =>
-  call<Person[]>(`/api/cm/shares/${platform}/${id}${org != null ? `?org_id=${org}` : ''}`)
 
 // Boîte de réception (commentaires, mot-clé, messages Instagram)
 export interface InboxAccount {
@@ -409,7 +422,7 @@ export function seenId(messages: DmMessage[], seenAt?: number | null): string | 
   return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
 }
 /** Notifications (même liste que la cloche du site) : 50 dernières, lues ou non. */
-export type NotifKind = 'published' | 'failed' | 'draft' | 'comments' | 'messages' | 'storage' | 'reconnect'
+export type NotifKind = 'published' | 'failed' | 'draft' | 'comments' | 'messages' | 'storage' | 'reconnect' | 'drafts_ready' | 'new_login' | 'invitation'
 export interface Notif {
   id: number; kind: NotifKind; title: string; body: string | null; read: boolean; created_at: string
   data: { link?: string; platform?: Platform; post_id?: number; comment_id?: number; account_id?: number; video_id?: number; type?: string }
@@ -442,20 +455,16 @@ export const getCapabilities = () => call<{ can_publish_any: boolean; accounts: 
 export interface Invitation {
   id: number; group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string
   owner: string | null; invited_by: string | null; accounts: number | { platform: Platform; id: number; name?: string | null }[]; created_at: string
+  /** Adresse pas encore confirmée : accepter est refusé (on propose de renvoyer l'e-mail de confirmation). */
+  needs_verification?: boolean
 }
+export const requestEmailVerification = () => send<{ ok?: boolean }>('POST', '/api/auth/verify-email/request', {})
 export const getInvitations = () => call<Invitation[]>('/api/cm/invitations')
 export const acceptInvitation = (id: number) => send<{ org_id: number }>('POST', `/api/cm/invitations/${id}/accept`)
 export const declineInvitation = (id: number) => send<{ ok: boolean }>('POST', `/api/cm/invitations/${id}/decline`)
-export interface GroupShare { id: number; email: string; name?: string | null; role: CmRole; pending?: boolean }
-export const getGroupShares = (org: number | null, groupId: number) => call<GroupShare[]>(`/api/cm/groups/${groupId}/shares${q(org)}`)
-export const addGroupShare = (org: number | null, groupId: number, email: string, role: CmRole) =>
-  send<GroupShare>('POST', `/api/cm/groups/${groupId}/shares${q(org)}`, { email, role })
-export const removeGroupShare = (org: number | null, groupId: number, shareId: number) =>
-  send<{ ok: boolean }>('DELETE', `/api/cm/groups/${groupId}/shares/${shareId}${q(org)}`)
 /** Profil : nom de l'espace perso et apparence commune au site et à l'app (`prefs_rev` : numéro de l'apparence). */
 export interface Profile { perso_name: string | null; palette?: 'warm' | 'ocean' | 'forest'; theme?: 'system' | 'light' | 'dark'; language?: 'system' | 'fr' | 'en'; prefs_rev?: number }
 export const getProfile = () => call<Profile>('/api/cm/profile')
-export const patchProfile = (perso_name: string) => send<Profile>('PATCH', '/api/cm/profile', { perso_name })
 export const patchAppearance = (body: { palette?: Profile['palette']; theme?: Profile['theme']; language?: Profile['language'] }) => send<Profile>('PATCH', '/api/cm/profile', body)
 
 // Inscription dans l'app : informations, conditions, âge minimum (api/src/routers/cm_mobile.py)
@@ -473,8 +482,6 @@ export interface InviteLink { token: string; url: string; role: CmRole; role_lab
 export const createInviteLink = (org: number | null, groupId: number, role: CmRole) =>
   send<InviteLink>('POST', `/api/cm/groups/${groupId}/invite-link${q(org)}`, { role })
 export const revokeInviteLinks = (org: number | null, groupId: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${groupId}/invite-link${q(org)}`)
-export const previewInviteLink = (token: string) => call<{ group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string; accounts: number; owner: string | null; invited_by: string | null; expires_at: string }>(`/api/cm/invite-links/${encodeURIComponent(token)}`)
-export const acceptInviteLink = (token: string) => send<{ ok: boolean; group_id: number; group_name: string; org_id: number | null; role: CmRole }>('POST', `/api/cm/invite-links/${encodeURIComponent(token)}/accept`)
 /** Jeton d'un lien collé (https://cm.chapote.fr/api/cm/join?t=…, chapotecm://join?t=…) ou du jeton seul. */
 export function inviteToken(text: string): string | null {
   const t = text.trim()
@@ -487,11 +494,8 @@ export function inviteToken(text: string): string | null {
 export type AbandonReason = 'no_video' | 'too_complex' | 'when' | 'accounts' | 'other'
 export const sendFeedback = (reason: AbandonReason, text?: string) =>
   send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'new_post_abandon', reason, text: text || undefined })
-
-// Connexion par empreinte (clé d'accès) : enregistrée depuis Réglages, utilisée à la place du code de double authentification.
-export const passkeyRegisterBegin = () => send<{ options: string }>('POST', '/api/cm/mobile/passkey/register/begin')
-export const passkeyRegisterComplete = (credential: unknown, name: string) =>
-  send<{ ok: boolean; name: string; recovery_codes: string[] | null }>('POST', '/api/cm/mobile/passkey/register/complete', { credential, name })
+/** « Donner mon avis » (Réglages → Aide et avis), comme sur le site : copie par e-mail à l'équipe. */
+export const sendGeneralFeedback = (text: string) => send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text })
 
 // Assistant Chapote CM, mode « mes données » (docs/CM_MCP.md) : accord IA et permissions par compte. 404 = fonction éteinte.
 export type AiKind = 'stats' | 'planning' | 'captions'
@@ -505,15 +509,15 @@ export interface AiStatus {
   old_enough: boolean; platforms: Platform[]; accounts: AiAccount[]
 }
 export const getAiStatus = () => call<AiStatus>('/api/cm/assistant/status')
+/** L'assistant est-il proposé ? (sans erreur 404 quand il ne l'est pas ; même appel que le site). */
+export const getAiPublic = () => call<{ enabled: boolean }>('/api/cm/assistant/public')
 export const putAiConsent = (change: Partial<Pick<AiConsent, 'enabled' | AiKind | 'excluded_accounts'>> & { source?: 'mobile' }) =>
   send<AiStatus>('PUT', '/api/cm/assistant/consent', change)
 export const putAiPermissions = (platform: Platform, id: number, perms: Record<AiKind, boolean>) =>
   send<AiStatus>('PUT', `/api/cm/assistant/accounts/${platform}/${id}/permissions`, perms)
 export const eraseAiConversations = () => send<{ deleted: number }>('POST', '/api/cm/assistant/conversations/erase')
 
-// Clés d'accès du compte (les mêmes que sur le site) : lister, retirer.
-export interface PasskeyRow { id: number; name: string | null; created_at: string | null; last_used_at: string | null }
-export const getPasskeys = () => call<PasskeyRow[]>('/api/auth/2fa/webauthn/credentials')
+// Clés d'accès du compte (les mêmes que sur le site, liste dans /api/auth/2fa/status) : retirer.
 export const deletePasskey = (id: number) => send<{ ok: boolean }>('DELETE', `/api/auth/2fa/webauthn/credentials/${id}`)
 
 // Empreinte gérée par l'app (clé secrète dans la puce sécurisée) : à la place du code de double authentification.
@@ -521,3 +525,6 @@ export interface BioKey { id: number; name: string | null; created_at: string; l
 export const bioEnable = (name: string) => send<BioKey & { secret: string; recovery_codes: string[] | null }>('POST', '/api/cm/mobile/biometric/enable', { name })
 export const getBioKeys = () => call<BioKey[]>('/api/cm/mobile/biometric/keys')
 export const deleteBioKey = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/mobile/biometric/keys/${id}`)
+
+/** Nom affiché d'un espace : son nom, sinon « Mes comptes » pour l'espace perso (jamais « Espace perso »). */
+export const spaceLabel = (sp: Pick<Space, 'name' | 'org_id'>, tr: (k: string) => string) => sp.name || (sp.org_id == null ? tr('Mes comptes') : '')

@@ -6,21 +6,18 @@ Clé = texte français exact produit par le code ; ``{}`` = une valeur (f-string
 """
 EN = {
     # ---- cm_access.py : rôles, libellés et comptes déjà connectés
-    "administrateur": "admin",
-    "éditeur": "editor",
-    "lecteur": "viewer",
     "modifier le planning": "edit the schedule",
-    "gérer les comptes de l'équipe": "manage the team's accounts",
+    "gérer ces comptes": "manage these accounts",
     "Ce compte TikTok": "This TikTok account",
     "Cette chaîne YouTube": "This YouTube channel",
     "Ce compte Instagram": "This Instagram account",
-    "votre espace perso": "your personal space",
-    "l'équipe « {} »": "the “{}” team",
-    "Votre rôle dans l'équipe ({}) ne permet pas de {}. Demandez à un administrateur de l'équipe.":
-        "Your team role ({}) doesn't allow you to {}. Ask a team admin.",
-    "Votre rôle sur ce compte ({}) ne permet pas de {}.": "Your role on this account ({}) doesn't allow you to {}.",
-    "{} est déjà connecté dans {} : transférez-le depuis cet espace (Comptes → Transférer).":
-        "{} is already connected in {}: transfer it from that space (Accounts → Transfer).",
+    "vos comptes": "your accounts",
+    "les comptes de « {} »": "the accounts of “{}”",
+    "Votre niveau ({}) ne permet pas de {}. Demandez au propriétaire des comptes.":
+        "Your level ({}) doesn't allow you to {}. Ask the accounts' owner.",
+    "Votre niveau sur ce compte ({}) ne permet pas de {}.": "Your level on this account ({}) doesn't allow you to {}.",
+    "{} est déjà connecté dans {} : retrouvez-le sur la page Comptes.":
+        "{} is already connected in {}: find it on the Accounts page.",
     "{} est déjà connecté à Chapote par une autre personne. Rapprochez-vous de la personne en charge (ou de "
     "l'administrateur de votre équipe) pour qu'elle vous le transfère.":
         "{} is already connected to Chapote by someone else. Contact the person in charge (or your team admin) "
@@ -85,12 +82,12 @@ EN = {
     "Le module TikTok n'est pas disponible pour le moment.": "TikTok isn't available right now.",
     "Ce compte TikTok a été déconnecté.": "This TikTok account was disconnected.",
     "Vidéo trop longue : {} s pour {} s maximum sur ce compte.": "Video too long: {} s, {} s max on this account.",
-    "Limite quotidienne de publications TikTok atteinte pour votre espace.":
-        "Daily TikTok post limit reached for your space.",
+    "Limite quotidienne de publications TikTok atteinte pour vos comptes.":
+        "Daily TikTok post limit reached for your accounts.",
     "Le module YouTube n'est pas disponible pour le moment.": "YouTube isn't available right now.",
     "Cette chaîne YouTube a été déconnectée.": "This YouTube channel was disconnected.",
-    "Limite de {} vidéos YouTube par 24 h atteinte pour votre espace : réessayez plus tard.":
-        "Limit of {} YouTube videos per 24 h reached for your space. Try again later.",
+    "Limite de {} vidéos YouTube par 24 h atteinte pour vos comptes : réessayez plus tard.":
+        "Limit of {} YouTube videos per 24 h reached for your accounts. Try again later.",
     "Ce compte Instagram a été déconnecté.": "This Instagram account was disconnected.",
     "La connexion Instagram n'est pas disponible pour le moment.": "Instagram isn't available right now.",
     "La vidéo n'est plus disponible : recréez la publication.": "The video is no longer available. Create the post again.",
@@ -106,8 +103,8 @@ EN = {
     "La routine n'a pas confirmé la publication.": "The routine didn't confirm the post.",
 
     # ---- cm_library.py : bibliothèque Drive
-    "Ce dossier est déjà relié à un autre espace Chapote. Retirez-le de cet espace d'abord.":
-        "This folder is already linked to another Chapote space. Remove it from that space first.",
+    "Ce dossier est déjà relié à d'autres comptes Chapote. Retirez-le d'abord de là-bas.":
+        "This folder is already linked to other Chapote accounts. Remove it from there first.",
     "Le dossier Drive de cette vidéo a été retiré de Chapote.": "This video's Drive folder was removed from Chapote.",
     "La vidéo n'est plus dans le dossier Drive.": "The video is no longer in the Drive folder.",
     "Le robot n'a plus accès à cette vidéo : vérifiez le partage du dossier Drive.":
@@ -147,9 +144,9 @@ EN = {
     "Demandez-lui de le connecter (Bibliothèque → Stockage).":
         "{}, the owner of this account, hasn't linked a Google Drive yet; videos are stored in their Drive. "
         "Ask them to connect it (Library → Storage).",
-    "Connectez d'abord un Google Drive à cet espace (Bibliothèque → Stockage) : vos vidéos y sont rangées. Sans "
+    "Connectez d'abord votre Google Drive (Bibliothèque → Stockage) : vos vidéos y sont rangées. Sans "
     "Drive, impossible de créer une publication.":
-        "First connect a Google Drive to this space (Library → Storage); your videos are stored there. "
+        "First connect your Google Drive (Library → Storage); your videos are stored there. "
         "You can't create a post without a Drive.",
     "Stockage plein : cette vidéo fait {}, il reste {}. Libérez de la place dans votre Drive, augmentez le quota "
     "réservé à Chapote, ajoutez un stockage ou choisissez de supprimer les vidéos après publication (Bibliothèque → "
@@ -238,7 +235,10 @@ EN = {
     "Vidéo publiée": "Video posted",
     "Échec sur {}": "Failed on {}",
     "voir le planning": "see the schedule",
-    "Brouillon TikTok à publier": "TikTok draft to post",
+    "À terminer dans TikTok": "Finish in TikTok",
+    "Nouvelles vidéos à valider": "New videos to review",
+    "{} vidéos préparées depuis votre Drive": "{} videos prepared from your Drive",
+    "préparée depuis votre Drive, à valider": "prepared from your Drive, ready to review",
     "{} : copiez la légende et publiez dans TikTok.": "{}: copy the caption and post it in TikTok.",
     "Stockage Drive plein": "Drive storage full",
     "{} à reconnecter": "Reconnect {}",

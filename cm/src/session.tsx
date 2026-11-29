@@ -3,16 +3,29 @@
 // confondus), ou quelques groupes, ou un seul compte. Gardé dans le navigateur.
 // `org` reste l'espace « où agir » (gestion, nouvelle publication) : celui du compte ou du groupe
 // choisi, sinon mon espace perso. Chaque action sur un élément utilise l'espace de son compte (`orgOf`).
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getMe, getSpaces, logout as apiLogout, publicConfig,
-  type Account, type Capabilities, type CmRole, type Config, type Group, type Me, type Scope, type Space,
+  ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
+  logout as apiLogout, onSessionLost, publicConfig,
+  type Account, type Capabilities, type CmRole, type Config, type Group, type Invitation, type LaunchMe, type LaunchStatus, type Me, type Scope, type Space,
 } from './api'
+import { getIdentity, type Identity } from './api/parcours'
 import { t } from './i18n'
+import { disablePush } from './webpush'
+import { forgetGoogleAuto } from './components/GoogleButton'
+
+/** Session perdue en cours d'usage : la page de connexion l'explique (une fois). */
+export const EXPIRED_KEY = 'cm.session-expired'
 
 interface SessionCtx {
   me: Me | null
   ready: boolean
+  /** Lancement (bêta privée, maintenance) : état public, lu aussi sans être connecté. */
+  launchStatus: LaunchStatus | null
+  /** Mon accès pendant la bêta privée (null tant que pas connecté). `access` ≠ 'ok' : l'app est fermée. */
+  launch: LaunchMe | null
+  /** Relit mon accès et mon formulaire bêta. */
+  reloadLaunch: () => Promise<void>
   googleClientId: string | null
   appUrl: string
   config: Config | null
@@ -39,6 +52,8 @@ interface SessionCtx {
   reloadGroups: () => Promise<void>
   /** Tous mes comptes visibles (annotés : org_id, owner, mine, role). */
   accounts: Account[]
+  /** Vrai une fois la liste des comptes lue (sinon « aucun compte » ne veut rien dire). */
+  accountsReady: boolean
   caps: Capabilities | null
   /** Espace d'un compte (pour agir sur un de ses éléments). */
   orgOf: (platform: string, id: number) => number | null
@@ -47,6 +62,12 @@ interface SessionCtx {
   /** Nom d'espace affiché pour un groupe ou un compte qui n'est pas à moi (« de Nathan »), sinon null. */
   ownerOf: (x: { org_id?: number | null }) => string | null
   invitations: number
+  /** Invitations reçues en attente (même lecture que le compteur) : /bienvenue et l'état « aucun compte ». */
+  invitationList: Invitation[]
+  /** Étape d'identité (nom, date de naissance, conditions) : null tant qu'elle n'est pas lue ou si le serveur ne la
+   *  connaît pas. `blocked_until` : sous l'âge minimum, le site reste fermé (l'API répond 403 `age_blocked`). */
+  identity: Identity | null
+  setIdentity: (i: Identity) => void
   scope: Scope
   refresh: () => Promise<void>
   signOut: () => Promise<void>
@@ -74,6 +95,8 @@ function readHome(): number | null {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null)
   const [ready, setReady] = useState(false)
+  const [launch, setLaunch] = useState<LaunchMe | null>(null)
+  const [launchStatus, setLaunchStatus] = useState<LaunchStatus | null>(null)
   const [googleClientId, setGoogle] = useState<string | null>(null)
   const [appUrl, setAppUrl] = useState('https://chapote.fr')
   const [config, setConfig] = useState<Config | null>(null)
@@ -81,37 +104,73 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [home, setHome] = useState<number | null>(readHome)
   const [groups, setGroups] = useState<Group[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
+  const [accountsReady, setAccountsReady] = useState(false)
   const [caps, setCaps] = useState<Capabilities | null>(null)
-  const [invitations, setInvitations] = useState(0)
+  const [invitationList, setInvitationList] = useState<Invitation[]>([])
+  const invitations = invitationList.length
   const [sel, setSelState] = useState<Sel>(readSel)
   const setSel = (v: Sel) => { setSelState(v); writeSel(v) }
+
+  const [identity, setIdentity] = useState<Identity | null>(null)
 
   const refresh = useCallback(async () => {
     try {
       const m = await getMe()
+      const l = await getLaunchMe().catch(() => null)
+      setLaunch(l)
+      if (l) setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
+      if (l && (l.access === 'waitlist' || l.access === 'maintenance')) { setMe(m); return }   // app fermée : rien d'autre à lire
+      // Identité lue avant le reste : sous l'âge minimum, l'API cm est fermée (403 age_blocked), la coquille montre
+      // l'écran « s'ouvrira le … » au lieu de conclure à une session perdue. Serveur sans cette étape : null.
+      const id = await getIdentity().catch(() => null)
+      setIdentity(id)
       setMe(m)
+      if (id?.blocked_until) return
       const [c, s] = await Promise.all([getConfig(), getSpaces()])
       setConfig(c)
       setSpaces(s)
       setHome(cur => (cur != null && !s.some(x => x.org_id === cur) ? null : cur))
     } catch {
       setMe(null)
+      setLaunch(null)
     } finally {
       setReady(true)
     }
   }, [])
 
-  const reloadGroups = useCallback(async () => {
-    if (!me) { setGroups([]); return }
+  const reloadLaunch = useCallback(async () => {
     try {
-      const [g, a, cp, inv] = await Promise.all([
-        getGroups(ALL), getAccounts(ALL).catch(() => [] as Account[]), getCapabilities().catch(() => null),
+      const l = await getLaunchMe()
+      const opened = (launch?.access === 'waitlist' || launch?.access === 'maintenance') && l.access === 'ok'
+      setLaunch(l)
+      setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
+      if (opened) await refresh()                  // accès ouvert entre-temps : l'app se charge
+    } catch { /* garde l'état connu */ }
+  }, [launch, refresh])
+
+  // Une route a répondu « liste d'attente » ou « maintenance » (en-tête X-Cm-Access) : on relit l'état.
+  useEffect(() => {
+    let timer: number | undefined
+    const on = () => { window.clearTimeout(timer); timer = window.setTimeout(() => { refresh() }, 150) }
+    window.addEventListener('cm-access', on)
+    return () => { window.removeEventListener('cm-access', on); window.clearTimeout(timer) }
+  }, [refresh])
+
+  const blocked = launch?.access === 'waitlist' || launch?.access === 'maintenance'
+  const reloadGroups = useCallback(async () => {
+    if (!me || blocked || identity?.blocked_until) { setGroups([]); setAccountsReady(false); return }
+    try {
+      const [g, got, cp, inv] = await Promise.all([
+        getGroups(ALL), getAccounts(ALL).catch(() => null), getCapabilities().catch(() => null),
         getInvitations().catch(() => []),
       ])
       setGroups(g)
+      // Liste illisible (réseau) : on ne conclut pas « aucun compte » (les pages afficheraient « Connecter un compte »).
+      const a = got ?? [] as Account[]
       setAccounts(a)
+      setAccountsReady(got != null)
       setCaps(cp)
-      setInvitations(inv.length)
+      setInvitationList(inv)
       setSelState(cur => {
         const next = {
           groups: cur.groups.filter(id => g.some(x => x.id === id)),
@@ -121,10 +180,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return next
       })
     } catch { setGroups([]) }
-  }, [me])
+  }, [me, blocked, identity?.blocked_until])
+
+  // Session perdue (401 sur un appel, voir api.ts) : une seule fois, on oublie la session ; les routes renvoient
+  // alors vers /connexion?suite=<la page>, qui y ramène après la connexion.
+  const meRef = useRef(me)
+  meRef.current = me
+  useEffect(() => {
+    onSessionLost(() => {
+      if (!meRef.current) return
+      meRef.current = null
+      try { sessionStorage.setItem(EXPIRED_KEY, '1') } catch { /* stockage indisponible */ }
+      cache.clear()
+      setMe(null)
+    })
+    return () => onSessionLost(null)
+  }, [])
 
   useEffect(() => {
     refresh()
+    getLaunchStatus().then(st => setLaunchStatus(cur => cur ?? st)).catch(() => {})
     publicConfig().then(c => { setGoogle(c.google_client_id); setAppUrl(c.app_url) }).catch(() => {})
   }, [refresh])
   useEffect(() => { reloadGroups() }, [reloadGroups, spaces])
@@ -159,7 +234,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const setGroup = (id: number | null) => setSel({ groups: id == null ? [] : [id], account: null })
   const toggleGroup = (id: number) => setSel({ groups: sel.groups.includes(id) ? sel.groups.filter(x => x !== id) : [...sel.groups, id], account: null })
   const setAccount = (key: string | null) => setSel({ groups: key ? [] : sel.groups, account: key })
-  const signOut = async () => { try { await apiLogout() } finally { cache.clear(); setMe(null) } }
+  // Ce navigateur cesse de recevoir les notifications (abonnement retiré avant de couper la session). Google ne
+  // reconnecte plus tout seul ce navigateur (connexion automatique) : sinon « Se déconnecter » ne tiendrait pas.
+  const signOut = async () => {
+    // Départ voulu : un 401 pendant la déconnexion (session déjà retirée) n'est pas une « session expirée ».
+    meRef.current = null
+    forgetGoogleAuto()
+    try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null); setLaunch(null) }
+  }
 
   const scope = useMemo<Scope>(() => {
     if (account) {
@@ -176,10 +258,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [spaces, org])
 
   return (
-    <Ctx.Provider value={{ me, ready, googleClientId, appUrl, config, spaces, visibleSpaces, org, setOrg, groups,
+    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appUrl, config, spaces, visibleSpaces, org, setOrg, groups,
       picked: pickedGroups.map(g => g.id), group, setGroup, toggleGroup,
-      account, setAccount, accounts, caps, orgOf, roleOf, ownerOf, invitations,
-      reloadGroups, scope, refresh, signOut }}>
+      account, setAccount, accounts, accountsReady, caps, orgOf, roleOf, ownerOf, invitations, invitationList,
+      identity, setIdentity, reloadGroups, scope, refresh, signOut }}>
       {children}
     </Ctx.Provider>
   )

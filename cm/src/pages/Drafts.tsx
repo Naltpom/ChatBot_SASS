@@ -79,7 +79,9 @@ export default function Drafts() {
       {!first.data && first.loading && <Skeleton h={120} n={3} />}
       {first.data && items.length === 0 && (
         <Empty title={t('Rien à valider')} icon="check">
-          <p style={{ margin: 0 }}>{t('Activez les')} <b>{t('brouillons automatiques')}</b> {t('sur un dossier de la')} <Link to="/bibliotheque">{t('Bibliothèque')}</Link>{t(' : chaque nouvelle vidéo y arrivera prête à vérifier.')}</p>
+          <p style={{ margin: '0 0 14px' }}>{t('Ici arrivent les publications préparées automatiquement à partir des vidéos déposées dans vos dossiers Google Drive : légende, comptes et heure sont déjà remplis, il ne reste qu’à vérifier. Rien ne part sans vous.')}</p>
+          <p style={{ margin: '0 0 14px' }}>{t('Pour en recevoir, activez les brouillons automatiques sur un dossier de la Bibliothèque.')}</p>
+          <Link className="btn btn-primary" to="/bibliotheque"><Icon name="layers" size={16} />{t('Ouvrir la Bibliothèque')}</Link>
         </Empty>
       )}
       <LiveCount n={items.length} more={!!pages.next} what={t('brouillons')} />

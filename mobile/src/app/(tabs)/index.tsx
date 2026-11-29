@@ -10,9 +10,10 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import { getCalendar, PLATFORM_LABEL, PLATFORMS, type Platform } from '../../lib/api'
 import { short } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
-import { StartChecklist } from '../../features/StartChecklist'
+import { PlanningNudge } from '../../features/PlanningNudge'
 import { AttentionBar } from '../../features/Attention'
-import { ExampleWeek } from '../../features/ExampleWeek'
+import { ExampleWeek, useNoPostYet } from '../../features/ExampleWeek'
+import { useNoAccount } from '../../features/steps'
 import { Select } from '../../features/library/ui'
 import { Button, Chip, Delta, Empty, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
@@ -21,6 +22,7 @@ import {
   shiftKey, weekKeys, weekRange, type PlanGroup, type StatusFilter,
 } from '../../features/planning/calendar'
 import { PlanRow } from '../../features/planning/ui'
+import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t, locale } from '../../lib/i18n'
 
 const STATUS_KEY = 'planning-status'
@@ -29,11 +31,14 @@ type ListRow = { type: 'head'; day: string } | { type: 'row'; g: PlanGroup }
 const longDay = (k: string) => fromKey(k).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
 
 export default function Planning() {
+  const bannerInset = useLegalBannerInset()   // bandeau des conditions : rien ne reste caché dessous
   const { c } = useTheme()
   const router = useRouter()
   const params = useLocalSearchParams<{ day?: string; flash?: string; t?: string }>()
   const { groups, accounts } = useSession()
   const { canEdit } = useRole()
+  const noAccount = useNoAccount()
+  const noPostYet = useNoPostYet()
   const today = dayKey(new Date())
   const [selected, setSelected] = useState(today)
   const [platforms, setPlatforms] = useState<Platform[]>([])
@@ -139,7 +144,7 @@ export default function Planning() {
         <Msg kind="ok">{t(flash)}{canEdit ? <Txt bold color={c.primary} onPress={() => router.push('/new')}>{'  '}{t('Planifier la suivante →')}</Txt> : null}</Msg>
       ) : null}
       {!search ? <AttentionBar /> : null}
-      {!search ? <StartChecklist /> : null}
+      {!search ? <PlanningNudge /> : null}
       <SearchField value={input} onChangeText={setInput} placeholder={t('Rechercher (titre, légende)')} />
       <Select label="" value={status} onChange={setStatus} options={statusOptions} />
       {connected.length > 1 ? (
@@ -186,7 +191,13 @@ export default function Planning() {
   const empty = search
     ? (found.loading && !found.data ? <View style={{ gap: space.sm }}><Skeleton h={72} n={3} /></View> : undefined)
     : !cal.data && cal.loading ? <View style={{ gap: space.sm }}><Skeleton h={72} n={3} /></View>
-    : !isPast && canEdit && summary.planned + summary.done === 0 ? <ExampleWeek canEdit={canEdit} />
+    : noAccount ? (
+      <Empty title={t('Connectez votre premier compte')} icon="calendar"
+        action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
+        {t('Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube et Instagram, et ce qui va partir. Connectez un compte pour le remplir.')}
+      </Empty>
+    )
+    : !isPast && canEdit && noPostYet && summary.planned + summary.done === 0 ? <ExampleWeek canEdit={canEdit} />
     : status !== 'all' ? (
       <Empty title={t('Rien pour ce filtre ce jour-là')} icon="calendar" action={<Button title={t('Tout afficher')} onPress={() => setStatus('all')} />} />
     ) : (
@@ -206,14 +217,14 @@ export default function Planning() {
           keyExtractor={r => (r.type === 'head' ? `h-${r.day}` : r.g.key)}
           renderItem={({ item: r }) => r.type === 'head'
             ? <Txt bold size={15} style={{ marginTop: space.sm }} accessibilityRole="header">
-                {fromKey(r.day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
+                {fromKey(r.day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^./, x => x.toUpperCase())}
               </Txt>
             : search ? <PlanRow g={r.g} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} />
             : <Animated.View style={face}><PlanRow g={r.g} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} /></Animated.View>}
           ListHeaderComponent={header}
           ListEmptyComponent={empty}
           ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
-          contentContainerStyle={{ flexGrow: 1, padding: space.lg, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+          contentContainerStyle={{ flexGrow: 1, padding: space.lg, paddingBottom: 48 + bannerInset, width: '100%', maxWidth: 820, alignSelf: 'center' }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={c.muted} />}

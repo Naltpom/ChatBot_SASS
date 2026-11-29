@@ -1,11 +1,12 @@
 // Stockage Drive de l'espace (obligatoire pour publier) : carte de réglages, bandeau presque plein / plein,
 // et écran « Connecter votre Google Drive » à la 1re ouverture d'un espace qui n'en a pas.
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { addStorage, getAccounts, getStorages, patchStorage, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage, type StorageItem, type Storages } from '../api'
 import { useLoad, useRole, useSession } from '../session'
 import { Icon, Msg, Sheet } from './ui'
 import { locale, t } from '../i18n'
+import { noteDriveReturn } from '../drive-return'
 
 const GB = 1024 ** 3
 export function bytes(n: number | null | undefined): string {
@@ -20,6 +21,8 @@ const RETENTION: [Retention, string][] = [
 ]
 
 async function connectDrive(org: number | null, setErr: (s: string) => void, name?: string) {
+  // Retour sur cette page après Google (pages/DriveCallback.tsx).
+  noteDriveReturn(window.location.pathname + window.location.search)
   try { window.location.assign((await startDriveOAuth(org, name)).authorize_url) } catch (e) { setErr((e as Error).message) }
 }
 
@@ -67,15 +70,16 @@ export function StorageCard() {
   }
   return (
     <section className="card col" style={{ gap: 12 }} aria-labelledby="t-storage">
-      <div className="row-nw" style={{ gap: 10 }}>
+      {/* Ligne qui passe à la ligne : sur téléphone, le bouton descend sous le texte (pleine largeur). */}
+      <div className="row" style={{ gap: 10 }}>
         <span className="empty-ico" style={{ width: 36, height: 36, flex: 'none' }}><Icon name="layers" /></span>
-        <div className="grow" style={{ minWidth: 0 }}>
+        <div className="grow" style={{ minWidth: 0, flex: '1 1 200px' }}>
           <h2 id="t-storage" style={{ margin: 0, fontSize: 16 }}>{t('Stockage')}</h2>
           <div className="tiny muted">{list.length ? (list.length > 1 ? t('{n} stockages · {used} utilisés', { n: list.length, used: bytes(data.used_bytes) }) : t('{n} stockage · {used} utilisés', { n: list.length, used: bytes(data.used_bytes) })) : t('Aucun Google Drive relié : obligatoire pour publier.')}</div>
         </div>
         {canAdmin && (list.length
-          ? <button type="button" className="btn btn-sm" onClick={() => setAdding(a => !a)}><Icon name="plus" size={16} />{t('Ajouter')}</button>
-          : <button type="button" className="btn btn-sm btn-primary" onClick={() => connectDrive(org, setErr)}>{t('Connecter Google Drive')}</button>)}
+          ? <button type="button" className="btn btn-sm storage-cta" onClick={() => setAdding(a => !a)}><Icon name="plus" size={16} />{t('Ajouter')}</button>
+          : <button type="button" className="btn btn-sm btn-primary storage-cta" onClick={() => connectDrive(org, setErr)}>{t('Connecter Google Drive')}</button>)}
       </div>
       {adding && <AddStorage list={list} onCancel={() => setAdding(false)} onErr={setErr}
                              onFolder={(from, name) => run(() => addStorage(org, from, name), t('Dossier « {name} » créé.', { name })).then(() => setAdding(false))} />}
@@ -211,6 +215,13 @@ function StorageRow({ s, canAdmin, accounts, groups, first, last, onMove, onSave
 export function StorageGate() {
   const { spaces, org } = useSession()
   const { canAdmin } = useRole()
+  const { pathname } = useLocation()
+  const [params] = useSearchParams()
+  // Pages qui ont déjà leur carte « Connecter Google Drive » : rien de plus. Adresse qui ouvre une fiche (lien de la
+  // cloche ou d'un e-mail) : bandeau seulement, jamais une deuxième fenêtre par-dessus (la fenêtre viendra plus tard,
+  // sur une page simple : « vu » n'est pas noté).
+  const ownCard = pathname.startsWith('/reglages/stockage') || pathname.startsWith('/bibliotheque')
+  const quiet = ownCard || ['compte', 'personne', 'groupe'].some(k => params.has(k))
   const sp = spaces.find(x => x.org_id === org)
   const s = sp?.storage
   const key = `cm.storage-gate.${org ?? 'perso'}`
@@ -221,9 +232,10 @@ export function StorageGate() {
   if (!s || !canAdmin || !(sp?.accounts || 0)) return null
   const later = () => { try { sessionStorage.setItem(key, '1') } catch { /* */ } setSeen(true) }
   if (s.state === 'missing') {
-    return seen ? (
+    if (ownCard) return null
+    return seen || quiet ? (
       <div className="msg msg-warn" role="status" style={{ margin: '0 0 12px' }}>
-        {t('Connectez un Google Drive pour pouvoir publier.')} <Link to="/bibliotheque">{t('Stockage')}</Link>
+        {t('Connectez un Google Drive pour pouvoir publier.')} <Link to="/reglages/stockage">{t('Stockage')}</Link>
       </div>
     ) : (
       <Sheet title={t('Connecter votre Google Drive')} onClose={later}>
@@ -242,7 +254,7 @@ export function StorageGate() {
       </Sheet>
     )
   }
-  if (s.state === 'full') return <div className="msg msg-err" role="alert" style={{ margin: '0 0 12px' }}>{t('Stockage Drive plein : les nouvelles publications sont bloquées.')} <Link to="/bibliotheque">{t('Gérer le stockage')}</Link></div>
-  if (s.state === 'almost_full') return <div className="msg msg-warn" role="status" style={{ margin: '0 0 12px' }}>{t('Stockage Drive presque plein (plus de 90 %).')} <Link to="/bibliotheque">{t('Gérer le stockage')}</Link></div>
+  if (s.state === 'full') return <div className="msg msg-err" role="alert" style={{ margin: '0 0 12px' }}>{t('Stockage Drive plein : les nouvelles publications sont bloquées.')} <Link to="/reglages/stockage">{t('Gérer le stockage')}</Link></div>
+  if (s.state === 'almost_full') return <div className="msg msg-warn" role="status" style={{ margin: '0 0 12px' }}>{t('Stockage Drive presque plein (plus de 90 %).')} <Link to="/reglages/stockage">{t('Gérer le stockage')}</Link></div>
   return null
 }

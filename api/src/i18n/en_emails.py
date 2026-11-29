@@ -69,20 +69,39 @@ EN = {
 
     # ---- Chapote CM : reprise d'un compte (routers/cm_account_requests.py)
     "Demande de reprise du compte {}": "Request to take over {}",
-    "{} demande à reprendre le compte {} « {} », relié à votre espace Chapote CM.":
-        "{} is asking to take over the {} account “{}”, which is linked to your Chapote CM space.",
+    "{} demande à reprendre le compte {} « {} », que vous gérez dans Chapote CM.":
+        "{} is asking to take over the {} account “{}”, which you manage in Chapote CM.",
     "Cette personne vient de se connecter au compte chez {}.": "They just signed in to this account on {}.",
     "Son message : « {} »": "Their message: “{}”",
-    "Acceptez ou refusez dans Chapote CM, onglet Comptes (sous 7 jours) :":
-        "Accept or decline in Chapote CM, in the Accounts tab (within 7 days):",
+    "Acceptez ou refusez dans Chapote CM, page Comptes (sous 7 jours) :":
+        "Accept or decline in Chapote CM, on the Accounts page (within 7 days):",
     "Sans réponse, ou en cas de refus, elle pourra s'adresser au support de Chapote, qui tranchera.":
         "If you don't answer, or if you decline, they can contact Chapote support, who will decide.",
     "Compte {} : demande acceptée": "{}: request accepted",
-    "Votre demande a été acceptée : le compte {} « {} » est maintenant dans votre espace Chapote CM, avec ses publications à venir.":
-        "Your request was accepted: the {} account “{}” is now in your Chapote CM space, with its scheduled posts.",
+    "Votre demande a été acceptée : le compte {} « {} » est maintenant dans vos comptes Chapote CM, avec ses publications à venir.":
+        "Your request was accepted: the {} account “{}” is now among your Chapote CM accounts, with its scheduled posts.",
     "Compte {} : demande refusée": "{}: request declined",
-    "L'espace qui gère le compte {} « {} » a refusé votre demande de reprise.":
-        "The space that manages the {} account “{}” declined your takeover request.",
-    "Si ce compte vous appartient, vous pouvez faire une réclamation au support depuis Chapote CM (Comptes).":
-        "If this account is yours, you can file a claim with support from Chapote CM (Accounts).",
+    "La personne qui gère le compte {} « {} » a refusé votre demande de reprise.":
+        "The person who manages the {} account “{}” declined your takeover request.",
+    "Si ce compte vous appartient, vous pouvez faire une réclamation au support depuis Chapote CM (page Comptes).":
+        "If this account is yours, you can file a claim with support from Chapote CM (Accounts page).",
+
+    # ---- Chapote CM : alertes importantes par e-mail (services/cm_notif_email.py)
+    "Ouvrir Chapote CM": "Open Chapote CM",
+    "Une publication n’a pas pu partir. Ouvrez le planning pour la relancer.":
+        "A post couldn't go out. Open the schedule to retry it.",
+    "{} publications n’ont pas pu partir. Ouvrez le planning pour les relancer.":
+        "{} posts couldn't go out. Open the schedule to retry them.",
+    "Un compte doit être reconnecté : tant que ce n’est pas fait, ses publications sont en pause.":
+        "An account needs to be reconnected. Until then, its posts are on hold.",
+    "De nouvelles permissions sont disponibles : reconnectez le compte pour les activer.":
+        "New permissions are available. Reconnect the account to turn them on.",
+    "Votre stockage Google Drive arrive au bout.": "Your Google Drive storage is running out.",
+    "Une nouvelle connexion à votre compte Chapote CM vient d’avoir lieu. Si ce n’est pas vous, changez votre mot de passe et déconnectez cet appareil.":
+        "Someone just signed in to your Chapote CM account. If it wasn't you, change your password and sign that device out.",
+    "… et {} autres": "… and {} more",
+    "Cet e-mail ne peut pas être coupé : sans reconnexion, les publications du compte restent en pause. Vos autres réglages : {}":
+        "This email can't be turned off: until the account is reconnected, its posts stay on hold. Your other settings: {}",
+    "Vous recevez cet e-mail pour les alertes importantes. Pour le régler : {}":
+        "You get this email for important alerts. To change this: {}",
 }

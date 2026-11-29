@@ -12,6 +12,8 @@ Le serveur ne garde que l'empreinte SHA-256 de la clé.
 
 Mêmes garde-fous que les autres seconds facteurs (/api/auth/2fa/login/*) : limite par adresse, plafond d'essais par
 défi, défi à usage unique. Aucune route existante ne change.
+Activer une empreinte depuis une session ouverte par un appareil de confiance seul (sans second facteur), pour un
+compte qui a déjà un facteur : 403 `twofa_session_required` (re-vérifier d'abord), comme pour les autres facteurs.
 """
 import hashlib
 import hmac
@@ -24,7 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.core.security import get_current_user
+from src.core.security import get_current_user, require_verified_for_enrolment
 from src.core.time import utcnow
 from src.models.cm_mobile import CmBiometricKey
 from src.models.user import User, UserOut
@@ -63,7 +65,7 @@ async def _active(db: AsyncSession, user_id: int) -> list[CmBiometricKey]:
 
 
 @router.post("/enable")
-async def enable(body: EnableIn, request: Request, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def enable(body: EnableIn, request: Request, user: User = Depends(require_verified_for_enrolment), db: AsyncSession = Depends(get_db)):
     await _throttle_2fa_mgmt(request, user.id)
     if len(await _active(db, user.id)) >= MAX_KEYS:
         raise HTTPException(status.HTTP_409_CONFLICT, "Trop de téléphones : retirez-en un dans Réglages → Sécurité.")
@@ -107,4 +109,4 @@ async def login(body: LoginIn, request: Request, response: Response, db: AsyncSe
     k.last_used_at = utcnow()
     await _consume_challenge(challenge_key)
     await _reset_2fa_counters(request, user.id, challenge_key)
-    return await _issue_dashboard(db, user, response)
+    return await _issue_dashboard(db, user, response, request, method="biometric")

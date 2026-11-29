@@ -1,18 +1,21 @@
 // Centre d'activité (la cloche) : ce qui s'est passé sur vos publications, même si une notification a été
-// manquée ou coupée. Vidéos publiées, échecs, brouillons TikTok à valider, 14 derniers jours.
+// manquée ou coupée. Vidéos publiées, échecs, vidéos à terminer dans TikTok, 14 derniers jours. Onglet
+// Notifications : la même liste que la cloche du site, avec « Régler les notifications » (Réglages).
 // Filtre par type (retenu sur l'appareil) : fait par le serveur (`status=`), pour ne pas chercher un brouillon
 // oublié au milieu de centaines de vidéos publiées.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
-import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, type Notif, type Post, type Target } from '../lib/api'
+import { canReconnect, type ManagedAccount } from '../lib/api-comptes'
+import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, spaceLabel, type Notif, type Post, type Target } from '../lib/api'
 import { Select } from '../features/library/ui'
 import { useSession } from '../lib/session'
 import { notificationsRead } from '../lib/notifBus'
 import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
+import { appPathFor } from '../lib/web-route'
 
 type Kind = 'published' | 'failed' | 'draft'
 type Ev = { key: string; post: Post; t: Target; at: string; kind: Kind }
@@ -22,8 +25,9 @@ const FILTERS: Filter[] = ['all', 'todo', 'failed', 'draft', 'published']
 const SERVER: Record<Filter, 'action' | 'failed' | 'inbox' | 'published' | undefined> = { all: undefined, todo: 'action', failed: 'failed', draft: 'inbox', published: 'published' }
 const KEEP: Record<Filter, Kind[]> = { all: ['published', 'failed', 'draft'], todo: ['failed', 'draft'], failed: ['failed'], draft: ['draft'], published: ['published'] }
 const FILTER_KEY = 'activity-filter'
-const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh'>> = {
-  published: 'check', failed: 'close', draft: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh' }
+const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users'>> = {
+  published: 'check', failed: 'close', draft: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh',
+  drafts_ready: 'video', new_login: 'shield', invitation: 'users' }
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   if (m < 60) return t('il y a {n} min', { n: Math.max(m, 1) })
@@ -55,6 +59,9 @@ export default function Activity() {
     else if (n.kind === 'reconnect') router.push('/accounts')
     else if (n.kind === 'comments' || n.kind === 'messages') router.push('/comments')
     else if (n.kind === 'storage') router.push('/storage')
+    else if (n.kind === 'invitation') router.push((typeof d.link === 'string' && appPathFor(d.link)) || '/people')
+    else if (n.kind === 'new_login') router.push('/settings/security?bloc=appareils')
+    else if (n.kind === 'drafts_ready') router.push('/drafts')
     else if (d.video_id) router.push(`/video/${d.video_id}`)
     else if (d.post_id) router.push({ pathname: '/post/[id]', params: { id: String(d.post_id) } })
   }
@@ -94,24 +101,26 @@ export default function Activity() {
   const look = {
     published: { icon: 'check', color: c.ok, title: t('Vidéo publiée') },
     failed: { icon: 'close', color: c.danger, title: t('Échec de publication') },
-    draft: { icon: 'clock', color: c.warn, title: t('Brouillon TikTok à publier') },
+    draft: { icon: 'clock', color: c.warn, title: t('À terminer dans TikTok') },
   } as const
   const todo = todoCount ?? 0
-  const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t('Brouillons TikTok à publier'), published: t('Vidéos publiées') }
+  const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t('À terminer dans TikTok'), published: t('Vidéos publiées') }
   for (const sp of spaces) {
     const st = sp.storage?.state
     if (st === 'full' || st === 'almost_full' || (st === 'missing' && sp.accounts)) system.push({ key: `s${sp.org_id}`, icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,
       title: st === 'missing' ? t('Google Drive à relier') : st === 'full' ? t('Stockage Drive plein') : t('Stockage Drive presque plein'),
-      text: `${sp.name} · ${st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées')}`, cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push('/storage') })
+      text: `${spaceLabel(sp, t)} · ${st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées')}`, cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push('/storage') })
   }
-  for (const a of accounts.filter(x => x.needs_reconnect)) system.push({ key: `a${a.platform}${a.id}`, icon: 'refresh', tone: c.danger,
+  // Seulement les comptes que la personne peut reconnecter (un compte partagé se reconnecte chez son propriétaire).
+  const mineToFix = accounts.filter(x => canReconnect(x as ManagedAccount))
+  for (const a of mineToFix.filter(x => x.needs_reconnect)) system.push({ key: `a${a.platform}${a.id}`, icon: 'refresh', tone: c.danger,
     title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }), text: `${a.name || a.handle || ''} · ${t('les publications sur ce compte sont en pause')}`, cta: t('Reconnecter'), go: () => router.push('/accounts') })
-  for (const a of accounts.filter(x => !x.needs_reconnect && (x.missing_scopes?.length ?? 0) > 0)) system.push({ key: `u${a.platform}${a.id}`, icon: 'refresh', tone: c.warn,
+  for (const a of mineToFix.filter(x => !x.needs_reconnect && (x.missing_scopes?.length ?? 0) > 0)) system.push({ key: `u${a.platform}${a.id}`, icon: 'refresh', tone: c.warn,
     title: a.platform === 'youtube' ? t('YouTube : nouvelle permission') : t('Instagram : nouvelles permissions'),
     text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`, cta: t('Activer'),
     go: () => router.push({ pathname: '/accounts', params: { reconnect: `${a.platform}:${a.id}` } }) })
   for (const i of invitations) system.push({ key: `i${i.id}`, icon: 'users', tone: c.primary,
-    title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Une équipe') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push('/accounts') })
+    title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Une équipe') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push(`/people?invitation=${i.id}`) })
 
   return (
     <FlatList
@@ -123,7 +132,12 @@ export default function Activity() {
       ListHeaderComponent={
         <View style={{ gap: space.sm, paddingBottom: space.sm }}>
           <Seg label={t('Type d’activité')} value={tab} onChange={setTab} options={[['notifs', `${t('Notifications')}${unread ? ` (${unread})` : ''}`], ['posts', `${t('Publications')}${todo ? ` (${todo})` : ''}`], ['system', `${t('Système')}${system.length ? ` (${system.length})` : ''}`]]} />
-          {tab === 'notifs' && unread > 0 ? <Button small kind="ghost" icon="check" title={t('Tout marquer comme lu')} onPress={readAll} style={{ alignSelf: 'flex-end' }} /> : null}
+          {tab === 'notifs' ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: space.sm }}>
+              <Button small kind="ghost" icon="settings" title={t('Régler les notifications')} onPress={() => router.push('/settings/notifications')} />
+              {unread > 0 ? <Button small kind="ghost" icon="check" title={t('Tout marquer comme lu')} onPress={readAll} /> : null}
+            </View>
+          ) : null}
           {tab === 'notifs' ? (!notifs ? <Skeleton h={64} n={4} /> : notifs.length ? notifs.map(n => (
             <Pressable key={n.id} onPress={() => openNotif(n)} accessibilityRole="button"
               accessibilityLabel={`${n.read ? '' : `${t('Non lue')}. `}${n.title}. ${n.body || ''}`}
@@ -156,7 +170,7 @@ export default function Activity() {
       }
       ListEmptyComponent={tab !== 'posts' ? undefined : !items ? <View style={{ gap: space.sm }}><Skeleton h={64} n={5} /></View>
         : filter !== 'all' ? <Empty title={t('Rien de ce type')} icon="bell" action={<Button small title={t('Tout afficher')} onPress={() => setFilter('all')} />}>{t('Rien sur les 14 derniers jours pour « {filter} ».', { filter: filterLabel[filter] })}</Empty>
-        : <Empty title={t('Rien de neuf')} icon="bell">{t('Les vidéos publiées, les échecs et les brouillons TikTok à valider apparaîtront ici.')}</Empty>}
+        : <Empty title={t('Rien de neuf')} icon="bell">{t('Les vidéos publiées, les échecs et les vidéos à terminer dans TikTok apparaîtront ici.')}</Empty>}
 
       renderItem={({ item: i }) => {
         const l = look[i.kind]

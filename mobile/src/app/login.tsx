@@ -12,6 +12,7 @@ import { nativeGoogleAvailable } from '../lib/google'
 import { useSession } from '../lib/session'
 import { Logo } from '../ui/Logo'
 import { challengeUser, passkeyAvailable, passkeyDone, passkeyError } from '../lib/passkey'
+import { recoveryFirst } from '../lib/securite-logic'
 import { Missing } from '../ui/Progress'
 import { Button, Field, Msg, PlatformLogo, Seg, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
@@ -35,10 +36,11 @@ function GoogleG({ size = 20 }: { size?: number }) {
 export default function Login() {
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
-  const { signedIn } = useSession()
+  const { signedIn, launchStatus } = useSession()
   const [mode, setMode] = useState<'choose' | 'email'>('choose')
   // Formulaire (e-mail, code, empreinte) : seulement l'essentiel en haut, pour que le clavier ne cache rien.
   const [tab, setTab] = useState<'in' | 'up'>('in')
+  useEffect(() => { if (launchStatus?.maintenance) setTab('in') }, [launchStatus?.maintenance])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [touched, setTouched] = useState({ email: false, password: false })
@@ -103,6 +105,9 @@ export default function Login() {
     passkeyDone(uid).then(setCanPasskey)
   }, [challenge?.challenge])
   const [useCode, setUseCode] = useState(false)
+  // Sans application d'authentification (clé d'accès ajoutée sur le site) : le code demandé est un code de secours.
+  useEffect(() => { if (challenge) setRecovery(recoveryFirst(challenge.methods)) }, [challenge?.challenge]) // eslint-disable-line react-hooks/exhaustive-deps
+  const keyOnly = !!challenge && challenge.methods.passkey && !challenge.methods.totp
   const viaPasskey = () => run(async () => {
     if (!challenge) return
     try { signedIn(await loginWithPasskey(challenge.challenge)) } catch (e) { throw new Error(passkeyError(e)) }
@@ -142,6 +147,9 @@ export default function Login() {
         </View>
 
         <View style={{ gap: space.md, marginTop: compact ? 0 : 'auto' }}>
+          {/* Lancement (api/src/services/cm_launch.py) : maintenance (seule l'équipe entre) ou bêta privée. */}
+          {launchStatus?.maintenance ? <Msg kind="warn">{t('Maintenance en cours : l’app rouvre bientôt. Seule l’équipe peut se connecter.')}</Msg>
+            : launchStatus && !launchStatus.available && !compact ? <Msg kind="info">{t('Bêta privée : créez votre compte pour réserver votre place. Les testeurs Android passent en premier.')}</Msg> : null}
           {error ? <Msg kind="err">{error}</Msg> : null}
           {info ? <Msg kind="ok">{info}</Msg> : null}
           {challenge && canPasskey && !useCode ? (
@@ -159,6 +167,10 @@ export default function Login() {
             <>
               <Txt bold size={22} accessibilityRole="header">{recovery ? t('Code de secours') : t('Code de connexion')}</Txt>
               <Txt muted>{recovery ? t('Entrez un de vos codes de secours.') : t('Le code à 6 chiffres de votre application d’authentification.')}</Txt>
+              {keyOnly && !canPasskey ? <Msg>{challenge.methods.recovery
+                ? t('Ce compte se vérifie avec une clé d’accès, que l’app ne sait pas utiliser : entrez un code de secours. Ensuite, activez l’empreinte dans Réglages → Sécurité et connexion pour ne plus en avoir besoin.')
+                : t('Ce compte se vérifie avec une clé d’accès, que l’app ne sait pas utiliser, et il ne lui reste aucun code de secours. Connectez-vous sur cm.chapote.fr avec votre clé, créez de nouveaux codes (Réglages → Sécurité et connexion), puis revenez ici.')}</Msg> : null}
+              {keyOnly && !canPasskey && !challenge.methods.recovery ? null : <>
               <CodeInput value={code} recovery={recovery} onChange={v => {
                 setCode(v)
                 // 6 chiffres tapés : validé tout de suite, sans chercher le bouton.
@@ -166,7 +178,8 @@ export default function Login() {
               }} onSubmit={viaCode} />
               <Button kind="primary" title={t('Valider')} onPress={viaCode} disabled={!code.trim()} />
               {!code.trim() ? <Missing items={[t('le code')]} /> : null}
-              {challenge.methods.recovery ? <Button kind="ghost" title={recovery ? t('Utiliser le code de l’application') : t('Utiliser un code de secours')} onPress={() => setRecovery(!recovery)} /> : null}
+              </>}
+              {challenge.methods.recovery && challenge.methods.totp ? <Button kind="ghost" title={recovery ? t('Utiliser le code de l’application') : t('Utiliser un code de secours')} onPress={() => setRecovery(!recovery)} /> : null}
               {canPasskey ? <Button kind="ghost" icon="shield" title={t('Utiliser mon empreinte')} onPress={() => { setUseCode(false); viaPasskey() }} /> : null}
               <Button kind="ghost" title={t('Retour')} onPress={() => { setChallenge(null); setCode('') }} />
             </>
@@ -178,11 +191,12 @@ export default function Login() {
                 <GoogleG /><Txt bold size={16}>{t('Continuer avec Google')}</Txt>
               </Pressable>
               <Button kind="primary" icon="bolt" title={t('Continuer avec un e-mail')} onPress={() => setMode('email')} style={{ minHeight: 52 }} />
-              <Txt small muted center>{t('Nouveau ? Le compte se crée en continuant.')}</Txt>
+              {launchStatus?.maintenance ? null : <Txt small muted center>{t('Nouveau ? Le compte se crée en continuant.')}</Txt>}
             </>
           ) : (
             <>
-              <Seg label={t('Se connecter ou créer un compte')} value={tab} onChange={v => { setTab(v); setError(null); setInfo(null) }} options={[['in', t('Se connecter')], ['up', t('Créer un compte')]]} />
+              {/* Maintenance : seule l'équipe se connecte, pas de création de compte. */}
+              {launchStatus?.maintenance ? null : <Seg label={t('Se connecter ou créer un compte')} value={tab} onChange={v => { setTab(v); setError(null); setInfo(null) }} options={[['in', t('Se connecter')], ['up', t('Créer un compte')]]} />}
               <Field label={t('E-mail')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder={t('nom@exemple.fr')}
                 autoComplete="email" textContentType="username" onBlur={() => setTouched(prev => ({ ...prev, email: true }))}
                 error={touched.email && !emailOk ? t('Adresse incomplète : vérifiez le @ et la fin (.fr, .com…).') : null} />

@@ -1,5 +1,6 @@
 // Appels à l'API, sur la même origine : /api/music/... (boutique) et /api/auth/... (compte
 // partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
+import { signWithPasskey } from './webauthn'
 
 export interface SheetInfo {
   id: number
@@ -41,6 +42,9 @@ export interface Piece {
   pricing?: Pricing
   private?: boolean
   admin?: boolean
+  /** Superadmin pas encore re-vérifié : des partitions privées de la fiche lui sont cachées. */
+  admin_verify?: 'twofa_session_required' | 'twofa_setup_required' | null
+  security_url?: string
   subscribed?: boolean
   trial_left?: number
 }
@@ -113,7 +117,8 @@ export interface NotesData {
 export type CursorEvent = [number, number, number, number, number]
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string) { super(message) }
+  /** `detail` complet quand l'API en envoie un objet (ex. `security_url` d'un refus d'administration). */
+  constructor(public status: number, public code: string, message: string, public detail?: Record<string, unknown>) { super(message) }
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -128,14 +133,14 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(0, 'network', 'network')
   }
   if (!res.ok) {
-    let code = `http_${res.status}`, message = ''
+    let code = `http_${res.status}`, message = '', detail: Record<string, unknown> | undefined
     try {
       const body = await res.json()
       const d = body?.detail
-      if (d && typeof d === 'object' && !Array.isArray(d)) { code = d.code || code; message = d.message || '' }
+      if (d && typeof d === 'object' && !Array.isArray(d)) { code = d.code || code; message = d.message || ''; detail = d }
       else if (typeof d === 'string') message = d
     } catch { /* corps non JSON */ }
-    throw new ApiError(res.status, code, message)
+    throw new ApiError(res.status, code, message, detail)
   }
   return res.json() as Promise<T>
 }
@@ -213,3 +218,18 @@ export const register = (name: string, email: string, password: string) =>
 export const googleLogin = (credential: string) => post<Me>('/api/auth/google', { credential })
 export const logout = () => post<{ ok: boolean }>('/api/auth/logout', {})
 export const requestVerifyEmail = () => post<{ sent: boolean }>('/api/auth/verify-email/request', {})
+
+// --- re-vérification d'un administrateur (session ouverte par un appareil de confiance) ---
+export interface StepUpChallenge { challenge: string; methods: { totp: boolean; passkey: boolean; recovery: boolean } }
+/** Défi pour la session courante ; validé par stepUpCode / stepUpPasskey (la session devient vérifiée). */
+export const stepUp = () => post<StepUpChallenge>('/api/auth/2fa/step-up', {})
+export const stepUpCode = (challenge: string, code: string, recovery: boolean) =>
+  post<Me>(recovery ? '/api/auth/2fa/login/recovery' : '/api/auth/2fa/login/totp', { challenge, code })
+/** Clé d'accès ; false si la personne a annulé. */
+export async function stepUpPasskey(challenge: string): Promise<boolean> {
+  const { options } = await post<{ options: string }>('/api/auth/2fa/login/webauthn/begin', { challenge })
+  const credential = await signWithPasskey(options)
+  if (!credential) return false
+  await post<Me>('/api/auth/2fa/login/webauthn/complete', { challenge, credential })
+  return true
+}

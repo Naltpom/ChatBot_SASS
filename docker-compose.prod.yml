@@ -105,6 +105,16 @@ services:
       - CM_SERVICE_TOKEN=${CM_SERVICE_TOKEN:-}
       - CM_SERVICE_USER_EMAIL=${CM_SERVICE_USER_EMAIL:-}
       - CM_PROXY_KEY=${CM_PROXY_KEY:-}
+      # Lancement de cm : bêta privée (liste d'attente), maintenance (docs/CM.md « Lancement »).
+      # Pré-inscription par défaut en production : CM_APP_AVAILABLE=true dans .env (ou CM_APP_OPEN_AT) pour ouvrir.
+      - CM_APP_AVAILABLE=${CM_APP_AVAILABLE:-false}
+      - CM_APP_OPEN_AT=${CM_APP_OPEN_AT:-}
+      - CM_WAITLIST_START=${CM_WAITLIST_START:-478}
+      - CM_WAITLIST_SHOW_MIN=${CM_WAITLIST_SHOW_MIN:-20}
+      - CM_APP_MAINTENANCE=${CM_APP_MAINTENANCE:-false}
+      - CM_APP_MAINTENANCE_FIN=${CM_APP_MAINTENANCE_FIN:-}
+      - CM_ACCESS_EMAILS=${CM_ACCESS_EMAILS:-}
+      - CM_PLAY_TEST_URL=${CM_PLAY_TEST_URL:-}
       - CM_MEDIA_DIR=/app/cm_media
       - CM_MEDIA_MAX_GB=${CM_MEDIA_MAX_GB:-50}
       - CM_MAX_UPLOAD_MB=${CM_MAX_UPLOAD_MB:-1024}

@@ -8,6 +8,8 @@ import { SessionProvider, useSession } from './session'
 import './styles.css'
 import { applyAppearance, getAppearance, syncAppearance } from './palette'
 import { t } from './i18n'
+import { SECTIONS } from './pages/settings/sections'
+import { isNewAccount } from './onboarding'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
@@ -37,6 +39,7 @@ function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T
 
 const Landing = lazyPage(() => import('./pages/Landing'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
+const Welcome = lazyPage(() => import('./pages/Welcome'))
 const Register = lazyPage(() => import('./pages/auth/Register'))
 const Forgot = lazyPage(() => import('./pages/auth/Forgot'))
 const Planning = lazyPage(() => import('./pages/Planning'))
@@ -56,12 +59,27 @@ const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
 const Legal = lazyPage(() => import('./pages/Legal'))
 const Contact = lazyPage(() => import('./pages/Contact'))
 const Settings = lazyPage(() => import('./pages/Settings'))
-const Account = lazyPage(() => import('./pages/Account'))
+const SettingsHome = lazyPage(() => import('./pages/Settings').then(m => ({ default: m.SettingsHome })))
+const Account = lazyPage(() => import('./pages/settings/Account'))
+const Preferences = lazyPage(() => import('./pages/settings/Preferences'))
+const NotificationSettings = lazyPage(() => import('./pages/settings/Notifications'))
+const Security = lazyPage(() => import('./pages/settings/Security'))
+const StorageSettings = lazyPage(() => import('./pages/settings/Storage'))
 const AssistantSettings = lazyPage(() => import('./pages/AssistantSettings'))
+const Help = lazyPage(() => import('./pages/settings/Help'))
 const AiPolicy = lazyPage(() => import('./pages/AiPolicy'))
 const Promo = lazyPage(() => import('./pages/Promo'))
+const WhatsNew = lazyPage(() => import('./pages/WhatsNew'))
+const Admin = lazyPage(() => import('./pages/admin/Admin'))
+const AdminHome = lazyPage(() => import('./pages/admin/Admin').then(m => ({ default: m.AdminHome })))
+const AdminNotifications = lazyPage(() => import('./pages/admin/Notifications'))
+const AdminLegal = lazyPage(() => import('./pages/admin/Legal'))
+const AdminNews = lazyPage(() => import('./pages/admin/News'))
+const Waitlist = lazyPage(() => import('./pages/Waitlist'))
+const Maintenance = lazyPage(() => import('./pages/Maintenance'))
+const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
 
-const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/avis', '/politique-ia']
+const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia']
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
 
@@ -73,10 +91,10 @@ function PageLoading() {
 }
 
 const TITLES: Record<string, string> = {
-  '/': 'Planning', '/reglages': 'Réglages', '/reglages/compte': 'Mon compte', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Comptes', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'À valider', '/commentaires': 'Commentaires',
-  '/reglages/assistant-ia': 'Assistant IA', '/politique-ia': 'Politique IA',
-  '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte',
-  '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis',
+  '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Comptes', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'À valider', '/commentaires': 'Commentaires',
+  ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
+  '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
+  '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/beta': 'Bêta et lancement',
 }
 
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
@@ -91,13 +109,26 @@ function AfterLogin() {
   return <Navigate to={n.startsWith('/') && !n.startsWith('//') ? n : '/'} replace />
 }
 
+/** Accueil : le planning, ou /bienvenue juste après une inscription (une seule fois). */
+function Home() {
+  return <Navigate to={isNewAccount() ? '/bienvenue' : '/planning'} replace />
+}
+
+/** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
+type Mode = 'app' | 'waitlist' | 'maintenance'
+
 function Shell() {
-  const { me, ready } = useSession()
+  const { me, ready, launch, launchStatus } = useSession()
   const { pathname } = useLocation()
+  // Connecté : l'accès donné par l'API (le staff passe la maintenance). Visiteur : l'état public.
+  const mode: Mode = me
+    ? (launch?.access === 'maintenance' ? 'maintenance' : launch?.access === 'waitlist' ? 'waitlist' : 'app')
+    : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname.startsWith("/promo")) return   // la landing, les pages légales et /promo posent leur titre
+    if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
+    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname.startsWith("/promo")) return   // la landing, les pages légales et /promo posent leur titre
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
-  }, [pathname, me])
+  }, [pathname, me, mode])
 
   // Apparence du compte (modifiable sur le site ou dans l'app) : relue à la connexion et au retour sur l'onglet.
   useEffect(() => {
@@ -118,11 +149,29 @@ function Shell() {
   if (!ready && (hadSession() || !PUBLIC.includes(pathname))) return <Splash />
   return (
     <>
-      <Pages me={!!me} ready={ready} />
-      {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth.
-          Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. */}
-      {!/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me} />}
+      {mode === 'app' ? <Pages me={!!me} ready={ready} /> : <Closed mode={mode} me={!!me} />}
+      {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth et la maintenance.
+          Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. Liste d'attente : mode visiteur. */}
+      {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
     </>
+  )
+}
+
+/** App fermée : liste d'attente (connecté sans accès) ou maintenance. Les pages légales restent lisibles ;
+ *  en maintenance, la connexion reste ouverte pour l'équipe (le staff passe). */
+function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
+  return (
+    <Suspense fallback={<Splash />}>
+      <Routes>
+        <Route path="/privacy" element={<Legal doc="privacy" />} />
+        <Route path="/terms" element={<Legal doc="terms" />} />
+        <Route path="/politique-ia" element={<AiPolicy />} />
+        {mode === 'waitlist' && <Route path="/avis" element={<Contact />} />}
+        {mode === 'maintenance' && !me && <Route path="/connexion" element={<Login />} />}
+        {mode === 'maintenance' && !me && <Route path="/mot-de-passe-oublie" element={<Forgot />} />}
+        <Route path="*" element={mode === 'waitlist' ? <Waitlist /> : <Maintenance />} />
+      </Routes>
+    </Suspense>
   )
 }
 
@@ -134,9 +183,12 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/" element={<Landing />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />
+        {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
+        <Route path="/register" element={<Navigate to="/inscription" replace />} />
         <Route path="/mot-de-passe-oublie" element={<Forgot />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/terms" element={<Legal doc="terms" />} />
+        <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
         <Route path="/avis" element={<Contact />} />
         <Route path="*" element={ready ? <ToLogin /> : <Splash />} />
@@ -151,30 +203,53 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/mot-de-passe-oublie" element={<Navigate to="/" replace />} />
       <Route path="/privacy" element={<Suspense fallback={<Splash />}><Legal doc="privacy" /></Suspense>} />
       <Route path="/terms" element={<Suspense fallback={<Splash />}><Legal doc="terms" /></Suspense>} />
+      <Route path="/cgv" element={<Suspense fallback={<Splash />}><Legal doc="sales" /></Suspense>} />
       <Route path="/politique-ia" element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
+      <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
       <Route element={<Layout fallback={<PageLoading />} />}>
-        <Route path="/" element={<Navigate to="/planning" replace />} />
+        <Route path="/" element={<Home />} />
         <Route path="/planning" element={<Planning />} />
         <Route path="/nouvelle" element={<Composer />} />
         <Route path="/brouillon/:id" element={<OpenDraft />} />
         <Route path="/brouillon/:id/lancer" element={<LaunchDraft />} />
         <Route path="/stats" element={<Stats />} />
-        <Route path="/reglages" element={<Settings />} />
-        <Route path="/reglages/compte" element={<Account />} />
-        <Route path="/reglages/assistant-ia" element={<AssistantSettings />} />
+        {/* Réglages : sommaire et rubriques (pages/Settings.tsx ; les anciennes ancres sont redirigées). */}
+        <Route path="/reglages" element={<Settings />}>
+          <Route index element={<SettingsHome />} />
+          <Route path="compte" element={<Account />} />
+          <Route path="preferences" element={<Preferences />} />
+          <Route path="notifications" element={<NotificationSettings />} />
+          <Route path="securite" element={<Security />} />
+          <Route path="stockage" element={<StorageSettings />} />
+          <Route path="assistant-ia" element={<AssistantSettings />} />
+          <Route path="aide" element={<Help />} />
+          <Route path="*" element={<Navigate to="/reglages" replace />} />
+        </Route>
         <Route path="/videos" element={<Videos />} />
         <Route path="/comptes" element={<Accounts />} />
+        <Route path="/accounts" element={<Navigate to="/comptes" replace />} />
         <Route path="/bibliotheque" element={<Library />} />
         <Route path="/partage" element={<People />} />
         <Route path="/invitations" element={<Navigate to="/partage" replace />} />
         <Route path="/personnes" element={<Navigate to="/partage" replace />} />
         <Route path="/a-valider" element={<Drafts />} />
         <Route path="/commentaires" element={<Comments />} />
+        <Route path="/quoi-de-neuf" element={<WhatsNew />} />
+        <Route path="/admin" element={<Admin />}>
+          <Route index element={<AdminHome />} />
+          <Route path="notifications" element={<AdminNotifications />} />
+          <Route path="legal" element={<AdminLegal />} />
+          <Route path="nouveautes" element={<AdminNews />} />
+          <Route path="beta" element={<AdminBeta />} />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
+        </Route>
         <Route path="/videos/:id" element={<VideoSheet />} />
         <Route path="/equipe" element={<Navigate to="/partage" replace />} />
-        <Route path="/avis" element={<Navigate to="/reglages?avis=1" replace />} />
+        <Route path="/app" element={<Navigate to="/partage" replace />} />
+        <Route path="/register" element={<Navigate to="/partage" replace />} />
+        <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
         <Route path="/tiktok/callback" element={<Callback platform="tiktok" />} />
         <Route path="/youtube/callback" element={<Callback platform="youtube" />} />
         <Route path="/instagram/callback" element={<Callback platform="instagram" />} />

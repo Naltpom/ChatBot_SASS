@@ -398,13 +398,17 @@ def test_validate_production_requires_dedicated_mailbox_key():
 
 def test_webauthn_origins_include_emails_subdomain(monkeypatch):
     monkeypatch.setattr(settings, "APP_URL", "https://chapote.fr")
+    monkeypatch.setattr(settings, "CM_URL", "https://cm.chapote.fr/")
     monkeypatch.setattr(settings, "WEBAUTHN_RP_ID", None)
     monkeypatch.setattr(settings, "EMAILS_URL", "https://emails.chapote.fr")
     monkeypatch.setattr(settings, "EMAILS_ENABLED", True)
+    monkeypatch.setattr(settings, "MUSIC_URL", "https://music.chapote.fr")
     assert settings.webauthn_rp_id == "chapote.fr"
-    assert settings.webauthn_origins == ["https://chapote.fr", "https://emails.chapote.fr"]
+    # cm.chapote.fr : clés d'accès du site cm ; music.chapote.fr : re-vérification de l'admin (même RP ID chapote.fr).
+    assert settings.webauthn_origins == ["https://chapote.fr", "https://cm.chapote.fr", "https://emails.chapote.fr",
+                                         "https://music.chapote.fr"]
     monkeypatch.setattr(settings, "EMAILS_ENABLED", False)
-    assert settings.webauthn_origins == ["https://chapote.fr"]
+    assert settings.webauthn_origins == ["https://chapote.fr", "https://cm.chapote.fr", "https://music.chapote.fr"]
 
 
 # --------------------------------------------------------------------------

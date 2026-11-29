@@ -104,8 +104,9 @@ async def test_decline_profile_and_counts(pg_session, cmenv, tiktok):
         # Seul l'invité répond à son invitation.
         ha = c.as_(a)
         assert (await ha.post(f"/api/cm/invitations/{inv['id']}/accept")).status_code == 404
-        # Nom de l'espace perso.
-        assert (await ha.get("/api/cm/profile")).json() == {"perso_name": "Espace perso", "palette": "warm",
+        # Nom de l'espace perso : null par défaut dans /spaces (les clients affichent « Mes comptes »).
+        assert (await ha.get("/api/cm/spaces")).json()[0]["name"] is None
+        assert (await ha.get("/api/cm/profile")).json() == {"perso_name": "Espace perso", "display_name": "a", "palette": "warm",
                                                             "theme": "system", "language": "system", "prefs_rev": 0}
         assert (await ha.patch("/api/cm/profile", json={"perso_name": "Studio Nathan"})).json()["perso_name"] == "Studio Nathan"
         # Apparence partagée site / app : le numéro n'augmente que si la couleur ou le thème change.

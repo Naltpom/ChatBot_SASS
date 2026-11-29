@@ -1,15 +1,18 @@
-// Retour de Google après l'accord « Google Drive » (archivage) : échange du code côté serveur,
-// puis retour à la Bibliothèque. Le code n'est jamais gardé dans l'adresse.
+// Retour de Google après l'accord « Google Drive » (archivage) : échange du code côté serveur, puis retour sur la
+// page qui a lancé la connexion (drive-return.ts ; par défaut la Bibliothèque). Le code n'est jamais gardé dans
+// l'adresse.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { exchangeDriveOAuth } from '../api'
 import { Loading, Msg } from '../components/ui'
 import { useSession } from '../session'
 import { t } from '../i18n'
+import { DRIVE_RETURN_DEFAULT, takeDriveReturn } from '../drive-return'
 
 export default function DriveCallback() {
   const { setOrg } = useSession()
   const [err, setErr] = useState('')
+  const [target] = useState(takeDriveReturn)
   const once = useRef(false)
   useEffect(() => {
     if (once.current) return
@@ -23,14 +26,14 @@ export default function DriveCallback() {
       return
     }
     exchangeDriveOAuth(code, state)
-      .then(r => { setOrg(r.org_id); window.location.replace('/bibliotheque') })   // espaces relus (stockage)
+      .then(r => { setOrg(r.org_id); window.location.replace(target) })   // espaces relus (stockage)
       .catch(e => setErr((e as Error).message))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="col" style={{ maxWidth: 560, margin: '24px auto', width: '100%' }}>
       <h1>{t('Connexion Google Drive')}</h1>
       {!err && <Loading label={t('Connexion du Drive…')} />}
-      {err && <><Msg kind="err">{err}</Msg><Link to="/bibliotheque">{t('Retour à la Bibliothèque')}</Link></>}
+      {err && <><Msg kind="err">{err}</Msg><Link to={target}>{target === DRIVE_RETURN_DEFAULT ? t('Retour à la Bibliothèque') : t('Retour')}</Link></>}
     </div>
   )
 }

@@ -99,7 +99,14 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
 - Remboursement complet (`charge.refunded` avec `refunded` vrai) : commande `refunded`, accès coupé ; remboursement partiel : rien.
 - Litige (`charge.dispute.created`) : commande `disputed`, accès suspendu ; `charge.dispute.closed` gagné -> `paid` (accès rendu), perdu -> `refunded`.
   **Cochés dans Stripe** pour le webhook de la boutique (live) : `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` en plus des `checkout.session.*`.
-- Droits admin sur la boutique (pages privées, pages nettes) : superadmin avec 2nd facteur en production.
+- Droits admin sur la boutique (pages privées, pages nettes) : en production, même règle que l'administration
+  (`require_superadmin`) : superadmin avec un 2nd facteur ET session qui l'a franchi (claim `mfa`). Session ouverte par
+  un appareil de confiance (« C'est mon appareil » sur cm.chapote.fr, cookie commun) : fiche entièrement privée ->
+  403 `twofa_session_required`, fiche en partie privée -> `admin_verify` (bandeau) ; le site ouvre la fenêtre
+  « Confirmez que c'est vous » (code de l'application, clé d'accès, code de secours : `/api/auth/2fa/step-up` puis
+  `/2fa/login/*`, seules routes 2FA exposées par le nginx de music) et relit la fiche. Sans 2nd facteur :
+  `twofa_setup_required` et lien vers `security_url` (chapote.fr/app/profile). music.chapote.fr est une origine
+  WebAuthn acceptée (`settings.webauthn_origins`, RP ID chapote.fr). Le jeton de la production (ingest) n'est pas concerné.
 
 ## Suivi des liens et INSTA20 (21/11/2026)
 

@@ -20,7 +20,7 @@ from src.models.cm import CmComment, CmMemberRole, CmPost, CmProfile, CmTarget
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.services import cm_push
 
-from test_cm import cmenv  # noqa: F401  (fixture)
+from test_cm import _ig_routine, cmenv  # noqa: F401  (fixture)
 from test_tiktok import Client, _org, _user  # noqa: F401
 from test_tiktok import _account as _tt_account
 
@@ -156,12 +156,15 @@ async def test_push_settings(pg_session, cmenv):
         t1 = (await h.post("/api/cm/mobile/devices", json={})).json()["refresh_token"]
         t2 = (await h.post("/api/cm/mobile/devices", json={})).json()["refresh_token"]
         r = await h.get("/api/cm/mobile/push", params={"refresh_token": t1})
-        assert r.json() == {"enabled": False, "prefs": {"published": True, "failed": True, "draft": True, "comments": True, "storage": True, "messages": True}}
+        assert r.json() == {"enabled": False, "prefs": {"published": True, "failed": True, "draft": True, "comments": True, "storage": True, "messages": True},
+                            "device_id": r.json()["device_id"], "receive": True}
         assert (await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "push_token": "nimporte"})).status_code == 400
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "push_token": PUSH, "prefs": {"comments": False}})
         assert r.status_code == 200 and r.json()["enabled"] and r.json()["prefs"]["comments"] is False
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "prefs": {"published": False}})
         assert r.json()["prefs"] == {"published": False, "failed": True, "draft": True, "comments": False, "storage": True, "messages": True}
+        # Réglage de la personne : le même sur son autre téléphone.
+        assert (await h.get("/api/cm/mobile/push", params={"refresh_token": t2})).json()["prefs"] == r.json()["prefs"]
         # Réglage par compte : seuls les comptes coupés sont gardés ; une clé inconnue est ignorée.
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "prefs": {"instagram:9:messages": False, "x:1:y": False}})
         assert r.json()["prefs"]["instagram:9:messages"] is False and "x:1:y" not in r.json()["prefs"]
@@ -173,10 +176,18 @@ async def test_push_settings(pg_session, cmenv):
         # Couper les notifications.
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "push_token": ""})
         assert r.json()["enabled"] is False
+        # « Recevoir ici » coupé depuis le site, puis ancienne app (jamais `receive`) qui réactive : reçoit de nouveau.
+        r = await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "receive": False})
+        assert r.json()["receive"] is False
+        r = await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "push_token": PUSH})
+        assert r.json()["receive"] is True and r.json()["enabled"] is True
+        # App récente : `receive` explicite respecté.
+        r = await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "push_token": PUSH, "receive": False})
+        assert r.json()["receive"] is False
 
 
-async def _device(db, user, token, prefs=None):
-    d = CmMobileDevice(user_id=user.id, token_hash=secrets.token_hex(32), push_token=token, push_prefs=prefs)
+async def _device(db, user, token):
+    d = CmMobileDevice(user_id=user.id, token_hash=secrets.token_hex(32), push_token=token)
     db.add(d)
     await db.flush()
     return d
@@ -203,7 +214,8 @@ async def test_push_collect_and_send(pg_session, cmenv):
     # Le lecteur est limité à un groupe vide : il ne voit pas ce compte.
     db.add(CmMemberRole(organization_id=org.id, email="v@t.dev", role="viewer", group_ids=[]))
     da = await _device(db, a, "ExponentPushToken[aaaaaaaaaaaa]")
-    db_ = await _device(db, b, "ExponentPushToken[bbbbbbbbbbbb]", prefs={"published": False, "failed": True, "draft": True, "comments": True})
+    db_ = await _device(db, b, "ExponentPushToken[bbbbbbbbbbbb]")
+    db.add(CmProfile(user_id=b.id, notif_prefs={"published": {"phone": False}}))
     await _device(db, viewer, "ExponentPushToken[vvvvvvvvvvvv]")
     await _device(db, outsider, "ExponentPushToken[oooooooooooo]")
     post = CmPost(organization_id=org.id, user_id=a.id, title="Clair de lune", video_size=1, status="READY")
@@ -214,8 +226,9 @@ async def test_push_collect_and_send(pg_session, cmenv):
     old = await _target(db, post, acc, "PUBLISHED")
     old.updated_at = utcnow() - timedelta(hours=2)
     await _target(db, post, acc, "SCHEDULED")
+    ig = await _ig_routine(db, org=org)
     for i in range(3):
-        db.add(CmComment(organization_id=org.id, platform="tiktok", account_id=acc.id, external_id=f"c{i}",
+        db.add(CmComment(organization_id=org.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
                          author=f"fan{i}", text=f"Bravo {i}", status="new"))
     await db.commit()
 
@@ -277,8 +290,9 @@ async def test_push_in_recipient_language(pg_session, cmenv):
     await db.flush()
     await _target(db, post, acc, "PUBLISHED", url="https://www.tiktok.com/@x/video/1")
     await _target(db, post, acc, "FAILED", error_message="Publication refusée par TikTok.")
+    ig = await _ig_routine(db, org=org)
     for i in range(2):
-        db.add(CmComment(organization_id=org.id, platform="tiktok", account_id=acc.id, external_id=f"c{i}",
+        db.add(CmComment(organization_id=org.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
                          author=None, text=f"Bravo {i}", status="new"))
     await db.commit()
 
@@ -319,7 +333,7 @@ async def test_push_nothing_without_devices(pg_session, cmenv):
     await _device(db, a, PUSH)
     await db.commit()
     msgs = await cm_push.collect(db)
-    assert [m["title"] for m in msgs] == ["Brouillon TikTok à publier"]
+    assert [m["title"] for m in msgs] == ["À terminer dans TikTok"]
 
 
 @pytest.mark.real_db
@@ -455,3 +469,41 @@ async def test_identity_terms_and_min_age(pg_session, cmenv):
         young = date(today.year - settings.CM_MIN_AGE + 1, 1, 1).isoformat()
         r = await c.as_(b).put("/api/cm/mobile/identity", json={**body, "accept_terms": True, "birth_date": young})
         assert r.status_code == 200 and r.json()["done"] and r.json()["blocked_until"] > today.isoformat()
+        # Le reste de l'API cm est fermé (site, app, ancienne version) ; l'identité et la connexion restent.
+        r = await c.as_(b).get("/api/cm/accounts")
+        assert r.status_code == 403 and r.json()["detail"] == "age_blocked"
+        assert (await c.as_(b).get("/api/cm/mobile/identity")).status_code == 200
+        assert (await c.as_(b).get("/api/auth/me")).status_code == 200
+        assert (await c.as_(a).get("/api/cm/accounts")).status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_identity_new_terms_version_keeps_step_done(pg_session, cmenv, monkeypatch):
+    """Nouvelle version des conditions : l'étape « Vos informations » reste faite (pas de retour à /bienvenue ni
+    à l'inscription de l'app) ; l'âge minimum s'applique toujours."""
+    from datetime import date
+    a = await _user(pg_session, "a@t.dev")
+    b = await _user(pg_session, "b@t.dev")
+    await pg_session.commit()
+    body = {"first_name": "Nathan", "last_name": "Provost", "birth_date": "1995-04-12", "accept_terms": True}
+    today = date.today()
+    young = date(today.year - settings.CM_MIN_AGE + 1, 1, 1).isoformat()
+    async with Client(pg_session) as c:
+        assert (await c.as_(a).put("/api/cm/mobile/identity", json=body)).status_code == 200
+        assert (await c.as_(b).put("/api/cm/mobile/identity", json={**body, "birth_date": young})).status_code == 200
+        monkeypatch.setattr(settings, "CM_TERMS_VERSION", "2099-01")
+        out = (await c.as_(a).get("/api/cm/mobile/identity")).json()
+        assert out["done"] is True and out["terms_ok"] is False and out["terms_current"] == "2099-01"
+        assert (await c.as_(a).get("/api/cm/accounts")).status_code == 200
+        # Trop jeune : toujours bloqué, quelle que soit la version des conditions.
+        out = (await c.as_(b).get("/api/cm/mobile/identity")).json()
+        assert out["done"] is True and out["blocked_until"] > today.isoformat()
+        assert (await c.as_(b).get("/api/cm/accounts")).json()["detail"] == "age_blocked"
+        # Refaire l'étape enregistre la nouvelle version.
+        out = (await c.as_(a).put("/api/cm/mobile/identity", json=body)).json()
+        assert out["terms_version"] == "2099-01" and out["terms_ok"] is True
+        # Sans informations enregistrées : l'étape reste à faire.
+        cc = await _user(pg_session, "c@t.dev")
+        await pg_session.commit()
+        assert (await c.as_(cc).get("/api/cm/mobile/identity")).json()["done"] is False

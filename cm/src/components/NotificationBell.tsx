@@ -1,10 +1,14 @@
-// Cloche de l'en-tête : les notifications du site (vidéo publiée, échec, brouillon TikTok, commentaires, messages
-// privés, stockage, compte à reconnecter), les mêmes que sur le téléphone. Pastille : non lues. Relue toutes les
-// 60 s, au retour sur l'onglet et quand une notification du navigateur arrive. Clic : ouvre la page et marque lue.
+// Cloche de l'en-tête : les notifications du site (vidéo publiée, échec, à terminer dans TikTok, commentaires,
+// messages privés, stockage, compte à reconnecter, vidéos à valider, invitation, nouvelle connexion), les mêmes que
+// sur le téléphone. Pastille : non lues que la personne veut voir (ce qu'elle a coupé reste dans l'historique).
+// Relue toutes les 60 s, au retour sur l'onglet et quand une notification du navigateur arrive. Clic : ouvre la
+// page et marque lue. En bas : « Régler les notifications » (Réglages → Notifications).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
-import { ALL, getNotifications, getPosts, PLATFORM_LABEL, PLATFORMS, readNotifications, type Notif, type NotifKind, type Platform } from '../api'
+import { ALL, getPosts, PLATFORM_LABEL, PLATFORMS, type Platform } from '../api'
+import { getNotifications, readNotifications, type Notif, type NotifKind } from '../api/notifications'
+import { canReconnect, type ManagedAccount } from '../api/comptes'
 import { useSession } from '../session'
 import { ReconnectDialog } from './ReconnectDialog'
 import { fmtAgo } from '../format'
@@ -16,10 +20,12 @@ import { Icon, type IconName } from './ui'
 const REFRESH_MS = 60_000
 const KIND_ICON: Record<NotifKind, IconName> = {
   published: 'check', failed: 'info', draft: 'edit', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'link',
+  drafts_ready: 'video', new_login: 'shield', invitation: 'users',
 }
 const FALLBACK: Record<NotifKind, string> = {
   published: '/planning', failed: '/planning', draft: '/planning', comments: '/commentaires',
-  messages: '/commentaires?vue=messages', storage: '/bibliotheque', reconnect: '/comptes',
+  messages: '/commentaires?vue=messages', storage: '/reglages/stockage', reconnect: '/comptes',
+  drafts_ready: '/a-valider', new_login: '/reglages/securite#appareils', invitation: '/partage',
 }
 const linkOf = (n: Notif) => (n.data?.link && n.data.link.startsWith('/') && !n.data.link.startsWith('//') ? n.data.link : FALLBACK[n.kind] || '/planning')
 
@@ -62,7 +68,9 @@ export function NotificationBell() {
     const place = () => {
       const r = btn.current?.getBoundingClientRect()
       if (!r) return
-      setPos({ top: Math.round(r.bottom + 8), right: Math.max(8, Math.round(window.innerWidth - r.right)) })
+      // Largeur du panneau : min(400 px, écran - 16 px) (styles.css .notif-pop) ; jamais coupé à gauche.
+      const w = Math.min(400, window.innerWidth - 16)
+      setPos({ top: Math.round(r.bottom + 8), right: Math.max(8, Math.min(Math.round(window.innerWidth - r.right), window.innerWidth - w - 8)) })
     }
     place()
     window.addEventListener('resize', place)
@@ -99,8 +107,8 @@ export function NotificationBell() {
     nav(linkOf(n))
   }
 
-  // « À faire » : ce qui attend une action maintenant, même arrivé avant la cloche (brouillons TikTok,
-  // comptes à reconnecter ou à activer). Relu à chaque ouverture.
+  // « À faire » : ce qui attend une action maintenant, même arrivé avant la cloche (vidéos à terminer dans
+  // TikTok, comptes à reconnecter ou à activer). Relu à chaque ouverture.
   const { accounts } = useSession()
   const [drafts, setDrafts] = useState(0)
   useEffect(() => {
@@ -109,9 +117,12 @@ export function NotificationBell() {
       .then(ps => setDrafts(ps.reduce((n, p) => n + p.targets.filter(x => x.status === 'INBOX').length, 0))).catch(() => {})
   }, [open])
   const todo: { key: string; icon: IconName; platform?: Platform; title: string; text: string; go: () => void }[] = []
-  if (drafts) todo.push({ key: 'drafts', icon: 'clock', platform: 'tiktok', title: drafts > 1 ? t('{n} brouillons TikTok à publier', { n: drafts }) : t('1 brouillon TikTok à publier'),
-    text: t('Ils attendent dans l’app TikTok.'), go: () => { setOpen(false); nav('/planning') } })
+  if (drafts) todo.push({ key: 'drafts', icon: 'clock', platform: 'tiktok', title: drafts > 1 ? t('{n} vidéos à terminer dans TikTok', { n: drafts }) : t('1 vidéo à terminer dans TikTok'),
+    text: t('Elles attendent dans votre boîte TikTok : ouvrez TikTok pour les publier.'), go: () => { setOpen(false); nav('/planning') } })
+  // Seulement les comptes que la personne peut reconnecter (même règle que la connexion côté serveur) : un compte
+  // partagé avec elle se reconnecte chez son propriétaire, rien à faire ici.
   for (const a of accounts) {
+    if (!canReconnect(a as ManagedAccount)) continue
     if (a.needs_reconnect) todo.push({ key: `r${a.platform}${a.id}`, icon: 'link', platform: a.platform, title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }),
       text: `${a.name || ''} · ${t('les publications sur ce compte sont en pause')}`, go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
     else if ((a.missing_scopes?.length ?? 0) > 0) todo.push({ key: `u${a.platform}${a.id}`, icon: 'link', platform: a.platform,
@@ -129,12 +140,17 @@ export function NotificationBell() {
         {unread > 0 && <span className="nav-badge" style={{ position: 'absolute', top: 2, right: 0, transform: 'scale(.8)' }} aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && createPortal(
+        <>
+        {/* Sur téléphone, la cloche s'ouvre en volet du bas : un voile assombrit la page dessous (styles.css). */}
+        <div className="notif-scrim" aria-hidden="true" />
         <div ref={panel} id="notif-panel" className="notif-pop" role="dialog" aria-labelledby="notif-title" tabIndex={-1}
              style={{ top: pos.top, right: pos.right }}>
           <div className="notif-head">
             <h2 id="notif-title">{t('Notifications')}</h2>
             <button type="button" className="btn btn-sm btn-ghost" disabled={!unread} onClick={() => markRead()}>{t('Tout marquer comme lu')}</button>
           </div>
+          {/* Corps qui défile seul : l'en-tête et le lien « Régler les notifications » restent toujours visibles. */}
+          <div className="notif-body">
           {todo.length > 0 && (
             <section className="notif-todo" aria-label={t('À faire')}>
               <h3 className="gearmenu-title">{t('À faire')}</h3>
@@ -145,9 +161,9 @@ export function NotificationBell() {
                   <Icon name="right" size={16} />
                 </button>
               ))}
-              <h3 className="gearmenu-title">{t('Historique')}</h3>
             </section>
           )}
+          {todo.length > 0 && <h3 className="gearmenu-title notif-section">{t('Historique')}</h3>}
           {items == null ? <p className="small muted notif-empty" role="status">{t('Chargement…')}</p>
             : items.length === 0 ? <p className="small muted notif-empty">{t('Aucune notification pour l’instant.')}</p>
             : (
@@ -172,8 +188,10 @@ export function NotificationBell() {
                 })}
               </ul>
             )}
-          <Link to="/reglages#notifications" className="notif-foot small" onClick={() => setOpen(false)}>{t('Notifications sur ce navigateur')}</Link>
-        </div>,
+          </div>
+          <Link to="/reglages/notifications" className="notif-foot small" onClick={() => setOpen(false)}>{t('Régler les notifications')}</Link>
+        </div>
+        </>,
         document.body,
       )}
       {reco && <ReconnectDialog platform={reco.platform} accountId={reco.accountId} onClose={() => setReco(null)} />}
