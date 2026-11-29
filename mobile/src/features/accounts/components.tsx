@@ -153,7 +153,7 @@ export function AccountRow({ a, groups, canAdmin, busy, onSync, onRemove, onReco
   const st = accountState(a)
   const tone = { ok: c.ok, warn: c.warn, danger: c.danger, muted: c.muted }[st.tone]
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
-  const upgrade = a.platform === 'instagram' && (a.missing_scopes?.length ?? 0) > 0 && !a.needs_reconnect
+  const upgrade = (a.missing_scopes?.length ?? 0) > 0 && !a.needs_reconnect
   const [more, setMore] = useState(false)
   return (
     <View style={{ gap: space.sm, paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
@@ -180,7 +180,7 @@ export function AccountRow({ a, groups, canAdmin, busy, onSync, onRemove, onReco
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: 12,
           backgroundColor: a.needs_reconnect ? c.dangerBg ?? c.surface2 : c.warnBg }}>
           <Txt small style={{ flex: 1 }}>{a.needs_reconnect ? t('Connexion expirée : les publications sur ce compte sont en pause.')
-            : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.')}</Txt>
+            : a.platform === 'youtube' ? t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.') : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.')}</Txt>
           {canAdmin ? <Button small kind="primary" title={a.needs_reconnect ? t('Reconnecter') : t('Activer')} onPress={onReconnect} /> : null}
         </View>
       ) : null}

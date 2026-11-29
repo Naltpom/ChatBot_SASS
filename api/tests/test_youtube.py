@@ -211,8 +211,10 @@ async def test_oauth_start_and_exchange_into_org(pg_session, google):
     await pg_session.commit()
     async with Client(pg_session) as c:
         h = c.as_(member)
+        # Connexion de test « commentaires » : réservée à l'équipe (superadmin).
+        assert (await h.post("/api/youtube/oauth/start", json={"org_id": org.id, "comments_test": True})).status_code == 403
         r = await h.post("/api/youtube/oauth/start", json={"org_id": org.id})
-        assert r.status_code == 200
+        assert r.status_code == 200 and "force-ssl" not in r.json()["authorize_url"]
         state = parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0]
         r = await h.post("/api/youtube/oauth/exchange", json={"code": "ok", "state": state})
         assert r.status_code == 200, r.text
@@ -589,3 +591,19 @@ async def test_service_token_publishes_and_is_scoped(pg_session, google, service
             assert (await _bearer(c, "tt-only").get("/api/youtube/accounts")).status_code == 401
         finally:
             settings.TIKTOK_SERVICE_TOKEN = None
+
+
+def test_force_ssl_mode_scopes(monkeypatch):
+    """force-ssl seul une fois validé ; il vaut aussi upload et readonly ; les anciennes chaînes doivent se reconnecter."""
+    from types import SimpleNamespace
+    monkeypatch.setattr(settings, "YOUTUBE_SCOPE_MODE", "")
+    monkeypatch.setattr(settings, "YOUTUBE_EXTRA_SCOPES", "")
+    old = SimpleNamespace(scopes=f"{yt.SCOPE_UPLOAD} {yt.SCOPE_READONLY}")
+    assert yt.scopes() == f"{yt.SCOPE_UPLOAD} {yt.SCOPE_READONLY}" and yt.missing_scopes(old) == []
+    assert yt.scopes(force_ssl=True) == yt.SCOPE_FORCE_SSL
+    new = SimpleNamespace(scopes=yt.SCOPE_FORCE_SSL)
+    assert yt.can_upload(new) and yt.has_scope(new, yt.SCOPE_READONLY)
+    monkeypatch.setattr(settings, "YOUTUBE_SCOPE_MODE", "force_ssl")
+    assert yt.scopes() == yt.SCOPE_FORCE_SSL
+    assert yt.missing_scopes(old) == [yt.SCOPE_FORCE_SSL] and yt.missing_scopes(new) == []
+    assert "youtube.force-ssl" in yt.authorize_url("st")

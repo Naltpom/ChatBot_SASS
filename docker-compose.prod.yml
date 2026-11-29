@@ -124,6 +124,7 @@ services:
       - WEB_PUSH_CONTACT=${WEB_PUSH_CONTACT:-}
       - INSTAGRAM_API_VERSION=${INSTAGRAM_API_VERSION:-v27.0}
       - YOUTUBE_EXTRA_SCOPES=${YOUTUBE_EXTRA_SCOPES:-}
+      - YOUTUBE_SCOPE_MODE=${YOUTUBE_SCOPE_MODE:-}
       - YOUTUBE_COMMENTS_ENABLED=${YOUTUBE_COMMENTS_ENABLED:-false}
       # Bibliothèque Google Drive : clé du robot (compte de service), base64 du JSON. Vide = désactivée.
       - GDRIVE_SA_KEY_B64=${GDRIVE_SA_KEY_B64:-}

@@ -47,17 +47,36 @@ AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 SCOPE_UPLOAD = "https://www.googleapis.com/auth/youtube.upload"
 SCOPE_READONLY = "https://www.googleapis.com/auth/youtube.readonly"
 SCOPES = f"{SCOPE_UPLOAD} {SCOPE_READONLY}"
-# Répondre / modérer les commentaires : demandé seulement quand YOUTUBE_EXTRA_SCOPES le liste (vérification Google).
+# youtube.force-ssl couvre tout ce que fait Chapote (envoi, lecture de la chaîne, commentaires : lire, répondre,
+# masquer). Une fois validé par Google, YOUTUBE_SCOPE_MODE=force_ssl le demande SEUL à la place des deux autres
+# (minimum nécessaire). Avant : seulement pour la connexion de test du superadmin (vidéo de démonstration).
 SCOPE_FORCE_SSL = "https://www.googleapis.com/auth/youtube.force-ssl"
+# Ce que force-ssl permet aussi (un jeton force-ssl seul publie et lit la chaîne).
+IMPLIED = {SCOPE_FORCE_SSL: {SCOPE_UPLOAD, SCOPE_READONLY}}
 
 
-def scopes() -> str:
+def scopes(force_ssl: bool = False) -> str:
+    if force_ssl or settings.YOUTUBE_SCOPE_MODE == "force_ssl":
+        return SCOPE_FORCE_SSL
     extra = [x for x in (settings.YOUTUBE_EXTRA_SCOPES or "").split() if x == SCOPE_FORCE_SSL]
     return " ".join([SCOPES] + extra)
 
 
+def granted(scope_str: Optional[str]) -> set[str]:
+    """Permissions d'un jeton, avec celles que force-ssl comprend."""
+    have = set((scope_str or "").split())
+    for s in list(have):
+        have |= IMPLIED.get(s, set())
+    return have
+
+
 def has_scope(account: YouTubeAccount, scope: str) -> bool:
-    return scope in (account.scopes or "").split()
+    return scope in granted(account.scopes)
+
+
+def missing_scopes(account: YouTubeAccount) -> list[str]:
+    """Permissions demandées maintenant par l'app et pas encore données par la chaîne (reconnexion)."""
+    return [s for s in scopes().split() if s not in granted(account.scopes)]
 
 # Envoi vers YouTube : morceaux de 8 Mio (multiple de 256 Kio exigé).
 CHUNK_UNIT = 256 * 1024
@@ -170,12 +189,12 @@ def redirect_uri(app: str = "chapote") -> str:
     return settings.YOUTUBE_REDIRECT_URI
 
 
-def authorize_url(state: str, app: str = "chapote") -> str:
+def authorize_url(state: str, app: str = "chapote", force_ssl: bool = False) -> str:
     params = {
         "client_id": settings.YOUTUBE_CLIENT_ID,
         "redirect_uri": redirect_uri(app),
         "response_type": "code",
-        "scope": scopes(),
+        "scope": scopes(force_ssl),
         "access_type": "offline",
         # Toujours l'écran de choix du compte + consentement : refresh token
         # garanti, et possibilité de connecter une 2e chaîne (compte de marque).
@@ -416,7 +435,7 @@ def clear_tokens(account: YouTubeAccount) -> None:
 
 
 def can_upload(account: YouTubeAccount) -> bool:
-    return SCOPE_UPLOAD in (account.scopes or "").split()
+    return SCOPE_UPLOAD in granted(account.scopes)
 
 
 async def valid_access_token(db: AsyncSession, account: YouTubeAccount, *,

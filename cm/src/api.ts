@@ -262,9 +262,9 @@ export async function putPart(postId: number, index: number, bytes: Blob): Promi
 }
 
 // Connexion des comptes
-export const startOAuth = (platform: Platform, org: number | null) => {
+export const startOAuth = (platform: Platform, org: number | null, opts: { commentsTest?: boolean } = {}) => {
   if (platform === 'instagram') return send<{ authorize_url: string }>('POST', '/api/cm/instagram/oauth/start', { org_id: org })
-  return send<{ authorize_url: string }>('POST', `/api/${platform}/oauth/start`, { org_id: org, app: 'cm' })
+  return send<{ authorize_url: string }>('POST', `/api/${platform}/oauth/start`, { org_id: org, app: 'cm', ...(opts.commentsTest ? { comments_test: true } : {}) })
 }
 export const exchangeOAuth = (platform: Platform, code: string, state: string) =>
   send<{ account: unknown; org_id: number | null }>('POST',

@@ -23,6 +23,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.i18n import tr
@@ -422,6 +423,25 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
                     f"@{name}", _t("activez les commentaires et messages (page Comptes)", lang), lang),
                 data=data, bell_data=data, phone=phone, bell=bell, platform="instagram", account_id=acc.id,
                 tag=f"perm-instagram-{acc.id}")
+
+    from src.models.youtube import YouTubeAccount
+    from src.services import youtube_service as yt
+    if settings.YOUTUBE_SCOPE_MODE == "force_ssl":
+        yts = (await db.execute(select(YouTubeAccount).where(
+            YouTubeAccount.revoked_at.is_(None), YouTubeAccount.needs_reconnect.is_(False)))).scalars().all()
+        for acc in yts:
+            missing = yt.missing_scopes(acc)
+            if not missing:
+                continue
+            phone, bell = await fan.reserve("perm_youtube", zlib.crc32(f"{acc.id}:{','.join(sorted(missing))}".encode()) & 0x7FFFFFFF)
+            if not (phone or bell):
+                continue
+            data = {"type": "reconnect", "platform": "youtube", "account_id": acc.id}
+            fan.add(await audience.users(acc, "youtube", acc.id), kind="reconnect", pref="failed",
+                    title="YouTube : nouvelle permission",
+                    body=lambda lang, name=(acc.title or "YouTube"): _colon(name, _t("activez les commentaires (page Comptes)", lang), lang),
+                    data=data, bell_data=data, phone=phone, bell=bell, platform="youtube", account_id=acc.id,
+                    tag=f"perm-youtube-{acc.id}")
 
     comments = (await db.execute(select(CmComment).where(
         CmComment.status == "new", CmComment.created_at >= since).order_by(CmComment.id))).scalars().all()
