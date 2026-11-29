@@ -191,3 +191,80 @@ async def test_mixed_roles_apply_account_by_account(pg_session, cmenv, tiktok):
         assert (await c.as_(guest).delete(f"/api/cm/posts/{post_id}")).status_code == 200
         status = {t.account_id: t.status for t in (await pg_session.execute(select(CmTarget))).scalars()}
         assert status[a2.id] == "CANCELLED" and status[a1.id] != "CANCELLED"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_team_member_leaving_a_group_stays_in_the_team(pg_session, cmenv, tiktok):
+    """Membre de l'équipe qui voit tout (avec un rôle cm explicite) : quitter un groupe partagé ne le retire pas de
+    l'équipe. Et un administrateur de l'espace qui a aussi reçu un groupe en Lecture seule reste admin de ce groupe."""
+    from src.models.cm import CmMemberRole
+    from src.models.user import Membership
+    sophie = await _user(pg_session, "sophie@t.dev")
+    karim = await _user(pg_session, "karim@t.dev")
+    nina = await _user(pg_session, "nina@t.dev")
+    org = await _org(pg_session, sophie, (karim, "member"), (nina, "member"))
+    pg_session.add(CmMemberRole(organization_id=org.id, email="karim@t.dev", role="viewer"))
+    pg_session.add(CmMemberRole(organization_id=org.id, email="nina@t.dev", role="admin"))
+    a1 = await _account(pg_session, org=org, by=sophie, open_id="t1")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        g = (await c.as_(sophie).post("/api/cm/groups", json={"org_id": org.id, "name": "A", "accounts": [
+            {"platform": "tiktok", "account_id": a1.id}]})).json()
+        await _shared(c, sophie, karim, g["id"], "editor")
+        await _shared(c, sophie, nina, g["id"], "viewer")
+        mine = next(x for x in (await c.as_(nina).get(f"/api/cm/groups?org_id={org.id}")).json() if x["id"] == g["id"])
+        assert mine["my_role"] == "admin" and mine["can_share"] is True
+        r = await c.as_(karim).post("/api/cm/sharing/leave", json={"org_id": org.id, "group_id": g["id"]})
+        assert r.status_code == 200, r.text
+        assert (await pg_session.execute(select(Membership).where(Membership.user_id == karim.id))).scalar_one_or_none() is not None
+        assert [a["id"] for a in (await c.as_(karim).get(f"/api/cm/accounts?org_id={org.id}")).json()] == [a1.id]
+
+
+def test_owns_account_in_combined_view():
+    """Vue combinée (?scope=) : le propriétaire se juge dans l'espace du compte (son espace perso : oui)."""
+    from types import SimpleNamespace
+    from src.services import cm_access
+    perso = SimpleNamespace(org_id=None, owner_user_id=7, cm_role="admin", role=None, allowed=None)
+    team = SimpleNamespace(org_id=3, owner_user_id=None, cm_role="viewer", role="member", allowed=None)
+    multi = cm_access.MultiTenant(7, [perso, team], set())
+    me = SimpleNamespace(id=7)
+    assert cm_access.owns_account(multi, "tiktok", SimpleNamespace(id=1, organization_id=None, owner_user_id=7,
+                                                                     connected_by_user_id=7), me)
+    assert not cm_access.owns_account(multi, "tiktok", SimpleNamespace(id=2, organization_id=3, owner_user_id=None,
+                                                                         connected_by_user_id=9), me)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_migration_resets_roles_inflated_by_group_admin(pg_session):
+    """Données d'avant le correctif : membre de l'équipe passé admin cm en acceptant un groupe Admin → editor.
+    Un admin cm donné exprès (sans partage Admin accepté à ce moment-là) ne change pas."""
+    import importlib.util
+    from pathlib import Path
+    from sqlalchemy import text
+    from src.models.cm import CmGroup, CmGroupShare, CmMemberRole
+    path = next(Path(__file__).resolve().parents[1].glob("alembic/versions/*_c1a0de5e5503_*.py"))
+    spec = importlib.util.spec_from_file_location("mig_c1a0de5e5503", path)
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    sophie = await _user(pg_session, "sophie@t.dev")
+    karim = await _user(pg_session, "karim@t.dev")
+    nina = await _user(pg_session, "nina@t.dev")
+    org = await _org(pg_session, sophie, (karim, "member"), (nina, "member"))
+    g = CmGroup(organization_id=org.id, name="A", color="#000000")
+    pg_session.add(g)
+    await pg_session.flush()
+    now = utcnow()
+    pg_session.add_all([
+        CmGroupShare(group_id=g.id, email="karim@t.dev", role="admin", status="accepted", responded_at=now),
+        CmMemberRole(organization_id=org.id, email="karim@t.dev", role="admin", group_ids=None, account_keys=None, created_at=now),
+        CmGroupShare(group_id=g.id, email="nina@t.dev", role="admin", status="accepted", responded_at=now),
+        CmMemberRole(organization_id=org.id, email="nina@t.dev", role="admin", created_at=now - timedelta(days=30)),
+    ])
+    await pg_session.commit()
+    await pg_session.execute(text(mig.SQL))
+    await pg_session.commit()
+    roles = dict((await pg_session.execute(select(CmMemberRole.email, CmMemberRole.role)
+                                           .where(CmMemberRole.organization_id == org.id))).all())
+    assert roles == {"karim@t.dev": "editor", "nina@t.dev": "admin"}

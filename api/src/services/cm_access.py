@@ -118,6 +118,7 @@ async def enrich(db: AsyncSession, tenant, user, membership_role: Optional[str])
         tenant.account_roles = roles
         levels = [group_roles[g] for g in valid if g in group_roles] + ([legacy_role] if legacy or legacy_groups else [])
         tenant.cm_role = _cap(max(levels, key=lambda r: LEVEL.get(r, 0)) if levels else "viewer")
+        tenant.legacy_role = legacy_role
     elif shared and tenant.cm_role != "admin":
         # Voit déjà tous les comptes avec son rôle d'équipe : un groupe partagé ne peut que l'élever sur ses comptes.
         tenant.account_roles = {k: _top(tenant.cm_role, r) for k, r in shared.items()}
@@ -174,7 +175,9 @@ def owns_account(tenant, platform: str, acc, user) -> bool:
     """Propriétaire du compte : l'administrateur de l'espace où il est connecté, ou la personne qui l'a connecté
     (tant qu'elle peut le modifier). Seul lui le déconnecte, en change le propriétaire ou change ses réglages."""
     if getattr(tenant, "multi", False):
-        return False
+        # Vue combinée (?scope=) : on juge dans l'espace du compte.
+        sub = next((t for t in tenant.tenants if _same_tenant(acc, t)), None)
+        return sub is not None and owns_account(sub, platform, acc, user)
     if getattr(tenant, "cm_role", "admin") == "admin" or getattr(tenant, "role", None) == "admin":
         return True
     return getattr(acc, "connected_by_user_id", None) == user.id and can_edit_account(tenant, platform, acc.id)
@@ -525,5 +528,10 @@ async def _tenant_for_group(db: AsyncSession, user, g):
 
 
 def role_for_group(tenant, group_id: int) -> str:
-    """Rôle sur un groupe : admin de l'équipe, sinon le rôle du partage de ce groupe (via account_roles)."""
-    return getattr(tenant, "group_roles", {}).get(group_id) or getattr(tenant, "cm_role", "viewer")
+    """Rôle sur un groupe : celui du partage de ce groupe ; sans limite (voit tous les comptes), le plus haut de ce
+    partage et du rôle d'équipe ; limité, un groupe d'avant le partage par groupe garde le rôle de la ligne."""
+    shared = getattr(tenant, "group_roles", {}).get(group_id)
+    base = getattr(tenant, "cm_role", "viewer")
+    if getattr(tenant, "allowed", None) is None:
+        return _top(base, shared) if shared else base
+    return shared or getattr(tenant, "legacy_role", base)

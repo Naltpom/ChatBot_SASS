@@ -313,7 +313,9 @@ async def leave(body: LeaveIn, db: AsyncSession = Depends(get_db), user: User = 
     # Plus rien de partagé avec moi ici (et pas membre à part entière) : je quitte tout à fait.
     row = (await db.execute(select(CmMemberRole).where(CmMemberRole.organization_id == org.id,
                                                        CmMemberRole.email == me))).scalar_one_or_none()
-    if member.role != "admin" and row is not None and not row.group_ids and not row.account_keys \
+    # (Ligne sans limite, group_ids None : membre de l'équipe qui voit tout, il reste.)
+    if member.role != "admin" and row is not None and row.group_ids is not None and not row.group_ids \
+            and not row.account_keys \
             and not await cm_team.org_shares(db, org.id, me):
         await db.delete(row)
         await db.delete(member)
