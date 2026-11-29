@@ -199,7 +199,9 @@ def authorize_url(state: str, app: str = "chapote", force_ssl: bool = False) -> 
         # Toujours l'écran de choix du compte + consentement : refresh token
         # garanti, et possibilité de connecter une 2e chaîne (compte de marque).
         "prompt": "select_account consent",
-        "include_granted_scopes": "true",
+        # Pas de reprise des permissions déjà accordées : un compte qui a donné youtube.force-ssl à la connexion
+        # de test (en attente de validation Google) verrait sinon « application non validée » à chaque connexion.
+        "include_granted_scopes": "true" if force_ssl else "false",
         "state": state,
     }
     return f"{AUTHORIZE_URL}?{urlencode(params)}"

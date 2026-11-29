@@ -607,3 +607,6 @@ def test_force_ssl_mode_scopes(monkeypatch):
     assert yt.scopes() == yt.SCOPE_FORCE_SSL
     assert yt.missing_scopes(old) == [yt.SCOPE_FORCE_SSL] and yt.missing_scopes(new) == []
     assert "youtube.force-ssl" in yt.authorize_url("st")
+    monkeypatch.setattr(settings, "YOUTUBE_SCOPE_MODE", "")
+    # Connexion normale : jamais de reprise des permissions déjà accordées (force-ssl de la connexion de test).
+    assert "include_granted_scopes=false" in yt.authorize_url("st") and "force-ssl" not in yt.authorize_url("st")
