@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
-import { getNotifications, PLATFORMS, readNotifications, type Notif, type NotifKind, type Platform } from '../api'
+import { ALL, getNotifications, getPosts, PLATFORM_LABEL, PLATFORMS, readNotifications, type Notif, type NotifKind, type Platform } from '../api'
+import { useSession } from '../session'
 import { ReconnectDialog } from './ReconnectDialog'
 import { fmtAgo } from '../format'
 import { t } from '../i18n'
@@ -98,6 +99,25 @@ export function NotificationBell() {
     nav(linkOf(n))
   }
 
+  // « À faire » : ce qui attend une action maintenant, même arrivé avant la cloche (brouillons TikTok,
+  // comptes à reconnecter ou à activer). Relu à chaque ouverture.
+  const { accounts } = useSession()
+  const [drafts, setDrafts] = useState(0)
+  useEffect(() => {
+    if (!open) return
+    getPosts(ALL, new Date(Date.now() - 30 * 864e5), new Date(Date.now() + 864e5), { status: 'inbox', limit: 200 })
+      .then(ps => setDrafts(ps.reduce((n, p) => n + p.targets.filter(x => x.status === 'INBOX').length, 0))).catch(() => {})
+  }, [open])
+  const todo: { key: string; icon: IconName; platform?: Platform; title: string; text: string; go: () => void }[] = []
+  if (drafts) todo.push({ key: 'drafts', icon: 'clock', platform: 'tiktok', title: drafts > 1 ? t('{n} brouillons TikTok à publier', { n: drafts }) : t('1 brouillon TikTok à publier'),
+    text: t('Ils attendent dans l’app TikTok.'), go: () => { setOpen(false); nav('/planning') } })
+  for (const a of accounts) {
+    if (a.needs_reconnect) todo.push({ key: `r${a.platform}${a.id}`, icon: 'link', platform: a.platform, title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }),
+      text: `${a.name || ''} · ${t('les publications sur ce compte sont en pause')}`, go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
+    else if (a.platform === 'instagram' && (a.missing_scopes?.length ?? 0) > 0) todo.push({ key: `u${a.id}`, icon: 'link', platform: 'instagram', title: t('Instagram : nouvelles permissions'),
+      text: `${a.name || ''} · ${t('commentaires et messages depuis Chapote')}`, go: () => { setOpen(false); setReco({ platform: 'instagram', accountId: a.id }) } })
+  }
+
   const label = unread ? (unread > 1 ? t('Notifications ({n} non lues)', { n: unread }) : t('Notifications (1 non lue)')) : t('Notifications')
   return (
     <>
@@ -113,6 +133,19 @@ export function NotificationBell() {
             <h2 id="notif-title">{t('Notifications')}</h2>
             <button type="button" className="btn btn-sm btn-ghost" disabled={!unread} onClick={() => markRead()}>{t('Tout marquer comme lu')}</button>
           </div>
+          {todo.length > 0 && (
+            <section className="notif-todo" aria-label={t('À faire')}>
+              <h3 className="gearmenu-title">{t('À faire')}</h3>
+              {todo.map(x => (
+                <button key={x.key} type="button" className="notif-item" onClick={x.go}>
+                  <span className="notif-ico" aria-hidden="true">{x.platform ? <PlatformLogo platform={x.platform} size={20} /> : <Icon name={x.icon} size={18} />}</span>
+                  <span className="notif-txt"><span className="strong">{x.title}</span><span className="small muted clamp2">{x.text}</span></span>
+                  <Icon name="right" size={16} />
+                </button>
+              ))}
+              <h3 className="gearmenu-title">{t('Historique')}</h3>
+            </section>
+          )}
           {items == null ? <p className="small muted notif-empty" role="status">{t('Chargement…')}</p>
             : items.length === 0 ? <p className="small muted notif-empty">{t('Aucune notification pour l’instant.')}</p>
             : (

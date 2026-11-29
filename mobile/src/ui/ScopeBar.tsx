@@ -1,9 +1,11 @@
 // En-tête des onglets : ce qui est affiché (Tous, un ou plusieurs groupes, un seul compte), invitations reçues,
 // accès aux comptes et réglages. Plus d'« espaces » (docs/CM_ROUTINES.md §10).
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
-import { Pressable, View } from 'react-native'
-import { acceptInvitation, declineInvitation, PLATFORM_LABEL, type Invitation } from '../lib/api'
+import { useEffect, useState } from 'react'
+import { AppState, Pressable, View } from 'react-native'
+import { acceptInvitation, declineInvitation, getNotifications, PLATFORM_LABEL, type Invitation } from '../lib/api'
+import { onNotification } from '../lib/push'
+import { onNotificationsRead } from '../lib/notifBus'
 import { groupToken, useSession } from '../lib/session'
 import { Avatar, Button, Card, Chip, GroupDot, Icon, IconButton, Label, Row, SearchField, Sheet, Txt, type IconName } from './kit'
 import { space, useTheme } from './theme'
@@ -69,9 +71,29 @@ export function HeaderActions() {
   const { invitations } = useSession()
   const [open, setOpen] = useState(false)
   const go = (to: string) => { setOpen(false); router.push(to as never) }
+  // Pastille de la cloche : notifications non lues (relu toutes les 60 s, au retour dans l'app, à chaque notification).
+  const [unread, setUnread] = useState(0)
+  useEffect(() => {
+    let alive = true
+    const load = () => { if (AppState.currentState === 'active') getNotifications().then(r => { if (alive) setUnread(r.unread) }).catch(() => {}) }
+    load()
+    const timer = setInterval(load, 60000)
+    const app = AppState.addEventListener('change', s => { if (s === 'active') load() })
+    const notif = onNotification(load)
+    const seen = onNotificationsRead(load)
+    return () => { alive = false; clearInterval(timer); app.remove(); notif.remove(); seen() }
+  }, [])
   return (
     <Row gap={0} style={{ marginRight: 4 }}>
-      <IconButton icon="bell" label={t('Activité')} onPress={() => router.push('/activity')} />
+      <View>
+        <IconButton icon="bell" label={unread ? t('Activité ({n} non lues)', { n: unread }) : t('Activité')} onPress={() => router.push('/activity')} />
+        {unread ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 6, right: 4, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9,
+            backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
+            <Txt size={11} bold color={c.onPrimary}>{unread > 99 ? '99+' : unread}</Txt>
+          </View>
+        ) : null}
+      </View>
       <View>
         <IconButton icon="settings" label={invitations.length ? t('Menu ({n} à voir)', { n: invitations.length }) : t('Menu')} onPress={() => setOpen(true)} />
         {invitations.length ? <View pointerEvents="none" style={{ position: 'absolute', top: 8, right: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} /> : null}

@@ -6,9 +6,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
-import { getPosts, PLATFORM_LABEL, type Post, type Target } from '../lib/api'
+import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, type Notif, type Post, type Target } from '../lib/api'
 import { Select } from '../features/library/ui'
 import { useSession } from '../lib/session'
+import { notificationsRead } from '../lib/notifBus'
 import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
@@ -21,6 +22,8 @@ const FILTERS: Filter[] = ['all', 'todo', 'failed', 'draft', 'published']
 const SERVER: Record<Filter, 'action' | 'failed' | 'inbox' | 'published' | undefined> = { all: undefined, todo: 'action', failed: 'failed', draft: 'inbox', published: 'published' }
 const KEEP: Record<Filter, Kind[]> = { all: ['published', 'failed', 'draft'], todo: ['failed', 'draft'], failed: ['failed'], draft: ['draft'], published: ['published'] }
 const FILTER_KEY = 'activity-filter'
+const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh'>> = {
+  published: 'check', failed: 'close', draft: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh' }
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   if (m < 60) return t('il y a {n} min', { n: Math.max(m, 1) })
@@ -33,7 +36,29 @@ export default function Activity() {
   const router = useRouter()
   const { c } = useTheme()
   const { scope, spaces, accounts, invitations } = useSession()
-  const [tab, setTab] = useState<'posts' | 'system'>('posts')
+  const [tab, setTab] = useState<'notifs' | 'posts' | 'system'>('notifs')
+  // Notifications : la même liste que la cloche du site (publié, échec, brouillon, commentaires, messages,
+  // stockage, compte à reconnecter, nouvelles permissions), lues ou non.
+  const [notifs, setNotifs] = useState<Notif[] | null>(null)
+  const [unread, setUnread] = useState(0)
+  const loadNotifs = useCallback(() => {
+    getNotifications().then(r => { setNotifs(r.items); setUnread(r.unread) }).catch(e => setErr(e?.message || t('Chargement impossible')))
+  }, [])
+  useFocusEffect(loadNotifs)
+  const openNotif = (n: Notif) => {
+    if (!n.read) {
+      setNotifs(l => (l || []).map(x => (x.id === n.id ? { ...x, read: true } : x))); setUnread(u => Math.max(0, u - 1))
+      readNotifications([n.id]).then(r => { setUnread(r.unread); notificationsRead() }).catch(() => {})
+    }
+    const d = n.data || {}
+    if (n.kind === 'reconnect' && d.platform && d.account_id) router.push({ pathname: '/accounts', params: { reconnect: `${d.platform}:${d.account_id}` } })
+    else if (n.kind === 'reconnect') router.push('/accounts')
+    else if (n.kind === 'comments' || n.kind === 'messages') router.push('/comments')
+    else if (n.kind === 'storage') router.push('/storage')
+    else if (d.video_id) router.push(`/video/${d.video_id}`)
+    else if (d.post_id) router.push({ pathname: '/post/[id]', params: { id: String(d.post_id) } })
+  }
+  const readAll = () => { setNotifs(l => (l || []).map(x => ({ ...x, read: true }))); setUnread(0); readNotifications().then(() => notificationsRead()).catch(() => {}) }
   // Système : ce qui ne vient pas d'une publication (Drive, comptes à reconnecter, invitations).
   const system: { key: string; icon: 'folder' | 'refresh' | 'users'; tone: string; title: string; text: string; cta: string; go: () => void }[] = []
   const [items, setItems] = useState<Ev[] | null>(null)
@@ -81,6 +106,9 @@ export default function Activity() {
   }
   for (const a of accounts.filter(x => x.needs_reconnect)) system.push({ key: `a${a.platform}${a.id}`, icon: 'refresh', tone: c.danger,
     title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }), text: `${a.name || a.handle || ''} · ${t('les publications sur ce compte sont en pause')}`, cta: t('Reconnecter'), go: () => router.push('/accounts') })
+  for (const a of accounts.filter(x => !x.needs_reconnect && x.platform === 'instagram' && (x.missing_scopes?.length ?? 0) > 0)) system.push({ key: `u${a.id}`, icon: 'refresh', tone: c.warn,
+    title: t('Instagram : nouvelles permissions'), text: `${a.name || ''} · ${t('commentaires et messages depuis Chapote')}`, cta: t('Activer'),
+    go: () => router.push({ pathname: '/accounts', params: { reconnect: `instagram:${a.id}` } }) })
   for (const i of invitations) system.push({ key: `i${i.id}`, icon: 'users', tone: c.primary,
     title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Une équipe') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push('/accounts') })
 
@@ -90,10 +118,27 @@ export default function Activity() {
       contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
       data={tab === 'posts' ? items || [] : []}
       keyExtractor={i => i.key}
-      refreshControl={<RefreshControl refreshing={false} onRefresh={() => { load() }} tintColor={c.muted} />}
+      refreshControl={<RefreshControl refreshing={false} onRefresh={() => { load(); loadNotifs() }} tintColor={c.muted} />}
       ListHeaderComponent={
         <View style={{ gap: space.sm, paddingBottom: space.sm }}>
-          <Seg label={t('Type d’activité')} value={tab} onChange={setTab} options={[['posts', `${t('Publications')}${todo ? ` (${todo})` : ''}`], ['system', `${t('Système')}${system.length ? ` (${system.length})` : ''}`]]} />
+          <Seg label={t('Type d’activité')} value={tab} onChange={setTab} options={[['notifs', `${t('Notifications')}${unread ? ` (${unread})` : ''}`], ['posts', `${t('Publications')}${todo ? ` (${todo})` : ''}`], ['system', `${t('Système')}${system.length ? ` (${system.length})` : ''}`]]} />
+          {tab === 'notifs' && unread > 0 ? <Button small kind="ghost" icon="check" title={t('Tout marquer comme lu')} onPress={readAll} style={{ alignSelf: 'flex-end' }} /> : null}
+          {tab === 'notifs' ? (!notifs ? <Skeleton h={64} n={4} /> : notifs.length ? notifs.map(n => (
+            <Pressable key={n.id} onPress={() => openNotif(n)} accessibilityRole="button"
+              accessibilityLabel={`${n.read ? '' : `${t('Non lue')}. `}${n.title}. ${n.body || ''}`}
+              style={({ pressed }) => ({ flexDirection: 'row', gap: space.md, padding: space.md, borderRadius: radius.lg, alignItems: 'center',
+                backgroundColor: n.read ? c.surface : c.surface2, borderWidth: 1, borderColor: n.read ? c.border : c.primary, opacity: pressed ? 0.7 : 1 })}>
+              <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                {n.data?.platform ? <PlatformLogo platform={n.data.platform} size={18} /> : <Icon name={NOTIF_ICON[n.kind] || 'bell'} size={18} color={c.text} />}
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Txt bold={!n.read}>{n.title}</Txt>
+                {n.body ? <Txt small muted numberOfLines={2}>{n.body}</Txt> : null}
+                <Txt size={12} muted>{ago(n.created_at)}</Txt>
+              </View>
+              {!n.read ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} /> : <Icon name="right" size={16} color={c.muted} />}
+            </Pressable>
+          )) : <Empty title={t('Aucune notification')} icon="bell">{t('Publications, échecs, commentaires, messages et comptes à reconnecter apparaîtront ici.')}</Empty>) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
           {tab === 'posts' ? <Select label="" value={filter} onChange={setFilter} options={FILTERS.map(f => [f, filterLabel[f]] as [Filter, string])} /> : null}
           {tab === 'posts' && items ? <Txt small muted>{todo ? `${t('{n} à regarder', { n: todo })} · ` : ''}{t('14 derniers jours')}</Txt> : null}
@@ -108,7 +153,7 @@ export default function Activity() {
           )) : <Empty title={t('Tout va bien')} icon="check">{t('Drive, comptes et invitations : rien à faire pour l’instant.')}</Empty>) : null}
         </View>
       }
-      ListEmptyComponent={tab === 'system' ? undefined : !items ? <View style={{ gap: space.sm }}><Skeleton h={64} n={5} /></View>
+      ListEmptyComponent={tab !== 'posts' ? undefined : !items ? <View style={{ gap: space.sm }}><Skeleton h={64} n={5} /></View>
         : filter !== 'all' ? <Empty title={t('Rien de ce type')} icon="bell" action={<Button small title={t('Tout afficher')} onPress={() => setFilter('all')} />}>{t('Rien sur les 14 derniers jours pour « {filter} ».', { filter: filterLabel[filter] })}</Empty>
         : <Empty title={t('Rien de neuf')} icon="bell">{t('Les vidéos publiées, les échecs et les brouillons TikTok à valider apparaîtront ici.')}</Empty>}
 
