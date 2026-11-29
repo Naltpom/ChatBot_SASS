@@ -358,6 +358,12 @@ async def health():
     return {"status": "ok", "mock_ai": settings.MOCK_AI}
 
 
+@app.get("/api/version")
+async def version():
+    """Version déployée de l'API (tag git, ex. « v1.1.2 » ; « dev » en local). Publique, rien d'autre."""
+    return {"version": settings.APP_VERSION}
+
+
 Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
 

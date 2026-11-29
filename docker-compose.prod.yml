@@ -40,6 +40,9 @@ services:
     build:
       context: ./api
       dockerfile: Dockerfile
+      args:
+        # Version déployée (tag git vX.Y.Z), calculée et exportée par deploy.sh ; « dev » sans lui.
+        APP_VERSION: ${APP_VERSION:-dev}
     container_name: chatbot-api
     restart: unless-stopped
     environment:
@@ -236,6 +239,8 @@ services:
         # qu'une seule variable pilote front+back et éviter un 403 silencieux si
         # on oublie cette 3e variable. Vide = pas de captcha sur la démo.
         VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-${TURNSTILE_SITE_KEY:-}}
+        # Version affichée en bas de page (deploy.sh).
+        VITE_APP_VERSION: ${APP_VERSION:-dev}
     container_name: chatbot-app
     restart: unless-stopped
     # Porte de maintenance (nginx) : redirige tout le monde vers la page de
@@ -257,6 +262,9 @@ services:
     build:
       context: ./music
       dockerfile: Dockerfile
+      args:
+        # Version affichée en bas de page (deploy.sh).
+        VITE_APP_VERSION: ${APP_VERSION:-dev}
     container_name: chatbot-music
     restart: unless-stopped
     ports:
@@ -281,6 +289,8 @@ services:
       args:
         VITE_CM_ASSISTANT: ${VITE_CM_ASSISTANT:-on}
         VITE_CM_ASSISTANT_KEY: ${VITE_CM_ASSISTANT_KEY:-pk_fladg1AxA074Nd79-nsB2l6zuK88RW2P}
+        # Version affichée (barre latérale, Aide et avis) et jointe aux avis (deploy.sh).
+        VITE_APP_VERSION: ${APP_VERSION:-dev}
     container_name: chatbot-cm
     restart: unless-stopped
     ports:

@@ -21,6 +21,10 @@ COPY src/ ./src/
 # scripts/ : seed du catalogue de facturation (lancé manuellement au go-live).
 COPY scripts/ ./scripts/
 
+# Version déployée (tag git, calculé par deploy.sh) : GET /api/version, notée sur les avis. « dev » sinon.
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+
 EXPOSE 8000
 
 CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]

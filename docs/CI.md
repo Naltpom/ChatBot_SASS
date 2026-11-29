@@ -77,6 +77,41 @@ Stripe-réel**, hors périmètre d'une CI hermétique.
 masquerait les régressions futures. Si un jour la CI dispose d'une clé Stripe de
 test fonctionnelle, retirer les deux `--deselect` réintègre ces tests.
 
+## Versions (tags `vMAJEUR.MINEUR.CORRECTIF`)
+
+Chaque déploiement de `master` porte un numéro de version, visible partout :
+
+- **Tag automatique** : le workflow `deploy.yml` (étape « Tag de version », `master` seulement) lance
+  `.github/scripts/tag-version.sh` **avant** le déploiement. Si le commit déployé a déjà un tag `v*` (relance du
+  même déploiement, tag posé à la main), rien ne change. Sinon il pose le correctif suivant du dernier tag
+  `vX.Y.Z` (`v1.1.0` → `v1.1.1` → `v1.1.2`…) et le pousse. Le workflow ne lance qu'un déploiement à la fois
+  (`concurrency`), et un tag déjà poussé n'est jamais écrasé (push sans `--force` ; refusé → on relit les tags
+  et on recommence, 3 essais). Autre branche que `master` : pas de tag.
+- **Monter le mineur ou le majeur** : à la main, sur le commit voulu, avant de déployer :
+  `git tag -a v1.2.0 -m "v1.2.0" <commit>` puis `git push origin v1.2.0`. Les déploiements suivants donnent
+  `v1.2.1`, `v1.2.2`…
+- **Sur le VPS** : `deploy.sh` fait `git fetch --tags`, calcule `APP_VERSION` avec
+  `git describe --tags --match 'v[0-9]*' --always` (repli : sha court) et l'exporte. `docker-compose.prod.yml`
+  le passe au build : `APP_VERSION` pour l'API, `VITE_APP_VERSION` pour cm, chapote.fr et music. Sur une autre
+  branche, la version ressemble à `v1.1.2-3-gabc1234` (3 commits après `v1.1.2`). En local : `dev`.
+- **Où la voir** : `GET /api/version` → `{"version": "v1.1.2"}` (public, relayé aussi par le nginx de
+  cm.chapote.fr) ; cm : bas de la barre latérale et Réglages → Aide et avis (avec celle du serveur) ;
+  chapote.fr et music.chapote.fr : pied de page ; app Android : Réglages → Aide et avis → À propos (version,
+  build, mise à jour EAS, serveur). Chaque avis envoyé (site et app) enregistre aussi la version, le build, la
+  mise à jour, la plateforme, le système et la version de l'API (table `cm_feedback`, liste
+  `GET /api/cm/mobile/feedback` réservée aux superadmins, ligne « Depuis : … » dans l'e-mail à l'équipe).
+
+**À faire une seule fois (le PO)** : la production actuelle est `v1.1.0`, mais aucun tag n'existe encore. Tant
+qu'il manque, le workflow ne pose rien (simple avertissement) et le VPS affiche un sha court. Sur le commit de
+`master` actuellement en production (`5d9cd6567d6349604a363d608aa9e8ead3ba5e5e`) :
+
+```sh
+git tag -a v1.1.0 -m "v1.1.0" 5d9cd6567d6349604a363d608aa9e8ead3ba5e5e
+git push origin v1.1.0
+```
+
+Le déploiement suivant de `master` sera alors `v1.1.1`.
+
 ## Job `e2e-billing` (NON BLOQUANT — `continue-on-error: true`)
 
 > Ce job est marqué `continue-on-error: true` : son éventuel rouge **ne casse pas
