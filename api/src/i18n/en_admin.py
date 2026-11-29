@@ -1,0 +1,45 @@
+"""Administration de la plateforme (niveaux des notifications, textes légaux versionnés, « Quoi de neuf »), en anglais.
+
+Clé = texte français exact du code (routers/cm_admin.py, routers/cm_admin_public.py, services/cm_legal.py,
+services/cm_changelog.py, services/cm_admin_levels.py) ; ``{}`` = une valeur, dans l'ordre du français.
+"""
+EN = {
+    # ---- Erreurs (routers/cm_admin*.py)
+    "Type de notification inconnu.": "Unknown notification type.",
+    "Texte inconnu.": "Unknown document.",
+    "Pas de brouillon.": "No draft.",
+    "Pas de brouillon à publier.": "No draft to publish.",
+    "Le texte est vide.": "The text is empty.",
+    "Texte trop long.": "Text too long.",
+    "Titre trop long.": "Title too long.",
+    "Titre obligatoire.": "Title required.",
+    "Texte obligatoire.": "Text required.",
+    "Date d'entrée en vigueur invalide.": "Invalid effective date.",
+    "La date d'entrée en vigueur est passée.": "The effective date is in the past.",
+    "Résumez ce qui change : il figure dans l'e-mail et le bandeau.":
+        "Summarize what changes: it appears in the email and the banner.",
+    "Aucune version à accepter.": "No version to accept.",
+    "Version introuvable.": "Version not found.",
+    "Pas de version publiée.": "No published version.",
+    "Nouveauté introuvable.": "Update not found.",
+    "Plateforme inconnue.": "Unknown platform.",
+    "Date invalide.": "Invalid date.",
+
+    # ---- Textes légaux (services/cm_legal.py)
+    "Conditions d'utilisation": "Terms of use",
+    "Politique de confidentialité": "Privacy policy",
+    "Conditions de vente": "Terms of sale",
+
+    # ---- E-mail d'une nouvelle version (services/cm_legal.py)
+    "Nos conditions d'utilisation évoluent": "Our terms of use are changing",
+    "Notre politique de confidentialité évolue": "Our privacy policy is changing",
+    "Nos conditions de vente évoluent": "Our terms of sale are changing",
+    "Les conditions d'utilisation de Chapote CM changent le {}.": "The Chapote CM terms of use change on {}.",
+    "La politique de confidentialité de Chapote CM change le {}.": "The Chapote CM privacy policy changes on {}.",
+    "Les conditions de vente de Chapote CM changent le {}.": "The Chapote CM terms of sale change on {}.",
+    "Ce qui change :": "What changes:",
+    "Un bandeau vous demandera votre accord dans Chapote CM (site ou application).":
+        "A banner will ask for your agreement in Chapote CM (website or app).",
+    "Vous n'avez rien à faire.": "You don't need to do anything.",
+    "Lire la nouvelle version": "Read the new version",
+}

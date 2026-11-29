@@ -39,6 +39,7 @@ from src.routers import cm_account_requests
 from src.routers import cm_passkey
 from src.routers import cm_biometric
 from src.routers import cm_manual
+from src.routers import cm_admin, cm_admin_public
 from src.services import cm_push
 from src.services import cm_mcp, emails_mcp
 from src.services.auth_service import ensure_dev_admin
@@ -384,6 +385,8 @@ app.include_router(cm_account_requests.router)
 app.include_router(cm_passkey.router)
 app.include_router(cm_biometric.router)
 app.include_router(cm_manual.router)
+app.include_router(cm_admin.router)
+app.include_router(cm_admin_public.router)
 app.include_router(music.router)
 app.include_router(admin_music.router)
 app.include_router(uploads.router)
