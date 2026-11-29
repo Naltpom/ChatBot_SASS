@@ -262,7 +262,7 @@ async def transfer(platform: Literal["tiktok", "youtube", "instagram"], account_
                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, body.org_id)
     acc = await cm.get_account(db, tenant, platform, account_id)
-    cm_access.require(tenant, "admin")
+    cm_access.require_owner(tenant, platform, acc, user)        # changer de propriétaire : le propriétaire du compte
     if not await transfer_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de transferts : réessayez dans une heure.")
     if body.to_email:

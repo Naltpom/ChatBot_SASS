@@ -422,7 +422,7 @@ async def update_youtube_account(account_id: int, body: AccountSettingsIn, org_i
     """Réglages d'une chaîne YouTube dans cm : « domaine public seulement » (refuse les œuvres protégées)."""
     tenant = await _tenant(db, user, org_id)
     acc = await cm.get_account(db, tenant, "youtube", account_id)
-    cm_access.require(tenant, "admin")
+    cm_access.require_owner(tenant, "youtube", acc, user)
     if body.public_domain_only is not None:
         acc.public_domain_only = body.public_domain_only
     await db.commit()
@@ -436,6 +436,7 @@ async def sync_account(platform: Literal["tiktok", "youtube", "instagram"], acco
     tenant = await _tenant(db, user, org_id)
     acc = await cm.get_account(db, tenant, platform, account_id)
     cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, platform, acc.id, "edit")
     if not await sync_limiter.check(f"{platform}:{acc.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Chiffres déjà actualisés récemment : réessayez plus tard.")
     full = platform == "instagram" and await full_sync_limiter.check(f"{platform}:{acc.id}")
@@ -720,7 +721,14 @@ async def _groups_out(db: AsyncSession, tenant: Tenant, groups: list[CmGroup]) -
             if (m.platform, m.account_id) in active:     # compte déconnecté : ignoré
                 members.setdefault(m.group_id, []).append({"platform": m.platform, "id": m.account_id})
     return [{"id": g.id, "org_id": g.organization_id, "name": g.name, "color": g.color, "accounts": members.get(g.id, []),
-             "created_at": cm.iso(g.created_at)} for g in groups]
+             "created_at": cm.iso(g.created_at), **_group_rights(tenant, g)} for g in groups]
+
+
+def _group_rights(tenant: Tenant, g: CmGroup) -> dict:
+    """Mon rôle sur le groupe et ce que je peux y faire (renommer / supprimer : créateur = administrateur de l'espace)."""
+    t = next((x for x in tenant.tenants if cm_access._same_tenant(g, x)), None) if getattr(tenant, "multi", False) else tenant
+    role = cm_access.role_for_group(t, g.id) if t is not None else "viewer"
+    return {"my_role": role, "can_share": role == "admin", "can_rename": t is not None and t.cm_role == "admin"}
 
 
 async def _validate_members(db: AsyncSession, tenant: Tenant, accounts: list[GroupAccountIn]) -> list[tuple[str, int]]:
@@ -790,11 +798,23 @@ async def create_group(body: GroupIn, db: AsyncSession = Depends(get_db), user: 
 @router.patch("/groups/{group_id}")
 async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = Query(None),
                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Administrateur de l'espace : tout. Admin d'un groupe partagé : ses comptes seulement (y ajouter les siens,
+    en retirer) ; le nom et la couleur restent au créateur du groupe."""
     tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "admin")
+    creator = tenant.cm_role == "admin"
+    if not creator and not (cm_access.group_allowed(tenant, group_id) and cm_access.role_for_group(tenant, group_id) == "admin"):
+        cm_access.require(tenant, "admin")
     group = await _get_group(db, tenant, group_id, lock=True)
+    if not creator and (body.name is not None or body.color is not None):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul le créateur du groupe peut le renommer ou changer sa couleur.")
     name = _group_name(body.name) if body.name is not None else None
     wanted = await _validate_members(db, tenant, body.accounts) if body.accounts is not None else None
+    if wanted is not None and not creator:
+        current = await cm_access._group_accounts(db, group.id)
+        for p, aid in wanted:
+            acc = await db.get(cm_access.MODELS[p], aid)
+            if (p, aid) not in current and getattr(acc, "connected_by_user_id", None) != user.id:
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "Vous ne pouvez ajouter au groupe que vos propres comptes.")
     if name is not None:
         group.name = name
     if body.color is not None:
@@ -1009,17 +1029,19 @@ DISCONNECTED = "account_disconnected"
 
 class StartIn(BaseModel):
     org_id: Optional[int] = None
+    # Groupe partagé où ranger le compte : permet à l'admin du groupe d'y connecter ses propres comptes.
+    group_id: Optional[int] = None
 
 
 @router.post("/instagram/oauth/start")
 async def instagram_start(body: StartIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     _require_ig()
     tenant = await _tenant(db, user, body.org_id)
-    cm_access.require(tenant, "admin")
+    grp = await cm_access.connect_group(db, tenant, body.group_id)
     if not await oauth_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives de connexion Instagram. Réessayez dans une heure.")
-    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id, "jti": uuid.uuid4().hex},
+    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id, "jti": uuid.uuid4().hex, "grp": grp},
                     timedelta(seconds=STATE_TTL_SECONDS))
     return {"authorize_url": ig.authorize_url(state)}
 
@@ -1053,7 +1075,7 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
     if claims.get("scope") != STATE_SCOPE or claims.get("sub") != str(user.id) or not claims.get("jti"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
     tenant = await _tenant(db, user, claims.get("org"))
-    cm_access.require(tenant, "admin")
+    grp = await cm_access.connect_group(db, tenant, claims.get("grp"))
     if not await state_store.claim(claims["jti"]):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
     try:
@@ -1097,6 +1119,7 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
             | (func.lower(model.username) == username.lower()))
             .order_by(model.revoked_at.desc()))).scalars().first()
         restored = acc is not None
+    cm_access.check_group_connect(tenant, grp, "instagram", acc)
     if acc is None:
         acc = InstagramAccount(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id)
         db.add(acc)
@@ -1117,6 +1140,7 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
             CmTarget.platform == "instagram", CmTarget.account_id == acc.id, CmTarget.status == T_CANCELLED,
             CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
             .values(status=T_SCHEDULED, fail_reason=None))
+    await cm_access.attach_to_group(db, grp, "instagram", acc)
     await db.commit()
     # Messages privés en direct : le compte est abonné tout de suite aux webhooks de l'app (s'il a donné la permission).
     if ig.SCOPE_MESSAGES in (acc.scopes or ""):
@@ -1165,10 +1189,7 @@ async def remove_instagram(account_id: int, org_id: Optional[int] = Query(None),
                            user: User = Depends(get_current_user)):
     tenant = await _tenant(db, user, org_id)
     acc = await cm.get_account(db, tenant, "instagram", account_id)
-    cm_access.require(tenant, "admin")
-    if tenant.org_id and tenant.role != "admin" and acc.connected_by_user_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN,
-                            "Seul le membre qui a connecté ce compte ou un administrateur de l'équipe peut le retirer.")
+    cm_access.require_owner(tenant, "instagram", acc, user)
     ig.clear_tokens(acc)
     acc.revoked_at = utcnow()
     acc.needs_reconnect = False
@@ -2192,7 +2213,7 @@ async def delete_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
     cm_access.require(tenant, "edit")
     targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
     for t in targets:
-        if t.status in T_EDITABLE and cm_access.account_allowed(tenant, t.platform, t.account_id):
+        if t.status in T_EDITABLE and cm_access.can_edit_account(tenant, t.platform, t.account_id):
             t.status = T_CANCELLED
     if all(t.status in T_FINAL for t in targets):
         cm.remove_media(post)

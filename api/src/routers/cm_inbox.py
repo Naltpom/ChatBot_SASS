@@ -164,6 +164,7 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     c, tenant, acc = await _comment(db, user, comment_id, org_id)
     cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, c.platform, c.account_id, "edit")      # rôle par groupe partagé
     names = (await _tenant_index(db, tenant))[1]
     if action in ("ignore", "contacted", "reopen"):
         if action == "reopen":
@@ -351,6 +352,7 @@ async def send(conversation_id: str, body: SendIn, account_id: int, org_id: Opti
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "edit")
     acc = await _ig_account(db, tenant, account_id)
+    cm_access.require_account(tenant, "instagram", acc.id, "edit")
     if not await reply_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de messages d'un coup : réessayez dans un moment.")
     token = await ig.valid_token(db, acc)
