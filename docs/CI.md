@@ -13,6 +13,32 @@ automatiquement.
 | `pytest` | ubuntu-latest + service Postgres `pgvector/pgvector:pg16` | Suite backend complète, **dont les real_db** (harness PR-10) exécutés pour de vrai | Non — `REQUIRE_REAL_DB=1` transforme « DB absente » en échec dur |
 | `e2e-billing` | ubuntu-latest + stack `docker compose` | Specs `billing-*.spec.ts` avec le billing **armé** ; un garde casse le build si une spec skippe | Non — garde anti-skip explicite |
 
+## Jobs selon les fichiers modifiés
+
+Chaque PR et chaque push sur master ne lancent que les jobs des parties touchées. Le job `changes`
+compare avec la branche cible (PR) ou le commit d'avant (push) et l'écrit dans le résumé du run.
+
+| Partie modifiée | Jobs lancés |
+|---|---|
+| `api/` | `pytest`, `e2e-full`, `e2e-billing` |
+| `app/`, `widget/`, `demo/`, `e2e/`, `docker-compose.yml` (chapote.fr) | `e2e-full`, `e2e-billing` |
+| `cm/` (cm.chapote.fr) | `cm-web` : tests, traductions, typage + build |
+| `mobile/` (app Chapote CM) | `mobile` : typage, tests, traductions |
+| `music/` (music.chapote.fr) | `music-front` : tests, typage + build |
+| `emails/` (emails.chapote.fr) | `emails-front` |
+| `integrations/wordpress/` | `wp-plugin` |
+| `docs/`, autres fichiers | rien (seul `ci-ok` passe) |
+
+- **API modifiée : pas besoin de tout relancer.** cm, music, emails et l'app mobile n'importent rien de
+  l'API : leur typage et leur build ne bougent pas quand elle change. Ce qui vérifie l'API, ce sont
+  `pytest` et les e2e de chapote.fr, qui l'appellent pour de vrai.
+- **Tout tourne** quand `.github/workflows/ci.yml` change, quand la base de comparaison est inconnue
+  (premier push, historique réécrit), au lancement à la main (Actions → CI → Run workflow) et chaque
+  lundi (filet de sécurité).
+- **`ci-ok`** : vert si chaque job a réussi ou n'avait pas à tourner, rouge si un job a échoué ou a été
+  annulé. C'est le seul check à exiger dans la protection de branche de master : un job sauté compte
+  comme réussi, et la liste des jobs peut évoluer sans toucher à la protection.
+
 ## Job `pytest`
 
 - **Service Postgres : `pgvector/pgvector:pg16`** (et NON `postgres:16` nu).
