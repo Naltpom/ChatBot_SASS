@@ -841,6 +841,76 @@ async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = 
     return (await _groups_out(db, tenant, [group]))[0]
 
 
+class GroupAddIn(BaseModel):
+    """Un groupe existant (`group_id`) OU un nouveau groupe (`group_name`), et les comptes à y ajouter."""
+    group_id: Optional[int] = None
+    group_name: Optional[str] = Field(default=None, max_length=60)
+    accounts: list[GroupAccountIn] = Field(min_length=1, max_length=MAX_GROUP_ACCOUNTS)
+
+
+@router.post("/groups/add-accounts")
+async def add_accounts_to_group(body: GroupAddIn, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                                user: User = Depends(get_cm_user)):
+    """« Ajouter à un groupe » en lot (page Comptes, à partir de 50 comptes) : un seul appel, une seule transaction,
+    un résultat par compte au lieu d'un refus global (PATCH /groups/{id} remplace toute la liste et refuse tout si un
+    seul compte ne va pas). Mêmes droits que PATCH : l'administrateur de l'espace ajoute n'importe lequel de ses
+    comptes ; l'admin d'un groupe partagé, seulement ceux qu'il a connectés ; créer un groupe reste à
+    l'administrateur de l'espace. Résultats : added ; already (déjà dans le groupe : rien ne change, l'appel peut être
+    rejoué) ; not_yours (compte d'un autre, pour un admin de groupe) ; not_found (pas un compte actif visible de cet
+    espace : autre propriétaire, déconnecté) ; full (le groupe a déjà MAX_GROUP_ACCOUNTS comptes)."""
+    if (body.group_id is None) == (body.group_name is None):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez un groupe, ou donnez un nom au nouveau groupe.")
+    tenant = await _tenant(db, user, org_id)
+    creator = tenant.cm_role == "admin"
+    created = False
+    if body.group_id is not None:
+        if not creator and not (cm_access.group_allowed(tenant, body.group_id)
+                                and cm_access.role_for_group(tenant, body.group_id) == "admin"):
+            cm_access.require(tenant, "admin")
+        group = await _get_group(db, tenant, body.group_id, lock=True)
+    else:
+        cm_access.require(tenant, "admin")
+        name = _group_name(body.group_name or "")
+        count = (await db.execute(select(func.count()).select_from(CmGroup).where(tenant.where(CmGroup)))).scalar() or 0
+        if count >= MAX_GROUPS:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus.")
+        group = CmGroup(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id,
+                        name=name, color=GROUP_COLORS[count % len(GROUP_COLORS)])
+        db.add(group)
+        await db.flush()
+        created = True
+    active = {(p, a.id): a for p, a in await cm.tenant_accounts(db, tenant)}
+    current = await cm_access._group_accounts(db, group.id)
+    size = len(current & set(active))             # comptes déconnectés : ne comptent pas (comme GET /groups)
+    results: list[dict] = []
+    seen: set = set()
+    for item in body.accounts:
+        key = (item.platform, item.account_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        acc = active.get(key)
+        if acc is None:
+            state = "not_found"
+        elif key in current:
+            state = "already"
+        elif not creator and getattr(acc, "connected_by_user_id", None) != user.id:
+            state = "not_yours"
+        elif size >= MAX_GROUP_ACCOUNTS:
+            state = "full"
+        else:
+            db.add(CmGroupAccount(group_id=group.id, platform=item.platform, account_id=item.account_id))
+            current.add(key)
+            size += 1
+            state = "added"
+        results.append({"platform": item.platform, "account_id": item.account_id, "status": state})
+    counts = {s: sum(1 for r in results if r["status"] == s) for s in ("added", "already", "not_yours", "not_found", "full")}
+    if counts["added"] or created:
+        group.updated_at = utcnow()
+    await db.commit()
+    return {"group": (await _groups_out(db, tenant, [group]))[0], "created": created, "results": results, "counts": counts}
+
+
 @router.delete("/groups/{group_id}")
 async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_cm_user)):

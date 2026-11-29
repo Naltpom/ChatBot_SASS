@@ -1,6 +1,8 @@
 // Retour d'une connexion TikTok / YouTube / Instagram / Drive ouvert directement dans l'app (lien
 // Android sur cm.chapote.fr/<plateforme>/callback) : l'échange du code se fait avec la session de
 // l'app, puis on revient à l'écran d'où la connexion a été lancée.
+// Reconnexion en lot en cours (features/accounts/reconnect-logic.ts) : le résultat est noté dans la file ; l'écran
+// Comptes enchaîne avec le compte suivant au retour.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
@@ -10,6 +12,8 @@ import { useSession } from '../lib/session'
 import { Button, H1, Msg, Screen, Txt } from '../ui/kit'
 import { space } from '../ui/theme'
 import { t } from '../lib/i18n'
+import { current, finished, recordFailure, recordReturn } from '../features/accounts/reconnect-logic'
+import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 
 type P = Platform | 'drive'
 const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
@@ -30,6 +34,7 @@ export default function OAuthReturn() {
   const [err, setErr] = useState<string | null>(null)
   const [done, setDone] = useState(false)
   const [claim, setClaim] = useState<string | null>(null)
+  const [queued, setQueued] = useState<string | null>(null)
   const once = useRef(false)
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
@@ -45,7 +50,9 @@ export default function OAuthReturn() {
     once.current = true
     try { Promise.resolve(WebBrowser.dismissBrowser() as unknown).catch(() => {}) } catch { /* pas de navigateur ouvert */ }
     const { code, state, error } = q
+    const failed = () => { if (p !== 'drive') loadQueue().then(qq => (qq && !finished(qq) ? saveQueue(recordFailure(qq, Date.now())) : undefined)) }
     if (error || !code || !state) {
+      failed()
       setErr(error === 'access_denied' ? t('Vous avez refusé l’accès : aucun compte n’a été connecté.')
         : t('Connexion {plateforme} interrompue ({raison}).', { plateforme: LABEL(p), raison: q.error_description || error || t('réponse incomplète') }))
       return
@@ -54,8 +61,21 @@ export default function OAuthReturn() {
     // Connexion commencée sur le site chapote.fr ou par un autre compte : elle se termine sur le site.
     if ((c.app && c.app !== 'cm') || (c.sub && c.sub !== String(me.id))) { openOnWeb(); return }
     const run = p === 'drive' ? exchangeDriveOAuth(code, state) : exchangeOAuth(p, code, state)
-    run.then(async r => { setOrg(r.org_id ?? null); await refresh(); setDone(true) })
+    run.then(async r => {
+      setOrg(r.org_id ?? null)
+      const qq = p !== 'drive' ? await loadQueue() : null
+      if (qq && !finished(qq) && p !== 'drive') {
+        const expected = current(qq)
+        const next = recordReturn(qq, p, (r as { account?: { id?: number } | null }).account?.id, Date.now())
+        await saveQueue(next)
+        setQueued(next.note === 'other' && expected
+          ? t('Compte {platform} connecté, mais ce n’est pas {name}.', { platform: LABEL(p), name: expected.name || PLATFORM_LABEL[expected.platform] })
+          : t('Compte {platform} reconnecté.', { platform: LABEL(p) }))
+      }
+      await refresh(); setDone(true)
+    })
       .catch(e => {
+        failed()
         const ae = e as ApiError & { data?: any }
         setErr(ae.message || t('Connexion impossible'))
         if (ae.data?.code === 'account_taken' && ae.data.claim_token) setClaim(ae.data.claim_token)
@@ -76,7 +96,7 @@ export default function OAuthReturn() {
         <H1>{t('Connexion {plateforme}', { plateforme: LABEL(p) })}</H1>
         {!err && !done ? <Row><ActivityIndicator /><Txt muted>{t('Connexion du compte…')}</Txt></Row> : null}
       </View>
-      {done ? <Msg kind="ok">{p === 'drive' ? t('Google Drive connecté.') : t('Compte {plateforme} connecté.', { plateforme: LABEL(p) })}</Msg> : null}
+      {done ? <Msg kind="ok">{queued || (p === 'drive' ? t('Google Drive connecté.') : t('Compte {plateforme} connecté.', { plateforme: LABEL(p) }))}</Msg> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
       {asked ? <Msg kind="ok">{asked}</Msg> : null}
       {claim ? (

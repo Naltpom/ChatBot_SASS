@@ -4,7 +4,7 @@
 // puis la liste, triée (à traiter d'abord, puis plateforme et nom), avec des outils qui apparaissent selon le
 // nombre de comptes (accounts-logic.ts). Une ligne ouvre la fiche du compte (?compte=<platform>:<id>), où se font
 // toutes ses actions. Les groupes et le partage se gèrent dans Partage. La liste ignore le filtre « Afficher ».
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
   acceptTransfer, cancelTransfer, declineTransfer, getAccounts, getTransfers, startOAuth, syncAccount,
@@ -27,7 +27,11 @@ import {
 } from './accounts-logic'
 import { patchNotifSettings } from '../api/notifications'
 import { GiveAccessSheet } from '../components/groups'
+import type { ManagedGroup } from '../api/partage'
 import { AccountSheet } from './AccountSheet'
+import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
+import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from './reconnect-logic'
+import { loadQueue, saveQueue } from './reconnect-store'
 import './accounts.css'
 
 const HINT: Record<Platform, string> = {
@@ -39,7 +43,7 @@ const UNAVAILABLE = (p: Platform) => p === 'instagram' ? 'Connexion officielle b
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
 export default function Accounts() {
-  const { org, config, groups, reloadGroups, me } = useSession()
+  const { org, config, groups, reloadGroups, me, spaces } = useSession()
   const { canAdmin } = useRole()
   const loc = useLocation()
   const [params, setParams] = useSearchParams()
@@ -60,12 +64,43 @@ export default function Accounts() {
   const tools = listTools(all.length)
   const shown = useMemo(() => applyFilter(all, tools.chips ? filter : 'all', tools.search ? q : ''), [all, filter, q, tools.chips, tools.search])
   // Sélection en lot (≥ 50 comptes, spec §1.1) : cases par compte et « Tout le groupe » ; gardée quand le filtre ou la
-  // recherche change, vidée après une action ou « Annuler ».
+  // recherche change, vidée après une action ou « Annuler ». Actions : actualiser, donner accès, ajouter à un groupe,
+  // reconnecter à la suite (AccountsBulk.tsx), notifications.
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [sharing, setSharing] = useState<string[] | null>(null)
+  const [grouping, setGrouping] = useState<ManagedAccount[] | null>(null)
   const stopSelecting = () => { setSelecting(false); setSelected(new Set()) }
   const bulk = bulkTargets(selected, all)
+  const toReconnect = all.filter(needsReconnect)
+
+  // Reconnexion en lot (reconnect-logic.ts) : la file survit aux allers-retours chez la plateforme (sessionStorage).
+  // Chaque relecture des comptes la met à jour ; la première après l'arrivée sur la page compte comme un retour.
+  const [queue, setQueueState] = useState<ReconnectQueue | null>(() => loadQueue())
+  const setQueue = (q: ReconnectQueue | null) => { saveQueue(q); setQueueState(q) }
+  const returned = useRef(true)
+  useEffect(() => {
+    if (!queue || !accounts.data || accounts.loading) return
+    const next = syncQueue(queue, accounts.data, returned.current, Date.now())
+    returned.current = false
+    if (next !== queue) setQueue(next)
+  }, [accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps
+  const startReconnect = () => {
+    const plan = planReconnect(all, selected, canReconnect, Date.now())
+    stopSelecting()
+    const notes = [
+      plan.notAllowed.length ? t('{n} compte(s) écarté(s) : seul leur propriétaire peut les reconnecter', { n: plan.notAllowed.length }) : null,
+      plan.upToDate.length ? t('{n} déjà à jour', { n: plan.upToDate.length }) : null,
+    ].filter(Boolean)
+    setMsg(notes.length ? { kind: 'info', text: notes.join(' · ') + '.' } : null)
+    returned.current = false
+    setQueue(plan.queue)
+  }
+  const stopReconnect = (q: ReconnectQueue) => {
+    const p = queueProgress(q)
+    setQueue(null)
+    setMsg({ kind: 'ok', text: t('{done} reconnecté(s), {skipped} passé(s).', { done: p.done, skipped: p.skipped }) })
+  }
   const notifyAll = async (mode: 'none' | 'important') => {
     const changes = Object.fromEntries(bulk.notify.map(a => [accountKey(a), { mode, off: [] as string[] }]))
     await act('bulk-notif', () => patchNotifSettings({ accounts: changes }),
@@ -153,6 +188,8 @@ export default function Accounts() {
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
       {accounts.error && <Msg kind="err">{accounts.error}</Msg>}
 
+      {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} />}
+
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy} highlight={Number(params.get('demande')) || null}
                  onOpen={openSheet} onReconnect={a => connect(a.platform, a.org_id ?? null)} onAct={act} home={home} />
 
@@ -174,6 +211,12 @@ export default function Accounts() {
                 <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} aria-pressed={selecting}
                         onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
                   <Icon name="check" size={16} />{selecting ? t('Annuler la sélection') : t('Sélectionner')}
+                </button>
+              )}
+              {tools.sections && selecting && toReconnect.length > 0 && (
+                <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }}
+                        onClick={() => setSelected(new Set(toReconnect.map(accountKey)))}>
+                  {t('Tous les comptes à reconnecter ({n})', { n: toReconnect.length })}
                 </button>
               )}
             </div>
@@ -199,6 +242,12 @@ export default function Accounts() {
               <button type="button" className="btn btn-sm" disabled={!bulk.share.length} onClick={() => setSharing(bulk.share.map(accountKey))}>
                 <Icon name="share" size={16} />{t('Donner accès')}
               </button>
+              <button type="button" className="btn btn-sm" disabled={!canAddToGroup(bulk.group, groups as ManagedGroup[], spaces)} onClick={() => setGrouping(bulk.group)}>
+                <Icon name="plus" size={16} />{t('Ajouter à un groupe')}
+              </button>
+              <button type="button" className="btn btn-sm" disabled={!bulk.reconnect.length || queue != null} onClick={startReconnect}>
+                <Icon name="refresh" size={16} />{t('Reconnecter')}
+              </button>
               <button type="button" className="btn btn-sm" disabled={!bulk.notify.length || busy != null} onClick={() => notifyAll('important')}>
                 <Icon name="bell" size={16} />{t('Seulement l’important')}
               </button>
@@ -210,6 +259,8 @@ export default function Accounts() {
           )}
         </>
       )}
+      {grouping && <AddToGroupSheet picked={grouping} onClose={() => setGrouping(null)}
+                                    onDone={m => { setGrouping(null); stopSelecting(); setMsg(m); reloadAll() }} />}
       {sharing && <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
                                    onDone={text => { setSharing(null); stopSelecting(); setMsg({ kind: 'ok', text }); reloadAll() }} />}
 
