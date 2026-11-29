@@ -405,5 +405,7 @@ async def test_new_instagram_permissions_notified_once(pg_session, cmenv, monkey
     monkeypatch.setattr(settings, "INSTAGRAM_EXTRA_SCOPES", f"{ig.SCOPE_COMMENTS},{ig.SCOPE_MESSAGES}")
     msgs = await cm_push.collect(db)
     assert [m["title"] for m in msgs] == ["Instagram : nouvelles permissions"] and "Comptes" in msgs[0]["body"]
-    assert [r.kind for r in await _rows(db, a)] == ["reconnect"]
+    rows = await _rows(db, a)
+    assert [r.kind for r in rows] == ["reconnect"]
+    assert rows[0].data["link"].startswith("/comptes?reconnect=instagram:")    # la page ouvre la fenêtre du compte
     assert await cm_push.collect(db) == []

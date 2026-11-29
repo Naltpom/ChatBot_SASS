@@ -187,6 +187,9 @@ def _link(kind: str, data: dict) -> str:
     if kind == "messages":
         return "/commentaires?vue=messages"
     if kind == "reconnect":
+        # La page Comptes ouvre alors la fenêtre « Reconnecter / Activer » de ce compte.
+        if data.get("platform") and data.get("account_id"):
+            return f"/comptes?reconnect={data['platform']}:{int(data['account_id'])}#{data['platform']}"
         return "/comptes"
     if kind == "storage":
         return "/bibliotheque"

@@ -1,7 +1,7 @@
 // Comptes connectés (TikTok, YouTube, Instagram) et groupes de comptes de l'espace courant
 // (comme cm/src/pages/Accounts.tsx). La connexion d'un compte passe par la page web de cm.chapote.fr,
 // ouverte dans le navigateur : la liste est relue au retour dans l'app.
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { AppState, View } from 'react-native'
 import { openAuthorize,
@@ -9,7 +9,7 @@ import { openAuthorize,
   PLATFORM_LABEL, PLATFORMS, type Account, type Group, type Order, type Platform, type ShareWhat, setYoutubeAccount } from '../lib/api'
 import { short } from '../lib/format'
 import { useLoad, useRole, useSession } from '../lib/session'
-import { Avatar, Button, Card, Empty, Field, GroupDot, H2, IconButton, Msg, PlatformLogo, Row, Screen, SearchField, Skeleton, Txt } from '../ui/kit'
+import { Avatar, Button, Card, Empty, Field, GroupDot, H2, IconButton, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { AccountNotifs, AccountRow, GroupEditor, TransferSheet, Transfers } from '../features/accounts/components'
 import { getPush, setPushPrefs, type PushState } from '../lib/push'
@@ -64,6 +64,13 @@ export default function Accounts() {
   }
 
   const all = accounts.data || []
+  // Arrivée depuis une notification (?reconnect=instagram:10) : fenêtre « Reconnecter / Activer » de ce compte.
+  const { reconnect } = useLocalSearchParams<{ reconnect?: string }>()
+  const [reco, setReco] = useState<string | null>(reconnect || null)
+  useEffect(() => { if (reconnect) setReco(reconnect) }, [reconnect])
+  const recoAcc = reco ? all.find(a => `${a.platform}:${a.id}` === reco) : undefined
+  const recoExpired = !!recoAcc?.needs_reconnect
+  const recoUpgrade = !recoExpired && recoAcc?.platform === 'instagram' && (recoAcc?.missing_scopes?.length ?? 0) > 0
   const reloadAll = () => { accounts.reload(); shown.reload(); transfers.reload(); requests.reload(); reloadGroups() }
   // Retour dans l'app (après la connexion d'un compte dans le navigateur) : comptes et transferts relus.
   useEffect(() => {
@@ -230,6 +237,19 @@ export default function Accounts() {
         <TransferSheet a={transferring} onClose={() => setTransferring(null)}
           onDone={txt => { setTransferring(null); setMsg({ kind: 'ok', text: txt }); reloadAll() }} />
       ) : null}
+      <Sheet visible={!!recoAcc} title={recoExpired ? t('Reconnecter {name}', { name: recoAcc?.name || '' }) : recoUpgrade ? t('Activer les nouvelles permissions') : (recoAcc?.name || '')}
+        onClose={() => setReco(null)}>
+        <View style={{ gap: space.md }}>
+          <Txt>{recoExpired ? t('La connexion a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.')
+            : recoUpgrade ? t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')
+            : t('Ce compte est déjà à jour : rien à faire.')}</Txt>
+          {(recoExpired || recoUpgrade) && recoAcc ? (
+            <Button kind="primary" title={recoExpired ? t('Reconnecter maintenant') : t('Activer maintenant')} loading={busy === recoAcc.platform}
+              onPress={() => { const p = recoAcc.platform; setReco(null); connect(p) }} />
+          ) : null}
+          <Button title={t('Plus tard')} onPress={() => setReco(null)} />
+        </View>
+      </Sheet>
       {sharing ? <ShareSheet what={sharing.what} label={sharing.label} org={sharing.org} onClose={() => setSharing(null)} /> : null}
       {editing ? (
         <GroupEditor group={editing === 'new' ? null : editing} org={editing === 'new' ? null : (editing as Group & { org_id?: number | null }).org_id ?? null}

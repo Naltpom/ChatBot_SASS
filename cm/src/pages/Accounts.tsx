@@ -15,6 +15,7 @@ import { GroupShareSheet } from './People'
 import { AccountPicker } from '../components/AccountPicker'
 import { Avatar, GroupDot, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { MoreMenu } from '../components/CommentCard'
+import { ReconnectDialog } from '../components/ReconnectDialog'
 import { fmtDateTime, short } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { SearchBox, SortControl, useListState } from '../components/list'
@@ -208,6 +209,11 @@ export default function Accounts() {
     } catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) } finally { setBusy(null) }
   }
   const [adding, setAdding] = useState(false)
+  // Arrivée depuis une notification (?reconnect=instagram:10) : fenêtre « Reconnecter / Activer » de ce compte.
+  const [reco, setReco] = useState<{ platform: Platform; accountId: number } | null>(() => {
+    const m = /^(tiktok|youtube|instagram):(\d+)$/.exec(new URLSearchParams(loc.search).get('reconnect') || '')
+    return m ? { platform: m[1] as Platform, accountId: Number(m[2]) } : null
+  })
   const [tab, setTab] = useState<Platform>(() => {
     const h = loc.hash.slice(1) as Platform
     return PLATFORMS.includes(h) ? h : PLATFORMS[0]
@@ -359,6 +365,7 @@ export default function Accounts() {
                        onDone={text => { setTransferring(null); setMsg({ kind: 'ok', text }); accounts.reload(); reloadGroups() }} />
       )}
       {sharing && <GroupShareSheet g={sharing} onClose={() => setSharing(null)} />}
+      {reco && <ReconnectDialog platform={reco.platform} accountId={reco.accountId} onClose={() => setReco(null)} />}
       {editing && (
         <GroupEditor group={editing === 'new' ? null : editing} accounts={all} onClose={() => setEditing(null)}
                      onSaved={g => { setEditing(null); reloadGroups(); setMsg({ kind: 'ok', text: t('Groupe « {group} » enregistré.', { group: g.name }) }) }} />
