@@ -8,6 +8,7 @@ import { AppState, Pressable, View } from 'react-native'
 import { acceptInvitation, declineInvitation, getNotifications, getProposalCount, PLATFORM_LABEL, type Invitation } from '../lib/api'
 import { FEATURES } from '../lib/features'
 import { avatarBadge, type Waiting } from '../lib/nav-logic'
+import { useNewsUnseen } from '../lib/news'
 import { onNotification } from '../lib/push'
 import { onNotificationsRead } from '../lib/notifBus'
 import { groupToken, useSession } from '../lib/session'
@@ -61,11 +62,12 @@ const ME: { to: string; label: string; icon: IconName; wait?: keyof Waiting; hin
   { to: '/library', label: 'Bibliothèque', icon: 'folder' },
   { to: '/drafts', label: 'À valider', icon: 'check', wait: 'drafts', hint: 'Vidéos préparées automatiquement depuis votre Drive' },
   { to: '/settings', label: 'Réglages', icon: 'settings' },
-  ...(FEATURES.whatsNew ? [{ to: '/whats-new', label: 'Quoi de neuf', icon: 'star' as IconName }] : []),
+  ...(FEATURES.whatsNew ? [{ to: '/whats-new', label: 'Quoi de neuf', icon: 'star' as IconName, wait: 'news' as const }] : []),
   { to: '/settings/help', label: 'Aide et avis', icon: 'info' },
 ]
 const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))
   : k === 'reconnect' ? (n > 1 ? t('{n} comptes à reconnecter', { n }) : t('{n} compte à reconnecter', { n }))
+  : k === 'news' ? (n > 1 ? t('{n} nouveautés', { n }) : t('{n} nouveauté', { n }))
   : t('{n} à valider', { n })
 
 export function HeaderActions() {
@@ -93,7 +95,8 @@ export function HeaderActions() {
     return () => { alive = false; clearInterval(timer); app.remove(); notif.remove(); seen() }
   }, [scope])
   // Comptes à reconnecter : seulement les miens (reconnecter est le geste du propriétaire).
-  const waiting: Waiting = { invitations: invitations.length, reconnect: accounts.filter(a => a.needs_reconnect && a.mine !== false).length, drafts }
+  const news = useNewsUnseen()
+  const waiting: Waiting = { invitations: invitations.length, reconnect: accounts.filter(a => a.needs_reconnect && a.mine !== false).length, drafts, news }
   const badge = avatarBadge(waiting)
   const what = (Object.keys(waiting) as (keyof Waiting)[]).filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
   return (

@@ -7,6 +7,7 @@ test('pastille de l’avatar : les invitations comptées, le reste en simple poi
   assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 1, drafts: 0 }), { kind: 'dot' })
   assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 0, drafts: 4 }), { kind: 'dot' })
   assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0 }), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 2 }), null)     // nouveautés : point sur leur ligne
 })
 
 test('puce « Afficher » : Planning, Stats et Commentaires seulement parmi les onglets', () => {
