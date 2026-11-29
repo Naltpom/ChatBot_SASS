@@ -887,11 +887,12 @@ body:has(.actionbar) .kc-root, body:has(.actionbar) .cm-assistant-bubble { displ
 /* ---------- Réglages (comme l'app : sommaire de rubriques, lignes cliquables) ---------- */
 /* Téléphone : sommaire puis rubrique en pleine page ; ordinateur : sommaire à gauche, rubrique à droite. */
 .settings { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
-.set-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1100px; }
+.set-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1100px; }
 .set-side { position: sticky; top: 88px; }
 .set-sum { gap: 12px; }
 .set-list { padding-top: 6px; padding-bottom: 6px; }
-.set-row.active { background: var(--surface-2); font-weight: 600; }
+.set-row.active { background: var(--surface-2); }
+.set-row.active > span > span:first-child { font-weight: 600; }
 .set-row.active + .set-row { border-top-color: transparent; }
 .set-me.active { border-color: var(--primary); }
 .set-card { gap: 6px; }
