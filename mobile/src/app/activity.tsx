@@ -55,6 +55,7 @@ export default function Activity() {
     else if (n.kind === 'reconnect') router.push('/accounts')
     else if (n.kind === 'comments' || n.kind === 'messages') router.push('/comments')
     else if (n.kind === 'storage') router.push('/storage')
+    else if ((n.kind as string) === 'new_login') router.push('/settings/security')   // « Nouvelle connexion » : appareils connectés
     else if (d.video_id) router.push(`/video/${d.video_id}`)
     else if (d.post_id) router.push({ pathname: '/post/[id]', params: { id: String(d.post_id) } })
   }
