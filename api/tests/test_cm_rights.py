@@ -64,6 +64,13 @@ async def test_group_admin_is_admin_of_its_group_only(pg_session, cmenv, tiktok)
         spaces = {s["org_id"]: s for s in (await c.as_(karim).get("/api/cm/spaces")).json()}
         assert spaces[org]["cm_role"] == "editor" and spaces[org]["group_ids"] == [ga["id"]]
         assert {x["key"]: x["role"] for x in (await c.as_(karim).get("/api/cm/me/capabilities")).json()["accounts"]} == {f"tiktok:{a1.id}": "admin"}
+        # Les personnes du groupe B (et la liste de l'équipe) ne lui sont pas montrées.
+        await c.as_(sophie).post(f"/api/cm/groups/{gb['id']}/shares", json={"email": "autre@t.dev"})
+        ppl = (await c.as_(karim).get(f"/api/cm/people?org_id={org}")).json()["people"]
+        assert {p["email"] for p in ppl} == {"sophie@t.dev", "karim@t.dev"}
+        team = (await c.as_(karim).get(f"/api/cm/team?org_id={org}")).json()
+        assert {m["email"] for m in team["members"]} == {"sophie@t.dev", "karim@t.dev"} and team["invitations"] == []
+        assert {p["email"] for p in (await c.as_(karim).get("/api/cm/sharing/people")).json()} == set()
 
         # Comptes du groupe B : ni transfert, ni déconnexion, ni groupe B partagé.
         assert (await c.as_(karim).post(f"/api/cm/accounts/tiktok/{a2.id}/transfer", json={"org_id": org, "to_email": "x@t.dev"})).status_code == 404

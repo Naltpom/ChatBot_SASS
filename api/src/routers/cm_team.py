@@ -28,11 +28,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.time import utcnow
-from src.models.cm import IG_MODE_API, CmGroup, CmMemberRole, CmTransfer
+from src.models.cm import IG_MODE_API, CmGroup, CmGroupShare, CmMemberRole, CmProfile, CmTransfer
 from src.models.user import Invitation, Membership, Organization, User
 from src.routers.cm import get_cm_user
 from src.routers.tiktok import Tenant, _tenant
-from src.services import cm_access
+from src.services import cm_access, cm_share
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
 from src.services import tiktok_service as tt
@@ -110,6 +110,8 @@ async def get_team(org_id: int, db: AsyncSession = Depends(get_db), user: User =
         invites.append({"id": i.id, "email": i.email, "org_role": i.role,
                         "cm_role": "admin" if i.role == "admin" else (r.role if r else "editor"),
                         "group_ids": r.group_ids if r else None})
+    if tenant.group_ids is not None:     # limité à des groupes : ni la liste de l'équipe, ni ses invitations
+        members, invites = [m for m in members if m["you"] or m["is_owner"]], []
     return {"org_id": org_id, "name": org.name, "my_role": tenant.cm_role, "my_group_ids": tenant.group_ids,
             "can_manage_members": tenant.role == "admin", "can_manage_roles": tenant.cm_role == "admin",
             "members": members, "invitations": invites}
@@ -395,8 +397,10 @@ async def claim(body: ClaimIn, db: AsyncSession = Depends(get_db), user: User = 
 # --------------------------------------------------------------------------
 # Un seul espace pour l'utilisateur : partager depuis l'espace perso le rend partageable (il devient
 # une équipe chapote.fr dont l'utilisateur est propriétaire ; comptes, groupes, planning, bibliothèque
-# y passent tels quels). Chaque personne a un rôle (admin | editor | viewer) et, sauf admin, un accès à
-# tous les comptes ou seulement à certains comptes / groupes.
+# y passent tels quels). On partage des GROUPES de comptes (cm_group_shares), avec un rôle par groupe.
+# Les routes /shares, PATCH /people et POST /people/remove ci-dessous sont celles de l'app d'avant la page
+# Partage : elles restent pour les versions déjà installées et passent par le partage par groupe, sans
+# jamais donner plus (voir chaque route). La page Partage utilise routers/cm_sharing.py.
 
 
 def _space_models():
@@ -426,36 +430,99 @@ async def ensure_shareable(db: AsyncSession, user: User, tenant: Tenant) -> Tena
     return await _tenant(db, user, org.id)
 
 
-def _scope_out(row: Optional[CmMemberRole], org_admin: bool) -> dict:
-    if org_admin or row is None or row.role == "admin" or (row.group_ids is None and row.account_keys is None):
+async def org_shares(db: AsyncSession, org_id: int, email: Optional[str] = None) -> list[CmGroupShare]:
+    """Partages des groupes de cette équipe (d'une personne si `email`)."""
+    stmt = select(CmGroupShare).join(CmGroup, CmGroup.id == CmGroupShare.group_id).where(CmGroup.organization_id == org_id)
+    if email is not None:
+        stmt = stmt.where(CmGroupShare.email == email.lower())
+    return list((await db.execute(stmt.order_by(CmGroupShare.created_at, CmGroupShare.id))).scalars())
+
+
+def _unrestricted(row: Optional[CmMemberRole]) -> bool:
+    return row is None or (row.group_ids is None and row.account_keys is None)
+
+
+def _scope_out(row: Optional[CmMemberRole], org_admin: bool, joined: bool = True, shares: list = ()) -> dict:
+    """Comptes auxquels la personne a accès : tous (admin de l'équipe, ou membre sans limite), sinon ses groupes
+    (partagés, acceptés ou en attente, et ceux d'avant) et comptes donnés un par un."""
+    if org_admin or (joined and _unrestricted(row)):
         return {"all": True, "groups": [], "accounts": []}
-    return {"all": False, "groups": [int(g) for g in row.group_ids or []], "accounts": list(row.account_keys or [])}
+    groups = {int(g) for g in (row.group_ids or [])} if row is not None else set()
+    groups |= {s.group_id for s in shares if s.status != "declined"}
+    return {"all": False, "groups": sorted(groups), "accounts": list(row.account_keys or []) if row is not None else []}
+
+
+def _person_role(org_admin: bool, row: Optional[CmMemberRole], shares: list, joined: bool) -> str:
+    """Rôle résumé d'une personne : admin de l'équipe, sinon le plus haut de ses groupes et de ses accès d'avant
+    (plafonné à « Peut publier » quand ces accès sont limités à des comptes)."""
+    if org_admin:
+        return "admin"
+    roles = [s.role for s in shares if s.status != "declined"]
+    if row is None:
+        if joined:
+            roles.append("editor")                     # membre sans rôle cm : éditeur de tous les comptes
+    elif _unrestricted(row):
+        roles.append(row.role if row.role in cm_access.LEVEL else "editor")
+    elif row.account_keys or set(row.group_ids or []) - {s.group_id for s in shares}:
+        roles.append(cm_access._cap(row.role))
+    return max(roles, key=lambda r: cm_access.LEVEL.get(r, 0)) if roles else "viewer"
+
+
+async def org_people(db: AsyncSession, org_id: int) -> list[dict]:
+    """Toutes les personnes qui ont (ou auront) accès à cette équipe : membres, invitations à l'équipe et personnes
+    invitées sur un groupe. {email, user, member, invite, row, shares, org_admin}."""
+    roles = {r.email: r for r in (await db.execute(select(CmMemberRole).where(CmMemberRole.organization_id == org_id))).scalars()}
+    shares: dict[str, list] = {}
+    for s in await org_shares(db, org_id):
+        shares.setdefault(s.email, []).append(s)
+    out: dict[str, dict] = {}
+    for u, m in (await db.execute(select(User, Membership).join(Membership, Membership.user_id == User.id)
+                                  .where(Membership.organization_id == org_id).order_by(Membership.created_at))).all():
+        email = (u.email or "").lower()
+        out[email] = {"email": email, "user": u, "member": m, "invite": None}
+    for i in (await db.execute(select(Invitation).where(Invitation.organization_id == org_id).order_by(Invitation.id))).scalars():
+        out.setdefault(i.email.lower(), {"email": i.email.lower(), "user": None, "member": None})["invite"] = i
+    pending = [e for e in shares if e not in out]
+    users = {(u.email or "").lower(): u for u in (await db.execute(select(User).where(
+        func.lower(User.email).in_(pending or [""])))).scalars()}
+    for e in pending:
+        out[e] = {"email": e, "user": users.get(e), "member": None, "invite": None}
+    for e, p in out.items():
+        p.setdefault("invite", None)
+        p["row"], p["shares"] = roles.get(e), shares.get(e, [])
+        p["org_admin"] = (p["member"] is not None and p["member"].role == "admin") or (p["invite"] is not None and p["invite"].role == "admin")
+    return list(out.values())
 
 
 @router.get("/people")
 async def people(org_id: Optional[int] = None, q: Optional[str] = None,
                  sort: Literal["added", "name", "role"] = "added", order: Literal["asc", "desc"] = "asc",
                  db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Qui a accès à cet espace, avec quel rôle et à quels comptes."""
+    """Qui a accès à cet espace, avec quel rôle et à quels comptes (invités sur un groupe compris)."""
     if org_id is None:
         return {"org_id": None, "my_role": "admin", "can_manage": True, "people": [
-            {"user_id": user.id, "name": user.name, "email": user.email, "role": "admin", "owner": True, "you": True,
-             "pending": False, "scope": {"all": True, "groups": [], "accounts": []}}]}
+            {"user_id": user.id, "name": cm_share.display_name(user), "email": user.email, "role": "admin", "owner": True,
+             "you": True, "pending": False, "scope": {"all": True, "groups": [], "accounts": []}}]}
     tenant = await _tenant(db, user, org_id)
     org = await db.get(Organization, org_id)
-    roles = {r.email: r for r in (await db.execute(select(CmMemberRole).where(CmMemberRole.organization_id == org_id))).scalars()}
     out = []
-    for u, m in (await db.execute(select(User, Membership).join(Membership, Membership.user_id == User.id)
-                                  .where(Membership.organization_id == org_id).order_by(Membership.created_at))).all():
-        r = roles.get((u.email or "").lower())
-        role = "admin" if m.role == "admin" else (r.role if r else "editor")
-        out.append({"user_id": u.id, "name": u.name, "email": u.email, "role": role, "owner": org.owner_user_id == u.id,
-                    "you": u.id == user.id, "pending": False, "scope": _scope_out(r, m.role == "admin")})
-    for i in (await db.execute(select(Invitation).where(Invitation.organization_id == org_id))).scalars():
-        r = roles.get(i.email.lower())
-        role = "admin" if i.role == "admin" else (r.role if r else "editor")
-        out.append({"user_id": None, "invitation_id": i.id, "name": None, "email": i.email, "role": role, "owner": False,
-                    "you": False, "pending": True, "scope": _scope_out(r, i.role == "admin")})
+    for p in await org_people(db, org_id):
+        if p["member"] is None and p["invite"] is None and all(s.status == "declined" for s in p["shares"]):
+            continue
+        joined = p["member"] is not None or p["invite"] is not None
+        pending = p["member"] is None and not any(s.status == "accepted" for s in p["shares"])
+        u = p["user"]
+        item = {"user_id": u.id if u and p["member"] else None, "name": cm_share.display_name(u) if u else None,
+                "email": u.email if u and p["member"] else p["email"], "role": _person_role(p["org_admin"], p["row"], p["shares"], joined),
+                "owner": bool(p["member"]) and org.owner_user_id == p["member"].user_id, "you": bool(u) and u.id == user.id,
+                "pending": pending, "scope": _scope_out(p["row"], p["org_admin"], joined, p["shares"])}
+        if p["invite"] is not None:
+            item["invitation_id"] = p["invite"].id
+        # Personne limitée à des groupes : elle ne voit que le propriétaire et les personnes de ses groupes.
+        if tenant.group_ids is not None and not (item["owner"] or item["you"] or set(tenant.group_ids) & {
+                s.group_id for s in p["shares"] if s.status != "declined"}):
+            continue
+        out.append(item)
     needle = (q or "").strip().lower() if isinstance(q, str) else ""
     if needle:
         out = [p for p in out if needle in f"{p['name'] or ''} {p['email']}".lower()]
@@ -475,7 +542,7 @@ class ShareIn(BaseModel):
     platform: Optional[Literal["tiktok", "youtube", "instagram"]] = None   # partager un compte…
     account_id: Optional[int] = None
     group_id: Optional[int] = None                                         # … ou un groupe
-    all: bool = False                                                      # … ou tout l'espace
+    all: bool = False                                                      # … ou tous les comptes
 
 
 async def _member_rows(db: AsyncSession, org_id: int, email: str):
@@ -488,69 +555,50 @@ async def _member_rows(db: AsyncSession, org_id: int, email: str):
     return member, invite, row
 
 
+def _shared_message(s: CmGroupShare) -> str:
+    if s.status == "accepted":
+        return f"Accès de {s.email} mis à jour."
+    return f"Invitation envoyée à {s.email} : l'accès s'ouvrira quand cette personne l'acceptera dans Partage."
+
+
 @router.post("/shares")
 async def share(body: ShareIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Partage un compte, un groupe ou tout l'espace avec une personne (ajoutée à l'espace si besoin)."""
+    """Ancienne route (app d'avant la page Partage) : partager un groupe, un compte ou tous les comptes. Elle passe par
+    le partage par groupe et ne donne jamais plus : un groupe → invitation sur ce groupe ; un compte (ou « tout ») →
+    invitation sur le groupe « Accès de <e-mail> », avec ce compte (ou tous les comptes d'aujourd'hui). Le niveau,
+    Admin compris, ne vaut que pour les comptes du groupe ; la personne est prévenue et accepte dans Partage."""
+    email = body.email.lower()
+    if body.group_id is not None and not body.all:
+        s = await share_group(body.group_id, GroupShareIn(email=email, role=body.role), db, user)
+        g = await db.get(CmGroup, body.group_id)
+        target = await cm_share.user_by_email(db, email)
+        return {"org_id": g.organization_id, "ok": True, "invited": target is None, "group_id": g.id, "share": s,
+                "message": _shared_message(await db.get(CmGroupShare, s["id"]))}
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "admin")
     if not await invite_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de partages : réessayez dans une heure.")
-    email = body.email.lower()
     if email == (user.email or "").lower():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "C'est votre propre adresse.")
-    item = None
-    if not body.all and body.role != "admin":
-        if body.group_id is not None:
-            g = await db.get(CmGroup, body.group_id)
-            if g is None or not cm_access._same_tenant(g, tenant):
-                raise HTTPException(status.HTTP_404_NOT_FOUND, "Groupe introuvable")
-            item = ("group", g.id)
-        elif body.platform and body.account_id is not None:
-            acc = await cm.get_account(db, tenant, body.platform, body.account_id)
-            item = ("account", f"{body.platform}:{acc.id}")
-        else:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez ce que vous partagez.")
+    if body.all:
+        keys = [(p, a.id) for p, a in await cm.tenant_accounts(db, tenant)]
+    elif body.platform and body.account_id is not None:
+        keys = [(body.platform, (await cm.get_account(db, tenant, body.platform, body.account_id)).id)]
+    else:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez ce que vous partagez.")
     tenant = await ensure_shareable(db, user, tenant)
-    org_id = tenant.org_id
-    member, invite, row = await _member_rows(db, org_id, email)
-    if member is not None and member.role == "admin":
-        return {"org_id": org_id, "ok": True, "message": f"{email} a déjà accès à tout (administrateur)."}
-    target = (await db.execute(select(User).where(func.lower(User.email) == email))).scalar_one_or_none()
-    org_role = "admin" if body.role == "admin" else "member"
-    created = False
-    if member is None and invite is None:
-        created = True
-        if target:
-            db.add(Membership(user_id=target.id, organization_id=org_id, role=org_role, permissions={}))
-        else:
-            db.add(Invitation(organization_id=org_id, email=email, role=org_role))
-    elif body.role == "admin":
-        if member is not None:
-            member.role = "admin"
-        if invite is not None:
-            invite.role = "admin"
-    if row is None:
-        row = CmMemberRole(organization_id=org_id, email=email,
-                           group_ids=[] if item else None, account_keys=[] if item else None)
-        if not created and item:      # personne déjà là sans restriction : elle garde tout
-            row.group_ids = row.account_keys = None
-        db.add(row)
-    row.role = body.role
-    if body.role == "admin" or body.all:
-        row.group_ids = row.account_keys = None
-    elif item and (row.group_ids is not None or row.account_keys is not None):
-        if item[0] == "group":
-            row.group_ids = sorted(set((row.group_ids or []) + [item[1]]))
-            row.account_keys = list(row.account_keys or [])
-        else:
-            row.account_keys = sorted(set((row.account_keys or []) + [item[1]]))
-            row.group_ids = list(row.group_ids or [])
+    member, invite, _ = await _member_rows(db, tenant.org_id, email)
+    if (member is not None and member.role == "admin") or (invite is not None and invite.role == "admin"):
+        return {"org_id": tenant.org_id, "ok": True, "message": f"{email} a déjà accès à tout (administrateur)."}
+    g = await cm_share.implicit_group(db, tenant, email)
+    await cm_share.add_accounts(db, g, keys)
+    s, notify = await cm_share.upsert_share(db, g, email, body.role, user)
+    if notify:
+        await cm_share.notify_invitation(db, s, g, user)
     await db.commit()
-    if created:
-        org = await db.get(Organization, org_id)
-        send_org_member_email(email, org.name, org_role, existing=target is not None,
-                              app_url=settings.CM_URL or settings.APP_URL, lang=await _invitee_lang(db, email, target))
-    return {"org_id": org_id, "ok": True, "invited": created and target is None}
+    target = await cm_share.user_by_email(db, email)
+    return {"org_id": tenant.org_id, "ok": True, "invited": target is None, "group_id": g.id,
+            "share": cm_share.share_out(s), "message": _shared_message(s)}
 
 
 class PersonPatch(BaseModel):
@@ -562,40 +610,67 @@ class PersonPatch(BaseModel):
     accounts: list[str] = Field(default_factory=list)
 
 
+LEGACY_NO_EXTEND = ("Cette version de l'app ne peut plus étendre l'accès d'une personne : mettez l'app à jour, "
+                    "ou utilisez « Donner accès » dans Partage sur cm.chapote.fr.")
+LEGACY_NO_ADMIN = ("Le niveau Admin ne vaut plus que pour les comptes d'un groupe : mettez l'app à jour pour le "
+                   "donner depuis Partage.")
+
+
 @router.patch("/people")
 async def update_person(body: PersonPatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Ancienne route (app d'avant la page Partage) : niveau et comptes d'une personne. Elle ne fait plus que réduire
+    ou changer de niveau : le niveau s'applique à ses groupes partagés et à ses accès d'avant ; des groupes / comptes
+    retirés de la liste perdent leur accès. Étendre l'accès, ou faire d'un membre un administrateur de tous les
+    comptes, est refusé avec un message traduit (cela passe par une invitation, que la personne accepte)."""
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "admin")
     email = body.email.lower()
     org = await db.get(Organization, body.org_id)
     member, invite, row = await _member_rows(db, body.org_id, email)
-    if member is None and invite is None:
+    shares = [s for s in await org_shares(db, body.org_id, email) if s.status != "declined"]
+    if member is None and invite is None and not shares:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Personne introuvable")
     if member is not None and (member.user_id == user.id or member.user_id == org.owner_user_id):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le rôle du propriétaire et le vôtre ne se changent pas ici.")
-    groups = await _valid_groups(db, body.org_id, body.groups) or []
-    keys = []
+    org_admin = (member is not None and member.role == "admin") or (invite is not None and invite.role == "admin")
+    current = _scope_out(row, org_admin, member is not None or invite is not None, shares)
+    groups = set(await _valid_groups(db, body.org_id, body.groups) or [])
+    keys = set()
     for k in body.accounts:
         p, _, a = k.partition(":")
         if p not in cm_access.MODELS or not a.isdigit():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte invalide.")
         await cm.get_account(db, tenant, p, int(a))
-        keys.append(f"{p}:{int(a)}")
-    # Rôle d'équipe chapote.fr aligné : admin cm = admin de l'équipe.
-    if member is not None:
-        if member.role == "admin" and body.role != "admin":
+        keys.add(f"{p}:{int(a)}")
+    want_all = body.all
+    if not current["all"] and (want_all or groups - set(current["groups"]) or keys - set(current["accounts"])):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, LEGACY_NO_EXTEND)
+    if body.role == "admin" and current["all"] and not org_admin:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, LEGACY_NO_ADMIN)
+    if org_admin and body.role != "admin":                 # admin de l'équipe rétrogradé : une réduction
+        if member is not None:
             await ensure_not_last_admin(db, body.org_id, "Il faut au moins un administrateur.")
-        member.role = "admin" if body.role == "admin" else "member"
-    if invite is not None:
-        invite.role = "admin" if body.role == "admin" else "member"
-    if row is None:
-        row = CmMemberRole(organization_id=body.org_id, email=email)
+            member.role = "member"
+        if invite is not None:
+            invite.role = "member"
+    if row is None and (member is not None or invite is not None) and (body.role != "editor" or not want_all):
+        row = CmMemberRole(organization_id=body.org_id, email=email, role=body.role)
         db.add(row)
-    row.role = body.role
-    if body.role == "admin" or body.all:
-        row.group_ids = row.account_keys = None
-    else:
-        row.group_ids, row.account_keys = sorted(set(groups)), sorted(set(keys))
+    if row is not None:
+        row.role = body.role
+        if not want_all:
+            row.group_ids = sorted({int(g) for g in (row.group_ids or [])} & groups if not current["all"] else groups)
+            row.account_keys = sorted(set(row.account_keys or []) & keys if not current["all"] else keys)
+    removed = []
+    for s in shares:
+        if not want_all and s.group_id not in groups:
+            removed.append(s.group_id)
+            await db.delete(s)
+        else:
+            s.role = body.role
+    await db.flush()
+    if removed:
+        await cm_access.recompute_member(db, body.org_id, email, removed=tuple(removed))
     await db.commit()
     return {"ok": True}
 
@@ -605,26 +680,32 @@ class PersonRef(BaseModel):
     email: EmailStr
 
 
-@router.post("/people/remove")
-async def remove_person(body: PersonRef, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Retire tout accès à l'espace (les comptes, le planning et la bibliothèque restent)."""
-    tenant = await _tenant(db, user, body.org_id)
-    cm_access.require(tenant, "admin")
-    email = body.email.lower()
-    org = await db.get(Organization, body.org_id)
-    member, invite, row = await _member_rows(db, body.org_id, email)
-    if member is None and invite is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Personne introuvable")
+async def remove_access(db: AsyncSession, org: Organization, email: str) -> bool:
+    """Retire tout accès de `email` à cette équipe : membre, invitation, rôle, groupes partagés (les comptes, le
+    planning et la bibliothèque restent). False si rien à retirer. Le propriétaire n'est jamais retiré."""
+    member, invite, row = await _member_rows(db, org.id, email)
+    shares = await org_shares(db, org.id, email)
+    if member is None and invite is None and not shares:
+        return False
     if member is not None:
         if member.user_id == org.owner_user_id:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le propriétaire de l'espace ne peut pas être retiré.")
         if member.role == "admin":
-            await ensure_not_last_admin(db, body.org_id, "Il faut au moins un administrateur.")
+            await ensure_not_last_admin(db, org.id, "Il faut au moins un administrateur.")
         await db.delete(member)
-    if invite is not None:
-        await db.delete(invite)
-    if row is not None:
-        await db.delete(row)
+    for x in [invite, row, *shares]:
+        if x is not None:
+            await db.delete(x)
+    return True
+
+
+@router.post("/people/remove")
+async def remove_person(body: PersonRef, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Retire tout accès à l'espace, groupes partagés compris (les comptes, le planning et la bibliothèque restent)."""
+    tenant = await _tenant(db, user, body.org_id)
+    cm_access.require(tenant, "admin")
+    if not await remove_access(db, await db.get(Organization, body.org_id), body.email.lower()):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Personne introuvable")
     await db.commit()
     return {"ok": True}
 
@@ -645,26 +726,10 @@ async def account_access(platform: Literal["tiktok", "youtube", "instagram"], ac
 
 
 # --------------------------------------------------------------------------
-# Partage par groupe (rôle par groupe) et invitations reçues ; droits par compte ; nom de l'espace perso
+# Partage par groupe (rôle par groupe) et invitations reçues ; droits par compte ; nom affiché, apparence
 # --------------------------------------------------------------------------
 
-from src.models.cm import CmGroupShare, CmProfile  # noqa: E402
-
-SHARE_ROLE_LABEL = {"admin": "Admin", "editor": "Peut publier", "viewer": "Lecture seule"}
-
-
-async def _owner_name(db: AsyncSession, org_id: Optional[int], owner_user_id: Optional[int]) -> Optional[str]:
-    uid = owner_user_id
-    if org_id:
-        org = await db.get(Organization, org_id)
-        uid = org.owner_user_id if org else None
-    u = await db.get(User, uid) if uid else None
-    return (u.name or u.email) if u else None
-
-
-def _share_out(s: CmGroupShare) -> dict:
-    return {"id": s.id, "group_id": s.group_id, "email": s.email, "role": s.role, "role_label": SHARE_ROLE_LABEL.get(s.role),
-            "status": s.status, "created_at": cm.iso(s.created_at), "responded_at": cm.iso(s.responded_at)}
+resend_limiter = RateLimiter("rl:cmresend:", 3, 3600)
 
 
 async def _group_admin(db: AsyncSession, user: User, group_id: int) -> tuple[CmGroup, Tenant]:
@@ -681,7 +746,7 @@ async def _group_admin(db: AsyncSession, user: User, group_id: int) -> tuple[CmG
 async def group_shares(group_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     g, _ = await _group_admin(db, user, group_id)
     rows = (await db.execute(select(CmGroupShare).where(CmGroupShare.group_id == g.id).order_by(CmGroupShare.created_at))).scalars()
-    return [_share_out(s) for s in rows]
+    return [cm_share.share_out(s) for s in rows]
 
 
 class GroupShareIn(BaseModel):
@@ -691,8 +756,8 @@ class GroupShareIn(BaseModel):
 
 @router.post("/groups/{group_id}/shares")
 async def share_group(group_id: int, body: GroupShareIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Partage un groupe avec une personne (rôle sur ce groupe). Elle le voit dans ses invitations et l'accepte.
-    Déjà acceptée : le rôle est mis à jour tout de suite."""
+    """Partage un groupe avec une personne (rôle sur ce groupe) : elle est prévenue (e-mail, cloche) et l'accepte
+    dans Partage. Déjà acceptée : le rôle est mis à jour tout de suite."""
     g, tenant = await _group_admin(db, user, group_id)
     if not await invite_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de partages : réessayez dans une heure.")
@@ -702,19 +767,31 @@ async def share_group(group_id: int, body: GroupShareIn, db: AsyncSession = Depe
     if not tenant.org_id:            # groupe de l'espace perso : une équipe est créée en arrière-plan (invisible)
         tenant = await ensure_shareable(db, user, tenant)
         g = await db.get(CmGroup, group_id)
-    s = (await db.execute(select(CmGroupShare).where(CmGroupShare.group_id == g.id, CmGroupShare.email == email))).scalar_one_or_none()
-    if s is None:
-        s = CmGroupShare(group_id=g.id, email=email, role=body.role, status="pending", invited_by_user_id=user.id)
-        db.add(s)
-    else:
-        s.role = body.role
-        if s.status == "declined":
-            s.status, s.responded_at = "pending", None
-    await db.flush()
-    if s.status == "accepted":
-        await cm_access.recompute_member(db, g.organization_id, email)
+    s, notify = await cm_share.upsert_share(db, g, email, body.role, user)
+    if notify:
+        await cm_share.notify_invitation(db, s, g, user)
     await db.commit()
-    return _share_out(s)
+    return cm_share.share_out(s)
+
+
+@router.post("/groups/{group_id}/shares/{share_id}/resend")
+async def resend_group_share(group_id: int, share_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Renvoie l'invitation (e-mail et cloche) à une personne qui n'a pas encore répondu."""
+    g, _ = await _group_admin(db, user, group_id)
+    s = await db.get(CmGroupShare, share_id)
+    if s is None or s.group_id != g.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Partage introuvable")
+    await resend_share(db, s, g, user)
+    await db.commit()
+    return cm_share.share_out(s)
+
+
+async def resend_share(db: AsyncSession, s: CmGroupShare, g: CmGroup, user: User) -> None:
+    if s.status != "pending":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette personne a déjà répondu à l'invitation.")
+    if not await resend_limiter.check(str(s.id)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Invitation déjà renvoyée plusieurs fois : réessayez dans une heure.")
+    await cm_share.notify_invitation(db, s, g, user)
 
 
 @router.delete("/groups/{group_id}/shares/{share_id}")
@@ -733,7 +810,7 @@ async def unshare_group(group_id: int, share_id: int, db: AsyncSession = Depends
 
 @router.get("/invitations")
 async def my_invitations(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Groupes partagés avec moi, en attente de réponse."""
+    """Groupes partagés avec moi, en attente de réponse : qui invite (nom affiché), propriétaire, niveau, comptes."""
     rows = (await db.execute(select(CmGroupShare, CmGroup).join(CmGroup, CmGroup.id == CmGroupShare.group_id).where(
         CmGroupShare.email == (user.email or "").lower(), CmGroupShare.status == "pending")
         .order_by(CmGroupShare.created_at))).all()
@@ -741,9 +818,9 @@ async def my_invitations(db: AsyncSession = Depends(get_db), user: User = Depend
     for s, g in rows:
         by = await db.get(User, s.invited_by_user_id) if s.invited_by_user_id else None
         n = len(await cm_access._group_accounts(db, g.id))
-        out.append({**_share_out(s), "group_name": g.name, "group_color": g.color, "accounts": n,
-                    "owner": await _owner_name(db, g.organization_id, g.owner_user_id),
-                    "invited_by": (by.name or by.email) if by else None})
+        out.append({**cm_share.share_out(s), "group_name": g.name, "group_color": g.color, "accounts": n,
+                    "org_id": g.organization_id, "owner": await cm_share.owner_name(db, g.organization_id, g.owner_user_id),
+                    "invited_by": cm_share.display_name(by)})
     return out
 
 
@@ -762,7 +839,7 @@ async def accept_invitation(share_id: int, db: AsyncSession = Depends(get_db), u
     await db.flush()
     await cm_access.recompute_member(db, g.organization_id, s.email)
     await db.commit()
-    return {**_share_out(s), "group_name": g.name, "org_id": g.organization_id}
+    return {**cm_share.share_out(s), "group_name": g.name, "org_id": g.organization_id}
 
 
 @router.post("/invitations/{share_id}/decline")
@@ -773,7 +850,7 @@ async def decline_invitation(share_id: int, db: AsyncSession = Depends(get_db), 
     await db.flush()
     await cm_access.recompute_member(db, g.organization_id, s.email)
     await db.commit()
-    return _share_out(s)
+    return cm_share.share_out(s)
 
 
 @router.get("/me/capabilities")
@@ -782,7 +859,7 @@ async def capabilities(db: AsyncSession = Depends(get_db), user: User = Depends(
     publication. key = « plateforme:id » ; role = admin | editor | viewer ; owner = nom du propriétaire."""
     accounts = []
     for t in await cm_access._all_tenants(db, user):
-        owner = await _owner_name(db, t.org_id, t.owner_user_id)
+        owner = await cm_share.owner_name(db, t.org_id, t.owner_user_id)
         for p, a in await cm.tenant_accounts(db, t):
             accounts.append({"key": f"{p}:{a.id}", "platform": p, "id": a.id, "org_id": t.org_id,
                              "role": cm_access.role_for(t, p, a.id), "owner": owner, "mine": t.org_id is None or
@@ -792,13 +869,14 @@ async def capabilities(db: AsyncSession = Depends(get_db), user: User = Depends(
 
 class ProfileIn(BaseModel):
     perso_name: Optional[str] = Field(None, max_length=80)
+    display_name: Optional[str] = Field(None, max_length=120)
     palette: Optional[Literal["warm", "ocean", "forest"]] = None
     theme: Optional[Literal["system", "light", "dark"]] = None
     language: Optional[Literal["system", "fr", "en"]] = None
 
 
-def _profile_out(p: Optional[CmProfile]) -> dict:
-    return {"perso_name": (p.perso_name if p else None) or "Espace perso",
+def _profile_out(p: Optional[CmProfile], user: User) -> dict:
+    return {"perso_name": (p.perso_name if p else None) or "Espace perso", "display_name": cm_share.display_name(user),
             "palette": (p.palette if p else None) or "warm", "theme": (p.theme if p else None) or "system",
             "language": (p.language if p else None) or "system",
             "prefs_rev": p.prefs_rev if p else 0}
@@ -806,19 +884,26 @@ def _profile_out(p: Optional[CmProfile]) -> dict:
 
 @router.get("/profile")
 async def get_profile(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Nom de l'espace perso et apparence (couleur, clair / sombre), communs au site et à l'app.
+    """Nom affiché (celui que voient les personnes avec qui je partage), nom de l'espace perso et apparence
+    (couleur, clair / sombre), communs au site et à l'app.
     `prefs_rev` : numéro de l'apparence ; un appareil ne réapplique que si ce numéro a changé."""
-    return _profile_out(await db.get(CmProfile, user.id))
+    return _profile_out(await db.get(CmProfile, user.id), user)
 
 
 @router.patch("/profile")
 async def set_profile(body: ProfileIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Champs envoyés seulement : nom de l'espace perso (vide = « Espace perso »), couleur, clair / sombre."""
+    """Champs envoyés seulement : nom affiché (= nom du compte, vu dans les invitations et les partages), nom de
+    l'espace perso (vide = « Espace perso »), couleur, clair / sombre."""
     p = await db.get(CmProfile, user.id)
     if p is None:
         p = CmProfile(user_id=user.id, prefs_rev=0)
         db.add(p)
     sent = body.model_fields_set
+    if "display_name" in sent:
+        name = " ".join((body.display_name or "").split())
+        if not name:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Donnez le nom que les autres verront.")
+        user.name = name
     if "perso_name" in sent:
         p.perso_name = (body.perso_name or "").strip() or None
     changed = False
@@ -829,4 +914,4 @@ async def set_profile(body: ProfileIn, db: AsyncSession = Depends(get_db), user:
     if changed:
         p.prefs_rev = (p.prefs_rev or 0) + 1
     await db.commit()
-    return _profile_out(p)
+    return _profile_out(p, user)
