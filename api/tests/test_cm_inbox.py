@@ -38,9 +38,10 @@ async def test_routine_account_comments_actions_and_sheet(pg_session, cmenv):
         h = c.as_(u)
         rows = (await h.get("/api/cm/inbox/comments?sort=likes")).json()
         assert [x["external_id"] for x in rows][:2] == ["c2", "c1"] and rows[0]["video_title"] == "Clair de lune"
-        assert len(rows) == 4
+        assert len(rows) == 3                       # r1 est la réponse du compte lui-même : pas « à traiter »
+        assert len((await h.get("/api/cm/inbox/comments?status=all")).json()) == 4
         acc_caps = (await h.get("/api/cm/inbox/accounts")).json()[0]
-        assert acc_caps["source"] == "routine" and acc_caps["reply"] and acc_caps["new"] == 4
+        assert acc_caps["source"] == "routine" and acc_caps["reply"] and acc_caps["new"] == 3
         # Réponse tapée dans cm : en file pour la routine, faite par elle.
         cid = next(x["id"] for x in rows if x["external_id"] == "c2")
         r = await h.post(f"/api/cm/comments/{cid}/reply", json={"text": "Merci Tom !"})
