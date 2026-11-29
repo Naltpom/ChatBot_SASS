@@ -104,18 +104,28 @@ liens signés, webhooks Meta). Refus : 403 (liste d'attente) ou 503 (maintenance
 `/profile` (apparence, langue), `/public-config`, `/health`, `/mobile/…` (connexion de l'app, identité,
 avis), les liens d'invitation et la partie publique de l'assistant.
 
-**Liste d'attente.** À sa première visite, la personne a sa place (numéro, à partir de `CM_WAITLIST_START`)
-et reçoit une fois l'e-mail « Votre place est réservée » (numéro, lien vers son profil bêta ; `welcomed_at`) ;
-elle remplit ensuite, si elle veut, son profil bêta : prénom (nom du compte, affiché sur le ticket), rôle, nombre de comptes, prix qu'elle serait prête à payer par mois
-(seulement gratuit, moins de 5 €, 5-10, 10-20, 20-50, plus de 50 €, ne sait pas ; répartition dans l'administration), pseudos Instagram / TikTok / YouTube, test de l'app
-Android (adresse du compte Google du téléphone : celle que Google Play demande pour le test fermé), message,
-« prévenez-moi à l'ouverture ». Elle peut effacer ses réponses (sa place reste) ; tout part avec le compte.
+**Liste d'attente.** À sa première visite, la personne a sa place (numéro, à partir de `CM_WAITLIST_START`), sans
+e-mail et sans ticket affiché : le site la fait passer par un questionnaire (tutoiement). Intro animée (« Salut
+Camille, tu es la 1 244ᵉ personne à rejoindre la bêta » ; prénom repris de Google, sinon demandé), puis une question
+par écran, la barre de progression partant de 40 % : rôle, nombre de comptes (passage automatique au clic), comptes
+gérés (plusieurs par réseau, compteur gris / orange / vert selon la tranche choisie), budget par mois (seulement
+gratuit, moins de 5 €, 5-10, 10-20, 20-50, plus de 50 €, ne sait pas), tests des apps Android et iPhone (de simples
+cases : on relance les volontaires quand l'app est prête), message et « préviens-moi à l'ouverture ». Chaque étape
+est enregistrée en brouillon (`PUT /me` avec `final: false`, `cm_waitlist.step` de 0 à 7) : la personne reprend où
+elle en était, l'administration voit où chacun s'arrête. « Finaliser ma demande » (`final: true`, défaut de l'app
+mobile) pose `filled_at`, affiche le ticket doré avec le récap modifiable, et envoie une fois l'e-mail « Ton ticket
+n° … » (`welcomed_at`). Sans finalisation, une relance part une fois, une semaine après l'inscription
+(`reminded_at`, tâche planifiée de `services/cm_jobs.py`, pas pour qui a effacé ses réponses). Elle peut effacer
+ses réponses (sa place reste) ; tout part avec le compte. En bêta privée, l'inscription ne propose pas l'accord IA
+(l'assistant n'est pas utilisable sur la liste d'attente ; demandé ensuite dans Réglages ou le chat).
 Site : `cm/src/pages/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/app/waitlist.tsx`, `maintenance.tsx`
 (démo web : `?demo=waitlist`, `waitlist-saved`, `maintenance`). En bêta privée, l'accueil et l'inscription
 disent « Rejoindre la bêta privée ».
 
 **Administration** (superadmin, Réglages → « Bêta et lancement », `/admin/beta`) : la liste et ses chiffres,
-« Donner l'accès bêta » (e-mail de bienvenue, avec le lien du test Android pour les testeurs), export CSV,
+la progression de chacun dans le questionnaire (pourcentage et étape, de 0 « compte créé » à 7 « finalisé »,
+et la répartition par étape), « Donner l'accès bêta » (e-mail de bienvenue, avec le lien du test Android pour les
+testeurs), export CSV (avec l'iPhone, tous les comptes et l'étape),
 « Adresses Google Play » (une par ligne, à importer dans la liste des testeurs de la Play Console), et
 « Prévenir l'ouverture » (une seule fois par personne, seulement quand `CM_APP_AVAILABLE=true`).
 

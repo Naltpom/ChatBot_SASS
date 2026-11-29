@@ -1,10 +1,13 @@
 """Lancement de cm.chapote.fr : état public, liste d'attente (formulaire bêta) et administration.
 
 - `GET  /api/cm/launch/status` (public) : bêta privée ou ouvert, maintenance et sa fin prévue.
-- `GET  /api/cm/launch/me` : mon accès (ok | waitlist | maintenance), mon formulaire, ma place. Première visite
-  sur la liste d'attente : la place est réservée tout de suite (ligne créée, numéro donné).
-- `PUT  /api/cm/launch/me` : remplir ou modifier mon formulaire bêta.
-- `DELETE /api/cm/launch/me` : effacer mes réponses (pseudos, message, test Android) et ne plus être prévenu ;
+- `GET  /api/cm/launch/me` : mon accès (ok | waitlist | maintenance), mon questionnaire, ma place. Première visite
+  sur la liste d'attente : la place est réservée tout de suite (ligne créée, numéro donné), sans e-mail.
+- `PUT  /api/cm/launch/me` : enregistrer le questionnaire. `final` faux = brouillon d'une étape (reprise au même
+  endroit, progression visible dans l'administration) ; `final` vrai (défaut, app mobile) = demande finalisée :
+  `filled_at`, et l'e-mail « ton ticket » une fois. Sans finalisation, une relance part une semaine après
+  l'inscription (services/cm_launch.remind_due).
+- `DELETE /api/cm/launch/me` : effacer mes réponses (pseudos, message, tests des apps) et ne plus être prévenu ;
   la place reste (quitter vraiment = supprimer son compte).
 - Superadmin : `GET /admin` (liste + chiffres), `POST /admin/{user_id}/access` (donner ou retirer
   l'accès bêta, e-mail de bienvenue), `GET /admin/export.csv` et `GET /admin/play.csv` (adresses à
@@ -15,11 +18,13 @@ Règles d'accès : services/cm_launch.py. Ces routes ne sont jamais bloquées pa
 import csv
 import io
 import re
+import time
+from datetime import timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,16 +33,16 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import get_current_user, require_superadmin
 from src.core.time import utcnow
-from src.i18n import tr
-from src.models.cm_launch import ACCOUNTS, PRICES, ROLES, CmWaitlist
+from src.i18n import tr, trf
+from src.models.cm_launch import ACCOUNTS, MAX_NETWORKS, NETWORKS, PRICES, ROLES, STEP_DONE, CmWaitlist
 from src.models.user import User
 from src.services import cm_launch as launch
-from src.services.email_service import HELLO_EMAIL, HELLO_FROM, _greeting, send_account_email
+from src.services.email_service import HELLO_EMAIL, HELLO_FROM, send_account_email
 from src.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/api/cm/launch", tags=["cm-launch"])
 
-form_limiter = RateLimiter("rl:cmlaunch:", 30, 3600)
+form_limiter = RateLimiter("rl:cmlaunch:", 120, 3600)   # questionnaire : un enregistrement par étape
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9._]{1,30}$")
 YOUTUBE_RE = re.compile(r"^(@[A-Za-z0-9._-]{3,30}|(https?://)?(www\.|m\.)?youtube\.com/[A-Za-z0-9@/._?=&-]{2,90})$")
@@ -84,6 +89,15 @@ def _youtube(value: Optional[str]) -> Optional[str]:
     return v
 
 
+def _account(p: str, value: Optional[str]) -> Optional[str]:
+    return _youtube(value) if p == "youtube" else _handle(value, "Instagram" if p == "instagram" else "TikTok")
+
+
+class NetIn(BaseModel):
+    p: Literal[NETWORKS]                                     # type: ignore[valid-type]
+    h: Optional[str] = Field(None, max_length=160)
+
+
 class FormIn(BaseModel):
     name: Optional[str] = Field(None, max_length=80)          # prénom ou nom affiché (compte Chapote)
     role: Optional[Literal[ROLES]] = None                    # type: ignore[valid-type]
@@ -92,11 +106,22 @@ class FormIn(BaseModel):
     instagram: Optional[str] = Field(None, max_length=120)
     tiktok: Optional[str] = Field(None, max_length=120)
     youtube: Optional[str] = Field(None, max_length=160)
+    # Tous les comptes, dans l'ordre (site) ; absent (app mobile) : les trois champs ci-dessus.
+    networks: Optional[list[NetIn]] = Field(None, max_length=MAX_NETWORKS)
     android: bool = False
+    ios: Optional[bool] = None                               # absent : inchangé (l'app mobile ne le connaît pas)
     play_email: Optional[str] = Field(None, max_length=254)
     notify: bool = True
     message: Optional[str] = Field(None, max_length=1000)
     lang: Optional[Literal["fr", "en"]] = None
+    step: Optional[int] = Field(None, ge=0, le=STEP_DONE)    # étape franchie (on ne recule jamais)
+    final: bool = True                                       # faux : brouillon d'une étape du questionnaire
+
+
+def _networks(e: CmWaitlist) -> list[dict]:
+    if e.networks is not None:
+        return [{"p": n["p"], "h": n["h"]} for n in e.networks if isinstance(n, dict) and n.get("p") in NETWORKS and n.get("h")]
+    return [{"p": p, "h": getattr(e, p)} for p in NETWORKS if getattr(e, p)]
 
 
 def _entry_out(e: Optional[CmWaitlist]) -> Optional[dict]:
@@ -104,7 +129,8 @@ def _entry_out(e: Optional[CmWaitlist]) -> Optional[dict]:
         return None
     return {
         "role": e.role, "accounts": e.accounts, "price": e.price, "instagram": e.instagram, "tiktok": e.tiktok,
-        "youtube": e.youtube, "android": e.android, "play_email": e.play_email, "notify": e.notify,
+        "youtube": e.youtube, "networks": _networks(e), "android": e.android, "ios": bool(e.ios),
+        "play_email": e.play_email, "notify": e.notify, "step": e.step or 0,
         "message": e.message, "created_at": e.created_at.isoformat() + "Z" if e.created_at else None,
         "filled_at": e.filled_at.isoformat() + "Z" if e.filled_at else None,
         "invited_at": e.invited_at.isoformat() + "Z" if e.invited_at else None,
@@ -142,8 +168,6 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
             e = await db.get(CmWaitlist, user.id)
     beta = user.cm_access == "beta"
     position = await _position(db, e)
-    if e is not None and access == launch.WAITLIST and e.welcomed_at is None:
-        await _send_welcome(db, user, e, position)
     return {
         **launch.public_state(),
         "access": access,
@@ -180,19 +204,34 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
     name = " ".join((body.name or "").split())
     if name:
         user.name = name
+    if body.networks is not None:
+        nets, seen = [], set()
+        for n in body.networks:
+            h = _account(n.p, n.h)
+            if h and (n.p, h.lower()) not in seen:
+                seen.add((n.p, h.lower()))
+                nets.append({"p": n.p, "h": h})
+    else:
+        nets = [{"p": p, "h": h} for p in NETWORKS if (h := _account(p, getattr(body, p)))]
     e.role = body.role
     e.accounts = body.accounts
     e.price = body.price
-    e.instagram = _handle(body.instagram, "Instagram")
-    e.tiktok = _handle(body.tiktok, "TikTok")
-    e.youtube = _youtube(body.youtube)
+    e.networks = nets or None
+    e.instagram, e.tiktok, e.youtube = (next((n["h"] for n in nets if n["p"] == p), None) for p in NETWORKS)
     e.android = body.android
     e.play_email = play if body.android else None
+    if body.ios is not None:
+        e.ios = body.ios
     e.notify = body.notify
     e.message = (body.message or "").strip()[:1000] or None
     e.lang = body.lang or ("en" if (request.headers.get("x-chapote-lang") or "").lower() == "en" else "fr")
-    e.updated_at = e.filled_at = utcnow()
+    e.step = STEP_DONE if body.final else max(e.step or 0, body.step or 0)
+    e.updated_at = utcnow()
+    if body.final:
+        e.filled_at = e.updated_at
     await db.commit()
+    if body.final and e.welcomed_at is None and await launch.access_for(db, user) == launch.WAITLIST:
+        await _send_welcome(db, user, e, await _position(db, e))
     return await _me_out(db, user)
 
 
@@ -200,9 +239,10 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
 async def clear_form(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     e = await db.get(CmWaitlist, user.id)
     if e is not None:
-        for k in ("role", "accounts", "price", "instagram", "tiktok", "youtube", "play_email", "message", "filled_at"):
+        for k in ("role", "accounts", "price", "instagram", "tiktok", "youtube", "networks", "play_email", "message", "filled_at"):
             setattr(e, k, None)
-        e.android = False
+        e.android = e.ios = False
+        e.step = 0
         e.notify = False
         e.updated_at = utcnow()
         await db.commit()
@@ -212,6 +252,10 @@ async def clear_form(db: AsyncSession = Depends(get_db), user: User = Depends(ge
 # --------------------------------------------------------------------------
 # Administration (superadmin)
 # --------------------------------------------------------------------------
+
+def _net_text(e: CmWaitlist) -> str:
+    return " ".join(f"{n['p']}:{n['h']}" for n in _networks(e))
+
 
 def _row(e: CmWaitlist, u: User) -> dict:
     return {"user_id": u.id, "email": u.email, "name": u.name, "cm_access": u.cm_access,
@@ -229,7 +273,8 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
         stmt = stmt.where(or_(func.lower(User.email).like(like), func.lower(User.name).like(like),
                               func.lower(func.coalesce(CmWaitlist.instagram, "")).like(like),
                               func.lower(func.coalesce(CmWaitlist.tiktok, "")).like(like),
-                              func.lower(func.coalesce(CmWaitlist.youtube, "")).like(like)))
+                              func.lower(func.coalesce(CmWaitlist.youtube, "")).like(like),
+                              func.lower(func.coalesce(cast(CmWaitlist.networks, String), "")).like(like)))
     if only == "android":
         stmt = stmt.where(CmWaitlist.android.is_(True))
     elif only == "waiting":
@@ -244,6 +289,8 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
     stats = {
         "total": await count(),
         "android": await count(CmWaitlist.android.is_(True)),
+        "ios": await count(CmWaitlist.ios.is_(True)),
+        "finished": await count(CmWaitlist.filled_at.isnot(None)),
         # Volontaires Android avec l'accès bêta : ceux de play.csv, à inviter au test Google Play.
         "android_beta": await count(CmWaitlist.android.is_(True), User.cm_access.in_(launch.GRANTED)),
         "notify": await count(CmWaitlist.notify.is_(True)),
@@ -253,6 +300,9 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
     prices = dict((await db.execute(select(CmWaitlist.price, func.count()).where(CmWaitlist.price.isnot(None))
                                     .group_by(CmWaitlist.price))).all())
     stats["prices"] = {p: int(prices.get(p, 0)) for p in PRICES}
+    # Où en sont les inscrits dans le questionnaire : nombre de personnes arrêtées à chaque étape (0 à 7).
+    steps = dict((await db.execute(select(CmWaitlist.step, func.count()).group_by(CmWaitlist.step))).all())
+    stats["steps"] = [int(steps.get(i, 0)) for i in range(STEP_DONE + 1)]
     return {**launch.public_state(), "stats": stats, "rows": [_row(e, u) for e, u in rows],
             "play_test_url": settings.CM_PLAY_TEST_URL or None}
 
@@ -262,40 +312,69 @@ class AccessIn(BaseModel):
     email: bool = True
 
 
+def _first_name(user: User) -> str:
+    """Prénom pour « Salut … » : le premier mot du nom du compte, sauf s'il vient de l'adresse e-mail (nom posé
+    par défaut à l'inscription par e-mail, même règle que cm/src/waitlist-logic.ts)."""
+    name = " ".join((user.name or "").split())
+    local = (user.email or "").split("@")[0].lower()
+    if not name or "@" in name or name.lower() in (local, local[:60], "nouveau compte"):
+        return ""
+    return name.split(" ")[0]
+
+
+def _hi(user: User, lang: Optional[str]) -> str:
+    first = _first_name(user)
+    return trf("Salut {},", lang, first) if first else tr("Salut,", lang)
+
+
 def _beta_email(user: User, e: Optional[CmWaitlist]) -> tuple[str, str]:
     lang = e.lang if e else None
     url = settings.CM_URL.rstrip("/")
-    lines = [_greeting(user.name or "", lang), "",
-             tr("Bonne nouvelle : vous faites partie de la bêta de Chapote CM. Votre accès est ouvert.", lang), "",
+    lines = [_hi(user, lang), "",
+             tr("Bonne nouvelle : tu fais partie de la bêta de Chapote CM. Ton accès est ouvert.", lang), "",
              f"{url}/planning", ""]
     if e is not None and e.android:
-        lines += [tr("Pour l'app Android : rejoignez le test sur Google Play avec le compte Google que vous nous avez donné.", lang)]
+        lines += [tr("Pour l'app Android : rejoins le test sur Google Play avec le compte Google de ton téléphone.", lang)]
         if settings.CM_PLAY_TEST_URL:
             # Pas seul sur sa ligne : sinon le gabarit en ferait un 2e bouton « Ouvrir Chapote CM ».
             lines += ["", tr("Lien du test Android : {}", lang).replace("{}", settings.CM_PLAY_TEST_URL)]
         lines += ["", tr("Google Play demande de garder l'app installée 14 jours pendant le test.", lang), ""]
-    lines += [tr("Vos retours sont la vraie monnaie de la bêta : répondez simplement à cet e-mail.", lang), "",
+    lines += [tr("Tes retours sont la vraie monnaie de la bêta : réponds simplement à cet e-mail.", lang), "",
               tr("Nathan, créateur de Chapote", lang)]
-    return tr("Votre accès à la bêta de Chapote CM", lang), "\n".join(lines)
+    return tr("Ton accès à la bêta de Chapote CM", lang), "\n".join(lines)
 
 
 def _welcome_email(user: User, e: CmWaitlist, position: Optional[int]) -> tuple[str, str]:
+    """Demande finalisée : le ticket et son numéro."""
     lang = e.lang
     url = settings.CM_URL.rstrip("/")
-    lines = [_greeting(user.name or "", lang), "",
-             tr("Votre place sur la liste de Chapote CM est réservée : vous êtes le n° {}.", lang)
-             .replace("{}", str(position or "")).replace("n° ", "n°\u00a0"), "",
-             tr("Nous ouvrons la bêta par petits groupes, pour écouter chaque retour. Vous recevrez un e-mail dès que votre accès est prêt.", lang), "",
-             tr("En attendant, complétez votre profil bêta (une minute) : c'est ce qui nous aide à choisir les premiers bêta-testeurs, et les testeurs de l'app Android passent en premier.", lang), "",
+    n = str(position or "")
+    lines = [_hi(user, lang), "",
+             tr("C'est validé : ton ticket pour la bêta de Chapote CM porte le n° {}.", lang)
+             .replace("{}", n).replace("n° ", "n°\u00a0"), "",
+             tr("J'ouvre la bêta par petits groupes, pour écouter chaque retour. Tu reçois un e-mail dès que ton accès est prêt.", lang), "",
              f"{url}/", "",
-             tr("Une question, une idée ? Répondez simplement à cet e-mail.", lang), "",
+             tr("Une question, une idée ? Réponds simplement à cet e-mail.", lang), "",
              tr("Nathan, créateur de Chapote", lang)]
-    return tr("Votre place est réservée · Chapote CM", lang), "\n".join(lines)
+    return tr("Ton ticket n° {} · Chapote CM", lang).replace("{}", n).replace("n° ", "n°\u00a0"), "\n".join(lines)
+
+
+def _reminder_email(user: User, e: CmWaitlist) -> tuple[str, str]:
+    """Une semaine après l'inscription, questionnaire pas finalisé."""
+    lang = e.lang
+    url = settings.CM_URL.rstrip("/")
+    lines = [_hi(user, lang), "",
+             tr("Ton inscription à la bêta de Chapote CM n'est pas encore finalisée : il me reste deux ou trois questions à te poser pour la valider.", lang), "",
+             tr("Ça prend une minute, et c'est ce qui m'aide à choisir les premiers bêta-testeurs.", lang), "",
+             f"{url}/", "",
+             tr("Une question, une idée ? Réponds simplement à cet e-mail.", lang), "",
+             tr("Nathan, créateur de Chapote", lang)]
+    return tr("Il te reste deux ou trois réponses · Chapote CM", lang), "\n".join(lines)
 
 
 async def _send_welcome(db: AsyncSession, user: User, e: CmWaitlist, position: Optional[int]) -> None:
-    """E-mail « vous êtes sur la liste », une seule fois par personne (réservation atomique : deux onglets
-    ouverts en même temps n'envoient qu'un e-mail). Aussi pour les inscrits d'avant cet e-mail, à leur visite."""
+    """E-mail « ton ticket », une seule fois par personne, à la finalisation du questionnaire (réservation
+    atomique : deux envois en même temps n'envoient qu'un e-mail)."""
     now = utcnow()
     res = await db.execute(sa_update(CmWaitlist).where(CmWaitlist.user_id == e.user_id, CmWaitlist.welcomed_at.is_(None))
                            .values(welcomed_at=now).execution_options(synchronize_session=False))
@@ -308,13 +387,55 @@ async def _send_welcome(db: AsyncSession, user: User, e: CmWaitlist, position: O
                        from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang)
 
 
+REMIND_AFTER = timedelta(days=7)
+REMIND_BATCH = 50
+REMIND_EVERY = 3600.0
+_remind_at = 0.0
+
+
+async def remind_unfinished(db: AsyncSession) -> int:
+    """Relance unique des inscrits dont le questionnaire n'est pas finalisé une semaine après l'inscription
+    (toujours sur la liste d'attente, e-mails acceptés). Rien quand cm est ouvert à tous. Renvoie le nombre d'envois."""
+    if launch.available():
+        return 0
+    rows = (await db.execute(
+        select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
+        .where(CmWaitlist.filled_at.is_(None), CmWaitlist.reminded_at.is_(None), CmWaitlist.notify.is_(True),
+               CmWaitlist.created_at <= utcnow() - REMIND_AFTER, User.is_active.is_(True),
+               or_(User.cm_access.is_(None), User.cm_access.notin_(launch.GRANTED)))
+        .order_by(CmWaitlist.created_at.asc()).limit(REMIND_BATCH))).all()
+    sent = 0
+    for e, u in rows:
+        if await launch.access_for(db, u) != launch.WAITLIST:
+            continue
+        res = await db.execute(sa_update(CmWaitlist).where(CmWaitlist.user_id == e.user_id, CmWaitlist.reminded_at.is_(None))
+                               .values(reminded_at=utcnow()).execution_options(synchronize_session=False))
+        await db.commit()
+        if not res.rowcount:
+            continue
+        subject, text = _reminder_email(u, e)
+        send_account_email([u.email], subject, text, error_label="cm waitlist reminder", kind="cm_waitlist_reminder",
+                           from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang)
+        sent += 1
+    return sent
+
+
+async def remind_due(db: AsyncSession) -> None:
+    """Tâche planifiée (services/cm_jobs.tick) : la relance, une fois par heure au plus."""
+    global _remind_at
+    if time.time() - _remind_at < REMIND_EVERY:
+        return
+    _remind_at = time.time()
+    await remind_unfinished(db)
+
+
 def _open_email(user: User, e: CmWaitlist) -> tuple[str, str]:
     lang = e.lang
     url = settings.CM_URL.rstrip("/")
-    lines = [_greeting(user.name or "", lang), "",
-             tr("Chapote CM est ouvert : vous pouvez planifier vos vidéos sur TikTok, YouTube et Instagram dès maintenant.", lang), "",
+    lines = [_hi(user, lang), "",
+             tr("Chapote CM est ouvert : tu peux planifier tes vidéos sur TikTok, YouTube et Instagram dès maintenant.", lang), "",
              f"{url}/planning", "",
-             tr("Vous recevez cet e-mail parce que vous avez demandé à être prévenu à l'ouverture.", lang), "",
+             tr("Tu reçois cet e-mail parce que tu as demandé à être prévenu à l'ouverture.", lang), "",
              tr("Nathan, créateur de Chapote", lang)]
     return tr("Chapote CM est ouvert", lang), "\n".join(lines)
 
@@ -350,12 +471,13 @@ async def admin_export(db: AsyncSession = Depends(get_db), _: User = Depends(req
     rows = (await db.execute(select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
                              .order_by(CmWaitlist.created_at.asc()))).all()
     out = [["email", "nom", "acces", "role", "comptes", "prix_par_mois", "instagram", "tiktok", "youtube", "android",
-            "email_google_play", "prevenir", "message", "inscrit_le"]]
+            "email_google_play", "prevenir", "message", "inscrit_le", "iphone", "tous_les_comptes", "etape"]]
     for e, u in rows:
         out.append([u.email, u.name, u.cm_access or "liste", e.role or "", e.accounts or "", e.price or "", e.instagram or "",
                     e.tiktok or "", e.youtube or "", "oui" if e.android else "non", e.play_email or "",
                     "oui" if e.notify else "non", (e.message or "").replace("\n", " "),
-                    e.created_at.strftime("%Y-%m-%d %H:%M") if e.created_at else ""])
+                    e.created_at.strftime("%Y-%m-%d %H:%M") if e.created_at else "", "oui" if e.ios else "non",
+                    _net_text(e), f"{e.step or 0}/{STEP_DONE}"])
     return _csv(out, "chapote-cm-beta.csv")
 
 

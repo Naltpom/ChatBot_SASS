@@ -577,7 +577,11 @@ THEMES: dict[str, EmailTheme] = {
     # — Chapote CM (cm.chapote.fr) : orange de l'app, logo et pied de page de cm —
     "cm_waitlist": EmailTheme(
         accent="#C93F17", wash="#FFF1EA", eyebrow="LISTE D'ATTENTE",
-        eyebrow_color="#B23612", emoji="🎟️", cta="Compléter mon profil bêta",
+        eyebrow_color="#B23612", emoji="🎟️", cta="Voir mon ticket",
+        layout="hero", product="cm"),
+    "cm_waitlist_reminder": EmailTheme(
+        accent="#C93F17", wash="#FFF1EA", eyebrow="BÊTA",
+        eyebrow_color="#B23612", emoji="✍️", cta="Finaliser ma demande",
         layout="hero", product="cm"),
     "cm_beta": EmailTheme(
         accent="#C93F17", wash="#FFF1EA", eyebrow="BÊTA",

@@ -65,10 +65,8 @@ async def test_waitlist_blocks_new_accounts_only(pg_session, beta):
         assert me["access"] == "waitlist" and me["staff"] is False and me["position"] == 478 and me["total"] == 1
         assert me["entry"]["filled_at"] is None and me["entry"]["notify"] is True
         assert (await c.http.get("/api/cm/launch/me")).json()["total"] == 1      # pas de doublon
-        # E-mail « vous êtes sur la liste », une seule fois, avec le numéro.
-        welcome = [m for m in beta if m["to"] == ["new@t.dev"]]
-        assert len(welcome) == 1 and "n°\u00a0478" in welcome[0]["text"] and "réservée" in welcome[0]["subject"]
-        assert welcome[0]["kind"] == "cm_waitlist"                               # gabarit Chapote CM, pas chapote.fr
+        # Pas d'e-mail à l'arrivée : le ticket part quand le questionnaire est finalisé.
+        assert [m for m in beta if m["to"] == ["new@t.dev"]] == []
         assert (await c.http.get("/api/cm/public-config")).status_code == 200
         assert (await c.http.get("/api/cm/profile")).status_code == 200      # apparence et langue du compte
         for u in (old, tester, admin):
@@ -196,7 +194,9 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         data = (await h.get("/api/cm/launch/admin")).json()
         assert data["stats"]["prices"] == {"gratuit": 1, "0-5": 0, "5-10": 1, "10-20": 0, "20-50": 0, "50+": 0, "nsp": 0}
         del data["stats"]["prices"]
-        assert data["stats"] == {"total": 3, "android": 1, "android_beta": 0, "notify": 3, "beta": 0, "to_notify": 3}
+        assert data["stats"].pop("steps") == [1, 0, 0, 0, 0, 0, 0, 2]
+        assert data["stats"] == {"total": 3, "android": 1, "ios": 0, "finished": 2, "android_beta": 0, "notify": 3, "beta": 0,
+                                 "to_notify": 3}
         assert [r["email"] for r in data["rows"]] == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
         assert data["rows"][2]["filled_at"] is None
         assert [r["email"] for r in (await h.get("/api/cm/launch/admin?only=android")).json()["rows"]] == ["a@t.dev"]
@@ -204,8 +204,8 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         # Pas encore de testeur accepté : la liste Google Play est vide.
         assert (await h.get("/api/cm/launch/admin/play.csv")).text.strip() == ""
         assert "a.phone@gmail.com" in (await h.get("/api/cm/launch/admin/play.csv?only_beta=false")).text
-        # Chaque inscrit a reçu une fois l'e-mail « vous êtes sur la liste ».
-        assert sorted(m["to"][0] for m in beta if m["error_label"] == "cm waitlist welcome") == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
+        # E-mail « ton ticket » : seulement ceux qui ont finalisé (formulaire de l'app mobile : final par défaut).
+        assert sorted(m["to"][0] for m in beta if m["error_label"] == "cm waitlist welcome") == ["a@t.dev", "b@t.dev"]
         # Accès bêta donné : e-mail avec le lien du test Android, accès ouvert.
         r = await h.post(f"/api/cm/launch/admin/{a.id}/access", json={"access": "beta"})
         assert r.status_code == 200 and r.json()["cm_access"] == "beta"
@@ -250,3 +250,82 @@ async def test_scheduled_opening(pg_session, beta, monkeypatch):
         st = (await c.http.get("/api/cm/launch/status")).json()
         assert st["available"] is True and st["opens_at"] is None and st["waitlist_count"] is None
         assert (await c.as_(u).get("/api/cm/config")).status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_questionnaire_drafts_networks_and_ticket_email(pg_session, beta):
+    """Questionnaire du site : une étape = un brouillon (final faux), plusieurs comptes par réseau, test iPhone ;
+    la finalisation pose filled_at et envoie l'e-mail du ticket, une fois."""
+    u = await _user(pg_session, "nathan.provost@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        assert (await h.get("/api/cm/launch/me")).json()["entry"]["step"] == 0
+        r = await h.put("/api/cm/launch/me", json={"role": "cm", "step": 2, "final": False})
+        e = r.json()["entry"]
+        assert r.status_code == 200 and e["step"] == 2 and e["filled_at"] is None and e["role"] == "cm"
+        # Retour en arrière : l'étape franchie ne recule pas.
+        assert (await h.put("/api/cm/launch/me", json={"role": "cm", "step": 1, "final": False})).json()["entry"]["step"] == 2
+        nets = [{"p": "instagram", "h": "@kiwi.signal"}, {"p": "tiktok", "h": ""}, {"p": "instagram", "h": "https://instagram.com/kiwi_two/"},
+                {"p": "youtube", "h": "ghosthands"}, {"p": "instagram", "h": "Kiwi.Signal"}]
+        r = await h.put("/api/cm/launch/me", json={"role": "cm", "accounts": "6-20", "networks": nets, "step": 4, "final": False})
+        e = r.json()["entry"]
+        assert e["networks"] == [{"p": "instagram", "h": "kiwi.signal"}, {"p": "instagram", "h": "kiwi_two"},
+                                 {"p": "youtube", "h": "@ghosthands"}]                          # vides et doublons retirés
+        assert (e["instagram"], e["tiktok"], e["youtube"]) == ("kiwi.signal", None, "@ghosthands")  # premier de chaque réseau
+        r = await h.put("/api/cm/launch/me", json={"networks": [{"p": "tiktok", "h": "pas un pseudo !"}], "final": False})
+        assert r.status_code == 422
+        assert (await h.put("/api/cm/launch/me", json={"networks": [{"p": "x", "h": "a"}], "final": False})).status_code == 422
+        assert not [m for m in beta if m["error_label"] == "cm waitlist welcome"]               # brouillons : pas d'e-mail
+        body = {"name": "Nathan Provost", "role": "cm", "accounts": "6-20", "price": "10-20", "networks": nets[:1],
+                "android": True, "ios": True, "notify": True, "message": "Gagner du temps"}
+        r = await h.put("/api/cm/launch/me", json=body)
+        e = r.json()["entry"]
+        assert e["step"] == 7 and e["filled_at"] is not None and e["ios"] is True and e["android"] is True
+        welcome = [m for m in beta if m["error_label"] == "cm waitlist welcome"]
+        assert len(welcome) == 1 and welcome[0]["kind"] == "cm_waitlist"
+        assert "n°\u00a0478" in welcome[0]["subject"] and welcome[0]["text"].startswith("Salut Nathan,")
+        # Modifier depuis le ticket : nouvelle finalisation, pas de second e-mail ; l'app mobile (sans ios) n'y touche pas.
+        await h.put("/api/cm/launch/me", json={**body, "price": "20-50"})
+        r = await h.put("/api/cm/launch/me", json={"role": "cm", "instagram": "kiwi.signal", "android": False})
+        assert r.json()["entry"]["ios"] is True and r.json()["entry"]["networks"] == [{"p": "instagram", "h": "kiwi.signal"}]
+        assert len([m for m in beta if m["error_label"] == "cm waitlist welcome"]) == 1
+        # Effacer : retour au début du questionnaire.
+        e = (await h.delete("/api/cm/launch/me")).json()["entry"]
+        assert e["step"] == 0 and e["networks"] == [] and e["ios"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_reminder_one_week_after_signup_once(pg_session, beta, monkeypatch):
+    from datetime import timedelta
+    from src.core.time import utcnow
+    from src.models.cm_launch import CmWaitlist
+    old = await _user(pg_session, "old.one@t.dev")
+    done = await _user(pg_session, "done@t.dev")
+    fresh = await _user(pg_session, "fresh@t.dev")
+    quiet = await _user(pg_session, "quiet@t.dev")
+    tester = await _user(pg_session, "tester@t.dev", cm_access="beta")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        for x in (old, done, fresh, quiet, tester):
+            await c.as_(x).get("/api/cm/launch/me")
+        await c.as_(done).put("/api/cm/launch/me", json={"role": "cm"})
+        await c.as_(quiet).delete("/api/cm/launch/me")                   # plus d'e-mails
+    week_ago = utcnow() - timedelta(days=8)
+    for x in (old, done, quiet, tester):
+        e = await pg_session.get(CmWaitlist, x.id)
+        if e is not None:
+            e.created_at = week_ago
+    await pg_session.commit()
+    assert await launch_router.remind_unfinished(pg_session) == 1
+    sent = [m for m in beta if m["error_label"] == "cm waitlist reminder"]
+    assert [m["to"] for m in sent] == [["old.one@t.dev"]] and sent[0]["kind"] == "cm_waitlist_reminder"
+    assert sent[0]["text"].startswith("Salut,") and "finalisée" in sent[0]["text"]       # nom tiré de l'adresse : pas de prénom
+    assert await launch_router.remind_unfinished(pg_session) == 0                        # une seule fois
+    monkeypatch.setattr(settings, "CM_APP_AVAILABLE", True)
+    e = await pg_session.get(CmWaitlist, old.id)
+    e.reminded_at = None
+    await pg_session.commit()
+    assert await launch_router.remind_unfinished(pg_session) == 0                        # ouvert à tous : plus de relance

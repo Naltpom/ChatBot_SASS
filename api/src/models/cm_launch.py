@@ -6,7 +6,7 @@ Ses pseudos sur les réseaux, l'adresse de son compte Google (celle que Google P
 fermé Android), et ce qu'elle accepte : être prévenue à l'ouverture, tester l'app Android. Supprimée avec
 le compte. L'accès lui-même est sur `users.cm_access`.
 """
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, text
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, Text, text
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -15,6 +15,12 @@ ROLES = ("cm", "createur", "agence", "marque", "autre")
 ACCOUNTS = ("1", "2-5", "6-20", "20+")
 # Prix prêt à payer par mois : seulement gratuit, fourchettes en euros, ne sait pas.
 PRICES = ("gratuit", "0-5", "5-10", "10-20", "20-50", "50+", "nsp")
+NETWORKS = ("instagram", "tiktok", "youtube")
+MAX_NETWORKS = 30
+# Questionnaire de la liste d'attente (cm/src/pages/Waitlist.tsx), une étape par écran. `step` = dernière étape
+# franchie : 0 compte créé, 1 bienvenue (prénom), 2 profil, 3 comptes, 4 réseaux, 5 budget, 6 tests des apps,
+# 7 demande finalisée (= `filled_at` posé).
+STEP_DONE = 7
 
 
 class CmWaitlist(Base):
@@ -27,7 +33,12 @@ class CmWaitlist(Base):
     instagram = Column(String(60), nullable=True)            # pseudo sans @
     tiktok = Column(String(60), nullable=True)
     youtube = Column(String(120), nullable=True)             # @pseudo ou lien de chaîne
+    # Tous les comptes indiqués, dans l'ordre : [{"p": "instagram" | "tiktok" | "youtube", "h": "pseudo"}].
+    # instagram / tiktok / youtube ci-dessus = le premier de chaque réseau (export, recherche, app mobile).
+    networks = Column(JSON, nullable=True)
     android = Column(Boolean, nullable=False, default=False, server_default=text("false"))  # veut tester l'app Android
+    ios = Column(Boolean, nullable=False, default=False, server_default=text("false"))      # veut tester l'app iPhone
+    step = Column(Integer, nullable=False, default=0, server_default=text("0"))            # dernière étape franchie
     play_email = Column(String(254), nullable=True)          # compte Google du téléphone (test fermé)
     notify = Column(Boolean, nullable=False, default=True, server_default=text("true"))    # prévenu à l'ouverture
     message = Column(Text, nullable=True)                    # « ce que j'attends de l'app », 1000 caractères
@@ -35,6 +46,7 @@ class CmWaitlist(Base):
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
     filled_at = Column(DateTime, nullable=True)              # profil bêta rempli (NULL = seulement inscrit)
-    welcomed_at = Column(DateTime, nullable=True)            # e-mail « vous êtes sur la liste » envoyé (une fois)
+    welcomed_at = Column(DateTime, nullable=True)            # e-mail « ton ticket » envoyé à la finalisation (une fois)
+    reminded_at = Column(DateTime, nullable=True)            # relance « il te reste deux ou trois réponses » (une fois)
     invited_at = Column(DateTime, nullable=True)             # accès bêta donné (e-mail envoyé)
     notified_at = Column(DateTime, nullable=True)            # e-mail d'ouverture envoyé

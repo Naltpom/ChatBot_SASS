@@ -17,6 +17,12 @@ type Only = '' | 'waiting' | 'android' | 'beta'
 const ACCOUNTS: Record<string, string> = { '1': '1 compte', '2-5': '2 à 5 comptes', '6-20': '6 à 20 comptes', '20+': 'Plus de 20 comptes' }
 const PRICE: Record<string, string> = { gratuit: 'Gratuit seulement', '0-5': 'Moins de 5 €', '5-10': '5 à 10 €', '10-20': '10 à 20 €', '20-50': '20 à 50 €', '50+': 'Plus de 50 €', nsp: 'Prix : ne sait pas' }
 const ROLE: Record<string, string> = { cm: 'Community manager', createur: 'Créateur ou créatrice', agence: 'Agence', marque: 'Marque', autre: 'Autre' }
+// Étapes du questionnaire de la liste d'attente (pages/waitlist-wizard.ts, cm_waitlist.step) : dernière franchie.
+const STEPS = ['Compte créé', 'Bienvenue', 'Profil', 'Nombre de comptes', 'Réseaux', 'Budget', 'Tests des apps', 'Finalisé']
+const LAST = STEPS.length - 1
+const stepPct = (n: number) => Math.round((Math.min(LAST, Math.max(0, n)) / LAST) * 100)
+const netUrl = (p: string, h: string) => p === 'instagram' ? `https://www.instagram.com/${h}/` : p === 'tiktok' ? `https://www.tiktok.com/@${h}`
+  : h.startsWith('@') ? `https://www.youtube.com/${h}` : h.startsWith('http') ? h : `https://${h}`
 
 const day = (iso: string | null) => {
   if (!iso) return ''
@@ -83,16 +89,37 @@ export default function BetaAdmin() {
 
       <div className="kpis">
         {s ? <>
-          <div className="kpi"><div className="kpi-label">{t('Inscrits sur la liste')}</div><div className="kpi-value">{s.total}</div></div>
+          <div className="kpi"><div className="kpi-label">{t('Inscrits sur la liste')}</div><div className="kpi-value">{s.total}</div>
+            {s.finished != null && <div className="kpi-sub">{t('{n} questionnaires finalisés', { n: s.finished })}</div>}</div>
           {/* s.android : volontaires (accès bêta ou non) ; s.android_beta : ceux de « Adresses Google Play » à inviter. */}
           <div className="kpi"><div className="kpi-label">{t('Volontaires pour l’app Android')}</div><div className="kpi-value">{s.android}</div>
             <div className="kpi-sub">{t('{n} à inviter (12 minimum pour Google Play)', { n: s.android_beta ?? 0 })}</div></div>
+          {s.ios != null && <div className="kpi"><div className="kpi-label">{t('Volontaires pour l’app iPhone')}</div><div className="kpi-value">{s.ios}</div></div>}
           <div className="kpi"><div className="kpi-label">{t('Accès bêta donnés')}</div><div className="kpi-value">{s.beta}</div></div>
           <div className="kpi"><div className="kpi-label">{t('À prévenir à l’ouverture')}</div><div className="kpi-value">{s.to_notify}</div></div>
         </> : <Skeleton h={104} n={4} />}
       </div>
 
       <JourneyFunnel />
+
+      {s?.steps && s.total > 0 && (
+        <div className="card col" style={{ gap: 10 }}>
+          <h2 style={{ fontSize: 17, margin: 0 }}>{t('Où en sont les inscrits dans le questionnaire')}</h2>
+          <p className="muted small" style={{ margin: 0 }}>{t('Dernière étape franchie par chaque personne. Sans finalisation, une relance part une semaine après l’inscription.')}</p>
+          {(() => {
+            const max = Math.max(...s.steps!)
+            return s.steps!.map((n, i) => (
+              <div key={i} className="row-nw" style={{ gap: 10 }}>
+                <span className="small" style={{ width: 190, flex: 'none' }}><b>{i}</b> · {t(STEPS[i])} <span className="muted">({stepPct(i)} %)</span></span>
+                <span style={{ flex: 1, height: 10, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
+                  <span style={{ display: 'block', height: '100%', width: `${max ? (n / max) * 100 : 0}%`, background: i === LAST ? 'var(--ok)' : 'var(--primary)', borderRadius: 99 }} />
+                </span>
+                <span className="small strong" style={{ width: 28, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{n}</span>
+              </div>
+            ))
+          })()}
+        </div>
+      )}
 
       {s && Object.values(s.prices).some(Boolean) && (
         <div className="card col" style={{ gap: 10 }}>
@@ -139,11 +166,14 @@ export default function BetaAdmin() {
       {info && <Msg kind="ok">{info}</Msg>}
 
       {!data ? <Skeleton h={90} n={4} /> : data.rows.length === 0 ? (
-        <Empty title={t('Personne pour l’instant')} icon="users">{t('Les inscrits apparaissent ici dès qu’ils remplissent leur profil bêta.')}</Empty>
+        <Empty title={t('Personne pour l’instant')} icon="users">{t('Les inscrits apparaissent ici dès leur arrivée sur la liste d’attente.')}</Empty>
       ) : (
         <ul className="col" style={{ listStyle: 'none', margin: 0, padding: 0, gap: 10 }}>
           {data.rows.map(r => {
             const granted = r.cm_access === 'beta' || r.cm_access === 'actif'
+            const step = Math.min(LAST, r.step ?? (r.filled_at ? LAST : 0))
+            const nets = r.networks?.length ? r.networks
+              : (['instagram', 'tiktok', 'youtube'] as const).filter(p => r[p]).map(p => ({ p, h: r[p] as string }))
             return (
               <li key={r.user_id} className="card col" style={{ gap: 8 }}>
                 <div className="card-head">
@@ -159,14 +189,22 @@ export default function BetaAdmin() {
                       </button>
                     : <button type="button" className="btn btn-sm btn-primary" disabled={busy === r.user_id} onClick={() => grant(r, 'beta')}>{t('Donner l’accès bêta')}</button>}
                 </div>
+                <div className="row-nw small" style={{ gap: 10 }} title={t('Étape {i} sur {n} : {label}', { i: step, n: LAST, label: t(STEPS[step]) })}>
+                  <span style={{ flex: 'none', width: 120, height: 8, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
+                    <span style={{ display: 'block', height: '100%', width: `${stepPct(step)}%`, background: step === LAST ? 'var(--ok)' : 'var(--primary)', borderRadius: 99 }} />
+                  </span>
+                  <span><b>{stepPct(step)} %</b> <span className="muted">· {step}/{LAST} · {t(STEPS[step])}</span></span>
+                </div>
                 <div className="lw-handles small">
-                  {r.instagram && <a href={`https://www.instagram.com/${r.instagram}/`} target="_blank" rel="noopener"><span><PlatformLogo platform="instagram" size={16} />@{r.instagram}</span></a>}
-                  {r.tiktok && <a href={`https://www.tiktok.com/@${r.tiktok}`} target="_blank" rel="noopener"><span><PlatformLogo platform="tiktok" size={16} />@{r.tiktok}</span></a>}
-                  {r.youtube && <a href={r.youtube.startsWith('@') ? `https://www.youtube.com/${r.youtube}` : (r.youtube.startsWith('http') ? r.youtube : `https://${r.youtube}`)} target="_blank" rel="noopener"><span><PlatformLogo platform="youtube" size={16} />{r.youtube}</span></a>}
-                  {r.android && <span className="chip chip-sm" style={{ background: 'color-mix(in srgb, #34A853 16%, transparent)' }}>{t('Android')} · {r.play_email}</span>}
+                  {nets.map((n, i) => (
+                    <a key={`${n.p}-${i}`} href={netUrl(n.p, n.h)} target="_blank" rel="noopener">
+                      <span><PlatformLogo platform={n.p} size={16} />{n.p === 'youtube' ? n.h : `@${n.h}`}</span>
+                    </a>
+                  ))}
+                  {r.android && <span className="chip chip-sm" style={{ background: 'color-mix(in srgb, #34A853 16%, transparent)' }}>{t('Android')}{r.play_email ? ` · ${r.play_email}` : ''}</span>}
+                  {r.ios && <span className="chip chip-sm" style={{ background: 'color-mix(in srgb, #0071e3 16%, transparent)' }}>{t('iPhone')}</span>}
                   {r.price && <span className="chip chip-sm">{t(PRICE[r.price] || r.price)}{r.price !== 'gratuit' && r.price !== 'nsp' ? ` ${t('/ mois')}` : ''}</span>}
                   {granted && <span className="chip chip-sm">{r.cm_access === 'beta' ? t('Bêta') : t('Actif')}</span>}
-                  {!r.filled_at && <span className="chip chip-sm">{t('Profil non rempli')}</span>}
                   {r.notify && <span className="chip chip-sm">{t('À prévenir')}{r.notified_at ? ` ✓` : ''}</span>}
                 </div>
                 {r.message && <p className="small" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>« {r.message} »</p>}

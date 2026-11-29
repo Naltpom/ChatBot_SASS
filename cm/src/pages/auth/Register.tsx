@@ -18,7 +18,7 @@ import { t } from '../../i18n'
 import '../../launch.css'
 
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const emailProblem = (v: string) => !v.trim() ? t('Indiquez votre e-mail.') : !v.includes('@') ? t('Il manque le @ (ex. vous@exemple.fr).') : !EMAIL_OK.test(v.trim()) ? t('Adresse incomplète : vérifiez la partie après le @ (ex. vous@exemple.fr).') : ''
+const emailProblem = (v: string) => !v.trim() ? t('Indique ton e-mail.') : !v.includes('@') ? t('Il manque le @ (ex. toi@exemple.fr).') : !EMAIL_OK.test(v.trim()) ? t('Adresse incomplète : vérifie la partie après le @ (ex. toi@exemple.fr).') : ''
 
 export default function Register() {
   const { googleClientId, appUrl, launchStatus } = useSession()
@@ -32,10 +32,14 @@ export default function Register() {
   const [busy, setBusy] = useState(false)
   const [emailErr, setEmailErr] = useState('')
   const demo = useMemo(readDemoChoice, [])
-  // Accord IA : case SÉPARÉE, facultative, non cochée (docs/CM_MCP.md §3). Seulement si la fonction est proposée.
+  // Accord IA : case SÉPARÉE, facultative, non cochée (docs/CM_MCP.md §3). Seulement si la fonction est proposée,
+  // et jamais pendant la bêta privée : sur la liste d'attente, l'assistant n'est pas utilisable (demandé plus tard,
+  // dans Réglages ou dans le chat).
   const [ai, setAi] = useState<AiPublic | null>(null)
   const [aiOk, setAiOk] = useState(false)
-  useEffect(() => { getAiPublic().then(setAi).catch(() => setAi(null)) }, [])
+  useEffect(() => { if (!beta) getAiPublic().then(setAi).catch(() => setAi(null)) }, [beta])
+  const askAi = !beta && !!ai?.enabled
+  const saveAi = async () => { if (askAi && aiOk) await putAiConsent({ enabled: true, source: 'inscription' }).catch(() => { /* réglable ensuite */ }) }
   const suite = window.location.search
   const legal = appUrl.replace(/\/$/, '') + '/legal'
 
@@ -48,7 +52,7 @@ export default function Register() {
     try {
       const res = await register(email.trim().split('@')[0], email.trim(), password)
       markNewAccount()
-      if (aiOk) await putAiConsent({ enabled: true, source: 'inscription' }).catch(() => { /* réglable ensuite */ })
+      await saveAi()
       await done(res)
     }
     catch (e) {
@@ -63,7 +67,7 @@ export default function Register() {
         <>
           <ol className="reg-steps" aria-label={t('Étapes')}>
             {beta
-              ? <><li className="on" aria-current="step">{t('Compte')}</li><li>{t('Profil bêta')}</li><li>{t('Votre accès')}</li></>
+              ? <><li className="on" aria-current="step">{t('Compte')}</li><li>{t('Questionnaire')}</li><li>{t('Ton ticket')}</li></>
               : <><li className="on" aria-current="step">{t('Compte')}</li>{WELCOME_STEPS.map(l => <li key={l}>{t(l)}</li>)}</>}
           </ol>
           <div className="col" style={{ gap: 6 }}>
@@ -72,14 +76,15 @@ export default function Register() {
               : t('Bêta privée')}</p>}
             <h1>{beta ? t('Rejoindre la bêta') : t('Créer un compte')}</h1>
             <p className="muted">{beta
-              ? t('Créez votre compte pour réserver votre place. Nous ouvrons l’accès par petits groupes, et les testeurs de l’app Android passent en premier.')
-              : t('Un e-mail et un mot de passe. Ensuite, quatre étapes rapides : vos informations, vos comptes, Google Drive, votre première vidéo.')}</p>
+              ? t('Crée ton compte pour réserver ta place. J’ouvre l’accès par petits groupes.')
+              : t('Un e-mail et un mot de passe. Ensuite, quatre étapes rapides : tes informations, tes comptes, Google Drive, ta première vidéo.')}</p>
           </div>
-          {demo && <p className="reg-demo">{t('Comme dans la démo, vous pourrez programmer sur {choice}. Créez votre compte pour le faire avec vos vraies vidéos.', { choice: demoChoiceText(demo) })}</p>}
+          {demo && <p className="reg-demo">{t('Comme dans la démo, tu pourras programmer sur {choice}. Crée ton compte pour le faire avec tes vraies vidéos.', { choice: demoChoiceText(demo) })}</p>}
           {googleClientId && (
             <>
-              <GoogleButton clientId={googleClientId} onResult={r => { markNewAccount(); return done(r) }} text="signup_with" />
-              <div className="divider">{t('ou avec votre e-mail')}</div>
+              {/* L'accord IA coché avant le clic sur Google est enregistré aussi (la session est ouverte à ce moment-là). */}
+              <GoogleButton clientId={googleClientId} onResult={async r => { markNewAccount(); await saveAi(); return done(r) }} text="signup_with" />
+              <div className="divider">{t('ou avec ton e-mail')}</div>
             </>
           )}
           <form className="col" style={{ gap: 16 }} onSubmit={submit}>
@@ -87,7 +92,7 @@ export default function Register() {
               <input id="email" className="input" type="email" value={email} required aria-invalid={!!emailErr} aria-describedby={emailErr ? 'email-err' : undefined}
                      onChange={e => { setEmail(e.target.value); if (emailErr) setEmailErr(emailProblem(e.target.value)) }}
                      onBlur={() => email && setEmailErr(emailProblem(email))}
-                     autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t('vous@exemple.fr')} />
+                     autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t('toi@exemple.fr')} />
               {emailErr && <span id="email-err" className="field-err" role="alert">{emailErr}</span>}
             </label>
             <div className="field">
@@ -97,15 +102,15 @@ export default function Register() {
               <PasswordStrength value={password} />
             </div>
             {err && <Msg kind="err">{err}</Msg>}
-            {ai?.enabled && (
+            {askAi && ai && (
               <label className="check small">
                 <input type="checkbox" checked={aiOk} onChange={e => setAiOk(e.target.checked)} />
-                <span>{t('Activer l’assistant IA sur mes données (facultatif). L’assistant peut lire vos statistiques et votre planning pour répondre à vos questions. Ces données sont traitées par {provider}, notre fournisseur d’IA.', { provider: ai.provider || t('notre prestataire d’IA') })} <Link to="/politique-ia" target="_blank">{t('Politique IA')}</Link></span>
+                <span>{t('Activer l’assistant IA sur mes données (facultatif, traitées par {provider}).', { provider: ai.provider || t('notre prestataire d’IA') })} <Link to="/politique-ia" target="_blank">{t('Politique IA')}</Link></span>
               </label>
             )}
             <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Création du compte…')}</> : beta ? t('Réserver ma place') : t('Créer mon compte gratuitement')}</button>
             <p className="tiny muted" style={{ textAlign: 'center' }}>
-              {t('En créant un compte, vous acceptez les')} <a href={`${legal}/cgu`} target="_blank" rel="noreferrer">{t('conditions d’utilisation')}</a>{' '}
+              {t('En créant un compte, tu acceptes les')} <a href={`${legal}/cgu`} target="_blank" rel="noreferrer">{t('conditions d’utilisation')}</a>{' '}
               {t('et la')} <a href={`${legal}/confidentialite`} target="_blank" rel="noreferrer">{t('politique de confidentialité')}</a>.
             </p>
           </form>
