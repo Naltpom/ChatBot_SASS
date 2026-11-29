@@ -7,7 +7,7 @@
 // Pas d'« espaces » visibles.
 import { StorageGate } from './Storage'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useRole, useSession } from '../session'
 import { getProposalCount, getUnread, PLATFORM_LABEL, type Account, type Group } from '../api'
 import { assistantEnabled, openAssistant } from './ChapoteAssistant'
@@ -18,6 +18,7 @@ import { NotificationBell } from './NotificationBell'
 import { Avatar, Brand, GroupDot, Icon, Sheet, type IconName } from './ui'
 import { ADMIN_ENABLED, WHATS_NEW_ENABLED } from '../features'
 import { avatarBadge, backTo, pageTitle, type Waiting } from '../nav'
+import { takeWelcomeReturn } from '../onboarding'
 import { t } from '../i18n'
 
 // Barre du bas (téléphone) : Planning · Stats · « + » · Commentaires (compteur) · Assistant (ou Bibliothèque).
@@ -249,6 +250,9 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const title = rawTitle ? t(rawTitle) : null
   const back = backTo(pathname)
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  // Retour d'une connexion (compte, Drive) lancée depuis /bienvenue : on reprend l'étape où l'on était.
+  const goTo = useNavigate()
+  useEffect(() => { if ((pathname === '/comptes' || pathname === '/bibliotheque') && takeWelcomeReturn()) goTo('/bienvenue', { replace: true }) }, [pathname]) // eslint-disable-line react-hooks/exhaustive-deps
   // Vidéos à valider (pastille) : relu à chaque changement de page. Le lien reste toujours visible (la page
   // explique ce qui y arrive quand elle est vide).
   const [drafts, setDrafts] = useState(0)

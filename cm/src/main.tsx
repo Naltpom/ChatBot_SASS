@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, useEffect , type ComponentType } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
@@ -9,6 +9,7 @@ import './styles.css'
 import { applyAppearance, getAppearance, syncAppearance } from './palette'
 import { t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
+import { takeNewAccount } from './onboarding'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
@@ -38,6 +39,7 @@ function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T
 
 const Landing = lazyPage(() => import('./pages/Landing'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
+const Welcome = lazyPage(() => import('./pages/Welcome'))
 const Register = lazyPage(() => import('./pages/auth/Register'))
 const Forgot = lazyPage(() => import('./pages/auth/Forgot'))
 const Planning = lazyPage(() => import('./pages/Planning'))
@@ -82,7 +84,7 @@ function PageLoading() {
 const TITLES: Record<string, string> = {
   '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Comptes', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'À valider', '/commentaires': 'Commentaires',
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
-  '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte',
+  '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis',
 }
 
@@ -96,6 +98,12 @@ function ToLogin() {
 function AfterLogin() {
   const n = new URLSearchParams(useLocation().search).get('suite') || '/'
   return <Navigate to={n.startsWith('/') && !n.startsWith('//') ? n : '/'} replace />
+}
+
+/** Accueil : le planning, ou /bienvenue juste après une inscription (une seule fois). */
+function Home() {
+  const [first] = useState(takeNewAccount)
+  return <Navigate to={first ? '/bienvenue' : '/planning'} replace />
 }
 
 function Shell() {
@@ -161,8 +169,9 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/politique-ia" element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
+      <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
       <Route element={<Layout fallback={<PageLoading />} />}>
-        <Route path="/" element={<Navigate to="/planning" replace />} />
+        <Route path="/" element={<Home />} />
         <Route path="/planning" element={<Planning />} />
         <Route path="/nouvelle" element={<Composer />} />
         <Route path="/brouillon/:id" element={<OpenDraft />} />

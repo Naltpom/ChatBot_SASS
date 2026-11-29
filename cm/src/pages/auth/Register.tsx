@@ -11,6 +11,7 @@ import { useSession } from '../../session'
 import AuthLayout, { PasswordStrength } from './AuthLayout'
 import { PasswordInput } from './fields'
 import { TwoFactor, useAuthDone } from './Login'
+import { markNewAccount } from '../../onboarding'
 import { demoChoiceText, readDemoChoice } from '../../landing/Demo'
 import { t } from '../../i18n'
 
@@ -41,6 +42,7 @@ export default function Register() {
     setBusy(true)
     try {
       const res = await register(email.trim().split('@')[0], email.trim(), password)
+      markNewAccount()
       if (aiOk) await putAiConsent({ enabled: true, source: 'inscription' }).catch(() => { /* réglable ensuite */ })
       await done(res)
     }
@@ -54,17 +56,14 @@ export default function Register() {
     <AuthLayout aside={<h2>{t('Planifiez une fois.')}<br /><span className="em">{t('Publiez partout.')}</span></h2>}>
       {challenge ? <TwoFactor challenge={challenge} onDone={done} onBack={() => setChallenge(null)} /> : (
         <>
-          <ol className="reg-steps" aria-label={t('Étapes')}>
-            <li className="on" aria-current="step">{t('Compte')}</li><li>{t('Réseaux')}</li><li>{t('Première vidéo')}</li>
-          </ol>
           <div className="col" style={{ gap: 6 }}>
             <h1>{t('Créer un compte')}</h1>
-            <p className="muted">{t('Un e-mail et un mot de passe. Ensuite, connectez vos réseaux.')}</p>
+            <p className="muted">{t('Un e-mail et un mot de passe. Ensuite, quatre étapes rapides : vos informations, vos comptes, Google Drive, votre première vidéo.')}</p>
           </div>
           {demo && <p className="reg-demo">{t('Comme dans la démo, vous pourrez programmer sur {choice}. Créez votre compte pour le faire avec vos vraies vidéos.', { choice: demoChoiceText(demo) })}</p>}
           {googleClientId && (
             <>
-              <GoogleButton clientId={googleClientId} onResult={done} text="signup_with" />
+              <GoogleButton clientId={googleClientId} onResult={r => { markNewAccount(); return done(r) }} text="signup_with" />
               <div className="divider">{t('ou avec votre e-mail')}</div>
             </>
           )}

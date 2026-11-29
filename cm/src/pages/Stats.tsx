@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 import { getAccounts, getOverview, getStats, getVideos, syncAccount, PLATFORM_LABEL, type DetailedStats, type Metric, type Platform } from '../api'
 import ViewsChart from '../components/ViewsChart'
 import { StatsTabs } from '../components/StatsTabs'
+import { NoAccount } from '../components/NoAccount'
 import { Avatar, Delta, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { METRIC_LABEL, num, pct, short } from '../format'
 import { useLoad, useSession } from '../session'
@@ -121,7 +122,9 @@ export default function Stats() {
       {st.error && <Msg kind="err">{st.error}</Msg>}
       {!d && st.loading && <div className="kpis k6"><Skeleton h={104} n={6} /></div>}
       {d && d.totals.accounts === 0 && (
-        <Empty title={t('Aucun compte')} icon="chart"><Link className="btn btn-primary" to="/comptes">{t('Connecter un compte')}</Link></Empty>
+        <NoAccount title={t('Connectez un compte pour voir ses chiffres')} icon="chart">
+          {t('Abonnés, vues et vidéos de vos comptes TikTok, YouTube et Instagram, relevés plusieurs fois par jour.')}
+        </NoAccount>
       )}
       {d && d.totals.accounts > 0 && (
         <>

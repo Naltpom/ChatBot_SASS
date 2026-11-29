@@ -364,7 +364,7 @@ function Elsewhere() {
   return (
     <Msg>
       <span className="col" style={{ gap: 8 }}>
-        <span>{t('Aucune vidéo dans cet espace. Vos dossiers Drive sont reliés à un autre espace :')}</span>
+        <span>{t('Aucune vidéo parmi les comptes affichés. Vos dossiers Drive sont reliés à d’autres comptes :')}</span>
         <span className="row" style={{ gap: 8 }}>
           {other.data.map(o => (
             <button key={o.org_id ?? 'perso'} type="button" className="btn btn-sm btn-primary" onClick={() => setOrg(o.org_id)}>
@@ -415,7 +415,7 @@ export default function Library() {
       </div>
       {flash && <Msg kind="ok">{flash}</Msg>}
       {robot.data && !robot.data.enabled && <Msg>{t("La bibliothèque Google Drive n'est pas encore activée sur Chapote.")}</Msg>}
-      {robot.data?.enabled && !canAdmin && sources.data && list.length === 0 && <Msg>{t("Aucun dossier Drive relié à cet espace pour l'instant : un administrateur de l'équipe peut en ajouter.")}</Msg>}
+      {robot.data?.enabled && !canAdmin && sources.data && list.length === 0 && <Msg>{t('Aucun dossier Drive n’est relié pour l’instant : un administrateur peut en ajouter.')}</Msg>}
       {sources.error && <Msg kind="err">{sources.error}</Msg>}
       {!sources.data && sources.loading && <Skeleton h={90} n={2} />}
 

@@ -13,6 +13,7 @@ import {
 } from '../api'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
 import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
+import { NoAccount } from '../components/NoAccount'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
 
@@ -66,7 +67,7 @@ function Notices({ accounts }: { accounts: InboxAccount[] }) {
 }
 
 function Todo({ canEdit }: { canEdit: boolean }) {
-  const { scope } = useSession()
+  const { scope, accounts, accountsReady } = useSession()
   const [st, setSt] = useState('todo')
   const list = useListState<'recent' | 'likes'>('recent', () => 'desc', 'c')
   const opts = { status: st, q: list.q || undefined, sort: list.sort, order: list.order }
@@ -87,7 +88,19 @@ function Todo({ canEdit }: { canEdit: boolean }) {
       <LiveCount n={shown.length} more={!!pages.next} what={t('commentaires')} />
       {first.error && <Msg kind="err">{first.error}</Msg>}
       {!first.data && first.loading && <Skeleton h={90} n={4} />}
-      {first.data && shown.length === 0 && (
+      {accountsReady && accounts.length === 0 && (
+        <NoAccount title={t('Connectez un compte pour recevoir vos commentaires')} icon="comment">
+          {t('Cette page rassemble les commentaires et les messages de vos vidéos YouTube et Instagram, pour y répondre au même endroit.')}
+        </NoAccount>
+      )}
+      {/* TikTok ne propose aucune API de commentaires : sans YouTube ni Instagram, la page restera vide, et on le dit. */}
+      {accountsReady && accounts.length > 0 && accounts.every(a => a.platform === 'tiktok') && (
+        <Empty title={t('TikTok ne permet pas de lire les commentaires')} icon="comment">
+          <p style={{ margin: '0 0 14px' }}>{t('TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube ou Instagram pour les retrouver ici.')}</p>
+          <Link className="btn btn-primary" to="/comptes"><Icon name="plus" size={16} />{t('Connecter un compte')}</Link>
+        </Empty>
+      )}
+      {first.data && shown.length === 0 && accounts.some(a => a.platform !== 'tiktok') && (
         <Empty title={st === 'todo' ? t('Rien à traiter') : t('Aucun commentaire')} icon="comment">
           {list.q ? t('Rien ne correspond à « {q} ».', { q: list.q }) : t('Les nouveaux commentaires de vos vidéos arrivent ici.')}
         </Empty>
