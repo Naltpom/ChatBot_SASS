@@ -12,6 +12,7 @@ import AuthLayout, { PasswordStrength } from './AuthLayout'
 import { PasswordInput } from './fields'
 import { TwoFactor, useAuthDone } from './Login'
 import { markNewAccount, WELCOME_STEPS } from '../../onboarding'
+import { inClassique } from '../../parcours'
 import { demoChoiceText, readDemoChoice } from '../../landing/Demo'
 import { t } from '../../i18n'
 import '../../launch.css'
@@ -22,7 +23,8 @@ const emailProblem = (v: string) => !v.trim() ? t('Indiquez votre e-mail.') : !v
 export default function Register() {
   const { googleClientId, appUrl, launchStatus } = useSession()
   // Bêta privée (CM_APP_AVAILABLE=false) : le compte créé arrive sur la liste d'attente.
-  const beta = launchStatus ? !launchStatus.available : false
+  // Arrivé par le parcours caché « classique » (cm/src/parcours.ts) : l'accès bêta est donné à l'inscription.
+  const beta = launchStatus ? !launchStatus.available && !inClassique() : false
   const { challenge, setChallenge, done } = useAuthDone()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')

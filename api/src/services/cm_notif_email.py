@@ -87,8 +87,13 @@ async def send(db: AsyncSession, alerts: list[Alert], recipients: dict[int, tupl
     """Envoie les e-mails (au plus un par personne, type et groupe dans la fenêtre). `recipients` : {personne:
     (e-mail, nom, langue)}. Rend le nombre d'e-mails partis ; ne lève jamais pour un envoi raté."""
     groups: dict[tuple[int, str, str], list[Alert]] = {}
+    # Comptes provisoires (parcours d'inscription pas finalisé) : jamais d'e-mail.
+    from sqlalchemy import select
+    from src.models.cm_journey import CmProvisional
+    ids = {a.user_id for a in alerts if a.user_id in recipients}
+    skip = set((await db.execute(select(CmProvisional.user_id).where(CmProvisional.user_id.in_(ids)))).scalars()) if ids else set()
     for a in alerts:
-        if a.user_id in recipients:
+        if a.user_id in recipients and a.user_id not in skip:
             groups.setdefault((a.user_id, a.key, a.group), []).append(a)
     sent = 0
     for (uid, key, group), items in groups.items():

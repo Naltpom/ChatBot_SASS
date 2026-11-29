@@ -122,6 +122,12 @@ async def _position(db: AsyncSession, e: Optional[CmWaitlist]) -> Optional[int]:
 
 
 async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = None) -> dict:
+    from src.services import cm_provisional
+    prov = await cm_provisional.of(db, user.id)
+    if prov is not None:
+        # Compte provisoire (parcours d'inscription) : ni liste d'attente ni e-mail ; le site reste sur le parcours.
+        return {**launch.public_state(), "access": "provisional", "journey": prov.journey, "staff": False,
+                "beta": False, "entry": None, "position": None, "total": await _count(db), "play_test_url": None}
     e = await db.get(CmWaitlist, user.id)
     access = await launch.access_for(db, user)
     if e is None and access == launch.WAITLIST:

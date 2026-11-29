@@ -192,6 +192,89 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
 - Test : `api/scripts/seed_test_accounts.py` crée cm-solo / cm-agence / cm-monteur / cm-client @example.com
   (mot de passe `chapote-test`, sans 2FA) pour essayer chaque profil, de 1 compte à une agence.
 
+## Parcours d'inscription
+
+Trois parcours cachés pour comparer des façons de s'inscrire avec des personnes invitées par le product owner. Il
+envoie lui-même les liens : ils ne sont liés nulle part et les pages sont en `noindex`. Les adresses sont dans
+**une seule constante**, `cm/src/parcours.ts` (`JOURNEY_PATHS`) : `/parcours/classique`, `/parcours/planifier`,
+`/parcours/discussion`. Une personne déjà connectée qui ouvre un de ces liens va sur `/planning`.
+Code : `api/src/services/cm_journeys.py` (parcours, accès bêta, étapes), `cm_provisional.py` (compte provisoire),
+`cm_temp_storage.py` (zone temporaire), `routers/cm_journeys.py` (routes `/api/cm/journeys/…`),
+`models/cm_journey.py` + `users.cm_signup_journey` (migration `c1a0de5e5509`) ; site : `cm/src/pages/parcours/*`,
+`cm/src/parcours-logic.ts` (compte à rebours, testé), entonnoir `cm/src/pages/JourneyFunnel.tsx` ; tests
+`api/tests/test_cm_journeys.py`.
+
+| Variable | Défaut | Effet |
+|---|---|---|
+| `CM_JOURNEY_WINDOW_MINUTES` | `15` | temps laissé pour finaliser l'inscription une fois la vidéo programmée |
+| `CM_TEMP_POOL_GB` | `10` | place totale de la zone temporaire, tous comptes provisoires confondus |
+
+**Accès bêta direct, décidé par le serveur.** Toute personne qui crée son compte par un parcours a l'accès bêta
+(`users.cm_access = beta`, sans l'e-mail « vous faites partie de la bêta ») et son parcours est noté
+(`users.cm_signup_journey`). Rien n'est cru du site : « classique » pose au départ un marqueur **signé** (cookie
+httpOnly `chapote_journey`, 24 h, limité à `/api/auth`) que `POST /api/auth/register` et la création d'un compte
+Google vérifient (`cm_journeys.apply_signup_marker`) ; un marqueur absent ou falsifié ne donne rien. Les comptes
+provisoires reçoivent l'accès à leur finalisation.
+
+**Étapes mesurées** (`cm_journey_milestones`, aucun outil tiers) : parcours ouvert, compte créé, compte connecté,
+publication programmée, Drive connecté, première publication partie, et « temps écoulé » (compte provisoire effacé).
+Une fois par visiteur et par étape ; le visiteur est tiré au départ, les chiffres restent après l'effacement d'un
+compte. `cm_journeys.milestone(db, user, étape)` ne fait jamais échouer l'action mesurée. Entonnoir par parcours
+dans **Bêta et lancement** (`/admin/beta`, `GET /api/cm/journeys/admin`), avec les comptes créés, ceux en cours et
+la place utilisée dans la zone temporaire.
+
+**Parcours 1 « classique ».** L'inscription habituelle (`/inscription` puis `/bienvenue`), inchangée ; elle ne parle
+simplement pas de liste d'attente.
+
+**Parcours 2 « planifier ».** On programme d'abord, on s'inscrit après (`pages/parcours/Planifier.tsx`) :
+1. vidéo, titre, légende, jour et heure (au moins 20 minutes plus tard : `cm_provisional.MIN_LEAD`) ; au clic, le
+   compte provisoire est créé et la vidéo part dans la zone temporaire (les morceaux passent par la route habituelle
+   `PUT /api/cm/posts/{id}/parts/{n}`) ;
+2. connexion du compte TikTok, YouTube ou Instagram (vraie connexion ; les retours `/…/callback` reviennent au
+   parcours), réglages obligatoires du réseau (panneaux de « Nouvelle publication »), « Planifier » : mêmes contrôles
+   que toute publication (`_plan_targets`, puis `submit_post`), et le compte à rebours commence ;
+3. le planning, avec le bandeau « Votre vidéo est prête. Il vous reste 15 minutes… » et le temps restant en direct ;
+   finalisation : e-mail + mot de passe ou Google, l'étape « Vos informations » (âge minimum compris), puis Google
+   Drive. À la connexion du Drive (`cm_library.drive_oauth_exchange` → `cm_provisional.on_drive_connected`), la vidéo
+   sort de la zone temporaire et part dans le Drive (même rangement que les publications archivées,
+   `<compte>/<AAAA-MM>/<date — titre>/`, par `cm_archive` dans la minute), l'accès bêta est donné et une session
+   normale remplace la session provisoire. Sans finalisation à temps, tout est effacé et l'onglet le dit.
+
+**Compte provisoire** (`cm_provisional.py`, table `cm_provisional_users`). Une ligne `users` ordinaire, sans adresse
+réelle (`p-…@provisoire.invalid` : aucun e-mail n'y part jamais, `email_service.send_email` les écarte, les alertes
+aussi), mot de passe aléatoire jamais donné. Création limitée par adresse IP (5 par heure ; 30 départs par heure tous
+parcours). Lié au navigateur : la seule entrée est la session posée au départ (`method = provisional`, courte), dont
+le jeton porte `prov`. `cm_provisional.path_allowed` (lu par `get_current_user` et la garde cm, sans lecture en base)
+ne laisse passer que le parcours, l'envoi de sa vidéo, la connexion des comptes et du Drive, l'étape d'identité,
+l'apparence et la déconnexion ; tout le reste répond 403 `X-Cm-Access: provisional`, y compris chapote.fr et music
+qui partagent le cookie. Connexion par mot de passe ou Google, app mobile, lien vers le navigateur et réinitialisation
+du mot de passe : refusés tant que le compte n'est pas finalisé. Durée : 2 h après le départ, puis
+`CM_JOURNEY_WINDOW_MINUTES` à partir de `start_window`. Le ménage (`cm_provisional.purge_expired`, chaque minute dans
+la tâche de fond `cm_jobs.tick`) révoque les jetons des comptes connectés chez la plateforme quand elle le permet
+(TikTok, Google ; Instagram : jetons effacés), retire l'accès Drive éventuel, supprime la vidéo puis le compte (la
+publication, les comptes, les sessions suivent en cascade).
+
+**Zone temporaire** (`cm_temp_storage.py`) : `<CM_MEDIA_DIR>/parcours/`, dans le volume privé des vidéos programmées
+(jamais servi, jamais sous `UPLOAD_DIR`, fichiers 0600). `CM_TEMP_POOL_GB` pour tous ensemble, réservés avant
+l'envoi sous un verrou Postgres ; zone pleine : 507 `temp_full` et un message poli. Une seule vidéo par compte
+provisoire (une nouvelle remplace l'ancienne), limites d'envoi habituelles (`CM_MAX_UPLOAD_MB`).
+
+**Publier exige un compte finalisé.** Une seule règle, à un seul endroit : `cm_provisional.publish_refusal`, appelée
+par `cm_jobs.dispatch_target` (heure arrivée, « Publier maintenant », « Réessayer », nouvelles tentatives) et par
+l'envoi des modules TikTok et YouTube (`tiktok_jobs` / `youtube_jobs.process_post`). Refus : la cible passe en échec
+`signup_unfinished`, rien n'est envoyé. Les routes de publication elles-mêmes sont fermées à la session provisoire.
+
+**Parcours 3 « discussion » : comment il s'appuie sur ces briques.** Même compte provisoire
+(`POST /api/cm/journeys/discussion/start`, déjà accepté), même zone temporaire et même vidéo
+(`POST /api/cm/journeys/video`, `POST /api/cm/journeys/schedule` : `MIN_LEAD` n'a pas d'entrée pour « discussion »,
+donc pas de minimum de 20 minutes ; `schedule` ne lance pas le compte à rebours pour ce parcours), même finalisation
+(`/account`, `/account/google`, identité, Drive) et mêmes étapes mesurées. L'**exception** de la publication de test
+n'est pas encore branchée, mais tout est prêt : poser `CmProvisional.test_post_id = <id de la publication>` (une seule,
+donc une seule vidéo) au moment où la conversation programme le test « dans 3 minutes » ; `publish_refusal` la laisse
+alors partir, et elle seule. Les 15 minutes commencent quand la publication est partie : appeler
+`cm_provisional.start_window(prov)` à ce moment-là (par exemple quand la cible passe `PUBLISHED`, ou depuis l'écran).
+La page du site est aujourd'hui une simple attente (`JourneySoon`) à remplacer.
+
 ## Partage, groupes et droits
 
 Vocabulaire : dans l'interface on parle de **comptes**, de **groupes** et de **Partage** ; jamais d'« espace »,

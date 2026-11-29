@@ -340,6 +340,8 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         logger.warning("TikTok : user/info en échec après connexion (%s)", e.code)
     await cm_access.attach_to_group(db, grp, "tiktok", acc)
     await db.commit()
+    from src.services import cm_journeys
+    await cm_journeys.milestone(db, user, cm_journeys.ACCOUNT_CONNECTED)
     return {"account": _account_out(acc, tenant, user), "org_id": tenant.org_id}
 
 

@@ -11,6 +11,7 @@ import { applyAppearance, getAppearance, syncAppearance } from './palette'
 import { t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
 import { isNewAccount } from './onboarding'
+import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
@@ -79,8 +80,13 @@ const AdminNews = lazyPage(() => import('./pages/admin/News'))
 const Waitlist = lazyPage(() => import('./pages/Waitlist'))
 const Maintenance = lazyPage(() => import('./pages/Maintenance'))
 const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
+const JourneyClassique = lazyPage(() => import('./pages/parcours/Classique'))
+const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
+const JourneySoon = lazyPage(() => import('./pages/parcours/shared').then(m => ({ default: m.JourneySoon })))
+const JourneyCallback = lazyPage(() => import('./pages/parcours/shared').then(m => ({ default: m.JourneyCallback })))
 
-const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia']
+const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia',
+  ...Object.values(JOURNEY_PATHS)]
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
 
@@ -116,14 +122,15 @@ function Home() {
 }
 
 /** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
-type Mode = 'app' | 'waitlist' | 'maintenance'
+type Mode = 'app' | 'waitlist' | 'maintenance' | 'journey'
 
 function Shell() {
   const { me, ready, launch, launchStatus } = useSession()
   const { pathname } = useLocation()
   // Connecté : l'accès donné par l'API (le staff passe la maintenance). Visiteur : l'état public.
   const mode: Mode = me
-    ? (launch?.access === 'maintenance' ? 'maintenance' : launch?.access === 'waitlist' ? 'waitlist' : 'app')
+    ? (launch?.access === 'maintenance' ? 'maintenance' : launch?.access === 'waitlist' ? 'waitlist'
+      : launch?.access === 'provisional' ? 'journey' : 'app')
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
@@ -148,9 +155,14 @@ function Shell() {
   // Visiteur sans session connue : la landing et la connexion s'affichent tout de suite,
   // sans attendre la réponse de l'API (elle bascule vers l'app si une session existe).
   if (!ready && (hadSession() || !PUBLIC.includes(pathname))) return <Splash />
+  // Parcours d'inscription cachés (cm/src/parcours.ts) : même page pour un visiteur, un compte provisoire ou un compte
+  // déjà connecté (elle redirige elle-même), sans changer d'arbre quand la session devient provisoire en cours de route.
+  const journey = journeyOfPath(pathname)
+  if (journey && mode !== 'maintenance') return <JourneyPage journey={journey} />
+  if (mode === 'journey') return <JourneyRoutes journey={launch?.journey || 'planifier'} />
   return (
     <>
-      {mode === 'app' ? <Pages me={!!me} ready={ready} /> : <Closed mode={mode} me={!!me} />}
+      {mode === 'app' ? <Pages me={!!me} ready={ready} /> : <Closed mode={mode as Exclude<Mode, 'app' | 'journey'>} me={!!me} />}
       {/* Demandes de confirmation (confirmDialog) : une seule fenêtre pour tout le site, liste d'attente comprise. */}
       <ConfirmHost />
       {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth et la maintenance.
@@ -158,6 +170,33 @@ function Shell() {
           Bulle en bas à droite, avec une info-bulle ; jamais par-dessus la barre d'onglets ni une fenêtre. */}
       {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
     </>
+  )
+}
+
+function JourneyPage({ journey }: { journey: Journey }) {
+  return (
+    <Suspense fallback={<Splash />}>
+      {journey === 'classique' ? <JourneyClassique /> : journey === 'planifier' ? <JourneyPlanifier /> : <JourneySoon />}
+    </Suspense>
+  )
+}
+
+/** Compte provisoire d'un parcours : seulement son parcours, les retours de connexion et les pages légales ;
+ *  toute autre adresse ramène au parcours (l'API refuse le reste de toute façon). */
+function JourneyRoutes({ journey }: { journey: Journey }) {
+  return (
+    <Suspense fallback={<Splash />}>
+      <Routes>
+        <Route path="/privacy" element={<Legal doc="privacy" />} />
+        <Route path="/terms" element={<Legal doc="terms" />} />
+        <Route path="/cgv" element={<Legal doc="sales" />} />
+        <Route path="/tiktok/callback" element={<JourneyCallback platform="tiktok" journey={journey} />} />
+        <Route path="/youtube/callback" element={<JourneyCallback platform="youtube" journey={journey} />} />
+        <Route path="/instagram/callback" element={<JourneyCallback platform="instagram" journey={journey} />} />
+        <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
+        <Route path="*" element={<Navigate to={JOURNEY_PATHS[journey]} replace />} />
+      </Routes>
+    </Suspense>
   )
 }
 

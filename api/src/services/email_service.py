@@ -152,6 +152,8 @@ async def send_email(to: list[str], subject: str, body: str,
     if not settings.SMTP_HOST:
         logger.info("SMTP non configuré — email non envoyé : %s", subject)
         return False
+    # Comptes provisoires des parcours d'inscription (services/cm_provisional.py) : adresse en .invalid, jamais d'envoi.
+    to = [a for a in to if not (a or "").lower().endswith("@provisoire.invalid")]
     if not to:
         return False
     try:

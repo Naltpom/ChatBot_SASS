@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, getBetaAdmin, notifyOpening, setBetaAccess, type BetaAdmin as Data, type BetaRow } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { waitlistFirstName } from '../waitlist-logic'
+import JourneyFunnel from './JourneyFunnel'
 import { Empty, Msg, Seg, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { useSession } from '../session'
@@ -90,6 +91,8 @@ export default function BetaAdmin() {
           <div className="kpi"><div className="kpi-label">{t('À prévenir à l’ouverture')}</div><div className="kpi-value">{s.to_notify}</div></div>
         </> : <Skeleton h={104} n={4} />}
       </div>
+
+      <JourneyFunnel />
 
       {s && Object.values(s.prices).some(Boolean) && (
         <div className="card col" style={{ gap: 10 }}>
