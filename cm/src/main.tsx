@@ -8,6 +8,7 @@ import { SessionProvider, useSession } from './session'
 import './styles.css'
 import { applyAppearance, getAppearance, syncAppearance } from './palette'
 import { t } from './i18n'
+import { SECTIONS } from './pages/settings/sections'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
@@ -56,8 +57,14 @@ const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
 const Legal = lazyPage(() => import('./pages/Legal'))
 const Contact = lazyPage(() => import('./pages/Contact'))
 const Settings = lazyPage(() => import('./pages/Settings'))
-const Account = lazyPage(() => import('./pages/Account'))
+const SettingsHome = lazyPage(() => import('./pages/Settings').then(m => ({ default: m.SettingsHome })))
+const Account = lazyPage(() => import('./pages/settings/Account'))
+const Preferences = lazyPage(() => import('./pages/settings/Preferences'))
+const NotificationSettings = lazyPage(() => import('./pages/settings/Notifications'))
+const Security = lazyPage(() => import('./pages/settings/Security'))
+const StorageSettings = lazyPage(() => import('./pages/settings/Storage'))
 const AssistantSettings = lazyPage(() => import('./pages/AssistantSettings'))
+const Help = lazyPage(() => import('./pages/settings/Help'))
 const AiPolicy = lazyPage(() => import('./pages/AiPolicy'))
 const Promo = lazyPage(() => import('./pages/Promo'))
 
@@ -73,8 +80,8 @@ function PageLoading() {
 }
 
 const TITLES: Record<string, string> = {
-  '/': 'Planning', '/reglages': 'Réglages', '/reglages/compte': 'Mon compte', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Comptes', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'À valider', '/commentaires': 'Commentaires',
-  '/reglages/assistant-ia': 'Assistant IA', '/politique-ia': 'Politique IA',
+  '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Comptes', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'À valider', '/commentaires': 'Commentaires',
+  ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis',
 }
@@ -161,11 +168,21 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/brouillon/:id" element={<OpenDraft />} />
         <Route path="/brouillon/:id/lancer" element={<LaunchDraft />} />
         <Route path="/stats" element={<Stats />} />
-        <Route path="/reglages" element={<Settings />} />
-        <Route path="/reglages/compte" element={<Account />} />
-        <Route path="/reglages/assistant-ia" element={<AssistantSettings />} />
+        {/* Réglages : sommaire et rubriques (pages/Settings.tsx ; les anciennes ancres sont redirigées). */}
+        <Route path="/reglages" element={<Settings />}>
+          <Route index element={<SettingsHome />} />
+          <Route path="compte" element={<Account />} />
+          <Route path="preferences" element={<Preferences />} />
+          <Route path="notifications" element={<NotificationSettings />} />
+          <Route path="securite" element={<Security />} />
+          <Route path="stockage" element={<StorageSettings />} />
+          <Route path="assistant-ia" element={<AssistantSettings />} />
+          <Route path="aide" element={<Help />} />
+          <Route path="*" element={<Navigate to="/reglages" replace />} />
+        </Route>
         <Route path="/videos" element={<Videos />} />
         <Route path="/comptes" element={<Accounts />} />
+        <Route path="/accounts" element={<Navigate to="/comptes" replace />} />
         <Route path="/bibliotheque" element={<Library />} />
         <Route path="/partage" element={<People />} />
         <Route path="/invitations" element={<Navigate to="/partage" replace />} />
@@ -174,7 +191,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/commentaires" element={<Comments />} />
         <Route path="/videos/:id" element={<VideoSheet />} />
         <Route path="/equipe" element={<Navigate to="/partage" replace />} />
-        <Route path="/avis" element={<Navigate to="/reglages?avis=1" replace />} />
+        <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
         <Route path="/tiktok/callback" element={<Callback platform="tiktok" />} />
         <Route path="/youtube/callback" element={<Callback platform="youtube" />} />
         <Route path="/instagram/callback" element={<Callback platform="instagram" />} />

@@ -1,7 +1,10 @@
-// Coque de l'application, alignée sur l'app mobile : Planning (page d'accueil), Commentaires, « + », Stats,
-// Bibliothèque ; Comptes et Réglages en haut à droite. Pages de suivi (Planning, Stats, Vidéos,
-// Commentaires, À valider) : barre de filtres (Tous, groupes, comptes). Pas d'« espaces » visibles.
-// Mobile : onglets en bas comme l'app ; ordinateur : barre latérale.
+// Coque de l'application, alignée sur l'app mobile (docs/CM.md).
+// Ordinateur : barre latérale [+ Nouvelle publication] Planning · Stats · Commentaires · Assistant · À valider
+// (toujours là) · « Gérer » : Comptes · Partage · Bibliothèque ; en haut, le titre de la page, la cloche et
+// l'avatar (Réglages, Aide et avis, Se déconnecter…). Téléphone : onglets en bas comme l'app ; en haut le titre,
+// la cloche et l'avatar, qui ouvre la feuille « Moi » (Comptes, Partage, Bibliothèque, À valider, Réglages…).
+// Pages de suivi (Planning, Stats, Vidéos, Commentaires, À valider) : barre de filtres (Tous, groupes, comptes).
+// Pas d'« espaces » visibles.
 import { StorageGate } from './Storage'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
@@ -13,41 +16,43 @@ import { useDesktop } from '../hooks'
 import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
 import { NotificationBell } from './NotificationBell'
 import { Avatar, Brand, GroupDot, Icon, Sheet, type IconName } from './ui'
+import { ADMIN_ENABLED, WHATS_NEW_ENABLED } from '../features'
+import { avatarBadge, backTo, pageTitle, type Waiting } from '../nav'
 import { t } from '../i18n'
 
-// Pages « suivi » : filtrées par la barre de comptes. Pages « gestion » : tout l'espace.
-// Mêmes onglets que l'app mobile, dans le même ordre (« + » au centre sur téléphone).
-// Barre du bas (téléphone) : Planning · Stats · « + » · Commentaires (compteur) · Assistant.
-// Le reste (Bibliothèque, comptes, partage, notifications, réglages) est rangé dans le menu de la roue crantée.
+// Barre du bas (téléphone) : Planning · Stats · « + » · Commentaires (compteur) · Assistant (ou Bibliothèque).
+// Le reste est rangé dans la feuille « Moi » de l'avatar.
 const NAV: { to: string; label: string; icon: IconName; also?: string[] }[] = [
   { to: '/planning', label: 'Planning', icon: 'calendar' },
   { to: '/stats', label: 'Stats', icon: 'chart', also: ['/videos'] },
   { to: '/commentaires', label: 'Commentaires', icon: 'comment' },
 ]
-const MANAGE: { to: string; label: string; icon: IconName }[] = [
+type NavItem = { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }
+const MANAGE: NavItem[] = [
+  { to: '/comptes', label: 'Comptes', icon: 'users', wait: 'reconnect' },
+  { to: '/partage', label: 'Partage', icon: 'share', wait: 'invitations' },
   { to: '/bibliotheque', label: 'Bibliothèque', icon: 'folder' },
-  { to: '/comptes', label: 'Comptes', icon: 'users' },
-  { to: '/partage', label: 'Partage', icon: 'share' },
-  { to: '/reglages', label: 'Réglages', icon: 'settings' },
 ]
-/** Menu de la roue crantée : trois blocs, du plus utilisé au moins utilisé. */
-const MENU: { title: string; items: { to: string; label: string; hint: string; icon: IconName; badge?: 'drafts' | 'invitations' }[] }[] = [
-  { title: 'Contenu', items: [
-    { to: '/bibliotheque', label: 'Bibliothèque', hint: 'Vidéos, couvertures, stockage Drive', icon: 'folder' },
-    { to: '/a-valider', label: 'À valider', hint: 'Brouillons proposés par l’équipe', icon: 'check', badge: 'drafts' },
-  ] },
-  { title: 'Comptes', items: [
-    { to: '/comptes', label: 'Comptes connectés', hint: 'TikTok, Instagram, YouTube, groupes', icon: 'users' },
-    { to: '/partage', label: 'Partage', hint: 'Équipe, invitations, accès', icon: 'share', badge: 'invitations' },
-  ] },
-  { title: 'Préférences', items: [
-    { to: '/reglages#notifications', label: 'Notifications', hint: 'Sur ce navigateur, par type et par compte', icon: 'bell' },
-    { to: '/reglages', label: 'Réglages', hint: 'Apparence, langue, sécurité, compte', icon: 'settings' },
-  ] },
+const WHATS_NEW: NavItem[] = WHATS_NEW_ENABLED ? [{ to: '/quoi-de-neuf', label: 'Quoi de neuf', icon: 'star' }] : []
+const ADMIN: NavItem[] = ADMIN_ENABLED ? [{ to: '/admin', label: 'Administration', icon: 'shield' }] : []
+/** Menu de l'avatar sur ordinateur (la barre latérale a déjà le reste) ; « Se déconnecter » en dessous. */
+const ME_MENU = (superadmin: boolean): NavItem[] => [
+  { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
+  { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
-const TITLES: [string, string][] = [['/a-valider', 'À valider'], ['/videos', 'Stats'], ['/reglages', 'Réglages']]
+/** Feuille « Moi » sur téléphone : ce qui n'est pas dans la barre du bas. Mêmes libellés que l'app. */
+const ME_SHEET = (superadmin: boolean): NavItem[] => [
+  ...MANAGE, { to: '/a-valider', label: 'À valider', icon: 'check', wait: 'drafts', hint: 'Vidéos préparées automatiquement depuis votre Drive' },
+  { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
+  { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
+]
 const FILTERED = (path: string) => ['/planning', '/a-valider', '/stats', '/videos', '/commentaires'].some(p => path.startsWith(p))
 const isOn = (path: string, n: { to: string; also?: string[] }) => [n.to, ...(n.also || [])].some(p => path.startsWith(p))
+/** Ce qui attend, en clair (sous-titres de la feuille « Moi » et lecteurs d'écran). */
+const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))
+  : k === 'reconnect' ? (n > 1 ? t('{n} comptes à reconnecter', { n }) : t('{n} compte à reconnecter', { n }))
+  : t('{n} à valider', { n })
+const badgeText = (n: number) => (n > 99 ? '99+' : String(n))
 
 /** Barre de filtres des pages de suivi : « Tous » (mes comptes + les groupes partagés avec moi), vos
  *  épinglés, vos derniers choix, et « Choisir… » (recherche, onglets Groupes / Comptes). Les groupes
@@ -125,35 +130,33 @@ function ScopeBar() {
   )
 }
 
-/** Contenu du menu de la roue crantée (popover sur ordinateur, panneau sur téléphone). */
-function MenuList({ drafts, invitations, onPick }: { drafts: number; invitations: number; onPick: () => void }) {
+/** Liens du menu de l'avatar ; ce qui attend s'affiche en sous-titre, avec un point. */
+function MeList({ items, waiting, onPick }: { items: NavItem[]; waiting: Waiting; onPick: () => void }) {
   return (
-    <nav className="gearmenu" aria-label={t('Menu')}>
-      {MENU.map(g => (
-        <section key={g.title} className="gearmenu-group" aria-label={t(g.title)}>
-          <h3 className="gearmenu-title">{t(g.title)}</h3>
-          {g.items.map(it => {
-            const n = it.badge === 'drafts' ? drafts : it.badge === 'invitations' ? invitations : 0
-            return (
-              <Link key={it.to} to={it.to} className="gearmenu-item" onClick={onPick}>
-                <span className="gearmenu-ic"><Icon name={it.icon} size={18} /></span>
-                <span className="grow col" style={{ minWidth: 0, gap: 0 }}>
-                  <span className="strong">{t(it.label)}</span>
-                  <span className="tiny muted ellipsis">{t(it.hint)}</span>
-                </span>
-                {n > 0 && <span className="nav-badge">{n > 99 ? '99+' : n}</span>}
-              </Link>
-            )
-          })}
-        </section>
-      ))}
+    <nav className="gearmenu" aria-label={t('Moi')}>
+      {items.map(it => {
+        const n = it.wait ? waiting[it.wait] : 0
+        return (
+          <Link key={it.to} to={it.to} className="gearmenu-item" onClick={onPick}>
+            <span className="gearmenu-ic"><Icon name={it.icon} size={18} /></span>
+            <span className="grow col" style={{ minWidth: 0, gap: 0 }}>
+              <span className="strong">{t(it.label)}</span>
+              {it.wait && n > 0 ? <span className="tiny muted ellipsis">{waitLabel(it.wait, n)}</span>
+                : it.hint && <span className="tiny muted ellipsis">{t(it.hint)}</span>}
+            </span>
+            {n > 0 && <span className="me-dot" aria-hidden="true" />}
+          </Link>
+        )
+      })}
     </nav>
   )
 }
 
-/** En haut à droite : notifications (cloche) et menu (roue crantée ; pastille : brouillons à valider + invitations). */
-function HeaderActions({ drafts, invitations }: { drafts: number; invitations: number }) {
+/** En haut à droite : la cloche, puis l'avatar (menu sur ordinateur, feuille « Moi » sur téléphone). La pastille
+ *  de l'avatar (téléphone seulement : sur ordinateur, la barre latérale montre déjà tout) dit ce qui attend. */
+function HeaderActions({ waiting }: { waiting: Waiting }) {
   const desktop = useDesktop()
+  const { me, signOut } = useSession()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const { pathname } = useLocation()
@@ -165,17 +168,36 @@ function HeaderActions({ drafts, invitations }: { drafts: number; invitations: n
     document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
   }, [open, desktop])
-  const badge = drafts + invitations
+  const superadmin = !!me?.is_superadmin
+  const badge = desktop ? null : avatarBadge(waiting)
+  const what = (Object.keys(waiting) as (keyof Waiting)[]).filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
+  const logout = () => { setOpen(false); if (window.confirm(t('Se déconnecter ?'))) signOut() }
   return (
     <span className="row-nw" style={{ gap: 2, position: 'relative' }} ref={box}>
       <NotificationBell />
-      <button type="button" className="btn btn-ghost icon-btn" style={{ position: 'relative' }} aria-haspopup="menu" aria-expanded={open}
-              aria-label={badge ? t('Menu ({n} à voir)', { n: badge }) : t('Menu')} title={t('Menu')} onClick={() => setOpen(o => !o)}>
-        <Icon name="settings" />
-        {badge > 0 && <span className="nav-badge" style={{ position: 'absolute', top: 2, right: 0, transform: 'scale(.8)' }} aria-hidden="true">{badge > 99 ? '99+' : badge}</span>}
+      <button type="button" className="btn btn-ghost me-btn" aria-haspopup={desktop ? 'menu' : 'dialog'} aria-expanded={open}
+              aria-label={badge && what ? t('Moi ({what})', { what }) : t('Moi')} title={me?.email || undefined} onClick={() => setOpen(o => !o)}>
+        <Avatar src={me?.avatar_url} name={me?.name || me?.email} size="sm" />
+        {desktop && <Icon name="down" size={14} />}
+        {badge?.kind === 'count' && <span className="nav-badge me-badge" aria-hidden="true">{badgeText(badge.n)}</span>}
+        {badge?.kind === 'dot' && <span className="me-dot me-badge" aria-hidden="true" />}
       </button>
-      {open && desktop && <div className="menu-pop gearmenu-pop"><MenuList drafts={drafts} invitations={invitations} onPick={() => setOpen(false)} /></div>}
-      {open && !desktop && <Sheet title={t('Menu')} onClose={() => setOpen(false)}><MenuList drafts={drafts} invitations={invitations} onPick={() => setOpen(false)} /></Sheet>}
+      {open && desktop && (
+        <div className="menu-pop gearmenu-pop">
+          <div className="me-head">
+            <Avatar src={me?.avatar_url} name={me?.name || me?.email} />
+            <span className="grow col" style={{ gap: 0, minWidth: 0 }}>
+              <span className="strong ellipsis">{me?.name}</span>
+              <span className="tiny muted ellipsis">{me?.email}</span>
+            </span>
+          </div>
+          <MeList items={ME_MENU(superadmin)} waiting={waiting} onPick={() => setOpen(false)} />
+          <button type="button" className="gearmenu-item me-logout" onClick={logout}>
+            <span className="gearmenu-ic"><Icon name="logout" size={18} /></span><span className="strong">{t('Se déconnecter')}</span>
+          </button>
+        </div>
+      )}
+      {open && !desktop && <Sheet title={t('Moi')} onClose={() => setOpen(false)}><MeList items={ME_SHEET(superadmin)} waiting={waiting} onPick={() => setOpen(false)} /></Sheet>}
     </span>
   )
 }
@@ -198,7 +220,7 @@ function useUnread(pathname: string) {
 }
 
 const Count = ({ n, label }: { n: number; label: string }) =>
-  n > 0 ? <span className="tab-count" aria-label={label}>{n > 99 ? '99+' : n}</span> : null
+  n > 0 ? <span className="tab-count" aria-label={label}>{badgeText(n)}</span> : null
 
 /** Une page qui ne charge pas (ex. ancienne version après une mise en ligne) : message clair, pas d'écran blanc. */
 class PageBoundary extends Component<{ children: ReactNode; path: string }, { failed: boolean }> {
@@ -219,18 +241,21 @@ class PageBoundary extends Component<{ children: ReactNode; path: string }, { fa
 
 export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const { pathname } = useLocation()
-  const { invitations, me, signOut } = useSession()
+  const { invitations, accounts, scope } = useSession()
   const { canEdit } = useRole()
   const composing = pathname === '/nouvelle'
   const filtered = FILTERED(pathname)
-  const rawTitle = composing ? 'Nouvelle publication'
-    : TITLES.find(([p]) => pathname.startsWith(p))?.[1] || [...NAV, ...MANAGE].find(n => pathname.startsWith(n.to))?.label
-  const title = rawTitle ? t(rawTitle) : rawTitle
+  const rawTitle = pageTitle(pathname)
+  const title = rawTitle ? t(rawTitle) : null
+  const back = backTo(pathname)
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
-  // Brouillons à valider (pastille ; onglet caché s'il n'y en a aucun pour ce qui est affiché) : relu à chaque changement de page.
-  const [drafts, setDrafts] = useState<number | null>(null)
-  const { scope } = useSession()
+  // Vidéos à valider (pastille) : relu à chaque changement de page. Le lien reste toujours visible (la page
+  // explique ce qui y arrive quand elle est vide).
+  const [drafts, setDrafts] = useState(0)
   useEffect(() => { getProposalCount(scope).then(r => setDrafts(r.open)).catch(() => setDrafts(0)) }, [scope, pathname])
+  // Comptes à reconnecter : seulement les miens (reconnecter est le geste du propriétaire).
+  const reconnect = accounts.filter(a => a.needs_reconnect && a.mine !== false).length
+  const waiting: Waiting = { invitations, reconnect, drafts }
   const unread = useUnread(pathname)
   const unreadLabel = unread > 1 ? t('{n} commentaires ou messages non lus', { n: unread }) : t('{n} commentaire ou message non lu', { n: unread })
   // L'assistant s'ouvre depuis la navigation : plus de bulle flottante dans l'application.
@@ -249,38 +274,34 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
         <nav className="side-nav" aria-label={t('Navigation principale')}>
           {NAV.map(n => (
             <NavLink key={n.to} to={n.to} className={() => (isOn(pathname, n) ? 'active' : '')}><Icon name={n.icon} />{t(n.label)}
-              {n.to === '/commentaires' && unread > 0 && <span className="nav-badge" aria-label={unreadLabel}>{unread > 99 ? '99+' : unread}</span>}
+              {n.to === '/commentaires' && unread > 0 && <span className="nav-badge" aria-label={unreadLabel}>{badgeText(unread)}</span>}
             </NavLink>
           ))}
           {assistantEnabled && <button type="button" className="side-btn" onClick={openAssistant}><Icon name="star" />{t('Assistant')}</button>}
-          {(!!drafts || pathname.startsWith('/a-valider')) && (
-            <NavLink to="/a-valider"><Icon name="check" />{t('À valider')}
-              {!!drafts && <span className="nav-badge" aria-label={t('{n} à valider', { n: drafts })}>{drafts > 99 ? '99+' : drafts}</span>}
-            </NavLink>
-          )}
-          <div className="side-label">{t('Mon espace')}</div>
-          {MANAGE.map(n => <NavLink key={n.to} to={n.to}><Icon name={n.icon} />{t(n.label)}
-            {n.to === '/partage' && invitations > 0 && <span className="nav-badge" aria-label={invitations > 1 ? t('{n} invitations', { n: invitations }) : t('{n} invitation', { n: invitations })}>{invitations}</span>}
-          </NavLink>)}
+          <NavLink to="/a-valider"><Icon name="check" />{t('À valider')}
+            {drafts > 0 && <span className="nav-badge" aria-label={waitLabel('drafts', drafts)}>{badgeText(drafts)}</span>}
+          </NavLink>
+          <div className="side-label">{t('Gérer')}</div>
+          {MANAGE.map(n => {
+            const w = n.wait ? waiting[n.wait] : 0
+            return (
+              <NavLink key={n.to} to={n.to}><Icon name={n.icon} />{t(n.label)}
+                {n.wait === 'invitations' && w > 0 && <span className="nav-badge" aria-label={waitLabel(n.wait, w)}>{badgeText(w)}</span>}
+                {n.wait === 'reconnect' && w > 0 && <span className="me-dot side-dot" role="img" aria-label={waitLabel(n.wait, w)} />}
+              </NavLink>
+            )
+          })}
         </nav>
-        <div className="side-foot small muted" style={{ padding: '12px 12px 0' }}>
-          <div className="row-nw" style={{ gap: 8 }}>
-            <span className="grow ellipsis" title={me?.email || ''}>{me?.email || t('Même compte que chapote.fr')}</span>
-            <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Se déconnecter')} title={t('Se déconnecter')}
-                    onClick={() => { if (window.confirm(t('Se déconnecter ?'))) signOut() }}><Icon name="logout" size={18} /></button>
-          </div>
-          <span className="tiny">{t('Même compte que chapote.fr')}</span>
-        </div>
       </aside>
 
       <div style={{ minWidth: 0 }}>
         <header className="appbar">
-          {composing
-            ? <Link to="/planning" className="btn btn-ghost icon-btn only-mobile" aria-label={t('Retour au planning')}><Icon name="left" /></Link>
-            : <span className="only-mobile row-nw" style={{ gap: 8, minWidth: 0 }}><Brand to="/planning" /></span>}
-          <span className={`appbar-title${composing ? '' : ' only-desktop'}`}>{title}</span>
+          {back
+            ? <Link to={back} className="btn btn-ghost icon-btn only-mobile" aria-label={back === '/reglages' ? t('Retour aux réglages') : t('Retour au planning')}><Icon name="left" /></Link>
+            : <span className="only-mobile row-nw" style={{ flex: 'none' }}><Brand to="/planning" /></span>}
+          {title && <span className="appbar-title ellipsis">{title}</span>}
           <span className="grow" />
-          {!composing && <HeaderActions drafts={drafts || 0} invitations={invitations} />}
+          {!composing && <HeaderActions waiting={waiting} />}
         </header>
         {filtered && <ScopeBar />}
         <main id="contenu" className={`content${composing ? ' no-tabbar' : ''}`}>
