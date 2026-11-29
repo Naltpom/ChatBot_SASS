@@ -365,14 +365,9 @@ export interface Person {
   user_id: number | null; invitation_id?: number; name: string | null; email: string; role: CmRole
   owner: boolean; you: boolean; pending: boolean; scope: PersonScope
 }
-export interface People { org_id: number | null; name?: string; my_role: CmRole; can_manage: boolean; people: Person[] }
 export type ShareWhat = { platform: Platform; account_id: number } | { group_id: number } | { all: true }
-export const getPeople = (org: number | null, opts: ListOpts = {}) => call<People>(`/api/cm/people${q(org, { ...opts })}`)
 export const share = (org: number | null, email: string, role: CmRole, what: ShareWhat) =>
   send<{ org_id: number; ok: boolean; invited?: boolean; message?: string }>('POST', '/api/cm/shares', { org_id: org, email, role, ...what })
-export const updatePerson = (org: number, email: string, role: CmRole, scope: PersonScope) =>
-  send<{ ok: boolean }>('PATCH', '/api/cm/people', { org_id: org, email, role, all: scope.all, groups: scope.groups, accounts: scope.accounts })
-export const removePerson = (org: number, email: string) => send<{ ok: boolean }>('POST', '/api/cm/people/remove', { org_id: org, email })
 export const accountAccess = (org: number | null, platform: Platform, id: number) =>
   call<Person[]>(`/api/cm/shares/${platform}/${id}${org != null ? `?org_id=${org}` : ''}`)
 
@@ -472,8 +467,6 @@ export interface InviteLink { token: string; url: string; role: CmRole; role_lab
 export const createInviteLink = (org: number | null, groupId: number, role: CmRole) =>
   send<InviteLink>('POST', `/api/cm/groups/${groupId}/invite-link${q(org)}`, { role })
 export const revokeInviteLinks = (org: number | null, groupId: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${groupId}/invite-link${q(org)}`)
-export const previewInviteLink = (token: string) => call<{ group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string; accounts: number; owner: string | null; invited_by: string | null; expires_at: string }>(`/api/cm/invite-links/${encodeURIComponent(token)}`)
-export const acceptInviteLink = (token: string) => send<{ ok: boolean; group_id: number; group_name: string; org_id: number | null; role: CmRole }>('POST', `/api/cm/invite-links/${encodeURIComponent(token)}/accept`)
 /** Jeton d'un lien collé (https://cm.chapote.fr/api/cm/join?t=…, chapotecm://join?t=…) ou du jeton seul. */
 export function inviteToken(text: string): string | null {
   const t = text.trim()

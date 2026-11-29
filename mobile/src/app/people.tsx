@@ -1,167 +1,262 @@
-// Personnes et partage (comme cm/src/pages/People.tsx) : qui a accès à cet espace, avec quel niveau
-// (Admin, Peut publier, Lecture seule) et à quels comptes (tous, ou certains comptes / groupes).
-import { useRouter } from 'expo-router'
-import { useState } from 'react'
-import { FlatList, RefreshControl, View } from 'react-native'
-import { getPeople, removePerson, updatePerson, type CmRole, type Order, type Person, type PersonScope } from '../lib/api'
+// Partage (comme cm/src/pages/People.tsx, route /partage du site) : qui peut voir ou publier sur mes comptes.
+// Action principale : « Donner accès ». En haut, seulement s'il y en a : les invitations reçues (?invitation= la met
+// en avant). Puis Personnes · Mes groupes · Partagé avec moi, chaque vue seulement si elle a du contenu.
+// Paramètres : ?group=<id> ouvre un groupe, ?person=<e-mail> une personne, ?view=personnes|groupes|avec-moi.
+// Les groupes se créent et se gèrent ici (plus dans Comptes).
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useEffect, useMemo, useState } from 'react'
+import { View } from 'react-native'
+import { acceptInvitation, declineInvitation, type Invitation } from '../lib/api'
+import {
+  getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, saveDisplayName, type ManagedGroup, type SharePerson, type SharedWithMe,
+} from '../lib/api-partage'
 import { useLoad, useSession } from '../lib/session'
-import { Avatar, Button, Card, Chip, Empty, GroupDot, Label, Msg, PlatformLogo, Row, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
-import { space, useTheme } from '../ui/theme'
-import { ShareSheet } from '../features/accounts/ShareSheet'
-import { PEOPLE_SORTS, ROLE_CHOICES, ROLE_NAME, filterAccounts, personLine, scopeText, toggleIn, type PeopleSort } from '../features/accounts/logic'
-import { useDebounced } from '../features/library/hooks'
-import { Choice, SortBar } from '../features/library/ui'
-import { showDialog } from '../ui/dialog'
 import { t } from '../lib/i18n'
+import { GiveAccessSheet, GroupEditor, GroupSheet, nComptes, PersonSheet } from '../features/people/components'
+import { filterPeople, hasPending, listTools, peopleByGroup, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View as Vue } from '../features/people/logic'
+import { showDialog } from '../ui/dialog'
+import { Avatar, Button, Card, Chip, Empty, Field, GroupDot, Icon, Label, Msg, Row, Screen, SearchField, Seg, Skeleton, Txt } from '../ui/kit'
+import { space, useTheme } from '../ui/theme'
 
-function EditPerson({ p, org, onClose, onSaved }: { p: Person; org: number; onClose: () => void; onSaved: (t: string) => void }) {
-  const { groups, accounts } = useSession()
-  const [role, setRole] = useState<CmRole>(p.role)
-  const [scope, setScope] = useState<PersonScope>(p.scope)
-  const [q, setQ] = useState('')
+const VIEW_LABEL: Record<Vue, string> = { personnes: 'Personnes', groupes: 'Mes groupes', 'avec-moi': 'Partagé avec moi' }
+type Note = { kind: 'ok' | 'err' | 'info'; text: string } | null
+
+function Invitations({ list, highlight, onAnswered }: { list: Invitation[]; highlight: number | null; onAnswered: (text: string) => void }) {
+  const { c } = useTheme()
+  const { refresh, reloadGroups } = useSession()
   const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
-  const save = async () => {
-    setErr(''); setBusy(true)
-    try { await updatePerson(org, p.email, role, scope); onSaved(t('Accès mis à jour.')) }
-    catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  const answer = async (i: Invitation, yes: boolean) => {
+    setErr('')
+    try {
+      if (yes) await acceptInvitation(i.id); else await declineInvitation(i.id)
+      await refresh(); await reloadGroups()
+      onAnswered(yes ? t('Vous avez maintenant accès à « {group} ».', { group: i.group_name }) : t('Invitation refusée.'))
+    } catch (e) { setErr((e as Error).message) }
   }
-  const remove = () => showDialog(t('Retirer l’accès de {email} ?', { email: p.email }), t('Les comptes, le planning et la bibliothèque restent.'), [
+  return (
+    <Card style={{ borderColor: c.primary, borderWidth: 1 }}>
+      <Label>{t('Invitations reçues')}</Label>
+      {err ? <Msg kind="err">{err}</Msg> : null}
+      {list.map(i => {
+        const n = Array.isArray(i.accounts) ? i.accounts.length : i.accounts
+        return (
+          <View key={i.id} style={{ gap: space.sm, paddingVertical: space.sm, borderRadius: 12, ...(i.id === highlight ? { backgroundColor: c.surface2, paddingHorizontal: space.sm } : {}) }}>
+            <Row gap={space.sm}><GroupDot color={i.group_color} /><Txt bold style={{ flex: 1 }} numberOfLines={1}>{i.group_name}</Txt></Row>
+            <Txt small muted>{[(i.invited_by || i.owner) && t('De {owner}', { owner: i.invited_by || i.owner }), nComptes(n), t(i.role_label)].filter(Boolean).join(' · ')}</Txt>
+            <Row gap={space.sm}>
+              <Button small flex title={t('Refuser')} onPress={() => answer(i, false)} />
+              <Button small flex kind="primary" title={t('Accepter')} onPress={() => answer(i, true)} />
+            </Row>
+          </View>
+        )
+      })}
+    </Card>
+  )
+}
+
+function PeopleView({ people, onOpen }: { people: SharePerson[]; onOpen: (p: SharePerson) => void }) {
+  const { c } = useTheme()
+  const tools = listTools(people.length)
+  const [pending, setPending] = useState(false)
+  const [q, setQ] = useState('')
+  const shown = filterPeople(people, { pending, q })
+  const waiting = people.filter(hasPending).length
+  return (
+    <View style={{ gap: space.sm }}>
+      {tools.search ? <SearchField value={q} onChangeText={setQ} placeholder={t('Rechercher une personne (nom, e-mail)')} /> : null}
+      {tools.chips && waiting > 0 ? (
+        <Row wrap>
+          <Chip label={`${t('Toutes')} · ${people.length}`} selected={!pending} onPress={() => setPending(false)} />
+          <Chip label={`${t('En attente')} · ${waiting}`} selected={pending} onPress={() => setPending(true)} />
+        </Row>
+      ) : null}
+      {!shown.length ? <Txt small muted>{t('Personne ne correspond.')}</Txt> : null}
+      {shown.map(p => (
+        <Card key={p.email} onPress={() => onOpen(p)} accessibilityLabel={`${p.name || p.email}, ${t(STATUS_NAME[p.status])}, ${t(ROLE_NAME[p.role])}`}>
+          <Row gap={space.md}>
+            <Avatar src={null} name={p.name || p.email} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Txt bold numberOfLines={1}>{p.name || p.email}</Txt>
+              <Txt small muted numberOfLines={1}>{[t(STATUS_NAME[p.status]), nComptes(p.accounts), t(ROLE_NAME[p.role])].join(' · ')}</Txt>
+            </View>
+            {p.status === 'pending' ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} /> : null}
+            <Icon name="right" size={16} color={c.faint} />
+          </Row>
+        </Card>
+      ))}
+    </View>
+  )
+}
+
+function GroupsView({ groups, people, canCreate, onOpen, onCreate }: { groups: ManagedGroup[]; people: SharePerson[]; canCreate: boolean; onOpen: (g: ManagedGroup) => void; onCreate: () => void }) {
+  const { c } = useTheme()
+  const [q, setQ] = useState('')
+  const count = useMemo(() => peopleByGroup(people), [people])
+  const shown = groups.filter(g => !q.trim() || g.name.toLowerCase().includes(q.trim().toLowerCase()))
+  return (
+    <View style={{ gap: space.sm }}>
+      <Txt small muted>{t('Un groupe réunit les comptes d’un client ou d’un projet, pour les partager d’un coup.')}</Txt>
+      {canCreate ? <Button small icon="plus" title={t('Nouveau groupe')} style={{ alignSelf: 'flex-start' }} onPress={onCreate} /> : null}
+      {listTools(groups.length).search ? <SearchField value={q} onChangeText={setQ} placeholder={t('Rechercher un groupe')} /> : null}
+      {!groups.length ? <Txt small muted>{t('Aucun groupe pour l’instant.')}</Txt> : groups.length && !shown.length ? <Txt small muted>{t('Aucun groupe ne correspond.')}</Txt> : null}
+      {shown.map(g => {
+        const n = count.get(g.id) || 0
+        return (
+          <Card key={g.id} onPress={() => onOpen(g)} accessibilityLabel={g.name}>
+            <Row gap={space.md}>
+              <GroupDot color={g.color} size={12} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Txt bold numberOfLines={1}>{g.name}</Txt>
+                <Txt small muted>{nComptes(g.accounts.length)} · {n === 0 ? t('pas partagé') : n > 1 ? t('{n} personnes', { n }) : t('{n} personne', { n })}</Txt>
+              </View>
+              <Icon name="right" size={16} color={c.faint} />
+            </Row>
+          </Card>
+        )
+      })}
+    </View>
+  )
+}
+
+function WithMeView({ list, onChanged }: { list: SharedWithMe[]; onChanged: (text: string) => void }) {
+  const { refresh, reloadGroups } = useSession()
+  const [err, setErr] = useState('')
+  const leave = (question: string, org: number, group?: number) => showDialog(question, undefined, [
     { text: t('Annuler'), style: 'cancel' },
-    { text: t('Retirer'), style: 'destructive', onPress: async () => {
-      setBusy(true)
-      try { await removePerson(org, p.email); onSaved(t('Accès retiré.')) } catch (e) { setErr((e as Error).message); setBusy(false) }
+    { text: t('Quitter'), style: 'destructive', onPress: async () => {
+      setErr('')
+      try { await leaveShare(org, group); await refresh(); await reloadGroups(); onChanged(t('C’est fait : vous n’y avez plus accès.')) }
+      catch (e) { setErr((e as Error).message) }
     } },
   ])
-  const shownAccounts = filterAccounts(accounts, q)
   return (
-    <Sheet visible title={p.name || p.email} onClose={onClose}
-      footer={<Row gap={space.sm}>
-        <Button kind="danger" title={t('Retirer')} disabled={busy} onPress={remove} />
-        <Button title={t('Annuler')} onPress={onClose} flex />
-        <Button kind="primary" title={t('Enregistrer')} loading={busy} onPress={save} flex />
-      </Row>}>
-      {p.name ? <Txt small muted>{p.email}</Txt> : null}
-      <View accessibilityRole="radiogroup" accessibilityLabel={t('Accès')}>
-        <Label>{t('Accès')}</Label>
-        {ROLE_CHOICES.map(([v, l, d]) => <Choice key={v} radio label={t(l)} hint={t(d)} checked={role === v} onPress={() => setRole(v)} />)}
-      </View>
-      {role !== 'admin' ? (
-        <View style={{ gap: space.sm }}>
-          <Label>{t('Comptes')}</Label>
-          <Choice label={t('Tous les comptes de l’espace')} checked={scope.all} onPress={() => setScope(s => ({ ...s, all: !s.all }))} />
-          {!scope.all ? (
-            <>
-              {groups.length ? (
-                <View accessibilityLabel={t('Groupes')} style={{ gap: space.sm }}>
-                  <Txt small bold>{t('Groupes')}</Txt>
-                  <Row gap={space.sm} wrap>
-                    {groups.map(g => (
-                      <Chip key={g.id} label={g.name} selected={scope.groups.includes(g.id)} left={<GroupDot color={g.color} />}
-                        onPress={() => setScope(s => ({ ...s, all: false, groups: toggleIn(s.groups, g.id) }))} />
-                    ))}
-                  </Row>
-                </View>
-              ) : null}
-              <Txt small bold>{t('Comptes')}</Txt>
-              {accounts.length > 8 ? <SearchField value={q} onChangeText={setQ} placeholder={t('Rechercher un compte')} /> : null}
-              <Row gap={space.sm} wrap>
-                {shownAccounts.map(a => {
-                  const k = `${a.platform}:${a.id}`
-                  return <Chip key={k} label={a.name || a.username || k} selected={scope.accounts.includes(k)} left={<PlatformLogo platform={a.platform} size={14} />}
-                    onPress={() => setScope(s => ({ ...s, all: false, accounts: toggleIn(s.accounts, k) }))} />
-                })}
-              </Row>
-            </>
-          ) : null}
-        </View>
-      ) : null}
+    <View style={{ gap: space.sm }}>
       {err ? <Msg kind="err">{err}</Msg> : null}
-    </Sheet>
+      {list.map(s => {
+        const owner = s.owner || t('Quelqu’un')
+        return (
+          <Card key={s.org_id}>
+            <Row gap={space.md}>
+              <Avatar src={null} name={owner} />
+              <View style={{ flex: 1 }}>
+                <Txt bold numberOfLines={1}>{t('De {owner}', { owner })}</Txt>
+                <Txt small muted>{nComptes(s.accounts)} · {t(s.role_label)}</Txt>
+              </View>
+            </Row>
+            {s.full_access ? <Txt small>{t('Tous ses comptes')} · {t(s.full_access.role_label)}</Txt> : null}
+            {s.groups.map(g => (
+              <Row key={g.share_id} gap={space.sm}>
+                <GroupDot color={g.group_color} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Txt small bold numberOfLines={1}>{g.group_name}</Txt>
+                  <Txt small muted>{nComptes(g.accounts)} · {t(g.role_label)}</Txt>
+                </View>
+                <Button small kind="ghost" title={t('Quitter')} onPress={() => leave(t('Quitter « {group} » ? Vous n’aurez plus accès à ses comptes.', { group: g.group_name }), s.org_id, g.group_id)} />
+              </Row>
+            ))}
+            {s.full_access || s.groups.length > 1
+              ? <Button small kind="danger" title={t('Tout quitter')} style={{ alignSelf: 'flex-start' }} onPress={() => leave(t('Ne plus avoir accès à rien de ce que {owner} partage avec vous ?', { owner }), s.org_id)} />
+              : null}
+          </Card>
+        )
+      })}
+    </View>
+  )
+}
+
+function DisplayName() {
+  const { refresh } = useSession()
+  const [name, setName] = useState<string | null>(null)
+  const [saved, setSaved] = useState('')
+  const [err, setErr] = useState('')
+  useEffect(() => { getDisplayName().then(n => { setName(n); setSaved(n) }).catch(() => setName(null)) }, [])
+  if (name === null) return null
+  const save = async () => {
+    setErr('')
+    try { const r = await saveDisplayName(name.trim()); setName(r.display_name); setSaved(r.display_name); await refresh() } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <Card>
+      <Field label={t('Votre nom affiché')} value={name} onChangeText={setName} maxLength={120} placeholder={t('Ex. Studio Nathan')}
+        hint={t('Ce que voient les personnes avec qui vous partagez, dans leurs invitations et leur page Partage. C’est aussi le nom de votre compte.')} />
+      {err ? <Msg kind="err">{err}</Msg> : null}
+      <Button small title={t('Enregistrer')} disabled={!name.trim() || name.trim() === saved} style={{ alignSelf: 'flex-start' }} onPress={save} />
+    </Card>
   )
 }
 
 export default function People() {
   const router = useRouter()
-  const { c } = useTheme()
-  const { org, groups, accounts, visibleSpaces } = useSession()
-  const [input, setInput] = useState('')
-  const q = useDebounced(input.trim(), 300)
-  const [sort, setSort] = useState<PeopleSort>('added')
-  const [order, setOrder] = useState<Order>('asc')
-  const data = useLoad(() => getPeople(org, { q: q || undefined, sort, order }), [org, q, sort, order], 'people.list')
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
-  const [sharing, setSharing] = useState(false)
-  const [editing, setEditing] = useState<Person | null>(null)
+  const params = useLocalSearchParams<{ group?: string; person?: string; invitation?: string; view?: string }>()
+  const { groups, accounts, spaces, invitations, reloadGroups } = useSession()
+  const people = useLoad(() => getSharingPeople(), [], 'partage.people')
+  const withMe = useLoad(() => getSharedWithMe(), [], 'partage.withme')
+  const [note, setNote] = useState<Note>(null)
+  const [giving, setGiving] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const d = data.data
-  const groupName = (id: number) => groups.find(g => g.id === id)?.name
-  const accountName = (k: string) => accounts.find(a => `${a.platform}:${a.id}` === k)?.name || undefined
-  const space_ = visibleSpaces.find(s => s.org_id === org)
-  const shared = !!d && (d.people.length > 1 || !!q)
+  const [view, setView] = useState<Vue | null>((params.view as Vue) || null)
+  const [groupId, setGroupId] = useState<number | null>(params.group ? Number(params.group) || null : null)
+  const [person, setPerson] = useState<string | null>(params.person ? String(params.person).toLowerCase() : null)
+  const highlight = params.invitation ? Number(params.invitation) || null : null
+  useEffect(() => { reloadGroups() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const header = (
-    <View style={{ gap: space.md, paddingBottom: space.md }}>
-      <Txt muted>{space_ && !space_.owner && space_.owner_name ? t('Espace partagé par {nom}. ', { nom: space_.owner_name }) : ''}{t('On partage un groupe de comptes : Comptes → le groupe → Partager.')}</Txt>
-      {d?.can_manage ? <Button kind="primary" icon="plus" title={t('Partager un groupe')} onPress={() => router.push('/accounts')} /> : null}
-      {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
-      {data.error ? <Msg kind="err">{data.error}</Msg> : null}
-      {!d && data.loading ? <Skeleton h={64} n={3} /> : null}
-      {d && !shared ? (
-        <Empty title={t('Vous êtes seul·e ici')} icon="users">
-          {t('Pour travailler avec un monteur ou un client : Comptes → créez un groupe → Partager. Vous choisissez : Admin, Peut publier ou Lecture seule.')}
-        </Empty>
-      ) : null}
-      {shared ? (
-        <>
-          <SearchField value={input} onChangeText={setInput} placeholder={t('Rechercher une personne (nom, e-mail)')} />
-          <SortBar sort={sort} order={order} options={PEOPLE_SORTS.map(([v, l]) => [v, t(l)] as [PeopleSort, string])} onSort={s => { setSort(s); setOrder('asc') }} onOrder={setOrder} />
-        </>
-      ) : null}
-      {shared && d && d.people.length === 0 ? <Txt small muted>{t('Personne ne correspond à « {q} ».', { q })}</Txt> : null}
-    </View>
-  )
+  const mine = (groups as ManagedGroup[]).filter(g => g.can_share)
+  const shareable = shareableAccounts(accounts, spaces)
+  const peopleList = people.data || []
+  const withMeList = withMe.data || []
+  const v = views({ people: peopleList.length, groups: mine.length, withMe: withMeList.length, canCreate: shareable.length > 0 }, view)
+  const loading = !people.data && !withMe.data && !people.error
+  const canGive = shareable.length > 0 || mine.length > 0
+  const nothing = !loading && !v.tabs.length && !invitations.length
+  const openGroup = groupId != null ? mine.find(g => g.id === groupId) || null : null
+  const openPerson = person ? peopleList.find(p => p.email === person) || null : null
+  const reload = () => { people.reload(); withMe.reload() }
+  const done = (text?: string) => { reload(); if (text) setNote({ kind: 'ok', text }) }
+  useEffect(() => {
+    if (groupId == null || openGroup || !groups.length || !withMe.data) return
+    if (withMe.data.some(s => s.groups.some(g => g.group_id === groupId))) setView('avec-moi')
+    else setNote({ kind: 'info', text: t('Ce groupe n’existe plus, ou vous ne le gérez pas.') })
+    setGroupId(null)
+  }, [groupId, openGroup, groups.length, withMe.data])
+  useEffect(() => {
+    if (!person || openPerson || !people.data) return
+    setNote({ kind: 'info', text: t('{email} n’a accès à rien de ce que vous gérez.', { email: person }) }); setPerson(null)
+  }, [person, openPerson, people.data])
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <FlatList
-        data={shared && d ? d.people : []}
-        keyExtractor={p => p.email}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: 48, gap: space.sm, width: '100%', maxWidth: 820, alignSelf: 'center' }}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={header}
-        renderItem={({ item: p }) => {
-          const editable = !!d?.can_manage && !p.you && !p.owner && d.org_id != null
-          const name = p.name || p.email
-          return (
-            <Card onPress={editable ? () => setEditing(p) : undefined} accessibilityLabel={editable ? t('{nom}, {role}. Modifier', { nom: name, role: t(ROLE_NAME[p.role]) }) : undefined}>
-              <Row gap={space.md}>
-                <Avatar src={null} name={name} />
-                <View style={{ flex: 1 }}>
-                  <Txt bold numberOfLines={1}>{name}{p.you ? <Txt small muted>{t(' (vous)')}</Txt> : null}</Txt>
-                  <Txt small muted numberOfLines={2}>{t(personLine(p, scopeText(p, groupName, accountName)))}</Txt>
-                </View>
-                <View style={{ paddingHorizontal: 10, minHeight: 28, borderRadius: 999, backgroundColor: c.surface2, justifyContent: 'center' }}>
-                  <Txt small>{t(ROLE_NAME[p.role])}</Txt>
-                </View>
-              </Row>
-            </Card>
-          )
-        }}
-        ListFooterComponent={(
-          <Txt small faint style={{ marginTop: space.md }}>
-            {t('Un compte TikTok, YouTube ou Instagram n’est relié qu’à un seul espace Chapote : quand quelqu’un part, les comptes restent ici. Pour confier un compte à quelqu’un d’autre : Comptes → Transférer.')}
-          </Txt>
-        )}
-        refreshControl={<RefreshControl refreshing={refreshing} tintColor={c.muted}
-          onRefresh={() => { setRefreshing(true); data.reload(); setTimeout(() => setRefreshing(false), 600) }} />}
-      />
-      {sharing ? <ShareSheet what={{ all: true }} label={t('tout l’espace')} onClose={() => setSharing(false)} onDone={() => data.reload()} /> : null}
-      {editing && d?.org_id != null ? (
-        <EditPerson p={editing} org={d.org_id} onClose={() => setEditing(null)}
-          onSaved={txt => { setEditing(null); setMsg({ kind: 'ok', text: txt }); data.reload() }} />
+    <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reload(); await reloadGroups(); setRefreshing(false) }}>
+      <Txt muted>{t('Choisissez qui peut voir ou publier sur vos comptes.')}</Txt>
+      {canGive && !nothing ? <Button kind="primary" icon="plus" title={t('Donner accès')} onPress={() => setGiving(true)} /> : null}
+      {note ? <Msg kind={note.kind}>{note.text}</Msg> : null}
+      {people.error ? <Msg kind="err">{people.error}</Msg> : null}
+      {highlight != null && !invitations.some(i => i.id === highlight) && !loading ? <Msg kind="info">{t('Cette invitation a déjà reçu une réponse, ou elle a été retirée.')}</Msg> : null}
+      {invitations.length ? <Invitations list={invitations} highlight={highlight} onAnswered={text => done(text)} /> : null}
+      {loading ? <Skeleton h={64} n={3} /> : null}
+      {nothing ? (
+        <Empty title={shareable.length ? t('Travaillez à plusieurs') : t('Rien de partagé pour l’instant')} icon="users"
+          action={shareable.length
+            ? <Button kind="primary" icon="plus" title={t('Donner accès')} onPress={() => setGiving(true)} />
+            : <Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
+          {shareable.length
+            ? t('Donnez accès à vos comptes à un monteur, un client ou un associé : vous choisissez les comptes et ce qu’il peut faire.')
+            : t('Connectez un compte pour pouvoir le partager. Si quelqu’un partage ses comptes avec vous, son invitation apparaîtra ici.')}
+        </Empty>
       ) : null}
-    </View>
+      {v.tabs.length > 1 && v.open ? <Seg<Vue> label={t('Vues du partage')} value={v.open} onChange={setView} options={v.tabs.map(x => [x, t(VIEW_LABEL[x])] as [Vue, string])} /> : null}
+      {v.tabs.length === 1 && v.open ? <Label>{t(VIEW_LABEL[v.open])}</Label> : null}
+      {v.open === 'personnes' ? <PeopleView people={peopleList} onOpen={p => setPerson(p.email)} /> : null}
+      {v.open === 'groupes' ? <GroupsView groups={mine} people={peopleList} canCreate={shareable.length > 0} onOpen={g => setGroupId(g.id)} onCreate={() => setCreating(true)} /> : null}
+      {v.open === 'avec-moi' ? <WithMeView list={withMeList} onChanged={text => done(text)} /> : null}
+      {!nothing && !loading ? <DisplayName /> : null}
+      {!nothing && !loading ? <Txt small faint>{t('Un compte reste à la personne qui l’a connecté : retirer un accès ne le déconnecte pas, et vos publications restent.')}</Txt> : null}
+
+      {giving ? <GiveAccessSheet onClose={() => setGiving(false)} onDone={text => { setGiving(false); done(text) }} /> : null}
+      {creating ? <GroupEditor group={null} onClose={() => setCreating(false)} onSaved={async g => {
+        setCreating(false); await reloadGroups(); setNote({ kind: 'ok', text: t('Groupe « {group} » créé.', { group: g.name }) }); setView('groupes'); setGroupId(g.id)
+      }} /> : null}
+      {openGroup ? <GroupSheet key={openGroup.id} g={openGroup} onClose={() => setGroupId(null)} onChanged={done} /> : null}
+      {openPerson ? <PersonSheet key={openPerson.email} p={openPerson} onClose={() => setPerson(null)} onChanged={done} /> : null}
+    </Screen>
   )
 }
