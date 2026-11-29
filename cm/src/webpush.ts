@@ -1,6 +1,9 @@
 // Notifications du navigateur (Web Push), même onglet fermé. Le service worker public/sw-push.js les affiche
-// et ouvre la bonne page au clic. Abonnement : clé publique du serveur (null = désactivé sur Chapote).
-import { deleteWebPush, getWebPushKey, putWebPush, type WebPushPrefs } from './api'
+// et ouvre la bonne page au clic. Abonnement : clé publique du serveur (null = désactivé sur Chapote). Ce qui
+// prévient (par type, par compte) se règle pour la personne, page Réglages → Notifications ; ici, seulement
+// l'abonnement de ce navigateur (« Recevoir ici »). La langue affichée (« Automatique » comprise) part avec
+// l'en-tête X-Chapote-Lang de chaque appel : notifications et e-mails la reprennent.
+import { deleteWebPush, getWebPushKey, putWebPush } from './api/notifications'
 import { t } from './i18n'
 
 const SW_URL = '/sw-push.js'
@@ -41,10 +44,15 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
 /** Clé publique du serveur (null : Web Push désactivé sur Chapote). */
 export const serverKey = () => getWebPushKey().then(r => r.key).catch(() => null)
 
-/** Active les notifications (demande la permission) ; rend les réglages de ce navigateur. */
-export async function enablePush(key: string, prefs?: Partial<WebPushPrefs>): Promise<WebPushPrefs> {
+/** Ce navigateur côté serveur : `id` (sa ligne dans les réglages), `receive` (« Recevoir ici »), `endpoint`. */
+export type PushHere = { id: number; receive: boolean; endpoint: string }
+
+/** Active les notifications (demande la permission) et enregistre ce navigateur. */
+export async function enablePush(key: string): Promise<PushHere> {
   const perm = await Notification.requestPermission()
-  if (perm !== 'granted') throw new Error(t('Notifications refusées : autorisez-les pour ce site dans les réglages du navigateur.'))
+  if (perm !== 'granted') throw new Error(perm === 'denied'
+    ? t('Notifications bloquées : autorisez-les pour ce site dans les réglages du navigateur.')
+    : t('Le navigateur n’a pas eu votre accord : réessayez et choisissez « Autoriser ».'))
   const reg = await pushWorker()
   if (!reg) throw new Error(t('Impossible d’activer les notifications sur ce navigateur.'))
   await navigator.serviceWorker.ready
@@ -52,16 +60,19 @@ export async function enablePush(key: string, prefs?: Partial<WebPushPrefs>): Pr
   let sub = await reg.pushManager.getSubscription()
   if (sub && !sameKey(sub, bytes)) { await sub.unsubscribe().catch(() => {}); sub = null }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes as BufferSource })
-  return (await putWebPush(sub.toJSON(), prefs)).prefs
+  const r = await putWebPush(sub.toJSON())
+  return { id: r.id, receive: r.receive, endpoint: sub.endpoint }
 }
 
-/** Réglages de ce navigateur (et abonnement rafraîchi côté serveur), ou null s'il n'est pas abonné. */
-export async function syncPush(prefs?: Partial<WebPushPrefs>): Promise<WebPushPrefs | null> {
+/** Abonnement de ce navigateur rafraîchi côté serveur (clés, langue), ou null s'il n'est pas abonné. */
+export async function syncPush(): Promise<PushHere | null> {
   const sub = await currentSubscription()
   if (!sub || pushPermission() !== 'granted') return null
-  return (await putWebPush(sub.toJSON(), prefs)).prefs
+  const r = await putWebPush(sub.toJSON())
+  return { id: r.id, receive: r.receive, endpoint: sub.endpoint }
 }
 
+/** Ce navigateur ne reçoit plus rien (abonnement supprimé ici et sur le serveur ; aussi à la déconnexion). */
 export async function disablePush(): Promise<void> {
   const sub = await currentSubscription()
   if (!sub) return

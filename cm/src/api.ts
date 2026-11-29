@@ -506,21 +506,7 @@ export interface Device { id: number; name: string | null; platform: string | nu
 export const getDevices = () => call<Device[]>('/api/cm/mobile/devices')
 export const removeDevice = (id: number) => send<unknown>('DELETE', `/api/cm/mobile/devices/${id}`)
 
-// Cloche (centre de notifications) et notifications du navigateur (Web Push).
-export type NotifKind = 'published' | 'failed' | 'draft' | 'comments' | 'messages' | 'storage' | 'reconnect'
-export interface Notif {
-  id: number; kind: NotifKind; title: string; body: string | null; read: boolean; created_at: string
-  data: { link?: string; platform?: Platform; post_id?: number; comment_id?: number; account_id?: number; type?: string }
-}
-export const getNotifications = () => call<{ items: Notif[]; unread: number }>('/api/cm/notifications')
-/** Sans `ids` : toutes. */
-export const readNotifications = (ids?: number[]) => send<{ ok: boolean; unread: number }>('POST', '/api/cm/notifications/read', ids ? { ids } : {})
-export type WebPushPref = 'published' | 'failed' | 'draft' | 'comments' | 'messages' | 'storage'
-export type WebPushPrefs = Record<WebPushPref, boolean>
-export const getWebPushKey = () => call<{ key: string | null }>('/api/cm/web-push/key')
-export const putWebPush = (subscription: PushSubscriptionJSON, prefs?: Partial<WebPushPrefs>) =>
-  send<{ enabled: boolean; prefs: WebPushPrefs }>('PUT', '/api/cm/web-push', { subscription, ...(prefs ? { prefs } : {}) })
-export const deleteWebPush = (endpoint: string) => send<unknown>('DELETE', `/api/cm/web-push?endpoint=${encodeURIComponent(endpoint)}`)
+// Cloche, notifications du navigateur et réglages des notifications : ./api/notifications.ts
 
 // Assistant Chapote CM, mode « mes données » (docs/CM_MCP.md). 404 / enabled:false = fonction éteinte.
 export type AiKind = 'stats' | 'planning' | 'captions'
