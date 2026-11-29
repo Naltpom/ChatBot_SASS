@@ -5,7 +5,7 @@ const store = new Map<string, string>()
 ;(globalThis as any).sessionStorage = {
   getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) },
 }
-const { remaining, clockSkew, defaultPlannedAt, tooSoon, urgency, markExpired, expiredJourney, clearExpired } = await import('./parcours-logic.ts')
+const { remaining, clockSkew, defaultPlannedAt, tooSoon, urgency, markExpired, expiredJourney, clearExpired, minutesLeft } = await import('./parcours-logic.ts')
 const { journeyOfPath, JOURNEY_PATHS } = await import('./parcours.ts')
 
 const T0 = Date.parse('2026-11-29T10:00:00Z')
@@ -21,6 +21,15 @@ test('compte à rebours : minutes et secondes, arrondi à la seconde supérieure
   assert.equal(done.label, '0:00')
   assert.equal(remaining(null, T0).known, false)
   assert.equal(remaining('pas une date', T0).known, false)
+})
+
+test('le bandeau annonce les minutes qui restent (15 au départ), jamais plus que la durée laissée', () => {
+  assert.equal(minutesLeft(900_000, 15), 15)
+  assert.equal(minutesLeft(900_500, 15), 15)
+  assert.equal(minutesLeft(13 * 60_000 + 1, 15), 14)
+  assert.equal(minutesLeft(61_000, 15), 2)
+  assert.equal(minutesLeft(60_000, 15), 1)
+  assert.equal(minutesLeft(0, 15), 0)
 })
 
 test('le décalage d’horloge de l’appareil est corrigé par l’heure du serveur', () => {

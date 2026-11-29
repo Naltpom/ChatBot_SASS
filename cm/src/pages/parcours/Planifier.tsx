@@ -29,7 +29,7 @@ import { apiOptions, defaults, TikTokPanel, YouTubePanel, type Opts, type TikTok
 import { cap, fmtDateTime, fmtDuration, fmtSize, relDay } from '../../format'
 import { useSession } from '../../session'
 import { JOURNEY_PATHS } from '../../parcours'
-import { clearExpired, clockSkew, defaultPlannedAt, expiredJourney, markExpired, remaining, tooSoon, urgency } from '../../parcours-logic'
+import { clearExpired, clockSkew, defaultPlannedAt, expiredJourney, markExpired, minutesLeft, remaining, tooSoon, urgency } from '../../parcours-logic'
 import { JourneyFrame, openPlanning, useNoIndex } from './shared'
 import { t } from '../../i18n'
 
@@ -72,7 +72,8 @@ export default function Planifier() {
       setErr('')
     } catch (e) {
       const ae = e as ApiError
-      if (ae.status === 401) { setSt(cur => { if (cur?.window_started_at) { markExpired('planifier'); setExpired(true) } return null }) }
+      if (ae.status === 410) { markExpired('planifier'); setExpired(true) }
+      else if (ae.status === 401) { setSt(cur => { if (cur?.window_started_at) { markExpired('planifier'); setExpired(true) } return null }) }
       else setErr(ae.message)
     } finally { setLoading(false) }
   }, [])
@@ -177,7 +178,7 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
         {!file && <span className="tiny muted" style={{ textAlign: 'center' }}>{t('MP4 ou MOV, vertical, {max} au plus', { max: fmtSize(max) })}</span>}
       </section>
       <label className="field" htmlFor="pc-title">{t('Titre')}
-        <input id="pc-title" className="input" value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder={t('Ex. : Tuto coiffure en 30 secondes')} />
+        <input id="pc-title" className="input" value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder={t('Ex. : Tuto coiffure en 30 secondes')} />
       </label>
       <label className="field" htmlFor="pc-caption">{t('Légende')}
         <textarea id="pc-caption" className="textarea" rows={4} value={caption} maxLength={2200} disabled={busy} onChange={e => setCaption(e.target.value)}
@@ -193,7 +194,7 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
         </div>
       )}
       <button className="btn btn-primary btn-lg btn-block" disabled={busy || missing.length > 0}>{t('Continuer : choisir où publier')}</button>
-      {missing.length > 0 && <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Il manque : {items}.', { items: missing.join(', ') })}</p>}
+      {missing.length > 0 && <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Il manque : {items}.', { items: missing.join(', ') })}</p>}
       <p className="tiny muted" style={{ textAlign: 'center' }}>{t('La vidéo est gardée sur les serveurs de Chapote le temps de votre inscription, puis rangée dans votre Google Drive.')}</p>
     </form>
   )
@@ -311,7 +312,7 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
       <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy || problems.length > 0} onClick={plan}>
         {busy ? <><span className="spin" aria-hidden="true" />{t('Programmation…')}</> : t('Planifier')}
       </button>
-      {problems.length > 0 && <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Il manque : {items}.', { items: problems.join(', ') })}</p>}
+      {problems.length > 0 && <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Il manque : {items}.', { items: problems.join(', ') })}</p>}
       {chosen.some(a => a.platform === 'tiktok') && (
         <p className="tiny muted" style={{ margin: 0 }}>{t('En publiant, vous acceptez la')} <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noreferrer">Music Usage Confirmation</a>{t(' de TikTok.')}</p>
       )}
@@ -325,10 +326,13 @@ function Countdown({ st, skew, onExpired }: { st: JourneyState; skew: number; on
   const now = useNow()
   const left = remaining(st.expires_at, now, skew)
   useEffect(() => { if (left.known && left.expired) onExpired() }, [left.expired, left.known]) // eslint-disable-line react-hooks/exhaustive-deps
+  const minutes = minutesLeft(left.ms, st.window_minutes)
   return (
-    <div className={`pc-banner${urgency(left.ms) === 'urgent' ? ' urgent' : ''}`} role="status">
-      <span className="pc-clock" aria-label={t('Temps restant : {t}', { t: left.label })}><Icon name="clock" size={18} />{left.label}</span>
-      <span>{t('Votre vidéo est prête. Il vous reste {n} minutes pour finaliser votre inscription et connecter un Google Drive.', { n: st.window_minutes })}</span>
+    <div className={`pc-banner${urgency(left.ms) === 'urgent' ? ' urgent' : ''}`}>
+      <span className="pc-clock" role="timer" aria-label={t('Temps restant : {t}', { t: left.label })}><Icon name="clock" size={18} />{left.label}</span>
+      <span>{minutes > 1
+        ? t('Votre vidéo est prête. Il vous reste {n} minutes pour finaliser votre inscription et connecter un Google Drive.', { n: minutes })
+        : t('Votre vidéo est prête. Il vous reste moins d’une minute pour finaliser votre inscription et connecter un Google Drive.')}</span>
     </div>
   )
 }
@@ -358,7 +362,10 @@ function PlanningStep({ st, skew, onState, reload, onExpired, onRestart }: {
       </section>
       <Finalise st={st} onState={onState} reload={reload} />
       <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'center' }}
-              onClick={() => { if (window.confirm(t('Tout effacer (vidéo, publication et comptes connectés) et recommencer ?'))) onRestart() }}>
+              onClick={async () => {
+                if (await confirmDialog({ message: t('Tout effacer (vidéo, publication et comptes connectés) et recommencer ?'),
+                                          confirmLabel: t('Tout effacer'), danger: true })) onRestart()
+              }}>
         {t('Tout effacer et recommencer')}
       </button>
     </div>
@@ -380,7 +387,7 @@ function Finalise({ st, onState, reload }: { st: JourneyState; onState: (s: Jour
 
   const claim = async (e: FormEvent) => {
     e.preventDefault(); setErr('')
-    if (password.length < 8) { setErr(t('Mot de passe trop court : 8 caractères minimum.')); return }
+    if (password.length < 8) { setErr(t('Mot de passe trop court : 8 caractères minimum.')); return }
     setBusy(true)
     try { onState(await claimJourneyAccount(email.trim(), password)) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
