@@ -253,6 +253,19 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
     return c
 
 
+async def unhide(db: AsyncSession, c: CmComment, acc) -> None:
+    """« Remettre à traiter » un commentaire masqué : il redevient visible sur la plateforme."""
+    if c.status != "hidden" or acc is None or capabilities(c.platform, acc)["source"] != "api":
+        return
+    try:
+        if c.platform == "instagram":
+            await ig.hide_comment(await ig.valid_token(db, acc), c.external_id, False)
+        elif c.platform == "youtube":
+            await yt.hold_comment(await yt.valid_access_token(db, acc), c.external_id, hidden=False)
+    except (ig.InstagramError, yt.YouTubeError) as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe() if hasattr(e, "describe") else str(e))
+
+
 def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], when: datetime) -> None:
     if kind == "reply":
         c.status, c.reply_text, c.replied_at, c.replied_by_user_id = "replied", text, when, user_id

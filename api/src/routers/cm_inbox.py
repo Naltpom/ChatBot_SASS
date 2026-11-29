@@ -166,6 +166,8 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
     cm_access.require(tenant, "edit")
     names = (await _tenant_index(db, tenant))[1]
     if action in ("ignore", "contacted", "reopen"):
+        if action == "reopen":
+            await inbox.unhide(db, c, acc)      # masqué : de nouveau visible sur la plateforme
         c.status = {"ignore": "ignored", "contacted": "contacted", "reopen": "new"}[action]
         if action == "contacted" and (c.author_id or c.author):
             # La personne est contactée : ses autres commentaires sur ce compte aussi.
