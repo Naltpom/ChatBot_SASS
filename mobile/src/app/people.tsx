@@ -199,7 +199,9 @@ export default function People() {
   const [groupId, setGroupId] = useState<number | null>(params.group ? Number(params.group) || null : null)
   const [person, setPerson] = useState<string | null>(params.person ? String(params.person).toLowerCase() : null)
   const [highlight, setHighlight] = useState<number | null>(params.invitation ? Number(params.invitation) || null : null)
-  useEffect(() => { reloadGroups() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // `groupsRead` : groupes relus, même vides (?group= d'un groupe disparu : la note au lieu d'attendre).
+  const [groupsRead, setGroupsRead] = useState(false)
+  useEffect(() => { reloadGroups().catch(() => {}).finally(() => setGroupsRead(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // Écran déjà ouvert et nouveau lien (cloche, join) : les paramètres reprennent la main.
   useEffect(() => { if (params.view) setView(params.view as Vue) }, [params.view])
   useEffect(() => { if (params.group) setGroupId(Number(params.group) || null) }, [params.group])
@@ -220,11 +222,11 @@ export default function People() {
   const reload = () => { people.reload(); withMe.reload() }
   const done = (text?: string) => { reload(); if (text) setNote({ kind: 'ok', text }) }
   useEffect(() => {
-    if (groupId == null || openGroup || !groups.length || !withMe.data) return
+    if (groupId == null || openGroup || (!groups.length && !groupsRead) || !withMe.data) return
     if (withMe.data.some(s => s.groups.some(g => g.group_id === groupId))) setView('avec-moi')
     else setNote({ kind: 'info', text: t('Ce groupe n’existe plus, ou vous ne le gérez pas.') })
     setGroupId(null)
-  }, [groupId, openGroup, groups.length, withMe.data])
+  }, [groupId, openGroup, groups.length, groupsRead, withMe.data])
   useEffect(() => {
     if (!person || openPerson || !people.data) return
     setNote({ kind: 'info', text: t('{email} n’a accès à rien de ce que vous gérez.', { email: person }) }); setPerson(null)

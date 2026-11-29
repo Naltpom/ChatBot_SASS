@@ -371,7 +371,10 @@ export default function People() {
   const [note, setNote] = useState<Note>(flash ? { kind: 'ok', text: flash } : null)
   const [giving, setGiving] = useState<{ group?: number } | null>(null)
   const [creating, setCreating] = useState(false)
-  useEffect(() => { reloadGroups() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Groupes relus à l'ouverture ; `groupsRead` : la liste est à jour, même vide (?groupe= d'un groupe disparu
+  // chez quelqu'un qui n'a aucun groupe : la note s'affiche au lieu d'attendre).
+  const [groupsRead, setGroupsRead] = useState(false)
+  useEffect(() => { reloadGroups().catch(() => {}).finally(() => setGroupsRead(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = (groups as ManagedGroup[]).filter(g => g.can_share)
   const shareable = shareableAccounts(accounts, spaces)
@@ -395,10 +398,10 @@ export default function People() {
   const openGroup = p.group != null ? mine.find(g => g.id === p.group) || null : null
   const openPerson = p.person ? peopleList.find(x => x.email === p.person) || null : null
   useEffect(() => {
-    if (p.group == null || openGroup || !groups.length || !withMe.data) return
+    if (p.group == null || openGroup || (!groups.length && !groupsRead) || !withMe.data) return
     if (withMe.data.some(s => s.groups.some(g => g.group_id === p.group))) patch({ groupe: null, vue: 'avec-moi' })
     else { setNote({ kind: 'info', text: t('Ce groupe n’existe plus, ou vous ne le gérez pas.') }); patch({ groupe: null }) }
-  }, [p.group, openGroup, groups.length, withMe.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.group, openGroup, groups.length, groupsRead, withMe.data]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!p.person || openPerson || !people.data) return
     setNote({ kind: 'info', text: t('{email} n’a accès à rien de ce que vous gérez.', { email: p.person }) }); patch({ personne: null })
