@@ -443,5 +443,14 @@ const EN: Record<string, string> = {
   'Reconnecter maintenant': 'Reconnect now',
   'Activer maintenant': 'Enable now',
   'Voir la page Comptes': 'Open the Accounts page',
+  '{n} brouillons TikTok à publier': '{n} TikTok drafts to post',
+  '1 brouillon TikTok à publier': '1 TikTok draft to post',
+  'Ils attendent dans l’app TikTok.': 'They are waiting in the TikTok app.',
+  '{platform} à reconnecter': '{platform} to reconnect',
+  'les publications sur ce compte sont en pause': 'posts on this account are paused',
+  'Instagram : nouvelles permissions': 'Instagram: new permissions',
+  'commentaires et messages depuis Chapote': 'comments and messages from Chapote',
+  'À faire': 'To do',
+  'Historique': 'History',
 }
 export default EN

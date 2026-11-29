@@ -247,5 +247,12 @@ const EN: Record<string, string> = {
   "Ce compte est déjà à jour : rien à faire.": "This account is already up to date: nothing to do.",
   "Reconnecter maintenant": "Reconnect now",
   "Activer maintenant": "Enable now",
+  "Activité ({n} non lues)": "Activity ({n} unread)",
+  "Non lue": "Unread",
+  "Aucune notification": "No notifications",
+  "Publications, échecs, commentaires, messages et comptes à reconnecter apparaîtront ici.": "Posts, failures, comments, messages and accounts to reconnect will show up here.",
+  "Instagram : nouvelles permissions": "Instagram: new permissions",
+  "commentaires et messages depuis Chapote": "comments and messages from Chapote",
+  "Tout marquer comme lu": "Mark all as read",
 }
 export default EN

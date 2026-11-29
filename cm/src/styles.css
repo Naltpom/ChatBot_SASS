@@ -960,3 +960,6 @@ body:has(.actionbar) .kc-root, body:has(.actionbar) .cm-assistant-bubble { displ
 .notif-dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--primary); }
 .notif-empty { margin: 0; padding: 24px 16px; text-align: center; }
 .notif-foot { display: block; padding: 12px 16px; border-top: 1px solid var(--border); text-align: center; }
+
+/* Cloche : bloc « À faire » au-dessus de l'historique */
+.notif-todo { display: flex; flex-direction: column; border-bottom: 1px solid var(--border); padding-bottom: 4px; }

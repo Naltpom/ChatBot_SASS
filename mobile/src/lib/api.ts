@@ -408,6 +408,14 @@ export function seenId(messages: DmMessage[], seenAt?: number | null): string | 
   if (!mine?.from_me || !seenAt || !mine.at) return null
   return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
 }
+/** Notifications (même liste que la cloche du site) : 50 dernières, lues ou non. */
+export type NotifKind = 'published' | 'failed' | 'draft' | 'comments' | 'messages' | 'storage' | 'reconnect'
+export interface Notif {
+  id: number; kind: NotifKind; title: string; body: string | null; read: boolean; created_at: string
+  data: { link?: string; platform?: Platform; post_id?: number; comment_id?: number; account_id?: number; video_id?: number; type?: string }
+}
+export const getNotifications = () => call<{ items: Notif[]; unread: number }>('/api/cm/notifications')
+export const readNotifications = (ids?: number[]) => send<{ ok: boolean; unread: number }>('POST', '/api/cm/notifications/read', ids ? { ids } : {})
 /** Compteur de l'onglet Commentaires ; `off` = réglages de notifications coupés sur ce téléphone. */
 export const getUnread = (off?: string[]) =>
   call<{ comments: number; messages: number; total: number }>(`/api/cm/inbox/unread${off && off.length ? `?off=${encodeURIComponent(off.join(','))}` : ''}`)
