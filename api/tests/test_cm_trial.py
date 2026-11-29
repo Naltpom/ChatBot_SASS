@@ -116,3 +116,23 @@ async def test_trial_versions_share_the_main_calendar_line(pg_session, cmenv, me
         groups = {i["post_id"]: i["group"] for i in cal if i["kind"] == "target"}
         assert groups[main] == groups[vid] == f"p{main}"
         assert [i["variant_of"] for i in cal if i.get("post_id") == vid] == [main]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_trial_variants_superadmin_sans_plafond(pg_session, cmenv, meta, monkeypatch):
+    """Superadmin : pas de plafond CM_IG_TRIAL_MAX (seule la limite d'Instagram s'applique, à la publication)."""
+    from src.core.config import settings
+    monkeypatch.setattr(settings, "CM_IG_TRIAL_MAX", 2)
+    u = await _user(pg_session, "staff@t.dev")
+    u.is_superadmin = True
+    acc = await _ig_api(pg_session, u)
+    await pg_session.commit()
+    data = mp4_bytes(30_000)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        main, r = await _publish(h, [_trial(acc.id)], data)
+        for n in range(3):   # 3 versions + la principale : au-delà du plafond de 2
+            r = await h.post("/api/cm/posts", json={"title": f"essai {n}", "file_name": "b.mp4", "video_size": len(data),
+                                                    "variant_of": main, "targets": [_trial(acc.id, caption=f"V{n}")]})
+            assert r.status_code == 200, r.text
