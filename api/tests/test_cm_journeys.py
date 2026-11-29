@@ -380,3 +380,202 @@ def test_provisional_paths():
     assert all(cm_provisional.path_allowed(p) for p in ok)
     assert not any(cm_provisional.path_allowed(p) for p in ko)
     assert create_dashboard_token(1, prov=True) != create_dashboard_token(1)
+
+
+# ------------------------------------------------------------ relecture ---
+
+def test_provisional_paths_method_and_anchors():
+    # Lecture seulement pour le compte et l'état du lancement (ni nom changé, ni formulaire de liste d'attente).
+    assert cm_provisional.path_allowed("/api/auth/me", "GET") and cm_provisional.path_allowed("/api/cm/launch/me", "GET")
+    assert not cm_provisional.path_allowed("/api/auth/me", "PATCH")
+    assert not cm_provisional.path_allowed("/api/cm/launch/me", "PUT")
+    assert not cm_provisional.path_allowed("/api/cm/launch/me", "DELETE")
+    assert cm_provisional.path_allowed("/api/cm/journeys/video", "POST")
+    # Chemin entier : ni « \n » final, ni autre page de /launch, ni barre finale.
+    assert not cm_provisional.path_allowed("/api/auth/me\n")
+    assert not cm_provisional.path_allowed("/api/cm/posts/1/parts/0\n", "PUT")
+    assert not cm_provisional.path_allowed("/api/cm/launch/admin")
+    assert not cm_provisional.path_allowed("/api/auth/me/")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_provisional_session_methods_and_maintenance(pg_session, parcours, monkeypatch):
+    async with Client(pg_session) as c:
+        await _start(c)
+        u = await _prov_user(pg_session)
+        for method, path in (("PUT", "/api/cm/launch/me"), ("PATCH", "/api/auth/me")):
+            r = await c.http.request(method, path, json={"name": "x"})
+            assert r.status_code == 403 and r.headers.get("x-cm-access") == "provisional", (path, r.status_code)
+        from src.models.cm_launch import CmWaitlist
+        assert await pg_session.get(CmWaitlist, u.id) is None
+        # Maintenance : le parcours s'arrête aussi (le compte provisoire n'est pas du staff), et aucun départ.
+        monkeypatch.setattr(settings, "CM_APP_MAINTENANCE", True)
+        r = await c.http.get("/api/cm/journeys/me")
+        assert r.status_code == 503 and r.headers.get("x-cm-access") == "maintenance"
+    async with Client(pg_session) as c:
+        assert (await c.http.post("/api/cm/journeys/planifier/start")).status_code == 503
+        assert len((await pg_session.execute(select(CmProvisional))).scalars().all()) == 1
+
+
+async def _finalisable(c, pg_session, claim=True):
+    """Compte provisoire avec identité (et adresse si `claim`) ; rend (user, state de la connexion Drive)."""
+    await _start(c)
+    u = await _prov_user(pg_session)
+    if claim:
+        r = await c.http.post("/api/cm/journeys/account", json={"email": "zoe@t.dev", "password": "motdepasse1"})
+        assert r.status_code == 200, r.text
+    r = await c.http.put("/api/cm/mobile/identity", json={"first_name": "Zoé", "last_name": "Roy",
+                                                         "birth_date": "1990-01-01", "accept_terms": True})
+    assert r.status_code == 200, r.text
+    start = (await c.http.post("/api/cm/drive/oauth/start", json={})).json()["authorize_url"]
+    return u, parse_qs(start.split("?", 1)[1])["state"][0]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_expired_cannot_finalise_and_purge_never_deletes_a_finalised_account(pg_session, parcours, wdrive):
+    # Temps écoulé : plus rien ne se prépare, et le Drive connecté trop tard ne finalise pas (le ménage passe).
+    async with Client(pg_session) as c:
+        u, state = await _finalisable(c, pg_session)
+        prov = await pg_session.get(CmProvisional, u.id)
+        prov.expires_at = utcnow() - timedelta(seconds=1)
+        await pg_session.commit()
+        r = await c.http.post("/api/cm/journeys/video", json={"video_size": 100, "title": "t"})
+        assert r.status_code == 410 and r.json()["detail"]["code"] == "journey_expired"
+        assert (await c.http.post("/api/cm/drive/oauth/exchange", json={"code": "4/abc", "state": state})).status_code == 200
+        assert await pg_session.get(CmProvisional, u.id) is not None
+        assert (await c.http.post("/api/cm/journeys/finalise")).json()["finalised"] is False
+        uid = u.id
+        assert await cm_provisional.purge_expired(pg_session) == 1
+        pg_session.expunge_all()
+        assert await pg_session.get(User, uid) is None
+    # Finalisé juste avant le passage du ménage (liste lue avant) : le ménage ne le supprime pas.
+    async with Client(pg_session) as c:
+        u, state = await _finalisable(c, pg_session)
+        assert await cm_provisional.delete_user(pg_session, u.id) is False      # pas encore expiré : rien
+        assert (await c.http.post("/api/cm/drive/oauth/exchange", json={"code": "4/abc", "state": state})).status_code == 200
+        assert await pg_session.get(CmProvisional, u.id) is None
+        assert await cm_provisional.delete_user(pg_session, u.id) is False
+        assert await pg_session.get(User, u.id) is not None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_purge_survives_failed_revocations(pg_session, parcours, tiktok, wdrive, monkeypatch):
+    async with Client(pg_session) as c:
+        u, state = await _finalisable(c, pg_session, claim=False)      # sans adresse : pas de finalisation
+        await _account(pg_session, owner=u, open_id="oid-prov2")
+        await pg_session.commit()
+        assert (await c.http.post("/api/cm/drive/oauth/exchange", json={"code": "4/abc", "state": state})).status_code == 200
+        assert await cm_archive.links_of(pg_session, None, u.id)
+
+    async def _boom(*a, **k):
+        raise ValueError("clé de chiffrement changée")
+    monkeypatch.setattr(cm_archive, "_revoke", _boom)
+    from src.services import tiktok_service as tt
+    monkeypatch.setattr(tt, "revoke", _boom)
+    prov = await pg_session.get(CmProvisional, u.id)
+    prov.expires_at = utcnow() - timedelta(seconds=1)
+    await pg_session.commit()
+    uid = u.id
+    assert await cm_provisional.purge_expired(pg_session) == 1
+    pg_session.expunge_all()
+    assert await pg_session.get(User, uid) is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_google_proof_takes_back_an_address_only_typed_by_a_provisional(pg_session, parcours, monkeypatch):
+    from src.routers import auth as auth_router
+    from src.services import google_oauth
+
+    def _google(email, name):
+        async def _verify(token):
+            return {"email": email, "email_verified": True, "name": name, "sub": f"g-{name}"}
+        monkeypatch.setattr(auth_router, "verify_google_id_token", _verify)
+        monkeypatch.setattr(google_oauth, "verify_google_id_token", _verify)
+
+    # Quelqu'un tape l'adresse de Vic dans un parcours (sans la prouver) et ne finalise pas.
+    async with Client(pg_session) as squatter:
+        await _start(squatter)
+        r = await squatter.http.post("/api/cm/journeys/account", json={"email": "vic@t.dev", "password": "motdepasse1"})
+        assert r.status_code == 200
+        sq = await _prov_user(pg_session)
+    # Vic se connecte avec Google : son compte est créé (au lieu de « inscription pas terminée »).
+    _google("vic@t.dev", "Vic")
+    async with Client(pg_session) as vic:
+        r = await vic.http.post("/api/auth/google", json={"credential": "x"})
+        assert r.status_code == 200, r.text
+    await pg_session.refresh(sq)
+    assert cm_provisional.is_placeholder(sq.email) and await pg_session.get(CmProvisional, sq.id) is not None
+    v = (await pg_session.execute(select(User).where(User.email == "vic@t.dev"))).scalar_one()
+    assert v.id != sq.id and not await cm_provisional.is_provisional(pg_session, v.id)
+    # Même chose quand la preuve Google arrive dans un autre parcours.
+    async with Client(pg_session) as squatter:
+        await _start(squatter)
+        r = await squatter.http.post("/api/cm/journeys/account", json={"email": "ana@t.dev", "password": "motdepasse1"})
+        assert r.status_code == 200
+    first = (await pg_session.execute(select(User).where(User.email == "ana@t.dev"))).scalar_one()
+    _google("ana@t.dev", "Ana")
+    async with Client(pg_session) as ana:
+        await _start(ana)
+        r = await ana.http.post("/api/cm/journeys/account/google", json={"credential": "x"})
+        assert r.status_code == 200 and r.json()["email"] == "ana@t.dev", r.text
+    await pg_session.refresh(first)
+    assert cm_provisional.is_placeholder(first.email)
+    # Une adresse prouvée (Google) n'est jamais reprise par une autre preuve : 409 comme avant.
+    async with Client(pg_session) as other:
+        await _start(other)
+        assert (await other.http.post("/api/cm/journeys/account/google", json={"credential": "x"})).status_code == 409
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_temp_pool_stalled_uploads_and_share_per_ip(pg_session, parcours, monkeypatch):
+    from sqlalchemy import update as sa_update
+    async with Client(pg_session) as a, Client(pg_session) as b:
+        await _start(a)
+        pa = (await a.http.post("/api/cm/journeys/video", json={"video_size": 6000, "title": "t"})).json()["post_id"]
+        await _start(b)
+        assert (await b.http.post("/api/cm/journeys/video", json={"video_size": 6000, "title": "t"})).status_code == 507
+        # L'envoi de A s'est arrêté (rien reçu depuis 10 minutes) : sa place est rendue, sa publication annulée.
+        await pg_session.execute(sa_update(CmPost).where(CmPost.id == pa).values(updated_at=utcnow() - timedelta(minutes=11)))
+        await pg_session.commit()
+        path = (await pg_session.get(CmPost, pa)).media_path
+        assert await cm_temp_storage.used_bytes(pg_session) == 0
+        assert (await b.http.post("/api/cm/journeys/video", json={"video_size": 6000, "title": "t"})).status_code == 200
+        post = await pg_session.get(CmPost, pa)
+        await pg_session.refresh(post)
+        assert post.status == "CANCELLED" and not Path(path).exists()
+        # Vidéo entièrement reçue mais pas encore programmée (la personne connecte ses comptes) : garde sa place.
+        pb = (await pg_session.execute(select(CmPost).where(CmPost.status == "RECEIVING"))).scalar_one()
+        await pg_session.execute(sa_update(CmPost).where(CmPost.id == pb.id).values(
+            received_bytes=6000, updated_at=utcnow() - timedelta(hours=1)))
+        await pg_session.commit()
+        assert await cm_temp_storage.used_bytes(pg_session) == 6000
+        await cm_temp_storage.purge_orphans(pg_session)
+        await pg_session.refresh(pb)
+        assert pb.status == "RECEIVING"
+    # Une même adresse IP ne prend pas plus que sa part (ici 7 000 sur 10 000).
+    monkeypatch.setattr(cm_temp_storage, "ip_share", lambda: 7000)
+    async with Client(pg_session) as c:
+        await _start(c)
+        r = await c.http.post("/api/cm/journeys/video", json={"video_size": 2000, "title": "t"})
+        assert r.status_code == 507 and r.json()["detail"]["code"] == "temp_ip_full"
+        assert (await c.http.post("/api/cm/journeys/video", json={"video_size": 1000, "title": "t"})).status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_under_minimum_age_sees_why_and_can_restart(pg_session, parcours):
+    async with Client(pg_session) as c:
+        await _start(c)
+        young = (utcnow() - timedelta(days=365 * 10)).date().isoformat()
+        r = await c.http.put("/api/cm/mobile/identity", json={"first_name": "Léo", "last_name": "Petit",
+                                                             "birth_date": young, "accept_terms": True})
+        assert r.status_code == 200, r.text
+        r = await c.http.get("/api/cm/journeys/me")
+        assert r.status_code == 200 and "age" in r.json()["missing"], r.text
+        assert (await c.http.delete("/api/cm/journeys/me")).status_code == 200
+        assert (await pg_session.execute(select(CmProvisional))).scalars().all() == []

@@ -22,8 +22,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import clear_auth_cookie, get_optional_user, require_superadmin
+from src.core.security import clear_auth_cookie, get_current_user, get_optional_user, require_superadmin
 from src.core.time import utcnow
 from src.models.cm import POST_CANCELLED, POST_RECEIVING, T_DRAFT, CmPost, CmTarget
 from src.models.cm_journey import CmProvisional
@@ -50,11 +51,16 @@ def _z(d: Optional[datetime]) -> Optional[str]:
     return cm.iso(d)
 
 
-async def _prov(db: AsyncSession, user: User) -> CmProvisional:
-    prov = await provisional.of(db, user.id)
+async def _prov(db: AsyncSession, user: User, *, live: bool = True, lock: bool = False) -> CmProvisional:
+    """Le compte provisoire de la session (409 sinon). `live` : temps pas écoulé (410 `journey_expired` : plus rien
+    ne se prépare ni ne se prolonge, le ménage passe). `lock` : ligne verrouillée jusqu'au commit (deux envois de
+    vidéo simultanés du même compte passent l'un après l'autre : jamais deux vidéos)."""
+    prov = await (provisional.locked(db, user.id) if lock else provisional.of(db, user.id))
     if prov is None:
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "not_provisional",
                                                        "message": "Votre inscription est déjà terminée."})
+    if live and provisional.is_expired(prov):
+        raise provisional.expired_response()
     return prov
 
 
@@ -107,6 +113,9 @@ async def start(journey: Journey, request: Request, response: Response, db: Asyn
         if prov.journey != journey:              # déjà dans un autre parcours provisoire : on y retourne
             return {"journey": prov.journey}
         return {"journey": prov.journey, "state": await _state(db, user, prov)}
+    if settings.CM_APP_MAINTENANCE:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Chapote CM est en maintenance. Revenez un peu plus tard.",
+                            headers={"X-Cm-Access": "maintenance"})
     ip = client_ip(request)
     if not await start_limiter.check(ip):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de départs depuis cette connexion : réessayez dans une heure.")
@@ -122,7 +131,9 @@ async def start(journey: Journey, request: Request, response: Response, db: Asyn
 
 
 @router.get("/me")
-async def me(response: Response, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def me(response: Response, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """Ouvert aussi sous l'âge minimum (get_cm_user répondrait `age_blocked`) : l'écran dit pourquoi l'inscription
+    ne peut pas aboutir, et « Recommencer » reste possible."""
     response.headers["Cache-Control"] = "no-store"
     prov = await provisional.of(db, user.id)
     if prov is None:
@@ -131,9 +142,9 @@ async def me(response: Response, db: AsyncSession = Depends(get_db), user: User 
 
 
 @router.delete("/me")
-async def abandon(response: Response, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def abandon(response: Response, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """« Recommencer » : le compte provisoire et tout ce qu'il a préparé sont effacés tout de suite."""
-    await _prov(db, user)
+    await _prov(db, user, live=False)
     await provisional.delete_user(db, user.id, expired=False)
     clear_auth_cookie(response)
     return {"ok": True}
@@ -155,7 +166,7 @@ async def create_video(body: VideoIn, db: AsyncSession = Depends(get_db), user: 
     programmée)."""
     import os
 
-    prov = await _prov(db, user)
+    prov = await _prov(db, user, lock=True)
     title = body.title.strip()
     if not title:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Donnez un titre à la publication.")
@@ -166,10 +177,9 @@ async def create_video(body: VideoIn, db: AsyncSession = Depends(get_db), user: 
     if old is not None:
         if old.status != POST_RECEIVING:
             raise HTTPException(status.HTTP_409_CONFLICT, "Votre vidéo est déjà programmée.")
-        old.status = POST_CANCELLED
-        temp.discard(old)
+        old.status = POST_CANCELLED          # sa place est rendue dans la même transaction
         await db.execute(delete(CmTarget).where(CmTarget.post_id == old.id))
-    path = await temp.reserve(db, body.video_size)
+    path = await temp.reserve(db, body.video_size, ip_hash=prov.ip_hash)
     try:
         post = CmPost(organization_id=None, owner_user_id=user.id, user_id=user.id, title=title,
                       caption=body.caption or None, file_name=os.path.basename(body.file_name)[:255] or None,
@@ -180,6 +190,8 @@ async def create_video(body: VideoIn, db: AsyncSession = Depends(get_db), user: 
     except Exception:
         cm.unlink_quiet(str(path))
         raise
+    if old is not None:
+        temp.discard(old)                    # refus (zone pleine…) : l'ancienne vidéo serait restée intacte
     return {"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": -(-body.video_size // cm.PART_SIZE)}
 
 
@@ -252,7 +264,7 @@ async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: U
     prov.planned_at = when
     await db.commit()
     await cm_router.submit_post(post.id, db, user)     # format et durée vérifiés pour chaque compte, programmée
-    prov = await _prov(db, user)
+    prov = await _prov(db, user, live=False)
     if prov.journey == journeys.PLANIFIER:
         provisional.start_window(prov)
     await db.commit()

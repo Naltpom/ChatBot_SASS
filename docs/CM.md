@@ -246,18 +246,27 @@ aussi), mot de passe aléatoire jamais donné. Création limitée par adresse IP
 parcours). Lié au navigateur : la seule entrée est la session posée au départ (`method = provisional`, courte), dont
 le jeton porte `prov`. `cm_provisional.path_allowed` (lu par `get_current_user` et la garde cm, sans lecture en base)
 ne laisse passer que le parcours, l'envoi de sa vidéo, la connexion des comptes et du Drive, l'étape d'identité,
-l'apparence et la déconnexion ; tout le reste répond 403 `X-Cm-Access: provisional`, y compris chapote.fr et music
-qui partagent le cookie. Connexion par mot de passe ou Google, app mobile, lien vers le navigateur et réinitialisation
+l'apparence et la déconnexion (le compte et l'état du lancement en lecture seulement ; chemin entier comparé) ; tout
+le reste répond 403 `X-Cm-Access: provisional`, y compris chapote.fr et music qui partagent le cookie. Maintenance :
+le parcours s'arrête comme le reste (503), et aucun départ. Connexion par mot de passe ou Google, app mobile, lien vers le navigateur et réinitialisation
 du mot de passe : refusés tant que le compte n'est pas finalisé. Durée : 2 h après le départ, puis
 `CM_JOURNEY_WINDOW_MINUTES` à partir de `start_window`. Le ménage (`cm_provisional.purge_expired`, chaque minute dans
 la tâche de fond `cm_jobs.tick`) révoque les jetons des comptes connectés chez la plateforme quand elle le permet
 (TikTok, Google ; Instagram : jetons effacés), retire l'accès Drive éventuel, supprime la vidéo puis le compte (la
-publication, les comptes, les sessions suivent en cascade).
+publication, les comptes, les sessions suivent en cascade). Une révocation en échec ne bloque jamais le ménage.
+Finalisation et ménage verrouillent la ligne du compte provisoire : un compte finalisé n'est jamais supprimé ; une
+fois le temps écoulé, il est trop tard pour finaliser et plus rien ne se prépare (410 `journey_expired`). Sous l'âge
+minimum, `GET /me` reste ouvert (l'écran dit pourquoi) et « Recommencer » aussi.
+Adresse seulement tapée (e-mail + mot de passe, jamais vérifiée) : dès que Google prouve ailleurs qu'elle appartient
+à quelqu'un, le compte provisoire la rend (`release_unproven_claim`) ; personne ne bloque ainsi la connexion ou
+l'inscription d'une autre personne.
 
 **Zone temporaire** (`cm_temp_storage.py`) : `<CM_MEDIA_DIR>/parcours/`, dans le volume privé des vidéos programmées
 (jamais servi, jamais sous `UPLOAD_DIR`, fichiers 0600). `CM_TEMP_POOL_GB` pour tous ensemble, réservés avant
 l'envoi sous un verrou Postgres ; zone pleine : 507 `temp_full` et un message poli. Une seule vidéo par compte
-provisoire (une nouvelle remplace l'ancienne), limites d'envoi habituelles (`CM_MAX_UPLOAD_MB`).
+provisoire (une nouvelle remplace l'ancienne), limites d'envoi habituelles (`CM_MAX_UPLOAD_MB`). Pour qu'une seule
+personne ne bloque pas les parcours de tous : une même adresse IP réserve au plus le quart de la zone (une vidéo au
+moins ; 507 `temp_ip_full`), et un envoi arrêté (vidéo pas entière, aucun morceau depuis 10 minutes) rend sa place.
 
 **Publier exige un compte finalisé.** Une seule règle, à un seul endroit : `cm_provisional.publish_refusal`, appelée
 par `cm_jobs.dispatch_target` (heure arrivée, « Publier maintenant », « Réessayer », nouvelles tentatives) et par

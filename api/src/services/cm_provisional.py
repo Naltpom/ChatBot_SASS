@@ -26,6 +26,11 @@ Règles :
 - Expiration (`purge_expired`, chaque minute dans cm_jobs.tick) : jetons des comptes connectés révoqués chez la
   plateforme quand elle le permet (TikTok, Google ; Instagram : jetons effacés), Drive révoqué, vidéo supprimée,
   puis le compte (et en cascade publication, comptes, sessions). L'étape « temps écoulé » reste dans les chiffres.
+  Une révocation en échec ne bloque jamais le ménage. Finalisation et ménage verrouillent la ligne du compte
+  provisoire (`locked`) : jamais un compte tout juste finalisé supprimé ; temps écoulé = trop tard pour finaliser
+  (et plus rien ne se prépare : 410 `journey_expired`).
+- Adresse seulement tapée (e-mail + mot de passe) : rendue dès que Google prouve ailleurs qu'elle appartient à
+  quelqu'un d'autre (`release_unproven_claim`), pour que personne ne bloque la connexion d'une autre personne.
 """
 from __future__ import annotations
 
@@ -67,22 +72,37 @@ LOGIN_REFUSED = ("Votre inscription n'est pas terminée : finissez-la dans le na
 
 # Ce qu'une session provisoire peut appeler : le parcours, l'envoi de SA vidéo, la connexion des comptes
 # (TikTok, YouTube, Instagram, Google Drive), l'étape d'identité, l'apparence et la déconnexion.
+# Chemin entier (fullmatch : pas de « \n » final toléré comme avec `$`).
 _ALLOWED = re.compile(
-    r"^/api/(?:"
+    r"/api/(?:"
     r"auth/(?:me|logout)"
-    r"|cm/(?:journeys(?:/.*)?|launch/[a-z]+|profile|public-config|health|mobile/identity"
+    r"|cm/(?:journeys(?:/.*)?|launch/(?:me|status)|profile|public-config|health|mobile/identity"
     r"|posts/\d+/parts/\d+|instagram/oauth/(?:start|exchange)|drive/oauth/(?:start|exchange))"
     r"|tiktok/(?:oauth/(?:start|exchange)|accounts/\d+/creator-info)"
     r"|youtube/oauth/(?:start|exchange)"
-    r")$")
+    r")")
+# En lecture seulement : le compte et l'état du lancement (ni nom changé, ni formulaire de liste d'attente).
+_READ_ONLY = re.compile(r"/api/(?:auth/me|cm/launch/(?:me|status))")
 
 
 def window() -> timedelta:
     return timedelta(minutes=max(1, settings.CM_JOURNEY_WINDOW_MINUTES))
 
 
-def path_allowed(path: str) -> bool:
-    return bool(_ALLOWED.match(path or ""))
+def path_allowed(path: str, method: str = "GET") -> bool:
+    path = path or ""
+    if not _ALLOWED.fullmatch(path):
+        return False
+    return (method or "GET").upper() in ("GET", "HEAD") or not _READ_ONLY.fullmatch(path)
+
+
+def is_expired(prov: CmProvisional) -> bool:
+    return prov.expires_at <= utcnow()
+
+
+def expired_response() -> HTTPException:
+    return HTTPException(status.HTTP_410_GONE, {"code": "journey_expired", "message":
+                         "Le temps est écoulé : l'inscription n'a pas été finalisée à temps et tout va être effacé."})
 
 
 def is_placeholder(email: Optional[str]) -> bool:
@@ -97,6 +117,14 @@ def refused_response() -> HTTPException:
 
 async def of(db: AsyncSession, user_id: Optional[int]) -> Optional[CmProvisional]:
     return await db.get(CmProvisional, user_id) if user_id else None
+
+
+async def locked(db: AsyncSession, user_id: int) -> Optional[CmProvisional]:
+    """La ligne du compte provisoire, verrouillée jusqu'au commit (relue en base) : finalisation, ménage, choix de
+    la vidéo. Deux actions sur le même compte provisoire passent l'une après l'autre ; celle qui arrive après une
+    suppression ou une finalisation trouve None."""
+    return (await db.execute(select(CmProvisional).where(CmProvisional.user_id == user_id)
+                             .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
 
 
 async def is_provisional(db: AsyncSession, user_id: Optional[int]) -> bool:
@@ -181,6 +209,28 @@ async def _email_free(db: AsyncSession, user: User, email: str) -> None:
                             "préparé ici ne peut pas y être repris."})
 
 
+async def release_unproven_claim(db: AsyncSession, email: str, except_user_id: Optional[int] = None) -> bool:
+    """Google vient de prouver que l'appelant contrôle `email` : un compte provisoire qui l'avait seulement tapée
+    (e-mail + mot de passe, jamais vérifiée) la rend. Sinon n'importe qui bloquerait, pendant toute la durée d'un
+    parcours, la connexion Google et l'inscription de la vraie personne. Le compte provisoire garde ce qu'il a
+    préparé, sans adresse (« Votre compte » est à refaire). Rend True s'il y en avait un. Pas de commit."""
+    from src.core.security import hash_password
+
+    stmt = (select(User).join(CmProvisional, CmProvisional.user_id == User.id)
+            .where(User.email == email, User.email_verified.is_not(True)))
+    if except_user_id is not None:
+        stmt = stmt.where(User.id != except_user_id)
+    other = (await db.execute(stmt.limit(1))).scalar_one_or_none()
+    if other is None:
+        return False
+    other.email = f"p-{secrets.token_hex(12)}@{PLACEHOLDER_DOMAIN}"
+    other.auth_source, other.email_verified = AUTH_SOURCE, False
+    other.hashed_password = hash_password(secrets.token_urlsafe(32))
+    await db.flush()
+    logger.info("cm : adresse non vérifiée rendue par le compte provisoire %s (prouvée par Google ailleurs)", other.id)
+    return True
+
+
 async def _commit_claim(db: AsyncSession, user: User) -> None:
     try:
         await db.commit()
@@ -217,6 +267,7 @@ async def claim_google(db: AsyncSession, user: User, credential: str) -> None:
     except GoogleAuthError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
     email = _clean_email(claims["email"])
+    await release_unproven_claim(db, email, except_user_id=user.id)
     await _email_free(db, user, email)
     user.email, user.auth_source, user.email_verified = email, "google", True
     user.hashed_password = hash_password(secrets.token_urlsafe(32))
@@ -270,8 +321,11 @@ async def finalise(db: AsyncSession, user: User, request: Optional[Request], res
     from src.services import auth_sessions
     from src.services.user_apps import app_from_request, record_app
 
-    prov = await of(db, user.id)
-    if prov is None or await missing_steps(db, user):
+    # Verrou : jamais en même temps que le ménage (qui supprimerait un compte tout juste finalisé) ni qu'une
+    # autre finalisation (la vidéo ne se déplace qu'une fois). Temps écoulé : trop tard, le ménage passe.
+    prov = await locked(db, user.id)
+    if prov is None or is_expired(prov) or await missing_steps(db, user):
+        await db.commit()                        # verrou rendu
         return False
     post = await temp.video_of(db, user.id)
     if post is not None:
@@ -302,6 +356,14 @@ async def on_drive_connected(db: AsyncSession, user: User, request: Optional[Req
         await finalise(db, user, request, response)
 
 
+async def _quietly(label: str, user_id: int, coro) -> None:
+    """Révocation chez une plateforme : une erreur (réseau, clé de chiffrement…) ne bloque jamais le ménage."""
+    try:
+        await coro
+    except Exception as e:                       # noqa: BLE001 — jetons effacés quand même
+        logger.info("cm : révocation %s du compte provisoire %s en échec (%s)", label, user_id, type(e).__name__)
+
+
 # ------------------------------------------------------------------ ménage ---
 
 async def _revoke_accounts(db: AsyncSession, user_id: int) -> None:
@@ -315,34 +377,41 @@ async def _revoke_accounts(db: AsyncSession, user_id: int) -> None:
     for platform, model in cm.MODELS.items():
         rows = (await db.execute(select(model).where(model.owner_user_id == user_id))).scalars().all()
         for acc in rows:
-            try:
+            async def _revoke(platform=platform, acc=acc):
                 if platform == "tiktok" and tt.is_enabled() and acc.refresh_token_enc:
                     await tt.revoke(await tt.valid_access_token(db, acc))
                 elif platform == "youtube" and yt.is_enabled() and acc.refresh_token_enc:
                     await yt.revoke(decrypt_secret(acc.refresh_token_enc))
-            except Exception as e:               # noqa: BLE001 — jetons effacés quand même
-                logger.info("cm : révocation %s du compte provisoire %s en échec (%s)", platform, user_id, type(e).__name__)
+            await _quietly(platform, user_id, _revoke())
             {"tiktok": tt, "youtube": yt, "instagram": ig}[platform].clear_tokens(acc)
             acc.revoked_at = utcnow()
     await db.flush()
 
 
-async def delete_user(db: AsyncSession, user_id: int, *, expired: bool = True) -> None:
-    """Supprime un compte provisoire et tout ce qu'il a créé. Committe."""
+async def delete_user(db: AsyncSession, user_id: int, *, expired: bool = True) -> bool:
+    """Supprime un compte provisoire et tout ce qu'il a créé. Committe. Rend False s'il n'y avait rien à faire :
+    déjà finalisé ou supprimé, ou (ménage, `expired`) temps pas écoulé.
+    Verrou de la ligne d'abord (voir `finalise`) ; le temps est ensuite marqué écoulé, ainsi une finalisation qui
+    arrive pendant les révocations (dont un commit peut lâcher le verrou) est refusée."""
     from src.services import cm_archive
 
-    prov = await of(db, user_id)
-    if prov is None:
-        return
+    prov = await locked(db, user_id)
+    if prov is None or (expired and not is_expired(prov)):
+        await db.commit()                        # verrou rendu
+        return False
+    if not is_expired(prov):                     # « Recommencer »
+        prov.expires_at = utcnow() - timedelta(seconds=1)
     if expired:
         await journeys.milestone(db, user_id, journeys.EXPIRED, commit=False)
+    await db.flush()
     await _revoke_accounts(db, user_id)
     for link in await cm_archive.links_of(db, None, user_id):
-        await cm_archive._revoke(link)
+        await _quietly("Google Drive", user_id, cm_archive._revoke(link))
     for post in (await db.execute(select(CmPost).where(CmPost.owner_user_id == user_id))).scalars().all():
         temp.discard(post)
     await db.execute(delete(User).where(User.id == user_id))
     await db.commit()
+    return True
 
 
 async def purge_expired(db: AsyncSession, batch: int = 20) -> int:
@@ -352,8 +421,7 @@ async def purge_expired(db: AsyncSession, batch: int = 20) -> int:
     done = 0
     for uid in ids:
         try:
-            await delete_user(db, uid)
-            done += 1
+            done += int(await delete_user(db, uid))
         except Exception:                        # noqa: BLE001 — repris au passage suivant
             logger.exception("cm : suppression du compte provisoire %s en échec", uid)
             await db.rollback()
