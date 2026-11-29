@@ -578,6 +578,15 @@ async def comment_threads(access_token: str, video_id: str, limit: int = 50) -> 
     return [t for t in (body.get("items") or []) if isinstance(t, dict)]
 
 
+async def comment_counts(access_token: str, video_ids: list[str]) -> dict[str, int]:
+    """Nombre de commentaires de chaque vidéo (1 unité de quota pour 50 vidéos)."""
+    if not video_ids:
+        return {}
+    body = await _api("GET", "/youtube/v3/videos", access_token,
+                      params={"part": "statistics", "id": ",".join(video_ids[:50])})
+    return {v.get("id"): int((v.get("statistics") or {}).get("commentCount") or 0) for v in (body.get("items") or []) if v.get("id")}
+
+
 async def reply_comment(access_token: str, parent_id: str, text: str) -> str:
     body = await _api("POST", "/youtube/v3/comments", access_token, params={"part": "snippet"},
                       json={"snippet": {"parentId": parent_id, "textOriginal": text}})

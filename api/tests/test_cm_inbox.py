@@ -140,8 +140,19 @@ async def test_youtube_comments_need_force_ssl(pg_session, cmenv, monkeypatch):
     async def reply(token, parent, text):
         replies.append((parent, text))
         return "r1"
-    monkeypatch.setattr(yt, "comment_threads", threads)
+    calls = []
+
+    async def counting_threads(token, video_id, limit=50):
+        calls.append(video_id)
+        return await threads(token, video_id, limit)
+    counts = {"vid1": 1}
+
+    async def comment_counts(token, ids):
+        return {i: counts.get(i, 0) for i in ids}
+    monkeypatch.setattr(yt, "comment_threads", counting_threads)
+    monkeypatch.setattr(yt, "comment_counts", comment_counts)
     monkeypatch.setattr(yt, "reply_comment", reply)
+    inbox._yt_counts.clear()
     async with Client(pg_session) as c:
         h = c.as_(u)
         assert (await h.post("/api/cm/inbox/sync")).json()["comments"] == 0
@@ -150,6 +161,15 @@ async def test_youtube_comments_need_force_ssl(pg_session, cmenv, monkeypatch):
         assert inbox.capabilities("youtube", acc)["read"] is True
         h = c.as_(u)
         assert (await h.post("/api/cm/inbox/sync")).json()["comments"] == 1
+        # Relevé planifié : la vidéo n'est relue que si son nombre de commentaires a changé (quota YouTube).
+        monkeypatch.setattr(settings, "REDIS_URL", "")
+        await inbox.sync_account(pg_session, "youtube", acc)            # 1er relevé planifié : nombre mémorisé
+        n_before = len(calls)
+        await inbox.sync_account(pg_session, "youtube", acc)            # rien de neuf : pas d'appel
+        assert len(calls) == n_before
+        counts["vid1"] = 2
+        await inbox.sync_account(pg_session, "youtube", acc)            # un commentaire de plus : relu
+        assert len(calls) == n_before + 1
         cid = (await h.get("/api/cm/inbox/comments")).json()[0]["id"]
         r = await h.post(f"/api/cm/comments/{cid}/reply", json={"text": "Merci"})
         assert r.status_code == 200 and replies == [("yc1", "Merci")]
