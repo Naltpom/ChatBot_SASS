@@ -1,7 +1,7 @@
 """cm : réglages de notifications par personne (cm_profiles), « Recevoir ici » et langue par appareil
 
 Revision ID: c1a0de5e5502
-Revises: f1b3d5e7a9c2
+Revises: c1a0de5e5501
 Create Date: 2026-12-20 10:00:00.000000
 
 Les réglages étaient rangés par appareil (cm_mobile_devices.push_prefs, cm_web_push_subscriptions.prefs) : un
@@ -20,7 +20,7 @@ from alembic import op
 
 
 revision: str = 'c1a0de5e5502'
-down_revision: Union[str, None] = 'f1b3d5e7a9c2'
+down_revision: Union[str, None] = 'c1a0de5e5501'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

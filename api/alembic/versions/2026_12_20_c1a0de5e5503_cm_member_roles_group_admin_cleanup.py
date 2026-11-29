@@ -9,7 +9,7 @@ d'un groupe de cette équipe. Elles reviennent à 'editor', le rôle qu'elle ava
 Idempotent ; le downgrade ne rétablit rien (on ne recrée pas une faille).
 
 Revision ID: c1a0de5e5503
-Revises: f1b3d5e7a9c2
+Revises: c1a0de5e5502
 Create Date: 2026-12-20 10:00:00.000000
 """
 from typing import Sequence, Union
@@ -18,7 +18,7 @@ from alembic import op
 
 
 revision: str = 'c1a0de5e5503'
-down_revision: Union[str, None] = 'f1b3d5e7a9c2'
+down_revision: Union[str, None] = 'c1a0de5e5502'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
