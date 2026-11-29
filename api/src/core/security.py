@@ -294,6 +294,37 @@ def session_is_trusted_only(request: Request) -> bool:
     return claims.get("trusted") is True and claims.get("mfa") is not True
 
 
+async def user_has_any_factor(db: AsyncSession, user: "User") -> bool:
+    """Comme user_has_2fa, en comptant aussi les empreintes de l'app (clés biométriques actives) : une empreinte
+    suffit à franchir une re-vérification, elle doit donc protéger l'ajout d'un autre facteur."""
+    if await user_has_2fa(db, user):
+        return True
+    from src.models.cm_mobile import CmBiometricKey
+
+    n = await db.execute(select(CmBiometricKey.id).where(
+        CmBiometricKey.user_id == user.id, CmBiometricKey.revoked_at.is_(None)).limit(1))
+    return n.first() is not None
+
+
+async def require_verified_session(request: Request, db: AsyncSession, user: "User") -> None:
+    """Refuse (403 `twofa_session_required`) une session ouverte par un appareil de confiance SANS second facteur,
+    pour un compte qui a déjà un facteur. Sert à tout ce qui crée un facteur (clé d'accès, TOTP, empreinte) ou un
+    jeton qui ne porterait plus la marque `trusted` (téléphone, lien vers le navigateur) : sinon la confiance
+    serait « blanchie » en une session qui franchit la re-vérification exigée de l'administration."""
+    if session_is_trusted_only(request) and await user_has_any_factor(db, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_session_required")
+
+
+async def require_verified_for_enrolment(
+    request: Request,
+    user: "User" = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Dépendance des routes qui ajoutent un second facteur (voir require_verified_session)."""
+    await require_verified_session(request, db, user)
+    return user
+
+
 async def require_superadmin(
     request: Request,
     user: "User" = Depends(get_current_user),
@@ -305,12 +336,16 @@ async def require_superadmin(
     # configuré, l'accès à l'administration est refusé. Le détail `twofa_setup_required`
     # est reconnu côté front pour rediriger vers l'enrôlement. Non appliqué en dev
     # (auto-login admin, e2e) ni si TWOFA_ENFORCE_ADMIN est désactivé.
-    # Une session ouverte par un appareil de confiance (sans second facteur) ne suffit pas :
-    # `twofa_session_required` -> re-vérification (POST /api/auth/2fa/step-up puis /2fa/login/*).
+    # Liste blanche (même règle qu'emails.chapote.fr) : seule une session qui a franchi le second facteur
+    # (claim `mfa`) passe. Appareil de confiance, jeton du téléphone, lien de l'app vers le navigateur, ancien
+    # jeton sans `sid` : `twofa_session_required` -> re-vérification (POST /api/auth/2fa/step-up puis
+    # /2fa/login/*), qui fait passer la session courante en `mfa`. cm.chapote.fr ouvre cette re-vérification
+    # elle-même ; chapote.fr et music n'ont qu'un message (re-vérifier depuis cm.chapote.fr/admin, ou se
+    # reconnecter avec le second facteur : le cookie de session est commun aux trois sites).
     if settings.is_production and settings.TWOFA_ENFORCE_ADMIN:
         if not await user_has_2fa(db, user):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_setup_required")
-        if session_is_trusted_only(request):
+        if not session_has_mfa(request):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_session_required")
     return user
 

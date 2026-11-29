@@ -28,7 +28,7 @@ from webauthn.helpers.structs import AuthenticatorTransport, PublicKeyCredential
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import get_current_user
+from src.core.security import get_current_user, require_verified_for_enrolment
 from src.core.time import utcnow
 from src.models.user import User, UserOut, WebAuthnCredential
 from src.routers.twofa import (
@@ -121,7 +121,7 @@ class LoginCompleteIn(BaseModel):
 
 
 @router.post("/register/begin", response_model=BeginOut)
-async def register_begin(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def register_begin(user: User = Depends(require_verified_for_enrolment), db: AsyncSession = Depends(get_db)):
     options_json, challenge = tf.registration_options(user, await _passkeys(db, user.id))
     user.webauthn_challenge, user.webauthn_challenge_at = challenge, utcnow()
     await db.commit()
@@ -129,7 +129,7 @@ async def register_begin(user: User = Depends(get_current_user), db: AsyncSessio
 
 
 @router.post("/register/complete")
-async def register_complete(body: RegisterIn, request: Request, user: User = Depends(get_current_user),
+async def register_complete(body: RegisterIn, request: Request, user: User = Depends(require_verified_for_enrolment),
                             db: AsyncSession = Depends(get_db)):
     await _throttle_2fa_mgmt(request, user.id)
     if not _challenge_fresh(user):

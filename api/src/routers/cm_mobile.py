@@ -47,7 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import _encode, get_current_user, get_optional_user
+from src.core.security import _encode, get_current_user, get_optional_user, require_verified_session
 from src.core.time import utcnow
 from src.models.cm_mobile import CmAppOpen, CmFeedback, CmMobileDevice, CmUserIdentity
 from src.models.user import User
@@ -257,6 +257,8 @@ async def connect_confirm(request: Request, redirect_uri: str = Form(""), challe
     _check_connect(redirect_uri, challenge, state)
     lang = browser_lang(request)
     user = await get_current_user(request, db)
+    # Jeton de téléphone sans marque `trusted` : jamais depuis une session ouverte par la seule confiance.
+    await require_verified_session(request, db, user)
     if not await connect_limiter.check(f"u:{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez dans une heure.")
     code = _encode({"sub": str(user.id), "scope": CODE_SCOPE, "ch": challenge, "jti": uuid.uuid4().hex}, CODE_TTL)
@@ -360,8 +362,12 @@ class DeviceIn(BaseModel):
 
 
 @router.post("/devices")
-async def create_device(body: DeviceIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    """Après une connexion par le formulaire de l'app (cookie de session de /api/auth/login)."""
+async def create_device(body: DeviceIn, request: Request, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(get_current_user)):
+    """Après une connexion par le formulaire de l'app (cookie de session de /api/auth/login). Refusé (403
+    `twofa_session_required`) depuis une session ouverte par un appareil de confiance seul : le jeton du téléphone
+    ne porte pas cette marque et franchirait sinon la re-vérification de l'administration."""
+    await require_verified_session(request, db, user)
     return await _new_device(db, user, body.name, body.platform)
 
 
@@ -505,8 +511,11 @@ class WebLinkIn(BaseModel):
 
 
 @router.post("/web-link")
-async def web_link(body: WebLinkIn, user: User = Depends(get_current_user)):
-    """Lien à ouvrir dans le navigateur : `/api/cm/mobile/web-session?t=…`."""
+async def web_link(body: WebLinkIn, request: Request, user: User = Depends(get_current_user),
+                   db: AsyncSession = Depends(get_db)):
+    """Lien à ouvrir dans le navigateur : `/api/cm/mobile/web-session?t=…`. Pas depuis une session ouverte par
+    un appareil de confiance seul (même raison que POST /devices)."""
+    await require_verified_session(request, db, user)
     if not _web_next_ok(body.next):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Adresse d'autorisation non acceptée")
     if not await web_limiter.check(str(user.id)):

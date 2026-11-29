@@ -27,6 +27,15 @@ const CODE_MESSAGES: Record<string, string> = {
   service_unavailable: 'Le service est momentanément indisponible. Réessayez plus tard.',
 }
 
+// Refus de l'administration renvoyés comme `detail` machine (api core/security.require_superadmin) : ce site n'a
+// pas de fenêtre de re-vérification, on explique quoi faire. Le cookie de session est commun avec cm.chapote.fr :
+// re-vérifier là-bas (ou se reconnecter ici avec le second facteur) rouvre l'administration ici aussi.
+const DETAIL_MESSAGES: Record<string, string> = {
+  twofa_session_required:
+    'Re-vérification nécessaire : déconnectez-vous puis reconnectez-vous en validant la double authentification (ou ouvrez l’administration de cm.chapote.fr, qui la propose).',
+  twofa_setup_required: 'Activez la double authentification (Profil → Sécurité) pour accéder à l’administration.',
+}
+
 // `fetch` signale l'échec réseau par un TypeError ; on reconnaît les libellés
 // usuels des navigateurs (Chrome « Failed to fetch », Firefox « NetworkError… »,
 // Safari « Load failed »). On ne se fie pas qu'au texte : un TypeError issu de
@@ -48,7 +57,7 @@ export function errMsg(err: unknown, fallback = 'Une erreur est survenue.'): str
   // déjà FR) prime ; à défaut on mappe le `code` machine ; sinon le fallback.
   const code = (err as { code?: unknown } | null)?.code
   const message = err instanceof Error ? err.message : ''
-  if (message) return message
+  if (message) return DETAIL_MESSAGES[message] ?? message
   if (typeof code === 'string' && CODE_MESSAGES[code]) return CODE_MESSAGES[code]
   return fallback
 }

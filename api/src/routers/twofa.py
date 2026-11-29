@@ -42,12 +42,12 @@ from src.core.security import (
     decode_token,
     decode_twofa_challenge_payload,
     get_current_user,
-    session_is_trusted_only,
+    require_verified_session,
     user_has_2fa,
 )
 from src.core.time import utcnow
 from src.models.user import User, UserOut, WebAuthnCredential
-from src.routers.widget_helpers import _client_ip
+from src.services.user_apps import client_ip
 from src.services import auth_sessions
 from src.services import twofa_service as tf
 from src.services.crypto import decrypt_secret, encrypt_secret
@@ -96,7 +96,7 @@ async def _user_by_challenge(db: AsyncSession, challenge: str) -> tuple[User, st
 
 
 def _ip_key(request: Request, user_id: int) -> str:
-    return f"{user_id}:{_client_ip(request)}"
+    return f"{user_id}:{client_ip(request)}"
 
 
 async def _throttle_2fa_mgmt(request: Request, user_id: int) -> None:
@@ -166,12 +166,10 @@ async def _consume_challenge(challenge_key: str) -> None:
 
 
 async def _require_verified_session(request: Request, db: AsyncSession, user: User) -> None:
-    """Ajout d'une méthode de vérification (clé d'accès, TOTP) à un compte qui en a déjà une : refusé dans une
-    session ouverte par un appareil de confiance SANS second facteur (403 `twofa_session_required`, re-vérifier
-    par /step-up). Sinon la nouvelle méthode servirait à franchir la re-vérification exigée de l'administration
-    sans jamais avoir présenté l'ancienne."""
-    if session_is_trusted_only(request) and await user_has_2fa(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_session_required")
+    """Ajout d'une méthode de vérification (clé d'accès, TOTP, empreinte) à un compte qui en a déjà une : refusé
+    dans une session ouverte par un appareil de confiance SANS second facteur (403 `twofa_session_required`,
+    re-vérifier par /step-up). Voir core.security.require_verified_session."""
+    await require_verified_session(request, db, user)
 
 
 async def _issue_dashboard(db: AsyncSession, user: User, response: Response,
@@ -570,7 +568,7 @@ def _too_many() -> HTTPException:
 async def passkey_login_begin(request: Request):
     """Défi de connexion par clé d'accès, avant de savoir qui se connecte (le navigateur propose les clés
     enregistrées pour chapote.fr)."""
-    if not await passkey_begin_limiter.check(_client_ip(request)):
+    if not await passkey_begin_limiter.check(client_ip(request)):
         raise _too_many()
     options_json, challenge = tf.discoverable_authentication_options()
     ceremony = _encode({"scope": PASSKEY_LOGIN_SCOPE, "ch": challenge, "jti": uuid.uuid4().hex},
@@ -583,7 +581,7 @@ async def passkey_login_complete(body: PasskeyComplete, request: Request, respon
                                  db: AsyncSession = Depends(get_db)):
     """Vérifie la signature de la clé (utilisateur vérifié exigé) et ouvre une session `mfa`. Défi à usage
     unique ; erreurs volontairement peu bavardes (pas d'énumération des clés)."""
-    if not await passkey_login_limiter.check(_client_ip(request)):
+    if not await passkey_login_limiter.check(client_ip(request)):
         raise _too_many()
     payload = decode_token(body.ceremony, expected_scope=PASSKEY_LOGIN_SCOPE)
     jti = f"pk:{payload.get('jti')}"
