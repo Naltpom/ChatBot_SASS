@@ -25,6 +25,14 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   ≈ 3 unités de quota), Instagram officiel (profil, médias récents, insights `views,shares,saved,reach`), TikTok seulement si
   `TIKTOK_EXTRA_SCOPES` contient `user.info.stats` / `video.list` (à poser **après** validation TikTok, puis reconnecter les
   comptes). Relevé quotidien par compte (`cm_account_stats`) + vidéos (`cm_videos`). Compte déconnecté : ses chiffres sont supprimés.
+- **Exports TikTok Studio** (Stats → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
+  `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
+  (Vue d'ensemble, Contenu, Spectateurs, Abonnés ; .xlsx ou .csv acceptés). Jours stockés dans `cm_export_days` (dates
+  « 22 novembre » sans année : reconstituées à rebours depuis aujourd'hui), vidéos dans `cm_videos`. **L'API gagne
+  toujours** : l'import ne complète que les chiffres que l'API n'a pas donnés (`source` / `stats_source` = `export`), et
+  un relevé de l'API remplace ceux de l'export ; tant que l'API ne donne rien, le relevé du jour reprend les derniers
+  chiffres importés (30 jours au plus). Les visites du profil et les spectateurs (que l'API ne donne pas) alimentent la
+  carte « Vues → profil → abonnés » (`GET /api/cm/stats/funnel`). Mêmes droits qu'« Actualiser les chiffres ».
 
 ## Routine Claude (jeton `CM_SERVICE_TOKEN`, au nom de `CM_SERVICE_USER_EMAIL`)
 

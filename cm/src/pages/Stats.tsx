@@ -4,9 +4,10 @@
 import { useMemo, useState } from 'react'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Link } from 'react-router-dom'
-import { getAccounts, getOverview, getStats, getVideos, syncAccount, PLATFORM_LABEL, type DetailedStats, type Metric, type Platform } from '../api'
+import { getAccounts, getFunnel, getOverview, getStats, getVideos, syncAccount, PLATFORM_LABEL, type DetailedStats, type Metric, type Platform } from '../api'
 import ViewsChart from '../components/ViewsChart'
 import { StatsTabs } from '../components/StatsTabs'
+import { ExportSheet, FunnelCard, useImportableTikTok } from '../components/TikTokExport'
 import { NoAccount } from '../components/NoAccount'
 import { Avatar, Delta, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { METRIC_LABEL, num, pct, short } from '../format'
@@ -85,6 +86,9 @@ export default function Stats() {
   const ov = useLoad(s => getOverview(s, days), [days])
   const [metric, setMetric] = useState<'views' | 'followers'>('views')
   const top = useLoad(s => getVideos(s, { sort, days, limit: 12 }), [sort, days])
+  const funnel = useLoad(s => getFunnel(s, days), [days])
+  const importable = useImportableTikTok()
+  const [importing, setImporting] = useState(false)
   const d = st.data
   const { scope, orgOf } = useSession()
   const [syncing, setSyncing] = useState<string | null>(null)
@@ -146,6 +150,8 @@ export default function Stats() {
           {(ov.data?.totals.failed_recent || 0) > 0 && (
             <Msg kind="err">{ov.data!.totals.failed_recent > 1 ? t('{n} publications en échec ces 7 derniers jours.', { n: ov.data!.totals.failed_recent }) : t('{n} publication en échec ces 7 derniers jours.', { n: ov.data!.totals.failed_recent })} <Link to="/planning">{t('Voir le planning')}</Link></Msg>
           )}
+          {funnel.data && <FunnelCard data={funnel.data} onImport={importable.length ? () => setImporting(true) : null} />}
+
           {ov.data && (
             <section className="card col" aria-labelledby="t-courbe">
               <div className="card-head">
@@ -245,6 +251,7 @@ export default function Stats() {
           </p>
         </>
       )}
+      {importing && <ExportSheet onClose={() => setImporting(false)} onDone={() => { st.reload(); ov.reload(); top.reload(); funnel.reload() }} />}
     </>
   )
 }

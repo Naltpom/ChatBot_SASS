@@ -31,6 +31,7 @@ from src.models.cm import (
     T_PUBLISHED,
     IG_MODE_API,
     IG_MODE_ROUTINE,
+    STATS_EXPORT,
     CmAccountStat,
     CmPost,
     CmTarget,
@@ -144,7 +145,8 @@ def account_view(platform: str, acc, stat: Optional[CmAccountStat] = None,
         "avatar_url": account_avatar(platform, acc),
         "needs_reconnect": bool(acc.needs_reconnect),
         "can_publish": can_publish(platform, acc),
-        "stats_available": stats_available(platform, acc),
+        # Chiffres d'un export TikTok Studio : affichés tant que l'API ne les donne pas.
+        "stats_available": stats_available(platform, acc) or (stat is not None and stat.source == STATS_EXPORT),
         "connected_at": iso(acc.created_at),
         "mode": getattr(acc, "mode", "api"),
     }
@@ -163,7 +165,8 @@ def account_view(platform: str, acc, stat: Optional[CmAccountStat] = None,
     stats = None
     if stat is not None:
         stats = {"followers": stat.followers, "views": stat.views, "likes": stat.likes, "videos": stat.videos,
-                 "updated_at": iso(stat.updated_at), "error": stat.error}
+                 "updated_at": iso(stat.updated_at), "error": stat.error,
+                 "source": "export" if stat.source == STATS_EXPORT else "api"}
         if previous is not None:
             stats["delta_followers"] = _delta(stat.followers, previous.followers)
             stats["delta_views"] = _delta(stat.views, previous.views)
@@ -562,6 +565,7 @@ async def upsert_video(db: AsyncSession, platform: str, account_id: int, externa
             setattr(row, k, v)
     if any(k in fields for k in ("views", "likes", "comments", "shares", "saves")):
         row.stats_updated_at = utcnow()
+        row.stats_source = None          # chiffres de l'API : ils remplacent ceux d'un export
     if row.target_id is None:
         target = (await db.execute(select(CmTarget.id).where(
             CmTarget.platform == platform, CmTarget.account_id == account_id,
@@ -579,13 +583,45 @@ async def save_snapshot(db: AsyncSession, platform: str, account_id: int, *, fol
     if row is None:
         row = CmAccountStat(platform=platform, account_id=account_id, day=day)
         db.add(row)
+    given = {"followers": followers, "views": views, "likes": likes, "videos": videos}
     if error is None:
-        row.followers, row.views, row.likes, row.videos = followers, views, likes, videos
+        if row.source == STATS_EXPORT:
+            # Chiffres d'un export TikTok Studio : l'API remplace ceux qu'elle donne, les autres restent.
+            for k, v in given.items():
+                if v is not None:
+                    setattr(row, k, v)
+            if all(given[f] is not None for f in EXPORT_FIELDS):
+                row.source = None
+        else:
+            row.followers, row.views, row.likes, row.videos = followers, views, likes, videos
     elif row.followers is None and row.views is None:
         row.followers, row.views, row.likes, row.videos = followers, views, likes, videos
+    await _carry_export(db, row)
     row.error = error
     row.updated_at = utcnow()
     return row
+
+
+EXPORT_FIELDS = ("followers", "views", "likes")
+EXPORT_CARRY = timedelta(days=30)   # reprise d'un chiffre importé : depuis un relevé de moins de 30 jours
+
+
+async def _carry_export(db: AsyncSession, row: CmAccountStat) -> None:
+    """Chiffre que l'API ne donne pas (statistiques TikTok pas encore autorisées, relevé en échec) : on reprend le
+    dernier chiffre importé d'un export TikTok Studio, s'il y en a un. Le relevé reste marqué « export » tant qu'il
+    garde un chiffre de l'export ; dès que l'API donne les trois, il redevient un relevé de l'API."""
+    missing = [f for f in EXPORT_FIELDS if getattr(row, f) is None]
+    if missing:
+        last = (await db.execute(select(CmAccountStat).where(
+            CmAccountStat.platform == row.platform, CmAccountStat.account_id == row.account_id,
+            CmAccountStat.day < row.day, CmAccountStat.day >= row.day - EXPORT_CARRY,
+            CmAccountStat.source == STATS_EXPORT)
+            .order_by(CmAccountStat.day.desc()).limit(1))).scalar_one_or_none()
+        if last is not None:
+            for f in missing:
+                if getattr(last, f) is not None:
+                    setattr(row, f, getattr(last, f))
+                    row.source = STATS_EXPORT
 
 
 async def backfill_history(db: AsyncSession, platform: str, account_id: int, days: list[dict]) -> int:

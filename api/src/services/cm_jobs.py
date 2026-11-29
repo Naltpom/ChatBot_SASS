@@ -51,6 +51,7 @@ from src.models.cm import (
     T_ROUTINE_CLAIMED,
     T_SCHEDULED,
     CmAccountStat,
+    CmExportDay,
     CmPost,
     CmTarget,
     CmVideo,
@@ -644,11 +645,14 @@ async def cleanup(db: AsyncSession) -> None:
         await db.execute(delete(CmComment).where(CmComment.platform == platform, CmComment.account_id.in_(gone)))
         await db.execute(delete(CmAccountStat).where(CmAccountStat.platform == platform,
                                                      CmAccountStat.account_id.in_(gone)))
+        await db.execute(delete(CmExportDay).where(CmExportDay.platform == platform, CmExportDay.account_id.in_(gone)))
         alive = select(model.id)
         await db.execute(delete(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id.not_in(alive)))
         await db.execute(delete(CmComment).where(CmComment.platform == platform, CmComment.account_id.not_in(alive)))
         await db.execute(delete(CmAccountStat).where(CmAccountStat.platform == platform,
                                                      CmAccountStat.account_id.not_in(alive)))
+        await db.execute(delete(CmExportDay).where(CmExportDay.platform == platform,
+                                                   CmExportDay.account_id.not_in(alive)))
     # Demandes de suppression Meta : les données des comptes déconnectés viennent d'être supprimées.
     await db.execute(update(IgDeletionRequest).where(IgDeletionRequest.status == "received",
                                                    IgDeletionRequest.created_at <= now)
