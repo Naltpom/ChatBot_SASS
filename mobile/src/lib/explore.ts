@@ -13,14 +13,17 @@ export async function setExplored(userId: number): Promise<void> {
 
 /** true / false une fois lu, null pendant la lecture (ne rien décider avant). */
 export function useExplored(userId?: number): boolean | null {
-  const [v, setV] = useState<boolean | null>(null)
+  // La valeur est rattachée à la personne lue : après un changement de compte, rien n'est décidé avec celle d'avant.
+  const [v, setV] = useState<{ id: number; on: boolean } | null>(null)
   useEffect(() => {
-    if (!userId) { setV(false); return }
+    if (!userId) return
     let alive = true
-    const read = () => AsyncStorage.getItem(key(userId)).then(x => { if (alive) setV(x === '1') }).catch(() => { if (alive) setV(false) })
+    const read = () => AsyncStorage.getItem(key(userId)).then(x => { if (alive) setV({ id: userId, on: x === '1' }) })
+      .catch(() => { if (alive) setV({ id: userId, on: false }) })
     read()
     listeners.add(read)
     return () => { alive = false; listeners.delete(read) }
   }, [userId])
-  return v
+  if (!userId) return false
+  return v && v.id === userId ? v.on : null
 }

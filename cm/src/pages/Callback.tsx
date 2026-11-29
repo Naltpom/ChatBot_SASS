@@ -11,7 +11,7 @@ import { t } from '../i18n'
 
 export default function Callback({ platform }: { platform: Platform }) {
   const nav = useNavigate()
-  const { setOrg, org, spaces } = useSession()
+  const { setOrg, org, spaces, reloadGroups } = useSession()
   const [err, setErr] = useState('')
   const [claim, setClaim] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -29,7 +29,7 @@ export default function Callback({ platform }: { platform: Platform }) {
       return
     }
     exchangeOAuth(platform, code, state)
-      .then(r => { setOrg(r.org_id); nav('/comptes', { replace: true, state: { flash: t('Compte {platform} connecté.', { platform: PLATFORM_LABEL[platform] }) } }) })
+      .then(async r => { setOrg(r.org_id); await reloadGroups(); nav('/comptes', { replace: true, state: { flash: t('Compte {platform} connecté.', { platform: PLATFORM_LABEL[platform] }) } }) })
       .catch(e => {
         const ae = e as ApiError
         setErr(ae.message)
@@ -43,6 +43,7 @@ export default function Callback({ platform }: { platform: Platform }) {
     setBusy(true)
     try {
       const r = await claimAccount(claim, org)
+      await reloadGroups()   // liste des comptes de la session à jour (états vides, /bienvenue)
       nav('/comptes', { replace: true, state: { flash: !r.moved_targets ? t('Compte {platform} repris dans « {space} ».', { platform: PLATFORM_LABEL[platform], space })
         : r.moved_targets > 1 ? t('Compte {platform} repris dans « {space} », avec {n} publications à venir.', { platform: PLATFORM_LABEL[platform], space, n: r.moved_targets })
         : t('Compte {platform} repris dans « {space} », avec {n} publication à venir.', { platform: PLATFORM_LABEL[platform], space, n: r.moved_targets }) } })

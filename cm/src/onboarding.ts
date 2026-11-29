@@ -1,5 +1,5 @@
 // Parcours d'arrivée (web) : deux drapeaux de session, sans état serveur.
-// - « nouveau » : posé à l'inscription, lu une fois à l'ouverture de l'accueil pour passer par /bienvenue.
+// - « nouveau » : posé à l'inscription ; l'accueil (/) envoie alors vers /bienvenue, qui l'efface (une seule fois).
 // - « retour » : posé quand /bienvenue envoie chez TikTok, Google ou Instagram ; au retour sur la page d'arrivée de
 //   la connexion (Comptes, Bibliothèque), on revient à l'étape au lieu de laisser la personne perdue (30 min au plus).
 const NEW = 'cm.welcome.new'
@@ -12,6 +12,8 @@ const take = (k: string): string | null => {
 }
 
 export const markNewAccount = () => put(NEW, '1')
+/** Lecture sans effacer (l'accueil peut être rendu deux fois) ; /bienvenue l'efface avec `takeNewAccount`. */
+export const isNewAccount = () => { try { return sessionStorage.getItem(NEW) === '1' } catch { return false } }
 export const takeNewAccount = () => take(NEW) === '1'
 export const markWelcomeLeave = () => put(BACK, String(Date.now()))
 /** Vrai une seule fois, si on revient d'une connexion lancée depuis /bienvenue. */

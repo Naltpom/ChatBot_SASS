@@ -8,9 +8,9 @@ import { getStorages, PLATFORM_LABEL, PLATFORMS, startDriveOAuth, startOAuth, ty
 import { getIdentity, putIdentity, type Identity } from '../api/parcours'
 import { Brand, Icon, Loading, Msg } from '../components/ui'
 import { PlatformLogo } from '../components/PlatformLogo'
-import { markWelcomeLeave } from '../onboarding'
+import { markWelcomeLeave, takeNewAccount, takeWelcomeReturn } from '../onboarding'
 import { useSession } from '../session'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 
 const STEP_LABELS = ['Vos informations', 'Vos comptes', 'Google Drive', 'Première vidéo']
 const HINT: Record<Platform, string> = { tiktok: 'Compte TikTok', youtube: 'Chaîne YouTube (Shorts)', instagram: 'Compte pro ou créateur' }
@@ -69,15 +69,31 @@ function IdentityStep({ id, onDone }: { id: Identity; onDone: (i: Identity) => v
   )
 }
 
+function TooYoung({ id, onSignOut }: { id: Identity; onSignOut: () => void }) {
+  const until = id.blocked_until ? new Date(`${id.blocked_until}T12:00:00`) : null
+  return (
+    <div className="col" style={{ gap: 16 }}>
+      <h1>{t('Inscription réussie')}</h1>
+      <p className="muted">{until
+        ? t('Chapote CM est réservé aux personnes de {age} ans et plus. Votre compte est créé et s’ouvrira le {date}.', { age: id.min_age, date: until.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })
+        : t('Chapote CM est réservé aux personnes de {age} ans et plus. Votre compte est créé et s’ouvrira à cet âge.', { age: id.min_age })}</p>
+      <p className="small muted">{t('Une erreur sur votre date de naissance ?')} <a href="mailto:contact@chapote.fr">{t('Écrivez-nous : nous la corrigerons.')}</a></p>
+      <button type="button" className="btn btn-block" onClick={onSignOut}><Icon name="logout" size={16} />{t('Se déconnecter')}</button>
+    </div>
+  )
+}
+
 export default function Welcome() {
   const nav = useNavigate()
-  const { me, accounts, accountsReady, org, spaces, refresh } = useSession()
+  const { me, accounts, accountsReady, org, spaces, refresh, signOut } = useSession()
   const [id, setId] = useState<Identity | null>(null)
   const [drive, setDrive] = useState<boolean | null>(null)
   const [step, setStep] = useState<number | null>(null)
   const [err, setErr] = useState('')
   const own = accounts.filter(a => a.mine !== false)
 
+  // Arrivé ici (inscription, retour de connexion ou bouton Retour du navigateur) : les deux drapeaux ont servi.
+  useEffect(() => { takeNewAccount(); takeWelcomeReturn() }, [])
   // Serveur pas à jour ou hors ligne : on ne bloque pas, l'étape 1 est simplement sautée.
   useEffect(() => { getIdentity().then(setId).catch(() => setId({ done: true, blocked_until: null, min_age: 15 } as Identity)) }, [])
   useEffect(() => { getStorages(org).then(s => setDrive(s.storages.length > 0)).catch(() => setDrive(false)) }, [org, spaces])
@@ -85,7 +101,7 @@ export default function Welcome() {
   useEffect(() => {
     if (step != null || !id || !accountsReady || drive === null) return
     // Tout est déjà en place (connexion Google d'un compte existant, par exemple) : rien à guider.
-    if (id.done && own.length && drive) { nav('/planning', { replace: true }); return }
+    if (id.done && !id.blocked_until && own.length && drive) { nav('/planning', { replace: true }); return }
     setStep(!id.done ? 1 : !own.length ? 2 : !drive ? 3 : 4)
   }, [id, accountsReady, drive]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -101,12 +117,14 @@ export default function Welcome() {
   return (
     <div className="auth">
       <div className="auth-main">
-        <div className="auth-top"><Brand /><Link to="/planning" className="small muted">{t('Explorer d’abord')}</Link></div>
+        <div className="auth-top"><Brand />{!id?.blocked_until && <Link to="/planning" className="small muted">{t('Explorer d’abord')}</Link>}</div>
         <div className="auth-form">
           {loading ? <Loading /> : (
             <>
-              <Steps step={step} />
+              {!id.blocked_until && <Steps step={step} />}
               {err && <Msg kind="err">{err}</Msg>}
+              {/* Sous l'âge minimum : même règle que l'app (compte créé, ouvert à l'anniversaire). */}
+              {id.blocked_until ? <TooYoung id={id} onSignOut={signOut} /> : <>
               {step === 1 && <IdentityStep id={id} onDone={i => { setId(i); refresh(); setStep(2) }} />}
               {step === 2 && (
                 <>
@@ -175,11 +193,12 @@ export default function Welcome() {
                   <Link className="btn btn-ghost btn-block" to="/planning">{t('Je le ferai plus tard')}</Link>
                 </>
               )}
-              {back != null && (
+              {back != null && !id.blocked_until && (
                 <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'center' }} onClick={() => setStep(back)}>
                   <Icon name="left" size={14} />{t('Revenir à l’étape {n}', { n: back })}
                 </button>
               )}
+              </>}
             </>
           )}
         </div>

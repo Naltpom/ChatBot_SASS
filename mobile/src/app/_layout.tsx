@@ -22,6 +22,7 @@ import { LaunchCover, launchDone } from '../ui/LaunchCover'
 import { loadFonts } from '../ui/fonts'
 import { takeResume } from '../lib/app-icon'
 import { useExplored } from '../lib/explore'
+import { useNoAccount } from '../features/steps'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { PageTitle } from '../ui/ScopeBar'
@@ -57,10 +58,12 @@ function Gate() {
   useEffect(() => { if (me?.id) autoEnablePush() }, [me?.id])
   // Espace sans Drive (obligatoire pour publier) : écran « Connecter votre Google Drive » une fois par jour au plus.
   const storageState = spaces.find(s => s.org_id === org)?.storage?.state
+  // Sans aucun compte (« Explorer d'abord ») : pas de Drive à réclamer, le Planning propose d'abord un compte.
+  const noAccount = useNoAccount()
   useEffect(() => {
-    if (!ready || !me || storageState !== 'missing' || ['storage', 'login', 'welcome', 'onboarding', 'account', 'oauth-return', 'setup', 'join'].includes(segments[0] as string)) return
+    if (!ready || !me || noAccount || storageState !== 'missing' || ['storage', 'login', 'welcome', 'onboarding', 'account', 'oauth-return', 'setup', 'join'].includes(segments[0] as string)) return
     laterAt(org).then(t => { if (Date.now() - t > 86_400_000) router.push('/storage') })
-  }, [ready, me, org, storageState]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me, org, storageState, noAccount]) // eslint-disable-line react-hooks/exhaustive-deps
   // Lien d'invitation ouvert avant la connexion : on y revient une fois connecté et inscrit.
   useEffect(() => {
     if (!ready || !me || !onboarded || segments[0] === 'join') return

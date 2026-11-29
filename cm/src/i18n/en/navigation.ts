@@ -98,6 +98,11 @@ const EN: Record<string, string> = {
   'Chaîne YouTube (Shorts)': 'YouTube channel (Shorts)',
   'Compte pro ou créateur': 'Pro or creator account',
   'Bienvenue': 'Welcome',
+  'Inscription réussie': 'You’re signed up',
+  'Chapote CM est réservé aux personnes de {age} ans et plus. Votre compte est créé et s’ouvrira le {date}.': 'Chapote CM is for people aged {age} and over. Your account is created and will open on {date}.',
+  'Chapote CM est réservé aux personnes de {age} ans et plus. Votre compte est créé et s’ouvrira à cet âge.': 'Chapote CM is for people aged {age} and over. Your account is created and will open at that age.',
+  'Une erreur sur votre date de naissance ?': 'Wrong date of birth?',
+  'Écrivez-nous : nous la corrigerons.': 'Write to us: we’ll fix it.',
 }
 
 export default EN

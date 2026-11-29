@@ -106,15 +106,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const reloadGroups = useCallback(async () => {
-    if (!me) { setGroups([]); return }
+    if (!me) { setGroups([]); setAccountsReady(false); return }
     try {
-      const [g, a, cp, inv] = await Promise.all([
-        getGroups(ALL), getAccounts(ALL).catch(() => [] as Account[]), getCapabilities().catch(() => null),
+      const [g, got, cp, inv] = await Promise.all([
+        getGroups(ALL), getAccounts(ALL).catch(() => null), getCapabilities().catch(() => null),
         getInvitations().catch(() => []),
       ])
       setGroups(g)
+      // Liste illisible (réseau) : on ne conclut pas « aucun compte » (les pages afficheraient « Connecter un compte »).
+      const a = got ?? [] as Account[]
       setAccounts(a)
-      setAccountsReady(true)
+      setAccountsReady(got != null)
       setCaps(cp)
       setInvitations(inv.length)
       setSelState(cur => {

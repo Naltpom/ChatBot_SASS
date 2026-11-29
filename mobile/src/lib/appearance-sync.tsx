@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 import { getProfile, patchAppearance, type Profile } from './api'
-import { offerIcon } from './app-icon'
+import { getIconFollow, offerIcon } from './app-icon'
 import { pullDecision, pushBody, type Shared } from './appearance-logic'
 import { useSession } from './session'
 import { useTheme } from '../ui/theme'
@@ -46,7 +46,8 @@ export function AppearanceSync() {
         if (next.langPref !== local.langPref) setLangPref(next.langPref)
         if (next.palette !== local.palette) {
           setPalette(next.palette)
-          offerIcon(next.palette, '/', undefined, t('La couleur de l’app a changé (choisie sur le site).'))
+          // Interrupteur « Icône assortie » éteint sur ce téléphone : on ne repropose pas l'icône.
+          if (await getIconFollow() !== 'off') offerIcon(next.palette, '/', undefined, t('La couleur de l’app a changé (choisie sur le site).'))
         }
       } else if (next.kind === 'same') {
         synced.current = { ...local }

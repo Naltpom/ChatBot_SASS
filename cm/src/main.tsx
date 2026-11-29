@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType } from 'react'
+import { lazy, StrictMode, Suspense, useEffect , type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
@@ -9,7 +9,7 @@ import './styles.css'
 import { applyAppearance, getAppearance, syncAppearance } from './palette'
 import { t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
-import { takeNewAccount } from './onboarding'
+import { isNewAccount } from './onboarding'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
@@ -102,8 +102,7 @@ function AfterLogin() {
 
 /** Accueil : le planning, ou /bienvenue juste après une inscription (une seule fois). */
 function Home() {
-  const [first] = useState(takeNewAccount)
-  return <Navigate to={first ? '/bienvenue' : '/planning'} replace />
+  return <Navigate to={isNewAccount() ? '/bienvenue' : '/planning'} replace />
 }
 
 function Shell() {
