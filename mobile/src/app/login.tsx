@@ -40,6 +40,7 @@ export default function Login() {
   const [mode, setMode] = useState<'choose' | 'email'>('choose')
   // Formulaire (e-mail, code, empreinte) : seulement l'essentiel en haut, pour que le clavier ne cache rien.
   const [tab, setTab] = useState<'in' | 'up'>('in')
+  useEffect(() => { if (launchStatus?.maintenance) setTab('in') }, [launchStatus?.maintenance])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [touched, setTouched] = useState({ email: false, password: false })
@@ -190,11 +191,12 @@ export default function Login() {
                 <GoogleG /><Txt bold size={16}>{t('Continuer avec Google')}</Txt>
               </Pressable>
               <Button kind="primary" icon="bolt" title={t('Continuer avec un e-mail')} onPress={() => setMode('email')} style={{ minHeight: 52 }} />
-              <Txt small muted center>{t('Nouveau ? Le compte se crée en continuant.')}</Txt>
+              {launchStatus?.maintenance ? null : <Txt small muted center>{t('Nouveau ? Le compte se crée en continuant.')}</Txt>}
             </>
           ) : (
             <>
-              <Seg label={t('Se connecter ou créer un compte')} value={tab} onChange={v => { setTab(v); setError(null); setInfo(null) }} options={[['in', t('Se connecter')], ['up', t('Créer un compte')]]} />
+              {/* Maintenance : seule l'équipe se connecte, pas de création de compte. */}
+              {launchStatus?.maintenance ? null : <Seg label={t('Se connecter ou créer un compte')} value={tab} onChange={v => { setTab(v); setError(null); setInfo(null) }} options={[['in', t('Se connecter')], ['up', t('Créer un compte')]]} />}
               <Field label={t('E-mail')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder={t('nom@exemple.fr')}
                 autoComplete="email" textContentType="username" onBlur={() => setTouched(prev => ({ ...prev, email: true }))}
                 error={touched.email && !emailOk ? t('Adresse incomplète : vérifiez le @ et la fin (.fr, .com…).') : null} />

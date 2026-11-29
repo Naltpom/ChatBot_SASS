@@ -21,3 +21,6 @@ export function takeWelcomeReturn(now = Date.now()): boolean {
   const v = Number(take(BACK))
   return v > 0 && now - v < BACK_TTL
 }
+
+/** Étapes de /bienvenue, reprises telles quelles par /inscription (précédées de « Compte ») : mêmes mots, même ordre. */
+export const WELCOME_STEPS = ['Vos informations', 'Vos comptes', 'Google Drive', 'Première vidéo'] as const

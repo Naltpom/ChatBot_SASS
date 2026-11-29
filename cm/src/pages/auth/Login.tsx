@@ -35,7 +35,9 @@ function readExpired(): boolean {
 }
 
 export default function Login() {
-  const { googleClientId } = useSession()
+  const { googleClientId, launchStatus } = useSession()
+  // Maintenance : seule l'équipe se connecte (« Connexion équipe ») ; /inscription n'existe pas pendant ce temps.
+  const maintenance = !!launchStatus?.maintenance
   const { challenge, setChallenge, done } = useAuthDone()
   const [expired] = useState(readExpired)
   useEffect(() => { try { sessionStorage.removeItem(EXPIRED_KEY) } catch { /* stockage indisponible */ } }, [])
@@ -103,9 +105,11 @@ export default function Login() {
             {err && <Msg kind="err">{err}</Msg>}
             <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? t('Connexion…') : t('Se connecter')}</button>
           </form>
-          <p className="muted" style={{ textAlign: 'center' }}>
-            {t('Pas encore de compte ?')} <Link to={`/inscription${suite}`} style={{ fontWeight: 600 }}>{t('Créer un compte')}</Link>
-          </p>
+          {!maintenance && (
+            <p className="muted" style={{ textAlign: 'center' }}>
+              {t('Pas encore de compte ?')} <Link to={`/inscription${suite}`} style={{ fontWeight: 600 }}>{t('Créer un compte')}</Link>
+            </p>
+          )}
         </>
       )}
     </AuthLayout>
