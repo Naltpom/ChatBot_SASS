@@ -83,7 +83,11 @@ export function usePushRouting() {
     if (!data) return
     if (data.type === 'comment' || data.type === 'dm') { if (FEATURES.comments) router.push('/comments') }
     else if (data.type === 'storage') router.push('/storage')
-    else if (data.type === 'reconnect') router.push('/accounts')
+    else if (data.type === 'reconnect') {
+      // Fenêtre « Reconnecter / Activer » de ce compte sur la page Comptes.
+      if (data.platform && data.account_id) router.push({ pathname: '/accounts', params: { reconnect: `${data.platform}:${data.account_id}` } })
+      else router.push('/accounts')
+    }
     else if (data.post_id) router.push({ pathname: '/post/[id]', params: { id: String(data.post_id) } })
   }, [last, router])
 }

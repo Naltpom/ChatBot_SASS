@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
-import { getNotifications, PLATFORMS, readNotifications, type Notif, type NotifKind } from '../api'
+import { getNotifications, PLATFORMS, readNotifications, type Notif, type NotifKind, type Platform } from '../api'
+import { ReconnectDialog } from './ReconnectDialog'
 import { fmtAgo } from '../format'
 import { t } from '../i18n'
 import { pushPermission, pushWorker } from '../webpush'
@@ -87,9 +88,13 @@ export function NotificationBell() {
     setUnread(u => (ids ? Math.max(0, u - (items || []).filter(n => ids.includes(n.id) && !n.read).length) : 0))
     readNotifications(ids).then(r => setUnread(r.unread)).catch(() => {})
   }
+  // Compte à reconnecter / nouvelles permissions : une fenêtre (reconnecter tout de suite ou aller aux Comptes).
+  const [reco, setReco] = useState<{ platform: Platform; accountId: number } | null>(null)
   const openOne = (n: Notif) => {
     if (!n.read) markRead([n.id])
     setOpen(false)
+    const p = n.data?.platform as Platform | undefined, id = Number(n.data?.account_id)
+    if (n.kind === 'reconnect' && p && PLATFORMS.includes(p) && id) { setReco({ platform: p, accountId: id }); return }
     nav(linkOf(n))
   }
 
@@ -136,6 +141,7 @@ export function NotificationBell() {
         </div>,
         document.body,
       )}
+      {reco && <ReconnectDialog platform={reco.platform} accountId={reco.accountId} onClose={() => setReco(null)} />}
     </>
   )
 }
