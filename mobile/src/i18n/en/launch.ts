@@ -65,7 +65,6 @@ const EN: Record<string, string> = {
   'aujourd’hui à {h}': 'today at {h}',
   'dans {h} h {m}': 'in {h} h {m}',
   'dans {n} min': 'in {n} min',
-  'sur {n} inscrits': 'out of {n} on the list',
   '{d} à {h}': '{d} at {h}',
   'Écrire à Nathan': 'Write to Nathan',
   'Effacer vos réponses ? Votre place reste réservée, mais vous ne serez plus prévenu par e-mail.': 'Delete your answers? Your spot stays saved, but you won’t get emails anymore.',
@@ -75,5 +74,9 @@ const EN: Record<string, string> = {
   'Envoyer mon profil': 'Send my profile',
   'Vos réponses servent seulement à préparer la bêta. Vous pouvez les effacer à tout moment ; elles partent aussi avec votre compte.': 'Your answers are only used to prepare the beta. You can delete them at any time; they also go with your account.',
   'Profil non rempli': 'Profile not filled in',
+  'Place réservée': 'Spot saved',
+  'Votre prénom': 'Your first name',
+  'Affiché sur votre ticket, et dans nos e-mails.': 'Shown on your ticket and in our emails.',
+  'Bêta privée · {n} personnes déjà sur la liste': 'Private beta · {n} people already on the list',
 }
 export default EN

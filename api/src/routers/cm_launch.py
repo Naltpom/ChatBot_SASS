@@ -48,10 +48,18 @@ PAGE = 500
 # Public et personne connectée
 # --------------------------------------------------------------------------
 
+async def _count(db: AsyncSession) -> int:
+    return int((await db.execute(select(func.count()).select_from(CmWaitlist))).scalar() or 0)
+
+
 @router.get("/status")
-async def launch_status(response: Response):
+async def launch_status(response: Response, db: AsyncSession = Depends(get_db)):
+    """État public. `waitlist_count` : vrai nombre d'inscrits sur la liste, seulement à partir de
+    CM_WAITLIST_SHOW_MIN (sinon null : rien d'affiché)."""
     response.headers["Cache-Control"] = "no-store"
-    return launch.public_state()
+    st = launch.public_state()
+    n = await _count(db) if not st["available"] else 0
+    return {**st, "waitlist_count": n if n >= max(1, settings.CM_WAITLIST_SHOW_MIN) else None}
 
 
 def _handle(value: Optional[str], label: str) -> Optional[str]:
@@ -76,6 +84,7 @@ def _youtube(value: Optional[str]) -> Optional[str]:
 
 
 class FormIn(BaseModel):
+    name: Optional[str] = Field(None, max_length=80)          # prénom ou nom affiché (compte Chapote)
     role: Optional[Literal[ROLES]] = None                    # type: ignore[valid-type]
     accounts: Optional[Literal[ACCOUNTS]] = None             # type: ignore[valid-type]
     instagram: Optional[str] = Field(None, max_length=120)
@@ -101,13 +110,13 @@ def _entry_out(e: Optional[CmWaitlist]) -> Optional[dict]:
 
 
 async def _position(db: AsyncSession, e: Optional[CmWaitlist]) -> Optional[int]:
-    """Ma place dans la liste (1 = la plus ancienne inscription)."""
+    """Mon numéro dans la liste : CM_WAITLIST_START pour la plus ancienne inscription, puis +1."""
     if e is None:
         return None
     n = (await db.execute(select(func.count()).select_from(CmWaitlist).where(
         or_(CmWaitlist.created_at < e.created_at,
             (CmWaitlist.created_at == e.created_at) & (CmWaitlist.user_id < e.user_id))))).scalar()
-    return int(n or 0) + 1
+    return int(n or 0) + max(0, settings.CM_WAITLIST_START)
 
 
 async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = None) -> dict:
@@ -131,7 +140,7 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
         "beta": beta,
         "entry": _entry_out(e),
         "position": await _position(db, e),
-        "total": int((await db.execute(select(func.count()).select_from(CmWaitlist))).scalar() or 0),
+        "total": await _count(db),
         "play_test_url": (settings.CM_PLAY_TEST_URL or None) if (beta and e is not None and e.android) else None,
     }
 
@@ -157,6 +166,9 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
     if e is None:
         e = CmWaitlist(user_id=user.id, created_at=utcnow())
         db.add(e)
+    name = " ".join((body.name or "").split())
+    if name:
+        user.name = name
     e.role = body.role
     e.accounts = body.accounts
     e.instagram = _handle(body.instagram, "Instagram")
@@ -315,7 +327,7 @@ async def admin_play(only_beta: bool = True, db: AsyncSession = Depends(get_db),
 
 @router.post("/admin/notify-open")
 async def admin_notify_open(db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
-    if not settings.CM_APP_AVAILABLE:
+    if not launch.available():
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Chapote CM n'est pas encore ouvert : passez CM_APP_AVAILABLE=true d'abord.")
     rows = (await db.execute(select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)

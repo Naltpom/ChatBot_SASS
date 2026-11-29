@@ -36,10 +36,11 @@ const dateFmt = (iso: string | null) => {
 }
 
 export default function Waitlist() {
-  const { me, launch, reloadLaunch, signOut } = useSession()
+  const { me, launch, reloadLaunch, refresh, signOut } = useSession()
   const entry = launch?.entry ?? null
   const filled = !!entry?.filled_at                  // la place est réservée dès l'arrivée ; le profil, ensuite
   const [form, setForm] = useState<BetaForm>(EMPTY)
+  const [name, setName] = useState(me?.name || '')
   const [editing, setEditing] = useState(!filled)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -75,8 +76,8 @@ export default function Waitlist() {
     if (form.android && play && !EMAIL_OK.test(play)) { setPlayErr(t('Adresse incomplète (ex. prenom@gmail.com).')); document.getElementById('b-play')?.focus(); return }
     setBusy(true)
     try {
-      await saveBetaForm({ ...form, play_email: form.android ? play || null : null })
-      await reloadLaunch()
+      await saveBetaForm({ ...form, play_email: form.android ? play || null : null, name: name.trim() || undefined })
+      await refresh()                                  // prénom du compte (ticket) et profil relus
       setSaved(true); setEditing(false)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (x) {
@@ -117,9 +118,7 @@ export default function Waitlist() {
               <div className="lw-ticket-main">
                 <span className="lw-ticket-k">{t('Chapote CM · Bêta')}</span>
                 <span className={`lw-ticket-n${position ? '' : ' empty'}`}>N°&nbsp;{position ?? '?'}</span>
-                <span className="lw-ticket-s">
-                  {position ? t('sur {n} inscrits', { n: launch?.total ?? position }) : t('Votre numéro arrive avec votre profil')}
-                </span>
+                <span className="lw-ticket-s">{position ? t('Place réservée') : t('Votre numéro arrive avec votre profil')}</span>
               </div>
               <div className="lw-ticket-side">
                 <span>{me?.name}</span>
@@ -147,6 +146,11 @@ export default function Waitlist() {
                 <h2 id="lw-form-title">{t('Votre profil bêta')}</h2>
                 <p className="muted small">{t('Tout est facultatif. Plus vous en dites, mieux on prépare l’app pour vous.')}</p>
               </div>
+
+              <label className="field" htmlFor="b-name">{t('Votre prénom')}
+                <input id="b-name" className="input" value={name} onChange={e => { setName(e.target.value); setSaved(false) }} maxLength={80} autoComplete="given-name" />
+                <span className="field-hint">{t('Affiché sur votre ticket, et dans nos e-mails.')}</span>
+              </label>
 
               <fieldset className="lw-set">
                 <legend>{t('Vous êtes')}</legend>

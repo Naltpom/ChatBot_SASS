@@ -16,6 +16,9 @@ def beta(monkeypatch):
     monkeypatch.setattr(settings, "CM_APP_AVAILABLE", False)
     monkeypatch.setattr(settings, "CM_APP_MAINTENANCE", False)
     monkeypatch.setattr(settings, "CM_APP_MAINTENANCE_FIN", "")
+    monkeypatch.setattr(settings, "CM_APP_OPEN_AT", "")
+    monkeypatch.setattr(settings, "CM_WAITLIST_START", 478)
+    monkeypatch.setattr(settings, "CM_WAITLIST_SHOW_MIN", 2)
     monkeypatch.setattr(settings, "CM_ACCESS_EMAILS", "")
     monkeypatch.setattr(settings, "CM_PLAY_TEST_URL", "https://play.google.com/apps/testing/fr.chapote.cm")
     sent = []
@@ -55,10 +58,11 @@ async def test_waitlist_blocks_new_accounts_only(pg_session, beta):
         assert (await c.http.get("/api/tiktok/accounts", headers={"X-Chapote-App": "cm-mobile"})).status_code == 403
         assert (await c.http.get("/api/tiktok/accounts")).status_code != 403
         # Restent ouverts : l'état, mon formulaire, la connexion de l'app.
-        assert (await c.http.get("/api/cm/launch/status")).json() == {"available": False, "maintenance": False, "maintenance_end": None}
+        assert (await c.http.get("/api/cm/launch/status")).json() == {
+            "available": False, "opens_at": None, "maintenance": False, "maintenance_end": None, "waitlist_count": None}
         # Première visite : place réservée tout de suite (numéro), profil pas encore rempli.
         me = (await c.http.get("/api/cm/launch/me")).json()
-        assert me["access"] == "waitlist" and me["staff"] is False and me["position"] == 1 and me["total"] == 1
+        assert me["access"] == "waitlist" and me["staff"] is False and me["position"] == 478 and me["total"] == 1
         assert me["entry"]["filled_at"] is None and me["entry"]["notify"] is True
         assert (await c.http.get("/api/cm/launch/me")).json()["total"] == 1      # pas de doublon
         assert (await c.http.get("/api/cm/public-config")).status_code == 200
@@ -117,7 +121,7 @@ async def test_maintenance_only_staff_and_end_in_paris_time(pg_session, beta, mo
     await pg_session.commit()
     async with Client(pg_session) as c:
         st = (await c.http.get("/api/cm/launch/status")).json()
-        assert st == {"available": True, "maintenance": True, "maintenance_end": "2026-12-05T17:00:00Z"}
+        assert st == {"available": True, "opens_at": None, "maintenance": True, "maintenance_end": "2026-12-05T17:00:00Z", "waitlist_count": None}
         r = await c.as_(old).get("/api/cm/config")
         assert r.status_code == 503 and r.headers["x-cm-access"] == "maintenance"
         assert (await c.http.get("/api/cm/launch/me")).json()["access"] == "maintenance"
@@ -136,7 +140,7 @@ async def test_form_validation_position_and_leave(pg_session, beta):
     await pg_session.commit()
     async with Client(pg_session) as c:
         h = c.as_(a)
-        r = await h.put("/api/cm/launch/me", json={"role": "cm", "accounts": "2-5",
+        r = await h.put("/api/cm/launch/me", json={"name": "  Léa   Martin ", "role": "cm", "accounts": "2-5",
                                                    "instagram": "https://www.instagram.com/kiwi.signal/",
                                                    "tiktok": "@kiwi_signal", "youtube": "ghosthandsmusic",
                                                    "android": True, "notify": True, "message": "  Planifier  "})
@@ -145,7 +149,8 @@ async def test_form_validation_position_and_leave(pg_session, beta):
         e = me["entry"]
         assert (e["instagram"], e["tiktok"], e["youtube"]) == ("kiwi.signal", "kiwi_signal", "@ghosthandsmusic")
         assert e["play_email"] == "a@t.dev" and e["message"] == "Planifier"
-        assert me["position"] == 1 and me["total"] == 1 and me["access"] == "waitlist" and me["play_test_url"] is None
+        assert me["position"] == 478 and me["total"] == 1 and me["access"] == "waitlist" and me["play_test_url"] is None
+        assert (await h.get("/api/auth/me")).json()["name"] == "Léa Martin"     # prénom du formulaire = nom du compte
         assert me["entry"]["filled_at"] is not None
         assert (await h.put("/api/cm/launch/me", json={"instagram": "pas un pseudo !"})).status_code == 422
         assert (await h.put("/api/cm/launch/me", json={"youtube": "https://evil.example/x"})).status_code == 422
@@ -155,13 +160,15 @@ async def test_form_validation_position_and_leave(pg_session, beta):
         r = await h.put("/api/cm/launch/me", json={"android": False, "play_email": "x@gmail.com"})
         assert r.json()["entry"]["play_email"] is None
         r = await c.as_(b).put("/api/cm/launch/me", json={"android": True, "play_email": "B.Phone@Gmail.com"})
-        assert r.json()["position"] == 2 and r.json()["entry"]["play_email"] == "b.phone@gmail.com"
+        assert r.json()["position"] == 479 and r.json()["entry"]["play_email"] == "b.phone@gmail.com"
+        # Accueil : le vrai nombre d'inscrits, affiché à partir du seuil (2 ici).
+        assert (await c.http.get("/api/cm/launch/status")).json()["waitlist_count"] == 2
         # Effacer mes réponses : la place reste, plus d'e-mail, profil vide.
         r = await c.as_(a).delete("/api/cm/launch/me")
         e = r.json()["entry"]
-        assert r.json()["total"] == 2 and r.json()["position"] == 1
+        assert r.json()["total"] == 2 and r.json()["position"] == 478
         assert e["filled_at"] is None and e["notify"] is False and e["android"] is False and e["instagram"] is None
-        assert (await c.as_(b).get("/api/cm/launch/me")).json()["position"] == 2
+        assert (await c.as_(b).get("/api/cm/launch/me")).json()["position"] == 479
 
 
 @pytest.mark.real_db
@@ -213,3 +220,21 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         assert (await h.post("/api/cm/launch/admin/notify-open")).json() == {"sent": 3}
         assert {x["to"][0] for x in beta[n:]} == {"a@t.dev", "b@t.dev", "lurker@t.dev"}
         assert (await h.post("/api/cm/launch/admin/notify-open")).json() == {"sent": 0}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_scheduled_opening(pg_session, beta, monkeypatch):
+    """CM_APP_OPEN_AT : fermé avant l'heure (annoncée), ouvert après, sans toucher à CM_APP_AVAILABLE."""
+    u = await _user(pg_session, "new@t.dev")
+    await pg_session.commit()
+    monkeypatch.setattr(settings, "CM_APP_OPEN_AT", "2999-01-01T09:00")
+    async with Client(pg_session) as c:
+        st = (await c.http.get("/api/cm/launch/status")).json()
+        assert st["available"] is False and st["opens_at"] == "2999-01-01T08:00:00Z"
+        assert (await c.as_(u).get("/api/cm/config")).status_code == 403
+    monkeypatch.setattr(settings, "CM_APP_OPEN_AT", "2000-01-01T09:00")
+    async with Client(pg_session) as c:
+        st = (await c.http.get("/api/cm/launch/status")).json()
+        assert st["available"] is True and st["opens_at"] is None and st["waitlist_count"] is None
+        assert (await c.as_(u).get("/api/cm/config")).status_code == 200

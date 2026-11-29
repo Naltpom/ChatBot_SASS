@@ -1,7 +1,8 @@
 """Lancement de cm.chapote.fr : bêta privée (liste d'attente) et maintenance, pour le site et l'app mobile.
 
-Trois réglages du .env, relus à chaque requête (aucun rebuild, aucune nouvelle version de l'app) :
-- `CM_APP_AVAILABLE` faux = bêta privée. L'inscription et la connexion marchent toujours, mais une
+Réglages du .env, relus à chaque requête (aucun rebuild, aucune nouvelle version de l'app) :
+- `CM_APP_AVAILABLE` faux = bêta privée (faux par défaut en production : docker-compose.prod.yml) ; ouverture
+  programmée possible avec `CM_APP_OPEN_AT` (heure de Paris) ; L'inscription et la connexion marchent toujours, mais une
   personne sans accès voit la liste d'attente (formulaire bêta) au lieu de l'app ;
 - `CM_APP_MAINTENANCE` vrai = page de maintenance pour tous, sauf le staff ;
 - `CM_APP_MAINTENANCE_FIN` : fin prévue, affichée (heure de Paris si sans fuseau).
@@ -60,26 +61,49 @@ def _emails(raw: Optional[str]) -> set[str]:
 
 def maintenance_end() -> Optional[datetime]:
     """Fin prévue de la maintenance (UTC, avec fuseau), ou None (vide ou illisible)."""
-    raw = (settings.CM_APP_MAINTENANCE_FIN or "").strip()
+    return _paris_iso(settings.CM_APP_MAINTENANCE_FIN, "CM_APP_MAINTENANCE_FIN")
+
+
+def _paris_iso(raw: str, name: str) -> Optional[datetime]:
+    raw = (raw or "").strip()
     if not raw:
         return None
     try:
         d = datetime.fromisoformat(raw.replace("Z", "+00:00"))
     except ValueError:
-        logger.warning("CM_APP_MAINTENANCE_FIN illisible : %r (attendu 2026-12-05T18:00)", raw)
+        logger.warning("%s illisible : %r (attendu 2026-12-05T18:00)", name, raw)
         return None
     if d.tzinfo is None:
         d = d.replace(tzinfo=PARIS)
     return d.astimezone(timezone.utc)
 
 
+def opens_at() -> Optional[datetime]:
+    """Ouverture programmée (CM_APP_OPEN_AT, UTC), ou None."""
+    return _paris_iso(settings.CM_APP_OPEN_AT, "CM_APP_OPEN_AT")
+
+
+def available() -> bool:
+    """cm ouvert au public : CM_APP_AVAILABLE, ou l'heure d'ouverture programmée est passée."""
+    if settings.CM_APP_AVAILABLE:
+        return True
+    at = opens_at()
+    return at is not None and datetime.now(timezone.utc) >= at
+
+
+def _z(d: Optional[datetime]) -> Optional[str]:
+    return d.isoformat().replace("+00:00", "Z") if d else None
+
+
 def public_state() -> dict:
     """Ce que tout le monde peut savoir (page d'accueil, écran de connexion de l'app)."""
     end = maintenance_end()
+    is_open = available()
     return {
-        "available": bool(settings.CM_APP_AVAILABLE),
+        "available": is_open,
+        "opens_at": None if is_open else _z(opens_at()),
         "maintenance": bool(settings.CM_APP_MAINTENANCE),
-        "maintenance_end": end.isoformat().replace("+00:00", "Z") if end else None,
+        "maintenance_end": _z(end),
     }
 
 
@@ -112,7 +136,7 @@ async def access_for(db: AsyncSession, user) -> str:
         return OK
     if settings.CM_APP_MAINTENANCE:
         return MAINTENANCE
-    if settings.CM_APP_AVAILABLE or user.cm_access in GRANTED:
+    if available() or user.cm_access in GRANTED:
         return OK
     return OK if await invited(db, user) else WAITLIST
 
@@ -130,7 +154,7 @@ async def gate(request: Request, db: AsyncSession = Depends(get_db)) -> None:
         return
     if (request.headers.get("authorization") or "")[:7].lower() == "bearer ":
         return
-    if not settings.CM_APP_MAINTENANCE and settings.CM_APP_AVAILABLE:
+    if not settings.CM_APP_MAINTENANCE and available():
         return                                   # ouvert à tous : pas de lecture en base
     user = await _session_user(request, db)
     if user is None:

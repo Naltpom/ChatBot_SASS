@@ -63,7 +63,9 @@ export default function Register() {
               : <><li className="on" aria-current="step">{t('Compte')}</li><li>{t('Réseaux')}</li><li>{t('Première vidéo')}</li></>}
           </ol>
           <div className="col" style={{ gap: 6 }}>
-            {beta && <p className="lp-beta"><i aria-hidden="true" />{t('Bêta privée')}</p>}
+            {beta && <p className="lp-beta"><i aria-hidden="true" />{launchStatus?.waitlist_count
+              ? t('Bêta privée · {n} personnes déjà sur la liste', { n: launchStatus.waitlist_count })
+              : t('Bêta privée')}</p>}
             <h1>{beta ? t('Rejoindre la bêta') : t('Créer un compte')}</h1>
             <p className="muted">{beta
               ? t('Créez votre compte pour réserver votre place. Nous ouvrons l’accès par petits groupes, et les testeurs de l’app Android passent en premier.')

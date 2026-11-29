@@ -13,7 +13,7 @@ import imgStats from '../landing/stats.webp'
 import imgBibliotheque from '../landing/bibliotheque.webp'
 import imgGroupes from '../landing/groupes.webp'
 import Demo from '../landing/Demo'
-import { t } from '../i18n'
+import { getLang, t } from '../i18n'
 import '../launch.css'
 
 const CTA = 'Planifier mes vidéos gratuitement'
@@ -101,7 +101,9 @@ export default function Landing() {
         <section className="lp-hero" aria-labelledby="lp-titre">
           <div className="lp-wrap lp-hero-in">
             <div>
-              {beta && <p className="lp-beta"><i aria-hidden="true" />{t('Bêta privée · ouverture par petits groupes')}</p>}
+              {beta && <p className="lp-beta"><i aria-hidden="true" />{launchStatus?.waitlist_count
+                ? t('Bêta privée · {n} personnes déjà sur la liste', { n: launchStatus.waitlist_count.toLocaleString(getLang() === 'en' ? 'en-GB' : 'fr-FR') })
+                : t('Bêta privée · ouverture par petits groupes')}</p>}
               <ul className="lp-plats" aria-label={t('Réseaux pris en charge')}>
                 <li><i className="lp-dot tt" />TikTok</li><li><i className="lp-dot yt" />YouTube</li><li><i className="lp-dot ig" />Instagram</li>
               </ul>

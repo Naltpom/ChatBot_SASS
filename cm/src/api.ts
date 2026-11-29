@@ -173,7 +173,11 @@ export const getMe = () => call<Me>('/api/auth/me')
 
 // Lancement (bêta privée, liste d'attente, maintenance) : routes jamais bloquées par la garde.
 export type LaunchAccess = 'ok' | 'waitlist' | 'maintenance'
-export interface LaunchStatus { available: boolean; maintenance: boolean; maintenance_end: string | null }
+export interface LaunchStatus {
+  available: boolean; maintenance: boolean; maintenance_end: string | null
+  /** Ouverture programmée (CM_APP_OPEN_AT) ; vrai nombre d'inscrits, affiché à partir d'un seuil (sinon null). */
+  opens_at?: string | null; waitlist_count?: number | null
+}
 export type BetaRole = 'cm' | 'createur' | 'agence' | 'marque' | 'autre'
 export type BetaAccounts = '1' | '2-5' | '6-20' | '20+'
 export interface BetaForm {
@@ -196,7 +200,7 @@ export interface BetaAdmin extends LaunchStatus {
 }
 export const getLaunchStatus = () => call<LaunchStatus>('/api/cm/launch/status')
 export const getLaunchMe = () => call<LaunchMe>('/api/cm/launch/me')
-export const saveBetaForm = (f: BetaForm) => send<LaunchMe>('PUT', '/api/cm/launch/me', { ...f, lang: getLang() })
+export const saveBetaForm = (f: BetaForm & { name?: string }) => send<LaunchMe>('PUT', '/api/cm/launch/me', { ...f, lang: getLang() })
 export const leaveWaitlist = () => send<LaunchMe>('DELETE', '/api/cm/launch/me')
 export const getBetaAdmin = (p: { q?: string; only?: 'android' | 'waiting' | 'beta' } = {}) => {
   const u = new URLSearchParams()

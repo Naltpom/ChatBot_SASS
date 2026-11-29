@@ -51,7 +51,7 @@ Un compte « routine » connecté ensuite officiellement garde sa ligne (histori
 | `TIKTOK_EXTRA_SCOPES` | vide tant que TikTok n'a pas validé les statistiques |
 | `TIKTOK_CM_REDIRECT_URI`, `YOUTUBE_CM_REDIRECT_URI` | vides par défaut (voir ci-dessous) |
 | `INSTAGRAM_CLIENT_ID`, `INSTAGRAM_CLIENT_SECRET`, `INSTAGRAM_REDIRECT_URI` | app Meta (vides = comptes « routine » seulement) |
-| `CM_APP_AVAILABLE`, `CM_APP_MAINTENANCE`, `CM_APP_MAINTENANCE_FIN`, `CM_ACCESS_EMAILS`, `CM_PLAY_TEST_URL` | lancement : bêta privée et maintenance (voir « Lancement ») |
+| `CM_APP_AVAILABLE`, `CM_APP_OPEN_AT`, `CM_WAITLIST_START`, `CM_WAITLIST_SHOW_MIN`, `CM_APP_MAINTENANCE`, `CM_APP_MAINTENANCE_FIN`, `CM_ACCESS_EMAILS`, `CM_PLAY_TEST_URL` | lancement : bêta privée et maintenance (voir « Lancement ») |
 
 **Retours OAuth TikTok et YouTube.** Par défaut, une connexion lancée depuis cm revient par l'URI déjà déclarée
 (`https://chapote.fr/tiktok/callback`, `https://chapote.fr/youtube/callback`). Le `state` signé porte `app: "cm"` ;
@@ -74,7 +74,10 @@ Pas de rebuild du site, pas de nouvelle version de l'app. Code : `services/cm_la
 
 | Variable | Défaut | Effet |
 |---|---|---|
-| `CM_APP_AVAILABLE` | `true` | `false` = bêta privée : inscription et connexion ouvertes, mais un compte sans accès arrive sur la liste d'attente |
+| `CM_APP_AVAILABLE` | `false` en production (`docker-compose.prod.yml`), `true` ailleurs | `false` = bêta privée (pré-inscription) : inscription et connexion ouvertes (e-mail ou Google), mais un compte sans accès arrive sur la liste d'attente |
+| `CM_APP_OPEN_AT` | vide | ouverture programmée (`2026-12-15T09:00`, heure de Paris) : cm s'ouvre seul à cette heure |
+| `CM_WAITLIST_START` | `478` | numéro de la première place de la liste (les suivantes : +1, dans l'ordre d'inscription) |
+| `CM_WAITLIST_SHOW_MIN` | `20` | le vrai nombre d'inscrits s'affiche sur l'accueil et l'inscription à partir de ce seuil |
 | `CM_APP_MAINTENANCE` | `false` | `true` = page « Maintenance en cours » pour tous, sauf le staff ; les publications programmées partent quand même |
 | `CM_APP_MAINTENANCE_FIN` | vide | fin prévue affichée (`2026-12-05T18:00`, heure de Paris ; vide = « bientôt ») |
 | `CM_ACCESS_EMAILS` | vide | adresses qui passent toujours, même en maintenance (équipe, comptes de test donnés à Meta, Google, TikTok) |
@@ -93,8 +96,8 @@ liens signés, webhooks Meta). Refus : 403 (liste d'attente) ou 503 (maintenance
 `/profile` (apparence, langue), `/public-config`, `/health`, `/mobile/…` (connexion de l'app, identité,
 avis), les liens d'invitation et la partie publique de l'assistant.
 
-**Liste d'attente.** À sa première visite, la personne a sa place (numéro) ; elle remplit ensuite, si elle
-veut, son profil bêta : rôle, nombre de comptes, pseudos Instagram / TikTok / YouTube, test de l'app
+**Liste d'attente.** À sa première visite, la personne a sa place (numéro, à partir de `CM_WAITLIST_START`) ;
+elle remplit ensuite, si elle veut, son profil bêta : prénom (nom du compte, affiché sur le ticket), rôle, nombre de comptes, pseudos Instagram / TikTok / YouTube, test de l'app
 Android (adresse du compte Google du téléphone : celle que Google Play demande pour le test fermé), message,
 « prévenez-moi à l'ouverture ». Elle peut effacer ses réponses (sa place reste) ; tout part avec le compte.
 Site : `cm/src/pages/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/app/waitlist.tsx`, `maintenance.tsx`
@@ -106,7 +109,8 @@ disent « Rejoindre la bêta privée ».
 « Adresses Google Play » (une par ligne, à importer dans la liste des testeurs de la Play Console), et
 « Prévenir l'ouverture » (une seule fois par personne, seulement quand `CM_APP_AVAILABLE=true`).
 
-**Ouvrir au public.** `CM_APP_AVAILABLE=true`, redémarrer l'API, puis « Prévenir l'ouverture ».
+**Ouvrir au public.** `CM_APP_AVAILABLE=true` et redémarrer l'API, ou d'avance `CM_APP_OPEN_AT=<date>` (ouverture
+seule à l'heure dite) ; puis « Prévenir l'ouverture » dans l'administration.
 
 ## Bibliothèque Google Drive (robot)
 

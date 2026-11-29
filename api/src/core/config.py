@@ -159,6 +159,13 @@ class Settings(BaseSettings):
     # CM_APP_AVAILABLE faux = bêta privée : inscription et connexion marchent, mais un compte qui n'a pas
     # l'accès arrive sur la liste d'attente (formulaire bêta). Vrai par défaut : rien ne change sans le .env.
     CM_APP_AVAILABLE: bool = True
+    # Ouverture programmée (« 2026-12-15T09:00 », heure de Paris) : cm s'ouvre seul à cette heure-là, même si
+    # CM_APP_AVAILABLE est faux. Vide = pas d'ouverture programmée.
+    CM_APP_OPEN_AT: str = ""
+    # Numéro de la première place de la liste d'attente (les suivantes : +1 dans l'ordre d'inscription).
+    CM_WAITLIST_START: int = 478
+    # Le nombre d'inscrits (vrai chiffre) n'est affiché sur l'accueil qu'à partir de ce seuil.
+    CM_WAITLIST_SHOW_MIN: int = 20
     # Maintenance : page « Maintenance en cours » pour tous, sauf le staff (superadmins, CM_ACCESS_EMAILS) et
     # le jeton de la routine. Les publications programmées continuent de partir (tâche de fond).
     CM_APP_MAINTENANCE: bool = False

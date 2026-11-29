@@ -106,7 +106,11 @@ services:
       - CM_SERVICE_USER_EMAIL=${CM_SERVICE_USER_EMAIL:-}
       - CM_PROXY_KEY=${CM_PROXY_KEY:-}
       # Lancement de cm : bêta privée (liste d'attente), maintenance (docs/CM.md « Lancement »).
-      - CM_APP_AVAILABLE=${CM_APP_AVAILABLE:-true}
+      # Pré-inscription par défaut en production : CM_APP_AVAILABLE=true dans .env (ou CM_APP_OPEN_AT) pour ouvrir.
+      - CM_APP_AVAILABLE=${CM_APP_AVAILABLE:-false}
+      - CM_APP_OPEN_AT=${CM_APP_OPEN_AT:-}
+      - CM_WAITLIST_START=${CM_WAITLIST_START:-478}
+      - CM_WAITLIST_SHOW_MIN=${CM_WAITLIST_SHOW_MIN:-20}
       - CM_APP_MAINTENANCE=${CM_APP_MAINTENANCE:-false}
       - CM_APP_MAINTENANCE_FIN=${CM_APP_MAINTENANCE_FIN:-}
       - CM_ACCESS_EMAILS=${CM_ACCESS_EMAILS:-}

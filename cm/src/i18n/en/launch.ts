@@ -12,7 +12,6 @@ const EN: Record<string, string> = {
     'Chapote CM opens in small groups. Tell us a little about yourself: it helps us pick the first beta testers.',
   'Votre ticket': 'Your ticket',
   'Chapote CM · Bêta': 'Chapote CM · Beta',
-  'sur {n} inscrits': 'out of {n} on the list',
   'Votre numéro arrive avec votre profil': 'Your number comes with your profile',
   'Inscrit le {d}': 'Joined on {d}',
   'Testeur Android': 'Android tester',
@@ -134,5 +133,9 @@ const EN: Record<string, string> = {
   'Envoyer mon profil': 'Send my profile',
   'Vos réponses servent seulement à préparer la bêta. Vous pouvez les effacer à tout moment ; elles partent aussi avec votre compte.': 'Your answers are only used to prepare the beta. You can delete them at any time; they also go with your account.',
   'Profil non rempli': 'Profile not filled in',
+  'Place réservée': 'Spot saved',
+  'Votre prénom': 'Your first name',
+  'Affiché sur votre ticket, et dans nos e-mails.': 'Shown on your ticket and in our emails.',
+  'Bêta privée · {n} personnes déjà sur la liste': 'Private beta · {n} people already on the list',
 }
 export default EN

@@ -68,7 +68,7 @@ const betaEntry = state === 'waitlist-saved' ? { role: 'cm', accounts: '6-20', i
   : { role: null, accounts: null, instagram: null, tiktok: null, youtube: null, android: false, play_email: null, notify: true, message: null,
       created_at: iso(now - 5 * 60_000), invited_at: null, filled_at: null }
 const launchMe = () => ({ ...launchStatus, access: state.startsWith('waitlist') ? 'waitlist' : state === 'maintenance' ? 'maintenance' : 'ok', staff: false, beta: false,
-  entry: state.startsWith('waitlist') ? betaEntry : null, position: state === 'waitlist-saved' ? 37 : 142, total: 142, play_test_url: null })
+  entry: state.startsWith('waitlist') ? betaEntry : null, position: state === 'waitlist-saved' ? 512 : 619, total: 142, play_test_url: null })
 
 const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
   [/\/api\/cm\/launch\/status$/, () => launchStatus],
