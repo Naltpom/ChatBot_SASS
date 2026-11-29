@@ -9,7 +9,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { getAiStatus } from '../../lib/api'
-import { getPush, pushUnsupported } from '../../lib/push'
+import { getPush, pushOn, pushUnsupported } from '../../lib/push'
 import { useSession } from '../../lib/session'
 import { settingsTarget } from '../../lib/settings-route'
 import { Avatar, Button, Card, Divider, Icon, Screen, Txt } from '../../ui/kit'
@@ -32,7 +32,7 @@ export default function SettingsHome() {
 
   // Relu au retour d'une rubrique : un réglage fait dedans se voit ici.
   const [push, setPush] = useState<boolean | null>(null)
-  useFocusEffect(useCallback(() => { getPush().then(p => setPush(p.enabled)).catch(() => setPush(null)) }, []))
+  useFocusEffect(useCallback(() => { getPush().then(p => setPush(pushOn(p))).catch(() => setPush(null)) }, []))
   const [ai, setAi] = useState(false)
   useEffect(() => { getAiStatus().then(() => setAi(true)).catch(e => setAi((e as { status?: number }).status !== 404)) }, [])
 
