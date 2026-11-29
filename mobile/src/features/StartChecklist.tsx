@@ -19,7 +19,7 @@ type Item = { key: string; title: string; done: boolean; run?: () => void }
 export function StartChecklist() {
   const router = useRouter()
   const { c } = useTheme()
-  const { me, spaces, groups } = useSession()
+  const { me, spaces } = useSession()
   const own = useOwnAccounts()
   const shared = useSharedAccounts()
   const org = useSetupOrg()
@@ -47,7 +47,6 @@ export function StartChecklist() {
     ...(hasPost && me && me.email_verified === false ? [{ key: 'email', title: mailSent ? t('E-mail envoyé à {email} : ouvrez le lien', { email: me.email }) : t('Confirmer mon adresse e-mail'), done: false,
       run: () => { call('/api/auth/verify-email/request', { method: 'POST', body: '{}' }).then(() => setMailSent(true)).catch(() => setMailSent(true)) } }] : []),
     ...(pushUnsupported() ? [] : [{ key: 'push', title: t('Être prévenu quand une vidéo part'), done: !!push, run: () => { enablePush().then(r => { if (typeof r !== 'string') setPush(r.enabled) }) } }]),
-    ...(own.length >= 2 ? [{ key: 'groups', title: t('Ranger vos comptes en groupes'), done: groups.length > 0, run: () => router.push('/setup/groups') }] : []),
     { key: 'invite', title: t('Inviter quelqu’un de l’équipe (facultatif)'), done: false, run: () => router.push('/people') },
   ]
   const total = items.length - 1  // l'invitation reste facultative

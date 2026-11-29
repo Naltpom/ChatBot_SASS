@@ -75,10 +75,6 @@ export interface DriveStorage {
   assign: { accounts?: [Platform, number][]; groups?: number[] } | null; state: StorageState; error?: string | null
 }
 export const getStorages = (org: number | null) => call<Storage & { storages: DriveStorage[] }>(`/api/cm/drive/storages${q(org)}`)
-export const addStorageFolder = (org: number | null, from_id: number, name: string) =>
-  send<Storage & { storages: DriveStorage[] }>('POST', `/api/cm/drive/storages${q(org)}`, { from_id, name })
-export const assignStorage = (org: number | null, id: number, assign: { accounts?: [Platform, number][]; groups?: number[] }) =>
-  send<Storage & { storages: DriveStorage[] }>('PATCH', `/api/cm/drive/storages/${id}${q(org)}`, { assign, set_assign: true })
 export type GroupColor = 'blue' | 'orange' | 'green' | 'purple' | 'pink' | 'teal' | 'amber' | 'slate'
   | 'red' | 'indigo' | 'cyan' | 'lime' | 'rose' | 'sky' | 'emerald' | 'brown'
 export const GROUP_COLORS: GroupColor[] = ['blue', 'sky', 'cyan', 'teal', 'emerald', 'green', 'lime', 'amber', 'orange', 'brown', 'red', 'rose', 'pink', 'purple', 'indigo', 'slate']

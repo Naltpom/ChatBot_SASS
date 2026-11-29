@@ -13,6 +13,7 @@ import { useLoad, useRole, useSession } from '../../lib/session'
 import { StartChecklist } from '../../features/StartChecklist'
 import { AttentionBar } from '../../features/Attention'
 import { ExampleWeek } from '../../features/ExampleWeek'
+import { useNoAccount } from '../../features/steps'
 import { Select } from '../../features/library/ui'
 import { Button, Chip, Delta, Empty, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
@@ -34,6 +35,7 @@ export default function Planning() {
   const params = useLocalSearchParams<{ day?: string; flash?: string; t?: string }>()
   const { groups, accounts } = useSession()
   const { canEdit } = useRole()
+  const noAccount = useNoAccount()
   const today = dayKey(new Date())
   const [selected, setSelected] = useState(today)
   const [platforms, setPlatforms] = useState<Platform[]>([])
@@ -186,6 +188,12 @@ export default function Planning() {
   const empty = search
     ? (found.loading && !found.data ? <View style={{ gap: space.sm }}><Skeleton h={72} n={3} /></View> : undefined)
     : !cal.data && cal.loading ? <View style={{ gap: space.sm }}><Skeleton h={72} n={3} /></View>
+    : noAccount ? (
+      <Empty title={t('Connectez votre premier compte')} icon="calendar"
+        action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
+        {t('Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube et Instagram, et ce qui va partir. Connectez un compte pour le remplir.')}
+      </Empty>
+    )
     : !isPast && canEdit && summary.planned + summary.done === 0 ? <ExampleWeek canEdit={canEdit} />
     : status !== 'all' ? (
       <Empty title={t('Rien pour ce filtre ce jour-là')} icon="calendar" action={<Button title={t('Tout afficher')} onPress={() => setStatus('all')} />} />

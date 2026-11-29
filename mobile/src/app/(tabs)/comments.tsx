@@ -17,6 +17,7 @@ import {
   Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Seg, Skeleton, Txt,
 } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
+import { useNoAccount } from '../../features/steps'
 import { CommentCard, GroupHead } from '../../features/insights/CommentCard'
 import { errText, openApp, useDebounced, useListState, usePages, useStored } from '../../features/insights/hooks'
 import { applyChanges, byVideo, type CommentGroup } from '../../features/insights/logic'
@@ -91,6 +92,9 @@ function FeedItem({ cm, canEdit, onChanged }: { cm: Comment; canEdit: boolean; o
 
 function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean; onRefresh: () => void }) {
   const { c } = useTheme()
+  const router = useRouter()
+  const { accounts } = useSession()
+  const noAccount = useNoAccount()
   const [st, setSt] = useState('todo')
   const list = useListState<'recent' | 'likes'>('recent', () => 'desc')
   const pages = usePages((s, cursor) => getCommentsPage(s, { status: st, q: list.q || undefined, sort: list.sort, order: list.order, cursor }),
@@ -122,6 +126,19 @@ function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean
       ListEmptyComponent={
         !pages.items ? <View style={{ gap: space.md }}><Skeleton h={90} n={4} /></View>
           : list.q ? <Empty title={t('Aucun résultat')} icon="search">{t('Rien ne correspond à « {q} ». Essayez un autre mot ou un autre filtre.', { q: list.q })}</Empty>
+          : noAccount ? (
+            <Empty title={t('Connectez un compte pour recevoir vos commentaires')} icon="comment"
+              action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
+              {t('Cette page rassemble les commentaires et les messages de vos vidéos YouTube et Instagram, pour y répondre au même endroit.')}
+            </Empty>
+          )
+          // TikTok ne propose aucune API de commentaires : sans YouTube ni Instagram, la page restera vide, et on le dit.
+          : accounts.length > 0 && accounts.every(a => a.platform === 'tiktok') ? (
+            <Empty title={t('TikTok ne permet pas de lire les commentaires')} icon="comment"
+              action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
+              {t('TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube ou Instagram pour les retrouver ici.')}
+            </Empty>
+          )
           : st === 'todo' ? <Empty title={t('Tout est traité')} icon="check">{t('Aucun commentaire en attente. Les nouveaux arrivent ici, avec une notification si vous l’avez activée.')}</Empty>
           : <Empty title={t('Aucun commentaire')} icon="comment">{t('Les commentaires de vos vidéos arrivent ici dès leur relevé.')}</Empty>
       }

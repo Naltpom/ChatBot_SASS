@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { inviteToken, openAuthorize, PLATFORM_LABEL, PLATFORMS, startOAuth, type Platform } from '../lib/api'
 import { STEPS } from '../lib/onboarding'
+import { setExplored } from '../lib/explore'
 import { useSession } from '../lib/session'
 import { StepHeader, StickyFooter, useOwnAccounts, useSetupOrg, useSharedAccounts } from '../features/steps'
 import { InvitationCard } from '../ui/ScopeBar'
@@ -37,7 +38,10 @@ export default function Welcome() {
       <StickyFooter>
         {own.length ? <Button kind="primary" title={t('Continuer : où ranger les vidéos')} onPress={() => router.push('/setup/drive')} style={{ minHeight: 52 }} />
           : shared.length ? <Button kind="primary" title={t('Terminer l’inscription')} onPress={() => router.replace('/')} style={{ minHeight: 52 }} />
-          : <><Button kind="primary" title={t('Continuer')} disabled style={{ minHeight: 52 }} /><Missing items={[t('un compte connecté ou une invitation acceptée')]} /></>}
+          : <>
+              <Button kind="primary" title={t('Continuer')} disabled style={{ minHeight: 52 }} /><Missing items={[t('un compte connecté ou une invitation acceptée')]} />
+              <Button kind="ghost" title={t('Explorer d’abord')} onPress={() => { if (me) setExplored(me.id).then(() => router.replace('/')) }} />
+            </>}
       </StickyFooter>
     }>
       <StepHeader n={2} backTo="/onboarding" />

@@ -21,6 +21,7 @@ import { DialogHost } from '../ui/dialog'
 import { LaunchCover, launchDone } from '../ui/LaunchCover'
 import { loadFonts } from '../ui/fonts'
 import { takeResume } from '../lib/app-icon'
+import { useExplored } from '../lib/explore'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { PageTitle } from '../ui/ScopeBar'
@@ -49,6 +50,8 @@ function Gate() {
   const onboarded = identity ? identity.done : null
   const blocked = !!identity?.blocked_until
   const router = useRouter()
+  // « Explorer d'abord » (écran Vos comptes) : sans compte connecté, on laisse regarder l'app.
+  const explored = useExplored(me?.id)
   usePushRouting()
   const updateReady = useAppUpdate()
   useEffect(() => { if (me?.id) autoEnablePush() }, [me?.id])
@@ -83,7 +86,7 @@ function Gate() {
 
   useEffect(() => { SystemUI.setBackgroundColorAsync(c.bg).catch(() => {}) }, [c.bg])
   useEffect(() => {
-    if (!ready || (me && onboarded === null)) return
+    if (!ready || (me && (onboarded === null || explored === null))) return
     if (me && blocked) { if (!['blocked', 'account'].includes(segments[0] as string)) router.replace('/blocked'); hideSplash(); return }
     hideSplash()
     const onLogin = segments[0] === 'login'
@@ -94,9 +97,9 @@ function Gate() {
     if (!me && !isPublic) router.replace('/login')
     else if (me && onboarded === false && !['onboarding', 'account', 'reset-password', 'oauth-return', 'setup', 'join'].includes(segments[0] as string)) router.replace('/onboarding')
     else if (me && onboarded === false) return
-    else if (me && empty && !free.includes(segments[0] as string)) router.replace('/welcome')
+    else if (me && empty && !explored && !free.includes(segments[0] as string)) router.replace('/welcome')
     else if (me && onLogin) router.replace('/')
-  }, [me, ready, spaces, segments, router, onboarded, blocked])
+  }, [me, ready, spaces, segments, router, onboarded, blocked, explored])
 
   return (
     <>
