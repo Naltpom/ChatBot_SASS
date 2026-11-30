@@ -1554,6 +1554,52 @@ async def debug_instagram_accounts(username: str = Query(..., min_length=2, max_
     return out
 
 
+@router.get("/debug/sources")
+async def debug_sources(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                        _: User = Depends(get_routine_user)):
+    """Dossiers de la bibliothèque d'un espace, retirés compris (maintenance, jeton de service)."""
+    from src.models.cm import CmDriveLink, CmSource
+    cond = CmSource.organization_id == org_id if org_id else CmSource.organization_id.is_(None)
+    rows = (await db.execute(select(CmSource).where(cond).order_by(CmSource.id))).scalars().all()
+    archive = set((await db.execute(select(CmDriveLink.source_id).where(CmDriveLink.source_id.is_not(None)))).scalars())
+    return [{"id": s.id, "name": s.name, "folder_id": s.folder_id, "group_id": s.group_id, "owner_user_id": s.owner_user_id,
+             "revoked_at": cm.iso(s.revoked_at), "storage_folder": s.id in archive} for s in rows]
+
+
+class RestoreSourceIn(BaseModel):
+    source_id: int
+    dry_run: bool = True
+
+
+@router.post("/debug/restore-source")
+async def debug_restore_source(body: RestoreSourceIn, db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
+    """Maintenance : dossier retiré de la bibliothèque par erreur. Il est remis, et les publications à venir que son
+    retrait avait annulées (même instant, à la minute près, vidéo venant de ce dossier) sont reprogrammées."""
+    from datetime import timedelta as _td
+    from src.models.cm import CmAsset, CmSource
+    src = await db.get(CmSource, body.source_id)
+    if src is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dossier introuvable")
+    if src.revoked_at is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce dossier n'est pas retiré.")
+    at = src.revoked_at
+    post_ids = select(CmPost.id).where(CmPost.asset_id.in_(select(CmAsset.id).where(CmAsset.source_id == src.id)))
+    targets = (await db.execute(select(CmTarget).where(
+        CmTarget.post_id.in_(post_ids), CmTarget.status == T_CANCELLED, CmTarget.fail_reason.is_(None),
+        CmTarget.updated_at >= at - _td(seconds=5), CmTarget.updated_at <= at + _td(seconds=60),
+        CmTarget.scheduled_at > utcnow()))).scalars().all()
+    out = {"source": src.id, "name": src.name, "revoked_at": cm.iso(at), "targets": len(targets),
+           "items": [{"id": t.id, "post_id": t.post_id, "platform": t.platform, "scheduled_at": cm.iso(t.scheduled_at)}
+                     for t in sorted(targets, key=lambda x: x.scheduled_at)], "dry_run": body.dry_run}
+    if not body.dry_run:
+        for t in targets:
+            t.status = T_SCHEDULED
+        src.revoked_at = None
+        await db.commit()
+        await cm_debug.record("library.restore_source", source=src.id, targets=len(targets))
+    return out
+
+
 class ReattachIn(BaseModel):
     from_id: int
     into_id: int

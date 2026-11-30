@@ -230,6 +230,14 @@ async def remove_source(source_id: int, org_id: Optional[int] = Query(None), db:
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "admin")
     src = await _source(db, tenant, source_id)
+    from src.models.cm import CmDriveLink
+    if (await db.execute(select(CmDriveLink.id).where(CmDriveLink.source_id == src.id,
+                                                      CmDriveLink.revoked_at.is_(None)).limit(1))).first():
+        # Dossier d'archives du stockage : les vidéos des publications y sont rangées, cm les y relit pour publier.
+        # Le retirer annulait toutes les publications à venir dont la vidéo n'est plus sur le serveur.
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "storage_folder", "message":
+                            "C'est le dossier où Chapote range vos vidéos (Stockage) : il ne peut pas être retiré de la "
+                            "bibliothèque. Pour changer de Drive, passez par Réglages → Stockage."})
     src.revoked_at = utcnow()
     await lib.cancel_pending_of_source(db, src.id)
     await db.commit()
