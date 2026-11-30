@@ -1,11 +1,11 @@
 // Stockage Drive de l'espace : connexion (obligatoire pour publier), jauge, conservation après publication, quota.
-import { useRouter } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { getStorage, putStorage, type Retention, type Storage } from '../lib/api'
+import { getStorage, putStorage, spaceLabel, type Retention, type Storage } from '../lib/api'
 import { t } from '../lib/i18n'
-import { useRole, useSession } from '../lib/session'
-import { connectDrive, Gauge, markLater } from '../features/storage'
+import { useSession } from '../lib/session'
+import { connectDrive, Gauge, markLater, useStorageOrg } from '../features/storage'
 import { Button, Card, Chip, Field, H1, Label, Msg, Row, Screen, Txt } from '../ui/kit'
 import { space } from '../ui/theme'
 
@@ -15,9 +15,13 @@ const RETENTION: [Retention, string][] = [
 
 export default function StorageScreen() {
   const router = useRouter()
-  const { org, spaces, refresh } = useSession()
-  const { canAdmin } = useRole()
+  const { spaces, refresh } = useSession()
+  // Le Drive est rangé par espace : on montre celui de l'espace des comptes concernés (et son nom), pas le perso par défaut.
+  const org = useStorageOrg()
   const current = spaces.find(s => s.org_id === org)
+  const canAdmin = (current?.cm_role ?? 'admin') === 'admin'
+  const label = current ? spaceLabel(current, t) : ''
+  const several = spaces.filter(s => (s.accounts ?? 0) > 0 || s.storage?.connected).length > 1
   const [s, setS] = useState<Storage | null>(current?.storage || null)
   const [quota, setQuota] = useState('')
   const [retention, setRetention] = useState<Retention>('keep')
@@ -55,6 +59,8 @@ export default function StorageScreen() {
   const missing = !s || !s.connected || s.state === 'missing'
   return (
     <Screen onRefresh={load}>
+      <Stack.Screen options={{ title: several && label ? t('Stockage : {nom}', { nom: label }) : t('Stockage Google Drive') }} />
+      {several && label ? <Txt small muted>{t('Ce Drive sert aux comptes de « {nom} » ; chaque ensemble de comptes a le sien.', { nom: label })}</Txt> : null}
       {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
       {missing ? (
         <>

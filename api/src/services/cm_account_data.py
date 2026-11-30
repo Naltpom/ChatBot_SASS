@@ -1,0 +1,422 @@
+"""cm.chapote.fr : vie d'un compte connecté (TikTok, YouTube, Instagram) après sa connexion.
+
+États affichés (`status` dans GET /api/cm/accounts, docs/CM.md « Comptes ») :
+  connected            connecté, tout va bien ;
+  update_permissions   connecté, mais une permission nouvelle manque (reconnecter pour la donner) ;
+  expired              autorisation expirée ou retirée chez la plateforme (reconnecter pour reprendre) ;
+  disconnected         déconnecté depuis Chapote : jetons supprimés, le compte RESTE dans la liste et dans ses
+                       groupes (reconnecter le reprend tel quel), jusqu'à « Supprimer les données ».
+
+Déconnecter (`on_disconnect`) : seulement les jetons, plus les publications à venir annulées (remises en
+programmation par `on_reconnect` si le compte revient dans le même espace). Les chiffres relevés chez la
+plateforme partent au ménage horaire (règles des API Meta, TikTok, Google), pas le compte.
+
+Supprimer les données (`preview` puis `erase`), propriétaire du compte seulement, compte déconnecté seulement :
+  - `posts="future"` : publications pas encore parties (légende, réglages, couverture, vidéo sur le serveur) ;
+    `posts="all"` : en plus tout l'historique de ce compte (publiées, échouées, annulées) ;
+  - toujours : chiffres, vidéos relevées, commentaires, réglages (mots-clés, assistant), le compte lui-même ;
+    il quitte ses groupes, et un groupe qui n'a plus aucun compte est supprimé avec ses partages ;
+  - une publication commune à plusieurs comptes ne perd que la part de ce compte ;
+  - le Drive n'est JAMAIS touché, sauf case cochée (`drive=True`) : alors les fichiers que Chapote y a rangés
+    pour les publications supprimées (vidéo, légende, couverture, infos.json) vont à la corbeille du Drive ;
+  - toujours confirmé par un code à 6 chiffres envoyé par e-mail (`send_code` / `check_code`, 10 min, 5 essais,
+    usage unique) : l'action est irréversible.
+"""
+import hashlib
+import hmac
+import logging
+import secrets
+import uuid
+from datetime import timedelta
+from typing import Literal, Optional
+
+from fastapi import HTTPException, status
+from jose import JWTError, jwt
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.config import settings
+from src.core.security import _encode
+from src.core.time import utcnow
+from src.models.cm import (
+    T_CANCELLED,
+    T_EDITABLE,
+    T_FINAL,
+    T_SCHEDULED,
+    CmAccountStat,
+    CmComment,
+    CmDriveLink,
+    CmExportDay,
+    CmGroup,
+    CmGroupAccount,
+    CmGroupShare,
+    CmKeywordRule,
+    CmKeywordSend,
+    CmMemberRole,
+    CmPost,
+    CmTarget,
+    CmTransfer,
+    CmVideo,
+)
+from src.services import cm_access
+from src.services import cm_service as cm
+from src.services.rate_limit import RateLimiter, SingleUseTokens
+
+logger = logging.getLogger(__name__)
+
+DISCONNECTED = "account_disconnected"   # fail_reason des cibles annulées par une déconnexion (même valeur que cm.py)
+STATUSES = ("connected", "update_permissions", "expired", "disconnected")
+CODE_SCOPE = "cm_account_erase"
+CODE_TTL = timedelta(minutes=10)
+CODE_TRIES = 5
+code_send_limiter = RateLimiter("rl:cmerasecode:", 5, 3600)
+code_try_limiter = RateLimiter("rl:cmerasetry:", CODE_TRIES, int(CODE_TTL.total_seconds()))
+code_store = SingleUseTokens("rl:cmerasejti:", int(CODE_TTL.total_seconds()))
+DRIVE_KEYS = (("video_id", "Vidéo"), ("caption_id", "Légende"), ("cover_id", "Couverture"), ("infos_id", "infos.json"))
+
+
+# --------------------------------------------------------------------------
+# État d'un compte
+# --------------------------------------------------------------------------
+
+account_status = cm.account_status
+
+
+async def disconnected_accounts(db: AsyncSession, tenant) -> list[tuple[str, object]]:
+    """(plateforme, compte) déconnectés du tenant, encore gardés (pas de « Supprimer les données »)."""
+    out = []
+    allowed = getattr(tenant, "allowed", None)
+    for platform, model in cm.MODELS.items():
+        rows = (await db.execute(select(model).where(tenant.where(model), model.revoked_at.is_not(None))
+                                 .order_by(model.revoked_at.desc()))).scalars().all()
+        out += [(platform, r) for r in rows if allowed is None or (platform, r.id) in allowed]
+    return out
+
+
+async def get_disconnected(db: AsyncSession, tenant, platform: str, account_id: int):
+    model = cm.MODELS.get(platform)
+    acc = await db.get(model, account_id) if model is not None else None
+    allowed = getattr(tenant, "allowed", None)
+    if acc is None or not tenant_has(tenant, acc) or (allowed is not None and (platform, acc.id) not in allowed):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+    return acc
+
+
+def tenant_has(tenant, row) -> bool:
+    if getattr(tenant, "multi", False):
+        return any(cm_access._same_tenant(row, t) for t in tenant.tenants)
+    return cm_access._same_tenant(row, tenant)
+
+
+# --------------------------------------------------------------------------
+# Déconnexion / reconnexion
+# --------------------------------------------------------------------------
+
+async def on_disconnect(db: AsyncSession, platform: str, acc) -> int:
+    """Publications à venir de ce compte : annulées (motif DISCONNECTED, remises en programmation à la reconnexion)."""
+    return (await db.execute(update(CmTarget).where(
+        CmTarget.platform == platform, CmTarget.account_id == acc.id, CmTarget.status.in_(T_EDITABLE))
+        .values(status=T_CANCELLED, fail_reason=DISCONNECTED))).rowcount or 0
+
+
+async def on_reconnect(db: AsyncSession, platform: str, acc) -> int:
+    """Compte reconnecté dans son espace : ses publications annulées par la déconnexion, encore à venir, reprennent."""
+    if acc.id is None:
+        return 0
+    return (await db.execute(update(CmTarget).where(
+        CmTarget.platform == platform, CmTarget.account_id == acc.id, CmTarget.status == T_CANCELLED,
+        CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
+        .values(status=T_SCHEDULED, fail_reason=None))).rowcount or 0
+
+
+async def refuse_if_disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str], tenant, user,
+                                          *, app_id: Optional[str] = None, username: Optional[str] = None) -> None:
+    """Connexion d'un compte absent de cet espace, mais gardé DÉCONNECTÉ dans un autre espace de la personne :
+    refus (409 `account_disconnected_elsewhere`) plutôt qu'une deuxième ligne. Sans ce refus, le compte repartait
+    de zéro ici et l'ancienne ligne restait seule dans ses groupes (groupes « fantômes »)."""
+    model = cm.MODELS[platform]
+    conds = []
+    if ext_id:
+        conds.append(getattr(model, cm_access.EXT_KEY[platform]) == ext_id)
+    if platform == "instagram" and app_id:
+        conds.append(model.ig_app_user_id == app_id)
+    if platform == "instagram" and username:
+        conds.append(func.lower(model.username) == username.lower())
+    if not conds:
+        return
+    from sqlalchemy import or_
+    rows = (await db.execute(select(model).where(or_(*conds), model.revoked_at.is_not(None))
+                             .order_by(model.revoked_at.desc()))).scalars().all()
+    for row in rows:
+        if tenant_has(tenant, row):
+            return                            # il est déjà là : la connexion reprend cette ligne
+    for row in rows:
+        where = await cm_access._space_label(db, row, user)
+        if not where:
+            continue                          # chez quelqu'un d'autre : rien à dire, nouvelle ligne comme avant
+        raise HTTPException(status.HTTP_409_CONFLICT, {
+            "code": "account_disconnected_elsewhere", "org_id": row.organization_id,
+            "platform": platform, "account_id": row.id,
+            "message": (f"{cm_access.LABEL[platform]} est déconnecté dans {where}. Reconnectez-le depuis là "
+                        "(Comptes → Reconnecter) pour qu'il retrouve ses groupes et son planning, ou supprimez "
+                        "d'abord ses données là-bas.")})
+
+
+# --------------------------------------------------------------------------
+# Supprimer les données d'un compte déconnecté
+# --------------------------------------------------------------------------
+
+async def _targets(db: AsyncSession, platform: str, acc, posts: str) -> list[CmTarget]:
+    stmt = select(CmTarget).where(CmTarget.platform == platform, CmTarget.account_id == acc.id)
+    rows = (await db.execute(stmt.order_by(CmTarget.scheduled_at))).scalars().all()
+    if posts == "all":
+        return list(rows)
+    now = utcnow()
+    return [t for t in rows if t.status not in T_FINAL
+            or (t.status == T_CANCELLED and t.fail_reason == DISCONNECTED and t.scheduled_at > now)]
+
+
+async def _plan(db: AsyncSession, platform: str, acc, posts: str):
+    """Ce que la suppression toucherait : cibles du compte, publications supprimées en entier (plus aucune autre
+    cible), publications gardées pour d'autres comptes, groupes quittés / supprimés."""
+    targets = await _targets(db, platform, acc, posts)
+    by_post: dict[int, list[CmTarget]] = {}
+    for t in targets:
+        by_post.setdefault(t.post_id, []).append(t)
+    whole, shared = [], []
+    for pid, ts in by_post.items():
+        post = await db.get(CmPost, pid)
+        if post is None:
+            continue
+        others = (await db.execute(select(func.count()).select_from(CmTarget).where(
+            CmTarget.post_id == pid, CmTarget.id.not_in([t.id for t in ts])))).scalar() or 0
+        (shared if others else whole).append(post)
+    gids = list((await db.execute(select(CmGroupAccount.group_id).where(
+        CmGroupAccount.platform == platform, CmGroupAccount.account_id == acc.id))).scalars())
+    groups = []
+    for g in ((await db.execute(select(CmGroup).where(CmGroup.id.in_(gids)).order_by(CmGroup.name))).scalars().all()
+              if gids else []):
+        left = (await db.execute(select(func.count()).select_from(CmGroupAccount).where(
+            CmGroupAccount.group_id == g.id,
+            ~((CmGroupAccount.platform == platform) & (CmGroupAccount.account_id == acc.id))))).scalar() or 0
+        groups.append((g, left == 0))
+    return targets, whole, shared, groups
+
+
+def _drive_files(post: CmPost) -> list[dict]:
+    """Fichiers rangés PAR CHAPOTE pour cette publication (jamais ceux de quelqu'un d'autre)."""
+    a = post.archive or {}
+    if a.get("purged_at") and not a.get("infos_id"):
+        return []
+    out = []
+    for key, label in DRIVE_KEYS:
+        if not a.get(key) or not a.get(key.replace("_id", "_ours")):
+            continue
+        if key == "infos_id" and a.get("conte"):
+            continue                          # infos.json d'un conte : partagé par toutes ses parties
+        out.append({"kind": key[:-3], "label": label, "id": a[key]})
+    return out
+
+
+async def preview(db: AsyncSession, platform: str, acc, posts: str) -> dict:
+    targets, whole, shared, groups = await _plan(db, platform, acc, posts)
+    future_n = len(await _targets(db, platform, acc, "future"))
+    all_n = len(await _targets(db, platform, acc, "all")) if posts == "future" else len(targets)
+    stats_n = (await db.execute(select(func.count()).select_from(CmAccountStat).where(
+        CmAccountStat.platform == platform, CmAccountStat.account_id == acc.id))).scalar() or 0
+    drive = []
+    for p in whole:
+        files = _drive_files(p)
+        if files:
+            a = p.archive or {}
+            drive.append({"post_id": p.id, "title": p.title, "files": [{"kind": f["kind"], "label": f["label"]} for f in files],
+                          "folder_url": f"https://drive.google.com/drive/folders/{a['folder_id']}" if a.get("folder_id") else None})
+    return {
+        "account": {"platform": platform, "id": acc.id, "name": cm.account_name(platform, acc)},
+        "posts": posts,
+        "counts": {"future": future_n, "all": all_n, "targets": len(targets), "posts_deleted": len(whole),
+                   "posts_kept_for_others": len(shared), "stats_days": stats_n},
+        "posts_list": [{"id": p.id, "title": p.title} for p in whole][:200],
+        "groups": [{"id": g.id, "name": g.name, "deleted": empty} for g, empty in groups],
+        "drive": drive,
+        "drive_files": sum(len(d["files"]) for d in drive),
+    }
+
+
+async def _trash_drive(db: AsyncSession, post: CmPost) -> int:
+    from src.services import cm_archive
+    from src.services import gdrive_service as gd
+    a = dict(post.archive or {})
+    files = _drive_files(post)
+    if not files:
+        return 0
+    if a.get("via") == "robot":
+        token = await gd.access_token()
+    else:
+        link = await db.get(CmDriveLink, a.get("link_id")) if a.get("link_id") else None
+        if link is None or link.revoked_at is not None:
+            links = await cm_archive.links_of(db, post.organization_id, post.owner_user_id)
+            link = links[0] if links else None
+        if link is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, {"code": "drive_unavailable", "message":
+                                "Le Google Drive de ces publications n'est plus relié : reliez-le (Stockage) pour "
+                                "supprimer ses fichiers, ou décochez la suppression dans le Drive."})
+        token = await cm_archive.user_token(link)
+    n = 0
+    for f in files:
+        try:
+            await gd.trash(token, f["id"])
+            n += 1
+        except gd.DriveError as e:
+            if e.code != "not_shared":     # déjà supprimé à la main : on continue
+                raise
+    return n
+
+
+async def _drop_group(db: AsyncSession, g: CmGroup) -> None:
+    """Groupe vidé : supprimé, avec ce qui le cite (partages et liens par clé étrangère ; JSON à la main)."""
+    for rule in (await db.execute(select(CmKeywordRule).where(
+            CmKeywordRule.organization_id == g.organization_id if g.organization_id
+            else CmKeywordRule.owner_user_id == g.owner_user_id))).scalars().all():
+        if rule.groups and g.id in rule.groups:
+            rule.groups = [x for x in rule.groups if x != g.id]
+    if g.organization_id:
+        for r in (await db.execute(select(CmMemberRole).where(CmMemberRole.organization_id == g.organization_id))).scalars():
+            if r.group_ids and g.id in r.group_ids:
+                r.group_ids = [x for x in r.group_ids if x != g.id]
+    for link in (await db.execute(select(CmDriveLink).where(
+            CmDriveLink.organization_id == g.organization_id if g.organization_id
+            else CmDriveLink.owner_user_id == g.owner_user_id))).scalars():
+        asg = dict(link.assign or {})
+        if g.id in (asg.get("groups") or []):
+            asg["groups"] = [x for x in asg["groups"] if x != g.id]
+            link.assign = asg
+    await db.execute(delete(CmGroupShare).where(CmGroupShare.group_id == g.id))
+    await db.delete(g)
+
+
+async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "all"], drive: bool) -> dict:
+    """Supprime les données du compte (voir l'en-tête). Le compte doit être déconnecté. Valide (commit)."""
+    if acc.revoked_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Déconnectez d'abord ce compte.")
+    targets, whole, shared, groups = await _plan(db, platform, acc, posts)
+    key = f"{platform}:{acc.id}"
+    trashed = 0
+    if drive:
+        for p in whole:
+            trashed += await _trash_drive(db, p)
+    # Publications : la part de ce compte ; une publication sans autre compte part en entier (vidéo, couverture).
+    ids = [t.id for t in targets]
+    if ids:
+        await db.execute(delete(CmTarget).where(CmTarget.id.in_(ids)))
+    for p in whole:
+        cm.remove_media(p)
+        await db.delete(p)
+    # Ce que Chapote a relevé ou réglé pour ce compte.
+    for model in (CmAccountStat, CmVideo, CmComment, CmExportDay, CmKeywordSend):
+        await db.execute(delete(model).where(model.platform == platform, model.account_id == acc.id))
+    from src.models.cm_assistant import CmAccountAiPermission
+    from src.models.cm_mobile import CmAccountRequest
+    await db.execute(delete(CmAccountAiPermission).where(CmAccountAiPermission.platform == platform,
+                                                         CmAccountAiPermission.account_id == acc.id))
+    await db.execute(update(CmAccountRequest).where(CmAccountRequest.platform == platform, CmAccountRequest.account_id == acc.id,
+                                                    CmAccountRequest.status == "pending")
+                     .values(status="cancelled", resolved_at=utcnow()))
+    await db.execute(update(CmTransfer).where(CmTransfer.platform == platform, CmTransfer.account_id == acc.id,
+                                              CmTransfer.status == "pending").values(status="cancelled", resolved_at=utcnow()))
+    for rule in (await db.execute(select(CmKeywordRule).where(
+            CmKeywordRule.organization_id == acc.organization_id if acc.organization_id
+            else CmKeywordRule.owner_user_id == acc.owner_user_id))).scalars().all():
+        if rule.accounts and key in rule.accounts:
+            rule.accounts = [x for x in rule.accounts if x != key]
+    if acc.organization_id:
+        for r in (await db.execute(select(CmMemberRole).where(CmMemberRole.organization_id == acc.organization_id))).scalars():
+            if r.account_keys and key in r.account_keys:
+                r.account_keys = [x for x in r.account_keys if x != key]
+    for link in (await db.execute(select(CmDriveLink).where(
+            CmDriveLink.organization_id == acc.organization_id if acc.organization_id
+            else CmDriveLink.owner_user_id == acc.owner_user_id))).scalars():
+        asg = dict(link.assign or {})
+        accs = asg.get("accounts") or []
+        keep = [x for x in accs if not (isinstance(x, (list, tuple)) and len(x) == 2 and x[0] == platform and x[1] == acc.id)]
+        if len(keep) != len(accs):
+            asg["accounts"] = keep
+            link.assign = asg
+    # Groupes : le compte en sort ; un groupe vide est supprimé.
+    await db.execute(delete(CmGroupAccount).where(CmGroupAccount.platform == platform, CmGroupAccount.account_id == acc.id))
+    dropped = []
+    for g, empty in groups:
+        if empty:
+            dropped.append(g.name)
+            await _drop_group(db, g)
+    from src.services import cm_assistant
+    await cm_assistant.erase_for_account(db, acc)
+    name = cm.account_name(platform, acc)
+    await db.delete(acc)                      # historique TikTok / YouTube du module : supprimé avec (clé étrangère)
+    await db.commit()
+    logger.info("cm : données du compte %s supprimées (%s cibles, %s publications, %s fichiers Drive, %s groupes)",
+                key, len(ids), len(whole), trashed, len(dropped))
+    return {"ok": True, "account": name, "targets_deleted": len(ids), "posts_deleted": len(whole),
+            "posts_kept_for_others": len(shared), "groups_left": len(groups), "groups_deleted": dropped,
+            "drive_files_trashed": trashed}
+
+
+# --------------------------------------------------------------------------
+# Vérification par e-mail (suppression dans le Drive)
+# --------------------------------------------------------------------------
+
+def _digest(code: str, jti: str) -> str:
+    return hmac.new(settings.JWT_SECRET_KEY.encode(), f"{jti}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+async def send_code(db: AsyncSession, user, platform: str, acc) -> dict:
+    """Code à 6 chiffres envoyé à l'adresse du compte Chapote ; rend un ticket signé (10 min) à renvoyer avec."""
+    if not await code_send_limiter.check(f"u:{user.id}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de codes demandés : réessayez dans une heure.")
+    code = f"{secrets.randbelow(10 ** 6):06d}"
+    jti = uuid.uuid4().hex
+    ticket = _encode({"sub": str(user.id), "scope": CODE_SCOPE, "p": platform, "a": acc.id, "jti": jti,
+                      "h": _digest(code, jti)}, CODE_TTL)
+    from src.services.email_service import email_languages, send_account_email
+    name = cm.account_name(platform, acc) or cm.ACCOUNT_LABEL[platform]
+    en = (await email_languages(db, [user.email])).get((user.email or "").lower()) == "en"
+    if en:
+        subject = f"Your code to delete data: {code}"
+        text = (f"Hello,\n\nYou asked to permanently delete the data of {name} on Chapote."
+                f"\n\nYour code: {code}\n\nIt is valid for 10 minutes. If you did not ask for this, ignore this "
+                "email and change your password.")
+    else:
+        subject = f"Votre code pour supprimer des données : {code}"
+        text = (f"Bonjour,\n\nVous avez demandé à supprimer définitivement les données de {name} sur Chapote."
+                f"\n\nVotre code : {code}\n\nIl est valable 10 minutes. Si ce n'est pas vous, "
+                "ignorez cet e-mail et changez votre mot de passe.")
+    send_account_email([user.email], subject, text, error_label="cm : code de suppression des données",
+                       kind="cm_alert", lang="en" if en else None)
+    return {"ticket": ticket, "email": _mask(user.email), "expires_in": int(CODE_TTL.total_seconds())}
+
+
+def _mask(email: str) -> str:
+    local, _, domain = (email or "").partition("@")
+    return f"{local[:2]}{'•' * max(1, len(local) - 2)}@{domain}" if domain else email
+
+
+async def check_code(user, platform: str, acc, ticket: Optional[str], code: Optional[str]) -> None:
+    bad = HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "verification_failed",
+                                                      "message": "Code incorrect ou expiré : demandez-en un nouveau."})
+    if not ticket or not code:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "verification_required", "message":
+                            "Vérification nécessaire : saisissez le code reçu par e-mail."})
+    try:
+        c = jwt.decode(ticket, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+    except JWTError:
+        raise bad
+    if c.get("scope") != CODE_SCOPE or c.get("sub") != str(user.id) or c.get("p") != platform \
+            or c.get("a") != acc.id or not c.get("jti"):
+        raise bad
+    if not await code_try_limiter.check(c["jti"]):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, {"code": "verification_failed",
+                            "message": "Trop d'essais : demandez un nouveau code."})
+    if not hmac.compare_digest(_digest(code.strip(), c["jti"]), c.get("h") or ""):
+        raise bad
+    if not await code_store.claim(c["jti"]):
+        raise bad

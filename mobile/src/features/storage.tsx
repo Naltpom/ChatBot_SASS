@@ -1,12 +1,29 @@
 // Stockage Drive de l'espace : obligatoire pour publier (docs/CM_ROUTINES.md §9).
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { openAuthorize, startDriveOAuth, type Space, type Storage } from '../lib/api'
 import { fmtSize } from '../lib/format'
 import { t } from '../lib/i18n'
+import { useSession } from '../lib/session'
+import { useSetupOrg } from './steps'
 import { Button, Msg, Txt } from '../ui/kit'
 import { radius, useTheme } from '../ui/theme'
+
+/** Lien vers l'écran Stockage d'un espace précis (« perso » = espace perso). Le Drive est rangé PAR ESPACE. */
+export const storageHref = (org: number | null) => ({ pathname: '/storage' as const, params: { org: org == null ? 'perso' : String(org) } })
+
+/** Espace dont l'écran Stockage parle : celui demandé (?org=), sinon l'espace choisi s'il a des comptes, sinon celui
+ *  de mes comptes (avec « Afficher : Tous », l'espace de session est le perso, souvent vide : il montrait le Drive
+ *  du perso alors que le bandeau parlait de l'espace des comptes). */
+export function useStorageOrg(): number | null {
+  const { org: param } = useLocalSearchParams<{ org?: string }>()
+  const { org, spaces } = useSession()
+  const setup = useSetupOrg()
+  if (param === 'perso') return null
+  if (param && /^\d+$/.test(param)) return Number(param)
+  return (spaces.find(s => s.org_id === org)?.accounts ?? 0) > 0 ? org : setup
+}
 
 export const storageLater = (org: number | null) => `cm.storage-later.${org ?? 'perso'}`
 export const markLater = (org: number | null) => AsyncStorage.setItem(storageLater(org), String(Date.now())).catch(() => {})
@@ -51,7 +68,7 @@ export function StorageBanner({ space }: { space: Space | undefined }) {
   return (
     <Msg kind={st === 'almost_full' ? 'warn' : 'err'}>
       <Txt small>{text}</Txt>
-      <Button small kind="ghost" title={t('Voir le stockage')} onPress={() => router.push('/storage')} style={{ alignSelf: 'flex-start' }} />
+      <Button small kind="ghost" title={t('Voir le stockage')} onPress={() => router.push(storageHref(space?.org_id ?? null))} style={{ alignSelf: 'flex-start' }} />
     </Msg>
   )
 }

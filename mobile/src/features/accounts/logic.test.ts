@@ -16,11 +16,16 @@ const accounts = [acc('tiktok', 1, 'Ghost Hands', 100), acc('youtube', 2, 'Élod
 const group: Group = { id: 9, name: 'Ghost', color: 'blue', accounts: [{ platform: 'tiktok', id: 1 }, { platform: 'youtube', id: 2 }, { platform: 'tiktok', id: 99 }] }
 
 test('account state priority', () => {
-  assert.equal(stateOf({ ...acc('tiktok', 1, 'a'), needs_reconnect: true, mode: 'routine' }).label, 'À reconnecter')
+  assert.equal(stateOf({ ...acc('tiktok', 1, 'a'), needs_reconnect: true, mode: 'routine' }).label, 'Expiré · à reconnecter')
   assert.equal(stateOf({ ...acc('tiktok', 1, 'a'), mode: 'routine' }).tone, 'muted')
-  assert.equal(stateOf(acc('instagram', 1, 'a', 0, { missing_scopes: ['x'] })).label, 'Permissions à donner')
+  assert.equal(stateOf(acc('instagram', 1, 'a', 0, { missing_scopes: ['x'] })).label, 'Droits à mettre à jour')
   assert.equal(stateOf(acc('tiktok', 1, 'a', 0, { stats: { error: 'x' } as Account['stats'] })).label, 'Relevé en échec')
   assert.equal(stateOf(acc('tiktok', 1, 'a')).tone, 'ok')
+  // Déconnecté (gardé jusqu'à « Supprimer les données ») : jamais « à traiter », en fin de liste.
+  const gone = { ...acc('tiktok', 2, 'a'), needs_reconnect: true, status: 'disconnected' as const }
+  assert.equal(stateOf(gone).label, 'Déconnecté')
+  assert.equal(problemOf(gone), null)
+  assert.deepEqual(sortAccounts([gone, acc('youtube', 3, 'z')]).map(a => a.id), [3, 2])
 })
 
 test('accounts list: problems first, then platform and name', () => {

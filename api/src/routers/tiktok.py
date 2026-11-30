@@ -332,6 +332,10 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     acc = (await db.execute(
         select(TikTokAccount).where(tenant.where(TikTokAccount), TikTokAccount.open_id == open_id)
     )).scalar_one_or_none()
+    if acc is None:
+        from src.services import cm_account_data
+        await cm_account_data.refuse_if_disconnected_elsewhere(db, "tiktok", open_id, tenant, user)
+    restored = acc is not None and acc.revoked_at is not None
     cm_access.check_group_connect(tenant, grp, "tiktok", acc)
     is_new = acc is None
     if acc is None:
@@ -347,6 +351,9 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         acc.avatar_url = info.get("avatar_url") or acc.avatar_url
     except tt.TikTokError as e:
         logger.warning("TikTok : user/info en échec après connexion (%s)", e.code)
+    if restored:     # déconnecté puis reconnecté ici : ses publications à venir reprennent
+        from src.services import cm_account_data
+        await cm_account_data.on_reconnect(db, "tiktok", acc)
     await cm_access.attach_to_group(db, grp, "tiktok", acc)
     await db.commit()
     from src.services import cm_journeys
@@ -390,6 +397,10 @@ async def disconnect_account(account_id: int, db: AsyncSession = Depends(get_db)
     tt.clear_tokens(acc)
     acc.revoked_at = utcnow()
     acc.needs_reconnect = False
+    # Le compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les données » ;
+    # ses publications à venir sont annulées (reprises s'il est reconnecté).
+    from src.services import cm_account_data
+    await cm_account_data.on_disconnect(db, "tiktok", acc)
     # Assistant Chapote CM : conversations « mes données » de l'espace supprimées tout de suite.
     from src.services import cm_assistant
     await cm_assistant.erase_for_account(db, acc)

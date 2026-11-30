@@ -268,6 +268,10 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     acc = (await db.execute(
         select(YouTubeAccount).where(tenant.where(YouTubeAccount), YouTubeAccount.channel_id == ch["id"])
     )).scalar_one_or_none()
+    if acc is None:
+        from src.services import cm_account_data
+        await cm_account_data.refuse_if_disconnected_elsewhere(db, "youtube", ch["id"], tenant, user)
+    restored = acc is not None and acc.revoked_at is not None
     cm_access.check_group_connect(tenant, grp, "youtube", acc)
     is_new = acc is None
     if acc is None:
@@ -282,6 +286,9 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     acc.title = ch["title"] or acc.title
     acc.handle = ch["handle"] or acc.handle
     acc.thumbnail_url = ch["thumbnail_url"] or acc.thumbnail_url
+    if restored:     # déconnecté puis reconnecté ici : ses publications à venir reprennent
+        from src.services import cm_account_data
+        await cm_account_data.on_reconnect(db, "youtube", acc)
     await cm_access.attach_to_group(db, grp, "youtube", acc)
     await db.commit()
     from src.services import cm_journeys
@@ -324,6 +331,10 @@ async def disconnect_account(account_id: int, db: AsyncSession = Depends(get_db)
     yt.clear_tokens(acc)
     acc.revoked_at = utcnow()
     acc.needs_reconnect = False
+    # Le compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les données » ;
+    # ses publications à venir sont annulées (reprises s'il est reconnecté).
+    from src.services import cm_account_data
+    await cm_account_data.on_disconnect(db, "youtube", acc)
     # Assistant Chapote CM : conversations « mes données » de l'espace supprimées tout de suite.
     from src.services import cm_assistant
     await cm_assistant.erase_for_account(db, acc)

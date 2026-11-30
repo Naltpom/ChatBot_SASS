@@ -144,7 +144,10 @@ def account_view(platform: str, acc, stat: Optional[CmAccountStat] = None,
         "name": account_name(platform, acc), "slug": account_slug(platform, acc),
         "avatar_url": account_avatar(platform, acc),
         "needs_reconnect": bool(acc.needs_reconnect),
-        "can_publish": can_publish(platform, acc),
+        # connected | update_permissions | expired | disconnected (services/cm_account_data.py).
+        "status": account_status(platform, acc),
+        "disconnected_at": iso(acc.revoked_at),
+        "can_publish": can_publish(platform, acc) and acc.revoked_at is None,
         # Chiffres d'un export TikTok Studio : affichés tant que l'API ne les donne pas.
         "stats_available": stats_available(platform, acc) or (stat is not None and stat.source == STATS_EXPORT),
         "connected_at": iso(acc.created_at),
@@ -172,6 +175,20 @@ def account_view(platform: str, acc, stat: Optional[CmAccountStat] = None,
             stats["delta_views"] = _delta(stat.views, previous.views)
     out["stats"] = stats
     return out
+
+
+def account_status(platform: str, acc) -> str:
+    """État affiché d'un compte : déconnecté (jetons supprimés, gardé jusqu'à « Supprimer les données »), expiré
+    (autorisation retirée ou périmée chez la plateforme), permissions à mettre à jour, ou connecté."""
+    if acc.revoked_at is not None:
+        return "disconnected"
+    if acc.needs_reconnect:
+        return "expired"
+    if platform == "instagram" and getattr(acc, "mode", "api") == "api" and ig.missing_scopes(acc):
+        return "update_permissions"
+    if platform == "youtube" and yt.missing_scopes(acc):
+        return "update_permissions"
+    return "connected"
 
 
 def _delta(a, b):

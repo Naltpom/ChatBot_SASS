@@ -24,7 +24,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
 - **Statistiques** (toutes les `CM_STATS_EVERY_HOURS`) : YouTube (`youtube.readonly` : vues, abonnés, 50 dernières vidéos,
   ≈ 3 unités de quota), Instagram officiel (profil, médias récents, insights `views,shares,saved,reach`), TikTok seulement si
   `TIKTOK_EXTRA_SCOPES` contient `user.info.stats` / `video.list` (à poser **après** validation TikTok, puis reconnecter les
-  comptes). Relevé quotidien par compte (`cm_account_stats`) + vidéos (`cm_videos`). Compte déconnecté : ses chiffres sont supprimés.
+  comptes). Relevé quotidien par compte (`cm_account_stats`) + vidéos (`cm_videos`). Compte déconnecté : ses chiffres sont supprimés (le compte, lui, reste : voir « États d'un compte »).
 - **Exports TikTok Studio** (Stats → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
   `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
   (Vue d'ensemble, Contenu, Spectateurs, Abonnés ; .xlsx ou .csv acceptés). Jours stockés dans `cm_export_days` (dates
@@ -33,6 +33,34 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   un relevé de l'API remplace ceux de l'export ; tant que l'API ne donne rien, le relevé du jour reprend les derniers
   chiffres importés (30 jours au plus). Les visites du profil et les spectateurs (que l'API ne donne pas) alimentent la
   carte « Vues → profil → abonnés » (`GET /api/cm/stats/funnel`). Mêmes droits qu'« Actualiser les chiffres ».
+
+## États d'un compte, déconnexion et « Supprimer les données »
+
+`services/cm_account_data.py`, tests `api/tests/test_cm_account_lifecycle.py`.
+- **`status`** de chaque compte (`GET /api/cm/accounts`) : `connected`, `update_permissions` (permission nouvelle à
+  donner : reconnecter), `expired` (autorisation expirée ou retirée chez la plateforme : reconnecter), `disconnected`.
+- **Déconnecter** ne supprime que les jetons. Le compte reste (« Déconnecté », avec `disconnected_at`) et reste dans
+  ses groupes ; ses publications à venir passent en attente (`CANCELLED`, motif `account_disconnected`) et reprennent
+  à la reconnexion dans le même espace (celles dont l'heure est passée entre-temps restent annulées). Les chiffres
+  relevés chez la plateforme partent au ménage horaire (règles Meta, TikTok, Google). Plus de suppression automatique
+  des comptes TikTok / YouTube déconnectés.
+- Les comptes déconnectés ne sortent que sur demande : `GET /api/cm/accounts?disconnected=1` (page Comptes, en fin de
+  liste) et `GET /api/cm/groups` → `disconnected_accounts` (à part de `accounts`, sur quoi rien ne publie ; modifier
+  un groupe ne les en retire pas). Les anciennes versions de l'app ne les voient pas.
+- **Reconnexion depuis un autre espace** de la personne alors que le compte y est gardé déconnecté : 409
+  `account_disconnected_elsewhere` (`org_id` de l'espace où le reconnecter). Avant, une deuxième ligne était créée et
+  l'ancienne restait seule dans ses groupes (groupes « fantômes »).
+- **Supprimer les données** (propriétaire du compte, compte déconnecté) :
+  `GET /api/cm/accounts/{plateforme}/{id}/erase?posts=future|all&org_id=` (aperçu, rien n'est supprimé),
+  `POST …/erase {posts, drive, ticket?, code?}`. `future` : publications pas encore parties ; `all` : aussi
+  l'historique. Toujours : chiffres, vidéos relevées, commentaires, réglages (mots-clés, assistant), le compte ; il
+  quitte ses groupes et un groupe vidé est supprimé (avec ses partages). Une publication commune à plusieurs comptes ne
+  perd que la part de ce compte. **Le Drive n'est jamais touché**, sauf `drive: true` : les fichiers rangés par
+  Chapote pour les publications supprimées vont à la corbeille du Drive. Irréversible : toujours confirmé par un code
+  à 6 chiffres envoyé par e-mail (`POST …/erase/code` → `ticket`, 10 min, 5 essais, usage unique).
+- **Stockage (affichage)** : le Drive est rangé par espace. L'écran Stockage de l'app montre l'espace demandé
+  (`/storage?org=<id>|perso`), sinon celui des comptes ; « Relier » (Activité) et « Voir le stockage » y mènent. La
+  ligne Stockage des Réglages (site et app) lit le même espace que la page Stockage.
 
 ## Routine Claude (jeton `CM_SERVICE_TOKEN`, au nom de `CM_SERVICE_USER_EMAIL`)
 
@@ -382,7 +410,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
     groupe, ajouter SES propres comptes (connexion avec `group_id` : `oauth/start` TikTok / YouTube / Instagram,
     le `state` porte `grp`). Pas renommer ni supprimer le groupe, pas toucher aux comptes des autres.
   - *Propriétaire d'un compte* (admin de l'espace ou la personne qui l'a connecté, `cm_access.owns_account`) :
-    déconnecter, **Changer de propriétaire** (vers une personne ; acceptation sous 14 jours, `cm_transfers`),
+    déconnecter, supprimer les données d'un compte déconnecté, **Changer de propriétaire** (vers une personne ; acceptation sous 14 jours, `cm_transfers`),
     réglage « domaine public » YouTube, retrait d'Instagram. Le compte part avec son planning à venir
     (publication commune à plusieurs comptes coupée en deux), ses chiffres et ses vidéos ; l'historique reste.
 - **Invitations** : e-mail FR/EN (qui invite, quel groupe, combien de comptes, quel niveau, un lien) et cloche

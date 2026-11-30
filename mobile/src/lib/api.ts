@@ -18,12 +18,15 @@ export interface Stats {
   followers: number | null; views: number | null; likes: number | null; videos: number | null
   updated_at: string | null; error: string | null; delta_followers?: number | null; delta_views?: number | null
 }
+export type AccountStatus = 'connected' | 'update_permissions' | 'expired' | 'disconnected'
 export interface Account {
   platform: Platform; id: number; name: string | null; avatar_url: string | null
   needs_reconnect: boolean; can_publish: boolean; stats_available: boolean; connected_at: string | null
   mode: 'api' | 'routine'; can_direct?: boolean; can_draft?: boolean; handle?: string | null; username?: string; public_domain_only?: boolean
   /** Instagram : permissions que l'app demande maintenant et que ce compte n'a pas encore données (reconnecter). */
   missing_scopes?: string[]
+  /** État (serveur à jour) : connecté, droits à mettre à jour, expiré, ou déconnecté (gardé jusqu'à « Supprimer les données »). */
+  status?: AccountStatus; disconnected_at?: string | null
   /** Périmètre combiné (docs §10) : espace du compte, propriétaire, mien ?, groupes, mon rôle. */
   org_id?: number | null; owner?: string | null; mine?: boolean; groups?: number[]; role?: CmRole
   stats: Stats | null

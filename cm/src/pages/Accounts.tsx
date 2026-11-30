@@ -7,12 +7,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
-  acceptTransfer, cancelTransfer, declineTransfer, getAccounts, getTransfers, startOAuth, syncAccount,
-  PLATFORM_LABEL, PLATFORMS, ALL, type Platform, type Transfer,
+  acceptTransfer, cancelTransfer, declineTransfer, getTransfers, startOAuth, syncAccount,
+  PLATFORM_LABEL, PLATFORMS, type Platform, type Transfer,
 } from '../api'
 import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
-  type AccountRequest, type ManagedAccount, canReconnect,
+  type AccountRequest, type ManagedAccount, canReconnect, getAllAccounts,
 } from '../api/comptes'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Empty, GroupDot, Icon, Msg, Sheet, Skeleton } from '../components/ui'
@@ -23,7 +23,7 @@ import { short } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
 import {
-  accountKey, applyFilter, bulkTargets, filterChips, initiallyOpen, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
+  accountKey, applyFilter, bulkTargets, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Filter, type Section,
 } from './accounts-logic'
 import { patchNotifSettings } from '../api/notifications'
@@ -48,7 +48,7 @@ export default function Accounts() {
   const { canAdmin } = useRole()
   const loc = useLocation()
   const [params, setParams] = useSearchParams()
-  const accounts = useLoad(() => getAccounts(ALL) as Promise<ManagedAccount[]>, ['all'])
+  const accounts = useLoad(() => getAllAccounts(), ['all'])
   const transfers = useLoad(() => getTransfers().catch(() => null), [])
   const requests = useLoad(() => getAccountRequests().catch(() => null), [])
   const [msg, setMsg] = useState<Flash>(
@@ -61,7 +61,9 @@ export default function Accounts() {
 
   // Où connecter un nouveau compte : l'espace où j'agis si je l'administre, sinon le mien.
   const home = canAdmin ? org : null
-  const all = useMemo(() => sortAccounts(accounts.data || []), [accounts.data])
+  // Déconnectés (gardés jusqu'à « Supprimer les données ») : à part, en bas, hors des outils de la liste.
+  const all = useMemo(() => sortAccounts((accounts.data || []).filter(a => !isDisconnected(a))), [accounts.data])
+  const gone = useMemo(() => sortAccounts((accounts.data || []).filter(isDisconnected)), [accounts.data])
   const tools = listTools(all.length)
   const shown = useMemo(() => applyFilter(all, tools.chips ? filter : 'all', tools.search ? q : ''), [all, filter, q, tools.chips, tools.search])
   // Sélection en lot (≥ 50 comptes, spec §1.1) : cases par compte et « Tout le groupe » ; gardée quand le filtre ou la
@@ -116,7 +118,7 @@ export default function Accounts() {
     if (legacy && parseAccountKey(legacy)) setParams(p => { p.delete('reconnect'); p.set('compte', legacy); return p }, { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const openKey = params.get('compte')
-  const open = openKey ? all.find(a => accountKey(a) === openKey) : undefined
+  const open = openKey ? [...all, ...gone].find(a => accountKey(a) === openKey) : undefined
   const openSheet = (a: ManagedAccount) => setParams(p => { p.set('compte', accountKey(a)); return p })
   const closeSheet = () => setParams(p => { p.delete('compte'); return p }, { replace: true })
   // Lien vers un compte qui n'est plus là (déconnecté, plus partagé) : on le dit au lieu de ne rien ouvrir.
@@ -232,6 +234,7 @@ export default function Accounts() {
               {shown.map(a => <AccountLine key={accountKey(a)} a={a} current={openKey === accountKey(a)} onOpen={() => openSheet(a)} />)}
             </ul>
           )}
+          {gone.length > 0 && <Disconnected list={gone} openKey={openKey} onOpen={openSheet} />}
           <p className="small muted">{t('Pour organiser vos comptes en groupes ou les partager :')} <Link to="/partage">{t('Partage')}</Link></p>
           {selecting && (
             <div className="card row acc-bulk" role="toolbar" aria-label={t('Actions sur la sélection')}>
@@ -260,6 +263,7 @@ export default function Accounts() {
           )}
         </>
       )}
+      {loaded && all.length === 0 && gone.length > 0 && <Disconnected list={gone} openKey={openKey} onOpen={openSheet} />}
       {grouping && <AddToGroupSheet picked={grouping} onClose={() => setGrouping(null)}
                                     onDone={m => { setGrouping(null); stopSelecting(); setMsg(m); reloadAll() }} />}
       {sharing && <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
@@ -276,6 +280,19 @@ export default function Accounts() {
                       onChanged={(m, gone) => { setMsg(m); if (gone) closeSheet(); reloadAll() }} />
       )}
     </>
+  )
+}
+
+/** Comptes déconnectés : Chapote n'y a plus accès, ils gardent leurs groupes et leur planning en attente. */
+function Disconnected({ list, openKey, onOpen }: { list: ManagedAccount[]; openKey: string | null; onOpen: (a: ManagedAccount) => void }) {
+  return (
+    <section className="col" style={{ gap: 6 }} aria-labelledby="acc-gone">
+      <h2 id="acc-gone" className="acc-panel-h">{t('Déconnectés ({n})', { n: list.length })}</h2>
+      <p className="small muted" style={{ margin: 0 }}>{t('Chapote n’y a plus accès. Reconnectez-les pour reprendre leurs publications en attente, ou supprimez leurs données.')}</p>
+      <ul className="list card acc-list" style={{ padding: '4px 8px' }} aria-label={t('Comptes déconnectés')}>
+        {list.map(a => <AccountLine key={accountKey(a)} a={a} current={openKey === accountKey(a)} onOpen={() => onOpen(a)} />)}
+      </ul>
+    </section>
   )
 }
 
