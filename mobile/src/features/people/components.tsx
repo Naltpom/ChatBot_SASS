@@ -58,6 +58,16 @@ export function RoleSelect({ value, onChange, label, disabled, noAdmin }: { valu
     options={ROLES.filter(([v]) => !noAdmin || v !== 'admin' || value === 'admin').map(([v, l]) => [v, t(l)] as [CmRole, string])} />
 }
 
+/** « Peut modifier les mots-clés » (réponses automatiques) : en plus de « Peut publier » ; inclus en Admin, jamais
+ * en Lecture seule (comme le site, cm/src/components/groups.tsx). */
+export function KeywordsCheck({ role, value, onChange, disabled, compact }: { role: CmRole; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; compact?: boolean }) {
+  if (role === 'viewer') return null
+  const admin = role === 'admin'
+  return <Choice label={t('Peut modifier les mots-clés') + (admin ? ` · ${t('inclus en Admin')}` : '')} checked={admin || value} disabled={disabled || admin}
+    hint={compact ? undefined : t('Réponses automatiques de l’onglet Commentaires → Mot-clé, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.')}
+    onPress={() => onChange(!value)} />
+}
+
 /** Ligne d'une personne ou d'un groupe : nom, état, réglages dessous, « retirer » à droite. */
 export function ShareRow({ lead, title, sub, children, onRemove, removeLabel }: { lead: ReactNode; title: string; sub?: string; children?: ReactNode; onRemove?: () => void; removeLabel?: string }) {
   const { c } = useTheme()
@@ -161,6 +171,7 @@ export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: {
   const [groupName, setGroupName] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<CmRole>('editor')
+  const [kw, setKw] = useState(false)
   const [err, setErr] = useState('')
   const lock = lockedSpace(shareable, picked)
   const ready = isEmail(email) && (mode === 'accounts' ? picked.length > 0 : gid != null)
@@ -169,8 +180,8 @@ export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: {
     const to = email.trim().toLowerCase()
     try {
       const r = await giveAccess(mode === 'accounts'
-        ? { email: to, role, accounts: picked.map(fromKey), ...(groupName.trim() ? { group_name: groupName.trim() } : {}) }
-        : { email: to, role, accounts: [], group_id: gid! })
+        ? { email: to, role, keywords: role === 'editor' && kw, accounts: picked.map(fromKey), ...(groupName.trim() ? { group_name: groupName.trim() } : {}) }
+        : { email: to, role, keywords: role === 'editor' && kw, accounts: [], group_id: gid! })
       await refresh(); await reloadGroups()
       onDone(r.share?.status === 'accepted'
         ? t('{email} a maintenant le niveau « {role} » sur « {group} ».', { email: to, role: t(ROLE_NAME[role]), group: r.group.name })
@@ -204,6 +215,7 @@ export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: {
         )}
       </View>
       <RoleChoice value={role} onChange={setRole} label={t('3. Quel niveau ?')} />
+      <KeywordsCheck role={role} value={kw} onChange={setKw} />
       {err ? <Msg kind="err">{err}</Msg> : null}
     </Sheet>
   )
@@ -265,6 +277,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
   const [adding, setAdding] = useState<string[] | null>(null)
   const [connecting, setConnecting] = useState<Platform | null>(null)
   const [email, setEmail] = useState('')
+  const [kw, setKw] = useState(false)
   const [role, setRole] = useState<CmRole>('editor')
   const [linkRole, setLinkRole] = useState<CmRole>('viewer')
   const load = () => { if (g.can_share) getShares(g.id).then(setShares).catch(e => setErr((e as Error).message)) }
@@ -339,14 +352,18 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
                 () => run(async () => { await removeShare(g.id, s.id); load(); onChanged() }, t('Accès retiré.')))}>
               <RoleSelect label="" value={s.role} disabled={s.status === 'declined'}
                 onChange={r => run(async () => { await putShare(g.id, s.email, r); load(); onChanged() }, t('Niveau de {email} : {role}.', { email: s.email, role: t(ROLE_NAME[r]) }))} />
+              <KeywordsCheck compact role={s.role} value={!!s.keywords} disabled={s.status === 'declined'}
+                onChange={v => run(async () => { await putShare(g.id, s.email, s.role, v); load(); onChanged() },
+                  v ? t('{email} peut modifier les mots-clés.', { email: s.email }) : t('{email} ne peut plus modifier les mots-clés.', { email: s.email }))} />
               {s.status === 'pending' ? <Button small kind="ghost" title={t('Renvoyer')} style={{ alignSelf: 'flex-start' }} onPress={() => run(() => resendShare(g.id, s.id), t('Invitation renvoyée à {email}.', { email: s.email }))} /> : null}
             </ShareRow>
           ))}
           <Field label={t('Inviter quelqu’un')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} placeholder={t('prenom@exemple.fr')} />
           <RoleSelect label={t('Niveau')} value={role} onChange={setRole} />
+          <KeywordsCheck role={role} value={kw} onChange={setKw} />
           <Button kind="primary" title={t('Inviter')} disabled={!isEmail(email)} onPress={() => run(async () => {
             const to = email.trim().toLowerCase()
-            const s = await putShare(g.id, to, role)
+            const s = await putShare(g.id, to, role, role === 'editor' ? kw : undefined)
             setEmail(''); load(); await refresh(); onChanged()
             setOk(s.status === 'accepted' ? t('Niveau de {email} mis à jour.', { email: to }) : t('Invitation envoyée à {email}.', { email: to }))
           })} />
@@ -394,6 +411,9 @@ export function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose
                 () => run(() => removeShare(g.group_id, g.share_id), t('Accès retiré.'), p.groups.length === 1 && !p.other_access.length)) : undefined}>
               <RoleSelect label="" value={g.role} disabled={!p.can_manage || g.status === 'declined'}
                 onChange={r => run(() => setPersonRole(p.email, r, [g.group_id]), t('Niveau sur « {group} » : {role}.', { group: g.group_name, role: t(ROLE_NAME[r]) }))} />
+              <KeywordsCheck compact role={g.role} value={!!g.keywords} disabled={!p.can_manage || g.status === 'declined'}
+                onChange={v => run(() => setPersonRole(p.email, g.role, [g.group_id], v),
+                  v ? t('Peut modifier les mots-clés de « {group} ».', { group: g.group_name }) : t('Ne peut plus modifier les mots-clés de « {group} ».', { group: g.group_name }))} />
             </ShareRow>
           ))}
         </View>
