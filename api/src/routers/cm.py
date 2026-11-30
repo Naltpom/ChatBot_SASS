@@ -1598,6 +1598,72 @@ async def debug_move_account(body: MoveAccountIn, db: AsyncSession = Depends(get
     return out
 
 
+@router.get("/debug/fusion-inventory")
+async def debug_fusion_inventory(db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
+    """Lecture seule, chiffres seulement (aucun e-mail ni contenu) : ce que la fusion « une personne = un seul
+    tiroir » toucherait. Par équipe ayant des données cm ou plusieurs membres : propriétaire, membres, rôles cm,
+    partages de groupes, groupes, comptes (actifs / déconnectés), publications, Drive, chatbots chapote.fr, et
+    publications TikTok / YouTube faites depuis chapote.fr (hors cm). Plus les comptes perso ayant des données cm."""
+    from src.models.bot import Bot
+    from src.models.cm import CmDriveLink, CmGroup, CmGroupShare, CmMemberRole, CmSource
+    from src.models.tiktok import TikTokPost
+    from src.models.user import Membership, Organization
+    from src.models.youtube import YouTubePost
+
+    async def count(stmt) -> int:
+        return (await db.execute(stmt)).scalar() or 0
+
+    async def accounts(cond_of) -> dict:
+        out = {}
+        for p_, m in cm.MODELS.items():
+            act = await count(select(func.count()).select_from(m).where(cond_of(m), m.revoked_at.is_(None)))
+            off = await count(select(func.count()).select_from(m).where(cond_of(m), m.revoked_at.is_not(None)))
+            if act or off:
+                out[p_] = {"actifs": act, "deconnectes": off}
+        return out
+
+    orgs = []
+    for o in (await db.execute(select(Organization).order_by(Organization.id))).scalars():
+        acc = await accounts(lambda m: m.organization_id == o.id)
+        members = await count(select(func.count()).select_from(Membership).where(Membership.organization_id == o.id))
+        groups = await count(select(func.count()).select_from(CmGroup).where(CmGroup.organization_id == o.id))
+        posts = await count(select(func.count()).select_from(CmPost).where(CmPost.organization_id == o.id))
+        if not (acc or groups or posts or members > 1):
+            continue
+        roles = (await db.execute(select(CmMemberRole).where(CmMemberRole.organization_id == o.id))).scalars().all()
+        shares = (await db.execute(select(CmGroupShare.status, func.count()).join(CmGroup, CmGroup.id == CmGroupShare.group_id)
+                                   .where(CmGroup.organization_id == o.id).group_by(CmGroupShare.status))).all()
+        tt_cm = select(CmTarget.tiktok_post_id).where(CmTarget.tiktok_post_id.is_not(None))
+        yt_cm = select(CmTarget.youtube_post_id).where(CmTarget.youtube_post_id.is_not(None))
+        orgs.append({
+            "org_id": o.id, "active": o.is_active, "owner_user_id": o.owner_user_id, "membres": members,
+            "roles_cm": {"total": len(roles), "limites_groupes": sum(1 for r in roles if r.group_ids),
+                         "limites_comptes": sum(1 for r in roles if r.account_keys)},
+            "partages_groupes": {st: n for st, n in shares}, "groupes": groups, "comptes": acc, "publications_cm": posts,
+            "drive": await count(select(func.count()).select_from(CmDriveLink).where(CmDriveLink.organization_id == o.id,
+                                                                                      CmDriveLink.revoked_at.is_(None))),
+            "dossiers": await count(select(func.count()).select_from(CmSource).where(CmSource.organization_id == o.id,
+                                                                                    CmSource.revoked_at.is_(None))),
+            "chatbots_chapote": await count(select(func.count()).select_from(Bot).where(Bot.organization_id == o.id)),
+            "tiktok_hors_cm": await count(select(func.count()).select_from(TikTokPost).where(
+                TikTokPost.organization_id == o.id, TikTokPost.id.not_in(tt_cm))),
+            "youtube_hors_cm": await count(select(func.count()).select_from(YouTubePost).where(
+                YouTubePost.organization_id == o.id, YouTubePost.id.not_in(yt_cm))),
+        })
+    perso_users = set()
+    for m in list(cm.MODELS.values()) + [CmGroup, CmPost]:
+        perso_users |= set((await db.execute(select(m.owner_user_id).where(m.owner_user_id.is_not(None),
+                                                                            m.organization_id.is_(None)).distinct())).scalars())
+    both = []
+    org_owners = {o["owner_user_id"] for o in orgs if o["comptes"] or o["groupes"]}
+    for uid in sorted(perso_users):
+        acc = await accounts(lambda m, uid=uid: (m.owner_user_id == uid) & m.organization_id.is_(None))
+        if uid in org_owners and acc:
+            both.append({"user_id": uid, "comptes_perso": acc})
+    return {"equipes": orgs, "personnes_avec_donnees_perso": len(perso_users),
+            "personnes_avec_comptes_perso_ET_equipe": both}
+
+
 class DeleteTeamIn(BaseModel):
     org_id: int
     dry_run: bool = True
