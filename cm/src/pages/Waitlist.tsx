@@ -569,6 +569,7 @@ export default function Waitlist() {
       {filled && view === 'ticket' && <button type="button" className="lw-linkbtn" onClick={clear}>{t('Effacer mes réponses')}</button>}
       <Link to="/privacy">{t('Confidentialité')}</Link>
       <Link to="/terms">{t('Conditions d’utilisation')}</Link>
+      <Link to="/mentions-legales">{t('Mentions légales')}</Link>
     </footer>
   )
 

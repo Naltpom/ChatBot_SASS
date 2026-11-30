@@ -2,7 +2,7 @@
 // Sans lui, le HTML servi n'est qu'un <div id="root"> vide : Google et l'import d'URL de la base de connaissances
 // du chatbot (api/src/services/kb_service.py, sans JavaScript) ne voient aucun texte.
 //   dist/index.html            → « / » (landing)
-//   dist/<route>/index.html    → /privacy, /terms, /politique-ia, /avis
+//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis
 //   dist/app.html              → la coquille vide d'origine : repli de nginx pour toutes les autres routes de l'app
 // Chaque page : <title>, description, lien canonique, Open Graph, CSS de la page (manifeste de Vite).
 // Dans le navigateur, main.tsx (createRoot) remplace ce contenu : le comportement de l'app ne change pas.
@@ -28,6 +28,10 @@ const META = {
   '/terms': {
     title: 'Conditions d’utilisation · Chapote CM',
     description: 'Conditions d’utilisation de Chapote CM (cm.chapote.fr), l’outil de Chapote pour programmer et publier vos vidéos sur TikTok, YouTube et Instagram.',
+  },
+  '/mentions-legales': {
+    title: 'Mentions légales · Chapote CM',
+    description: 'Mentions légales de Chapote CM (cm.chapote.fr) : éditeur Nathan Provost, contact, directeur de la publication et hébergement.',
   },
   '/politique-ia': {
     title: 'Politique IA · Chapote CM',

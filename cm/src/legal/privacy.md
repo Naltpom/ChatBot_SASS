@@ -2,7 +2,7 @@
 
 Dernière mise à jour : 24 novembre 2026.
 
-Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des réseaux sociaux de Chapote : programmer et publier ses vidéos sur TikTok, YouTube et Instagram, suivre leurs statistiques et leurs commentaires, et archiver ses contenus dans son propre Google Drive. Il partage le compte et l'infrastructure de [chapote.fr](https://chapote.fr). Cette politique décrit les données traitées par Chapote CM, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés.
+Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des réseaux sociaux de Chapote : programmer et publier ses vidéos (et, sur Threads et les Pages Facebook, ses images et textes) sur TikTok, YouTube, Instagram, Threads et Facebook, suivre leurs statistiques et leurs commentaires, et archiver ses contenus dans son propre Google Drive. Il partage le compte et l'infrastructure de [chapote.fr](https://chapote.fr). Cette politique décrit les données traitées par Chapote CM, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés.
 
 ## 1. Responsable du traitement
 
@@ -12,7 +12,7 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des r
 ## 2. Données collectées
 
 - **Compte** : nom, adresse e-mail, mot de passe (stocké haché), espace et équipe, rôle des membres.
-- **Comptes de réseaux sociaux connectés** (TikTok, YouTube, Instagram) : identifiant, nom, pseudo, image ; **jetons OAuth** délivrés par chaque plateforme.
+- **Comptes de réseaux sociaux connectés** (TikTok, YouTube, Instagram, Threads, Pages Facebook) : identifiant, nom, pseudo, image ; pour une Page Facebook, son nom, sa catégorie, le rôle de la personne sur la Page et l'identifiant (propre à l'application) de la personne qui l'a connectée ; **jetons OAuth** délivrés par chaque plateforme (jeton de Page pour Facebook).
 - **Connexion Google Drive** (nécessaire pour publier) : adresse e-mail du compte Google connecté, **jeton OAuth** d'actualisation, identifiants des dossiers et fichiers créés par Chapote CM.
 - **Contenus publiés** : vidéos, couvertures, titres, légendes, hashtags, réglages de publication, dates prévues, liens et identifiants des publications renvoyés par les plateformes, historique.
 - **Statistiques et commentaires** des publications des comptes connectés, lorsque la plateforme le permet.
@@ -38,7 +38,7 @@ L'utilisation et le transfert vers toute autre application des informations reç
 
 ## 5. Destinataires
 
-Les données ne sont transmises qu'aux plateformes nécessaires à ce que l'utilisateur demande : **TikTok**, **Google / YouTube** et **Meta / Instagram** pour les publications, et **Google Drive** pour l'archivage. Aucune donnée n'est vendue ni louée.
+Les données ne sont transmises qu'aux plateformes nécessaires à ce que l'utilisateur demande : **TikTok**, **Google / YouTube** et **Meta (Instagram, Threads, Facebook)** pour les publications, et **Google Drive** pour l'archivage. Aucune donnée n'est vendue ni louée.
 
 ## 6. Hébergement et protection des données
 
@@ -47,7 +47,7 @@ Les données ne sont transmises qu'aux plateformes nécessaires à ce que l'util
 Ces mesures protègent toutes vos données, y compris celles obtenues via les API Google (jeton OAuth Google Drive, adresse e-mail du compte Google connecté, identifiants des dossiers et fichiers Drive créés par Chapote CM) :
 
 - **Chiffrement en transit** : le site et l'application mobile n'échangent avec nos serveurs qu'en HTTPS (TLS) ; le navigateur est tenu de toujours utiliser HTTPS (HSTS) et le cookie de session n'est envoyé qu'en HTTPS. Nos serveurs appellent les API de Google, TikTok et Meta uniquement en HTTPS.
-- **Chiffrement au repos** : les jetons OAuth (Google Drive, TikTok, YouTube, Instagram) sont chiffrés en base de données (chiffrement symétrique authentifié). La clé de chiffrement est conservée hors de la base et hors du code. Les jetons ne sont jamais affichés, jamais transmis au navigateur ni à l'application mobile, et jamais écrits dans les journaux.
+- **Chiffrement au repos** : les jetons OAuth (Google Drive, TikTok, YouTube, Instagram, Threads, Facebook) sont chiffrés en base de données (chiffrement symétrique authentifié). La clé de chiffrement est conservée hors de la base et hors du code. Les jetons ne sont jamais affichés, jamais transmis au navigateur ni à l'application mobile, et jamais écrits dans les journaux.
 - **Mots de passe** : stockés uniquement sous forme hachée et salée (bcrypt), jamais en clair.
 - **Contrôle d'accès** : chaque demande est vérifiée par le serveur. Un utilisateur n'accède qu'à ses propres comptes et aux groupes de comptes qu'on lui a partagés, selon le rôle donné (Admin, Peut publier, Lecture seule).
 - **Cloisonnement** : les vidéos et couvertures envoyées sont stockées dans un dossier privé du serveur, jamais publié sur Internet. Elles ne sont lues que par les utilisateurs autorisés, ou par la plateforme qui publie la vidéo, grâce à un lien signé valable 2 heures. La base de données n'est pas exposée sur Internet : seule l'application y accède.
@@ -80,6 +80,16 @@ La connexion à Instagram passe par l'application Meta **« Chapote Publisher »
 - **Demande de suppression des données** : depuis Instagram ou Facebook, vous pouvez demander la suppression des données transmises à « Chapote Publisher ». Meta vous donne alors un **code de confirmation** et un lien pour suivre l'état de la demande. Le jeton, le nom et la photo du compte sont supprimés immédiatement ; les vidéos, commentaires et statistiques relevés le sont automatiquement dans l'heure.
 
 Dans tous les cas, les vidéos, commentaires et statistiques du compte déconnecté sont supprimés de nos serveurs automatiquement. Les publications déjà en ligne sur Instagram restent sur votre compte : vous les gérez depuis Instagram.
+
+### Threads et Pages Facebook
+
+La connexion à Threads et aux Pages Facebook passe par la même application Meta **« Chapote Publisher »**. Chapote CM publie les contenus que vous programmez, relit leurs statistiques, les réponses et commentaires reçus, et (Pages Facebook) les messages Messenger de la Page, pour que vous puissiez y répondre depuis Chapote CM.
+
+- **Depuis Chapote CM** : page Comptes → profil Threads ou Page Facebook → **« Déconnecter »**. Le jeton est supprimé immédiatement et les publications à venir sur ce compte sont annulées.
+- **Depuis Threads** : Paramètres → Compte → **Autorisations de sites web** → « Chapote Publisher » → **Supprimer**. **Depuis Facebook** : Paramètres et confidentialité → Paramètres → **Intégrations professionnelles** → « Chapote Publisher » → **Supprimer**. Meta prévient Chapote CM, qui supprime aussitôt les jetons et déconnecte les comptes.
+- **Demande de suppression des données** : depuis Threads ou Facebook, Meta vous donne un **code de confirmation** et un lien de suivi (`cm.chapote.fr/api/cm/threads/data-deletion/…` ou `…/facebook/data-deletion/…`). Les jetons, la photo et le profil sont supprimés immédiatement ; les publications relevées, commentaires, messages et statistiques le sont automatiquement dans l'heure.
+
+Les messages Messenger ne sont pas conservés par Chapote CM : ils sont relus chez Meta à l'ouverture de la conversation.
 
 ## 9. Vos droits
 

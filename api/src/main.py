@@ -24,7 +24,7 @@ from src.core.database import AsyncSessionLocal
 from src.core.errors import install_error_handlers
 import src.models  # noqa: F401 — enregistre les tables sur Base.metadata
 from src.routers import emails, emails_oauth
-from src.routers import admin, admin_billing, admin_music, admin_prospecting, admin_tiktok, auth, billing, bots, cm, cm_inbox, cm_library, cm_team, embed, inbox, kb, music, orgs, public, stats, tiktok, tree, twofa, uploads, widget, youtube
+from src.routers import admin, admin_billing, admin_music, admin_prospecting, admin_tiktok, auth, billing, bots, cm, cm_inbox, cm_library, cm_meta, cm_team, embed, inbox, kb, music, orgs, public, stats, tiktok, tree, twofa, uploads, widget, youtube
 from src.routers.widget_helpers import _HEX_COLOR_RE
 from src.routers.external import account as ext_account
 from src.routers.external import oauth as ext_oauth
@@ -385,6 +385,8 @@ app.include_router(youtube.router)
 app.include_router(cm.router)
 app.include_router(cm_library.router)
 app.include_router(cm_inbox.router)
+app.include_router(cm_meta.router)
+app.include_router(cm_meta.public_router)
 app.include_router(cm_team.router)
 app.include_router(cm_mobile.router)
 app.include_router(cm_notifications.router)

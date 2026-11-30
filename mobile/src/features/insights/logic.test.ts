@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { Comment, SeriesPoint } from '../../lib/api'
 import { periodSentence,
   absoluteUrl, accountState, applyChanges, byVideo, chartModel, chartSummary, commentActions, engagement, heatmap,
-  isOwnUrl, nearestIndex, niceStep, personalize, share, sortLabel, sumField,
+  isOwnUrl, nearestIndex, niceStep, personalize, share, sortLabel, sumField, dmName, CHART_PLATFORMS,
 } from './logic.ts'
 
 const cm = (o: Partial<Comment>): Comment => ({
@@ -43,6 +43,24 @@ test('commentActions : une action principale, le reste dans le menu', () => {
   const done = commentActions(cm({ status: 'replied', platform: 'youtube' }), false)
   assert.equal(done.main, null)
   assert.ok(done.more.some(a => a.id === 'reopen'))
+})
+
+test('commentaires Threads et Facebook : répondre ; réponse privée sur Facebook seulement', () => {
+  const th = commentActions(cm({ platform: 'threads' }), false)
+  assert.equal(th.main?.id, 'reply')
+  assert.ok(!th.more.some(a => a.id === 'private'))
+  assert.ok(th.more.some(a => a.id === 'hide'))
+  const fb = commentActions(cm({ platform: 'facebook' }), false)
+  assert.ok(fb.more.some(a => a.id === 'private'))
+  assert.ok(!commentActions(cm({ platform: 'facebook', can_private_reply: false }), false).more.some(a => a.id === 'private'))
+  assert.deepEqual(CHART_PLATFORMS.slice(-2), ['threads', 'facebook'])
+})
+
+test('dmName : @pseudo sur Instagram, nom affiché sur Messenger', () => {
+  assert.equal(dmName('bob', 'instagram'), '@bob')
+  assert.equal(dmName('@bob', 'instagram'), '@bob')
+  assert.equal(dmName('Marie Curie', 'facebook'), 'Marie Curie')
+  assert.equal(dmName(null, 'facebook'), '')
 })
 
 test('personalize remplace {pseudo}', () => {

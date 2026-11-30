@@ -66,8 +66,8 @@ export const saveDisplayName = (display_name: string) => send<{ display_name: st
 
 /** Admin d'un groupe partagé : connecte un de ses comptes tout droit dans ce groupe. */
 export const startOAuthInGroup = (platform: Platform, org: number | null, group_id: number) =>
-  platform === 'instagram'
-    ? send<{ authorize_url: string }>('POST', '/api/cm/instagram/oauth/start', { org_id: org, group_id })
+  platform === 'instagram' || platform === 'threads' || platform === 'facebook'
+    ? send<{ authorize_url: string }>('POST', `/api/cm/${platform}/oauth/start`, { org_id: org, group_id })
     : send<{ authorize_url: string }>('POST', `/api/${platform}/oauth/start`, { org_id: org, app: 'cm', group_id })
 
 /** Qui a accès à un compte (fiche du compte) : toute l'équipe, ou par partage du compte ou d'un de ses groupes. */

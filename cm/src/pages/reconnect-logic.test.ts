@@ -94,3 +94,13 @@ test('file gardée : relue telle quelle, oubliée si abîmée ou trop vieille', 
   assert.deepEqual(dirty.results, { 'tiktok:1': 'done' })
   assert.equal(dirty.pending, null); assert.equal(dirty.note, null)
 })
+
+test('Threads et Facebook : à la suite d’Instagram, chacun avec sa plateforme', () => {
+  const meta = [acc('facebook', 8, 'Page'), acc('threads', 9, 'Profil'), acc('instagram', 5, 'zeta'), acc('tiktok', 1, 'alpha')]
+  const q = planReconnect(meta, null, can, T0).queue!
+  assert.deepEqual(q.items.map(i => `${i.platform}:${i.id}`), ['tiktok:1', 'instagram:5', 'threads:9', 'facebook:8'])
+  let r = launch(q, T0)
+  for (const [p, id] of [['tiktok', 1], ['instagram', 5], ['threads', 9]] as const) r = recordReturn(launch(r, T0 + 1), p, id, T0 + 2)
+  r = recordReturn(launch(r, T0 + 3), 'facebook', 8, T0 + 4)
+  assert.equal(finished(r), true)
+})

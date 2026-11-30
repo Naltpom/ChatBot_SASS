@@ -10,6 +10,8 @@ test('pages du site vers les écrans de l’app, paramètres compris', () => {
   assert.equal(appPathFor('/comptes?compte=tiktok:12'), '/account-sheet/tiktok:12')
   assert.equal(appPathFor('/accounts?reconnect=youtube:4#youtube'), '/accounts?reconnect=youtube%3A4')
   assert.equal(appPathFor('/comptes?compte=bad'), '/accounts')
+  assert.equal(appPathFor('/comptes?compte=threads:12'), '/account-sheet/threads:12')
+  assert.equal(appPathFor('/reglages/notifications?compte=facebook:7'), '/settings/notifications?account=facebook%3A7')
   assert.equal(appPathFor('/reglages/notifications?compte=instagram:9'), '/settings/notifications?account=instagram%3A9')
   assert.equal(appPathFor('/reglages/securite#appareils'), '/settings/security?bloc=appareils')
   assert.equal(appPathFor('/reglages/securite'), '/settings/security')

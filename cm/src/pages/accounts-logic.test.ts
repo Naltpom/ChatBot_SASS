@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account } from '../api'
 import {
-  applyFilter, bulkTargets, filterChips, groupAddReport, groupChoices, newGroupOrg, splitForGroup, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sectionState,
+  applyFilter, bulkTargets, chipPlatforms, connectChoices, connectEnabled, filterChips, groupAddReport, groupChoices, newGroupOrg, splitForGroup, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection,
 } from './accounts-logic.ts'
 
@@ -30,6 +30,23 @@ test('compte déconnecté : statut à part, jamais « à traiter », en fin de l
   assert.equal(stateOf(acc('tiktok', 8, 'b', { needs_reconnect: true })).label, 'Expiré · à reconnecter')
   assert.equal(problemOf(gone), null)
   assert.deepEqual(sortAccounts([gone, acc('instagram', 9, 'zzz')]).map(a => a.id), [9, 7])
+})
+
+test('connexion : Threads et Facebook seulement quand /config les ouvre', () => {
+  const base = { tiktok: true, youtube: false, instagram_api: true }
+  assert.deepEqual(connectChoices(base), ['tiktok', 'youtube', 'instagram'])
+  assert.deepEqual(connectChoices({ ...base, threads: true, facebook: false }), ['tiktok', 'youtube', 'instagram', 'threads'])
+  assert.deepEqual(connectChoices({ ...base, threads: true, facebook: true }), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
+  assert.equal(connectEnabled(base, 'youtube'), false)
+  assert.equal(connectEnabled(base, 'instagram'), true)
+  assert.equal(connectEnabled({ ...base, facebook: true }, 'facebook'), true)
+  assert.equal(connectEnabled(null, 'tiktok'), false)
+  assert.deepEqual(connectChoices(null), ['tiktok', 'youtube', 'instagram'])
+})
+
+test('pastilles de plateforme : Threads et Facebook seulement avec un compte', () => {
+  assert.deepEqual(chipPlatforms([]), ['tiktok', 'youtube', 'instagram'])
+  assert.deepEqual(chipPlatforms([acc('facebook', 1, 'p')]), ['tiktok', 'youtube', 'instagram', 'facebook'])
 })
 
 test('outils de liste selon le nombre de comptes', () => {
@@ -60,16 +77,17 @@ test('recherche sans accents ni @, sur le nom, le pseudo et le handle', () => {
 })
 
 test('sections par groupe (compte dans deux groupes : dans les deux), puis sans groupe ; sinon par plateforme', () => {
-  const list = sortAccounts([acc('tiktok', 1, 'a'), acc('youtube', 2, 'b'), acc('instagram', 3, 'c'), acc('tiktok', 4, 'd', { needs_reconnect: true })])
+  const list = sortAccounts([acc('tiktok', 1, 'a'), acc('youtube', 2, 'b'), acc('instagram', 3, 'c'), acc('tiktok', 4, 'd', { needs_reconnect: true }),
+    acc('facebook', 5, 'e'), acc('threads', 6, 'f')])
   const groups = [
     { id: 7, name: 'Zoé', color: null, accounts: [{ platform: 'tiktok' as const, id: 1 }, { platform: 'tiktok' as const, id: 4 }] },
     { id: 8, name: 'Client A', color: 'blue' as const, accounts: [{ platform: 'tiktok' as const, id: 1 }, { platform: 'youtube' as const, id: 99 }] },
     { id: 9, name: 'Vide', color: null, accounts: [] },
   ]
   const s = sectionsOf(list, groups)
-  assert.deepEqual(s.map(x => [x.key, x.accounts.map(a => a.id)]), [['g8', [1]], ['g7', [4, 1]], ['none', [2, 3]]])
+  assert.deepEqual(s.map(x => [x.key, x.accounts.map(a => a.id)]), [['g8', [1]], ['g7', [4, 1]], ['none', [2, 3, 6, 5]]])
   const byPlatform = sectionsOf(list, [])
-  assert.deepEqual(byPlatform.map(x => [x.key, x.accounts.map(a => a.id)]), [['tiktok', [4, 1]], ['youtube', [2]], ['instagram', [3]]])
+  assert.deepEqual(byPlatform.map(x => [x.key, x.accounts.map(a => a.id)]), [['tiktok', [4, 1]], ['youtube', [2]], ['instagram', [3]], ['threads', [6]], ['facebook', [5]]])
   assert.deepEqual([...initiallyOpen(s)].sort(), ['g7', 'g8', 'none'])
   const many = [...s, { key: 'x', kind: 'none' as const, accounts: [acc('tiktok', 5, 'e')] }]
   assert.deepEqual([...initiallyOpen(many)], ['g7'])
@@ -78,7 +96,9 @@ test('sections par groupe (compte dans deux groupes : dans les deux), puis sans 
 test('adresse de la fiche compte', () => {
   assert.deepEqual(parseAccountKey('youtube:12'), { platform: 'youtube', id: 12 })
   assert.equal(parseAccountKey('youtube:'), null)
-  assert.equal(parseAccountKey('facebook:1'), null)
+  assert.deepEqual(parseAccountKey('facebook:1'), { platform: 'facebook', id: 1 })
+  assert.deepEqual(parseAccountKey('threads:7'), { platform: 'threads', id: 7 })
+  assert.equal(parseAccountKey('twitter:1'), null)
   assert.equal(parseAccountKey(null), null)
 })
 
@@ -89,6 +109,10 @@ test('lien « Voir sur … » : profil public de la plateforme, rien sans identi
   assert.equal(profileUrl({ platform: 'youtube', handle: 'Chaine' }), 'https://www.youtube.com/@Chaine')
   assert.equal(profileUrl({ platform: 'youtube', handle: null }), null)
   assert.equal(profileUrl({ platform: 'tiktok' }), null)
+  assert.equal(profileUrl({ platform: 'threads', username: 'kiwi' }), 'https://www.threads.com/@kiwi')
+  assert.equal(profileUrl({ platform: 'facebook', username: 'boulangerie.kiwi', page_id: '123' }), 'https://www.facebook.com/boulangerie.kiwi')
+  assert.equal(profileUrl({ platform: 'facebook', username: null, page_id: '123' }), 'https://www.facebook.com/123')
+  assert.equal(profileUrl({ platform: 'facebook' }), null)
 })
 
 test('sélection en lot : un compte, tout le groupe, état de la section, cibles de chaque action', () => {

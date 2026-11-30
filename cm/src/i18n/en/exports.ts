@@ -49,7 +49,7 @@ const EN: Record<string, string> = {
   '{label}, par plateforme': '{label}, by platform',
   'Vues faites chaque jour, toutes vidéos confondues (écart entre deux relevés). Un compte ajouté n’apporte pas son historique.': 'Views made each day, across all videos (difference between two readings). A newly added account does not bring its history.',
   'Abonnés gagnés chaque jour, désabonnements déduits.': 'Followers gained each day, minus unfollows.',
-  'Total depuis la création de chaque compte : Instagram et YouTube comptent aussi leurs anciennes vidéos.': 'Total since each account was created: Instagram and YouTube also count their older videos.',
+  'Total depuis la création de chaque compte : Instagram, YouTube, Threads et Facebook comptent aussi leurs anciennes publications.': 'Total since each account was created: Instagram, YouTube, Threads and Facebook also count their older posts.',
   'Nombre d’abonnés de chaque compte, jour par jour.': 'Followers of each account, day by day.',
 }
 export default EN

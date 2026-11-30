@@ -50,7 +50,7 @@ def test_catalog_platforms_and_channels():
     # Anciennes clés de l'app et du site : « draft » = À terminer dans TikTok ; rien ne mène à « reconnect ».
     assert catalog.LEGACY_KEYS["draft"] == "tiktok_inbox" and "reconnect" not in catalog.LEGACY_KEYS.values()
     out = {e["key"]: e for e in catalog.catalog_out("en", {k: v.level for k, v in t.items()})}
-    assert out["tiktok_inbox"]["label"] == "Finish in TikTok" and out["comments"]["platforms"] == ["youtube", "instagram"]
+    assert out["tiktok_inbox"]["label"] == "Finish in TikTok" and out["comments"]["platforms"] == ["youtube", "instagram", "threads", "facebook"]
     assert catalog.catalog_out(None, {})[0]["label"] == "Une publication a échoué"
 
 
@@ -132,7 +132,7 @@ def test_account_exceptions():
     with pytest.raises(PrefsError):
         p.set_account("tiktok:1", "custom", ["comments"])          # TikTok ne produit pas de commentaires
     with pytest.raises(PrefsError):
-        p.set_account("facebook:1", "none")
+        p.set_account("snapchat:1", "none")
     p.set_account("youtube:2", "custom", [])                       # rien de coupé = comme le réglage général
     p.set_account("instagram:9", "default")
     assert p.stored() == (None, None) and not p.mutes_anything()

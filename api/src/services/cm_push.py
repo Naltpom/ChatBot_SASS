@@ -49,7 +49,8 @@ EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 WINDOW = timedelta(minutes=15)
 KEEP_NOTIFICATIONS = timedelta(days=30)
 TICK_SECONDS = 60
-PLATFORM_LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram"}
+PLATFORM_LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "threads": "Threads",
+                  "facebook": "Facebook"}
 # Statut de la cible → type du catalogue.
 KIND_OF_STATUS = {T_PUBLISHED: "published", T_FAILED: "failed", T_INBOX: "tiktok_inbox"}
 

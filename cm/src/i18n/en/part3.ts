@@ -140,12 +140,12 @@ const EN: Record<string, string> = {
   'Personne à contacter': 'No one to contact',
   'Aucun nouveau commentaire contenant « {w} ».': 'No new comments containing “{w}”.',
   'Aucun compte Instagram': 'No Instagram account',
-  'Les messages privés concernent Instagram.': 'Private messages are for Instagram.',
-  'Compte Instagram': 'Instagram account',
+  'Les messages privés concernent Instagram et les Pages Facebook (Messenger).': 'Private messages are for Instagram and Facebook Pages (Messenger).',
+  'Aucun compte Instagram ni Page Facebook': 'No Instagram account or Facebook Page',
   'Les messages de ce compte (géré par la routine) se lisent dans Instagram.': 'This account’s messages (managed by the routine) are read in Instagram.',
   'Vous : ': 'You: ',
   'Aucune conversation.': 'No conversations.',
-  'Conversation avec @{name}': 'Conversation with @{name}',
+  'Conversation avec {name}': 'Conversation with {name}',
   'Conversations': 'Conversations',
   'Message': 'Message',
   'Envoyer': 'Send',
@@ -524,5 +524,11 @@ const EN: Record<string, string> = {
   'Ceux qui ont écrit le mot et n’ont pas encore reçu de message. Réponse privée possible 7 jours après le commentaire ; sinon copiez le message et ouvrez la conversation Instagram.': 'Those who wrote the word and have not received a message yet. Private reply possible up to 7 days after the comment; otherwise copy the message and open the Instagram conversation.',
   'Les messages partent tout seuls dès qu’un commentaire arrive.': 'Messages go out on their own as soon as a comment arrives.',
   'Aucun nouveau commentaire avec ce mot.': 'No new comment with this word.',
+  // Threads et Pages Facebook
+  '{platform} : nouvelles permissions': '{platform}: new permissions',
+  '{platform} demande de nouvelles permissions pour ce compte (publication, commentaires, statistiques ou messages). Reconnectez-le et acceptez-les : rien d’autre ne change.': '{platform} asks for new permissions for this account (posting, comments, stats or messages). Reconnect it and accept them: nothing else changes.',
+  'Messenger n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne. Répondez depuis la boîte de réception de la Page.': 'Messenger only allows a reply within 24 hours of the person’s last message. Reply from the Page’s inbox.',
+  '{n} publications': '{n} posts',
+  '{n} publication': '{n} post',
 }
 export default EN

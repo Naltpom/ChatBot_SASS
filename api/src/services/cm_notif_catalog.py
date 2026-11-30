@@ -45,7 +45,7 @@ CATEGORY_LABEL = {
     "admin": ("Administration", "Administration"),
 }
 LEVEL_LABEL = {"critique": ("Critique", "Critical"), "important": ("Important", "Important"), "info": ("Info", "Info")}
-PLATFORMS = ("tiktok", "youtube", "instagram")
+PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook")
 
 
 @dataclass(frozen=True)
@@ -89,7 +89,7 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
     NotifType("permissions", "Nouvelles permissions à accorder", "New permissions to grant",
               "Une reconnexion active les commentaires ou les messages du compte.",
               "Reconnecting turns on the account's comments or messages.",
-              "important", "important", platforms=("instagram", "youtube"), email=True,
+              "important", "important", platforms=("instagram", "youtube", "threads", "facebook"), email=True,
               instagram_api_only=True, bell_kind="reconnect"),
     NotifType("storage", "Stockage presque plein ou plein", "Storage almost full or full",
               "Google Drive à 90 % puis à 100 % : les nouvelles publications sont bloquées quand il est plein.",
@@ -106,8 +106,9 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "Vidéos préparées automatiquement depuis votre Drive.", "Videos prepared automatically from your Drive.",
               "publications", "info", account=False, bell_kind="drafts_ready"),
     NotifType("comments", "Nouveaux commentaires", "New comments",
-              "Sur YouTube et Instagram.", "On YouTube and Instagram.",
-              "communaute", "info", platforms=("youtube", "instagram"), bell_kind="comments", legacy="comments"),
+              "Sur YouTube, Instagram, Threads et Facebook.", "On YouTube, Instagram, Threads and Facebook.",
+              "communaute", "info", platforms=("youtube", "instagram", "threads", "facebook"), bell_kind="comments",
+              legacy="comments"),
     NotifType("messages", "Messages privés Instagram", "Instagram direct messages",
               "Comptes Instagram connectés officiellement.", "Instagram accounts connected officially.",
               "communaute", "info", platforms=("instagram",), instagram_api_only=True, bell_kind="messages",

@@ -7,6 +7,9 @@ D'où viennent les commentaires :
 - Instagram géré par la routine : la routine remonte les commentaires (`POST /routine/comments`) et
   exécute les actions demandées dans cm (`GET /routine/actions`) avec ses propres accès ;
 - YouTube : lecture avec `youtube.readonly` (déjà accordé) ; répondre / masquer : `youtube.force-ssl` ;
+- Threads : réponses sous les publications (`threads_read_replies` ; répondre / masquer : `threads_manage_replies`) ;
+- Pages Facebook : commentaires des vidéos et Reels (`pages_read_engagement`, auteurs : `pages_read_user_content` ;
+  répondre / masquer : `pages_manage_engagement` ; réponse privée Messenger : `pages_messaging`) ;
 - TikTok : pas d'API de commentaires pour cette application.
 
 Sans la permission, rien n'est inventé : l'action renvoie « permission en attente ».
@@ -22,10 +25,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import IG_MODE_API, IG_MODE_ROUTINE, CmComment, CmVideo, InstagramAccount
+from src.models.cm import IG_MODE_API, IG_MODE_ROUTINE, CmComment, CmVideo, FacebookPage, InstagramAccount, ThreadsAccount
 from src.models.youtube import YouTubeAccount
 from src.services import cm_service as cm
+from src.services import facebook_service as fb
 from src.services import instagram_service as ig
+from src.services import threads_service as th
 from src.services import youtube_service as yt
 from src.services.rate_limit import SingleUseTokens
 
@@ -34,7 +39,11 @@ logger = logging.getLogger(__name__)
 SYNC_EVERY = timedelta(minutes=15)
 # YouTube n'a pas de webhook pour les commentaires (Instagram, si) : relu plus souvent, mais seulement les
 # vidéos dont le nombre de commentaires a changé (1 unité de quota pour toutes, au lieu d'une par vidéo).
-SYNC_EVERY_BY = {"instagram": SYNC_EVERY, "youtube": timedelta(minutes=5)}
+SYNC_EVERY_BY = {"instagram": SYNC_EVERY, "youtube": timedelta(minutes=5), "threads": timedelta(minutes=10),
+                 "facebook": SYNC_EVERY}
+# Comptes dont la boîte de réception se lit par l'API.
+INBOX_MODELS = (("instagram", InstagramAccount), ("youtube", YouTubeAccount), ("threads", ThreadsAccount),
+                ("facebook", FacebookPage))
 _yt_counts: dict[str, int] = {}
 VIDEO_WINDOW = timedelta(days=30)
 VIDEOS_PER_ACCOUNT = 15
@@ -57,6 +66,13 @@ PENDING = {
     "reconnect_yt": "Reconnectez cette chaîne (page Comptes, « Activer ») pour lire et répondre aux commentaires YouTube "
                     "depuis Chapote : la permission est disponible, il suffit de l'accepter.",
     "routine_dm": "Les messages de ce compte (géré par la routine) se lisent dans Instagram.",
+    "reconnect_th": "Reconnectez ce profil Threads (page Comptes, « Activer ») pour lire et répondre aux réponses depuis "
+                    "Chapote : la permission est disponible, il suffit de l'accepter.",
+    "reconnect_fb": "Reconnectez cette Page Facebook (page Comptes, « Activer ») en acceptant toutes les autorisations pour "
+                    "lire et répondre aux commentaires et messages depuis Chapote.",
+    "messages_fb": "Permission Messenger (pages_messaging) pas encore accordée pour cette Page : reconnectez-la en "
+                   "l'acceptant.",
+    "dm_platform": "Messages privés : Instagram et Pages Facebook seulement.",
 }
 
 
@@ -75,6 +91,15 @@ def capabilities(platform: str, acc) -> dict:
         upgrade = not ok and bool(yt.missing_scopes(acc))      # permission validée : il suffit de reconnecter
         return {"read": ok, "reply": ok, "hide": ok, "private_reply": False, "messages": False, "reconnect": upgrade,
                 "source": "api", "notice": None if ok else PENDING["reconnect_yt" if upgrade else "read_yt"]}
+    if platform == "threads":
+        r, m = th.has_scope(acc, th.SCOPE_READ_REPLIES), th.has_scope(acc, th.SCOPE_MANAGE_REPLIES)
+        return {"read": r, "reply": m, "hide": m, "private_reply": False, "messages": False, "source": "api",
+                "reconnect": not (r and m), "notice": None if r and m else PENDING["reconnect_th"]}
+    if platform == "facebook":
+        r, m = fb.has_scope(acc, fb.SCOPE_ENGAGEMENT), fb.has_scope(acc, fb.SCOPE_MANAGE_ENGAGEMENT)
+        dm = fb.has_scope(acc, fb.SCOPE_MESSAGING)
+        return {"read": r, "reply": m, "hide": m, "private_reply": dm, "messages": dm, "source": "api",
+                "reconnect": not (r and m and dm), "notice": None if r and m and dm else PENDING["reconnect_fb"]}
     if acc.mode == IG_MODE_ROUTINE:
         return {"read": True, "reply": True, "hide": True, "private_reply": True, "messages": False,
                 "source": "routine", "notice": None}
@@ -93,7 +118,8 @@ def comment_out(c: CmComment, names: dict) -> dict:
             "published_at": cm.iso(c.published_at), "status": c.status, "reply_text": c.reply_text,
             "replied_at": cm.iso(c.replied_at), "private_replied_at": cm.iso(c.private_replied_at),
             "pending": (c.pending_action or {}).get("type"), "error": c.action_error,
-            "profile_url": (f"https://www.instagram.com/{c.author}/" if c.platform == "instagram" and c.author else None),
+            "profile_url": (f"https://www.instagram.com/{c.author}/" if c.platform == "instagram" and c.author
+                            else f"https://www.threads.com/@{c.author}" if c.platform == "threads" and c.author else None),
             "dm_url": (f"https://ig.me/m/{c.author}" if c.platform == "instagram" and c.author else None)}
 
 
@@ -135,7 +161,22 @@ def _is_own(acc, platform: str, row: CmComment) -> bool:
             or bool(row.author_id) and row.author_id in {str(getattr(acc, "ig_user_id", "") or ""), str(getattr(acc, "ig_app_user_id", "") or "")}
     if platform == "youtube":
         return bool(row.author_id) and row.author_id == (getattr(acc, "channel_id", None) or "")
+    if platform == "threads":
+        mine = (getattr(acc, "username", None) or "").lower()
+        return bool(mine) and (row.author or "").lstrip("@").lower() == mine
+    if platform == "facebook":
+        return bool(row.author_id) and row.author_id == str(getattr(acc, "page_id", "") or "")
     return False
+
+
+def _fb_item(c: dict) -> dict:
+    frm = c.get("from") or {}
+    return {"id": c.get("id"), "text": c.get("message"), "username": frm.get("name"), "user_id": frm.get("id"),
+            "like_count": c.get("like_count"), "timestamp": c.get("created_time")}
+
+
+def _th_item(c: dict) -> dict:
+    return {"id": c.get("id"), "text": c.get("text"), "username": c.get("username"), "timestamp": c.get("timestamp")}
 
 
 async def _video_title(db: AsyncSession, platform: str, acc_id: int, media_id: str) -> tuple[Optional[str], Optional[str]]:
@@ -187,6 +228,25 @@ def _yt_item(c: dict) -> dict:
 async def _sync_video(db: AsyncSession, platform: str, acc, v: CmVideo, token: str) -> int:
     """Commentaires (et réponses) d'UNE vidéo, par l'API. Pas de commit."""
     n = 0
+    if platform == "threads":
+        for c in await th.conversation(token, v.external_id):
+            parent = str((c.get("replied_to") or {}).get("id") or "")
+            row = await upsert(db, acc, platform, _th_item(c), media_id=v.external_id, title=v.title, url=v.url,
+                               parent=parent if parent and parent != v.external_id else None)
+            if row is not None:
+                if c.get("hide_status") == "HIDDEN" and row.status == "new":
+                    row.status = "hidden"
+                n += 1
+        return n
+    if platform == "facebook":
+        for c in await fb.object_comments(token, v.external_id):
+            if await upsert(db, acc, platform, _fb_item(c), media_id=v.external_id, title=v.title, url=v.url):
+                n += 1
+            for r in ((c.get("comments") or {}).get("data") or []):
+                if await upsert(db, acc, platform, _fb_item(r), media_id=v.external_id, title=v.title, url=v.url,
+                                parent=c.get("id")):
+                    n += 1
+        return n
     if platform == "instagram":
         for c in await ig.media_comments(token, v.external_id):
             if await upsert(db, acc, platform, c, media_id=v.external_id, title=v.title, url=v.url):
@@ -195,18 +255,20 @@ async def _sync_video(db: AsyncSession, platform: str, acc, v: CmVideo, token: s
                 if await upsert(db, acc, platform, r, media_id=v.external_id, title=v.title, url=v.url, parent=c.get("id")):
                     n += 1
         return n
-    for th in await yt.comment_threads(token, v.external_id):
-        top = (th.get("snippet") or {}).get("topLevelComment") or {}
+    for thread in await yt.comment_threads(token, v.external_id):
+        top = (thread.get("snippet") or {}).get("topLevelComment") or {}
         if await upsert(db, acc, platform, _yt_item(top), media_id=v.external_id, title=v.title, url=v.url):
             n += 1
-        for r in ((th.get("replies") or {}).get("comments") or []):    # réponses du fil
+        for r in ((thread.get("replies") or {}).get("comments") or []):    # réponses du fil
             if await upsert(db, acc, platform, _yt_item(r), media_id=v.external_id, title=v.title, url=v.url, parent=top.get("id")):
                 n += 1
     return n
 
 
 async def _token(db: AsyncSession, platform: str, acc) -> str:
-    return await (ig.valid_token(db, acc) if platform == "instagram" else yt.valid_access_token(db, acc))
+    if platform in ("instagram", "threads", "facebook"):
+        return await cm.service(platform).valid_token(db, acc)
+    return await yt.valid_access_token(db, acc)
 
 
 async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False) -> int:
@@ -221,7 +283,7 @@ async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False
                                .order_by(CmVideo.published_at.desc()).limit(VIDEOS_PER_ACCOUNT))).scalars().all()
     n = 0
     token = await _token(db, platform, acc)
-    if platform == "instagram":
+    if platform != "youtube":
         for v in videos:
             n += await _sync_video(db, platform, acc, v, token)
     else:
@@ -255,7 +317,7 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
     done = 0
     from src.services import cm_keywords          # comptes avec une réponse automatique : relus toutes les 5 min
     fast = await cm_keywords.auto_accounts(db)
-    for platform, model in (("instagram", InstagramAccount), ("youtube", YouTubeAccount)):
+    for platform, model in INBOX_MODELS:
         ids = (await db.execute(select(model.id).where(model.revoked_at.is_(None)))).scalars().all()
         for acc_id in ids:
             if done >= batch:
@@ -288,17 +350,19 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
     caps = capabilities(c.platform, acc)
     if c.platform == "tiktok":
         raise pending("tiktok")
-    if kind == "private_reply" and c.platform != "instagram":
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Réponse privée : Instagram seulement.")
+    if kind == "private_reply" and c.platform not in ("instagram", "facebook"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Réponse privée : Instagram et Pages Facebook seulement.")
     # Instagram officiel sans la permission : un commentaire présent ici a été remonté par la
     # routine, qui a les accès -> l'action lui est confiée (comme pour un compte « routine »).
     if c.platform == "instagram" and caps["source"] == "api" and not caps["reply" if kind != "private_reply" else "private_reply"]:
         caps = {**caps, "source": "routine", "reply": True, "hide": True, "private_reply": True}
     if not caps["reply" if kind == "reply" else "hide" if kind == "hide" else "private_reply"]:
-        raise pending("reply_yt" if c.platform == "youtube" else ("messages_ig" if kind == "private_reply" else "comments_ig"))
+        raise pending({"youtube": "reply_yt", "threads": "reconnect_th", "facebook": "reconnect_fb"}.get(
+            c.platform, "messages_ig" if kind == "private_reply" else "comments_ig"))
     if kind == "private_reply" and c.published_at and utcnow() - c.published_at > timedelta(days=PRIVATE_REPLY_DAYS):
+        where = "Facebook" if c.platform == "facebook" else "Instagram"
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "Instagram n'autorise la réponse privée que 7 jours après le commentaire : écrivez-lui depuis Instagram.")
+                            f"{where} n'autorise la réponse privée que 7 jours après le commentaire : écrivez-lui depuis {where}.")
     if kind == "private_reply" and c.private_replied_at:
         raise HTTPException(status.HTTP_409_CONFLICT, "Une réponse privée a déjà été envoyée pour ce commentaire.")
     now = utcnow()
@@ -308,7 +372,21 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
         await db.commit()
         return c
     try:
-        if c.platform == "instagram":
+        if c.platform == "threads":
+            token = await th.valid_token(db, acc)
+            if kind == "reply":
+                await th.reply(token, acc.threads_user_id, c.external_id, text or "")
+            else:
+                await th.hide_reply(token, c.external_id, True)
+        elif c.platform == "facebook":
+            token = await fb.valid_token(db, acc)
+            if kind == "reply":
+                await fb.reply_comment(token, c.external_id, text or "")
+            elif kind == "hide":
+                await fb.hide_comment(token, c.external_id, True)
+            else:
+                await fb.private_reply(token, acc.page_id, c.external_id, text or "")
+        elif c.platform == "instagram":
             token = await ig.valid_token(db, acc)
             if kind == "reply":
                 await ig.reply_comment(token, c.external_id, text or "")
@@ -322,11 +400,14 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
                 await yt.reply_comment(token, c.parent_external_id or c.external_id, text or "")
             else:
                 await yt.hold_comment(token, c.external_id)
-    except (ig.InstagramError, yt.YouTubeError) as e:
+    except (th.ReconnectRequired, fb.ReconnectRequired):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Compte à reconnecter (page Comptes).")
+    except (ig.InstagramError, yt.YouTubeError, th.ThreadsError, fb.FacebookError) as e:
         code = getattr(e, "code", "")
         if code in ("scope_missing", "insufficientPermissions", "forbidden", "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
                     "PERMISSION_DENIED"):
-            raise pending("reply_yt" if c.platform == "youtube" else "comments_ig")
+            raise pending({"youtube": "reply_yt", "threads": "reconnect_th", "facebook": "reconnect_fb"}.get(
+                c.platform, "comments_ig"))
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe() if hasattr(e, "describe") else str(e))
     done(c, kind, text, user_id, now)
     await db.commit()
@@ -342,7 +423,11 @@ async def unhide(db: AsyncSession, c: CmComment, acc) -> None:
             await ig.hide_comment(await ig.valid_token(db, acc), c.external_id, False)
         elif c.platform == "youtube":
             await yt.hold_comment(await yt.valid_access_token(db, acc), c.external_id, hidden=False)
-    except (ig.InstagramError, yt.YouTubeError) as e:
+        elif c.platform == "threads":
+            await th.hide_reply(await th.valid_token(db, acc), c.external_id, False)
+        elif c.platform == "facebook":
+            await fb.hide_comment(await fb.valid_token(db, acc), c.external_id, False)
+    except (ig.InstagramError, yt.YouTubeError, th.ThreadsError, fb.FacebookError) as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe() if hasattr(e, "describe") else str(e))
 
 
@@ -360,7 +445,7 @@ def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], w
 
 
 async def account_of(db: AsyncSession, platform: str, account_id: int):
-    model = {"instagram": InstagramAccount, "youtube": YouTubeAccount}.get(platform)
+    model = dict(INBOX_MODELS).get(platform)
     return await db.get(model, account_id) if model else None
 
 

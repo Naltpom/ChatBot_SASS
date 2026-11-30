@@ -40,6 +40,7 @@ test('filtre par plateforme et recherche sans accents', () => {
   assert.deepEqual(filterAccounts(list, { platform: 'tiktok' }).map(a => a.id), [1, 3])
   assert.deepEqual(filterAccounts(list, { q: 'eleo' }).map(a => a.id), [1])
   assert.deepEqual(platformsOf(list), ['tiktok', 'youtube'])
+  assert.deepEqual(platformsOf([acc('facebook', 5), acc('threads', 4), acc('tiktok', 1)]), ['tiktok', 'threads', 'facebook'])
 })
 
 test('sections par groupe, puis « Sans groupe »', () => {

@@ -1,5 +1,5 @@
 // Un commentaire (page Commentaires, fiche vidéo). Sobre : avatar, @pseudo, plateforme et heure,
-// le texte ; une action visible (Répondre, et Réponse privée sur Instagram), le reste dans « … ».
+// le texte ; une action visible (Répondre, et Réponse privée sur Instagram et Facebook), le reste dans « … ».
 // La réponse s'ouvre sous le commentaire ; envoyée, elle s'affiche en bulle « Vous ».
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -105,7 +105,7 @@ export function CommentCard({ c, onChanged, canEdit, template, feed }:
   const [copied, setCopied] = useState(false)
   const keyword = template !== undefined
   const personal = (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
-  const canPrivate = c.can_private_reply ?? (c.platform === 'instagram' && !c.private_replied_at)
+  const canPrivate = c.can_private_reply ?? ((c.platform === 'instagram' || c.platform === 'facebook') && !c.private_replied_at)
   const [bg, fg] = tint(c.author)
   const run = async (fn: () => Promise<Comment>) => {
     setBusy(true); setErr('')

@@ -4,8 +4,7 @@ const EN: Record<string, string> = {
   'Les comptes où Chapote publie et lit vos commentaires.': 'The accounts where Chapote posts and reads your comments.',
   'Connecter un compte': 'Connect an account',
   'Connectez votre premier compte': 'Connect your first account',
-  'Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube et Instagram. Choisissez la plateforme : sa page de connexion s’ouvre.':
-    'Chapote posts your videos and reads your comments on TikTok, YouTube and Instagram. Pick the platform: its sign-in page opens.',
+  'Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube, Instagram, Threads et Facebook. Choisissez la plateforme : sa page de connexion s’ouvre.': 'Chapote posts your videos and reads your comments on TikTok, YouTube, Instagram, Threads and Facebook. Pick the platform: its sign-in page opens.',
   'Aucun compte ici.': 'No accounts here.',
   'Pour organiser vos comptes en groupes ou les partager :': 'To organize your accounts into groups or share them:',
   'Filtrer les comptes': 'Filter accounts',
@@ -227,6 +226,26 @@ const EN: Record<string, string> = {
   'Supprimé le {date}': 'Deleted on {date}',
   'effacé le {date}': 'erased on {date}',
   'Effacer maintenant': 'Erase now',
+  // Threads et Pages Facebook
+  'Votre profil Threads : la connexion se fait chez Threads, puis vous revenez ici.': 'Your Threads profile: you sign in on Threads, then come back here.',
+  'Vous choisissez ensuite les Pages à connecter (il faut pouvoir y publier).': 'You then choose the Pages to connect (you need to be able to post on them).',
+  'Connecter Threads': 'Connect Threads',
+  'Connecter une Page Facebook': 'Connect a Facebook Page',
+  'Aucune Page Facebook trouvée. Vérifiez que vous gérez une Page et que vous l’avez autorisée sur l’écran de Facebook, puis recommencez.': 'No Facebook Page found. Check that you manage a Page and that you allowed it on the Facebook screen, then try again.',
+  'Cochez les Pages que Chapote peut gérer : publier, lire les statistiques, les commentaires et les messages.': 'Tick the Pages Chapote may manage: post, read stats, comments and messages.',
+  'Certaines permissions n’ont pas été accordées : quelques fonctions resteront indisponibles. Vous pourrez reconnecter plus tard pour les donner.': 'Some permissions were not granted: a few features will stay unavailable. You can reconnect later to grant them.',
+  'Pages Facebook': 'Facebook Pages',
+  'déjà connectée': 'already connected',
+  'Rôle insuffisant pour publier': 'Role not sufficient to post',
+  'Connecter {n} Pages': 'Connect {n} Pages',
+  'Connecter la Page': 'Connect the Page',
+  'Ce choix est valable 15 minutes.': 'This choice is valid for 15 minutes.',
+  '{n} Pages n’ont pas pu être connectées :': '{n} Pages could not be connected:',
+  'Une Page n’a pas pu être connectée :': 'One Page could not be connected:',
+  '{n} Pages Facebook connectées et ajoutées au groupe.': '{n} Facebook Pages connected and added to the group.',
+  '{n} Pages Facebook connectées.': '{n} Facebook Pages connected.',
+  'Connexion des Pages Facebook': 'Connecting Facebook Pages',
+  'Page Facebook': 'Facebook Page',
 }
 
 export default EN

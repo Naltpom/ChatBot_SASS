@@ -6,7 +6,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LiveCount, SearchBox, SortControl, SortTh, useListState, useMorePages } from '../components/list'
 import { PlatformLogo } from '../components/PlatformLogo'
-import { getVideosPage, PLATFORM_LABEL, PLATFORMS, type Platform } from '../api'
+import { getVideosPage, PLATFORM_LABEL, type Platform } from '../api'
+import { chipPlatforms } from './accounts-logic'
 import { Empty, Icon, Msg, PlatformTag, Skeleton } from '../components/ui'
 import { fmtDate, fmtDuration, num, pct, short } from '../format'
 import { useLoad, useSession } from '../session'
@@ -19,7 +20,7 @@ const SORTS: [Sort, string][] = [['recent', 'Date de publication'], ['views', 'V
 export default function Videos() {
   const [platform, setPlatform] = useState<'' | Platform>('')
   const list = useListState<Sort>('recent', s => (s === 'title' ? 'asc' : 'desc'))
-  const { scope } = useSession()
+  const { scope, accounts } = useSession()
   const opts = { platform, sort: list.sort, order: list.order, q: list.q || undefined, limit: 30 }
   // Première page via le cache partagé, pages suivantes au défilement (curseur X-Next-Cursor).
   const first = useLoad(s => getVideosPage(s, opts), [platform, list.sort, list.order, list.q])
@@ -41,7 +42,7 @@ export default function Videos() {
       <LiveCount n={videos.data?.length ?? null} more={!!next} what={t('vidéos')} />
       <div className="chips" role="group" aria-label={t('Plateforme')}>
         <button type="button" className="chip" aria-pressed={platform === ''} onClick={() => setPlatform('')}>{t('Toutes')}</button>
-        {PLATFORMS.map(p => (
+        {chipPlatforms(accounts).map(p => (
           <button key={p} type="button" className="chip" aria-pressed={platform === p} onClick={() => setPlatform(p)}>
             <PlatformLogo platform={p} size={14} />{PLATFORM_LABEL[p]}
           </button>

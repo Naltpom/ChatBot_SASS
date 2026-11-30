@@ -260,6 +260,39 @@ class Settings(BaseSettings):
     # Meta (Webhooks > Instagram > URL de rappel https://cm.chapote.fr/api/cm/instagram/webhook).
     INSTAGRAM_WEBHOOK_VERIFY_TOKEN: str | None = None
 
+    # --- Threads (API Threads, app Meta « Chapote Publisher ») ---
+    # ID et clé secrète de l'app THREADS (différents de l'app Meta : Cas d'utilisation → Accéder à l'API Threads
+    # → Paramètres). Vides = connexion Threads désactivée. La clé signe aussi les rappels de désautorisation /
+    # suppression des données (https://cm.chapote.fr/api/cm/threads/deauthorize et …/data-deletion).
+    THREADS_APP_ID: str | None = None
+    THREADS_APP_SECRET: str | None = None
+    THREADS_REDIRECT_URI: str = "https://cm.chapote.fr/threads/callback"
+    # Doc Meta (get-access-tokens-and-permissions) : threads.com/oauth/authorize, API graph.threads.com/v1.0.
+    THREADS_AUTHORIZE_URL: str = "https://threads.com/oauth/authorize"
+    THREADS_GRAPH_BASE: str = "https://graph.threads.com"
+    THREADS_API_VERSION: str = "v1.0"
+    # Accès avancé validé par Meta : faux = seuls les testeurs Threads de l'app peuvent se connecter.
+    THREADS_APP_REVIEWED: bool = False
+
+    # --- Pages Facebook (Facebook Login for Business, même app Meta) ---
+    # ID et clé secrète de l'app Meta (Paramètres de l'app → Général). La clé signe les rappels
+    # https://cm.chapote.fr/api/cm/facebook/deauthorize et …/data-deletion, et les webhooks Messenger.
+    META_APP_ID: str | None = None
+    META_APP_SECRET: str | None = None
+    # Configuration Facebook Login for Business (créée dans l'app, type « jeton d'accès utilisateur ») : elle porte
+    # les permissions ; le dialogue ne reçoit pas de `scope`. Vide = connexion Facebook désactivée.
+    FB_LOGIN_CONFIG_ID: str | None = None
+    FACEBOOK_REDIRECT_URI: str = "https://cm.chapote.fr/facebook/callback"
+    FACEBOOK_DIALOG_BASE: str = "https://www.facebook.com"
+    FACEBOOK_GRAPH_BASE: str = "https://graph.facebook.com"
+    FACEBOOK_VIDEO_BASE: str = "https://graph-video.facebook.com"
+    # Dernière version de l'API Graph (changelog Meta : v27.0, 4 novembre 2026).
+    FACEBOOK_API_VERSION: str = "v27.0"
+    FACEBOOK_APP_REVIEWED: bool = False
+    # Webhook Messenger (messages des Pages) : jeton libre, recopié dans Meta (Webhooks > Page > URL de rappel
+    # https://cm.chapote.fr/api/cm/facebook/webhook).
+    FACEBOOK_WEBHOOK_VERIFY_TOKEN: str | None = None
+
     # --- Notifications du navigateur (Web Push) sur cm.chapote.fr ---
     # Paire de clés VAPID (base64url : clé publique P-256 non compressée, clé privée brute de 32 octets),
     # générée une fois : `python -m src.services.web_push`. Vides = Web Push désactivé (la cloche marche quand même).

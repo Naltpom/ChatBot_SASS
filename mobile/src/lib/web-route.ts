@@ -16,7 +16,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/quoi-de-neuf\/?$/, '/whats-new'],
 ]
 
-const ACCOUNT_KEY = /^(tiktok|youtube|instagram):\d{1,10}$/
+const ACCOUNT_KEY = /^(tiktok|youtube|instagram|threads|facebook):\d{1,10}$/
 
 /** Paramètres de la page du site → ceux de l'écran de l'app (noms anglais côté app). */
 const PARAMS: Record<string, Record<string, string>> = {

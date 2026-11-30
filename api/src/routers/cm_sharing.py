@@ -344,7 +344,7 @@ async def leave(body: LeaveIn, db: AsyncSession = Depends(get_db), user: User = 
 # --------------------------------------------------------------------------
 
 class AccountRef(BaseModel):
-    platform: Literal["tiktok", "youtube", "instagram"]
+    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
     account_id: int
 
 

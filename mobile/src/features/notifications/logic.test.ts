@@ -39,7 +39,9 @@ test('Personnalisé : types coupés comptés, cochés et décochés', () => {
 test('?compte= : seulement une clé valide', () => {
   assert.equal(parseAccountKey('instagram:9'), 'instagram:9')
   assert.equal(parseAccountKey(' youtube:012 '), 'youtube:12')
-  assert.equal(parseAccountKey('facebook:9'), null)
+  assert.equal(parseAccountKey('threads:12'), 'threads:12')
+  assert.equal(parseAccountKey('facebook:7'), 'facebook:7')
+  assert.equal(parseAccountKey('twitter:9'), null)
   assert.equal(parseAccountKey('instagram:abc'), null)
   assert.equal(parseAccountKey(null), null)
 })

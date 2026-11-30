@@ -1,13 +1,15 @@
-// Évolution jour par jour, une courbe par plateforme (couleurs fixes : TikTok, YouTube, Instagram), NON empilées : chaque
+// Évolution jour par jour, une courbe par plateforme (couleurs fixes : TikTok, YouTube, Instagram, Threads, Facebook), NON empilées : chaque
 // courbe se lit sur l'axe, on compare les plateformes d'un coup d'œil. Deux lectures :
 //   « Par jour » (gain du jour : vues faites, abonnés gagnés ou perdus) et « Cumul » (total depuis la création des comptes).
 // Survol : repère vertical + infobulle (chaque plateforme et le total). Légende toujours visible, vue en tableau à côté.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { PLATFORM_LABEL, type Platform, type SeriesPoint, type SeriesValues } from '../api'
+import { PLATFORM_LABEL, PLATFORMS, type Platform, type SeriesPoint, type SeriesValues } from '../api'
 import { num, short, signed } from '../format'
 import { locale, t } from '../i18n'
 
-const COLORS: Record<Platform, string> = { tiktok: 'var(--tiktok)', youtube: 'var(--youtube)', instagram: 'var(--instagram)' }
+const COLORS: Record<Platform, string> = {
+  tiktok: 'var(--tiktok)', youtube: 'var(--youtube)', instagram: 'var(--instagram)', threads: 'var(--threads)', facebook: 'var(--facebook)',
+}
 const PAD_L = 48, PAD_R = 8, PAD_T = 12, PAD_B = 26
 
 export type ChartMode = 'daily' | 'total'
@@ -33,7 +35,7 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
     return () => ro.disconnect()
   }, [asTable])
 
-  const platforms = useMemo(() => (['tiktok', 'youtube', 'instagram'] as Platform[])
+  const platforms = useMemo(() => PLATFORMS
     .filter(p => series.some(pt => pt.by_platform[p]?.[field] != null)), [series, field])
   const get = (pt: SeriesPoint, p: Platform) => pt.by_platform[p]?.[field] ?? null
   const totals = series.map(pt => {
@@ -153,7 +155,7 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
             ? t('Vues faites chaque jour, toutes vidéos confondues (écart entre deux relevés). Un compte ajouté n’apporte pas son historique.')
             : t('Abonnés gagnés chaque jour, désabonnements déduits.'))
           : (metric === 'views'
-            ? t('Total depuis la création de chaque compte : Instagram et YouTube comptent aussi leurs anciennes vidéos.')
+            ? t('Total depuis la création de chaque compte : Instagram, YouTube, Threads et Facebook comptent aussi leurs anciennes publications.')
             : t('Nombre d’abonnés de chaque compte, jour par jour.'))}
         {since ? ` ${t('Chiffres relevés par Chapote depuis le {day} : rien avant cette date.', { day: since })}` : ''}
       </p>

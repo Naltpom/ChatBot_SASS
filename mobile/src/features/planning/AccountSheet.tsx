@@ -12,12 +12,15 @@ import { accKey, groupAccounts, unavailable } from './compose'
 
 type Row = { type: 'group'; g: Group; members: Account[] } | { type: 'other' } | { type: 'acc'; a: Account; in: string }
 
-export function AccountSheet({ visible, onClose, picked, onChange, detail }: {
+export function AccountSheet({ visible, onClose, picked, onChange, detail, why }: {
   visible: boolean; onClose: () => void; picked: string[]
   /** Nouvelle liste de clés, et les comptes (objets) ajoutés. */
   onChange: (keys: string[], added: Account[]) => void
   detail: (a: Account) => string
+  /** Autre raison de griser un compte (ex. : réseau qui n'accepte pas les publications texte). */
+  why?: (a: Account) => string | null
 }) {
+  const unavailableHere = (a: Account) => unavailable(a) ?? why?.(a) ?? null
   const { c } = useTheme()
   const [input, setInput] = useState('')
   const [q, setQ] = useState('')
@@ -46,7 +49,7 @@ export function AccountSheet({ visible, onClose, picked, onChange, detail }: {
   }, [groups, accounts])
 
   const toggle = (a: Account) => {
-    if (unavailable(a)) return
+    if (unavailableHere(a)) return
     Haptics.selectionAsync().catch(() => {})
     const k = accKey(a)
     if (picked.includes(k)) onChange(picked.filter(x => x !== k), [])
@@ -54,7 +57,7 @@ export function AccountSheet({ visible, onClose, picked, onChange, detail }: {
   }
   const toggleGroup = (members: Account[]) => {
     Haptics.selectionAsync().catch(() => {})
-    const ok = members.filter(a => !unavailable(a))
+    const ok = members.filter(a => !unavailableHere(a))
     const full = ok.length > 0 && ok.every(a => picked.includes(accKey(a)))
     if (full) onChange(picked.filter(k => !ok.some(a => accKey(a) === k)), [])
     else { const add = ok.filter(a => !picked.includes(accKey(a))); onChange([...picked, ...add.map(accKey)], add) }
@@ -83,7 +86,7 @@ export function AccountSheet({ visible, onClose, picked, onChange, detail }: {
           renderItem={({ item: r }) => {
             if (r.type === 'other') return <Txt small bold muted style={{ paddingTop: space.md, paddingBottom: 4 }}>{t('Autres comptes')}</Txt>
             if (r.type === 'group') {
-              const ok = r.members.filter(a => !unavailable(a))
+              const ok = r.members.filter(a => !unavailableHere(a))
               const full = ok.length > 0 && ok.every(a => picked.includes(accKey(a)))
               return (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: space.md, paddingBottom: 4 }}>
@@ -93,12 +96,12 @@ export function AccountSheet({ visible, onClose, picked, onChange, detail }: {
                 </View>
               )
             }
-            const a = r.a, why = unavailable(a), on = picked.includes(accKey(a))
+            const a = r.a, off = unavailableHere(a), on = picked.includes(accKey(a))
             return (
-              <Pressable onPress={() => toggle(a)} disabled={!!why} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: !!why }}
-                accessibilityLabel={`${a.name || PLATFORM_LABEL[a.platform]}, ${why ? t(why) : detail(a)}`}
+              <Pressable onPress={() => toggle(a)} disabled={!!off} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: !!off }}
+                accessibilityLabel={`${a.name || PLATFORM_LABEL[a.platform]}, ${off ? t(off) : detail(a)}`}
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: 6,
-                  borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.border, opacity: why ? 0.5 : pressed ? 0.7 : 1 })}>
+                  borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.border, opacity: off ? 0.5 : pressed ? 0.7 : 1 })}>
                 <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: on ? c.primary : c.borderStrong,
                   backgroundColor: on ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                   {on ? <Icon name="check" size={15} color={c.onPrimary} strokeWidth={3} /> : null}
@@ -106,7 +109,7 @@ export function AccountSheet({ visible, onClose, picked, onChange, detail }: {
                 <Avatar src={a.avatar_url} name={a.name} platform={a.platform} size={36} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Txt bold numberOfLines={1}>{a.name || PLATFORM_LABEL[a.platform]}</Txt>
-                  <Txt small color={why ? c.danger : c.muted} numberOfLines={1}>{why ? t(why) : detail(a)}</Txt>
+                  <Txt small color={off ? c.danger : c.muted} numberOfLines={1}>{off ? t(off) : detail(a)}</Txt>
                 </View>
               </Pressable>
             )

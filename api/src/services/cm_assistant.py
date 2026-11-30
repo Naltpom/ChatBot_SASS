@@ -58,7 +58,8 @@ TOKEN_SCOPE = "cm_assistant:read"
 TOKEN_TTL = timedelta(minutes=5)
 TOKEN_ALG = "HS256"
 KINDS = ("stats", "planning", "captions")
-PLATFORM_LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram"}
+PLATFORM_LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "threads": "Threads",
+                  "facebook": "Facebook"}
 PROVIDER_LABEL = {"anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google (Gemini)"}
 PARIS = ZoneInfo("Europe/Paris")
 MAX_ITEMS = 10

@@ -36,7 +36,7 @@ import { t } from '../../i18n'
 const DEFAULT_LEAD = 20
 const DEFAULT_MAX = 1024 * 1024 * 1024
 const keyOf = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
-const HINT: Record<Platform, string> = { tiktok: 'Compte TikTok', youtube: 'Chaîne YouTube (Shorts)', instagram: 'Compte pro ou créateur' }
+const HINT: Record<Platform, string> = { tiktok: 'Compte TikTok', youtube: 'Chaîne YouTube (Shorts)', instagram: 'Compte pro ou créateur', threads: 'Profil Threads', facebook: 'Page Facebook' }
 
 function useNow(every = 1000) {
   const [now, setNow] = useState(() => Date.now())

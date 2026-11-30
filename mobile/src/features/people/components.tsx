@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Share as RNShare, View } from 'react-native'
 import {
-  createGroup, createInviteLink, deleteGroup, GROUP_COLORS, openAuthorize, PLATFORM_LABEL, PLATFORMS, revokeInviteLinks, updateGroup,
+  createGroup, createInviteLink, deleteGroup, GROUP_COLORS, openAuthorize, PLATFORM_LABEL, revokeInviteLinks, updateGroup,
   type Account, type CmRole, type GroupColor, type Platform,
 } from '../../lib/api'
 import {
@@ -21,7 +21,7 @@ import {
   accKey, addableToGroup, filterAccounts, fromKey, hasPending, listTools, lockedSpace, platformsOf, RESERVED, ROLE_NAME, ROLES,
   sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
 } from './logic'
-import { SECTION_PAGE } from '../accounts/logic'
+import { offeredPlatforms, SECTION_PAGE } from '../accounts/logic'
 
 export const COLOR_LABEL: Record<GroupColor, string> = { blue: 'Bleu', orange: 'Orange', green: 'Vert', purple: 'Violet', pink: 'Rose', teal: 'Turquoise', amber: 'Ambre', slate: 'Gris',
   red: 'Rouge', indigo: 'Indigo', cyan: 'Cyan', lime: 'Citron vert', rose: 'Framboise', sky: 'Ciel', emerald: 'Émeraude', brown: 'Marron' }
@@ -269,7 +269,7 @@ export function GroupEditor({ group, onClose, onSaved }: { group: ManagedGroup |
 // ---------------------------------------------------------------------------
 
 export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose: () => void; onChanged: (text?: string) => void }) {
-  const { accounts, spaces, reloadGroups, refresh } = useSession()
+  const { accounts, spaces, reloadGroups, refresh, config } = useSession()
   const [shares, setShares] = useState<Share[] | null>(null)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
@@ -333,7 +333,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
                 : addable.length ? t('Ou connectez un nouveau compte directement dans ce groupe :')
                 : t('Aucun autre compte dans cet espace : connectez-en un directement dans ce groupe, il y entre tout de suite.')}</Txt>
               <Row wrap>
-                {PLATFORMS.map(p => (
+                {offeredPlatforms(config).map(p => (
                   <Button key={p} small icon="plus" title={PLATFORM_LABEL[p]} disabled={connecting != null}
                     onPress={() => { setConnecting(p); run(async () => {
                       await openAuthorize((await startOAuthInGroup(p, g.org_id ?? null, g.id)).authorize_url)

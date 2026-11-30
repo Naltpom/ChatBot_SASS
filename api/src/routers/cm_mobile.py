@@ -497,7 +497,8 @@ async def put_push(body: PushIn, request: Request, db: AsyncSession = Depends(ge
 WEB_SCOPE = "cm_mobile_web"
 WEB_TTL = timedelta(minutes=2)
 WEB_SESSION_TTL = timedelta(days=1)       # session ouverte dans le navigateur du téléphone par ce lien
-WEB_HOSTS = ("accounts.google.com", "www.tiktok.com", "www.instagram.com")
+WEB_HOSTS = ("accounts.google.com", "www.tiktok.com", "www.instagram.com", "threads.com", "www.threads.com",
+             "www.facebook.com")
 web_store = SingleUseTokens("rl:cmmobweb:", int(WEB_TTL.total_seconds()) + 30)
 web_limiter = RateLimiter("rl:cmmobweblink:", 60, 3600)
 

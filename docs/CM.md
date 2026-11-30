@@ -1,6 +1,7 @@
 # Gestion des réseaux sociaux — cm.chapote.fr
 
-Planning et publication d'une vidéo sur plusieurs comptes TikTok, YouTube (Shorts) et Instagram (Reels),
+Planning et publication d'une vidéo sur plusieurs comptes TikTok, YouTube (Shorts), Instagram (Reels), Threads et
+Pages Facebook (Threads et Facebook acceptent aussi image et texte ; Threads, le carrousel),
 maintenant ou à une heure précise, et chiffres de chaque compte (abonnés, vues, vidéos récentes).
 Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.fr`, `X-Chapote-App: cm`).
 
@@ -103,6 +104,8 @@ Un compte « routine » connecté ensuite officiellement garde sa ligne (histori
 | `TIKTOK_EXTRA_SCOPES` | vide tant que TikTok n'a pas validé les statistiques |
 | `TIKTOK_CM_REDIRECT_URI`, `YOUTUBE_CM_REDIRECT_URI` | vides par défaut (voir ci-dessous) |
 | `INSTAGRAM_CLIENT_ID`, `INSTAGRAM_CLIENT_SECRET`, `INSTAGRAM_REDIRECT_URI` | app Meta (vides = comptes « routine » seulement) |
+| `THREADS_APP_ID`, `THREADS_APP_SECRET`, `THREADS_REDIRECT_URI`, `THREADS_APP_REVIEWED` | app **Threads** (ID et clé propres, différents de l'app Meta). Clé vide = Threads désactivé |
+| `META_APP_ID`, `META_APP_SECRET`, `FB_LOGIN_CONFIG_ID`, `FACEBOOK_REDIRECT_URI`, `FACEBOOK_APP_REVIEWED`, `FACEBOOK_WEBHOOK_VERIFY_TOKEN` | Pages Facebook (Facebook Login for Business). Un des trois premiers vide = Facebook désactivé |
 | `CM_APP_AVAILABLE`, `CM_APP_OPEN_AT`, `CM_WAITLIST_START`, `CM_WAITLIST_SHOW_MIN`, `CM_APP_MAINTENANCE`, `CM_APP_MAINTENANCE_FIN`, `CM_ACCESS_EMAILS`, `CM_PLAY_TEST_URL` | lancement : bêta privée et maintenance (voir « Lancement ») |
 
 **Retours OAuth TikTok et YouTube.** Par défaut, une connexion lancée depuis cm revient par l'URI déjà déclarée
@@ -116,6 +119,47 @@ Instagram : URI de retour `https://cm.chapote.fr/instagram/callback` (Meta) ; ra
 désautorisation `https://cm.chapote.fr/api/cm/instagram/deauthorize` et suppression des données
 `https://cm.chapote.fr/api/cm/instagram/data-deletion`. Pages légales : `/legal/instagram-cgu`,
 `/legal/instagram-confidentialite`. Connexion Google : origine JavaScript `https://cm.chapote.fr`.
+
+## Threads et Pages Facebook (app Meta « Chapote Publisher »)
+
+`routers/cm_meta.py`, `services/threads_service.py`, `services/facebook_service.py`, `services/meta_graph.py` (appels,
+erreurs, `signed_request`, signature des webhooks), modèles `ThreadsAccount` / `FacebookPage` (migration
+`c1a0de5e5521`), tests `api/tests/test_cm_meta.py`. Mêmes règles que la connexion Instagram : state signé à usage
+unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnexion, jetons chiffrés, jamais loggés.
+
+- **Threads** : `POST /api/cm/threads/oauth/start` → `https://threads.com/oauth/authorize` (client_id = `THREADS_APP_ID`,
+  scopes `threads_basic, threads_content_publish, threads_read_replies, threads_manage_replies, threads_manage_insights,
+  threads_manage_mentions, threads_delete`) → `https://cm.chapote.fr/threads/callback` → `POST /api/cm/threads/oauth/exchange`
+  (code → jeton court → jeton long 60 j sur `graph.threads.com`, rafraîchi 10 j avant l'expiration par la tâche
+  planifiée). Déconnexion : `DELETE /api/cm/threads/accounts/{id}`.
+- **Pages Facebook** : `POST /api/cm/facebook/oauth/start` → `https://www.facebook.com/v27.0/dialog/oauth` avec
+  `config_id` = `FB_LOGIN_CONFIG_ID` (pas de `scope` : les permissions viennent de la configuration) →
+  `https://cm.chapote.fr/facebook/callback` → `POST /api/cm/facebook/oauth/exchange` (code → jeton utilisateur → jeton
+  long → `GET /me/accounts`) : la liste des Pages et un jeton de sélection (15 min, usage unique, jeton utilisateur
+  chiffré dedans) ; **la personne choisit ses Pages** → `POST /api/cm/facebook/pages/connect {selection, page_ids}` :
+  chaque Page est stockée avec son jeton de Page (sans expiration). Déconnexion : `DELETE /api/cm/facebook/pages/{id}`.
+- **Publication** (`CmPost.kind`) : `video` (toutes les plateformes), `image` (Threads, Facebook ; JPEG/PNG, 8 Mo
+  Threads, 10 Mo Facebook), `text` (Threads, Facebook ; sans fichier, prête tout de suite ; option `link`), `carousel`
+  (Threads, 2 à 20 images/vidéos : `items`, envoi par `PUT /posts/{id}/items/{i}/parts/{n}`). Threads : conteneur
+  (`TEXT` / `IMAGE` / `VIDEO`, ou éléments `is_carousel_item` puis `CAROUSEL` quand ils sont prêts) avec lien signé,
+  suivi du statut puis `threads_publish` (250 / 24 h). Facebook : texte + lien `POST /{page}/feed`, photo
+  `POST /{page}/photos` (url), vidéo de 3 à 90 s en Reel (`video_reels` start → rupload avec l'en-tête `file_url` →
+  finish ; 30 Reels / 24 h), sinon vidéo classique `graph-video…/{page}/videos` (`file_url`) ; suivi par `?fields=status`.
+- **Boîte de réception** : réponses Threads (`/conversation`, répondre = conteneur avec `reply_to_id`, masquer =
+  `manage_reply`), commentaires des vidéos des Pages (répondre, masquer `is_hidden`, réponse privée Messenger
+  `recipient.comment_id`), conversations Messenger (`?platform=facebook` sur les routes `/inbox/conversations…`).
+- **Conformité Meta** (à déclarer dans l'app) : désautorisation `https://cm.chapote.fr/api/cm/threads/deauthorize` et
+  `…/api/cm/facebook/deauthorize`, suppression des données `…/api/cm/threads/data-deletion` et
+  `…/api/cm/facebook/data-deletion` → `{"url", "confirmation_code"}`, page publique de suivi
+  `…/api/cm/{threads|facebook}/data-deletion/{code}`. `signed_request` vérifié (HMAC-SHA256 avec la clé de l'app
+  concernée : `THREADS_APP_SECRET` / `META_APP_SECRET`, algorithme, `expires`, `issued_at`) ; sinon 403. Les jetons et
+  le profil sont effacés tout de suite, les publications relevées, commentaires et chiffres au nettoyage suivant.
+  Webhook Messenger : `https://cm.chapote.fr/api/cm/facebook/webhook` (jeton `FACEBOOK_WEBHOOK_VERIFY_TOKEN`).
+- **Accès standard** (avant la vérification d'entreprise et l'App Review) : seuls les comptes ayant un rôle sur l'app
+  (et les testeurs Threads ayant accepté l'invitation) peuvent se connecter. `THREADS_APP_REVIEWED` /
+  `FACEBOOK_APP_REVIEWED` changent seulement le message d'erreur affiché.
+- **Mentions légales** : `https://cm.chapote.fr/mentions-legales` (pré-rendue : le nom de l'éditeur est dans le HTML,
+  sans JavaScript ; lien dans le pied des pages publiques).
 
 ## Lancement : bêta privée, liste d'attente, maintenance
 

@@ -43,7 +43,7 @@ router = APIRouter(prefix="/api/cm", tags=["cm-account-requests"], dependencies=
 request_limiter = RateLimiter("rl:cmacctreq:", 10, 3600)
 REQUEST_TTL = timedelta(days=7)
 DISPUTE_AFTER = timedelta(days=3)
-LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram"}
+LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "threads": "Threads", "facebook": "Facebook"}
 # Langue des e-mails : chaque destinataire reçoit sa langue de Chapote CM (cm_profiles.language = « en » : anglais,
 # sinon français). La réclamation au support reste en français (équipe Chapote).
 

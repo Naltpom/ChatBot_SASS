@@ -1,16 +1,17 @@
 // Commentaires et messages de tous les comptes, au même endroit (filtrés par l'en-tête : espace,
 // groupe ou compte). Comme cm/src/pages/Comments.tsx :
-// - À traiter : regroupés par vidéo ; répondre, réponse privée (Instagram), masquer, traiter ;
+// - À traiter : regroupés par vidéo ; répondre, réponse privée (Instagram, Facebook), masquer, traiter ;
 //   recherche et tri par l'API, pages au défilement.
 // - Mot-clé : réponses automatiques par mot-clé (features/insights/keywords.tsx), et ceux qui ont écrit le mot,
 //   pour les contacter à la main.
-// - Messages : conversations Instagram (réponse possible 24 h après le dernier message reçu).
+// - Messages : conversations Instagram et Messenger des Pages Facebook (réponse possible 24 h après le dernier
+//   message reçu).
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
   getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeywordRules, getKeywordTargets, getRulePeople, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
-  type Comment, type Conversation, type DmMessage, type InboxAccount, type KeywordRule,
+  isDmPlatform, PLATFORM_LABEL, type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount, type KeywordRule,
 } from '../../lib/api'
 import { fmtAgo } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -22,14 +23,14 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { useNoAccount } from '../../features/steps'
 import { CommentCard, GroupHead } from '../../features/insights/CommentCard'
 import { errText, openApp, useDebounced, useListState, usePages, useStored } from '../../features/insights/hooks'
-import { applyChanges, byVideo, type CommentGroup } from '../../features/insights/logic'
+import { applyChanges, byVideo, dmName, type CommentGroup } from '../../features/insights/logic'
 import { ChipRow, SortChips } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
 import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
 
 type Tab = 'todo' | 'keyword' | 'messages'
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
-const PLATFORM_NAME = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram' } as const
+const PLATFORM_NAME = PLATFORM_LABEL
 
 const listBase = { padding: space.lg, gap: space.md, width: '100%' as const, maxWidth: 820, alignSelf: 'center' as const }
 /** Style des listes de l'onglet : la marge du bas laisse la place au bandeau des conditions s'il est affiché. */
@@ -138,14 +139,14 @@ function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean
           : noAccount ? (
             <Empty title={t('Connectez un compte pour recevoir vos commentaires')} icon="comment"
               action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
-              {t('Cette page rassemble les commentaires et les messages de vos vidéos YouTube et Instagram, pour y répondre au même endroit.')}
+              {t('Cette page rassemble les commentaires et les messages de vos publications YouTube, Instagram, Threads et Facebook, pour y répondre au même endroit.')}
             </Empty>
           )
-          // TikTok ne propose aucune API de commentaires : sans YouTube ni Instagram, la page restera vide, et on le dit.
+          // TikTok ne propose aucune API de commentaires : sans autre réseau, la page restera vide, et on le dit.
           : accounts.length > 0 && accounts.every(a => a.platform === 'tiktok') ? (
             <Empty title={t('TikTok ne permet pas de lire les commentaires')} icon="comment"
               action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
-              {t('TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube ou Instagram pour les retrouver ici.')}
+              {t('TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube, Instagram, Threads ou une Page Facebook pour les retrouver ici.')}
             </Empty>
           )
           : st === 'todo' ? <Empty title={t('Tout est traité')} icon="check">{t('Aucun commentaire en attente. Les nouveaux arrivent ici, avec une notification si vous l’avez activée.')}</Empty>
@@ -233,7 +234,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
 }
 
 /** En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; attente longue tant que l'app est au premier plan. */
-function useLiveDm(org: number | null, accountId: number | null, onChange: () => void) {
+function useLiveDm(org: number | null, accountId: number | null, onChange: () => void, platform: DmPlatform = 'instagram') {
   const cb = useRef(onChange)
   cb.current = onChange
   useEffect(() => {
@@ -243,7 +244,7 @@ function useLiveDm(org: number | null, accountId: number | null, onChange: () =>
       while (alive) {
         if (AppState.currentState !== 'active') { await new Promise(r => setTimeout(r, 3000)); since = 0; continue }
         try {
-          const r = await waitDm(org, accountId, since)
+          const r = await waitDm(org, accountId, since, platform)
           if (!alive) break
           if (r.changed) cb.current()
           since = r.at
@@ -251,30 +252,32 @@ function useLiveDm(org: number | null, accountId: number | null, onChange: () =>
       }
     })()
     return () => { alive = false }
-  }, [org, accountId])
+  }, [org, accountId, platform])
 }
 
-function Thread({ acc, conv, onBack }: { acc: InboxAccount; conv: Conversation; onBack: () => void }) {
+function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatform }; conv: Conversation; onBack: () => void }) {
   const { c } = useTheme()
   const { orgOf } = useSession()
-  const org = orgOf('instagram', acc.id)
+  const platform = acc.platform
+  const org = orgOf(platform, acc.id)
+  const who = dmName(conv.with, platform)
   const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null } | null>(null)
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
   const [sending, setSending] = useState(false)
-  const load = () => getConversation(org, acc.id, conv.id).then(setThread).catch(e => setErr(errText(e)))
+  const load = () => getConversation(org, acc.id, conv.id, platform).then(setThread).catch(e => setErr(errText(e)))
   useEffect(() => {
     setThread(null); load()
     // Filet de sécurité si le direct (webhook) ne répond pas : relue toutes les 10 s.
     const timer = setInterval(() => { if (AppState.currentState === 'active') load() }, 10000)
     return () => clearInterval(timer)
   }, [conv.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  useLiveDm(org, acc.id, load)
+  useLiveDm(org, acc.id, load, platform)
   const send = async () => {
     const msg = text.trim()
     if (!msg || sending) return          // un seul envoi à la fois (double appui)
     setErr(''); setSending(true); setText('')
-    try { await sendDm(org, acc.id, conv.id, conv.with_id || '', msg); await load() }
+    try { await sendDm(org, acc.id, conv.id, conv.with_id || '', msg, platform); await load() }
     catch (e) { setErr(errText(e)); setText(msg) }
     finally { setSending(false) }
   }
@@ -283,14 +286,14 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount; conv: Conversation; 
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>
         <Row>
           <Button small kind="ghost" icon="left" title={t('Conversations')} onPress={onBack} />
-          <Txt bold numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>@{conv.with}</Txt>
+          <Txt bold numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>{who}</Txt>
         </Row>
       </View>
-      <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm }} accessibilityLabel={t('Conversation avec @{name}', { name: conv.with })}>
+      <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm }} accessibilityLabel={t('Conversation avec {name}', { name: who })}>
         {err ? <Msg kind="err">{err}</Msg> : null}
         {!thread ? <Skeleton h={60} n={2} /> : null}
         {(thread?.messages || []).slice().reverse().map(m => (
-          <View key={m.id} accessible accessibilityLabel={`${m.from_me ? t('Vous') : `@${conv.with}`} : ${m.text || ''}`}
+          <View key={m.id} accessible accessibilityLabel={`${m.from_me ? t('Vous') : who} : ${m.text || ''}`}
             style={{ alignSelf: m.from_me ? 'flex-end' : 'flex-start', maxWidth: '82%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8,
               backgroundColor: m.from_me ? c.primary : c.surface2 }}>
             <Txt selectable color={m.from_me ? c.onPrimary : c.text}>{m.text}</Txt>
@@ -307,8 +310,9 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount; conv: Conversation; 
             </Row>
           ) : (
             <View style={{ gap: space.sm }}>
-              <Txt small muted>{t('Instagram n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')}</Txt>
-              {conv.with ? <Button small title={t('Écrire depuis Instagram')} icon="external" onPress={() => openApp(`https://ig.me/m/${conv.with}`)} /> : null}
+              <Txt small muted>{platform === 'facebook' ? t('Messenger n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')
+                : t('Instagram n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')}</Txt>
+              {conv.with && platform === 'instagram' ? <Button small title={t('Écrire depuis Instagram')} icon="external" onPress={() => openApp(`https://ig.me/m/${conv.with}`)} /> : null}
             </View>
           )}
         </View>
@@ -321,10 +325,13 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
   const listStyle = useListStyle()
   const { c } = useTheme()
   const { orgOf } = useSession()
-  const ig = accounts.filter(a => a.platform === 'instagram')
-  const [acc, setAcc] = useState<number | null>(ig.find(a => a.messages)?.id ?? ig[0]?.id ?? null)
-  const current = ig.find(a => a.id === acc)
-  const convs = useLoad(() => (current?.messages ? getConversations(orgOf('instagram', current.id), current.id) : Promise.resolve(null as Conversation[] | null)),
+  // Comptes à messages privés : Instagram et Pages Facebook (Messenger). Clé « plateforme:id » (ids par plateforme).
+  const dm = accounts.filter((a): a is InboxAccount & { platform: DmPlatform } => isDmPlatform(a.platform))
+  const keyOf = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
+  const first = dm.find(a => a.messages) ?? dm[0]
+  const [acc, setAcc] = useState<string | null>(first ? keyOf(first) : null)
+  const current = dm.find(a => keyOf(a) === acc)
+  const convs = useLoad(() => (current?.messages ? getConversations(orgOf(current.platform, current.id), current.id, current.platform) : Promise.resolve(null as Conversation[] | null)),
     [acc, current?.messages], 'comments-convs')
   const [open, setOpen] = useState<Conversation | null>(null)
   // Onglet Messages ouvert sur ce compte : ses messages privés ne comptent plus comme non lus.
@@ -334,8 +341,9 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
     const timer = setInterval(() => { if (AppState.currentState === 'active') convs.reload() }, 30000)
     return () => clearInterval(timer)
   }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
-  // La liste d'Instagram se met à jour quelques secondes après le message : relue tout de suite, puis 4 s après.
-  useLiveDm(current ? orgOf('instagram', current.id) : null, open || !current?.messages ? null : current.id, () => { convs.reload(); setTimeout(() => convs.reload(), 4000) })
+  // La liste de Meta se met à jour quelques secondes après le message : relue tout de suite, puis 4 s après.
+  useLiveDm(current ? orgOf(current.platform, current.id) : null, open || !current?.messages ? null : current.id, () => { convs.reload(); setTimeout(() => convs.reload(), 4000) },
+    current?.platform)
   if (open && current) return <View style={{ flex: 1 }}><Thread acc={current} conv={open} onBack={() => setOpen(null)} /></View>
   return (
     <FlatList
@@ -345,12 +353,12 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
       refreshControl={<RefreshControl refreshing={convs.loading && !!convs.data} onRefresh={() => { convs.reload(); onRefresh() }} tintColor={c.muted} />}
       renderItem={({ item }) => (
         <Pressable onPress={() => setOpen(item)} accessibilityRole="button"
-          accessibilityLabel={`@${item.with}. ${item.last_from_me ? t('Vous : ') : ''}${item.last || ''}`}
+          accessibilityLabel={`${dmName(item.with, current?.platform)}. ${item.last_from_me ? t('Vous : ') : ''}${item.last || ''}`}
           style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: radius.md, padding: space.md, minHeight: 56,
             flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.6 : 1 })}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Txt bold numberOfLines={1} style={{ flex: 1 }}>@{item.with}</Txt>
+              <Txt bold numberOfLines={1} style={{ flex: 1 }}>{dmName(item.with, current?.platform)}</Txt>
               <Txt small faint>{fmtAgo(item.updated_at)}</Txt>
             </Row>
             <Txt small muted numberOfLines={1}>{item.last_from_me ? t('Vous : ') : ''}{item.last}</Txt>
@@ -361,9 +369,10 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
       ListHeaderComponent={
         <View style={{ gap: space.md }}>
           {top}
-          {ig.length > 1 ? (
-            <ChipRow label={t('Compte Instagram')}>
-              {ig.map(a => <Chip key={a.id} label={a.name || 'Instagram'} selected={a.id === acc} onPress={() => { setAcc(a.id); setOpen(null) }} />)}
+          {dm.length > 1 ? (
+            <ChipRow label={dm.every(a => a.platform === 'instagram') ? t('Compte Instagram') : t('Compte')}>
+              {dm.map(a => <Chip key={keyOf(a)} label={a.name || PLATFORM_LABEL[a.platform]} left={<PlatformLogo platform={a.platform} size={14} />}
+                selected={keyOf(a) === acc} onPress={() => { setAcc(keyOf(a)); setOpen(null) }} />)}
             </ChipRow>
           ) : null}
           {current && !current.messages
@@ -373,7 +382,7 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
         </View>
       }
       ListEmptyComponent={
-        !ig.length ? <Empty title={t('Aucun compte Instagram')} icon="comment">{t('Les messages privés concernent Instagram.')}</Empty>
+        !dm.length ? <Empty title={t('Aucun compte Instagram ni Page Facebook')} icon="comment">{t('Les messages privés concernent Instagram et Messenger (Pages Facebook).')}</Empty>
           : current?.messages ? (convs.data ? <Txt small muted>{t('Aucune conversation.')}</Txt> : <View style={{ gap: space.md }}><Skeleton h={56} n={4} /></View>)
           : undefined
       }

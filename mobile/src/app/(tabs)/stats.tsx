@@ -149,7 +149,7 @@ export default function Stats() {
       {noAccount ? (
         <Empty title={group ? t('Aucun compte dans ce groupe') : t('Connectez votre premier compte')} icon="users"
           action={<Button kind="primary" title={group ? t('Gérer les comptes') : t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
-          {group ? t('Ajoutez des comptes à ce groupe depuis Comptes.') : t('TikTok, YouTube ou Instagram : vos chiffres apparaîtront ici.')}
+          {group ? t('Ajoutez des comptes à ce groupe depuis Comptes.') : t('TikTok, YouTube, Instagram, Threads ou Facebook : vos chiffres apparaîtront ici.')}
         </Empty>
       ) : (
         <>

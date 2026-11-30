@@ -157,7 +157,7 @@ export default function Stats() {
       {!d && st.loading && <div className="kpis k6"><Skeleton h={104} n={6} /></div>}
       {d && d.totals.accounts === 0 && (
         <NoAccount title={t('Connectez un compte pour voir ses chiffres')} icon="chart">
-          {t('Abonnés, vues et vidéos de vos comptes TikTok, YouTube et Instagram, relevés plusieurs fois par jour.')}
+          {t('Abonnés, vues et publications de vos comptes TikTok, YouTube, Instagram, Threads et Facebook, relevés plusieurs fois par jour.')}
         </NoAccount>
       )}
       {d && d.totals.accounts > 0 && (
@@ -202,7 +202,8 @@ export default function Stats() {
               <article key={p.platform} className="card pcard">
                 <div className="pcard-head">
                   <PlatformLogo platform={p.platform} size={36} />
-                  <div className="grow"><h2>{PLATFORM_LABEL[p.platform]}</h2><div className="tiny muted">{p.accounts > 1 ? t('{n} comptes', { n: p.accounts }) : t('{n} compte', { n: p.accounts })} · {p.posts > 1 ? t('{n} vidéos', { n: p.posts }) : t('{n} vidéo', { n: p.posts })}</div></div>
+                  <div className="grow"><h2>{PLATFORM_LABEL[p.platform]}</h2><div className="tiny muted">{p.accounts > 1 ? t('{n} comptes', { n: p.accounts }) : t('{n} compte', { n: p.accounts })} · {p.platform === 'threads' || p.platform === 'facebook' ? (p.posts > 1 ? t('{n} publications', { n: p.posts }) : t('{n} publication', { n: p.posts }))
+                    : p.posts > 1 ? t('{n} vidéos', { n: p.posts }) : t('{n} vidéo', { n: p.posts })}</div></div>
                   <div style={{ textAlign: 'right' }}><div className="strong">{pct(p.engagement_rate)}</div><div className="tiny muted">{t('engagement')}</div></div>
                 </div>
                 <div className="tiny muted">{t('Vidéos publiées en {n} j', { n: days })}</div>

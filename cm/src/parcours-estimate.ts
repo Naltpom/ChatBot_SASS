@@ -8,6 +8,8 @@
 // c'est une estimation, qui se précise avec la vidéo de test de la personne.
 import type { Platform } from './api'
 
+const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
+
 export const MB = 1024 ** 2
 export const GB = 1024 ** 3
 
@@ -17,7 +19,8 @@ export const DEFAULT_RATE = RATES['1080p']
 export const DEFAULT_SECONDS = 30
 
 export interface PlatformLimit { max_bytes: number; max_duration_sec: number; min_duration_sec: number }
-export type PlatformLimits = Record<Platform, PlatformLimit> & { upload_max_bytes: number }
+/** Plateformes dont l'API donne les limites (TikTok, YouTube, Instagram ; Threads et Facebook si elle les donne). */
+export type PlatformLimits = Partial<Record<Platform, PlatformLimit>> & { upload_max_bytes: number }
 export type Typical = 'yes' | 'longer' | 'shorter'
 export type Fit = 'ok' | 'too_big' | 'too_long' | 'too_short'
 
@@ -54,10 +57,11 @@ export function driveFit(freeGb: number | null, needGb: number): 'ok' | 'tight' 
 }
 
 /** La vidéo de test passe-t-elle sur chaque plateforme (mêmes règles que le serveur) ? */
-export function platformFit(limits: PlatformLimits, size: number, seconds: number | null): Record<Platform, Fit> {
-  const out = {} as Record<Platform, Fit>
-  for (const p of ['tiktok', 'youtube', 'instagram'] as Platform[]) {
+export function platformFit(limits: PlatformLimits, size: number, seconds: number | null): Partial<Record<Platform, Fit>> {
+  const out: Partial<Record<Platform, Fit>> = {}
+  for (const p of PLATFORMS) {
     const l = limits[p]
+    if (!l) continue
     out[p] = size > l.max_bytes ? 'too_big'
       : seconds != null && seconds > l.max_duration_sec ? 'too_long'
       : seconds != null && seconds < l.min_duration_sec ? 'too_short' : 'ok'

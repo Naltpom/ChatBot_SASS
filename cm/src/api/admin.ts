@@ -1,7 +1,7 @@
 // Appels de l'administration de la plateforme (superadmin, /api/cm/admin/…) et de ce qu'elle publie pour tout le
 // monde : textes légaux versionnés (lecture publique, acceptation) et « Quoi de neuf ». Contrats :
 // api/src/routers/cm_admin.py et cm_admin_public.py.
-import { call } from '../api'
+import { call, type Platform } from '../api'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -95,12 +95,12 @@ export const deleteUserStory = (id: number) => send<{ ok: boolean }>('DELETE', `
 
 // RGPD (rgpd@chapote.fr) : effacer tout ce que Chapote garde sur un compte réseau (api/src/routers/cm_admin.py).
 export interface RgpdAccount {
-  platform: 'tiktok' | 'youtube' | 'instagram'; id: number; name: string | null; slug: string
+  platform: Platform; id: number; name: string | null; slug: string
   status: 'connected' | 'update_permissions' | 'expired' | 'disconnected'; org_id: number | null; owner_user_id: number | null
   connected_at: string | null; disconnected_at: string | null; targets: number
 }
 export interface RgpdArchive {
-  id: number; platform: 'tiktok' | 'youtube' | 'instagram'; account_id: number; name: string | null
+  id: number; platform: Platform; account_id: number; name: string | null
   org_id: number | null; owner_user_id: number | null; created_at: string; purge_after: string; posts: number; targets: number
 }
 export interface RgpdSearch { accounts: RgpdAccount[]; archives: RgpdArchive[]; retention_days: number }

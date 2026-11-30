@@ -4,12 +4,13 @@
 // selon le nombre de comptes (features/accounts/logic.ts). Une ligne ouvre la fiche du compte
 // (account-sheet/[key]) où se font ses actions ; les groupes et le partage se gèrent dans Partage.
 // La connexion d'un compte passe par la page web de cm.chapote.fr, ouverte dans le navigateur : la liste est
-// relue au retour dans l'app. Chaque action sur un compte vise l'espace du compte (a.org_id).
+// relue au retour dans l'app. Threads et Pages Facebook : la page web de retour termine la connexion (choix des
+// Pages Facebook à connecter compris). Chaque action sur un compte vise l'espace du compte (a.org_id).
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
 import {
-  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, PLATFORMS, type Platform,
+  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, META_PLATFORMS, PLATFORM_LABEL, PLATFORMS, type Platform,
 } from '../lib/api'
 import { canReconnect, getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
 import type { ManagedGroup } from '../lib/api-partage'
@@ -177,7 +178,7 @@ export default function Accounts() {
       {!loaded && accounts.loading ? <Skeleton h={64} n={4} /> : null}
       {loaded && all.length === 0 ? (
         <Empty title={t('Connectez votre premier compte')} icon="users">
-          <Txt muted center small>{t('Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube et Instagram. Choisissez la plateforme : sa page de connexion s’ouvre.')}</Txt>
+          <Txt muted center small>{t('Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube, Instagram, Threads et Facebook. Choisissez la plateforme : sa page de connexion s’ouvre.')}</Txt>
           <View style={{ alignSelf: 'stretch', marginTop: space.sm }}>{choices}</View>
         </Empty>
       ) : null}
@@ -260,7 +261,7 @@ function PlatformChoices({ config, busy, onPick, first }: { config: Parameters<t
             <PlatformLogo platform={p} size={28} />
             <View style={{ flex: 1 }}>
               <Txt bold>{PLATFORM_LABEL[p]}</Txt>
-              {first && on && p === 'tiktok' ? null : <Txt small muted>{on ? t(CONNECT_HINT[p]) : p === 'instagram' ? t('Connexion officielle bientôt (validation Meta)') : t('Module indisponible')}</Txt>}
+              {first && on && p === 'tiktok' ? null : <Txt small muted>{on ? t(CONNECT_HINT[p]) : META_PLATFORMS.includes(p) ? t('Connexion officielle bientôt (validation Meta)') : t('Module indisponible')}</Txt>}
             </View>
             {on ? <Icon name="right" size={18} color={c.muted} /> : null}
           </Pressable>
