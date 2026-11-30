@@ -313,3 +313,48 @@ async def test_empty_perso_space_does_not_ask_for_a_drive(pg_session, cmenv, tik
     async with Client(pg_session) as c:
         spaces = {s["org_id"]: s["storage"] for s in (await c.as_(fresh).get("/api/cm/spaces")).json()}
     assert spaces[None]["state"] == "missing"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_storage_folder_not_removable_and_restore_source(pg_session, cmenv, tiktok):
+    """Le dossier d'archives du stockage ne se retire plus de la bibliothèque (le retirer annulait les publications
+    dont la vidéo n'est plus que là) ; et la maintenance remet un dossier retiré par erreur avec ses publications."""
+    from src.models.cm import CmAsset, CmDriveLink, CmSource
+    from src.services.crypto import encrypt_secret
+    from test_cm import _service
+    boss = await _user(pg_session, "a@t.dev")          # CM_SERVICE_USER_EMAIL des tests
+    org = await _org(pg_session, boss)
+    acc = await _account(pg_session, org=org, by=boss)
+    src = CmSource(organization_id=org.id, folder_id="ARCH", name="cm.chapote.fr", role="reader", verified=True)
+    other = CmSource(organization_id=org.id, folder_id="LIB", name="kiwi", role="reader", verified=True)
+    pg_session.add_all([src, other])
+    await pg_session.flush()
+    pg_session.add(CmDriveLink(organization_id=org.id, refresh_token_enc=encrypt_secret("r"), root_folder_id="ARCH",
+                               name="Drive", source_id=src.id))
+    asset = CmAsset(source_id=other.id, file_id="F1", name="v.mp4")
+    pg_session.add(asset)
+    await pg_session.flush()
+    post = await _post(pg_session, org, acc, when=utcnow() + timedelta(days=1))
+    post.asset_id = asset.id
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.as_(boss).delete(f"/api/cm/sources/{src.id}?org_id={org.id}")
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "storage_folder", r.text
+        # Un dossier ordinaire se retire toujours (et annule ses publications pas encore parties sans vidéo).
+        assert (await c.as_(boss).delete(f"/api/cm/sources/{other.id}?org_id={org.id}")).status_code == 200
+        t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
+        await pg_session.refresh(t)
+        assert t.status == T_CANCELLED
+        h = _service(c.as_(boss))
+        listed = (await h.get(f"/api/cm/debug/sources?org_id={org.id}")).json()
+        assert {s["id"]: (s["storage_folder"], bool(s["revoked_at"])) for s in listed} == {src.id: (True, False), other.id: (False, True)}
+        dry = (await h.post("/api/cm/debug/restore-source", json={"source_id": other.id})).json()
+        assert dry["targets"] == 1 and dry["dry_run"] is True
+        await pg_session.refresh(t)
+        assert t.status == T_CANCELLED
+        r = await h.post("/api/cm/debug/restore-source", json={"source_id": other.id, "dry_run": False})
+        assert r.status_code == 200 and r.json()["targets"] == 1, r.text
+    await pg_session.refresh(t)
+    await pg_session.refresh(other)
+    assert t.status == T_SCHEDULED and other.revoked_at is None
