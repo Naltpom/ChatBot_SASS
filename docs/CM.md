@@ -47,9 +47,11 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
 - Les comptes déconnectés ne sortent que sur demande : `GET /api/cm/accounts?disconnected=1` (page Comptes, en fin de
   liste) et `GET /api/cm/groups` → `disconnected_accounts` (à part de `accounts`, sur quoi rien ne publie ; modifier
   un groupe ne les en retire pas). Les anciennes versions de l'app ne les voient pas.
-- **Reconnexion depuis un autre espace** de la personne alors que le compte y est gardé déconnecté : 409
-  `account_disconnected_elsewhere` (`org_id` de l'espace où le reconnecter). Avant, une deuxième ligne était créée et
-  l'ancienne restait seule dans ses groupes (groupes « fantômes »).
+- **Reconnexion depuis un autre espace** de la personne (ex. vue « Tous » = comptes perso) alors que le compte est
+  gardé déconnecté chez son propriétaire : il y retourne tout seul (même ligne, mêmes groupes, planning en attente
+  repris ; la réponse donne son `org_id`), si la personne a le droit de l'y reconnecter ; sinon 409
+  `account_disconnected_elsewhere`. Avant, une deuxième ligne était créée et l'ancienne restait seule dans ses
+  groupes (groupes « fantômes »).
 - **Supprimer les données** (propriétaire du compte, compte déconnecté) :
   `GET /api/cm/accounts/{plateforme}/{id}/erase?posts=future|all&org_id=` (aperçu, rien n'est supprimé),
   `POST …/erase {posts, drive, ticket?, code?}`. `future` : publications pas encore parties ; `all` : aussi
@@ -58,6 +60,12 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   perd que la part de ce compte. **Le Drive n'est jamais touché**, sauf `drive: true` : les fichiers rangés par
   Chapote pour les publications supprimées vont à la corbeille du Drive. Irréversible : toujours confirmé par un code
   à 6 chiffres envoyé par e-mail (`POST …/erase/code` → `ticket`, 10 min, 5 essais, usage unique).
+- **Le Drive suit les comptes** : le premier partage (comptes perso → équipe créée en coulisse,
+  `cm_team.ensure_shareable`) déménage aussi le Drive, les mots-clés, propositions et commentaires (le Drive était
+  oublié : l'équipe n'avait plus de Drive et les publications étaient refusées). Réparation
+  (`cm_archive.adopt_orphan_links`, chaque heure et après une connexion du Drive) : Drive relié à des comptes perso
+  vides alors que la personne a une seule équipe à elle, avec ses comptes et sans Drive → il y passe (avec ses
+  publications archivées et son dossier de bibliothèque).
 - **Stockage (affichage)** : le Drive est rangé par espace. L'écran Stockage de l'app montre l'espace demandé
   (`/storage?org=<id>|perso`), sinon celui des comptes ; « Relier » (Activité) et « Voir le stockage » y mènent. La
   ligne Stockage des Réglages (site et app) lit le même espace que la page Stockage.

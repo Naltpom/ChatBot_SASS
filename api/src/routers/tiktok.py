@@ -333,8 +333,12 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         select(TikTokAccount).where(tenant.where(TikTokAccount), TikTokAccount.open_id == open_id)
     )).scalar_one_or_none()
     if acc is None:
+        # Gardé déconnecté chez son propriétaire (autre espace) : il y retourne, avec ses groupes et son planning.
         from src.services import cm_account_data
-        await cm_account_data.refuse_if_disconnected_elsewhere(db, "tiktok", open_id, tenant, user)
+        home = await cm_account_data.disconnected_elsewhere(db, "tiktok", open_id, tenant, user)
+        if home is not None:
+            acc, tenant = home
+            grp = None
     restored = acc is not None and acc.revoked_at is not None
     cm_access.check_group_connect(tenant, grp, "tiktok", acc)
     is_new = acc is None

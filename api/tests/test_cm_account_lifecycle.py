@@ -78,21 +78,69 @@ async def test_disconnect_keeps_account_groups_and_planning(pg_session, cmenv, t
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_status_expired_and_reconnect_elsewhere_refused(pg_session, cmenv, tiktok):
+async def test_status_expired_and_reconnect_elsewhere_goes_home(pg_session, cmenv, tiktok):
     boss = await _user(pg_session, "boss@t.dev")
     org = await _org(pg_session, boss)
     acc = await _account(pg_session, org=org, by=boss, needs_reconnect=True)
+    group = CmGroup(organization_id=org.id, name="Musique")
+    pg_session.add(group)
+    await pg_session.flush()
+    pg_session.add(CmGroupAccount(group_id=group.id, platform="tiktok", account_id=acc.id))
+    post = await _post(pg_session, org, acc, when=utcnow() + timedelta(days=1))
     await pg_session.commit()
     async with Client(pg_session) as c:
         assert await _status(c, boss, org, acc.id) == "expired"
         assert (await c.as_(boss).delete(f"/api/tiktok/accounts/{acc.id}")).status_code == 200
-        # Depuis l'espace perso : refus, avec l'espace où le reprendre.
+        # Reconnecté depuis ses comptes perso (vue « Tous ») : il retourne chez son propriétaire, même ligne,
+        # mêmes groupes, planning repris ; plus de deuxième ligne (groupes « fantômes »).
         r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id)})
-        assert r.status_code == 409, r.text
-        detail = r.json()["detail"]
-        assert detail["code"] == "account_disconnected_elsewhere" and detail["org_id"] == org.id
+        assert r.status_code == 200, r.text
+        assert r.json()["account"]["id"] == acc.id and r.json()["org_id"] == org.id
+        assert await _status(c, boss, org, acc.id) == "connected"
+        groups = (await c.as_(boss).get(f"/api/cm/groups?org_id={org.id}")).json()
+        assert groups[0]["accounts"] == [{"platform": "tiktok", "id": acc.id}]
     rows = (await pg_session.execute(select(TikTokAccount))).scalars().all()
     assert [r.id for r in rows] == [acc.id]
+    target = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
+    await pg_session.refresh(target)
+    assert target.status == T_SCHEDULED
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_drive_follows_the_accounts(pg_session, cmenv, tiktok):
+    """Le Drive suit les comptes : resté sur des comptes perso vides (équipe créée au premier partage, ou relié
+    depuis la vue « Tous »), il passe dans l'équipe ; et le premier partage le déménage avec le reste."""
+    from src.services.crypto import encrypt_secret
+    from src.models.cm import CmDriveLink
+    from src.routers import cm_team
+    from src.routers.tiktok import Tenant
+    from src.services import cm_access, cm_archive
+    boss = await _user(pg_session, "boss@t.dev")
+    org = await _org(pg_session, boss)
+    await _account(pg_session, org=org, by=boss)
+    link = CmDriveLink(owner_user_id=boss.id, refresh_token_enc=encrypt_secret("r"), root_folder_id="ROOT", name="Drive")
+    pg_session.add(link)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        spaces = {s["org_id"]: s for s in (await c.as_(boss).get("/api/cm/spaces")).json()}
+        assert spaces[org.id]["storage"]["state"] == "missing" and spaces[None]["storage"]["state"] != "missing"
+        assert await cm_archive.adopt_orphan_links(pg_session, boss.id) == org.id
+        await pg_session.commit()
+        spaces = {s["org_id"]: s for s in (await c.as_(boss).get("/api/cm/spaces")).json()}
+        assert spaces[org.id]["storage"]["state"] != "missing"
+    # Personne qui a encore des comptes perso : son Drive perso ne bouge pas.
+    solo = await _user(pg_session, "solo@t.dev")
+    await _account(pg_session, owner=solo, open_id="oid-solo")
+    solo_link = CmDriveLink(owner_user_id=solo.id, refresh_token_enc=encrypt_secret("r"), root_folder_id="R2", name="Drive")
+    pg_session.add(solo_link)
+    await pg_session.commit()
+    assert await cm_archive.adopt_orphan_links(pg_session, solo.id) is None
+    # Premier partage depuis les comptes perso : comptes ET Drive passent dans l'équipe créée en coulisse.
+    t = await cm_access.enrich(pg_session, Tenant(None, solo.id, None), solo, None)
+    team = await cm_team.ensure_shareable(pg_session, solo, t)
+    await pg_session.refresh(solo_link)
+    assert team.org_id and solo_link.organization_id == team.org_id and solo_link.owner_user_id is None
 
 
 @pytest.mark.real_db

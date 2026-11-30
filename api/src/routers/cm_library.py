@@ -746,6 +746,13 @@ async def drive_oauth_exchange(body: DriveExchangeIn, request: Request, response
         link = await cm_archive.connect(db, tenant, user, tok, claims.get("name"))
     except cm_archive.ArchiveError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST if e.code != "drive_error" else status.HTTP_502_BAD_GATEWAY, e.message)
+    if tenant.org_id is None:
+        # Relié aux comptes perso alors qu'ils sont vides et que les comptes de la personne sont dans son équipe :
+        # le Drive va où sont les comptes.
+        moved = await cm_archive.adopt_orphan_links(db, user.id)
+        if moved is not None:
+            await db.commit()
+            tenant = await _tenant(db, user, moved)
     # Parcours d'inscription : étape mesurée ; un compte provisoire prêt est finalisé ici (vidéo vers ce Drive,
     # accès bêta, session normale : services/cm_provisional.py).
     from src.services import cm_provisional

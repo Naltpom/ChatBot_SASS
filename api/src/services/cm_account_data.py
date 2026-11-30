@@ -129,11 +129,15 @@ async def on_reconnect(db: AsyncSession, platform: str, acc) -> int:
         .values(status=T_SCHEDULED, fail_reason=None))).rowcount or 0
 
 
-async def refuse_if_disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str], tenant, user,
-                                          *, app_id: Optional[str] = None, username: Optional[str] = None) -> None:
-    """Connexion d'un compte absent de cet espace, mais gardé DÉCONNECTÉ dans un autre espace de la personne :
-    refus (409 `account_disconnected_elsewhere`) plutôt qu'une deuxième ligne. Sans ce refus, le compte repartait
-    de zéro ici et l'ancienne ligne restait seule dans ses groupes (groupes « fantômes »)."""
+async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str], tenant, user,
+                                 *, app_id: Optional[str] = None, username: Optional[str] = None):
+    """Connexion d'un compte absent de cet espace mais gardé DÉCONNECTÉ ailleurs chez la personne (ses comptes,
+    ou ceux d'une équipe dont elle est membre) : il retourne chez son propriétaire, avec ses groupes et son
+    planning en attente. Rend (compte, tenant de son espace) si la personne peut l'y reconnecter ; 409
+    `account_disconnected_elsewhere` si elle n'en a pas le droit ; None si rien (nouvelle ligne, comme avant).
+    Avant, une deuxième ligne était créée ici et l'ancienne restait seule dans ses groupes (groupes « fantômes »)."""
+    from sqlalchemy import or_
+    from src.routers.tiktok import _tenant_of
     model = cm.MODELS[platform]
     conds = []
     if ext_id:
@@ -143,23 +147,28 @@ async def refuse_if_disconnected_elsewhere(db: AsyncSession, platform: str, ext_
     if platform == "instagram" and username:
         conds.append(func.lower(model.username) == username.lower())
     if not conds:
-        return
-    from sqlalchemy import or_
+        return None
     rows = (await db.execute(select(model).where(or_(*conds), model.revoked_at.is_not(None))
                              .order_by(model.revoked_at.desc()))).scalars().all()
-    for row in rows:
-        if tenant_has(tenant, row):
-            return                            # il est déjà là : la connexion reprend cette ligne
+    if any(tenant_has(tenant, r) for r in rows):
+        return None                           # il est déjà là : la connexion reprend cette ligne
     for row in rows:
         where = await cm_access._space_label(db, row, user)
         if not where:
             continue                          # chez quelqu'un d'autre : rien à dire, nouvelle ligne comme avant
+        home = await _tenant_of(db, user, row)
+        if home is not None:
+            try:
+                await cm_access.connect_group(db, home, None, explicit_only=True)
+                return row, home
+            except HTTPException:
+                pass
         raise HTTPException(status.HTTP_409_CONFLICT, {
             "code": "account_disconnected_elsewhere", "org_id": row.organization_id,
             "platform": platform, "account_id": row.id,
-            "message": (f"{cm_access.LABEL[platform]} est déconnecté dans {where}. Reconnectez-le depuis là "
-                        "(Comptes → Reconnecter) pour qu'il retrouve ses groupes et son planning, ou supprimez "
-                        "d'abord ses données là-bas.")})
+            "message": (f"{cm_access.LABEL[platform]} est déconnecté dans {where} : seul son administrateur peut le "
+                        "reconnecter (il retrouvera alors ses groupes et son planning).")})
+    return None
 
 
 # --------------------------------------------------------------------------

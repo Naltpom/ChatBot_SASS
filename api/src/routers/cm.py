@@ -1341,8 +1341,12 @@ async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, cl
     claims["_why"] = (f"@{username} : groupe {grp}, ligne existante {getattr(acc, 'id', None)} (restaurée : {restored}), "
                       f"espace org {tenant.org_id} / perso {tenant.owner_user_id}")
     if acc is None:
-        await cm_account_data.refuse_if_disconnected_elsewhere(db, "instagram", ig_id, tenant, user, app_id=app_id,
-                                                               username=username)
+        # Gardé déconnecté chez son propriétaire (autre espace) : il y retourne, avec ses groupes et son planning.
+        home = await cm_account_data.disconnected_elsewhere(db, "instagram", ig_id, tenant, user, app_id=app_id,
+                                                            username=username)
+        if home is not None:
+            acc, tenant = home
+            grp, restored = None, True
     cm_access.check_group_connect(tenant, grp, "instagram", acc)
     is_new = acc is None
     if acc is None:
