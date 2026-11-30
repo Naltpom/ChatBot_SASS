@@ -196,7 +196,7 @@ function Intro({ name, setName, askName, position, onGo }: {
         </h1>
         {position ? (
           <p className="wz-rise wz-count" style={{ '--d': '520ms' } as React.CSSProperties}>
-            {t('Tu es la')} <b className="wz-num">{numFmt(count)}<sup>{getLang() === 'en' ? ordinal(count) : 'e'}</sup>{!skip && <Sparks n={12} className="intro" />}</b> {t('personne à rejoindre la bêta.')}
+            {t('Tu es la')} <b className="wz-num">{numFmt(count)}<sup>{getLang() === 'en' ? ordinal(count) : count === 1 ? 're' : 'e'}</sup>{!skip && <Sparks n={12} className="intro" />}</b> {t('personne à rejoindre la bêta.')}
           </p>
         ) : null}
         <p className="wz-rise wz-sub" style={{ '--d': '900ms' } as React.CSSProperties}>
