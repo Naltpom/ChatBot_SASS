@@ -9,6 +9,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { getLegal, type LegalDoc, type LegalKind } from '../api/admin'
 import { BrandMark, Msg } from '../components/ui'
 import { useLegalPending } from '../components/LegalBanner'
+import LegalFooter from '../components/LegalFooter'
 import privacy from '../legal/privacy.md?raw'
 import terms from '../legal/terms.md?raw'
 import privacyEn from '../legal/privacy.en.md?raw'
@@ -100,9 +101,7 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
         )}
         {me && pub && <AcceptBar doc={pub} />}
       </main>
-      <footer style={{ maxWidth: 760, margin: '0 auto', padding: '0 16px 32px', display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13 }}>
-        <Link to="/">{t('Accueil')}</Link><Link to="/privacy">{t('Confidentialité')}</Link><Link to="/terms">{t('Conditions d’utilisation')}</Link>
-      </footer>
+      <LegalFooter />
     </div>
   )
 }

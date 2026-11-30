@@ -31,9 +31,9 @@ from src.models.cm import CmProfile
 from src.services.cm_notif_catalog import CHANNELS, LEGACY_KEYS, TYPES, defaults, email_offered, important, levels
 
 MODES = ("default", "important", "none", "custom")
-ACCOUNT_KEY_RE = re.compile(r"^(instagram|tiktok|youtube):(\d{1,10})$")
+ACCOUNT_KEY_RE = re.compile(r"^(instagram|tiktok|youtube|threads|facebook):(\d{1,10})$")
 # Ancien réglage par compte : « instagram:9:messages » ; tous les types liés à un compte (et l'ancien « draft »).
-ACCOUNT_PREF_RE = re.compile(r"^(instagram|tiktok|youtube):(\d{1,10}):("
+ACCOUNT_PREF_RE = re.compile(r"^(instagram|tiktok|youtube|threads|facebook):(\d{1,10}):("
                              + "|".join(sorted({k for k, t in TYPES.items() if t.account} | set(LEGACY_KEYS))) + r")$")
 MAX_ACCOUNTS = 500
 # Actif sur le site depuis moins de 2 minutes (la cloche est relue toutes les 60 s) : pas de téléphone.

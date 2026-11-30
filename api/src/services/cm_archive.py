@@ -194,11 +194,9 @@ async def adopt_orphan_links(db: AsyncSession, user_id: int) -> Optional[int]:
     coulisse au premier partage, qui oubliait le Drive ; ou Drive relié depuis la vue « Tous » de l'app, qui
     montrait le perso). Le Drive y passe avec ses publications archivées et son dossier de bibliothèque.
     Rend l'org_id de l'équipe si quelque chose a bougé (sans valider : l'appelant commit)."""
-    from src.models.cm import InstagramAccount
-    from src.models.tiktok import TikTokAccount
     from src.models.user import Organization
-    from src.models.youtube import YouTubeAccount
-    models = (TikTokAccount, YouTubeAccount, InstagramAccount)
+    from src.services import cm_service as cm
+    models = tuple(cm.MODELS.values())
     perso = list((await db.execute(select(CmDriveLink).where(
         CmDriveLink.owner_user_id == user_id, CmDriveLink.organization_id.is_(None),
         CmDriveLink.revoked_at.is_(None)))).scalars())

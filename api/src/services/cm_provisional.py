@@ -77,7 +77,7 @@ _ALLOWED = re.compile(
     r"/api/(?:"
     r"auth/(?:me|logout)"
     r"|cm/(?:journeys(?:/.*)?|launch/(?:me|status)|profile|public-config|health|mobile/identity"
-    r"|posts/\d+/parts/\d+|instagram/oauth/(?:start|exchange)|drive/oauth/(?:start|exchange))"
+    r"|posts/\d+/parts/\d+|(?:instagram|threads|facebook)/oauth/(?:start|exchange)|facebook/pages/connect|drive/oauth/(?:start|exchange))"
     r"|tiktok/(?:oauth/(?:start|exchange)|accounts/\d+/creator-info)"
     r"|youtube/oauth/(?:start|exchange)"
     r")")
@@ -385,7 +385,6 @@ async def _quietly(label: str, user_id: int, coro) -> None:
 async def _revoke_accounts(db: AsyncSession, user_id: int) -> None:
     """Jetons des comptes connectés : révoqués chez la plateforme quand elle le permet, puis effacés."""
     from src.services import cm_service as cm
-    from src.services import instagram_service as ig
     from src.services import tiktok_service as tt
     from src.services import youtube_service as yt
     from src.services.crypto import decrypt_secret
@@ -399,7 +398,7 @@ async def _revoke_accounts(db: AsyncSession, user_id: int) -> None:
                 elif platform == "youtube" and yt.is_enabled() and acc.refresh_token_enc:
                     await yt.revoke(decrypt_secret(acc.refresh_token_enc))
             await _quietly(platform, user_id, _revoke())
-            {"tiktok": tt, "youtube": yt, "instagram": ig}[platform].clear_tokens(acc)
+            cm.service(platform).clear_tokens(acc)
             acc.revoked_at = utcnow()
     await db.flush()
 

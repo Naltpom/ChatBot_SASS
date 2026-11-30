@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { Link } from 'react-router-dom'
+import LegalFooter from '../components/LegalFooter'
 import { getAiPublic, type AiPublic } from '../api'
 import { BrandMark } from '../components/ui'
 import policy from '../legal/ai-policy.md?raw'
@@ -37,6 +38,7 @@ export default function AiPolicy() {
           ? <><h1>{t('Politique IA')}</h1><p>{t('L’assistant sur vos données n’est pas encore proposé.')}</p></>
           : <ReactMarkdown components={{ a: ({ href, children }) => href?.startsWith('/') ? <Link to={href}>{children}</Link> : <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>{md}</ReactMarkdown>}
       </main>
+      <LegalFooter />
     </div>
   )
 }

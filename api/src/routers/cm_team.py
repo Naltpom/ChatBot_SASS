@@ -258,7 +258,7 @@ def _transfer_out(t: CmTransfer, acc, names: dict) -> dict:
 
 
 @router.post("/accounts/{platform}/{account_id}/transfer")
-async def transfer(platform: Literal["tiktok", "youtube", "instagram"], account_id: int, body: TransferIn,
+async def transfer(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, body: TransferIn,
                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, body.org_id)
     acc = await cm.get_account(db, tenant, platform, account_id)
@@ -519,7 +519,7 @@ class ShareIn(BaseModel):
     org_id: Optional[int] = None
     email: EmailStr
     role: Literal["admin", "editor", "viewer"] = "editor"
-    platform: Optional[Literal["tiktok", "youtube", "instagram"]] = None   # partager un compte…
+    platform: Optional[Literal["tiktok", "youtube", "instagram", "threads", "facebook"]] = None   # partager un compte…
     account_id: Optional[int] = None
     group_id: Optional[int] = None                                         # … ou un groupe
     all: bool = False                                                      # … ou tous les comptes
@@ -691,7 +691,7 @@ async def remove_person(body: PersonRef, db: AsyncSession = Depends(get_db), use
 
 
 @router.get("/shares/{platform}/{account_id}")
-async def account_access(platform: Literal["tiktok", "youtube", "instagram"], account_id: int, org_id: Optional[int] = None,
+async def account_access(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, org_id: Optional[int] = None,
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Qui a accès à ce compte (tout l'espace, ou par partage du compte ou d'un de ses groupes)."""
     tenant = await _tenant(db, user, org_id)

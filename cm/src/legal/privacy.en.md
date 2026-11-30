@@ -4,7 +4,7 @@
 
 Last updated: November 24, 2026.
 
-Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media management tool: scheduling and publishing your videos on TikTok, YouTube and Instagram, tracking their statistics and comments, and archiving your content in your own Google Drive. It shares the account and infrastructure of [chapote.fr](https://chapote.fr). This policy describes the data processed by Chapote CM, in accordance with the **GDPR** (Regulation (EU) 2016/679) and the French Data Protection Act (loi Informatique et Libertés).
+Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media management tool: scheduling and publishing your videos (and, on Threads and Facebook Pages, your images and text posts) on TikTok, YouTube, Instagram, Threads and Facebook, tracking their statistics and comments, and archiving your content in your own Google Drive. It shares the account and infrastructure of [chapote.fr](https://chapote.fr). This policy describes the data processed by Chapote CM, in accordance with the **GDPR** (Regulation (EU) 2016/679) and the French Data Protection Act (loi Informatique et Libertés).
 
 ## 1. Data controller
 
@@ -14,7 +14,7 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media ma
 ## 2. Data collected
 
 - **Account**: name, email address, password (stored hashed), space and team, members' roles.
-- **Connected social media accounts** (TikTok, YouTube, Instagram): identifier, name, username, picture; **OAuth tokens** issued by each platform.
+- **Connected social media accounts** (TikTok, YouTube, Instagram, Threads, Facebook Pages): identifier, name, username, picture; for a Facebook Page, its name, category, the person's role on the Page and the (app-scoped) identifier of the person who connected it; **OAuth tokens** issued by each platform (Page token for Facebook).
 - **Google Drive connection** (required to publish): email address of the connected Google account, OAuth refresh **token**, identifiers of the folders and files created by Chapote CM.
 - **Published content**: videos, covers, titles, captions, hashtags, publishing settings, scheduled dates, links and identifiers of posts returned by the platforms, history.
 - **Statistics and comments** on the posts of the connected accounts, where the platform allows it.
@@ -40,7 +40,7 @@ cm.chapote.fr's use and transfer to any other app of information received from G
 
 ## 5. Recipients
 
-Data is transmitted only to the platforms required for what the user requests: **TikTok**, **Google / YouTube** and **Meta / Instagram** for posts, and **Google Drive** for archiving. No data is sold or rented.
+Data is transmitted only to the platforms required for what the user requests: **TikTok**, **Google / YouTube** and **Meta (Instagram, Threads, Facebook)** for posts, and **Google Drive** for archiving. No data is sold or rented.
 
 ## 6. Hosting and data protection
 
@@ -49,7 +49,7 @@ Data is transmitted only to the platforms required for what the user requests: *
 These measures protect all your data, including data obtained through Google APIs (Google Drive OAuth token, email address of the connected Google account, identifiers of the Drive folders and files created by Chapote CM):
 
 - **Encryption in transit**: the website and the mobile app communicate with our servers only over HTTPS (TLS); the browser is required to always use HTTPS (HSTS) and the session cookie is sent only over HTTPS. Our servers call the Google, TikTok and Meta APIs only over HTTPS.
-- **Encryption at rest**: OAuth tokens (Google Drive, TikTok, YouTube, Instagram) are encrypted in the database (authenticated symmetric encryption). The encryption key is kept outside the database and outside the code. Tokens are never displayed, never transmitted to the browser or the mobile app, and never written to logs.
+- **Encryption at rest**: OAuth tokens (Google Drive, TikTok, YouTube, Instagram, Threads, Facebook) are encrypted in the database (authenticated symmetric encryption). The encryption key is kept outside the database and outside the code. Tokens are never displayed, never transmitted to the browser or the mobile app, and never written to logs.
 - **Passwords**: stored only in hashed and salted form (bcrypt), never in plain text.
 - **Access control**: every request is checked by the server. A user can access only their own accounts and the account groups shared with them, according to the role given (Admin, Can post, Read-only).
 - **Isolation**: uploaded videos and covers are stored in a private folder on the server, never published on the Internet. They are read only by authorized users, or by the platform publishing the video, through a signed link valid for 2 hours. The database is not exposed to the Internet: only the application accesses it.
@@ -82,6 +82,16 @@ The connection to Instagram goes through the Meta app **"Chapote Publisher"**. T
 - **Data deletion request**: from Instagram or Facebook, you can request the deletion of the data shared with "Chapote Publisher". Meta then gives you a **confirmation code** and a link to track the status of the request. The account's token, name and picture are deleted immediately; the videos, comments and statistics collected are deleted automatically within the hour.
 
 In all cases, the videos, comments and statistics of a disconnected account are deleted from our servers automatically. Posts already live on Instagram stay on your account: you manage them from Instagram.
+
+### Threads and Facebook Pages
+
+The connection to Threads and Facebook Pages goes through the same Meta app **"Chapote Publisher"**. Chapote CM publishes the content you schedule, reads its statistics, the replies and comments received and (Facebook Pages) the Page's Messenger messages, so that you can answer them from Chapote CM.
+
+- **From Chapote CM**: Accounts page → Threads profile or Facebook Page → **"Disconnect"**. The token is deleted immediately and upcoming posts on that account are cancelled.
+- **From Threads**: Settings → Account → **Website permissions** → "Chapote Publisher" → **Remove**. **From Facebook**: Settings & privacy → Settings → **Business integrations** → "Chapote Publisher" → **Remove**. Meta notifies Chapote CM, which immediately deletes the tokens and disconnects the accounts.
+- **Data deletion request**: from Threads or Facebook, Meta gives you a **confirmation code** and a tracking link (`cm.chapote.fr/api/cm/threads/data-deletion/…` or `…/facebook/data-deletion/…`). Tokens, picture and profile are deleted immediately; collected posts, comments, messages and statistics are deleted automatically within the hour.
+
+Messenger messages are not stored by Chapote CM: they are read from Meta when the conversation is opened.
 
 ## 9. Your rights
 

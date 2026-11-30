@@ -527,7 +527,4 @@ async def rgpd_erase_archive(db: AsyncSession, row) -> dict:
 
 
 def _clear_tokens(platform: str, acc) -> None:
-    from src.services import instagram_service as ig
-    from src.services import tiktok_service as tt
-    from src.services import youtube_service as yt
-    {"tiktok": tt, "youtube": yt, "instagram": ig}[platform].clear_tokens(acc)
+    cm.service(platform).clear_tokens(acc)

@@ -45,7 +45,9 @@ from src.models.cm import (
     CmMemberRole,
     CmPost,
     CmTarget,
+    FacebookPage,
     InstagramAccount,
+    ThreadsAccount,
 )
 from src.models.tiktok import TikTokAccount
 from src.models.youtube import YouTubeAccount
@@ -60,9 +62,12 @@ CLAIM_SCOPE = "cm_claim"
 CLAIM_TTL = timedelta(minutes=15)
 claim_store = SingleUseTokens("rl:cmclaim:", int(CLAIM_TTL.total_seconds()))
 
-MODELS = {"tiktok": TikTokAccount, "youtube": YouTubeAccount, "instagram": InstagramAccount}
-EXT_KEY = {"tiktok": "open_id", "youtube": "channel_id", "instagram": "ig_user_id"}
-LABEL = {"tiktok": "Ce compte TikTok", "youtube": "Cette chaîne YouTube", "instagram": "Ce compte Instagram"}
+MODELS = {"tiktok": TikTokAccount, "youtube": YouTubeAccount, "instagram": InstagramAccount,
+          "threads": ThreadsAccount, "facebook": FacebookPage}
+EXT_KEY = {"tiktok": "open_id", "youtube": "channel_id", "instagram": "ig_user_id", "threads": "threads_user_id",
+           "facebook": "page_id"}
+LABEL = {"tiktok": "Ce compte TikTok", "youtube": "Cette chaîne YouTube", "instagram": "Ce compte Instagram",
+         "threads": "Ce profil Threads", "facebook": "Cette Page Facebook"}
 
 
 # --------------------------------------------------------------------------

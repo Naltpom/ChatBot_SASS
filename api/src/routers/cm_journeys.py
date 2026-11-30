@@ -69,7 +69,9 @@ async def _prov(db: AsyncSession, user: User, *, live: bool = True, lock: bool =
 
 async def _state(db: AsyncSession, user: User, prov: CmProvisional) -> dict:
     from src.routers.tiktok import _tenant
+    from src.services import facebook_service as fb
     from src.services import instagram_service as ig
+    from src.services import threads_service as th
     from src.services import tiktok_service as tt
     from src.services import youtube_service as yt
 
@@ -97,7 +99,8 @@ async def _state(db: AsyncSession, user: User, prov: CmProvisional) -> dict:
         "missing": await provisional.missing_steps(db, user),
         "limits": {"max_upload_bytes": cm.max_upload_bytes(), "part_size": cm.PART_SIZE,
                    "min_lead_minutes": int(lead.total_seconds() // 60) if lead else 0},
-        "platforms": {"tiktok": tt.is_enabled(), "youtube": yt.is_enabled(), "instagram": ig.is_enabled()},
+        "platforms": {"tiktok": tt.is_enabled(), "youtube": yt.is_enabled(), "instagram": ig.is_enabled(),
+                      "threads": th.is_enabled(), "facebook": fb.is_enabled()},
         "video": video,
         "accounts": [cm.account_view(p, a) for p, a in accounts],
     }
@@ -227,7 +230,7 @@ async def update_video(body: VideoPatch, db: AsyncSession = Depends(get_db), use
 # ---------------------------------------------------------- programmation ---
 
 class JourneyTargetIn(BaseModel):
-    platform: Literal["tiktok", "youtube", "instagram"]
+    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
     account_id: int
     options: dict[str, Any] = Field(default_factory=dict)
 

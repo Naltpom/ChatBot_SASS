@@ -7,6 +7,10 @@ perso, CHECK ; accès toujours scopé dans routers/cm.py).
   « api » (connexion officielle Instagram, jeton CHIFFRÉ de 60 jours, rafraîchi)
   et « routine » (pas de jeton : la routine Claude publie et envoie les chiffres
   avec CM_SERVICE_TOKEN).
+- ThreadsAccount : un profil Threads (API Threads, jeton CHIFFRÉ de 60 jours, rafraîchi).
+- FacebookPage : une Page Facebook (Facebook Login for Business : jeton de Page CHIFFRÉ, sans expiration tant
+  que la personne qui l'a connectée garde l'accès ; fb_user_id = l'ID « app-scoped » de cette personne, celui
+  des rappels de désautorisation et de suppression des données).
 - CmPost : une vidéo à publier sur un ou plusieurs comptes. Le fichier est gardé
   dans CM_MEDIA_DIR jusqu'à ce que toutes ses cibles soient terminées.
 - CmTarget : une publication sur UN compte (TikTok, YouTube ou Instagram), avec
@@ -38,7 +42,7 @@ from sqlalchemy import (
 from src.core.database import Base
 from src.core.time import utcnow
 
-PLATFORMS = ("tiktok", "youtube", "instagram")
+PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook")
 
 IG_MODE_API = "api"
 IG_MODE_ROUTINE = "routine"
@@ -48,6 +52,19 @@ IG_MODE_ROUTINE = "routine"
 POST_RECEIVING = "RECEIVING"
 POST_READY = "READY"
 POST_CANCELLED = "CANCELLED"
+
+POST_KIND_VIDEO = "video"
+POST_KIND_IMAGE = "image"
+POST_KIND_TEXT = "text"
+POST_KIND_CAROUSEL = "carousel"
+POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL)
+# Plateformes qui acceptent chaque nature de publication (les autres : vidéo seulement).
+KIND_PLATFORMS = {
+    POST_KIND_VIDEO: ("tiktok", "youtube", "instagram", "threads", "facebook"),
+    POST_KIND_IMAGE: ("threads", "facebook"),
+    POST_KIND_TEXT: ("threads", "facebook"),
+    POST_KIND_CAROUSEL: ("threads",),
+}
 
 # Cible : DRAFT (vidéo pas encore reçue), SCHEDULED (attend son heure),
 # DISPATCHING (envoi en préparation), PUBLISHING (chez la plateforme),
@@ -101,11 +118,60 @@ class InstagramAccount(Base):
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
+class ThreadsAccount(Base):
+    __tablename__ = "threads_accounts"
+    __table_args__ = (_tenant_check("threads_accounts"),)
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    connected_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # ID du profil Threads (/me id) : publication, statistiques, et rappels Meta (désautorisation, suppression).
+    threads_user_id = Column(String, nullable=False, index=True)
+    username = Column(String, nullable=False)
+    name = Column(String, nullable=True)
+    profile_picture_url = Column(Text, nullable=True)
+    scopes = Column(Text, nullable=True)                # séparés par des virgules
+    access_token_enc = Column(Text, nullable=True)
+    access_token_expires_at = Column(DateTime, nullable=True)
+    needs_reconnect = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    revoked_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class FacebookPage(Base):
+    __tablename__ = "facebook_pages"
+    __table_args__ = (_tenant_check("facebook_pages"),)
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    connected_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    page_id = Column(String, nullable=False, index=True)
+    # Personne Facebook qui a donné l'accès (ID « app-scoped ») : celle des rappels Meta.
+    fb_user_id = Column(String, nullable=True, index=True)
+    name = Column(String, nullable=False)
+    username = Column(String, nullable=True)            # nom d'utilisateur de la Page (facebook.com/<username>)
+    category = Column(String, nullable=True)
+    picture_url = Column(Text, nullable=True)
+    scopes = Column(Text, nullable=True)                # permissions accordées par la personne (virgules)
+    tasks = Column(Text, nullable=True)                 # rôle sur la Page : CREATE_CONTENT, MODERATE, MESSAGING…
+    access_token_enc = Column(Text, nullable=True)      # jeton de Page
+    access_token_expires_at = Column(DateTime, nullable=True)   # NULL : jeton de Page sans expiration
+    needs_reconnect = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    revoked_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
 class IgDeletionRequest(Base):
-    """Demande de suppression des données reçue de Meta : suivie par un code public (page de statut)."""
+    """Demande de suppression des données reçue de Meta (Instagram, Threads ou Facebook) : suivie par un code
+    public (page de statut)."""
     __tablename__ = "ig_deletion_requests"
 
     id = Column(Integer, primary_key=True)
+    platform = Column(String(20), nullable=False, default="instagram", server_default="instagram")
     code = Column(String(32), nullable=False, unique=True, index=True)
     accounts = Column(Integer, nullable=False, default=0)     # comptes trouvés et déconnectés
     status = Column(String(20), nullable=False, default="received")   # received | done
@@ -143,6 +209,11 @@ class CmPost(Base):
     archive = Column(JSON, nullable=True)                 # ids Drive (dossier, vidéo, légende, couverture, infos), conte
     archive_synced_at = Column(DateTime, nullable=True)
     status = Column(String, nullable=False, default=POST_RECEIVING, index=True)
+    # Nature de la publication : video (Reel, Short, TikTok, vidéo Threads / Facebook), image (Threads, Facebook),
+    # text (Threads, Facebook : texte, lien éventuel dans les options), carousel (Threads : 2 à 20 images / vidéos).
+    kind = Column(String(12), nullable=False, default=POST_KIND_VIDEO, server_default=POST_KIND_VIDEO)
+    # Carrousel : un fichier par élément, dans l'ordre : [{name, size, received, path, mime, duration}].
+    items = Column(JSON(none_as_null=True), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -157,12 +228,13 @@ class CmTarget(Base):
     post_id = Column(Integer, ForeignKey("cm_posts.id", ondelete="CASCADE"), nullable=False, index=True)
     platform = Column(String(20), nullable=False)
     account_id = Column(Integer, nullable=False)         # id dans tiktok_accounts / youtube_accounts / instagram_accounts
+    #                                                      / threads_accounts / facebook_pages
     scheduled_at = Column(DateTime, nullable=False)      # UTC ; = création pour « maintenant »
     options = Column(JSON, nullable=False, default=dict)
     status = Column(String, nullable=False, default=T_DRAFT, index=True)
     tiktok_post_id = Column(Integer, ForeignKey("tiktok_posts.id", ondelete="SET NULL"), nullable=True)
     youtube_post_id = Column(Integer, ForeignKey("youtube_posts.id", ondelete="SET NULL"), nullable=True)
-    ig_container_id = Column(String, nullable=True)
+    ig_container_id = Column(String, nullable=True)     # conteneur Instagram / Threads, vidéo Facebook en cours
     external_id = Column(String, nullable=True)          # id de la vidéo publiée
     url = Column(Text, nullable=True)
     fail_reason = Column(String, nullable=True)

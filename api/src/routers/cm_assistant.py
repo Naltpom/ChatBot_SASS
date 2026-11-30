@@ -116,7 +116,7 @@ class PermissionsIn(BaseModel):
 
 
 @router.put("/accounts/{platform}/{account_id}/permissions")
-async def put_permissions(platform: Literal["tiktok", "youtube", "instagram"], account_id: int, body: PermissionsIn,
+async def put_permissions(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, body: PermissionsIn,
                           db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """Tableau de permissions d'un compte : SEUL son possesseur (administrateur de l'espace qui le
     contient) le modifie. Les invités le voient (GET /status) sans pouvoir le changer."""

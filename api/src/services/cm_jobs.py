@@ -8,6 +8,9 @@
   * Instagram (connexion officielle) : crée le conteneur du Reel avec un lien
     signé vers la vidéo, que Meta télécharge ; le suivi publie quand il est prêt.
   * Instagram (géré par la routine) : passe en « à publier par la routine ».
+  * Threads : conteneur VIDEO avec le lien signé ; le suivi publie quand il est prêt (comme Instagram).
+  * Page Facebook : Reel (video_reels, Meta télécharge la vidéo par le lien signé) ou vidéo classique
+    (/videos, file_url) ; le suivi attend la fin du traitement.
   Prise en charge atomique (UPDATE … WHERE status = SCHEDULED) : jamais deux envois.
 - `scheduler_loop()` : 1 tick / min, un seul worker par tick (jeton Redis) :
   cibles arrivées à leur heure, suivi des envois, jetons Instagram, relevés des
@@ -37,6 +40,9 @@ from src.models import tiktok as tk_models
 from src.models import youtube as yt_models
 from src.models.cm import (
     IG_MODE_API,
+    POST_KIND_CAROUSEL,
+    POST_KIND_IMAGE,
+    POST_KIND_TEXT,
     CmComment,
     POST_CANCELLED,
     POST_READY,
@@ -57,8 +63,10 @@ from src.models.cm import (
     CmPost,
     CmTarget,
     CmVideo,
+    FacebookPage,
     IgDeletionRequest,
     InstagramAccount,
+    ThreadsAccount,
 )
 from src.models.tiktok import TikTokAccount, TikTokPost
 from src.models.youtube import YouTubeAccount, YouTubePost
@@ -71,7 +79,9 @@ from src.services import cm_journeys
 from src.services import cm_provisional
 from src.services import cm_service as cm
 from src.services import cm_temp_storage
+from src.services import facebook_service as fb
 from src.services import instagram_service as ig
+from src.services import threads_service as th
 from src.services import tiktok_jobs
 from src.services import tiktok_service as tt
 from src.services import youtube_jobs
@@ -106,12 +116,13 @@ _scheduler_task: Optional[asyncio.Task] = None
 
 
 class _Fail(Exception):
-    def __init__(self, code: str, message: str, reconnect_ig: Optional[int] = None):
+    def __init__(self, code: str, message: str, reconnect_ig: Optional[int] = None,
+                 reconnect: Optional[tuple] = None):
         super().__init__(message)
         self.code = code
         self.message = message
-        # Compte Instagram à marquer « à reconnecter » APRÈS le rollback (sinon le marquage est perdu).
-        self.reconnect_ig = reconnect_ig
+        # Compte (plateforme, id) à marquer « à reconnecter » APRÈS le rollback (sinon le marquage est perdu).
+        self.reconnect = reconnect or (("instagram", reconnect_ig) if reconnect_ig else None)
 
 
 class _Retry(Exception):
@@ -307,7 +318,141 @@ async def _dispatch_instagram(db: AsyncSession, t: CmTarget, post: CmPost) -> No
     await db.commit()
 
 
-_DISPATCH = {"tiktok": _dispatch_tiktok, "youtube": _dispatch_youtube, "instagram": _dispatch_instagram}
+def _meta_fail(platform: str, acc_id: int, e) -> Exception:
+    """Erreur Threads / Facebook à l'envoi : à reconnecter, à réessayer plus tard, ou échec."""
+    if e.code == "invalid_token":
+        return _Fail(e.code, e.describe(), reconnect=(platform, acc_id))
+    if e.transient:
+        return _Retry(e.code, e.describe())
+    return _Fail(e.code, e.describe())
+
+
+async def _dispatch_threads(db: AsyncSession, t: CmTarget, post: CmPost) -> None:
+    acc = await db.get(ThreadsAccount, t.account_id)
+    if acc is None or acc.revoked_at is not None:
+        raise _Fail("account_removed", "Ce profil Threads a été déconnecté.")
+    if not th.is_enabled():
+        raise _Fail("disabled", "La connexion Threads n'est pas disponible pour le moment.")
+    if not th.can_publish(acc):
+        raise _Fail("scope_missing", th.ERROR_MESSAGES["scope_missing"])
+    o = t.options or {}
+    try:
+        token = await th.valid_token(db, acc)
+        try:
+            quota = await th.publishing_quota(token, acc.threads_user_id)
+        except th.ThreadsError as e:
+            if e.code == "invalid_token":
+                raise
+            quota = None
+        if quota and quota[0] >= quota[1]:
+            raise _Fail("publish_limit", th.ERROR_MESSAGES["publish_limit"])
+        t.status = T_PUBLISHING
+        await db.commit()
+        common = {"text": o.get("text") or "", "reply_control": o.get("reply_control"), "topic_tag": o.get("topic_tag")}
+        if post.kind == POST_KIND_TEXT:
+            container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
+                                                  link_attachment=o.get("link"), **common)
+        elif post.kind == POST_KIND_IMAGE:
+            container = await th.create_container(token, acc.threads_user_id, media_type="IMAGE",
+                                                  image_url=cm.media_url(t, post.mime_type), alt_text=o.get("alt_text"),
+                                                  **common)
+        elif post.kind == POST_KIND_CAROUSEL:
+            # Éléments d'abord (2 à 20) ; le conteneur CAROUSEL est créé par le suivi quand ils sont tous prêts.
+            children = []
+            for i, it in enumerate(post.items or []):
+                image = (it.get("mime") or "").startswith("image/")
+                children.append(await th.create_container(
+                    token, acc.threads_user_id, media_type="IMAGE" if image else "VIDEO", carousel_item=True,
+                    image_url=cm.media_url(t, it.get("mime"), i) if image else None,
+                    video_url=None if image else cm.media_url(t, it.get("mime"), i)))
+            t.options = {**o, "children": children}
+            if t.notice and "Nouvel essai automatique" in t.notice:
+                t.notice = None
+            await db.commit()
+            return
+        else:
+            container = await th.create_container(token, acc.threads_user_id, media_type="VIDEO",
+                                                  video_url=cm.media_url(t, post.mime_type), alt_text=o.get("alt_text"),
+                                                  **common)
+    except th.ReconnectRequired:
+        raise _Fail("reconnect_required", th.ERROR_MESSAGES["invalid_token"])
+    except th.ThreadsError as e:
+        logger.info("cm : envoi Threads de la cible %s refusé (%s)", t.id, e.log_ref())
+        raise _meta_fail("threads", acc.id, e)
+    t.ig_container_id = container
+    if t.notice and "Nouvel essai automatique" in t.notice:
+        t.notice = None
+    await db.commit()
+
+
+async def _dispatch_facebook(db: AsyncSession, t: CmTarget, post: CmPost) -> None:
+    acc = await db.get(FacebookPage, t.account_id)
+    if acc is None or acc.revoked_at is not None:
+        raise _Fail("account_removed", "Cette Page Facebook a été déconnectée.")
+    if not fb.is_enabled():
+        raise _Fail("disabled", "La connexion Facebook n'est pas disponible pour le moment.")
+    if not fb.can_publish(acc):
+        raise _Fail("scope_missing", fb.ERROR_MESSAGES["scope_missing"])
+    o = t.options or {}
+    if post.kind in (POST_KIND_TEXT, POST_KIND_IMAGE):
+        await _publish_facebook_now(db, t, post, acc)
+        return
+    fmt = fb.pick_format(o.get("format"), post.duration_sec)
+    if fmt == "reel" and not fb.reel_ok(post.duration_sec):
+        fmt = "video"
+        t.notice = "Vidéo trop longue ou trop courte pour un Reel Facebook : publiée en vidéo classique."
+    try:
+        token = await fb.valid_token(db, acc)
+        t.status = T_PUBLISHING
+        t.options = {**o, "published_as": fmt}
+        await db.commit()
+        url = cm.media_url(t, post.mime_type)
+        if fmt == "reel":
+            video_id, upload_url = await fb.start_reel(token, acc.page_id)
+            t.ig_container_id = video_id
+            await db.commit()
+            await fb.upload_reel_from_url(token, video_id, url, upload_url)
+            await fb.finish_reel(token, acc.page_id, video_id, o.get("description") or "", None)
+        else:
+            video_id = await fb.publish_video_from_url(token, acc.page_id, url, o.get("description") or "",
+                                                       o.get("title") or None)
+            t.ig_container_id = video_id
+    except fb.ReconnectRequired:
+        raise _Fail("reconnect_required", fb.ERROR_MESSAGES["invalid_token"])
+    except fb.FacebookError as e:
+        logger.info("cm : envoi Facebook de la cible %s refusé (%s)", t.id, e.log_ref())
+        raise _meta_fail("facebook", acc.id, e)
+    if t.notice and "Nouvel essai automatique" in t.notice:
+        t.notice = None
+    await db.commit()
+
+
+async def _publish_facebook_now(db: AsyncSession, t: CmTarget, post: CmPost, acc: FacebookPage) -> None:
+    """Texte (+ lien) ou photo sur une Page : publiés en un appel (pas de traitement à suivre)."""
+    o = t.options or {}
+    try:
+        token = await fb.valid_token(db, acc)
+        t.status = T_PUBLISHING
+        await db.commit()
+        if post.kind == POST_KIND_TEXT:
+            t.external_id = await fb.publish_feed(token, acc.page_id, o.get("description") or "", o.get("link"))
+        else:
+            body = await fb.publish_photo(token, acc.page_id, cm.media_url(t, post.mime_type), o.get("description") or "")
+            t.external_id = str(body.get("post_id") or body["id"])
+        t.url = await fb.post_permalink(token, t.external_id)
+    except fb.ReconnectRequired:
+        raise _Fail("reconnect_required", fb.ERROR_MESSAGES["invalid_token"])
+    except fb.FacebookError as e:
+        logger.info("cm : publication Facebook de la cible %s refusée (%s)", t.id, e.log_ref())
+        raise _meta_fail("facebook", acc.id, e)
+    if t.notice and "Nouvel essai automatique" in t.notice:
+        t.notice = None
+    await _record_published(db, t, post)
+    await db.commit()
+
+
+_DISPATCH = {"tiktok": _dispatch_tiktok, "youtube": _dispatch_youtube, "instagram": _dispatch_instagram,
+             "threads": _dispatch_threads, "facebook": _dispatch_facebook}
 
 
 async def claim(db: AsyncSession, target_id: int) -> bool:
@@ -335,7 +480,12 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         refusal = await cm_provisional.publish_refusal(db, (post.user_id, post.owner_user_id), post.id)
         if refusal:
             raise _Fail("signup_unfinished", refusal)
-        if not post.media_path or not os.path.exists(post.media_path):
+        if post.kind == POST_KIND_TEXT:
+            pass                                   # rien à télécharger
+        elif post.kind == POST_KIND_CAROUSEL:
+            if not cm.item_paths(post) or not all(os.path.exists(p) for p in cm.item_paths(post)):
+                raise _Fail("media_missing", "Les fichiers du carrousel ne sont plus disponibles : recréez la publication.")
+        elif not post.media_path or not os.path.exists(post.media_path):
             # Vidéo de la bibliothèque : téléchargée depuis le Drive maintenant (une fois par publication).
             try:
                 post = await cm_library.ensure_media(db, post.id)
@@ -368,8 +518,8 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         await db.rollback()
         t = await db.get(CmTarget, target_id)
         fail_target(t, e.code, e.message)
-        if e.reconnect_ig:
-            acc = await db.get(InstagramAccount, e.reconnect_ig)
+        if e.reconnect:
+            acc = await db.get(cm.MODELS[e.reconnect[0]], e.reconnect[1])
             if acc is not None:
                 acc.needs_reconnect = True
         await db.commit()
@@ -417,7 +567,8 @@ async def _record_published(db: AsyncSession, t: CmTarget, post: Optional[CmPost
     if t.external_id:
         o = t.options or {}
         await cm.upsert_video(db, t.platform, t.account_id, t.external_id, target_id=t.id, url=t.url,
-                              title=o.get("title") or o.get("caption") or (post.title if post else None),
+                              title=o.get("title") or o.get("caption") or o.get("text") or o.get("description")
+                              or (post.title if post else None),
                               published_at=t.published_at, duration_sec=post.duration_sec if post else None)
 
 
@@ -464,7 +615,120 @@ async def follow_target(db: AsyncSession, t: CmTarget) -> None:
         fail_target(t, "lost", "Publication YouTube introuvable.")
     elif t.platform == "instagram":
         await _follow_instagram(db, t, post, now)
+    elif t.platform == "threads":
+        await _follow_threads(db, t, post, now)
+    elif t.platform == "facebook":
+        await _follow_facebook(db, t, post, now)
     await db.commit()
+
+
+async def _threads_carousel(db: AsyncSession, t: CmTarget, acc: ThreadsAccount, now) -> None:
+    """Carrousel : quand tous les éléments sont prêts, création du conteneur CAROUSEL (suivi ensuite comme les autres)."""
+    o = t.options or {}
+    token = await th.valid_token(db, acc)
+    states = [(await th.container_status(token, c)) for c in o.get("children") or []]
+    if any(st.get("status") in ("ERROR", "EXPIRED") for st in states):
+        bad = next(st for st in states if st.get("status") in ("ERROR", "EXPIRED"))
+        fail_target(t, "container_error", th.ERROR_MESSAGES["container_error"]
+                    + (f" ({bad.get('error_message')})" if bad.get("error_message") else ""))
+        return
+    if not all(st.get("status") == "FINISHED" for st in states):
+        if now - t.updated_at > CONTAINER_TIMEOUT:
+            fail_target(t, "container_timeout", th.ERROR_MESSAGES["container_timeout"])
+        return
+    t.ig_container_id = await th.create_container(
+        token, acc.threads_user_id, media_type="CAROUSEL", children=list(o["children"]), text=o.get("text") or "",
+        reply_control=o.get("reply_control"), topic_tag=o.get("topic_tag"))
+
+
+async def _follow_threads(db: AsyncSession, t: CmTarget, post: Optional[CmPost], now) -> None:
+    if not t.ig_container_id and (t.options or {}).get("children"):
+        acc = await db.get(ThreadsAccount, t.account_id)
+        if acc is None or acc.revoked_at is not None:
+            fail_target(t, "account_removed", "Ce profil Threads a été déconnecté.")
+            return
+        try:
+            await _threads_carousel(db, t, acc, now)
+        except th.ReconnectRequired:
+            fail_target(t, "reconnect_required", th.ERROR_MESSAGES["invalid_token"])
+        except th.ThreadsError as e:
+            if e.code == "invalid_token":
+                acc.needs_reconnect = True
+                fail_target(t, e.code, e.describe())
+            elif not e.transient:
+                fail_target(t, e.code, e.describe())
+        return
+    if not t.ig_container_id:
+        if now - t.updated_at > DISPATCHING_TIMEOUT:
+            fail_target(t, "container_missing", "L'envoi à Threads a été interrompu. Réessayez.")
+        return
+    acc = await db.get(ThreadsAccount, t.account_id)
+    if acc is None or acc.revoked_at is not None:
+        fail_target(t, "account_removed", "Ce profil Threads a été déconnecté.")
+        return
+    try:
+        token = await th.valid_token(db, acc)
+        st = await th.container_status(token, t.ig_container_id)
+        code = st.get("status")
+        if code == "FINISHED":
+            media_id = await th.publish_container(token, acc.threads_user_id, t.ig_container_id)
+            t.external_id = media_id
+            try:
+                t.url = (await th.media_info(token, media_id)).get("permalink")
+            except th.ThreadsError:
+                pass
+            await _record_published(db, t, post)
+        elif code == "PUBLISHED":
+            await _record_published(db, t, post)
+        elif code == "ERROR":
+            fail_target(t, "container_error", th.ERROR_MESSAGES["container_error"]
+                        + (f" ({st.get('error_message')})" if st.get("error_message") else ""))
+        elif code == "EXPIRED":
+            fail_target(t, "container_expired", th.ERROR_MESSAGES["container_expired"])
+        elif now - t.updated_at > CONTAINER_TIMEOUT:
+            fail_target(t, "container_timeout", th.ERROR_MESSAGES["container_timeout"])
+    except th.ReconnectRequired:
+        fail_target(t, "reconnect_required", th.ERROR_MESSAGES["invalid_token"])
+    except th.ThreadsError as e:
+        if e.code == "invalid_token":
+            acc.needs_reconnect = True
+            fail_target(t, e.code, e.describe())
+        elif not e.transient and e.code != "network":
+            fail_target(t, e.code, e.describe())
+        else:
+            logger.info("cm : suivi Threads de la cible %s en attente (%s)", t.id, e.log_ref())
+
+
+async def _follow_facebook(db: AsyncSession, t: CmTarget, post: Optional[CmPost], now) -> None:
+    if not t.ig_container_id:
+        if now - t.updated_at > DISPATCHING_TIMEOUT:
+            fail_target(t, "container_missing", "L'envoi à Facebook a été interrompu. Réessayez.")
+        return
+    acc = await db.get(FacebookPage, t.account_id)
+    if acc is None or acc.revoked_at is not None:
+        fail_target(t, "account_removed", "Cette Page Facebook a été déconnectée.")
+        return
+    try:
+        token = await fb.valid_token(db, acc)
+        st = await fb.video_status(token, t.ig_container_id)
+        state = fb.video_state(st)
+        if state == "ready":
+            t.external_id = t.ig_container_id
+            t.url = fb.permalink(st.get("permalink_url")) or t.url
+            await _record_published(db, t, post)
+        elif state == "error":
+            err = fb.video_error(st)
+            fail_target(t, "video_error", fb.ERROR_MESSAGES["video_error"] + (f" ({err})" if err else ""))
+        elif now - t.updated_at > CONTAINER_TIMEOUT:
+            fail_target(t, "video_timeout", fb.ERROR_MESSAGES["video_timeout"])
+    except fb.ReconnectRequired:
+        fail_target(t, "reconnect_required", fb.ERROR_MESSAGES["invalid_token"])
+    except fb.FacebookError as e:
+        if e.code == "invalid_token":
+            acc.needs_reconnect = True
+            fail_target(t, e.code, e.describe())
+        else:
+            logger.info("cm : suivi Facebook de la cible %s en attente (%s)", t.id, e.log_ref())
 
 
 async def _already_online(token: str, acc, t: CmTarget) -> bool:
@@ -609,6 +873,12 @@ async def refresh_instagram_tokens(db: AsyncSession) -> None:
     )).scalars().all()
     for acc in accounts:
         await ig.refresh_if_due(db, acc)
+    # Threads : même règle (jeton de 60 jours). Les jetons de Page Facebook n'expirent pas.
+    threads = (await db.execute(
+        select(ThreadsAccount).where(ThreadsAccount.revoked_at.is_(None), ThreadsAccount.needs_reconnect.is_(False))
+    )).scalars().all()
+    for acc in threads:
+        await th.refresh_if_due(db, acc)
 
 
 async def cleanup(db: AsyncSession) -> None:
@@ -625,10 +895,13 @@ async def cleanup(db: AsyncSession) -> None:
 
     # Vidéos dont toutes les publications sont terminées.
     posts = (await db.execute(
-        select(CmPost).where(CmPost.media_path.is_not(None), CmPost.status.in_((POST_READY, POST_CANCELLED)))
+        select(CmPost).where((CmPost.media_path.is_not(None)) | (CmPost.items.is_not(None)),
+                             CmPost.status.in_((POST_READY, POST_CANCELLED)))
         .with_for_update(skip_locked=True)   # un ajout de cible en cours (POST /posts/{id}/targets) garde la vidéo
     )).scalars().all()
     for post in posts:
+        if not post.media_path and not cm.item_paths(post):
+            continue
         targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
         if any(t.status not in T_FINAL for t in targets):
             continue
@@ -648,6 +921,8 @@ async def cleanup(db: AsyncSession) -> None:
     # (routines) doit survivre jusqu'à l'heure de publication, sinon Instagram prend une image de la vidéo.
     live = {p for p in (await db.execute(select(CmPost.media_path).where(CmPost.media_path.is_not(None)))).scalars()}
     live |= {p for p in (await db.execute(select(CmPost.cover_path).where(CmPost.cover_path.is_not(None)))).scalars()}
+    for items in (await db.execute(select(CmPost.items).where(CmPost.items.is_not(None)))).scalars():
+        live |= {str(it["path"]) for it in (items or []) if isinstance(it, dict) and it.get("path")}
     for f in cm.media_dir().iterdir():
         # Sous-dossiers (zone temporaire des parcours : cm_temp_storage, ménage à part) : laissés tels quels.
         if f.is_file() and str(f) not in live and time.time() - f.stat().st_mtime > 3600:

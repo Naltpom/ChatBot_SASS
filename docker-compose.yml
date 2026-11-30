@@ -165,6 +165,14 @@ services:
       - INSTAGRAM_REDIRECT_URI=${INSTAGRAM_REDIRECT_URI:-http://localhost:3003/instagram/callback}
       - INSTAGRAM_EXTRA_SCOPES=${INSTAGRAM_EXTRA_SCOPES:-}
       - INSTAGRAM_API_VERSION=${INSTAGRAM_API_VERSION:-v27.0}
+      # Threads et Pages Facebook (app Meta). Vides = désactivés.
+      - THREADS_APP_ID=${THREADS_APP_ID:-}
+      - THREADS_APP_SECRET=${THREADS_APP_SECRET:-}
+      - THREADS_REDIRECT_URI=${THREADS_REDIRECT_URI:-http://localhost:3003/threads/callback}
+      - META_APP_ID=${META_APP_ID:-}
+      - META_APP_SECRET=${META_APP_SECRET:-}
+      - FB_LOGIN_CONFIG_ID=${FB_LOGIN_CONFIG_ID:-}
+      - FACEBOOK_REDIRECT_URI=${FACEBOOK_REDIRECT_URI:-http://localhost:3003/facebook/callback}
       # emails.chapote.fr en dev (service `emails` ci-dessous, ou cd emails && npm run dev : port 3004).
       # Désactivé par défaut ; MAILBOX_ENCRYPTION_KEY vide = clé éphémère (dev seulement).
       - EMAILS_ENABLED=${EMAILS_ENABLED:-false}

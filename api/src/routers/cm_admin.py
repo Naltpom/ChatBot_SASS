@@ -291,7 +291,8 @@ async def delete_story(story_id: int, db: AsyncSession = Depends(get_db), user: 
 # le compte chez la plateforme.
 
 NAME_COLS = {"tiktok": ("display_name", "username", "open_id"), "youtube": ("title", "handle", "channel_id"),
-             "instagram": ("username", "name", "ig_user_id")}
+             "instagram": ("username", "name", "ig_user_id"), "threads": ("username", "name", "threads_user_id"),
+             "facebook": ("name", "username", "page_id")}
 
 
 @router.get("/rgpd")
@@ -333,7 +334,7 @@ def _confirm(body: RgpdEraseIn) -> None:
 
 
 @router.post("/rgpd/accounts/{platform}/{account_id}/erase")
-async def rgpd_erase_account(platform: Literal["tiktok", "youtube", "instagram"], account_id: int, body: RgpdEraseIn,
+async def rgpd_erase_account(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, body: RgpdEraseIn,
                              db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
     _confirm(body)
     from src.services import cm_account_data, cm_debug

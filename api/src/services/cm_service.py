@@ -1,6 +1,6 @@
 """Gestion des réseaux sociaux (cm.chapote.fr) : règles et outils communs.
 
-- Comptes : lecture uniforme des comptes TikTok, YouTube et Instagram d'un tenant.
+- Comptes : lecture uniforme des comptes TikTok, YouTube, Instagram, Threads et Pages Facebook d'un tenant.
 - Options d'une cible : validées et normalisées par plateforme (mêmes règles que
   les modules TikTok et YouTube de l'Espace client).
 - Vidéos : stockées dans CM_MEDIA_DIR jusqu'à la fin de leurs publications ;
@@ -36,11 +36,15 @@ from src.models.cm import (
     CmPost,
     CmTarget,
     CmVideo,
+    FacebookPage,
     InstagramAccount,
+    ThreadsAccount,
 )
 from src.models.tiktok import TikTokAccount
 from src.models.youtube import YouTubeAccount
+from src.services import facebook_service as fb
 from src.services import instagram_service as ig
+from src.services import threads_service as th
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
 
@@ -51,8 +55,18 @@ DISK_MARGIN = 2 * 1024 * 1024 * 1024
 MAX_SCHEDULE_AHEAD = timedelta(days=180)
 MEDIA_LINK_TTL = timedelta(hours=2)
 
-MODELS = {"tiktok": TikTokAccount, "youtube": YouTubeAccount, "instagram": InstagramAccount}
-ACCOUNT_LABEL = {"tiktok": "Compte TikTok", "youtube": "Chaîne YouTube", "instagram": "Compte Instagram"}
+MODELS = {"tiktok": TikTokAccount, "youtube": YouTubeAccount, "instagram": InstagramAccount,
+          "threads": ThreadsAccount, "facebook": FacebookPage}
+ACCOUNT_LABEL = {"tiktok": "Compte TikTok", "youtube": "Chaîne YouTube", "instagram": "Compte Instagram",
+                 "threads": "Profil Threads", "facebook": "Page Facebook"}
+PLATFORM_NAME = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "threads": "Threads",
+                 "facebook": "Facebook"}
+# Service de chaque plateforme (clear_tokens, ReconnectRequired…).
+SERVICES = {"tiktok": tt, "youtube": yt, "instagram": ig, "threads": th, "facebook": fb}
+
+
+def service(platform: str):
+    return SERVICES[platform]
 
 
 def bad(msg: str, code: int = status.HTTP_400_BAD_REQUEST) -> HTTPException:
@@ -80,6 +94,8 @@ def account_name(platform: str, acc) -> Optional[str]:
         return acc.display_name
     if platform == "youtube":
         return acc.title or acc.handle
+    if platform == "facebook":
+        return acc.name or (f"@{acc.username}" if acc.username else None)
     return f"@{acc.username}" if acc.username else acc.name
 
 
@@ -92,8 +108,10 @@ def _slugify(text: str) -> str:
 def account_slug(platform: str, acc) -> str:
     """Nom lisible et stable d'un compte : « instagram:@ghosthands.music », « tiktok:@pseudo »,
     « youtube:@chaine ». À défaut de pseudo connu : le nom, simplifié."""
-    if platform == "instagram":
+    if platform in ("instagram", "threads"):
         handle = acc.username or _slugify(acc.name or "")
+    elif platform == "facebook":
+        handle = acc.username or _slugify(acc.name or "") or acc.page_id
     elif platform == "tiktok":
         handle = acc.username or _slugify(acc.display_name or "")
     else:
@@ -111,6 +129,8 @@ def account_avatar(platform: str, acc) -> Optional[str]:
         return acc.avatar_url
     if platform == "youtube":
         return acc.thumbnail_url
+    if platform == "facebook":
+        return acc.picture_url
     return acc.profile_picture_url
 
 
@@ -120,6 +140,10 @@ def stats_available(platform: str, acc) -> bool:
     if platform == "instagram":
         return acc.mode == IG_MODE_ROUTINE or ig.SCOPE_INSIGHTS in (acc.scopes or "").split(",") \
             or ig.SCOPE_BASIC in (acc.scopes or "").split(",")
+    if platform == "threads":
+        return th.has_scope(acc, th.SCOPE_BASIC)
+    if platform == "facebook":
+        return fb.has_scope(acc, fb.SCOPE_ENGAGEMENT)
     return True
 
 
@@ -131,6 +155,10 @@ def can_publish(platform: str, acc) -> bool:
                                     or "video.upload" in (acc.scopes or "").split(","))
     if platform == "youtube":
         return yt.is_enabled() and yt.can_upload(acc)
+    if platform == "threads":
+        return th.is_enabled() and th.can_publish(acc)
+    if platform == "facebook":
+        return fb.is_enabled() and fb.can_publish(acc)
     if acc.mode == IG_MODE_API:
         return ig.is_enabled() and ig.can_publish(acc)
     return True
@@ -165,6 +193,14 @@ def account_view(platform: str, acc, stat: Optional[CmAccountStat] = None,
         out["username"] = acc.username
         # Nouvelles permissions (commentaires, messages) : une reconnexion suffit à les donner.
         out["missing_scopes"] = ig.missing_scopes(acc)
+    if platform == "threads":
+        out["username"] = acc.username
+        out["missing_scopes"] = th.missing_scopes(acc)
+    if platform == "facebook":
+        out["username"] = acc.username
+        out["page_id"] = acc.page_id
+        out["category"] = acc.category
+        out["missing_scopes"] = fb.missing_scopes(acc)
     stats = None
     if stat is not None:
         stats = {"followers": stat.followers, "views": stat.views, "likes": stat.likes, "videos": stat.videos,
@@ -187,6 +223,8 @@ def account_status(platform: str, acc) -> str:
     if platform == "instagram" and getattr(acc, "mode", "api") == "api" and ig.missing_scopes(acc):
         return "update_permissions"
     if platform == "youtube" and yt.missing_scopes(acc):
+        return "update_permissions"
+    if platform in ("threads", "facebook") and SERVICES[platform].missing_scopes(acc):
         return "update_permissions"
     return "connected"
 
@@ -240,6 +278,20 @@ def _bool(v, default=False) -> bool:
 IG_USERNAME = re.compile(r"^[A-Za-z0-9._]{1,30}$")
 IG_MENTION = re.compile(r"(?<![\w@])@([A-Za-z0-9._]{1,30})")
 LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
+
+
+def _link(v, label: str) -> Optional[str]:
+    v = str(v or "").strip()
+    if not v:
+        return None
+    if len(v) > 2000 or not re.match(r"^https?://[^\s/$.?#][^\s]*$", v):
+        raise bad(f"{label} : lien invalide (adresse complète, commençant par https://).")
+    return v
+
+
+def threads_len(text: str) -> int:
+    """Longueur comptée par Threads : un emoji compte pour sa longueur en UTF-8."""
+    return sum(len(c.encode("utf-8")) if ord(c) > 0xFFFF or 0x2600 <= ord(c) <= 0x27BF else 1 for c in text or "")
 
 
 def _with_hashtags(text: str, tags) -> str:
@@ -331,6 +383,38 @@ def normalize_options(platform: str, acc, options: dict, post_title: str, post_c
                 "notify_subscribers": _bool(o.get("notify_subscribers"), True),
                 "default_language": o.get("default_language") or None}
 
+    if platform == "threads":
+        text = str(o.get("text") if o.get("text") is not None else
+                   (o.get("caption") if o.get("caption") is not None else (post_caption or post_title or "")))
+        text = _with_hashtags(text, o.get("hashtags"))
+        if threads_len(text) > th.TEXT_MAX:
+            raise bad(f"Threads : texte trop long ({th.TEXT_MAX} caractères maximum, un emoji compte pour plusieurs).")
+        reply_control = o.get("reply_control") or "everyone"
+        if reply_control not in th.REPLY_CONTROL:
+            raise bad("Threads : choix inconnu pour « qui peut répondre ».")
+        topic = str(o.get("topic_tag") or "").strip().lstrip("#")
+        if topic and (len(topic) > 50 or any(c in topic for c in ".&")):
+            raise bad("Threads : sujet invalide (50 caractères au plus, sans point ni « & »).")
+        link = _link(o.get("link"), "Threads")
+        if len(set(re.findall(r"https?://\S+", text)) | ({link} if link else set())) > th.LINKS_MAX:
+            raise bad(f"Threads : {th.LINKS_MAX} liens au plus par publication.")
+        alt = str(o.get("alt_text") or "").strip()[:1000] or None
+        return {"text": text, "reply_control": reply_control, "topic_tag": topic or None, "link": link, "alt_text": alt}
+
+    if platform == "facebook":
+        desc = str(o.get("description") if o.get("description") is not None else
+                   (o.get("caption") if o.get("caption") is not None else (post_caption or "")))
+        desc = _with_hashtags(desc, o.get("hashtags"))
+        if len(desc) > fb.DESCRIPTION_MAX:
+            raise bad(f"Facebook : description trop longue ({fb.DESCRIPTION_MAX} caractères maximum).")
+        fmt = o.get("format") or "auto"
+        if fmt not in fb.FORMATS:
+            raise bad("Facebook : format inconnu (« reel » ou « video »).")
+        title = str(o.get("title") if o.get("title") is not None else (post_title or "")).strip()
+        if len(title) > fb.TITLE_MAX:
+            raise bad(f"Facebook : titre trop long ({fb.TITLE_MAX} caractères maximum).")
+        return {"description": desc, "format": fmt, "title": title or None, "link": _link(o.get("link"), "Facebook")}
+
     # Instagram (Reel)
     caption = str(o.get("caption") if o.get("caption") is not None else (post_caption or ""))
     caption = _with_hashtags(caption, o.get("hashtags"))
@@ -384,6 +468,20 @@ def check_video_for(platform: str, acc, mime: str, duration: float, size: int) -
             return f"YouTube : vidéo trop longue pour un Short ({int(duration)} s pour {yt.MAX_DURATION_SEC} s maximum)."
         if size > yt.max_upload_bytes():
             return "YouTube : vidéo trop volumineuse."
+    elif platform == "threads":
+        if mime not in th.ALLOWED_MIME:
+            return "Threads : format non pris en charge (MP4 ou MOV)."
+        if duration > th.MAX_DURATION_SEC:
+            return f"Threads : vidéo trop longue ({int(duration)} s pour {th.MAX_DURATION_SEC // 60} min maximum)."
+        if size > th.MAX_VIDEO_SIZE:
+            return "Threads : vidéo trop volumineuse (1 Go maximum)."
+    elif platform == "facebook":
+        if mime not in fb.ALLOWED_MIME:
+            return "Facebook : format non pris en charge (MP4 ou MOV)."
+        if duration > fb.MAX_DURATION_SEC:
+            return "Facebook : vidéo trop longue."
+        if size > fb.MAX_VIDEO_SIZE:
+            return "Facebook : vidéo trop volumineuse (1 Go maximum)."
     else:
         if mime not in ig.ALLOWED_MIME:
             return "Instagram : format non pris en charge (MP4 ou MOV)."
@@ -446,8 +544,16 @@ def unlink_quiet(path: Optional[str]) -> None:
             pass
 
 
+def item_paths(post: CmPost) -> list[str]:
+    return [str(it["path"]) for it in (post.items or []) if isinstance(it, dict) and it.get("path")]
+
+
 def remove_media(post: CmPost) -> None:
     remove_cover(post)
+    if post.items:
+        for path in item_paths(post):
+            unlink_quiet(path)
+        post.items = [{**it, "path": None} for it in post.items if isinstance(it, dict)]
     if post.media_path:
         try:
             os.unlink(post.media_path)
@@ -458,16 +564,22 @@ def remove_media(post: CmPost) -> None:
         post.media_path = None
 
 
-def _sign(target_id: int, exp: int) -> str:
-    msg = f"cm-media:{target_id}:{exp}".encode()
+def _sign(target_id: int, exp: int, item: Optional[int] = None) -> str:
+    msg = (f"cm-media:{target_id}:{exp}" if item is None else f"cm-media:{target_id}:{item}:{exp}").encode()
     return hmac.new(settings.JWT_SECRET_KEY.encode(), msg, hashlib.sha256).hexdigest()[:40]
 
 
-def media_url(target: CmTarget, mime: Optional[str]) -> str:
-    """Lien public et temporaire de la vidéo, que Meta télécharge."""
+MEDIA_EXT = {"video/quicktime": "mov", "image/jpeg": "jpg", "image/png": "png"}
+
+
+def media_url(target: CmTarget, mime: Optional[str], item: Optional[int] = None) -> str:
+    """Lien public et temporaire du fichier (vidéo, image, ou élément `item` d'un carrousel), que Meta télécharge."""
     exp = int((utcnow() + MEDIA_LINK_TTL).replace(tzinfo=timezone.utc).timestamp())
-    ext = "mov" if mime == "video/quicktime" else "mp4"
-    return f"{settings.CM_URL.rstrip('/')}/api/cm/media/{target.id}/{exp}/{_sign(target.id, exp)}.{ext}"
+    ext = MEDIA_EXT.get(mime or "", "mp4")
+    base = f"{settings.CM_URL.rstrip('/')}/api/cm/media/{target.id}"
+    if item is not None:
+        return f"{base}/i{item}/{exp}/{_sign(target.id, exp, item)}.{ext}"
+    return f"{base}/{exp}/{_sign(target.id, exp)}.{ext}"
 
 
 def _sign_cover(target_id: int, exp: int) -> str:
@@ -539,10 +651,35 @@ def image_kind(data: bytes) -> Optional[str]:
     return None
 
 
-def check_media_link(target_id: int, exp: int, sig: str) -> bool:
+def check_media_link(target_id: int, exp: int, sig: str, item: Optional[int] = None) -> bool:
     if exp < utcnow().replace(tzinfo=timezone.utc).timestamp():
         return False
-    return hmac.compare_digest(sig, _sign(target_id, exp))
+    return hmac.compare_digest(sig, _sign(target_id, exp, item))
+
+
+def check_image_for(platform: str, mime: Optional[str], size: int) -> Optional[str]:
+    """Message d'erreur si l'image ne convient pas à la plateforme, sinon None."""
+    if platform == "threads":
+        if mime not in th.IMAGE_MIME:
+            return "Threads : image au format JPEG ou PNG seulement."
+        if size > th.MAX_IMAGE_SIZE:
+            return "Threads : image trop lourde (8 Mo maximum)."
+    elif platform == "facebook":
+        if mime not in fb.IMAGE_MIME:
+            return "Facebook : image au format JPEG ou PNG seulement."
+        if size > fb.MAX_IMAGE_SIZE:
+            return "Facebook : image trop lourde (10 Mo maximum)."
+    else:
+        return f"{PLATFORM_NAME.get(platform, platform)} : publication d'images non prise en charge (vidéo seulement)."
+    return None
+
+
+def check_kind(platform: str, kind: str) -> Optional[str]:
+    from src.models.cm import KIND_PLATFORMS
+    if platform in KIND_PLATFORMS.get(kind, ()):
+        return None
+    what = {"image": "une image", "text": "un texte seul", "carousel": "un carrousel"}.get(kind, kind)
+    return f"{PLATFORM_NAME.get(platform, platform)} : impossible de publier {what} (vidéo seulement)."
 
 
 # --------------------------------------------------------------------------
@@ -692,16 +829,21 @@ async def sync_account(db: AsyncSession, platform: str, acc, full: bool = False)
             return await _sync_youtube(db, acc)
         if platform == "tiktok":
             return await _sync_tiktok(db, acc)
+        if platform == "threads":
+            return await _sync_threads(db, acc, full)
+        if platform == "facebook":
+            return await _sync_facebook(db, acc, full)
         return await _sync_instagram(db, acc, full)
-    except (tt.ReconnectRequired, yt.ReconnectRequired, ig.ReconnectRequired):
+    except (tt.ReconnectRequired, yt.ReconnectRequired, ig.ReconnectRequired, th.ReconnectRequired,
+            fb.ReconnectRequired):
         error = "Compte à reconnecter."
         dead = False
-    except (tt.TikTokError, yt.YouTubeError, ig.InstagramError) as e:
+    except (tt.TikTokError, yt.YouTubeError, ig.InstagramError, th.ThreadsError, fb.FacebookError) as e:
         logger.info("cm : relevé %s du compte %s en échec (%s)", platform, acc.id, e.code)
         error = e.describe()
         # Jeton refusé par Meta (mot de passe changé, session invalidée…) : à reconnecter, et jeton
         # effacé (inutilisable ; confidentialité, section 7), comme au rafraîchissement planifié.
-        dead = platform == "instagram" and e.code == "invalid_token"
+        dead = platform in ("instagram", "threads", "facebook") and e.code == "invalid_token"
     except httpx.HTTPError as e:
         logger.info("cm : relevé %s du compte %s en échec (réseau : %s)", platform, acc.id, type(e).__name__)
         error = "La plateforme ne répond pas pour le moment : réessayez dans quelques minutes."
@@ -714,7 +856,7 @@ async def sync_account(db: AsyncSession, platform: str, acc, full: bool = False)
     await db.commit()
     await db.refresh(acc)
     if dead:
-        ig.clear_tokens(acc)
+        SERVICES[platform].clear_tokens(acc)
         acc.needs_reconnect = True
         row.error = "Compte à reconnecter."
         await db.commit()
@@ -840,6 +982,95 @@ async def _sync_instagram(db: AsyncSession, acc: InstagramAccount, full: bool = 
             await _instagram_history(db, acc, token, media)
         except ig.InstagramError as e:
             logger.info("cm : historique Instagram %s non récupéré (%s)", acc.id, e.code)
+    return row
+
+
+def _insight_pick(media: list[dict], known: dict, full: bool) -> set:
+    """Publications dont on relit les chiffres détaillés (une requête chacune) : d'abord celles sans chiffre,
+    puis les 15 plus récentes, puis les plus anciennement relevées ; INSIGHTS_PER_SYNC par relevé (sauf `full`)."""
+    never = [m["id"] for m in media if not known.get(str(m["id"])) or known[str(m["id"])].views is None]
+    newest = [m["id"] for m in media[:15]]
+    stale = sorted((m["id"] for m in media),
+                   key=lambda i: (known[str(i)].stats_updated_at or datetime.min) if str(i) in known else datetime.min)
+    pick: list = []
+    for i in never + newest + stale:
+        if i not in pick:
+            pick.append(i)
+    return set(pick if full else pick[:INSIGHTS_PER_SYNC])
+
+
+async def _known_videos(db: AsyncSession, platform: str, acc_id: int) -> dict:
+    return {v.external_id: v for v in (await db.execute(select(CmVideo).where(
+        CmVideo.platform == platform, CmVideo.account_id == acc_id))).scalars()}
+
+
+async def _sync_threads(db: AsyncSession, acc: ThreadsAccount, full: bool = False) -> CmAccountStat:
+    token = await th.valid_token(db, acc)
+    prof = await th.profile(token)
+    acc.username = prof.get("username") or acc.username
+    acc.name = prof.get("name") or acc.name
+    acc.profile_picture_url = prof.get("threads_profile_picture_url") or acc.profile_picture_url
+    media = [m for m in await th.recent_media(token, acc.threads_user_id, limit=100)
+             if m.get("id") and m.get("media_type") != "REPOST_FACADE"]
+    known = await _known_videos(db, "threads", acc.id)
+    pick = _insight_pick(media, known, full) if th.has_scope(acc, th.SCOPE_INSIGHTS) else set()
+    views_total, likes_total = [], []
+    for m in media:
+        ins: dict = {}
+        if m["id"] in pick:
+            try:
+                ins = await th.media_insights(token, m["id"])
+            except th.ThreadsError as e:
+                if e.code == "invalid_token":
+                    raise
+        old = known.get(str(m["id"]))
+        v, lk = _num(ins.get("views")), _num(ins.get("likes"))
+        views_total.append(v if v is not None else (old.views if old else None))
+        likes_total.append(lk if lk is not None else (old.likes if old else None))
+        await upsert_video(db, "threads", acc.id, str(m["id"]), title=m.get("text"), url=m.get("permalink"),
+                           thumbnail_url=m.get("thumbnail_url"), published_at=_parse_time(m.get("timestamp")),
+                           views=v, likes=lk, comments=_num(ins.get("replies")),
+                           shares=_sum([_num(ins.get("reposts")), _num(ins.get("quotes")), _num(ins.get("shares"))])
+                           if ins else None)
+    followers = None
+    if th.has_scope(acc, th.SCOPE_INSIGHTS):
+        try:
+            followers = await th.followers(token, acc.threads_user_id)
+        except th.ThreadsError as e:
+            if e.code == "invalid_token":
+                raise
+    row = await save_snapshot(db, "threads", acc.id, followers=followers, views=_sum(views_total),
+                              likes=_sum(likes_total), videos=len(media))
+    await db.commit()
+    return row
+
+
+async def _sync_facebook(db: AsyncSession, acc: FacebookPage, full: bool = False) -> CmAccountStat:
+    token = await fb.valid_token(db, acc)
+    info = await fb.page_info(token, acc.page_id)
+    acc.name = info.get("name") or acc.name
+    acc.username = info.get("username") or acc.username
+    acc.picture_url = fb.page_picture(info) or acc.picture_url
+    videos = await fb.recent_videos(token, acc.page_id, limit=50)
+    known = await _known_videos(db, "facebook", acc.id)
+    pick = _insight_pick(videos, known, full) if fb.has_scope(acc, fb.SCOPE_INSIGHTS) else set()
+    views_total = []
+    for v in videos:
+        views = None
+        if v["id"] in pick:
+            views = await fb.video_views(token, v["id"], bool(v.get("_reel")))
+        old = known.get(str(v["id"]))
+        views_total.append(views if views is not None else (old.views if old else None))
+        await upsert_video(db, "facebook", acc.id, str(v["id"]), title=v.get("description") or v.get("title"),
+                           url=fb.permalink(v.get("permalink_url")), thumbnail_url=v.get("picture"),
+                           published_at=_parse_time(v.get("created_time")), duration_sec=v.get("length"),
+                           views=views, likes=fb.summary_count(v, "reactions"), comments=fb.summary_count(v, "comments"))
+    row = await save_snapshot(db, "facebook", acc.id,
+                              followers=_num(info.get("followers_count")) if info.get("followers_count") is not None
+                              else _num(info.get("fan_count")),
+                              views=_sum(views_total), likes=_sum(fb.summary_count(v, "reactions") for v in videos),
+                              videos=len(videos))
+    await db.commit()
     return row
 
 

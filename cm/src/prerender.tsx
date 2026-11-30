@@ -10,6 +10,7 @@ import { SessionProvider } from './session'
 import Landing from './pages/Landing'
 export { FAQ } from './pages/Landing'
 import Legal from './pages/Legal'
+import MentionsLegales from './pages/MentionsLegales'
 import AiPolicy from './pages/AiPolicy'
 import Contact from './pages/Contact'
 
@@ -18,6 +19,7 @@ export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
   '/': { el: () => <Landing />, src: 'src/pages/Landing.tsx' },
   '/privacy': { el: () => <Legal doc="privacy" />, src: 'src/pages/Legal.tsx' },
   '/terms': { el: () => <Legal doc="terms" />, src: 'src/pages/Legal.tsx' },
+  '/mentions-legales': { el: () => <MentionsLegales />, src: 'src/pages/MentionsLegales.tsx' },
   '/politique-ia': { el: () => <AiPolicy />, src: 'src/pages/AiPolicy.tsx' },
   '/avis': { el: () => <Contact />, src: 'src/pages/Contact.tsx' },
 }
