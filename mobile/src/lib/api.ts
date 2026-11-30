@@ -7,9 +7,14 @@ import { API_URL, ApiError, authHeaders, call, callPage, fetchLaunchStatus, type
 export { ApiError, type Page }
 
 
-export type Platform = 'tiktok' | 'youtube' | 'instagram'
-export const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram']
-export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram' }
+export type Platform = 'tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook'
+export const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
+export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram', threads: 'Threads', facebook: 'Facebook' }
+/** Plateformes Meta connectées par Chapote (Instagram, Threads, Pages Facebook) : routes /api/cm/<plateforme>/… */
+export const META_PLATFORMS: Platform[] = ['instagram', 'threads', 'facebook']
+/** Nature d'une publication : vidéo (toutes), image et texte (Threads, Facebook), carrousel (Threads). */
+export type PostKind = 'video' | 'image' | 'text' | 'carousel'
+export const POST_KINDS: PostKind[] = ['video', 'image', 'text', 'carousel']
 
 export interface Me { id: number; email: string; name: string; avatar_url?: string | null; auth_source?: 'local' | 'google' | string; twofa_enabled?: boolean; email_verified?: boolean }
 export interface TwoFAChallenge { twofa_required: true; challenge: string; methods: { totp: boolean; passkey: boolean; recovery: boolean } }
@@ -23,8 +28,10 @@ export interface Account {
   platform: Platform; id: number; name: string | null; avatar_url: string | null
   needs_reconnect: boolean; can_publish: boolean; stats_available: boolean; connected_at: string | null
   mode: 'api' | 'routine'; can_direct?: boolean; can_draft?: boolean; handle?: string | null; username?: string; public_domain_only?: boolean
-  /** Instagram : permissions que l'app demande maintenant et que ce compte n'a pas encore données (reconnecter). */
+  /** Instagram, Threads, Facebook : permissions que l'app demande maintenant et que ce compte n'a pas encore données (reconnecter). */
   missing_scopes?: string[]
+  /** Page Facebook : identifiant et catégorie de la Page (son nom est `name`, `username` peut manquer). */
+  page_id?: string | null; category?: string | null
   /** État (serveur à jour) : connecté, droits à mettre à jour, expiré, ou déconnecté (gardé jusqu'à « Supprimer les données »). */
   status?: AccountStatus; disconnected_at?: string | null
   /** Périmètre combiné (docs §10) : espace du compte, propriétaire, mien ?, groupes, mon rôle. */
@@ -56,6 +63,8 @@ export interface Post {
   id: number; title: string; caption: string | null; file_name: string | null; video_size: number
   duration_sec: number | null; status: string; has_media: boolean; created_at: string; targets: Target[]
   rights?: Rights | null; rights_note?: string | null; rights_warning?: string | null
+  /** Nature (absent : vidéo, serveur plus ancien) ; carrousel : nombre d'éléments. */
+  kind?: PostKind; item_count?: number | null
 }
 /** Droits d'auteur de l'œuvre jouée (absent = non précisés). */
 export type Rights = 'public_domain' | 'protected' | 'unknown'
@@ -111,6 +120,12 @@ export interface Config {
   tiktok: boolean; youtube: boolean; instagram_api: boolean; max_upload_bytes: number; part_size: number
   tiktok_title_max: number; youtube_title_max: number; youtube_max_duration_sec: number; youtube_daily_posts: number
   instagram_caption_max: number; instagram_max_duration_sec: number; tiktok_stats: boolean
+  /** Threads et Pages Facebook (absents : serveur plus ancien, connexion indisponible). */
+  threads?: boolean; facebook?: boolean; threads_text_max?: number; threads_max_duration_sec?: number
+  threads_image_max_bytes?: number; threads_carousel_max?: number; facebook_description_max?: number
+  facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
+  /** Nature de publication → plateformes qui l'acceptent. */
+  post_kinds?: Partial<Record<PostKind, Platform[]>>
 }
 export interface Creator {
   nickname: string | null; username: string | null; avatar_url: string | null; privacy_level_options: string[]
@@ -211,7 +226,9 @@ export interface GroupAddResult {
 }
 export const addAccountsToGroup = (org: number | null, target: { group_id: number } | { group_name: string }, accounts: { platform: Platform; account_id: number }[]) =>
   send<GroupAddResult>('POST', `/api/cm/groups/add-accounts${q(org)}`, { ...target, accounts })
-export const createPost = (body: unknown) => send<{ post_id: number; part_size?: number; part_count?: number; ready?: boolean }>('POST', '/api/cm/posts', body)
+export const createPost = (body: unknown) => send<{ post_id: number; part_size?: number; part_count?: number; ready?: boolean
+  /** Carrousel : nombre de morceaux de chaque élément (PUT /posts/{id}/items/{index}/parts/{n}). */
+  items?: { index: number; part_count: number }[] }>('POST', '/api/cm/posts', body)
 export const submitPost = (id: number) => send<Post>('POST', `/api/cm/posts/${id}/submit`)
 export const deletePost = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/posts/${id}`)
 export const patchTarget = (id: number, body: { scheduled_at?: string; options?: Record<string, unknown> }) =>
@@ -236,7 +253,7 @@ export const resendDraft = (id: number) => send<Target>('POST', `/api/cm/targets
 
 // Connexion des comptes
 export const startOAuth = (platform: Platform, org: number | null) => {
-  if (platform === 'instagram') return send<{ authorize_url: string }>('POST', '/api/cm/instagram/oauth/start', { org_id: org })
+  if (META_PLATFORMS.includes(platform)) return send<{ authorize_url: string }>('POST', `/api/cm/${platform}/oauth/start`, { org_id: org })
   return send<{ authorize_url: string }>('POST', `/api/${platform}/oauth/start`, { org_id: org, app: 'cm' })
 }
 /** Ouvre l'autorisation de la plateforme dans le navigateur du téléphone, connecté d'abord au compte de
@@ -250,13 +267,16 @@ export async function openAuthorize(authorizeUrl: string) {
   } catch { /* serveur pas encore à jour : ancienne ouverture directe */ }
   await WebBrowser.openBrowserAsync(url)
 }
+/** Échange du code dans l'app (TikTok, YouTube, Instagram, Threads). Pages Facebook : jamais ici, la page web
+ *  de cm.chapote.fr termine la connexion (choix des Pages). */
 export const exchangeOAuth = (platform: Platform, code: string, state: string) =>
   send<{ account: unknown; org_id: number | null }>('POST',
-    platform === 'instagram' ? '/api/cm/instagram/oauth/exchange' : `/api/${platform}/oauth/exchange`, { code, state })
+    META_PLATFORMS.includes(platform) ? `/api/cm/${platform}/oauth/exchange` : `/api/${platform}/oauth/exchange`, { code, state })
 export const addRoutineAccount = (org: number | null, username: string) =>
   send<Account>('POST', '/api/cm/instagram/routine-accounts', { org_id: org, username })
 export const disconnect = (org: number | null, a: Account) => {
-  if (a.platform === 'instagram') return send<{ ok: boolean; warning: string | null }>('DELETE', `/api/cm/instagram/accounts/${a.id}${q(org)}`)
+  if (a.platform === 'instagram' || a.platform === 'threads') return send<{ ok: boolean; warning: string | null }>('DELETE', `/api/cm/${a.platform}/accounts/${a.id}${q(org)}`)
+  if (a.platform === 'facebook') return send<{ ok: boolean; warning: string | null }>('DELETE', `/api/cm/facebook/pages/${a.id}${q(org)}`)
   return send<{ ok: boolean; warning: string | null }>('DELETE', `/api/${a.platform}/accounts/${a.id}`)
 }
 export const creatorInfo = (accountId: number) => call<CreatorInfo>(`/api/tiktok/accounts/${accountId}/creator-info`)
@@ -393,7 +413,7 @@ export const declineAccountRequest = (id: number) => send<{ ok: boolean }>('POST
 export const cancelAccountRequest = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/account-requests/${id}`)
 export const disputeAccountRequest = (id: number, message: string) => send<{ ok: boolean; message: string }>('POST', `/api/cm/account-requests/${id}/dispute`, { message })
 
-// Boîte de réception (commentaires, mot-clé, messages Instagram)
+// Boîte de réception (commentaires, mot-clé, messages Instagram et Messenger des Pages Facebook)
 export interface InboxAccount {
   platform: Platform; id: number; name: string | null; new: number; read: boolean; reply: boolean; hide: boolean
   private_reply: boolean; messages: boolean; source: 'api' | 'routine' | null; notice: string | null
@@ -433,9 +453,14 @@ export const updateKeywordRule = (org: number | null, id: number, body: Partial<
   send<KeywordRule>('PATCH', `/api/cm/inbox/keyword-rules/${id}${q(org)}`, body)
 export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/inbox/keyword-rules/${id}${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
-export const getConversations = (org: number | null, accountId: number) => call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { account_id: accountId })}`)
-export const getConversation = (org: number | null, accountId: number, id: string) =>
-  call<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null }>(`/api/cm/inbox/conversations/${encodeURIComponent(id)}${q(org, { account_id: accountId })}`)
+/** Messages privés : Instagram (par défaut) ou Messenger d'une Page Facebook. */
+export type DmPlatform = 'instagram' | 'facebook'
+export const DM_PLATFORMS: DmPlatform[] = ['instagram', 'facebook']
+export const isDmPlatform = (p: Platform): p is DmPlatform => p === 'instagram' || p === 'facebook'
+export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = 'instagram') =>
+  call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { platform, account_id: accountId })}`)
+export const getConversation = (org: number | null, accountId: number, id: string, platform: DmPlatform = 'instagram') =>
+  call<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null }>(`/api/cm/inbox/conversations/${encodeURIComponent(id)}${q(org, { platform, account_id: accountId })}`)
 /** Le dernier message envoyé (le plus récent « à moi ») a-t-il été lu ? (accusé de lecture Instagram) */
 export function seenId(messages: DmMessage[], seenAt?: number | null): string | null {
   const mine = messages[0]       // du plus récent au plus ancien : « Vu » seulement si le dernier message est le mien
@@ -456,10 +481,10 @@ export const getUnread = (off?: string[]) =>
 export const markMessagesSeen = (accountId?: number) =>
   send<{ ok: boolean }>('POST', `/api/cm/inbox/messages/seen${accountId != null ? `?account_id=${accountId}` : ''}`)
 /** Attente longue (25 s) : rend dès qu'un message privé arrive sur le compte (webhook Meta). */
-export const waitDm = (org: number | null, accountId: number, since: number) =>
-  call<{ at: number; changed: boolean }>(`/api/cm/inbox/wait${q(org, { account_id: accountId, since })}`)
-export const sendDm = (org: number | null, accountId: number, id: string, recipient_id: string, text: string) =>
-  send<{ ok: boolean }>('POST', `/api/cm/inbox/conversations/${encodeURIComponent(id)}/send${q(org, { account_id: accountId })}`, { recipient_id, text })
+export const waitDm = (org: number | null, accountId: number, since: number, platform: DmPlatform = 'instagram') =>
+  call<{ at: number; changed: boolean }>(`/api/cm/inbox/wait${q(org, { platform, account_id: accountId, since })}`)
+export const sendDm = (org: number | null, accountId: number, id: string, recipient_id: string, text: string, platform: DmPlatform = 'instagram') =>
+  send<{ ok: boolean }>('POST', `/api/cm/inbox/conversations/${encodeURIComponent(id)}/send${q(org, { platform, account_id: accountId })}`, { recipient_id, text })
 
 // Fiche vidéo (la même vidéo sur chaque plateforme)
 export interface SheetVideo extends Video { embed: string | null; comments_stored: number }

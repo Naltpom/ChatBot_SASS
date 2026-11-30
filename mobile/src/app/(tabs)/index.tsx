@@ -194,7 +194,7 @@ export default function Planning() {
     : noAccount ? (
       <Empty title={t('Connectez votre premier compte')} icon="calendar"
         action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
-        {t('Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube et Instagram, et ce qui va partir. Connectez un compte pour le remplir.')}
+        {t('Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube, Instagram, Threads et Facebook, et ce qui va partir. Connectez un compte pour le remplir.')}
       </Empty>
     )
     : !isPast && canEdit && noPostYet && summary.planned + summary.done === 0 ? <ExampleWeek canEdit={canEdit} />

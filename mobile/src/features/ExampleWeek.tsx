@@ -4,16 +4,16 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { getPosts } from '../lib/api'
+import { getPosts, type Platform } from '../lib/api'
 import { useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import { Button, Card, PlatformLogo, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 
-const SAMPLE: [string, string, ('tiktok' | 'youtube' | 'instagram')[]][] = [
-  ['Lun. 18:30', 'Les coulisses du tournage', ['tiktok', 'instagram']],
-  ['Mer. 12:00', 'Astuce de la semaine', ['youtube', 'tiktok']],
-  ['Ven. 19:00', 'Avant / après', ['tiktok', 'youtube', 'instagram']],
+const SAMPLE: [string, string, Platform[]][] = [
+  ['Lun. 18:30', 'Les coulisses du tournage', ['tiktok', 'instagram', 'facebook']],
+  ['Mer. 12:00', 'Astuce de la semaine', ['youtube', 'tiktok', 'threads']],
+  ['Ven. 19:00', 'Avant / après', ['tiktok', 'youtube', 'instagram', 'facebook']],
 ]
 
 /** Rien n'a jamais été programmé (la semaine affichée peut être vide alors que d'autres existent) : true. */

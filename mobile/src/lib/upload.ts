@@ -1,4 +1,5 @@
-// Envoi d'une vidéo en morceaux, comme le site (POST /posts → PUT /posts/{id}/parts/{n} → submit),
+// Envoi d'une vidéo (ou d'une image) en morceaux, comme le site (POST /posts → PUT /posts/{id}/parts/{n} → submit ;
+// carrousel : PUT /posts/{id}/items/{index}/parts/{n}),
 // lus un par un dans le fichier (jamais toute la vidéo en mémoire). Couverture : PUT /posts/{id}/cover.
 import { fetch as expoFetch } from 'expo/fetch'
 import { File } from 'expo-file-system'
@@ -26,8 +27,19 @@ async function put(path: string, body: Uint8Array, contentType: string): Promise
   }
 }
 
-/** Envoie la vidéo `uri` au post `postId` ; `onProgress(octets envoyés, total)`. `startAt` : reprise. */
+/** Envoie la vidéo (ou l'image) `uri` au post `postId` ; `onProgress(octets envoyés, total)`. `startAt` : reprise. */
 export async function uploadParts(postId: number, uri: string, size: number, partSize: number,
+  onProgress: (sent: number, total: number) => void, startAt = 0, isCancelled: () => boolean = () => false): Promise<void> {
+  return sendFile(`/api/cm/posts/${postId}/parts`, uri, size, partSize, onProgress, startAt, isCancelled)
+}
+
+/** Carrousel : envoie l'élément `index` (PUT /posts/{id}/items/{index}/parts/{n}, mêmes morceaux). */
+export async function uploadItemParts(postId: number, index: number, uri: string, size: number, partSize: number,
+  onProgress: (sent: number, total: number) => void, startAt = 0): Promise<void> {
+  return sendFile(`/api/cm/posts/${postId}/items/${index}/parts`, uri, size, partSize, onProgress, startAt)
+}
+
+async function sendFile(base: string, uri: string, size: number, partSize: number,
   onProgress: (sent: number, total: number) => void, startAt = 0, isCancelled: () => boolean = () => false): Promise<void> {
   const file = new File(uri)
   const handle = file.open()
@@ -37,7 +49,7 @@ export async function uploadParts(postId: number, uri: string, size: number, par
       if (isCancelled()) throw new ApiError(0, t('Envoi annulé.'))
       handle.offset = p.start
       const bytes = await handle.readBytes(p.length)
-      await put(`/api/cm/posts/${postId}/parts/${p.index}`, bytes, 'application/octet-stream')
+      await put(`${base}/${p.index}`, bytes, 'application/octet-stream')
       onProgress(p.start + p.length, size)
     }
   } finally {

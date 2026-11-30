@@ -16,6 +16,12 @@ const list = [
   acc('instagram', 7, 'Permissions', { needs_reconnect: false, missing_scopes: ['instagram_business_manage_comments'] }),
 ]
 
+test('file : Threads et Pages Facebook après Instagram, gardés à la relecture', () => {
+  const q = planReconnect([acc('facebook', 9, 'Page'), acc('threads', 8, 'Profil'), acc('instagram', 5, 'zeta')], null, can, T0).queue!
+  assert.deepEqual(q.items.map(i => i.platform), ['instagram', 'threads', 'facebook'])
+  assert.deepEqual(parseQueue(JSON.stringify(q), T0 + 1)!.items.map(i => `${i.platform}:${i.id}`), ['instagram:5', 'threads:8', 'facebook:9'])
+})
+
 test('file : comptes à reconnecter, ceux d’une même plateforme à la suite, écartés expliqués', () => {
   const all = planReconnect(list, null, can, T0)
   assert.deepEqual(all.queue!.items.map(i => i.id), [1, 2, 3, 7, 5])        // TikTok, YouTube, Instagram ; par nom

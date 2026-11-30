@@ -7,7 +7,7 @@ import type { Account, Config, Group, GroupColor, Platform } from '../../lib/api
 export const akey = (p: Platform, id: number) => `${p}:${id}`
 /** Clé de la fiche compte (« tiktok:12 ») ; null si elle est mal formée. */
 export function parseAccountKey(k: string | null | undefined): { platform: Platform; id: number } | null {
-  const m = /^(tiktok|youtube|instagram):(\d{1,10})$/.exec(k || '')
+  const m = /^(tiktok|youtube|instagram|threads|facebook):(\d{1,10})$/.exec(k || '')
   return m ? { platform: m[1] as Platform, id: Number(m[2]) } : null
 }
 
@@ -15,12 +15,27 @@ export const CONNECT_HINT: Record<Platform, string> = {
   tiktok: 'Pour connecter un autre compte, connectez-vous d’abord à ce compte sur tiktok.com dans le navigateur du téléphone.',
   youtube: 'Pour une chaîne de marque, choisissez-la sur l’écran Google qui s’ouvre.',
   instagram: 'Compte professionnel (Créateur ou Entreprise) seulement.',
+  threads: 'Le profil Threads connecté dans le navigateur du téléphone.',
+  facebook: 'Vous choisissez ensuite les Pages à connecter (rôle qui permet de publier).',
 }
+/** Ce qu'est le compte quand le nom de la plateforme ne suffit pas : « Profil Threads », « Page Facebook » (+ catégorie). */
+export function accountKind(a: { platform: Platform; category?: string | null }): string | null {
+  if (a.platform === 'threads') return 'Profil Threads'
+  if (a.platform === 'facebook') return 'Page Facebook'
+  return null
+}
+
 export const BROWSER_HINT = 'Si cm.chapote.fr vous demande de vous connecter, connectez-vous puis relancez la connexion.'
 
-export function connectEnabled(config: Pick<Config, 'tiktok' | 'youtube' | 'instagram_api'> | null, p: Platform): boolean {
-  return (p === 'tiktok' ? config?.tiktok : p === 'youtube' ? config?.youtube : config?.instagram_api) ?? false
+export function connectEnabled(config: Pick<Config, 'tiktok' | 'youtube' | 'instagram_api' | 'threads' | 'facebook'> | null, p: Platform): boolean {
+  return (p === 'tiktok' ? config?.tiktok : p === 'youtube' ? config?.youtube : p === 'instagram' ? config?.instagram_api
+    : p === 'threads' ? config?.threads : config?.facebook) ?? false
 }
+
+/** Plateformes proposées à la connexion (inscription, fiche d'un groupe) : Threads et Pages Facebook seulement quand
+ *  le serveur les ouvre ; les autres toujours (leur page dit si le module est indisponible). */
+export const offeredPlatforms = (config: Parameters<typeof connectEnabled>[0]): Platform[] =>
+  PLATFORM_ORDER.filter(p => (p !== 'threads' && p !== 'facebook') || connectEnabled(config, p))
 
 export const groupsOf = <G extends Group>(groups: G[], a: Pick<Account, 'platform' | 'id'>) =>
   groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
@@ -47,7 +62,7 @@ type Acc = Pick<Account, 'platform' | 'id' | 'name' | 'needs_reconnect' | 'mode'
 /** Déconnecté depuis Chapote : jetons supprimés, le compte reste listé jusqu'à « Supprimer les données ». */
 export const isDisconnected = (a: { status?: Account['status'] }) => a.status === 'disconnected'
 
-export const PLATFORM_ORDER: Platform[] = ['tiktok', 'youtube', 'instagram']
+export const PLATFORM_ORDER: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
 
 /** Ce qui demande une action : connexion expirée (publications en pause), ou nouvelles permissions à donner. */
 export type Problem = 'reconnect' | 'permissions'
@@ -72,7 +87,7 @@ export function stateOf(a: Acc): { label: string; tone: Tone } {
 const rank = (a: Acc) => (isDisconnected(a) ? 4 : a.needs_reconnect ? 0 : (a.missing_scopes?.length ?? 0) > 0 ? 1 : a.stats?.error ? 2 : 3)
 const nameOf = (a: Acc) => fold(a.name || a.username || a.handle || '').replace(/^@/, '')
 
-/** À traiter d'abord, puis TikTok · YouTube · Instagram, puis par nom (sans accents ni @). */
+/** À traiter d'abord, puis TikTok · YouTube · Instagram · Threads · Facebook, puis par nom (sans accents ni @). */
 export function sortAccounts<A extends Acc>(list: A[]): A[] {
   return [...list].sort((x, y) => rank(x) - rank(y)
     || PLATFORM_ORDER.indexOf(x.platform) - PLATFORM_ORDER.indexOf(y.platform)
@@ -146,9 +161,11 @@ export function initiallyOpen<A extends Acc>(sections: Section<A>[]): Set<string
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())
 
 /** Profil du compte chez la plateforme (lien « Voir sur … ») ; null sans identifiant public connu. */
-export function profileUrl(a: { platform: string; username?: string | null; handle?: string | null }): string | null {
+export function profileUrl(a: { platform: string; username?: string | null; handle?: string | null; page_id?: string | null }): string | null {
   if (a.platform === 'tiktok' && a.username) return `https://www.tiktok.com/@${encodeURIComponent(a.username)}`
   if (a.platform === 'instagram' && a.username) return `https://www.instagram.com/${encodeURIComponent(a.username)}/`
+  if (a.platform === 'threads' && a.username) return `https://www.threads.com/@${encodeURIComponent(a.username)}`
+  if (a.platform === 'facebook' && (a.username || a.page_id)) return `https://www.facebook.com/${encodeURIComponent((a.username || a.page_id)!)}`
   if (a.platform === 'youtube' && a.handle) return `https://www.youtube.com/${a.handle.startsWith('@') ? encodeURI(a.handle) : '@' + encodeURIComponent(a.handle)}`
   return null
 }

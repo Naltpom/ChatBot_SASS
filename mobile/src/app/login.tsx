@@ -134,9 +134,9 @@ export default function Login() {
           {!compact ? (
             <>
               <Txt size={32} bold style={{ lineHeight: 38, letterSpacing: -0.6 }} accessibilityRole="header">{t('Vos vidéos courtes, programmées et suivies.')}</Txt>
-              <Txt muted size={16}>{t('Un seul planning pour TikTok, YouTube Shorts et Instagram Reels. Vos chiffres au même endroit.')}</Txt>
+              <Txt muted size={16}>{t('Un seul planning pour TikTok, YouTube Shorts, Instagram Reels, Threads et Facebook. Vos chiffres au même endroit.')}</Txt>
               <View style={{ flexDirection: 'row', gap: space.sm }}>
-                {(['tiktok', 'youtube', 'instagram'] as const).map(p => (
+                {(['tiktok', 'youtube', 'instagram', 'threads', 'facebook'] as const).map(p => (
                   <View key={p} style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center' }}>
                     <PlatformLogo platform={p} size={20} />
                   </View>

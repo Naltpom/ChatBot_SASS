@@ -10,7 +10,11 @@ import { Image } from 'expo-image'
 import { Avatar, Button, Field, Icon, Loading, Msg, Row, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import * as ImagePicker from 'expo-image-picker'
-import { TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY, type CreatorState, type InstaOpts, type TikTokOpts, type TrialVersion, type YouTubeOpts } from './compose'
+import type { PostKind } from '../../lib/api'
+import {
+  FB_FORMAT_LABEL, THREADS_REPLY_CONTROLS, THREADS_REPLY_LABEL, TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY, threadsLength, threadsText,
+  type CreatorState, type FacebookOpts, type InstaOpts, type ThreadsOpts, type TikTokOpts, type TrialVersion, type YouTubeOpts,
+} from './compose'
 import { Check, Choice } from './ui'
 import { FramePicker } from './FramePicker'
 
@@ -34,14 +38,16 @@ function Thumb({ media, value, onChange, busy, note, children }: {
 }
 
 /** Texte propre à une plateforme, déjà rempli avec le texte commun de l'étape 1 (modifié ici : seulement pour ce réseau). */
-function OwnText({ value, common, onChange, busy, label, max }: { value: string; common: string; onChange: (v: string) => void; busy: boolean; label: string; max: number }) {
+function OwnText({ value, common, onChange, busy, label, max, count = x => x.length, placeholder }: { value: string; common: string; onChange: (v: string) => void; busy: boolean; label: string; max: number
+  /** Longueur comptée par le réseau (Threads : un emoji compte pour plusieurs caractères). */
+  count?: (s: string) => number; placeholder?: string }) {
   const { c } = useTheme()
   const shown = value || common
   const own = !!value && value !== common
   return (
     <View style={{ gap: 6 }}>
       <Field label={label} value={shown} onChangeText={v => onChange(v === common ? '' : v)} maxLength={max} editable={!busy} multiline
-        placeholder={t('Le texte sous la vidéo')} hint={t(own ? '{n} / {max} · propre à ce réseau' : '{n} / {max} · le texte commun', { n: shown.length.toLocaleString(locale()), max: max.toLocaleString(locale()) })} />
+        placeholder={placeholder || t('Le texte sous la vidéo')} hint={t(own ? '{n} / {max} · propre à ce réseau' : '{n} / {max} · le texte commun', { n: count(shown).toLocaleString(locale()), max: max.toLocaleString(locale()) })} />
       {own ? (
         <Pressable onPress={() => onChange('')} disabled={busy} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
           <Txt small bold color={c.accent}>{t('Reprendre le texte commun')}</Txt>
@@ -189,6 +195,52 @@ export function InstaPanel({ o, busy, set, media, common, image, canTrial = true
           </View>
         </Row>
       </Thumb>
+    </View>
+  )
+}
+
+/** Threads : texte (500 caractères au plus ; vide = la légende commune, sinon le titre), qui peut répondre, sujet,
+ *  et lien joint pour une publication texte. */
+export function ThreadsPanel({ o, busy, set, common, kind, max = 500 }: { o: ThreadsOpts; busy: boolean; set: (p: Partial<ThreadsOpts>) => void
+  common: Common; kind: PostKind; max?: number }) {
+  const { c } = useTheme()
+  const sent = threadsText(o, common.caption, common.title)
+  return (
+    <View style={{ gap: space.sm }}>
+      <OwnText label={t('Texte Threads')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy}
+        max={Math.max(max, 2200)} count={threadsLength} placeholder={t('Le texte de la publication')} />
+      {threadsLength(sent) > max ? <Txt small color={c.danger}>{t('Threads accepte {max} caractères au plus (un emoji en compte plusieurs).', { max })}</Txt> : null}
+      <Choice label={t('Qui peut répondre')} value={o.replyControl} disabled={busy} onChange={v => set({ replyControl: v })}
+        options={THREADS_REPLY_CONTROLS.map(v => [v, t(THREADS_REPLY_LABEL[v])] as [string, string])} />
+      <Field label={t('Sujet (facultatif)')} value={o.topicTag} editable={!busy} onChangeText={v => set({ topicTag: v.replace(/^#/, '') })} maxLength={50}
+        placeholder={t('Ex. : piano')} autoCapitalize="none" hint={t('Un seul sujet, sans « # », « . » ni « & ».')} />
+      {kind === 'text' ? (
+        <Field label={t('Lien (facultatif)')} value={o.link} editable={!busy} onChangeText={v => set({ link: v })} placeholder="https://…"
+          autoCapitalize="none" autoCorrect={false} keyboardType="url" hint={t('Joint à la publication, avec son aperçu.')} />
+      ) : null}
+    </View>
+  )
+}
+
+/** Page Facebook : description (vide = la légende commune), titre et format d'une vidéo, lien d'une publication texte. */
+export function FacebookPanel({ o, busy, set, common, kind, max = 5000 }: { o: FacebookOpts; busy: boolean; set: (p: Partial<FacebookOpts>) => void
+  common: Common; kind: PostKind; max?: number }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      <OwnText label={t('Description Facebook')} value={o.description} common={common.caption} onChange={v => set({ description: v })} busy={busy} max={max}
+        placeholder={t('Le texte de la publication')} />
+      {kind === 'video' ? (
+        <>
+          <Field label={t('Titre (facultatif)')} value={o.title} editable={!busy} onChangeText={v => set({ title: v })} maxLength={255}
+            placeholder={t('Le titre de la vidéo')} hint={t('Seulement pour une vidéo classique (pas un Reel).')} />
+          <Choice label={t('Format')} value={o.format} disabled={busy} onChange={v => set({ format: v })}
+            options={(['auto', 'reel', 'video'] as const).map(v => [v, t(FB_FORMAT_LABEL[v])] as [FacebookOpts['format'], string])} />
+        </>
+      ) : null}
+      {kind === 'text' ? (
+        <Field label={t('Lien (facultatif)')} value={o.link} editable={!busy} onChangeText={v => set({ link: v })} placeholder="https://…"
+          autoCapitalize="none" autoCorrect={false} keyboardType="url" hint={t('Une publication texte demande un texte ou un lien.')} />
+      ) : null}
     </View>
   )
 }

@@ -44,12 +44,16 @@ export const personalize = (template: string, author: string | null) => template
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`
 
+/** Interlocuteur d'une conversation privée : @pseudo sur Instagram, nom affiché sur Messenger (Page Facebook). */
+export const dmName = (who: string | null | undefined, platform?: string | null) =>
+  !who ? '' : platform === 'facebook' ? who : `@${who.replace(/^@/, '')}`
+
 export type CommentActionId = 'reply' | 'private' | 'tiktok' | 'copy' | 'dm' | 'hide' | 'done' | 'reopen' | 'profile'
 export interface CommentAction { id: CommentActionId; label: string; danger?: boolean }
 
 /** Action principale (un seul bouton visible) et actions du menu « … » d'un commentaire. */
 export function commentActions(c: Comment, keyword: boolean): { main: CommentAction | null; more: CommentAction[] } {
-  const canPrivate = (c.can_private_reply ?? (c.platform === 'instagram' && !c.private_replied_at)) && c.status !== 'contacted'
+  const canPrivate = (c.can_private_reply ?? ((c.platform === 'instagram' || c.platform === 'facebook') && !c.private_replied_at)) && c.status !== 'contacted'
   const all: CommentAction[] = []
   if (c.platform !== 'tiktok' && c.status !== 'replied' && !keyword) all.push({ id: 'reply', label: 'Répondre' })
   if (canPrivate) all.push({ id: 'private', label: 'Réponse privée' })
@@ -67,7 +71,7 @@ export function commentActions(c: Comment, keyword: boolean): { main: CommentAct
 
 // ——— Courbe (vues / abonnés empilés par plateforme) ———
 
-export const CHART_PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram']
+export const CHART_PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
 
 /** Pas « rond » (1, 2, 5 × 10ⁿ) pour les graduations. */
 export function niceStep(raw: number): number {

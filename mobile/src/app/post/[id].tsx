@@ -12,7 +12,7 @@ import { space, useTheme } from '../../ui/theme'
 import { groupOf, isTrial, shortTitle, type VideoItem } from '../../features/planning/calendar'
 import { apiUrl, openLink, PostMedia } from '../../features/planning/media'
 import { PlatformCard } from '../../features/planning/PlatformCard'
-import { initialOpen, postItems, postWindow, splitCommon } from '../../features/planning/sheet'
+import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, splitCommon } from '../../features/planning/sheet'
 import { RightsBox } from '../../features/planning/RightsBox'
 import { canShare, saveToGallery, shareFile } from '../../features/planning/save'
 import { t } from '../../lib/i18n'
@@ -63,7 +63,10 @@ export default function PublicationScreen() {
   const title = shortTitle(p.title) || t('Sans titre')
   const { body, tags } = splitCommon(common)
   const showBody = !!body && shortTitle(body) !== title
-  const duration = p.duration_sec ?? asset.data?.duration_sec ?? video?.duration_sec ?? null
+  // Nature : vidéo (lecture, durée, téléchargements), ou image, texte, carrousel (Threads, Facebook).
+  const isVideo = isVideoPost(p)
+  const kind = kindLabel(p)
+  const duration = isVideo ? p.duration_sec ?? asset.data?.duration_sec ?? video?.duration_sec ?? null : null
   const at = items[0]?.at || p.targets[0]?.scheduled_at || p.created_at
   const thumb = video?.thumbnail_url || (asset.data?.thumbnail ? apiUrl(asset.data.thumbnail, org) : null)
   // Téléchargement dans l'app : Galerie puis partage proposé (avant : lien signé ouvert dans Chrome) ; miniature
@@ -89,17 +92,18 @@ export default function PublicationScreen() {
       showDialog(t('Téléchargement impossible'), (e as Error).message)
     }
   }
-  const stream = asset.data?.stream ? apiUrl(asset.data.stream, org) : p.status === 'READY' ? apiUrl(`/api/cm/posts/${p.id}/video`, null) : null
+  const stream = !isVideo ? null : asset.data?.stream ? apiUrl(asset.data.stream, org) : p.status === 'READY' ? apiUrl(`/api/cm/posts/${p.id}/video`, null) : null
 
   return (
     <Screen onRefresh={refresh} refreshing={pulling}>
       {group ? <View style={{ height: 5, borderRadius: 3, backgroundColor: groupHex(group.color) }} accessibilityElementsHidden /> : null}
       <Row gap={space.lg} style={{ alignItems: 'flex-start' }}>
-        <PostMedia stream={stream} thumb={thumb} poster={apiUrl(`/api/cm/posts/${p.id}/thumbnail`, null)} externalUrl={video?.url} width={124} fullscreen />
+        {p.kind === 'text' ? null
+          : <PostMedia stream={stream} thumb={thumb} poster={apiUrl(`/api/cm/posts/${p.id}/thumbnail`, null)} externalUrl={video?.url} width={124} fullscreen />}
         <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
           {group ? <Row gap={6}><GroupDot color={group.color} /><Txt small bold numberOfLines={1}>{group.name}</Txt></Row> : null}
           <Txt bold size={20} accessibilityRole="header" numberOfLines={4}>{title}</Txt>
-          <Txt small muted>{fmtDateTime(at)}{duration ? ` · ${fmtDuration(duration)}` : ''}</Txt>
+          <Txt small muted>{fmtDateTime(at)}{duration ? ` · ${fmtDuration(duration)}` : ''}{kind ? ` · ${t(kind)}` : ''}</Txt>
           {video ? (
             <Pressable onPress={() => router.push({ pathname: '/video/[id]', params: { id: String(video.id) } })} accessibilityRole="link"
               accessibilityLabel={t('Fiche vidéo : stats et commentaires')} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -115,10 +119,10 @@ export default function PublicationScreen() {
         </View>
       </Row>
 
-      <Row gap={space.sm}>
+      {isVideo ? <Row gap={space.sm}>
         <Button small icon="download" title={t('Télécharger la vidéo')} disabled={p.status !== 'READY'} onPress={() => download('video')} style={{ flex: 1 }} />
         <Button small icon="download" title={t('Télécharger la miniature')} onPress={() => download('thumbnail')} style={{ flex: 1 }} />
-      </Row>
+      </Row> : null}
 
       {post.data ? <RightsBox post={post.data} canEdit={canEdit} onSaved={p => post.setData(p)} /> : null}
 

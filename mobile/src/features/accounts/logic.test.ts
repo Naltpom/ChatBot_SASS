@@ -4,7 +4,7 @@ import type { Account, Group } from '../../lib/api'
 import {
   applyFilter, claimToken, connectEnabled, filterAccounts, filterChips, groupsOf, initiallyOpen, isEmail, listTools, matches,
   parseAccountKey, problemOf, sectionsOf, sortAccounts, stateOf,
-  profileUrl,
+  profileUrl, accountKind, offeredPlatforms,
   bulkTargets, sectionState, toggleKey, toggleSection, groupAddReport, groupChoices, newGroupOrg, splitForGroup,
 } from './logic.ts'
 
@@ -61,8 +61,13 @@ test('sections by group, then without group; by platform when no group', () => {
   const s = sectionsOf(list, groups)
   assert.deepEqual(s.map(x => [x.key, x.accounts.map(a => a.id)]), [['g8', [1]], ['g7', [4, 1]], ['none', [2, 3]]])
   assert.deepEqual(sectionsOf(list, []).map(x => x.key), ['tiktok', 'youtube', 'instagram'])
+  // Threads et Pages Facebook : après Instagram, dans cet ordre.
+  const meta = sortAccounts([acc('facebook', 9, 'a'), acc('threads', 8, 'b'), acc('instagram', 7, 'c')])
+  assert.deepEqual(sectionsOf(meta, []).map(x => x.key), ['instagram', 'threads', 'facebook'])
   assert.equal(initiallyOpen(s).size, 3)
   assert.deepEqual(parseAccountKey('youtube:12'), { platform: 'youtube', id: 12 })
+  assert.deepEqual(parseAccountKey('threads:12'), { platform: 'threads', id: 12 })
+  assert.deepEqual(parseAccountKey('facebook:7'), { platform: 'facebook', id: 7 })
   assert.equal(parseAccountKey('youtube:x'), null)
 })
 
@@ -83,6 +88,22 @@ test('connectEnabled', () => {
   assert.equal(connectEnabled(cfg, 'tiktok'), true)
   assert.equal(connectEnabled(cfg, 'youtube'), false)
   assert.equal(connectEnabled(null, 'instagram'), false)
+  assert.equal(connectEnabled(cfg, 'threads'), false)                      // serveur plus ancien : pas de champ
+  assert.equal(connectEnabled({ ...cfg, threads: true, facebook: false }, 'threads'), true)
+  assert.equal(connectEnabled({ ...cfg, threads: true, facebook: false }, 'facebook'), false)
+})
+
+test('plateformes proposées : Threads et Facebook seulement quand le serveur les ouvre', () => {
+  const cfg = { tiktok: true, youtube: true, instagram_api: false }
+  assert.deepEqual(offeredPlatforms(cfg), ['tiktok', 'youtube', 'instagram'])
+  assert.deepEqual(offeredPlatforms({ ...cfg, threads: true, facebook: true }), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
+  assert.deepEqual(offeredPlatforms(null), ['tiktok', 'youtube', 'instagram'])
+})
+
+test('nature du compte : profil Threads, Page Facebook', () => {
+  assert.equal(accountKind({ platform: 'threads' }), 'Profil Threads')
+  assert.equal(accountKind({ platform: 'facebook', category: 'Musicien' }), 'Page Facebook')
+  assert.equal(accountKind({ platform: 'tiktok' }), null)
 })
 
 test('claimToken reads the account_taken error', () => {
@@ -102,6 +123,10 @@ test('lien « Voir sur … » : profil public de la plateforme, rien sans identi
   assert.equal(profileUrl({ platform: 'instagram', username: 'kiwi' }), 'https://www.instagram.com/kiwi/')
   assert.equal(profileUrl({ platform: 'youtube', handle: 'Chaine' }), 'https://www.youtube.com/@Chaine')
   assert.equal(profileUrl({ platform: 'youtube', handle: null }), null)
+  assert.equal(profileUrl({ platform: 'threads', username: 'kiwi' }), 'https://www.threads.com/@kiwi')
+  assert.equal(profileUrl({ platform: 'facebook', username: 'monstudio' }), 'https://www.facebook.com/monstudio')
+  assert.equal(profileUrl({ platform: 'facebook', username: null, page_id: '1234' }), 'https://www.facebook.com/1234')
+  assert.equal(profileUrl({ platform: 'threads', username: null }), null)
 })
 
 test('sélection en lot : un compte, tout le groupe, cibles de chaque action', () => {

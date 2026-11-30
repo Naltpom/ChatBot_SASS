@@ -3,7 +3,7 @@ import { Image } from 'expo-image'
 import * as Haptics from 'expo-haptics'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
-import type { Platform, Video } from '../../lib/api'
+import { PLATFORM_LABEL, type Platform, type Video } from '../../lib/api'
 import { fmtDate, short } from '../../lib/format'
 import { Chip, Icon, PlatformLogo, Row, Sheet, Txt, type IconName } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
@@ -32,9 +32,9 @@ export function SortChips<S extends string>({ list, options }: { list: ListState
   )
 }
 
-/** Puces Toutes / TikTok / YouTube / Instagram. */
+/** Puces Toutes / TikTok / YouTube / Instagram / Threads / Facebook. */
 export function PlatformChips({ value, onChange, platforms }: { value: '' | Platform; onChange: (p: '' | Platform) => void; platforms: Platform[] }) {
-  const LABEL: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram' }
+  const LABEL = PLATFORM_LABEL
   return (
     <ChipRow label={t('Plateforme')}>
       <Chip label={t('Toutes')} selected={value === ''} onPress={() => onChange('')} />
