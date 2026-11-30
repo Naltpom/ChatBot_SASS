@@ -576,20 +576,20 @@ THEMES: dict[str, EmailTheme] = {
         layout="epure"),
     # — Chapote CM (cm.chapote.fr) : orange de l'app, logo et pied de page de cm —
     "cm_waitlist": EmailTheme(
-        accent="#C93F17", wash="#FFF1EA", eyebrow="LISTE D'ATTENTE",
-        eyebrow_color="#B23612", emoji="🎟️", cta="Voir mon ticket",
+        accent="#C93F17", wash="#FFF1EA", eyebrow="BÊTA PRIVÉE",
+        eyebrow_color="#B23612", cta="Voir mon ticket",
         layout="hero", product="cm"),
     "cm_waitlist_reminder": EmailTheme(
         accent="#C93F17", wash="#FFF1EA", eyebrow="BÊTA",
-        eyebrow_color="#B23612", emoji="✍️", cta="Finaliser ma demande",
+        eyebrow_color="#B23612", cta="Finaliser ma demande",
         layout="hero", product="cm"),
     "cm_beta": EmailTheme(
         accent="#C93F17", wash="#FFF1EA", eyebrow="BÊTA",
-        eyebrow_color="#B23612", emoji="🎉", cta="Ouvrir Chapote CM",
+        eyebrow_color="#B23612", cta="Ouvrir Chapote CM",
         layout="hero", product="cm"),
     "cm_open": EmailTheme(
         accent="#C93F17", wash="#FFF1EA", eyebrow="OUVERTURE",
-        eyebrow_color="#B23612", emoji="🚀", cta="Ouvrir Chapote CM",
+        eyebrow_color="#B23612", cta="Ouvrir Chapote CM",
         layout="hero", product="cm"),
     # Alertes importantes de Chapote CM (échec, compte à reconnecter, stockage… : services/cm_notif_email.py).
     "cm_alert": EmailTheme(
@@ -758,7 +758,7 @@ def _shell(inner: str, lang: Optional[str] = None) -> str:
 
 
 def render_email_html(text_body: str, *, theme: Optional[EmailTheme] = None,
-                      lang: Optional[str] = None) -> str:
+                      lang: Optional[str] = None, hero_html: Optional[str] = None) -> str:
     """Transforme un corps texte brut en email HTML brandé selon `theme`.
 
     Compat : `render_email_html(text)` sans thème => rendu neutre (DEFAULT_THEME).
@@ -766,7 +766,8 @@ def render_email_html(text_body: str, *, theme: Optional[EmailTheme] = None,
     est HTML-échappé. Une URL nue seule sur sa ligne => bouton CTA (libellé =
     theme.cta). Trois mises en page : hero / banner / epure (voir EmailTheme).
     `lang` = "en" : libellés du thème, pied de page et <html lang> en anglais
-    (le corps est déjà écrit dans la langue voulue par l'appelant)."""
+    (le corps est déjà écrit dans la langue voulue par l'appelant). `hero_html` : un bloc visuel déjà en HTML
+    (tables et styles en ligne : le ticket doré de la bêta), placé en tête du bloc hero, à la place de l'emoji."""
     th = theme or DEFAULT_THEME
     header = _logo_header(th)
 
@@ -775,6 +776,8 @@ def render_email_html(text_body: str, *, theme: Optional[EmailTheme] = None,
         body = _render_blocks(text_body, th, center=True, pill_button=True, lang=lang)
         emoji = (f'<div style="font-size:46px;line-height:1;margin:0 0 10px 0;">'
                  f'{th.emoji}</div>') if th.emoji else ''
+        if hero_html:
+            emoji = hero_html
         eyebrow = _eyebrow_line(th, spacing=".08em", lang=lang)
         hero = (
             f'<tr><td bgcolor="{th.wash}" '
@@ -814,7 +817,7 @@ def send_account_email(recipients: list[str], subject: str, text: str, *,
                        error_label: str, kind: str = "default",
                        reply_to: str = SUPPORT_EMAIL,
                        from_addr: Optional[str] = None,
-                       lang: Optional[str] = None) -> None:
+                       lang: Optional[str] = None, hero_html: Optional[str] = None) -> None:
     """Envoi BRANDÉ (multipart/alternative) d'un email compte/facturation.
 
     `kind` sélectionne le thème dans THEMES (welcome, reset, verify,
@@ -822,7 +825,7 @@ def send_account_email(recipients: list[str], subject: str, text: str, *,
     `reply_to` défaut support ; `from_addr` défaut None (no-reply) ;
     fire-and-forget (ne bloque jamais l'endpoint). `lang` = "en" : habillage
     HTML en anglais (sujet et texte sont fournis déjà traduits)."""
-    html = render_email_html(text, theme=_theme_for(kind), lang=lang)
+    html = render_email_html(text, theme=_theme_for(kind), lang=lang, hero_html=hero_html)
     spawn_background(
         send_email(recipients, subject, text, reply_to=reply_to, html=html,
                    from_addr=from_addr, inline_images=_inline_logos_for(html)),

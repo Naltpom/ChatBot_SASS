@@ -596,6 +596,51 @@ def _welcome_email(user: User, e: CmWaitlist, position: Optional[int]) -> tuple[
     return tr("Ton ticket n° {} · Chapote CM", lang).replace("{}", n).replace("n° ", "n°\u00a0"), "\n".join(lines)
 
 
+_MONTHS_FR = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
+              "décembre")
+_MONTHS_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+              "December")
+
+
+def _ticket_html(user: User, e: CmWaitlist, position: Optional[int]) -> str:
+    """Le ticket doré de la page, pour l'e-mail : tables et styles en ligne (Gmail, Outlook). Outlook ignore le
+    dégradé et les coins arrondis : il garde l'or uni (bgcolor) et les mêmes textes."""
+    from html import escape
+    lang = e.lang
+    font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+    ink, soft = "#3B2A00", "#6B5414"
+    name = escape(" ".join((user.name or "").split()) if _first_name(user) else "")
+    when = ""
+    if e.created_at:
+        d = e.created_at
+        when = trf("Inscrit le {}", lang, f"{d.day} {(_MONTHS_EN if lang == 'en' else _MONTHS_FR)[d.month - 1]}")
+    tags = "".join(
+        f'<span style="display:inline-block;margin:8px 6px 0 0;padding:3px 10px;border-radius:999px;background:#FFF4CC;'
+        f'color:{ink};font-size:12px;font-weight:700;font-family:{font};">{escape(tr(label, lang))}</span>'
+        for on, label in ((getattr(e, "android", False), "Testeur Android"), (getattr(e, "ios", False), "Testeur iPhone")) if on)
+    n = f"N°&nbsp;{position}" if position else "N°"
+    side = (f'<div style="font-size:16px;font-weight:800;color:{ink};font-family:{font};">{name}</div>' if name else "") + (
+        f'<div style="font-size:12px;font-weight:600;color:{soft};margin-top:2px;font-family:{font};">{escape(when)}</div>'
+        if when else "") + tags
+    return (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+        'style="max-width:420px;margin:0 auto 22px auto;border-collapse:separate;">'
+        '<tr><td bgcolor="#F2C230" style="background-color:#F2C230;'
+        'background-image:linear-gradient(135deg,#FFF3C4 0%,#F6C945 28%,#DBA521 55%,#F8DC7A 76%,#C58B0E 100%);'
+        'border-radius:18px;text-align:left;box-shadow:0 18px 40px -20px rgba(197,139,14,.8);">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
+        f'<tr><td style="padding:18px 22px 14px 22px;">'
+        f'<div style="font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:{soft};font-family:{font};">'
+        f'{escape(tr("GOLDEN TICKET · BÊTA CHAPOTE CM", lang))}</div>'
+        f'<div style="font-size:44px;line-height:1.1;font-weight:800;letter-spacing:-1px;color:{ink};margin-top:6px;font-family:{font};">{n}</div>'
+        f'<div style="font-size:13px;font-weight:600;color:{soft};font-family:{font};">{escape(tr("Place réservée", lang))}</div>'
+        '</td></tr>'
+        '<tr><td style="padding:0 22px;"><div style="border-top:2px dashed #A8842A;font-size:0;line-height:0;">&nbsp;</div></td></tr>'
+        f'<tr><td style="padding:12px 22px 18px 22px;">{side}</td></tr>'
+        '</table></td></tr></table>'
+    )
+
+
 def _reminder_email(user: User, e: CmWaitlist) -> tuple[str, str]:
     """Une semaine après l'inscription, questionnaire pas finalisé."""
     lang = e.lang
@@ -621,7 +666,7 @@ async def _send_welcome(db: AsyncSession, user: User, e: CmWaitlist, position: O
     e.welcomed_at = now
     subject, text = _welcome_email(user, e, position)
     send_account_email([user.email], subject, text, error_label="cm waitlist welcome", kind="cm_waitlist",
-                       from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang)
+                       from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang, hero_html=_ticket_html(user, e, position))
 
 
 REMIND_AFTER = timedelta(days=7)

@@ -286,6 +286,7 @@ async def test_questionnaire_drafts_networks_and_ticket_email(pg_session, beta):
         welcome = [m for m in beta if m["error_label"] == "cm waitlist welcome"]
         assert len(welcome) == 1 and welcome[0]["kind"] == "cm_waitlist"
         assert "n°\u00a0478" in welcome[0]["subject"] and welcome[0]["text"].startswith("Salut Nathan,")
+        assert "N°&nbsp;478" in welcome[0]["hero_html"] and "Testeur iPhone" in welcome[0]["hero_html"]   # ticket doré
         # Modifier depuis le ticket : nouvelle finalisation, pas de second e-mail ; l'app mobile (sans ios) n'y touche pas.
         await h.put("/api/cm/launch/me", json={**body, "price": "20-50"})
         r = await h.put("/api/cm/launch/me", json={"role": "cm", "instagram": "kiwi.signal", "android": False})
