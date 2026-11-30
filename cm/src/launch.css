@@ -516,3 +516,10 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
   .wz-cta-btn, .wz-pop, .wz-time.wz-drop, .wz-time li { animation: none !important; }
   .wz-chrono.over .wz-chrono-ico { animation: none; }
 }
+
+/* Liens du bas (« Écrire à Nathan », « Confidentialité », « Conditions ») : tout en bas de l'écran, juste au-dessus du
+   bouton fixé, quand la question tient sans défiler ; sinon à la fin de la page, après le contenu. */
+.wz-main .wz-col { align-self: stretch; }
+.wz-col > .lw-foot { margin-top: auto; padding-top: 24px; justify-content: center; font-size: 12.5px; }
+/* Sur ordinateur, le récap est à droite : pas d'icône « Mes infos ». */
+@media (min-width: 980px) { .wz-icon-btn.wz-recap-open { display: none; } }
