@@ -14,7 +14,7 @@ import {
 import { canReconnect, getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
 import type { ManagedGroup } from '../lib/api-partage'
 import { useLoad, useRole, useSession } from '../lib/session'
-import { Button, Card, Empty, Field, Icon, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
+import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { AccountLine, FilterBar, Sections, TodoBlock } from '../features/accounts/components'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from '../features/accounts/bulk'
@@ -24,7 +24,7 @@ import { GiveAccessSheet } from '../features/people/components'
 import { patchNotifSettings } from '../lib/api-notifications'
 import {
   BROWSER_HINT, CONNECT_HINT, akey, applyFilter, bulkTargets, connectEnabled, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
-  type Filter,
+  isDisconnected, type Filter,
 } from '../features/accounts/logic'
 import { useDebounced } from '../features/library/hooks'
 import { t } from '../lib/i18n'
@@ -51,7 +51,9 @@ export default function Accounts() {
 
   // Où connecter un nouveau compte : l'espace où j'agis si je l'administre, sinon le mien.
   const home = canAdmin ? org : null
-  const all = useMemo(() => sortAccounts(accounts.data || []), [accounts.data])
+  // Déconnectés (gardés jusqu'à « Supprimer les données ») : à part, en bas, hors des outils de la liste.
+  const all = useMemo(() => sortAccounts((accounts.data || []).filter(a => !isDisconnected(a))), [accounts.data])
+  const gone = useMemo(() => sortAccounts((accounts.data || []).filter(isDisconnected)), [accounts.data])
   const tools = listTools(all.length)
   const shown = useMemo(() => applyFilter(all, tools.chips ? filter : 'all', tools.search ? q : ''), [all, filter, q, tools.chips, tools.search])
   const open = (a: ManagedAccount) => router.push({ pathname: '/account-sheet/[key]', params: { key: akey(a.platform, a.id) } })
@@ -206,9 +208,12 @@ export default function Accounts() {
             : tools.sections ? <Sections list={shown} groups={groups} onOpen={open} forceOpen={!!q || filter !== 'all'}
                 selection={selecting ? { selected, onToggle: k => setSelected(s => toggleKey(s, k)), onToggleAll: ks => setSelected(s => toggleSection(s, ks)) } : null} />
             : <Card style={{ paddingVertical: space.xs }}>{shown.map((a, i) => <AccountLine key={akey(a.platform, a.id)} a={a} first={i === 0} onOpen={() => open(a)} />)}</Card>}
+          {gone.length ? <Disconnected list={gone} onOpen={open} /> : null}
           <Txt small muted>{t('Pour organiser vos comptes en groupes ou les partager :')} <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Partage')}</Txt></Txt>
         </>
       ) : null}
+
+      {loaded && all.length === 0 && gone.length ? <Disconnected list={gone} onOpen={open} /> : null}
 
       {isSuperadmin(me) ? (
         <Card>
@@ -226,6 +231,17 @@ export default function Accounts() {
       {sharing ? <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
         onDone={text => { setSharing(null); stopSelecting(); setMsg({ kind: 'ok', text }); reloadAll() }} /> : null}
     </Screen>
+  )
+}
+
+/** Comptes déconnectés : Chapote n'y a plus accès, ils gardent leurs groupes et leur planning en attente. */
+function Disconnected({ list, onOpen }: { list: ManagedAccount[]; onOpen: (a: ManagedAccount) => void }) {
+  return (
+    <View style={{ gap: space.xs }}>
+      <Label>{t('Déconnectés ({n})', { n: list.length })}</Label>
+      <Txt small muted>{t('Chapote n’y a plus accès. Reconnectez-les pour reprendre leurs publications en attente, ou supprimez leurs données.')}</Txt>
+      <Card style={{ paddingVertical: space.xs }}>{list.map((a, i) => <AccountLine key={akey(a.platform, a.id)} a={a} first={i === 0} onOpen={() => onOpen(a)} />)}</Card>
+    </View>
   )
 }
 

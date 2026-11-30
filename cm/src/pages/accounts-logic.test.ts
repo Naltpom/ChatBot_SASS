@@ -20,8 +20,16 @@ test('ce qui demande une action passe en tête, puis plateforme, puis nom', () =
   assert.equal(problemOf(list[4]), 'reconnect')
   assert.equal(problemOf(list[2]), 'permissions')
   assert.equal(problemOf(list[5]), null)
-  assert.equal(stateOf(list[2]).label, 'Permissions à donner')
+  assert.equal(stateOf(list[2]).label, 'Droits à mettre à jour')
   assert.equal(stateOf(acc('instagram', 9, 'r', { mode: 'routine' })).tone, 'muted')
+})
+
+test('compte déconnecté : statut à part, jamais « à traiter », en fin de liste', () => {
+  const gone = acc('tiktok', 7, 'aaa', { needs_reconnect: true, status: 'disconnected' })
+  assert.equal(stateOf(gone).label, 'Déconnecté')
+  assert.equal(stateOf(acc('tiktok', 8, 'b', { needs_reconnect: true })).label, 'Expiré · à reconnecter')
+  assert.equal(problemOf(gone), null)
+  assert.deepEqual(sortAccounts([gone, acc('instagram', 9, 'zzz')]).map(a => a.id), [9, 7])
 })
 
 test('outils de liste selon le nombre de comptes', () => {

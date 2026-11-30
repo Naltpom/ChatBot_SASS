@@ -119,6 +119,63 @@ const EN: Record<string, string> = {
   'Compte {platform} connecté, mais ce n’est pas {name}.': '{platform} account connected, but it isn’t {name}.',
   'Compte {platform} reconnecté.': '{platform} account reconnected.',
   'Continuer la reconnexion des comptes': 'Continue reconnecting accounts',
+  // Comptes déconnectés et « Supprimer les données »
+  'Déconnecté': 'Disconnected',
+  'Expiré · à reconnecter': 'Expired · reconnect',
+  'Droits à mettre à jour': 'Permissions to update',
+  'Ses données ont été supprimées, ou il n’est plus partagé avec vous.': 'Its data was deleted, or it is no longer shared with you.',
+  'Chapote oublie seulement l’accès au compte. Il reste dans vos comptes et ses groupes ; ses publications à venir sont mises en attente et reprendront si vous le reconnectez.':
+    'Chapote only forgets its access to the account. It stays in your accounts and its groups; its upcoming posts are put on hold and resume if you reconnect it.',
+  'Déconnecté le {date}. Ses publications à venir sont en attente : elles reprendront si vous le reconnectez. « Supprimer les données » l’efface de Chapote.':
+    'Disconnected on {date}. Its upcoming posts are on hold: they resume if you reconnect it. “Delete data” removes it from Chapote.',
+  'Supprimer les données…': 'Delete data…',
+  'Publications, chiffres et réglages de ce compte dans Chapote. Votre Google Drive n’est pas touché, sauf si vous le demandez.':
+    'Posts, figures and settings of this account in Chapote. Your Google Drive is not touched unless you ask.',
+  'Données supprimées': 'Data deleted',
+  'Déconnectés ({n})': 'Disconnected ({n})',
+  'Chapote n’y a plus accès. Reconnectez-les pour reprendre leurs publications en attente, ou supprimez leurs données.':
+    'Chapote no longer has access. Reconnect them to resume their posts on hold, or delete their data.',
+  'Données de {nom} supprimées.': '{nom}’s data deleted.',
+  'Groupe supprimé : {groupes}.': 'Group deleted: {groupes}.',
+  '{n} fichier(s) mis à la corbeille du Drive.': '{n} file(s) moved to the Drive trash.',
+  'Supprimer les données de {nom} ?': 'Delete {nom}’s data?',
+  'Toutes ses publications, ses chiffres et ses réglages seront supprimés de Chapote. C’est définitif.':
+    'All its posts, figures and settings will be deleted from Chapote. This cannot be undone.',
+  'Ses publications à venir, ses chiffres et ses réglages seront supprimés de Chapote. C’est définitif.':
+    'Its upcoming posts, figures and settings will be deleted from Chapote. This cannot be undone.',
+  'Recevoir un code par e-mail': 'Get a code by email',
+  'Supprimer les données': 'Delete data',
+  '{nom} est déconnecté. Choisissez ce que Chapote supprime :': '{nom} is disconnected. Choose what Chapote deletes:',
+  'Les publications à venir ({n})': 'Upcoming posts ({n})',
+  'Les publications à venir': 'Upcoming posts',
+  'Programmées et pas encore publiées : vidéo, légende, couverture et réglages. L’historique publié reste.':
+    'Scheduled and not yet published: video, caption, cover and settings. The published history stays.',
+  'Toutes les publications ({n})': 'All posts ({n})',
+  'Toutes les publications': 'All posts',
+  'Aussi l’historique : publiées, échouées et annulées.': 'History too: published, failed and cancelled.',
+  'Supprimé dans tous les cas': 'Always deleted',
+  'Les chiffres et statistiques du compte': 'The account’s figures and statistics',
+  'Ses réglages (mots-clés, assistant) et le lien avec vos archives du Drive': 'Its settings (keywords, assistant) and the link to your Drive archives',
+  'Le compte lui-même : il disparaît de la liste': 'The account itself: it leaves the list',
+  '{n} publication(s) commune(s) avec d’autres comptes : seule la part de ce compte est supprimée.':
+    '{n} post(s) shared with other accounts: only this account’s part is deleted.',
+  'supprimé (plus aucun compte dedans)': 'deleted (no accounts left in it)',
+  'le compte en est retiré': 'the account is removed from it',
+  'Les fichiers de votre Google Drive ne sont pas touchés, sauf si vous cochez la case.': 'Files in your Google Drive are not touched unless you tick the box.',
+  'Supprimer aussi {n} fichier(s) de mon Drive': 'Also delete {n} file(s) from my Drive',
+  'Ceux que Chapote y a rangés pour ces publications. Ils vont à la corbeille du Drive (récupérables 30 jours).':
+    'Those Chapote stored there for these posts. They go to the Drive trash (recoverable for 30 days).',
+  'Aucun fichier rangé par Chapote pour ces publications.': 'No files stored by Chapote for these posts.',
+  'Code reçu à {email}': 'Code sent to {email}',
+  'Valable 10 minutes.': 'Valid for 10 minutes.',
+  'Renvoyer un code': 'Send a new code',
+  'Google Drive': 'Google Drive',
+  'Stockage : {nom}': 'Storage: {nom}',
+  'Ce Drive sert aux comptes de « {nom} » ; chaque ensemble de comptes a le sien.': 'This Drive serves the accounts of “{nom}”; each set of accounts has its own.',
+  'Supprimer définitivement': 'Delete permanently',
+  'Action irréversible : un code envoyé à votre adresse e-mail la confirme.': 'This cannot be undone: a code sent to your email address confirms it.',
+  'Ces données disparaissent de Chapote. Une copie masquée est gardée 1 an (obligation légale), puis effacée ; pour un effacement immédiat, écrivez à rgpd@chapote.fr.':
+    'This data disappears from Chapote. A hidden copy is kept for 1 year (legal obligation), then erased; for immediate erasure, write to rgpd@chapote.fr.',
 }
 
 export default EN

@@ -77,6 +77,7 @@ from src.models.cm import (
 from src.models.user import Membership, Organization, User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
+from src.services import cm_account_data
 from src.services import cm_debug
 from src.services import cm_archive
 from src.services import cm_storage
@@ -408,14 +409,22 @@ def _sort_rows(rows: list, sort: str, order: str, value) -> list:
 async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7, ge=1, le=90),
                         group_id: Optional[int] = Query(None), q: Optional[str] = Query(None, max_length=100),
                         sort: Optional[Literal["name", "followers", "views", "connected", "platform"]] = None,
-                        order: Literal["asc", "desc"] = "asc",
+                        order: Literal["asc", "desc"] = "asc", disconnected: bool = Query(False),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Comptes du périmètre. `q` : nom ou pseudo ; `sort` : nom, abonnés, vues, date de connexion."""
+    """Comptes du périmètre. `q` : nom ou pseudo ; `sort` : nom, abonnés, vues, date de connexion.
+    `disconnected=1` (clients à jour) : aussi les comptes déconnectés gardés (`status: "disconnected"`), à la fin."""
     tenant = await _tenant(db, user, org_id)
     accounts = await _scoped(db, tenant, group_id)
     await _fill_tiktok_usernames(db, accounts)
     stats = await _latest_stats_bulk(db, accounts, days)
     out = [cm.account_view(p, a, *stats.get((p, a.id), (None, None))) for p, a in accounts]
+    if disconnected:
+        gone = await cm_account_data.disconnected_accounts(db, tenant)
+        if group_id is not None:
+            gone = await _in_group(db, tenant, group_id, gone)
+        gone = _only_account(gone)
+        accounts = accounts + gone
+        out += [cm.account_view(p, a) for p, a in gone]
     await _annotate_accounts(db, user, accounts, out)
     needle = (q or "").strip().lower().lstrip("@")
     if needle:
@@ -427,6 +436,8 @@ async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7
                  "connected": lambda v: v.get("connected_at"),
                  "platform": lambda v: v["platform"]}[sort]
         out = _sort_rows(out, sort, order, value)
+    if disconnected:
+        out = [v for v in out if v["status"] != "disconnected"] + [v for v in out if v["status"] == "disconnected"]
     return out
 
 
@@ -460,6 +471,54 @@ async def sync_account(platform: Literal["tiktok", "youtube", "instagram"], acco
     full = platform == "instagram" and await full_sync_limiter.check(f"{platform}:{acc.id}")
     stat = await cm.sync_account(db, platform, acc, full=full)
     return cm.account_view(platform, acc, stat)
+
+
+# Supprimer les données d'un compte déconnecté (services/cm_account_data.py) : aperçu, code, suppression.
+
+class EraseIn(BaseModel):
+    posts: Literal["future", "all"] = "future"
+    drive: bool = False                     # fichiers rangés par Chapote dans le Drive : à la corbeille
+    ticket: Optional[str] = Field(default=None, max_length=2000)
+    code: Optional[str] = Field(default=None, max_length=12)
+
+
+async def _erasable(db: AsyncSession, user: User, platform: str, account_id: int, org_id: Optional[int]):
+    tenant = await _tenant(db, user, org_id)
+    acc = await cm_account_data.get_disconnected(db, tenant, platform, account_id)
+    cm_access.require_owner(tenant, platform, acc, user)
+    if acc.revoked_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Déconnectez d'abord ce compte.")
+    return acc
+
+
+@router.get("/accounts/{platform}/{account_id}/erase")
+async def erase_preview(platform: Literal["tiktok", "youtube", "instagram"], account_id: int,
+                        posts: Literal["future", "all"] = "future", org_id: Optional[int] = Query(None),
+                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Ce que « Supprimer les données » ferait (rien n'est supprimé ici) : publications, groupes, fichiers du Drive."""
+    acc = await _erasable(db, user, platform, account_id, org_id)
+    return await cm_account_data.preview(db, platform, acc, posts)
+
+
+@router.post("/accounts/{platform}/{account_id}/erase/code")
+async def erase_code(platform: Literal["tiktok", "youtube", "instagram"], account_id: int,
+                     org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                     user: User = Depends(get_cm_user)):
+    """Code à 6 chiffres par e-mail, exigé pour toute suppression des données (action irréversible)."""
+    acc = await _erasable(db, user, platform, account_id, org_id)
+    return await cm_account_data.send_code(db, user, platform, acc)
+
+
+@router.post("/accounts/{platform}/{account_id}/erase")
+async def erase_account(platform: Literal["tiktok", "youtube", "instagram"], account_id: int, body: EraseIn,
+                        org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                        user: User = Depends(get_cm_user)):
+    acc = await _erasable(db, user, platform, account_id, org_id)
+    # Action irréversible : toujours confirmée par un code reçu par e-mail (propriétaire du compte seulement).
+    await cm_account_data.check_code(user, platform, acc, body.ticket, body.code)
+    await cm_debug.record("account.erase", user_id=user.id, platform=platform, account_id=acc.id,
+                          org=acc.organization_id, posts=body.posts, drive=body.drive)
+    return await cm_account_data.erase(db, platform, acc, body.posts, body.drive, by_user_id=user.id)
 
 
 def _video_out(v: CmVideo, names: dict) -> dict:
@@ -754,16 +813,23 @@ class GroupPatch(BaseModel):
 
 async def _groups_out(db: AsyncSession, tenant: Tenant, groups: list[CmGroup]) -> list[dict]:
     active = {(p, a.id) for p, a in await cm.tenant_accounts(db, tenant)}
+    gone = {(p, a.id) for p, a in await cm_account_data.disconnected_accounts(db, tenant)}
     members: dict[int, list[dict]] = {}
+    asleep: dict[int, list[dict]] = {}
     if groups:
         rows = (await db.execute(
             select(CmGroupAccount).where(CmGroupAccount.group_id.in_([g.id for g in groups]))
             .order_by(CmGroupAccount.id)
         )).scalars().all()
         for m in rows:
-            if (m.platform, m.account_id) in active:     # compte déconnecté : ignoré
+            if (m.platform, m.account_id) in active:
                 members.setdefault(m.group_id, []).append({"platform": m.platform, "id": m.account_id})
+            elif (m.platform, m.account_id) in gone:
+                # Déconnecté mais gardé : toujours membre (il revient tel quel s'il est reconnecté), à part pour que
+                # rien ne publie dessus ; « Supprimer les données » l'en retire.
+                asleep.setdefault(m.group_id, []).append({"platform": m.platform, "id": m.account_id})
     return [{"id": g.id, "org_id": g.organization_id, "name": g.name, "color": g.color, "accounts": members.get(g.id, []),
+             "disconnected_accounts": asleep.get(g.id, []),
              "created_at": cm.iso(g.created_at), **_group_rights(tenant, g)} for g in groups]
 
 
@@ -789,8 +855,16 @@ async def _validate_members(db: AsyncSession, tenant: Tenant, accounts: list[Gro
 
 async def _set_members(db: AsyncSession, group: CmGroup, wanted: list[tuple[str, int]]) -> None:
     current = (await db.execute(select(CmGroupAccount).where(CmGroupAccount.group_id == group.id))).scalars().all()
+    gone = set()
+    for p, model in cm.MODELS.items():
+        ids = [m.account_id for m in current if m.platform == p]
+        if ids:
+            gone |= {(p, i) for i in (await db.execute(select(model.id).where(
+                model.id.in_(ids), model.revoked_at.is_not(None)))).scalars()}
     for m in current:
-        if (m.platform, m.account_id) not in wanted:
+        # Un compte déconnecté reste dans ses groupes (les écrans ne le proposent pas : il n'est jamais retiré
+        # par une liste qui ne le contient pas) ; « Supprimer les données » l'en retire.
+        if (m.platform, m.account_id) not in wanted and (m.platform, m.account_id) not in gone:
             await db.delete(m)
     have = {(m.platform, m.account_id) for m in current}
     for p, aid in wanted:
@@ -1266,6 +1340,13 @@ async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, cl
         restored = acc is not None
     claims["_why"] = (f"@{username} : groupe {grp}, ligne existante {getattr(acc, 'id', None)} (restaurée : {restored}), "
                       f"espace org {tenant.org_id} / perso {tenant.owner_user_id}")
+    if acc is None:
+        # Gardé déconnecté chez son propriétaire (autre espace) : il y retourne, avec ses groupes et son planning.
+        home = await cm_account_data.disconnected_elsewhere(db, "instagram", ig_id, tenant, user, app_id=app_id,
+                                                            username=username)
+        if home is not None:
+            acc, tenant = home
+            grp, restored = None, True
     cm_access.check_group_connect(tenant, grp, "instagram", acc)
     is_new = acc is None
     if acc is None:
@@ -1284,10 +1365,7 @@ async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, cl
     acc.revoked_at = None
     ig.apply_long_token(acc, long)
     if restored:
-        await db.execute(sa_update(CmTarget).where(
-            CmTarget.platform == "instagram", CmTarget.account_id == acc.id, CmTarget.status == T_CANCELLED,
-            CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
-            .values(status=T_SCHEDULED, fail_reason=None))
+        await cm_account_data.on_reconnect(db, "instagram", acc)
     await cm_access.attach_to_group(db, grp, "instagram", acc)
     await db.commit()
     await cm_debug.record("instagram.exchange.ok", user_id=user.id, account_id=acc.id, username=acc.username,
@@ -1347,13 +1425,9 @@ async def remove_instagram(account_id: int, org_id: Optional[int] = Query(None),
     ig.clear_tokens(acc)
     acc.revoked_at = utcnow()
     acc.needs_reconnect = False
-    # Publications à venir sur ce compte : annulées.
-    targets = (await db.execute(select(CmTarget).where(
-        CmTarget.platform == "instagram", CmTarget.account_id == acc.id, CmTarget.status.in_(T_EDITABLE)
-    ))).scalars().all()
-    for t in targets:
-        t.status = T_CANCELLED
-        t.fail_reason = DISCONNECTED      # remises en programmation si le compte est reconnecté
+    # Publications à venir sur ce compte : annulées (remises en programmation si le compte est reconnecté).
+    # Le compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les données ».
+    await cm_account_data.on_disconnect(db, "instagram", acc)
     # Assistant Chapote CM : conversations « mes données » de l'espace supprimées tout de suite.
     from src.services import cm_assistant
     await cm_assistant.erase_for_account(db, acc)

@@ -586,6 +586,27 @@ class CmDriveLink(Base):
     revoked_at = Column(DateTime, nullable=True)
 
 
+class CmErasedData(Base):
+    """« Supprimer les données » d'un compte (services/cm_account_data.py) : ce que Chapote retire de l'interface est
+    gardé ici, masqué, la durée légale (`purge_after`, CM_ERASED_RETENTION_DAYS), puis effacé par le ménage horaire.
+    Seulement les données de Chapote (compte, publications, légendes, groupes) : jamais les chiffres ni les
+    commentaires relevés chez la plateforme (règles Meta, TikTok, Google : effacés à la déconnexion). Une demande
+    à rgpd@chapote.fr les efface tout de suite (Administration → RGPD)."""
+    __tablename__ = "cm_erased_data"
+
+    id = Column(Integer, primary_key=True)
+    platform = Column(String(20), nullable=False)
+    account_id = Column(Integer, nullable=False)
+    account_name = Column(String(200), nullable=True)
+    external_id = Column(String(200), nullable=True, index=True)   # open_id / channel_id / ig_user_id
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    erased_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    payload = Column(JSON, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    purge_after = Column(DateTime, nullable=False, index=True)
+
+
 class CmGroupShare(Base):
     """Partage d'un groupe de comptes avec une personne (par e-mail), avec son rôle sur ce groupe :
     admin | editor (« Peut publier ») | viewer (« Lecture seule »). En attente jusqu'à ce qu'elle accepte."""

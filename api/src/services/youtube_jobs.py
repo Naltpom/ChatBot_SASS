@@ -279,9 +279,8 @@ async def cleanup_stale(db: AsyncSession) -> None:
 
 async def purge_history(db: AsyncSession) -> None:
     await db.execute(delete(YouTubePost).where(YouTubePost.created_at < utcnow() - HISTORY_RETENTION))
-    used = select(YouTubePost.youtube_account_id)
-    await db.execute(delete(YouTubeAccount).where(
-        YouTubeAccount.revoked_at.is_not(None), YouTubeAccount.id.not_in(used)))
+    # Comptes déconnectés : gardés (liste « Déconnecté », groupes) jusqu'à « Supprimer les données »
+    # (services/cm_account_data.py) ; plus de suppression automatique ici.
     await db.commit()
 
 

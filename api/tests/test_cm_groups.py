@@ -249,7 +249,8 @@ async def test_disconnected_account_leaves_groups_silently(pg_session, cmenv):
         await pg_session.commit()
         assert (await h.get("/api/cm/groups")).json()[0]["accounts"] == [{"platform": "tiktok", "id": tt1.id}]
         assert len((await h.get(f"/api/cm/accounts?group_id={g['id']}")).json()) == 1
-        # Le lien reste en base (retrouvé si le compte revient) mais n'est jamais exposé.
+        # Le lien reste en base (retrouvé si le compte revient), exposé à part (compte « Déconnecté », gardé).
+        assert (await h.get("/api/cm/groups")).json()[0]["disconnected_accounts"] == [{"platform": "tiktok", "id": tt2.id}]
         from sqlalchemy import select
         assert len((await pg_session.execute(select(CmGroupAccount))).scalars().all()) == 2
 

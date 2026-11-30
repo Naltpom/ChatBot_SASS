@@ -2,6 +2,7 @@
 // chiffres, raccourcis, réglages de publication, groupes (gérés dans Partage), lien vers ses notifications,
 // puis, pour le propriétaire du compte seulement (spec §1.7 : l'administrateur de l'espace ou la personne qui
 // l'a connecté), « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
+// Compte déconnecté (gardé, statut « disconnected ») : « Reconnecter » et, pour le propriétaire, « Supprimer les données ».
 // Chaque action vise l'espace du compte (a.org_id), jamais l'espace courant de la session.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
@@ -14,7 +15,8 @@ import { Avatar, Button, Card, Delta, Empty, GroupDot, Icon, Label, Msg, Row, Sc
 import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { ChangeOwnerSheet } from '../../features/accounts/components'
-import { BROWSER_HINT, akey, groupsOf, parseAccountKey, profileUrl, stateOf } from '../../features/accounts/logic'
+import { EraseSheet } from '../../features/accounts/erase'
+import { BROWSER_HINT, akey, groupsOf, isDisconnected, parseAccountKey, profileUrl, stateOf } from '../../features/accounts/logic'
 import { accountAccess, type AccountAccessPerson } from '../../lib/api-partage'
 import { FEATURES } from '../../lib/features'
 import { t } from '../../lib/i18n'
@@ -31,6 +33,7 @@ export default function AccountSheet() {
   const [msg, setMsg] = useState<Flash>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [owner, setOwner] = useState(false)
+  const [erasing, setErasing] = useState(false)
   const [browserHint, setBrowserHint] = useState(false)
   const ref = parseAccountKey(key)
   const a = ref ? accounts.data?.find(x => x.platform === ref.platform && x.id === ref.id) : undefined
@@ -47,7 +50,7 @@ export default function AccountSheet() {
         <Stack.Screen options={{ title: t('Compte') }} />
         {!accounts.data ? <Skeleton h={120} n={3} /> : (
           <Empty title={t('Compte introuvable')} icon="users" action={<Button title={t('Voir les comptes')} onPress={() => router.replace('/accounts')} />}>
-            {t('Ce compte a été déconnecté, ou il n’est plus partagé avec vous.')}
+            {t('Ses données ont été supprimées, ou il n’est plus partagé avec vous.')}
           </Empty>
         )}
       </Screen>
@@ -59,7 +62,8 @@ export default function AccountSheet() {
   const tone = { ok: c.ok, warn: c.warn, danger: c.danger, muted: c.muted }[st.tone]
   const manage = canManage(a)
   const org = a.org_id ?? null
-  const upgrade = !a.needs_reconnect && (a.missing_scopes?.length ?? 0) > 0
+  const gone = isDisconnected(a)
+  const upgrade = !gone && !a.needs_reconnect && (a.missing_scopes?.length ?? 0) > 0
   const stats = a.stats_available && a.stats ? a.stats : null
   // Seulement les chiffres connus : pas de tuiles « — » (même fiche pour toutes les plateformes, comme le site).
   const kpis = (stats ? [
@@ -68,7 +72,8 @@ export default function AccountSheet() {
     { label: t('J’aime'), value: stats.likes, delta: null },
     { label: t('Vidéos'), value: stats.videos, delta: null },
   ] : []).filter(k => k.value != null)
-  const mine = groupsOf(groups, a)
+  // Déconnecté : ses groupes viennent de la liste des comptes (les groupes n'exposent que les comptes actifs).
+  const mine = gone ? groups.filter(g => a.groups?.includes(g.id)) : groupsOf(groups, a)
   const run = async (id: string, fn: () => Promise<unknown>, ok: string, after?: () => void) => {
     setBusy(id); setMsg(null)
     try {
@@ -85,10 +90,11 @@ export default function AccountSheet() {
   }
   const remove = () => {
     const routine = a.mode === 'routine'
-    showDialog(routine ? t('Retirer {nom} ?', { nom: name }) : t('Déconnecter {nom} ?', { nom: name }), t('Les publications à venir sur ce compte ne partiront plus.'), [
+    showDialog(routine ? t('Retirer {nom} ?', { nom: name }) : t('Déconnecter {nom} ?', { nom: name }),
+      t('Chapote oublie seulement l’accès au compte. Il reste dans vos comptes et ses groupes ; ses publications à venir sont mises en attente et reprendront si vous le reconnectez.'), [
       { text: t('Annuler'), style: 'cancel' },
       { text: routine ? t('Retirer') : t('Déconnecter'), style: 'destructive', onPress: () => run('remove', () => disconnect(org, a),
-        routine ? t('{account} est retiré.', { account: name }) : t('{account} est déconnecté.', { account: name }), () => router.back()) },
+        routine ? t('{account} est retiré.', { account: name }) : t('{account} est déconnecté.', { account: name })) },
     ])
   }
   const goTo = (path: '/' | '/stats' | '/comments') => { setAccount(akey(a.platform, a.id)); router.navigate(path) }
@@ -123,17 +129,18 @@ export default function AccountSheet() {
           <Txt bold color={tone}>{t(st.label)}</Txt>
           {stats?.updated_at && kpis.length ? <Txt small muted>{t('Chiffres du {date}', { date: fmtDateTime(stats.updated_at) })}</Txt> : null}
         </Row>
-        {a.needs_reconnect ? <Txt small>{t('La connexion a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.')}</Txt>
+        {gone ? <Txt small>{t('Déconnecté le {date}. Ses publications à venir sont en attente : elles reprendront si vous le reconnectez. « Supprimer les données » l’efface de Chapote.', { date: a.disconnected_at ? fmtDateTime(a.disconnected_at) : '—' })}</Txt>
+          : a.needs_reconnect ? <Txt small>{t('La connexion a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.')}</Txt>
           : upgrade ? <Txt small>{a.platform === 'youtube'
             ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.')
             : t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')}</Txt> : null}
         {/* Une seule ligne d'état : l'erreur du relevé (« Compte à reconnecter. ») redirait le titre. */}
-        {a.stats?.error && !a.needs_reconnect && !upgrade ? <Txt small color={c.warn}>{a.stats.error}</Txt> : null}
-        {a.needs_reconnect || upgrade ? (canReconnect(a)
-          ? <Button kind="primary" title={a.needs_reconnect ? t('Reconnecter') : t('Activer')} loading={busy === 'reconnect'} onPress={reconnect} />
+        {a.stats?.error && !gone && !a.needs_reconnect && !upgrade ? <Txt small color={c.warn}>{a.stats.error}</Txt> : null}
+        {gone || a.needs_reconnect || upgrade ? (canReconnect(a)
+          ? <Button kind="primary" title={gone || a.needs_reconnect ? t('Reconnecter') : t('Activer')} loading={busy === 'reconnect'} onPress={reconnect} />
           : <Txt small muted>{a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</Txt>) : null}
         {browserHint ? <Txt small muted>{t(BROWSER_HINT)}</Txt> : null}
-        {a.role !== 'viewer' && a.mode !== 'routine' && !a.needs_reconnect ? (
+        {a.role !== 'viewer' && a.mode !== 'routine' && !a.needs_reconnect && !gone ? (
           <Button small icon="refresh" title={a.stats_available ? t('Actualiser les chiffres') : t('Actualiser le nom et la photo')} loading={busy === 'sync'}
             style={{ alignSelf: 'flex-start' }}
             onPress={() => run('sync', () => syncAccount(org, a), a.stats_available ? t('Chiffres actualisés.') : t('Nom et photo du compte actualisés.'))} />
@@ -142,7 +149,7 @@ export default function AccountSheet() {
           ? <Txt small muted>{t('Statistiques TikTok : elles s’afficheront après la validation de l’accès aux chiffres par TikTok, puis une reconnexion des comptes.')}</Txt> : null}
       </Card>
 
-      {kpis.length ? (
+      {kpis.length && !gone ? (
         <Card>
           <Row gap={space.md} wrap>
             {kpis.map(k => (
@@ -152,14 +159,14 @@ export default function AccountSheet() {
         </Card>
       ) : null}
 
-      <Card style={{ paddingVertical: space.xs }}>
+      {gone ? null : <Card style={{ paddingVertical: space.xs }}>
         {row('calendar', t('Planning de ce compte'), () => goTo('/'), true)}
         {row('chart', t('Statistiques de ce compte'), () => goTo('/stats'))}
         {FEATURES.comments && a.platform !== 'tiktok' ? row('comment', t('Commentaires de ce compte'), () => goTo('/comments')) : null}
         {row('bell', t('Notifications de ce compte'), () => router.push({ pathname: '/settings/notifications', params: { account: akey(a.platform, a.id) } }))}
-      </Card>
+      </Card>}
 
-      {a.platform === 'tiktok' || a.platform === 'youtube' ? (
+      {!gone && (a.platform === 'tiktok' || a.platform === 'youtube') ? (
         <Card>
           <Label>{t('Publication')}</Label>
           {a.platform === 'tiktok' ? (
@@ -194,16 +201,23 @@ export default function AccountSheet() {
         <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Organiser en groupes et partager : Partage')}</Txt>
       </Card>
 
-      <WhoHasAccess platform={a.platform} id={a.id} org={a.org_id ?? null} />
+      {gone ? null : <WhoHasAccess platform={a.platform} id={a.id} org={a.org_id ?? null} />}
 
       {isSuperadmin(me) && a.mode === 'routine' ? <Txt small muted>{t('Équipe Chapote : compte géré par la routine Claude (sans connexion officielle).')}</Txt> : null}
 
-      {manage ? (
+      {manage && gone ? (
+        <View style={{ gap: space.sm, marginTop: space.md, paddingTop: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
+          <Button kind="danger" icon="trash" title={t('Supprimer les données…')} onPress={() => setErasing(true)} />
+          <Txt small muted>{t('Publications, chiffres et réglages de ce compte dans Chapote. Votre Google Drive n’est pas touché, sauf si vous le demandez.')}</Txt>
+        </View>
+      ) : manage ? (
         <View style={{ gap: space.sm, marginTop: space.md, paddingTop: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
           <Button title={t('Changer de propriétaire…')} onPress={() => setOwner(true)} />
           <Button kind="danger" title={a.mode === 'routine' ? t('Retirer le compte') : t('Déconnecter le compte')} loading={busy === 'remove'} onPress={remove} />
         </View>
       ) : null}
+      {gone && manage ? <EraseSheet a={a} visible={erasing} onClose={() => setErasing(false)}
+        onDone={text => { setErasing(false); accounts.reload(); reloadGroups(); router.back(); setTimeout(() => showDialog(t('Données supprimées'), text), 300) }} /> : null}
       <ChangeOwnerSheet a={a} visible={owner} onClose={() => setOwner(false)} onDone={text => { setOwner(false); setMsg({ kind: 'ok', text }) }} />
     </Screen>
   )

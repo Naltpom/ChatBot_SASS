@@ -698,6 +698,11 @@ async def housekeeping(db: AsyncSession) -> None:
     from src.services import auth_sessions, cm_push
     await auth_sessions.purge_expired(db)
     await cm_push.purge(db)
+    # Drive resté sur des comptes perso vides alors que les comptes sont dans l'équipe : il les suit.
+    await cm_archive.adopt_orphan_links_all(db)
+    # « Supprimer les données » : copies masquées arrivées au bout de la durée légale.
+    from src.services import cm_account_data
+    await cm_account_data.purge_expired(db)
 
 
 async def waitlist_reminders(db: AsyncSession) -> None:

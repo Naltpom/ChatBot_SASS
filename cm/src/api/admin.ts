@@ -92,3 +92,20 @@ export const getUserStories = () => call<UserStory[]>('/api/cm/admin/user-storie
 export const createUserStory = (fields: StoryFields) => send<UserStory>('POST', '/api/cm/admin/user-stories', fields)
 export const updateUserStory = (id: number, fields: StoryFields) => send<UserStory>('PATCH', `/api/cm/admin/user-stories/${id}`, fields)
 export const deleteUserStory = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/admin/user-stories/${id}`)
+
+// RGPD (rgpd@chapote.fr) : effacer tout ce que Chapote garde sur un compte réseau (api/src/routers/cm_admin.py).
+export interface RgpdAccount {
+  platform: 'tiktok' | 'youtube' | 'instagram'; id: number; name: string | null; slug: string
+  status: 'connected' | 'update_permissions' | 'expired' | 'disconnected'; org_id: number | null; owner_user_id: number | null
+  connected_at: string | null; disconnected_at: string | null; targets: number
+}
+export interface RgpdArchive {
+  id: number; platform: 'tiktok' | 'youtube' | 'instagram'; account_id: number; name: string | null
+  org_id: number | null; owner_user_id: number | null; created_at: string; purge_after: string; posts: number; targets: number
+}
+export interface RgpdSearch { accounts: RgpdAccount[]; archives: RgpdArchive[]; retention_days: number }
+export const rgpdSearch = (q: string) => call<RgpdSearch>(`/api/cm/admin/rgpd?q=${encodeURIComponent(q)}`)
+export const rgpdEraseAccount = (a: Pick<RgpdAccount, 'platform' | 'id'>) =>
+  send<{ ok: boolean; targets_deleted: number; posts_deleted: number; archives_deleted: number }>('POST', `/api/cm/admin/rgpd/accounts/${a.platform}/${a.id}/erase`, { confirm: 'EFFACER' })
+export const rgpdEraseArchive = (id: number) =>
+  send<{ ok: boolean; targets_deleted: number; posts_deleted: number }>('POST', `/api/cm/admin/rgpd/archives/${id}/erase`, { confirm: 'EFFACER' })

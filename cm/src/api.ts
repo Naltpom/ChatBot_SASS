@@ -18,12 +18,15 @@ export interface Stats {
   /** « export » : chiffres d'un export TikTok Studio, affichés tant que l'API ne les donne pas. */
   source?: 'api' | 'export'
 }
+export type AccountStatus = 'connected' | 'update_permissions' | 'expired' | 'disconnected'
 export interface Account {
   platform: Platform; id: number; name: string | null; avatar_url: string | null
   needs_reconnect: boolean; can_publish: boolean; stats_available: boolean; connected_at: string | null
   mode: 'api' | 'routine'; can_direct?: boolean; can_draft?: boolean; handle?: string | null; username?: string; public_domain_only?: boolean
   /** Instagram : permissions que l'app demande maintenant et que ce compte n'a pas encore données (reconnecter). */
   missing_scopes?: string[]
+  /** État (serveur à jour) : connecté, droits à mettre à jour, expiré, ou déconnecté (gardé jusqu'à « Supprimer les données »). */
+  status?: AccountStatus; disconnected_at?: string | null
   stats: Stats | null
   /** Vue « Tous » (?scope=) : espace du compte, son propriétaire, mes droits dessus. */
   org_id?: number | null; owner?: string | null; mine?: boolean; groups?: number[]; role?: CmRole

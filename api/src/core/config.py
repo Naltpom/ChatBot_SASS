@@ -137,6 +137,8 @@ class Settings(BaseSettings):
     CM_IG_TRIAL_MAX: int = 3
     # cm : un Google Drive connecté est obligatoire pour créer une publication (stockage des vidéos).
     CM_STORAGE_REQUIRED: bool = True
+    # « Supprimer les données » d'un compte : copie masquée gardée la durée légale, puis effacée (cm_erased_data).
+    CM_ERASED_RETENTION_DAYS: int = 365
     # Âge minimum pour utiliser cm (majorité numérique en France : 15 ans, loi du 7 juillet 2023).
     CM_MIN_AGE: int = 15
     # Version des conditions (CGU, CGV, confidentialité) enregistrée avec l'étape « Vos informations ». La changer ne

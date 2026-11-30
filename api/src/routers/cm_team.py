@@ -381,10 +381,13 @@ async def claim():
 
 
 def _space_models():
-    from src.models.cm import CmGroup as _G, CmPost as _P, CmSource as _S, InstagramAccount as _I
+    """Tout ce qui appartient aux comptes d'une personne et déménage avec eux. Le Drive en fait partie : il était
+    oublié ici, et l'équipe créée au premier partage se retrouvait sans Drive (publications refusées)."""
+    from src.models.cm import (CmComment as _C, CmDriveLink as _D, CmGroup as _G, CmKeywordRule as _K, CmPost as _P,
+                               CmProposal as _R, CmSource as _S, InstagramAccount as _I)
     from src.models.tiktok import TikTokAccount as _TA, TikTokPost as _TP
     from src.models.youtube import YouTubeAccount as _YA, YouTubePost as _YP
-    return (_TA, _TP, _YA, _YP, _I, _P, _G, _S)
+    return (_TA, _TP, _YA, _YP, _I, _P, _G, _S, _D, _K, _R, _C)
 
 
 async def ensure_shareable(db: AsyncSession, user: User, tenant: Tenant) -> Tenant:

@@ -293,12 +293,10 @@ async def cleanup_stale(db: AsyncSession) -> None:
 
 
 async def purge_history(db: AsyncSession) -> None:
-    """Historique conservé 12 mois ; comptes déconnectés supprimés quand plus
-    aucune publication ne les référence."""
+    """Historique conservé 12 mois."""
     await db.execute(delete(TikTokPost).where(TikTokPost.created_at < utcnow() - HISTORY_RETENTION))
-    used = select(TikTokPost.tiktok_account_id)
-    await db.execute(delete(TikTokAccount).where(
-        TikTokAccount.revoked_at.is_not(None), TikTokAccount.id.not_in(used)))
+    # Comptes déconnectés : gardés (liste « Déconnecté », groupes) jusqu'à « Supprimer les données »
+    # (services/cm_account_data.py) ; plus de suppression automatique ici.
     await db.commit()
 
 

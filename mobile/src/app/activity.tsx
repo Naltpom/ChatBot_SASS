@@ -8,6 +8,7 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { canReconnect, type ManagedAccount } from '../lib/api-comptes'
+import { storageHref } from '../features/storage'
 import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, spaceLabel, type Notif, type Post, type Target } from '../lib/api'
 import { Select } from '../features/library/ui'
 import { useSession } from '../lib/session'
@@ -109,7 +110,7 @@ export default function Activity() {
     const st = sp.storage?.state
     if (st === 'full' || st === 'almost_full' || (st === 'missing' && sp.accounts)) system.push({ key: `s${sp.org_id}`, icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,
       title: st === 'missing' ? t('Google Drive à relier') : st === 'full' ? t('Stockage Drive plein') : t('Stockage Drive presque plein'),
-      text: `${spaceLabel(sp, t)} · ${st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées')}`, cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push('/storage') })
+      text: `${spaceLabel(sp, t)} · ${st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées')}`, cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push(storageHref(sp.org_id ?? null)) })
   }
   // Seulement les comptes que la personne peut reconnecter (un compte partagé se reconnecte chez son propriétaire).
   const mineToFix = accounts.filter(x => canReconnect(x as ManagedAccount))

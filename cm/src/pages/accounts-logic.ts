@@ -6,7 +6,10 @@
 import type { Account, Group, GroupColor, Platform } from '../api'
 
 type Acc = Pick<Account, 'platform' | 'id' | 'name' | 'needs_reconnect' | 'mode' | 'stats'>
-  & { missing_scopes?: string[]; username?: string; handle?: string | null; groups?: number[] }
+  & { missing_scopes?: string[]; username?: string; handle?: string | null; groups?: number[]; status?: Account['status'] }
+
+/** Déconnecté depuis Chapote : jetons supprimés, le compte reste listé jusqu'à « Supprimer les données ». */
+export const isDisconnected = (a: { status?: Account['status'] }) => a.status === 'disconnected'
 
 export const PLATFORM_ORDER: Platform[] = ['tiktok', 'youtube', 'instagram']
 export const accountKey = (a: { platform: Platform; id: number }) => `${a.platform}:${a.id}`
@@ -19,6 +22,7 @@ export function parseAccountKey(k: string | null | undefined): { platform: Platf
 /** Ce qui demande une action : connexion expirée (publications en pause), ou nouvelles permissions à donner. */
 export type Problem = 'reconnect' | 'permissions'
 export function problemOf(a: Acc): Problem | null {
+  if (isDisconnected(a)) return null           // choix de la personne : rien « à traiter »
   if (a.needs_reconnect) return 'reconnect'
   if ((a.missing_scopes?.length ?? 0) > 0) return 'permissions'
   return null
@@ -27,14 +31,15 @@ export function problemOf(a: Acc): Problem | null {
 export type Tone = 'ok' | 'warn' | 'danger' | 'muted'
 /** État affiché sur la ligne d'un compte. */
 export function stateOf(a: Acc): { label: string; tone: Tone } {
-  if (a.needs_reconnect) return { label: 'À reconnecter', tone: 'danger' }
-  if ((a.missing_scopes?.length ?? 0) > 0) return { label: 'Permissions à donner', tone: 'warn' }
+  if (isDisconnected(a)) return { label: 'Déconnecté', tone: 'muted' }
+  if (a.needs_reconnect) return { label: 'Expiré · à reconnecter', tone: 'danger' }
+  if ((a.missing_scopes?.length ?? 0) > 0) return { label: 'Droits à mettre à jour', tone: 'warn' }
   if (a.mode === 'routine') return { label: 'Routine', tone: 'muted' }
   if (a.stats?.error) return { label: 'Relevé en échec', tone: 'warn' }
   return { label: 'Connecté', tone: 'ok' }
 }
 
-const rank = (a: Acc) => (a.needs_reconnect ? 0 : (a.missing_scopes?.length ?? 0) > 0 ? 1 : a.stats?.error ? 2 : 3)
+const rank = (a: Acc) => (isDisconnected(a) ? 4 : a.needs_reconnect ? 0 : (a.missing_scopes?.length ?? 0) > 0 ? 1 : a.stats?.error ? 2 : 3)
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^@/, '')
 const nameOf = (a: Acc) => fold(a.name || a.username || a.handle || '')
 
