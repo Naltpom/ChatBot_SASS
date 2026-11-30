@@ -1,0 +1,413 @@
+"""Adaptateur Threads : ce qui distingue Threads des autres plateformes de Chapote CM.
+
+Textes, images, vidéos et carrousels (2 à 20 éléments) ; réponses sous les publications (lire, répondre,
+masquer) ; rappels Meta (désautorisation, suppression des données) vérifiés avec la clé de l'app Threads.
+
+Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles et des effets) depuis :
+- cm_service : branches threads de account_name (ancienne branche « sinon »), account_slug, account_avatar
+  (« sinon »), stats_available, can_publish, account_view, account_status, normalize_options, check_video_for,
+  check_image_for ; `threads_len` (ré-exporté là-bas) ; `_sync_threads` ;
+- cm_jobs : `_dispatch_threads`, `_threads_carousel`, `_share_to_ig`, `_share_to_ig_notice`, `_follow_threads`,
+  partie Threads de `refresh_instagram_tokens` ;
+- cm_inbox : branches threads de `capabilities`, `comment_out` (profil), `_is_own`, `_th_item`, `_sync_video`,
+  `_token`, `act` (code PENDING, réponse, masquage), `unhide` ;
+- routeurs : routers/cm._plan_targets (texte vide, taille d'image), routers/cm_meta (`_signed_user` : clé de
+  l'app Threads via th.parse_signed_request, `_revoke_meta_user` : profil effacé, `remove_threads` : avertissement).
+
+Client Meta (`threads_service`, sur meta_graph) appelé par attribut de module : les tests remplacent
+meta_graph._transport (et peuvent remplacer n'importe quel `th.*`). cm_service, cm_jobs et cm_inbox sont importés
+dans les fonctions (cycles d'import) et leurs valeurs (CONTAINER_TIMEOUT, DISPATCHING_TIMEOUT, fail_target…) relues
+au moment de l'appel. Journalisation : mêmes messages, même logger (`src.services.cm_jobs`) ; jamais de jeton
+(seulement `e.log_ref()`).
+"""
+import logging
+import re
+from datetime import timedelta
+from typing import Any, Optional
+
+from sqlalchemy import select
+
+from src.models.cm import POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_TEXT, T_PUBLISHING, ThreadsAccount
+from src.services import threads_service as th
+from src.services.platforms.base import Fail, PlatformAdapter, _bool, _link, _slugify, _with_hashtags, bad, meta_fail
+
+# Même logger que l'ancien code d'envoi et de suivi (cm_jobs) : mêmes lignes de journal, même filtrage.
+_jobs_logger = logging.getLogger("src.services.cm_jobs")
+
+
+def threads_len(text: str) -> int:
+    """Longueur comptée par Threads : un emoji compte pour sa longueur en UTF-8."""
+    return sum(len(c.encode("utf-8")) if ord(c) > 0xFFFF or 0x2600 <= ord(c) <= 0x27BF else 1 for c in text or "")
+
+
+def _th_item(c: dict) -> dict:
+    """Réponse de l'API Threads -> élément de cm_inbox.upsert (ancien cm_inbox._th_item)."""
+    return {"id": c.get("id"), "text": c.get("text"), "username": c.get("username"), "timestamp": c.get("timestamp")}
+
+
+def _share_to_ig(acc: ThreadsAccount, o: dict) -> bool:
+    """Story Instagram demandée et permise (sinon publication Threads seule, signalée après coup)."""
+    return bool(o.get("crossreshare_to_ig")) and th.can_share_to_instagram(acc)
+
+
+def _share_to_ig_notice(t, acc: ThreadsAccount, status: Optional[str]) -> None:
+    """Remarque non bloquante sur la story Instagram ; le statut de Threads est gardé dans les options."""
+    o = t.options or {}
+    if not o.get("crossreshare_to_ig"):
+        return
+    if not th.can_share_to_instagram(acc):
+        t.notice = th.ERROR_MESSAGES["share_ig_scope"]
+        return
+    if status:
+        t.options = {**o, "crossreshare_to_ig_status": status}
+    if status and status != "SUCCESS":
+        t.notice = th.ERROR_MESSAGES["share_ig_failed"]
+
+
+async def _threads_carousel(db, t, acc: ThreadsAccount, now) -> None:
+    """Carrousel : quand tous les éléments sont prêts, création du conteneur CAROUSEL (suivi ensuite comme les autres)."""
+    from src.services import cm_jobs
+    o = t.options or {}
+    token = await th.valid_token(db, acc)
+    states = [(await th.container_status(token, c)) for c in o.get("children") or []]
+    if any(st.get("status") in ("ERROR", "EXPIRED") for st in states):
+        bad_state = next(st for st in states if st.get("status") in ("ERROR", "EXPIRED"))
+        cm_jobs.fail_target(t, "container_error", th.ERROR_MESSAGES["container_error"]
+                            + (f" ({bad_state.get('error_message')})" if bad_state.get("error_message") else ""))
+        return
+    if not all(st.get("status") == "FINISHED" for st in states):
+        if now - t.updated_at > cm_jobs.CONTAINER_TIMEOUT:
+            cm_jobs.fail_target(t, "container_timeout", th.ERROR_MESSAGES["container_timeout"])
+        return
+    t.ig_container_id = await th.create_container(
+        token, acc.threads_user_id, media_type="CAROUSEL", children=list(o["children"]), text=o.get("text") or "",
+        reply_control=o.get("reply_control"), topic_tag=o.get("topic_tag"), crossreshare_to_ig=_share_to_ig(acc, o))
+
+
+class Adapter(PlatformAdapter):
+    name = "threads"
+    label = "Threads"
+    account_label = "Profil Threads"
+    access_label = "Ce profil Threads"
+    ext_key = "threads_user_id"
+    name_cols = ("username", "name", "threads_user_id")
+    model = ThreadsAccount
+    service = th
+    kinds = ("video", "image", "text", "carousel")
+    error_name = "ThreadsError"
+
+    oauth_state_scope = "threads_oauth"
+    pulls_media = True
+    clears_token_on_invalid = True
+    meta_user_attr = "threads_user_id"
+    deletion_subject = "profil Threads"
+    inbox_rank = 2
+    inbox_sync_every = timedelta(minutes=10)
+    inbox_reconnect_conflict = True
+    oauth_unavailable_message = "La connexion Threads n'est pas encore disponible (configuration Meta en cours)."
+    oauth_too_many_message = "Trop de tentatives de connexion Threads. Réessayez dans une heure."
+    oauth_bad_state_message = "Lien de connexion Threads invalide ou expiré : relancez « Connecter Threads »."
+    oauth_incomplete_message = "Réponse Threads incomplète : réessayez."
+
+    # ---- Affichage ---------------------------------------------------------------------------------------
+    def account_name(self, acc) -> Optional[str]:
+        # Ancienne branche « sinon » de cm_service.account_name (commune à Instagram et Threads).
+        return f"@{acc.username}" if acc.username else acc.name
+
+    def slug_handle(self, acc) -> str:
+        return acc.username or _slugify(acc.name or "")
+
+    def avatar(self, acc) -> Optional[str]:
+        return acc.profile_picture_url
+
+    def profile_url(self, author: Optional[str]) -> Optional[str]:
+        return f"https://www.threads.com/@{author}" if author else None
+
+    # ---- État du compte ----------------------------------------------------------------------------------
+    def stats_available(self, acc) -> bool:
+        return th.has_scope(acc, th.SCOPE_BASIC)
+
+    def can_publish(self, acc) -> bool:
+        return th.is_enabled() and th.can_publish(acc)
+
+    def missing_scopes(self, acc) -> list[str]:
+        return th.missing_scopes(acc)
+
+    def view_extras(self, acc) -> dict[str, Any]:
+        return {"username": acc.username, "missing_scopes": th.missing_scopes(acc)}
+
+    # ---- Publication -------------------------------------------------------------------------------------
+    def normalize_options(self, acc, options: dict, post_title: str, post_caption: str) -> dict:
+        o = options or {}
+        text = str(o.get("text") if o.get("text") is not None else
+                   (o.get("caption") if o.get("caption") is not None else (post_caption or post_title or "")))
+        text = _with_hashtags(text, o.get("hashtags"))
+        if threads_len(text) > th.TEXT_MAX:
+            raise bad(f"Threads : texte trop long ({th.TEXT_MAX} caractères maximum, un emoji compte pour plusieurs).")
+        reply_control = o.get("reply_control") or "everyone"
+        if reply_control not in th.REPLY_CONTROL:
+            raise bad("Threads : choix inconnu pour « qui peut répondre ».")
+        topic = str(o.get("topic_tag") or "").strip().lstrip("#")
+        if topic and (len(topic) > 50 or any(c in topic for c in ".&")):
+            raise bad("Threads : sujet invalide (50 caractères au plus, sans point ni « & »).")
+        link = _link(o.get("link"), "Threads")
+        if len(set(re.findall(r"https?://\S+", text)) | ({link} if link else set())) > th.LINKS_MAX:
+            raise bad(f"Threads : {th.LINKS_MAX} liens au plus par publication.")
+        alt = str(o.get("alt_text") or "").strip()[:1000] or None
+        return {"text": text, "reply_control": reply_control, "topic_tag": topic or None, "link": link, "alt_text": alt,
+                "crossreshare_to_ig": _bool(o.get("crossreshare_to_ig"))}
+
+    def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
+        if mime not in th.ALLOWED_MIME:
+            return "Threads : format non pris en charge (MP4 ou MOV)."
+        if duration > th.MAX_DURATION_SEC:
+            return f"Threads : vidéo trop longue ({int(duration)} s pour {th.MAX_DURATION_SEC // 60} min maximum)."
+        if size > th.MAX_VIDEO_SIZE:
+            return "Threads : vidéo trop volumineuse (1 Go maximum)."
+        return None
+
+    def check_image(self, mime: Optional[str], size: int) -> Optional[str]:
+        if mime not in th.IMAGE_MIME:
+            return "Threads : image au format JPEG ou PNG seulement."
+        if size > th.MAX_IMAGE_SIZE:
+            return "Threads : image trop lourde (8 Mo maximum)."
+        return None
+
+    def image_max_bytes(self) -> Optional[int]:
+        return th.MAX_IMAGE_SIZE
+
+    def check_text_post(self, options: dict) -> Optional[str]:
+        # routers/cm._plan_targets (publication de nature « text ») : options déjà normalisées.
+        if not options.get("text"):
+            return "Threads : écrivez le texte de la publication."
+        return None
+
+    async def dispatch(self, db, t, post) -> None:
+        """Ancien cm_jobs._dispatch_threads : conteneur TEXT / IMAGE / VIDEO avec le lien signé (publié par le
+        suivi quand il est prêt) ; carrousel : conteneurs des éléments d'abord (CAROUSEL créé par le suivi)."""
+        from src.services import cm_service as cm
+        acc = await db.get(ThreadsAccount, t.account_id)
+        if acc is None or acc.revoked_at is not None:
+            raise Fail("account_removed", "Ce profil Threads a été déconnecté.")
+        if not th.is_enabled():
+            raise Fail("disabled", "La connexion Threads n'est pas disponible pour le moment.")
+        if not th.can_publish(acc):
+            raise Fail("scope_missing", th.ERROR_MESSAGES["scope_missing"])
+        o = t.options or {}
+        try:
+            token = await th.valid_token(db, acc)
+            try:
+                quota = await th.publishing_quota(token, acc.threads_user_id)
+            except th.ThreadsError as e:
+                if e.code == "invalid_token":
+                    raise
+                quota = None
+            if quota and quota[0] >= quota[1]:
+                raise Fail("publish_limit", th.ERROR_MESSAGES["publish_limit"])
+            t.status = T_PUBLISHING
+            await db.commit()
+            common = {"text": o.get("text") or "", "reply_control": o.get("reply_control"),
+                      "topic_tag": o.get("topic_tag"), "crossreshare_to_ig": _share_to_ig(acc, o)}
+            if post.kind == POST_KIND_TEXT:
+                container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
+                                                      link_attachment=o.get("link"), **common)
+            elif post.kind == POST_KIND_IMAGE:
+                container = await th.create_container(token, acc.threads_user_id, media_type="IMAGE",
+                                                      image_url=cm.media_url(t, post.mime_type),
+                                                      alt_text=o.get("alt_text"), **common)
+            elif post.kind == POST_KIND_CAROUSEL:
+                # Éléments d'abord (2 à 20) ; le conteneur CAROUSEL est créé par le suivi quand ils sont tous prêts.
+                children = []
+                for i, it in enumerate(post.items or []):
+                    image = (it.get("mime") or "").startswith("image/")
+                    children.append(await th.create_container(
+                        token, acc.threads_user_id, media_type="IMAGE" if image else "VIDEO", carousel_item=True,
+                        image_url=cm.media_url(t, it.get("mime"), i) if image else None,
+                        video_url=None if image else cm.media_url(t, it.get("mime"), i)))
+                t.options = {**o, "children": children}
+                if t.notice and "Nouvel essai automatique" in t.notice:
+                    t.notice = None
+                await db.commit()
+                return
+            else:
+                container = await th.create_container(token, acc.threads_user_id, media_type="VIDEO",
+                                                      video_url=cm.media_url(t, post.mime_type),
+                                                      alt_text=o.get("alt_text"), **common)
+        except th.ReconnectRequired:
+            raise Fail("reconnect_required", th.ERROR_MESSAGES["invalid_token"])
+        except th.ThreadsError as e:
+            _jobs_logger.info("cm : envoi Threads de la cible %s refusé (%s)", t.id, e.log_ref())
+            raise meta_fail("threads", acc.id, e)
+        t.ig_container_id = container
+        if t.notice and "Nouvel essai automatique" in t.notice:
+            t.notice = None
+        await db.commit()
+
+    async def follow(self, db, t, post, now) -> None:
+        """Ancien cm_jobs._follow_threads (follow_target commite après)."""
+        from src.services import cm_jobs
+        if not t.ig_container_id and (t.options or {}).get("children"):
+            acc = await db.get(ThreadsAccount, t.account_id)
+            if acc is None or acc.revoked_at is not None:
+                cm_jobs.fail_target(t, "account_removed", "Ce profil Threads a été déconnecté.")
+                return
+            try:
+                await _threads_carousel(db, t, acc, now)
+            except th.ReconnectRequired:
+                cm_jobs.fail_target(t, "reconnect_required", th.ERROR_MESSAGES["invalid_token"])
+            except th.ThreadsError as e:
+                if e.code == "invalid_token":
+                    acc.needs_reconnect = True
+                    cm_jobs.fail_target(t, e.code, e.describe())
+                elif not e.transient:
+                    cm_jobs.fail_target(t, e.code, e.describe())
+            return
+        if not t.ig_container_id:
+            if now - t.updated_at > cm_jobs.DISPATCHING_TIMEOUT:
+                cm_jobs.fail_target(t, "container_missing", "L'envoi à Threads a été interrompu. Réessayez.")
+            return
+        acc = await db.get(ThreadsAccount, t.account_id)
+        if acc is None or acc.revoked_at is not None:
+            cm_jobs.fail_target(t, "account_removed", "Ce profil Threads a été déconnecté.")
+            return
+        try:
+            token = await th.valid_token(db, acc)
+            st = await th.container_status(token, t.ig_container_id)
+            code = st.get("status")
+            if code == "FINISHED":
+                res = await th.publish(token, acc.threads_user_id, t.ig_container_id)
+                media_id = res["id"]
+                t.external_id = media_id
+                _share_to_ig_notice(t, acc, res.get("crossreshare_to_ig_status"))
+                try:
+                    t.url = (await th.media_info(token, media_id)).get("permalink")
+                except th.ThreadsError:
+                    pass
+                await cm_jobs._record_published(db, t, post)
+            elif code == "PUBLISHED":
+                await cm_jobs._record_published(db, t, post)
+            elif code == "ERROR":
+                cm_jobs.fail_target(t, "container_error", th.ERROR_MESSAGES["container_error"]
+                                    + (f" ({st.get('error_message')})" if st.get("error_message") else ""))
+            elif code == "EXPIRED":
+                cm_jobs.fail_target(t, "container_expired", th.ERROR_MESSAGES["container_expired"])
+            elif now - t.updated_at > cm_jobs.CONTAINER_TIMEOUT:
+                cm_jobs.fail_target(t, "container_timeout", th.ERROR_MESSAGES["container_timeout"])
+        except th.ReconnectRequired:
+            cm_jobs.fail_target(t, "reconnect_required", th.ERROR_MESSAGES["invalid_token"])
+        except th.ThreadsError as e:
+            if e.code == "invalid_token":
+                acc.needs_reconnect = True
+                cm_jobs.fail_target(t, e.code, e.describe())
+            elif not e.transient and e.code != "network":
+                cm_jobs.fail_target(t, e.code, e.describe())
+            else:
+                _jobs_logger.info("cm : suivi Threads de la cible %s en attente (%s)", t.id, e.log_ref())
+
+    # ---- Statistiques ------------------------------------------------------------------------------------
+    async def sync_stats(self, db, acc, full: bool = False):
+        """Ancien cm_service._sync_threads : profil, publications récentes (sans les reposts), chiffres détaillés
+        par tournées (cm_service._insight_pick), abonnés ; rend le relevé du jour (commité)."""
+        from src.services import cm_service as cm
+        token = await th.valid_token(db, acc)
+        prof = await th.profile(token)
+        acc.username = prof.get("username") or acc.username
+        acc.name = prof.get("name") or acc.name
+        acc.profile_picture_url = prof.get("threads_profile_picture_url") or acc.profile_picture_url
+        media = [m for m in await th.recent_media(token, acc.threads_user_id, limit=100)
+                 if m.get("id") and m.get("media_type") != "REPOST_FACADE"]
+        known = await cm._known_videos(db, "threads", acc.id)
+        pick = cm._insight_pick(media, known, full) if th.has_scope(acc, th.SCOPE_INSIGHTS) else set()
+        views_total, likes_total = [], []
+        for m in media:
+            ins: dict = {}
+            if m["id"] in pick:
+                try:
+                    ins = await th.media_insights(token, m["id"])
+                except th.ThreadsError as e:
+                    if e.code == "invalid_token":
+                        raise
+            old = known.get(str(m["id"]))
+            v, lk = cm._num(ins.get("views")), cm._num(ins.get("likes"))
+            views_total.append(v if v is not None else (old.views if old else None))
+            likes_total.append(lk if lk is not None else (old.likes if old else None))
+            await cm.upsert_video(db, "threads", acc.id, str(m["id"]), title=m.get("text"), url=m.get("permalink"),
+                                  thumbnail_url=m.get("thumbnail_url"), published_at=cm._parse_time(m.get("timestamp")),
+                                  views=v, likes=lk, comments=cm._num(ins.get("replies")),
+                                  shares=cm._sum([cm._num(ins.get("reposts")), cm._num(ins.get("quotes")),
+                                                  cm._num(ins.get("shares"))])
+                                  if ins else None)
+        followers = None
+        if th.has_scope(acc, th.SCOPE_INSIGHTS):
+            try:
+                followers = await th.followers(token, acc.threads_user_id)
+            except th.ThreadsError as e:
+                if e.code == "invalid_token":
+                    raise
+        row = await cm.save_snapshot(db, "threads", acc.id, followers=followers, views=cm._sum(views_total),
+                                     likes=cm._sum(likes_total), videos=len(media))
+        await db.commit()
+        return row
+
+    # ---- Jetons ------------------------------------------------------------------------------------------
+    async def valid_token(self, db, acc) -> str:
+        return await th.valid_token(db, acc)
+
+    async def refresh_tokens_due(self, db) -> None:
+        """Partie Threads de cm_jobs.refresh_instagram_tokens : même règle qu'Instagram (jeton de 60 jours)."""
+        threads = (await db.execute(
+            select(ThreadsAccount).where(ThreadsAccount.revoked_at.is_(None), ThreadsAccount.needs_reconnect.is_(False))
+        )).scalars().all()
+        for acc in threads:
+            await th.refresh_if_due(db, acc)
+
+    # ---- Boîte de réception ------------------------------------------------------------------------------
+    def inbox_capabilities(self, acc) -> dict[str, Any]:
+        from src.services import cm_inbox
+        r, m = th.has_scope(acc, th.SCOPE_READ_REPLIES), th.has_scope(acc, th.SCOPE_MANAGE_REPLIES)
+        return {"read": r, "reply": m, "hide": m, "private_reply": False, "messages": False, "source": "api",
+                "reconnect": not (r and m), "notice": None if r and m else cm_inbox.PENDING["reconnect_th"]}
+
+    def is_own_comment(self, acc, row) -> bool:
+        mine = (getattr(acc, "username", None) or "").lower()
+        return bool(mine) and (row.author or "").lstrip("@").lower() == mine
+
+    def inbox_pending_code(self, kind: Optional[str]) -> str:
+        return "reconnect_th"
+
+    async def sync_video_comments(self, db, acc, video, token: str) -> int:
+        """Ancienne branche threads de cm_inbox._sync_video : réponses (et réponses aux réponses) d'une publication.
+        Pas de commit."""
+        from src.services import cm_inbox
+        n = 0
+        for c in await th.conversation(token, video.external_id):
+            parent = str((c.get("replied_to") or {}).get("id") or "")
+            row = await cm_inbox.upsert(db, acc, "threads", _th_item(c), media_id=video.external_id, title=video.title,
+                                        url=video.url, parent=parent if parent and parent != video.external_id else None)
+            if row is not None:
+                if c.get("hide_status") == "HIDDEN" and row.status == "new":
+                    row.status = "hidden"
+                n += 1
+        return n
+
+    async def reply_comment(self, db, acc, c, text: str) -> None:
+        token = await th.valid_token(db, acc)
+        await th.reply(token, acc.threads_user_id, c.external_id, text or "")
+
+    async def hide_comment(self, db, acc, c, hidden: bool) -> None:
+        # act : jeton lu puis masquage (True) ; unhide : `th.hide_reply(await th.valid_token(...), …, False)`.
+        token = await th.valid_token(db, acc)
+        await th.hide_reply(token, c.external_id, hidden)
+
+    # ---- Conformité Meta ---------------------------------------------------------------------------------
+    def parse_signed_request(self, signed_request: str) -> Optional[dict]:
+        # Vérifié avec la clé de l'app Threads (THREADS_APP_SECRET), jamais celle de l'app Facebook.
+        return th.parse_signed_request(signed_request)
+
+    def erase_profile(self, acc) -> None:
+        acc.name = None
+        acc.profile_picture_url = None
+
+    def disconnect_warning(self, acc) -> Optional[str]:
+        return ("Jetons supprimés de Chapote. Pour retirer aussi l'accès côté Threads : Paramètres "
+                "> Compte > Autorisations de sites web, dans l'app Threads.")
