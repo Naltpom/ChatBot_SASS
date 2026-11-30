@@ -433,11 +433,16 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
               </button>
             </div>
           </div>
-        ) : g.can_rename ? (
-          addable.length > 0 && <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAdding([])}><Icon name="plus" size={16} />{t('Ajouter des comptes')}</button>
-        ) : g.can_share && (
+        ) : (g.can_rename || g.can_share) && (
           <div className="col" style={{ gap: 6 }}>
-            <span className="tiny muted">{t('Ajouter un de vos comptes à ce groupe : connectez-le ici, il y entre tout de suite.')}</span>
+            {g.can_rename && addable.length > 0 && <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAdding([])}><Icon name="plus" size={16} />{t('Ajouter des comptes')}</button>}
+            {/* Créateur sans compte à ajouter (aucun autre compte dans cet espace) : le bouton « Ajouter » n'apparaissait
+                pas, sans explication. On peut toujours connecter un compte directement ici : il arrive dans cet espace
+                et dans ce groupe. */}
+            <span className="tiny muted">{g.can_rename
+              ? (addable.length > 0 ? t('Ou connectez un nouveau compte directement dans ce groupe :')
+                : t('Aucun autre compte dans cet espace : connectez-en un directement dans ce groupe, il y entre tout de suite.'))
+              : t('Ajouter un de vos comptes à ce groupe : connectez-le ici, il y entre tout de suite.')}</span>
             <div className="row" style={{ gap: 6 }}>
               {(['tiktok', 'youtube', 'instagram'] as Platform[]).map(p => (
                 <button key={p} type="button" className="btn btn-sm" disabled={busy === `c${p}`} onClick={() => connect(p)}>

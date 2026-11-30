@@ -125,6 +125,8 @@ const EN: Record<string, string> = {
   'E-mail de confirmation envoyé : ouvrez le lien qu’il contient, puis revenez accepter.': 'Confirmation email sent: open the link it contains, then come back to accept.',
   'Pour accepter, confirmez d’abord votre adresse e-mail : cela prouve que l’invitation vous est bien destinée.': 'To accept, first confirm your email address: it proves the invite is really meant for you.',
   'Donnez accès à vos comptes à un monteur, un client ou un associé : vous choisissez les comptes et ce qu’il peut faire. Ou rangez vos comptes en groupes (un par client) pour filtrer le planning et les statistiques.': 'Give an editor, a client or a partner access to your accounts: you choose the accounts and what they can do. Or sort your accounts into groups (one per client) to filter the schedule and stats.',
+  'Ou connectez un nouveau compte directement dans ce groupe :': 'Or connect a new account directly into this group:',
+  'Aucun autre compte dans cet espace : connectez-en un directement dans ce groupe, il y entre tout de suite.': 'No other account in this space: connect one directly into this group, it joins right away.',
 }
 
 export default EN

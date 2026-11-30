@@ -317,5 +317,7 @@ const EN: Record<string, string> = {
   "{email} ne peut plus modifier les mots-clés.": "{email} can no longer edit keywords.",
   "Peut modifier les mots-clés de « {group} ».": "Can edit the keywords of “{group}”.",
   "Ne peut plus modifier les mots-clés de « {group} ».": "Can no longer edit the keywords of “{group}”.",
+  "Ou connectez un nouveau compte directement dans ce groupe :": "Or connect a new account directly into this group:",
+  "Aucun autre compte dans cet espace : connectez-en un directement dans ce groupe, il y entre tout de suite.": "No other account in this space: connect one directly into this group, it joins right away.",
 }
 export default EN
