@@ -64,6 +64,7 @@ from src.models.tiktok import TikTokAccount, TikTokPost
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import cm_archive
 from src.services import cm_inbox
+from src.services import cm_keywords
 from src.services import cm_legal
 from src.services import cm_library
 from src.services import cm_journeys
@@ -708,7 +709,7 @@ async def waitlist_reminders(db: AsyncSession) -> None:
 
 async def tick(db: AsyncSession) -> None:
     for step in (dispatch_due, follow_pending, refresh_instagram_tokens, sync_due, cleanup,
-                 cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published, cm_inbox.sync_due,
+                 cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published, cm_inbox.sync_due, cm_keywords.auto_due,
                  cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
                  housekeeping):
         try:

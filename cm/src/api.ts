@@ -555,6 +555,20 @@ export const syncInbox = (org: number | null) => send<{ comments: number; notice
 export const commentAction = (org: number | null, id: number, action: 'reply' | 'hide' | 'private-reply' | 'ignore' | 'contacted' | 'reopen', text?: string) =>
   send<Comment>('POST', `/api/cm/comments/${id}/${action}${q(org)}`, text ? { text } : undefined)
 export const getKeyword = (s: ScopeArg, word: string) => call<Comment[]>(`/api/cm/inbox/keyword${q(s, { word })}`)
+export const getRulePeople = (org: number | null, rule_id: number) => call<Comment[]>(`/api/cm/inbox/keyword${q(org, { rule_id })}`)
+// Réponses automatiques par mot-clé : variantes tirées au hasard, une fois par personne ; accounts null = tous les comptes Instagram.
+export interface KeywordRule {
+  id: number; words: string[]; messages: string[]; public_replies: string[]; accounts: string[] | null; auto: boolean
+  sent: number; failed: number; last_sent_at: string | null; created_at: string | null
+}
+export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'messages' | 'public_replies' | 'auto'> & { accounts?: string[] | null; all_accounts?: boolean }
+export interface KeywordSend { id: number; author: string | null; comment_id: number | null; comment: string | null; account: string; sent_at: string; error: string | null }
+export const getKeywordRules = (org: number | null) => call<KeywordRule[]>(`/api/cm/inbox/keyword-rules${q(org)}`)
+export const createKeywordRule = (org: number | null, body: KeywordRuleIn) => send<KeywordRule>('POST', `/api/cm/inbox/keyword-rules${q(org)}`, body)
+export const updateKeywordRule = (org: number | null, id: number, body: Partial<KeywordRuleIn>) =>
+  send<KeywordRule>('PATCH', `/api/cm/inbox/keyword-rules/${id}${q(org)}`, body)
+export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/inbox/keyword-rules/${id}${q(org)}`)
+export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
 export const getConversations = (org: number | null, accountId: number) => call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { account_id: accountId })}`)
 export const getConversation = (org: number | null, accountId: number, id: string) =>
   call<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null }>(`/api/cm/inbox/conversations/${encodeURIComponent(id)}${q(org, { account_id: accountId })}`)

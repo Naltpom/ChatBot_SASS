@@ -6,7 +6,8 @@ contacter les gens à la main quand l'API ne le permet pas.
   GET  /api/cm/inbox/comments                 commentaires (q, status, sort, order, cursor ; périmètre)
   POST /api/cm/inbox/sync                     relire maintenant (comptes par API)
   POST /api/cm/comments/{id}/reply|hide|private-reply|ignore|contacted|reopen
-  GET  /api/cm/inbox/keyword?word=SHEET       qui a écrit ce mot (une ligne par personne)
+  GET  /api/cm/inbox/keyword?word=SHEET       qui a écrit ce mot (une ligne par personne) ; ?rule_id= : les mots d'une règle
+  GET|POST /api/cm/inbox/keyword-rules        réponses automatiques par mot-clé ; PATCH|DELETE …/{id} ; GET …/{id}/sends
   GET  /api/cm/inbox/conversations?platform=instagram&account_id=   messages privés (API)
   GET  /api/cm/inbox/conversations/{id}?account_id=   ; POST …/send {text}
 Routine (jeton de service) : POST /api/cm/routine/comments, GET /api/cm/routine/actions,
@@ -24,13 +25,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.core.time import utcnow
-from src.models.cm import IG_MODE_ROUTINE, CmComment, InstagramAccount
+from src.models.cm import IG_MODE_ROUTINE, CmComment, CmKeywordRule, CmKeywordSend, InstagramAccount
 from src.models.user import User
 from src.routers.cm import _account_filter, _capture_account_scope, _tenant_index, get_cm_user, get_routine_user
 from src.routers.tiktok import Tenant, _tenant
 from src.services import cm_access
 from src.services import cm_service as cm
 from src.services import cm_inbox as inbox
+from src.services import cm_keywords as kw
 from src.services import cm_paging as paging
 from src.services import instagram_service as ig
 from src.services.rate_limit import RateLimiter
@@ -191,23 +193,36 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
 
 
 @router.get("/inbox/keyword")
-async def keyword(word: str = Query("SHEET", min_length=2, max_length=40), org_id: Optional[int] = Query(None),
+async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40), rule_id: Optional[int] = Query(None),
+                  org_id: Optional[int] = Query(None),
                   group_id: Optional[int] = Query(None), include_done: bool = False,
                   limit: int = Query(200, ge=1, le=500),
                   db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Une ligne par personne qui a écrit ce mot (le plus récent d'abord), pour la contacter :
-    réponse privée si possible, sinon lien vers son profil et message prêt à copier."""
+    """Une ligne par personne qui a écrit ce mot (ou l'un des mots de la règle `rule_id`), le plus récent d'abord,
+    pour la contacter : réponse privée si possible, sinon lien vers son profil et message prêt à copier.
+    Mot entier, sans tenir compte des majuscules ni des accents (BETA trouve « bêta »)."""
     tenant = await _tenant(db, user, org_id)
     accounts, names = await _tenant_index(db, tenant, group_id)
-    conds = [_account_filter(CmComment, accounts), CmComment.text.ilike(paging.like(word), escape="\\"),
-             CmComment.parent_external_id.is_(None)]
+    if rule_id is not None:
+        r = await _rule(db, tenant, rule_id)
+        words = r.words or []
+        if r.accounts is not None:
+            accounts = [(p, a) for p, a in accounts if f"{p}:{a.id}" in set(r.accounts)]
+    else:
+        words = kw.clean_words([word or "SHEET"])
+    if not words or not accounts:
+        return []
+    conds = [_account_filter(CmComment, accounts), kw.sql_prefilter(words), CmComment.parent_external_id.is_(None)]
     if not include_done:
         conds.append(CmComment.status.not_in(("contacted", "ignored", "hidden")))
         conds.append(CmComment.private_replied_at.is_(None))
     rows = (await db.execute(select(CmComment).where(*conds).order_by(CmComment.published_at.desc().nulls_last())
                              .limit(limit * 3))).scalars().all()
+    own = {(p, a.id): (getattr(a, "username", None) or "").lstrip("@").lower() for p, a in accounts}
     people: dict = {}
     for c in rows:
+        if not kw.matches(c.text, words) or (c.author or "").lstrip("@").lower() == own.get((c.platform, c.account_id)):
+            continue                                   # pas le mot (en mot entier), ou le compte lui-même
         k = (c.platform, c.author_id or c.author)
         if k in people:
             people[k]["count"] += 1
@@ -219,6 +234,137 @@ async def keyword(word: str = Query("SHEET", min_length=2, max_length=40), org_i
         if len(people) >= limit:
             break
     return await _with_videos(db, list(people.values()))
+
+
+# --------------------------------------------------------------------------
+# Réponses automatiques par mot-clé (services/cm_keywords.py)
+# --------------------------------------------------------------------------
+
+class RuleIn(BaseModel):
+    words: list[str] = Field(min_length=1, max_length=kw.MAX_WORDS)
+    messages: list[str] = Field(min_length=1, max_length=kw.MAX_VARIANTS)      # variantes, une tirée au hasard
+    public_replies: list[str] = Field(default_factory=list, max_length=kw.MAX_VARIANTS)
+    accounts: Optional[list[str]] = Field(None, max_length=200)
+    auto: bool = False
+
+
+class RulePatch(BaseModel):
+    words: Optional[list[str]] = Field(None, min_length=1, max_length=kw.MAX_WORDS)
+    messages: Optional[list[str]] = Field(None, min_length=1, max_length=kw.MAX_VARIANTS)
+    public_replies: Optional[list[str]] = Field(None, max_length=kw.MAX_VARIANTS)
+    accounts: Optional[list[str]] = Field(None, max_length=200)
+    all_accounts: Optional[bool] = None
+    auto: Optional[bool] = None
+
+
+async def _rule(db: AsyncSession, tenant: Tenant, rule_id: int) -> CmKeywordRule:
+    r = await db.get(CmKeywordRule, rule_id)
+    if r is None or (r.organization_id != tenant.org_id if tenant.org_id else r.owner_user_id != tenant.owner_user_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Mot-clé introuvable")
+    return r
+
+
+async def _rule_accounts(db: AsyncSession, tenant: Tenant, keys: Optional[list[str]]) -> Optional[list[str]]:
+    """None = tous les comptes Instagram de l'espace ; sinon les comptes cités, qu'il faut pouvoir modifier."""
+    accounts, _ = await _tenant_index(db, tenant)
+    known = {f"{p}:{a.id}": (p, a.id) for p, a in accounts if p == "instagram"}
+    if keys is None:
+        if tenant.allowed is None:
+            return None
+        keys = list(known)                  # accès partagé à quelques comptes : la règle s'arrête à ceux-là
+    out = []
+    for k in dict.fromkeys(str(x) for x in keys):
+        if k not in known:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte inconnu pour ce mot-clé (Instagram seulement).")
+        cm_access.require_account(tenant, *known[k], "edit")
+        out.append(k)
+    if not out:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez au moins un compte.")
+    return out
+
+
+def _check_messages(items: list[str]) -> list[str]:
+    out = kw.clean_variants(items, 1000)
+    if not out:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Écrivez le message privé.")
+    return out
+
+
+def _check_words(words: list[str]) -> list[str]:
+    out = kw.clean_words(words)
+    if not out:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Écrivez au moins un mot (2 lettres ou plus).")
+    return out
+
+
+@router.get("/inbox/keyword-rules")
+async def list_rules(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    tenant = await _tenant(db, user, org_id)
+    rules = (await db.execute(select(CmKeywordRule).where(tenant.where(CmKeywordRule)).order_by(CmKeywordRule.id))).scalars().all()
+    st = await kw.stats(db, [r.id for r in rules])
+    return [kw.rule_out(r, st.get(r.id)) for r in rules]
+
+
+@router.post("/inbox/keyword-rules", status_code=201)
+async def create_rule(body: RuleIn, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                      user: User = Depends(get_cm_user)):
+    tenant = await _tenant(db, user, org_id)
+    cm_access.require(tenant, "edit")
+    n = (await db.execute(select(func.count()).select_from(CmKeywordRule).where(tenant.where(CmKeywordRule)))).scalar_one()
+    if n >= kw.MAX_RULES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{kw.MAX_RULES} mots-clés au plus.")
+    r = CmKeywordRule(organization_id=tenant.org_id, owner_user_id=None if tenant.org_id else tenant.owner_user_id,
+                      words=_check_words(body.words), messages=_check_messages(body.messages),
+                      public_replies=kw.clean_variants(body.public_replies, 300),
+                      accounts=await _rule_accounts(db, tenant, body.accounts), auto=body.auto, created_by_user_id=user.id)
+    db.add(r)
+    await db.commit()
+    return kw.rule_out(r)
+
+
+@router.patch("/inbox/keyword-rules/{rule_id}")
+async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                      user: User = Depends(get_cm_user)):
+    tenant = await _tenant(db, user, org_id)
+    cm_access.require(tenant, "edit")
+    r = await _rule(db, tenant, rule_id)
+    if body.words is not None:
+        r.words = _check_words(body.words)
+    if body.messages is not None:
+        r.messages = _check_messages(body.messages)
+    if body.public_replies is not None:
+        r.public_replies = kw.clean_variants(body.public_replies, 300)
+    if body.all_accounts:
+        r.accounts = None
+    elif body.accounts is not None:
+        r.accounts = await _rule_accounts(db, tenant, body.accounts)
+    if body.auto is not None:
+        r.auto = body.auto
+    r.created_by_user_id = r.created_by_user_id or user.id
+    await db.commit()
+    return kw.rule_out(r, (await kw.stats(db, [r.id])).get(r.id))
+
+
+@router.delete("/inbox/keyword-rules/{rule_id}")
+async def delete_rule(rule_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                      user: User = Depends(get_cm_user)):
+    tenant = await _tenant(db, user, org_id)
+    cm_access.require(tenant, "edit")
+    await db.delete(await _rule(db, tenant, rule_id))
+    await db.commit()
+    return {"ok": True}
+
+
+@router.get("/inbox/keyword-rules/{rule_id}/sends")
+async def rule_sends(rule_id: int, org_id: Optional[int] = Query(None), limit: int = Query(100, ge=1, le=500),
+                     db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Historique des envois automatiques de ce mot-clé (le plus récent d'abord)."""
+    tenant = await _tenant(db, user, org_id)
+    r = await _rule(db, tenant, rule_id)
+    rows = (await db.execute(select(CmKeywordSend, CmComment.text).outerjoin(CmComment, CmComment.id == CmKeywordSend.comment_id)
+                             .where(CmKeywordSend.rule_id == r.id).order_by(CmKeywordSend.sent_at.desc()).limit(limit))).all()
+    return [{"id": x.id, "author": x.author, "comment_id": x.comment_id, "comment": text, "account": f"{x.platform}:{x.account_id}",
+             "sent_at": cm.iso(x.sent_at), "error": x.error} for x, text in rows]
 
 
 # --------------------------------------------------------------------------

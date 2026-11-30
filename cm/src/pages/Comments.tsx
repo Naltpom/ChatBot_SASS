@@ -1,14 +1,15 @@
 // Commentaires et messages de tous les comptes, au même endroit. Filtrés par la barre de comptes.
 // - À traiter : répondre, réponse privée (Instagram), masquer, ignorer ; recherche et tri par l'API.
-// - Mot-clé : ceux qui ont écrit « SHEET » (ou un autre mot), une ligne par personne, pour les
-//   contacter : réponse privée quand Instagram le permet, sinon message prêt à copier + profil.
+// - Mot-clé : réponses automatiques (components/KeywordRules.tsx) : qui écrit BETA, SHEET… reçoit le message
+//   en privé puis une réponse publique ; sinon la liste des personnes à contacter, une ligne par personne.
 // - Messages : conversations Instagram (fenêtre de 24 h imposée par Instagram).
 // Sans la permission de la plateforme, l'écran le dit au lieu d'échouer en silence.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { byVideo, CommentCard } from '../components/CommentCard'
+import { CommentCard } from '../components/CommentCard'
+import { KeywordRules } from '../components/KeywordRules'
 import {
-  ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, getKeyword, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
+  ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
   type Comment, type Conversation, type DmMessage, type InboxAccount,
 } from '../api'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
@@ -20,38 +21,9 @@ import { t } from '../i18n'
 type Tab = 'todo' | 'keyword' | 'messages'
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
 
-function store(key: string, fallback: string): [string, (v: string) => void] {
-  let v = fallback
-  try { v = localStorage.getItem(key) ?? fallback } catch { /* stockage indisponible */ }
-  return [v, (x: string) => { try { localStorage.setItem(key, x) } catch { /* idem */ } }]
-}
-
 function errText(e: unknown) {
   const ae = e as ApiError
   return ae?.data?.message || ae?.message || t('Erreur')
-}
-
-function VideoGroup({ g, canEdit, onChanged, template }: {
-  g: ReturnType<typeof byVideo>[number]; canEdit: boolean; template?: string; onChanged: (id: number, c: Comment | null) => void
-}) {
-  const fresh = g.items.filter(c => c.status === 'new').length
-  const plats = [...new Set(g.items.map(c => PLATFORM_LABEL[c.platform]))].join(', ')
-  const head = (
-    <>
-      {g.thumb ? <img className="cgroup-thumb" src={g.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="cgroup-thumb" aria-hidden="true" />}
-      <span className="grow col" style={{ minWidth: 0, gap: 0 }}>
-        <span className="strong ellipsis">{g.title || t('Vidéo')}</span>
-        <span className="tiny muted">{fresh ? `${fresh > 1 ? t('{n} nouveaux', { n: fresh }) : t('{n} nouveau', { n: fresh })} · ` : ''}{plats}</span>
-      </span>
-      {g.videoId && <Icon name="right" />}
-    </>
-  )
-  return (
-    <section className="cgroup" aria-label={g.title ? t('Commentaires de « {title} »', { title: g.title }) : t('Commentaires de la vidéo')}>
-      {g.videoId ? <Link className="cgroup-head" to={`/videos/${g.videoId}`}>{head}</Link> : <div className="cgroup-head">{head}</div>}
-      {g.items.map(c => <CommentCard key={c.id} c={c} canEdit={canEdit} template={template} onChanged={n => onChanged(c.id, n)} />)}
-    </section>
-  )
 }
 
 function Notices({ accounts }: { accounts: InboxAccount[] }) {
@@ -101,41 +73,6 @@ function Todo({ canEdit }: { canEdit: boolean }) {
       )}
       <div ref={pages.sentinel} />
       {pages.busy && <Skeleton h={70} />}
-    </>
-  )
-}
-
-function Keyword({ canEdit }: { canEdit: boolean }) {
-  const [savedWord, saveWord] = store('cm.kw', 'SHEET')
-  const [savedTpl, saveTpl] = store('cm.kw.msg', 'Hello {pseudo}! Thanks for your comment 🎹 Here is the sheet: ')
-  const [word, setWord] = useState(savedWord)
-  const [tpl, setTpl] = useState(savedTpl)
-  const [w, setW] = useState(savedWord)
-  useEffect(() => { const t = window.setTimeout(() => { setW(word.trim()); saveWord(word.trim()) }, 400); return () => window.clearTimeout(t) }, [word]) // eslint-disable-line react-hooks/exhaustive-deps
-  const people = useLoad(s => (w.length >= 2 ? getKeyword(s, w) : Promise.resolve([] as Comment[])), [w])
-  const [done, setDone] = useState<number[]>([])
-  const rows = (people.data || []).filter(p => !done.includes(p.id))
-  return (
-    <>
-      <div className="card col" style={{ gap: 10 }}>
-        <label className="field">{t('Mot écrit en commentaire')}
-          <input className="input" value={word} onChange={e => setWord(e.target.value)} maxLength={40} placeholder="SHEET" />
-        </label>
-        <label className="field">{t('Message à envoyer ({pseudo} = la personne)')}
-          <textarea className="input" rows={3} value={tpl} onChange={e => { setTpl(e.target.value); saveTpl(e.target.value) }} maxLength={1000} />
-        </label>
-        <p className="tiny muted" style={{ margin: 0 }}>
-          {t('Instagram ne donne pas la liste des personnes qui aiment un commentaire (seulement leur nombre) : la liste vient de celles qui ont')}{' '}
-          <b>{t('écrit')}</b> {t('le mot. Réponse privée possible 7 jours après le commentaire ; sinon copiez le message et ouvrez la conversation Instagram.')}
-        </p>
-      </div>
-      <LiveCount n={rows.length} what={t('personnes')} />
-      {people.loading && !people.data && <Skeleton h={80} n={3} />}
-      {people.data && rows.length === 0 && <Empty title={t('Personne à contacter')} icon="check">{t('Aucun nouveau commentaire contenant « {w} ».', { w })}</Empty>}
-      <div className="col" style={{ gap: 14 }}>
-        {byVideo(rows).map(g => <VideoGroup key={g.key} g={g} canEdit={canEdit} template={tpl}
-          onChanged={(id, n) => { if (!n || n.status !== 'new' || n.private_replied_at) setDone(d => [...d, id]) }} />)}
-      </div>
     </>
   )
 }
@@ -274,7 +211,7 @@ export default function Comments() {
   const nothing = accountsReady && (!mine.length ? 'none' : mine.every(a => a.platform === 'tiktok') ? 'tiktok' : null)
   if (nothing) return (
     <>
-      <div className="page-head"><div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer la partition.')}</p></div></div>
+      <div className="page-head"><div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer un lien par mot-clé.')}</p></div></div>
       {nothing === 'none' ? (
         <NoAccount title={t('Connectez un compte pour recevoir vos commentaires')} icon="comment">
           {t('Cette page rassemble les commentaires et les messages de vos vidéos YouTube et Instagram, pour y répondre au même endroit.')}
@@ -289,7 +226,7 @@ export default function Comments() {
   return (
     <>
       <div className="page-head">
-        <div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer la partition.')}</p></div>
+        <div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer un lien par mot-clé.')}</p></div>
         <button type="button" className="btn btn-sm" onClick={sync}><Icon name="refresh" size={16} />{t('Relire')}</button>
       </div>
       {syncMsg && <Msg>{syncMsg}</Msg>}
@@ -297,7 +234,7 @@ export default function Comments() {
       <Seg<Tab> value={tab} onChange={setTab} label={t('Vue')}
            options={[['todo', t('À traiter')], ['keyword', t('Mot-clé')], ['messages', t('Messages')]]} />
       {tab === 'todo' && <Todo canEdit={canEdit} />}
-      {tab === 'keyword' && <Keyword canEdit={canEdit} />}
+      {tab === 'keyword' && <KeywordRules canEdit={canEdit} />}
       {tab === 'messages' && accounts.data && <Messages accounts={accounts.data} />}
     </>
   )
