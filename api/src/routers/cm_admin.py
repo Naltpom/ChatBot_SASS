@@ -18,11 +18,12 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
 """
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import require_superadmin
 from src.core.time import utcnow
@@ -279,3 +280,83 @@ async def delete_story(story_id: int, db: AsyncSession = Depends(get_db), user: 
     await db.delete(await _story(db, story_id))
     await db.commit()
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------
+# RGPD (rgpd@chapote.fr) : effacer tout ce que Chapote garde sur un compte réseau
+# --------------------------------------------------------------------------
+# « Supprimer les données » (propriétaire) garde une copie masquée la durée légale (cm_erased_data). Sur demande
+# RGPD, on efface ici tout ce que Chapote garde : le compte s'il est encore là (avec son historique), ses copies
+# masquées, et l'historique laissé derrière par un « Supprimer les données » qui l'avait gardé. Jamais le Drive ni
+# le compte chez la plateforme.
+
+NAME_COLS = {"tiktok": ("display_name", "username", "open_id"), "youtube": ("title", "handle", "channel_id"),
+             "instagram": ("username", "name", "ig_user_id")}
+
+
+@router.get("/rgpd")
+async def rgpd_search(q: str = Query(..., min_length=2, max_length=100), db: AsyncSession = Depends(get_db),
+                      user: User = Depends(require_superadmin)):
+    """Comptes (connectés ou déconnectés) et copies masquées dont le nom, le pseudo ou l'identifiant contient `q`."""
+    from sqlalchemy import or_
+    from src.models.cm import CmErasedData, CmTarget
+    from src.services import cm_account_data
+    from src.services import cm_service as cm
+    needle = f"%{q.strip().lstrip('@').lower()}%"
+    accounts = []
+    for platform, model in cm.MODELS.items():
+        cond = or_(*[func.lower(getattr(model, c)).like(needle) for c in NAME_COLS[platform]])
+        for a in (await db.execute(select(model).where(cond).order_by(model.id).limit(50))).scalars():
+            posts = (await db.execute(select(func.count()).select_from(CmTarget).where(
+                CmTarget.platform == platform, CmTarget.account_id == a.id))).scalar() or 0
+            accounts.append({"platform": platform, "id": a.id, "name": cm.account_name(platform, a),
+                             "slug": cm.account_slug(platform, a), "status": cm_account_data.account_status(platform, a),
+                             "org_id": a.organization_id, "owner_user_id": a.owner_user_id,
+                             "connected_at": cm.iso(a.created_at), "disconnected_at": cm.iso(a.revoked_at), "targets": posts})
+    rows = (await db.execute(select(CmErasedData).where(or_(func.lower(CmErasedData.account_name).like(needle),
+                                                            CmErasedData.external_id == q.strip()))
+                             .order_by(CmErasedData.created_at.desc()).limit(50))).scalars().all()
+    archives = [{"id": r.id, "platform": r.platform, "account_id": r.account_id, "name": r.account_name,
+                 "org_id": r.organization_id, "owner_user_id": r.owner_user_id, "created_at": cm.iso(r.created_at),
+                 "purge_after": cm.iso(r.purge_after), "posts": len((r.payload or {}).get("posts") or []),
+                 "targets": len((r.payload or {}).get("targets") or [])} for r in rows]
+    return {"accounts": accounts, "archives": archives, "retention_days": settings.CM_ERASED_RETENTION_DAYS}
+
+
+class RgpdEraseIn(BaseModel):
+    confirm: str = Field(max_length=40)     # « EFFACER » : action irréversible
+
+
+def _confirm(body: RgpdEraseIn) -> None:
+    if body.confirm.strip().upper() != "EFFACER":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Tapez EFFACER pour confirmer.")
+
+
+@router.post("/rgpd/accounts/{platform}/{account_id}/erase")
+async def rgpd_erase_account(platform: Literal["tiktok", "youtube", "instagram"], account_id: int, body: RgpdEraseIn,
+                             db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    _confirm(body)
+    from src.services import cm_account_data, cm_debug
+    from src.services import cm_service as cm
+    acc = await db.get(cm.MODELS[platform], account_id)
+    if acc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+    await cm_debug.record("account.rgpd_erase", user_id=user.id, platform=platform, account_id=acc.id,
+                          org=acc.organization_id, owner=acc.owner_user_id)
+    return await cm_account_data.rgpd_erase_account(db, platform, acc, user.id)
+
+
+@router.post("/rgpd/archives/{archive_id}/erase")
+async def rgpd_erase_archive(archive_id: int, body: RgpdEraseIn, db: AsyncSession = Depends(get_db),
+                             user: User = Depends(require_superadmin)):
+    """Copie masquée effacée tout de suite, avec l'historique que ce « Supprimer les données » avait laissé
+    (publications passées d'un compte qui n'existe plus)."""
+    _confirm(body)
+    from src.models.cm import CmErasedData
+    from src.services import cm_account_data, cm_debug
+    row = await db.get(CmErasedData, archive_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Copie introuvable.")
+    await cm_debug.record("account.rgpd_erase_archive", user_id=user.id, archive=row.id, platform=row.platform,
+                          account_id=row.account_id)
+    return await cm_account_data.rgpd_erase_archive(db, row)

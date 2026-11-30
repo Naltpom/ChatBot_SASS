@@ -234,3 +234,62 @@ async def test_erase_drive_needs_email_code(pg_session, cmenv, tiktok, monkeypat
         r = await c.as_(boss).post(base, json={"posts": "all", "drive": True, "ticket": ticket, "code": code})
         assert r.status_code == 200, r.text
         assert r.json()["drive_files_trashed"] == 2 and sorted(trashed) == ["C", "V"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_erased_data_kept_masked_then_rgpd_erases_everything(pg_session, cmenv, tiktok, monkeypatch):
+    """« Supprimer les données » : copie masquée gardée la durée légale (cm_erased_data), effacée au bout du délai ;
+    sur demande RGPD, l'administration efface tout ce que Chapote garde (copies et historique laissé)."""
+    from src.models.cm import CmErasedData
+    sent = []
+    monkeypatch.setattr("src.services.email_service.send_account_email", lambda to, subject, text, **kw: sent.append(subject))
+    boss = await _user(pg_session, "boss@t.dev")
+    staff = await _user(pg_session, "staff@t.dev", is_superadmin=True)
+    org = await _org(pg_session, boss)
+    acc = await _account(pg_session, org=org, by=boss)
+    gone_post = await _post(pg_session, org, acc, when=utcnow() + timedelta(days=1))
+    past = await _post(pg_session, org, acc, when=utcnow() - timedelta(days=5), status=T_PUBLISHED)
+    other = await _account(pg_session, org=org, by=boss, open_id="oid-other")
+    await pg_session.commit()
+    acc_id, past_id, gone_id, other_id = acc.id, past.id, gone_post.id, other.id
+    async with Client(pg_session) as c:
+        assert (await c.as_(boss).delete(f"/api/tiktok/accounts/{acc_id}")).status_code == 200
+        url = f"/api/cm/accounts/tiktok/{acc_id}/erase?org_id={org.id}"
+        ticket = (await c.as_(boss).post(url.replace("/erase?", "/erase/code?"))).json()["ticket"]
+        r = await c.as_(boss).post(url, json={"posts": "future", "ticket": ticket, "code": sent[-1].rsplit(" ", 1)[-1]})
+        assert r.status_code == 200 and r.json()["kept_days"] == 365, r.text
+        row = (await pg_session.execute(select(CmErasedData))).scalar_one()
+        assert row.account_id == acc_id and row.erased_by_user_id == boss.id
+        assert [p["id"] for p in row.payload["posts"]] == [gone_id]
+        assert "stats" not in row.payload and "comments" not in row.payload     # données des plateformes : jamais
+        assert (row.purge_after - utcnow()).days >= 364
+        # Administration (superadmin seulement) : recherche, puis effacement RGPD de la copie et de l'historique.
+        assert (await c.as_(boss).get("/api/cm/admin/rgpd?q=studio")).status_code == 403
+        found = (await c.as_(staff).get("/api/cm/admin/rgpd?q=studio")).json()
+        assert [a["id"] for a in found["archives"]] == [row.id]
+        assert {a["id"] for a in found["accounts"]} == {other_id}
+        r = await c.as_(staff).post(f"/api/cm/admin/rgpd/archives/{row.id}/erase", json={"confirm": "non"})
+        assert r.status_code == 400
+        r = await c.as_(staff).post(f"/api/cm/admin/rgpd/archives/{row.id}/erase", json={"confirm": "EFFACER"})
+        assert r.status_code == 200 and r.json()["posts_deleted"] == 1, r.text
+        # Compte encore là (connecté) : effacé tout de suite, rien gardé.
+        r = await c.as_(staff).post(f"/api/cm/admin/rgpd/accounts/tiktok/{other_id}/erase", json={"confirm": "effacer"})
+        assert r.status_code == 200 and r.json()["kept_days"] == 0, r.text
+    pg_session.expire_all()
+    assert await pg_session.get(CmPost, past_id) is None
+    assert await pg_session.get(TikTokAccount, other_id) is None
+    assert (await pg_session.execute(select(CmErasedData))).scalars().all() == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_masked_copies_purged_after_legal_delay(pg_session):
+    from src.models.cm import CmErasedData
+    old = CmErasedData(platform="tiktok", account_id=1, payload={}, purge_after=utcnow() - timedelta(minutes=1))
+    fresh = CmErasedData(platform="tiktok", account_id=2, payload={}, purge_after=utcnow() + timedelta(days=10))
+    pg_session.add_all([old, fresh])
+    await pg_session.commit()
+    assert await cm_account_data.purge_expired(pg_session) == 1
+    rows = (await pg_session.execute(select(CmErasedData))).scalars().all()
+    assert [r.account_id for r in rows] == [2]

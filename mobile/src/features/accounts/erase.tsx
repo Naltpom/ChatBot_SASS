@@ -103,6 +103,7 @@ export function EraseSheet({ a, visible, onClose, onDone }: { a: ManagedAccount;
             <Txt small>• {t('Les chiffres et statistiques du compte')}</Txt>
             <Txt small>• {t('Ses réglages (mots-clés, assistant) et le lien avec vos archives du Drive')}</Txt>
             <Txt small>• {t('Le compte lui-même : il disparaît de la liste')}</Txt>
+            <Txt small muted>{t('Ces données disparaissent de Chapote. Une copie masquée est gardée 1 an (obligation légale), puis effacée ; pour un effacement immédiat, écrivez à rgpd@chapote.fr.')}</Txt>
             {preview.counts.posts_kept_for_others ? <Txt small muted>{t('{n} publication(s) commune(s) avec d’autres comptes : seule la part de ce compte est supprimée.', { n: preview.counts.posts_kept_for_others })}</Txt> : null}
             {preview.groups.length ? (
               <>

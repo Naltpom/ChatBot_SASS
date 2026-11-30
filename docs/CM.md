@@ -60,6 +60,14 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   perd que la part de ce compte. **Le Drive n'est jamais touché**, sauf `drive: true` : les fichiers rangés par
   Chapote pour les publications supprimées vont à la corbeille du Drive. Irréversible : toujours confirmé par un code
   à 6 chiffres envoyé par e-mail (`POST …/erase/code` → `ticket`, 10 min, 5 essais, usage unique).
+- **Durée légale** : ce que « Supprimer les données » retire est gardé masqué (`cm_erased_data` : compte, publications,
+  légendes, groupes ; jamais chiffres ni commentaires des plateformes) `CM_ERASED_RETENTION_DAYS` jours (365), puis
+  effacé par le ménage horaire.
+- **Demande RGPD** (rgpd@chapote.fr) : Administration → RGPD (`/admin/rgpd`, superadmin) : recherche par nom, pseudo ou
+  identifiant (`GET /api/cm/admin/rgpd?q=`), puis effacement immédiat de tout ce que Chapote garde
+  (`POST /api/cm/admin/rgpd/accounts/{plateforme}/{id}/erase` : compte encore là, avec son historique ;
+  `POST /api/cm/admin/rgpd/archives/{id}/erase` : copie masquée et historique laissé derrière), `{"confirm": "EFFACER"}`.
+  Jamais le Drive ni le compte chez la plateforme.
 - **Le Drive suit les comptes** : le premier partage (comptes perso → équipe créée en coulisse,
   `cm_team.ensure_shareable`) déménage aussi le Drive, les mots-clés, propositions et commentaires (le Drive était
   oublié : l'équipe n'avait plus de Drive et les publications étaient refusées). Réparation

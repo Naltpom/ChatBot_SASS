@@ -174,6 +174,8 @@ const EN: Record<string, string> = {
   'Ce Drive sert aux comptes de « {nom} » ; chaque ensemble de comptes a le sien.': 'This Drive serves the accounts of “{nom}”; each set of accounts has its own.',
   'Supprimer définitivement': 'Delete permanently',
   'Action irréversible : un code envoyé à votre adresse e-mail la confirme.': 'This cannot be undone: a code sent to your email address confirms it.',
+  'Ces données disparaissent de Chapote. Une copie masquée est gardée 1 an (obligation légale), puis effacée ; pour un effacement immédiat, écrivez à rgpd@chapote.fr.':
+    'This data disappears from Chapote. A hidden copy is kept for 1 year (legal obligation), then erased; for immediate erasure, write to rgpd@chapote.fr.',
 }
 
 export default EN

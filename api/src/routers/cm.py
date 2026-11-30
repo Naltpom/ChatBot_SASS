@@ -518,7 +518,7 @@ async def erase_account(platform: Literal["tiktok", "youtube", "instagram"], acc
     await cm_account_data.check_code(user, platform, acc, body.ticket, body.code)
     await cm_debug.record("account.erase", user_id=user.id, platform=platform, account_id=acc.id,
                           org=acc.organization_id, posts=body.posts, drive=body.drive)
-    return await cm_account_data.erase(db, platform, acc, body.posts, body.drive)
+    return await cm_account_data.erase(db, platform, acc, body.posts, body.drive, by_user_id=user.id)
 
 
 def _video_out(v: CmVideo, names: dict) -> dict:

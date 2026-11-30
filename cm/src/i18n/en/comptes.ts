@@ -209,6 +209,24 @@ const EN: Record<string, string> = {
   'Ouvrir le dossier': 'Open the folder',
   'Supprimer définitivement': 'Delete permanently',
   'Action irréversible : un code envoyé à votre adresse e-mail la confirme.': 'This cannot be undone: a code sent to your email address confirms it.',
+  'Ces données disparaissent de Chapote. Une copie masquée est gardée 1 an (obligation légale), puis effacée ; pour un effacement immédiat, écrivez à rgpd@chapote.fr.':
+    'This data disappears from Chapote. A hidden copy is kept for 1 year (legal obligation), then erased; for immediate erasure, write to rgpd@chapote.fr.',
+  'Effacer définitivement tout ce que Chapote garde sur {nom} ? Tapez EFFACER pour confirmer.': 'Permanently erase everything Chapote keeps about {nom}? Type EFFACER to confirm.',
+  'Données de {nom} effacées ({n} publication(s)).': '{nom}’s data erased ({n} post(s)).',
+  'RGPD': 'GDPR',
+  'RGPD : effacer un compte': 'GDPR: erase an account',
+  'Demande reçue à rgpd@chapote.fr : cherchez le compte, puis effacez tout ce que Chapote garde sur lui. Le Google Drive et le compte chez la plateforme ne sont pas touchés.': 'Request received at rgpd@chapote.fr: find the account, then erase everything Chapote keeps about it. The Google Drive and the account on the platform are not touched.',
+  'Nom, pseudo ou identifiant du compte': 'Account name, handle or ID',
+  'Comptes dans Chapote': 'Accounts in Chapote',
+  'Aucun compte trouvé.': 'No account found.',
+  '{n} publication(s)': '{n} post(s)',
+  'connecté le {date}': 'connected on {date}',
+  'Copies masquées (« Supprimer les données »)': 'Hidden copies (“Delete data”)',
+  'Gardées {n} jours après la suppression demandée par le propriétaire, puis effacées automatiquement.': 'Kept {n} days after the owner’s deletion, then erased automatically.',
+  'Aucune copie masquée.': 'No hidden copies.',
+  'Supprimé le {date}': 'Deleted on {date}',
+  'effacé le {date}': 'erased on {date}',
+  'Effacer maintenant': 'Erase now',
 }
 
 export default EN

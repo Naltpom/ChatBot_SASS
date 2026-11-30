@@ -81,6 +81,7 @@ const AdminStories = lazyPage(() => import('./pages/admin/Stories'))
 const Waitlist = lazyPage(() => import('./pages/Waitlist'))
 const Maintenance = lazyPage(() => import('./pages/Maintenance'))
 const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
+const AdminRgpd = lazyPage(() => import('./pages/admin/Rgpd'))
 const JourneyClassique = lazyPage(() => import('./pages/parcours/Classique'))
 const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
@@ -289,6 +290,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="nouveautes/:id?" element={<AdminNews />} />
           <Route path="beta" element={<AdminBeta />} />
           <Route path="user-stories/:id?" element={<AdminStories />} />
+          <Route path="rgpd" element={<AdminRgpd />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
         <Route path="/videos/:id" element={<VideoSheet />} />

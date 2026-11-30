@@ -304,12 +304,48 @@ async def _drop_group(db: AsyncSession, g: CmGroup) -> None:
     await db.delete(g)
 
 
-async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "all"], drive: bool) -> dict:
-    """Supprime les données du compte (voir l'en-tête). Le compte doit être déconnecté. Valide (commit)."""
+def _iso(dt) -> Optional[str]:
+    return dt.isoformat() + "Z" if dt is not None else None
+
+
+def _snapshot(platform: str, acc, targets: list, whole: list, groups: list, posts: str, drive: bool) -> dict:
+    """Ce que Chapote retire de l'interface (ses propres données seulement : jamais chiffres ni commentaires relevés
+    chez la plateforme). Gardé masqué la durée légale (CmErasedData)."""
+    by_post = {p.id: p for p in whole}
+    return {
+        "posts_choice": posts, "drive_trashed": drive,
+        "account": {"platform": platform, "id": acc.id, "name": cm.account_name(platform, acc),
+                    "slug": cm.account_slug(platform, acc),
+                    "external_id": getattr(acc, cm_access.EXT_KEY[platform], None),
+                    "organization_id": acc.organization_id, "owner_user_id": acc.owner_user_id,
+                    "connected_by_user_id": getattr(acc, "connected_by_user_id", None),
+                    "connected_at": _iso(acc.created_at), "disconnected_at": _iso(acc.revoked_at)},
+        "posts": [{"id": p.id, "title": p.title, "caption": p.caption, "ref": p.ref, "rights": p.rights,
+                   "rights_note": p.rights_note, "file_name": p.file_name, "video_size": p.video_size,
+                   "created_at": _iso(p.created_at), "archive": p.archive} for p in whole],
+        "targets": [{"id": t.id, "post_id": t.post_id, "whole_post": t.post_id in by_post, "scheduled_at": _iso(t.scheduled_at),
+                     "status": t.status, "published_at": _iso(t.published_at), "url": t.url,
+                     "external_id": t.external_id, "options": t.options} for t in targets],
+        "groups": [{"id": g.id, "name": g.name, "deleted": empty} for g, empty in groups],
+    }
+
+
+async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "all"], drive: bool, *,
+                by_user_id: Optional[int] = None, keep: bool = True) -> dict:
+    """Supprime les données du compte (voir l'en-tête). Le compte doit être déconnecté. Valide (commit).
+    `keep` : une copie masquée est gardée la durée légale (CmErasedData) ; False = effacement RGPD (rien gardé)."""
     if acc.revoked_at is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Déconnectez d'abord ce compte.")
     targets, whole, shared, groups = await _plan(db, platform, acc, posts)
     key = f"{platform}:{acc.id}"
+    if keep:
+        from src.models.cm import CmErasedData
+        snap = _snapshot(platform, acc, targets, whole, groups, posts, drive)
+        db.add(CmErasedData(platform=platform, account_id=acc.id, account_name=(snap["account"]["name"] or "")[:200] or None,
+                            external_id=(str(snap["account"]["external_id"]) if snap["account"]["external_id"] else None),
+                            organization_id=acc.organization_id, owner_user_id=acc.owner_user_id,
+                            erased_by_user_id=by_user_id, payload=snap,
+                            purge_after=utcnow() + timedelta(days=settings.CM_ERASED_RETENTION_DAYS)))
     trashed = 0
     if drive:
         for p in whole:
@@ -365,7 +401,8 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
     await db.commit()
     logger.info("cm : données du compte %s supprimées (%s cibles, %s publications, %s fichiers Drive, %s groupes)",
                 key, len(ids), len(whole), trashed, len(dropped))
-    return {"ok": True, "account": name, "targets_deleted": len(ids), "posts_deleted": len(whole),
+    return {"ok": True, "account": name, "kept_days": settings.CM_ERASED_RETENTION_DAYS if keep else 0,
+            "targets_deleted": len(ids), "posts_deleted": len(whole),
             "posts_kept_for_others": len(shared), "groups_left": len(groups), "groups_deleted": dropped,
             "drive_files_trashed": trashed}
 
@@ -429,3 +466,68 @@ async def check_code(user, platform: str, acc, ticket: Optional[str], code: Opti
         raise bad
     if not await code_store.claim(c["jti"]):
         raise bad
+
+
+# --------------------------------------------------------------------------
+# Durée légale et demandes RGPD (rgpd@chapote.fr)
+# --------------------------------------------------------------------------
+
+async def purge_expired(db: AsyncSession) -> int:
+    """Ménage horaire : copies masquées arrivées au bout de la durée légale."""
+    from src.models.cm import CmErasedData
+    n = (await db.execute(delete(CmErasedData).where(CmErasedData.purge_after <= utcnow()))).rowcount or 0
+    await db.commit()
+    return n
+
+
+async def rgpd_erase_account(db: AsyncSession, platform: str, acc, by_user_id: int) -> dict:
+    """Demande RGPD : tout ce que Chapote garde sur ce compte est effacé TOUT DE SUITE (compte, publications et
+    historique, chiffres, réglages, copies masquées). Rien n'est touché hors de Chapote : ni le Drive, ni le compte
+    chez la plateforme (pas de révocation chez elle : seulement nos jetons effacés)."""
+    from src.models.cm import CmErasedData
+    if acc.revoked_at is None:
+        _clear_tokens(platform, acc)
+        acc.revoked_at = utcnow()
+        acc.needs_reconnect = False
+        await on_disconnect(db, platform, acc)
+    ext = getattr(acc, cm_access.EXT_KEY[platform], None)
+    out = await erase(db, platform, acc, "all", False, by_user_id=by_user_id, keep=False)
+    conds = [(CmErasedData.platform == platform) & (CmErasedData.account_id == acc.id)]
+    if ext:
+        conds.append((CmErasedData.platform == platform) & (CmErasedData.external_id == str(ext)))
+    from sqlalchemy import or_
+    out["archives_deleted"] = (await db.execute(delete(CmErasedData).where(or_(*conds)))).rowcount or 0
+    await db.commit()
+    return out
+
+
+async def rgpd_erase_archive(db: AsyncSession, row) -> dict:
+    """Copie masquée effacée, et l'historique laissé en place pour ce compte s'il n'existe plus (« Supprimer les
+    données » avec « seulement les publications à venir »)."""
+    platform, account_id = row.platform, row.account_id
+    gone = await db.get(cm.MODELS[platform], account_id) is None
+    targets = posts = 0
+    if gone:
+        rows = (await db.execute(select(CmTarget).where(CmTarget.platform == platform,
+                                                        CmTarget.account_id == account_id))).scalars().all()
+        pids = {t.post_id for t in rows}
+        targets = len(rows)
+        if rows:
+            await db.execute(delete(CmTarget).where(CmTarget.id.in_([t.id for t in rows])))
+        for pid in pids:
+            left = (await db.execute(select(func.count()).select_from(CmTarget).where(CmTarget.post_id == pid))).scalar() or 0
+            post = await db.get(CmPost, pid)
+            if post is not None and not left:
+                cm.remove_media(post)
+                await db.delete(post)
+                posts += 1
+    await db.delete(row)
+    await db.commit()
+    return {"ok": True, "targets_deleted": targets, "posts_deleted": posts}
+
+
+def _clear_tokens(platform: str, acc) -> None:
+    from src.services import instagram_service as ig
+    from src.services import tiktok_service as tt
+    from src.services import youtube_service as yt
+    {"tiktok": tt, "youtube": yt, "instagram": ig}[platform].clear_tokens(acc)
