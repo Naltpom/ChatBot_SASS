@@ -57,29 +57,38 @@ export default function BetaAdmin() {
 
   const s = data?.stats
   return (
-    <div className="col" style={{ gap: 18 }}>
-      <div className="col" style={{ gap: 6 }}>
-        <h1>{t('Bêta et lancement')}</h1>
-        {data && (
-          <div className="col" style={{ gap: 4 }}>
-            {/* L'état en clair ; les réglages eux-mêmes sont sur le serveur (nommés plus bas pour le développeur). */}
-            <p className="small" style={{ margin: 0 }}>
-              <span className="strong">{t('Ouverture au public :')}</span> {data.available ? t('ouverte') : t('fermée (bêta privée)')}
-              {!data.available && data.opens_at ? ` · ${t('prévue le {d}', { d: day(data.opens_at) })}` : ''} <span className="muted">· {t('réglage serveur')}</span>
-            </p>
-            <p className="small" style={{ margin: 0 }}>
-              <span className="strong">{t('Maintenance :')}</span> {data.maintenance ? (data.maintenance_end ? t('en cours, fin prévue le {d}', { d: day(data.maintenance_end) }) : t('en cours')) : t('non')} <span className="muted">· {t('réglage serveur')}</span>
-            </p>
-            <p className="small" style={{ margin: 0 }}>
-              <span className="strong">{t('Accès direct, sans liste d’attente :')}</span> {t('l’administration et les adresses autorisées')} <span className="muted">· {t('réglage serveur')}</span>
-            </p>
-            <details className="muted small">
-              <summary>{t('Pour le développeur')}</summary>
-              {t('Fichier .env de l’API : CM_APP_AVAILABLE (ouverture), CM_APP_MAINTENANCE et CM_APP_MAINTENANCE_FIN (maintenance), CM_ACCESS_EMAILS (accès direct), CM_PLAY_TEST_URL (lien du test Android), puis redémarrer l’API.')}
-            </details>
-          </div>
-        )}
+    <div className="col adm-beta" style={{ gap: 18 }}>
+      <div className="page-head adm-head">
+        <div className="adm-head-text">
+          <h1>{t('Bêta et lancement')}</h1>
+          <p>{t('Liste d’attente, accès bêta donnés un par un, ouverture au public et maintenance.')}</p>
+        </div>
       </div>
+      {data && (
+        <div className="col" style={{ gap: 8 }}>
+          {/* L'état en clair ; les réglages eux-mêmes sont sur le serveur (nommés plus bas pour le développeur). */}
+          <div className="adm-states">
+            <div className={`adm-state ${data.available ? 'ok' : 'warn'}`}>
+              <span className="tiny muted">{t('Ouverture au public')}</span>
+              <span className="strong">{data.available ? t('Ouverte') : t('Fermée (bêta privée)')}</span>
+              {!data.available && data.opens_at && <span className="tiny muted">{t('prévue le {d}', { d: day(data.opens_at) })}</span>}
+            </div>
+            <div className={`adm-state ${data.maintenance ? 'danger' : 'ok'}`}>
+              <span className="tiny muted">{t('Maintenance')}</span>
+              <span className="strong">{data.maintenance ? t('En cours') : t('Non')}</span>
+              {data.maintenance && data.maintenance_end && <span className="tiny muted">{t('fin prévue le {d}', { d: day(data.maintenance_end) })}</span>}
+            </div>
+            <div className="adm-state muted">
+              <span className="tiny muted">{t('Accès direct, sans liste d’attente')}</span>
+              <span className="strong">{t('Administration et adresses autorisées')}</span>
+            </div>
+          </div>
+          <details className="muted small">
+            <summary>{t('Réglages serveur, pour le développeur')}</summary>
+            {t('Fichier .env de l’API : CM_APP_AVAILABLE (ouverture), CM_APP_MAINTENANCE et CM_APP_MAINTENANCE_FIN (maintenance), CM_ACCESS_EMAILS (accès direct), CM_PLAY_TEST_URL (lien du test Android), puis redémarrer l’API.')}
+          </details>
+        </div>
+      )}
 
       <div className="kpis">
         {s ? <>
@@ -92,6 +101,7 @@ export default function BetaAdmin() {
         </> : <Skeleton h={104} n={4} />}
       </div>
 
+      <div className="adm-beta-grid">
       <JourneyFunnel />
 
       {s && Object.values(s.prices).some(Boolean) && (
@@ -111,6 +121,7 @@ export default function BetaAdmin() {
           })()}
         </div>
       )}
+      </div>
 
       <div className="card col" style={{ gap: 12 }}>
         <div className="row" style={{ gap: 8 }}>
@@ -128,11 +139,13 @@ export default function BetaAdmin() {
         </p>
       </div>
 
-      <div className="row" style={{ gap: 10 }}>
+      <div className="adm-toolbar">
         <Seg<Only> label={t('Filtre')} value={only} onChange={setOnly}
              options={[['', t('Tous')], ['waiting', t('En attente')], ['android', t('Android')], ['beta', t('Bêta')]]} />
-        <input className="input" style={{ maxWidth: 320, minHeight: 40, fontSize: 15 }} type="search" value={q} onChange={e => setQ(e.target.value)}
-               placeholder={t('E-mail, nom ou pseudo')} aria-label={t('Rechercher')} />
+        <div className="adm-toolbar-search">
+          <input className="input" style={{ minHeight: 44, fontSize: 15 }} type="search" value={q} onChange={e => setQ(e.target.value)}
+                 placeholder={t('E-mail, nom ou pseudo')} aria-label={t('Rechercher')} />
+        </div>
       </div>
 
       {err && <Msg kind="err">{err}</Msg>}
@@ -145,10 +158,12 @@ export default function BetaAdmin() {
           {data.rows.map(r => {
             const granted = r.cm_access === 'beta' || r.cm_access === 'actif'
             return (
-              <li key={r.user_id} className="card col" style={{ gap: 8 }}>
-                <div className="card-head">
-                  <div className="col" style={{ gap: 2 }}>
-                    <strong>{waitlistFirstName(r, null) || <span className="muted">{t('Sans prénom')}</span>} <span className="muted" style={{ fontWeight: 400 }}>· {r.email}</span></strong>
+              <li key={r.user_id} className="card col adm-person" style={{ gap: 10 }}>
+                <div className="adm-person-head">
+                  <span className="adm-avatar" aria-hidden="true">{(waitlistFirstName(r, null) || r.email).slice(0, 1).toUpperCase()}</span>
+                  <div className="col" style={{ gap: 2, flex: 1, minWidth: 0 }}>
+                    <strong className="ellipsis">{waitlistFirstName(r, null) || <span className="muted">{t('Sans prénom')}</span>}</strong>
+                    <span className="small muted ellipsis">{r.email}</span>
                     <span className="muted small">
                       {[r.role && t(ROLE[r.role] || r.role), r.accounts && t(ACCOUNTS[r.accounts] || r.accounts), t('inscrit le {d}', { d: day(r.created_at) })].filter(Boolean).join(' · ')}
                     </span>

@@ -1,61 +1,72 @@
 // Administration de la plateforme (/admin), réservée aux superadmins : réglages qui valent pour tous les
-// utilisateurs de Chapote CM. Tableau de bord = trois rubriques avec leur état en une ligne : niveaux des
-// notifications (/admin/notifications), textes légaux (/admin/legal), nouveautés de « Quoi de neuf »
-// (/admin/nouveautes), carnet des user stories (/admin/user-stories). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
+// utilisateurs de Chapote CM. Coque = onglets des rubriques (shared.tsx) au-dessus de chaque page ; tableau de
+// bord = une tuile par rubrique avec son état : niveaux des notifications (/admin/notifications), textes légaux
+// (/admin/legal), nouveautés de « Quoi de neuf » (/admin/nouveautes), bêta et lancement (/admin/beta), carnet des
+// user stories (/admin/user-stories). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
 // Le plan de lancement (/promo) n'est pas de l'administration : il n'est pas ici.
-import { useEffect, useState } from 'react'
-import { Link, Outlet } from 'react-router-dom'
-import { getAdminDashboard, type AdminDashboard } from '../../api/admin'
-import { Icon, Msg, Skeleton, type IconName } from '../../components/ui'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, Outlet, useLocation } from 'react-router-dom'
+import { getAdminDashboard, type AdminDashboard, type StoryStatus } from '../../api/admin'
+import { Icon, Msg, Skeleton } from '../../components/ui'
 import { locale, t } from '../../i18n'
 import { useSession } from '../../session'
-import { AdminGate, AdminHead, errorText, useAdmin } from './shared'
+import { AdminGate, AdminHead, AdminTabs, Pill, SECTIONS, SectionIcon, errorText, toneColor, useAdmin } from './shared'
+import { STORY_STATUSES, STORY_STATUS_LABEL, STORY_STATUS_TONE } from './stories-meta'
 
-/** Page des superadmins seulement ; les autres voient « Page introuvable », comme pour une adresse inconnue. */
+/** Page des superadmins seulement ; les autres voient « Page introuvable », comme pour une adresse inconnue.
+ *  Les éditeurs (/admin/<rubrique>/<élément>) prennent toute la place : pas d'onglets au-dessus. */
 export default function AdminLayout() {
   const { me } = useSession()
+  const { pathname } = useLocation()
   if (!me?.is_superadmin) {
     return <div className="col"><h1>{t('Page introuvable')}</h1><Link to="/">{t('Retour à l’accueil')}</Link></div>
   }
-  return <AdminGate><div className="settings admin"><Outlet /></div></AdminGate>
+  const editor = pathname.replace(/\/+$/, '').split('/').length > 3
+  return (
+    <AdminGate>
+      <div className={`admin${editor ? ' admin-editor' : ''}`}>
+        {!editor && <AdminTabs />}
+        <Outlet />
+      </div>
+    </AdminGate>
+  )
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
+const sec = (to: string) => SECTIONS.find(s => s.to === to)!
 
-function Row({ to, icon, label, status }: { to: string; icon: IconName; label: string; status?: string | null }) {
+/** Tuile d'une rubrique : icône, titre, chiffre clé, état ; toute la tuile mène à la rubrique. */
+function Tile({ to, metric, unit, children }: { to: string; metric?: ReactNode; unit?: string; children?: ReactNode }) {
+  const s = sec(to)
   return (
-    <Link to={to} className="set-row">
-      <Icon name={icon} />
-      <span className="grow col" style={{ gap: 0, minWidth: 0 }}>
-        <span>{label}</span>
-        {status ? <span className="tiny muted">{status}</span> : <span className="tiny muted" aria-hidden="true">&nbsp;</span>}
+    <Link to={to} className="adm-tile" style={{ '--tone': s.tone } as CSSProperties}>
+      <span className="adm-tile-top">
+        <SectionIcon icon={s.icon} tone={s.tone} />
+        <span className="adm-tile-title">{t(s.label)}</span>
+        <span className="adm-tile-go" aria-hidden="true"><Icon name="right" size={16} /></span>
       </span>
-      <Icon name="right" size={16} />
+      {metric != null && <span className="adm-tile-metric"><b>{metric}</b>{unit && <span>{unit}</span>}</span>}
+      {children && <span className="adm-tile-body">{children}</span>}
     </Link>
   )
 }
 
-/** État des textes légaux en une ligne : « 1 texte publié ici · 1 version à venir · 1 brouillon ». */
-function legalStatus(d: AdminDashboard['legal']): string {
-  const pub = d.filter(x => x.current).length
-  const next = d.filter(x => x.upcoming).length
-  const drafts = d.filter(x => x.draft).length
-  return [
-    pub === 0 ? t('Textes d’origine du site') : pub > 1 ? t('{n} textes publiés ici', { n: pub }) : t('1 texte publié ici'),
-    next > 1 ? t('{n} versions à venir', { n: next }) : next ? t('1 version à venir') : '',
-    drafts > 1 ? t('{n} brouillons', { n: drafts }) : drafts ? t('1 brouillon') : '',
-  ].filter(Boolean).join(' · ')
-}
-
-/** État du carnet en une ligne : « 3 idées · 1 prévue · 1 en cours » (les faites et abandonnées ne comptent pas). */
-function storiesStatus(c: AdminDashboard['stories'] | undefined): string {
-  if (!c) return ''
-  const parts = [
-    c.idea > 1 ? t('{n} idées', { n: c.idea }) : c.idea ? t('1 idée') : '',
-    c.planned > 1 ? t('{n} prévues', { n: c.planned }) : c.planned ? t('1 prévue') : '',
-    c.in_progress ? t('{n} en cours', { n: c.in_progress }) : '',
-  ].filter(Boolean)
-  return parts.length ? parts.join(' · ') : t('Fonctionnalités imaginées, pour plus tard')
+/** Répartition des user stories par état : barre empilée et légende. */
+function StoriesBar({ c }: { c: Record<StoryStatus, number> }) {
+  const total = STORY_STATUSES.reduce((n, s) => n + (c[s] || 0), 0)
+  if (!total) return <span className="small muted">{t('Fonctionnalités imaginées, pour plus tard')}</span>
+  return (
+    <span className="col" style={{ gap: 8 }}>
+      <span className="adm-stack" aria-hidden="true">
+        {STORY_STATUSES.filter(s => c[s]).map(s => <span key={s} style={{ flexGrow: c[s], background: toneColor(STORY_STATUS_TONE[s]) }} />)}
+      </span>
+      <span className="adm-legend">
+        {STORY_STATUSES.filter(s => c[s]).map(s => (
+          <span key={s}><i style={{ background: toneColor(STORY_STATUS_TONE[s]) }} />{t(STORY_STATUS_LABEL[s])} <b>{c[s]}</b></span>
+        ))}
+      </span>
+    </span>
+  )
 }
 
 export function AdminHome() {
@@ -65,23 +76,52 @@ export function AdminHome() {
   useEffect(() => { run(getAdminDashboard).then(setD).catch(e => setErr(errorText(e))) }, [run])
   const n = d?.notifications
   const c = d?.changelog
+  const active = d?.stories ? (d.stories.idea || 0) + (d.stories.planned || 0) + (d.stories.in_progress || 0) : 0
   return (
     <>
-      <AdminHead title={t('Administration')}>{t('Réglages de la plateforme : ils valent pour tous les utilisateurs de Chapote CM.')}</AdminHead>
+      <AdminHead title={t('Administration')} action={
+        <div className="row" style={{ gap: 8 }}>
+          <Link to="/admin/nouveautes/nouvelle" className="btn btn-sm"><Icon name="plus" size={16} />{t('Nouveauté')}</Link>
+          <Link to="/admin/user-stories/nouvelle" className="btn btn-sm btn-primary"><Icon name="plus" size={16} />{t('User story')}</Link>
+        </div>
+      }>{t('Réglages de la plateforme : ils valent pour tous les utilisateurs de Chapote CM.')}</AdminHead>
       {err && <Msg kind="err">{err}</Msg>}
-      {!d && !err && <Skeleton h={180} />}
-      {d && (
-        <nav className="card set-card set-list" aria-label={t('Rubriques de l’administration')}>
-          <Row to="/admin/notifications" icon="bell" label={t('Niveaux des notifications')}
-               status={n!.overridden ? (n!.overridden > 1 ? t('{n} types modifiés sur {total}', { n: n!.overridden, total: n!.types }) : t('1 type modifié sur {total}', { total: n!.types }))
-                 : t('Niveaux par défaut ({total} types)', { total: n!.types })} />
-          <Row to="/admin/legal" icon="shield" label={t('Textes légaux')} status={legalStatus(d.legal)} />
-          <Row to="/admin/nouveautes" icon="star" label={t('Nouveautés')}
-               status={c!.published ? `${c!.published > 1 ? t('{n} publiées', { n: c!.published }) : t('1 publiée')}${c!.last ? ` · ${t('dernière le {date}', { date: day(c!.last) })}` : ''}${c!.drafts ? ` · ${c!.drafts > 1 ? t('{n} brouillons', { n: c!.drafts }) : t('1 brouillon')}` : ''}`
-                 : c!.drafts ? (c!.drafts > 1 ? t('{n} brouillons', { n: c!.drafts }) : t('1 brouillon')) : t('Aucune nouveauté publiée')} />
-          <Row to="/admin/beta" icon="users" label={t('Bêta et lancement')} status={t('Liste d’attente, accès, maintenance')} />
-          <Row to="/admin/user-stories" icon="list" label={t('User stories')} status={storiesStatus(d.stories)} />
-        </nav>
+      {!d && !err && <div className="adm-tiles"><Skeleton h={168} n={5} /></div>}
+      {d && n && c && (
+        <div className="adm-tiles">
+          <Tile to="/admin/user-stories" metric={active} unit={t('à faire')}>
+            <StoriesBar c={d.stories} />
+          </Tile>
+          <Tile to="/admin/nouveautes" metric={c.published} unit={c.published > 1 ? t('publiées') : t('publiée')}>
+            <span className="row" style={{ gap: 6 }}>
+              {c.last && <span className="small muted">{t('Dernière le {date}', { date: day(c.last) })}</span>}
+              {c.drafts > 0 && <Pill tone="muted" dot>{c.drafts > 1 ? t('{n} brouillons', { n: c.drafts }) : t('1 brouillon')}</Pill>}
+              {!c.last && !c.drafts && <span className="small muted">{t('Aucune nouveauté publiée')}</span>}
+            </span>
+          </Tile>
+          <Tile to="/admin/legal">
+            <span className="adm-mini-list">
+              {d.legal.map(l => (
+                <span key={l.kind} className="adm-mini-row">
+                  <span className="ellipsis">{l.title}</span>
+                  <span className="row-nw" style={{ gap: 4 }}>
+                    {l.current ? <Pill tone="ok">{t('v{n}', { n: l.current })}</Pill> : <Pill tone="muted">{t('Origine')}</Pill>}
+                    {l.upcoming && <Pill tone="info">{t('v{n} à venir', { n: l.upcoming })}</Pill>}
+                    {l.draft && <Pill tone="warn" dot>{t('Brouillon')}</Pill>}
+                  </span>
+                </span>
+              ))}
+            </span>
+          </Tile>
+          <Tile to="/admin/notifications" metric={n.types} unit={t('types')}>
+            {n.overridden
+              ? <Pill tone="warn" dot>{n.overridden > 1 ? t('{n} niveaux modifiés', { n: n.overridden }) : t('1 niveau modifié')}</Pill>
+              : <span className="small muted">{t('Tous au niveau du catalogue')}</span>}
+          </Tile>
+          <Tile to="/admin/beta">
+            <span className="small muted">{t('Liste d’attente, accès bêta donnés un par un, ouverture au public et maintenance.')}</span>
+          </Tile>
+        </div>
       )}
     </>
   )
