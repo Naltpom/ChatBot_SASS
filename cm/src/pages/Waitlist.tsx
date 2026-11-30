@@ -18,6 +18,7 @@ import { getLang, t } from '../i18n'
 import { waitlistFirstName } from '../waitlist-logic'
 import { countTone, FLOW, greetName, networkTarget, progress, resumeScreen, STEP_DONE, validHandle, type Screen } from './waitlist-wizard'
 import { Chrono, clock, countdown, remarks } from './waitlist-chrono'
+import { play, primeAudio, setSoundOn, soundOn } from './waitlist-sfx'
 import '../launch.css'
 
 type View = Screen | 'ticket' | 'name'
@@ -82,6 +83,11 @@ const ROLE_ICON: Record<BetaRole, ReactNode> = {
 }
 function UserIcon() { return <Ico size={20}><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20c1.2-3.6 4.1-5.3 7.5-5.3s6.3 1.7 7.5 5.3" /></Ico> }
 function LogoutIcon() { return <Ico size={20}><path d="M14.5 4.5h3a2 2 0 012 2v11a2 2 0 01-2 2h-3" /><path d="M10 8l-4 4 4 4M6 12h10" /></Ico> }
+function SoundIcon({ on }: { on: boolean }) {
+  return <Ico size={20}><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />{on
+    ? <><path d="M15.5 9a4 4 0 010 6" /><path d="M18 6.5a7.5 7.5 0 010 11" /></>
+    : <path d="M16 9.5l5 5M21 9.5l-5 5" />}</Ico>
+}
 function StopwatchIcon() { return <Ico size={16}><circle cx="12" cy="13.5" r="7" /><path d="M12 13.5V10M10 2.8h4M18.4 6.6l1.3-1.3" /></Ico> }
 function Tick() {
   return <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>
@@ -163,6 +169,21 @@ function Intro({ name, setName, askName, position, onGo }: {
     return () => window.removeEventListener('keydown', onKey)
   }, [onGo])
   useEffect(() => { if (askName) { const h = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 900); return () => window.clearTimeout(h) } }, [askName])
+  // Bande-son de l'intro, calée sur les animations : souffle sous les lettres, coup sourd au prénom, tics du compteur,
+  // « ding » avec les étincelles. Rien si l'intro est passée d'un clic ou si l'appareil demande moins d'animations.
+  const skipRef = useRef(false)
+  skipRef.current = skip
+  useEffect(() => {
+    if (reducedMotion()) return
+    const at = (ms: number, fn: () => void) => window.setTimeout(() => { if (!skipRef.current) fn() }, ms)
+    const hs = [at(80, () => play('rise')), at(!askName && first ? 470 : 300, () => play('thump'))]
+    if (position) {
+      // Le compteur défile de 650 ms à 1 950 ms en ralentissant : des tics de plus en plus espacés.
+      for (let i = 0; i < 14; i++) hs.push(at(650 + 1300 * (1 - Math.pow(1 - i / 14, 1 / 3)), () => play('tick')))
+      hs.push(at(1960, () => play('ding')))
+    }
+    return () => hs.forEach(h => window.clearTimeout(h))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section className={`wz-intro${skip ? ' wz-skip' : ''}`} aria-labelledby="wz-hello" onPointerDown={() => setSkip(true)}>
@@ -175,7 +196,7 @@ function Intro({ name, setName, askName, position, onGo }: {
         </h1>
         {position ? (
           <p className="wz-rise wz-count" style={{ '--d': '520ms' } as React.CSSProperties}>
-            {t('Tu es la')} <b className="wz-num">{numFmt(count)}<sup>{getLang() === 'en' ? ordinal(count) : 'e'}</sup>{!skip && <Sparks n={12} className="intro" />}</b> {t('personne à rejoindre la bêta.')}
+            {t('Tu es la')} <b className="wz-num">{numFmt(count)}<sup>{getLang() === 'en' ? ordinal(count) : count === 1 ? 're' : 'e'}</sup>{!skip && <Sparks n={12} className="intro" />}</b> {t('personne à rejoindre la bêta.')}
           </p>
         ) : null}
         <p className="wz-rise wz-sub" style={{ '--d': '900ms' } as React.CSSProperties}>
@@ -250,6 +271,7 @@ const CONFETTI = Array.from({ length: 72 }, (_, i) => ({
 export default function Waitlist() {
   const { me, identity, launch, reloadLaunch, refresh, signOut } = useSession()
   const [menu, setMenu] = useState(false)                     // fenêtre « Se déconnecter »
+  const [sound, setSound] = useState(soundOn)                 // sons du questionnaire (réglage de cet appareil)
   const entry = launch?.entry ?? null
   const position = launch?.position ?? null
   const filled = !!entry?.filled_at
@@ -278,6 +300,7 @@ export default function Waitlist() {
   const lock = useRef(false)
   const init = useRef(!!entry)
   const snap = useRef<{ d: Draft; name: string } | null>(null)  // réponses avant une modification depuis le ticket
+  const quiet = useRef(false)                                  // changement d'écran après un choix : le pop suffit
   // Chrono : repris de l'API ; revenir sur une demande commencée compte comme une pause.
   const chrono = useRef<Chrono>(newChrono(entry))
   const [, setTick] = useState(0)
@@ -294,6 +317,10 @@ export default function Waitlist() {
   useEffect(() => { if (!name && googleName) setName(googleName) }, [googleName]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { document.title = `${t('Liste d’attente')} · Chapote CM` }, [])
+  useEffect(() => {
+    document.addEventListener('pointerdown', primeAudio, { once: true, capture: true })
+    return () => document.removeEventListener('pointerdown', primeAudio, { capture: true })
+  }, [])
 
   // Le chrono suit l'écran affiché : il tourne sur les questions, s'arrête au ticket et pendant une modification.
   const live = !filled && !editing && (FLOW as View[]).includes(view)
@@ -357,7 +384,7 @@ export default function Waitlist() {
       await refresh()                                  // prénom du compte, numéro et date relus
       const first = !filled && !editing
       setFurthest(STEP_DONE); setEditing(false); setView('ticket'); setDir('fwd')
-      if (first) setCelebrate(true); else setSaved(true)
+      if (first) { setCelebrate(true); play('chime') } else setSaved(true)
       window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' })
     } catch (e) {
       setErr((e as ApiError).message || t('L’enregistrement n’a pas marché. Réessaie.'))
@@ -370,6 +397,8 @@ export default function Waitlist() {
       lock.current = false
       window.scrollTo({ top: 0 })
     }
+    if (v !== 'ticket' && !quiet.current) play(back ? 'back' : 'swoosh')
+    quiet.current = false
     // Sortie de l'écran (220 ms) seulement entre deux questions : l'intro et le ticket ont leur propre entrée.
     if (reducedMotion() || view === 'intro' || view === 'ticket' || v === 'ticket') { show(); return }
     lock.current = true
@@ -408,6 +437,8 @@ export default function Waitlist() {
     lock.current = true
     const x = { ...d, [k]: v }
     chrono.current.touch()
+    play('pop')
+    quiet.current = true
     setD(x); setPicked(String(v))
     window.setTimeout(() => { lock.current = false; void next(x) }, reducedMotion() ? 0 : 340)
   }
@@ -475,6 +506,7 @@ export default function Waitlist() {
   const delRow = (id: number) => setD(x => ({ ...x, nets: x.nets.filter(n => n.id !== id) }))
   const addRow = (p: BetaNetwork) => {
     const r = row(p)
+    play('pop')
     setD(x => ({ ...x, nets: [...x.nets, r] })); setAdding(false); setFocusRow(r.id)
   }
   // Nouvelle ligne : le curseur y va dès qu'elle est affichée.
@@ -507,6 +539,10 @@ export default function Waitlist() {
             <UserIcon />{recapCount > 0 && <span className="wz-badge">{recapCount}</span>}
           </button>
         )}
+        <button type="button" className="wz-icon-btn" onClick={() => { const on = !sound; setSoundOn(on); setSound(on); if (on) play('pop') }}
+                aria-pressed={sound} aria-label={sound ? t('Couper le son') : t('Activer le son')} title={sound ? t('Couper le son') : t('Activer le son')}>
+          <SoundIcon on={sound} />
+        </button>
         {view === 'ticket' && tmDone && said.length > 0 && (
           <button type="button" className="wz-icon-btn wz-time-btn" onClick={openTime} aria-label={t('Ton chrono')} title={t('Ton chrono')}>
             <StopwatchIcon />
@@ -606,7 +642,7 @@ export default function Waitlist() {
           <b key={nets.length} className="wz-bump">{nets.length}<small>/{target}</small></b>
           {tone === 'ok' && <Sparks key={`ok-${nets.length}`} n={10} className="count" />}
           <span>{tone === 'none' ? t('Facultatif, mais ça m’aide beaucoup')
-            : tone === 'low' ? t('Encore {k} pour coller à tes {range} comptes', { k: target - nets.length, range: label(ACCOUNTS, d.accounts) || '1' })
+            : tone === 'low' ? t('Encore {k} pour coller à tes {range} comptes', { k: target - nets.length, range: (label(ACCOUNTS, d.accounts) || '1').toLocaleLowerCase(getLang()) })
             : t('Parfait, merci !')}</span>
         </div>
       </div>
@@ -647,7 +683,7 @@ export default function Waitlist() {
       {tiles(PRICES, d.price, 'price')}
     </>
   } else if (view === 'tests') {
-    const toggle = (k: 'android' | 'ios', on: boolean) => { chrono.current.touch(); setD(x => ({ ...x, [k]: on })) }
+    const toggle = (k: 'android' | 'ios', on: boolean) => { chrono.current.touch(); play('pop'); setD(x => ({ ...x, [k]: on })) }
     body = <>
       <h1 id="wz-q" className="wz-q"><Words text={t('Tester les apps avant tout le monde ?')} /></h1>
       <p className="wz-hint">{t('Coche celles qui t’intéressent : je te préviens dès qu’elles sont prêtes à tester.')}</p>
