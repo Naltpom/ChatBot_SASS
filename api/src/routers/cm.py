@@ -37,6 +37,7 @@ from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy import update as sa_update
+from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services.cm_launch import gate as cm_launch_gate
@@ -1594,6 +1595,60 @@ async def debug_move_account(body: MoveAccountIn, db: AsyncSession = Depends(get
         await db.commit()
         await cm_debug.record("account.move", platform=body.platform, account_id=acc.id, to_org=org.id)
         out["moved"] = moved
+    return out
+
+
+class DeleteTeamIn(BaseModel):
+    org_id: int
+    dry_run: bool = True
+
+
+# Lignes rattachées à une équipe qui ne l'empêchent pas d'être « vide » : son propriétaire et ses réglages d'accès
+# (supprimés avec elle), et ce qui garde seulement une trace (mis à NULL par la base).
+_TEAM_OWN = {"memberships", "cm_member_roles"}
+_TEAM_TRACE = {"cm_erased_data", "cm_google_identities"}
+
+
+@router.post("/debug/delete-empty-team")
+async def debug_delete_empty_team(body: DeleteTeamIn, db: AsyncSession = Depends(get_db),
+                                  user: User = Depends(get_routine_user)):
+    """Maintenance : supprimer une équipe VIDE de la personne du jeton de service (créée en trop). Refusé dès qu'il
+    reste quoi que ce soit : compte (même déconnecté), publication, groupe, Drive, dossier, mot-clé, chatbot
+    chapote.fr, abonnement, invitation, ou un autre membre que son propriétaire. `dry_run` par défaut."""
+    from src.core.database import Base
+    from src.models.user import Membership, Organization
+    org = await db.get(Organization, body.org_id)
+    if org is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Équipe introuvable")
+    if org.owner_user_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seulement une équipe dont vous êtes propriétaire.")
+    blockers: dict[str, int] = {}
+    for table in Base.metadata.tables.values():
+        if table.name in _TEAM_TRACE:
+            continue
+        for fk in table.foreign_keys:
+            if fk.column.table.name != "organizations":
+                continue
+            cond = table.c[fk.parent.name] == org.id
+            if table.name == "memberships":
+                cond = cond & (table.c["user_id"] != org.owner_user_id)
+            if table.name == "cm_member_roles":
+                continue
+            n = (await db.execute(select(func.count()).select_from(table).where(cond))).scalar() or 0
+            if n:
+                blockers[f"{table.name}.{fk.parent.name}"] = n
+    out = {"org_id": org.id, "name": org.name, "empty": not blockers, "blockers": blockers, "dry_run": body.dry_run}
+    if blockers:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "team_not_empty", **out,
+                            "message": "Cette équipe n'est pas vide : rien n'a été supprimé."})
+    if not body.dry_run:
+        from src.models.cm import CmMemberRole
+        await db.execute(sa_delete(CmMemberRole).where(CmMemberRole.organization_id == org.id))
+        await db.execute(sa_delete(Membership).where(Membership.organization_id == org.id))
+        await db.delete(org)
+        await db.commit()
+        await cm_debug.record("team.delete_empty", org=body.org_id, by=user.id)
+        out["deleted"] = True
     return out
 
 
