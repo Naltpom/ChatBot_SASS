@@ -8,7 +8,7 @@
 // - Rôles : un niveau reçu sur un groupe ne vaut que pour les comptes de ce groupe.
 
 export type Role = 'admin' | 'editor' | 'viewer'
-export type Platform = 'tiktok' | 'youtube' | 'instagram'
+export type Platform = 'tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook'
 export type ShareStatus = 'accepted' | 'pending' | 'declined'
 
 export interface ListTools { chips: boolean; search: boolean; sections: boolean }
@@ -62,7 +62,7 @@ export function filterAccounts<A extends AccountLike>(accounts: A[], f: { platfo
 
 /** Plateformes présentes (pastilles de filtre), dans l'ordre habituel. */
 export const platformsOf = (accounts: AccountLike[]): Platform[] =>
-  (['tiktok', 'youtube', 'instagram'] as Platform[]).filter(p => accounts.some(a => a.platform === p))
+  (['tiktok', 'youtube', 'instagram', 'threads', 'facebook'] as Platform[]).filter(p => accounts.some(a => a.platform === p))
 
 /** Sections par groupe (≥ 50 comptes) : chaque groupe avec ses comptes, puis « Sans groupe ».
  *  Un compte de plusieurs groupes apparaît dans chacun (cocher l'un coche l'autre : même clé). */
@@ -139,7 +139,7 @@ export function views(n: { people: number; groups: number; withMe: number; canCr
   return { tabs, open: asked && tabs.includes(asked) ? asked : tabs[0] ?? null }
 }
 
-// Connexion d'un compte directement dans un groupe (fiche du groupe → TikTok, Google ou Instagram) : au retour
+// Connexion d'un compte directement dans un groupe (fiche du groupe → TikTok, Google, Instagram, Threads ou Facebook) : au retour
 // (pages/Callback.tsx), on revient sur ce groupe dans Partage au lieu de la page Comptes. Drapeau de session de
 // 30 minutes au plus (une connexion abandonnée ne détourne pas la suivante).
 const GROUP_CONNECT = 'cm.partage.connect'

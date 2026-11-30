@@ -1,4 +1,4 @@
-// Logos des plateformes (versions simplifiées), dessinés en SVG : lisibles de 12 à 32 px.
+// Logos des plateformes (versions simplifiées ; Threads : son « @ », Facebook : le « f » dans un rond), dessinés en SVG : lisibles de 12 à 32 px.
 // Dégradé d'Instagram : un identifiant par logo. Avec un identifiant commun, tous les logos de la page
 // renvoient au premier ; s'il est dans un bloc masqué (display: none), le dégradé disparaît partout.
 import { useId } from 'react'
@@ -30,6 +30,23 @@ export function PlatformLogo({ platform, size = 16, title }: { platform: Platfor
         <rect x="6" y="6" width="12" height="12" rx="3.6" fill="none" stroke="#fff" strokeWidth="1.8" />
         <circle cx="12" cy="12" r="2.9" fill="none" stroke="#fff" strokeWidth="1.8" />
         <circle cx="15.9" cy="8.1" r="1" fill="#fff" />
+      </svg>
+    )
+  }
+  if (platform === 'threads') {
+    return (
+      <svg {...common}>
+        <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="#111" />
+        <circle cx="12" cy="12" r="2.7" fill="none" stroke="#fff" strokeWidth="1.7" />
+        <path d="M14.7 12v1.3a1.9 1.9 0 0 0 3.8 0V12a6.5 6.5 0 1 0-2.6 5.2" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (platform === 'facebook') {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="10.5" fill="#1877F2" />
+        <path d="M13.3 22.4v-7.2h2.4l.4-2.8h-2.8v-1.8c0-.8.3-1.4 1.4-1.4h1.5V6.7c-.3 0-1.2-.1-2.2-.1-2.2 0-3.6 1.3-3.6 3.7v2.1H8v2.8h2.4v7.1z" fill="#fff" />
       </svg>
     )
   }

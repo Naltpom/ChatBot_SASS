@@ -42,20 +42,20 @@ const EN: Record<string, string> = {
   'Version du site': 'Site version',
   // Parcours : bienvenue, états vides
   'Connectez un compte pour recevoir vos commentaires': 'Connect an account to receive your comments',
-  'Cette page rassemble les commentaires et les messages de vos vidéos YouTube et Instagram, pour y répondre au même endroit.': 'This page gathers the comments and messages on your YouTube and Instagram videos so you can answer them in one place.',
+  'Cette page rassemble les commentaires et les messages de vos publications YouTube, Instagram, Threads et Facebook, pour y répondre au même endroit.': 'This page brings together the comments and messages on your YouTube, Instagram, Threads and Facebook posts, so you can reply in one place.',
   'TikTok ne permet pas de lire les commentaires': 'TikTok does not allow reading comments',
-  'TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube ou Instagram pour les retrouver ici.': 'TikTok gives no comment access to tools like Chapote: reply from the TikTok app. Connect a YouTube or Instagram account to find comments here.',
+  'TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube, Instagram, Threads ou une Page Facebook pour les retrouver ici.': 'TikTok does not give tools like Chapote access to comments: reply to them in the TikTok app. Connect a YouTube, Instagram or Threads account or a Facebook Page to find them here.',
   'Connectez un compte pour publier': 'Connect an account to publish',
-  'Une publication part sur un ou plusieurs comptes TikTok, YouTube ou Instagram. Connectez-en un, puis revenez ici.': 'A post goes out on one or more TikTok, YouTube or Instagram accounts. Connect one, then come back here.',
+  'Une publication part sur un ou plusieurs comptes TikTok, YouTube, Instagram, Threads ou Facebook. Connectez-en un, puis revenez ici.': 'A post goes out to one or more TikTok, YouTube, Instagram, Threads or Facebook accounts. Connect one, then come back here.',
   'Ici arrivent les publications préparées automatiquement à partir des vidéos déposées dans vos dossiers Google Drive : légende, comptes et heure sont déjà remplis, il ne reste qu’à vérifier. Rien ne part sans vous.': 'Posts prepared automatically from the videos dropped in your Google Drive folders land here: caption, accounts and time are already filled in, you only have to check. Nothing goes out without you.',
   'Pour en recevoir, activez les brouillons automatiques sur un dossier de la Bibliothèque.': 'To receive some, turn on automatic drafts on a Library folder.',
   'Ouvrir la Bibliothèque': 'Open the Library',
   'Aucune vidéo parmi les comptes affichés. Vos dossiers Drive sont reliés à d’autres comptes :': 'No videos among the displayed accounts. Your Drive folders are linked to other accounts:',
   'Aucun dossier Drive n’est relié pour l’instant : un administrateur peut en ajouter.': 'No Drive folder is linked yet: an administrator can add one.',
   'Connectez votre premier compte': 'Connect your first account',
-  'Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube et Instagram, et ce qui va partir. Connectez un compte pour le remplir.': 'The planning shows what is published on your TikTok, YouTube and Instagram accounts, and what is about to go out. Connect an account to fill it.',
+  'Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube, Instagram, Threads et Facebook, et ce qui va partir. Connectez un compte pour le remplir.': 'The schedule brings together what is posted on your TikTok, YouTube, Instagram, Threads and Facebook accounts, and what is about to go out. Connect an account to fill it.',
   'Connectez un compte pour voir ses chiffres': 'Connect an account to see its figures',
-  'Abonnés, vues et vidéos de vos comptes TikTok, YouTube et Instagram, relevés plusieurs fois par jour.': 'Followers, views and videos of your TikTok, YouTube and Instagram accounts, collected several times a day.',
+  'Abonnés, vues et publications de vos comptes TikTok, YouTube, Instagram, Threads et Facebook, relevés plusieurs fois par jour.': 'Followers, views and posts of your TikTok, YouTube, Instagram, Threads and Facebook accounts, read several times a day.',
   'Un e-mail et un mot de passe. Ensuite, quatre étapes rapides : vos informations, vos comptes, Google Drive, votre première vidéo.': 'An email and a password. Then four quick steps: your details, your accounts, Google Drive, your first video.',
   'le prénom': 'your first name',
   'le nom': 'your last name',
@@ -118,7 +118,7 @@ const EN: Record<string, string> = {
   'Chaque vidéo part toute seule à l’heure choisie, sur chaque compte. Vous suivez ici ce qui est publié.': 'Each video goes out on its own at the chosen time, on every account. You track what’s posted here.',
   'Compte Chapote créé': 'Chapote account created',
   'Confirmer mon adresse e-mail': 'Confirm my email address',
-  'Connecter un compte TikTok, YouTube ou Instagram': 'Connect a TikTok, YouTube or Instagram account',
+  'Connecter un compte TikTok, YouTube, Instagram, Threads ou Facebook': 'Connect a TikTok, YouTube, Instagram, Threads or Facebook account',
   'E-mail envoyé à {email} : ouvrez le lien': 'Email sent to {email}: open the link',
   'Exemple': 'Example',
   'Exemple de planning': 'Example schedule',
@@ -136,6 +136,8 @@ const EN: Record<string, string> = {
   'Voir dans Partage': 'See in Sharing',
   'Voir toutes les invitations': 'See all invites',
   'Vous avez aussi vos propres comptes ? Connectez-les': 'Do you also have your own accounts? Connect them',
+  // Threads et Pages Facebook
+  'Profil Threads': 'Threads profile',
 }
 
 export default EN

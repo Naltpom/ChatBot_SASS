@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
   acceptTransfer, cancelTransfer, declineTransfer, getTransfers, startOAuth, syncAccount,
-  PLATFORM_LABEL, PLATFORMS, type Platform, type Transfer,
+  PLATFORM_LABEL, type Platform, type Transfer,
 } from '../api'
 import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
@@ -23,7 +23,7 @@ import { short } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
 import {
-  accountKey, applyFilter, bulkTargets, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
+  accountKey, applyFilter, bulkTargets, connectChoices, connectEnabled, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Filter, type Section,
 } from './accounts-logic'
 import { patchNotifSettings } from '../api/notifications'
@@ -39,7 +39,11 @@ const HINT: Record<Platform, string> = {
   tiktok: 'Pour connecter un autre compte, connectez-vous d’abord à ce compte sur tiktok.com dans ce navigateur.',
   youtube: "Pour une chaîne de marque, choisissez-la sur l'écran Google qui s'ouvre.",
   instagram: 'Compte professionnel (Créateur ou Entreprise) seulement.',
+  threads: 'Votre profil Threads : la connexion se fait chez Threads, puis vous revenez ici.',
+  facebook: 'Vous choisissez ensuite les Pages à connecter (il faut pouvoir y publier).',
 }
+/** Texte du bouton de connexion (Threads et Facebook : l'action, pas seulement le nom). */
+const CONNECT_LABEL: Partial<Record<Platform, string>> = { threads: 'Connecter Threads', facebook: 'Connecter une Page Facebook' }
 const UNAVAILABLE = (p: Platform) => p === 'instagram' ? 'Connexion officielle bientôt (validation Meta)' : 'Module indisponible'
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
@@ -129,7 +133,8 @@ export default function Accounts() {
     }
   }, [openKey, accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const enabled = (p: Platform) => (p === 'tiktok' ? config?.tiktok : p === 'youtube' ? config?.youtube : config?.instagram_api) ?? false
+  const enabled = (p: Platform) => connectEnabled(config, p)
+  const choices = connectChoices(config)
   const connect = async (p: Platform, where: number | null = home, opts: { commentsTest?: boolean } = {}) => {
     setBusy(p); setMsg(null)
     try { window.location.assign((await startOAuth(p, where, opts)).authorize_url) }
@@ -199,8 +204,8 @@ export default function Accounts() {
       {!loaded && accounts.loading && <Skeleton h={64} n={4} />}
       {loaded && all.length === 0 && (
         <Empty title={t('Connectez votre premier compte')} icon="users">
-          <p style={{ marginTop: 0 }}>{t('Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube et Instagram. Choisissez la plateforme : sa page de connexion s’ouvre.')}</p>
-          <PlatformChoices first enabled={enabled} busy={busy} onPick={p => connect(p)} />
+          <p style={{ marginTop: 0 }}>{t('Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube, Instagram, Threads et Facebook. Choisissez la plateforme : sa page de connexion s’ouvre.')}</p>
+          <PlatformChoices first platforms={choices} enabled={enabled} busy={busy} onPick={p => connect(p)} />
         </Empty>
       )}
 
@@ -271,7 +276,7 @@ export default function Accounts() {
 
       {adding && (
         <Sheet title={t('Connecter un compte')} onClose={() => setAdding(false)}>
-          <PlatformChoices enabled={enabled} busy={busy} onPick={p => connect(p)} />
+          <PlatformChoices platforms={choices} enabled={enabled} busy={busy} onPick={p => connect(p)} />
         </Sheet>
       )}
       {open && (
@@ -298,15 +303,17 @@ function Disconnected({ list, openKey, onOpen }: { list: ManagedAccount[]; openK
 
 /** Choix de la plateforme : sa page de connexion s'ouvre (avec l'astuce utile pour chacune ; celle de TikTok sur le
  *  « compte de plus » n'a pas de sens pour un premier compte). */
-function PlatformChoices({ enabled, busy, onPick, first }: { enabled: (p: Platform) => boolean; busy: string | null; onPick: (p: Platform) => void; first?: boolean }) {
+function PlatformChoices({ platforms, enabled, busy, onPick, first }: {
+  platforms: Platform[]; enabled: (p: Platform) => boolean; busy: string | null; onPick: (p: Platform) => void; first?: boolean
+}) {
   return (
     <div className="col" style={{ gap: 10, width: '100%', textAlign: 'left' }}>
-      {PLATFORMS.map(p => (
+      {platforms.map(p => (
         <button key={p} type="button" className="card row-nw" disabled={!enabled(p) || busy === p} onClick={() => onPick(p)}
                 style={{ gap: 12, textAlign: 'left', cursor: enabled(p) ? 'pointer' : 'not-allowed', color: 'var(--text)', opacity: enabled(p) ? 1 : 0.6, width: '100%', border: '1px solid var(--border)' }}>
           <PlatformLogo platform={p} size={28} />
           <span className="col grow" style={{ gap: 2 }}>
-            <span className="strong">{PLATFORM_LABEL[p]}</span>
+            <span className="strong">{CONNECT_LABEL[p] ? t(CONNECT_LABEL[p]!) : PLATFORM_LABEL[p]}</span>
             {!(first && p === 'tiktok' && enabled(p)) && <span className="tiny muted">{enabled(p) ? t(HINT[p]) : t(UNAVAILABLE(p))}</span>}
           </span>
           {enabled(p) && <Icon name="right" size={18} />}

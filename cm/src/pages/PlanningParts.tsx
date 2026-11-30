@@ -96,13 +96,16 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
   // Seulement ce qui diffère du commun.
   const diffs: [string, string][] = []
   if (item.kind === 'target') {
-    const own = item.platform === 'instagram' ? o.caption : item.platform === 'tiktok' ? o.title : o.description
+    const own = item.platform === 'instagram' ? o.caption : item.platform === 'tiktok' ? o.title : item.platform === 'threads' ? o.text : o.description
     if (own && item.status !== 'INBOX' && String(own).trim() !== common.trim()) diffs.push([item.platform === 'youtube' ? t('Description') : t('Légende'), String(own)])
     if (item.platform === 'youtube' && o.title) diffs.push([t('Titre YouTube'), String(o.title)])
     if (item.platform === 'youtube' && Array.isArray(o.tags) && o.tags.length) diffs.push([t('Tags'), o.tags.join(', ')])
     if (item.platform === 'youtube' && o.privacy_status) diffs.push([t('Visibilité'), `${o.privacy_status === 'public' ? t('Publique') : o.privacy_status === 'unlisted' ? t('Non répertoriée') : t('Privée')}${o.made_for_kids ? ` · ${t('pour enfants')}` : ''}`])
     if (item.platform === 'tiktok' && o.mode === 'draft' && item.status !== 'INBOX') diffs.push([t('Envoi'), t('Brouillon dans l’app TikTok')])
     if (item.platform === 'instagram' && o.trial) diffs.push([t('Reel d’essai'), o.trial === 'manual' ? t('Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.') : t('Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.')])
+    if (item.platform === 'threads' && o.topic_tag) diffs.push([t('Sujet'), String(o.topic_tag)])
+    if ((item.platform === 'threads' || item.platform === 'facebook') && o.link) diffs.push([t('Lien'), String(o.link)])
+    if (item.platform === 'facebook' && o.format && o.format !== 'auto') diffs.push([t('Format'), o.format === 'reel' ? t('Reel') : t('Vidéo classique')])
     if (item.platform === 'instagram' && Array.isArray(o.collaborators) && o.collaborators.length) diffs.push([t('Collaborateurs'), o.collaborators.map((c: string) => `@${c}`).join(', ')])
   }
   const url = item.kind === 'video' ? item.url : item.url
@@ -291,7 +294,7 @@ function RightsBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }
 
 function EditInline({ item, onDone, onCancel }: { item: Extract<CalendarItem, { kind: 'target' }>; onDone: () => void; onCancel: () => void }) {
   const [when, setWhen] = useState(toLocalInput(new Date(item.scheduled_at)))
-  const key = item.platform === 'instagram' ? 'caption' : 'title'
+  const key = item.platform === 'instagram' ? 'caption' : item.platform === 'threads' ? 'text' : item.platform === 'facebook' ? 'description' : 'title'
   const [text, setText] = useState<string>(item.options[key] ?? '')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)

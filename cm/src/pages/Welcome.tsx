@@ -5,7 +5,8 @@
 // Ordinateur : même mise en page que connexion et inscription (formulaire à gauche, panneau de marque à droite).
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { getStorages, PLATFORM_LABEL, PLATFORMS, startDriveOAuth, startOAuth, type Platform } from '../api'
+import { getStorages, PLATFORM_LABEL, startDriveOAuth, startOAuth, type Platform } from '../api'
+import { connectChoices } from './accounts-logic'
 import { getIdentity, putIdentity, type Identity } from '../api/parcours'
 import { Brand, Icon, Loading, Msg } from '../components/ui'
 import { PlatformLogo } from '../components/PlatformLogo'
@@ -16,7 +17,7 @@ import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { locale, t } from '../i18n'
 
-const HINT: Record<Platform, string> = { tiktok: 'Compte TikTok', youtube: 'Chaîne YouTube (Shorts)', instagram: 'Compte pro ou créateur' }
+const HINT: Record<Platform, string> = { tiktok: 'Compte TikTok', youtube: 'Chaîne YouTube (Shorts)', instagram: 'Compte pro ou créateur', threads: 'Profil Threads', facebook: 'Page Facebook' }
 
 function Steps({ step }: { step: number }) {
   return (
@@ -75,7 +76,7 @@ export function IdentityStep({ id, onDone, cta, intro }: { id: Identity; onDone:
 
 export default function Welcome() {
   const nav = useNavigate()
-  const { me, accounts, accountsReady, org, spaces, refresh, signOut, invitationList, setIdentity } = useSession()
+  const { me, accounts, accountsReady, org, spaces, refresh, signOut, invitationList, setIdentity, config } = useSession()
   const [answered, setAnswered] = useState('')
   const [id, setId] = useState<Identity | null>(null)
   const [drive, setDrive] = useState<boolean | null>(null)
@@ -132,7 +133,7 @@ export default function Welcome() {
                     <p className="muted">{t('Chapote publie à votre place et relève vos chiffres. La connexion se fait chez TikTok, Google ou Instagram, puis vous revenez ici.')}</p>
                   </div>
                   <div className="col" style={{ gap: 10 }}>
-                    {PLATFORMS.map(p => {
+                    {connectChoices(config).map(p => {
                       const list = own.filter(a => a.platform === p)
                       return (
                         <button key={p} type="button" className="card row" style={{ gap: 12, textAlign: 'left', alignItems: 'center' }} onClick={() => leave(() => startOAuth(p, org))}

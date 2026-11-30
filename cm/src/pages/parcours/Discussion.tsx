@@ -49,7 +49,7 @@ const PER_TIME = [5, 10, 30, 100]
 const TYPICAL = { yes: 'Oui, c’est typique', longer: 'Mes vidéos sont plus longues', shorter: 'Plutôt plus courtes' } as const
 const CAPTION = { own: 'Oui, je l’écris', help: 'Non, aidez-moi' } as const
 const NOTIF = { all: 'Tout', important: 'Seulement l’important', minimum: 'Le strict minimum', skip: 'Plus tard' } as const
-const LIMIT_NAME: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube Shorts', instagram: 'Instagram Reels' }
+const LIMIT_NAME: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube Shorts', instagram: 'Instagram Reels', threads: 'Threads', facebook: 'Facebook' }
 const POLL_MS = 5000
 const COMMENT_POLL_MS = 20_000
 const keyOf = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
@@ -286,11 +286,12 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
     me('typical-a', t(TYPICAL[a.typical!]))
     const adjusted = estimate(a.per_time!, typicalSeconds(seconds, a.typical), measuredRate(size, seconds))
     const fit = limits && size ? platformFit(limits, size, seconds) : null
-    const over = (a.platforms || []).filter(p => fit && fit[p] !== 'ok')
+    // Plateformes dont l'API donne les limites seulement (fit[p] absent : rien à signaler).
+    const over = (a.platforms || []).filter(p => fit && fit[p] && fit[p] !== 'ok')
     bot('adjusted', (
       <>
         <p>{t('Merci. D’après votre vidéo, avec environ {n} vidéos à la fois, comptez plutôt {size}.', { n: a.per_time!, size: gbText(adjusted.gb) })}</p>
-        {limits && over.map(p => <p key={p}>{overText(p, fit![p], limits)}</p>)}
+        {limits && over.map(p => <p key={p}>{overText(p, fit![p]!, limits)}</p>)}
       </>
     ))
     bot('caption', t('Avez-vous déjà une idée de titre, de légende et de hashtags ?'))
@@ -370,6 +371,7 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
 
 function overText(p: Platform, fit: string, limits: PlatformLimits): string {
   const l = limits[p]
+  if (!l) return ''
   if (fit === 'too_big') return t('Attention : elle dépasse la limite de {platform} ({size} au plus).', { platform: LIMIT_NAME[p], size: sizeText(l.max_bytes) })
   if (fit === 'too_long') return t('Attention : elle est trop longue pour {platform} ({d} au plus).', { platform: LIMIT_NAME[p], d: durText(l.max_duration_sec) })
   return t('Attention : elle est trop courte pour {platform} ({d} au moins).', { platform: LIMIT_NAME[p], d: durText(l.min_duration_sec) })
@@ -377,14 +379,14 @@ function overText(p: Platform, fit: string, limits: PlatformLimits): string {
 
 function Sizes({ limits, platforms }: { limits: PlatformLimits; platforms: Platform[] }) {
   const r = sizeRange(DEFAULT_SECONDS)
-  const order = [...platforms, ...PLATFORMS.filter(p => !platforms.includes(p))]
+  const order = [...platforms, ...PLATFORMS.filter(p => !platforms.includes(p))].filter(p => limits[p])
   return (
     <>
       <p>{t('Pour vous donner une idée : une vidéo de {s} secondes pèse entre {low} et {high} selon sa qualité (du 720p à la 4K).', { s: DEFAULT_SECONDS, low: fmtSize(r.low), high: fmtSize(r.high) })}</p>
       <p>{t('Les limites de chaque plateforme :')}</p>
       <ul className="dc-limits">
         {order.map(p => {
-          const l = limits[p]
+          const l = limits[p]!
           return (
             <li key={p}><PlatformLogo platform={p} size={16} />
               <span>{l.min_duration_sec

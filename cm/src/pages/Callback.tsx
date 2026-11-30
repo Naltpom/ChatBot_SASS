@@ -1,5 +1,7 @@
-// Retour de TikTok, Google ou Instagram après l'autorisation : échange du code côté serveur,
+// Retour de TikTok, Google, Instagram, Threads ou Facebook après l'autorisation : échange du code côté serveur,
 // puis retour à la page Comptes (ou au groupe de Partage d'où la connexion est partie : ?groupe=).
+// Facebook : l'échange rend les Pages de la personne ; elle coche celles à connecter (FacebookPagePicker), et les
+// Pages refusées sont montrées ici avant de continuer.
 // Le code n'est jamais gardé dans l'adresse.
 // Reconnexion en lot en cours (pages/reconnect-logic.ts) : le résultat est noté dans la file, puis retour à la page
 // Comptes, qui enchaîne avec le compte suivant.
@@ -8,7 +10,9 @@
 // Comptes ; en cas de refus ou sans réponse, le support de Chapote tranche (routers/cm_account_requests.py).
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, exchangeOAuth, PLATFORM_LABEL, type Platform } from '../api'
+import { ApiError, exchangeFacebook, exchangeOAuth, PLATFORM_LABEL, type FacebookPageChoice, type FacebookRefused, type Platform } from '../api'
+import { FacebookPagePicker, RefusedPages, type FacebookConnected } from '../components/FacebookPagePicker'
+import { returnedAccount } from './facebook-logic'
 import { requestAccount } from '../api/comptes'
 import { takeGroupConnect } from '../components/groups-logic'
 import { current, finished, recordFailure, recordReturn } from './reconnect-logic'
@@ -26,7 +30,42 @@ export default function Callback({ platform }: { platform: Platform }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [inQueue, setInQueue] = useState(false)
+  const [picker, setPicker] = useState<{ selection: string; pages: FacebookPageChoice[]; missing: string[] } | null>(null)
+  const [refused, setRefused] = useState<{ list: FacebookRefused[]; to: string; flash: string } | null>(null)
+  const group = useRef<number | null>(null)
   const once = useRef(false)
+
+  // Compte(s) connecté(s) : file de reconnexion, groupe de Partage d'où l'on vient, ou page Comptes.
+  const finish = async (orgId: number | null, accountId: number | null | undefined, count = 1, refusedList: FacebookRefused[] = []) => {
+    setOrg(orgId); await reloadGroups()
+    const g = group.current
+    const q = g == null ? loadQueue() : null
+    let to: string, flash: string
+    if (q && !finished(q)) {
+      const expected = current(q)
+      const next = recordReturn(q, platform, accountId, Date.now())
+      saveQueue(next)
+      to = '/comptes'
+      flash = next.note === 'other' && expected
+        ? t('Compte {platform} connecté, mais ce n’est pas {name}.', { platform: PLATFORM_LABEL[platform], name: expected.name || PLATFORM_LABEL[expected.platform] })
+        : t('Compte {platform} reconnecté.', { platform: PLATFORM_LABEL[platform] })
+    } else {
+      to = g != null ? `/partage?groupe=${g}` : '/comptes'
+      flash = platform === 'facebook' && count > 1
+        ? (g != null ? t('{n} Pages Facebook connectées et ajoutées au groupe.', { n: count }) : t('{n} Pages Facebook connectées.', { n: count }))
+        : g != null
+          ? t('Compte {platform} connecté et ajouté au groupe.', { platform: PLATFORM_LABEL[platform] })
+          : t('Compte {platform} connecté.', { platform: PLATFORM_LABEL[platform] })
+    }
+    // Pages refusées : on les montre ici, la personne continue quand elle a lu.
+    if (refusedList.length) { setPicker(null); setRefused({ list: refusedList, to, flash }); return }
+    nav(to, { replace: true, state: { flash } })
+  }
+  const pagesConnected = (r: FacebookConnected) => {
+    const q = loadQueue()
+    const expected = group.current == null && q && !finished(q) ? current(q) : null
+    finish(r.org_id, returnedAccount(r.accounts, expected), r.accounts.length, r.refused).catch(e => setErr((e as Error).message))
+  }
   useEffect(() => {
     if (once.current) return
     once.current = true
@@ -43,24 +82,11 @@ export default function Callback({ platform }: { platform: Platform }) {
         : t('Connexion {platform} interrompue ({reason}).', { platform: PLATFORM_LABEL[platform], reason: p.get('error_description') || p.get('error') || t('réponse incomplète') }))
       return
     }
-    const group = takeGroupConnect()
-    exchangeOAuth(platform, code, state)
-      .then(async r => {
-        setOrg(r.org_id); await reloadGroups()
-        const q = group == null ? loadQueue() : null
-        if (q && !finished(q)) {
-          const expected = current(q)
-          const next = recordReturn(q, platform, (r.account as { id?: number } | null)?.id, Date.now())
-          saveQueue(next)
-          nav('/comptes', { replace: true, state: { flash: next.note === 'other' && expected
-            ? t('Compte {platform} connecté, mais ce n’est pas {name}.', { platform: PLATFORM_LABEL[platform], name: expected.name || PLATFORM_LABEL[expected.platform] })
-            : t('Compte {platform} reconnecté.', { platform: PLATFORM_LABEL[platform] }) } })
-          return
-        }
-        nav(group != null ? `/partage?groupe=${group}` : '/comptes', { replace: true, state: { flash: group != null
-          ? t('Compte {platform} connecté et ajouté au groupe.', { platform: PLATFORM_LABEL[platform] })
-          : t('Compte {platform} connecté.', { platform: PLATFORM_LABEL[platform] }) } })
-      })
+    group.current = takeGroupConnect()
+    const exchange = platform === 'facebook'
+      ? exchangeFacebook(code, state).then(r => setPicker({ selection: r.selection, pages: r.pages, missing: r.missing_scopes || [] }))
+      : exchangeOAuth(platform, code, state).then(r => finish(r.org_id, (r.account as { id?: number } | null)?.id))
+    exchange
       .catch(e => {
         const ae = e as ApiError
         failed()
@@ -80,8 +106,17 @@ export default function Callback({ platform }: { platform: Platform }) {
 
   return (
     <div className="col" style={{ maxWidth: 560, margin: '24px auto', width: '100%' }}>
-      <h1>{t('Connexion {platform}', { platform: PLATFORM_LABEL[platform] })}</h1>
-      {!err && <Loading label={t('Connexion du compte…')} />}
+      <h1>{platform === 'facebook' ? t('Connexion des Pages Facebook') : t('Connexion {platform}', { platform: PLATFORM_LABEL[platform] })}</h1>
+      {!err && !picker && !refused && <Loading label={t('Connexion du compte…')} />}
+      {!err && picker && <FacebookPagePicker selection={picker.selection} pages={picker.pages} missingScopes={picker.missing} onDone={pagesConnected} />}
+      {refused && (
+        <>
+          <Msg kind="ok">{refused.flash}</Msg>
+          <RefusedPages refused={refused.list} />
+          <button type="button" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}
+                  onClick={() => nav(refused.to, { replace: true, state: { flash: refused.flash } })}>{t('Continuer')}</button>
+        </>
+      )}
       {err && <Msg kind="err">{err}</Msg>}
       {claim && (
         <div className="card col" style={{ gap: 12 }}>

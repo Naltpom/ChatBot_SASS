@@ -37,7 +37,7 @@ export function toggleOff(off: string[], key: string, on: boolean): string[] {
 
 /** `instagram:9` → clé valide (plateforme connue, id numérique), sinon null. */
 export function parseAccountKey(v: string | null | undefined): string | null {
-  const m = /^(tiktok|youtube|instagram):(\d{1,10})$/.exec((v || '').trim())
+  const m = /^(tiktok|youtube|instagram|threads|facebook):(\d{1,10})$/.exec((v || '').trim())
   return m ? `${m[1]}:${Number(m[2])}` : null
 }
 

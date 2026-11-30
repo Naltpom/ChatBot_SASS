@@ -91,7 +91,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
             <h2 id="acc-panel-title" className="ellipsis">{name}</h2>
             <span className="small muted ellipsis">
-              {PLATFORM_LABEL[a.platform]}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
+              {a.platform === 'facebook' ? t('Page Facebook') : PLATFORM_LABEL[a.platform]}{a.platform === 'facebook' && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
             </span>
           </div>
           <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={onClose}><Icon name="close" /></button>
@@ -115,6 +115,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           ) : (a.missing_scopes?.length ?? 0) > 0 ? (
             <p className="small" style={{ margin: 0 }}>{a.platform === 'youtube'
               ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.')
+              : a.platform === 'threads' || a.platform === 'facebook' ? t('{platform} demande de nouvelles permissions pour ce compte (publication, commentaires, statistiques ou messages). Reconnectez-le et acceptez-les : rien d’autre ne change.', { platform: PLATFORM_LABEL[a.platform] })
               : t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')}</p>
           ) : null}
           {/* Une seule ligne d'état : l'erreur du relevé (« Compte à reconnecter. ») redirait le titre. */}

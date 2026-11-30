@@ -44,6 +44,8 @@
   --tiktok: #1d1d1f;
   --youtube: #ff0033;
   --instagram: #c13584;
+  --threads: #6e6e73;
+  --facebook: #1877f2;
   --g-blue: #0071e3; --g-orange: #e8590c; --g-green: #1d8a3a; --g-purple: #7c5cd6;
   --g-pink: #d63384; --g-teal: #138a9a; --g-amber: #b58100; --g-slate: #6e6e73;
   --g-red: #d92d20; --g-indigo: #4f46e5; --g-cyan: #0891b2; --g-lime: #65a30d;
@@ -91,6 +93,8 @@
     --tiktok: #e5e5ea;
     --youtube: #ff375f;
     --instagram: #e1306c;
+    --threads: #98989d;
+    --facebook: #2d88ff;
     --g-blue: #0a84ff; --g-orange: #ff9f0a; --g-green: #30d158; --g-purple: #bf5af2;
     --g-pink: #ff375f; --g-teal: #40c8e0; --g-amber: #ffd60a; --g-slate: #8e8e93;
     --g-red: #ff453a; --g-indigo: #818cf8; --g-cyan: #22d3ee; --g-lime: #a3e635;
@@ -130,6 +134,8 @@
     --tiktok: #e5e5ea;
     --youtube: #ff375f;
     --instagram: #e1306c;
+    --threads: #98989d;
+    --facebook: #2d88ff;
     --g-blue: #0a84ff; --g-orange: #ff9f0a; --g-green: #30d158; --g-purple: #bf5af2;
     --g-pink: #ff375f; --g-teal: #40c8e0; --g-amber: #ffd60a; --g-slate: #8e8e93;
     --g-red: #ff453a; --g-indigo: #818cf8; --g-cyan: #22d3ee; --g-lime: #a3e635;
@@ -356,6 +362,7 @@ legend { font-weight: 600; font-size: 13.5px; margin-bottom: 6px; padding: 0; }
 /* ---------- Plateformes, statuts, groupes ---------- */
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 .dot-tiktok { background: var(--tiktok); } .dot-youtube { background: var(--youtube); } .dot-instagram { background: var(--instagram); }
+.dot-threads { background: var(--threads); } .dot-facebook { background: var(--facebook); }
 .gdot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; background: var(--g-slate); }
 .g-blue { background: var(--g-blue); } .g-orange { background: var(--g-orange); } .g-green { background: var(--g-green); } .g-purple { background: var(--g-purple); }
 .g-pink { background: var(--g-pink); } .g-teal { background: var(--g-teal); } .g-amber { background: var(--g-amber); } .g-slate { background: var(--g-slate); }

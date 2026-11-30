@@ -126,7 +126,8 @@ export function NotificationBell() {
     if (a.needs_reconnect) todo.push({ key: `r${a.platform}${a.id}`, icon: 'link', platform: a.platform, title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }),
       text: `${a.name || ''} · ${t('les publications sur ce compte sont en pause')}`, go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
     else if ((a.missing_scopes?.length ?? 0) > 0) todo.push({ key: `u${a.platform}${a.id}`, icon: 'link', platform: a.platform,
-      title: a.platform === 'youtube' ? t('YouTube : nouvelle permission') : t('Instagram : nouvelles permissions'),
+      title: a.platform === 'youtube' ? t('YouTube : nouvelle permission') : a.platform === 'instagram' ? t('Instagram : nouvelles permissions')
+        : t('{platform} : nouvelles permissions', { platform: PLATFORM_LABEL[a.platform] }),
       text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`,
       go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
   }

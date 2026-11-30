@@ -38,7 +38,7 @@ export function StartChecklist() {
   const storage = spaces.find(s => (s.org_id ?? null) === org)?.storage
   const items: Item[] = [
     { key: 'account', title: t('Compte Chapote créé'), done: true },
-    { key: 'connect', title: t('Connecter un compte TikTok, YouTube ou Instagram'), done: own.length > 0 || shared.length > 0, run: () => nav('/comptes') },
+    { key: 'connect', title: t('Connecter un compte TikTok, YouTube, Instagram, Threads ou Facebook'), done: own.length > 0 || shared.length > 0, run: () => nav('/comptes') },
     ...(own.length ? [
       { key: 'drive', title: t('Relier Google Drive'), done: !!storage && storage.state !== 'missing', run: () => nav('/reglages/stockage') },
       { key: 'video', title: t('Planifier une première vidéo'), done: !!hasPost, run: () => nav('/nouvelle') },

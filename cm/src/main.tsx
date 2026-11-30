@@ -59,6 +59,7 @@ const VideoSheet = lazyPage(() => import('./pages/VideoSheet'))
 const Callback = lazyPage(() => import('./pages/Callback'))
 const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
 const Legal = lazyPage(() => import('./pages/Legal'))
+const MentionsLegales = lazyPage(() => import('./pages/MentionsLegales'))
 const Contact = lazyPage(() => import('./pages/Contact'))
 const Settings = lazyPage(() => import('./pages/Settings'))
 const SettingsHome = lazyPage(() => import('./pages/Settings').then(m => ({ default: m.SettingsHome })))
@@ -87,7 +88,7 @@ const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
 const JourneyCallback = lazyPage(() => import('./pages/parcours/shared').then(m => ({ default: m.JourneyCallback })))
 
-const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia',
+const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales',
   ...Object.values(JOURNEY_PATHS)]
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
@@ -136,7 +137,7 @@ function Shell() {
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname.startsWith("/promo")) return   // la landing, les pages légales et /promo posent leur titre
+    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname.startsWith("/promo")) return   // la landing, les pages légales et /promo posent leur titre
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
@@ -192,10 +193,13 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
       <Routes>
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/terms" element={<Legal doc="terms" />} />
+        <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/tiktok/callback" element={<JourneyCallback platform="tiktok" journey={journey} />} />
         <Route path="/youtube/callback" element={<JourneyCallback platform="youtube" journey={journey} />} />
         <Route path="/instagram/callback" element={<JourneyCallback platform="instagram" journey={journey} />} />
+        <Route path="/threads/callback" element={<JourneyCallback platform="threads" journey={journey} />} />
+        <Route path="/facebook/callback" element={<JourneyCallback platform="facebook" journey={journey} />} />
         <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
         <Route path="*" element={<Navigate to={JOURNEY_PATHS[journey]} replace />} />
       </Routes>
@@ -211,6 +215,7 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
       <Routes>
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/terms" element={<Legal doc="terms" />} />
+        <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
         {mode === 'waitlist' && <Route path="/avis" element={<Contact />} />}
         {mode === 'maintenance' && !me && <Route path="/connexion" element={<Login />} />}
@@ -234,6 +239,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/mot-de-passe-oublie" element={<Forgot />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/terms" element={<Legal doc="terms" />} />
+        <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
         <Route path="/avis" element={<Contact />} />
@@ -249,6 +255,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/mot-de-passe-oublie" element={<Navigate to="/" replace />} />
       <Route path="/privacy" element={<Suspense fallback={<Splash />}><Legal doc="privacy" /></Suspense>} />
       <Route path="/terms" element={<Suspense fallback={<Splash />}><Legal doc="terms" /></Suspense>} />
+      <Route path="/mentions-legales" element={<Suspense fallback={<Splash />}><MentionsLegales /></Suspense>} />
       <Route path="/cgv" element={<Suspense fallback={<Splash />}><Legal doc="sales" /></Suspense>} />
       <Route path="/politique-ia" element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
@@ -301,6 +308,8 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/tiktok/callback" element={<Callback platform="tiktok" />} />
         <Route path="/youtube/callback" element={<Callback platform="youtube" />} />
         <Route path="/instagram/callback" element={<Callback platform="instagram" />} />
+        <Route path="/threads/callback" element={<Callback platform="threads" />} />
+        <Route path="/facebook/callback" element={<Callback platform="facebook" />} />
         <Route path="/drive/callback" element={<DriveCallback />} />
         <Route path="*" element={<div className="col"><h1>{t('Page introuvable')}</h1><Link to="/">{t('Retour à l’accueil')}</Link></div>} />
       </Route>

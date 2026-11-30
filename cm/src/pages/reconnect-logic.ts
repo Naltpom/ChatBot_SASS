@@ -8,7 +8,8 @@
 //
 // Une autorisation par compte, sans regroupement possible : chaque plateforme ne rend qu'UN compte par connexion
 // (TikTok : le compte connecté ; Google : la chaîne choisie sur son écran, lue par channels?mine=true ;
-// Instagram : le compte professionnel connecté). Les comptes d'une même plateforme se suivent, pour rester sur la
+// Instagram : le compte professionnel connecté ; Threads : le profil connecté ; Facebook : les Pages cochées sur
+// l'écran de choix de Chapote, le retour compte pour la Page attendue si elle en fait partie). Les comptes d'une même plateforme se suivent, pour rester sur la
 // même page de connexion.
 //
 // Comptes écartés dès le départ, avec une explication : ceux que je ne peux pas reconnecter (seul leur propriétaire
@@ -17,7 +18,7 @@ import type { Platform } from '../api'
 
 export const RECONNECT_KEY = 'cm.comptes.reconnect'
 export const RECONNECT_TTL = 2 * 3600_000
-const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram']
+const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
 
 export interface QueueAccount {
   platform: Platform; id: number; org_id?: number | null; name?: string | null; username?: string | null; handle?: string | null

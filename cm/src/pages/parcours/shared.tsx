@@ -1,9 +1,10 @@
 // Pièces communes des parcours d'inscription cachés (cm/src/parcours.ts) : pages en noindex, cadre (même mise en
-// page que l'inscription), retour des connexions TikTok / YouTube / Instagram / Google Drive pendant un parcours
-// provisoire.
+// page que l'inscription), retour des connexions TikTok / YouTube / Instagram / Threads / Facebook / Google Drive
+// pendant un parcours provisoire (Facebook : choix des Pages avant de revenir au parcours).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { exchangeDriveOAuth, exchangeOAuth, PLATFORM_LABEL, type Platform } from '../../api'
+import { exchangeDriveOAuth, exchangeFacebook, exchangeOAuth, PLATFORM_LABEL, type FacebookPageChoice, type FacebookRefused, type Platform } from '../../api'
+import { FacebookPagePicker, RefusedPages } from '../../components/FacebookPagePicker'
 import { getJourney } from '../../api/parcours'
 import { Brand, Loading, Msg } from '../../components/ui'
 import { JOURNEY_PATHS, type Journey } from '../../parcours'
@@ -53,6 +54,8 @@ export const discussionWelcome = () => t('Bienvenue ! Votre compte est prêt et
 export function JourneyCallback({ platform, journey }: { platform: Platform | 'drive'; journey: Journey }) {
   const nav = useNavigate()
   const [err, setErr] = useState('')
+  const [picker, setPicker] = useState<{ selection: string; pages: FacebookPageChoice[]; missing: string[] } | null>(null)
+  const [refused, setRefused] = useState<FacebookRefused[] | null>(null)
   const once = useRef(false)
   const back = JOURNEY_PATHS[journey]
   useEffect(() => {
@@ -72,6 +75,10 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
         await exchangeDriveOAuth(code, state)
         const s = await getJourney().catch(() => null)
         if (s && !s.provisional) { openPlanning(journey === 'discussion' ? discussionWelcome() : undefined); return }
+      } else if (platform === 'facebook') {
+        const r = await exchangeFacebook(code, state)
+        setPicker({ selection: r.selection, pages: r.pages, missing: r.missing_scopes || [] })
+        return
       } else {
         await exchangeOAuth(platform, code, state)
       }
@@ -79,11 +86,16 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
     }
     done().catch(e => setErr((e as Error).message))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const label = platform === 'drive' ? 'Google Drive' : PLATFORM_LABEL[platform]
+  const label = platform === 'drive' ? 'Google Drive' : platform === 'facebook' ? t('Pages Facebook') : PLATFORM_LABEL[platform]
   return (
     <JourneyFrame>
       <h1>{t('Connexion {platform}', { platform: label })}</h1>
-      {!err && <Loading label={t('Connexion en cours…')} />}
+      {!err && !picker && !refused && <Loading label={t('Connexion en cours…')} />}
+      {!err && picker && !refused && (
+        <FacebookPagePicker selection={picker.selection} pages={picker.pages} missingScopes={picker.missing}
+                            onDone={r => (r.refused.length ? setRefused(r.refused) : nav(back, { replace: true }))} />
+      )}
+      {refused && <><RefusedPages refused={refused} /><Link to={back} replace className="btn btn-primary btn-block">{t('Revenir à ma publication')}</Link></>}
       {err && <><Msg kind="err">{err}</Msg><Link to={back} className="btn btn-block">{t('Revenir à ma publication')}</Link></>}
     </JourneyFrame>
   )

@@ -10,9 +10,10 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { PlanRow, PublicationSheet, useGroupOf, type Group_ } from './PlanningParts'
 import { Link, useLocation } from 'react-router-dom'
 import {
-  cancelTarget, getCalendar, patchTarget, publishNow, retryTarget, PLATFORM_LABEL, PLATFORMS,
+  cancelTarget, getCalendar, patchTarget, publishNow, retryTarget, PLATFORM_LABEL,
   type CalendarDay, type CalendarItem, type Platform,
 } from '../api'
+import { chipPlatforms } from './accounts-logic'
 import { Delta, Empty, Icon, Msg, PlatformTag, Seg, Sheet, Skeleton, StatusText } from '../components/ui'
 import { addDays, cap, dayKey, fmtDateTime, fmtTime, num, sameDay, short, startOfWeek, toLocalInput } from '../format'
 import { useDesktop } from '../hooks'
@@ -84,7 +85,7 @@ function DayStats({ d }: { d: CalendarDay | undefined }) {
 export default function Planning() {
   const desktop = useDesktop()
   const flash = (useLocation().state as { flash?: string } | null)?.flash
-  const { group } = useSession()
+  const { group, accounts } = useSession()
   const [view, setView] = useState<View>(desktop ? 'week' : 'agenda')
   const [anchor, setAnchor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => dayKey(new Date()))
@@ -185,7 +186,7 @@ export default function Planning() {
     <>
       <div className="page-head"><div><h1>{t('Planning')}</h1><p>{t('Ce qui est parti, avec ses chiffres, et ce qui va partir.')}</p></div></div>
       <NoAccount title={t('Connectez votre premier compte')} icon="calendar">
-        {t('Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube et Instagram, et ce qui va partir. Connectez un compte pour le remplir.')}
+        {t('Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube, Instagram, Threads et Facebook, et ce qui va partir. Connectez un compte pour le remplir.')}
       </NoAccount>
     </>
   )
@@ -223,7 +224,7 @@ export default function Planning() {
         </div>
       </div>
       <div className="chips" role="group" aria-label={t('Plateformes')}>
-        {PLATFORMS.map(p => (
+        {chipPlatforms(accounts).map(p => (
           <button key={p} type="button" className="chip" aria-pressed={platforms.includes(p)} onClick={() => togglePlatform(p)}>
             <PlatformLogo platform={p} size={14} />{PLATFORM_LABEL[p]}
           </button>

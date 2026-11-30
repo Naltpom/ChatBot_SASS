@@ -39,7 +39,7 @@ export default function MentionsLegales() {
 
         <h2 id="editeur">Éditeur</h2>
         <ul>
-          <li><strong>Éditeur :</strong> {EDITOR.name}, personne physique</li>
+          <li><strong>Éditeur :</strong> {`${EDITOR.name}, personne physique`}</li>
           <li><strong>Adresse :</strong> {EDITOR.address}</li>
           <li><strong>Contact :</strong> <a href={`mailto:${EDITOR.email}`}>{EDITOR.email}</a></li>
           {EDITOR.phone && <li><strong>Téléphone :</strong> {EDITOR.phone}</li>}

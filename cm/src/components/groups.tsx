@@ -22,6 +22,7 @@ import { SearchBox } from './list'
 import { PlatformLogo } from './PlatformLogo'
 import { Avatar, GroupDot, Icon, Msg, Seg, Sheet } from './ui'
 import { confirmDialog } from './confirm'
+import { connectChoices } from '../pages/accounts-logic'
 
 export const COLOR_LABEL: Record<GroupColor, string> = { blue: 'Bleu', orange: 'Orange', green: 'Vert', purple: 'Violet', pink: 'Rose', teal: 'Turquoise', amber: 'Ambre', slate: 'Gris',
   red: 'Rouge', indigo: 'Indigo', cyan: 'Cyan', lime: 'Citron vert', rose: 'Framboise', sky: 'Ciel', emerald: 'Émeraude', brown: 'Marron' }
@@ -340,7 +341,7 @@ export function GroupEditor({ group, onClose, onSaved }: { group: ManagedGroup |
 // ---------------------------------------------------------------------------
 
 export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose: () => void; onChanged: (text?: string) => void }) {
-  const { accounts, spaces, reloadGroups, refresh } = useSession()
+  const { accounts, spaces, reloadGroups, refresh, config } = useSession()
   const shares = useLoad(() => getGroupShares(g.id), [g.id])
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
@@ -444,7 +445,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
                 : t('Aucun autre compte dans cet espace : connectez-en un directement dans ce groupe, il y entre tout de suite.'))
               : t('Ajouter un de vos comptes à ce groupe : connectez-le ici, il y entre tout de suite.')}</span>
             <div className="row" style={{ gap: 6 }}>
-              {(['tiktok', 'youtube', 'instagram'] as Platform[]).map(p => (
+              {connectChoices(config).map(p => (
                 <button key={p} type="button" className="btn btn-sm" disabled={busy === `c${p}`} onClick={() => connect(p)}>
                   <PlatformLogo platform={p} size={16} />{PLATFORM_LABEL[p]}
                 </button>

@@ -1,8 +1,8 @@
 // Commentaires et messages de tous les comptes, au même endroit. Filtrés par la barre de comptes.
-// - À traiter : répondre, réponse privée (Instagram), masquer, ignorer ; recherche et tri par l'API.
+// - À traiter : répondre, réponse privée (Instagram, Facebook), masquer, ignorer ; recherche et tri par l'API.
 // - Mot-clé : réponses automatiques (components/KeywordRules.tsx) : qui écrit BETA, SHEET… reçoit le message
 //   en privé puis une réponse publique ; sinon la liste des personnes à contacter, une ligne par personne.
-// - Messages : conversations Instagram (fenêtre de 24 h imposée par Instagram).
+// - Messages : conversations Instagram et Messenger des Pages Facebook (fenêtre de 24 h imposée par Meta).
 // Sans la permission de la plateforme, l'écran le dit au lieu d'échouer en silence.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -10,7 +10,7 @@ import { CommentCard } from '../components/CommentCard'
 import { KeywordRules } from '../components/KeywordRules'
 import {
   ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
-  type Comment, type Conversation, type DmMessage, type InboxAccount,
+  type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount,
 } from '../api'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
 import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
@@ -79,11 +79,17 @@ function Todo({ canEdit }: { canEdit: boolean }) {
 
 function Messages({ accounts }: { accounts: InboxAccount[] }) {
   const { orgOf } = useSession()
-  const ig = accounts.filter(a => a.platform === 'instagram')
-  const [acc, setAcc] = useState<number | null>(ig.find(a => a.messages)?.id ?? ig[0]?.id ?? null)
-  const current = ig.find(a => a.id === acc)
-  const org = current ? orgOf('instagram', current.id) : null
-  const convs = useLoad(() => (current?.messages ? getConversations(org, current.id) : Promise.resolve(null as Conversation[] | null)), [acc, current?.messages])
+  // Comptes Instagram puis Pages Facebook (Messenger) ; choisis par « plateforme:id ».
+  const ig = accounts.filter(a => a.platform === 'instagram' || a.platform === 'facebook')
+    .sort((a, b) => (a.platform === b.platform ? 0 : a.platform === 'instagram' ? -1 : 1))
+  const keyOf = (a: InboxAccount) => `${a.platform}:${a.id}`
+  const first = ig.find(a => a.messages) ?? ig[0]
+  const [acc, setAcc] = useState<string | null>(first ? keyOf(first) : null)
+  const current = ig.find(a => keyOf(a) === acc)
+  const dm: DmPlatform = current?.platform === 'facebook' ? 'facebook' : 'instagram'
+  const fb = dm === 'facebook'
+  const org = current ? orgOf(current.platform, current.id) : null
+  const convs = useLoad(() => (current?.messages ? getConversations(org, current.id, dm) : Promise.resolve(null as Conversation[] | null)), [acc, current?.messages])
   const [open, setOpen] = useState<Conversation | null>(null)
   const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null } | null>(null)
   const [text, setText] = useState('')
@@ -92,7 +98,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
   useEffect(() => {
     setThread(null)
     if (!open || !current) return
-    const load = () => getConversation(org, current.id, open.id).then(setThread).catch(e => setErr(errText(e)))
+    const load = () => getConversation(org, current.id, open.id, dm).then(setThread).catch(e => setErr(errText(e)))
     load()
     // Filet de sécurité si le direct (webhook) ne répond pas : relue toutes les 10 s (onglet visible seulement).
     const timer = window.setInterval(() => { if (!document.hidden) load() }, 10000)
@@ -108,7 +114,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
   // En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; la page relit aussitôt.
   const live = useRef<() => void>(() => {})
   live.current = () => {
-    if (open && current) getConversation(org, current.id, open.id).then(setThread).catch(() => {})
+    if (open && current) getConversation(org, current.id, open.id, dm).then(setThread).catch(() => {})
     // La liste d'Instagram se met à jour quelques secondes après le message : relue tout de suite, puis 4 s après.
     convs.reload(); window.setTimeout(() => convs.reload(), 4000)
   }
@@ -118,7 +124,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
     ;(async () => {
       while (alive) {
         try {
-          const r = await waitDm(org, current.id, since)
+          const r = await waitDm(org, current.id, since, dm)
           if (!alive) break
           if (r.changed) live.current()
           since = r.at
@@ -126,13 +132,15 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
       }
     })()
     return () => { alive = false }
-  }, [current?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!ig.length) return <Empty title={t('Aucun compte Instagram')} icon="comment">{t('Les messages privés concernent Instagram.')}</Empty>
+  }, [acc, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ig.length) return <Empty title={t('Aucun compte Instagram ni Page Facebook')} icon="comment">{t('Les messages privés concernent Instagram et les Pages Facebook (Messenger).')}</Empty>
+  // Facebook : `with` est un nom affiché (pas de @).
+  const who = (c: Conversation) => (fb ? c.with : `@${c.with}`)
   return (
     <div className="col" style={{ gap: 12 }}>
       {ig.length > 1 && (
-        <select className="select" aria-label={t('Compte Instagram')} value={acc ?? ''} onChange={e => { setAcc(Number(e.target.value)); setOpen(null) }}>
-          {ig.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+        <select className="select" aria-label={t('Compte')} value={acc ?? ''} onChange={e => { setAcc(e.target.value); setOpen(null) }}>
+          {ig.map(a => <option key={keyOf(a)} value={keyOf(a)}>{a.name} · {PLATFORM_LABEL[a.platform]}</option>)}
         </select>
       )}
       {current && !current.messages && <Msg>{current.source === 'routine' ? t('Les messages de ce compte (géré par la routine) se lisent dans Instagram.') : current.notice}</Msg>}
@@ -143,7 +151,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
             <li key={c.id}>
               <button type="button" className="menu-item grow" style={{ textAlign: 'left' }} onClick={() => setOpen(c)}>
                 <span className="grow col" style={{ minWidth: 0, gap: 0 }}>
-                  <span className="strong ellipsis">@{c.with}</span>
+                  <span className="strong ellipsis">{who(c)}</span>
                   <span className="tiny muted ellipsis">{c.last_from_me ? t('Vous : ') : ''}{c.last}</span>
                 </span>
                 <Icon name="right" />
@@ -154,7 +162,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
         </ul>
       )}
       {open && current && (
-        <section className="card col" style={{ gap: 10 }} aria-label={t('Conversation avec @{name}', { name: open.with })}>
+        <section className="card col" style={{ gap: 10 }} aria-label={t('Conversation avec {name}', { name: who(open) })}>
           <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(null)}><Icon name="left" />{t('Conversations')}</button>
           {err && <Msg kind="err">{err}</Msg>}
           {!thread && <Skeleton h={60} n={2} />}
@@ -168,7 +176,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
               const msg = text.trim()
               if (!msg || sending) return          // un seul envoi à la fois (double clic)
               setErr(''); setSending(true); setText('')
-              try { await sendDm(org, current.id, open.id, open.with_id || '', msg); setThread(await getConversation(org, current.id, open.id)) }
+              try { await sendDm(org, current.id, open.id, open.with_id || '', msg, dm); setThread(await getConversation(org, current.id, open.id, dm)) }
               catch (ex) { setErr(errText(ex)); setText(msg) }
               finally { setSending(false) }
             }}>
@@ -176,8 +184,12 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
               <button className="btn btn-primary" disabled={!text.trim() || sending}>{sending ? t('Envoi…') : t('Envoyer')}</button>
             </form>
           ) : (
-            <p className="small muted" style={{ margin: 0 }}>{t('Instagram n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')}
-              {open.with && <> <a href={`https://ig.me/m/${open.with}`} target="_blank" rel="noreferrer">{t('Écrire depuis Instagram')}</a></>}</p>
+            fb ? (
+              <p className="small muted" style={{ margin: 0 }}>{t('Messenger n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne. Répondez depuis la boîte de réception de la Page.')}</p>
+            ) : (
+              <p className="small muted" style={{ margin: 0 }}>{t('Instagram n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')}
+                {open.with && <> <a href={`https://ig.me/m/${open.with}`} target="_blank" rel="noreferrer">{t('Écrire depuis Instagram')}</a></>}</p>
+            )
           ))}
         </section>
       )}
@@ -214,11 +226,11 @@ export default function Comments() {
       <div className="page-head"><div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer un lien par mot-clé.')}</p></div></div>
       {nothing === 'none' ? (
         <NoAccount title={t('Connectez un compte pour recevoir vos commentaires')} icon="comment">
-          {t('Cette page rassemble les commentaires et les messages de vos vidéos YouTube et Instagram, pour y répondre au même endroit.')}
+          {t('Cette page rassemble les commentaires et les messages de vos publications YouTube, Instagram, Threads et Facebook, pour y répondre au même endroit.')}
         </NoAccount>
       ) : (
         <NoAccount title={t('TikTok ne permet pas de lire les commentaires')} icon="comment">
-          {t('TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube ou Instagram pour les retrouver ici.')}
+          {t('TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube, Instagram, Threads ou une Page Facebook pour les retrouver ici.')}
         </NoAccount>
       )}
     </>
