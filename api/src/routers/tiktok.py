@@ -298,6 +298,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     dans le tenant d'origine (upsert tenant + open_id)."""
     _require_enabled()
     from src.services import cm_debug
+    body.code, body.state = body.code.split("#")[0], body.state.split("#")[0]     # fragment collé par l'app
     try:
         claims = jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
     except JWTError as e:
