@@ -1,6 +1,7 @@
 // Appels et types de l'écran Comptes et de la fiche compte (refonte « comptes »).
 import { type Account, type Me, type Platform } from './api'
 import { call } from './http'
+import { accountsAllPath, erasePath } from '../core/api-paths.ts'
 
 /** Compte de la vue « Tous », avec les droits du propriétaire (déconnecter, changer de propriétaire, réglages).
  *  `can_manage` absent (ancien serveur) : on retombe sur « admin et à moi ». */
@@ -11,7 +12,7 @@ export const canReconnect = (a: ManagedAccount) => a.can_reconnect ?? (canManage
 
 /** Tous mes comptes et ceux partagés avec moi, quel que soit le filtre « Afficher » (la page Comptes l'ignore),
  *  y compris les comptes déconnectés gardés (`status: 'disconnected'`, en fin de liste). */
-export const getAllAccounts = () => call<ManagedAccount[]>('/api/cm/accounts?scope=all&disconnected=1')
+export const getAllAccounts = () => call<ManagedAccount[]>(accountsAllPath())
 
 // « Supprimer les données » d'un compte déconnecté (propriétaire seulement ; api/src/services/cm_account_data.py).
 export type ErasePosts = 'future' | 'all'
@@ -28,16 +29,14 @@ export interface EraseResult {
   ok: boolean; account: string | null; targets_deleted: number; posts_deleted: number; posts_kept_for_others: number
   groups_left: number; groups_deleted: string[]; drive_files_trashed: number
 }
-const eraseUrl = (a: Pick<Account, 'platform' | 'id' | 'org_id'>, tail = '') =>
-  `/api/cm/accounts/${a.platform}/${a.id}/erase${tail}${a.org_id != null ? `?org_id=${a.org_id}` : ''}`
 const post = <T>(path: string, body?: unknown) => call<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 export const erasePreview = (a: Pick<Account, 'platform' | 'id' | 'org_id'>, posts: ErasePosts) =>
-  call<ErasePreview>(`${eraseUrl(a)}${a.org_id != null ? '&' : '?'}posts=${posts}`)
+  call<ErasePreview>(erasePath(a, '', posts))
 /** Code à 6 chiffres par e-mail (exigé pour supprimer aussi les fichiers du Drive). */
 export const eraseCode = (a: Pick<Account, 'platform' | 'id' | 'org_id'>) =>
-  post<{ ticket: string; email: string; expires_in: number }>(eraseUrl(a, '/code'))
+  post<{ ticket: string; email: string; expires_in: number }>(erasePath(a, '/code'))
 export const eraseAccount = (a: Pick<Account, 'platform' | 'id' | 'org_id'>, body: { posts: ErasePosts; drive: boolean; ticket?: string; code?: string }) =>
-  post<EraseResult>(eraseUrl(a), body)
+  post<EraseResult>(erasePath(a), body)
 
 /** Équipe Chapote (`/api/auth/me` le renvoie ; absent du type Me de l'app). */
 export const isSuperadmin = (me: Me | null) => !!(me as (Me & { is_superadmin?: boolean }) | null)?.is_superadmin

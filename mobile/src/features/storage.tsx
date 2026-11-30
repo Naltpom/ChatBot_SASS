@@ -6,7 +6,7 @@ import { openAuthorize, startDriveOAuth, type Space, type Storage } from '../lib
 import { fmtSize } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useSession } from '../lib/session'
-import { useSetupOrg } from './steps'
+import { driveSpace } from '../core/spaces.ts'
 import { Button, Msg, Txt } from '../ui/kit'
 import { radius, useTheme } from '../ui/theme'
 
@@ -19,10 +19,8 @@ export const storageHref = (org: number | null) => ({ pathname: '/storage' as co
 export function useStorageOrg(): number | null {
   const { org: param } = useLocalSearchParams<{ org?: string }>()
   const { org, spaces } = useSession()
-  const setup = useSetupOrg()
-  if (param === 'perso') return null
-  if (param && /^\d+$/.test(param)) return Number(param)
-  return (spaces.find(s => s.org_id === org)?.accounts ?? 0) > 0 ? org : setup
+  const asked = param === 'perso' ? null : param && /^\d+$/.test(param) ? Number(param) : undefined
+  return driveSpace(spaces, org, asked)              // règle commune avec le site (src/core/spaces.ts)
 }
 
 export const storageLater = (org: number | null) => `cm.storage-later.${org ?? 'perso'}`

@@ -24,7 +24,8 @@ import { LaunchCover, launchDone } from '../ui/LaunchCover'
 import { loadFonts } from '../ui/fonts'
 import { takeResume } from '../lib/app-icon'
 import { useExplored } from '../lib/explore'
-import { useNoAccount, useSetupOrg } from '../features/steps'
+import { useNoAccount } from '../features/steps'
+import { driveSpace } from '../core/spaces.ts'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { PageTitle } from '../ui/ScopeBar'
@@ -63,8 +64,7 @@ function Gate() {
   useEffect(() => { if (me?.id) autoEnablePush() }, [me?.id])
   // Espace sans Drive (obligatoire pour publier) : écran « Connecter votre Google Drive » une fois par jour au plus.
   // Le Drive de l'espace des comptes (vue « Tous » = comptes perso, souvent vides : pas de Drive à y réclamer).
-  const setupOrg = useSetupOrg()
-  const driveOrg = (spaces.find(s => s.org_id === org)?.accounts ?? 0) > 0 ? org : setupOrg
+  const driveOrg = driveSpace(spaces, org)           // règle commune avec le site (src/core/spaces.ts)
   const storageState = spaces.find(s => s.org_id === driveOrg)?.storage?.state
   // Sans aucun compte (« Explorer d'abord ») : pas de Drive à réclamer, le Planning propose d'abord un compte.
   const noAccount = useNoAccount()

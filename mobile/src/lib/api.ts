@@ -7,7 +7,9 @@ import { API_URL, ApiError, authHeaders, call, callPage, fetchLaunchStatus, type
 export { ApiError, type Page }
 
 
-export type Platform = 'tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook'
+// Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
+import type { AccountStatus, GroupColor, Platform } from '../core/types.ts'
+export type { AccountStatus, GroupColor, Platform }
 export const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram', threads: 'Threads', facebook: 'Facebook' }
 /** Plateformes Meta connectées par Chapote (Instagram, Threads, Pages Facebook) : routes /api/cm/<plateforme>/… */
@@ -23,7 +25,6 @@ export interface Stats {
   followers: number | null; views: number | null; likes: number | null; videos: number | null
   updated_at: string | null; error: string | null; delta_followers?: number | null; delta_views?: number | null
 }
-export type AccountStatus = 'connected' | 'update_permissions' | 'expired' | 'disconnected'
 export interface Account {
   platform: Platform; id: number; name: string | null; avatar_url: string | null
   needs_reconnect: boolean; can_publish: boolean; stats_available: boolean; connected_at: string | null
@@ -90,8 +91,6 @@ export interface DriveStorage {
   assign: { accounts?: [Platform, number][]; groups?: number[] } | null; state: StorageState; error?: string | null
 }
 export const getStorages = (org: number | null) => call<Storage & { storages: DriveStorage[] }>(`/api/cm/drive/storages${q(org)}`)
-export type GroupColor = 'blue' | 'orange' | 'green' | 'purple' | 'pink' | 'teal' | 'amber' | 'slate'
-  | 'red' | 'indigo' | 'cyan' | 'lime' | 'rose' | 'sky' | 'emerald' | 'brown'
 export const GROUP_COLORS: GroupColor[] = ['blue', 'sky', 'cyan', 'teal', 'emerald', 'green', 'lime', 'amber', 'orange', 'brown', 'red', 'rose', 'pink', 'purple', 'indigo', 'slate']
 export interface Group { id: number; name: string; color: GroupColor | null; accounts: { platform: Platform; id: number }[] }
 /** Périmètre affiché : un espace et, éventuellement, un groupe de comptes OU un seul compte ("tiktok:12"). */
