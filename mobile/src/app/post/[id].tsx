@@ -2,7 +2,7 @@
 // fiche vidéo, légende commune repliable, une carte par plateforme avec son état et ses actions.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Platform, Pressable, ScrollView, View } from 'react-native'
 import { downloadLink, getAsset, getCalendar, getPost, type CalendarItem, type Post } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -14,6 +14,7 @@ import { apiUrl, openLink, PostMedia } from '../../features/planning/media'
 import { PlatformCard } from '../../features/planning/PlatformCard'
 import { initialOpen, postItems, postWindow, splitCommon } from '../../features/planning/sheet'
 import { RightsBox } from '../../features/planning/RightsBox'
+import { canShare, saveToGallery, shareFile } from '../../features/planning/save'
 import { t } from '../../lib/i18n'
 
 export default function PublicationScreen() {
@@ -65,11 +66,26 @@ export default function PublicationScreen() {
   const duration = p.duration_sec ?? asset.data?.duration_sec ?? video?.duration_sec ?? null
   const at = items[0]?.at || p.targets[0]?.scheduled_at || p.created_at
   const thumb = video?.thumbnail_url || (asset.data?.thumbnail ? apiUrl(asset.data.thumbnail, org) : null)
-  // Téléchargement : lien signé ouvert dans le navigateur (qui enregistre le fichier) ; miniature choisie par la
-  // plateforme (pas d'image chez Chapote) : celle de la plateforme.
+  // Téléchargement dans l'app : Galerie puis partage proposé (avant : lien signé ouvert dans Chrome) ; miniature
+  // choisie par la plateforme (pas d'image chez Chapote) : celle de la plateforme, ouverte dans le navigateur.
   const download = async (kind: 'video' | 'thumbnail') => {
-    try { await openLink((await downloadLink(p.id, kind)).url) } catch (e) {
+    let url: string
+    try { url = (await downloadLink(p.id, kind)).url } catch (e) {
       if (kind === 'thumbnail' && thumb && !thumb.startsWith(apiUrl('', null))) { openLink(thumb); return }
+      showDialog(t('Téléchargement impossible'), (e as Error).message); return
+    }
+    try {
+      const saved = await saveToGallery(url)
+      if (Platform.OS === 'web') return
+      const mime = kind === 'video' ? 'video/mp4' : /\.png$/i.test(saved.uri) ? 'image/png' : 'image/jpeg'
+      const share = (await canShare())
+        ? [{ text: t('Partager'), onPress: () => { shareFile(saved.uri, mime, title).catch(() => {}) } }] : []
+      showDialog(
+        saved.gallery ? (kind === 'video' ? t('Vidéo enregistrée dans la Galerie') : t('Miniature enregistrée dans la Galerie'))
+          : t('Accès à la Galerie refusé'),
+        saved.gallery ? undefined : t('Autorisez l’accès dans les réglages du téléphone, ou partagez le fichier.'),
+        [...share, { text: t('OK') }])
+    } catch (e) {
       showDialog(t('Téléchargement impossible'), (e as Error).message)
     }
   }
