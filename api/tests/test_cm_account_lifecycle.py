@@ -390,3 +390,33 @@ async def test_new_account_joins_the_other_accounts_and_move_from_perso(pg_sessi
         assert r.status_code == 200, r.text
     await pg_session.refresh(solo)
     assert solo.organization_id == org.id and solo.owner_user_id is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_delete_empty_team_only_when_really_empty(pg_session, cmenv, tiktok):
+    from src.models.user import Organization
+    from test_cm import _service
+    boss = await _user(pg_session, "a@t.dev")           # CM_SERVICE_USER_EMAIL des tests
+    other = await _user(pg_session, "b@t.dev")
+    empty = await _org(pg_session, boss)
+    full = await _org(pg_session, boss)
+    await _account(pg_session, org=full, by=boss, revoked_at=utcnow())     # même déconnecté, il bloque
+    shared = await _org(pg_session, boss, (other, "member"))
+    foreign = await _org(pg_session, other)
+    await pg_session.commit()
+    ids = (empty.id, full.id, shared.id, foreign.id)
+    async with Client(pg_session) as c:
+        h = _service(c.as_(boss))
+        r = await h.post("/api/cm/debug/delete-empty-team", json={"org_id": ids[1]})
+        assert r.status_code == 409 and "tiktok_accounts.organization_id" in r.json()["detail"]["blockers"], r.text
+        r = await h.post("/api/cm/debug/delete-empty-team", json={"org_id": ids[2]})
+        assert r.status_code == 409 and "memberships.organization_id" in r.json()["detail"]["blockers"]
+        assert (await h.post("/api/cm/debug/delete-empty-team", json={"org_id": ids[3]})).status_code == 403
+        r = await h.post("/api/cm/debug/delete-empty-team", json={"org_id": ids[0]})
+        assert r.status_code == 200 and r.json()["empty"] is True and r.json()["dry_run"] is True
+        r = await h.post("/api/cm/debug/delete-empty-team", json={"org_id": ids[0], "dry_run": False})
+        assert r.status_code == 200 and r.json()["deleted"] is True, r.text
+    pg_session.expire_all()
+    assert await pg_session.get(Organization, ids[0]) is None
+    assert await pg_session.get(Organization, ids[1]) is not None
