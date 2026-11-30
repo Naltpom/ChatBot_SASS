@@ -18,6 +18,7 @@ import { drivePromptHere } from '../lib/nav-logic'
 import { IdentityProvider, useIdentity } from '../lib/identity'
 import { ShareProvider, useSharedVideo } from '../lib/share'
 import { launchUpdateChecked, UpdateBanner, useAppUpdate } from '../lib/app-update'
+import { StoreUpdateBanner, useStoreUpdate } from '../lib/store-update'
 import { ThemeProvider, useTheme } from '../ui/theme'
 import { DialogHost } from '../ui/dialog'
 import { LaunchCover, launchDone } from '../ui/LaunchCover'
@@ -60,6 +61,8 @@ function Gate() {
   const explored = useExplored(me?.id)
   usePushRouting()
   const updateReady = useAppUpdate()
+  // Nouvelle version sur le store : son bandeau passe avant celui des mises à jour sans réinstaller.
+  const storeUpdate = useStoreUpdate()
   useEffect(() => { if (me?.id) autoEnablePush() }, [me?.id])
   // Espace sans Drive (obligatoire pour publier) : écran « Connecter votre Google Drive » une fois par jour au plus.
   const storageState = spaces.find(s => s.org_id === org)?.storage?.state
@@ -153,7 +156,8 @@ function Gate() {
         <Stack.Screen name="maintenance" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       </Stack>
       <LegalBanner />
-      <UpdateBanner visible={updateReady} />
+      <StoreUpdateBanner update={storeUpdate} />
+      <UpdateBanner visible={updateReady && !storeUpdate.visible} />
     </>
   )
 }
