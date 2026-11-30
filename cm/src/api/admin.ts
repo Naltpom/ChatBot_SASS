@@ -37,6 +37,7 @@ export interface AdminDashboard {
   notifications: { types: number; overridden: number }
   legal: { kind: LegalKind; title: string; current: number | null; upcoming: number | null; draft: boolean }[]
   changelog: { published: number; drafts: number; last: string | null }
+  stories: Record<StoryStatus, number>
 }
 export const getAdminDashboard = () => call<AdminDashboard>('/api/cm/admin')
 
@@ -78,3 +79,16 @@ export const getAdminNews = () => call<AdminNews[]>('/api/cm/admin/changelog')
 export const createAdminNews = (fields: NewsFields) => send<AdminNews>('POST', '/api/cm/admin/changelog', fields)
 export const updateAdminNews = (id: number, fields: NewsFields) => send<AdminNews>('PATCH', `/api/cm/admin/changelog/${id}`, fields)
 export const deleteAdminNews = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/admin/changelog/${id}`)
+
+// ---------- User stories (fonctionnalités imaginées, pas encore faites) ----------
+export type StoryStatus = 'idea' | 'planned' | 'in_progress' | 'done' | 'dropped'
+export type StoryPriority = 'high' | 'medium' | 'low'
+export interface UserStory {
+  id: number; title: string; story: string; details: string | null; area: string | null
+  status: StoryStatus; priority: StoryPriority; created_at: string; updated_at: string
+}
+export type StoryFields = Partial<Pick<UserStory, 'title' | 'story' | 'details' | 'area' | 'status' | 'priority'>>
+export const getUserStories = () => call<UserStory[]>('/api/cm/admin/user-stories')
+export const createUserStory = (fields: StoryFields) => send<UserStory>('POST', '/api/cm/admin/user-stories', fields)
+export const updateUserStory = (id: number, fields: StoryFields) => send<UserStory>('PATCH', `/api/cm/admin/user-stories/${id}`, fields)
+export const deleteUserStory = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/admin/user-stories/${id}`)

@@ -477,6 +477,10 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
 - `/admin/nouveautes` : journal « Quoi de neuf » (site, app ou les deux ; une date future le programme), lu sur
   `/quoi-de-neuf` (web, avec le point « N nouveautés » du menu de l'avatar) et `whats-new` (app, feuille « Moi »,
   `FEATURES.whatsNew`) : `GET /api/cm/changelog?platform=`, `/changelog/unseen`, `POST /changelog/seen`.
+- `/admin/user-stories` : carnet des fonctionnalités imaginées qu'on ne fait pas tout de suite (titre, récit
+  « En tant que…, je veux…, afin de… », détails en Markdown, domaine, état idée → prévue → en cours → faite /
+  abandonnée, priorité). Interne : rien n'est montré aux utilisateurs (`services/cm_user_stories.py`, table
+  `cm_user_stories`).
 
 Routes `api/src/routers/cm_admin.py` (superadmin) et `cm_admin_public.py`, modèles `models/cm_admin.py`, tests
 `api/tests/test_cm_admin.py`. `/promo` n'en fait pas partie : c'est un outil personnel.
