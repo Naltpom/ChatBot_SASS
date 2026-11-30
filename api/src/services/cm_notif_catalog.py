@@ -35,13 +35,14 @@ logger = logging.getLogger(__name__)
 
 LEVELS = ("critique", "important", "info")
 CHANNELS = ("phone", "web", "email")
-CATEGORIES = ("important", "publications", "communaute", "partage", "securite")
+CATEGORIES = ("important", "publications", "communaute", "partage", "securite", "admin")
 CATEGORY_LABEL = {
     "important": ("Important", "Important"),
     "publications": ("Publications", "Posts"),
     "communaute": ("Communauté", "Community"),
     "partage": ("Partage", "Sharing"),
     "securite": ("Sécurité", "Security"),
+    "admin": ("Administration", "Administration"),
 }
 LEVEL_LABEL = {"critique": ("Critique", "Critical"), "important": ("Important", "Important"), "info": ("Info", "Info")}
 PLATFORMS = ("tiktok", "youtube", "instagram")
@@ -64,6 +65,7 @@ class NotifType:
     quiet_when_on_site: bool = True              # pas de téléphone si la personne est sur le site au même moment
     bell_kind: str = ""                          # cm_notifications.kind (stable : lu par les apps déjà installées)
     legacy: Optional[str] = None                 # ancienne clé du réglage par appareil (« draft » …)
+    staff_only: bool = False                     # seulement pour l'administration de la plateforme (superadmin)
 
     def text(self, lang: Optional[str]) -> tuple[str, str]:
         return (self.label_en, self.description_en) if lang == "en" else (self.label, self.description)
@@ -118,6 +120,10 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "Une connexion à votre compte depuis un appareil inconnu.", "A sign-in to your account from an unknown device.",
               "securite", "critique", email=True, always=("bell", "email"), account=False, quiet_when_on_site=False,
               bell_kind="new_login"),
+    NotifType("beta_signup", "Nouvel inscrit sur la bêta", "New beta sign-up",
+              "Quelqu’un rejoint la bêta (où il s’est arrêté dans le questionnaire), ou revient le finir.",
+              "Someone joins the beta (and where they stopped in the questions), or comes back to finish.",
+              "admin", "info", account=False, quiet_when_on_site=False, staff_only=True, bell_kind="beta_signup"),
 )}
 
 # Ancienne clé du réglage par appareil (app déjà installée, ancien site) → type du catalogue.
@@ -126,7 +132,7 @@ LEGACY_KEYS: dict[str, str] = {t.legacy: t.key for t in TYPES.values() if t.lega
 BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "draft": "tiktok_inbox",
                               "comments": "comments", "messages": "messages", "storage": "storage",
                               "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
-                              "invitation": "invitation"}
+                              "invitation": "invitation", "beta_signup": "beta_signup"}
 
 
 def email_offered(t: NotifType, level: str) -> bool:

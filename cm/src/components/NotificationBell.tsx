@@ -20,12 +20,12 @@ import { Icon, type IconName } from './ui'
 const REFRESH_MS = 60_000
 const KIND_ICON: Record<NotifKind, IconName> = {
   published: 'check', failed: 'info', draft: 'edit', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'link',
-  drafts_ready: 'video', new_login: 'shield', invitation: 'users',
+  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users',
 }
 const FALLBACK: Record<NotifKind, string> = {
   published: '/planning', failed: '/planning', draft: '/planning', comments: '/commentaires',
   messages: '/commentaires?vue=messages', storage: '/reglages/stockage', reconnect: '/comptes',
-  drafts_ready: '/a-valider', new_login: '/reglages/securite#appareils', invitation: '/partage',
+  drafts_ready: '/a-valider', new_login: '/reglages/securite#appareils', invitation: '/partage', beta_signup: '/admin/beta',
 }
 const linkOf = (n: Notif) => (n.data?.link && n.data.link.startsWith('/') && !n.data.link.startsWith('//') ? n.data.link : FALLBACK[n.kind] || '/planning')
 

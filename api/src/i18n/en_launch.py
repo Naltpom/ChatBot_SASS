@@ -9,33 +9,47 @@ EN = {
     "Compte introuvable.": "Account not found.",
     "Chapote CM n'est pas encore ouvert : passez CM_APP_AVAILABLE=true d'abord.":
         "Chapote CM is not open yet: set CM_APP_AVAILABLE=true first.",
-    "Bonne nouvelle : vous faites partie de la bêta de Chapote CM. Votre accès est ouvert.":
-        "Good news: you are part of the Chapote CM beta. Your access is open.",
-    "Pour l'app Android : rejoignez le test sur Google Play avec le compte Google que vous nous avez donné.":
-        "For the Android app: join the test on Google Play with the Google account you gave us.",
     "Google Play demande de garder l'app installée 14 jours pendant le test.":
         "Google Play asks testers to keep the app installed for 14 days during the test.",
-    "Vos retours sont la vraie monnaie de la bêta : répondez simplement à cet e-mail.":
-        "Your feedback is the real currency of the beta: just reply to this email.",
     "Nathan, créateur de Chapote": "Nathan, creator of Chapote",
-    "Votre accès à la bêta de Chapote CM": "Your access to the Chapote CM beta",
-    "Chapote CM est ouvert : vous pouvez planifier vos vidéos sur TikTok, YouTube et Instagram dès maintenant.":
-        "Chapote CM is open: you can schedule your videos on TikTok, YouTube and Instagram right now.",
-    "Vous recevez cet e-mail parce que vous avez demandé à être prévenu à l'ouverture.":
-        "You are receiving this email because you asked to be told when it opens.",
     "Chapote CM est ouvert": "Chapote CM is open",
-    "Votre place sur la liste de Chapote CM est réservée : vous êtes le n° {}.":
-        "Your spot on the Chapote CM waiting list is saved: you are number {}.",
-    "Nous ouvrons la bêta par petits groupes, pour écouter chaque retour. Vous recevrez un e-mail dès que votre accès est prêt.":
-        "We open the beta in small groups, so we can listen to every piece of feedback. You'll get an email as soon as your access is ready.",
-    "En attendant, complétez votre profil bêta (une minute) : c'est ce qui nous aide à choisir les premiers bêta-testeurs, et les testeurs de l'app Android passent en premier.":
-        "In the meantime, fill in your beta profile (one minute): it helps us pick the first beta testers, and Android app testers go first.",
-    "Une question, une idée ? Répondez simplement à cet e-mail.": "A question, an idea? Just reply to this email.",
-    "Votre place est réservée · Chapote CM": "Your spot is saved · Chapote CM",
     "Lien du test Android : {}": "Android test link: {}",
     "LISTE D'ATTENTE": "WAITING LIST",
+    "BÊTA PRIVÉE": "PRIVATE BETA",
+    "GOLDEN TICKET · BÊTA CHAPOTE CM": "GOLDEN TICKET · CHAPOTE CM BETA",
+    "Place réservée": "Spot saved",
+    "Inscrit le {}": "Joined on {}",
+    "Testeur Android": "Android tester",
+    "Testeur iPhone": "iPhone tester",
     "BÊTA": "BETA",
     "OUVERTURE": "LAUNCH",
-    "Compléter mon profil bêta": "Complete my beta profile",
     "Ouvrir Chapote CM": "Open Chapote CM",
+    # Questionnaire de la liste d'attente et e-mails (tutoiement en français)
+    "Salut {},": "Hi {},",
+    "Salut,": "Hi,",
+    "Bonne nouvelle : tu fais partie de la bêta de Chapote CM. Ton accès est ouvert.":
+        "Good news: you are part of the Chapote CM beta. Your access is open.",
+    "Pour l'app Android : rejoins le test sur Google Play avec le compte Google de ton téléphone.":
+        "For the Android app: join the test on Google Play with the Google account on your phone.",
+    "Tes retours sont la vraie monnaie de la bêta : réponds simplement à cet e-mail.":
+        "Your feedback is the real currency of the beta: just reply to this email.",
+    "Ton accès à la bêta de Chapote CM": "Your access to the Chapote CM beta",
+    "C'est validé : ton ticket pour la bêta de Chapote CM porte le n° {}.":
+        "You're in: your ticket for the Chapote CM beta is number {}.",
+    "J'ouvre la bêta par petits groupes, pour écouter chaque retour. Tu reçois un e-mail dès que ton accès est prêt.":
+        "I'm opening the beta in small groups, to listen to every piece of feedback. You'll get an email as soon as your access is ready.",
+    "Une question, une idée ? Réponds simplement à cet e-mail.": "A question, an idea? Just reply to this email.",
+    "Ton ticket n° {} · Chapote CM": "Your ticket no. {} · Chapote CM",
+    "Ton inscription à la bêta de Chapote CM n'est pas encore finalisée : il me reste deux ou trois questions à te poser pour la valider.":
+        "Your sign-up for the Chapote CM beta isn't finished yet: I still have two or three questions to ask you to confirm it.",
+    "Ça prend une minute, et c'est ce qui m'aide à choisir les premiers bêta-testeurs.":
+        "It takes a minute, and it's what helps me pick the first beta testers.",
+    "Il te reste deux ou trois réponses · Chapote CM": "Just two or three answers left · Chapote CM",
+    "Chapote CM est ouvert : tu peux planifier tes vidéos sur TikTok, YouTube et Instagram dès maintenant.":
+        "Chapote CM is open: you can schedule your videos on TikTok, YouTube and Instagram right now.",
+    "Tu reçois cet e-mail parce que tu as demandé à être prévenu à l'ouverture.":
+        "You are receiving this email because you asked to be told when it opens.",
+    "Voir mon ticket": "See my ticket",
+    "Nouvel inscrit sur la bêta": "New beta sign-up",
+    "Finaliser ma demande": "Finish my request",
 }

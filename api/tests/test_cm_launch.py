@@ -65,10 +65,8 @@ async def test_waitlist_blocks_new_accounts_only(pg_session, beta):
         assert me["access"] == "waitlist" and me["staff"] is False and me["position"] == 478 and me["total"] == 1
         assert me["entry"]["filled_at"] is None and me["entry"]["notify"] is True
         assert (await c.http.get("/api/cm/launch/me")).json()["total"] == 1      # pas de doublon
-        # E-mail « vous êtes sur la liste », une seule fois, avec le numéro.
-        welcome = [m for m in beta if m["to"] == ["new@t.dev"]]
-        assert len(welcome) == 1 and "n°\u00a0478" in welcome[0]["text"] and "réservée" in welcome[0]["subject"]
-        assert welcome[0]["kind"] == "cm_waitlist"                               # gabarit Chapote CM, pas chapote.fr
+        # Pas d'e-mail à l'arrivée : le ticket part quand le questionnaire est finalisé.
+        assert [m for m in beta if m["to"] == ["new@t.dev"]] == []
         assert (await c.http.get("/api/cm/public-config")).status_code == 200
         assert (await c.http.get("/api/cm/profile")).status_code == 200      # apparence et langue du compte
         for u in (old, tester, admin):
@@ -196,7 +194,9 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         data = (await h.get("/api/cm/launch/admin")).json()
         assert data["stats"]["prices"] == {"gratuit": 1, "0-5": 0, "5-10": 1, "10-20": 0, "20-50": 0, "50+": 0, "nsp": 0}
         del data["stats"]["prices"]
-        assert data["stats"] == {"total": 3, "android": 1, "android_beta": 0, "notify": 3, "beta": 0, "to_notify": 3}
+        assert data["stats"].pop("steps") == [1, 0, 0, 0, 0, 0, 0, 2] and data["stats"].pop("timing")["finished"] == 0
+        assert data["stats"] == {"total": 3, "android": 1, "ios": 0, "finished": 2, "android_beta": 0, "notify": 3, "beta": 0,
+                                 "to_notify": 3}
         assert [r["email"] for r in data["rows"]] == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
         assert data["rows"][2]["filled_at"] is None
         assert [r["email"] for r in (await h.get("/api/cm/launch/admin?only=android")).json()["rows"]] == ["a@t.dev"]
@@ -204,8 +204,8 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         # Pas encore de testeur accepté : la liste Google Play est vide.
         assert (await h.get("/api/cm/launch/admin/play.csv")).text.strip() == ""
         assert "a.phone@gmail.com" in (await h.get("/api/cm/launch/admin/play.csv?only_beta=false")).text
-        # Chaque inscrit a reçu une fois l'e-mail « vous êtes sur la liste ».
-        assert sorted(m["to"][0] for m in beta if m["error_label"] == "cm waitlist welcome") == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
+        # E-mail « ton ticket » : seulement ceux qui ont finalisé (formulaire de l'app mobile : final par défaut).
+        assert sorted(m["to"][0] for m in beta if m["error_label"] == "cm waitlist welcome") == ["a@t.dev", "b@t.dev"]
         # Accès bêta donné : e-mail avec le lien du test Android, accès ouvert.
         r = await h.post(f"/api/cm/launch/admin/{a.id}/access", json={"access": "beta"})
         assert r.status_code == 200 and r.json()["cm_access"] == "beta"
@@ -250,3 +250,192 @@ async def test_scheduled_opening(pg_session, beta, monkeypatch):
         st = (await c.http.get("/api/cm/launch/status")).json()
         assert st["available"] is True and st["opens_at"] is None and st["waitlist_count"] is None
         assert (await c.as_(u).get("/api/cm/config")).status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_questionnaire_drafts_networks_and_ticket_email(pg_session, beta):
+    """Questionnaire du site : une étape = un brouillon (final faux), plusieurs comptes par réseau, test iPhone ;
+    la finalisation pose filled_at et envoie l'e-mail du ticket, une fois."""
+    u = await _user(pg_session, "nathan.provost@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        assert (await h.get("/api/cm/launch/me")).json()["entry"]["step"] == 0
+        r = await h.put("/api/cm/launch/me", json={"role": "cm", "step": 2, "final": False})
+        e = r.json()["entry"]
+        assert r.status_code == 200 and e["step"] == 2 and e["filled_at"] is None and e["role"] == "cm"
+        # Retour en arrière : l'étape franchie ne recule pas.
+        assert (await h.put("/api/cm/launch/me", json={"role": "cm", "step": 1, "final": False})).json()["entry"]["step"] == 2
+        nets = [{"p": "instagram", "h": "@kiwi.signal"}, {"p": "tiktok", "h": ""}, {"p": "instagram", "h": "https://instagram.com/kiwi_two/"},
+                {"p": "youtube", "h": "ghosthands"}, {"p": "instagram", "h": "Kiwi.Signal"}]
+        r = await h.put("/api/cm/launch/me", json={"role": "cm", "accounts": "6-20", "networks": nets, "step": 4, "final": False})
+        e = r.json()["entry"]
+        assert e["networks"] == [{"p": "instagram", "h": "kiwi.signal"}, {"p": "instagram", "h": "kiwi_two"},
+                                 {"p": "youtube", "h": "@ghosthands"}]                          # vides et doublons retirés
+        assert (e["instagram"], e["tiktok"], e["youtube"]) == ("kiwi.signal", None, "@ghosthands")  # premier de chaque réseau
+        r = await h.put("/api/cm/launch/me", json={"networks": [{"p": "tiktok", "h": "pas un pseudo !"}], "final": False})
+        assert r.status_code == 422
+        assert (await h.put("/api/cm/launch/me", json={"networks": [{"p": "x", "h": "a"}], "final": False})).status_code == 422
+        assert not [m for m in beta if m["error_label"] == "cm waitlist welcome"]               # brouillons : pas d'e-mail
+        body = {"name": "Nathan Provost", "role": "cm", "accounts": "6-20", "price": "10-20", "networks": nets[:1],
+                "android": True, "ios": True, "notify": True, "message": "Gagner du temps"}
+        r = await h.put("/api/cm/launch/me", json=body)
+        e = r.json()["entry"]
+        assert e["step"] == 7 and e["filled_at"] is not None and e["ios"] is True and e["android"] is True
+        welcome = [m for m in beta if m["error_label"] == "cm waitlist welcome"]
+        assert len(welcome) == 1 and welcome[0]["kind"] == "cm_waitlist"
+        assert "n°\u00a0478" in welcome[0]["subject"] and welcome[0]["text"].startswith("Salut Nathan,")
+        assert "N°&nbsp;478" in welcome[0]["hero_html"] and "Testeur iPhone" in welcome[0]["hero_html"]   # ticket doré
+        # Modifier depuis le ticket : nouvelle finalisation, pas de second e-mail ; l'app mobile (sans ios) n'y touche pas.
+        await h.put("/api/cm/launch/me", json={**body, "price": "20-50"})
+        r = await h.put("/api/cm/launch/me", json={"role": "cm", "instagram": "kiwi.signal", "android": False})
+        assert r.json()["entry"]["ios"] is True and r.json()["entry"]["networks"] == [{"p": "instagram", "h": "kiwi.signal"}]
+        assert len([m for m in beta if m["error_label"] == "cm waitlist welcome"]) == 1
+        # Effacer : retour au début du questionnaire.
+        e = (await h.delete("/api/cm/launch/me")).json()["entry"]
+        assert e["step"] == 0 and e["networks"] == [] and e["ios"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_reminder_one_week_after_signup_once(pg_session, beta, monkeypatch):
+    from datetime import timedelta
+    from src.core.time import utcnow
+    from src.models.cm_launch import CmWaitlist
+    old = await _user(pg_session, "old.one@t.dev")
+    done = await _user(pg_session, "done@t.dev")
+    fresh = await _user(pg_session, "fresh@t.dev")
+    quiet = await _user(pg_session, "quiet@t.dev")
+    tester = await _user(pg_session, "tester@t.dev", cm_access="beta")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        for x in (old, done, fresh, quiet, tester):
+            await c.as_(x).get("/api/cm/launch/me")
+        await c.as_(done).put("/api/cm/launch/me", json={"role": "cm"})
+        await c.as_(quiet).delete("/api/cm/launch/me")                   # plus d'e-mails
+    week_ago = utcnow() - timedelta(days=8)
+    for x in (old, done, quiet, tester):
+        e = await pg_session.get(CmWaitlist, x.id)
+        if e is not None:
+            e.created_at = week_ago
+    await pg_session.commit()
+    assert await launch_router.remind_unfinished(pg_session) == 1
+    sent = [m for m in beta if m["error_label"] == "cm waitlist reminder"]
+    assert [m["to"] for m in sent] == [["old.one@t.dev"]] and sent[0]["kind"] == "cm_waitlist_reminder"
+    assert sent[0]["text"].startswith("Salut,") and "finalisée" in sent[0]["text"]       # nom tiré de l'adresse : pas de prénom
+    assert await launch_router.remind_unfinished(pg_session) == 0                        # une seule fois
+    monkeypatch.setattr(settings, "CM_APP_AVAILABLE", True)
+    e = await pg_session.get(CmWaitlist, old.id)
+    e.reminded_at = None
+    await pg_session.commit()
+    assert await launch_router.remind_unfinished(pg_session) == 0                        # ouvert à tous : plus de relance
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_chrono_bounded_by_server_time_frozen_and_ranked(pg_session, beta):
+    """Le chrono vient du site mais l'API le borne (temps écoulé côté serveur), le rend pour reprendre, le fige à la
+    finalisation, et classe « plus rapide que X % » à partir de 5 demandes chronométrées."""
+    from datetime import timedelta
+    from src.core.time import utcnow
+    from src.models.cm_launch import CmWaitlist
+    users = [await _user(pg_session, f"u{i}@t.dev") for i in range(5)]
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(users[0])
+        await h.get("/api/cm/launch/me")
+        tm = {"active_ms": 9000, "steps": {"intro": {"ms": 5000, "first_ms": 4000, "visits": 1}, "role": {"ms": 4000, "first_ms": 3500, "visits": 1}},
+              "backs": 0, "resumes": 0}
+        r = await h.put("/api/cm/launch/me", json={"role": "cm", "step": 2, "final": False, "timing": tm})
+        assert r.json()["entry"]["timing"]["active_ms"] == 9000                   # premier envoi : accepté (≤ 30 min)
+        # Aussitôt après : 10 minutes annoncées, mais le serveur n'a vu passer que quelques millisecondes.
+        assert (await h.post("/api/cm/launch/me/timing", json={**tm, "active_ms": 600_000, "backs": 2})).status_code == 204
+        e = (await h.get("/api/cm/launch/me")).json()["entry"]
+        assert 9000 <= e["timing"]["active_ms"] <= 9000 + 5_500 and e["timing"]["backs"] == 2
+        # Jamais en arrière.
+        await h.post("/api/cm/launch/me/timing", json={**tm, "active_ms": 1000})
+        assert (await h.get("/api/cm/launch/me")).json()["entry"]["timing"]["active_ms"] >= 9000
+        assert (await h.post("/api/cm/launch/me/timing", json={"active_ms": -1})).status_code == 422
+        assert (await h.post("/api/cm/launch/me/timing", json={"steps": {"pirate": {"ms": 1}}})).status_code == 422
+    # Une minute plus tard (côté serveur) : 40 s de plus sont crédibles.
+    e = await pg_session.get(CmWaitlist, users[0].id)
+    e.timing = {**e.timing, "last_at": (utcnow() - timedelta(minutes=1)).isoformat() + "Z"}
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(users[0])
+        r = await h.put("/api/cm/launch/me", json={"role": "cm", "timing": {"active_ms": 52_000, "backs": 2, "resumes": 1}})
+        e = r.json()["entry"]
+        assert e["timing"]["active_ms"] == 52_000 and e["timing"]["finished_at"] and e["timing"]["resumes"] == 1
+        assert r.json()["speed"] is None                                          # moins de 5 chronos : pas de classement
+        # Figé : une modification depuis le ticket ne change plus le temps, seulement le nombre de modifications.
+        r = await h.put("/api/cm/launch/me", json={"role": "agence", "timing": {"active_ms": 99_000, "edits": 1}})
+        assert r.json()["entry"]["timing"]["active_ms"] == 52_000 and r.json()["entry"]["timing"]["edits"] == 1
+        for i, ms in enumerate((20_000, 40_000, 70_000, 90_000), start=1):
+            await c.as_(users[i]).get("/api/cm/launch/me")
+            await c.as_(users[i]).put("/api/cm/launch/me", json={"role": "cm", "timing": {"active_ms": ms}})
+        me = (await c.as_(users[0]).get("/api/cm/launch/me")).json()
+        assert me["speed"] == {"faster_than": 50, "count": 5}                     # 2 plus lents sur les 4 autres
+        admin = await _user(pg_session, "root@t.dev", is_superadmin=True)
+        await pg_session.commit()
+        data = (await c.as_(admin).get("/api/cm/launch/admin")).json()
+        st = data["stats"]["timing"]
+        assert st["finished"] == 5 and st["total_median_ms"] == 52_000 and st["steps"]["intro"]["median_ms"] == 5000
+        assert st["steps"]["role"]["first_ms"] == 3500
+        row = next(r for r in data["rows"] if r["email"] == "u0@t.dev")
+        assert row["active_ms"] == 52_000
+        assert "temps_s" in (await c.as_(admin).get("/api/cm/launch/admin/export.csv")).text.splitlines()[0]
+        # Effacer : le chrono part aussi.
+        e = (await c.as_(users[0]).delete("/api/cm/launch/me")).json()["entry"]
+        assert e["timing"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admins_told_five_minutes_after_leaving_then_on_return(pg_session, beta):
+    """Pas de notification à l'arrivée : 5 minutes après la dernière action, « X a rejoint la bêta » avec où la
+    personne s'est arrêtée ; si elle revient finir, « X est de retour : … 100 % ». Une de chaque, par superadmin."""
+    from datetime import timedelta
+    from sqlalchemy import select
+    from src.core.time import utcnow
+    from src.models.cm_launch import CmWaitlist
+    from src.models.cm_notifications import CmNotification
+    root = await _user(pg_session, "root@t.dev", is_superadmin=True)
+    root2 = await _user(pg_session, "root2@t.dev", is_superadmin=True)
+    other = await _user(pg_session, "x@t.dev", cm_access="actif")   # a l'app (sinon la garde répond 403)
+    manon = await _user(pg_session, "manon.r@t.dev")
+    manon.name = "Manon Robert"
+    fast = await _user(pg_session, "fast@t.dev")
+    fast.name = "Léo"
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        await c.as_(manon).get("/api/cm/launch/me")
+        await c.as_(manon).put("/api/cm/launch/me", json={"role": "cm", "accounts": "2-5", "step": 3, "final": False})
+        await c.as_(fast).get("/api/cm/launch/me")
+        await c.as_(fast).put("/api/cm/launch/me", json={"role": "agence", "accounts": "6-20", "price": "10-20",
+                                                         "networks": [{"p": "tiktok", "h": "leo"}], "timing": {"active_ms": 48_000}})
+    bells = lambda: pg_session.execute(select(CmNotification).order_by(CmNotification.id))  # noqa: E731
+    assert await launch_router.notify_admins_due(pg_session) == 0                # encore actifs : on attend
+    later = utcnow() + timedelta(minutes=6)
+    assert await launch_router.notify_admins_due(pg_session, now=later) == 4      # 2 personnes × 2 superadmins
+    assert await launch_router.notify_admins_due(pg_session, now=later) == 0      # une seule fois
+    rows = (await bells()).scalars().all()
+    mine = {(r.title, r.body) for r in rows if r.user_id == root.id}
+    assert ("Manon a rejoint la bêta", "A quitté la page à 60 % (question : Réseaux).") in mine
+    assert ("Léo a rejoint la bêta et a terminé le questionnaire, hourra !",
+            "Agence · 6 à 20 comptes · 10 à 20 €/mois · 1 compte indiqué · bouclé en 48 s") in mine
+    assert {r.user_id for r in rows} == {root.id, root2.id} and all(r.kind == "beta_signup" for r in rows)
+    assert rows[0].data["link"] == "/admin/beta"
+    # Manon revient finir : une seconde notification, 5 minutes après.
+    async with Client(pg_session) as c:
+        await c.as_(manon).put("/api/cm/launch/me", json={"role": "cm", "accounts": "2-5", "price": "nsp"})
+    assert await launch_router.notify_admins_due(pg_session) == 0                # vient de finir : on attend
+    assert await launch_router.notify_admins_due(pg_session, now=utcnow() + timedelta(minutes=6)) == 2
+    titles = [r.title for r in (await bells()).scalars().all() if r.user_id == root.id]
+    assert titles[-1] == "Manon est de retour : questionnaire terminé à 100 %, chouette !"
+    assert (await pg_session.get(CmWaitlist, manon.id)).admin_notice == "done"
+    # Réglages des notifications : le type n'apparaît qu'aux superadmins.
+    async with Client(pg_session) as c:
+        keys = lambda r: [t["key"] for t in r.json()["types"]]  # noqa: E731
+        assert "beta_signup" in keys(await c.as_(root).get("/api/cm/notifications/settings"))
+        assert "beta_signup" not in keys(await c.as_(other).get("/api/cm/notifications/settings"))

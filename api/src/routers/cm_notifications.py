@@ -171,6 +171,8 @@ async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Op
         t = catalog.TYPES[entry["key"]]
         if t.platforms is not None and not any(t.applies(p, m) for p, m in present):
             continue
+        if t.staff_only and not user.is_superadmin:
+            continue
         entry["channels"] = {c: {"on": prefs.channel_on(t.key, c), "locked": c in t.always}
                              for c in catalog.CHANNELS if c != "email" or entry["email_offered"]}
         types.append(entry)
@@ -183,7 +185,8 @@ async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Op
                                  .order_by(CmWebPushSubscription.id))).scalars().all()
     return {
         "types": types,
-        "categories": [{"key": k, "label": v[1] if lang == "en" else v[0]} for k, v in catalog.CATEGORY_LABEL.items()],
+        "categories": [{"key": k, "label": v[1] if lang == "en" else v[0]} for k, v in catalog.CATEGORY_LABEL.items()
+                       if k != "admin" or user.is_superadmin],
         "accounts": accounts,
         "devices": {
             "phones": [{"id": d.id, "name": d.name, "platform": d.platform, "enabled": d.enabled,

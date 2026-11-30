@@ -13,7 +13,8 @@
   cibles arrivées à leur heure, suivi des envois, jetons Instagram, relevés des
   statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées,
   e-mails des nouvelles versions des textes légaux (services/cm_legal.py, par lots), comptes provisoires des
-  parcours d'inscription arrivés au bout de leur temps (services/cm_provisional.purge_expired, chaque minute).
+  parcours d'inscription arrivés au bout de leur temps (services/cm_provisional.purge_expired, chaque minute),
+  relance de la liste d'attente une semaine après l'inscription (routers/cm_launch.remind_due, chaque heure).
 
 Aucun jeton ni lien signé n'est jamais loggé.
 """
@@ -698,10 +699,18 @@ async def housekeeping(db: AsyncSession) -> None:
     await cm_push.purge(db)
 
 
+async def waitlist_reminders(db: AsyncSession) -> None:
+    """Relance des inscrits de la liste d'attente qui n'ont pas finalisé le questionnaire (routers/cm_launch.py)."""
+    from src.routers import cm_launch as launch_router
+    await launch_router.remind_due(db)
+    await launch_router.notify_admins_due(db)      # « X a rejoint la bêta… » aux superadmins, 5 min après
+
+
 async def tick(db: AsyncSession) -> None:
     for step in (dispatch_due, follow_pending, refresh_instagram_tokens, sync_due, cleanup,
                  cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published, cm_inbox.sync_due,
-                 cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, housekeeping):
+                 cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
+                 housekeeping):
         try:
             await step(db)
         except Exception:
