@@ -5,15 +5,25 @@
 import { useEffect, useState } from 'react'
 import { getAdminLevels, resetAdminLevel, setAdminLevel, type AdminLevels, type AdminNotifType, type Level } from '../../api/admin'
 import { Msg, Seg, Skeleton } from '../../components/ui'
+import type { CSSProperties } from 'react'
 import { t } from '../../i18n'
 import { useSaved } from '../settings/shared'
-import { AdminHead, BackToAdmin, errorText, useAdmin } from './shared'
+import { AdminHead, Pill, errorText, toneColor, useAdmin, type Tone } from './shared'
 
-/** Ce que donne le niveau, en clair : « Par défaut : téléphone, navigateur et e-mail ». */
-function defaultsText(x: AdminNotifType): string {
-  const on = [x.defaults.phone && t('téléphone'), x.defaults.web && t('navigateur'), x.defaults.email && t('e-mail')].filter(Boolean) as string[]
-  const list = on.length > 1 ? t('{a} et {b}', { a: on.slice(0, -1).join(', '), b: on[on.length - 1] }) : on[0] || t('rien')
-  return t('Par défaut : {list}', { list })
+const LEVEL_TONE: Record<Level, Tone> = { critique: 'danger', important: 'warn', info: 'info' }
+/** Canaux qu'ouvre chaque niveau par défaut (règle de l'API : Info sans e-mail). */
+const LEVEL_CHANNELS: Record<Level, string> = {
+  critique: 'Téléphone, navigateur et e-mail', important: 'Téléphone, navigateur et e-mail', info: 'Téléphone et navigateur, sans e-mail',
+}
+
+/** Canaux actifs par défaut pour ce type : pastilles allumées ou éteintes. */
+function Channels({ x }: { x: AdminNotifType }) {
+  const all: [string, boolean][] = [[t('Téléphone'), x.defaults.phone], [t('Navigateur'), x.defaults.web], [t('E-mail'), x.defaults.email]]
+  return (
+    <span className="adm-channels" aria-label={t('Canaux par défaut')}>
+      {all.map(([l, on]) => <span key={l} className={on ? 'on' : 'off'}>{l}</span>)}
+    </span>
+  )
 }
 
 export default function AdminNotifications() {
@@ -21,6 +31,7 @@ export default function AdminNotifications() {
   const [data, setData] = useState<AdminLevels | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
+  const [only, setOnly] = useState(false)
   const [ok, saved] = useSaved()
   useEffect(() => { run(getAdminLevels).then(setData).catch(e => setErr(errorText(e))) }, [run])
   const change = async (key: string, fn: () => Promise<AdminLevels>) => {
@@ -28,35 +39,57 @@ export default function AdminNotifications() {
     try { setData(await run(fn)); ok() } catch (e) { setErr(errorText(e)) } finally { setBusy(null) }
   }
   const label = (lv: Level) => data?.levels.find(l => l.key === lv)?.label || lv
+  const modified = (data?.types || []).filter(x => x.overridden).length
   const cats: { key: string; label: string; items: AdminNotifType[] }[] = []
   for (const x of data?.types || []) {
+    if (only && !x.overridden) continue
     const c = cats.find(g => g.key === x.category)
     if (c) c.items.push(x); else cats.push({ key: x.category, label: x.category_label, items: [x] })
   }
   return (
     <>
-      <BackToAdmin />
       <AdminHead title={t('Niveaux des notifications')}>
         {t('Le niveau de chaque type fixe ses réglages par défaut pour tous les utilisateurs. Chacun garde le dernier mot dans ses réglages.')}
       </AdminHead>
-      <Msg>{t('Critique et Important : téléphone, navigateur et e-mail (pour les types qui ont un e-mail). Info : téléphone et navigateur, sans e-mail.')}</Msg>
+      {data && (
+        <div className="adm-levels">
+          {data.levels.map(l => {
+            const n = data.types.filter(x => x.level === l.key).length
+            return (
+              <div key={l.key} className="adm-level-card" style={{ '--tone': toneColor(LEVEL_TONE[l.key]) } as CSSProperties}>
+                <span className="adm-level-name"><i aria-hidden="true" />{l.label}<b className="num">{n}</b></span>
+                <span className="small muted">{t(LEVEL_CHANNELS[l.key])}</span>
+              </div>
+            )
+          })}
+        </div>
+      )}
       {err && <Msg kind="err">{err}</Msg>}
       {!data && !err && <Skeleton h={320} />}
+      {data && modified > 0 && (
+        <div className="chips" role="group" aria-label={t('Filtrer')}>
+          <button type="button" className="chip" aria-pressed={!only} onClick={() => setOnly(false)}>{t('Tous')} <span className="fchip-n">{data.types.length}</span></button>
+          <button type="button" className="chip" aria-pressed={only} onClick={() => setOnly(true)}>{t('Modifiés')} <span className="fchip-n">{modified}</span></button>
+        </div>
+      )}
       {cats.map(c => (
-        <section key={c.key} className="card col set-card" aria-labelledby={`cat-${c.key}`}>
-          <h2 id={`cat-${c.key}`}>{c.label}</h2>
+        <section key={c.key} className="card card-flush adm-notif-cat" aria-labelledby={`cat-${c.key}`}>
+          <h2 id={`cat-${c.key}`} className="adm-cat-head">{c.label}<span className="adm-count">{c.items.length}</span></h2>
           {c.items.map(x => (
-            <div key={x.key} className="admin-level">
-              <div className="col" style={{ gap: 2, minWidth: 0 }}>
-                <span className="strong">{x.label}</span>
+            <div key={x.key} className={`adm-notif${x.overridden ? ' modified' : ''}`}>
+              <div className="adm-notif-text">
+                <span className="row-nw" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <span className="strong">{x.label}</span>
+                  {x.overridden && <Pill tone="warn" title={t('niveau du catalogue : {level}', { level: label(x.default_level) })}>{t('Modifié')}</Pill>}
+                </span>
                 <span className="small muted">{x.description}</span>
-                <span className="tiny muted">
-                  {defaultsText(x)}
-                  {x.always.length > 0 && ` · ${t('cloche et e-mail toujours actifs')}`}
-                  {x.overridden && ` · ${t('niveau du catalogue : {level}', { level: label(x.default_level) })}`}
+                <span className="row-nw" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <Channels x={x} />
+                  {x.always.length > 0 && <span className="tiny muted">{t('cloche et e-mail toujours actifs')}</span>}
+                  {x.overridden && <span className="tiny muted">{t('niveau du catalogue : {level}', { level: label(x.default_level) })}</span>}
                 </span>
               </div>
-              <div className="row-nw admin-level-pick">
+              <div className="adm-notif-pick">
                 <Seg<Level> label={t('Niveau de « {type} »', { type: x.label })} value={x.level}
                             options={(data?.levels || []).map(l => [l.key, l.label])}
                             onChange={lv => { if (lv !== x.level && busy == null) change(x.key, () => setAdminLevel(x.key, lv)) }} />

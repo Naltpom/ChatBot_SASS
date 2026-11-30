@@ -27,7 +27,12 @@ export function pageTitle(path: string, superadmin = true): string | null {
 export function backTo(path: string, superadmin = true): string | null {
   if (path === '/nouvelle') return '/planning'
   if (path.startsWith('/reglages/')) return '/reglages'
-  if (path.startsWith('/admin/')) return superadmin ? '/admin' : null
+  if (path.startsWith('/admin/')) {
+    if (!superadmin) return null
+    // Éditeur d'un élément (/admin/user-stories/12) : retour à sa liste ; rubrique : retour au tableau de bord.
+    const parts = path.replace(/\/+$/, '').split('/')
+    return parts.length > 3 ? parts.slice(0, 3).join('/') : '/admin'
+  }
   return null
 }
 

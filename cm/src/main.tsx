@@ -285,10 +285,10 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/admin" element={<Admin />}>
           <Route index element={<AdminHome />} />
           <Route path="notifications" element={<AdminNotifications />} />
-          <Route path="legal" element={<AdminLegal />} />
-          <Route path="nouveautes" element={<AdminNews />} />
+          <Route path="legal/:kind?" element={<AdminLegal />} />
+          <Route path="nouveautes/:id?" element={<AdminNews />} />
           <Route path="beta" element={<AdminBeta />} />
-          <Route path="user-stories" element={<AdminStories />} />
+          <Route path="user-stories/:id?" element={<AdminStories />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
         <Route path="/videos/:id" element={<VideoSheet />} />
