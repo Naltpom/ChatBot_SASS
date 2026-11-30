@@ -51,6 +51,7 @@ async def user_by_email(db: AsyncSession, email: str) -> Optional[User]:
 def share_out(s: CmGroupShare) -> dict:
     from src.services.cm_service import iso
     return {"id": s.id, "group_id": s.group_id, "email": s.email, "role": s.role, "role_label": ROLE_LABEL.get(s.role),
+            "keywords": bool(s.keywords) or s.role == "admin",
             "status": s.status, "created_at": iso(s.created_at), "responded_at": iso(s.responded_at)}
 
 
@@ -58,17 +59,23 @@ def share_out(s: CmGroupShare) -> dict:
 # Invitation : création, e-mail, cloche
 # --------------------------------------------------------------------------
 
-async def upsert_share(db: AsyncSession, g: CmGroup, email: str, role: str, by: User) -> tuple[CmGroupShare, bool]:
+async def upsert_share(db: AsyncSession, g: CmGroup, email: str, role: str, by: User,
+                       keywords: Optional[bool] = None) -> tuple[CmGroupShare, bool]:
     """Invitation sur un groupe (ou nouveau niveau si elle existe). Rend (partage, à prévenir) : à prévenir quand
     l'invitation est nouvelle, ou relancée après un refus. Déjà acceptée : le niveau s'applique tout de suite."""
     email = email.lower()
     s = (await db.execute(select(CmGroupShare).where(CmGroupShare.group_id == g.id, CmGroupShare.email == email))).scalar_one_or_none()
     notify = s is None or s.status == "declined"
     if s is None:
-        s = CmGroupShare(group_id=g.id, email=email, role=role, status="pending", invited_by_user_id=by.id)
+        s = CmGroupShare(group_id=g.id, email=email, role=role, status="pending", invited_by_user_id=by.id,
+                         keywords=bool(keywords) and role == "editor")
         db.add(s)
     else:
         s.role = role
+        if keywords is not None:
+            s.keywords = bool(keywords)
+        if role != "editor":
+            s.keywords = False                   # Admin : toujours ; Lecture seule : jamais
         if s.status == "declined":
             s.status, s.responded_at, s.invited_by_user_id = "pending", None, by.id
     await db.flush()

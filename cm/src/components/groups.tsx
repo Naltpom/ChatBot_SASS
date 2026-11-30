@@ -69,6 +69,20 @@ export function RoleSelect({ value, onChange, disabled, label, noAdmin }: { valu
   )
 }
 
+/** « Peut modifier les mots-clés » (réponses automatiques) : en plus de « Peut publier » ; inclus en Admin, jamais
+ * en Lecture seule. */
+export function KeywordsCheck({ role, value, onChange, disabled, compact }: { role: CmRole; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; compact?: boolean }) {
+  if (role === 'viewer') return null
+  const admin = role === 'admin'
+  return (
+    <label className={`check small${disabled || admin ? ' disabled' : ''}`} style={compact ? { paddingTop: 0, minHeight: 0, alignItems: 'center' } : undefined}>
+      <input type="checkbox" checked={admin || value} disabled={disabled || admin} onChange={e => onChange(e.target.checked)} />
+      <span>{t('Peut modifier les mots-clés')}{admin && <span className="muted tiny"> · {t('inclus en Admin')}</span>}
+        {!compact && <><br /><span className="muted tiny">{t('Réponses automatiques de l’onglet Commentaires → Mot-clé, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.')}</span></>}</span>
+    </label>
+  )
+}
+
 /** Ligne d'une personne ou d'un groupe : nom et état, bouton « retirer » à droite ; réglages (niveau…) dessous. */
 export function ShareRow({ lead, title, sub, controls, onRemove, removeLabel, busy }: {
   lead: ReactNode; title: ReactNode; sub?: ReactNode; controls?: ReactNode; onRemove?: () => void; removeLabel?: string; busy?: boolean
@@ -189,6 +203,7 @@ export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: {
   const [groupName, setGroupName] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<CmRole>('editor')
+  const [kw, setKw] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = lockedSpace(shareable, picked)
@@ -202,8 +217,8 @@ export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: {
     try {
       const to = email.trim().toLowerCase()
       const r = await giveAccess(mode === 'accounts'
-        ? { email: to, role, accounts: picked.map(fromKey), ...(groupName.trim() ? { group_name: groupName.trim() } : {}) }
-        : { email: to, role, accounts: [], group_id: gid! })
+        ? { email: to, role, keywords: role === 'editor' && kw, accounts: picked.map(fromKey), ...(groupName.trim() ? { group_name: groupName.trim() } : {}) }
+        : { email: to, role, keywords: role === 'editor' && kw, accounts: [], group_id: gid! })
       await refresh(); await reloadGroups()
       onDone(r.share?.status === 'accepted'
         ? t('{email} a maintenant le niveau « {role} » sur « {group} ».', { email: to, role: t(ROLE_NAME[role]), group: r.group.name })
@@ -252,6 +267,7 @@ export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: {
           )}
         </fieldset>
         <RoleChoice value={role} onChange={setRole} name="ga-role" legend={t('3. Quel niveau ?')} />
+        <KeywordsCheck role={role} value={kw} onChange={setKw} />
         {err && <Msg kind="err">{err}</Msg>}
         <div className="row-nw">
           <button type="button" className="btn grow" onClick={onClose}>{t('Annuler')}</button>
@@ -333,6 +349,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
   const [adding, setAdding] = useState<string[] | null>(null)
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<CmRole>('editor')
+  const [kw, setKw] = useState(false)
   const [linkRole, setLinkRole] = useState<CmRole>('viewer')
   const [link, setLink] = useState<InviteLink | null>(null)
   const [copied, setCopied] = useState(false)
@@ -359,12 +376,14 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
     const to = email.trim().toLowerCase()
     if (!isEmail(to)) return
     run('inv', async () => {
-      const s = await addGroupShare(g.id, to, role)
+      const s = await addGroupShare(g.id, to, role, role === 'editor' ? kw : undefined)
       setEmail(''); shares.reload(); await refresh(); onChanged()
       setOk(s.status === 'accepted' ? t('Niveau de {email} mis à jour.', { email: to }) : t('Invitation envoyée à {email}.', { email: to }))
     })
   }
   const setShareRole = (s: GroupShare, r: CmRole) => run(`r${s.id}`, async () => { await addGroupShare(g.id, s.email, r); shares.reload(); onChanged() }, t('Niveau de {email} : {role}.', { email: s.email, role: t(ROLE_NAME[r]) }))
+  const setShareKeywords = (s: GroupShare, v: boolean) => run(`k${s.id}`, async () => { await addGroupShare(g.id, s.email, s.role, v); shares.reload(); onChanged() },
+    v ? t('{email} peut modifier les mots-clés.', { email: s.email }) : t('{email} ne peut plus modifier les mots-clés.', { email: s.email }))
   const resend = (s: GroupShare) => run(`s${s.id}`, () => resendGroupShare(g.id, s.id), t('Invitation renvoyée à {email}.', { email: s.email }))
   const unshare = async (s: GroupShare) => {
     if (!await confirmDialog({ message: t('Retirer l’accès de {email} au groupe « {group} » ?', { email: s.email, group: g.name }), confirmLabel: t('Retirer l’accès'), danger: true })) return
@@ -441,6 +460,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
                         onRemove={() => unshare(s)} removeLabel={t('Retirer {email}', { email: s.email })} busy={busy === `x${s.id}`}
                         controls={<>
                           <RoleSelect value={s.role} label={t('Niveau de {email}', { email: s.email })} disabled={busy === `r${s.id}` || s.status === 'declined'} onChange={r => setShareRole(s, r)} />
+                          <KeywordsCheck compact role={s.role} value={!!s.keywords} disabled={busy === `k${s.id}` || s.status === 'declined'} onChange={v => setShareKeywords(s, v)} />
                           {s.status === 'pending' && <button type="button" className="btn btn-sm btn-ghost" disabled={busy === `s${s.id}`} onClick={() => resend(s)}>{t('Renvoyer')}</button>}
                         </>} />
             ))}
@@ -453,6 +473,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
               <RoleSelect value={role} onChange={setRole} label={t('Niveau')} />
               <button className="btn btn-primary grow" disabled={busy === 'inv' || !isEmail(email)}>{t('Inviter')}</button>
             </div>
+            <KeywordsCheck role={role} value={kw} onChange={setKw} />
             <RightsNote />
           </form>
           <details className="small">

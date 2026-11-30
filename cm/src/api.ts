@@ -560,6 +560,8 @@ export const getRulePeople = (org: number | null, rule_id: number) => call<Comme
 export interface KeywordRule {
   id: number; words: string[]; messages: string[]; public_replies: string[]; public_replies_new: string[]; accounts: string[]; groups: number[]; auto: boolean
   sent: number; failed: number; last_sent_at: string | null; created_at: string | null
+  /** Permission « mots-clés » sur tout ce qu'elle vise (sinon lecture seule) */
+  can_edit: boolean
 }
 export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'messages' | 'public_replies' | 'public_replies_new' | 'auto' | 'accounts' | 'groups'>
 export interface KeywordSend { id: number; author: string | null; comment_id: number | null; comment: string | null; account: string; sent_at: string; error: string | null
@@ -570,6 +572,8 @@ export const createKeywordRule = (org: number | null, body: KeywordRuleIn) => se
 export const updateKeywordRule = (org: number | null, id: number, body: Partial<KeywordRuleIn>) =>
   send<KeywordRule>('PATCH', `/api/cm/inbox/keyword-rules/${id}${q(org)}`, body)
 export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/inbox/keyword-rules/${id}${q(org)}`)
+/** Comptes et groupes que je peux viser (permission « mots-clés » du partage). */
+export const getKeywordTargets = (org: number | null) => call<{ accounts: string[]; groups: number[] }>(`/api/cm/inbox/keyword-targets${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
 export const getConversations = (org: number | null, accountId: number) => call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { account_id: accountId })}`)
 export const getConversation = (org: number | null, accountId: number, id: string) =>
@@ -596,9 +600,12 @@ export interface VideoSheet {
 export const getVideoSheet = (org: ScopeArg, id: number) => call<VideoSheet>(`/api/cm/videos/${id}/sheet${q(org)}`)
 
 // Partage par groupe, invitations reçues, capacités (docs/CM_ROUTINES.md §10 ; page Partage : ./api/partage.ts)
-export interface GroupShare { id: number; email: string; name?: string | null; role: CmRole; role_label?: string; status: 'pending' | 'accepted' | 'declined'; created_at?: string }
+export interface GroupShare { id: number; email: string; name?: string | null; role: CmRole; role_label?: string; status: 'pending' | 'accepted' | 'declined'; created_at?: string
+  /** « Peut modifier les mots-clés » (toujours vrai en Admin) */
+  keywords?: boolean }
 export const getGroupShares = (id: number) => call<GroupShare[]>(`/api/cm/groups/${id}/shares`)
-export const addGroupShare = (id: number, email: string, role: CmRole) => send<GroupShare>('POST', `/api/cm/groups/${id}/shares`, { email, role })
+export const addGroupShare = (id: number, email: string, role: CmRole, keywords?: boolean) =>
+  send<GroupShare>('POST', `/api/cm/groups/${id}/shares`, keywords === undefined ? { email, role } : { email, role, keywords })
 export const removeGroupShare = (id: number, shareId: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${id}/shares/${shareId}`)
 export interface Invitation {
   id: number; group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string

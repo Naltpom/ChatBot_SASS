@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ApiError, createKeywordRule, deleteKeywordRule, getKeywordRules, getKeywordSends, getRulePeople, updateKeywordRule,
+  ApiError, createKeywordRule, deleteKeywordRule, getKeywordRules, getKeywordTargets, getKeywordSends, getRulePeople, updateKeywordRule,
   PLATFORM_LABEL, type Account, type Comment, type Group, type KeywordRule, type KeywordRuleIn, type KeywordSend,
 } from '../api'
 import { byVideo, CommentCard } from './CommentCard'
@@ -161,15 +161,18 @@ function Peek({ label, items, empty }: { label: string; items: string[]; empty?:
   )
 }
 
-function RuleCard({ org, rule, canEdit, igAccounts, groups, selected, onSelect, onChanged }: {
-  org: number | null; rule: KeywordRule; canEdit: boolean; igAccounts: Account[]; groups: Group[]; selected: boolean
+function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAccounts, editGroups, selected, onSelect, onChanged }: {
+  org: number | null; rule: KeywordRule; canEdit: boolean; igAccounts: Account[]; groups: Group[]
+  editAccounts: Account[]; editGroups: Group[]; selected: boolean
   onSelect: () => void; onChanged: (r: KeywordRule | null) => void
 }) {
+  // Permission « mots-clés » sur tout ce que la règle vise (accès partagé sans elle : lecture seule).
+  const canEdit = canEditPage && rule.can_edit !== false
   const [edit, setEdit] = useState(false)
   const [hist, setHist] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [err, setErr] = useState('')
-  if (edit) return <RuleForm rule={rule} igAccounts={igAccounts} groups={groups} onCancel={() => setEdit(false)}
+  if (edit) return <RuleForm rule={rule} igAccounts={editAccounts} groups={editGroups} onCancel={() => setEdit(false)}
                              onSave={async b => { onChanged(await updateKeywordRule(org, rule.id, b)); setEdit(false) }} />
   const where = [
     ...rule.groups.map(id => groups.find(g => g.id === id)).filter(Boolean).map(g => t('Groupe « {g} »', { g: g!.name })),
@@ -226,6 +229,12 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   useEffect(() => { if (spaces.length && !spaces.some(([o]) => o === org)) setOrg(spaces[0][0]) }, [spaces.map(s => s[0]).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => a.platform === 'instagram'))
+  // Ce que je peux viser (permission « mots-clés » quand le compte m'est partagé) : le formulaire ne propose que ça.
+  const [targets, setTargets] = useState<{ accounts: string[]; groups: number[] } | null>(null)
+  useEffect(() => { setTargets(null); getKeywordTargets(org).then(setTargets).catch(() => setTargets({ accounts: [], groups: [] })) }, [org])
+  const editAccounts = igHere.filter(a => targets?.accounts.includes(`instagram:${a.id}`))
+  const editGroups = groupsHere.filter(g => targets?.groups.includes(g.id))
+  const canCreate = canEdit && (editAccounts.length > 0 || editGroups.length > 0)
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
   const [err, setErr] = useState('')
   const [adding, setAdding] = useState(false)
@@ -250,11 +259,11 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
       {err && <Msg kind="err">{err}</Msg>}
       {!rules && !err && <Skeleton h={90} n={2} />}
       {rules?.map(r => (
-        <RuleCard key={r.id} org={org} rule={r} canEdit={canEdit} igAccounts={igHere} groups={groupsHere} selected={r.id === sel}
+        <RuleCard key={r.id} org={org} rule={r} canEdit={canEdit} igAccounts={igHere} groups={groupsHere} editAccounts={editAccounts} editGroups={editGroups} selected={r.id === sel}
                   onSelect={() => setSel(r.id)} onChanged={n => { change(r.id, n); if (!n && sel === r.id) setSel(null) }} />
       ))}
-      {rules && canEdit && (adding ? (
-        <RuleForm igAccounts={igHere} groups={groupsHere} onCancel={() => setAdding(false)}
+      {rules && canCreate && (adding ? (
+        <RuleForm igAccounts={editAccounts} groups={editGroups} onCancel={() => setAdding(false)}
                   rule={rules.length ? {} : { words: [legacy('cm.kw', '')].filter(Boolean), messages: [legacy('cm.kw.msg', '')].filter(Boolean) }}
                   onSave={async b => { const r = await createKeywordRule(org, b); setRules(rs => [...(rs || []), r]); setSel(r.id); setAdding(false) }} />
       ) : (
@@ -262,8 +271,11 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
           <Icon name="plus" size={16} />{t('Ajouter un mot-clé')}
         </button>
       ))}
+      {rules && targets && canEdit && !canCreate && (
+        <p className="tiny muted" style={{ margin: 0 }}>{t('Ces comptes vous sont partagés sans la permission « Peut modifier les mots-clés » : vous voyez leurs mots-clés sans pouvoir les changer. Demandez-la à leur propriétaire.')}</p>
+      )}
       {rules && !rules.length && !adding && (
-        <Empty title={t('Aucun mot-clé')} icon="comment">{t('Ajoutez un mot (par exemple BETA) et le message à envoyer à ceux qui l’écrivent.')}</Empty>
+        <Empty title={t('Aucun mot-clé')} icon="comment">{canCreate ? t('Ajoutez un mot (par exemple BETA) et le message à envoyer à ceux qui l’écrivent.') : t('Aucun mot-clé sur les comptes que vous voyez.')}</Empty>
       )}
       {rule && <People org={org} rule={rule} canEdit={canEdit} />}
     </div>

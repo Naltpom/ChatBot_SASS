@@ -205,3 +205,62 @@ async def test_rule_targets_groups_not_other_accounts(pg_session, cmenv, monkeyp
     await pg_session.commit()
     await kw.auto_due(pg_session)
     assert sent == ["p1", "g1"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_shared_access_sees_and_edits_keywords_with_permission(pg_session, cmenv, monkeypatch):
+    """Toto partage @pro avec Tata : Tata voit les mots-clés de @pro (pas ceux de ses autres comptes) et ne les
+    modifie qu'avec la permission « Peut modifier les mots-clés » ; Lecture seule : jamais."""
+    from src.models.cm import InstagramAccount
+    from src.services.crypto import encrypt_secret
+    monkeypatch.setattr("src.services.cm_share.send_account_email", lambda *a, **k: None)
+    toto = await _user(pg_session, "toto@t.dev")
+    tata = await _user(pg_session, "tata@t.dev")
+    pro = await _ig_api(pg_session, toto)
+    perso = InstagramAccount(owner_user_id=toto.id, mode="api", ig_user_id="888", username="toto.perso", scopes=ig.SCOPES,
+                             access_token_enc=encrypt_secret("IG3"), access_token_expires_at=utcnow() + timedelta(days=50))
+    pg_session.add(perso)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.as_(toto).post("/api/cm/sharing/give", json={"email": "tata@t.dev", "role": "editor",
+                                                                 "accounts": [{"platform": "instagram", "account_id": pro.id}]})
+        assert r.status_code == 200, r.text
+        org, gid = r.json()["org_id"], r.json()["group"]["id"]
+        assert r.json()["share"]["keywords"] is False
+        inv = next(i for i in (await c.as_(tata).get("/api/cm/invitations")).json() if i["group_id"] == gid)
+        assert (await c.as_(tata).post(f"/api/cm/invitations/{inv['id']}/accept")).status_code == 200
+        h = c.as_(toto)
+        base = {"words": ["beta"], "messages": ["lien"], "auto": True}
+        r1 = (await h.post(f"/api/cm/inbox/keyword-rules?org_id={org}", json={**base, "accounts": [f"instagram:{pro.id}"]})).json()
+        r2 = (await h.post(f"/api/cm/inbox/keyword-rules?org_id={org}", json={**base, "words": ["promo"],
+                                                                             "accounts": [f"instagram:{perso.id}"]})).json()
+        assert r1["can_edit"] and r2["can_edit"]
+        # Tata, « Peut publier » sans la permission : voit le mot-clé de @pro, en lecture seule.
+        t = c.as_(tata)
+        seen = (await t.get(f"/api/cm/inbox/keyword-rules?org_id={org}")).json()
+        assert [x["id"] for x in seen] == [r1["id"]] and seen[0]["can_edit"] is False
+        assert (await t.patch(f"/api/cm/inbox/keyword-rules/{r1['id']}?org_id={org}", json={"auto": False})).status_code == 403
+        assert (await t.delete(f"/api/cm/inbox/keyword-rules/{r1['id']}?org_id={org}")).status_code == 403
+        assert (await t.patch(f"/api/cm/inbox/keyword-rules/{r2['id']}?org_id={org}", json={"auto": False})).status_code == 404
+        assert (await t.get(f"/api/cm/inbox/keyword?rule_id={r2['id']}&org_id={org}")).status_code == 404
+        assert (await t.get(f"/api/cm/inbox/keyword-targets?org_id={org}")).json() == {"accounts": [], "groups": []}
+        assert (await t.post(f"/api/cm/inbox/keyword-rules?org_id={org}", json={**base, "accounts": [f"instagram:{pro.id}"]})).status_code == 403
+        # Toto lui donne la permission « mots-clés » : Tata modifie le mot-clé de @pro et en crée sur @pro ou le groupe.
+        r = await c.as_(toto).patch("/api/cm/sharing/people/tata@t.dev", json={"role": "editor", "group_ids": [gid], "keywords": True})
+        assert r.status_code == 200, r.text
+        assert next(g for g in r.json()["groups"] if g["group_id"] == gid)["keywords"] is True
+        t = c.as_(tata)
+        assert (await t.get(f"/api/cm/inbox/keyword-targets?org_id={org}")).json() == {"accounts": [f"instagram:{pro.id}"], "groups": [gid]}
+        assert (await t.get(f"/api/cm/inbox/keyword-rules?org_id={org}")).json()[0]["can_edit"] is True
+        assert (await t.patch(f"/api/cm/inbox/keyword-rules/{r1['id']}?org_id={org}", json={"auto": False})).json()["auto"] is False
+        assert (await t.post(f"/api/cm/inbox/keyword-rules?org_id={org}", json={**base, "groups": [gid]})).status_code == 201
+        assert (await t.patch(f"/api/cm/inbox/keyword-rules/{r1['id']}?org_id={org}",
+                              json={"accounts": [f"instagram:{perso.id}"]})).status_code == 400       # pas partagé
+        # Lecture seule : la permission tombe.
+        await c.as_(toto).patch("/api/cm/sharing/people/tata@t.dev", json={"role": "viewer", "group_ids": [gid], "keywords": True})
+        t = c.as_(tata)
+        rules = (await t.get(f"/api/cm/inbox/keyword-rules?org_id={org}")).json()
+        assert len(rules) == 2 and not any(x["can_edit"] for x in rules)
+        # Toto voit tout, et peut tout modifier.
+        assert all(x["can_edit"] for x in (await c.as_(toto).get(f"/api/cm/inbox/keyword-rules?org_id={org}")).json())

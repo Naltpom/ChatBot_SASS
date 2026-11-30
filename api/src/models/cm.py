@@ -597,6 +597,9 @@ class CmGroupShare(Base):
     email = Column(String(255), nullable=False, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     role = Column(String(20), nullable=False, default="editor")
+    # « Peut modifier les mots-clés » (réponses automatiques par mot-clé) sur les comptes du groupe : en plus de
+    # « Peut publier » ; toujours vrai pour Admin, jamais pour Lecture seule (services/cm_access.can_keywords).
+    keywords = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     status = Column(String(12), nullable=False, default="pending")      # pending | accepted | declined
     invited_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)

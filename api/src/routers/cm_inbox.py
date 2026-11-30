@@ -8,6 +8,7 @@ contacter les gens à la main quand l'API ne le permet pas.
   POST /api/cm/comments/{id}/reply|hide|private-reply|ignore|contacted|reopen
   GET  /api/cm/inbox/keyword?word=SHEET       qui a écrit ce mot (une ligne par personne) ; ?rule_id= : les mots d'une règle
   GET|POST /api/cm/inbox/keyword-rules        réponses automatiques par mot-clé ; PATCH|DELETE …/{id} ; GET …/{id}/sends
+  GET  /api/cm/inbox/keyword-targets          comptes et groupes que je peux viser (permission « mots-clés » du partage)
   GET  /api/cm/inbox/conversations?platform=instagram&account_id=   messages privés (API)
   GET  /api/cm/inbox/conversations/{id}?account_id=   ; POST …/send {text}
 Routine (jeton de service) : POST /api/cm/routine/comments, GET /api/cm/routine/actions,
@@ -260,11 +261,53 @@ class RulePatch(BaseModel):
     auto: Optional[bool] = None
 
 
-async def _rule(db: AsyncSession, tenant: Tenant, rule_id: int) -> CmKeywordRule:
+def _key(k: str) -> tuple:
+    p, _, a = str(k).partition(":")
+    return (p, int(a)) if a.isdigit() else (p, -1)
+
+
+async def _targets(db: AsyncSession, r: CmKeywordRule) -> set:
+    return {("instagram", a.id) for a in await kw.rule_accounts(db, r)}
+
+
+async def _visible(db: AsyncSession, tenant: Tenant, r: CmKeywordRule) -> bool:
+    """Accès à tout l'espace : toutes ses règles. Accès partagé (groupes, comptes) : les règles qui visent au moins
+    un de ses comptes ou de ses groupes (une règle sur d'autres comptes ne le regarde pas)."""
+    if tenant.allowed is None:
+        return True
+    if set(r.groups or []) & set(tenant.group_ids or []):
+        return True
+    return bool(await _targets(db, r) & set(tenant.allowed))
+
+
+async def _editable(db: AsyncSession, tenant: Tenant, r: CmKeywordRule) -> bool:
+    """Modifier (ou couper, supprimer) une règle : la permission « mots-clés » sur tout ce qu'elle vise."""
+    if not all(cm_access.can_keywords_group(tenant, int(g)) for g in r.groups or []):
+        return False
+    return all(cm_access.can_keywords(tenant, p, a) for p, a in await _targets(db, r))
+
+
+async def _out(db: AsyncSession, tenant: Tenant, r: CmKeywordRule, stats: Optional[dict] = None) -> dict:
+    out = kw.rule_out(r, stats)
+    if tenant.allowed is not None:              # accès partagé : seulement ce qui lui est partagé
+        out["accounts"] = [k for k in out["accounts"] if _key(k) in tenant.allowed]
+        out["groups"] = [g for g in out["groups"] if g in (tenant.group_ids or [])]
+    out["can_edit"] = await _editable(db, tenant, r)
+    return out
+
+
+async def _rule(db: AsyncSession, tenant: Tenant, rule_id: int, *, edit: bool = False) -> CmKeywordRule:
     r = await db.get(CmKeywordRule, rule_id)
-    if r is None or (r.organization_id != tenant.org_id if tenant.org_id else r.owner_user_id != tenant.owner_user_id):
+    if r is None or (r.organization_id != tenant.org_id if tenant.org_id else r.owner_user_id != tenant.owner_user_id) \
+            or not await _visible(db, tenant, r):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Mot-clé introuvable")
+    if edit and not await _editable(db, tenant, r):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, NO_KEYWORDS)
     return r
+
+
+NO_KEYWORDS = ("Vous n'avez pas la permission de modifier les mots-clés de ces comptes : demandez-la à leur propriétaire "
+               "(Partage, « Peut modifier les mots-clés »).")
 
 
 async def _rule_accounts(db: AsyncSession, tenant: Tenant, keys: list[str]) -> list[str]:
@@ -275,7 +318,8 @@ async def _rule_accounts(db: AsyncSession, tenant: Tenant, keys: list[str]) -> l
     for k in dict.fromkeys(str(x) for x in keys or []):
         if k not in known:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte inconnu pour ce mot-clé (Instagram seulement).")
-        cm_access.require_account(tenant, *known[k], "edit")
+        if not cm_access.can_keywords(tenant, *known[k]):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, NO_KEYWORDS)
         out.append(k)
     return out
 
@@ -290,6 +334,8 @@ async def _rule_groups(db: AsyncSession, tenant: Tenant, ids: list[int]) -> list
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Groupe inconnu pour ce mot-clé.")
         if tenant.group_ids is not None and gid not in tenant.group_ids:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Ce groupe ne vous est pas partagé.")
+        if not cm_access.can_keywords_group(tenant, gid):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, NO_KEYWORDS)
         out.append(gid)
     return out
 
@@ -317,9 +363,21 @@ def _check_words(words: list[str]) -> list[str]:
 @router.get("/inbox/keyword-rules")
 async def list_rules(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
-    rules = (await db.execute(select(CmKeywordRule).where(tenant.where(CmKeywordRule)).order_by(CmKeywordRule.id))).scalars().all()
+    rules = [r for r in (await db.execute(select(CmKeywordRule).where(tenant.where(CmKeywordRule)).order_by(CmKeywordRule.id))).scalars().all()
+             if await _visible(db, tenant, r)]
     st = await kw.stats(db, [r.id for r in rules])
-    return [kw.rule_out(r, st.get(r.id)) for r in rules]
+    return [await _out(db, tenant, r, st.get(r.id)) for r in rules]
+
+
+@router.get("/inbox/keyword-targets")
+async def keyword_targets(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Ce que je peux viser dans un mot-clé de cet espace : comptes Instagram et groupes (permission « mots-clés »)."""
+    from src.models.cm import CmGroup
+    tenant = await _tenant(db, user, org_id)
+    accounts, _ = await _tenant_index(db, tenant)
+    groups = (await db.execute(select(CmGroup.id).where(tenant.where(CmGroup)))).scalars().all()
+    return {"accounts": [f"{p}:{a.id}" for p, a in accounts if p == "instagram" and cm_access.can_keywords(tenant, p, a.id)],
+            "groups": [g for g in groups if cm_access.group_allowed(tenant, g) and cm_access.can_keywords_group(tenant, g)]}
 
 
 @router.post("/inbox/keyword-rules", status_code=201)
@@ -339,15 +397,14 @@ async def create_rule(body: RuleIn, org_id: Optional[int] = Query(None), db: Asy
     _check_target(r)
     db.add(r)
     await db.commit()
-    return kw.rule_out(r)
+    return await _out(db, tenant, r)
 
 
 @router.patch("/inbox/keyword-rules/{rule_id}")
 async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "edit")
-    r = await _rule(db, tenant, rule_id)
+    r = await _rule(db, tenant, rule_id, edit=True)
     if body.words is not None:
         r.words = _check_words(body.words)
     if body.messages is not None:
@@ -365,15 +422,14 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
         r.auto = body.auto
     r.created_by_user_id = r.created_by_user_id or user.id
     await db.commit()
-    return kw.rule_out(r, (await kw.stats(db, [r.id])).get(r.id))
+    return await _out(db, tenant, r, (await kw.stats(db, [r.id])).get(r.id))
 
 
 @router.delete("/inbox/keyword-rules/{rule_id}")
 async def delete_rule(rule_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "edit")
-    await db.delete(await _rule(db, tenant, rule_id))
+    await db.delete(await _rule(db, tenant, rule_id, edit=True))
     await db.commit()
     return {"ok": True}
 
@@ -386,6 +442,8 @@ async def rule_sends(rule_id: int, org_id: Optional[int] = Query(None), limit: i
     r = await _rule(db, tenant, rule_id)
     rows = (await db.execute(select(CmKeywordSend, CmComment.text).outerjoin(CmComment, CmComment.id == CmKeywordSend.comment_id)
                              .where(CmKeywordSend.rule_id == r.id).order_by(CmKeywordSend.sent_at.desc()).limit(limit))).all()
+    if tenant.allowed is not None:              # accès partagé : les envois de ses comptes seulement
+        rows = [(x, text) for x, text in rows if (x.platform, x.account_id) in tenant.allowed]
     return [{"id": x.id, "author": x.author, "comment_id": x.comment_id, "comment": text, "account": f"{x.platform}:{x.account_id}",
              "sent_at": cm.iso(x.sent_at), "error": x.error, "first_contact": x.first_contact} for x, text in rows]
 

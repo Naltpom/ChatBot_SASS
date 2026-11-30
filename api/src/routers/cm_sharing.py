@@ -111,6 +111,7 @@ async def _people(db: AsyncSession, user: User, only: Optional[str] = None) -> l
                 gkeys = keys_of.get(g.id, set()) & active
                 entry["groups"].append({"share_id": s.id, "group_id": g.id, "group_name": g.name, "group_color": g.color,
                                         "org_id": org.id, "role": s.role, "role_label": _label(s.role), "status": s.status,
+                                        "keywords": bool(s.keywords) or s.role == "admin",
                                         "accounts": len(gkeys)})
                 if s.status != "declined":
                     entry["keys"] |= {(org.id, *k) for k in gkeys}
@@ -169,6 +170,7 @@ ADMIN_ON_GROUP = "Le niveau Admin se donne sur un groupe : partagez-lui un group
 class RoleIn(BaseModel):
     role: Role
     group_ids: Optional[list[int]] = None        # vide : tous ses groupes que je gère
+    keywords: Optional[bool] = None              # « Peut modifier les mots-clés » sur ces groupes (avec « Peut publier »)
 
 
 @router.patch("/people/{email}")
@@ -181,6 +183,10 @@ async def set_person_role(email: str, body: RoleIn, db: AsyncSession = Depends(g
         for s in await cm_team.org_shares(db, ctx["org"].id, email):
             if s.group_id in ctx["groups"] and (body.group_ids is None or s.group_id in body.group_ids):
                 s.role = body.role
+                if body.keywords is not None:
+                    s.keywords = bool(body.keywords)
+                if s.role != "editor":
+                    s.keywords = False
                 changed += 1
         if not ctx["full"] or body.group_ids is not None:
             continue
@@ -348,6 +354,7 @@ class GiveIn(BaseModel):
     accounts: list[AccountRef] = Field(default_factory=list, max_length=200)
     group_id: Optional[int] = None                         # groupe existant à partager (comptes cochés ajoutés)
     group_name: Optional[str] = Field(None, max_length=60)  # sinon : nouveau groupe (« Accès de <e-mail> » par défaut)
+    keywords: bool = False                                  # « Peut modifier les mots-clés » (avec « Peut publier »)
 
 
 @router.post("/give")
@@ -383,7 +390,7 @@ async def give_access(body: GiveIn, db: AsyncSession = Depends(get_db), user: Us
     if g is None:
         g = await cm_share.implicit_group(db, tenant, email, body.group_name)
     await cm_share.add_accounts(db, g, [(p, a.id) for p, a in accs])
-    s, notify = await cm_share.upsert_share(db, g, email, body.role, user)
+    s, notify = await cm_share.upsert_share(db, g, email, body.role, user, body.keywords)
     if notify:
         await cm_share.notify_invitation(db, s, g, user)
     await db.commit()
