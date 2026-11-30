@@ -297,21 +297,29 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     """Vérifie le state, échange le code contre les jetons, enregistre le compte
     dans le tenant d'origine (upsert tenant + open_id)."""
     _require_enabled()
+    from src.services import cm_debug
     try:
         claims = jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except JWTError as e:
+        await cm_debug.record("tiktok.exchange.failed", user_id=user.id, why=f"state illisible ou expiré ({type(e).__name__})")
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
     if claims.get("scope") != STATE_SCOPE or claims.get("sub") != str(user.id) or not claims.get("jti"):
+        await cm_debug.record("tiktok.exchange.failed", user_id=user.id, state=cm_debug.state_info(claims),
+                              why=f"lancée par {claims.get('sub')}, terminée par {user.id}, usage {claims.get('scope')}")
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
     tenant = await _tenant(db, user, claims.get("org"))
     grp = await cm_access.connect_group(db, tenant, claims.get("grp"), explicit_only=True)
     if not await state_store.claim(claims["jti"]):
+        await cm_debug.record("tiktok.exchange.failed", user_id=user.id, state=cm_debug.state_info(claims),
+                              why="lien déjà utilisé (retour traité deux fois : page du site et app ?)")
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
 
     try:
         tok = await tt.exchange_code(body.code, "cm" if claims.get("app") == "cm" else "chapote")
     except tt.TikTokError as e:
         logger.info("TikTok : échange du code refusé (%s, log_id %s)", e.code, e.log_id)
+        await cm_debug.record("tiktok.exchange.failed", user_id=user.id, state=cm_debug.state_info(claims),
+                              why=f"TikTok a refusé : {e.code} (log_id {e.log_id})")
         raise _http_error(e)
     open_id = tok.get("open_id")
     if not open_id or not tok.get("access_token") or not tok.get("refresh_token"):

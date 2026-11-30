@@ -77,6 +77,7 @@ from src.models.cm import (
 from src.models.user import Membership, Organization, User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
+from src.services import cm_debug
 from src.services import cm_archive
 from src.services import cm_storage
 from src.services import cm_paging as paging
@@ -1153,8 +1154,10 @@ async def instagram_start(body: StartIn, db: AsyncSession = Depends(get_db), use
     if not await oauth_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives de connexion Instagram. Réessayez dans une heure.")
-    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id, "jti": uuid.uuid4().hex, "grp": grp},
+    jti = uuid.uuid4().hex
+    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id, "jti": jti, "grp": grp},
                     timedelta(seconds=STATE_TTL_SECONDS))
+    await cm_debug.record("instagram.start", user_id=user.id, org=tenant.org_id, grp=grp, jti=jti[:8])
     return {"authorize_url": ig.authorize_url(state)}
 
 
@@ -1180,15 +1183,39 @@ def _ig_out(acc: InstagramAccount) -> dict:
 async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
                              user: User = Depends(get_current_user)):
     _require_ig()
+    claims: dict = {}
     try:
-        claims = jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+        return await _instagram_exchange(body, db, user, claims)
+    except HTTPException as e:
+        await cm_debug.record("instagram.exchange.failed", user_id=user.id, http=e.status_code, detail=e.detail,
+                              why=claims.get("_why"), state=cm_debug.state_info(claims))
+        raise
+    except Exception as e:  # noqa: BLE001
+        await cm_debug.record("instagram.exchange.crash", user_id=user.id, error=f"{type(e).__name__}: {e}",
+                              state=cm_debug.state_info(claims))
+        raise
+
+
+async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, claims: dict):
+    try:
+        claims.update(jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]))
+    except JWTError as e:
+        claims["_why"] = f"state illisible ou expiré ({type(e).__name__}: {e})"
+        try:
+            claims.update({k: v for k, v in jwt.get_unverified_claims(body.state).items() if k in ("sub", "org", "grp", "jti", "exp")})
+        except Exception:  # noqa: BLE001
+            pass
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    if claims.get("scope") != STATE_SCOPE or claims.get("sub") != str(user.id) or not claims.get("jti"):
+    if claims.get("scope") != STATE_SCOPE or not claims.get("jti"):
+        claims["_why"] = "state d'un autre usage"
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
+    if claims.get("sub") != str(user.id):
+        claims["_why"] = f"connexion lancée par l'utilisateur {claims.get('sub')}, terminée par {user.id}"
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
     tenant = await _tenant(db, user, claims.get("org"))
     grp = await cm_access.connect_group(db, tenant, claims.get("grp"))
     if not await state_store.claim(claims["jti"]):
+        claims["_why"] = "lien déjà utilisé (retour traité deux fois : page du site et app ?)"
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
     try:
         short = await ig.exchange_code(body.code)
@@ -1198,7 +1225,9 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
         prof = await ig.profile(long["access_token"])
     except ig.InstagramError as e:
         logger.info("Instagram : connexion refusée (%s)", e.log_ref())
+        claims["_why"] = f"Instagram a refusé : {e.log_ref()}"
         raise _ig_http(e)
+    claims["_why"] = f"profil @{prof.get('username')} ({prof.get('account_type')}, user_id {prof.get('user_id')}, id {prof.get('id')})"
     # Seuls les comptes professionnels publient : un type absent est refusé aussi (par prudence).
     if prof.get("account_type") not in ("BUSINESS", "MEDIA_CREATOR"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, ig.ERROR_MESSAGES["not_professional"])
@@ -1213,6 +1242,8 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
     taken = (await cm_access.taken_elsewhere(db, "instagram", ig_id, tenant)
              or (await cm_access.taken_elsewhere(db, "instagram", None, tenant, username=username) if username else None))
     if taken is not None:
+        claims["_why"] = (f"@{username} déjà connecté ailleurs : compte {taken.id}, org {taken.organization_id}, "
+                          f"perso {taken.owner_user_id}")
         await cm_access.refuse_taken(db, "instagram", taken, user, claim_tokens={
             **long, "_profile": {k: prof.get(k) for k in ("user_id", "username", "name", "account_type", "profile_picture_url")},
             "_ig_id": ig_id, "_ig_app_id": app_id, "_scopes": short.get("permissions") or ig.SCOPES})
@@ -1231,6 +1262,8 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
             | (func.lower(model.username) == username.lower()))
             .order_by(model.revoked_at.desc()))).scalars().first()
         restored = acc is not None
+    claims["_why"] = (f"@{username} : groupe {grp}, ligne existante {getattr(acc, 'id', None)} (restaurée : {restored}), "
+                      f"espace org {tenant.org_id} / perso {tenant.owner_user_id}")
     cm_access.check_group_connect(tenant, grp, "instagram", acc)
     is_new = acc is None
     if acc is None:
@@ -1255,6 +1288,9 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
             .values(status=T_SCHEDULED, fail_reason=None))
     await cm_access.attach_to_group(db, grp, "instagram", acc)
     await db.commit()
+    await cm_debug.record("instagram.exchange.ok", user_id=user.id, account_id=acc.id, username=acc.username,
+                          org=acc.organization_id, owner=acc.owner_user_id, restored=restored, new=is_new,
+                          scopes=acc.scopes, state=cm_debug.state_info(claims))
     # Messages privés en direct : le compte est abonné tout de suite aux webhooks de l'app (s'il a donné la permission).
     if ig.SCOPE_MESSAGES in (acc.scopes or ""):
         try:
@@ -1304,6 +1340,8 @@ async def remove_instagram(account_id: int, org_id: Optional[int] = Query(None),
     tenant = await _tenant(db, user, org_id)
     acc = await cm.get_account(db, tenant, "instagram", account_id)
     cm_access.require_owner(tenant, "instagram", acc, user)
+    await cm_debug.record("instagram.disconnect", user_id=user.id, account_id=acc.id, username=acc.username,
+                          org=acc.organization_id, owner=acc.owner_user_id)
     ig.clear_tokens(acc)
     acc.revoked_at = utcnow()
     acc.needs_reconnect = False
@@ -1332,6 +1370,8 @@ async def _revoke_ig_user(db: AsyncSession, ig_user_id: str, erase_profile: bool
         (InstagramAccount.ig_app_user_id == ig_user_id) | (InstagramAccount.ig_user_id == ig_user_id),
         InstagramAccount.revoked_at.is_(None)))).scalars().all()
     for acc in accounts:
+        await cm_debug.record("instagram.meta_revoke", ig_id=ig_user_id, account_id=acc.id, username=acc.username,
+                              org=acc.organization_id, erase=erase_profile)
         ig.clear_tokens(acc)
         acc.revoked_at = utcnow()
         acc.needs_reconnect = False
@@ -1380,6 +1420,36 @@ async def instagram_webhook(request: Request, background: BackgroundTasks):
     await ig_live.mark_seen(ig_live.seen_events(payload))
     await ig_live.mark(ig_live.touched_ids(payload))
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------
+# Diagnostic (lecture seule, jeton de service) : services/cm_debug.py
+# --------------------------------------------------------------------------
+
+@router.get("/debug/events")
+async def debug_events(limit: int = Query(100, ge=1, le=300), kind: Optional[str] = Query(None, max_length=60),
+                       _: User = Depends(get_routine_user)):
+    """Derniers événements de connexion / déconnexion (Instagram, TikTok), le plus récent d'abord."""
+    return await cm_debug.read(limit, kind)
+
+
+@router.get("/debug/instagram-accounts")
+async def debug_instagram_accounts(username: str = Query(..., min_length=2, max_length=60), db: AsyncSession = Depends(get_db),
+                                   _: User = Depends(get_routine_user)):
+    """Toutes les lignes Instagram de ce pseudo, dans tous les espaces (actives et déconnectées), sans jeton."""
+    from src.models.cm import CmGroupAccount
+    rows = (await db.execute(select(InstagramAccount).where(func.lower(InstagramAccount.username) == username.lstrip("@").lower())
+                             .order_by(InstagramAccount.id))).scalars().all()
+    out = []
+    for a in rows:
+        groups = (await db.execute(select(CmGroupAccount.group_id).where(
+            CmGroupAccount.platform == "instagram", CmGroupAccount.account_id == a.id))).scalars().all()
+        out.append({"id": a.id, "username": a.username, "mode": a.mode, "org": a.organization_id, "owner": a.owner_user_id,
+                    "connected_by": a.connected_by_user_id, "ig_user_id": a.ig_user_id, "ig_app_user_id": a.ig_app_user_id,
+                    "account_type": getattr(a, "account_type", None), "scopes": a.scopes, "needs_reconnect": a.needs_reconnect,
+                    "revoked_at": cm.iso(a.revoked_at), "token_expires_at": cm.iso(a.access_token_expires_at),
+                    "has_token": bool(a.access_token_enc), "groups": list(groups)})
+    return out
 
 
 @router.post("/instagram/deauthorize")
