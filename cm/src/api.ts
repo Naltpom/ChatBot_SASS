@@ -206,28 +206,49 @@ export interface BetaForm {
   instagram: string | null; tiktok: string | null; youtube: string | null; networks: BetaNet[]
   android: boolean; ios: boolean; play_email: string | null; notify: boolean; message: string | null
 }
+/** Chrono du questionnaire : temps actif (onglet visible) en tout et par écran, temps avant le premier geste, retours
+ *  en arrière, pauses, modifications depuis le ticket. L'API le borne et le fige à la finalisation. */
+export type BetaScreen = 'intro' | 'role' | 'accounts' | 'networks' | 'price' | 'tests' | 'message'
+export interface BetaTiming {
+  active_ms: number; steps: Partial<Record<BetaScreen, { ms: number; first_ms: number | null; visits: number }>>
+  backs: number; resumes: number; edits: number; finished_at?: string | null
+}
 /** `step` : dernière étape franchie du questionnaire, de 0 (compte créé) à 7 (demande finalisée). */
-export interface BetaEntry extends BetaForm { created_at: string | null; invited_at: string | null; filled_at: string | null; step: number }
+export interface BetaEntry extends BetaForm {
+  created_at: string | null; invited_at: string | null; filled_at: string | null; step: number; timing?: BetaTiming | null
+}
 /** Envoi du questionnaire : `final` faux = brouillon d'une étape ; vrai = demande finalisée (e-mail du ticket). */
-export type BetaSave = Partial<BetaForm> & { name?: string; step?: number; final?: boolean }
+export type BetaSave = Partial<BetaForm> & { name?: string; step?: number; final?: boolean; timing?: BetaTiming }
 export interface LaunchMe extends LaunchStatus {
   access: LaunchAccess; journey?: 'classique' | 'planifier' | 'discussion'; staff: boolean; beta: boolean; entry: BetaEntry | null
   position: number | null; total: number; play_test_url: string | null
+  /** « Plus rapide que X % des inscrits » (demande finalisée, à partir de 5 chronos). */
+  speed?: { faster_than: number; count: number } | null
 }
 export interface BetaRow extends BetaEntry {
   user_id: number; email: string; name: string; cm_access: 'beta' | 'actif' | null
-  signup_at: string | null; lang: string | null; notified_at: string | null
+  signup_at: string | null; lang: string | null; notified_at: string | null; active_ms?: number | null
 }
 export interface BetaAdmin extends LaunchStatus {
   stats: {
     total: number; android: number; android_beta?: number; ios?: number; finished?: number; notify: number; beta: number; to_notify: number
     prices: Record<BetaPrice, number>; steps?: number[]
+    timing?: {
+      steps: Record<BetaScreen, { median_ms: number | null; first_ms: number | null; n: number }>
+      total_median_ms: number | null; finished: number; backs_avg: number | null
+    }
   }
   rows: BetaRow[]; play_test_url: string | null
 }
 export const getLaunchStatus = () => call<LaunchStatus>('/api/cm/launch/status')
 export const getLaunchMe = () => call<LaunchMe>('/api/cm/launch/me')
 export const saveBetaForm = (f: BetaSave) => send<LaunchMe>('PUT', '/api/cm/launch/me', { ...f, lang: getLang() })
+/** Le chrono seul. `keepalive` : part même si l'onglet se ferme (envoyé quand la page se cache). */
+export const sendTiming = (tm: BetaTiming, keepalive = false) =>
+  fetch('/api/cm/launch/me/timing', {
+    method: 'POST', keepalive, credentials: 'same-origin', body: JSON.stringify(tm),
+    headers: { 'Content-Type': 'application/json', 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang() },
+  }).then(() => undefined, () => undefined)
 export const leaveWaitlist = () => send<LaunchMe>('DELETE', '/api/cm/launch/me')
 export const getBetaAdmin = (p: { q?: string; only?: 'android' | 'waiting' | 'beta' } = {}) => {
   const u = new URLSearchParams()

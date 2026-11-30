@@ -4,9 +4,11 @@
 // une question par écran (logique : waitlist-wizard.ts), passage automatique sur les choix uniques, brouillon
 // enregistré à chaque étape (reprise au même endroit, progression visible dans /admin/beta), et enfin le ticket doré
 // avec le récap modifiable. Sans finalisation, l'API relance par e-mail une semaine après l'inscription.
+// « Une minute chrono* » : compte à rebours pendant les questions (waitlist-chrono.ts), mis en pause quand l'onglet est
+// caché et repris là où l'API l'avait gardé ; à la fin, des petites phrases selon la façon de répondre.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, leaveWaitlist, saveBetaForm, type BetaAccounts, type BetaEntry, type BetaNetwork, type BetaPrice, type BetaRole, type BetaSave } from '../api'
+import { ApiError, leaveWaitlist, saveBetaForm, sendTiming, type BetaAccounts, type BetaEntry, type BetaNetwork, type BetaPrice, type BetaRole, type BetaSave } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Brand, Msg } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
@@ -14,7 +16,8 @@ import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
 import { waitlistFirstName } from '../waitlist-logic'
-import { countTone, FLOW, greetName, networkTarget, progress, QUESTIONS, resumeScreen, STEP_DONE, validHandle, type Screen } from './waitlist-wizard'
+import { countTone, FLOW, greetName, networkTarget, progress, resumeScreen, STEP_DONE, validHandle, type Screen } from './waitlist-wizard'
+import { Chrono, clock, countdown, remarks } from './waitlist-chrono'
 import '../launch.css'
 
 type View = Screen | 'ticket' | 'name'
@@ -24,8 +27,8 @@ interface Draft {
   android: boolean; ios: boolean; notify: boolean; message: string
 }
 
-const ROLES: [BetaRole, string, string][] = [
-  ['cm', 'Community manager', '📱'], ['createur', 'Créateur ou créatrice', '🎬'], ['agence', 'Agence', '🏢'], ['marque', 'Marque', '🏷️'], ['autre', 'Autre', '✨'],
+const ROLES: [BetaRole, string][] = [
+  ['cm', 'Community manager'], ['createur', 'Créateur ou créatrice'], ['agence', 'Agence'], ['marque', 'Marque'], ['autre', 'Autre'],
 ]
 const ACCOUNTS: [BetaAccounts, string][] = [['1', '1'], ['2-5', '2 à 5'], ['6-20', '6 à 20'], ['20+', 'Plus de 20']]
 const PRICES: [BetaPrice, string][] = [
@@ -39,6 +42,12 @@ const MAX_NETS = 30
 let rowSeq = 0
 const row = (p: BetaNetwork, h = ''): Row => ({ id: ++rowSeq, p, h })
 const defaultRows = () => NETS.map(([p]) => row(p))
+/** Chrono repris de l'API ; une demande commencée puis quittée compte une pause au retour. */
+function newChrono(e: BetaEntry | null): Chrono {
+  const c = new Chrono(e?.timing)
+  if (e && !e.filled_at && (e.timing?.active_ms || 0) > 0) c.t.resumes += 1
+  return c
+}
 const EMPTY: Draft = { role: null, accounts: null, price: null, nets: [], android: false, ios: false, notify: true, message: '' }
 
 function fromEntry(e: BetaEntry | null): Draft {
@@ -60,7 +69,20 @@ const dateFmt = (iso: string | null | undefined) => {
 const numFmt = (n: number) => { try { return new Intl.NumberFormat(getLang() === 'en' ? 'en-GB' : 'fr-FR').format(n) } catch { return String(n) } }
 const reducedMotion = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } }
 
-/* — Pictos — */
+/* — Pictos (trait de 1,8, comme le reste de l'app) — */
+function Ico({ children, size = 24 }: { children: ReactNode; size?: number }) {
+  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+}
+const ROLE_ICON: Record<BetaRole, ReactNode> = {
+  cm: <Ico><path d="M4 5.5h16v10H9l-5 4v-14z" /><path d="M8 9.5h8M8 12.5h5" /></Ico>,
+  createur: <Ico><rect x="3" y="6.5" width="12.5" height="11" rx="2.5" /><path d="M15.5 10.5l5-3v9l-5-3" /></Ico>,
+  agence: <Ico><path d="M4 20.5V5.5l8-2v17" /><path d="M12 9.5l8 2v9" /><path d="M7 8h2M7 11.5h2M7 15h2M15 14h2M15 17h2M2.5 20.5h19" /></Ico>,
+  marque: <Ico><path d="M3.5 12.2V4.5a1 1 0 011-1h7.7l8.3 8.3a1.4 1.4 0 010 2l-6.2 6.2a1.4 1.4 0 01-2 0L3.5 12.2z" /><circle cx="8" cy="8" r="1.4" /></Ico>,
+  autre: <Ico><circle cx="12" cy="12" r="8.5" /><path d="M8 12h.01M12 12h.01M16 12h.01" strokeWidth="2.6" /></Ico>,
+}
+function UserIcon() { return <Ico size={20}><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20c1.2-3.6 4.1-5.3 7.5-5.3s6.3 1.7 7.5 5.3" /></Ico> }
+function LogoutIcon() { return <Ico size={20}><path d="M14.5 4.5h3a2 2 0 012 2v11a2 2 0 01-2 2h-3" /><path d="M10 8l-4 4 4 4M6 12h10" /></Ico> }
+function StopwatchIcon() { return <Ico size={16}><circle cx="12" cy="13.5" r="7" /><path d="M12 13.5V10M10 2.8h4M18.4 6.6l1.3-1.3" /></Ico> }
 function Tick() {
   return <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>
 }
@@ -138,7 +160,8 @@ function Intro({ name, setName, askName, position, onGo }: {
           </p>
         ) : null}
         <p className="wz-rise wz-sub" style={{ '--d': '900ms' } as React.CSSProperties}>
-          {t('{n} petites questions, une minute, et ton ticket est à toi.', { n: QUESTIONS })}
+          {t('Quelques petites questions, une minute chrono')}<sup className="wz-star">*</sup>{t(', et ton ticket est à toi.')}
+          <small className="wz-star-note">{t('* Si tu es rapide. Sinon deux, trois…')}</small>
         </p>
         {askName && (
           <label className="wz-rise wz-ask" htmlFor="wz-name" style={{ '--d': '1050ms' } as React.CSSProperties}>
@@ -204,6 +227,7 @@ const CONFETTI = Array.from({ length: 28 }, (_, i) => ({
 
 export default function Waitlist() {
   const { me, identity, launch, reloadLaunch, refresh, signOut } = useSession()
+  const [menu, setMenu] = useState(false)                     // fenêtre « Se déconnecter »
   const entry = launch?.entry ?? null
   const position = launch?.position ?? null
   const filled = !!entry?.filled_at
@@ -229,11 +253,15 @@ export default function Waitlist() {
   const lock = useRef(false)
   const init = useRef(!!entry)
   const snap = useRef<{ d: Draft; name: string } | null>(null)  // réponses avant une modification depuis le ticket
+  // Chrono : repris de l'API ; revenir sur une demande commencée compte comme une pause.
+  const chrono = useRef<Chrono>(newChrono(entry))
+  const [, setTick] = useState(0)
 
   // La session peut arriver après le premier rendu : on part de la ligne de l'API une seule fois.
   useEffect(() => {
     if (init.current || !entry) return
     init.current = true
+    chrono.current = newChrono(entry)
     setD(fromEntry(entry))
     setView(entry.filled_at ? 'ticket' : resumeScreen(entry.step))
     setFurthest(entry.filled_at ? STEP_DONE : entry.step || 0)
@@ -241,6 +269,36 @@ export default function Waitlist() {
   useEffect(() => { if (!name && googleName) setName(googleName) }, [googleName]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { document.title = `${t('Liste d’attente')} · Chapote CM` }, [])
+
+  // Le chrono suit l'écran affiché : il tourne sur les questions, s'arrête au ticket et pendant une modification.
+  const live = !filled && !editing && (FLOW as View[]).includes(view)
+  useEffect(() => {
+    if (live) chrono.current.enter(view as Screen, dir === 'back')
+    else chrono.current.pause()
+  }, [view, live]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!live || view === 'intro') return
+    const h = window.setInterval(() => setTick(x => x + 1), 250)
+    return () => window.clearInterval(h)
+  }, [live, view])
+  // Onglet caché ou page quittée : pause, et le chrono part à l'API (même si l'onglet se ferme) ; au retour, il reprend.
+  useEffect(() => {
+    if (!live) return
+    const away = () => { chrono.current.pause(); void sendTiming(chrono.current.snapshot(), true) }
+    const vis = () => { if (document.visibilityState === 'hidden') away(); else chrono.current.resume() }
+    document.addEventListener('visibilitychange', vis)
+    window.addEventListener('pagehide', away)
+    return () => { document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', away) }
+  }, [live])
+  // Fenêtre « Se déconnecter » : fermée par Échap ou un clic ailleurs.
+  useEffect(() => {
+    if (!menu) return
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as HTMLElement).closest?.('.wz-menu')) setMenu(false)
+    }
+    document.addEventListener('keydown', close); document.addEventListener('pointerdown', close)
+    return () => { document.removeEventListener('keydown', close); document.removeEventListener('pointerdown', close) }
+  }, [menu])
   // L'accès peut être donné pendant que la page est ouverte : on relit l'état au retour sur l'onglet.
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') reloadLaunch() }
@@ -258,7 +316,7 @@ export default function Waitlist() {
   /** Brouillon d'une étape, à la suite des précédents (jamais deux envois qui se croisent). */
   const persist = (x: Draft, step: number) => {
     setFurthest(f => Math.max(f, step))
-    const body = { ...payload(x), step, final: false }
+    const body = { ...payload(x), step, final: false, timing: chrono.current.snapshot() }
     const p = queue.current.then(() => saveBetaForm(body))
     queue.current = p.catch(() => undefined)
     return p
@@ -268,7 +326,9 @@ export default function Waitlist() {
     setBusy(true); setErr('')
     try {
       await queue.current
-      await saveBetaForm({ ...payload(x), final: true })
+      chrono.current.pause()
+      if (editing) chrono.current.t.edits += 1           // le temps est figé côté API ; seules les modifications comptent
+      await saveBetaForm({ ...payload(x), final: true, timing: chrono.current.snapshot() })
       await refresh()                                  // prénom du compte, numéro et date relus
       const first = !filled && !editing
       setFurthest(STEP_DONE); setEditing(false); setView('ticket'); setDir('fwd')
@@ -315,6 +375,7 @@ export default function Waitlist() {
     if (lock.current) return
     lock.current = true
     const x = { ...d, [k]: v }
+    chrono.current.touch()
     setD(x); setPicked(String(v))
     window.setTimeout(() => { void next(x).finally(() => { lock.current = false }) }, reducedMotion() ? 0 : 280)
   }
@@ -332,7 +393,7 @@ export default function Waitlist() {
     return i >= 1 && i <= Math.max(furthest, FLOW.indexOf(view as Screen)) && v !== view
   }
 
-  // Touches 1 à 9 sur les choix uniques, Entrée pour continuer (hors champ de saisie).
+  // Touches 1 à 9 sur les choix uniques, sans pastille affichée (l'icône et le texte suffisent ; hors champ de saisie).
   const options = view === 'role' ? ROLES.map(r => r[0]) : view === 'accounts' ? ACCOUNTS.map(r => r[0]) : view === 'price' ? PRICES.map(r => r[0]) : null
   useEffect(() => {
     if (!options) return
@@ -350,6 +411,7 @@ export default function Waitlist() {
     if (!await confirmDialog({ message: t('Effacer tes réponses ? Ta place reste réservée, mais tu ne recevras plus d’e-mails.'), confirmLabel: t('Effacer'), danger: true })) return
     try {
       await leaveWaitlist(); await reloadLaunch()
+      chrono.current = new Chrono(null)
       setD({ ...EMPTY, notify: false, nets: defaultRows() }); setFurthest(0); setSaved(false); setCelebrate(false); setEditing(false); goTo('intro', true)
     } catch (x) { setErr((x as ApiError).message) }
   }
@@ -365,7 +427,7 @@ export default function Waitlist() {
   const nets = filledNets(d)
   const target = networkTarget(d.accounts)
   const tone = countTone(nets.length, target)
-  const setRow = (id: number, h: string) => { setD(x => ({ ...x, nets: x.nets.map(n => (n.id === id ? { ...n, h } : n)) })); if (rowErr[id]) setRowErr(r => { const c = { ...r }; delete c[id]; return c }) }
+  const setRow = (id: number, h: string) => { chrono.current.touch(); setD(x => ({ ...x, nets: x.nets.map(n => (n.id === id ? { ...n, h } : n)) })); if (rowErr[id]) setRowErr(r => { const c = { ...r }; delete c[id]; return c }) }
   const delRow = (id: number) => setD(x => ({ ...x, nets: x.nets.filter(n => n.id !== id) }))
   const addRow = (p: BetaNetwork) => {
     const r = row(p)
@@ -397,12 +459,22 @@ export default function Waitlist() {
       <Brand />
       <div className="lw-who">
         {view !== 'intro' && view !== 'ticket' && (
-          <button type="button" className="btn btn-sm wz-recap-open" onClick={() => recapRef.current?.showModal()}>
-            {t('Mon récap')}<span className="wz-badge">{recapCount}</span>
+          <button type="button" className="wz-icon-btn wz-recap-open" onClick={() => recapRef.current?.showModal()} aria-label={t('Mes infos')} title={t('Mes infos')}>
+            <UserIcon />{recapCount > 0 && <span className="wz-badge">{recapCount}</span>}
           </button>
         )}
-        <span className="lw-mail" title={me?.email}>{me?.email}</span>
-        <button type="button" className="btn btn-sm" onClick={signOut}>{t('Se déconnecter')}</button>
+        <div className="wz-menu">
+          <button type="button" className="wz-icon-btn" onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-haspopup="dialog"
+                  aria-label={t('Se déconnecter')} title={t('Se déconnecter')}><LogoutIcon /></button>
+          {menu && (
+            <div className="wz-pop" role="dialog" aria-label={t('Se déconnecter')}>
+              <span className="muted small">{t('Connecté avec')}</span>
+              <strong className="wz-pop-mail">{me?.email}</strong>
+              <button type="button" className="btn btn-danger btn-block" onClick={signOut}><LogoutIcon />{t('Se déconnecter')}</button>
+              <button type="button" className="btn btn-ghost btn-sm btn-block" onClick={() => setMenu(false)}>{t('Annuler')}</button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   )
@@ -425,31 +497,35 @@ export default function Waitlist() {
   }
 
   /* — Écrans — */
-  const nav = (o: { label?: string; disabled?: boolean; primary?: boolean; hideNext?: boolean } = {}) => (
-    <div className="wz-nav">
-      {(editing || qIndex > 1) ? (
-        <button type="button" className="btn btn-ghost" onClick={prev} disabled={busy}><Arrow back />{editing ? t('Retour au ticket') : t('Précédent')}</button>
-      ) : <span />}
-      {!o.hideNext && (
-        <button type="button" className={`btn ${o.primary === false ? '' : 'btn-primary'} btn-lg`} disabled={busy || o.disabled}
-                onClick={() => { if (view === 'networks' && !checkNets()) return; void next() }}>
-          {busy ? <><span className="spin" aria-hidden="true" />{t('Enregistrement…')}</> : <>{o.label || (editing ? t('Enregistrer') : t('Suivant'))}<Arrow /></>}
-        </button>
-      )}
-    </div>
-  )
+  // Le bouton principal, en gros et fixé en bas (il arrive en glissant) ; absent sur un choix unique pas encore fait,
+  // puisque le clic sur la réponse fait déjà passer à la suite.
+  const ctaLabel: string | null = editing ? t('Enregistrer')
+    : view === 'role' ? (d.role ? t('Suivant') : null)
+    : view === 'accounts' ? (d.accounts ? t('Suivant') : null)
+    : view === 'price' ? (d.price ? t('Suivant') : null)
+    : view === 'networks' ? (nets.length ? t('Suivant') : t('Passer cette étape'))
+    : view === 'tests' ? ((d.android || d.ios) ? t('Suivant') : t('Non merci, suivant'))
+    : view === 'message' ? t('Finaliser ma demande') : null
+  const ctaGo = () => {
+    if (view === 'name') { void finalize(d); return }
+    if (view === 'networks' && !checkNets()) return
+    void next()
+  }
+  const left = countdown(chrono.current.elapsed())
 
-  const tiles = <K extends string>(list: [K, string, ...string[]][], value: K | null, k: 'role' | 'accounts' | 'price', big = false) => (
+  const tiles = <K extends string>(list: [K, string][], value: K | null, k: 'role' | 'accounts' | 'price', big = false, icons?: Record<string, ReactNode>) => (
     <div className={`wz-opts${big ? ' big' : ''}`} role="radiogroup" aria-labelledby="wz-q">
-      {list.map(([v, l, icon], i) => (
+      {list.map(([v, l], i) => {
+        const icon = icons?.[v]
+        return (
         <button key={v} type="button" role="radio" aria-checked={value === v} className={`wz-opt${picked === v ? ' picked' : ''}`}
                 onClick={() => choose(k, v as never)} style={{ '--i': i } as React.CSSProperties}>
-          <kbd aria-hidden="true">{i + 1}</kbd>
           {icon && <span className="wz-opt-ico" aria-hidden="true">{icon}</span>}
           <span className="wz-opt-l">{t(l)}</span>
           <span className="wz-opt-ok" aria-hidden="true"><Tick /></span>
         </button>
-      ))}
+        )
+      })}
     </div>
   )
 
@@ -460,21 +536,18 @@ export default function Waitlist() {
       <p className="wz-hint">{t('Affiché sur ton ticket, et dans mes e-mails.')}</p>
       <input className="input wz-big-input" value={name} onChange={e => setName(e.target.value)} maxLength={80} autoComplete="given-name"
              placeholder={t('Ex. Camille')} aria-labelledby="wz-q" autoFocus onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void finalize(d) } }} />
-      {nav()}
     </>
   } else if (view === 'role') {
     body = <>
       <h1 id="wz-q" className="wz-q">{greetName(name) ? t('Enchanté {name} ! Tu es…', { name: greetName(name) }) : t('Pour commencer, tu es…')}</h1>
       <p className="wz-hint">{t('Clique sur ta réponse, on passe tout seul à la suite.')}</p>
-      {tiles(ROLES, d.role, 'role')}
-      {nav({ hideNext: !d.role && !editing, label: editing ? t('Enregistrer') : t('Suivant') })}
+      {tiles(ROLES, d.role, 'role', false, ROLE_ICON)}
     </>
   } else if (view === 'accounts') {
     body = <>
       <h1 id="wz-q" className="wz-q">{t('Combien de comptes tu gères ?')}</h1>
       <p className="wz-hint">{t('Tous réseaux confondus : les tiens, ceux de tes clients.')}</p>
       {tiles(ACCOUNTS, d.accounts, 'accounts', true)}
-      {nav({ hideNext: !d.accounts && !editing })}
     </>
   } else if (view === 'networks') {
     body = <>
@@ -516,17 +589,15 @@ export default function Waitlist() {
           <button type="button" className="wz-add" onClick={() => setAdding(true)}><span aria-hidden="true">+</span>{t('Ajouter un compte')}</button>
         ))}
       </div>
-      {nav({ label: editing ? t('Enregistrer') : nets.length ? t('Suivant') : t('Passer cette étape'), primary: editing || nets.length > 0 })}
     </>
   } else if (view === 'price') {
     body = <>
       <h1 id="wz-q" className="wz-q">{t('Quel budget tu mettrais par mois ?')}</h1>
       <p className="wz-hint">{t('Juste pour m’aider, rien n’est décidé : Chapote CM est gratuit pendant la bêta.')}</p>
       {tiles(PRICES, d.price, 'price')}
-      {nav({ hideNext: !d.price && !editing })}
     </>
   } else if (view === 'tests') {
-    const toggle = (k: 'android' | 'ios', on: boolean) => setD(x => ({ ...x, [k]: on }))
+    const toggle = (k: 'android' | 'ios', on: boolean) => { chrono.current.touch(); setD(x => ({ ...x, [k]: on })) }
     body = <>
       <h1 id="wz-q" className="wz-q">{t('Tester les apps avant tout le monde ?')}</h1>
       <p className="wz-hint">{t('Coche celles qui t’intéressent : je te préviens dès qu’elles sont prêtes à tester.')}</p>
@@ -544,25 +615,25 @@ export default function Waitlist() {
           <i aria-hidden="true" />
         </label>
       </div>
-      {nav({ label: editing ? t('Enregistrer') : (d.android || d.ios) ? t('Suivant') : t('Non merci, suivant') })}
     </>
   } else if (view === 'message') {
     body = <>
       <h1 id="wz-q" className="wz-q">{t('Un dernier mot ?')}</h1>
       <p className="wz-hint">{t('Facultatif. Comment tu publies aujourd’hui ? Qu’est-ce qui te fait perdre du temps ?')}</p>
       <textarea className="input wz-text" rows={5} maxLength={1000} value={d.message} aria-labelledby="wz-q"
-                onChange={e => setD(x => ({ ...x, message: e.target.value }))} placeholder={t('Ex. Je poste à la main sur 4 comptes, chaque soir…')} />
+                onChange={e => { chrono.current.touch(); setD(x => ({ ...x, message: e.target.value })) }} placeholder={t('Ex. Je poste à la main sur 4 comptes, chaque soir…')} />
       <label className="check" htmlFor="wz-notify">
         <input id="wz-notify" type="checkbox" checked={d.notify} onChange={e => setD(x => ({ ...x, notify: e.target.checked }))} />
         <span>{t('Préviens-moi par e-mail quand Chapote CM ouvre au public.')}</span>
       </label>
-      {nav({ label: editing ? t('Enregistrer') : t('Finaliser ma demande') })}
-      <p className="tiny muted">{t('Tes réponses servent seulement à préparer la bêta. Tu peux les effacer à tout moment ; elles partent aussi avec ton compte.')} <Link to="/privacy">{t('Confidentialité')}</Link></p>
+      <p className="tiny muted">{t('Tes réponses, et le temps passé sur chaque question, servent seulement à préparer la bêta. Tu peux les effacer à tout moment ; elles partent aussi avec ton compte.')} <Link to="/privacy">{t('Confidentialité')}</Link></p>
     </>
   }
 
   if (view === 'ticket') {
     const first = greetName(name)
+    const tm = entry?.timing?.active_ms ? entry.timing : null
+    const said = remarks(tm, { nets: nets.length, message: d.message, fasterThan: launch?.speed?.faster_than })
     return (
       <div className="lw wz">
         {Top}
@@ -574,7 +645,7 @@ export default function Waitlist() {
               <h1 id="lw-title">{first ? t('C’est validé, {name} !', { name: first }) : t('C’est validé !')}</h1>
               <p className="lw-lead">{t('J’ouvre la bêta par petits groupes, pour écouter chaque retour. Tu reçois un e-mail dès que ton accès est prêt.')}</p>
 
-              <div className={`wz-ticket${celebrate ? ' drop' : ''}`} aria-label={t('Ton ticket')}>
+              <div className={`wz-ticket${celebrate ? ' wz-drop' : ''}`} aria-label={t('Ton ticket')}>
                 <div className="wz-ticket-main">
                   <span className="wz-ticket-k">{t('Golden ticket · Bêta Chapote CM')}</span>
                   <span className="wz-ticket-n">N°&nbsp;{position ?? '—'}</span>
@@ -600,6 +671,19 @@ export default function Waitlist() {
             {saved && <Msg kind="ok">{t('C’est enregistré.')}</Msg>}
             {err && <Msg kind="err">{err}</Msg>}
 
+            {said.length > 0 && tm && (
+              <section className={`card wz-time${celebrate ? ' wz-drop' : ''}`} aria-labelledby="wz-time-title">
+                <div className="wz-time-head">
+                  <span className="wz-time-ico"><StopwatchIcon /></span>
+                  <div>
+                    <h2 id="wz-time-title">{t('Ton chrono')}</h2>
+                    <b className={`wz-time-n${tm.active_ms > 60_000 ? ' over' : ''}`}>{clock(tm.active_ms)}{tm.active_ms > 60_000 && <sup>*</sup>}</b>
+                  </div>
+                </div>
+                <ul>{said.map((r, i) => <li key={i} style={{ '--i': i } as React.CSSProperties}>{t(r.key, r.vars)}</li>)}</ul>
+              </section>
+            )}
+
             <section className="card wz-recap-card" aria-labelledby="wz-recap-title">
               <div className="card-head">
                 <h2 id="wz-recap-title">{t('Ton récap')}</h2>
@@ -623,9 +707,25 @@ export default function Waitlist() {
       {Top}
       <main className="lw-main wz-main">
         <div className="lw-col wz-col">
-          {editing ? (
-            <p className="wz-editing"><Pencil />{t('Modification de ta demande')}</p>
-          ) : (
+          <div className="wz-top">
+            {(editing || qIndex > 1) ? (
+              <button type="button" className="wz-back" onClick={prev} disabled={busy}>
+                <span aria-hidden="true">‹</span>{editing ? t('Retour au ticket') : t('Retour')}
+              </button>
+            ) : <span />}
+            {editing ? <span className="wz-editing"><Pencil />{t('Modification')}</span> : (
+              <span className={`wz-chrono${left.over ? ' over' : ''}`} role="timer" aria-label={t('Chrono : {t}', { t: left.text })}
+                    title={t('Une minute chrono, si tu es rapide')}>
+                <svg viewBox="0 0 36 36" width="26" height="26" aria-hidden="true">
+                  <circle cx="18" cy="18" r="15" className="wz-chrono-bg" />
+                  <circle cx="18" cy="18" r="15" className="wz-chrono-fg" strokeDasharray={`${(left.left * 94.25).toFixed(2)} 94.25`} />
+                </svg>
+                <span className="wz-chrono-ico"><StopwatchIcon /></span>
+                <b>{left.text}</b>
+              </span>
+            )}
+          </div>
+          {!editing && (
             <div className="wz-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
                  aria-label={t('Progression de ta demande')}>
               <div className="wz-bar"><i style={{ width: `${shownPct}%` }} /></div>
@@ -643,6 +743,17 @@ export default function Waitlist() {
           <p className="wz-aside-note">{t('Ton ticket pour la bêta t’attend à la fin.')}</p>
         </aside>
       </main>
+
+      {ctaLabel && (
+        <div className="wz-cta" key={`${view}-${ctaLabel}`}>
+          <div className="wz-cta-in">
+            <button type="button" className={`btn btn-lg wz-cta-btn${view === 'networks' && !nets.length && !editing ? ' soft' : ' btn-primary'}${view === 'message' && !editing ? ' final' : ''}`}
+                    disabled={busy} onClick={ctaGo}>
+              {busy ? <><span className="spin" aria-hidden="true" />{t('Enregistrement…')}</> : <>{ctaLabel}<Arrow /></>}
+            </button>
+          </div>
+        </div>
+      )}
 
       <dialog ref={recapRef} className="wz-sheet" aria-labelledby="wz-sheet-title" onClick={e => { if (e.target === e.currentTarget) recapRef.current?.close() }}>
         <div className="wz-sheet-in">

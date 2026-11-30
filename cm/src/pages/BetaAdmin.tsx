@@ -20,6 +20,10 @@ const ROLE: Record<string, string> = { cm: 'Community manager', createur: 'Créa
 // Étapes du questionnaire de la liste d'attente (pages/waitlist-wizard.ts, cm_waitlist.step) : dernière franchie.
 const STEPS = ['Compte créé', 'Bienvenue', 'Profil', 'Nombre de comptes', 'Réseaux', 'Budget', 'Tests des apps', 'Finalisé']
 const LAST = STEPS.length - 1
+// Écrans du questionnaire (waitlist-wizard.ts) et leur nom dans la carte « Temps de réponse ».
+const SCREENS: [string, string][] = [['intro', 'Accueil'], ['role', 'Profil'], ['accounts', 'Nombre de comptes'], ['networks', 'Réseaux'],
+  ['price', 'Budget'], ['tests', 'Tests des apps'], ['message', 'Message']]
+const secs = (ms: number | null | undefined) => ms == null ? '—' : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}`
 const stepPct = (n: number) => Math.round((Math.min(LAST, Math.max(0, n)) / LAST) * 100)
 const netUrl = (p: string, h: string) => p === 'instagram' ? `https://www.instagram.com/${h}/` : p === 'tiktok' ? `https://www.tiktok.com/@${h}`
   : h.startsWith('@') ? `https://www.youtube.com/${h}` : h.startsWith('http') ? h : `https://${h}`
@@ -121,6 +125,33 @@ export default function BetaAdmin() {
         </div>
       )}
 
+      {s?.timing && SCREENS.some(([k]) => s.timing!.steps[k as keyof typeof s.timing.steps]?.n) && (
+        <div className="card col" style={{ gap: 10 }}>
+          <h2 style={{ fontSize: 17, margin: 0 }}>{t('Temps de réponse')}</h2>
+          <p className="muted small" style={{ margin: 0 }}>{t('Médiane par question, et avant le premier geste (hésitation). Une question qui fait traîner ou hésiter mérite d’être raccourcie.')}</p>
+          {(() => {
+            const tm = s.timing!
+            const rows = SCREENS.map(([k, l]) => [l, tm.steps[k as keyof typeof tm.steps]] as const)
+            const max = Math.max(1, ...rows.map(([, v]) => v?.median_ms || 0))
+            return rows.map(([l, v]) => (
+              <div key={l} className="row-nw" style={{ gap: 10 }}>
+                <span className="small" style={{ width: 150, flex: 'none' }}>{t(l)}</span>
+                <span style={{ flex: 1, height: 10, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
+                  <span style={{ display: 'block', height: '100%', width: `${((v?.median_ms || 0) / max) * 100}%`, background: 'var(--primary)', borderRadius: 99 }} />
+                </span>
+                <span className="small" style={{ width: 150, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                  <b>{secs(v?.median_ms)}</b>{v?.first_ms != null && <span className="muted"> · {t('hésitation {s}', { s: secs(v.first_ms) })}</span>}
+                </span>
+              </div>
+            ))
+          })()}
+          <p className="small" style={{ margin: 0 }}>
+            <span className="strong">{t('Questionnaire complet (médiane)')}</span> {secs(s.timing.total_median_ms)} <span className="muted">({s.timing.finished})</span>
+            {s.timing.backs_avg != null && <> · <span className="strong">{t('Retours en arrière (moyenne)')}</span> {s.timing.backs_avg}</>}
+          </p>
+        </div>
+      )}
+
       {s && Object.values(s.prices).some(Boolean) && (
         <div className="card col" style={{ gap: 10 }}>
           <h2 style={{ fontSize: 17, margin: 0 }}>{t('Prix prêt à payer par mois')}</h2>
@@ -193,7 +224,8 @@ export default function BetaAdmin() {
                   <span style={{ flex: 'none', width: 120, height: 8, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
                     <span style={{ display: 'block', height: '100%', width: `${stepPct(step)}%`, background: step === LAST ? 'var(--ok)' : 'var(--primary)', borderRadius: 99 }} />
                   </span>
-                  <span><b>{stepPct(step)} %</b> <span className="muted">· {step}/{LAST} · {t(STEPS[step])}</span></span>
+                  <span><b>{stepPct(step)} %</b> <span className="muted">· {step}/{LAST} · {t(STEPS[step])}</span>
+                    {r.active_ms != null && <span className="muted"> · {t('Bouclé en {t}', { t: secs(r.active_ms) })}</span>}</span>
                 </div>
                 <div className="lw-handles small">
                   {nets.map((n, i) => (

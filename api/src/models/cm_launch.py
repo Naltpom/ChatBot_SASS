@@ -21,6 +21,8 @@ MAX_NETWORKS = 30
 # franchie : 0 compte créé, 1 bienvenue (prénom), 2 profil, 3 comptes, 4 réseaux, 5 budget, 6 tests des apps,
 # 7 demande finalisée (= `filled_at` posé).
 STEP_DONE = 7
+# Écrans du questionnaire, dans l'ordre (temps passé sur chacun : `timing`).
+SCREENS = ("intro", "role", "accounts", "networks", "price", "tests", "message")
 
 
 class CmWaitlist(Base):
@@ -48,5 +50,12 @@ class CmWaitlist(Base):
     filled_at = Column(DateTime, nullable=True)              # profil bêta rempli (NULL = seulement inscrit)
     welcomed_at = Column(DateTime, nullable=True)            # e-mail « ton ticket » envoyé à la finalisation (une fois)
     reminded_at = Column(DateTime, nullable=True)            # relance « il te reste deux ou trois réponses » (une fois)
+    # Le chrono du questionnaire (une minute annoncée) et la façon de répondre : temps actif (onglet visible) en
+    # tout et par écran, temps avant le premier choix, retours en arrière, pauses. Tenu par l'API : chaque envoi
+    # est borné par le temps réellement écoulé depuis le précédent (routers/cm_launch.py, _merge_timing).
+    # {"started_at", "last_at", "active_ms", "steps": {écran: {"ms", "first_ms", "visits"}}, "backs", "resumes",
+    #  "edits", "finished_at"}
+    timing = Column(JSON, nullable=True)
+    active_ms = Column(Integer, nullable=True)               # temps total à la finalisation (classement « plus rapide que »)
     invited_at = Column(DateTime, nullable=True)             # accès bêta donné (e-mail envoyé)
     notified_at = Column(DateTime, nullable=True)            # e-mail d'ouverture envoyé

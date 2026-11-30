@@ -194,7 +194,7 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         data = (await h.get("/api/cm/launch/admin")).json()
         assert data["stats"]["prices"] == {"gratuit": 1, "0-5": 0, "5-10": 1, "10-20": 0, "20-50": 0, "50+": 0, "nsp": 0}
         del data["stats"]["prices"]
-        assert data["stats"].pop("steps") == [1, 0, 0, 0, 0, 0, 0, 2]
+        assert data["stats"].pop("steps") == [1, 0, 0, 0, 0, 0, 0, 2] and data["stats"].pop("timing")["finished"] == 0
         assert data["stats"] == {"total": 3, "android": 1, "ios": 0, "finished": 2, "android_beta": 0, "notify": 3, "beta": 0,
                                  "to_notify": 3}
         assert [r["email"] for r in data["rows"]] == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
@@ -329,3 +329,61 @@ async def test_reminder_one_week_after_signup_once(pg_session, beta, monkeypatch
     e.reminded_at = None
     await pg_session.commit()
     assert await launch_router.remind_unfinished(pg_session) == 0                        # ouvert à tous : plus de relance
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_chrono_bounded_by_server_time_frozen_and_ranked(pg_session, beta):
+    """Le chrono vient du site mais l'API le borne (temps écoulé côté serveur), le rend pour reprendre, le fige à la
+    finalisation, et classe « plus rapide que X % » à partir de 5 demandes chronométrées."""
+    from datetime import timedelta
+    from src.core.time import utcnow
+    from src.models.cm_launch import CmWaitlist
+    users = [await _user(pg_session, f"u{i}@t.dev") for i in range(5)]
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(users[0])
+        await h.get("/api/cm/launch/me")
+        tm = {"active_ms": 9000, "steps": {"intro": {"ms": 5000, "first_ms": 4000, "visits": 1}, "role": {"ms": 4000, "first_ms": 3500, "visits": 1}},
+              "backs": 0, "resumes": 0}
+        r = await h.put("/api/cm/launch/me", json={"role": "cm", "step": 2, "final": False, "timing": tm})
+        assert r.json()["entry"]["timing"]["active_ms"] == 9000                   # premier envoi : accepté (≤ 30 min)
+        # Aussitôt après : 10 minutes annoncées, mais le serveur n'a vu passer que quelques millisecondes.
+        assert (await h.post("/api/cm/launch/me/timing", json={**tm, "active_ms": 600_000, "backs": 2})).status_code == 204
+        e = (await h.get("/api/cm/launch/me")).json()["entry"]
+        assert 9000 <= e["timing"]["active_ms"] <= 9000 + 5_500 and e["timing"]["backs"] == 2
+        # Jamais en arrière.
+        await h.post("/api/cm/launch/me/timing", json={**tm, "active_ms": 1000})
+        assert (await h.get("/api/cm/launch/me")).json()["entry"]["timing"]["active_ms"] >= 9000
+        assert (await h.post("/api/cm/launch/me/timing", json={"active_ms": -1})).status_code == 422
+        assert (await h.post("/api/cm/launch/me/timing", json={"steps": {"pirate": {"ms": 1}}})).status_code == 422
+    # Une minute plus tard (côté serveur) : 40 s de plus sont crédibles.
+    e = await pg_session.get(CmWaitlist, users[0].id)
+    e.timing = {**e.timing, "last_at": (utcnow() - timedelta(minutes=1)).isoformat() + "Z"}
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(users[0])
+        r = await h.put("/api/cm/launch/me", json={"role": "cm", "timing": {"active_ms": 52_000, "backs": 2, "resumes": 1}})
+        e = r.json()["entry"]
+        assert e["timing"]["active_ms"] == 52_000 and e["timing"]["finished_at"] and e["timing"]["resumes"] == 1
+        assert r.json()["speed"] is None                                          # moins de 5 chronos : pas de classement
+        # Figé : une modification depuis le ticket ne change plus le temps, seulement le nombre de modifications.
+        r = await h.put("/api/cm/launch/me", json={"role": "agence", "timing": {"active_ms": 99_000, "edits": 1}})
+        assert r.json()["entry"]["timing"]["active_ms"] == 52_000 and r.json()["entry"]["timing"]["edits"] == 1
+        for i, ms in enumerate((20_000, 40_000, 70_000, 90_000), start=1):
+            await c.as_(users[i]).get("/api/cm/launch/me")
+            await c.as_(users[i]).put("/api/cm/launch/me", json={"role": "cm", "timing": {"active_ms": ms}})
+        me = (await c.as_(users[0]).get("/api/cm/launch/me")).json()
+        assert me["speed"] == {"faster_than": 50, "count": 5}                     # 2 plus lents sur les 4 autres
+        admin = await _user(pg_session, "root@t.dev", is_superadmin=True)
+        await pg_session.commit()
+        data = (await c.as_(admin).get("/api/cm/launch/admin")).json()
+        st = data["stats"]["timing"]
+        assert st["finished"] == 5 and st["total_median_ms"] == 52_000 and st["steps"]["intro"]["median_ms"] == 5000
+        assert st["steps"]["role"]["first_ms"] == 3500
+        row = next(r for r in data["rows"] if r["email"] == "u0@t.dev")
+        assert row["active_ms"] == 52_000
+        assert "temps_s" in (await c.as_(admin).get("/api/cm/launch/admin/export.csv")).text.splitlines()[0]
+        # Effacer : le chrono part aussi.
+        e = (await c.as_(users[0]).delete("/api/cm/launch/me")).json()["entry"]
+        assert e["timing"] is None

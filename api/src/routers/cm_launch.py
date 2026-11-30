@@ -7,6 +7,9 @@
   endroit, progression visible dans l'administration) ; `final` vrai (défaut, app mobile) = demande finalisée :
   `filled_at`, et l'e-mail « ton ticket » une fois. Sans finalisation, une relance part une semaine après
   l'inscription (services/cm_launch.remind_due).
+- `POST /api/cm/launch/me/timing` : le chrono du questionnaire, envoyé aussi quand l'onglet se ferme (fetch keepalive).
+  L'API tient la référence : chaque envoi est borné par le temps écoulé depuis le précédent (`_merge_timing`), et
+  `GET /me` le rend pour reprendre le chrono où il était. `speed` : « plus rapide que X % des inscrits ».
 - `DELETE /api/cm/launch/me` : effacer mes réponses (pseudos, message, tests des apps) et ne plus être prévenu ;
   la place reste (quitter vraiment = supprimer son compte).
 - Superadmin : `GET /admin` (liste + chiffres), `POST /admin/{user_id}/access` (donner ou retirer
@@ -18,8 +21,9 @@ Règles d'accès : services/cm_launch.py. Ces routes ne sont jamais bloquées pa
 import csv
 import io
 import re
+import statistics
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -34,7 +38,7 @@ from src.core.database import get_db
 from src.core.security import get_current_user, require_superadmin
 from src.core.time import utcnow
 from src.i18n import tr, trf
-from src.models.cm_launch import ACCOUNTS, MAX_NETWORKS, NETWORKS, PRICES, ROLES, STEP_DONE, CmWaitlist
+from src.models.cm_launch import ACCOUNTS, MAX_NETWORKS, NETWORKS, PRICES, ROLES, SCREENS, STEP_DONE, CmWaitlist
 from src.models.user import User
 from src.services import cm_launch as launch
 from src.services.email_service import HELLO_EMAIL, HELLO_FROM, send_account_email
@@ -43,6 +47,7 @@ from src.services.rate_limit import RateLimiter
 router = APIRouter(prefix="/api/cm/launch", tags=["cm-launch"])
 
 form_limiter = RateLimiter("rl:cmlaunch:", 120, 3600)   # questionnaire : un enregistrement par étape
+timing_limiter = RateLimiter("rl:cmlaunch-t:", 240, 3600)  # chrono : aussi à chaque fois que l'onglet se cache
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9._]{1,30}$")
 YOUTUBE_RE = re.compile(r"^(@[A-Za-z0-9._-]{3,30}|(https?://)?(www\.|m\.)?youtube\.com/[A-Za-z0-9@/._?=&-]{2,90})$")
@@ -98,6 +103,87 @@ class NetIn(BaseModel):
     h: Optional[str] = Field(None, max_length=160)
 
 
+DAY_MS = 86_400_000
+SLACK_MS = 5_000          # écart toléré entre l'horloge du navigateur et celle du serveur, par envoi
+FIRST_MAX_MS = 1_800_000  # premier envoi : rien pour comparer, 30 minutes au plus
+
+
+class StepTimeIn(BaseModel):
+    ms: int = Field(0, ge=0, le=DAY_MS)                      # temps actif sur l'écran (toutes visites)
+    first_ms: Optional[int] = Field(None, ge=0, le=DAY_MS)   # avant le premier choix / la première frappe
+    visits: int = Field(0, ge=0, le=1000)
+
+
+class TimingIn(BaseModel):
+    active_ms: int = Field(0, ge=0, le=DAY_MS)               # temps actif total (onglet visible)
+    steps: dict[Literal[SCREENS], StepTimeIn] = Field(default_factory=dict)  # type: ignore[valid-type]
+    backs: int = Field(0, ge=0, le=1000)                     # retours en arrière
+    resumes: int = Field(0, ge=0, le=1000)                   # pauses : onglet quitté puis repris
+    edits: int = Field(0, ge=0, le=1000)                     # modifications depuis le ticket
+
+
+def _iso(d: datetime) -> str:
+    return d.isoformat() + "Z"
+
+
+def _parse(v) -> Optional[datetime]:
+    try:
+        return datetime.fromisoformat(str(v).rstrip("Z")) if v else None
+    except ValueError:
+        return None
+
+
+def _merge_timing(e: CmWaitlist, t: TimingIn, final: bool = False) -> None:
+    """Le chrono envoyé par le site, gardé par l'API : jamais en arrière, et jamais plus que le temps écoulé côté
+    serveur depuis l'envoi précédent (plus une petite marge). Une fois la demande finalisée, le temps est figé :
+    seules les modifications depuis le ticket sont encore comptées."""
+    now = utcnow()
+    prev = dict(e.timing or {})
+    if e.active_ms is not None:
+        prev["edits"] = max(int(prev.get("edits") or 0), t.edits)
+        prev["last_at"] = _iso(now)
+        e.timing = prev
+        return
+    last = _parse(prev.get("last_at"))
+    before = int(prev.get("active_ms") or 0)
+    room = (now - last).total_seconds() * 1000 + SLACK_MS if last else FIRST_MAX_MS
+    active = max(before, min(t.active_ms, before + int(room)))
+    # Écran par écran : un envoi sans un écran ne l'efface pas, et son temps ne recule pas.
+    steps = {k: v for k, v in (prev.get("steps") or {}).items() if k in SCREENS and isinstance(v, dict)}
+    for k, v in t.steps.items():
+        old = steps.get(k) or {}
+        if v.ms >= int(old.get("ms") or 0):
+            steps[k] = {"ms": v.ms, "first_ms": v.first_ms if v.first_ms is not None else old.get("first_ms"),
+                        "visits": max(v.visits, int(old.get("visits") or 0))}
+    out = {"started_at": prev.get("started_at") or _iso(now), "last_at": _iso(now), "active_ms": active, "steps": steps,
+           "backs": max(t.backs, int(prev.get("backs") or 0)), "resumes": max(t.resumes, int(prev.get("resumes") or 0)),
+           "edits": t.edits}
+    if final:
+        out["finished_at"] = _iso(now)
+        e.active_ms = active
+    e.timing = out
+
+
+def _timing_out(e: CmWaitlist) -> Optional[dict]:
+    tm = e.timing or None
+    if not tm:
+        return None
+    return {k: tm.get(k) for k in ("active_ms", "steps", "backs", "resumes", "edits", "finished_at")}
+
+
+async def _speed(db: AsyncSession, e: Optional[CmWaitlist]) -> Optional[dict]:
+    """« Plus rapide que X % des inscrits » : parmi les demandes finalisées avec un chrono, à partir de 5."""
+    if e is None or e.active_ms is None:
+        return None
+    total = int((await db.execute(select(func.count()).select_from(CmWaitlist)
+                                  .where(CmWaitlist.active_ms.isnot(None)))).scalar() or 0)
+    if total < 5:
+        return None
+    slower = int((await db.execute(select(func.count()).select_from(CmWaitlist)
+                                   .where(CmWaitlist.active_ms > e.active_ms))).scalar() or 0)
+    return {"faster_than": round(slower * 100 / (total - 1)), "count": total}
+
+
 class FormIn(BaseModel):
     name: Optional[str] = Field(None, max_length=80)          # prénom ou nom affiché (compte Chapote)
     role: Optional[Literal[ROLES]] = None                    # type: ignore[valid-type]
@@ -116,6 +202,7 @@ class FormIn(BaseModel):
     lang: Optional[Literal["fr", "en"]] = None
     step: Optional[int] = Field(None, ge=0, le=STEP_DONE)    # étape franchie (on ne recule jamais)
     final: bool = True                                       # faux : brouillon d'une étape du questionnaire
+    timing: Optional[TimingIn] = None                        # chrono du questionnaire (site)
 
 
 def _networks(e: CmWaitlist) -> list[dict]:
@@ -130,7 +217,7 @@ def _entry_out(e: Optional[CmWaitlist]) -> Optional[dict]:
     return {
         "role": e.role, "accounts": e.accounts, "price": e.price, "instagram": e.instagram, "tiktok": e.tiktok,
         "youtube": e.youtube, "networks": _networks(e), "android": e.android, "ios": bool(e.ios),
-        "play_email": e.play_email, "notify": e.notify, "step": e.step or 0,
+        "play_email": e.play_email, "notify": e.notify, "step": e.step or 0, "timing": _timing_out(e),
         "message": e.message, "created_at": e.created_at.isoformat() + "Z" if e.created_at else None,
         "filled_at": e.filled_at.isoformat() + "Z" if e.filled_at else None,
         "invited_at": e.invited_at.isoformat() + "Z" if e.invited_at else None,
@@ -175,6 +262,7 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
         "beta": beta,
         "entry": _entry_out(e),
         "position": position,
+        "speed": await _speed(db, e),
         "total": await _count(db),
         "play_test_url": (settings.CM_PLAY_TEST_URL or None) if (beta and e is not None and e.android) else None,
     }
@@ -227,6 +315,8 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
     e.lang = body.lang or ("en" if (request.headers.get("x-chapote-lang") or "").lower() == "en" else "fr")
     e.step = STEP_DONE if body.final else max(e.step or 0, body.step or 0)
     e.updated_at = utcnow()
+    if body.timing is not None:
+        _merge_timing(e, body.timing, final=body.final)
     if body.final:
         e.filled_at = e.updated_at
     await db.commit()
@@ -235,11 +325,24 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
     return await _me_out(db, user)
 
 
+@router.post("/me/timing", status_code=204)
+async def put_timing(body: TimingIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """Le chrono seul : envoyé quand l'onglet se cache ou se ferme, pour reprendre au même temps au retour."""
+    if not await timing_limiter.check(f"u:{user.id}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de modifications : réessayez dans une heure.")
+    e = await db.get(CmWaitlist, user.id)
+    if e is not None:
+        _merge_timing(e, body)
+        await db.commit()
+    return Response(status_code=204)
+
+
 @router.delete("/me")
 async def clear_form(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     e = await db.get(CmWaitlist, user.id)
     if e is not None:
-        for k in ("role", "accounts", "price", "instagram", "tiktok", "youtube", "networks", "play_email", "message", "filled_at"):
+        for k in ("role", "accounts", "price", "instagram", "tiktok", "youtube", "networks", "play_email", "message", "filled_at",
+                  "timing", "active_ms"):
             setattr(e, k, None)
         e.android = e.ios = False
         e.step = 0
@@ -260,7 +363,8 @@ def _net_text(e: CmWaitlist) -> str:
 def _row(e: CmWaitlist, u: User) -> dict:
     return {"user_id": u.id, "email": u.email, "name": u.name, "cm_access": u.cm_access,
             "signup_at": u.created_at.isoformat() + "Z" if u.created_at else None, **(_entry_out(e) or {}),
-            "lang": e.lang, "notified_at": e.notified_at.isoformat() + "Z" if e.notified_at else None}
+            "lang": e.lang, "notified_at": e.notified_at.isoformat() + "Z" if e.notified_at else None,
+            "active_ms": e.active_ms}
 
 
 @router.get("/admin")
@@ -303,8 +407,32 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
     # Où en sont les inscrits dans le questionnaire : nombre de personnes arrêtées à chaque étape (0 à 7).
     steps = dict((await db.execute(select(CmWaitlist.step, func.count()).group_by(CmWaitlist.step))).all())
     stats["steps"] = [int(steps.get(i, 0)) for i in range(STEP_DONE + 1)]
+    stats["timing"] = _timing_stats((await db.execute(select(CmWaitlist.timing).where(CmWaitlist.timing.isnot(None)))).scalars().all())
     return {**launch.public_state(), "stats": stats, "rows": [_row(e, u) for e, u in rows],
             "play_test_url": settings.CM_PLAY_TEST_URL or None}
+
+
+def _timing_stats(rows: list) -> dict:
+    """Temps médian par écran (ceux qui l'ont vu), avant le premier choix, et en tout pour les demandes finalisées ;
+    moyenne des retours en arrière. Pour voir où le questionnaire fait hésiter ou décrocher."""
+    by: dict[str, list[int]] = {k: [] for k in SCREENS}
+    first: dict[str, list[int]] = {k: [] for k in SCREENS}
+    totals, backs = [], []
+    for tm in rows:
+        if not isinstance(tm, dict):
+            continue
+        for k, v in (tm.get("steps") or {}).items():
+            if k in by and isinstance(v, dict) and v.get("ms"):
+                by[k].append(int(v["ms"]))
+                if v.get("first_ms") is not None:
+                    first[k].append(int(v["first_ms"]))
+        if tm.get("finished_at") and tm.get("active_ms"):
+            totals.append(int(tm["active_ms"]))
+        backs.append(int(tm.get("backs") or 0))
+    med = lambda xs: int(statistics.median(xs)) if xs else None  # noqa: E731
+    return {"steps": {k: {"median_ms": med(by[k]), "first_ms": med(first[k]), "n": len(by[k])} for k in SCREENS},
+            "total_median_ms": med(totals), "finished": len(totals),
+            "backs_avg": round(sum(backs) / len(backs), 1) if backs else None}
 
 
 class AccessIn(BaseModel):
@@ -471,13 +599,15 @@ async def admin_export(db: AsyncSession = Depends(get_db), _: User = Depends(req
     rows = (await db.execute(select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
                              .order_by(CmWaitlist.created_at.asc()))).all()
     out = [["email", "nom", "acces", "role", "comptes", "prix_par_mois", "instagram", "tiktok", "youtube", "android",
-            "email_google_play", "prevenir", "message", "inscrit_le", "iphone", "tous_les_comptes", "etape"]]
+            "email_google_play", "prevenir", "message", "inscrit_le", "iphone", "tous_les_comptes", "etape",
+            "temps_s", "retours_arriere"]]
     for e, u in rows:
         out.append([u.email, u.name, u.cm_access or "liste", e.role or "", e.accounts or "", e.price or "", e.instagram or "",
                     e.tiktok or "", e.youtube or "", "oui" if e.android else "non", e.play_email or "",
                     "oui" if e.notify else "non", (e.message or "").replace("\n", " "),
                     e.created_at.strftime("%Y-%m-%d %H:%M") if e.created_at else "", "oui" if e.ios else "non",
-                    _net_text(e), f"{e.step or 0}/{STEP_DONE}"])
+                    _net_text(e), f"{e.step or 0}/{STEP_DONE}",
+                    str(round(e.active_ms / 1000)) if e.active_ms is not None else "", str((e.timing or {}).get("backs") or 0)])
     return _csv(out, "chapote-cm-beta.csv")
 
 

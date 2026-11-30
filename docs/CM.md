@@ -114,7 +114,11 @@ cases : on relance les volontaires quand l'app est prête), message et « prévi
 est enregistrée en brouillon (`PUT /me` avec `final: false`, `cm_waitlist.step` de 0 à 7) : la personne reprend où
 elle en était, l'administration voit où chacun s'arrête. « Finaliser ma demande » (`final: true`, défaut de l'app
 mobile) pose `filled_at`, affiche le ticket doré avec le récap modifiable, et envoie une fois l'e-mail « Ton ticket
-n° … » (`welcomed_at`). Sans finalisation, une relance part une fois, une semaine après l'inscription
+n° … » (`welcomed_at`). Chrono « une minute chrono* » : compte à rebours pendant les questions (temps actif, onglet visible), en pause quand
+l'onglet se cache (envoi `POST /me/timing` en keepalive) et repris au retour là où l'API l'a gardé ; l'API borne chaque
+envoi au temps réellement écoulé et le fige à la finalisation (`cm_waitlist.timing`, `active_ms`). Le ticket affiche le
+temps, deux petites phrases selon la façon de répondre (hésitation, comptes, retours en arrière, pause) et « plus rapide
+que X % des inscrits » ; l'administration montre le temps médian et l'hésitation par question. Sans finalisation, une relance part une fois, une semaine après l'inscription
 (`reminded_at`, tâche planifiée de `services/cm_jobs.py`, pas pour qui a effacé ses réponses). Elle peut effacer
 ses réponses (sa place reste) ; tout part avec le compte. En bêta privée, l'inscription ne propose pas l'accord IA
 (l'assistant n'est pas utilisable sur la liste d'attente ; demandé ensuite dans Réglages ou le chat).
