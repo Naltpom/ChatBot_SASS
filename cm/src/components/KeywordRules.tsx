@@ -59,6 +59,7 @@ function RuleForm({ rule, igAccounts, onSave, onCancel }: {
   const [words, setWords] = useState((rule.words || []).join(', '))
   const [messages, setMessages] = useState<string[]>(rule.messages?.length ? rule.messages : [''])
   const [publics, setPublics] = useState<string[]>(rule.public_replies?.length ? rule.public_replies : [''])
+  const [publicsNew, setPublicsNew] = useState<string[]>(rule.public_replies_new?.length ? rule.public_replies_new : [''])
   const [all, setAll] = useState(rule.accounts == null)
   const [picked, setPicked] = useState<string[]>(rule.accounts || igAccounts.map(a => `instagram:${a.id}`))
   const [auto, setAuto] = useState(rule.auto ?? true)
@@ -74,7 +75,8 @@ function RuleForm({ rule, igAccounts, onSave, onCancel }: {
       if (!all && !picked.length) return setErr(t('Choisissez au moins un compte.'))
       setErr(''); setBusy(true)
       try {
-        await onSave({ words: list, messages: msgs, public_replies: publics.map(m => m.trim()).filter(Boolean), auto,
+        await onSave({ words: list, messages: msgs, public_replies: publics.map(m => m.trim()).filter(Boolean),
+                       public_replies_new: publicsNew.map(m => m.trim()).filter(Boolean), auto,
                        ...(all ? { accounts: null, all_accounts: true } : { accounts: picked }) })
       } catch (ex) { setErr(errText(ex)) } finally { setBusy(false) }
     }}>
@@ -84,8 +86,11 @@ function RuleForm({ rule, igAccounts, onSave, onCancel }: {
       </label>
       <Variants label={t('Message privé')} hint={t('{pseudo} = la personne. Plusieurs variantes : une est tirée au hasard pour chaque personne.')}
                 items={messages} onChange={setMessages} max={1000} rows={3} />
-      <Variants label={t('Réponse publique sous le commentaire')} hint={t('Par exemple « @{pseudo} regarde tes messages ! ». Envoyée après le message privé.')}
+      <Variants label={t('Réponse publique sous le commentaire')} hint={t('Par exemple « @{pseudo} regarde tes messages ! ». Envoyée après le message privé, à une personne qui vous a déjà écrit.')}
                 items={publics} onChange={setPublics} max={300} rows={2} optional />
+      <Variants label={t('Réponse publique pour un premier contact')}
+                hint={t('La personne ne vous a jamais écrit : Instagram range votre message dans ses « demandes de messages ». Dites-lui d’y regarder. Vide : la réponse ci-dessus.')}
+                items={publicsNew} onChange={setPublicsNew} max={300} rows={2} optional />
       {igAccounts.length > 1 && (
         <fieldset className="col" style={{ gap: 2 }}>
           <legend>{t('Comptes Instagram')}</legend>
@@ -128,6 +133,8 @@ function History({ org, rule }: { org: number | null; rule: KeywordRule }) {
         <li key={r.id} className="small">
           <b>@{r.author}</b> <span className="muted tiny">{fmtDateTime(r.sent_at)}</span>
           {r.error ? <span className="tiny" style={{ color: 'var(--danger)' }}> · {t('refusé')} : {r.error}</span> : <span className="tiny muted"> · {t('envoyé')}</span>}
+          {!r.error && r.first_contact === true && <span className="tiny muted"> · {t('premier contact (demandes de messages)')}</span>}
+          {!r.error && r.first_contact === false && <span className="tiny muted"> · {t('conversation déjà ouverte')}</span>}
           {r.comment && <div className="tiny muted ellipsis">« {r.comment} »</div>}
         </li>
       ))}
@@ -163,6 +170,7 @@ function RuleCard({ org, rule, canEdit, igAccounts, selected, onSelect, onChange
       <p className="tiny muted" style={{ margin: 0 }}>
         {rule.messages.length > 1 && <>{t('{n} variantes du message', { n: rule.messages.length })} · </>}
         {rule.public_replies.length ? (rule.public_replies.length > 1 ? t('{n} réponses publiques', { n: rule.public_replies.length }) : t('Réponse publique : « {r} »', { r: rule.public_replies[0] })) : t('Pas de réponse publique')}
+        {rule.public_replies_new.length > 0 && <> · {t('{n} pour un premier contact', { n: rule.public_replies_new.length })}</>}
         {names !== null && <> · {names}</>}
       </p>
       <p className="tiny muted" style={{ margin: 0 }}>

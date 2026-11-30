@@ -61,18 +61,28 @@ async def test_rules_crud_and_auto_send_once_per_person(pg_session, cmenv, monke
     async def reply(token, cid, text):
         sent.append(("reply", cid, text))
         return "r"
+    async def conv_with(token, ig_user_id, user_id):
+        # tom a déjà écrit au compte ; lea jamais (son message privé arrivera dans ses demandes de messages).
+        if user_id == "tom":
+            return [{"id": "cv1", "messages": {"data": [{"id": "m1", "from": {"id": user_id}}]}}]
+        if user_id == "max":
+            raise ig.InstagramError("boom", code="x")
+        return []
     monkeypatch.setattr(ig, "private_reply", private)
     monkeypatch.setattr(ig, "reply_comment", reply)
+    monkeypatch.setattr(ig, "conversation_with", conv_with)
     async with Client(pg_session) as c:
         h = c.as_(u)
         assert (await h.post("/api/cm/inbox/keyword-rules", json={"words": ["x"], "messages": ["m"]})).status_code == 400
         r = await h.post("/api/cm/inbox/keyword-rules", json={
             "words": ["BETA", "bêta"], "messages": ["Salut {pseudo} ! Le lien : https://cm.chapote.fr", " "],
-            "public_replies": ["@{pseudo} check tes messages !", "@{pseudo} regarde tes messages privés"], "auto": False})
+            "public_replies": ["@{pseudo} check tes messages !", "@{pseudo} regarde tes messages privés"],
+            "public_replies_new": ["@{pseudo} regarde tes demandes de messages"], "auto": False})
         assert r.status_code == 201, r.text
         rule = r.json()
         assert rule["words"] == ["BETA"] and rule["accounts"] is None and rule["sent"] == 0
         assert rule["messages"] == ["Salut {pseudo} ! Le lien : https://cm.chapote.fr"] and len(rule["public_replies"]) == 2
+        assert rule["public_replies_new"] == ["@{pseudo} regarde tes demandes de messages"]
         # Liste à contacter à la main : une ligne par personne, accents et casse ignorés.
         people = (await h.get(f"/api/cm/inbox/keyword?rule_id={rule['id']}")).json()
         assert sorted(p["author"] for p in people) == ["lea", "old", "tom"]
@@ -98,6 +108,7 @@ async def test_rules_crud_and_auto_send_once_per_person(pg_session, cmenv, monke
     assert {x for x in sent if x[0] == "reply" and x[1] == "c3"} <= {("reply", "c3", "@tom check tes messages !"),
                                                                     ("reply", "c3", "@tom regarde tes messages privés")}
     assert len([x for x in sent if x[0] == "reply"]) == 2
+    assert ("reply", "c1", "@lea regarde tes demandes de messages") in sent          # premier contact
     # Rejoué : personne ne reçoit un 2ᵉ message, même pour un nouveau commentaire.
     pg_session.add(_c(u, acc, "c8", "beta encore", "tom", 1))
     pg_session.add(_c(u, acc, "fail", "BETA", "max", 1))
@@ -106,7 +117,7 @@ async def test_rules_crud_and_auto_send_once_per_person(pg_session, cmenv, monke
     await kw.auto_due(pg_session)
     assert [x[1] for x in sent] == []                                   # « max » : envoi refusé, noté
     rows = (await pg_session.execute(select(CmKeywordSend).order_by(CmKeywordSend.id))).scalars().all()
-    assert [(r.author, r.error is None) for r in rows] == [("lea", True), ("tom", True), ("max", False)]
+    assert [(r.author, r.error is None, r.first_contact) for r in rows] == [("lea", True, True), ("tom", True, False), ("max", False, None)]
     await kw.auto_due(pg_session)
     assert sent == []                                                   # pas retenté
     async with Client(pg_session) as c:
@@ -115,6 +126,7 @@ async def test_rules_crud_and_auto_send_once_per_person(pg_session, cmenv, monke
         assert got["sent"] == 2 and got["failed"] == 1 and got["last_sent_at"]
         hist = (await h.get(f"/api/cm/inbox/keyword-rules/{rule['id']}/sends")).json()
         assert [x["author"] for x in hist][-1] == "lea" and any(x["error"] for x in hist)
+        assert {x["author"]: x["first_contact"] for x in hist} == {"lea": True, "tom": False, "max": None}
         # Comptes : seulement ceux de l'espace, Instagram.
         assert (await h.patch(f"/api/cm/inbox/keyword-rules/{rule['id']}", json={"accounts": ["instagram:99999"]})).status_code == 400
         r = await h.patch(f"/api/cm/inbox/keyword-rules/{rule['id']}", json={"accounts": [f"instagram:{acc.id}"]})

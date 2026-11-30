@@ -528,7 +528,9 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   (tous par défaut) et « Auto ». Auto : envoyé dès l'arrivée du commentaire (webhook Instagram `comments` →
   `ig_live.sync_comments` → `cm_keywords.auto_due`), et par la tâche planifiée chaque minute en repli (comptes visés
   relus toutes les 5 min) ; une fois par personne et par règle (index unique, réservé avant l'envoi), commentaires de
-  moins de 7 jours ; un envoi refusé est noté (historique) et pas retenté. Routes : `GET|POST /api/cm/inbox/keyword-rules`,
+  moins de 7 jours ; un envoi refusé est noté (historique) et pas retenté. Premier contact (la personne n'a jamais
+  écrit au compte, lu par `GET /{ig}/conversations?user_id=` avant l'envoi) : le message arrive dans ses « demandes de
+  messages » → réponse publique tirée de `public_replies_new` (si la règle en a) ; noté `first_contact` dans l'historique. Routes : `GET|POST /api/cm/inbox/keyword-rules`,
   `PATCH|DELETE …/{id}`, `GET …/{id}/sends`, `GET /api/cm/inbox/keyword?rule_id=`.
 - Sans permission : message « permission en attente » (403 `permission_pending`), jamais d'échec silencieux.
 - Qui a aimé un commentaire : aucune API ne le donne. Relecture auto toutes les 15 min ; commentaires supprimés à la

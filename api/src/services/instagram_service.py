@@ -545,6 +545,13 @@ async def conversations(token: str, ig_user_id: str, limit: int = 25) -> list[di
     return [c for c in (body.get("data") or []) if isinstance(c, dict)]
 
 
+async def conversation_with(token: str, ig_user_id: str, user_id: str) -> list[dict]:
+    """Conversation du compte avec une personne (son id Instagram, celui du commentaire), [] si aucune."""
+    body = await _request("GET", _graph(f"/{ig_user_id}/conversations"), token=token, params={
+        "platform": "instagram", "user_id": str(user_id), "fields": "id,messages.limit(5){id,from,created_time}"})
+    return [c for c in (body.get("data") or []) if isinstance(c, dict)]
+
+
 async def conversation_messages(token: str, conversation_id: str, limit: int = 30) -> list[dict]:
     body = await _request("GET", _graph(f"/{conversation_id}"), token=token,
                           params={"fields": f"messages.limit({int(limit)}){{id,message,from,created_time}}"})
