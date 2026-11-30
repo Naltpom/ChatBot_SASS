@@ -3,6 +3,7 @@
 // confondus), ou quelques groupes, ou un seul compte. Gardé dans le navigateur.
 // `org` reste l'espace « où agir » (gestion, nouvelle publication) : celui du compte ou du groupe
 // choisi, sinon mon espace perso. Chaque action sur un élément utilise l'espace de son compte (`orgOf`).
+import { defaultSpace } from './core/spaces.ts'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
@@ -222,11 +223,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const org = useMemo(() => {
     if (account && byKey.has(account)) return byKey.get(account)!.org_id ?? null
     if (group) return group.org_id ?? null
-    if (home != null) return home
-    const perso = spaces.find(s => s.org_id == null)
-    if (perso && (perso.accounts || 0) > 0) return null
-    // Mes comptes sont dans une équipe que j'administre (ancien modèle) : on agit là ; sinon dans mon espace perso.
-    return spaces.find(s => s.org_id != null && (s.accounts || 0) > 0 && s.cm_role === 'admin' && s.owner)?.org_id ?? null
+    // Règle commune avec l'app (src/core/spaces.ts) : l'espace gardé s'il a des comptes, sinon celui de mes comptes ;
+    // jamais un espace vide (cause du planning vide du 30/11/2026).
+    return defaultSpace(spaces, home)
   }, [account, byKey, group, home, spaces])
 
   const setOrg = (v: number | null) => {

@@ -5,7 +5,9 @@ import { webClient } from './version'
 // Instagram), /api/tiktok/... et /api/youtube/... (comptes, options du créateur), /api/auth/...
 // (compte partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
 
-export type Platform = 'tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook'
+// Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
+import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
+export type { AccountStatus, GroupColor, Platform }
 export const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram', threads: 'Threads', facebook: 'Facebook' }
 /** Nature d'une publication : vidéo (toutes les plateformes), image ou texte (Threads, Facebook), carrousel (Threads). */
@@ -20,7 +22,6 @@ export interface Stats {
   /** « export » : chiffres d'un export TikTok Studio, affichés tant que l'API ne les donne pas. */
   source?: 'api' | 'export'
 }
-export type AccountStatus = 'connected' | 'update_permissions' | 'expired' | 'disconnected'
 export interface Account {
   platform: Platform; id: number; name: string | null; avatar_url: string | null
   needs_reconnect: boolean; can_publish: boolean; stats_available: boolean; connected_at: string | null
@@ -79,8 +80,6 @@ export interface Storage {
   retention: Retention | null; delete_after_days: number | null; state: StorageState; max_quota_gb?: number | null
 }
 export interface Space { org_id: number | null; name: string | null; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage }
-export type GroupColor = 'blue' | 'orange' | 'green' | 'purple' | 'pink' | 'teal' | 'amber' | 'slate'
-  | 'red' | 'indigo' | 'cyan' | 'lime' | 'rose' | 'sky' | 'emerald' | 'brown'
 export const GROUP_COLORS: GroupColor[] = ['blue', 'sky', 'cyan', 'teal', 'emerald', 'green', 'lime', 'amber', 'orange', 'brown', 'red', 'rose', 'pink', 'purple', 'indigo', 'slate']
 export interface Group { id: number; org_id?: number | null; name: string; color: GroupColor | null; accounts: { platform: Platform; id: number }[] }
 /** Périmètre affiché : un espace et, éventuellement, un groupe de comptes OU un seul compte ("tiktok:12").

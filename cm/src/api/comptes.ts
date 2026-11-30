@@ -1,6 +1,7 @@
 // Appels de la page Comptes et de la fiche compte (refonte « comptes ») : demandes de reprise d'un compte
 // relié ailleurs (api/src/routers/cm_account_requests.py) et droits du propriétaire sur un compte.
 import { call, type Account, type Platform } from '../api'
+import { accountsAllPath, erasePath } from '../core/api-paths.ts'
 
 /** Compte de la vue « Tous », avec les droits du propriétaire (déconnecter, changer de propriétaire, réglages).
  *  `can_manage` absent (ancien serveur) : on retombe sur « admin et à moi ». */
@@ -9,7 +10,7 @@ export const canManage = (a: ManagedAccount) => a.can_manage ?? ((a.role || 'adm
 /** Reconnecter : le serveur dit si la connexion peut être relancée dans l'espace du compte (son administrateur). */
 export const canReconnect = (a: ManagedAccount) => a.can_reconnect ?? (canManage(a) || a.role === 'admin')
 /** Page Comptes : tous mes comptes et ceux partagés avec moi, y compris les déconnectés gardés (`status: 'disconnected'`). */
-export const getAllAccounts = () => call<ManagedAccount[]>('/api/cm/accounts?scope=all&disconnected=1')
+export const getAllAccounts = () => call<ManagedAccount[]>(accountsAllPath())
 
 // « Supprimer les données » d'un compte déconnecté (propriétaire seulement ; api/src/services/cm_account_data.py).
 export type ErasePosts = 'future' | 'all'
@@ -27,16 +28,12 @@ export interface EraseResult {
   groups_left: number; groups_deleted: string[]; drive_files_trashed: number
 }
 type AccRef = Pick<Account, 'platform' | 'id' | 'org_id'>
-const eraseUrl = (a: AccRef, tail = '', extra = '') => {
-  const qs = [a.org_id != null ? `org_id=${a.org_id}` : '', extra].filter(Boolean).join('&')
-  return `/api/cm/accounts/${a.platform}/${a.id}/erase${tail}${qs ? `?${qs}` : ''}`
-}
-export const erasePreview = (a: AccRef, posts: ErasePosts) => call<ErasePreview>(eraseUrl(a, '', `posts=${posts}`))
+export const erasePreview = (a: AccRef, posts: ErasePosts) => call<ErasePreview>(erasePath(a, '', posts))
 /** Code à 6 chiffres par e-mail (exigé pour supprimer aussi les fichiers du Drive). */
 export const eraseCode = (a: AccRef) =>
-  call<{ ticket: string; email: string; expires_in: number }>(eraseUrl(a, '/code'), { method: 'POST' })
+  call<{ ticket: string; email: string; expires_in: number }>(erasePath(a, '/code'), { method: 'POST' })
 export const eraseAccount = (a: AccRef, body: { posts: ErasePosts; drive: boolean; ticket?: string; code?: string }) =>
-  call<EraseResult>(eraseUrl(a), { method: 'POST', body: JSON.stringify(body) })
+  call<EraseResult>(erasePath(a), { method: 'POST', body: JSON.stringify(body) })
 
 export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired'
 export interface AccountRequest {

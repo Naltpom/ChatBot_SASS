@@ -47,8 +47,8 @@ jobs:
   #   api      api/**                                   → pytest + e2e (l'API sert chapote.fr)
   #   chapote  app/**, widget/**, demo/**, e2e/**,
   #            docker-compose.yml                       → e2e-full + e2e-billing
-  #   cm       cm/**                                    → cm-web
-  #   mobile   mobile/**                                → mobile
+  #   cm       cm/**, shared/**                         → cm-web
+  #   mobile   mobile/**, shared/**                     → mobile
   #   music    music/**                                 → music-front
   #   emails   emails/**                                → emails-front
   #   wp       integrations/wordpress/**                → wp-plugin
@@ -102,8 +102,8 @@ jobs:
           }
           part api     '^api/'
           part chapote '^(app|widget|demo|e2e)/|^docker-compose\.yml$'
-          part cm      '^cm/'
-          part mobile  '^mobile/'
+          part cm      '^(cm|shared)/'
+          part mobile  '^(mobile|shared)/'
           part music   '^music/'
           part emails  '^emails/'
           part wp      '^integrations/wordpress/'
@@ -524,6 +524,9 @@ jobs:
           cache: npm
           cache-dependency-path: cm/package-lock.json
 
+      - name: Module partagé à jour (shared/cm-core → src/core)
+        run: node shared/sync.mjs --check
+
       - name: Dépendances
         working-directory: cm
         run: npm ci --no-audit --no-fund
@@ -560,6 +563,9 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: mobile/package-lock.json
+
+      - name: Module partagé à jour (shared/cm-core → src/core)
+        run: node shared/sync.mjs --check
 
       - name: Dépendances
         working-directory: mobile
