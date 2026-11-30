@@ -15,6 +15,8 @@ export type ShareStatus = 'accepted' | 'pending' | 'declined'
 export interface PersonGroup {
   share_id: number; group_id: number; group_name: string; group_color: GroupColor | null; org_id: number
   role: CmRole; role_label: string; status: ShareStatus; accounts: number
+  /** « Peut modifier les mots-clés » sur ce groupe */
+  keywords?: boolean
 }
 export interface OtherAccess { org_id: number; role: CmRole; role_label: string; all: boolean; accounts: number; pending: boolean; owner: boolean; team_admin: boolean }
 export interface SharePerson {
@@ -23,8 +25,8 @@ export interface SharePerson {
 }
 export const getSharingPeople = () => call<SharePerson[]>('/api/cm/sharing/people')
 /** Sans `group_ids` : tous ses groupes que je gère, et ses accès d'avant. */
-export const setPersonRole = (email: string, role: CmRole, group_ids?: number[]) =>
-  send<SharePerson>('PATCH', `/api/cm/sharing/people/${enc(email)}`, group_ids ? { role, group_ids } : { role })
+export const setPersonRole = (email: string, role: CmRole, group_ids?: number[], keywords?: boolean) =>
+  send<SharePerson>('PATCH', `/api/cm/sharing/people/${enc(email)}`, { role, ...(group_ids ? { group_ids } : {}), ...(keywords === undefined ? {} : { keywords }) })
 export const resendPerson = (email: string) => send<{ ok: boolean; resent: number }>('POST', `/api/cm/sharing/people/${enc(email)}/resend`)
 export const removeEverywhere = (email: string) => send<{ ok: boolean }>('DELETE', `/api/cm/sharing/people/${enc(email)}`)
 
@@ -38,7 +40,7 @@ export const getSharedWithMe = () => call<SharedWithMe[]>('/api/cm/sharing/share
 export const leaveShare = (org_id: number, group_id?: number) =>
   send<{ ok: boolean }>('POST', '/api/cm/sharing/leave', group_id != null ? { org_id, group_id } : { org_id })
 
-export interface GiveBody { email: string; role: CmRole; accounts: { platform: Platform; account_id: number }[]; group_id?: number; group_name?: string }
+export interface GiveBody { email: string; role: CmRole; accounts: { platform: Platform; account_id: number }[]; group_id?: number; group_name?: string; keywords?: boolean }
 export interface GiveResult {
   org_id: number; invited: boolean; group: { id: number; name: string; color: GroupColor | null; accounts: { platform: Platform; id: number }[] }
   share: { id: number; group_id: number; email: string; role: CmRole; status: ShareStatus }

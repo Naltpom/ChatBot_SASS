@@ -526,7 +526,12 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   une règle par espace = des mots (mot entier, majuscules et accents ignorés : BETA trouve « bêta »), des variantes du
   message privé et de la réponse publique (une tirée au hasard, `{pseudo}` = la personne), les comptes Instagram et/ou
   groupes de comptes visés (toujours choisis, jamais « tous les comptes » : un « beta » sous la vidéo d'un autre compte ne
-  déclenche rien ; un groupe est relu à chaque envoi, ses nouveaux comptes sont visés) et « Auto ». Auto : envoyé dès l'arrivée du commentaire (webhook Instagram `comments` →
+  déclenche rien ; un groupe est relu à chaque envoi, ses nouveaux comptes sont visés) et « Auto ».
+  Accès partagé (groupes, comptes) : la personne voit les mots-clés qui visent ses comptes ou groupes (cibles et
+  historique limités à ce qui lui est partagé) ; elle ne les modifie qu'avec la permission « Peut modifier les
+  mots-clés » du partage (`cm_group_shares.keywords`, case sous le niveau dans Partage ; incluse en Admin, jamais en
+  Lecture seule ; `cm_access.can_keywords`), et seulement si la règle ne vise que des comptes où elle l'a.
+  `GET /api/cm/inbox/keyword-targets` : comptes et groupes qu'elle peut viser. Auto : envoyé dès l'arrivée du commentaire (webhook Instagram `comments` →
   `ig_live.sync_comments` → `cm_keywords.auto_due`), et par la tâche planifiée chaque minute en repli (comptes visés
   relus toutes les 5 min) ; une fois par personne et par règle (index unique, réservé avant l'envoi), commentaires de
   moins de 7 jours ; un envoi refusé est noté (historique) et pas retenté. Premier contact (la personne n'a jamais

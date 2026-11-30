@@ -13,7 +13,7 @@ import {
   acceptInviteLink, getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, previewInviteLink, removeEverywhere,
   resendPerson, saveDisplayName, setPersonRole, type ManagedGroup, type SharePerson, type SharedWithMe,
 } from '../api/partage'
-import { GiveAccessSheet, GroupEditor, GroupSheet, RightsNote, RoleSelect, ShareRow } from '../components/groups'
+import { GiveAccessSheet, GroupEditor, GroupSheet, KeywordsCheck, RightsNote, RoleSelect, ShareRow } from '../components/groups'
 import {
   filterPeople, hasPending, listTools, peopleByGroup, readParams, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View,
 } from '../components/groups-logic'
@@ -137,8 +137,13 @@ function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose: () =>
                         busy={busy === `x${g.share_id}`} removeLabel={t('Retirer de {group}', { group: g.group_name })}
                         onRemove={p.can_manage ? async () => await confirmDialog({ message: t('Retirer l’accès de {email} au groupe « {group} » ?', { email: p.email, group: g.group_name }), confirmLabel: t('Retirer l’accès'), danger: true })
                           && run(`x${g.share_id}`, () => removeGroupShare(g.group_id, g.share_id), t('Accès retiré.'), p.groups.length === 1 && !p.other_access.length) : undefined}
-                        controls={<RoleSelect value={g.role} label={t('Niveau sur {group}', { group: g.group_name })} disabled={!p.can_manage || g.status === 'declined' || busy === `r${g.share_id}`}
-                          onChange={r => run(`r${g.share_id}`, () => setPersonRole(p.email, r, [g.group_id]), t('Niveau sur « {group} » : {role}.', { group: g.group_name, role: t(ROLE_NAME[r]) }))} />} />
+                        controls={<>
+                          <RoleSelect value={g.role} label={t('Niveau sur {group}', { group: g.group_name })} disabled={!p.can_manage || g.status === 'declined' || busy === `r${g.share_id}`}
+                            onChange={r => run(`r${g.share_id}`, () => setPersonRole(p.email, r, [g.group_id]), t('Niveau sur « {group} » : {role}.', { group: g.group_name, role: t(ROLE_NAME[r]) }))} />
+                          <KeywordsCheck compact role={g.role} value={!!g.keywords} disabled={!p.can_manage || g.status === 'declined' || busy === `k${g.share_id}`}
+                            onChange={v => run(`k${g.share_id}`, () => setPersonRole(p.email, g.role, [g.group_id], v),
+                              v ? t('Peut modifier les mots-clés de « {group} ».', { group: g.group_name }) : t('Ne peut plus modifier les mots-clés de « {group} ».', { group: g.group_name }))} />
+                        </>} />
             ))}
           </ul>
         </section>

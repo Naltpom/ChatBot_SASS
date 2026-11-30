@@ -747,6 +747,7 @@ async def group_shares(group_id: int, db: AsyncSession = Depends(get_db), user: 
 class GroupShareIn(BaseModel):
     email: EmailStr
     role: Literal["admin", "editor", "viewer"] = "editor"
+    keywords: Optional[bool] = None           # « Peut modifier les mots-clés » (avec « Peut publier »)
 
 
 @router.post("/groups/{group_id}/shares")
@@ -762,7 +763,7 @@ async def share_group(group_id: int, body: GroupShareIn, db: AsyncSession = Depe
     if not tenant.org_id:            # groupe de l'espace perso : une équipe est créée en arrière-plan (invisible)
         tenant = await ensure_shareable(db, user, tenant)
         g = await db.get(CmGroup, group_id)
-    s, notify = await cm_share.upsert_share(db, g, email, body.role, user)
+    s, notify = await cm_share.upsert_share(db, g, email, body.role, user, body.keywords)
     if notify:
         await cm_share.notify_invitation(db, s, g, user)
     await db.commit()

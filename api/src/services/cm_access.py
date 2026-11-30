@@ -82,10 +82,13 @@ async def enrich(db: AsyncSession, tenant, user, membership_role: Optional[str])
     tenant.cm_role = row.role if row and row.role in LEVEL else "editor"
     tenant.cm_explicit = row is not None
     # Partages par groupe acceptés : rôle sur chaque groupe, et sur chaque compte (le plus haut des groupes qui le contiennent).
-    group_roles = dict((await db.execute(select(CmGroupShare.group_id, CmGroupShare.role)
-                                         .join(CmGroup, CmGroup.id == CmGroupShare.group_id)
-                                         .where(CmGroup.organization_id == tenant.org_id, CmGroupShare.status == "accepted",
-                                                CmGroupShare.email == email))).all())
+    share_rows = (await db.execute(select(CmGroupShare.group_id, CmGroupShare.role, CmGroupShare.keywords)
+                                   .join(CmGroup, CmGroup.id == CmGroupShare.group_id)
+                                   .where(CmGroup.organization_id == tenant.org_id, CmGroupShare.status == "accepted",
+                                          CmGroupShare.email == email))).all()
+    group_roles = {gid: role for gid, role, _ in share_rows}
+    # Mots-clés : groupes partagés en Admin, ou en « Peut publier » avec la permission « mots-clés ».
+    tenant.keyword_groups = {gid for gid, role, kw in share_rows if role == "admin" or (role == "editor" and kw)}
     if group_roles:
         tenant.group_roles = group_roles
     shared: dict = {}
@@ -116,6 +119,8 @@ async def enrich(db: AsyncSession, tenant, user, membership_role: Optional[str])
         for k in allowed & set(shared):
             roles[k] = _top(roles.get(k), shared[k])
         tenant.account_roles = roles
+        tenant.keyword_accounts = {(p, a) for p, a in (await db.execute(select(CmGroupAccount.platform, CmGroupAccount.account_id)
+                                   .where(CmGroupAccount.group_id.in_(list(tenant.keyword_groups & set(valid)) or [-1])))).all()}
         levels = [group_roles[g] for g in valid if g in group_roles] + ([legacy_role] if legacy or legacy_groups else [])
         tenant.cm_role = _cap(max(levels, key=lambda r: LEVEL.get(r, 0)) if levels else "viewer")
         tenant.legacy_role = legacy_role
@@ -200,6 +205,22 @@ OWNER_ONLY = "Seul le propriétaire de ce compte (la personne qui l'a connecté)
 def require_owner(tenant, platform: str, acc, user) -> None:
     if not owns_account(tenant, platform, acc, user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, OWNER_ONLY)
+
+
+def can_keywords(tenant, platform: str, account_id: int) -> bool:
+    """Modifier les réponses automatiques par mot-clé de ce compte. Accès à tout l'espace : son rôle (« Peut publier »
+    ou admin). Accès limité à des groupes : le compte est dans un groupe partagé en Admin, ou en « Peut publier »
+    avec la permission « mots-clés » (CmGroupShare.keywords)."""
+    if getattr(tenant, "allowed", None) is None:
+        return LEVEL.get(role_for(tenant, platform, account_id), 0) >= 1
+    return (platform, account_id) in getattr(tenant, "keyword_accounts", set())
+
+
+def can_keywords_group(tenant, group_id: int) -> bool:
+    """Viser ce groupe dans un mot-clé (il suit ses comptes, y compris ceux ajoutés plus tard)."""
+    if getattr(tenant, "group_ids", None) is None:
+        return LEVEL.get(getattr(tenant, "cm_role", "admin"), 0) >= 1
+    return group_id in getattr(tenant, "keyword_groups", set())
 
 
 def account_allowed(tenant, platform: str, account_id: int) -> bool:
