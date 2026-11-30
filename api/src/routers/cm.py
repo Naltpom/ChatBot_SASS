@@ -1197,6 +1197,8 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
 
 
 async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, claims: dict):
+    # Instagram ajoute « #_ » à la fin du lien de retour : l'app Android le gardait dans le dernier paramètre.
+    body.code, body.state = body.code.split("#")[0], body.state.split("#")[0]
     try:
         claims.update(jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]))
     except JWTError as e:
@@ -1450,6 +1452,53 @@ async def debug_instagram_accounts(username: str = Query(..., min_length=2, max_
                     "revoked_at": cm.iso(a.revoked_at), "token_expires_at": cm.iso(a.access_token_expires_at),
                     "has_token": bool(a.access_token_enc), "groups": list(groups)})
     return out
+
+
+class ReattachIn(BaseModel):
+    from_id: int
+    into_id: int
+
+
+@router.post("/debug/instagram-reattach")
+async def debug_instagram_reattach(body: ReattachIn, db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
+    """Maintenance (jeton de service) : un compte reconnecté par erreur dans l'espace perso de son propriétaire
+    (nouvelle ligne `from_id`) reprend sa ligne d'origine déconnectée (`into_id`) dans son équipe : jetons et
+    permissions copiés, ligne d'origine réactivée (groupes, mots-clés, historique), publications à venir annulées
+    par la déconnexion remises en programmation ; la nouvelle ligne est déconnectée.
+    Refusé sauf : même compte Instagram, ligne d'origine déconnectée, et même propriétaire des deux espaces."""
+    from src.models.user import Organization
+    src_acc = await db.get(InstagramAccount, body.from_id)
+    dst = await db.get(InstagramAccount, body.into_id)
+    if src_acc is None or dst is None or src_acc.id == dst.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable")
+    if not src_acc.ig_user_id or src_acc.ig_user_id != dst.ig_user_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce n'est pas le même compte Instagram.")
+    if src_acc.revoked_at is not None or not src_acc.access_token_enc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le compte à reprendre n'est pas connecté.")
+    if dst.revoked_at is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "La ligne d'origine est encore connectée.")
+    def owner_of(a):
+        return a.owner_user_id
+    src_owner = owner_of(src_acc) or (await db.get(Organization, src_acc.organization_id)).owner_user_id
+    dst_owner = owner_of(dst) or (await db.get(Organization, dst.organization_id)).owner_user_id
+    if src_owner != dst_owner:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Les deux espaces n'ont pas le même propriétaire.")
+    for f in ("access_token_enc", "access_token_expires_at", "scopes", "ig_app_user_id", "name", "profile_picture_url",
+              "account_type", "connected_by_user_id", "mode"):
+        setattr(dst, f, getattr(src_acc, f))
+    dst.username = src_acc.username or dst.username
+    dst.needs_reconnect = False
+    dst.revoked_at = None
+    ig.clear_tokens(src_acc)
+    src_acc.revoked_at = utcnow()
+    restored = (await db.execute(sa_update(CmTarget).where(
+        CmTarget.platform == "instagram", CmTarget.account_id == dst.id, CmTarget.status == T_CANCELLED,
+        CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
+        .values(status=T_SCHEDULED, fail_reason=None))).rowcount
+    await db.commit()
+    await cm_debug.record("instagram.reattach", from_id=src_acc.id, into_id=dst.id, username=dst.username,
+                          org=dst.organization_id, restored_targets=restored)
+    return {"ok": True, "account_id": dst.id, "org": dst.organization_id, "restored_targets": restored}
 
 
 @router.post("/instagram/deauthorize")
