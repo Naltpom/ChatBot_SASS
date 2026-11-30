@@ -212,6 +212,8 @@ class StartIn(BaseModel):
 async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_current_user)):
     _require_enabled()
+    if getattr(body, "app", "cm") == "cm":       # cm.chapote.fr : avec les autres comptes de la personne
+        body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)
     tenant = await _tenant(db, user, body.org_id)
     grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
     if not await oauth_limiter.check(f"{user.id}"):

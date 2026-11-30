@@ -358,3 +358,35 @@ async def test_storage_folder_not_removable_and_restore_source(pg_session, cmenv
     await pg_session.refresh(t)
     await pg_session.refresh(other)
     assert t.status == T_SCHEDULED and other.revoked_at is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_new_account_joins_the_other_accounts_and_move_from_perso(pg_session, cmenv, tiktok):
+    """Pas d'« espace » à choisir : comptes perso vides et comptes dans l'équipe de la personne → un nouveau compte
+    connecté depuis la vue perso les y rejoint ; un compte resté en perso y est déplacé (maintenance)."""
+    from test_cm import _service
+    boss = await _user(pg_session, "a@t.dev")           # CM_SERVICE_USER_EMAIL des tests
+    org = await _org(pg_session, boss)
+    await _account(pg_session, org=org, by=boss, open_id="oid-team")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.as_(boss).post("/api/tiktok/oauth/start", json={"app": "cm"})
+        assert r.status_code == 200, r.text
+        tiktok.open_id = "oid-new"
+        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, org.id)})
+        assert r.status_code == 200 and r.json()["org_id"] == org.id, r.text
+        from src.services import cm_access
+        assert await cm_access.home_org(pg_session, boss, None) == org.id
+        assert await cm_access.home_org(pg_session, boss, None, group_id=5) is None      # groupe visé : inchangé
+        # Compte resté en perso : il rejoint l'équipe (simulation d'abord, puis pour de bon).
+        solo = await _account(pg_session, owner=boss, open_id="oid-perso")
+        await pg_session.commit()
+        assert await cm_access.home_org(pg_session, boss, None) is None                # perso plus vide : inchangé
+        h = _service(c.as_(boss))
+        body = {"platform": "tiktok", "account_id": solo.id, "org_id": org.id}
+        assert (await h.post("/api/cm/debug/move-account", json=body)).json()["dry_run"] is True
+        r = await h.post("/api/cm/debug/move-account", json={**body, "dry_run": False})
+        assert r.status_code == 200, r.text
+    await pg_session.refresh(solo)
+    assert solo.organization_id == org.id and solo.owner_user_id is None
