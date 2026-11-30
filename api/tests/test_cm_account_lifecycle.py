@@ -420,3 +420,22 @@ async def test_delete_empty_team_only_when_really_empty(pg_session, cmenv, tikto
     pg_session.expire_all()
     assert await pg_session.get(Organization, ids[0]) is None
     assert await pg_session.get(Organization, ids[1]) is not None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_fusion_inventory_counts_only(pg_session, cmenv, tiktok):
+    from test_cm import _service
+    boss = await _user(pg_session, "a@t.dev")
+    org = await _org(pg_session, boss)
+    await _account(pg_session, org=org, by=boss)
+    await _account(pg_session, owner=boss, open_id="oid-perso")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await _service(c.as_(boss)).get("/api/cm/debug/fusion-inventory")
+        assert r.status_code == 200, r.text
+        d = r.json()
+    team = next(o for o in d["equipes"] if o["org_id"] == org.id)
+    assert team["comptes"] == {"tiktok": {"actifs": 1, "deconnectes": 0}} and team["membres"] == 1
+    assert d["personnes_avec_comptes_perso_ET_equipe"][0]["user_id"] == boss.id
+    assert "@" not in r.text
