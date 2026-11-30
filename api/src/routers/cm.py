@@ -1249,6 +1249,7 @@ class StartIn(BaseModel):
 @router.post("/instagram/oauth/start")
 async def instagram_start(body: StartIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     _require_ig()
+    body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)   # avec les autres comptes
     tenant = await _tenant(db, user, body.org_id)
     grp = await cm_access.connect_group(db, tenant, body.group_id)
     if not await oauth_limiter.check(f"{user.id}"):
@@ -1564,6 +1565,36 @@ async def debug_sources(org_id: Optional[int] = Query(None), db: AsyncSession = 
     archive = set((await db.execute(select(CmDriveLink.source_id).where(CmDriveLink.source_id.is_not(None)))).scalars())
     return [{"id": s.id, "name": s.name, "folder_id": s.folder_id, "group_id": s.group_id, "owner_user_id": s.owner_user_id,
              "revoked_at": cm.iso(s.revoked_at), "storage_folder": s.id in archive} for s in rows]
+
+
+class MoveAccountIn(BaseModel):
+    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
+    account_id: int
+    org_id: int
+    dry_run: bool = True
+
+
+@router.post("/debug/move-account")
+async def debug_move_account(body: MoveAccountIn, db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
+    """Maintenance : compte connecté dans les comptes perso de quelqu'un alors que ses autres comptes sont dans son
+    équipe ; il les rejoint (planning à venir, chiffres, vidéos ; mêmes règles qu'un changement de propriétaire).
+    Refusé sauf si l'équipe appartient à la même personne."""
+    from src.models.user import Organization
+    from src.routers.tiktok import Tenant as _T
+    acc = await db.get(cm.MODELS[body.platform], body.account_id)
+    org = await db.get(Organization, body.org_id)
+    if acc is None or org is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte ou équipe introuvable")
+    if acc.organization_id is not None or acc.owner_user_id != org.owner_user_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Seulement un compte perso vers l'équipe de la même personne.")
+    out = {"platform": body.platform, "account_id": acc.id, "name": cm.account_name(body.platform, acc),
+           "from_owner": acc.owner_user_id, "to_org": org.id, "dry_run": body.dry_run}
+    if not body.dry_run:
+        moved = await cm_access.move_account(db, body.platform, acc, _T(org.id, None, "admin"), org.owner_user_id)
+        await db.commit()
+        await cm_debug.record("account.move", platform=body.platform, account_id=acc.id, to_org=org.id)
+        out["moved"] = moved
+    return out
 
 
 class RestoreSourceIn(BaseModel):

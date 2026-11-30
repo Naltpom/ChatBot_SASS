@@ -248,6 +248,27 @@ def _same_tenant(row, tenant) -> bool:
     return row.owner_user_id == tenant.owner_user_id
 
 
+async def home_org(db: AsyncSession, user, org_id: Optional[int], group_id: Optional[int] = None) -> Optional[int]:
+    """Où ranger un compte connecté « dans mes comptes » (org_id None = comptes perso). Pas d'« espace » à choisir
+    pour la personne : si ses comptes perso sont vides alors que ses comptes sont dans l'UNIQUE équipe dont elle est
+    propriétaire (créée en coulisse au premier partage), le nouveau compte les y rejoint. Sinon : inchangé."""
+    if org_id is not None or group_id is not None:
+        return org_id
+    from src.models.user import Organization
+    for m in MODELS.values():
+        if (await db.execute(select(m.id).where(m.owner_user_id == user.id, m.organization_id.is_(None),
+                                                m.revoked_at.is_(None)).limit(1))).first():
+            return None
+    teams = []
+    for oid in (await db.execute(select(Organization.id).where(Organization.owner_user_id == user.id,
+                                                                Organization.is_active.is_(True)))).scalars():
+        for m in MODELS.values():
+            if (await db.execute(select(m.id).where(m.organization_id == oid, m.revoked_at.is_(None)).limit(1))).first():
+                teams.append(oid)
+                break
+    return teams[0] if len(teams) == 1 else None
+
+
 async def taken_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str], tenant, *, username: Optional[str] = None):
     """Compte actif identique dans UN AUTRE espace (ou None)."""
     model = MODELS[platform]

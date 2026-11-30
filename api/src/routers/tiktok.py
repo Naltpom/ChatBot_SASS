@@ -272,6 +272,8 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
     """URL d'autorisation TikTok. Le state est un JWT signé (tenant + utilisateur
     + jti), valable 10 min et consommé une seule fois au retour."""
     _require_enabled()
+    if getattr(body, "app", "cm") == "cm":       # cm.chapote.fr : avec les autres comptes de la personne
+        body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)
     tenant = await _tenant(db, user, body.org_id)
     grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
     if not await oauth_limiter.check(f"{user.id}"):

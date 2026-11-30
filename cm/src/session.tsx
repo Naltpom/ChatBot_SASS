@@ -74,8 +74,9 @@ interface SessionCtx {
 }
 
 const Ctx = createContext<SessionCtx | null>(null)
-const SEL_KEY = 'cm.sel'
-const HOME_KEY = 'cm.org'
+// « .v2 » (01/12/2026) : sélections et espace gardés avant « Tous les comptes » remis à zéro une fois.
+const SEL_KEY = 'cm.sel.v2'
+const HOME_KEY = 'cm.org.v2'
 type Sel = { groups: number[]; account: string | null }
 
 function readSel(): Sel {

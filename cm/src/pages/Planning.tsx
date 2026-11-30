@@ -25,7 +25,7 @@ type View = 'agenda' | 'day' | 'week' | 'month'
  *  planned = programmée ou en cours d'envoi (rien à faire). Même règles que mobile/src/features/planning/calendar.ts. */
 type Kind = 'all' | 'action' | 'done' | 'planned'
 const KINDS: Kind[] = ['all', 'action', 'done', 'planned']
-const KIND_KEY = 'cm.planning.status'
+const KIND_KEY = 'cm.planning.status.v2'   // .v2 : filtre remis à « Tout » une fois (01/12/2026)
 
 const isPlanned = (i: CalendarItem) => i.kind === 'target' && i.status !== 'PUBLISHED'   // brouillon TikTok : encore à publier
 const itemKey = (i: CalendarItem) => `${i.kind}-${i.id}`

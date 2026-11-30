@@ -96,6 +96,7 @@ class ExchangeIn(BaseModel):
 
 async def _start(platform: str, body: StartIn, db: AsyncSession, user: User) -> dict:
     _require(platform)
+    body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)   # avec les autres comptes
     tenant = await _tenant(db, user, body.org_id)
     grp = await cm_access.connect_group(db, tenant, body.group_id)
     if not await oauth_limiter.check(f"{platform}:{user.id}"):
