@@ -459,6 +459,8 @@ class CmKeywordRule(Base):
     words = Column(JSON, nullable=False)
     messages = Column(JSON, nullable=False)                 # variantes du message privé (une tirée au hasard)
     public_replies = Column(JSON, nullable=True)            # variantes de la réponse publique ([] ou None : aucune)
+    # Premier contact (jamais écrit à cette personne) : le message privé arrive dans ses « demandes de messages ».
+    public_replies_new = Column(JSON, nullable=True)
     accounts = Column(JSON, nullable=True)
     auto = Column(Boolean, nullable=False, default=False)
     created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -479,6 +481,7 @@ class CmKeywordSend(Base):
     account_id = Column(Integer, nullable=False)
     author_key = Column(String(150), nullable=False)
     author = Column(String(150), nullable=True)
+    first_contact = Column(Boolean, nullable=True)          # None : inconnu (compte « routine », API indisponible)
     error = Column(Text, nullable=True)
     sent_at = Column(DateTime, default=utcnow, nullable=False)
 

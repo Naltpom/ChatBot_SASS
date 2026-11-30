@@ -98,6 +98,7 @@ def author_key(c: CmComment) -> str:
 def rule_out(r: CmKeywordRule, stats: Optional[dict] = None) -> dict:
     s = stats or {}
     return {"id": r.id, "words": r.words or [], "messages": r.messages or [], "public_replies": r.public_replies or [],
+            "public_replies_new": r.public_replies_new or [],
             "accounts": r.accounts, "auto": bool(r.auto), "sent": s.get("sent", 0), "failed": s.get("failed", 0),
             "last_sent_at": s.get("last"), "created_at": cm.iso(r.created_at)}
 
@@ -159,6 +160,32 @@ async def candidates(db: AsyncSession, r: CmKeywordRule, limit: int = 100) -> li
     return out
 
 
+async def first_contact(db: AsyncSession, acc: InstagramAccount, c: CmComment) -> Optional[bool]:
+    """True : la personne n'a jamais écrit au compte (le message privé arrivera dans ses « demandes de messages ») ;
+    False : elle lui a déjà écrit (conversation acceptée) ; None : on ne sait pas (routine, API indisponible)."""
+    if not c.author_id or getattr(acc, "mode", None) != "api" or not inbox.capabilities("instagram", acc).get("messages"):
+        return None
+    try:
+        from src.services import instagram_service as ig
+        convs = await ig.conversation_with(await ig.valid_token(db, acc), acc.ig_user_id, c.author_id)
+    except Exception as e:                          # réseau, permission… : on ne sait pas
+        logger.info("cm : conversation avec %s non lue (%s)", c.author_id, type(e).__name__)
+        return None
+    me = {str(acc.ig_user_id), str(getattr(acc, "ig_app_user_id", "") or "")}
+    for cv in convs:
+        for m in ((cv.get("messages") or {}).get("data") or []):
+            if str((m.get("from") or {}).get("id")) not in me:
+                return False                        # la personne a déjà écrit au compte : la conversation est acceptée
+    return True
+
+
+def public_for(r: CmKeywordRule, first: Optional[bool]) -> list[str]:
+    """Premier contact (ou inconnu) : les variantes « demandes de messages » si la règle en a ; sinon les autres."""
+    if first is not False and r.public_replies_new:
+        return r.public_replies_new
+    return r.public_replies or []
+
+
 async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: InstagramAccount) -> Optional[str]:
     """Réponse privée puis réponse publique ; l'envoi est noté (une fois par personne). Renvoie l'erreur, sinon None."""
     send = CmKeywordSend(rule_id=r.id, comment_id=c.id, platform=c.platform, account_id=c.account_id,
@@ -170,6 +197,7 @@ async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: Instag
         await db.rollback()
         return None
     err = None
+    first = await first_contact(db, acc, c)          # avant l'envoi : après, la conversation existe
     try:
         await inbox.act(db, c, acc, "private_reply", pick(r.messages, c.author), r.created_by_user_id)
     except HTTPException as e:
@@ -177,7 +205,7 @@ async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: Instag
         err = (d.get("message") if isinstance(d, dict) else str(d))[:500]
     except Exception as e:                          # réseau, jeton… : noté, pas retenté
         err = type(e).__name__
-    public = pick(r.public_replies, c.author)
+    public = pick(public_for(r, first), c.author)
     if err is None and public and not c.pending_action:
         # Compte « routine » : une seule action en file par commentaire (la réponse privée) ; sinon réponse publique.
         try:
@@ -185,12 +213,11 @@ async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: Instag
         except Exception as e:
             logger.info("cm : réponse publique du mot-clé %s non envoyée (%s)", r.id, type(e).__name__)
             await db.rollback()
-    if err:
-        await db.rollback()
-        send = await db.get(CmKeywordSend, send.id)
-        if send is not None:
-            send.error = err
-        await db.commit()
+    await db.rollback()
+    row = await db.get(CmKeywordSend, send.id)
+    if row is not None:
+        row.error, row.first_contact = err, first
+    await db.commit()
     return err
 
 

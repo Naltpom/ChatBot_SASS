@@ -244,6 +244,7 @@ class RuleIn(BaseModel):
     words: list[str] = Field(min_length=1, max_length=kw.MAX_WORDS)
     messages: list[str] = Field(min_length=1, max_length=kw.MAX_VARIANTS)      # variantes, une tirée au hasard
     public_replies: list[str] = Field(default_factory=list, max_length=kw.MAX_VARIANTS)
+    public_replies_new: list[str] = Field(default_factory=list, max_length=kw.MAX_VARIANTS)   # premier contact
     accounts: Optional[list[str]] = Field(None, max_length=200)
     auto: bool = False
 
@@ -252,6 +253,7 @@ class RulePatch(BaseModel):
     words: Optional[list[str]] = Field(None, min_length=1, max_length=kw.MAX_WORDS)
     messages: Optional[list[str]] = Field(None, min_length=1, max_length=kw.MAX_VARIANTS)
     public_replies: Optional[list[str]] = Field(None, max_length=kw.MAX_VARIANTS)
+    public_replies_new: Optional[list[str]] = Field(None, max_length=kw.MAX_VARIANTS)
     accounts: Optional[list[str]] = Field(None, max_length=200)
     all_accounts: Optional[bool] = None
     auto: Optional[bool] = None
@@ -316,6 +318,7 @@ async def create_rule(body: RuleIn, org_id: Optional[int] = Query(None), db: Asy
     r = CmKeywordRule(organization_id=tenant.org_id, owner_user_id=None if tenant.org_id else tenant.owner_user_id,
                       words=_check_words(body.words), messages=_check_messages(body.messages),
                       public_replies=kw.clean_variants(body.public_replies, 300),
+                      public_replies_new=kw.clean_variants(body.public_replies_new, 300),
                       accounts=await _rule_accounts(db, tenant, body.accounts), auto=body.auto, created_by_user_id=user.id)
     db.add(r)
     await db.commit()
@@ -334,6 +337,8 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
         r.messages = _check_messages(body.messages)
     if body.public_replies is not None:
         r.public_replies = kw.clean_variants(body.public_replies, 300)
+    if body.public_replies_new is not None:
+        r.public_replies_new = kw.clean_variants(body.public_replies_new, 300)
     if body.all_accounts:
         r.accounts = None
     elif body.accounts is not None:
@@ -364,7 +369,7 @@ async def rule_sends(rule_id: int, org_id: Optional[int] = Query(None), limit: i
     rows = (await db.execute(select(CmKeywordSend, CmComment.text).outerjoin(CmComment, CmComment.id == CmKeywordSend.comment_id)
                              .where(CmKeywordSend.rule_id == r.id).order_by(CmKeywordSend.sent_at.desc()).limit(limit))).all()
     return [{"id": x.id, "author": x.author, "comment_id": x.comment_id, "comment": text, "account": f"{x.platform}:{x.account_id}",
-             "sent_at": cm.iso(x.sent_at), "error": x.error} for x, text in rows]
+             "sent_at": cm.iso(x.sent_at), "error": x.error, "first_contact": x.first_contact} for x, text in rows]
 
 
 # --------------------------------------------------------------------------
