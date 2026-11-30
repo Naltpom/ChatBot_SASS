@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ApiError, createKeywordRule, deleteKeywordRule, getKeywordRules, getKeywordSends, getRulePeople, updateKeywordRule,
-  PLATFORM_LABEL, type Account, type Comment, type KeywordRule, type KeywordRuleIn, type KeywordSend,
+  PLATFORM_LABEL, type Account, type Comment, type Group, type KeywordRule, type KeywordRuleIn, type KeywordSend,
 } from '../api'
 import { byVideo, CommentCard } from './CommentCard'
 import { LiveCount } from './list'
@@ -52,16 +52,18 @@ function Variants({ label, hint, items, onChange, max, rows, optional }: {
   )
 }
 
-function RuleForm({ rule, igAccounts, onSave, onCancel }: {
-  rule: Partial<KeywordRule>; igAccounts: Account[]
+function RuleForm({ rule, igAccounts, groups, onSave, onCancel }: {
+  rule: Partial<KeywordRule>; igAccounts: Account[]; groups: Group[]
   onSave: (body: KeywordRuleIn) => Promise<void>; onCancel: () => void
 }) {
   const [words, setWords] = useState((rule.words || []).join(', '))
   const [messages, setMessages] = useState<string[]>(rule.messages?.length ? rule.messages : [''])
   const [publics, setPublics] = useState<string[]>(rule.public_replies?.length ? rule.public_replies : [''])
   const [publicsNew, setPublicsNew] = useState<string[]>(rule.public_replies_new?.length ? rule.public_replies_new : [''])
-  const [all, setAll] = useState(rule.accounts == null)
-  const [picked, setPicked] = useState<string[]>(rule.accounts || igAccounts.map(a => `instagram:${a.id}`))
+  // Toujours choisis (jamais « tous les comptes ») : un seul compte Instagram → coché d'office.
+  const [picked, setPicked] = useState<string[]>(rule.accounts?.length || rule.groups?.length ? rule.accounts || []
+    : igAccounts.length === 1 ? [`instagram:${igAccounts[0].id}`] : [])
+  const [pickedGroups, setPickedGroups] = useState<number[]>(rule.groups || [])
   const [auto, setAuto] = useState(rule.auto ?? true)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -72,12 +74,12 @@ function RuleForm({ rule, igAccounts, onSave, onCancel }: {
       e.preventDefault()
       if (!list.length) return setErr(t('Écrivez au moins un mot.'))
       if (!msgs.length) return setErr(t('Écrivez le message privé.'))
-      if (!all && !picked.length) return setErr(t('Choisissez au moins un compte.'))
+      if (!picked.length && !pickedGroups.length) return setErr(t('Choisissez les comptes ou les groupes où ce mot-clé s’applique.'))
       setErr(''); setBusy(true)
       try {
         await onSave({ words: list, messages: msgs, public_replies: publics.map(m => m.trim()).filter(Boolean),
                        public_replies_new: publicsNew.map(m => m.trim()).filter(Boolean), auto,
-                       ...(all ? { accounts: null, all_accounts: true } : { accounts: picked }) })
+                       accounts: picked, groups: pickedGroups })
       } catch (ex) { setErr(errText(ex)) } finally { setBusy(false) }
     }}>
       <label className="field">{t('Mots écrits en commentaire')}
@@ -91,21 +93,27 @@ function RuleForm({ rule, igAccounts, onSave, onCancel }: {
       <Variants label={t('Réponse publique pour un premier contact')}
                 hint={t('La personne ne vous a jamais écrit : Instagram range votre message dans ses « demandes de messages ». Dites-lui d’y regarder. Vide : la réponse ci-dessus.')}
                 items={publicsNew} onChange={setPublicsNew} max={300} rows={2} optional />
-      {igAccounts.length > 1 && (
-        <fieldset className="col" style={{ gap: 2 }}>
-          <legend>{t('Comptes Instagram')}</legend>
-          <label className="check small"><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} /><span>{t('Tous les comptes Instagram')}</span></label>
-          {!all && igAccounts.map(a => {
-            const k = `instagram:${a.id}`
-            return (
-              <label key={k} className="check small">
-                <input type="checkbox" checked={picked.includes(k)} onChange={e => setPicked(p => (e.target.checked ? [...p, k] : p.filter(x => x !== k)))} />
-                <span>{a.name || a.username}</span>
-              </label>
-            )
-          })}
-        </fieldset>
-      )}
+      <fieldset className="col" style={{ gap: 2 }}>
+        <legend>{t('Où ce mot-clé s’applique')}</legend>
+        <p className="tiny muted" style={{ margin: '0 0 4px' }}>{t('Seulement sur ces comptes : un « beta » écrit sous une vidéo d’un autre compte ne déclenche rien. Un groupe suit ses comptes, y compris ceux ajoutés plus tard.')}</p>
+        {groups.length > 0 && <span className="tiny strong" style={{ marginTop: 4 }}>{t('Groupes de comptes')}</span>}
+        {groups.map(g => (
+          <label key={`g${g.id}`} className="check small">
+            <input type="checkbox" checked={pickedGroups.includes(g.id)} onChange={e => setPickedGroups(p => (e.target.checked ? [...p, g.id] : p.filter(x => x !== g.id)))} />
+            <span>{g.name} <span className="muted tiny">· {t('{n} compte(s) Instagram', { n: g.accounts.filter(a => a.platform === 'instagram').length })}</span></span>
+          </label>
+        ))}
+        <span className="tiny strong" style={{ marginTop: 4 }}>{t('Comptes Instagram')}</span>
+        {igAccounts.map(a => {
+          const k = `instagram:${a.id}`
+          return (
+            <label key={k} className="check small">
+              <input type="checkbox" checked={picked.includes(k)} onChange={e => setPicked(p => (e.target.checked ? [...p, k] : p.filter(x => x !== k)))} />
+              <span>{a.name || a.username}</span>
+            </label>
+          )
+        })}
+      </fieldset>
       <label className="check small">
         <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />
         <span><b>{t('Envoyer automatiquement')}</b><br />
@@ -142,18 +150,31 @@ function History({ org, rule }: { org: number | null; rule: KeywordRule }) {
   )
 }
 
-function RuleCard({ org, rule, canEdit, igAccounts, selected, onSelect, onChanged }: {
-  org: number | null; rule: KeywordRule; canEdit: boolean; igAccounts: Account[]; selected: boolean
+/** Faux select : montre le nombre et se déplie pour lire la liste, sans ouvrir la modification. */
+function Peek({ label, items, empty }: { label: string; items: string[]; empty?: string }) {
+  if (!items.length) return empty ? <div className="kw-peek kw-peek-empty"><span>{label}</span><span className="muted">{empty}</span></div> : null
+  return (
+    <details className="kw-peek">
+      <summary><span>{label}</span><span className="kw-peek-n">{items.length}</span><Icon name="down" size={16} /></summary>
+      <ol>{items.map((x, i) => <li key={i}>{x}</li>)}</ol>
+    </details>
+  )
+}
+
+function RuleCard({ org, rule, canEdit, igAccounts, groups, selected, onSelect, onChanged }: {
+  org: number | null; rule: KeywordRule; canEdit: boolean; igAccounts: Account[]; groups: Group[]; selected: boolean
   onSelect: () => void; onChanged: (r: KeywordRule | null) => void
 }) {
   const [edit, setEdit] = useState(false)
   const [hist, setHist] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [err, setErr] = useState('')
-  if (edit) return <RuleForm rule={rule} igAccounts={igAccounts} onCancel={() => setEdit(false)}
+  if (edit) return <RuleForm rule={rule} igAccounts={igAccounts} groups={groups} onCancel={() => setEdit(false)}
                              onSave={async b => { onChanged(await updateKeywordRule(org, rule.id, b)); setEdit(false) }} />
-  const names = rule.accounts == null ? null
-    : rule.accounts.map(k => igAccounts.find(a => `instagram:${a.id}` === k)).filter(Boolean).map(a => a!.name || a!.username).join(', ')
+  const where = [
+    ...rule.groups.map(id => groups.find(g => g.id === id)).filter(Boolean).map(g => t('Groupe « {g} »', { g: g!.name })),
+    ...rule.accounts.map(k => igAccounts.find(a => `instagram:${a.id}` === k)).filter(Boolean).map(a => a!.name || a!.username || ''),
+  ]
   return (
     <section className={`card col${selected ? ' kw-on' : ''}`} style={{ gap: 8 }} aria-label={t('Mot-clé {w}', { w: rule.words.join(', ') })}>
       <div className="row-nw" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -166,13 +187,12 @@ function RuleCard({ org, rule, canEdit, igAccounts, selected, onSelect, onChange
           <span>{t('Auto')}</span>
         </label>
       </div>
-      <p className="small" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{rule.messages[0]}</p>
-      <p className="tiny muted" style={{ margin: 0 }}>
-        {rule.messages.length > 1 && <>{t('{n} variantes du message', { n: rule.messages.length })} · </>}
-        {rule.public_replies.length ? (rule.public_replies.length > 1 ? t('{n} réponses publiques', { n: rule.public_replies.length }) : t('Réponse publique : « {r} »', { r: rule.public_replies[0] })) : t('Pas de réponse publique')}
-        {rule.public_replies_new.length > 0 && <> · {t('{n} pour un premier contact', { n: rule.public_replies_new.length })}</>}
-        {names !== null && <> · {names}</>}
-      </p>
+      <div className="col" style={{ gap: 6 }}>
+        <Peek label={t('Où')} items={where} empty={t('aucun compte choisi')} />
+        <Peek label={t('Messages privés')} items={rule.messages} />
+        <Peek label={t('Réponses publiques (conversation ouverte)')} items={rule.public_replies} empty={t('aucune')} />
+        <Peek label={t('Réponses publiques (premier contact)')} items={rule.public_replies_new} empty={rule.public_replies.length ? t('les mêmes') : t('aucune')} />
+      </div>
       <p className="tiny muted" style={{ margin: 0 }}>
         {rule.sent > 1 ? t('{n} personnes contactées', { n: rule.sent }) : t('{n} personne contactée', { n: rule.sent })}
         {rule.failed > 0 && <> · {rule.failed > 1 ? t('{n} envois refusés', { n: rule.failed }) : t('{n} envoi refusé', { n: rule.failed })}</>}
@@ -198,13 +218,14 @@ function RuleCard({ org, rule, canEdit, igAccounts, selected, onSelect, onChange
 }
 
 export function KeywordRules({ canEdit }: { canEdit: boolean }) {
-  const { accounts: mine } = useSession()
+  const { accounts: mine, groups: allGroups } = useSession()
   const ig = mine.filter(a => a.platform === 'instagram')
   // Les mots-clés appartiennent à un espace : celui des comptes Instagram (choix s'il y en a plusieurs).
   const spaces = [...new Map(ig.map(a => [a.org_id ?? null, a.owner || null])).entries()]
   const [org, setOrg] = useState<number | null>(spaces[0]?.[0] ?? null)
   useEffect(() => { if (spaces.length && !spaces.some(([o]) => o === org)) setOrg(spaces[0][0]) }, [spaces.map(s => s[0]).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
+  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => a.platform === 'instagram'))
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
   const [err, setErr] = useState('')
   const [adding, setAdding] = useState(false)
@@ -229,11 +250,11 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
       {err && <Msg kind="err">{err}</Msg>}
       {!rules && !err && <Skeleton h={90} n={2} />}
       {rules?.map(r => (
-        <RuleCard key={r.id} org={org} rule={r} canEdit={canEdit} igAccounts={igHere} selected={r.id === sel}
+        <RuleCard key={r.id} org={org} rule={r} canEdit={canEdit} igAccounts={igHere} groups={groupsHere} selected={r.id === sel}
                   onSelect={() => setSel(r.id)} onChanged={n => { change(r.id, n); if (!n && sel === r.id) setSel(null) }} />
       ))}
       {rules && canEdit && (adding ? (
-        <RuleForm igAccounts={igHere} onCancel={() => setAdding(false)}
+        <RuleForm igAccounts={igHere} groups={groupsHere} onCancel={() => setAdding(false)}
                   rule={rules.length ? {} : { words: [legacy('cm.kw', '')].filter(Boolean), messages: [legacy('cm.kw.msg', '')].filter(Boolean) }}
                   onSave={async b => { const r = await createKeywordRule(org, b); setRules(rs => [...(rs || []), r]); setSel(r.id); setAdding(false) }} />
       ) : (

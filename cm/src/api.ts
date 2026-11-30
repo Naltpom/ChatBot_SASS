@@ -556,12 +556,12 @@ export const commentAction = (org: number | null, id: number, action: 'reply' | 
   send<Comment>('POST', `/api/cm/comments/${id}/${action}${q(org)}`, text ? { text } : undefined)
 export const getKeyword = (s: ScopeArg, word: string) => call<Comment[]>(`/api/cm/inbox/keyword${q(s, { word })}`)
 export const getRulePeople = (org: number | null, rule_id: number) => call<Comment[]>(`/api/cm/inbox/keyword${q(org, { rule_id })}`)
-// Réponses automatiques par mot-clé : variantes tirées au hasard, une fois par personne ; accounts null = tous les comptes Instagram.
+// Réponses automatiques par mot-clé : variantes tirées au hasard, une fois par personne ; comptes et groupes visés toujours choisis.
 export interface KeywordRule {
-  id: number; words: string[]; messages: string[]; public_replies: string[]; public_replies_new: string[]; accounts: string[] | null; auto: boolean
+  id: number; words: string[]; messages: string[]; public_replies: string[]; public_replies_new: string[]; accounts: string[]; groups: number[]; auto: boolean
   sent: number; failed: number; last_sent_at: string | null; created_at: string | null
 }
-export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'messages' | 'public_replies' | 'public_replies_new' | 'auto'> & { accounts?: string[] | null; all_accounts?: boolean }
+export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'messages' | 'public_replies' | 'public_replies_new' | 'auto' | 'accounts' | 'groups'>
 export interface KeywordSend { id: number; author: string | null; comment_id: number | null; comment: string | null; account: string; sent_at: string; error: string | null
   /** true : jamais écrit avant (message dans ses « demandes de messages ») ; null : inconnu */
   first_contact: boolean | null }

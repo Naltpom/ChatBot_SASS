@@ -2,7 +2,7 @@
 
 Une règle = des mots (BETA, bêta…), des variantes du message privé ({pseudo} = la personne) et de la réponse
 publique (facultative), chacune tirée au hasard,
-les comptes concernés et un interrupteur « Auto ». Un commentaire correspond quand il contient l'un des mots
+les comptes et groupes de comptes visés (toujours choisis : jamais « tous les comptes ») et un interrupteur « Auto ». Un commentaire correspond quand il contient l'un des mots
 en mot entier, sans tenir compte des majuscules ni des accents : « BETA », « beta », « Bêta », « je veux la bêta ! »
 correspondent à BETA ; « alphabetaxx » non.
 
@@ -99,7 +99,7 @@ def rule_out(r: CmKeywordRule, stats: Optional[dict] = None) -> dict:
     s = stats or {}
     return {"id": r.id, "words": r.words or [], "messages": r.messages or [], "public_replies": r.public_replies or [],
             "public_replies_new": r.public_replies_new or [],
-            "accounts": r.accounts, "auto": bool(r.auto), "sent": s.get("sent", 0), "failed": s.get("failed", 0),
+            "accounts": r.accounts or [], "groups": r.groups or [], "auto": bool(r.auto), "sent": s.get("sent", 0), "failed": s.get("failed", 0),
             "last_sent_at": s.get("last"), "created_at": cm.iso(r.created_at)}
 
 
@@ -119,15 +119,22 @@ async def stats(db: AsyncSession, rule_ids: list[int]) -> dict[int, dict]:
 
 
 async def rule_accounts(db: AsyncSession, r: CmKeywordRule) -> list[InstagramAccount]:
-    """Comptes Instagram actifs de l'espace de la règle (tous, ou ceux qu'elle cite)."""
+    """Comptes Instagram actifs visés par la règle : ceux qu'elle coche, plus ceux de ses groupes (lus à chaque fois :
+    un compte ajouté au groupe est visé, un compte retiré ne l'est plus). Rien de coché : aucun compte."""
+    keep = {str(k) for k in (r.accounts or [])}
+    gids = [int(g) for g in (r.groups or []) if str(g).isdigit()]
+    if gids:
+        from src.models.cm import CmGroup, CmGroupAccount
+        rows = (await db.execute(select(CmGroupAccount.account_id).join(CmGroup, CmGroup.id == CmGroupAccount.group_id).where(
+            CmGroupAccount.group_id.in_(gids), CmGroupAccount.platform == "instagram",
+            CmGroup.organization_id == r.organization_id if r.organization_id else CmGroup.owner_user_id == r.owner_user_id))).scalars().all()
+        keep |= {f"instagram:{a}" for a in rows}
+    if not keep:
+        return []
     q = select(InstagramAccount).where(InstagramAccount.revoked_at.is_(None),
                                        InstagramAccount.organization_id == r.organization_id if r.organization_id
                                        else InstagramAccount.owner_user_id == r.owner_user_id)
-    accs = (await db.execute(q)).scalars().all()
-    if r.accounts is None:
-        return list(accs)
-    keep = {str(k) for k in r.accounts}
-    return [a for a in accs if f"instagram:{a.id}" in keep]
+    return [a for a in (await db.execute(q)).scalars().all() if f"instagram:{a.id}" in keep]
 
 
 async def candidates(db: AsyncSession, r: CmKeywordRule, limit: int = 100) -> list[tuple[CmComment, InstagramAccount]]:

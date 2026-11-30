@@ -448,8 +448,9 @@ class CmKeywordRule(Base):
     """Réponse automatique par mot-clé (onglet Commentaires → Mot-clé) : qui écrit l'un des mots en commentaire
     reçoit l'une des variantes de `messages` en réponse privée (Instagram, dans les 7 jours), puis l'une des variantes
     de `public_replies` sous son commentaire (tirées au hasard : les réponses ne se ressemblent pas toutes).
-    words : liste de mots (casse et accents ignorés, mot entier) ; accounts : ["instagram:9", …] ou None = tous les
-    comptes Instagram de l'espace ; auto : envoi par la tâche planifiée (sinon liste à contacter à la main)."""
+    words : liste de mots (casse et accents ignorés, mot entier) ; accounts / groups : les comptes Instagram visés,
+    toujours choisis (jamais « tous les comptes » : un mot banal ne doit pas partir sur un compte qui n'a rien à voir) ;
+    auto : envoi dès l'arrivée du commentaire (sinon liste à contacter à la main)."""
     __tablename__ = "cm_keyword_rules"
     __table_args__ = (_tenant_check("cm_keyword_rules"),)
 
@@ -461,7 +462,8 @@ class CmKeywordRule(Base):
     public_replies = Column(JSON, nullable=True)            # variantes de la réponse publique ([] ou None : aucune)
     # Premier contact (jamais écrit à cette personne) : le message privé arrive dans ses « demandes de messages ».
     public_replies_new = Column(JSON, nullable=True)
-    accounts = Column(JSON, nullable=True)
+    accounts = Column(JSON, nullable=True)                  # ["instagram:9", …] cochés un par un
+    groups = Column(JSON, nullable=True)                    # [id de groupe, …] : leurs comptes Instagram, suivis en direct
     auto = Column(Boolean, nullable=False, default=False)
     created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)

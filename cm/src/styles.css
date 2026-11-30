@@ -1052,3 +1052,15 @@ body:has(.acc-bulk, .notif-pop) :is(.kc-bubble, .cm-assistant-bubble, .cm-assist
 .auth-form .btn-block { white-space: normal; text-align: center; }
 /* Carte Stockage sur téléphone : le bouton passe sous le texte, pleine largeur (plus de colonne de 2 mots). */
 @media (max-width: 480px) { .storage-cta { width: 100%; justify-content: center; } }
+
+/* Commentaires → Mot-clé : listes dépliables façon select (lire sans ouvrir la modification) */
+.kw-peek { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13.5px; }
+.kw-peek > summary, .kw-peek-empty { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 10px; cursor: pointer; list-style: none; }
+.kw-peek > summary::-webkit-details-marker { display: none; }
+.kw-peek > summary > span:first-child, .kw-peek-empty > span:first-child { flex: 1; font-weight: 500; }
+.kw-peek-n { min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--surface-3); text-align: center; font-size: 12.5px; font-weight: 600; }
+.kw-peek > summary svg { transition: transform .15s ease; flex: none; }
+.kw-peek[open] > summary svg { transform: rotate(180deg); }
+.kw-peek ol { margin: 0; padding: 4px 12px 10px 32px; border-top: 1px solid var(--border); display: grid; gap: 6px; }
+.kw-peek li { white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; }
+.kw-peek-empty { cursor: default; }
