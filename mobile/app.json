@@ -2,7 +2,7 @@
   "expo": {
     "name": "Chapote CM",
     "slug": "chapote-cm",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "scheme": "chapotecm",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -90,7 +90,7 @@
           ]
         }
       ],
-      "versionCode": 8
+      "versionCode": 9
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -141,6 +141,15 @@
         "@react-native-google-signin/google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.55021064822-c4j1dhecm58ajbbpq2o3gt0s3h66rajc"
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Enregistrer les vidéos et miniatures de vos publications dans la Galerie.",
+          "savePhotosPermission": "Enregistrer les vidéos et miniatures de vos publications dans la Galerie.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": []
         }
       ],
       [
