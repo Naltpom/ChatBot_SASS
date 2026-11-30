@@ -8,7 +8,7 @@ import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
 import { useRouter } from 'expo-router'
 import { useEffect } from 'react'
-import { Platform } from 'react-native'
+import { Linking, Platform } from 'react-native'
 import { API_URL, ApiError, currentDevice } from './http'
 import { FEATURES } from './features'
 import { getLang, t } from './i18n'
@@ -88,7 +88,8 @@ export async function autoEnablePush(): Promise<void> {
   } catch { /* sans réseau : ce sera au prochain essai */ }
 }
 
-/** Toucher une notification ouvre la publication ou les commentaires. */
+/** Toucher une notification ouvre la publication ou les commentaires ; « Story à faire » ouvre le reel dans
+ *  Instagram (puis ✈️ → « Ajouter à votre story »), ou la publication si Instagram ne s'ouvre pas. */
 export function usePushRouting() {
   const router = useRouter()
   const last = Notifications.useLastNotificationResponse()
@@ -104,6 +105,10 @@ export function usePushRouting() {
       // Fenêtre « Reconnecter / Activer » de ce compte sur la page Comptes.
       if (data.platform && data.account_id) router.push({ pathname: '/accounts', params: { reconnect: `${data.platform}:${data.account_id}` } })
       else router.push('/accounts')
+    }
+    else if (data.type === 'story_reminder' && typeof data.url === 'string' && /^https:\/\//.test(data.url)) {
+      const post = data.post_id ? String(data.post_id) : null
+      Linking.openURL(data.url).catch(() => { if (post) router.push({ pathname: '/post/[id]', params: { id: post } }) })
     }
     else if (data.post_id) router.push({ pathname: '/post/[id]', params: { id: String(data.post_id) } })
   }, [last, router])

@@ -507,3 +507,40 @@ async def test_identity_new_terms_version_keeps_step_done(pg_session, cmenv, mon
         cc = await _user(pg_session, "c@t.dev")
         await pg_session.commit()
         assert (await c.as_(cc).get("/api/cm/mobile/identity")).json()["done"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_story_reminder_opt_in_for_instagram_reels(pg_session, cmenv):
+    """« Story à faire » : coupé par défaut ; activé, il part pour un reel Instagram publié (avec son lien et le
+    @compte, Instagram ne laissant pas choisir le compte actif), même si la personne est sur le site, jamais pour
+    TikTok ni sans lien, et une seule fois."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    b = await _user(db, "b@t.dev")
+    org = await _org(db, a, (b, "member"))
+    da = await _device(db, a, "ExponentPushToken[aaaaaaaaaaaa]")
+    dbb = await _device(db, b, "ExponentPushToken[bbbbbbbbbbbb]")
+    db.add(CmProfile(user_id=a.id, notif_prefs={"story_reminder": {"phone": True}}, web_seen_at=utcnow()))
+    tt = await _tt_account(db, org=org, by=a, open_id="oid-1")
+    ig = await _ig_routine(db, org=org, username="kiwi.signal")
+    post = CmPost(organization_id=org.id, user_id=a.id, title="Clair de lune", video_size=1, status="READY")
+    db.add(post)
+    await db.flush()
+    reel = CmTarget(post_id=post.id, platform="instagram", account_id=ig.id, scheduled_at=utcnow(), options={},
+                    status="PUBLISHED", url="https://www.instagram.com/reel/DgX685fBys_/")
+    no_link = CmTarget(post_id=post.id, platform="instagram", account_id=ig.id, scheduled_at=utcnow(), options={},
+                       status="PUBLISHED")
+    db.add_all([reel, no_link])
+    await _target(db, post, tt, "PUBLISHED", url="https://www.tiktok.com/@x/video/1")
+    await db.commit()
+
+    msgs = await cm_push.collect(db)
+    stories = [m for m in msgs if m["data"]["type"] == "story_reminder"]
+    assert [m["to"] for m in stories] == [da.push_token]           # b ne l'a pas activé ; a l'a, même sur le site
+    assert stories[0]["title"] == "📣 Story à faire · @kiwi.signal"
+    assert stories[0]["body"].startswith("Clair de lune · Vérifiez que vous êtes sur ce compte")
+    assert stories[0]["data"] == {"type": "story_reminder", "post_id": post.id, "target_id": reel.id,
+                                  "url": reel.url, "account": "@kiwi.signal"}
+    assert not any(m["data"]["type"] == "story_reminder" for m in msgs if m["to"] == dbb.push_token)
+    assert [m for m in await cm_push.collect(db) if m["data"]["type"] == "story_reminder"] == []   # une seule fois

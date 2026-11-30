@@ -9,7 +9,8 @@ Canaux : `phone` (tous les téléphones de la personne, app Chapote CM), `web` (
 `email`. La cloche du site reçoit toujours tout (30 jours d'historique) ; sa pastille ne compte que ce que la
 personne veut voir (au moins un canal actif pour ce type et ce compte, ou un type « cloche toujours »).
 
-Niveaux (fixés par un admin de la plateforme, l'utilisateur garde le dernier mot) et réglages PAR DÉFAUT :
+Niveaux (fixés par un admin de la plateforme, l'utilisateur garde le dernier mot) et réglages PAR DÉFAUT
+(sauf type `opt_in`, coupé partout tant que la personne ne l'active pas : « Rappel : partager le reel en story ») :
 - critique  : téléphone, navigateur et e-mail activés (si le type a un e-mail) ;
 - important : téléphone, navigateur et e-mail activés (si le type a un e-mail) ;
 - info      : téléphone et navigateur activés ; pas d'e-mail proposé.
@@ -66,6 +67,7 @@ class NotifType:
     bell_kind: str = ""                          # cm_notifications.kind (stable : lu par les apps déjà installées)
     legacy: Optional[str] = None                 # ancienne clé du réglage par appareil (« draft » …)
     staff_only: bool = False                     # seulement pour l'administration de la plateforme (superadmin)
+    opt_in: bool = False                         # coupé par défaut : la personne l'active dans Notifications
 
     def text(self, lang: Optional[str]) -> tuple[str, str]:
         return (self.label_en, self.description_en) if lang == "en" else (self.label, self.description)
@@ -98,6 +100,11 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
     NotifType("published", "Vidéo publiée", "Video posted",
               "Chaque vidéo mise en ligne.", "Every video that goes live.",
               "publications", "info", bell_kind="published", legacy="published"),
+    NotifType("story_reminder", "Rappel : partager le reel en story", "Reminder: share the reel to your story",
+              "Quand un reel est en ligne : touchez la notification, Instagram s’ouvre sur le reel, puis ✈️ → « Ajouter à votre story ».",
+              "When a reel goes live: tap the notification, Instagram opens on the reel, then ✈️ → “Add to your story”.",
+              "publications", "info", platforms=("instagram",), quiet_when_on_site=False, opt_in=True,
+              bell_kind="story_reminder"),
     NotifType("tiktok_inbox", "À terminer dans TikTok", "Finish in TikTok",
               "La vidéo attend dans votre boîte TikTok : ouvrez TikTok pour la publier.",
               "The video is waiting in your TikTok inbox: open TikTok to post it.",
@@ -132,7 +139,8 @@ LEGACY_KEYS: dict[str, str] = {t.legacy: t.key for t in TYPES.values() if t.lega
 BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "draft": "tiktok_inbox",
                               "comments": "comments", "messages": "messages", "storage": "storage",
                               "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
-                              "invitation": "invitation", "beta_signup": "beta_signup"}
+                              "invitation": "invitation", "beta_signup": "beta_signup",
+                              "story_reminder": "story_reminder"}
 
 
 def email_offered(t: NotifType, level: str) -> bool:
@@ -141,7 +149,9 @@ def email_offered(t: NotifType, level: str) -> bool:
 
 
 def defaults(t: NotifType, level: str) -> dict[str, bool]:
-    """Réglage par défaut de chaque canal pour ce type à ce niveau."""
+    """Réglage par défaut de chaque canal pour ce type à ce niveau (tout coupé pour un type `opt_in`)."""
+    if t.opt_in:
+        return {"phone": False, "web": False, "email": False}
     return {"phone": True, "web": True, "email": email_offered(t, level)}
 
 

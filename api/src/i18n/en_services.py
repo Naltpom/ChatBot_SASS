@@ -233,6 +233,9 @@ EN = {
     "{} · {} : surveillez les réclamations de droits d'auteur (son coupé, vidéo bloquée).":
         "{} · {}: watch for copyright claims (muted audio, blocked video).",
     "Vidéo publiée": "Video posted",
+    "📣 Story à faire": "📣 Story to post",
+    "Vérifiez que vous êtes sur ce compte dans Instagram, puis ✈️ → « Ajouter à votre story ».":
+        "Check you're on this account in Instagram, then ✈️ → “Add to your story”.",
     "Échec sur {}": "Failed on {}",
     "voir le planning": "see the schedule",
     "À terminer dans TikTok": "Finish in TikTok",

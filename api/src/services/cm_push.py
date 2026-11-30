@@ -2,7 +2,8 @@
 navigateurs (Web Push) et e-mails des alertes importantes.
 
 Lit ce qui vient de se passer (15 dernières minutes) sans toucher au code de publication :
-- cible passée `PUBLISHED` → « Vidéo publiée » ; `FAILED` → « Échec de publication » ;
+- cible passée `PUBLISHED` → « Vidéo publiée » (+ « Story à faire » pour un reel Instagram, si activé) ;
+  `FAILED` → « Échec de publication » ;
   `INBOX` → « À terminer dans TikTok » ;
 - commentaires `new` arrivés → « N nouveaux commentaires » (un message par téléphone) ;
 - brouillons préparés depuis le Drive → « Nouvelles vidéos à valider » ;
@@ -443,6 +444,8 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
         else:
             fan.add(uids, title="À terminer dans TikTok",
                     body=f"{title} : copiez la légende et publiez dans TikTok.", data=data, bell_data=bell_data, **common)
+        if key == "published" and t.platform == "instagram" and t.url:
+            await _story_reminder(db, fan, t, post, uids, bell_data.get("video_id"))
 
     # Stockage Drive de l'espace : passage à 90 % puis à 100 % (une fois par passage, noté par cm_storage.alerts).
     links = (await db.execute(select(CmDriveLink).where(CmDriveLink.revoked_at.is_(None),
@@ -537,6 +540,30 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
         phone, bell = await fan.reserve("comment", c.id)
         if phone or bell:
             fan.comment(c, await audience.users(c, c.platform, c.account_id), phone, bell)
+
+
+async def _story_reminder(db: AsyncSession, fan: _Fanout, t: CmTarget, post: CmPost, uids: list[int],
+                          video_id: Optional[int]) -> None:
+    """Reel Instagram en ligne : rappel de le partager en story (type `opt_in` : seulement pour qui l'a activé).
+    Toucher la notification ouvre le reel dans Instagram (`url`), puis ✈️ → « Ajouter à votre story » : l'API
+    officielle ne sait pas publier une story qui renvoie vers un reel. Instagram ne laisse aucune appli choisir le
+    compte actif : le @compte est dans le titre (partagé depuis un autre compte, le reel irait dans SA story)."""
+    from src.models.cm import InstagramAccount
+    phone, bell = await fan.reserve("story_reminder", t.id)
+    if not (phone or bell):
+        return
+    acc = await db.get(InstagramAccount, t.account_id)
+    handle = f"@{acc.username}" if acc is not None and acc.username else "Instagram"
+    title = _short(post.title, 60)
+    data = {"type": "story_reminder", "post_id": post.id, "target_id": t.id, "url": t.url, "account": handle}
+    bell_data = {**data, "platform": t.platform, "account_id": t.account_id,
+                 **({"video_id": video_id} if video_id else {})}
+    fan.add(uids, key="story_reminder",
+            title=lambda lang, h=handle: _t("📣 Story à faire", lang) + f" · {h}",
+            body=lambda lang, title=title: (f"{title} · " if title else "") + _t(
+                "Vérifiez que vous êtes sur ce compte dans Instagram, puis ✈️ → « Ajouter à votre story ».", lang),
+            data=data, bell_data=bell_data, phone=phone, bell=bell, platform=t.platform, account_id=t.account_id,
+            tag=f"story-{t.id}")
 
 
 async def _drafts_ready(db: AsyncSession, fan: _Fanout, audience: _Audience, since) -> None:

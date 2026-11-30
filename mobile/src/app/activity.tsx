@@ -16,6 +16,7 @@ import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../u
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
 import { appPathFor } from '../lib/web-route'
+import { isInstagramUrl, openStory } from '../features/planning/story'
 
 type Kind = 'published' | 'failed' | 'draft'
 type Ev = { key: string; post: Post; t: Target; at: string; kind: Kind }
@@ -25,9 +26,9 @@ const FILTERS: Filter[] = ['all', 'todo', 'failed', 'draft', 'published']
 const SERVER: Record<Filter, 'action' | 'failed' | 'inbox' | 'published' | undefined> = { all: undefined, todo: 'action', failed: 'failed', draft: 'inbox', published: 'published' }
 const KEEP: Record<Filter, Kind[]> = { all: ['published', 'failed', 'draft'], todo: ['failed', 'draft'], failed: ['failed'], draft: ['draft'], published: ['published'] }
 const FILTER_KEY = 'activity-filter'
-const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users'>> = {
+const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users' | 'share'>> = {
   published: 'check', failed: 'close', draft: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh',
-  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users' }
+  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', story_reminder: 'share' }
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   if (m < 60) return t('il y a {n} min', { n: Math.max(m, 1) })
@@ -62,6 +63,7 @@ export default function Activity() {
     else if (n.kind === 'invitation') router.push((typeof d.link === 'string' && appPathFor(d.link)) || '/people')
     else if (n.kind === 'new_login') router.push('/settings/security?bloc=appareils')
     else if (n.kind === 'drafts_ready') router.push('/drafts')
+    else if (n.kind === 'story_reminder' && isInstagramUrl(d.url)) openStory(d.url, d.account)
     else if (d.video_id) router.push(`/video/${d.video_id}`)
     else if (d.post_id) router.push({ pathname: '/post/[id]', params: { id: String(d.post_id) } })
   }

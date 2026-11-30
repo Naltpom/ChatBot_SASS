@@ -18,6 +18,7 @@ import { Image } from 'expo-image'
 import { diffsOf, editableText, linkOk, LINK_EXAMPLE, manualTexts } from './sheet'
 import { DateTimeField } from './ui'
 import { showDialog } from '../../ui/dialog'
+import { isInstagramUrl, openStory } from './story'
 
 /** Demande une confirmation (Oui / Non). */
 export const confirm = (title: string, message: string, ok: string, destructive = false) =>
@@ -88,6 +89,10 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
               style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
               <Txt bold color={c.accent}>{t('Voir sur {name}', { name })}</Txt><Icon name="external" size={16} color={c.accent} />
             </Pressable>
+          ) : null}
+          {item.platform === 'instagram' && st === 'done' && isInstagramUrl(item.url) ? (
+            <Button small icon="share" title={t('Partager en story')} onPress={() => openStory(item.url!, item.account_name)}
+              style={{ alignSelf: 'flex-start' }} />
           ) : null}
           {published && canEdit ? (linkEdit
             ? <LinkEdit target={published} busy={busy} act={act} onDone={() => setLinkEdit(false)} />

@@ -57,6 +57,13 @@ const EN: Record<string, string> = {
   'Les canaux (téléphone, navigateur, e-mail) restent ceux du réglage général.': 'Channels (phone, browser, email) stay those of the general setting.',
   'Ouvrir la fiche du compte': 'Open the account page',
   'Cloche et e-mail toujours actifs : c’est votre alerte si quelqu’un d’autre se connecte à votre compte.': 'Bell and email always on: it’s your alert if someone else signs in to your account.',
+  // Rappel « Story à faire » (features/planning/story.ts)
+  'Partager en story': 'Share to story',
+  'Ouvrir Instagram': 'Open Instagram',
+  'Instagram va s’ouvrir sur le reel. Vérifiez que vous êtes bien sur {account} (appui long sur votre photo de profil pour changer de compte), puis ✈️ → « Ajouter à votre story ».':
+    'Instagram will open on the reel. Check you’re on {account} (long-press your profile photo to switch accounts), then ✈️ → “Add to your story”.',
+  'Instagram va s’ouvrir sur le reel. Vérifiez que vous êtes sur le bon compte, puis ✈️ → « Ajouter à votre story ».':
+    'Instagram will open on the reel. Check you’re on the right account, then ✈️ → “Add to your story”.',
 }
 
 export default EN
