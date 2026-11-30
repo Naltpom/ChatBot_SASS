@@ -159,7 +159,13 @@ async def connect(db: AsyncSession, tenant, user, tok: dict, name: Optional[str]
             else f"{settings.GDRIVE_ARCHIVE_ROOT_NAME} — {clean_name(name or 'stockage ' + str(len(existing) + 1), 60)}"
         root = await gd.ensure_folder(token, "root", folder_name)
         if gd.robot_email():
-            await gd.share_with(token, root, gd.robot_email(), "reader")
+            try:
+                await gd.share_with(token, root, gd.robot_email(), "reader")
+            except gd.DriveError as e:
+                # Dossier déjà là (reconnexion) qui contient des fichiers que cm n'a pas créés lui-même (rangés par
+                # le robot, le PC…) : Google refuse de le repartager (appNotAuthorizedToChild). Il l'a été à la
+                # première connexion ; ça ne doit pas empêcher de relier le Drive.
+                logger.info("cm : partage du dossier d'archives avec le robot refusé (%s) : connexion gardée", e.code)
     except gd.DriveError as e:
         raise ArchiveError("drive_error", e.describe())
     email = ((about.get("user") or {}).get("emailAddress") or "")[:255] or None

@@ -296,11 +296,18 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                     "owner_name": (owner.name or owner.email) if owner else None,
                     "accounts": await count(o.id, None)})
     # Stockage Drive de chaque espace (valeurs connues, sans appel à Google ici).
+    elsewhere = any((sp["accounts"] or 0) > 0 for sp in out if sp["org_id"] is not None)
     for sp in out:
         st = await cm_storage.status_of(db, sp["org_id"], None if sp["org_id"] else user.id)
         sp["storage"] = {**{k: st[k] for k in ("connected", "email", "folder_url", "quota_gb", "used_bytes",
                                                "drive_free_bytes", "retention", "delete_after_days", "state")},
                          "count": len(st["storages"])}
+        # Comptes perso vides alors que les comptes de la personne sont ailleurs (équipe créée au premier partage) :
+        # rien à y publier, donc pas de Drive à réclamer (« not_needed » ; les apps le lisent comme « ok » et ne
+        # demandent plus de le relier). Le Drive est celui de l'espace des comptes.
+        if sp["org_id"] is None and not sp["accounts"] and elsewhere and sp["storage"]["state"] == "missing":
+            sp["storage"]["state"] = "ok"
+            sp["storage"]["not_needed"] = True
     return out
 
 
