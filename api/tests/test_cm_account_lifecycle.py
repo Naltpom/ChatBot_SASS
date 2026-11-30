@@ -293,3 +293,23 @@ async def test_masked_copies_purged_after_legal_delay(pg_session):
     assert await cm_account_data.purge_expired(pg_session) == 1
     rows = (await pg_session.execute(select(CmErasedData))).scalars().all()
     assert [r.account_id for r in rows] == [2]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_empty_perso_space_does_not_ask_for_a_drive(pg_session, cmenv, tiktok):
+    """Comptes perso vides, comptes dans l'équipe : l'app ne doit plus réclamer un Drive pour les comptes perso."""
+    boss = await _user(pg_session, "boss@t.dev")
+    org = await _org(pg_session, boss)
+    await _account(pg_session, org=org, by=boss)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        spaces = {s["org_id"]: s["storage"] for s in (await c.as_(boss).get("/api/cm/spaces")).json()}
+    assert spaces[None]["state"] == "ok" and spaces[None]["not_needed"] is True
+    assert spaces[org.id]["state"] == "missing"
+    # Nouvelle personne sans aucun compte : rien ne change (le parcours d'accueil gère).
+    fresh = await _user(pg_session, "fresh@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        spaces = {s["org_id"]: s["storage"] for s in (await c.as_(fresh).get("/api/cm/spaces")).json()}
+    assert spaces[None]["state"] == "missing"

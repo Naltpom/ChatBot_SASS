@@ -13,7 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { SessionProvider, useSession } from '../lib/session'
 import { CountersProvider } from '../lib/counters'
 import { autoEnablePush, usePushRouting } from '../lib/push'
-import { laterAt } from '../features/storage'
+import { laterAt, storageHref } from '../features/storage'
 import { drivePromptHere } from '../lib/nav-logic'
 import { IdentityProvider, useIdentity } from '../lib/identity'
 import { ShareProvider, useSharedVideo } from '../lib/share'
@@ -24,7 +24,7 @@ import { LaunchCover, launchDone } from '../ui/LaunchCover'
 import { loadFonts } from '../ui/fonts'
 import { takeResume } from '../lib/app-icon'
 import { useExplored } from '../lib/explore'
-import { useNoAccount } from '../features/steps'
+import { useNoAccount, useSetupOrg } from '../features/steps'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { PageTitle } from '../ui/ScopeBar'
@@ -62,14 +62,17 @@ function Gate() {
   const updateReady = useAppUpdate()
   useEffect(() => { if (me?.id) autoEnablePush() }, [me?.id])
   // Espace sans Drive (obligatoire pour publier) : écran « Connecter votre Google Drive » une fois par jour au plus.
-  const storageState = spaces.find(s => s.org_id === org)?.storage?.state
+  // Le Drive de l'espace des comptes (vue « Tous » = comptes perso, souvent vides : pas de Drive à y réclamer).
+  const setupOrg = useSetupOrg()
+  const driveOrg = (spaces.find(s => s.org_id === org)?.accounts ?? 0) > 0 ? org : setupOrg
+  const storageState = spaces.find(s => s.org_id === driveOrg)?.storage?.state
   // Sans aucun compte (« Explorer d'abord ») : pas de Drive à réclamer, le Planning propose d'abord un compte.
   const noAccount = useNoAccount()
   useEffect(() => {
     // Seulement là où le Drive compte (lib/nav-logic.ts, même règle que le site) : jamais sur Réglages, Aide, Partage.
     if (!ready || !me || noAccount || closed || storageState !== 'missing' || !drivePromptHere(segments as readonly string[])) return
-    laterAt(org).then(t => { if (Date.now() - t > 86_400_000) router.push('/storage') })
-  }, [ready, me, org, storageState, noAccount, segments.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps
+    laterAt(driveOrg).then(t => { if (Date.now() - t > 86_400_000) router.push(storageHref(driveOrg)) })
+  }, [ready, me, driveOrg, storageState, noAccount, segments.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps
   // Lien d'invitation ouvert avant la connexion : on y revient une fois connecté et inscrit.
   useEffect(() => {
     if (!ready || !me || !onboarded || closed || segments[0] === 'join') return

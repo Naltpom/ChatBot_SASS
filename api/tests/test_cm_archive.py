@@ -431,3 +431,22 @@ async def test_existing_account_folders_are_used(pg_session, cmenv, wdrive, tikt
     writer = [p for p in wdrive.perms if p["role"] == "writer" and p["emailAddress"] == ROBOT]
     assert writer and all(wdrive.items[p["file"]]["name"] == "envoi en cours (cm)" for p in writer)
     assert not [p for p in wdrive.perms if p["file"] == link.root_folder_id and p["role"] == "writer"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_connect_drive_when_folder_cannot_be_reshared(pg_session, cmenv, wdrive, tiktok, monkeypatch):
+    """Reconnexion : le dossier « cm.chapote.fr » existe déjà et contient des fichiers que cm n'a pas créés (robot,
+    PC) ; Google refuse de le repartager (appNotAuthorizedToChild). La connexion du Drive passe quand même."""
+    async def refuse(*a, **k):
+        raise gd.DriveError("appNotAuthorizedToChild", "The user has not granted the app write access to the child file", 403)
+    monkeypatch.setattr(gd, "share_with", refuse)
+    u = await _user(pg_session, "a@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        start = (await h.post("/api/cm/drive/oauth/start", json={})).json()["authorize_url"]
+        state = parse_qs(start.split("?", 1)[1])["state"][0]
+        r = await h.post("/api/cm/drive/oauth/exchange", json={"code": "4/abc", "state": state})
+        assert r.status_code == 200, r.text
+        assert r.json()["connected"] is True
