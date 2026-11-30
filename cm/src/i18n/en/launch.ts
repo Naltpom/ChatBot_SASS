@@ -235,5 +235,7 @@ const EN: Record<string, string> = {
   'hésitation {s}': 'hesitation {s}',
   'Bouclé en {t}': 'Done in {t}',
   'Voir mon ticket': 'See my ticket',
+  'Couper le son': 'Mute sounds',
+  'Activer le son': 'Turn sounds on',
 }
 export default EN
