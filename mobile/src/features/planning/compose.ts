@@ -20,7 +20,7 @@ export interface InstaOpts { text: string; feed: boolean; collaborators: string
 /** Versions d'un Reel d'essai, la principale comprise (CM_IG_TRIAL_MAX côté serveur). */
 export const TRIAL_MAX = 3
 /** Threads : texte (500 caractères au plus), qui peut répondre, sujet, lien (publication texte). */
-export interface ThreadsOpts { text: string; replyControl: string; topicTag: string; link: string }
+export interface ThreadsOpts { text: string; replyControl: string; topicTag: string; link: string; igStory?: boolean }
 /** Page Facebook : description, titre (vidéo), format (auto = Reel de 3 à 90 s, sinon vidéo), lien (publication texte). */
 export interface FacebookOpts { description: string; title: string; format: 'auto' | 'reel' | 'video'; link: string }
 export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts
@@ -71,7 +71,8 @@ export function fromApiOptions(k: string, v: Record<string, unknown>, base: Opts
   }
   if (k.startsWith('threads:')) {
     const b = base as ThreadsOpts
-    return { ...b, text: str(v.text) ?? b.text, replyControl: str(v.reply_control) ?? b.replyControl, topicTag: str(v.topic_tag) ?? b.topicTag, link: str(v.link) ?? b.link }
+    return { ...b, text: str(v.text) ?? b.text, replyControl: str(v.reply_control) ?? b.replyControl, topicTag: str(v.topic_tag) ?? b.topicTag, link: str(v.link) ?? b.link,
+      ...(typeof v.crossreshare_to_ig === 'boolean' ? { igStory: v.crossreshare_to_ig } : {}) }
   }
   if (k.startsWith('facebook:')) {
     const b = base as FacebookOpts
@@ -354,7 +355,8 @@ export function buildTarget(a: Account, o: Opts, s: Pick<ComposeState, 'when' | 
     const t = o as ThreadsOpts, tag = t.topicTag.trim().replace(/^#/, '')
     return { platform: a.platform, account_id: a.id, scheduled_at, options: {
       ...(t.text.trim() ? { text: t.text } : {}), ...(t.replyControl && t.replyControl !== 'everyone' ? { reply_control: t.replyControl } : {}),
-      ...(tag ? { topic_tag: tag } : {}), ...(kind === 'text' && t.link.trim() ? { link: t.link.trim() } : {}) } }
+      ...(tag ? { topic_tag: tag } : {}), ...(kind === 'text' && t.link.trim() ? { link: t.link.trim() } : {}),
+      ...(t.igStory ? { crossreshare_to_ig: true } : {}) } }
   }
   if (a.platform === 'facebook') {
     const f = o as FacebookOpts
@@ -466,6 +468,7 @@ export function recapOf(a: Pick<Account, 'platform'>, o: Opts, common: { title: 
       ['Qui peut répondre', THREADS_REPLY_LABEL[t.replyControl] || t.replyControl],
       ...(t.topicTag.trim() ? [['Sujet', t.topicTag.trim().replace(/^#/, '')] as [string, string]] : []),
       ...(kind === 'text' && t.link.trim() ? [['Lien', t.link.trim()] as [string, string]] : []),
+      ...(t.igStory ? [['Story Instagram', 'Oui'] as [string, string]] : []),
     ]
   }
   if (a.platform === 'facebook') {

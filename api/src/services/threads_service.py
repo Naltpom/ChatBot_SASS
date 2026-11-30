@@ -15,6 +15,9 @@ Contrats Meta (https://developers.facebook.com/docs/threads/) :
   EXPIRED | PUBLISHED), puis POST /{user-id}/threads_publish (creation_id). 250 publications par 24 h et par
   profil (GET /{user-id}/threads_publishing_limit). Texte : 500 caractères (un emoji compte pour sa longueur en
   UTF-8), 5 liens au plus, un sujet (topic_tag). Image : JPEG ou PNG, 8 Mo. Vidéo : MP4 ou MOV, 5 min, 1 Go.
+- Partage en story Instagram : crossreshare_to_ig=true sur le conteneur (permission threads_share_to_instagram, profil
+  Threads relié à un compte Instagram). La réponse de threads_publish porte crossreshare_to_ig_status
+  (SUCCESS | FAILED) ; un échec du partage ne bloque pas la publication Threads.
 - Réponses (commentaires) : GET /{media-id}/conversation ; répondre = conteneur TEXT avec reply_to_id puis
   publication ; masquer : POST /{reply-id}/manage_reply (hide=true|false).
 - Statistiques : GET /{media-id}/insights (views, likes, replies, reposts, quotes, shares) et
@@ -46,8 +49,9 @@ SCOPE_MANAGE_REPLIES = "threads_manage_replies"
 SCOPE_INSIGHTS = "threads_manage_insights"
 SCOPE_MENTIONS = "threads_manage_mentions"
 SCOPE_DELETE = "threads_delete"
+SCOPE_SHARE_IG = "threads_share_to_instagram"
 SCOPES = ",".join((SCOPE_BASIC, SCOPE_PUBLISH, SCOPE_READ_REPLIES, SCOPE_MANAGE_REPLIES, SCOPE_INSIGHTS,
-                   SCOPE_MENTIONS, SCOPE_DELETE))
+                   SCOPE_MENTIONS, SCOPE_DELETE, SCOPE_SHARE_IG))
 
 PROFILE_FIELDS = "id,username,name,threads_profile_picture_url"
 MEDIA_FIELDS = "id,media_product_type,media_type,permalink,text,timestamp,thumbnail_url,is_quote_post"
@@ -81,6 +85,10 @@ ERROR_MESSAGES = {
                  "profils invités comme testeurs Threads peuvent être connectés : demandez une invitation, acceptez-la "
                  "dans Threads (Paramètres → Compte → Autorisations de sites web → Invitations), puis reconnectez-le.",
     "no_access_reviewed": "Threads refuse l'accès à ce profil. Reconnectez-le en acceptant toutes les autorisations.",
+    "share_ig_failed": "Publié sur Threads, mais Threads n'a pas pu partager la publication en story Instagram "
+                       "(profil Threads relié à aucun compte Instagram, ou partage refusé).",
+    "share_ig_scope": "Publié sur Threads sans story Instagram : reconnectez le profil Threads en acceptant le partage "
+                      "sur Instagram.",
 }
 
 
@@ -185,7 +193,7 @@ async def create_container(token: str, user_id: str, *, media_type: str, text: O
                            children: Optional[list[str]] = None, carousel_item: bool = False,
                            reply_control: Optional[str] = None, topic_tag: Optional[str] = None,
                            link_attachment: Optional[str] = None, alt_text: Optional[str] = None,
-                           reply_to_id: Optional[str] = None) -> str:
+                           reply_to_id: Optional[str] = None, crossreshare_to_ig: bool = False) -> str:
     """Conteneur Threads (TEXT, IMAGE, VIDEO, CAROUSEL ; élément de carrousel avec carousel_item)."""
     data: dict = {"media_type": media_type}
     if carousel_item:
@@ -207,6 +215,8 @@ async def create_container(token: str, user_id: str, *, media_type: str, text: O
             data["link_attachment"] = link_attachment
         if reply_to_id:
             data["reply_to_id"] = reply_to_id
+        if crossreshare_to_ig and not reply_to_id:
+            data["crossreshare_to_ig"] = "true"
     if alt_text and media_type in ("IMAGE", "VIDEO"):
         data["alt_text"] = alt_text[:1000]
     body = await _request("POST", _graph(f"/{user_id}/threads"), token=token, data=data)
@@ -237,12 +247,17 @@ async def container_status(token: str, container_id: str) -> dict:
     return await _request("GET", _graph(f"/{container_id}"), token=token, params={"fields": "status,error_message"})
 
 
-async def publish_container(token: str, user_id: str, container_id: str) -> str:
+async def publish(token: str, user_id: str, container_id: str) -> dict:
+    """Publication d'un conteneur prêt : {id, crossreshare_to_ig_status?} (SUCCESS | FAILED si partage demandé)."""
     body = await _request("POST", _graph(f"/{user_id}/threads_publish"), token=token,
                           data={"creation_id": container_id})
     if not body.get("id"):
         raise ThreadsError("invalid_response", "Identifiant de publication absent")
-    return str(body["id"])
+    return {**body, "id": str(body["id"])}
+
+
+async def publish_container(token: str, user_id: str, container_id: str) -> str:
+    return (await publish(token, user_id, container_id))["id"]
 
 
 async def media_info(token: str, media_id: str) -> dict:
@@ -331,6 +346,10 @@ def clear_tokens(account) -> None:
 
 def can_publish(account: ThreadsAccount) -> bool:
     return has_scope(account, SCOPE_PUBLISH)
+
+
+def can_share_to_instagram(account: ThreadsAccount) -> bool:
+    return has_scope(account, SCOPE_SHARE_IG)
 
 
 async def valid_token(db: AsyncSession, account: ThreadsAccount) -> str:

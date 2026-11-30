@@ -43,6 +43,7 @@ export function diffsOf(item: CalendarItem, common: string): [string, string][] 
   if (item.platform === 'instagram' && o.share_to_feed === false) out.push(['Fil', 'Reel seulement (pas dans le fil)'])
   if (item.platform === 'threads' && o.reply_control && o.reply_control !== 'everyone') out.push(['Qui peut répondre', THREADS_REPLY_LABEL[o.reply_control] || String(o.reply_control)])
   if (item.platform === 'threads' && o.topic_tag) out.push(['Sujet', String(o.topic_tag)])
+  if (item.platform === 'threads' && o.crossreshare_to_ig) out.push(['Story Instagram', o.crossreshare_to_ig_status === 'FAILED' ? 'Échec' : 'Oui'])
   if (item.platform === 'facebook' && o.title) out.push(['Titre Facebook', String(o.title)])
   if (item.platform === 'facebook' && o.format && o.format !== 'auto') out.push(['Format', FACEBOOK_FORMAT[o.format] || String(o.format)])
   if ((item.platform === 'threads' || item.platform === 'facebook') && o.link) out.push(['Lien', String(o.link)])

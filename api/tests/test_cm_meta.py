@@ -65,6 +65,7 @@ class FakeMeta:
         self.fb_posts: list[dict] = []
         self.reel_uploads: list[dict] = []
         self.n = 0
+        self.share_status = "SUCCESS"       # crossreshare_to_ig_status renvoyé par threads_publish
 
     def _new(self, data: dict) -> str:
         self.n += 1
@@ -109,7 +110,8 @@ class FakeMeta:
         if path == f"{v}/{TH_USER}/threads_publish":
             cid = form["creation_id"][0]
             self.containers[cid]["published"] = True
-            return httpx.Response(200, json={"id": f"m-{cid}"})
+            extra = {"crossreshare_to_ig_status": self.share_status} if self.containers[cid].get("crossreshare_to_ig") else {}
+            return httpx.Response(200, json={"id": f"m-{cid}", **extra})
         if path.startswith(f"{v}/m-"):
             return httpx.Response(200, json={"id": path.rsplit("/", 1)[1], "permalink": "https://www.threads.com/@ghosthands/post/X"})
         cid = path.rsplit("/", 1)[1]
@@ -319,7 +321,7 @@ async def test_threads_oauth_connect_and_refresh(pg_session, cmenv, metaenv):
         assert q["response_type"] == ["code"]
         assert set(q["scope"][0].split(",")) == {"threads_basic", "threads_content_publish", "threads_read_replies",
                                                  "threads_manage_replies", "threads_manage_insights",
-                                                 "threads_manage_mentions", "threads_delete"}
+                                                 "threads_manage_mentions", "threads_delete", "threads_share_to_instagram"}
         state = q["state"][0]
         r = await h.post("/api/cm/threads/oauth/exchange", json={"code": "bad", "state": state})
         assert r.status_code == 400 and "Threads" in r.json()["detail"]
@@ -395,6 +397,50 @@ async def _follow_until_done(db, tid: int, rounds: int = 5) -> CmTarget:
         await cm_jobs.follow_pending(db)
     await db.refresh(t)
     return t
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_threads_share_to_instagram_story(pg_session, cmenv, metaenv):
+    """crossreshare_to_ig : envoyé si demandé et permis ; statut gardé ; échec ou permission absente = remarque."""
+    assert "threads_share_to_instagram" in th.SCOPES.split(",")
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _threads_acc(pg_session, u)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+
+        async def publish(options: dict) -> CmTarget:
+            r = await h.post("/api/cm/posts", json={"title": "Annonce", "caption": "Nouveau reel !", "kind": "text",
+                                                    "targets": [{"platform": "threads", "account_id": acc.id,
+                                                                 "options": options}]})
+            assert r.status_code == 200, r.text
+            tid = r.json()["post"]["targets"][0]["id"]
+            await cm_jobs.dispatch_target(pg_session, tid)
+            return await _follow_until_done(pg_session, tid)
+
+        # Demandé et permis : envoyé, statut SUCCESS gardé, pas de remarque.
+        t = await publish({"crossreshare_to_ig": True})
+        assert t.status == "PUBLISHED", t.error_message
+        assert metaenv.containers[f"c{metaenv.n}"]["crossreshare_to_ig"] == "true"
+        assert t.options["crossreshare_to_ig_status"] == "SUCCESS" and not t.notice
+
+        # Non demandé : rien d'envoyé.
+        t = await publish({})
+        assert t.status == "PUBLISHED" and "crossreshare_to_ig" not in metaenv.containers[f"c{metaenv.n}"]
+
+        # Partage refusé par Threads : publication gardée, remarque.
+        metaenv.share_status = "FAILED"
+        t = await publish({"crossreshare_to_ig": True})
+        assert t.status == "PUBLISHED" and t.options["crossreshare_to_ig_status"] == "FAILED"
+        assert t.notice == th.ERROR_MESSAGES["share_ig_failed"]
+
+        # Permission absente (profil connecté avant) : publication seule, remarque « reconnectez ».
+        acc.scopes = ",".join(s for s in th.SCOPES.split(",") if s != th.SCOPE_SHARE_IG)
+        await pg_session.commit()
+        t = await publish({"crossreshare_to_ig": True})
+        assert t.status == "PUBLISHED" and "crossreshare_to_ig" not in metaenv.containers[f"c{metaenv.n}"]
+        assert t.notice == th.ERROR_MESSAGES["share_ig_scope"]
 
 
 @pytest.mark.real_db

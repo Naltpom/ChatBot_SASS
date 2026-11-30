@@ -200,9 +200,9 @@ export function InstaPanel({ o, busy, set, media, common, image, canTrial = true
 }
 
 /** Threads : texte (500 caractères au plus ; vide = la légende commune, sinon le titre), qui peut répondre, sujet,
- *  et lien joint pour une publication texte. */
-export function ThreadsPanel({ o, busy, set, common, kind, max = 500 }: { o: ThreadsOpts; busy: boolean; set: (p: Partial<ThreadsOpts>) => void
-  common: Common; kind: PostKind; max?: number }) {
+ *  lien joint pour une publication texte, partage en story Instagram (shareScope : permission accordée). */
+export function ThreadsPanel({ o, busy, set, common, kind, max = 500, shareScope = true }: { o: ThreadsOpts; busy: boolean; set: (p: Partial<ThreadsOpts>) => void
+  common: Common; kind: PostKind; max?: number; shareScope?: boolean }) {
   const { c } = useTheme()
   const sent = threadsText(o, common.caption, common.title)
   return (
@@ -218,6 +218,9 @@ export function ThreadsPanel({ o, busy, set, common, kind, max = 500 }: { o: Thr
         <Field label={t('Lien (facultatif)')} value={o.link} editable={!busy} onChangeText={v => set({ link: v })} placeholder="https://…"
           autoCapitalize="none" autoCorrect={false} keyboardType="url" hint={t('Joint à la publication, avec son aperçu.')} />
       ) : null}
+      <Check label={t('Partager aussi en story Instagram')} checked={!!o.igStory} disabled={busy} onChange={v => set({ igStory: v })}
+        hint={shareScope ? t('Threads crée une story sur le compte Instagram relié à ce profil.')
+          : t('Reconnectez ce profil Threads en acceptant le partage sur Instagram, sinon la story ne sera pas créée.')} />
     </View>
   )
 }

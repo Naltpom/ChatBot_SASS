@@ -552,7 +552,8 @@ export default function NewPost() {
     if (!o) return null
     return a.platform === 'tiktok' ? <TikTokPanel account={a} o={o as TikTokOpts} ci={creators[k]} busy={busy} set={p => set<TikTokOpts>(k, p)} media={media} common={common} />
       : a.platform === 'youtube' ? <YouTubePanel o={o as YouTubeOpts} busy={busy} set={p => set<YouTubeOpts>(k, p)} common={common} />
-      : a.platform === 'threads' ? <ThreadsPanel o={o as ThreadsOpts} busy={busy} set={p => set<ThreadsOpts>(k, p)} common={common} kind={kind} max={config?.threads_text_max || 500} />
+      : a.platform === 'threads' ? <ThreadsPanel o={o as ThreadsOpts} busy={busy} set={p => set<ThreadsOpts>(k, p)} common={common} kind={kind} max={config?.threads_text_max || 500}
+          shareScope={!(a.missing_scopes || []).includes('threads_share_to_instagram')} />
       : a.platform === 'facebook' ? <FacebookPanel o={o as FacebookOpts} busy={busy} set={p => set<FacebookOpts>(k, p)} common={common} kind={kind} max={config?.facebook_description_max || 5000} />
       : <InstaPanel o={o as InstaOpts} busy={busy} set={p => set<InstaOpts>(k, p)} media={media} common={common} canTrial={a.mode !== 'routine'}
           image={{ uri: cover?.uri || null, pick: pickCover, remove: () => setCover(null), fromDrive: !!asset?.has_cover }} />
