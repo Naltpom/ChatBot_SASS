@@ -323,11 +323,15 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
                 onPress={async () => { await saveAccounts([...g.accounts.map(accKey), ...adding], t('Comptes ajoutés au groupe.')); setAdding(null) }} />
             </Row>
           </View>
-        ) : g.can_rename && addable.length ? <Button small icon="plus" title={t('Ajouter des comptes')} style={{ alignSelf: 'flex-start', marginTop: space.sm }} onPress={() => setAdding([])} />
-          : !g.can_rename && g.can_share ? (
+        ) : g.can_rename || g.can_share ? (
             // Administrateur du groupe sans en être le créateur : il y connecte un de SES comptes (spec §1.7).
+            // Créateur : ajouter un compte existant de l'espace, ou en connecter un directement ici (sans compte à
+            // ajouter, le bouton « Ajouter » n'apparaissait pas, sans explication).
             <View style={{ gap: space.sm, marginTop: space.sm }}>
-              <Txt small muted>{t('Connectez un de vos comptes directement dans ce groupe :')}</Txt>
+              {g.can_rename && addable.length ? <Button small icon="plus" title={t('Ajouter des comptes')} style={{ alignSelf: 'flex-start' }} onPress={() => setAdding([])} /> : null}
+              <Txt small muted>{!g.can_rename ? t('Connectez un de vos comptes directement dans ce groupe :')
+                : addable.length ? t('Ou connectez un nouveau compte directement dans ce groupe :')
+                : t('Aucun autre compte dans cet espace : connectez-en un directement dans ce groupe, il y entre tout de suite.')}</Txt>
               <Row wrap>
                 {PLATFORMS.map(p => (
                   <Button key={p} small icon="plus" title={PLATFORM_LABEL[p]} disabled={connecting != null}
