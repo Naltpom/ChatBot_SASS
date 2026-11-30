@@ -250,6 +250,7 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
         db.add(e)
         try:
             await db.commit()
+            _announce(user, await _position(db, e))
         except IntegrityError:                   # deux onglets à la fois : la ligne existe déjà
             await db.rollback()
             e = await db.get(CmWaitlist, user.id)
@@ -266,6 +267,42 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
         "total": await _count(db),
         "play_test_url": (settings.CM_PLAY_TEST_URL or None) if (beta and e is not None and e.android) else None,
     }
+
+
+def _signup_label(user: User) -> str:
+    """Comment l'administration reconnaît la personne : son nom, sauf s'il vient de l'adresse (alors l'adresse)."""
+    return " ".join((user.name or "").split()) if _first_name(user) else (user.email or "")
+
+
+async def notify_admins_signup(db: AsyncSession, user: User, position: Optional[int]) -> int:
+    """Notification « Nouvel inscrit sur la bêta » aux superadmins (cloche, téléphones, navigateurs, selon leurs
+    réglages ; pas d'e-mail). Une seule fois par inscrit (`ref`). Rend le nombre d'administrateurs prévenus."""
+    from src.services import cm_push
+    admins = (await db.execute(select(User.id).where(User.is_superadmin.is_(True), User.is_active.is_(True)))).scalars().all()
+    who = _signup_label(user)
+    via = "Google" if (user.auth_source or "") == "google" else "e-mail"
+    for aid in admins:
+        await cm_push.notify_person(
+            db, aid, "beta_signup", title="Nouvel inscrit sur la bêta",
+            body=lambda lang, who=who, n=position, via=via: (
+                f"{who} · no. {n} · via {via}" if lang == "en" else f"{who} · n° {n} · via {via}"),
+            data={"user_id": user.id, "position": position}, link="/admin/beta", ref=f"beta-signup:{user.id}",
+            email=False)   # `ref` (et pas `ref_id`) : réservé par destinataire, chaque superadmin a la sienne
+    return len(admins)
+
+
+async def _signup_bg(user_id: int, position: Optional[int]) -> None:
+    from src.core.database import AsyncSessionLocal
+    async with AsyncSessionLocal() as db:
+        user = await db.get(User, user_id)
+        if user is not None:
+            await notify_admins_signup(db, user, position)
+
+
+def _announce(user: User, position: Optional[int]) -> None:
+    """Arrivée sur la liste d'attente : les superadmins sont prévenus en tâche de fond (la page n'attend pas)."""
+    from src.services.background import spawn_background
+    spawn_background(_signup_bg(user.id, position), error_label="cm : notification « nouvel inscrit » en échec")
 
 
 @router.get("/me")

@@ -10,6 +10,14 @@ from src.routers import cm_launch as launch_router
 from test_tiktok import Client, _user
 
 
+@pytest.fixture(autouse=True)
+def no_signup_task(monkeypatch):
+    """L'annonce aux superadmins part en tâche de fond sur la vraie base : notée ici, testée à part."""
+    calls = []
+    monkeypatch.setattr(launch_router, "_announce", lambda user, position: calls.append((user.email, position)))
+    return calls
+
+
 @pytest.fixture
 def beta(monkeypatch):
     """Bêta privée, sans maintenance ; e-mails capturés."""
@@ -387,3 +395,32 @@ async def test_chrono_bounded_by_server_time_frozen_and_ranked(pg_session, beta)
         # Effacer : le chrono part aussi.
         e = (await c.as_(users[0]).delete("/api/cm/launch/me")).json()["entry"]
         assert e["timing"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_new_signup_notifies_superadmins_once(pg_session, beta, no_signup_task):
+    from sqlalchemy import select
+    from src.models.cm_notifications import CmNotification
+    root = await _user(pg_session, "root@t.dev", is_superadmin=True)
+    root2 = await _user(pg_session, "root2@t.dev", is_superadmin=True)
+    other = await _user(pg_session, "x@t.dev", cm_access="actif")   # a l'app (sinon la garde répond 403)
+    u = await _user(pg_session, "camille.martin@t.dev")
+    u.name = "Camille Martin"
+    u.auth_source = "google"
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        await c.as_(u).get("/api/cm/launch/me")
+        await c.as_(u).get("/api/cm/launch/me")
+    assert no_signup_task == [("camille.martin@t.dev", 478)]               # à l'arrivée seulement, une fois
+    assert await launch_router.notify_admins_signup(pg_session, u, 478) == 2
+    assert await launch_router.notify_admins_signup(pg_session, u, 478) == 2  # rejoué : pas de doublon
+    rows = (await pg_session.execute(select(CmNotification).order_by(CmNotification.user_id))).scalars().all()
+    assert [r.user_id for r in rows] == [root.id, root2.id]
+    assert rows[0].kind == "beta_signup" and rows[0].title == "Nouvel inscrit sur la bêta"
+    assert rows[0].body == "Camille Martin · n° 478 · via Google" and rows[0].data["link"] == "/admin/beta"
+    # Réglages des notifications : le type n'apparaît qu'aux superadmins.
+    async with Client(pg_session) as c:
+        keys = lambda r: [t["key"] for t in r.json()["types"]]  # noqa: E731
+        assert "beta_signup" in keys(await c.as_(root).get("/api/cm/notifications/settings"))
+        assert "beta_signup" not in keys(await c.as_(other).get("/api/cm/notifications/settings"))

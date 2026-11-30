@@ -44,5 +44,6 @@ EN = {
     "Tu reçois cet e-mail parce que tu as demandé à être prévenu à l'ouverture.":
         "You are receiving this email because you asked to be told when it opens.",
     "Voir mon ticket": "See my ticket",
+    "Nouvel inscrit sur la bêta": "New beta sign-up",
     "Finaliser ma demande": "Finish my request",
 }
