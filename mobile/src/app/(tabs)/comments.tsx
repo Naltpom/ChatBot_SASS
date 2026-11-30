@@ -2,14 +2,15 @@
 // groupe ou compte). Comme cm/src/pages/Comments.tsx :
 // - À traiter : regroupés par vidéo ; répondre, réponse privée (Instagram), masquer, traiter ;
 //   recherche et tri par l'API, pages au défilement.
-// - Mot-clé : ceux qui ont écrit « SHEET » (ou un autre mot), pour les contacter.
+// - Mot-clé : réponses automatiques par mot-clé (features/insights/keywords.tsx), et ceux qui ont écrit le mot,
+//   pour les contacter à la main.
 // - Messages : conversations Instagram (réponse possible 24 h après le dernier message reçu).
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
-  getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeyword, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
-  type Comment, type Conversation, type DmMessage, type InboxAccount,
+  getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeywordRules, getKeywordTargets, getRulePeople, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
+  type Comment, type Conversation, type DmMessage, type InboxAccount, type KeywordRule,
 } from '../../lib/api'
 import { fmtAgo } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -24,6 +25,7 @@ import { errText, openApp, useDebounced, useListState, usePages, useStored } fro
 import { applyChanges, byVideo, type CommentGroup } from '../../features/insights/logic'
 import { ChipRow, SortChips } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
+import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
 
 type Tab = 'todo' | 'keyword' | 'messages'
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
@@ -157,42 +159,74 @@ function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean
 function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean; onRefresh: () => void }) {
   const listStyle = useListStyle()
   const { c } = useTheme()
-  const [savedWord, saveWord, ready] = useStored('cm.kw', 'SHEET')
-  const [tpl, setTpl] = useStored('cm.kw.msg', 'Hello {pseudo}! Thanks for your comment 🎹 Here is the sheet: ')
-  const [word, setWord] = useState(savedWord)
-  useEffect(() => { if (ready) setWord(savedWord) }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
-  const w = useDebounced(word.trim(), 400)
-  useEffect(() => { if (ready && w) saveWord(w) }, [w]) // eslint-disable-line react-hooks/exhaustive-deps
-  const people = useLoad(s => (w.length >= 2 ? getKeyword(s, w) : Promise.resolve([] as Comment[])), [w], 'comments-keyword')
+  const { accounts: mine, groups: allGroups } = useSession()
+  const ig = mine.filter(a => a.platform === 'instagram')
+  // Les mots-clés appartiennent à un espace : celui des comptes Instagram (choix s'il y en a plusieurs).
+  const spaces = [...new Map(ig.map(a => [a.org_id ?? null, a.owner || null])).entries()]
+  const [org, setOrg] = useState<number | null>(spaces[0]?.[0] ?? null)
+  useEffect(() => { if (spaces.length && !spaces.some(([o]) => o === org)) setOrg(spaces[0][0]) }, [spaces.map(x => x[0]).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const igHere = ig.filter(a => (a.org_id ?? null) === org)
+  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => a.platform === 'instagram'))
+  const [rules, setRules] = useState<KeywordRule[] | null>(null)
+  const [targets, setTargets] = useState<{ accounts: string[]; groups: number[] } | null>(null)
+  const [err, setErr] = useState('')
+  const [sel, setSel] = useState<number | null>(null)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    setErr('')
+    getKeywordRules(org).then(r => { setRules(r); setSel(x => (r.some(y => y.id === x) ? x : r[0]?.id ?? null)) }).catch(e => setErr(errText(e)))
+    getKeywordTargets(org).then(setTargets).catch(() => setTargets({ accounts: [], groups: [] }))
+  }, [org, tick])
+  const editAccounts = igHere.filter(a => targets?.accounts.includes(`instagram:${a.id}`))
+  const editGroups = groupsHere.filter(g => targets?.groups.includes(g.id))
+  const canCreate = canEdit && (editAccounts.length > 0 || editGroups.length > 0)
+  const add = useAddRule(org, r => { setRules(rs => [...(rs || []), r]); setSel(r.id) })
+  const rule = rules?.find(r => r.id === sel) || null
+  const [people, setPeople] = useState<Comment[] | null>(null)
   const [done, setDone] = useState<number[]>([])
-  const rows = (people.data || []).filter(p => !done.includes(p.id))
-  const groups = byVideo(rows)
+  useEffect(() => { setPeople(null); if (rule) getRulePeople(org, rule.id).then(setPeople).catch(() => setPeople([])) }, [org, rule?.id, rule?.sent, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = (people || []).filter(p => !done.includes(p.id))
+  const groups = rule ? byVideo(rows) : []
+  const change = (id: number, r: KeywordRule | null) => { setRules(rs => (r ? (rs || []).map(x => (x.id === id ? r : x)) : (rs || []).filter(x => x.id !== id))); if (!r && sel === id) setSel(null) }
+  if (!ig.length) return <FlatList data={[] as Comment[]} renderItem={() => null} contentContainerStyle={listStyle} ListHeaderComponent={<View style={{ gap: space.md }}>{top}<Empty title={t('Aucun compte Instagram')} icon="comment">{t('Les réponses par mot-clé concernent Instagram.')}</Empty></View>} />
   return (
     <FlatList
       data={groups}
       keyExtractor={g => g.key}
-      renderItem={({ item }) => <VideoGroup g={item} canEdit={canEdit} template={tpl}
+      renderItem={({ item }) => <VideoGroup g={item} canEdit={canEdit} template={rule?.messages[0]}
         onChanged={(id, n) => { if (!n || n.status !== 'new' || n.private_replied_at) setDone(d => [...d, id]) }} />}
       contentContainerStyle={listStyle}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets
-      refreshControl={<RefreshControl refreshing={people.loading && !!people.data} onRefresh={() => { setDone([]); people.reload(); onRefresh() }} tintColor={c.muted} />}
+      refreshControl={<RefreshControl refreshing={false} onRefresh={() => { setDone([]); setTick(x => x + 1); onRefresh() }} tintColor={c.muted} />}
       ListHeaderComponent={
         <View style={{ gap: space.md }}>
           {top}
-          <Card>
-            <Field label={t('Mot écrit en commentaire')} value={word} onChangeText={setWord} maxLength={40} placeholder="SHEET" autoCapitalize="characters" autoCorrect={false} />
-            <Field label={t('Message à envoyer ({pseudo} = la personne)')} value={tpl} onChangeText={setTpl} maxLength={1000} multiline />
-            <Txt small muted>
-              {t('Instagram ne donne pas la liste des personnes qui aiment un commentaire : la liste vient de celles qui ont écrit le mot. Réponse privée possible 7 jours après le commentaire ; sinon copiez le message et ouvrez Instagram.')}
-            </Txt>
-          </Card>
-          {people.data ? <Txt small muted>{rows.length > 1 ? t('{n} personnes', { n: rows.length }) : t('{n} personne', { n: rows.length })}</Txt> : null}
-          {people.error ? <Msg kind="err">{people.error}</Msg> : null}
+          <Txt small muted>{t('Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé, puis une réponse publique sous son commentaire. Une seule fois par personne.')}</Txt>
+          {spaces.length > 1 ? (
+            <ChipRow label={t('Espace')}>{spaces.map(([o, owner]) => <Chip key={o ?? 'perso'} label={owner || t('Mon espace')} selected={o === org} onPress={() => setOrg(o)} />)}</ChipRow>
+          ) : null}
+          {err ? <Msg kind="err">{err}</Msg> : null}
+          {!rules && !err ? <Skeleton h={120} n={2} /> : null}
+          {(rules || []).map(r => (
+            <RuleCard key={r.id} org={org} rule={r} canEdit={canEdit} igAccounts={igHere} groups={groupsHere} editAccounts={editAccounts} editGroups={editGroups}
+              selected={r.id === sel} onSelect={() => setSel(r.id)} onChanged={n => change(r.id, n)} />
+          ))}
+          {rules && canCreate ? <Button icon="plus" title={t('Ajouter un mot-clé')} style={{ alignSelf: 'flex-start' }} onPress={() => add.setOpen(true)} /> : null}
+          {rules && targets && canEdit && !canCreate ? <Txt small muted>{t('Ces comptes vous sont partagés sans la permission « Peut modifier les mots-clés » : vous voyez leurs mots-clés sans pouvoir les changer. Demandez-la à leur propriétaire.')}</Txt> : null}
+          {rules && !rules.length ? <Empty title={t('Aucun mot-clé')} icon="comment">{canCreate ? t('Ajoutez un mot (par exemple BETA) et le message à envoyer à ceux qui l’écrivent.') : t('Aucun mot-clé sur les comptes que vous voyez.')}</Empty> : null}
+          {rule ? (
+            <View style={{ gap: space.xs, marginTop: space.sm }}>
+              <Txt bold>{t('À contacter pour « {w} »', { w: rule.words.join(', ') })}</Txt>
+              <Txt small muted>{t('Ceux qui ont écrit le mot et n’ont pas encore reçu de message. Réponse privée possible 7 jours après le commentaire ; sinon copiez le message et ouvrez la conversation Instagram.')}</Txt>
+              {people ? <Txt small muted>{rows.length > 1 ? t('{n} personnes', { n: rows.length }) : t('{n} personne', { n: rows.length })}</Txt> : null}
+            </View>
+          ) : null}
+          <RuleSheet visible={add.open} rule={{}} igAccounts={editAccounts} groups={editGroups} onClose={() => add.setOpen(false)} onSave={add.save} />
         </View>
       }
       ListEmptyComponent={
-        !people.data ? <View style={{ gap: space.md }}><Skeleton h={80} n={3} /></View>
-          : <Empty title={t('Personne à contacter')} icon="check">{w.length < 2 ? t('Écrivez un mot d’au moins 2 lettres.') : t('Aucun nouveau commentaire contenant « {word} ».', { word: w })}</Empty>
+        !rule ? undefined : !people ? <View style={{ gap: space.md }}><Skeleton h={80} n={2} /></View>
+          : <Empty title={t('Personne à contacter')} icon="check">{rule.auto ? t('Les messages partent tout seuls dès qu’un commentaire arrive.') : t('Aucun nouveau commentaire avec ce mot.')}</Empty>
       }
     />
   )
