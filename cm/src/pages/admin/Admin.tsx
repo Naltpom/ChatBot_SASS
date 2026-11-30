@@ -1,7 +1,7 @@
 // Administration de la plateforme (/admin), réservée aux superadmins : réglages qui valent pour tous les
 // utilisateurs de Chapote CM. Tableau de bord = trois rubriques avec leur état en une ligne : niveaux des
 // notifications (/admin/notifications), textes légaux (/admin/legal), nouveautés de « Quoi de neuf »
-// (/admin/nouveautes). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
+// (/admin/nouveautes), carnet des user stories (/admin/user-stories). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
 // Le plan de lancement (/promo) n'est pas de l'administration : il n'est pas ici.
 import { useEffect, useState } from 'react'
 import { Link, Outlet } from 'react-router-dom'
@@ -47,6 +47,17 @@ function legalStatus(d: AdminDashboard['legal']): string {
   ].filter(Boolean).join(' · ')
 }
 
+/** État du carnet en une ligne : « 3 idées · 1 prévue · 1 en cours » (les faites et abandonnées ne comptent pas). */
+function storiesStatus(c: AdminDashboard['stories'] | undefined): string {
+  if (!c) return ''
+  const parts = [
+    c.idea > 1 ? t('{n} idées', { n: c.idea }) : c.idea ? t('1 idée') : '',
+    c.planned > 1 ? t('{n} prévues', { n: c.planned }) : c.planned ? t('1 prévue') : '',
+    c.in_progress ? t('{n} en cours', { n: c.in_progress }) : '',
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : t('Fonctionnalités imaginées, pour plus tard')
+}
+
 export function AdminHome() {
   const run = useAdmin()
   const [d, setD] = useState<AdminDashboard | null>(null)
@@ -69,6 +80,7 @@ export function AdminHome() {
                status={c!.published ? `${c!.published > 1 ? t('{n} publiées', { n: c!.published }) : t('1 publiée')}${c!.last ? ` · ${t('dernière le {date}', { date: day(c!.last) })}` : ''}${c!.drafts ? ` · ${c!.drafts > 1 ? t('{n} brouillons', { n: c!.drafts }) : t('1 brouillon')}` : ''}`
                  : c!.drafts ? (c!.drafts > 1 ? t('{n} brouillons', { n: c!.drafts }) : t('1 brouillon')) : t('Aucune nouveauté publiée')} />
           <Row to="/admin/beta" icon="users" label={t('Bêta et lancement')} status={t('Liste d’attente, accès, maintenance')} />
+          <Row to="/admin/user-stories" icon="list" label={t('User stories')} status={storiesStatus(d.stories)} />
         </nav>
       )}
     </>

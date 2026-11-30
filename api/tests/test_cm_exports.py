@@ -5,7 +5,7 @@ l'API sur l'export et entonnoir sur une vraie base jetable.
 """
 import io
 import zipfile
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from openpyxl import Workbook
@@ -46,6 +46,17 @@ def _zip(files: dict[str, bytes]) -> bytes:
     return buf.getvalue()
 
 
+# Vrai identifiant de vidéo TikTok : ses 32 bits de poids fort sont l'heure de publication (22/11/2026 22:52:10 UTC).
+REAL_VIDEO_ID = "7711132447085317408"
+
+
+def _video_id(last: date) -> str:
+    """Identifiant d'une vidéo publiée 3 jours avant `last` à 22:52:10 UTC (la « Post time » de l'export). Relatif à
+    `last` : un identifiant fixe sort de la fenêtre « 7 derniers jours » des statistiques quelques jours plus tard."""
+    posted = datetime.combine(last - timedelta(days=3), datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=22, minutes=52, seconds=10)
+    return str((int(posted.timestamp()) << 32) | (int(REAL_VIDEO_ID) & 0xFFFFFFFF))
+
+
 def _exports(last: date, n: int = 5, start_followers: int = 10) -> dict[str, bytes]:
     """Les 4 exports de TikTok Studio (même forme que les vrais), sur `n` jours finissant à `last`."""
     days = [last - timedelta(days=n - 1 - i) for i in range(n)]
@@ -60,7 +71,7 @@ def _exports(last: date, n: int = 5, start_followers: int = 10) -> dict[str, byt
         viewers.append([_fr(d), str(900 * (i + 1)), str(800 * (i + 1)), str(100 * (i + 1))])
     content = [["Time", "Video title", "Video link", "Post time", "Total likes", "Total comments", "Total shares",
                 "Total views"],
-               [_fr(last), "Le vol du bourdon 🎻", "https://www.tiktok.com/@ghost.test/video/7711132447085317408",
+               [_fr(last), "Le vol du bourdon 🎻", f"https://www.tiktok.com/@ghost.test/video/{_video_id(last)}",
                 _fr(last - timedelta(days=3)), "2100", "26", "278", "24000"],
                [_fr(last), "Sans lien", "", _fr(last), "1", "0", "0", "10"]]
     return {
@@ -100,8 +111,9 @@ def test_parse_reads_the_four_exports_and_ignores_the_rest():
                             "followers": 25, "followers_gained": 5, "viewers": 4500, "new_viewers": 4000,
                             "returning_viewers": 500}
     [v] = p.videos                                          # la ligne sans lien est écartée
-    assert v["external_id"] == "7711132447085317408" and v["views"] == 24000 and v["shares"] == 278
-    assert v["published_at"] == datetime(2026, 11, 22, 22, 52, 10)     # heure tirée de l'identifiant TikTok
+    assert v["external_id"] == _video_id(last) and v["views"] == 24000 and v["shares"] == 278
+    assert v["published_at"] == datetime(2026, 11, 25, 22, 52, 10)     # heure tirée de l'identifiant TikTok
+    assert cm_exports.video_time(REAL_VIDEO_ID) == datetime(2026, 11, 22, 22, 52, 10)
 
 
 def test_parse_csv_undefined_and_refusals():
@@ -177,7 +189,7 @@ async def test_api_always_wins_over_export(pg_session, cmenv, tiktok):
     last = today - timedelta(days=1)
     # L'API a déjà relevé avant-hier (abonnés seulement) et une vidéo.
     pg_session.add(CmAccountStat(platform="tiktok", account_id=acc.id, day=last - timedelta(days=1), followers=999))
-    pg_session.add(CmVideo(platform="tiktok", account_id=acc.id, external_id="7711132447085317408", views=50000,
+    pg_session.add(CmVideo(platform="tiktok", account_id=acc.id, external_id=_video_id(last), views=50000,
                            stats_updated_at=utcnow()))
     await pg_session.commit()
     async with Client(pg_session) as c:

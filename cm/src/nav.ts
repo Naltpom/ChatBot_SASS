@@ -9,7 +9,7 @@ const TITLES: [string, string][] = [
   ['/commentaires', 'Commentaires'], ['/a-valider', 'À valider'], ['/comptes', 'Comptes'], ['/partage', 'Partage'],
   ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
-  ['/admin/beta', 'Bêta et lancement'],
+  ['/admin/beta', 'Bêta et lancement'], ['/admin/user-stories', 'User stories'],
   ['/admin', 'Administration'],
 ]
 const under = (path: string, p: string) => path === p || path.startsWith(`${p}/`)

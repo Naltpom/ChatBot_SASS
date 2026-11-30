@@ -1,7 +1,7 @@
 """Administration de la plateforme (niveaux des notifications, textes légaux versionnés, « Quoi de neuf »), en anglais.
 
 Clé = texte français exact du code (routers/cm_admin.py, routers/cm_admin_public.py, services/cm_legal.py,
-services/cm_changelog.py, services/cm_admin_levels.py) ; ``{}`` = une valeur, dans l'ordre du français.
+services/cm_changelog.py, services/cm_admin_levels.py, services/cm_user_stories.py) ; ``{}`` = une valeur, dans l'ordre du français.
 """
 EN = {
     # ---- Erreurs (routers/cm_admin*.py)
@@ -24,6 +24,14 @@ EN = {
     "Nouveauté introuvable.": "Update not found.",
     "Plateforme inconnue.": "Unknown platform.",
     "Date invalide.": "Invalid date.",
+    # ---- User stories (services/cm_user_stories.py)
+    "User story introuvable.": "User story not found.",
+    "Récit obligatoire.": "Story required.",
+    "Récit trop long.": "Story too long.",
+    "Détail trop long.": "Details too long.",
+    "Domaine trop long.": "Area too long.",
+    "État inconnu.": "Unknown status.",
+    "Priorité inconnue.": "Unknown priority.",
 
     # ---- Textes légaux (services/cm_legal.py)
     "Conditions d’utilisation": "Terms of use",
