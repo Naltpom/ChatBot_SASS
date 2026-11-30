@@ -74,13 +74,16 @@ async def test_rules_crud_and_auto_send_once_per_person(pg_session, cmenv, monke
     async with Client(pg_session) as c:
         h = c.as_(u)
         assert (await h.post("/api/cm/inbox/keyword-rules", json={"words": ["x"], "messages": ["m"]})).status_code == 400
-        r = await h.post("/api/cm/inbox/keyword-rules", json={
+        body = {
             "words": ["BETA", "bêta"], "messages": ["Salut {pseudo} ! Le lien : https://cm.chapote.fr", " "],
             "public_replies": ["@{pseudo} check tes messages !", "@{pseudo} regarde tes messages privés"],
-            "public_replies_new": ["@{pseudo} regarde tes demandes de messages"], "auto": False})
+            "public_replies_new": ["@{pseudo} regarde tes demandes de messages"], "auto": False}
+        # Jamais « tous les comptes » : sans compte ni groupe choisi, refusé.
+        assert (await h.post("/api/cm/inbox/keyword-rules", json=body)).status_code == 400
+        r = await h.post("/api/cm/inbox/keyword-rules", json={**body, "accounts": [f"instagram:{acc.id}"]})
         assert r.status_code == 201, r.text
         rule = r.json()
-        assert rule["words"] == ["BETA"] and rule["accounts"] is None and rule["sent"] == 0
+        assert rule["words"] == ["BETA"] and rule["accounts"] == [f"instagram:{acc.id}"] and rule["groups"] == [] and rule["sent"] == 0
         assert rule["messages"] == ["Salut {pseudo} ! Le lien : https://cm.chapote.fr"] and len(rule["public_replies"]) == 2
         assert rule["public_replies_new"] == ["@{pseudo} regarde tes demandes de messages"]
         # Liste à contacter à la main : une ligne par personne, accents et casse ignorés.
@@ -131,7 +134,7 @@ async def test_rules_crud_and_auto_send_once_per_person(pg_session, cmenv, monke
         assert (await h.patch(f"/api/cm/inbox/keyword-rules/{rule['id']}", json={"accounts": ["instagram:99999"]})).status_code == 400
         r = await h.patch(f"/api/cm/inbox/keyword-rules/{rule['id']}", json={"accounts": [f"instagram:{acc.id}"]})
         assert r.json()["accounts"] == [f"instagram:{acc.id}"]
-        assert (await h.patch(f"/api/cm/inbox/keyword-rules/{rule['id']}", json={"all_accounts": True})).json()["accounts"] is None
+        assert (await h.patch(f"/api/cm/inbox/keyword-rules/{rule['id']}", json={"accounts": []})).status_code == 400
         assert (await h.delete(f"/api/cm/inbox/keyword-rules/{rule['id']}")).status_code == 200
         assert (await h.get("/api/cm/inbox/keyword-rules")).json() == []
 
@@ -150,7 +153,55 @@ async def test_auto_waits_for_messages_permission(pg_session, cmenv, monkeypatch
     monkeypatch.setattr(ig, "private_reply", private)
     async with Client(pg_session) as c:
         h = c.as_(u)
-        assert (await h.post("/api/cm/inbox/keyword-rules", json={"words": ["beta"], "messages": ["lien"], "auto": True})).status_code == 201
+        assert (await h.post("/api/cm/inbox/keyword-rules", json={"words": ["beta"], "messages": ["lien"], "auto": True,
+                                                                  "accounts": [f"instagram:{acc.id}"]})).status_code == 201
     await kw.auto_due(pg_session)
     assert sent == [] and (await pg_session.execute(select(CmKeywordSend))).scalars().all() == []
     assert acc.id in await kw.auto_accounts(pg_session)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_rule_targets_groups_not_other_accounts(pg_session, cmenv, monkeypatch):
+    """Un 2ᵉ compte (gaming) où quelqu'un écrit « gros beta » : la règle de la bêta ne s'y applique pas."""
+    from src.models.cm import CmGroup, CmGroupAccount, InstagramAccount
+    from src.services.crypto import encrypt_secret
+    u = await _user(pg_session, "a@t.dev")
+    other = await _user(pg_session, "b@t.dev")
+    pro = await _ig_api(pg_session, u)
+    pro.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])
+    gaming = InstagramAccount(owner_user_id=u.id, mode="api", ig_user_id="999", username="gaming.clips", scopes=pro.scopes,
+                              access_token_enc=encrypt_secret("IG2"), access_token_expires_at=utcnow() + timedelta(days=50))
+    pg_session.add(gaming)
+    await pg_session.flush()
+    g = CmGroup(owner_user_id=u.id, name="Pro")
+    g_other = CmGroup(owner_user_id=other.id, name="Ailleurs")
+    pg_session.add_all([g, g_other])
+    await pg_session.flush()
+    pg_session.add(CmGroupAccount(group_id=g.id, platform="instagram", account_id=pro.id))
+    pg_session.add_all([_c(u, pro, "p1", "BETA", "lea"), _c(u, gaming, "g1", "t'es un gros beta", "kevin")])
+    await pg_session.commit()
+    sent = []
+
+    async def private(token, uid, cid, text):
+        sent.append(cid)
+
+    async def conv_with(*a):
+        return []
+    monkeypatch.setattr(ig, "private_reply", private)
+    monkeypatch.setattr(ig, "conversation_with", conv_with)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        base = {"words": ["beta"], "messages": ["lien"], "auto": True}
+        assert (await h.post("/api/cm/inbox/keyword-rules", json={**base, "groups": [g_other.id]})).status_code == 400
+        r = await h.post("/api/cm/inbox/keyword-rules", json={**base, "groups": [g.id]})
+        assert r.status_code == 201 and r.json()["groups"] == [g.id] and r.json()["accounts"] == []
+        rid = r.json()["id"]
+        assert [p["author"] for p in (await h.get(f"/api/cm/inbox/keyword?rule_id={rid}")).json()] == ["lea"]
+    await kw.auto_due(pg_session)
+    assert sent == ["p1"]                                               # le compte gaming n'est pas visé
+    # Le compte gaming entre dans le groupe : la règle le suit (sans la modifier).
+    pg_session.add(CmGroupAccount(group_id=g.id, platform="instagram", account_id=gaming.id))
+    await pg_session.commit()
+    await kw.auto_due(pg_session)
+    assert sent == ["p1", "g1"]

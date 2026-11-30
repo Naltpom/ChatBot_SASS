@@ -206,8 +206,8 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
     if rule_id is not None:
         r = await _rule(db, tenant, rule_id)
         words = r.words or []
-        if r.accounts is not None:
-            accounts = [(p, a) for p, a in accounts if f"{p}:{a.id}" in set(r.accounts)]
+        aimed = {(p, a.id) for p, a in [("instagram", x) for x in await kw.rule_accounts(db, r)]}
+        accounts = [(p, a) for p, a in accounts if (p, a.id) in aimed]
     else:
         words = kw.clean_words([word or "SHEET"])
     if not words or not accounts:
@@ -245,7 +245,8 @@ class RuleIn(BaseModel):
     messages: list[str] = Field(min_length=1, max_length=kw.MAX_VARIANTS)      # variantes, une tirée au hasard
     public_replies: list[str] = Field(default_factory=list, max_length=kw.MAX_VARIANTS)
     public_replies_new: list[str] = Field(default_factory=list, max_length=kw.MAX_VARIANTS)   # premier contact
-    accounts: Optional[list[str]] = Field(None, max_length=200)
+    accounts: list[str] = Field(default_factory=list, max_length=200)      # comptes cochés
+    groups: list[int] = Field(default_factory=list, max_length=100)        # groupes de comptes (au moins un des deux)
     auto: bool = False
 
 
@@ -255,7 +256,7 @@ class RulePatch(BaseModel):
     public_replies: Optional[list[str]] = Field(None, max_length=kw.MAX_VARIANTS)
     public_replies_new: Optional[list[str]] = Field(None, max_length=kw.MAX_VARIANTS)
     accounts: Optional[list[str]] = Field(None, max_length=200)
-    all_accounts: Optional[bool] = None
+    groups: Optional[list[int]] = Field(None, max_length=100)
     auto: Optional[bool] = None
 
 
@@ -266,23 +267,37 @@ async def _rule(db: AsyncSession, tenant: Tenant, rule_id: int) -> CmKeywordRule
     return r
 
 
-async def _rule_accounts(db: AsyncSession, tenant: Tenant, keys: Optional[list[str]]) -> Optional[list[str]]:
-    """None = tous les comptes Instagram de l'espace ; sinon les comptes cités, qu'il faut pouvoir modifier."""
+async def _rule_accounts(db: AsyncSession, tenant: Tenant, keys: list[str]) -> list[str]:
+    """Comptes Instagram cochés : de l'espace, et que je peux modifier."""
     accounts, _ = await _tenant_index(db, tenant)
     known = {f"{p}:{a.id}": (p, a.id) for p, a in accounts if p == "instagram"}
-    if keys is None:
-        if tenant.allowed is None:
-            return None
-        keys = list(known)                  # accès partagé à quelques comptes : la règle s'arrête à ceux-là
     out = []
-    for k in dict.fromkeys(str(x) for x in keys):
+    for k in dict.fromkeys(str(x) for x in keys or []):
         if k not in known:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte inconnu pour ce mot-clé (Instagram seulement).")
         cm_access.require_account(tenant, *known[k], "edit")
         out.append(k)
-    if not out:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez au moins un compte.")
     return out
+
+
+async def _rule_groups(db: AsyncSession, tenant: Tenant, ids: list[int]) -> list[int]:
+    """Groupes de comptes de l'espace ; accès partagé : seulement les groupes partagés avec moi."""
+    from src.models.cm import CmGroup
+    out = []
+    for gid in dict.fromkeys(int(x) for x in ids or []):
+        g = await db.get(CmGroup, gid)
+        if g is None or (g.organization_id != tenant.org_id if tenant.org_id else g.owner_user_id != tenant.owner_user_id):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Groupe inconnu pour ce mot-clé.")
+        if tenant.group_ids is not None and gid not in tenant.group_ids:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Ce groupe ne vous est pas partagé.")
+        out.append(gid)
+    return out
+
+
+def _check_target(r: CmKeywordRule) -> None:
+    if not (r.accounts or r.groups):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "Choisissez les comptes ou les groupes de comptes où ce mot-clé s'applique.")
 
 
 def _check_messages(items: list[str]) -> list[str]:
@@ -319,7 +334,9 @@ async def create_rule(body: RuleIn, org_id: Optional[int] = Query(None), db: Asy
                       words=_check_words(body.words), messages=_check_messages(body.messages),
                       public_replies=kw.clean_variants(body.public_replies, 300),
                       public_replies_new=kw.clean_variants(body.public_replies_new, 300),
-                      accounts=await _rule_accounts(db, tenant, body.accounts), auto=body.auto, created_by_user_id=user.id)
+                      accounts=await _rule_accounts(db, tenant, body.accounts), groups=await _rule_groups(db, tenant, body.groups),
+                      auto=body.auto, created_by_user_id=user.id)
+    _check_target(r)
     db.add(r)
     await db.commit()
     return kw.rule_out(r)
@@ -339,10 +356,11 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
         r.public_replies = kw.clean_variants(body.public_replies, 300)
     if body.public_replies_new is not None:
         r.public_replies_new = kw.clean_variants(body.public_replies_new, 300)
-    if body.all_accounts:
-        r.accounts = None
-    elif body.accounts is not None:
+    if body.accounts is not None:
         r.accounts = await _rule_accounts(db, tenant, body.accounts)
+    if body.groups is not None:
+        r.groups = await _rule_groups(db, tenant, body.groups)
+    _check_target(r)
     if body.auto is not None:
         r.auto = body.auto
     r.created_by_user_id = r.created_by_user_id or user.id
