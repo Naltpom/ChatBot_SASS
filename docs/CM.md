@@ -126,9 +126,12 @@ Site : `cm/src/pages/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/app/wa
 (démo web : `?demo=waitlist`, `waitlist-saved`, `maintenance`). En bêta privée, l'accueil et l'inscription
 disent « Rejoindre la bêta privée ».
 
-Chaque arrivée sur la liste d'attente prévient les superadmins : notification « Nouvel inscrit sur la bêta »
-(type `beta_signup` du catalogue, catégorie Administration, invisible pour les autres ; cloche, téléphones et
-navigateurs selon leurs réglages, pas d'e-mail ; « Camille Martin · n° 1244 · via Google », lien `/admin/beta`).
+Les superadmins sont prévenus de chaque inscrit (type `beta_signup` du catalogue, catégorie Administration,
+invisible pour les autres ; cloche, téléphones et navigateurs selon leurs réglages, pas d'e-mail ; lien
+`/admin/beta`) : pas à l'arrivée, mais 5 minutes après sa dernière action sur le questionnaire, avec ce qu'il a fait
+(« Manon a rejoint la bêta · A quitté la page à 60 % (question : Réseaux) », ou « … a terminé le questionnaire,
+hourra ! » avec rôle, comptes, budget et temps). Puis une seconde, une seule, si la personne revient finir
+(« Manon est de retour : questionnaire terminé à 100 %, chouette ! ») ; `cm_waitlist.admin_notice`.
 
 **Administration** (superadmin, Réglages → « Bêta et lancement », `/admin/beta`) : la liste et ses chiffres,
 la progression de chacun dans le questionnaire (pourcentage et étape, de 0 « compte créé » à 7 « finalisé »,

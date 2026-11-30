@@ -121,8 +121,8 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "securite", "critique", email=True, always=("bell", "email"), account=False, quiet_when_on_site=False,
               bell_kind="new_login"),
     NotifType("beta_signup", "Nouvel inscrit sur la bêta", "New beta sign-up",
-              "Quelqu’un arrive sur la liste d’attente de la bêta (administration seulement).",
-              "Someone joins the beta waiting list (administration only).",
+              "Quelqu’un rejoint la bêta (où il s’est arrêté dans le questionnaire), ou revient le finir.",
+              "Someone joins the beta (and where they stopped in the questions), or comes back to finish.",
               "admin", "info", account=False, quiet_when_on_site=False, staff_only=True, bell_kind="beta_signup"),
 )}
 

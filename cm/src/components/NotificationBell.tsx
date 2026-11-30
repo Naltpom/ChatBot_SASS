@@ -20,7 +20,7 @@ import { Icon, type IconName } from './ui'
 const REFRESH_MS = 60_000
 const KIND_ICON: Record<NotifKind, IconName> = {
   published: 'check', failed: 'info', draft: 'edit', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'link',
-  drafts_ready: 'video', new_login: 'shield', invitation: 'users',
+  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users',
 }
 const FALLBACK: Record<NotifKind, string> = {
   published: '/planning', failed: '/planning', draft: '/planning', comments: '/commentaires',

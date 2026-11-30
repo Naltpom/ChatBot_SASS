@@ -208,15 +208,8 @@
 @keyframes wz-rise { to { opacity: 1; transform: none; } }
 /* Clic pendant l'intro : tout s'affiche d'un coup, sans relancer les animations (le bouton ne bouge pas sous le doigt). */
 .wz-intro.wz-skip .wz-rise { animation: none; opacity: 1; transform: none; }
-.wz-intro.wz-skip .wz-name { animation: wz-sheen 5s linear infinite; }
 .wz-eyebrow { align-self: flex-start; }
 .wz .wz-hello { font-size: clamp(54px, 13vw, 112px); line-height: .95; letter-spacing: -0.045em; display: flex; flex-wrap: wrap; gap: 0 .22em; }
-.wz-name {
-  background: linear-gradient(100deg, #ffd36e 0%, #ff6a3d 45%, #ff3d77 70%, #ffd36e 100%); background-size: 220% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: wz-rise .75s cubic-bezier(.2, .8, .2, 1) forwards, wz-sheen 5s linear 1.2s infinite;
-  animation-delay: var(--d, 0ms), 1.2s;
-}
 @keyframes wz-sheen { to { background-position: -220% 0; } }
 .wz-count { margin: 0; font-size: clamp(21px, 4.6vw, 32px); line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; max-width: 24ch; }
 .wz-num { font-family: var(--display); font-weight: 800; color: #ffd36e; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -394,8 +387,6 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
   animation: wz-shine 4.5s ease-in-out 1s infinite;
 }
 @keyframes wz-shine { 0% { background-position: 130% 0; } 45%, 100% { background-position: -130% 0; } }
-.wz-ticket.wz-drop { animation: wz-drop .9s cubic-bezier(.2, 1.3, .4, 1) both; }
-@keyframes wz-drop { from { opacity: 0; transform: translateY(-46px) rotate(-5deg) scale(.88); } to { opacity: 1; transform: none; } }
 .wz-ticket-main { position: relative; padding: 20px 22px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wz-ticket-k { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .78; }
 .wz-ticket-n { font-family: var(--display); font-weight: 800; font-size: clamp(46px, 12vw, 70px); line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; margin-top: 6px; text-shadow: 0 1px 0 rgb(255 255 255 / 45%); }
@@ -417,21 +408,12 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
   .wz-ticket-side::before { top: -12px; left: -11px; } .wz-ticket-side::after { top: -12px; bottom: auto; left: auto; right: -11px; }
 }
 
-.lw.wz { overflow-x: clip; }   /* confettis : jamais de défilement horizontal */
-.wz-confetti { position: absolute; inset: -20px 0 auto; height: 0; pointer-events: none; z-index: 2; }
-.wz-confetti i {
-  position: absolute; top: 0; left: var(--x); width: 8px; height: 14px; border-radius: 2px; background: var(--c); opacity: 0;
-  animation: wz-fall 1.9s cubic-bezier(.25, .6, .4, 1) var(--d) forwards;
-}
-@keyframes wz-fall {
-  0% { opacity: 1; transform: translate3d(0, -10px, 0) rotate(var(--r)); }
-  100% { opacity: 0; transform: translate3d(var(--dx), 420px, 0) rotate(calc(var(--r) + 540deg)); }
-}
+.lw.wz { overflow-x: clip; }   /* rien ne déborde sur le côté */
 
 @media (prefers-reduced-motion: reduce) {
   .wz-rise, .wz-opt, .wz-step, .wz-ticket.wz-drop, .wz-net, .wz-sheet[open] { animation: none !important; opacity: 1; transform: none; }
   .wz-name { animation: none; }
-  .wz-orbs i, .wz-ticket::after, .wz-confetti { animation: none; display: none; }
+  .wz-orbs i, .wz-ticket::after { animation: none; display: none; }
   .wz-bar i { transition: none; }
   .wz-bar i::after { animation: none; display: none; }
 }
@@ -523,3 +505,170 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-col > .lw-foot { margin-top: auto; padding-top: 24px; justify-content: center; font-size: 12.5px; }
 /* Sur ordinateur, le récap est à droite : pas d'icône « Mes infos ». */
 @media (min-width: 980px) { .wz-icon-btn.wz-recap-open { display: none; } }
+
+/* ————————————————————————————————————————————————————————————————
+   Énergie : intro en motion design, transitions entre questions, célébration du ticket.
+   Tout en transform / opacity (fluide sur téléphone) ; « réduire les animations » coupe tout (fin du fichier).
+   ———————————————————————————————————————————————————————————————— */
+
+/* Intro : lettres qui tombent, prénom qui claque, grille en perspective, bouton qui respire */
+.wz-l {
+  display: inline-block; opacity: 0; transform: translateY(.55em) rotate(-10deg) scale(.5); filter: blur(10px);
+  animation: wz-letter .75s cubic-bezier(.2, 1.6, .4, 1) forwards; animation-delay: var(--d, 0ms);
+}
+@keyframes wz-letter { to { opacity: 1; transform: none; filter: none; } }
+.wz-name {
+  display: inline-block; opacity: 0;
+  background: linear-gradient(100deg, #ffd36e 0%, #ff6a3d 45%, #ff3d77 70%, #ffd36e 100%); background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: wz-name-in 1s cubic-bezier(.2, 1.35, .3, 1) forwards, wz-sheen 4s linear 1.6s infinite;
+  animation-delay: var(--d, 0ms), 1.6s;
+}
+@keyframes wz-name-in {
+  0% { opacity: 0; transform: scale(2.4) translateY(-.1em); filter: blur(22px); letter-spacing: .2em; }
+  55% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: none; filter: none; letter-spacing: -0.045em; }
+}
+.wz-num { position: relative; display: inline-block; animation: wz-num-pop .9s cubic-bezier(.2, 1.6, .4, 1) 1.95s both; }
+@keyframes wz-num-pop {
+  0% { transform: none; text-shadow: none; }
+  35% { transform: scale(1.22); text-shadow: 0 0 24px rgb(255 211 110 / 90%), 0 0 60px rgb(255 106 61 / 60%); }
+  100% { transform: none; text-shadow: 0 0 18px rgb(255 211 110 / 35%); }
+}
+.wz-floor {
+  position: absolute; left: -60%; right: -60%; bottom: -8%; height: 62%; opacity: .5;
+  background-image: linear-gradient(rgb(255 106 61 / 45%) 1px, transparent 1px), linear-gradient(90deg, rgb(255 106 61 / 45%) 1px, transparent 1px);
+  background-size: 58px 58px; transform: perspective(520px) rotateX(64deg); transform-origin: 50% 100%;
+  -webkit-mask-image: linear-gradient(to top, #000 15%, transparent 88%); mask-image: linear-gradient(to top, #000 15%, transparent 88%);
+  animation: wz-floor 2.4s linear infinite;
+}
+@keyframes wz-floor { to { background-position: 0 58px, 0 0; } }
+.wz-orbs i { animation-duration: 7s; }
+.wz-orbs i:nth-child(2) { animation-duration: 9s; }
+.wz-orbs i:nth-child(3) { animation-duration: 6s; }
+.wz-go .btn { position: relative; overflow: hidden; animation: wz-breathe 2.4s ease-in-out 2s infinite; }
+.wz-go .btn::after, .wz-cta-btn::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-120%);
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 45%) 50%, transparent 70%);
+  animation: wz-btn-shine 3.2s ease-in-out 2.2s infinite;
+}
+@keyframes wz-breathe {
+  0%, 100% { box-shadow: 0 14px 40px -12px rgb(255 106 61 / 70%), 0 0 0 0 rgb(255 106 61 / 45%); }
+  50% { box-shadow: 0 18px 48px -10px rgb(255 106 61 / 85%), 0 0 0 12px rgb(255 106 61 / 0%); }
+}
+@keyframes wz-btn-shine { 0% { transform: translateX(-120%); } 35%, 100% { transform: translateX(120%); } }
+.wz-intro.wz-skip .wz-l, .wz-intro.wz-skip .wz-name { animation: none; opacity: 1; transform: none; filter: none; }
+.wz-intro.wz-skip .wz-name { animation: wz-sheen 4s linear infinite; }
+.wz-intro.wz-skip .wz-num { animation: none; }
+
+/* Étincelles (fin du compteur, tête de la barre, compteur des comptes, chrono) */
+.wz-sparks { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; --k: 1; }
+.wz-sparks i {
+  position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #ffd36e; opacity: 0;
+  box-shadow: 0 0 8px currentColor; color: #ffd36e;
+  animation: wz-spark .75s cubic-bezier(.1, .7, .3, 1) forwards; animation-delay: var(--sd, 0ms);
+}
+@keyframes wz-spark {
+  0% { opacity: 1; transform: rotate(var(--a)) translateX(2px) scale(1.2); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(calc(var(--r) * var(--k))) scale(.2); }
+}
+.wz-sparks.intro i { --sd: 1950ms; }
+.wz-sparks.bar { --k: .55; }
+.wz-sparks.bar i { --sd: 520ms; background: var(--primary); color: var(--primary); width: 5px; height: 5px; }
+.wz-sparks.count { left: 22px; --k: .8; }
+.wz-sparks.count i { background: var(--ok); color: var(--ok); }
+.wz-sparks.time { left: 24px; --k: 1.4; }
+.wz-sparks.time i { --sd: 1350ms; }
+
+/* Barre : lueur en tête, étincelles à chaque avancée */
+.wz-bar { position: relative; overflow: visible; }
+.wz-bar i { box-shadow: 0 0 14px -2px var(--primary); }
+.wz-bar-head { position: absolute; top: 50%; width: 0; height: 0; }
+
+/* Questions : l'écran sort, le suivant entre avec du ressort ; titre mot par mot ; tuiles en cascade */
+.wz-step { animation: wz-step-in .55s cubic-bezier(.2, 1.25, .35, 1); }
+@keyframes wz-step-in { from { opacity: 0; transform: translateX(64px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes wz-step-back { from { opacity: 0; transform: translateX(-64px) scale(.97); } to { opacity: 1; transform: none; } }
+.wz-step.leave-fwd { animation: wz-out-fwd .22s cubic-bezier(.5, 0, .9, .4) forwards; }
+.wz-step.leave-back { animation: wz-out-back .22s cubic-bezier(.5, 0, .9, .4) forwards; }
+@keyframes wz-out-fwd { to { opacity: 0; transform: translateX(-56px) scale(.97); filter: blur(4px); } }
+@keyframes wz-out-back { to { opacity: 0; transform: translateX(56px) scale(.97); filter: blur(4px); } }
+.wz-w {
+  display: inline-block; opacity: 0; transform: translateY(.6em) rotate(4deg); filter: blur(6px);
+  animation: wz-word .6s cubic-bezier(.2, 1.45, .4, 1) forwards; animation-delay: calc(var(--i, 0) * 60ms + 80ms);
+}
+@keyframes wz-word { to { opacity: 1; transform: none; filter: none; } }
+.wz-opt { animation: wz-tile-in .6s cubic-bezier(.2, 1.5, .4, 1) forwards; animation-delay: calc(var(--i, 0) * 60ms + 220ms); }
+@keyframes wz-tile-in { from { opacity: 0; transform: translateY(26px) scale(.88); } to { opacity: 1; transform: none; } }
+.wz-opt::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  box-shadow: 0 0 0 0 var(--primary);
+}
+.wz-opt.picked { animation: wz-pick .38s cubic-bezier(.2, 1.6, .4, 1) forwards; opacity: 1; }
+.wz-opt.picked::after { animation: wz-ripple .55s ease-out forwards; }
+@keyframes wz-pick { 0% { transform: scale(1); } 35% { transform: scale(.94); } 70% { transform: scale(1.05); } 100% { transform: scale(1); } }
+@keyframes wz-ripple { 0% { opacity: .9; box-shadow: 0 0 0 0 var(--primary); } 100% { opacity: 0; box-shadow: 0 0 0 18px var(--primary); } }
+.wz-net, .wz-test, .wz-add { animation: wz-tile-in .55s cubic-bezier(.2, 1.4, .4, 1) both; }
+.wz-test:nth-child(2) { animation-delay: 90ms; }
+
+/* Compteur des comptes : le chiffre saute à chaque ajout */
+.wz-counter { position: relative; }
+.wz-bump { display: inline-block; animation: wz-bump .45s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes wz-bump { from { transform: scale(1.7) rotate(-8deg); } to { transform: none; } }
+
+/* Bouton du bas : arrive en ressort, reflet régulier */
+.wz-cta-btn { position: relative; overflow: hidden; animation: wz-cta-in .6s cubic-bezier(.2, 1.5, .35, 1) both; }
+@keyframes wz-cta-in { from { opacity: 0; transform: translateY(90px) scale(.9); } to { opacity: 1; transform: none; } }
+
+/* Finalisation : flash, confettis plein écran en explosion, ticket qui arrive en 3D */
+.wz-flash {
+  position: fixed; inset: 0; z-index: 30; pointer-events: none;
+  background: radial-gradient(circle at 50% 42%, rgb(255 240 190 / 95%), rgb(255 170 60 / 45%) 38%, transparent 72%);
+  animation: wz-flash .9s ease-out forwards;
+}
+@keyframes wz-flash { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+.wz-confetti { position: fixed; inset: 0; z-index: 31; pointer-events: none; overflow: hidden; }
+.wz-confetti i {
+  position: absolute; left: 50%; top: 42%; width: 9px; height: 15px; margin: -7px 0 0 -4px; border-radius: 2px;
+  background: var(--c); opacity: 0; animation: wz-burst var(--dur) cubic-bezier(.12, .7, .35, 1) var(--d) forwards;
+}
+.wz-confetti i.round { width: 10px; height: 10px; border-radius: 50%; }
+@keyframes wz-burst {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(.3); }
+  24% { opacity: 1; transform: translate(calc(var(--dx) * .6), var(--up)) rotate(calc(var(--r) * .5)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), 72vh) rotate(calc(var(--r) + 720deg)) scale(.9); }
+}
+.wz-ticket.wz-drop { transform-origin: 50% 100%; animation: wz-ticket-in 1.15s cubic-bezier(.2, 1.3, .35, 1) .12s both; }
+@keyframes wz-ticket-in {
+  0% { opacity: 0; transform: perspective(900px) rotateX(78deg) translateY(90px) scale(.6); }
+  55% { opacity: 1; box-shadow: 0 0 0 6px rgb(246 201 69 / 50%), 0 0 90px 10px rgb(246 201 69 / 70%); }
+  100% { opacity: 1; transform: none; }
+}
+.wz .lw-hero h1 .wz-w { animation-delay: calc(var(--i, 0) * 70ms + 450ms); }
+
+/* La fenêtre du chrono : monte du bas sur téléphone, au centre sur ordinateur */
+.wz-time-sheet .wz-time { padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); }
+.wz-time-sheet .wz-time-head { position: relative; }
+.wz-time-sheet .wz-time-ico { width: 56px; height: 56px; border-radius: 16px; }
+.wz-time-sheet .wz-time-n {
+  font-size: 52px; background: linear-gradient(100deg, #f6c945, var(--primary)); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.wz-time-sheet[open] .wz-time-ico { animation: wz-bump .6s cubic-bezier(.2, 1.8, .4, 1) .2s both; }
+.wz-time-sheet li { animation: wz-remark .55s cubic-bezier(.2, 1.4, .4, 1) both; animation-delay: calc(1.3s + var(--i, 0) * .45s); }
+@keyframes wz-remark { from { opacity: 0; transform: translateX(40px) scale(.95); } to { opacity: 1; transform: none; } }
+.wz-time-sheet .btn { margin-top: 4px; }
+@media (min-width: 640px) {
+  .wz-time-sheet { margin: auto; max-width: 460px; border-radius: 26px; }
+  .wz-time-sheet[open] { animation: wz-sheet-pop .45s cubic-bezier(.2, 1.4, .35, 1); }
+  .wz-time-sheet .wz-time { padding-bottom: 20px; }
+}
+@keyframes wz-sheet-pop { from { opacity: 0; transform: scale(.85) translateY(30px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wz-l, .wz-w, .wz-name, .wz-num, .wz-opt, .wz-net, .wz-test, .wz-add, .wz-bump, .wz-cta-btn, .wz-ticket.wz-drop,
+  .wz-step, .wz-step.leave-fwd, .wz-step.leave-back, .wz-time-sheet li, .wz-time-sheet[open], .wz-time-sheet[open] .wz-time-ico {
+    animation: none !important; opacity: 1; transform: none; filter: none;
+  }
+  .wz-floor, .wz-sparks, .wz-flash, .wz-confetti, .wz-go .btn::after, .wz-cta-btn::after { display: none; }
+  .wz-go .btn { animation: none; }
+}

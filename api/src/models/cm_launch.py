@@ -57,5 +57,8 @@ class CmWaitlist(Base):
     #  "edits", "finished_at"}
     timing = Column(JSON, nullable=True)
     active_ms = Column(Integer, nullable=True)               # temps total à la finalisation (classement « plus rapide que »)
+    # Notification aux superadmins, 5 minutes après la dernière action : « first » (arrivée, avec où la personne
+    # s'est arrêtée), puis « done » (questionnaire terminé, tout de suite ou à son retour). NULL : rien d'envoyé.
+    admin_notice = Column(String(10), nullable=True)
     invited_at = Column(DateTime, nullable=True)             # accès bêta donné (e-mail envoyé)
     notified_at = Column(DateTime, nullable=True)            # e-mail d'ouverture envoyé

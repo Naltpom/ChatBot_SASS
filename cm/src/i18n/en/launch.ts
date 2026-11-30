@@ -234,5 +234,6 @@ const EN: Record<string, string> = {
   'Retours en arrière (moyenne)': 'Trips back (average)',
   'hésitation {s}': 'hesitation {s}',
   'Bouclé en {t}': 'Done in {t}',
+  'Voir mon ticket': 'See my ticket',
 }
 export default EN

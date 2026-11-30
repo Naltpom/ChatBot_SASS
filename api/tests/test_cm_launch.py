@@ -10,14 +10,6 @@ from src.routers import cm_launch as launch_router
 from test_tiktok import Client, _user
 
 
-@pytest.fixture(autouse=True)
-def no_signup_task(monkeypatch):
-    """L'annonce aux superadmins part en tâche de fond sur la vraie base : notée ici, testée à part."""
-    calls = []
-    monkeypatch.setattr(launch_router, "_announce", lambda user, position: calls.append((user.email, position)))
-    return calls
-
-
 @pytest.fixture
 def beta(monkeypatch):
     """Bêta privée, sans maintenance ; e-mails capturés."""
@@ -399,26 +391,48 @@ async def test_chrono_bounded_by_server_time_frozen_and_ranked(pg_session, beta)
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_new_signup_notifies_superadmins_once(pg_session, beta, no_signup_task):
+async def test_admins_told_five_minutes_after_leaving_then_on_return(pg_session, beta):
+    """Pas de notification à l'arrivée : 5 minutes après la dernière action, « X a rejoint la bêta » avec où la
+    personne s'est arrêtée ; si elle revient finir, « X est de retour : … 100 % ». Une de chaque, par superadmin."""
+    from datetime import timedelta
     from sqlalchemy import select
+    from src.core.time import utcnow
+    from src.models.cm_launch import CmWaitlist
     from src.models.cm_notifications import CmNotification
     root = await _user(pg_session, "root@t.dev", is_superadmin=True)
     root2 = await _user(pg_session, "root2@t.dev", is_superadmin=True)
     other = await _user(pg_session, "x@t.dev", cm_access="actif")   # a l'app (sinon la garde répond 403)
-    u = await _user(pg_session, "camille.martin@t.dev")
-    u.name = "Camille Martin"
-    u.auth_source = "google"
+    manon = await _user(pg_session, "manon.r@t.dev")
+    manon.name = "Manon Robert"
+    fast = await _user(pg_session, "fast@t.dev")
+    fast.name = "Léo"
     await pg_session.commit()
     async with Client(pg_session) as c:
-        await c.as_(u).get("/api/cm/launch/me")
-        await c.as_(u).get("/api/cm/launch/me")
-    assert no_signup_task == [("camille.martin@t.dev", 478)]               # à l'arrivée seulement, une fois
-    assert await launch_router.notify_admins_signup(pg_session, u, 478) == 2
-    assert await launch_router.notify_admins_signup(pg_session, u, 478) == 2  # rejoué : pas de doublon
-    rows = (await pg_session.execute(select(CmNotification).order_by(CmNotification.user_id))).scalars().all()
-    assert [r.user_id for r in rows] == [root.id, root2.id]
-    assert rows[0].kind == "beta_signup" and rows[0].title == "Nouvel inscrit sur la bêta"
-    assert rows[0].body == "Camille Martin · n° 478 · via Google" and rows[0].data["link"] == "/admin/beta"
+        await c.as_(manon).get("/api/cm/launch/me")
+        await c.as_(manon).put("/api/cm/launch/me", json={"role": "cm", "accounts": "2-5", "step": 3, "final": False})
+        await c.as_(fast).get("/api/cm/launch/me")
+        await c.as_(fast).put("/api/cm/launch/me", json={"role": "agence", "accounts": "6-20", "price": "10-20",
+                                                         "networks": [{"p": "tiktok", "h": "leo"}], "timing": {"active_ms": 48_000}})
+    bells = lambda: pg_session.execute(select(CmNotification).order_by(CmNotification.id))  # noqa: E731
+    assert await launch_router.notify_admins_due(pg_session) == 0                # encore actifs : on attend
+    later = utcnow() + timedelta(minutes=6)
+    assert await launch_router.notify_admins_due(pg_session, now=later) == 4      # 2 personnes × 2 superadmins
+    assert await launch_router.notify_admins_due(pg_session, now=later) == 0      # une seule fois
+    rows = (await bells()).scalars().all()
+    mine = {(r.title, r.body) for r in rows if r.user_id == root.id}
+    assert ("Manon a rejoint la bêta", "A quitté la page à 60 % (question : Réseaux).") in mine
+    assert ("Léo a rejoint la bêta et a terminé le questionnaire, hourra !",
+            "Agence · 6 à 20 comptes · 10 à 20 €/mois · 1 compte indiqué · bouclé en 48 s") in mine
+    assert {r.user_id for r in rows} == {root.id, root2.id} and all(r.kind == "beta_signup" for r in rows)
+    assert rows[0].data["link"] == "/admin/beta"
+    # Manon revient finir : une seconde notification, 5 minutes après.
+    async with Client(pg_session) as c:
+        await c.as_(manon).put("/api/cm/launch/me", json={"role": "cm", "accounts": "2-5", "price": "nsp"})
+    assert await launch_router.notify_admins_due(pg_session) == 0                # vient de finir : on attend
+    assert await launch_router.notify_admins_due(pg_session, now=utcnow() + timedelta(minutes=6)) == 2
+    titles = [r.title for r in (await bells()).scalars().all() if r.user_id == root.id]
+    assert titles[-1] == "Manon est de retour : questionnaire terminé à 100 %, chouette !"
+    assert (await pg_session.get(CmWaitlist, manon.id)).admin_notice == "done"
     # Réglages des notifications : le type n'apparaît qu'aux superadmins.
     async with Client(pg_session) as c:
         keys = lambda r: [t["key"] for t in r.json()["types"]]  # noqa: E731

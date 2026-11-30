@@ -250,7 +250,6 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
         db.add(e)
         try:
             await db.commit()
-            _announce(user, await _position(db, e))
         except IntegrityError:                   # deux onglets à la fois : la ligne existe déjà
             await db.rollback()
             e = await db.get(CmWaitlist, user.id)
@@ -274,35 +273,107 @@ def _signup_label(user: User) -> str:
     return " ".join((user.name or "").split()) if _first_name(user) else (user.email or "")
 
 
-async def notify_admins_signup(db: AsyncSession, user: User, position: Optional[int]) -> int:
-    """Notification « Nouvel inscrit sur la bêta » aux superadmins (cloche, téléphones, navigateurs, selon leurs
-    réglages ; pas d'e-mail). Une seule fois par inscrit (`ref`). Rend le nombre d'administrateurs prévenus."""
-    from src.services import cm_push
-    admins = (await db.execute(select(User.id).where(User.is_superadmin.is_(True), User.is_active.is_(True)))).scalars().all()
+# Notification aux superadmins : pas à l'arrivée, mais une fois la personne partie (5 minutes sans rien faire
+# sur le questionnaire : marge pour un réseau lent ou un onglet en arrière-plan), avec ce qu'elle a fait. Une
+# seule par personne (`admin_notice` = « first »), puis une seconde si elle revient finir plus tard (« done »).
+QUIET = timedelta(minutes=5)
+SCREEN_LABEL = {"intro": ("l'accueil", "the welcome screen"), "role": ("Profil", "Profile"),
+                "accounts": ("Nombre de comptes", "Number of accounts"), "networks": ("Réseaux", "Networks"),
+                "price": ("Budget", "Budget"), "tests": ("Tests des apps", "App testing"), "message": ("Dernier mot", "Last word")}
+ROLE_LABEL = {"cm": ("Community manager", "Community manager"), "createur": ("Créateur ou créatrice", "Creator"),
+              "agence": ("Agence", "Agency"), "marque": ("Marque", "Brand"), "autre": ("Autre", "Other")}
+ACCOUNTS_LABEL = {"1": ("1 compte", "1 account"), "2-5": ("2 à 5 comptes", "2 to 5 accounts"),
+                  "6-20": ("6 à 20 comptes", "6 to 20 accounts"), "20+": ("plus de 20 comptes", "more than 20 accounts")}
+PRICE_LABEL = {"gratuit": ("gratuit seulement", "free only"), "0-5": ("moins de 5 €/mois", "under €5/month"),
+               "5-10": ("5 à 10 €/mois", "€5–10/month"), "10-20": ("10 à 20 €/mois", "€10–20/month"),
+               "20-50": ("20 à 50 €/mois", "€20–50/month"), "50+": ("plus de 50 €/mois", "over €50/month"),
+               "nsp": ("budget : ne sait pas", "budget: not sure")}
+
+
+def _signup_label(user: User) -> str:
+    """Comment l'administration reconnaît la personne : son prénom, sinon l'adresse (nom tiré de l'adresse)."""
+    return _first_name(user) or (user.email or "")
+
+
+def _pct(step: int) -> int:
+    """Progression affichée sur l'écran où la personne s'est arrêtée (même règle que le site : 40 % puis +10)."""
+    return 0 if step <= 0 else min(90, 40 + (step - 1) * 10)
+
+
+def _summary(e: CmWaitlist, en: bool) -> str:
+    k = 1 if en else 0
+    parts = [ROLE_LABEL[e.role][k] if e.role in ROLE_LABEL else None,
+             ACCOUNTS_LABEL[e.accounts][k] if e.accounts in ACCOUNTS_LABEL else None,
+             PRICE_LABEL[e.price][k] if e.price in PRICE_LABEL else None]
+    n = len(_networks(e))
+    if n:
+        parts.append((f"{n} account" + ("s" if n > 1 else "")) if en else f"{n} compte{'s' if n > 1 else ''} indiqué{'s' if n > 1 else ''}")
+    if e.active_ms:
+        s = round(e.active_ms / 1000)
+        parts.append(f"done in {s} s" if en else f"bouclé en {s} s")
+    return " · ".join(p for p in parts if p)
+
+
+def admin_notice(e: CmWaitlist, user: User) -> Optional[tuple[str, object, object]]:
+    """(étape, titre, texte) de la notification à envoyer pour cette personne, ou None. Titre et texte : fonctions
+    de la langue du destinataire. Neutre : « a rejoint », « est de retour » (on ne connaît pas le genre)."""
     who = _signup_label(user)
-    via = "Google" if (user.auth_source or "") == "google" else "e-mail"
-    for aid in admins:
-        await cm_push.notify_person(
-            db, aid, "beta_signup", title="Nouvel inscrit sur la bêta",
-            body=lambda lang, who=who, n=position, via=via: (
-                f"{who} · no. {n} · via {via}" if lang == "en" else f"{who} · n° {n} · via {via}"),
-            data={"user_id": user.id, "position": position}, link="/admin/beta", ref=f"beta-signup:{user.id}",
-            email=False)   # `ref` (et pas `ref_id`) : réservé par destinataire, chaque superadmin a la sienne
-    return len(admins)
+    if e.admin_notice is None:
+        if e.filled_at:
+            return ("done",
+                    lambda lang: f"{who} joined the beta and finished the questions, hooray!" if lang == "en"
+                    else f"{who} a rejoint la bêta et a terminé le questionnaire, hourra !",
+                    lambda lang: _summary(e, lang == "en"))
+        step = int(e.step or 0)
+        screen = SCREENS[min(step, len(SCREENS) - 1)]
+        where = SCREEN_LABEL[screen]
+        body = (lambda lang: "Left the page without starting the questions." if lang == "en"
+                else "A quitté la page sans commencer le questionnaire.") if step <= 0 else (
+            lambda lang, p=_pct(step): f"Left the page at {p}% (question: {where[1]})." if lang == "en"
+            else f"A quitté la page à {p} % (question : {where[0]}).")
+        return ("first",
+                lambda lang: f"{who} joined the beta" if lang == "en" else f"{who} a rejoint la bêta",
+                body)
+    if e.admin_notice == "first" and e.filled_at:
+        return ("done",
+                lambda lang: f"{who} is back: questions finished, 100%! Nice!" if lang == "en"
+                else f"{who} est de retour : questionnaire terminé à 100 %, chouette !",
+                lambda lang: _summary(e, lang == "en"))
+    return None
 
 
-async def _signup_bg(user_id: int, position: Optional[int]) -> None:
-    from src.core.database import AsyncSessionLocal
-    async with AsyncSessionLocal() as db:
-        user = await db.get(User, user_id)
-        if user is not None:
-            await notify_admins_signup(db, user, position)
-
-
-def _announce(user: User, position: Optional[int]) -> None:
-    """Arrivée sur la liste d'attente : les superadmins sont prévenus en tâche de fond (la page n'attend pas)."""
-    from src.services.background import spawn_background
-    spawn_background(_signup_bg(user.id, position), error_label="cm : notification « nouvel inscrit » en échec")
+async def notify_admins_due(db: AsyncSession, now: Optional[datetime] = None) -> int:
+    """Tâche planifiée (chaque minute) : les personnes calmes depuis 5 minutes dont l'administration n'a pas encore
+    eu la nouvelle. Rend le nombre de notifications envoyées (une par personne et par superadmin)."""
+    from src.services import cm_push
+    now = now or utcnow()
+    rows = (await db.execute(
+        select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
+        .where(CmWaitlist.updated_at <= now - QUIET,
+               or_(CmWaitlist.admin_notice.is_(None), (CmWaitlist.admin_notice == "first") & CmWaitlist.filled_at.isnot(None)))
+        .order_by(CmWaitlist.updated_at.asc()).limit(50))).all()
+    if not rows:
+        return 0
+    admins = (await db.execute(select(User.id).where(User.is_superadmin.is_(True), User.is_active.is_(True)))).scalars().all()
+    sent = 0
+    for e, u in rows:
+        notice = admin_notice(e, u)
+        if notice is None:
+            continue
+        stage, title, body = notice
+        # Réservée d'abord (une seule tâche envoie, même si deux tournent en même temps).
+        res = await db.execute(sa_update(CmWaitlist).where(CmWaitlist.user_id == e.user_id,
+                                                           CmWaitlist.admin_notice.is_not_distinct_from(e.admin_notice))
+                               .values(admin_notice=stage).execution_options(synchronize_session=False))
+        await db.commit()
+        if not res.rowcount:
+            continue
+        for aid in admins:
+            await cm_push.notify_person(db, aid, "beta_signup", title=title, body=body,
+                                        data={"user_id": u.id, "stage": stage, "step": e.step or 0},
+                                        link="/admin/beta", ref=f"beta-signup:{u.id}:{stage}", email=False)
+            sent += 1
+    return sent
 
 
 @router.get("/me")
@@ -370,6 +441,7 @@ async def put_timing(body: TimingIn, db: AsyncSession = Depends(get_db), user: U
     e = await db.get(CmWaitlist, user.id)
     if e is not None:
         _merge_timing(e, body)
+        e.updated_at = utcnow()                  # activité : l'administration attend 5 minutes de calme
         await db.commit()
     return Response(status_code=204)
 

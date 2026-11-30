@@ -703,6 +703,7 @@ async def waitlist_reminders(db: AsyncSession) -> None:
     """Relance des inscrits de la liste d'attente qui n'ont pas finalisé le questionnaire (routers/cm_launch.py)."""
     from src.routers import cm_launch as launch_router
     await launch_router.remind_due(db)
+    await launch_router.notify_admins_due(db)      # « X a rejoint la bêta… » aux superadmins, 5 min après
 
 
 async def tick(db: AsyncSession) -> None:
