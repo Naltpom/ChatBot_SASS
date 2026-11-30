@@ -230,7 +230,7 @@ class StoryIn(BaseModel):
     story: Optional[str] = Field(None, max_length=cm_user_stories.MAX_STORY)
     details: Optional[str] = Field(None, max_length=cm_user_stories.MAX_DETAILS)
     area: Optional[str] = Field(None, max_length=cm_user_stories.MAX_AREA)
-    status: Optional[Literal["idea", "planned", "in_progress", "done", "dropped"]] = None
+    status: Optional[Literal["idea", "planned", "in_progress", "waiting", "done", "dropped"]] = None
     priority: Optional[Literal["high", "medium", "low"]] = None
 
 

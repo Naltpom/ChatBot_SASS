@@ -504,7 +504,7 @@ async def test_user_stories_crud_order_and_dashboard(db_app):
     await db.commit()
     async with _client(boss) as c:
         assert (await c.get("/api/cm/admin")).json()["stories"] == {
-            "idea": 0, "planned": 0, "in_progress": 0, "done": 0, "dropped": 0}
+            "idea": 0, "planned": 0, "in_progress": 0, "waiting": 0, "done": 0, "dropped": 0}
         r = await c.post("/api/cm/admin/user-stories", json={"title": "Sans récit"})
         assert r.status_code == 400 and r.json()["detail"] == "Récit obligatoire."
         r = await c.post("/api/cm/admin/user-stories", json={

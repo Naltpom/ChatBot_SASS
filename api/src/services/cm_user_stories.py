@@ -16,7 +16,7 @@ from src.core.time import utcnow
 from src.models.cm_admin import CmUserStory
 from src.services.cm_changelog import iso
 
-STATUSES = ("idea", "planned", "in_progress", "done", "dropped")
+STATUSES = ("idea", "planned", "in_progress", "waiting", "done", "dropped")   # waiting : en attente d'un tiers (Meta…)
 PRIORITIES = ("high", "medium", "low")
 MAX_TITLE = 200
 MAX_STORY = 2000

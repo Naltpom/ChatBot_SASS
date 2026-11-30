@@ -81,7 +81,7 @@ export const updateAdminNews = (id: number, fields: NewsFields) => send<AdminNew
 export const deleteAdminNews = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/admin/changelog/${id}`)
 
 // ---------- User stories (fonctionnalités imaginées, pas encore faites) ----------
-export type StoryStatus = 'idea' | 'planned' | 'in_progress' | 'done' | 'dropped'
+export type StoryStatus = 'idea' | 'planned' | 'in_progress' | 'waiting' | 'done' | 'dropped'
 export type StoryPriority = 'high' | 'medium' | 'low'
 export interface UserStory {
   id: number; title: string; story: string; details: string | null; area: string | null

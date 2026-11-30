@@ -115,7 +115,7 @@ class CmUserStory(Base):
     story = Column(Text, nullable=False)                               # « En tant que…, je veux…, afin de… »
     details = Column(Text, nullable=True)                              # Markdown : contexte, solution, limites
     area = Column(String(40), nullable=True)                           # tiktok, instagram, planning… (libre)
-    status = Column(String(12), nullable=False, default="idea")        # idea | planned | in_progress | done | dropped
+    status = Column(String(12), nullable=False, default="idea")        # idea | planned | in_progress | waiting | done | dropped
     priority = Column(String(8), nullable=False, default="medium")     # low | medium | high
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
