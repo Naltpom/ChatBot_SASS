@@ -642,7 +642,7 @@ export default function Waitlist() {
           <b key={nets.length} className="wz-bump">{nets.length}<small>/{target}</small></b>
           {tone === 'ok' && <Sparks key={`ok-${nets.length}`} n={10} className="count" />}
           <span>{tone === 'none' ? t('Facultatif, mais ça m’aide beaucoup')
-            : tone === 'low' ? t('Encore {k} pour coller à tes {range} comptes', { k: target - nets.length, range: label(ACCOUNTS, d.accounts) || '1' })
+            : tone === 'low' ? t('Encore {k} pour coller à tes {range} comptes', { k: target - nets.length, range: (label(ACCOUNTS, d.accounts) || '1').toLocaleLowerCase(getLang()) })
             : t('Parfait, merci !')}</span>
         </div>
       </div>
