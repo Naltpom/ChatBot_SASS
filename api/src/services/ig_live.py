@@ -114,6 +114,14 @@ async def sync_comments(ig_ids: set[str]) -> None:
             except Exception as exc:  # noqa: BLE001
                 await db.rollback()
                 logger.info("Instagram : relecture des commentaires impossible (compte %s) : %s", acc.id, type(exc).__name__)
+        # Réponses automatiques par mot-clé : parties dès l'arrivée du commentaire (sans attendre la tâche planifiée).
+        if accs:
+            from src.services import cm_keywords
+            try:
+                await cm_keywords.auto_due(db, account_ids={a.id for a in accs})
+            except Exception as exc:  # noqa: BLE001
+                await db.rollback()
+                logger.info("Instagram : réponses par mot-clé non envoyées : %s", type(exc).__name__)
     await mark(ig_ids)
 
 

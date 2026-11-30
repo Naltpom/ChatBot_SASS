@@ -522,6 +522,14 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   (`POST /routine/comments`) et exécute les réponses demandées dans cm (`GET /routine/actions`, `POST …/done`) ;
   YouTube : lecture si `YOUTUBE_COMMENTS_ENABLED` (après la vérification Google), réponse/masquage avec
   `youtube.force-ssl` (`YOUTUBE_EXTRA_SCOPES`) ; TikTok : pas d'API de commentaires.
+- Réponses automatiques par mot-clé (onglet Mot-clé, `cm_keyword_rules` / `cm_keyword_sends`, services/cm_keywords.py) :
+  une règle par espace = des mots (mot entier, majuscules et accents ignorés : BETA trouve « bêta »), des variantes du
+  message privé et de la réponse publique (une tirée au hasard, `{pseudo}` = la personne), les comptes Instagram visés
+  (tous par défaut) et « Auto ». Auto : envoyé dès l'arrivée du commentaire (webhook Instagram `comments` →
+  `ig_live.sync_comments` → `cm_keywords.auto_due`), et par la tâche planifiée chaque minute en repli (comptes visés
+  relus toutes les 5 min) ; une fois par personne et par règle (index unique, réservé avant l'envoi), commentaires de
+  moins de 7 jours ; un envoi refusé est noté (historique) et pas retenté. Routes : `GET|POST /api/cm/inbox/keyword-rules`,
+  `PATCH|DELETE …/{id}`, `GET …/{id}/sends`, `GET /api/cm/inbox/keyword?rule_id=`.
 - Sans permission : message « permission en attente » (403 `permission_pending`), jamais d'échec silencieux.
 - Qui a aimé un commentaire : aucune API ne le donne. Relecture auto toutes les 15 min ; commentaires supprimés à la
   déconnexion et après 12 mois ; messages privés jamais stockés.

@@ -444,6 +444,45 @@ class CmComment(Base):
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
+class CmKeywordRule(Base):
+    """Réponse automatique par mot-clé (onglet Commentaires → Mot-clé) : qui écrit l'un des mots en commentaire
+    reçoit l'une des variantes de `messages` en réponse privée (Instagram, dans les 7 jours), puis l'une des variantes
+    de `public_replies` sous son commentaire (tirées au hasard : les réponses ne se ressemblent pas toutes).
+    words : liste de mots (casse et accents ignorés, mot entier) ; accounts : ["instagram:9", …] ou None = tous les
+    comptes Instagram de l'espace ; auto : envoi par la tâche planifiée (sinon liste à contacter à la main)."""
+    __tablename__ = "cm_keyword_rules"
+    __table_args__ = (_tenant_check("cm_keyword_rules"),)
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    words = Column(JSON, nullable=False)
+    messages = Column(JSON, nullable=False)                 # variantes du message privé (une tirée au hasard)
+    public_replies = Column(JSON, nullable=True)            # variantes de la réponse publique ([] ou None : aucune)
+    accounts = Column(JSON, nullable=True)
+    auto = Column(Boolean, nullable=False, default=False)
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmKeywordSend(Base):
+    """Envoi d'une réponse automatique : une ligne par personne et par règle (jamais deux messages à la même
+    personne pour le même mot-clé). error : envoi refusé (la personne reste dans la liste à contacter à la main)."""
+    __tablename__ = "cm_keyword_sends"
+    __table_args__ = (Index("uq_cm_keyword_sends_person", "rule_id", "platform", "account_id", "author_key", unique=True),)
+
+    id = Column(Integer, primary_key=True)
+    rule_id = Column(Integer, ForeignKey("cm_keyword_rules.id", ondelete="CASCADE"), nullable=False, index=True)
+    comment_id = Column(Integer, ForeignKey("cm_comments.id", ondelete="SET NULL"), nullable=True)
+    platform = Column(String(20), nullable=False)
+    account_id = Column(Integer, nullable=False)
+    author_key = Column(String(150), nullable=False)
+    author = Column(String(150), nullable=True)
+    error = Column(Text, nullable=True)
+    sent_at = Column(DateTime, default=utcnow, nullable=False)
+
+
 class CmGoogleIdentity(Base):
     """Adresse Google associée à un compte Chapote, PROUVÉE par une connexion Google (ID token).
 
