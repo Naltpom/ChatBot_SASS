@@ -348,7 +348,8 @@ async def _dispatch_threads(db: AsyncSession, t: CmTarget, post: CmPost) -> None
             raise _Fail("publish_limit", th.ERROR_MESSAGES["publish_limit"])
         t.status = T_PUBLISHING
         await db.commit()
-        common = {"text": o.get("text") or "", "reply_control": o.get("reply_control"), "topic_tag": o.get("topic_tag")}
+        common = {"text": o.get("text") or "", "reply_control": o.get("reply_control"), "topic_tag": o.get("topic_tag"),
+                  "crossreshare_to_ig": _share_to_ig(acc, o)}
         if post.kind == POST_KIND_TEXT:
             container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
                                                   link_attachment=o.get("link"), **common)
@@ -638,7 +639,26 @@ async def _threads_carousel(db: AsyncSession, t: CmTarget, acc: ThreadsAccount, 
         return
     t.ig_container_id = await th.create_container(
         token, acc.threads_user_id, media_type="CAROUSEL", children=list(o["children"]), text=o.get("text") or "",
-        reply_control=o.get("reply_control"), topic_tag=o.get("topic_tag"))
+        reply_control=o.get("reply_control"), topic_tag=o.get("topic_tag"), crossreshare_to_ig=_share_to_ig(acc, o))
+
+
+def _share_to_ig(acc: ThreadsAccount, o: dict) -> bool:
+    """Story Instagram demandée et permise (sinon publication Threads seule, signalée après coup)."""
+    return bool(o.get("crossreshare_to_ig")) and th.can_share_to_instagram(acc)
+
+
+def _share_to_ig_notice(t: CmTarget, acc: ThreadsAccount, status: Optional[str]) -> None:
+    """Remarque non bloquante sur la story Instagram ; le statut de Threads est gardé dans les options."""
+    o = t.options or {}
+    if not o.get("crossreshare_to_ig"):
+        return
+    if not th.can_share_to_instagram(acc):
+        t.notice = th.ERROR_MESSAGES["share_ig_scope"]
+        return
+    if status:
+        t.options = {**o, "crossreshare_to_ig_status": status}
+    if status and status != "SUCCESS":
+        t.notice = th.ERROR_MESSAGES["share_ig_failed"]
 
 
 async def _follow_threads(db: AsyncSession, t: CmTarget, post: Optional[CmPost], now) -> None:
@@ -671,8 +691,10 @@ async def _follow_threads(db: AsyncSession, t: CmTarget, post: Optional[CmPost],
         st = await th.container_status(token, t.ig_container_id)
         code = st.get("status")
         if code == "FINISHED":
-            media_id = await th.publish_container(token, acc.threads_user_id, t.ig_container_id)
+            res = await th.publish(token, acc.threads_user_id, t.ig_container_id)
+            media_id = res["id"]
             t.external_id = media_id
+            _share_to_ig_notice(t, acc, res.get("crossreshare_to_ig_status"))
             try:
                 t.url = (await th.media_info(token, media_id)).get("permalink")
             except th.ThreadsError:

@@ -399,7 +399,8 @@ def normalize_options(platform: str, acc, options: dict, post_title: str, post_c
         if len(set(re.findall(r"https?://\S+", text)) | ({link} if link else set())) > th.LINKS_MAX:
             raise bad(f"Threads : {th.LINKS_MAX} liens au plus par publication.")
         alt = str(o.get("alt_text") or "").strip()[:1000] or None
-        return {"text": text, "reply_control": reply_control, "topic_tag": topic or None, "link": link, "alt_text": alt}
+        return {"text": text, "reply_control": reply_control, "topic_tag": topic or None, "link": link, "alt_text": alt,
+                "crossreshare_to_ig": _bool(o.get("crossreshare_to_ig"))}
 
     if platform == "facebook":
         desc = str(o.get("description") if o.get("description") is not None else

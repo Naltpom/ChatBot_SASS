@@ -77,6 +77,7 @@ test('corps envoyé : options Threads et Facebook, texte, image, carrousel', () 
   assert.deepEqual(buildTarget(th, t, state()).options, { text: 'Bonjour', reply_control: 'mentioned_only', topic_tag: 'piano' })
   assert.deepEqual(buildTarget(th, t, state({ kind: 'text' })).options.link, 'https://x.fr')
   assert.deepEqual(buildTarget(th, defaults(th), state()).options, {})
+  assert.equal(buildTarget(th, { ...t, igStory: true }, state()).options.crossreshare_to_ig, true)
   const f: FacebookOpts = { description: 'Desc', title: 'Titre', format: 'video', link: 'https://x.fr' }
   assert.deepEqual(buildTarget(fb, f, state()).options, { description: 'Desc', title: 'Titre', format: 'video' })
   assert.deepEqual(buildTarget(fb, f, state({ kind: 'text' })).options, { description: 'Desc', link: 'https://x.fr' })

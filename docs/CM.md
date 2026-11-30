@@ -129,7 +129,7 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
 
 - **Threads** : `POST /api/cm/threads/oauth/start` → `https://threads.com/oauth/authorize` (client_id = `THREADS_APP_ID`,
   scopes `threads_basic, threads_content_publish, threads_read_replies, threads_manage_replies, threads_manage_insights,
-  threads_manage_mentions, threads_delete`) → `https://cm.chapote.fr/threads/callback` → `POST /api/cm/threads/oauth/exchange`
+  threads_manage_mentions, threads_delete, threads_share_to_instagram`) → `https://cm.chapote.fr/threads/callback` → `POST /api/cm/threads/oauth/exchange`
   (code → jeton court → jeton long 60 j sur `graph.threads.com`, rafraîchi 10 j avant l'expiration par la tâche
   planifiée). Déconnexion : `DELETE /api/cm/threads/accounts/{id}`.
 - **Pages Facebook** : `POST /api/cm/facebook/oauth/start` → `https://www.facebook.com/v27.0/dialog/oauth` avec
@@ -142,7 +142,10 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
   Threads, 10 Mo Facebook), `text` (Threads, Facebook ; sans fichier, prête tout de suite ; option `link`), `carousel`
   (Threads, 2 à 20 images/vidéos : `items`, envoi par `PUT /posts/{id}/items/{i}/parts/{n}`). Threads : conteneur
   (`TEXT` / `IMAGE` / `VIDEO`, ou éléments `is_carousel_item` puis `CAROUSEL` quand ils sont prêts) avec lien signé,
-  suivi du statut puis `threads_publish` (250 / 24 h). Facebook : texte + lien `POST /{page}/feed`, photo
+  suivi du statut puis `threads_publish` (250 / 24 h). Option Threads `crossreshare_to_ig` (case « Partager aussi en
+  story Instagram ») : `crossreshare_to_ig=true` sur le conteneur si le profil a `threads_share_to_instagram` (sinon
+  publication seule + remarque « reconnectez ») ; `crossreshare_to_ig_status` de `threads_publish` gardé dans les
+  options de la cible, remarque non bloquante s'il n'est pas `SUCCESS`. Facebook : texte + lien `POST /{page}/feed`, photo
   `POST /{page}/photos` (url), vidéo de 3 à 90 s en Reel (`video_reels` start → rupload avec l'en-tête `file_url` →
   finish ; 30 Reels / 24 h), sinon vidéo classique `graph-video…/{page}/videos` (`file_url`) ; suivi par `?fields=status`.
 - **Boîte de réception** : réponses Threads (`/conversation`, répondre = conteneur avec `reply_to_id`, masquer =

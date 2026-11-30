@@ -41,7 +41,7 @@ interface TrialVersion { file: File | null; cover: File | null; text: string }
 export interface InstaOpts { text: string; feed: boolean; coverMs?: number | null; trial?: '' | 'auto' | 'manual'; versions?: TrialVersion[] }
 const TRIAL_MAX = 3   // versions au total, la principale comprise (CM_IG_TRIAL_MAX côté serveur)
 export type ReplyControl = 'everyone' | 'accounts_you_follow' | 'mentioned_only' | 'parent_post_author_only' | 'followers_only'
-export interface ThreadsOpts { text: string; reply: ReplyControl; topic: string; link: string; alt: string }
+export interface ThreadsOpts { text: string; reply: ReplyControl; topic: string; link: string; alt: string; igStory?: boolean }
 export interface FacebookOpts { description: string; title: string; format: 'auto' | 'reel' | 'video'; link: string }
 export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts
 const REPLY_CONTROLS: [ReplyControl, string][] = [
@@ -75,7 +75,8 @@ function fromApiOptions(k: string, v: Record<string, unknown>, base: Opts): Opts
     const b = base as ThreadsOpts
     const rc = str(v.reply_control)
     return { ...b, text: str(v.text) ?? str(v.caption) ?? b.text, topic: str(v.topic_tag) ?? b.topic, link: str(v.link) ?? b.link,
-      alt: str(v.alt_text) ?? b.alt, reply: rc && REPLY_CONTROLS.some(([x]) => x === rc) ? rc as ReplyControl : b.reply }
+      alt: str(v.alt_text) ?? b.alt, reply: rc && REPLY_CONTROLS.some(([x]) => x === rc) ? rc as ReplyControl : b.reply,
+      igStory: bool(v.crossreshare_to_ig) ?? b.igStory }
   }
   if (k.startsWith('facebook:')) {
     const b = base as FacebookOpts
@@ -90,7 +91,7 @@ function fromApiOptions(k: string, v: Record<string, unknown>, base: Opts): Opts
 export function defaults(a: Account): Opts {
   if (a.platform === 'tiktok') return { mode: a.can_direct === false ? 'draft' : 'direct', privacy: '', comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false, text: '' }
   if (a.platform === 'youtube') return { title: '', description: '', privacy: 'public', kids: '', synthetic: false, category: '10', notify: true, tags: '' }
-  if (a.platform === 'threads') return { text: '', reply: 'everyone', topic: '', link: '', alt: '' }
+  if (a.platform === 'threads') return { text: '', reply: 'everyone', topic: '', link: '', alt: '', igStory: false }
   if (a.platform === 'facebook') return { description: '', title: '', format: 'auto', link: '' }
   return { text: '', feed: true }
 }
@@ -119,7 +120,8 @@ export function apiOptions(a: Account, o: Opts, hasCover = false, kind: PostKind
     return { reply_control: th.reply, ...(th.text.trim() ? { text: th.text } : {}),
       ...(th.topic.trim() ? { topic_tag: th.topic.trim().replace(/^#/, '') } : {}),
       ...(kind === 'text' && th.link.trim() ? { link: th.link.trim() } : {}),
-      ...((kind === 'image' || kind === 'carousel') && th.alt.trim() ? { alt_text: th.alt.trim() } : {}) }
+      ...((kind === 'image' || kind === 'carousel') && th.alt.trim() ? { alt_text: th.alt.trim() } : {}),
+      ...(th.igStory ? { crossreshare_to_ig: true } : {}) }
   }
   if (a.platform === 'facebook') {
     const fb = o as FacebookOpts
@@ -1014,11 +1016,12 @@ function InstaPanel({ account, o, busy, set, media, common, image, mainCaption }
 }
 
 /** Threads : texte (500 caractères, un emoji compte pour plusieurs), qui peut répondre, sujet, lien (texte seul),
- *  texte alternatif (image, carrousel). */
+ *  texte alternatif (image, carrousel), partage en story Instagram (crossreshare_to_ig). */
 function ThreadsPanel({ account, o, busy, set, common, kind, config }: { account: Account; o: ThreadsOpts; busy: boolean; set: (p: Partial<ThreadsOpts>) => void
   common: Common; kind: PostKind; config: Config | null }) {
   const max = config?.threads_text_max || 500
   const used = threadsLength(o.text || common.caption || common.title)
+  const shareScope = !(account.missing_scopes || []).includes('threads_share_to_instagram')
   return (
     <Section title="Threads" aside={t('{kind} sur {name}', { kind: t(KIND_LABEL[kind]), name: account.name })}>
       <OwnText label={t('Texte Threads')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy} max={2200} />
@@ -1046,6 +1049,9 @@ function ThreadsPanel({ account, o, busy, set, common, kind, config }: { account
           <span className="field-hint">{t('Décrit l’image pour les personnes qui ne la voient pas.')}</span>
         </label>
       )}
+      <Check label={t('Partager aussi en story Instagram')} checked={!!o.igStory} disabled={busy} onChange={v => set({ igStory: v })}
+             hint={shareScope ? t('Threads crée une story sur le compte Instagram relié à ce profil.')
+               : t('Reconnectez ce profil Threads en acceptant le partage sur Instagram, sinon la story ne sera pas créée.')} />
     </Section>
   )
 }
