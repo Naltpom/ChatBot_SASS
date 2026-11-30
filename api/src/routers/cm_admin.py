@@ -13,6 +13,8 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   `POST /api/cm/admin/legal/{kind}/publish`. Rendent la liste à jour.
 - « Quoi de neuf » (services/cm_changelog.py) : `GET /api/cm/admin/changelog[?q=]` ; `POST` ;
   `PATCH /api/cm/admin/changelog/{id}` ; `DELETE /api/cm/admin/changelog/{id}`.
+- User stories (services/cm_user_stories.py) : `GET /api/cm/admin/user-stories[?q=]` ; `POST` ;
+  `PATCH /api/cm/admin/user-stories/{id}` ; `DELETE /api/cm/admin/user-stories/{id}`.
 """
 from typing import Literal, Optional
 
@@ -25,11 +27,12 @@ from src.core.database import get_db
 from src.core.security import require_superadmin
 from src.core.time import utcnow
 from src.i18n import lang_of
-from src.models.cm_admin import CmChangelogEntry
+from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
-from src.services import cm_admin_levels, cm_changelog, cm_legal
+from src.services import cm_admin_levels, cm_changelog, cm_legal, cm_user_stories
 from src.services.cm_changelog import ChangelogError
 from src.services.cm_legal import LegalError
+from src.services.cm_user_stories import StoryError
 
 router = APIRouter(prefix="/api/cm/admin", tags=["cm-admin"])
 
@@ -60,7 +63,8 @@ async def dashboard(request: Request, db: AsyncSession = Depends(get_db), user: 
         CmChangelogEntry.published.is_(True), CmChangelogEntry.published_at <= now))
     return {"notifications": {"types": len(lv["types"]), "overridden": sum(1 for t in lv["types"] if t["overridden"])},
             "legal": legal,
-            "changelog": {"published": counts.get(True, 0), "drafts": counts.get(False, 0), "last": cm_changelog.iso(last)}}
+            "changelog": {"published": counts.get(True, 0), "drafts": counts.get(False, 0), "last": cm_changelog.iso(last)},
+            "stories": await cm_user_stories.counts(db)}
 
 
 # --------------------------------------------------------------------------
@@ -213,5 +217,65 @@ async def update_entry(entry_id: int, body: EntryIn, db: AsyncSession = Depends(
 @router.delete("/changelog/{entry_id}")
 async def delete_entry(entry_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
     await db.delete(await _entry(db, entry_id))
+    await db.commit()
+    return {"ok": True}
+
+
+# --------------------------------------------------------------------------
+# User stories (fonctionnalités imaginées, pas encore faites)
+# --------------------------------------------------------------------------
+
+class StoryIn(BaseModel):
+    title: Optional[str] = Field(None, max_length=cm_user_stories.MAX_TITLE)
+    story: Optional[str] = Field(None, max_length=cm_user_stories.MAX_STORY)
+    details: Optional[str] = Field(None, max_length=cm_user_stories.MAX_DETAILS)
+    area: Optional[str] = Field(None, max_length=cm_user_stories.MAX_AREA)
+    status: Optional[Literal["idea", "planned", "in_progress", "done", "dropped"]] = None
+    priority: Optional[Literal["high", "medium", "low"]] = None
+
+
+@router.get("/user-stories")
+async def list_stories(q: Optional[str] = None, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_superadmin)):
+    return [cm_user_stories.out(s) for s in await cm_user_stories.all_stories(db, q)]
+
+
+@router.post("/user-stories", status_code=status.HTTP_201_CREATED)
+async def create_story(body: StoryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    now = utcnow()
+    s = CmUserStory(created_by=user.id, created_at=now, updated_at=now, status="idea", priority="medium")
+    try:
+        cm_user_stories.apply(s, body.model_dump(exclude_unset=True))
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+    db.add(s)
+    await db.commit()
+    await db.refresh(s)
+    return cm_user_stories.out(s)
+
+
+async def _story(db: AsyncSession, story_id: int) -> CmUserStory:
+    s = await db.get(CmUserStory, story_id)
+    if s is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "User story introuvable.")
+    return s
+
+
+@router.patch("/user-stories/{story_id}")
+async def update_story(story_id: int, body: StoryIn, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_superadmin)):
+    s = await _story(db, story_id)
+    try:
+        cm_user_stories.apply(s, body.model_dump(exclude_unset=True))
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+    await db.commit()
+    await db.refresh(s)
+    return cm_user_stories.out(s)
+
+
+@router.delete("/user-stories/{story_id}")
+async def delete_story(story_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    await db.delete(await _story(db, story_id))
     await db.commit()
     return {"ok": True}

@@ -1,7 +1,7 @@
 """Chapote CM — administration de la plateforme : accès réservé aux superadmins (et re-vérification d'une session
 de confiance), niveaux des notifications appliqués par le catalogue, textes légaux versionnés (brouillon,
 publication, version en vigueur et prochaine), acceptation par personne, e-mails de publication par lots et
-jamais deux fois, « Quoi de neuf » (visibilité, pastille des nouveautés pas encore vues). Vraie base jetable ;
+jamais deux fois, « Quoi de neuf » (visibilité, pastille des nouveautés pas encore vues), carnet des user stories. Vraie base jetable ;
 aucun envoi réel."""
 from datetime import timedelta
 
@@ -78,7 +78,9 @@ ADMIN_ROUTES = [("GET", "/api/cm/admin", None), ("GET", "/api/cm/admin/notificat
                 ("DELETE", "/api/cm/admin/notifications/failed", None), ("GET", "/api/cm/admin/legal", None),
                 ("PUT", "/api/cm/admin/legal/terms/draft", {"content": "# CGU"}),
                 ("POST", "/api/cm/admin/legal/terms/publish", None), ("GET", "/api/cm/admin/changelog", None),
-                ("POST", "/api/cm/admin/changelog", {"title": "x", "body": "y"})]
+                ("POST", "/api/cm/admin/changelog", {"title": "x", "body": "y"}),
+                ("GET", "/api/cm/admin/user-stories", None),
+                ("POST", "/api/cm/admin/user-stories", {"title": "x", "story": "y"})]
 
 
 # --------------------------------------------------------------------------
@@ -490,3 +492,37 @@ async def test_publication_emails_not_closed_by_a_lot_taken_elsewhere(db_app, pg
     assert await cm_legal.send_due(db, factory, background=False) == 0
     await db.refresh(v)
     assert v.emails_done_at is not None
+
+
+# --------------------------------------------------------------------------
+# User stories
+# --------------------------------------------------------------------------
+
+async def test_user_stories_crud_order_and_dashboard(db_app):
+    db = db_app
+    boss = await _user(db, "boss@t.dev", superadmin=True)
+    await db.commit()
+    async with _client(boss) as c:
+        assert (await c.get("/api/cm/admin")).json()["stories"] == {
+            "idea": 0, "planned": 0, "in_progress": 0, "done": 0, "dropped": 0}
+        r = await c.post("/api/cm/admin/user-stories", json={"title": "Sans récit"})
+        assert r.status_code == 400 and r.json()["detail"] == "Récit obligatoire."
+        r = await c.post("/api/cm/admin/user-stories", json={
+            "title": "Couverture TikTok importée", "story": "En tant que…", "details": "## Contexte\r\nTimecode seul.",
+            "area": " TikTok "})
+        assert r.status_code == 201
+        first = r.json()
+        assert first["status"] == "idea" and first["priority"] == "medium" and first["area"] == "tiktok"
+        assert first["details"] == "## Contexte\nTimecode seul."
+        r = await c.post("/api/cm/admin/user-stories", json={"title": "Export CSV", "story": "En tant que…", "priority": "high"})
+        assert [s["title"] for s in (await c.get("/api/cm/admin/user-stories")).json()] == ["Export CSV", "Couverture TikTok importée"]
+        assert [s["title"] for s in (await c.get("/api/cm/admin/user-stories?q=timecode")).json()] == ["Couverture TikTok importée"]
+        r = await c.patch(f"/api/cm/admin/user-stories/{first['id']}", json={"status": "planned", "details": "", "area": None})
+        assert r.json()["status"] == "planned" and r.json()["details"] is None and r.json()["area"] is None
+        assert r.json()["title"] == "Couverture TikTok importée"                    # champ absent : inchangé
+        assert (await c.patch(f"/api/cm/admin/user-stories/{first['id']}", json={"status": "shipped"})).status_code == 422
+        assert (await c.patch(f"/api/cm/admin/user-stories/{first['id']}", json={"title": " "})).status_code == 400
+        assert (await c.get("/api/cm/admin")).json()["stories"]["planned"] == 1
+        assert (await c.delete(f"/api/cm/admin/user-stories/{first['id']}")).json() == {"ok": True}
+        assert (await c.delete(f"/api/cm/admin/user-stories/{first['id']}")).status_code == 404
+        assert len((await c.get("/api/cm/admin/user-stories")).json()) == 1

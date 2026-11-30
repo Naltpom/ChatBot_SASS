@@ -77,6 +77,7 @@ const AdminHome = lazyPage(() => import('./pages/admin/Admin').then(m => ({ defa
 const AdminNotifications = lazyPage(() => import('./pages/admin/Notifications'))
 const AdminLegal = lazyPage(() => import('./pages/admin/Legal'))
 const AdminNews = lazyPage(() => import('./pages/admin/News'))
+const AdminStories = lazyPage(() => import('./pages/admin/Stories'))
 const Waitlist = lazyPage(() => import('./pages/Waitlist'))
 const Maintenance = lazyPage(() => import('./pages/Maintenance'))
 const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
@@ -287,6 +288,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="legal" element={<AdminLegal />} />
           <Route path="nouveautes" element={<AdminNews />} />
           <Route path="beta" element={<AdminBeta />} />
+          <Route path="user-stories" element={<AdminStories />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
         <Route path="/videos/:id" element={<VideoSheet />} />

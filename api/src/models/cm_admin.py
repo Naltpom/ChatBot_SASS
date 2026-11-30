@@ -13,6 +13,9 @@ légaux et acceptations, « Quoi de neuf ».
 - `CmChangelogEntry` : une nouveauté de « Quoi de neuf » (site, app ou les deux), visible à partir de sa date si
   elle est publiée.
 - `CmChangelogSeen` : dernière ouverture de « Quoi de neuf » par une personne (pastille « nouveau »).
+- `CmUserStory` : une fonctionnalité imaginée mais pas encore faite (carnet d'idées de /admin/user-stories) :
+  titre, récit « En tant que…, je veux…, afin de… », détails en Markdown (contexte, solution, limites), domaine
+  (tiktok, planning…), état (idée → prévue → en cours → faite, ou abandonnée) et priorité.
 """
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, text
 
@@ -102,3 +105,18 @@ class CmChangelogSeen(Base):
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     seen_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class CmUserStory(Base):
+    __tablename__ = "cm_user_stories"
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String(200), nullable=False)
+    story = Column(Text, nullable=False)                               # « En tant que…, je veux…, afin de… »
+    details = Column(Text, nullable=True)                              # Markdown : contexte, solution, limites
+    area = Column(String(40), nullable=True)                           # tiktok, instagram, planning… (libre)
+    status = Column(String(12), nullable=False, default="idea")        # idea | planned | in_progress | done | dropped
+    priority = Column(String(8), nullable=False, default="medium")     # low | medium | high
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, nullable=False)
