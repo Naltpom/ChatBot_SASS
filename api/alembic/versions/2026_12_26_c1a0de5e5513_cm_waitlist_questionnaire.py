@@ -1,8 +1,8 @@
 """cm : questionnaire de la liste d'attente (étape franchie, plusieurs comptes par réseau, test iPhone, relance)
 
-Revision ID: c1a0de5e5512
-Revises: c1a0de5e5511
-Create Date: 2026-12-25 10:00:00.000000
+Revision ID: c1a0de5e5513
+Revises: c1a0de5e5512
+Create Date: 2026-12-26 10:00:00.000000
 
 - cm_waitlist.step : dernière étape franchie du questionnaire (0 à 7), pour reprendre où on en était et suivre
   la progression dans l'administration.
@@ -17,8 +17,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = 'c1a0de5e5512'
-down_revision: Union[str, None] = 'c1a0de5e5511'
+revision: str = 'c1a0de5e5513'
+down_revision: Union[str, None] = 'c1a0de5e5512'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
