@@ -11,8 +11,59 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   Son nginx relaie `/api/cm/`, `/api/tiktok/`, `/api/youtube/` et les routes de connexion
   (`/api/auth/(login|register|google|logout|me|…|2fa/login/totp|2fa/login/recovery)`) vers `api` : même origine, pas de CORS.
   Clé partagée `CM_PROXY_KEY` : vraie IP du visiteur (`X-Cm-Client-IP`) pour les limiteurs.
-- **API** `api/src/routers/cm.py`, `services/cm_service.py`, `services/cm_jobs.py`, `services/instagram_service.py`,
-  `models/cm.py` (migration `f1a2b3c4d5e6`). Mêmes règles de tenant que TikTok / YouTube : `org_id` absent = espace perso.
+- **API** `api/src/routers/cm*.py`, `services/cm_*.py`, `models/cm.py` (migration `f1a2b3c4d5e6`). Mêmes règles de
+  tenant que TikTok / YouTube : `org_id` absent = espace perso. Le code commun ne connaît aucune plateforme par son nom :
+  il passe par le registre des plateformes (ci-dessous).
+- **Registre des plateformes (API)** `api/src/services/platforms/` :
+  - `__init__.py` : le registre. `platforms.get(nom)` (lève `UnknownPlatform`, à la fois `KeyError` et `ValueError`),
+    `platforms.find(nom)` (`None` si inconnu), `platforms.ALL` / `platforms.NAMES` (ordre fixe : tiktok, youtube,
+    instagram, threads, facebook ; c'est l'ordre des comptes, des relevés, des clés JSON et des messages 422, à ne pas
+    changer), `platforms.INBOX` (plateformes à commentaires), `PlatformName` (le `Literal` des routes : mêmes 422 et
+    même OpenAPI qu'avant), `mapping(attr)`, `by_model`, `kind_platforms()`. `register()` / `registered()` servent aux
+    tests (plateforme factice).
+  - `base.py` : l'interface `PlatformAdapter`, plus les utilitaires communs (`bad`, `_slugify`, `_link`…) et les
+    exceptions de publication (`Fail`, `Retry`, `Later`). Un adaptateur incomplet lève `TypeError` à l'import :
+    l'API ne démarre pas.
+  - `tiktok.py`, `youtube.py`, `instagram.py`, `threads.py`, `facebook.py` : une classe `Adapter` par plateforme, qui
+    regroupe tout ce qui en dépend :
+    - identité : modèle du compte, libellés FR, clé externe, colonnes de nom ;
+    - affichage : nom, slug, avatar, lien du profil ;
+    - état du compte : statut, permissions manquantes, chiffres disponibles, publication possible ;
+    - publication : natures acceptées, `normalize_options`, contrôles vidéo/image, `dispatch`, `follow` ;
+    - chiffres : `sync_stats` ;
+    - jetons : `clear_tokens`, renouvellement, `valid_token` ;
+    - boîte de réception : capacités, lecture des commentaires, répondre / masquer / réponse privée, messages privés
+      (Instagram, Facebook) ;
+    - conformité : `parse_signed_request` (vérifié avec la clé de l'app concernée), effacement du profil.
+  - Les clients HTTP restent à part (`services/tiktok_service.py`, `youtube_service.py`, `instagram_service.py`,
+    `threads_service.py`, `facebook_service.py`, `meta_graph.py`) : l'adaptateur les appelle par attribut de module
+    (`ig.private_reply(...)`), ce qui garde les `monkeypatch` des tests valables.
+  - Ce paquet n'importe ni `cm_service`, ni `cm_jobs`, ni `cm_inbox`, ni les routeurs au niveau module (cycles
+    d'import) : imports paresseux dans les méthodes.
+  - `services/cm_service.py`, `cm_jobs.py`, `cm_inbox.py` gardent leurs noms historiques (`MODELS`, `ACCOUNT_LABEL`,
+    `SERVICES`, `_DISPATCH`, `INBOX_MODELS`…), désormais construits depuis le registre.
+  - `models/cm.py` garde `PLATFORMS` et `KIND_PLATFORMS` en littéraux (le registre importe les modèles) ; un test
+    vérifie qu'ils sont égaux au registre.
+- **Connexion OAuth** : les routes restent dans leur routeur (`routers/tiktok.py`, `youtube.py`, `cm.py` pour
+  Instagram, `cm_meta.py` pour Threads et Facebook). Leur logique commune est dans `services/cm_oauth.py` :
+  - `start` / `verify_state` : state JWT signé, à usage unique (Redis), scope `oauth_state_scope` de l'adaptateur ;
+  - `attach_account` / `finish_connect` : choix de la ligne du compte, reconnexion ;
+  - `revoke_local` / `disconnect` : déconnexion (jetons effacés, données effacées, journal) ;
+  - `signed_user` : rappels Meta (désautorisation, suppression), 403 si la signature ne correspond pas
+    (400 historique pour Instagram : `signed_request_bad_status`).
+  Les jetons sont chiffrés en base et jamais journalisés.
+- **Registre des plateformes (front)** :
+  - `shared/cm-core/platforms.ts` : ce qui est identique au site et à l'app (ordre, nom, drapeau de `/config`, famille
+    OAuth, routes de déconnexion, natures par défaut, capacités, lien du profil et du contenu publié). Source unique :
+    `node shared/sync.mjs` le recopie dans `cm/src/core/` et `mobile/src/core/` (la CI lance `--check`).
+  - Site : `cm/src/platforms.ts` (couleur, logo, lien publié à la main, textes de connexion et de mise à niveau,
+    fiche du compte, messages) et `cm/src/composer/platforms.ts` + `cm/src/composer/<id>.tsx` (panneau d'options du
+    Composer, à part pour ne charger les panneaux qu'avec les pages qui publient). Couleurs : `--<id>` et `.dot-<id>`
+    dans `cm/src/styles.css`.
+  - App : `mobile/src/lib/platforms.ts` (fichier pur, testé sous Node : couleurs, logo, textes, réglages du Composer)
+    et `mobile/src/lib/platforms-ui.tsx` (composants : panneau d'options, carte de la fiche).
+  - Le reste du code lit ces registres (`can(p, 'capacité')`, `cmPlatform(p)`, `appPlatform(p)`) : pas de
+    `platform === 'x'` ailleurs.
 - **Publication** : `CmPost` (la vidéo, gardée dans le volume privé `cm_media` jusqu'à la fin) + une `CmTarget` par compte
   (heure, options, statut). À l'heure dite, la tâche de fond (1 tick / min, un seul worker via Redis, prise en charge atomique) :
   - TikTok : relit les options du créateur (confidentialité proposée, durée max), copie la vidéo et crée une `tiktok_posts`
@@ -34,6 +85,57 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   un relevé de l'API remplace ceux de l'export ; tant que l'API ne donne rien, le relevé du jour reprend les derniers
   chiffres importés (30 jours au plus). Les visites du profil et les spectateurs (que l'API ne donne pas) alimentent la
   carte « Vues → profil → abonnés » (`GET /api/cm/stats/funnel`). Mêmes droits qu'« Actualiser les chiffres ».
+
+## Ajouter une plateforme
+
+Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci-dessous ; s'il faut une branche
+`if platform == "mastodon"` ailleurs, c'est qu'il manque un attribut ou une méthode à l'interface (`base.py`).
+
+**API**
+1. **Client HTTP** `api/src/services/mastodon_service.py` (OAuth, jetons, appels de l'API) et sa configuration dans
+   `api/src/core/config.py` (ID / secret / redirect lus dans l'environnement, jamais en dur ; `.env.example` à la racine).
+2. **Modèle du compte** dans `api/src/models/cm.py` (table `mastodon_accounts`, sur le modèle de `ThreadsAccount`) et
+   ajout de `"mastodon"` à `PLATFORMS` (et à `KIND_PLATFORMS` selon ses natures).
+3. **Migration** `api/alembic/versions/…_cm_mastodon.py` : la table du compte (exemple :
+   `2027_01_03_c1a0de5e5521_cm_threads_facebook.py`). Les tables communes (`cm_targets`, `cm_comments`…) stockent le
+   nom en texte : rien à migrer.
+4. **Adaptateur** `api/src/services/platforms/mastodon.py` : classe `Adapter(PlatformAdapter)` avec les attributs
+   d'identité (`name`, `label`, `account_label`, `access_label`, `ext_key`, `name_cols`, `model`, `service`, `kinds`,
+   `error_name`, `oauth_state_scope`…) et toutes les méthodes abstraites (`account_name`, `slug_handle`, `avatar`,
+   `stats_available`, `can_publish`, `view_extras`, `normalize_options`, `check_video`, `dispatch`, `follow`,
+   `sync_stats`, `valid_token`, `inbox_capabilities`). Les autres méthodes ont un défaut documenté dans `base.py`
+   (pas de boîte de réception, pas de messages privés, pas de `signed_request`…) : ne surcharger que ce qui change.
+5. **Registre** : ajouter le module à `_MODULES` dans `api/src/services/platforms/__init__.py` (à la fin : l'ordre est
+   celui de l'affichage).
+6. **Routes de connexion** : dans un routeur (`routers/cm_meta.py` pour une app Meta, sinon un routeur
+   `routers/mastodon.py` monté dans `main.py`), en passant par `services/cm_oauth.py` (`start`, `verify_state`,
+   `finish_connect`, `disconnect`) pour garder le state signé à usage unique et la déconnexion à l'identique. Si les
+   routes ne sont pas sous `/api/cm/`, ajouter leur préfixe au `location ~ ^/api/(cm|tiktok|youtube)/` de
+   `cm/nginx.conf`.
+7. **Tests** : `tests/test_platforms_registry.py` vérifie déjà que l'adaptateur est complet et que `models/cm.py`
+   suit le registre ; ajouter `tests/test_mastodon*.py` pour le client et l'OAuth.
+
+**Front commun** (`shared/cm-core/`)
+8. Une entrée dans `DEFS` de `shared/cm-core/platforms.ts` (nom, `signupHint`, `configFlag` et le type `ConfigFlag`,
+   `oauth`, routes de déconnexion, natures, capacités, lien du profil, motif du lien publié), puis
+   `node shared/sync.mjs`.
+
+**Site** (`cm/`)
+9. Une entrée dans `CM_PLATFORMS` de `cm/src/platforms.ts` (couleur, logo, textes de connexion et de mise à niveau,
+   fiche, messages) ; le logo dans `cm/src/components/platform-parts.tsx`.
+10. Le panneau du Composer : `cm/src/composer/mastodon.tsx` (sur le modèle de `threads.tsx`) et son entrée dans
+    `cm/src/composer/platforms.ts`.
+11. La couleur : `--mastodon` (thèmes clair et sombre) et `.dot-mastodon` dans `cm/src/styles.css`.
+12. Les traductions anglaises des nouveaux textes dans `cm/src/i18n/en/*.ts` (`npm run i18n:check`).
+
+**App** (`mobile/`)
+13. Une entrée dans `APP_PLATFORMS` de `mobile/src/lib/platforms.ts` (TypeScript refuse une plateforme oubliée) et
+    une dans `PLATFORM_UI` de `mobile/src/lib/platforms-ui.tsx` (panneau d'options, carte de la fiche).
+14. Les traductions anglaises dans `mobile/src/i18n/en/*.ts` (`node scripts/i18n-check.mjs`).
+
+**Vérifier** : `cd api && python -m pytest -q` ; `cd cm && npx tsc --noEmit -p . && npm test && npm run i18n:check &&
+npm run build` ; `cd mobile && npx tsc --noEmit && npm test && node scripts/i18n-check.mjs` ;
+`node shared/sync.mjs --check`.
 
 ## États d'un compte, déconnexion et « Supprimer les données »
 
