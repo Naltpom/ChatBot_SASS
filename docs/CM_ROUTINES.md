@@ -10,12 +10,14 @@ Dans cm, tout ce qui est à une personne (comptes, groupes, publications, Drive)
 - absent ou `null` : mon tiroir (celui de `CM_SERVICE_USER_EMAIL`) ; **c'est le cas normal des routines** ;
 - `-N` (négatif) : le tiroir de la personne N, qui m'a partagé un groupe (seulement les comptes de ce groupe, au rôle
   du partage) ;
-- un `org_id` > 0 (ancienne équipe, ex. `3` dans les `cm.json` déjà commités) est **accepté et traduit pour toujours** :
-  équipe migrée → le tiroir de la personne qui a reçu ses données (moi : `null` ; une autre personne : `-N`, 404 sans
-  partage), même si l'équipe change ensuite de propriétaire sur chapote.fr. Avant la migration, une équipe qui a encore
-  des données cm garde l'ancien chemin (ses membres).
-- Les réponses (`GET /accounts`, `GET /posts`, `POST /posts`, `/spaces`…) donnent ce même identifiant relatif : après la
-  migration, `null` pour les comptes et publications de Nathan (jamais plus `3`).
+- un `org_id` > 0 (ancienne équipe, ex. `3` dans les `cm.json` déjà commités) est **accepté et toujours traduit**, sur
+  toutes les routes cm : équipe migrée → le tiroir de la personne qui a reçu ses données (`cm_migrated_teams`), sinon le
+  tiroir du propriétaire de l'équipe (moi : `null` ; une autre personne : `-N`, 404 sans partage), même si l'équipe
+  change ensuite de propriétaire sur chapote.fr. Il n'y a plus de chemin d'équipe dans cm (migration appliquée et
+  ménage fait le 01/12/2026 : docs/CM_FUSION.md) ; seuls les modules TikTok / YouTube de l'Espace client chapote.fr
+  gardent leurs équipes.
+- Les réponses (`GET /accounts`, `GET /posts`, `POST /posts`, `/spaces`…) donnent ce même identifiant relatif : `null`
+  pour les comptes et publications de Nathan (jamais plus `3`).
 - `GET /spaces` → `[{org_id: null, …}]` (mon tiroir) puis un élément par personne qui m'a partagé un groupe
   (`org_id: -N`, `name` « Comptes de <nom> », `owner: false`, `cm_role` = mon rôle le plus haut, `accounts` = nombre de
   comptes partagés).
@@ -103,8 +105,8 @@ Le brouillon arrive **sans légende** : `targets[].options.title` contient la l�
   l'app TikTok **n'est pas supprimé** (l'API ne le permet pas) : le supprimer à la main.
 
 ### Retrouver ses publications : `GET /posts?ref_prefix=<compte>/`
-- Avec le jeton de service et sans `org_id` : recherche dans tous les tiroirs que voit le jeton (le mien, ceux
-  partagés avec moi, et une équipe pas encore migrée) ; avec `org_id` : ce tiroir seulement (section 0).
+- Avec le jeton de service et sans `org_id` : recherche dans tous les tiroirs que voit le jeton (le mien et ceux
+  partagés avec moi) ; avec `org_id` : ce tiroir seulement (section 0).
 - `ref_prefix=kiwi/` : toutes les publications du compte kiwi ; `ref=kiwi/k12` : une seule. Sans `start`/`end`, **pas de
   fenêtre de dates** (avec : filtre sur l'heure des cibles).
 - `status=upcoming|published|failed` (cibles pas encore parties / publiées / en échec), `q`, `order=asc|desc`,
@@ -214,11 +216,12 @@ archive automatiquement à la relecture, rien n'est publié. Sinon `POST /propos
 
 ## 10. Périmètre (plus d'« espaces » visibles)
 On ne montre plus d'« espaces » : seulement **mes comptes** et des **groupes de comptes**, dont ceux partagés avec moi.
-Les équipes (organisations) restent en arrière-plan (facturation, membres) ; l'espace perso « existe » dès le
-premier compte connecté et peut être renommé.
+Les équipes (organisations) ne servent plus qu'à chapote.fr (facturation, membres, chatbots) ; mon tiroir « existe »
+dès le premier compte connecté et peut être renommé.
 - **Lecture sur un périmètre combiné** : `?scope=` sur `accounts`, `calendar`, `posts`, `overview`, `stats`, `videos`,
   `inbox/accounts`, `inbox/comments`, `assets`, `proposals`, `proposals/count` (sans `org_id`). Valeurs, séparées par
-  des virgules : `all` (mes comptes + groupes partagés avec moi, tous espaces) | `perso` | `org:12` | `org:12/group:3`
+  des virgules : `all` (mes comptes + groupes partagés avec moi) | `perso` | `-N` | `user:N` | `org:12` (traduit
+  comme un `org_id`) | `org:12/group:3`
   (ou `group:3`) | `acc:tiktok:7`. Chaque élément est vérifié (404 s'il n'est pas visible, 400 s'il est mal écrit).
   Un périmètre combiné est **en lecture seule** : une écriture se fait avec l'`org_id` du compte (403 sinon).
   Sans `scope`, rien ne change (`org_id`, `group_id`, `account` comme avant).
@@ -231,8 +234,9 @@ premier compte connecté et peut être renommé.
   à chaque écriture (création, ajout de cible, modification, annulation…) → `403` en « Lecture seule ».
 - **Partage par groupe** (rôles : `admin` « Admin », `editor` « Peut publier », `viewer` « Lecture seule ») :
   `GET /groups/{id}/shares`, `POST /groups/{id}/shares {email, role}` (en attente jusqu'à acceptation ; déjà acceptée :
-  rôle mis à jour), `DELETE /groups/{id}/shares/{share_id}`. Le partage « tout l'espace » (`POST /shares`) reste
-  pour la compatibilité, mais n'est plus proposé.
+  rôle mis à jour), `DELETE /groups/{id}/shares/{share_id}`. L'ancienne route `POST /shares` (un compte ou « tout »)
+  reste pour la compatibilité : elle range les comptes dans un groupe « Accès de <e-mail> » partagé, jamais plus. Les
+  routes `/team…` (équipes de cm) n'existent plus.
 - **Invitations reçues** : `GET /invitations` → `[{id, group_id, group_name, group_color, role, role_label, owner,
   invited_by, accounts, created_at}]`, `POST /invitations/{id}/accept` (→ `org_id`), `POST /invitations/{id}/decline`.
 - **Profil et apparence** : `GET /profile` → `{perso_name, palette: "warm"|"ocean"|"forest", theme: "system"|"light"|"dark",
@@ -241,11 +245,11 @@ premier compte connecté et peut être renommé.
   thème. Chaque appareil garde une copie locale (affichage immédiat) et ne réapplique que si `prefs_rev` a changé
   (l'app propose alors l'icône assortie à la couleur).
 - **« À valider »** : `GET /proposals/count` → `{open, by_group: {"<group_id>": n}}` (cacher l'onglet d'un groupe à 0).
-- **Stockage** : une publication est rangée dans le Drive de l'espace du compte, donc chez son propriétaire. S'il n'a
+- **Stockage** : une publication est rangée dans le Drive du tiroir du compte, donc chez son propriétaire. S'il n'a
   pas de Drive : `409 {"code": "storage_required", "owner": "<nom>", "message"}`.
 
 ## 9. Stockage Drive (obligatoire pour publier)
-Chaque espace (perso ou équipe) range ses vidéos dans **son** Google Drive, par la même connexion que l'archivage
+Chaque personne (son tiroir) range ses vidéos dans **son** Google Drive, par la même connexion que l'archivage
 (« Connecter Google Drive », droit `drive.file` : Chapote ne voit et ne supprime que ce qu'il a créé).
 Dossier : automatique. À la connexion, Chapote crée « cm.chapote.fr » à la racine du Drive (le nom peut être
 changé, le dossier déplacé : il est suivi par son identifiant, `storage.folder_url`) et y range

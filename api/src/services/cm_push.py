@@ -8,8 +8,8 @@ Lit ce qui vient de se passer (15 dernières minutes) sans toucher au code de pu
 - brouillons préparés depuis le Drive → « Nouvelles vidéos à valider » ;
 - stockage Drive à 90 % / 100 %, compte à reconnecter, nouvelles permissions à accorder.
 Chaque événement est réservé dans `cm_push_events` (clé unique) avant l'envoi : jamais deux fois.
-Destinataires : les personnes qui voient le compte (espace perso : son propriétaire ; équipe : ses
-membres, selon leur périmètre cm).
+Destinataires : les personnes qui voient le compte (son propriétaire, et les personnes à qui un groupe qui le
+contient est partagé, selon leur périmètre cm).
 
 Types et règles : services/cm_notif_catalog.py ; réglages de chaque personne (les mêmes sur tous ses
 appareils, exceptions par compte) : services/cm_notif_prefs.py. La cloche reçoit tout (une ligne
@@ -110,7 +110,8 @@ class _Audience:
 
     async def _people(self, row) -> list[User]:
         """Personnes actives qui peuvent voir le tiroir de `row` : son propriétaire et les personnes qui ont accepté un
-        partage de l'un de ses groupes (équipe pas encore migrée : ses membres)."""
+        partage de l'un de ses groupes (compte TikTok / YouTube d'une équipe de l'Espace client chapote.fr : ses
+        membres)."""
         if row.organization_id is None:
             key = ("user", row.owner_user_id)
             if key not in self._members:
@@ -469,15 +470,9 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
                                         link.id * 10000 + (link.storage_alert_seq or 0) % 10000)
         if not (phone or bell):
             continue
-        if link.organization_id is None:
-            uids = [link.owner_user_id]
-        else:
-            uids = list((await db.execute(select(Membership.user_id).where(
-                Membership.organization_id == link.organization_id))).scalars())
-        # Identifiant de tiroir relatif aux destinataires (comme toutes les sorties) : un Drive de tiroir ne prévient
-        # que son propriétaire (null, le sien) ; une équipe pas encore migrée garde son identifiant.
-        from src.services.cm_access import space_of
-        data = {"type": "storage", "state": link.storage_alert, "org_id": space_of(link, link.owner_user_id)}
+        # Un Drive ne prévient que son propriétaire ; identifiant de tiroir relatif à lui (null, le sien).
+        uids = [link.owner_user_id]
+        data = {"type": "storage", "state": link.storage_alert, "org_id": None}
         common = dict(key="storage", data=data, bell_data=data, phone=phone, bell=bell, tag="storage",
                       group=f"drive:{link.id}:{link.storage_alert}")      # « plein » part même après « presque plein »
         if link.storage_alert == "full":

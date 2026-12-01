@@ -82,7 +82,6 @@ def test_compat_mappings():
         "tiktok": "tiktok", "youtube": "youtube", "instagram": "instagram_api", "threads": "threads",
         "facebook": "facebook"}
     assert [a.name for a in platforms.ALL if a.pulls_media] == ["instagram", "threads", "facebook"]
-    assert [a.name for a in platforms.ALL if not a.reconnect_by_member] == ["instagram"]
     assert [a.name for a in platforms.ALL if a.connect_explicit_only] == ["tiktok", "youtube"]
     assert [a.name for a in platforms.ALL if a.clears_token_on_invalid] == ["instagram", "threads", "facebook"]
     assert {a.name: a.stats_metrics for a in platforms.ALL if a.stats_metrics is not None} == {
@@ -182,8 +181,6 @@ def test_adapter_model_is_mapped(adapter):
             "created_at", "scopes"} <= cols
     if adapter.meta_user_attr:
         assert adapter.meta_user_attr in cols
-    for m in adapter.space_models:
-        sa_inspect(m)
 
 
 @pytest.mark.parametrize("adapter", ADAPTERS, ids=IDS)

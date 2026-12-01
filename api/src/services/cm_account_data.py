@@ -52,7 +52,6 @@ from src.models.cm import (
     CmGroupShare,
     CmKeywordRule,
     CmKeywordSend,
-    CmMemberRole,
     CmPost,
     CmTarget,
     CmTransfer,
@@ -133,9 +132,9 @@ async def on_reconnect(db: AsyncSession, platform: str, acc) -> int:
 
 async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str], tenant, user,
                                  *, app_id: Optional[str] = None, username: Optional[str] = None):
-    """Connexion d'un compte absent de cet espace mais gardé DÉCONNECTÉ ailleurs chez la personne (ses comptes,
-    ou ceux d'une équipe dont elle est membre) : il retourne chez son propriétaire, avec ses groupes et son
-    planning en attente. Rend (compte, tenant de son espace) si la personne peut l'y reconnecter ; 409
+    """Connexion d'un compte absent de cet espace mais gardé DÉCONNECTÉ ailleurs chez la personne (ses comptes, ceux
+    d'un groupe partagé avec elle, ou ceux d'une équipe de l'Espace client chapote.fr dont elle est membre) : il
+    retourne chez son propriétaire, avec ses groupes et son planning en attente. Rend (compte, tenant de son espace) si la personne peut l'y reconnecter ; 409
     `account_disconnected_elsewhere` si elle n'en a pas le droit ; None si rien (nouvelle ligne, comme avant).
     Avant, une deuxième ligne était créée ici et l'ancienne restait seule dans ses groupes (groupes « fantômes »)."""
     from sqlalchemy import or_
@@ -292,10 +291,6 @@ async def _drop_group(db: AsyncSession, g: CmGroup) -> None:
             else CmKeywordRule.owner_user_id == g.owner_user_id))).scalars().all():
         if rule.groups and g.id in rule.groups:
             rule.groups = [x for x in rule.groups if x != g.id]
-    if g.organization_id:
-        for r in (await db.execute(select(CmMemberRole).where(CmMemberRole.organization_id == g.organization_id))).scalars():
-            if r.group_ids and g.id in r.group_ids:
-                r.group_ids = [x for x in r.group_ids if x != g.id]
     for link in (await db.execute(select(CmDriveLink).where(
             CmDriveLink.organization_id == g.organization_id if g.organization_id
             else CmDriveLink.owner_user_id == g.owner_user_id))).scalars():
@@ -377,10 +372,6 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
             else CmKeywordRule.owner_user_id == acc.owner_user_id))).scalars().all():
         if rule.accounts and key in rule.accounts:
             rule.accounts = [x for x in rule.accounts if x != key]
-    if acc.organization_id:
-        for r in (await db.execute(select(CmMemberRole).where(CmMemberRole.organization_id == acc.organization_id))).scalars():
-            if r.account_keys and key in r.account_keys:
-                r.account_keys = [x for x in r.account_keys if x != key]
     for link in (await db.execute(select(CmDriveLink).where(
             CmDriveLink.organization_id == acc.organization_id if acc.organization_id
             else CmDriveLink.owner_user_id == acc.owner_user_id))).scalars():

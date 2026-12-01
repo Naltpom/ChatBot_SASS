@@ -25,15 +25,17 @@ Les clients envoient et reçoivent `org_id` pour désigner un espace. On garde c
 - **`-N` (négatif) = le tiroir de la personne N** (partagé avec moi) ;
 - un `org_id > 0` (anciens clients, routines claude-cloud `org_id=3`) est **traduit** en son propriétaire
   (`organizations.owner_user_id`) : moi → `null`, une autre personne → `-N`, sans partage → 404. Pendant la transition
-  (avant la migration), une équipe qui a encore des données cm garde l'ancien chemin (Membership) pour ne rien casser.
+  (avant la migration), une équipe qui a encore des données cm gardait l'ancien chemin (Membership) ; retiré au
+  ménage du 01/12/2026.
 - Toutes les réponses (comptes, groupes, publications, `/spaces`, partages, adresses Google de la bibliothèque,
   notification « stockage plein »…) émettent l'identifiant de tiroir relatif à la personne qui lit : `null` pour ce
   qui est à elle, `-N` sinon. Plus jamais d'id d'équipe > 0 pour des données cm après la migration.
-- « Équipe avec données cm » (ancien chemin, transition) = une ligne dans une table PROPRE à cm, la même liste que la
-  migration (`cm_fusion.CM_ONLY_MODELS` : Instagram, Threads, Facebook, publications cm, groupes, dossiers, Drive,
-  mots-clés, commentaires, propositions, adresses Google, données effacées, rôles cm). Une équipe qui n'a que des
-  comptes ou publications TikTok / YouTube (Espace client chapote.fr) est **hors de cm** : absente de `/spaces` et de
-  `scope=all`, son `org_id` est traduit en son propriétaire comme une équipe vide (tranché le 01/12, relecture finale).
+- « Équipe avec données cm » (ancien chemin, transition, **retiré au ménage du 01/12/2026**) = c'était une ligne dans
+  une table PROPRE à cm, la même liste que la migration (`cm_fusion.CM_ONLY_MODELS`, module supprimé au ménage :
+  Instagram, Threads, Facebook, publications cm, groupes, dossiers, Drive, mots-clés, commentaires, propositions,
+  adresses Google, données effacées, rôles cm). Une équipe qui n'a que des comptes ou publications TikTok / YouTube
+  (Espace client chapote.fr) est **hors de cm** : absente de `/spaces` et de `scope=all`, son `org_id` est traduit en
+  son propriétaire comme toute équipe (tranché le 01/12, relecture finale).
 - Équipe migrée (`cm_migrated_teams`) : son `org_id` désigne le tiroir de la personne qui a reçu ses données
   (`cm_migrated_teams.owner_user_id`), même si l'équipe change ensuite de propriétaire sur chapote.fr (transfer-owner) :
   les comptes, eux, ne bougent pas.
@@ -56,8 +58,9 @@ suis admin, le tiroir de cette personne (le compte entre dans son groupe, `conne
 elle qui en est propriétaire et dont le Drive reçoit les vidéos. Un groupe ne contient que des comptes de son
 propriétaire. Propriétaire au sens de `owns_account` (déconnecter, transférer ou changer de propriétaire, réglages du
 compte, supprimer ses données) : dans un tiroir, seulement la personne à qui il est ; l'admin du groupe qui y a
-connecté le compte n'en fait rien de cela (il publie et gère le groupe selon son rôle). Une équipe pas encore migrée
-garde l'ancienne règle (son administrateur, ou la personne qui a connecté le compte).
+connecté le compte n'en fait rien de cela (il publie et gère le groupe selon son rôle). Pendant la transition, une
+équipe pas encore migrée gardait l'ancienne règle (son administrateur, ou la personne qui a connecté le compte) ;
+retiré au ménage du 01/12/2026.
 
 ## Groupes
 - Partager = ajouter une personne à un groupe (rôle admin / editor / viewer). Plus de partage compte par compte :
@@ -68,9 +71,9 @@ garde l'ancienne règle (son administrateur, ou la personne qui a connecté le c
   plusieurs comptes sans nom. Sans nom choisi, un de ces groupes déjà partagé avec la même personne est réutilisé (les
   comptes s'y ajoutent).
 - cm ne crée plus d'équipe ni n'invite à une équipe : `POST /api/cm/team` et `POST /api/cm/team/{org_id}/members`
-  répondent 410 (« partagez un groupe depuis Partage ») ; la barrière d'accès (`cm_launch.invited`) ne lit plus que
-  les partages de groupe non refusés (et, pendant la transition, les membres et rôles cm d'une équipe qui a encore
-  des données cm).
+  ont répondu 410 pendant la transition, puis ont été supprimés au ménage du 01/12/2026 (avec toutes les routes
+  `/api/cm/team…`) ; la barrière d'accès (`cm_launch.invited`) ne lit plus que les partages de groupe non refusés
+  (les membres et rôles cm d'une équipe encore pleine, lus pendant la transition, ne le sont plus depuis le ménage).
 - Écritures dans un tiroir partagé : le rôle sur le tiroir (le plus haut de mes groupes) ne suffit jamais pour ce qui
   relève d'un groupe ou d'un compte précis : bibliothèque (vidéos, relecture, brouillons) = rôle sur le groupe du
   dossier ; relancer l'archivage de tout = seulement les publications dont je peux modifier chaque compte ;
@@ -171,7 +174,8 @@ ceux de l'équipe 3.
   propriétaire en a, les interfaces la prennent pour « mon tiroir » (`homeSpace` / `homeDrawer` de
   `shared/cm-core/spaces.ts`) : nouveau compte connecté, compte transféré ou repris, Drive (Stockage, bannière,
   `driveAlert`), Bibliothèque et adresses Google. Sinon un compte arriverait seul dans le perso vide avec un autre
-  Drive (bug Threads du 30/11). Après la migration, cette règle rend toujours mon tiroir ; à retirer à l'étape 6.
+  Drive (bug Threads du 30/11). Après la migration, cette règle rendait toujours mon tiroir : retirée au ménage du
+  01/12/2026 (`myDrawer`).
 - Photo d'un groupe : la photo envoyée, sinon la photo ACTUELLE du premier compte, sinon une ancienne adresse gardée
   par le serveur (il n'en écrit plus) ; une image qui ne charge pas laisse place à la suivante (`groupPhotos`). Une
   invitation en attente et l'aperçu d'un lien demandent la photo envoyée (l'API la leur sert : `known`) ; un groupe
@@ -179,12 +183,21 @@ ceux de l'équipe 3.
   « garder » ou « revenir à la photo du compte » (`groupPatch` : `photo` = 'keep' | 'reset') ; une autre photo
   s'envoie comme image.
 
-## Routines (étape 5) et ménage (étape 6)
+## Routines (étape 5) et ménage (étape 6) — faits le 01/12/2026
 - claude-cloud : `org_id` retiré de `comptes/*/compte.json` (`diffusion.org_id`) et `scripts/chapote_cm.py` ne
-  l'envoie plus quand il est absent (l'API traduit encore `org_id=3` en attendant).
-- Ménage : routes de transition `/api/cm/debug/sources`, `move-account`, `fusion-inventory`, `delete-empty-team`,
-  `restore-source`, `fusion-migrate` retirées une fois la migration faite ; `ensure_shareable` et le chemin
-  « équipe avec données cm » de `_tenant` retirés (avec la part transition de `cm_launch.invited`) ; `POST /api/cm/team`
-  et `POST /api/cm/team/{org_id}/members` (410 depuis le 01/12) supprimées, avec le reste des routes `/team` quand plus
-  aucune équipe n'a de données cm. `org_id` > 0 reste accepté et traduit pour toujours (cm.json commités). Les colonnes `organization_id` des tables cm restent (vides) : les
-  supprimer touche aussi des tables partagées avec chapote.fr ; décision reportée.
+  l'envoie plus quand il est absent (l'API traduit toujours `org_id=3`).
+- Ménage (**fait le 01/12/2026**, migration appliquée le même jour) : routes de transition `/api/cm/debug/sources`,
+  `move-account`, `fusion-inventory`, `delete-empty-team`, `restore-source`, `fusion-migrate` retirées, avec
+  `services/cm_fusion.py` ; `ensure_shareable`, `recompute_member`, `team_has_cm_data`, `adopt_orphan_links` et le
+  chemin « équipe avec données cm » retirés de `_tenant`, `home_org`, `_all_tenants`, `resolve_scope`, `/spaces`,
+  Partage (`cm_sharing` : plus d'`other_access` ni de `full_access`), `cm_launch.invited` et `enrich` (plus aucune
+  lecture de `cm_member_roles` : table gardée, vide) ; routes `/api/cm/team…` supprimées (création, invitations,
+  rôles, retrait, vue d'équipe), ainsi que `PATCH /google-identities/{id}` (une adresse Google relie toujours à mon
+  tiroir) et le transfert direct « vers un de mes espaces » (`to_perso` / `to_org_id` : changer de propriétaire se
+  fait vers une personne, qui accepte). Un filtre `group_id` sur un groupe du tiroir qui ne m'est pas partagé répond
+  404 (comme `GET /groups`, qui ne le montre pas). Côté interfaces : `homeSpace` / `homeDrawer` / `ownDrawer` retirés de `shared/cm-core/spaces.ts`
+  (`myDrawer`). Gardés exprès : `org_id` > 0 accepté et traduit pour toujours (cm.json commités) par
+  `cm_access.org_drawer_owner` (`cm_migrated_teams.owner_user_id`, sinon `organizations.owner_user_id`) ; le chemin
+  d'équipe des modules TikTok / YouTube de l'Espace client chapote.fr (`teams=True`) ; les lignes TikTok / YouTube
+  d'une équipe chapote.fr vues par ses membres (`_tenant_of`). Les colonnes `organization_id` des tables cm restent
+  (vides) : les supprimer touche aussi des tables partagées avec chapote.fr ; décision reportée.

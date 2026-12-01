@@ -36,7 +36,6 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy import update as sa_update
-from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services.cm_launch import gate as cm_launch_gate
@@ -78,7 +77,7 @@ from src.models.cm import (
     IgDeletionRequest,
     InstagramAccount,
 )
-from src.models.user import Membership, Organization, User
+from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_account_data
@@ -293,63 +292,37 @@ async def config(user: User = Depends(get_cm_user)):
 @router.get("/spaces")
 async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Tiroirs que je vois : le mien (`org_id: null`), puis un élément par personne qui m'a partagé des groupes
-    (`org_id: -N`, « Comptes de <nom> », comptes partagés seulement, son stockage en lecture). Pendant la transition,
-    une équipe qui a encore des données cm garde son élément d'avant. `accounts` : nombre de comptes connectés."""
+    (`org_id: -N`, « Comptes de <nom> », comptes partagés seulement, son stockage en lecture). `accounts` : nombre de
+    comptes connectés."""
     from src.models.cm import CmProfile
 
-    async def count(org_id, owner_id) -> int:
+    async def count(owner_id) -> int:
         n = 0
         for model in (a.model for a in platforms.ALL):
-            cond = model.organization_id == org_id if org_id else (
-                (model.owner_user_id == owner_id) & model.organization_id.is_(None))
-            n += (await db.execute(select(func.count()).select_from(model).where(cond, model.revoked_at.is_(None)))).scalar() or 0
+            n += (await db.execute(select(func.count()).select_from(model).where(
+                model.owner_user_id == owner_id, model.revoked_at.is_(None)))).scalar() or 0
         return n
 
     prof = await db.get(CmProfile, user.id)
     # Nom de mon tiroir : celui choisi par la personne, sinon null (les clients affichent « Mes comptes »).
     out = [{"org_id": None, "name": (prof.perso_name if prof else None) or None, "role": None, "cm_role": "admin", "group_ids": None,
-            "owner": True, "owner_name": None, "accounts": await count(None, user.id)}]
-    guest: set = set()
+            "owner": True, "owner_name": None, "accounts": await count(user.id)}]
     for t in await cm_access._all_tenants(db, user):
-        if t.org_id or t.owner_user_id == user.id:
+        if t.owner_user_id == user.id:
             continue
         owner = await db.get(User, t.owner_user_id)
         name = cm_share_display_name(owner)
         out.append({"org_id": t.space_id, "name": f"Comptes de {name}", "role": None, "cm_role": t.cm_role,
                     "group_ids": t.group_ids, "owner": False, "owner_name": name,
                     "accounts": len(await cm.tenant_accounts(db, t))})
-        guest.add(t.space_id)
-    # Transition : équipes dont je suis membre et qui ont encore des données cm (elles passeront chez leur propriétaire).
-    rows = (await db.execute(
-        select(Organization, Membership).join(Membership, Membership.organization_id == Organization.id)
-        .where(Membership.user_id == user.id, Organization.is_active.is_(True)).order_by(Organization.name)
-    )).all()
-    for o, m in rows:
-        if not await cm_access.team_has_cm_data(db, o.id):
-            continue
-        t = await cm_access.enrich(db, Tenant(o.id, None, m.role), user, m.role)
-        owner = await db.get(User, o.owner_user_id) if o.owner_user_id != user.id else None
-        out.append({"org_id": o.id, "name": o.name, "role": m.role, "cm_role": t.cm_role, "group_ids": t.group_ids,
-                    "owner": o.owner_user_id == user.id,
-                    "owner_name": (owner.name or owner.email) if owner else None,
-                    "accounts": await count(o.id, None)})
     # Stockage Drive de chaque tiroir (valeurs connues, sans appel à Google ici) : celui de son propriétaire.
-    elsewhere = any((sp["accounts"] or 0) > 0 for sp in out if sp["org_id"] is not None and sp["org_id"] > 0)
     for sp in out:
-        org_id = sp["org_id"] if sp["org_id"] and sp["org_id"] > 0 else None
-        owner_id = None if org_id else (-sp["org_id"] if sp["org_id"] else user.id)
-        st = await cm_storage.status_of(db, org_id, owner_id)
+        st = await cm_storage.status_of(db, None, -sp["org_id"] if sp["org_id"] else user.id)
         sp["storage"] = {**{k: st[k] for k in ("connected", "email", "folder_url", "quota_gb", "used_bytes",
                                                "drive_free_bytes", "retention", "delete_after_days", "state")},
                          "count": len(st["storages"])}
-        if sp["org_id"] in guest:
+        if sp["org_id"] is not None and sp["storage"]["state"] == "missing":
             # Tiroir partagé avec moi : son Drive est l'affaire de son propriétaire, rien à me réclamer.
-            if sp["storage"]["state"] == "missing":
-                sp["storage"]["state"] = "ok"
-                sp["storage"]["not_needed"] = True
-        # Mon tiroir vide alors que mes comptes sont encore dans une équipe (transition) : rien à y publier, donc pas
-        # de Drive à réclamer (« not_needed » ; les apps le lisent comme « ok »).
-        if sp["org_id"] is None and not sp["accounts"] and elsewhere and sp["storage"]["state"] == "missing":
             sp["storage"]["state"] = "ok"
             sp["storage"]["not_needed"] = True
     return out
@@ -436,31 +409,20 @@ async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) 
                 groups.setdefault((p, aid), []).append(gid)
     tenants: dict = {}
     for (p, a), v in zip(accounts, out):
-        k = (a.organization_id, a.owner_user_id)
+        k = a.owner_user_id
         if k not in owners:
-            uid = a.owner_user_id
-            if a.organization_id:
-                org = await db.get(Organization, a.organization_id)
-                uid = org.owner_user_id if org else None
-            u = await db.get(User, uid) if uid else None
-            owners[k] = {"name": (u.name or u.email) if u else None, "you": uid == user.id}
+            u = await db.get(User, k) if k else None
+            owners[k] = {"name": (u.name or u.email) if u else None, "you": k == user.id}
             tenants[k] = await _tenant_of(db, user, a)
         t = tenants[k]
         # can_manage : droits réservés au propriétaire du compte (déconnecter, changer de propriétaire, réglages).
-        # can_reconnect : même règle que POST …/oauth/start (connect_group sans groupe) dans l'espace du compte :
-        # l'administrateur ; pour TikTok et YouTube, aussi un membre sans rôle cm explicite (explicit_only).
-        role = getattr(t, "cm_role", "admin")
+        # can_reconnect : même règle que POST …/oauth/start (connect_group sans groupe) dans le tiroir du compte :
+        # son administrateur.
         v.update({"org_id": cm_access.space_of(a, user.id), "owner": owners[k]["name"], "mine": owners[k]["you"],
                   "groups": sorted(g for g in groups.get((p, a.id), []) if t is not None and cm_access.group_allowed(t, g)),
                   "role": cm_access.role_for(t, p, a.id) if t is not None else "viewer",
                   "can_manage": t is not None and cm_access.owns_account(t, p, a, user),
-                  "can_reconnect": t is not None and (role == "admin" or (_reconnect_by_member(p) and not getattr(t, "cm_explicit", False)))})
-
-
-def _reconnect_by_member(platform: str) -> bool:
-    """Un membre sans rôle cm explicite peut reconnecter (tout sauf Instagram) ; plateforme inconnue : oui."""
-    a = platforms.find(platform)
-    return a is None or a.reconnect_by_member
+                  "can_reconnect": t is not None and getattr(t, "cm_role", "admin") == "admin"})
 
 
 def _sort_rows(rows: list, sort: str, order: str, value) -> list:
@@ -618,7 +580,12 @@ async def _get_group(db: AsyncSession, tenant: Tenant, group_id: int, *, lock: b
 
 
 async def _in_group(db: AsyncSession, tenant: Tenant, group_id: int, accounts):
-    await _get_group(db, tenant, group_id)
+    """Comptes de ce groupe parmi `accounts` ; un groupe du tiroir qui ne m'est pas partagé est introuvable (comme
+    GET /groups, qui ne le montre pas)."""
+    group = await _get_group(db, tenant, group_id)
+    subs = tenant.tenants if getattr(tenant, "multi", False) else [tenant]
+    if not any(cm_access._same_tenant(group, t) and cm_access.group_allowed(t, group.id) for t in subs):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Groupe introuvable")
     members = set((await db.execute(
         select(CmGroupAccount.platform, CmGroupAccount.account_id).where(CmGroupAccount.group_id == group_id)
     )).all())
@@ -1687,226 +1654,6 @@ async def debug_instagram_accounts(username: str = Query(..., min_length=2, max_
     return out
 
 
-@router.get("/debug/sources")
-async def debug_sources(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
-                        _: User = Depends(get_routine_user)):
-    """Dossiers de la bibliothèque d'un espace, retirés compris (maintenance, jeton de service)."""
-    from src.models.cm import CmDriveLink, CmSource
-    cond = CmSource.organization_id == org_id if org_id else CmSource.organization_id.is_(None)
-    rows = (await db.execute(select(CmSource).where(cond).order_by(CmSource.id))).scalars().all()
-    archive = set((await db.execute(select(CmDriveLink.source_id).where(CmDriveLink.source_id.is_not(None)))).scalars())
-    return [{"id": s.id, "name": s.name, "folder_id": s.folder_id, "group_id": s.group_id, "owner_user_id": s.owner_user_id,
-             "revoked_at": cm.iso(s.revoked_at), "storage_folder": s.id in archive} for s in rows]
-
-
-class MoveAccountIn(BaseModel):
-    platform: PlatformName
-    account_id: int
-    org_id: int
-    dry_run: bool = True
-
-
-@router.post("/debug/move-account")
-async def debug_move_account(body: MoveAccountIn, db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
-    """Maintenance : compte connecté dans les comptes perso de quelqu'un alors que ses autres comptes sont dans son
-    équipe ; il les rejoint (planning à venir, chiffres, vidéos ; mêmes règles qu'un changement de propriétaire).
-    Refusé sauf si l'équipe appartient à la même personne."""
-    from src.models.user import Organization
-    from src.routers.tiktok import Tenant as _T
-    acc = await db.get(platforms.get(body.platform).model, body.account_id)
-    org = await db.get(Organization, body.org_id)
-    if acc is None or org is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte ou équipe introuvable")
-    if acc.organization_id is not None or acc.owner_user_id != org.owner_user_id:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Seulement un compte perso vers l'équipe de la même personne.")
-    out = {"platform": body.platform, "account_id": acc.id, "name": cm.account_name(body.platform, acc),
-           "from_owner": acc.owner_user_id, "to_org": org.id, "dry_run": body.dry_run}
-    if not body.dry_run:
-        moved = await cm_access.move_account(db, body.platform, acc, _T(org.id, None, "admin"), org.owner_user_id)
-        await db.commit()
-        await cm_debug.record("account.move", platform=body.platform, account_id=acc.id, to_org=org.id)
-        out["moved"] = moved
-    return out
-
-
-@router.get("/debug/fusion-inventory")
-async def debug_fusion_inventory(db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
-    """Lecture seule, chiffres seulement (aucun e-mail ni contenu) : ce que la fusion « une personne = un seul
-    tiroir » toucherait. Par équipe ayant des données cm ou plusieurs membres : propriétaire, membres, rôles cm,
-    partages de groupes, groupes, comptes (actifs / déconnectés), publications, Drive, chatbots chapote.fr, et
-    publications TikTok / YouTube faites depuis chapote.fr (hors cm). Plus les comptes perso ayant des données cm."""
-    from src.models.bot import Bot
-    from src.models.cm import CmDriveLink, CmGroup, CmGroupShare, CmMemberRole, CmSource
-    from src.models.tiktok import TikTokPost
-    from src.models.user import Membership, Organization
-    from src.models.youtube import YouTubePost
-
-    async def count(stmt) -> int:
-        return (await db.execute(stmt)).scalar() or 0
-
-    async def accounts(cond_of) -> dict:
-        out = {}
-        for p_, m in ((a.name, a.model) for a in platforms.ALL):
-            act = await count(select(func.count()).select_from(m).where(cond_of(m), m.revoked_at.is_(None)))
-            off = await count(select(func.count()).select_from(m).where(cond_of(m), m.revoked_at.is_not(None)))
-            if act or off:
-                out[p_] = {"actifs": act, "deconnectes": off}
-        return out
-
-    orgs = []
-    for o in (await db.execute(select(Organization).order_by(Organization.id))).scalars():
-        acc = await accounts(lambda m: m.organization_id == o.id)
-        members = await count(select(func.count()).select_from(Membership).where(Membership.organization_id == o.id))
-        groups = await count(select(func.count()).select_from(CmGroup).where(CmGroup.organization_id == o.id))
-        posts = await count(select(func.count()).select_from(CmPost).where(CmPost.organization_id == o.id))
-        if not (acc or groups or posts or members > 1):
-            continue
-        roles = (await db.execute(select(CmMemberRole).where(CmMemberRole.organization_id == o.id))).scalars().all()
-        shares = (await db.execute(select(CmGroupShare.status, func.count()).join(CmGroup, CmGroup.id == CmGroupShare.group_id)
-                                   .where(CmGroup.organization_id == o.id).group_by(CmGroupShare.status))).all()
-        tt_cm = select(CmTarget.tiktok_post_id).where(CmTarget.tiktok_post_id.is_not(None))
-        yt_cm = select(CmTarget.youtube_post_id).where(CmTarget.youtube_post_id.is_not(None))
-        orgs.append({
-            "org_id": o.id, "active": o.is_active, "owner_user_id": o.owner_user_id, "membres": members,
-            "roles_cm": {"total": len(roles), "limites_groupes": sum(1 for r in roles if r.group_ids),
-                         "limites_comptes": sum(1 for r in roles if r.account_keys)},
-            "partages_groupes": {st: n for st, n in shares}, "groupes": groups, "comptes": acc, "publications_cm": posts,
-            "drive": await count(select(func.count()).select_from(CmDriveLink).where(CmDriveLink.organization_id == o.id,
-                                                                                      CmDriveLink.revoked_at.is_(None))),
-            "dossiers": await count(select(func.count()).select_from(CmSource).where(CmSource.organization_id == o.id,
-                                                                                    CmSource.revoked_at.is_(None))),
-            "chatbots_chapote": await count(select(func.count()).select_from(Bot).where(Bot.organization_id == o.id)),
-            "tiktok_hors_cm": await count(select(func.count()).select_from(TikTokPost).where(
-                TikTokPost.organization_id == o.id, TikTokPost.id.not_in(tt_cm))),
-            "youtube_hors_cm": await count(select(func.count()).select_from(YouTubePost).where(
-                YouTubePost.organization_id == o.id, YouTubePost.id.not_in(yt_cm))),
-        })
-    perso_users = set()
-    for m in [a.model for a in platforms.ALL] + [CmGroup, CmPost]:
-        perso_users |= set((await db.execute(select(m.owner_user_id).where(m.owner_user_id.is_not(None),
-                                                                            m.organization_id.is_(None)).distinct())).scalars())
-    both = []
-    org_owners = {o["owner_user_id"] for o in orgs if o["comptes"] or o["groupes"]}
-    for uid in sorted(perso_users):
-        acc = await accounts(lambda m, uid=uid: (m.owner_user_id == uid) & m.organization_id.is_(None))
-        if uid in org_owners and acc:
-            both.append({"user_id": uid, "comptes_perso": acc})
-    return {"equipes": orgs, "personnes_avec_donnees_perso": len(perso_users),
-            "personnes_avec_comptes_perso_ET_equipe": both}
-
-
-class FusionMigrateIn(BaseModel):
-    dry_run: bool = True
-    org_ids: Optional[list[int]] = Field(None, max_length=50)
-
-
-@router.post("/debug/fusion-migrate")
-async def debug_fusion_migrate(body: FusionMigrateIn, db: AsyncSession = Depends(get_db),
-                               user: User = Depends(get_routine_user)):
-    """Maintenance (jeton de service) : migration « une personne = un seul tiroir » (services/cm_fusion.py). Simulation
-    par défaut (tout est fait puis annulé, rapport complet) ; `dry_run: false` applique, sauf perte d'accès inexpliquée
-    ou contrôle en échec (409, rien n'est écrit). `org_ids` limite aux équipes données. Relancer ne fait rien de plus."""
-    from src.services import cm_fusion
-    by = user.id                       # la session est validée ou annulée par la migration : lu avant
-    report = await cm_fusion.migrate(db, dry_run=body.dry_run, org_ids=body.org_ids)
-    if not body.dry_run and not report["applique"] and (report["equipes"] or report["bloquants"]):
-        raise HTTPException(status.HTTP_409_CONFLICT, {
-            "code": "fusion_refused", **report,
-            "message": "Migration refusée : une perte d'accès ou un contrôle en échec (voir « bloquants ») ; rien n'a été écrit."})
-    if report["applique"]:
-        await cm_debug.record("fusion.migrate", by=by, teams=[t["equipe"] for t in report["equipes"]],
-                              moved={t["equipe"]: sum(t["deplacees"].values()) for t in report["equipes"]})
-    return report
-
-
-class DeleteTeamIn(BaseModel):
-    org_id: int
-    dry_run: bool = True
-
-
-# Lignes rattachées à une équipe qui ne l'empêchent pas d'être « vide » : son propriétaire et ses réglages d'accès
-# (supprimés avec elle), et ce qui garde seulement une trace (mis à NULL par la base).
-_TEAM_OWN = {"memberships", "cm_member_roles"}
-_TEAM_TRACE = {"cm_erased_data", "cm_google_identities"}
-
-
-@router.post("/debug/delete-empty-team")
-async def debug_delete_empty_team(body: DeleteTeamIn, db: AsyncSession = Depends(get_db),
-                                  user: User = Depends(get_routine_user)):
-    """Maintenance : supprimer une équipe VIDE de la personne du jeton de service (créée en trop). Refusé dès qu'il
-    reste quoi que ce soit : compte (même déconnecté), publication, groupe, Drive, dossier, mot-clé, chatbot
-    chapote.fr, abonnement, invitation, ou un autre membre que son propriétaire. `dry_run` par défaut."""
-    from src.core.database import Base
-    from src.models.user import Membership, Organization
-    org = await db.get(Organization, body.org_id)
-    if org is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Équipe introuvable")
-    if org.owner_user_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seulement une équipe dont vous êtes propriétaire.")
-    blockers: dict[str, int] = {}
-    for table in Base.metadata.tables.values():
-        if table.name in _TEAM_TRACE:
-            continue
-        for fk in table.foreign_keys:
-            if fk.column.table.name != "organizations":
-                continue
-            cond = table.c[fk.parent.name] == org.id
-            if table.name == "memberships":
-                cond = cond & (table.c["user_id"] != org.owner_user_id)
-            if table.name == "cm_member_roles":
-                continue
-            n = (await db.execute(select(func.count()).select_from(table).where(cond))).scalar() or 0
-            if n:
-                blockers[f"{table.name}.{fk.parent.name}"] = n
-    out = {"org_id": org.id, "name": org.name, "empty": not blockers, "blockers": blockers, "dry_run": body.dry_run}
-    if blockers:
-        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "team_not_empty", **out,
-                            "message": "Cette équipe n'est pas vide : rien n'a été supprimé."})
-    if not body.dry_run:
-        from src.models.cm import CmMemberRole
-        await db.execute(sa_delete(CmMemberRole).where(CmMemberRole.organization_id == org.id))
-        await db.execute(sa_delete(Membership).where(Membership.organization_id == org.id))
-        await db.delete(org)
-        await db.commit()
-        await cm_debug.record("team.delete_empty", org=body.org_id, by=user.id)
-        out["deleted"] = True
-    return out
-
-
-class RestoreSourceIn(BaseModel):
-    source_id: int
-    dry_run: bool = True
-
-
-@router.post("/debug/restore-source")
-async def debug_restore_source(body: RestoreSourceIn, db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
-    """Maintenance : dossier retiré de la bibliothèque par erreur. Il est remis, et les publications à venir que son
-    retrait avait annulées (même instant, à la minute près, vidéo venant de ce dossier) sont reprogrammées."""
-    from datetime import timedelta as _td
-    from src.models.cm import CmAsset, CmSource
-    src = await db.get(CmSource, body.source_id)
-    if src is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dossier introuvable")
-    if src.revoked_at is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce dossier n'est pas retiré.")
-    at = src.revoked_at
-    post_ids = select(CmPost.id).where(CmPost.asset_id.in_(select(CmAsset.id).where(CmAsset.source_id == src.id)))
-    targets = (await db.execute(select(CmTarget).where(
-        CmTarget.post_id.in_(post_ids), CmTarget.status == T_CANCELLED, CmTarget.fail_reason.is_(None),
-        CmTarget.updated_at >= at - _td(seconds=5), CmTarget.updated_at <= at + _td(seconds=60),
-        CmTarget.scheduled_at > utcnow()))).scalars().all()
-    out = {"source": src.id, "name": src.name, "revoked_at": cm.iso(at), "targets": len(targets),
-           "items": [{"id": t.id, "post_id": t.post_id, "platform": t.platform, "scheduled_at": cm.iso(t.scheduled_at)}
-                     for t in sorted(targets, key=lambda x: x.scheduled_at)], "dry_run": body.dry_run}
-    if not body.dry_run:
-        for t in targets:
-            t.status = T_SCHEDULED
-        src.revoked_at = None
-        await db.commit()
-        await cm_debug.record("library.restore_source", source=src.id, targets=len(targets))
-    return out
-
-
 class ReattachIn(BaseModel):
     from_id: int
     into_id: int
@@ -1914,12 +1661,11 @@ class ReattachIn(BaseModel):
 
 @router.post("/debug/instagram-reattach")
 async def debug_instagram_reattach(body: ReattachIn, db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
-    """Maintenance (jeton de service) : un compte reconnecté par erreur dans l'espace perso de son propriétaire
-    (nouvelle ligne `from_id`) reprend sa ligne d'origine déconnectée (`into_id`) dans son équipe : jetons et
-    permissions copiés, ligne d'origine réactivée (groupes, mots-clés, historique), publications à venir annulées
-    par la déconnexion remises en programmation ; la nouvelle ligne est déconnectée.
-    Refusé sauf : même compte Instagram, ligne d'origine déconnectée, et même propriétaire des deux espaces."""
-    from src.models.user import Organization
+    """Maintenance (jeton de service) : un compte reconnecté par erreur en double chez son propriétaire (nouvelle
+    ligne `from_id`) reprend sa ligne d'origine déconnectée (`into_id`) : jetons et permissions copiés, ligne
+    d'origine réactivée (groupes, mots-clés, historique), publications à venir annulées par la déconnexion remises
+    en programmation ; la nouvelle ligne est déconnectée.
+    Refusé sauf : même compte Instagram, ligne d'origine déconnectée, et même propriétaire des deux lignes."""
     src_acc = await db.get(InstagramAccount, body.from_id)
     dst = await db.get(InstagramAccount, body.into_id)
     if src_acc is None or dst is None or src_acc.id == dst.id:
@@ -1930,12 +1676,8 @@ async def debug_instagram_reattach(body: ReattachIn, db: AsyncSession = Depends(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le compte à reprendre n'est pas connecté.")
     if dst.revoked_at is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "La ligne d'origine est encore connectée.")
-    def owner_of(a):
-        return a.owner_user_id
-    src_owner = owner_of(src_acc) or (await db.get(Organization, src_acc.organization_id)).owner_user_id
-    dst_owner = owner_of(dst) or (await db.get(Organization, dst.organization_id)).owner_user_id
-    if src_owner != dst_owner:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Les deux espaces n'ont pas le même propriétaire.")
+    if src_acc.owner_user_id is None or src_acc.owner_user_id != dst.owner_user_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Les deux lignes n'ont pas le même propriétaire.")
     for f in ("access_token_enc", "access_token_expires_at", "scopes", "ig_app_user_id", "name", "profile_picture_url",
               "account_type", "connected_by_user_id", "mode"):
         setattr(dst, f, getattr(src_acc, f))
@@ -1950,8 +1692,8 @@ async def debug_instagram_reattach(body: ReattachIn, db: AsyncSession = Depends(
         .values(status=T_SCHEDULED, fail_reason=None))).rowcount
     await db.commit()
     await cm_debug.record("instagram.reattach", from_id=src_acc.id, into_id=dst.id, username=dst.username,
-                          org=dst.organization_id, restored_targets=restored)
-    return {"ok": True, "account_id": dst.id, "org": dst.organization_id, "restored_targets": restored}
+                          owner=dst.owner_user_id, restored_targets=restored)
+    return {"ok": True, "account_id": dst.id, "owner": dst.owner_user_id, "restored_targets": restored}
 
 
 @router.post("/instagram/deauthorize")
@@ -2315,8 +2057,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
     if body.variant_of is not None:
         await _check_variant(db, tenant, body.variant_of, planned, illimite=bool(getattr(user, "is_superadmin", False)))
     # Stockage : un Drive relié obligatoire ; la vidéo envoyée doit tenir dans le stockage choisi pour ses comptes.
-    org = await db.get(Organization, tenant.org_id) if tenant.org_id else None
-    owner_id = org.owner_user_id if org else tenant.owner_user_id      # le Drive est celui du propriétaire du tiroir
+    owner_id = tenant.owner_user_id                                    # le Drive est celui du propriétaire du tiroir
     owner = await db.get(User, owner_id) if owner_id and owner_id != user.id else None
     await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, 0 if asset else size,
                                   [(t.platform, t.account_id) for t, _, _ in planned],
@@ -2845,8 +2586,8 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     now = utcnow()
     by_ref = bool(ref or ref_prefix)
     if org_id is None and request is not None and _bearer(request) is not None:
-        # Jeton de service sans org_id : tous les tiroirs qu'il voit (le sien, ceux partagés avec lui, équipes pas encore
-        # migrées), pour retrouver une publication par sa référence où qu'elle soit (comme GET /posts/{id}).
+        # Jeton de service sans org_id : tous les tiroirs qu'il voit (le sien, ceux partagés avec lui), pour retrouver
+        # une publication par sa référence où qu'elle soit (comme GET /posts/{id}).
         tenants = await cm_access._all_tenants(db, user)
     else:
         tenants = [await _tenant(db, user, org_id)]

@@ -63,7 +63,6 @@ class Adapter(PlatformAdapter):
     oauth_state_scope = "youtube_oauth"
     connect_explicit_only = True
     stats_metrics = ("followers", "views", "likes", "comments")
-    space_models = (YouTubeAccount, YouTubePost)
     has_rights_policy = True          # rights_refused redéfini (chaîne « domaine public seulement »)
     inbox_rank = 1
     inbox_sync_every = timedelta(minutes=5)

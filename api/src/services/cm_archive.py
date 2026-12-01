@@ -194,65 +194,6 @@ async def connect(db: AsyncSession, tenant, user, tok: dict, name: Optional[str]
     return link
 
 
-async def adopt_orphan_links(db: AsyncSession, user_id: int) -> Optional[int]:
-    """Le Drive suit les comptes de la personne. Cas réparé : Drive relié à ses comptes perso, qui sont VIDES, alors
-    que ses comptes sont dans l'unique équipe dont elle est propriétaire et qui n'a pas de Drive (équipe créée en
-    coulisse au premier partage, qui oubliait le Drive ; ou Drive relié depuis la vue « Tous » de l'app, qui
-    montrait le perso). Le Drive y passe avec ses publications archivées et son dossier de bibliothèque.
-    Rend l'org_id de l'équipe si quelque chose a bougé (sans valider : l'appelant commit)."""
-    from src.models.user import Organization
-    from src.services import platforms
-    models = tuple(a.model for a in platforms.ALL)
-    perso = list((await db.execute(select(CmDriveLink).where(
-        CmDriveLink.owner_user_id == user_id, CmDriveLink.organization_id.is_(None),
-        CmDriveLink.revoked_at.is_(None)))).scalars())
-    if not perso:
-        return None
-    for m in models:
-        if (await db.execute(select(m.id).where(m.owner_user_id == user_id, m.organization_id.is_(None),
-                                                m.revoked_at.is_(None)).limit(1))).first():
-            return None                       # ses comptes perso servent encore : rien ne bouge
-    candidates = []
-    for org_id in (await db.execute(select(Organization.id).where(Organization.owner_user_id == user_id,
-                                                                   Organization.is_active.is_(True)))).scalars():
-        has = False
-        for m in models:
-            if (await db.execute(select(m.id).where(m.organization_id == org_id, m.revoked_at.is_(None)).limit(1))).first():
-                has = True
-                break
-        if has:
-            candidates.append(org_id)
-    if len(candidates) != 1:
-        return None                           # aucune équipe, ou plusieurs : on ne devine pas
-    org_id = candidates[0]
-    if await links_of(db, org_id, None):
-        return None                           # l'équipe a déjà son Drive
-    ids = [x.id for x in perso]
-    for link in perso:
-        link.organization_id, link.owner_user_id = org_id, None
-        if link.source_id:
-            src = await db.get(CmSource, link.source_id)
-            if src is not None and src.organization_id is None and src.owner_user_id == user_id:
-                src.organization_id, src.owner_user_id = org_id, None
-    # Publications perso archivées dans ce Drive : elles le suivent (place utilisée comptée au bon endroit).
-    for post in (await db.execute(select(CmPost).where(CmPost.owner_user_id == user_id, CmPost.organization_id.is_(None),
-                                                       CmPost.archive.is_not(None)))).scalars():
-        if (post.archive or {}).get("link_id") in ids:
-            post.organization_id, post.owner_user_id = org_id, None
-    logger.info("cm : Drive de l'utilisateur %s passé de ses comptes perso (vides) à l'équipe %s", user_id, org_id)
-    return org_id
-
-
-async def adopt_orphan_links_all(db: AsyncSession) -> None:
-    """Passage horaire : chaque personne dont le Drive est resté sur des comptes perso vides."""
-    users = list((await db.execute(select(CmDriveLink.owner_user_id).where(
-        CmDriveLink.owner_user_id.is_not(None), CmDriveLink.organization_id.is_(None),
-        CmDriveLink.revoked_at.is_(None)).distinct())).scalars())
-    for uid in users:
-        if await adopt_orphan_links(db, uid) is not None:
-            await db.commit()
-
-
 async def _ensure_source(db: AsyncSession, link: CmDriveLink, user=None) -> None:
     """Dossier d'archives relié à la bibliothèque (lecture par le robot) : vidéos visibles, relecture possible."""
     if link.source_id or not link.root_folder_id or not gd.is_enabled():

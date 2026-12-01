@@ -21,10 +21,10 @@ Personne ──1─N──> Stockage Drive       attribuable à un groupe ou à 
   groupes du propriétaire (avec son rôle).
 - **Groupe** : photo, titre et description ; par défaut la photo et le nom du premier compte ajouté, à valider et
   modifiables.
-- La table `organizations` (et `memberships`) n'est plus lue par cm ; les colonnes `organization_id` des tables cm
-  restent vides (gardées pour un retour arrière, supprimées plus tard).
+- La table `organizations` (et `memberships`) n'est plus lue par cm, sauf pour traduire un ancien `org_id` en son
+  propriétaire ; les colonnes `organization_id` des tables cm restent vides (gardées, suppression reportée).
 
-## Inventaire de la production (01/12/2026, `GET /api/cm/debug/fusion-inventory`)
+## Inventaire de la production avant la migration (01/12/2026, route `fusion-inventory`, retirée au ménage)
 | Équipe | Propriétaire | Membres | Groupes | Comptes (actifs / déconnectés) | Publications cm | Hors cm |
 |---|---|---|---|---|---|---|
 | 3 « Espace de Nathan Provost » | Nathan | 2 (dont « Play Review » limité au groupe Neuron) | 5 | 16 / 2 | 229 | 95 TikTok, 2 YouTube |
@@ -47,7 +47,15 @@ Aucun chatbot chapote.fr dans ces équipes. Une seule personne a des comptes per
 4. **Interfaces** : site et app sans logique d'espace (`shared/cm-core/spaces.ts` simplifié), groupes avec photo,
    titre et description, page Partage = membres des groupes.
 5. **Routines claude-cloud** : `compte.json` → `diffusion.org_id` et `scripts/chapote_cm.py` sans équipe.
-6. **Ménage** : colonnes `organization_id` des tables cm et routes de maintenance de la transition supprimées.
+   **Fait le 01/12/2026.**
+6. **Ménage** : routes de maintenance de la transition et chemin « équipe avec données cm » supprimés ; colonnes
+   `organization_id` des tables cm gardées (vides, plus lues par cm ; leur suppression touche aussi des tables
+   partagées avec chapote.fr : décision reportée). **Fait le 01/12/2026** (détail : CM_FUSION_SPEC.md, « Routines
+   (étape 5) et ménage (étape 6) »).
+
+**État au 01/12/2026** : étapes 1 à 6 faites ; migration appliquée en production le 01/12/2026 (équipes 3 et 4 dans
+`cm_migrated_teams`, plus aucune équipe n'a de données cm). Un `org_id` > 0 reste accepté et traduit pour toujours en
+le tiroir de son propriétaire (cm.json commités des routines).
 
 ## Risques
 - Droits (étape 1) : le plus sensible ; d'où le calcul en double et la comparaison avant la bascule.
@@ -88,9 +96,9 @@ disconnected), « Supprimer les données » (code e-mail, copie masquée 365 j d
 Administration → RGPD), reconnexion automatique chez le propriétaire, Drive qui suit les comptes au premier partage
 et réparation `adopt_orphan_links`, nouveau compte rangé avec les autres (`cm_access.home_org`), dossier d'archives
 non retirable de la bibliothèque, module partagé `shared/cm-core` (recopié par `node shared/sync.mjs`, vérifié en
-CI), clés du navigateur `.v2` sur le site. Routes de maintenance (jeton de service) à retirer à l'étape 6 :
-`/api/cm/debug/sources`, `move-account`, `fusion-inventory`, `delete-empty-team`, `restore-source` (garder
-`events`, `instagram-accounts`, `instagram-reattach` si encore utiles).
+CI), clés du navigateur `.v2` sur le site. Routes de maintenance de la transition (`/api/cm/debug/sources`,
+`move-account`, `fusion-inventory`, `delete-empty-team`, `restore-source`, `fusion-migrate`) retirées au ménage du
+01/12/2026 ; gardées : `events`, `instagram-accounts`, `instagram-reattach`.
 
 **Travailler sur ce dépôt depuis une session cloud** :
 - Tests API : Python 3.11 (`python3.11 -m venv`, `pip install -r api/requirements.txt pytest pytest-asyncio` ;

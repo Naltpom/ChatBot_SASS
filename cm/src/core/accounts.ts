@@ -206,13 +206,12 @@ export function groupAddReport(counts: Partial<Record<'added' | 'already' | 'not
     complete: c('not_yours') + c('not_found') + c('full') + otherOwner === 0 }
 }
 
-/** Un tiroir de comptes proposé au choix (mots-clés Instagram…) : `org` à envoyer à l'API, `mine` (à moi, quel que
- *  soit son identifiant : pendant la transition, mon équipe a encore un identifiant > 0), `owner` (nom de l'autre
- *  personne, sinon null). */
+/** Un tiroir de comptes proposé au choix (mots-clés Instagram…) : `org` à envoyer à l'API, `mine` (à moi), `owner`
+ *  (nom de l'autre personne, sinon null). */
 export interface DrawerChoice { org: number | null; mine: boolean; owner: string | null }
 
 /** Tiroirs des comptes donnés, un par propriétaire, les miens d'abord (puis dans l'ordre des comptes). « À moi » se lit
- *  sur le compte (`mine`), jamais sur l'identifiant : un compte de mon équipe (id > 0) est à moi. */
+ *  sur le compte (`mine`), jamais sur l'identifiant. */
 export function drawerChoices(accounts: readonly { org_id?: number | null; mine?: boolean; owner?: string | null }[]): DrawerChoice[] {
   const byOrg = new Map<number | null, DrawerChoice>()
   for (const a of accounts) {

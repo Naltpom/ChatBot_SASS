@@ -161,7 +161,6 @@ const EN: Record<string, string> = {
   'Propriétaire': 'Owner',
   'Par un groupe': 'Through a group',
   'Proposé d’après le premier compte, comme la photo du groupe : modifiables ensuite dans Partage.': 'Suggested from the first account, like the group photo: you can change both later in Sharing.',
-  'Relier à ma bibliothèque': 'Link to my library',
   '{n} membres': '{n} members',
   '{n} membre': '{n} member',
   'Couleur (sans photo) · {couleur}': 'Colour (without a photo) · {couleur}',

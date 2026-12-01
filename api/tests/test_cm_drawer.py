@@ -4,8 +4,10 @@ Couvre :
 - tiroir partagé : une personne voit le tiroir d'une autre restreint aux groupes partagés avec elle (acceptés) ;
   « Lecture seule » n'écrit rien, « Peut publier » ne gère rien, aucun accès aux comptes hors des groupes partagés,
   404 sans partage ;
-- identifiants de tiroir : null (le mien), -N (celui de la personne N), traduction d'un org_id > 0 (équipe sans
-  données cm) en son propriétaire, équipe qui a encore des données cm gardée sur l'ancien chemin ;
+- identifiants de tiroir : null (le mien), -N (celui de la personne N), traduction d'un org_id > 0 (équipe) en son
+  propriétaire, toujours (plus de chemin d'équipe dans cm) ; équipe migrée (cm_migrated_teams) : le tiroir de qui a
+  reçu ses données, avant organizations.owner_user_id, pour cm et pour les modules TikTok / YouTube de chapote.fr ;
+- « Donner accès » refusé sur un compte d'une équipe de l'Espace client chapote.fr ;
 - partager sans équipe : ni Organization ni Membership, à l'envoi comme à l'acceptation ;
 - photo et description des groupes (défauts, PATCH, image envoyée, accès) ;
 - connexion d'un compte dans le groupe d'une autre personne (TikTok, YouTube, Instagram, Threads, Facebook).
@@ -182,10 +184,10 @@ async def test_drawer_ids_and_team_translation(pg_session, cmenv, tiktok):
     member = await _user(pg_session, "member@t.dev")
     # Équipe vide côté cm (ex. équipe 3 après la migration) : son id désigne le tiroir de sa propriétaire.
     empty_team = await _org(pg_session, owner, (member, "member"))
-    # Équipe qui a encore des données cm (avant la migration) : ancien chemin, par Membership.
+    # Équipe où une ligne propre à cm serait restée : plus de chemin d'équipe, son id est traduit comme les autres.
     old_team = await _org(pg_session, guest, (member, "member"))
     t1 = await _account(pg_session, org=old_team, by=guest, open_id="team-1")
-    pg_session.add(CmGroup(organization_id=old_team.id, name="Équipe", color="blue"))      # donnée propre à cm
+    pg_session.add(CmGroup(organization_id=old_team.id, name="Équipe", color="blue"))
     # Équipe de l'Espace client chapote.fr (seulement du TikTok) : hors de cm, jamais un espace dans cm.
     chapote_team = await _org(pg_session, guest, (member, "member"))
     await _account(pg_session, org=chapote_team, by=guest, open_id="chapote-1")
@@ -212,16 +214,19 @@ async def test_drawer_ids_and_team_translation(pg_session, cmenv, tiktok):
         assert _ids(await c.as_(guest).get(f"/api/cm/accounts?scope=user:{owner.id}/group:{g1['id']}")) == [a1.id]
         # Membre chapote.fr de l'équipe vide, sans partage cm : rien (cm ne lit plus les Memberships).
         assert (await c.as_(member).get(f"/api/cm/accounts?org_id={empty_team.id}")).status_code == 404
-        # Équipe qui a encore des données cm : son id est gardé, ses membres y ont accès comme avant.
-        r = await c.as_(member).get(f"/api/cm/accounts?org_id={old_team.id}")
-        assert _ids(r) == [t1.id] and r.json()[0]["org_id"] == old_team.id
+        # Équipe avec une ligne propre à cm : son id désigne le tiroir de sa propriétaire, jamais l'équipe (ses membres
+        # n'y voient rien sans partage, ni ses comptes rangés dans l'équipe).
+        assert (await c.as_(member).get(f"/api/cm/accounts?org_id={old_team.id}")).status_code == 404
+        assert (await c.as_(member).get(f"/api/cm/accounts?scope=org:{old_team.id}")).status_code == 404
         sp = {s["org_id"]: s for s in (await c.as_(member).get("/api/cm/spaces")).json()}
-        assert set(sp) == {None, old_team.id}
+        assert set(sp) == {None}
         assert (await c.as_(owner).get(f"/api/cm/accounts?org_id={old_team.id}")).status_code == 404
-        # Vue « Tous » de l'invitée : son tiroir + le tiroir partagé + l'équipe dont elle est propriétaire.
-        assert _ids(await c.as_(guest).get("/api/cm/accounts?scope=all")) == sorted([a1.id, t1.id])
+        r = await c.as_(guest).get(f"/api/cm/accounts?org_id={old_team.id}")
+        assert _ids(r) == [] and t1.id not in _ids(await c.as_(guest).get("/api/cm/accounts?scope=all"))
+        # Vue « Tous » de l'invitée : son tiroir + le tiroir partagé.
+        assert _ids(await c.as_(guest).get("/api/cm/accounts?scope=all")) == [a1.id]
         sp = {s["org_id"]: s for s in (await c.as_(guest).get("/api/cm/spaces")).json()}
-        assert set(sp) == {None, drawer, old_team.id} and sp[drawer]["owner"] is False and sp[old_team.id]["owner"] is True
+        assert set(sp) == {None, drawer} and sp[drawer]["owner"] is False
         # Groupes, publications, partages : toujours l'identifiant relatif à la personne qui lit.
         assert [g["org_id"] for g in (await c.as_(guest).get(f"/api/cm/groups?org_id={drawer}")).json()] == [drawer]
         assert [g["org_id"] for g in (await c.as_(owner).get("/api/cm/groups")).json()] == [None]
@@ -234,6 +239,126 @@ async def test_drawer_ids_and_team_translation(pg_session, cmenv, tiktok):
         assert (await c.as_(guest).post("/api/cm/sharing/leave", json={"org_id": empty_team.id, "group_id": g1["id"]})).status_code == 200
         assert (await c.as_(guest).get(f"/api/cm/accounts?org_id={drawer}")).status_code == 404
         assert (await c.as_(guest).post("/api/cm/sharing/leave", json={"org_id": drawer})).status_code == 404
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_migrated_team_drawer_on_chapote_and_cm(pg_session, cmenv, tiktok, google):
+    """Équipe migrée (cm_migrated_teams, migration du 01/12/2026) : son org_id désigne pour toujours le tiroir de la
+    personne qui a reçu ses données, même après un transfer-owner sur chapote.fr, pour cm comme pour les modules
+    TikTok / YouTube de l'Espace client chapote.fr (`teams=True`, _team_drawer) ; le nouveau propriétaire de
+    l'équipe n'y gagne rien."""
+    from src.models.cm import CmMigratedTeam
+    from src.models.tiktok import TikTokPost
+    from src.models.youtube import YouTubePost
+    from src.services import cm_access
+    from test_tiktok import _shared_group
+    from test_youtube import _account as _yt
+    db = pg_session
+    owner = await _user(db, "owner@t.dev")
+    member = await _user(db, "member@t.dev")
+    lonely = await _user(db, "lonely@t.dev")
+    stranger = await _user(db, "stranger@t.dev")
+    team = await _org(db, owner, (member, "member"), (lonely, "member"))
+    # Données de l'équipe déjà rangées dans le tiroir du propriétaire ; le membre voit le groupe partagé en lecture seule.
+    t1 = await _account(db, owner=owner, open_id="cm-1")
+    t2 = await _account(db, owner=owner, open_id="cm-2")
+    y1 = await _yt(db, owner=owner, channel_id="UC-1")
+    y2 = await _yt(db, owner=owner, channel_id="UC-2")
+    m1 = await _account(db, owner=member, open_id="member-own")          # le tiroir du membre, à lui
+    g = await _shared_group(db, owner, member, t1, y1, role="viewer", name="G")
+    posts = [TikTokPost(owner_user_id=owner.id, tiktok_account_id=a.id, mode="direct", video_size=1,
+                        status="PUBLISH_COMPLETE") for a in (t1, t2)]
+    yposts = [YouTubePost(owner_user_id=owner.id, youtube_account_id=y.id, title="Short", privacy_status="public",
+                          video_size=1, status="PUBLISHED") for y in (y1, y2)]
+    db.add_all(posts + yposts + [CmMigratedTeam(organization_id=team.id, owner_user_id=owner.id)])
+    await db.commit()
+    assert await cm_access.migrated_owner(db, team.id) == owner.id
+    async with Client(db) as c:
+        # Espace client chapote.fr, équipe migrée : le tiroir du propriétaire, chaque membre par ses groupes.
+        h = c.as_(owner)
+        assert sorted(_ids(await h.get(f"/api/tiktok/accounts?org_id={team.id}"))) == sorted([t1.id, t2.id])
+        assert sorted(_ids(await h.get(f"/api/tiktok/posts?org_id={team.id}"))) == sorted(p.id for p in posts)
+        assert sorted(_ids(await h.get(f"/api/youtube/accounts?org_id={team.id}"))) == sorted([y1.id, y2.id])
+        h = c.as_(member)
+        assert _ids(await h.get(f"/api/tiktok/accounts?org_id={team.id}")) == [t1.id]
+        assert _ids(await h.get(f"/api/tiktok/posts?org_id={team.id}")) == [posts[0].id]
+        assert (await h.get(f"/api/tiktok/posts/{posts[1].id}")).status_code == 404
+        assert (await h.post("/api/tiktok/oauth/start", json={"org_id": team.id})).status_code == 403
+        assert _ids(await h.get(f"/api/youtube/accounts?org_id={team.id}")) == [y1.id]
+        assert _ids(await h.get(f"/api/youtube/posts?org_id={team.id}")) == [yposts[0].id]
+        assert (await h.get(f"/api/youtube/posts/{yposts[1].id}")).status_code == 404
+        assert (await h.post("/api/youtube/oauth/start", json={"org_id": team.id})).status_code == 403
+        # Membre de l'équipe sans aucun groupe : une liste vide ; qui n'est pas membre : 404.
+        for path in ("tiktok", "youtube"):
+            r = await c.as_(lonely).get(f"/api/{path}/accounts?org_id={team.id}")
+            assert r.status_code == 200 and r.json() == [], r.text
+            assert (await c.as_(lonely).post(f"/api/{path}/oauth/start", json={"org_id": team.id})).status_code == 403
+            assert (await c.as_(stranger).get(f"/api/{path}/accounts?org_id={team.id}")).status_code == 404
+            assert (await c.as_(stranger).post(f"/api/{path}/oauth/start", json={"org_id": team.id})).status_code == 404
+
+        # Connexion depuis la page TikTok de chapote.fr, équipe migrée sélectionnée : dans le tiroir du propriétaire.
+        h = c.as_(owner)
+        r = await h.post("/api/tiktok/oauth/start", json={"org_id": team.id})
+        assert r.status_code == 200, r.text
+        state = parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0]
+        assert _claims(r)["org"] is None and _claims(r)["app"] == "chapote"
+        r = await h.post("/api/tiktok/oauth/exchange", json={"code": "c0de", "state": state})
+        assert r.status_code == 200, r.text
+        assert r.json()["org_id"] is None
+    new = (await db.execute(select(TikTokAccount).where(TikTokAccount.open_id == "oid-1"))).scalar_one()
+    assert (new.organization_id, new.owner_user_id) == (None, owner.id)
+
+    # Changement de propriétaire de l'équipe fait ensuite sur chapote.fr (transfer-owner) : les comptes restent chez
+    # le propriétaire d'origine (cm_migrated_teams passe avant organizations.owner_user_id).
+    team.owner_user_id = member.id
+    await db.commit()
+    assert await cm_access.org_drawer_owner(db, team.id) == owner.id
+    async with Client(db) as c:
+        h = c.as_(owner)
+        mine = (await h.get(f"/api/cm/accounts?org_id={team.id}")).json()
+        assert sorted(a["id"] for a in mine) == sorted([t1.id, t2.id, new.id, y1.id, y2.id])
+        assert {a["org_id"] for a in mine} == {None}
+        assert len((await h.get(f"/api/cm/accounts?scope=org:{team.id}")).json()) == 5
+        assert sorted(_ids(await h.get(f"/api/tiktok/accounts?org_id={team.id}"))) == sorted([t1.id, t2.id, new.id])
+        # Le nouveau propriétaire de l'équipe : toujours son seul groupe partagé, en Lecture seule (pas son tiroir à lui).
+        h = c.as_(member)
+        out = (await h.get(f"/api/cm/accounts?org_id={team.id}")).json()
+        assert sorted((a["id"], a["org_id"], a["role"]) for a in out) == \
+            sorted([(t1.id, -owner.id, "viewer"), (y1.id, -owner.id, "viewer")])
+        assert m1.id not in [a["id"] for a in out]
+        assert sorted(a["id"] for a in (await h.get(f"/api/cm/accounts?scope=org:{team.id}")).json()) == sorted([t1.id, y1.id])
+        assert _ids(await h.get(f"/api/tiktok/accounts?org_id={team.id}")) == [t1.id]
+        assert (await h.get(f"/api/tiktok/posts/{posts[1].id}")).status_code == 404
+        assert (await h.post("/api/tiktok/oauth/start", json={"org_id": team.id})).status_code == 403
+        assert (await h.post(f"/api/cm/groups/{g.id}/shares", json={"email": "x@t.dev", "role": "viewer"})).status_code in (403, 404)
+        # Quitter par l'id d'équipe : le partage du propriétaire d'origine.
+        assert (await c.as_(owner).post("/api/cm/sharing/leave", json={"org_id": team.id})).status_code == 400
+        h = c.as_(member)
+        assert (await h.post("/api/cm/sharing/leave", json={"org_id": team.id, "group_id": g.id})).status_code == 200
+        assert (await h.get(f"/api/cm/accounts?org_id={team.id}")).status_code == 404
+        r = await h.get(f"/api/tiktok/accounts?org_id={team.id}")
+        assert r.status_code == 200 and r.json() == []      # toujours membre de l'équipe, plus aucun groupe
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_give_access_refuses_chapote_team_account(pg_session, cmenv, tiktok):
+    """« Donner accès » sur un compte d'une équipe de l'Espace client chapote.fr (pas un tiroir) : 404, aucun groupe
+    ni partage créé, même pour un administrateur de l'équipe."""
+    from src.models.cm import CmGroupShare
+    db = pg_session
+    admin = await _user(db, "admin@t.dev")
+    team = await _org(db, admin)
+    t = await _account(db, org=team, by=admin, open_id="shop-1")
+    await db.commit()
+    async with Client(db) as c:
+        r = await c.as_(admin).post("/api/cm/sharing/give", json={"email": "x@t.dev", "accounts": [
+            {"platform": "tiktok", "account_id": t.id}]})
+        assert r.status_code == 404, r.text
+    assert (await db.execute(select(func.count()).select_from(CmGroup))).scalar() == 0
+    assert (await db.execute(select(func.count()).select_from(CmGroupShare))).scalar() == 0
+    assert (await db.execute(select(func.count()).select_from(CmGroupAccount))).scalar() == 0
 
 
 # --------------------------------------------------------------------------
@@ -299,12 +424,6 @@ async def test_sharing_creates_no_team(pg_session, cmenv, tiktok):
         # Retirer une personne partout : seulement ses partages.
         assert (await c.as_(a).delete("/api/cm/sharing/people/b@t.dev")).status_code == 200
         assert (await c.as_(b).get(f"/api/cm/accounts?org_id={-a.id}")).status_code == 404
-        await no_team()
-        # ensure_shareable ne crée plus rien.
-        from src.routers import cm_team
-        from src.routers.tiktok import _tenant
-        t = await _tenant(pg_session, a, None)
-        assert await cm_team.ensure_shareable(pg_session, a, t) is t
         await no_team()
 
 

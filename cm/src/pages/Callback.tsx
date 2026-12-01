@@ -21,11 +21,10 @@ import { Loading, Msg } from '../components/ui'
 import { useSession } from '../session'
 import { t } from '../i18n'
 import { CM_PLATFORMS, platformDef } from '../platforms'
-import { homeDrawer } from '../core/spaces.ts'
 
 export default function Callback({ platform }: { platform: Platform }) {
   const nav = useNavigate()
-  const { reloadGroups, spaces } = useSession()
+  const { reloadGroups } = useSession()
   const [err, setErr] = useState('')
   const [claim, setClaim] = useState<string | null>(null)
   const [note, setNote] = useState('')
@@ -103,7 +102,7 @@ export default function Callback({ platform }: { platform: Platform }) {
     if (!claim) return
     setBusy(true)
     try {
-      const r = await requestAccount(claim, homeDrawer(spaces), note.trim())   // le compte demandé arrive avec mes comptes
+      const r = await requestAccount(claim, null, note.trim())   // le compte demandé arrive avec mes comptes
       nav('/comptes', { replace: true, state: { flash: r.message } })
     } catch (e) { setErr((e as Error).message); setClaim(null) } finally { setBusy(false) }
   }

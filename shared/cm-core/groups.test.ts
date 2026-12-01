@@ -77,11 +77,8 @@ test('Partagé avec moi : « Tout quitter » toujours possible quand la carte n\
   const g = { group_id: 1 }
   assert.equal(canLeaveAll({ groups: [g] }), false)                       // « Quitter » du groupe suffit
   assert.equal(canLeaveAll({ groups: [g, { group_id: 2 }] }), true)
-  // Accès à toute une équipe pas encore migrée, sans groupe : la carte n'a aucune ligne, il faut pouvoir y renoncer.
-  assert.equal(canLeaveAll({ groups: [], full_access: { role: 'editor' } }), true)
+  // Carte sans groupe (comptes encore visibles) : il faut pouvoir y renoncer.
   assert.equal(canLeaveAll({ groups: [] }), true)
-  assert.equal(canLeaveAll({ groups: [g], full_access: { role: 'admin' } }), true)
-  assert.equal(canLeaveAll({ groups: [g], full_access: null }), false)
 })
 
 test('description d\'un groupe partagé avec moi : celle de la réponse, sinon celle de la session', () => {

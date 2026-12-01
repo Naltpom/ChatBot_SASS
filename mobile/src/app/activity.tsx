@@ -10,7 +10,7 @@ import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { canReconnect, type ManagedAccount } from '../lib/api-comptes'
 import { storageHref } from '../features/storage'
 import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, type Notif, type Post, type Target } from '../lib/api'
-import { driveAlert, homeSpace } from '../core/spaces.ts'
+import { driveAlert, myDrawer } from '../core/spaces.ts'
 import { draftsLabel } from '../lib/platforms'
 import { Select } from '../features/library/ui'
 import { useSession } from '../lib/session'
@@ -111,7 +111,7 @@ export default function Activity() {
   const todo = todoCount ?? 0
   const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t(draftsLabel()), published: t('Vidéos publiées') }
   // Mon Drive seulement (une personne = un tiroir ; les comptes partagés utilisent le Drive de leur propriétaire).
-  const st = driveAlert(homeSpace(spaces))
+  const st = driveAlert(myDrawer(spaces))
   if (st) system.push({ key: 'storage', icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,
     title: st === 'missing' ? t('Google Drive à relier') : st === 'full' ? t('Stockage Drive plein') : t('Stockage Drive presque plein'),
     text: st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées'), cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push(storageHref()) })

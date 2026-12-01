@@ -12,11 +12,11 @@ from datetime import timedelta
 import pytest
 
 from src.core.time import utcnow
-from src.models.cm import CmAccountStat, CmGroupAccount, CmVideo, CmMemberRole
+from src.models.cm import CmAccountStat, CmGroupAccount, CmVideo
 from src.services import cm_service as cm
 
 from test_cm import SERVICE, _ig_routine, _publish, _tt_target, cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _org, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from test_tiktok import Client, _shared_group, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
 from test_tiktok import _account as _tt_account
 from test_youtube import _account as _yt_account
 
@@ -83,8 +83,7 @@ async def test_groups_are_isolated_between_tenants(pg_session, cmenv):
     a, tt1, *_ = await _setup(pg_session)
     b = await _user(pg_session, "b@t.dev")
     member = await _user(pg_session, "m@t.dev")
-    org = await _org(pg_session, a, (member, "member"))
-    org_acc = await _tt_account(pg_session, org=org, by=a, open_id="oid-org")
+    shared_acc = await _tt_account(pg_session, owner=a, open_id="oid-shared")
     await pg_session.commit()
     async with Client(pg_session) as c:
         g = (await c.as_(a).post("/api/cm/groups", json={"name": "Perso", "accounts": [
@@ -97,21 +96,22 @@ async def test_groups_are_isolated_between_tenants(pg_session, cmenv):
         # Un compte d'un autre tenant ne peut pas entrer dans un groupe.
         r = await hb.post("/api/cm/groups", json={"name": "x", "accounts": [{"platform": "tiktok", "account_id": tt1.id}]})
         assert r.status_code == 404
-        # Groupe d'équipe : comptes de l'équipe seulement ; invisible depuis l'espace perso.
-        # Gérer les groupes d'une équipe demande le rôle admin dans cm.
-        pg_session.add(CmMemberRole(organization_id=org.id, email=member.email, role="admin"))
+        # Tiroir partagé : seulement ses groupes partagés ; même admin d'un groupe, on n'en crée pas et on n'y met pas
+        # un compte qu'on ne voit pas ; rien dans son propre tiroir.
+        shared = await _shared_group(pg_session, a, member, shared_acc, name="Équipe", role="admin")
         await pg_session.commit()
         hm = c.as_(member)
-        r = await hm.post("/api/cm/groups", json={"org_id": org.id, "name": "Équipe", "accounts": [
-            {"platform": "tiktok", "account_id": org_acc.id}]})
-        assert r.status_code == 200, r.text
-        r2 = await hm.post("/api/cm/groups", json={"org_id": org.id, "name": "x", "accounts": [
-            {"platform": "tiktok", "account_id": tt1.id}]})
+        drawer = -a.id
+        r = await hm.post("/api/cm/groups", json={"org_id": drawer, "name": "x", "accounts": [
+            {"platform": "tiktok", "account_id": shared_acc.id}]})
+        assert r.status_code == 403
+        r2 = await hm.patch(f"/api/cm/groups/{shared.id}?org_id={drawer}", json={"accounts": [
+            {"platform": "tiktok", "account_id": shared_acc.id}, {"platform": "tiktok", "account_id": tt1.id}]})
         assert r2.status_code == 404
         assert (await hm.get("/api/cm/groups")).json() == []
-        assert [x["name"] for x in (await hm.get(f"/api/cm/groups?org_id={org.id}")).json()] == ["Équipe"]
-        # Le groupe perso de « a » n'est pas utilisable dans l'équipe.
-        assert (await c.as_(a).get(f"/api/cm/accounts?org_id={org.id}&group_id={g['id']}")).status_code == 404
+        assert [x["name"] for x in (await hm.get(f"/api/cm/groups?org_id={drawer}")).json()] == ["Équipe"]
+        # Le groupe « Perso » de « a » ne lui est pas partagé : inutilisable.
+        assert (await hm.get(f"/api/cm/accounts?org_id={drawer}&group_id={g['id']}")).status_code == 404
 
 
 @pytest.mark.real_db

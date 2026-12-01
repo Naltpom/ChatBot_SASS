@@ -11,7 +11,7 @@ import {
 import { loadDevice, onAccessChange, onSignedOut } from './http'
 import { logout as authLogout } from './auth'
 import { t } from './i18n'
-import { homeDrawer, ownerName } from '../core/spaces.ts'
+import { ownerName } from '../core/spaces.ts'
 import { normalizeSel, selectionDrawer } from './session-logic'
 
 interface SessionCtx {
@@ -182,9 +182,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const account = sel.length === 1 && sel[0].startsWith('acc:') ? sel[0].slice(4) : null
   const group = sel.length === 1 ? groups.find(g => groupToken(g) === sel[0]) || null : null
   // Tiroir des écritures : celui du compte ou des groupes choisis s'ils sont dans un même tiroir, sinon le mien.
-  // Pendant la transition, « le mien » = l'équipe qui porte encore mes comptes (`homeDrawer`) : sinon la Bibliothèque
-  // et le Drive liraient mon tiroir vide (règle commune avec le site, src/core/spaces.ts).
-  const org = useMemo(() => selectionDrawer(sel, accounts, groups, homeDrawer(spaces)), [sel, accounts, groups, spaces])
+  const org = useMemo(() => selectionDrawer(sel, accounts, groups), [sel, accounts, groups])
   const scope = useMemo<Scope>(() => ({ org: null, group: null, account: null, sel }), [sel])
   const orgOf = useCallback((platform: string, id: number) => {
     const a = accounts.find(x => x.platform === platform && x.id === id)

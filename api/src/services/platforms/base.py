@@ -178,14 +178,12 @@ class PlatformAdapter(ABC):
     health_key: ClassVar[Optional[str]] = None      # clé de GET /health et /config (None : `name`) ; Instagram : "instagram_api"
     oauth_state_scope: ClassVar[str] = ""           # "tiktok_oauth", "instagram_oauth"… (scope du state signé)
     connect_explicit_only: ClassVar[bool] = False   # cm_access.connect_group(explicit_only=True) : TikTok, YouTube
-    reconnect_by_member: ClassVar[bool] = True      # routers/cm._annotate_accounts : tout sauf Instagram
     pulls_media: ClassVar[bool] = False             # télécharge la vidéo par lien signé (routers/cm.PULL_PLATFORMS)
     serves_cover: ClassVar[bool] = False            # route /cover (Instagram seulement)
     supports_full_sync: ClassVar[bool] = False      # bouton Actualiser : relevé complet (Instagram)
     clears_token_on_invalid: ClassVar[bool] = False  # sync_account : invalid_token -> jetons effacés (3 Meta)
     stats_metrics: ClassVar[Optional[tuple[str, ...]]] = None   # routers/cm.METRICS (None : absent, cf. KeyError actuel)
     thumbnail_option: ClassVar[Optional[str]] = None  # option « instant de la miniature » (routers/cm._chosen_ms)
-    space_models: ClassVar[tuple[type, ...]] = ()     # routers/cm_team._space_models (Threads/Facebook : vide, voulu)
     meta_user_attr: ClassVar[Optional[str]] = None    # colonne de l'id utilisateur Meta des rappels (Threads, Facebook)
     deletion_subject: ClassVar[Optional[str]] = None  # page de statut de suppression Meta (« profil Threads »…)
     # Boîte de réception : rang dans cm_inbox.INBOX_MODELS (None : pas de boîte, TikTok). L'ordre de cm_inbox

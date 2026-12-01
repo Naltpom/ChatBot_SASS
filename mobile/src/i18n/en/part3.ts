@@ -250,7 +250,6 @@ const EN: Record<string, string> = {
   "Quota réservé à Chapote": "Quota reserved for Chapote",
   "Go (vide = tout l’espace libre)": "GB (empty = all free space)",
   "Au plus {n} Go.": "At most {n} GB.",
-  "Seul un administrateur peut changer ces réglages.": "Only an admin can change these settings.",
   "{n} Go réservés": "{n} GB reserved",
   "{size} libres sur le Drive": "{size} free on Drive",
   "Stockage : {used} utilisés": "Storage: {used} used",

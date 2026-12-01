@@ -134,14 +134,12 @@ class Adapter(PlatformAdapter):
 
     health_key = "instagram_api"
     oauth_state_scope = "instagram_oauth"
-    reconnect_by_member = False
     pulls_media = True
     serves_cover = True
     supports_full_sync = True
     clears_token_on_invalid = True
     stats_metrics = ("followers", "views", "likes", "comments", "shares", "saves")
     thumbnail_option = "thumb_offset_ms"
-    space_models = (InstagramAccount,)
     inbox_rank = 0
     inbox_routine_fallback = True
     supports_private_reply = True

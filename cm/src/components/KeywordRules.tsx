@@ -227,8 +227,7 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   // Comptes à réponses par mot-clé (capacité `keywordReplies` : Instagram).
   const ig = mine.filter(a => can(a.platform, 'keywordReplies'))
   // Les mots-clés appartiennent à une personne : celle des comptes Instagram (null = moi, -N = la personne N qui me
-  // partage un groupe ; pendant la transition, mon équipe garde son identifiant) ; choix s'il y en a plusieurs, les
-  // miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
+  // partage un groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
   const spaces = drawerChoices(ig)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
   useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps

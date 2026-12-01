@@ -5,7 +5,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { openAuthorize,
-  addSource, disconnectDriveArchive, getDriveArchive, getIdentities, getSources, patchIdentity, patchSource, removeIdentity, removeSource,
+  addSource, disconnectDriveArchive, getDriveArchive, getIdentities, getSources, patchSource, removeIdentity, removeSource,
   scanSource, startDriveOAuth, type Asset, type DriveArchive, type Identities, type Source,
 } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
@@ -20,7 +20,6 @@ import { RecipeSheet } from './RecipeSheet'
 import { AuthImage, Badge, Fold, Select, ToggleRow } from './ui'
 import { showDialog } from '../../ui/dialog'
 import { GroupAvatar } from '../../ui/GroupAvatar'
-import { homeDrawer, ownDrawer } from '../../core/spaces.ts'
 
 const open = (url: string) => Linking.openURL(url).catch(() => WebBrowser.openBrowserAsync(url).catch(() => {}))
 
@@ -42,11 +41,8 @@ function CopyField({ value }: { value: string }) {
 }
 
 /** Adresses Google d'où les dossiers partagés au robot sont reliés automatiquement (toujours à ma bibliothèque :
- *  une personne n'a qu'un tiroir ; pendant la transition, l'équipe qui porte encore mes comptes, `homeDrawer`). */
+ *  une personne n'a qu'un tiroir). */
 export function GoogleAddresses({ compact = false }: { compact?: boolean }) {
-  const canAdmin = true                              // mes propres adresses
-  const { spaces } = useSession()
-  const home = homeDrawer(spaces)
   const [d, setD] = useState<Identities | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => { getIdentities().then(setD).catch(e => setErr((e as Error).message)) }, [])
@@ -64,18 +60,11 @@ export function GoogleAddresses({ compact = false }: { compact?: boolean }) {
         <>
           <Row gap={space.sm}><Icon name="check" size={16} /><Txt small numberOfLines={1} style={{ flexShrink: 1 }}>{d.account_email}</Txt><Txt small muted>{t('(compte Chapote)')}</Txt></Row>
           {d.identities.map(i => (
-            <View key={i.id} style={{ gap: 6 }}>
-              <Row gap={space.sm}>
-                <Icon name="check" size={16} />
-                <Txt small numberOfLines={1} style={{ flex: 1 }}>{i.email}</Txt>
-                {!compact && canAdmin ? <IconButton icon="close" label={t('Retirer {email}', { email: i.email })} onPress={() => remove(i.id, i.email)} /> : null}
-              </Row>
-              {/* Adresse rattachée avant la fusion à la bibliothèque d'une autre personne : on la ramène dans la mienne.
-                  Une adresse déjà chez moi (mon tiroir, ou mon équipe pendant la transition) ne bouge pas. */}
-              {!compact && !ownDrawer(spaces, i.org_id) ? (
-                <Button small title={t('Relier à ma bibliothèque')} style={{ alignSelf: 'flex-start' }} onPress={() => run(() => patchIdentity(i.id, home))} />
-              ) : null}
-            </View>
+            <Row key={i.id} gap={space.sm}>
+              <Icon name="check" size={16} />
+              <Txt small numberOfLines={1} style={{ flex: 1 }}>{i.email}</Txt>
+              {!compact ? <IconButton icon="close" label={t('Retirer {email}', { email: i.email })} onPress={() => remove(i.id, i.email)} /> : null}
+            </Row>
           ))}
         </>
       ) : null}

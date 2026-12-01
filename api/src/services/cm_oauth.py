@@ -79,7 +79,7 @@ async def start(adapter, db, user, body, *, limiter, limiter_key: str, ttl: int 
     from src.routers import tiktok as tenants
     from src.services import cm_access
     if home_org:                       # dans mon tiroir, ou dans celui du propriétaire du groupe visé
-        body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)
+        body.org_id = await cm_access.home_org(db, user, body.group_id)
     tenant = await tenants._tenant(db, user, body.org_id, teams=teams)
     if explicit_only:
         grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)

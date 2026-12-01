@@ -168,9 +168,9 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
 
 /** « À traiter » : seulement s'il y a quelque chose à faire, chaque ligne avec son bouton. En dessous, ce que
  *  j'attends des autres (proposition envoyée, demande de reprise envoyée). */
-export function TodoBlock({ accounts, transfers, requests, home, busy, onOpen, onReconnect, onChanged }: {
+export function TodoBlock({ accounts, transfers, requests, busy, onOpen, onReconnect, onChanged }: {
   accounts: ManagedAccount[]; transfers: { incoming: Transfer[]; outgoing: Transfer[] } | null
-  requests: { incoming: AccountRequest[]; outgoing: AccountRequest[] } | null; home: number | null; busy: string | null
+  requests: { incoming: AccountRequest[]; outgoing: AccountRequest[] } | null; busy: string | null
   onOpen: (a: ManagedAccount) => void; onReconnect: (a: ManagedAccount) => void
   onChanged: (text: string | null, err?: string) => void
 }) {
@@ -224,7 +224,7 @@ export function TodoBlock({ accounts, transfers, requests, home, busy, onOpen, o
           <Txt small>{t('{from} vous propose de devenir propriétaire de {account}.', { from: tr.from || t('Quelqu’un'), account: nameOf(tr) })}</Txt>
           <Row gap={space.sm}>
             <Button small kind="primary" title={t('Accepter')} flex disabled={working}
-              onPress={() => act(() => acceptTransfer(tr.id, home), t('{account} est maintenant dans vos comptes.', { account: tr.account_name || PLATFORM_LABEL[tr.platform] }))} />
+              onPress={() => act(() => acceptTransfer(tr.id, null), t('{account} est maintenant dans vos comptes.', { account: tr.account_name || PLATFORM_LABEL[tr.platform] }))} />
             <Button small title={t('Refuser')} flex disabled={working} onPress={() => act(() => declineTransfer(tr.id), t('Proposition refusée.'))} />
           </Row>
         </View>

@@ -75,7 +75,6 @@ class Adapter(PlatformAdapter):
     connect_explicit_only = True
     stats_metrics = ("followers", "views", "likes", "comments", "shares")
     thumbnail_option = "cover_timestamp_ms"
-    space_models = (TikTokAccount, TikTokPost)
     oauth_unavailable_message = "Le module TikTok n'est pas disponible pour le moment."
     oauth_too_many_message = "Trop de tentatives de connexion TikTok. Réessayez dans une heure."
     oauth_bad_state_message = ("Lien de connexion TikTok invalide ou expiré : relancez « Se connecter avec TikTok » "

@@ -130,8 +130,8 @@ class Tenant:
     @property
     def space_id(self) -> Optional[int]:
         """Identifiant de tiroir tel que l'API l'émet pour la personne qui lit (`org_id` des réponses) : null pour
-        son propre tiroir, -N pour le tiroir de la personne N (partagé avec elle). Une équipe qui a encore des
-        données cm (transition, avant la migration) garde son identifiant."""
+        son propre tiroir, -N pour le tiroir de la personne N (partagé avec elle). Une équipe de l'Espace client
+        chapote.fr (`teams=True`) garde son identifiant."""
         if self.org_id:
             return self.org_id
         if self.owner_user_id is None or self.owner_user_id == self.user_id:
@@ -173,7 +173,7 @@ async def _team_drawer(db: AsyncSession, user: User, org_id: int, owner_id: int)
 
 
 async def _team_tenant(db: AsyncSession, user: User, org_id: int) -> Tenant:
-    """Ancien chemin d'une équipe : il faut en être membre (Membership), sinon 404."""
+    """Équipe de l'Espace client chapote.fr (`teams=True`) : il faut en être membre (Membership), sinon 404."""
     from src.services import cm_access
     membership = await get_membership(org_id, user, db)
     if membership is None:
@@ -184,11 +184,11 @@ async def _team_tenant(db: AsyncSession, user: User, org_id: int) -> Tenant:
 async def _tenant(db: AsyncSession, user: User, org_id: Optional[int], *, teams: bool = False) -> Tenant:
     """Tiroir demandé par `org_id` (null = le mien ; -N = celui de la personne N, partagé avec moi).
 
-    Un `org_id` > 0 (anciens clients, routines) désigne une équipe : tant qu'elle a encore des données cm (avant la
-    migration), elle garde l'ancien chemin (Membership) ; sinon il est traduit en son propriétaire (moi : mon tiroir ;
-    une autre personne : son tiroir, s'il m'a partagé des groupes ; sinon 404). `teams=True` : modules TikTok et
-    YouTube de l'Espace client chapote.fr, qui gardent leurs équipes (aucune traduction), sauf une équipe migrée
-    (services/cm_fusion) : ses comptes sont dans le tiroir de son propriétaire, lu à sa place (_team_drawer)."""
+    Un `org_id` > 0 (anciens clients, cm.json des routines) désigne une équipe : il est toujours traduit en le tiroir
+    de son propriétaire (cm_access.org_drawer_owner : pour une équipe migrée, la personne qui a reçu ses données) ;
+    moi : mon tiroir ; une autre personne : son tiroir, si elle m'a partagé des groupes ; sinon 404. `teams=True` :
+    modules TikTok et YouTube de l'Espace client chapote.fr, qui gardent leurs équipes (Membership), sauf une équipe
+    migrée : ses comptes sont dans le tiroir de son propriétaire, lu à sa place (_team_drawer)."""
     from src.services import cm_access
     if org_id is None:
         scope = cm_access.SCOPE.get()
@@ -201,14 +201,12 @@ async def _tenant(db: AsyncSession, user: User, org_id: Optional[int], *, teams:
         return await cm_access.enrich(db, Tenant(None, user.id, None), user, None)
     if org_id < 0:                            # jamais envoyé par chapote.fr : même sens partout
         return await _drawer(db, user, -org_id)
-    migrated = await cm_access.migrated_owner(db, org_id)
-    if migrated is not None:
-        # Équipe migrée (services/cm_fusion) : toujours le tiroir de son propriétaire, y compris pour les modules
-        # TikTok / YouTube de chapote.fr (ses comptes et publications y sont passés ; une connexion y arrive aussi).
-        return await (_team_drawer(db, user, org_id, migrated) if teams else _drawer(db, user, migrated))
-    if teams or await cm_access.team_has_cm_data(db, org_id):
+    if teams:
+        migrated = await cm_access.migrated_owner(db, org_id)
+        if migrated is not None:
+            return await _team_drawer(db, user, org_id, migrated)
         return await _team_tenant(db, user, org_id)
-    owner_id = await cm_access.team_owner(db, org_id)
+    owner_id = await cm_access.org_drawer_owner(db, org_id)
     if owner_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation introuvable")
     return await _drawer(db, user, owner_id)
@@ -217,7 +215,8 @@ async def _tenant(db: AsyncSession, user: User, org_id: Optional[int], *, teams:
 async def _tenant_of(db: AsyncSession, user: User, row) -> Optional[Tenant]:
     """Tenant d'une ligne (compte, publication, groupe…) si l'utilisateur y a accès, sinon None : mon tiroir pour mes
     lignes ; le tiroir d'une autre personne (restreint aux groupes qu'elle m'a partagés) pour les siennes ; l'équipe
-    (ancien chemin, Membership) pour une ligne d'équipe pas encore migrée."""
+    (Membership) pour une ligne d'une équipe de l'Espace client chapote.fr (comptes et publications TikTok / YouTube :
+    aucune donnée cm n'est plus rangée dans une équipe)."""
     from src.services import cm_access
     if row.owner_user_id is not None:
         if row.owner_user_id == user.id:
