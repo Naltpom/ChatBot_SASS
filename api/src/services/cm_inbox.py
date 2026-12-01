@@ -204,7 +204,7 @@ async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False
     a = platforms.find(platform)
     if a is None:
         # Plateforme inconnue : anciens défauts « sinon » — jeton YouTube (_token), toutes les vidéos sans filtre
-        # (branche `platform != "youtube"`), lecture YouTube (_sync_video) écrite sous le nom reçu.
+        # (ancienne branche hors YouTube), lecture YouTube (_sync_video) écrite sous le nom reçu.
         n = await _sync_unknown(db, platform, acc, videos)
     else:
         token = await a.valid_token(db, acc)
