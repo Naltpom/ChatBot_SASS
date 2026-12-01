@@ -40,30 +40,15 @@ __all__ = [
 # Ordre du registre (= ancien cm_service.MODELS).
 _MODULES = (_tiktok, _youtube, _instagram, _threads, _facebook)
 
-# TRANSITION (Phase 1 du refactoring) : les adaptateurs sont encore des squelettes, sans les méthodes abstraites.
-# Tant que ce drapeau est vrai, un adaptateur incomplet est quand même instancié (marqué `_incomplete`) pour que
-# le registre se charge ; tests/test_platforms_registry.py échoue tant qu'il en reste un. À passer à False (ou à
-# supprimer avec `_instantiate`) dès que les cinq adaptateurs sont complets : un adaptateur incomplet doit alors
-# empêcher l'application de démarrer.
-_ALLOW_INCOMPLETE = True
-
 
 class UnknownPlatform(KeyError, ValueError):
     """Nom de plateforme absent du registre (KeyError comme l'ancien `SERVICES[platform]`)."""
 
 
-def _instantiate(cls: type) -> PlatformAdapter:
-    missing = tuple(sorted(getattr(cls, "__abstractmethods__", ()) or ()))
-    if missing and _ALLOW_INCOMPLETE:
-        stub = type(cls.__name__, (cls,), {"__module__": cls.__module__, "_incomplete": missing})
-        stub.__abstractmethods__ = frozenset()
-        return stub()
-    return cls()
-
-
 def _adapter_of(module) -> PlatformAdapter:
-    """Chaque module adaptateur expose sa classe sous le nom `Adapter` ; le registre en fait l'instance unique."""
-    return _instantiate(module.Adapter)
+    """Chaque module adaptateur expose sa classe sous le nom `Adapter` ; le registre en fait l'instance unique.
+    Un adaptateur incomplet (méthode abstraite manquante) lève TypeError ici : l'application ne démarre pas."""
+    return module.Adapter()
 
 
 _REGISTRY: dict[str, PlatformAdapter] = {}

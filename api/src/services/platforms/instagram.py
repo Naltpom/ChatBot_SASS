@@ -52,8 +52,8 @@ from src.services import instagram_service as ig
 from src.services.platforms.base import Fail, PlatformAdapter, Retry, _bool, _cover_ms, _slugify, _with_hashtags, bad
 
 # Journaux sous les noms d'origine (mêmes messages, mêmes loggers qu'avant le déplacement).
-_stats_log = logging.getLogger("src.services.cm_service")
-_jobs_log = logging.getLogger("src.services.cm_jobs")
+_stats_logger = logging.getLogger("src.services.cm_service")
+_jobs_logger = logging.getLogger("src.services.cm_jobs")
 
 # Options d'un Reel (anciens cm_service.IG_USERNAME / IG_MENTION, ré-exportés là-bas).
 IG_USERNAME = re.compile(r"^[A-Za-z0-9._]{1,30}$")
@@ -280,7 +280,7 @@ class Adapter(PlatformAdapter):
         except ig.ReconnectRequired:
             raise Fail("reconnect_required", ig.ERROR_MESSAGES["invalid_token"])
         except ig.InstagramError as e:
-            _jobs_log.info("cm : envoi Instagram de la cible %s refusé (%s)", t.id, e.log_ref())
+            _jobs_logger.info("cm : envoi Instagram de la cible %s refusé (%s)", t.id, e.log_ref())
             if e.code == "invalid_token":
                 raise Fail(e.code, e.describe(), reconnect_ig=acc.id)
             if e.transient:
@@ -342,7 +342,7 @@ class Adapter(PlatformAdapter):
                 if await _already_online(token, acc, t):
                     await cm_jobs._record_published(db, t, post)
                     return
-                _jobs_log.info("cm : suivi Instagram de la cible %s en attente (%s)", t.id, e.log_ref())
+                _jobs_logger.info("cm : suivi Instagram de la cible %s en attente (%s)", t.id, e.log_ref())
 
     # ---- Statistiques ------------------------------------------------------------------------------------
     async def sync_stats(self, db, acc, full: bool = False):
@@ -410,7 +410,7 @@ class Adapter(PlatformAdapter):
             try:
                 await _instagram_history(db, acc, token, media)
             except ig.InstagramError as e:
-                _stats_log.info("cm : historique Instagram %s non récupéré (%s)", acc.id, e.code)
+                _stats_logger.info("cm : historique Instagram %s non récupéré (%s)", acc.id, e.code)
         return row
 
     def stats_sync_eligible(self, acc) -> bool:

@@ -22,6 +22,7 @@ from src.services.platforms.base import (
     Later,
     PlatformAdapter,
     _bool,
+    active_count,
     _cover_ms,
     _slugify,
     _utf16_len,
@@ -37,6 +38,10 @@ DRAFT_FALLBACK_NOTICE = ("TikTok n'a pas accepté la publication directe (applic
 
 # Identifiant de la vidéo dans un lien complet (routers/cm_manual.video_id, routers/cm.mark_published).
 _VIDEO_ID = re.compile(r"/video/(\d+)")
+# Lien TikTok accepté par la saisie manuelle (= routers/cm.TIKTOK_VIDEO_RE, même motif ; Phase 2 : le routeur
+# ré-exporte cet objet, `TIKTOK_VIDEO_RE = platforms.tiktok.MANUAL_LINK_RE`). Gardé ici pour que le paquet
+# platforms n'importe pas les routeurs.
+MANUAL_LINK_RE = re.compile(r"^https://(?:www\.|m\.|vm\.|vt\.)?tiktok\.com/[^\s]*$")
 
 
 def _cover_in_video(ms, duration_sec) -> Optional[int]:
@@ -157,7 +162,7 @@ class Adapter(PlatformAdapter):
         if acc is None or acc.revoked_at is not None:
             raise Fail("account_removed", "Ce compte TikTok a été déconnecté.")
         tenant = cm_jobs._tenant_of_post(post)
-        if await cm_jobs._active_count(db, TikTokPost, tenant) >= cm_jobs.MAX_ACTIVE_POSTS:
+        if await active_count(db, TikTokPost, tk_models.POST_ACTIVE, tenant) >= cm_jobs.MAX_ACTIVE_POSTS:
             raise Later()
         o = t.options or {}
         try:
@@ -308,9 +313,8 @@ class Adapter(PlatformAdapter):
         return out
 
     def manual_link_re(self) -> Optional[re.Pattern]:
-        # routers/cm_manual.LINKS["tiktok"] = routers/cm.TIKTOK_VIDEO_RE (même objet, relu à l'appel).
-        from src.routers import cm as cm_router
-        return cm_router.TIKTOK_VIDEO_RE
+        # routers/cm_manual.LINKS["tiktok"] (= routers/cm.TIKTOK_VIDEO_RE, même motif).
+        return MANUAL_LINK_RE
 
     def video_id_from_url(self, url: str) -> Optional[str]:
         # routers/cm_manual.video_id (le test `if not url` reste dans le wrapper ; repris ici par prudence).

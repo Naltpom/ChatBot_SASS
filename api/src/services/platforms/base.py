@@ -21,7 +21,9 @@ Règles (voir aussi le document de conception de la Phase 1) :
 
 Ce module contient aussi les utilitaires génériques partagés par les adaptateurs (déplacés depuis cm_service et
 cm_jobs, qui les ré-exportent sous leur ancien nom) : `bad`, `_bool`, `_utf16_len`, `_slugify`, `_link`,
-`_with_hashtags`, `_cover_ms`, et les exceptions d'envoi `Fail` / `Retry` / `Later` (+ `meta_fail`).
+`_with_hashtags`, `_cover_ms`, `active_count`, et les exceptions d'envoi `Fail` / `Retry` / `Later` (+ `meta_fail`).
+cm_jobs DOIT lier `_Fail = base.Fail`, `_Retry = base.Retry`, `_Later = base.Later`, `_meta_fail = base.meta_fail`
+(mêmes objets) : sinon dispatch_target n'attrape pas les exceptions levées par les adaptateurs.
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ from types import ModuleType
 from typing import Any, ClassVar, Optional
 
 from fastapi import HTTPException, status
+from sqlalchemy import func, select
 
 # --------------------------------------------------------------------------
 # Utilitaires génériques (ré-exportés par cm_service sous les mêmes noms)
@@ -89,6 +92,15 @@ def _cover_ms(v, label: str) -> Optional[int]:
         return max(0, int(v))
     except (TypeError, ValueError):
         raise bad(f"{label} : position de la miniature invalide.")
+
+
+async def active_count(db, model, statuses, tenant) -> int:
+    """Publications du module de la plateforme (TikTokPost, YouTubePost…) encore en cours pour le tenant (limite
+    cm_jobs.MAX_ACTIVE_POSTS). Même requête que l'ancien cm_jobs._active_count(db, model, tenant), sans le choix
+    des statuts par `model is TikTokPost` : chaque adaptateur passe les siens (tk_models / yt_models.POST_ACTIVE)."""
+    return (await db.execute(
+        select(func.count()).select_from(model).where(tenant.where(model), model.status.in_(statuses))
+    )).scalar() or 0
 
 
 # --------------------------------------------------------------------------
@@ -290,11 +302,13 @@ class PlatformAdapter(ABC):
 
     def image_max_bytes(self) -> Optional[int]:
         """Taille maximale d'une image (routers/cm._plan_targets). Défaut : None (pas d'image ; ce contrôle
-        n'est jamais atteint car check_kind refuse l'image avant)."""
+        n'est jamais atteint car check_kind refuse l'image avant). Le garde `kind == POST_KIND_IMAGE and size`
+        reste dans le routeur ; au-delà, le message est celui de `check_image("image/jpeg", size)`."""
         return None
 
     def check_text_post(self, options: dict) -> Optional[str]:
-        """Message d'erreur pour une publication texte vide (routers/cm._plan_targets). Défaut : None."""
+        """Message d'erreur pour une publication texte vide (routers/cm._plan_targets), `options` déjà
+        normalisées. Appelée seulement pour `kind == POST_KIND_TEXT` (garde resté dans le routeur). Défaut : None."""
         return None
 
     def rights_refused(self, acc, rights: Optional[str]) -> bool:
@@ -385,6 +399,13 @@ class PlatformAdapter(ABC):
         raise NotImplementedError(f"{self.name} : réponse privée non prise en charge")
 
     # ---- Messages privés (Instagram, Facebook) ------------------------------------------------------------
+    # Contrat commun (routers/cm_inbox) : le routeur garde le contrôle d'accès (404 « Compte introuvable »,
+    # `adapter.model`), `cm_access.require*`, la limite de débit (`reply_limiter`, AVANT dm_send), le jeton des
+    # lectures (`_dm_token` : valid_token, ReconnectRequired des plateformes DM -> 409), la conversion des erreurs
+    # de lecture (scope_missing -> pending(dm_pending_code), autres -> 502), `ig_live.seen_at` si
+    # `dm_read_receipts`, et la forme JSON des réponses. dm_send prend SON jeton lui-même : le routeur
+    # n'appelle pas `_dm_token` avant (sinon valid_token tourne deux fois et peut marquer/commiter needs_reconnect).
+
     def dm_check(self, acc) -> None:
         """Lève cm_inbox.pending(...) si les messages ne sont pas lisibles pour ce compte."""
         raise NotImplementedError(f"{self.name} : messages privés non pris en charge")
@@ -408,8 +429,11 @@ class PlatformAdapter(ABC):
         raise NotImplementedError(f"{self.name} : messages privés non pris en charge")
 
     async def dm_send(self, db, acc, conversation_id: str, recipient_id: str, text: str) -> str:
-        """Envoie un message ; rend son id. Garde la gestion d'erreurs propre à chaque plateforme
-        (fenêtre de 24 h, 409/502). La limite de débit reste dans le routeur."""
+        """Envoie un message ; rend son id (le routeur répond {"ok": True, "message_id": id}). Fait tout ce qui
+        suit la limite de débit : jeton, fenêtre de 24 h (409), envoi (502 selon la plateforme), puis
+        `ig_live.mark(dm_live_ids(acc))` (le routeur ne marque pas). `text` est passé brut, `strip()` ici.
+        Asymétries : Instagram laisse passer les erreurs du jeton et de la lecture ; Facebook convertit
+        ReconnectRequired en 409 « Compte à reconnecter (page Comptes). » et toute FacebookError en 502."""
         raise NotImplementedError(f"{self.name} : messages privés non pris en charge")
 
     # ---- Conformité Meta ---------------------------------------------------------------------------------

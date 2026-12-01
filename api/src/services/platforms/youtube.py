@@ -21,8 +21,6 @@ import re
 from datetime import timedelta
 from typing import Any, Optional
 
-from sqlalchemy import func, select
-
 from src.core.config import settings
 from src.models import youtube as yt_models
 from src.models.cm import T_PUBLISHING
@@ -30,7 +28,7 @@ from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import crypto
 from src.services import youtube_jobs
 from src.services import youtube_service as yt
-from src.services.platforms.base import Fail, Later, PlatformAdapter, _bool, _slugify, bad
+from src.services.platforms.base import Fail, Later, PlatformAdapter, _bool, _slugify, active_count, bad
 
 # Langue par défaut d'une vidéo (ancien cm_service.LANG, ré-exporté là-bas).
 LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
@@ -45,14 +43,6 @@ def _yt_item(c: dict) -> dict:
     return {"id": c.get("id"), "text": sn.get("textDisplay") or sn.get("textOriginal"),
             "username": sn.get("authorDisplayName"), "user_id": (sn.get("authorChannelId") or {}).get("value"),
             "like_count": sn.get("likeCount"), "timestamp": sn.get("publishedAt")}
-
-
-async def _active_count(db, tenant) -> int:
-    """Publications YouTube en cours pour le tenant (ancien cm_jobs._active_count(db, YouTubePost, tenant))."""
-    return (await db.execute(
-        select(func.count()).select_from(YouTubePost).where(tenant.where(YouTubePost), YouTubePost.status.in_(
-            yt_models.POST_ACTIVE))
-    )).scalar() or 0
 
 
 class Adapter(PlatformAdapter):
@@ -167,7 +157,7 @@ class Adapter(PlatformAdapter):
         if acc.needs_reconnect:
             raise Fail("reconnect_required", yt.ERROR_MESSAGES["invalid_grant"])
         tenant = cm_jobs._tenant_of_post(post)
-        if await _active_count(db, tenant) >= cm_jobs.MAX_ACTIVE_POSTS:
+        if await active_count(db, YouTubePost, yt_models.POST_ACTIVE, tenant) >= cm_jobs.MAX_ACTIVE_POSTS:
             raise Later()
         if not await youtube_router.post_limiter.check(tenant.key):
             raise Fail("daily_limit", f"Limite de {settings.YOUTUBE_DAILY_POSTS} vidéos YouTube par 24 h atteinte pour vos comptes : réessayez plus tard.")
