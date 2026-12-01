@@ -208,7 +208,9 @@ class PlatformAdapter(ABC):
     oauth_too_many_message: ClassVar[Optional[str]] = None
     oauth_bad_state_message: ClassVar[Optional[str]] = None
     oauth_incomplete_message: ClassVar[Optional[str]] = None
-    signed_request_bad_status: ClassVar[int] = status.HTTP_403_FORBIDDEN   # rappels Meta, signature invalide
+    # Rappels Meta, signature invalide (cm_oauth.signed_user) : 403 pour toutes les plateformes ; aucun adaptateur
+    # ne le redéfinit aujourd'hui (point d'extension gardé, lu aussi par test_platforms_registry).
+    signed_request_bad_status: ClassVar[int] = status.HTTP_403_FORBIDDEN
     # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm.update_post ne relit
     # le compte d'une cible que pour ces plateformes (comme avant : seules les cibles YouTube étaient relues).
     has_rights_policy: ClassVar[bool] = False

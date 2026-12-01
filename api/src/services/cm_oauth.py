@@ -247,7 +247,7 @@ async def disconnect(db, adapter, account_id: int, org_id: Optional[int], user, 
 
 def signed_user(adapter, signed_request: str, kind: str, *, log: logging.Logger = logger) -> str:
     """user_id d'un signed_request valable (signature avec la clé de l'app de `adapter`, algorithme, expiration),
-    sinon `adapter.signed_request_bad_status` ; sans user_id : 400. Seul l'identifiant est loggé (jamais le
+    sinon `adapter.signed_request_bad_status` (403 pour les 3 plateformes Meta) ; sans user_id : 400. Seul l'identifiant est loggé (jamais le
     signed_request)."""
     data = adapter.parse_signed_request(signed_request)
     if data is None:

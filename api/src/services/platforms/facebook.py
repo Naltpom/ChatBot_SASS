@@ -396,11 +396,12 @@ class Adapter(PlatformAdapter):
 
     # ---- Divers (assistant, parcours) ---------------------------------------------------------------------
     def own_ids(self, acc) -> tuple[set, set]:
-        # cm_discussion._own_ids : un commentaire de la Page a from.id = page_id et from.name = nom affiché
-        # (_fb_item ; comme YouTube compare au titre de la chaîne).
+        # cm_discussion._own_ids : un commentaire de la Page a from.id = page_id (_fb_item fournit toujours
+        # user_id = from.id). On ne compare que l'id, comme is_own_comment : le nom affiché n'est pas unique (un
+        # visiteur homonyme de la Page ne doit pas apparaître comme « c'est vous »).
         if acc is None:
             return set(), set()
-        return {str(acc.page_id)} - {"None", ""}, {(acc.name or "").lower()} - {""}
+        return {str(acc.page_id)} - {"None", ""}, set()
 
     def assistant_draft_options(self, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
         # cm_assistant_drafts._clean_options : clés connues du composer et de normalize_options (validées au

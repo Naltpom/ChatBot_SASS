@@ -132,7 +132,7 @@ async def test_instagram_send_expired_token_is_409(pg_session, cmenv, monkeypatc
 
 def test_own_ids_threads_and_facebook():
     assert cm_discussion._own_ids("threads", ThreadsAccount(threads_user_id="111", username="@Moi")) == ({"111"}, {"moi"})
-    assert cm_discussion._own_ids("facebook", FacebookPage(page_id="222", name="Ma Page")) == ({"222"}, {"ma page"})
+    assert cm_discussion._own_ids("facebook", FacebookPage(page_id="222", name="Ma Page")) == ({"222"}, set())
     assert cm_discussion._own_ids("threads", ThreadsAccount()) == (set(), set())
     assert cm_discussion._own_ids("facebook", FacebookPage()) == (set(), set())
 
@@ -200,6 +200,25 @@ async def test_discussion_comment_demo_facebook(pg_session, disc, metaenv, monke
         d = r.json()
         assert d["state"] == "ready" and d["platform"] == "facebook"
         assert sorted((x["author"], x["mine"]) for x in d["comments"]) == [("Ghost Hands", True), ("Léa", False)]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_discussion_comment_demo_facebook_namesake_is_not_mine(pg_session, disc, metaenv, monkeypatch):
+    """Un visiteur qui porte le nom de la Page (from.id différent) n'est pas « c'est vous » : seul l'id compte,
+    comme FacebookAdapter.is_own_comment."""
+    async def object_comments(token, object_id, *a, **kw):
+        return [{"id": "f1", "message": "Merci à tous", "from": {"id": PAGE_A, "name": "Ghost Hands"},
+                 "created_time": utcnow().isoformat() + "Z"},
+                {"id": "f3", "message": "Homonyme", "from": {"id": "999", "name": "Ghost Hands"},
+                 "created_time": utcnow().isoformat() + "Z"}]
+    monkeypatch.setattr(facebook_service, "object_comments", object_comments)
+    async with Client(pg_session) as c:
+        await _discussion_ready(c, pg_session, "facebook")
+        r = await c.http.get("/api/cm/journeys/discussion/comments")
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert sorted((x["text"], x["mine"]) for x in d["comments"]) == [("Homonyme", False), ("Merci à tous", True)]
 
 
 # --------------------------------------------------------------------------
