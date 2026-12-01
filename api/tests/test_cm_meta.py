@@ -66,6 +66,8 @@ class FakeMeta:
         self.reel_uploads: list[dict] = []
         self.n = 0
         self.share_status = "SUCCESS"       # crossreshare_to_ig_status renvoyé par threads_publish
+        self.publish_500 = False            # threads_publish publie mais répond 500 (cas vu en production)
+        self.publish_calls = 0
 
     def _new(self, data: dict) -> str:
         self.n += 1
@@ -107,9 +109,17 @@ class FakeMeta:
             return httpx.Response(200, json={"data": [{"quota_usage": 3, "config": {"quota_total": 250, "quota_duration": 86400}}]})
         if path == f"{v}/{TH_USER}/threads" and req.method == "POST":
             return httpx.Response(200, json={"id": self._new({k: v[0] for k, v in form.items()})})
+        if path == f"{v}/{TH_USER}/threads" and req.method == "GET":
+            return httpx.Response(200, json={"data": [
+                {"id": f"m-{cid}", "text": d.get("text"), "timestamp": utcnow().isoformat() + "+0000",
+                 "permalink": f"https://www.threads.com/@ghosthands/post/{cid}"}
+                for cid, d in reversed(self.containers.items()) if d.get("published")]})
         if path == f"{v}/{TH_USER}/threads_publish":
             cid = form["creation_id"][0]
+            self.publish_calls += 1
             self.containers[cid]["published"] = True
+            if self.publish_500:
+                return httpx.Response(500, text="Internal Server Error")
             extra = {"crossreshare_to_ig_status": self.share_status} if self.containers[cid].get("crossreshare_to_ig") else {}
             return httpx.Response(200, json={"id": f"m-{cid}", **extra})
         if path.startswith(f"{v}/m-"):
@@ -441,6 +451,83 @@ async def test_threads_share_to_instagram_story(pg_session, cmenv, metaenv):
         t = await publish({"crossreshare_to_ig": True})
         assert t.status == "PUBLISHED" and "crossreshare_to_ig" not in metaenv.containers[f"c{metaenv.n}"]
         assert t.notice == th.ERROR_MESSAGES["share_ig_scope"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_threads_publish_error_but_online_no_second_publish(pg_session, cmenv, metaenv):
+    """threads_publish répond 500 mais la publication est en ligne : reprise depuis les dernières publications,
+    jamais de second envoi (doublon, story Instagram en double)."""
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _threads_acc(pg_session, u)
+    await pg_session.commit()
+    metaenv.publish_500 = True
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        r = await h.post("/api/cm/posts", json={"title": "Annonce", "caption": "Nouveau reel !", "kind": "text",
+                                                "targets": [{"platform": "threads", "account_id": acc.id,
+                                                             "options": {"crossreshare_to_ig": True}}]})
+        assert r.status_code == 200, r.text
+        tid = r.json()["post"]["targets"][0]["id"]
+        await cm_jobs.dispatch_target(pg_session, tid)
+        t = await _follow_until_done(pg_session, tid)
+        assert t.status == "PUBLISHED", (t.status, t.error_message)
+        assert t.external_id == "m-c1" and t.url == "https://www.threads.com/@ghosthands/post/c1"
+        assert metaenv.publish_calls == 1
+        # Suivis suivants : rien de plus.
+        for _ in range(3):
+            await cm_jobs.follow_pending(pg_session)
+        assert metaenv.publish_calls == 1
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_threads_publish_error_not_online_waits_then_retries(pg_session, cmenv, metaenv, monkeypatch):
+    """threads_publish échoue (500) sans rien publier : pas de second envoi avant le délai, puis un nouvel essai."""
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _threads_acc(pg_session, u)
+    await pg_session.commit()
+    real = metaenv._threads
+
+    def failing(req, path, form, q):
+        if path.endswith("/threads_publish") and metaenv.publish_calls == 0:
+            metaenv.publish_calls += 1
+            return httpx.Response(500, text="Internal Server Error")      # rien publié
+        return real(req, path, form, q)
+    monkeypatch.setattr(metaenv, "_threads", failing)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        r = await h.post("/api/cm/posts", json={"title": "x", "caption": "Bonjour", "kind": "text",
+                                                "targets": [{"platform": "threads", "account_id": acc.id}]})
+        tid = r.json()["post"]["targets"][0]["id"]
+        await cm_jobs.dispatch_target(pg_session, tid)
+        for _ in range(3):
+            await cm_jobs.follow_pending(pg_session)
+        t = await pg_session.get(CmTarget, tid)
+        await pg_session.refresh(t)
+        assert t.status == "PUBLISHING" and metaenv.publish_calls == 1
+        # Délai passé : nouvel envoi, publié.
+        t.options = {**t.options, "publish_attempted_at": cm_jobs.cm.iso(utcnow() - timedelta(minutes=6))}
+        await pg_session.commit()
+        t = await _follow_until_done(pg_session, tid)
+        assert t.status == "PUBLISHED" and metaenv.publish_calls == 2
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_stats_page_with_threads_and_facebook(pg_session, cmenv, metaenv):
+    """La page stats ne plante plus avec un profil Threads et des Pages Facebook (indicateurs par plateforme)."""
+    u = await _user(pg_session, "a@t.dev")
+    await _threads_acc(pg_session, u)
+    await _page(pg_session, u)
+    await _page(pg_session, u, page_id="2222")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.as_(u).get("/api/cm/stats?days=30")
+        assert r.status_code == 200, r.text
+        plats = {p["platform"]: p for p in r.json()["platforms"]}
+        assert plats["threads"]["accounts"] == 1 and plats["facebook"]["accounts"] == 2
+        assert "followers" in plats["threads"]["metrics"] and "followers" in plats["facebook"]["metrics"]
 
 
 @pytest.mark.real_db

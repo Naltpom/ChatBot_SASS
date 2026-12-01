@@ -1063,6 +1063,8 @@ METRICS = {
     "tiktok": ["followers", "views", "likes", "comments", "shares"],
     "youtube": ["followers", "views", "likes", "comments"],
     "instagram": ["followers", "views", "likes", "comments", "shares", "saves"],
+    "threads": ["followers", "views", "likes", "comments", "shares"],      # comments = réponses ; shares = reposts + citations + partages
+    "facebook": ["followers", "views", "likes", "comments"],               # likes = réactions
 }
 
 
