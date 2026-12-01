@@ -99,6 +99,8 @@ class Adapter(PlatformAdapter):
     oauth_state_scope = "threads_oauth"
     pulls_media = True
     clears_token_on_invalid = True
+    # Par vidéo (scope insights) : comments = réponses ; shares = reposts + citations + partages. Pas d'enregistrements.
+    stats_metrics = ("followers", "views", "likes", "comments", "shares")
     meta_user_attr = "threads_user_id"
     deletion_subject = "profil Threads"
     inbox_rank = 2

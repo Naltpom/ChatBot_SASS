@@ -1206,9 +1206,8 @@ async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: A
 
 CALENDAR_MAX_DAYS = 120
 CALENDAR_SEARCH_DAYS = 550             # recherche : environ un an en arrière et quelques mois devant
-# Chiffres que chaque plateforme fournit réellement par vidéo (API officielles) : {"tiktok": [...], "youtube": [...],
-# "instagram": [...]}, ordre du registre. Threads et Facebook absents (stats_metrics None) : comportement actuel
-# conservé (METRICS[p] lève KeyError, d'où un 500 sur GET /stats avec un compte Threads ou Facebook).
+# Chiffres que chaque plateforme fournit réellement par vidéo (API officielles) : {"tiktok": [...], ...}, ordre du
+# registre. Les 5 plateformes déclarent stats_metrics : GET /stats lit METRICS[p] pour chaque compte du périmètre.
 METRICS = {a.name: list(a.stats_metrics) for a in platforms.ALL if a.stats_metrics}
 
 

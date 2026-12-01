@@ -88,6 +88,7 @@ class Adapter(PlatformAdapter):
     oauth_state_scope = "facebook_oauth"
     pulls_media = True
     clears_token_on_invalid = True
+    stats_metrics = ("followers", "views", "likes", "comments")   # likes = réactions ; ni partages ni enregistrements
     meta_user_attr = "fb_user_id"
     deletion_subject = "vos Pages Facebook"
     inbox_rank = 3

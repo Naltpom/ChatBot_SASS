@@ -182,7 +182,9 @@ class PlatformAdapter(ABC):
     serves_cover: ClassVar[bool] = False            # route /cover (Instagram seulement)
     supports_full_sync: ClassVar[bool] = False      # bouton Actualiser : relevé complet (Instagram)
     clears_token_on_invalid: ClassVar[bool] = False  # sync_account : invalid_token -> jetons effacés (3 Meta)
-    stats_metrics: ClassVar[Optional[tuple[str, ...]]] = None   # routers/cm.METRICS (None : absent, cf. KeyError actuel)
+    # routers/cm.METRICS : chiffres réellement relevés par vidéo. Chaque adaptateur DOIT le déclarer (GET /stats
+    # en a besoin pour chaque compte du périmètre ; test_cm_platform_fixes le vérifie).
+    stats_metrics: ClassVar[Optional[tuple[str, ...]]] = None
     thumbnail_option: ClassVar[Optional[str]] = None  # option « instant de la miniature » (routers/cm._chosen_ms)
     meta_user_attr: ClassVar[Optional[str]] = None    # colonne de l'id utilisateur Meta des rappels (Threads, Facebook)
     deletion_subject: ClassVar[Optional[str]] = None  # page de statut de suppression Meta (« profil Threads »…)
