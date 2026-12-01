@@ -16,7 +16,6 @@ import { markWelcomeLeave, takeNewAccount, takeWelcomeReturn, WELCOME_STEPS } fr
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { locale, t } from '../i18n'
-import { homeDrawer } from '../core/spaces.ts'
 
 const HINT: Record<Platform, string> = { tiktok: 'Compte TikTok', youtube: 'Chaîne YouTube (Shorts)', instagram: 'Compte pro ou créateur', threads: 'Profil Threads', facebook: 'Page Facebook' }
 
@@ -138,7 +137,7 @@ export default function Welcome() {
                     {connectChoices(config).map(p => {
                       const list = own.filter(a => a.platform === p)
                       return (
-                        <button key={p} type="button" className="card row" style={{ gap: 12, textAlign: 'left', alignItems: 'center' }} onClick={() => leave(() => startOAuth(p, homeDrawer(spaces)))}
+                        <button key={p} type="button" className="card row" style={{ gap: 12, textAlign: 'left', alignItems: 'center' }} onClick={() => leave(() => startOAuth(p, null))}
                                 aria-label={list.length ? t('Ajouter un autre compte {plateforme}', { plateforme: PLATFORM_LABEL[p] }) : t('Connecter {plateforme}', { plateforme: PLATFORM_LABEL[p] })}>
                           <PlatformLogo platform={p} size={32} />
                           <span className="col" style={{ gap: 0, flex: 1, minWidth: 0 }}>

@@ -54,16 +54,14 @@ test('sélection gardée avant la fusion : le groupe reste, les anciens espaces 
   assert.deepEqual(normalizeSel([42, null]), ['all'])
 })
 
-test('tiroir des écritures : celui de la sélection, sinon le mien (ou l\'équipe qui porte mes comptes)', () => {
-  const accounts = [{ platform: 'tiktok', id: 7, org_id: 3 }, { platform: 'instagram', id: 9, org_id: -16 }, { platform: 'threads', id: 1, org_id: null }]
-  const groups = [{ id: 2, org_id: 3 }, { id: 5, org_id: -16 }]
-  // « Tous » : mon tiroir, ou pendant la transition l'équipe 3 qui porte mes comptes (avant : toujours le perso vide).
-  assert.equal(selectionDrawer(['all'], accounts, groups, 3), 3)
-  assert.equal(selectionDrawer(['all'], accounts, groups, null), null)
-  assert.equal(selectionDrawer(['acc:instagram:9'], accounts, groups, 3), -16)
-  assert.equal(selectionDrawer(['group:2', 'acc:tiktok:7'], accounts, groups, null), 3)
-  assert.equal(selectionDrawer(['acc:threads:1'], accounts, groups, 3), null)
-  // Plusieurs tiroirs mélangés : le mien.
-  assert.equal(selectionDrawer(['group:2', 'group:5'], accounts, groups, 3), 3)
-  assert.equal(selectionDrawer(['group:99'], accounts, groups, 3), 3)
+test('tiroir des écritures : celui de la sélection, sinon le mien', () => {
+  const accounts = [{ platform: 'tiktok', id: 7, org_id: -3 }, { platform: 'instagram', id: 9, org_id: -16 }, { platform: 'threads', id: 1, org_id: null }]
+  const groups = [{ id: 2, org_id: -3 }, { id: 5, org_id: -16 }]
+  assert.equal(selectionDrawer(['all'], accounts, groups), null)
+  assert.equal(selectionDrawer(['acc:instagram:9'], accounts, groups), -16)
+  assert.equal(selectionDrawer(['group:2', 'acc:tiktok:7'], accounts, groups), -3)
+  assert.equal(selectionDrawer(['acc:threads:1'], accounts, groups), null)
+  // Plusieurs tiroirs mélangés, ou un groupe inconnu : le mien.
+  assert.equal(selectionDrawer(['group:2', 'group:5'], accounts, groups), null)
+  assert.equal(selectionDrawer(['group:99'], accounts, groups), null)
 })

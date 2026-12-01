@@ -26,26 +26,25 @@ async def test_debug_records_bad_state_and_lists_accounts(pg_session, cmenv, mon
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_reattach_personal_reconnection_into_team_row(pg_session, cmenv):
-    """Reconnecté par erreur dans l'espace perso : la ligne d'origine (équipe) reprend jetons et planning."""
+async def test_reattach_duplicate_reconnection_into_original_row(pg_session, cmenv):
+    """Reconnecté par erreur en double chez son propriétaire : la ligne d'origine reprend jetons et planning ; jamais
+    la ligne d'une autre personne."""
     from datetime import timedelta
     from sqlalchemy import select
     from src.core.time import utcnow
     from src.models.cm import CmPost, CmTarget, InstagramAccount
     from src.services.crypto import encrypt_secret
-    from test_tiktok import _org
     await _user(pg_session, "a@t.dev")            # porteur du jeton de service (cmenv)
     owner = await _user(pg_session, "o@t.dev")
     other = await _user(pg_session, "x@t.dev")
-    org = await _org(pg_session, owner)
-    old = InstagramAccount(organization_id=org.id, mode="api", ig_user_id="555", username="review", revoked_at=utcnow())
+    old = InstagramAccount(owner_user_id=owner.id, mode="api", ig_user_id="555", username="review", revoked_at=utcnow())
     new = InstagramAccount(owner_user_id=owner.id, mode="api", ig_user_id="555", username="review", scopes="a,b",
                            access_token_enc=encrypt_secret("T"), access_token_expires_at=utcnow() + timedelta(days=50))
     stranger = InstagramAccount(owner_user_id=other.id, mode="api", ig_user_id="555", username="review",
                                 access_token_enc=encrypt_secret("T2"))
     pg_session.add_all([old, new, stranger])
     await pg_session.flush()
-    post = CmPost(organization_id=org.id, user_id=owner.id, title="t", file_name="v.mp4", video_size=1, status="ready")
+    post = CmPost(owner_user_id=owner.id, user_id=owner.id, title="t", file_name="v.mp4", video_size=1, status="ready")
     pg_session.add(post)
     await pg_session.flush()
     later = CmTarget(post_id=post.id, platform="instagram", account_id=old.id, scheduled_at=utcnow() + timedelta(hours=5),

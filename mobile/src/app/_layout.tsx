@@ -25,7 +25,7 @@ import { loadFonts } from '../ui/fonts'
 import { takeResume } from '../lib/app-icon'
 import { useExplored } from '../lib/explore'
 import { useNoAccount } from '../features/steps'
-import { driveAlert, homeSpace } from '../core/spaces.ts'
+import { driveAlert, myDrawer } from '../core/spaces.ts'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { PageTitle } from '../ui/ScopeBar'
@@ -64,7 +64,7 @@ function Gate() {
   useEffect(() => { if (me?.id) autoEnablePush() }, [me?.id])
   // Mon Drive manquant (obligatoire pour publier mes comptes) : écran « Connecter votre Google Drive » une fois par
   // jour au plus, seulement si j'ai des comptes à moi (règle commune avec le site : src/core/spaces.ts).
-  const storageState = driveAlert(homeSpace(spaces))
+  const storageState = driveAlert(myDrawer(spaces))
   // Sans aucun compte (« Explorer d'abord ») : pas de Drive à réclamer, le Planning propose d'abord un compte.
   const noAccount = useNoAccount()
   useEffect(() => {

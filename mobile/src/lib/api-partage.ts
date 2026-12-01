@@ -38,9 +38,6 @@ export interface SharedWithMe {
     share_id: number; group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string; accounts: number
     group_avatar_url?: string | null; group_description?: string | null
   }[]
-  /** Transition : accès à toute une équipe pas encore migrée (sans groupe). Lu seulement pour proposer « Tout
-   *  quitter » (`canLeaveAll`), jamais affiché. */
-  full_access?: { role: CmRole; role_label: string } | null
 }
 export const getSharedWithMe = () => call<SharedWithMe[]>('/api/cm/sharing/shared-with-me')
 /** Quitter un groupe ; sans `group_id` : tous les groupes que cette personne partage avec moi. */

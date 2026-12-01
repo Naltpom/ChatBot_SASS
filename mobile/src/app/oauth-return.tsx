@@ -14,7 +14,6 @@ import { space } from '../ui/theme'
 import { t } from '../lib/i18n'
 import { current, finished, recordFailure, recordReturn } from '../features/accounts/reconnect-logic'
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
-import { homeDrawer } from '../core/spaces.ts'
 
 type P = Platform | 'drive'
 const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
@@ -31,7 +30,7 @@ export default function OAuthReturn() {
   const q = useLocalSearchParams<Record<string, string>>()
   const p = (q.platform || 'youtube') as P
   const router = useRouter()
-  const { me, refresh, spaces } = useSession()
+  const { me, refresh } = useSession()
   const [err, setErr] = useState<string | null>(null)
   const [done, setDone] = useState(false)
   const [claim, setClaim] = useState<string | null>(null)
@@ -87,7 +86,7 @@ export default function OAuthReturn() {
   const [asked, setAsked] = useState<string | null>(null)
   const askOwner = async () => {
     if (!claim) return
-    try { const r = await requestAccount(claim, homeDrawer(spaces)); setClaim(null); setErr(null); setAsked(r.message) }
+    try { const r = await requestAccount(claim, null); setClaim(null); setErr(null); setAsked(r.message) }
     catch (e) { setErr((e as Error).message); setClaim(null) }
   }
 

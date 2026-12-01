@@ -16,17 +16,11 @@ EN = {
     "{} comptes au plus par groupe.": "Up to {} accounts per group.",
 
     # ---- Partage, invitations
-    "Cette version de l'app ne peut plus créer de groupe de personnes ainsi : partagez un groupe depuis Partage.":
-        "This version of the app can no longer bring people together this way: share a group from Sharing.",
     "Accès de {} mis à jour.": "Access for {} updated.",
     "Invitation envoyée à {} : l'accès s'ouvrira quand cette personne l'acceptera dans Partage.":
         "Invitation sent to {}: access opens once they accept it in Sharing.",
     "Cette version de l'app ne peut plus étendre l'accès d'une personne : mettez l'app à jour, ou utilisez « Donner accès » dans Partage sur cm.chapote.fr.":
         "This version of the app can no longer extend someone's access: update the app, or use “Give access” in Sharing on cm.chapote.fr.",
-    "Le niveau Admin ne vaut plus que pour les comptes d'un groupe : mettez l'app à jour pour le donner depuis Partage.":
-        "The Admin level now only applies to a group's accounts: update the app to give it from Sharing.",
-    "Le niveau Admin se donne sur un groupe : partagez-lui un groupe avec ce niveau.":
-        "The Admin level is given on a group: share a group with them at this level.",
     "Cette personne a déjà répondu à l'invitation.": "This person has already answered the invitation.",
     "Invitation déjà renvoyée plusieurs fois : réessayez dans une heure.": "Invitation already resent several times: try again in an hour.",
     "Aucune invitation en attente pour cette personne.": "No pending invitation for this person.",

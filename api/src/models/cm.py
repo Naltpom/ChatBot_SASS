@@ -589,9 +589,9 @@ CM_ROLES = ("admin", "editor", "viewer")
 
 
 class CmMemberRole(Base):
-    """Rôle cm d'un membre d'équipe (par adresse e-mail : vaut aussi pour une invitation en
-    attente). Sans ligne : « editor ». Un admin de l'équipe (Membership.role = admin) est
-    toujours admin dans cm. `group_ids` : limité à ces groupes de comptes (vide = tous)."""
+    """Ancien rôle cm d'un membre d'équipe (par adresse e-mail). Plus lu ni écrit depuis la fusion « une personne = un
+    seul tiroir » (01/12/2026, docs/CM_FUSION.md) : les droits viennent des partages de groupe (cm_group_shares). La
+    table, vide après la migration, est gardée (sa suppression est une migration à décider)."""
     __tablename__ = "cm_member_roles"
     __table_args__ = (
         Index("uq_cm_member_roles_org_email", "organization_id", "email", unique=True),
@@ -726,10 +726,10 @@ class CmProfile(Base):
 
 
 class CmMigratedTeam(Base):
-    """Équipe migrée vers le tiroir de son propriétaire (services/cm_fusion : « une personne = un seul tiroir »).
-    Pour cm, elle n'est plus jamais une équipe : son `org_id` (anciens clients, routines, modules TikTok / YouTube de
-    l'Espace client chapote.fr) désigne toujours le tiroir de son propriétaire, même si une ligne y réapparaît. Sans
-    cette marque, une seule ligne écrite plus tard avec cet `org_id` ferait repasser toute l'équipe sur l'ancien chemin."""
+    """Équipe migrée vers le tiroir de son propriétaire (fusion « une personne = un seul tiroir », 01/12/2026,
+    docs/CM_FUSION.md). Son `org_id` (anciens clients, cm.json des routines, modules TikTok / YouTube de l'Espace
+    client chapote.fr) désigne pour toujours le tiroir de la personne qui a reçu ses données (`owner_user_id`), même
+    si l'équipe change ensuite de propriétaire sur chapote.fr (les comptes, eux, ne bougent pas)."""
     __tablename__ = "cm_migrated_teams"
 
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True)

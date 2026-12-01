@@ -19,6 +19,7 @@ import struct
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+from typing import Optional
 
 import httpx
 import pytest
@@ -291,6 +292,25 @@ async def _org(db, owner: User, *members: tuple[User, str]) -> Organization:
         db.add(Membership(user_id=u.id, organization_id=org.id, role=role, permissions={}))
     await db.flush()
     return org
+
+
+async def _shared_group(db, owner: User, guest: Optional[User], *accounts, role: str = "editor", name: str = "Groupe",
+                        keywords: bool = False, status: str = "accepted"):
+    """Groupe du tiroir de `owner` avec ces comptes, partagé avec `guest` (partage accepté par défaut ; sans `guest` :
+    groupe seul). Rend le groupe."""
+    from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
+    from src.services.cm_access import MODELS
+    g = CmGroup(owner_user_id=owner.id, name=name)
+    db.add(g)
+    await db.flush()
+    for acc in accounts:
+        platform = next(p for p, m in MODELS.items() if isinstance(acc, m))
+        db.add(CmGroupAccount(group_id=g.id, platform=platform, account_id=acc.id))
+    if guest is not None:
+        db.add(CmGroupShare(group_id=g.id, email=guest.email.lower(), user_id=guest.id if status == "accepted" else None,
+                            role=role, keywords=keywords, status=status, invited_by_user_id=owner.id))
+    await db.flush()
+    return g
 
 
 async def _account(db, *, org=None, owner=None, by=None, open_id="oid-1", **kw) -> TikTokAccount:

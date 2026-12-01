@@ -1,5 +1,5 @@
 """cm : lien d'invitation à un groupe de comptes, à envoyer par message (WhatsApp, SMS…), plutôt que de
-taper une adresse e-mail. Ajouts seulement : le partage par e-mail (cm_team) reste tel quel.
+taper une adresse e-mail (le partage par e-mail est dans cm_team).
 
 - `POST /api/cm/groups/{id}/invite-link {role}` (admin du groupe) : nouveau lien valable 7 jours.
 - `DELETE /api/cm/groups/{id}/invite-link` : désactive les liens du groupe.
@@ -63,7 +63,7 @@ async def create_link(group_id: int, body: LinkIn, db: AsyncSession = Depends(ge
     g, tenant = await cm_team._group_admin(db, user, group_id)
     if not await link_limiter.check(str(user.id)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de liens créés : réessayez dans une heure.")
-    token = secrets.token_urlsafe(24)          # groupe de mon tiroir : partagé tel quel, sans équipe
+    token = secrets.token_urlsafe(24)
     link = CmGroupInviteLink(group_id=g.id, token_hash=_hash(token), role=body.role, created_by_user_id=user.id,
                              created_at=utcnow(), expires_at=utcnow() + LINK_TTL)
     db.add(link)
@@ -125,15 +125,9 @@ async def preview(token: str, db: AsyncSession = Depends(get_db), user: User = D
     return {"group_id": g.id, "group_name": g.name, "group_color": g.color,
             "group_avatar_url": avatar_with_token(g, token), "group_description": g.description, "role": link.role,
             "role_label": cm_share.ROLE_LABEL[link.role], "accounts": len(await cm_access._group_accounts(db, g.id)),
-            "owner": await cm_share.owner_name(db, g.organization_id, g.owner_user_id),
+            "owner": await cm_share.owner_name(db, g.owner_user_id),
             "invited_by": cm_share.display_name(by), "expires_at": link.expires_at.isoformat(),
-            "already_member": mine == "accepted" or await _owns_group(db, user, g)}
-
-
-async def _owns_group(db: AsyncSession, user: User, g: CmGroup) -> bool:
-    """Le groupe est à moi (mon tiroir, ou une équipe pas encore migrée que j'administre) : rien à rejoindre."""
-    t = await cm_access._tenant_for_group(db, user, g)
-    return t is not None and t.cm_role == "admin"
+            "already_member": mine == "accepted" or g.owner_user_id == user.id}
 
 
 @router.post("/invite-links/{token}/accept")
@@ -141,7 +135,7 @@ async def accept(token: str, db: AsyncSession = Depends(get_db), user: User = De
     if not await join_limiter.check(str(user.id)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez plus tard.")
     link, g = await _valid(db, token)
-    if await _owns_group(db, user, g):
+    if g.owner_user_id == user.id:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce groupe est déjà à vous : rien à rejoindre.")
     email = (user.email or "").lower()
     s = (await db.execute(select(CmGroupShare).where(CmGroupShare.group_id == g.id, CmGroupShare.email == email))).scalar_one_or_none()
@@ -152,8 +146,6 @@ async def accept(token: str, db: AsyncSession = Depends(get_db), user: User = De
     elif s.status != "accepted":
         s.role, s.status, s.user_id, s.responded_at = link.role, "accepted", user.id, utcnow()
     link.uses = (link.uses or 0) + 1
-    await db.flush()
-    await cm_access.recompute_member(db, g.organization_id, email)
     await db.commit()
     return {"ok": True, "group_id": g.id, "group_name": g.name, "org_id": cm_access.space_of(g, user.id), "role": s.role}
 

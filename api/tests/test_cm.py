@@ -27,7 +27,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.security import _encode
 from src.core.time import utcnow
-from src.models.cm import CmAccountStat, CmMemberRole, CmPost, CmTarget, CmVideo, InstagramAccount
+from src.models.cm import CmAccountStat, CmPost, CmTarget, CmVideo, InstagramAccount
 from src.models.tiktok import TikTokPost
 from src.models.youtube import YouTubePost
 from src.services import cm_jobs
@@ -39,7 +39,7 @@ from src.services import youtube_jobs
 from src.services import youtube_service as yt
 from src.services.crypto import decrypt_secret, encrypt_secret
 
-from test_tiktok import Client, _org, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from test_tiktok import Client, _org, _shared_group, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
 from test_tiktok import _account as _tt_account
 from test_youtube import _account as _yt_account
 from test_youtube import google  # noqa: F401  (fixture)
@@ -485,10 +485,10 @@ async def test_tenant_isolation(pg_session, cmenv, tiktok):
     a = await _user(pg_session, "a@t.dev")
     b = await _user(pg_session, "b@t.dev")
     member = await _user(pg_session, "m@t.dev")
-    org = await _org(pg_session, a, (member, "member"))
+    org = await _org(pg_session, a, (member, "member"))     # équipe chapote.fr : n'ouvre rien dans cm
     a_acc = await _tt_account(pg_session, owner=a)
-    org_acc = await _tt_account(pg_session, org=org, by=a, open_id="oid-org")
-    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
+    shared_acc = await _tt_account(pg_session, owner=a, open_id="oid-shared")
+    await _shared_group(pg_session, a, member, shared_acc)
     await pg_session.commit()
     async with Client(pg_session) as c:
         post_id, r = await _publish(c.as_(a), [_tt_target(a_acc.id)], mp4_bytes(5_000))
@@ -501,16 +501,19 @@ async def test_tenant_isolation(pg_session, cmenv, tiktok):
         assert (await hb.post(f"/api/cm/targets/{target_id}/cancel")).status_code == 404
         assert (await hb.get("/api/cm/posts")).json() == []
         assert (await hb.get("/api/cm/accounts")).json() == []
-        assert (await hb.get(f"/api/cm/accounts?org_id={org.id}")).status_code == 404
-        # Membre de l'équipe : comptes de l'équipe seulement, pas ceux de l'espace perso du propriétaire.
+        assert (await hb.get(f"/api/cm/accounts?org_id={-a.id}")).status_code == 404
+        assert (await hb.get(f"/api/cm/accounts?org_id={org.id}")).status_code == 404    # équipe traduite : rien de partagé
+        # Personne à qui un groupe est partagé : ses comptes seulement, pas les autres comptes du propriétaire ; l'id de
+        # l'équipe chapote.fr dont elle est membre désigne le même tiroir (jamais toute l'équipe).
         hm = c.as_(member)
-        accs = (await hm.get(f"/api/cm/accounts?org_id={org.id}")).json()
-        assert [x["id"] for x in accs] == [org_acc.id]
-        r = await hm.post("/api/cm/posts", json={"org_id": org.id, "title": "x", "video_size": 10,
-                                                 "targets": [_tt_target(a_acc.id)]})
-        assert r.status_code == 404
+        for org_id in (-a.id, org.id):
+            accs = (await hm.get(f"/api/cm/accounts?org_id={org_id}")).json()
+            assert [x["id"] for x in accs] == [shared_acc.id]
+            r = await hm.post("/api/cm/posts", json={"org_id": org_id, "title": "x", "video_size": 10,
+                                                     "targets": [_tt_target(a_acc.id)]})
+            assert r.status_code == 404
         spaces = (await hm.get("/api/cm/spaces")).json()
-        assert [s["org_id"] for s in spaces] == [None, org.id]
+        assert [s["org_id"] for s in spaces] == [None, -a.id]
 
 
 # --------------------------------------------------------------------------

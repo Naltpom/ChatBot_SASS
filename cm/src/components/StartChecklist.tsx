@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, get2fa, getPosts, requestEmailVerification, type Platform } from '../api'
 import { useSession } from '../session'
-import { driveAlert, homeSpace } from '../core/spaces.ts'
+import { driveAlert, myDrawer } from '../core/spaces.ts'
 import { t } from '../i18n'
 import { PlatformLogo } from './PlatformLogo'
 import { Icon } from './ui'
@@ -36,7 +36,7 @@ export function StartChecklist() {
       .then(p => setHasPost(p.length > 0)).catch(() => setHasPost(null))
   }, [own.length])
 
-  const storage = homeSpace(spaces)?.storage        // mon Drive (une personne = un tiroir)
+  const storage = myDrawer(spaces)?.storage        // mon Drive (une personne = un tiroir)
   const items: Item[] = [
     { key: 'account', title: t('Compte Chapote créé'), done: true },
     { key: 'connect', title: t('Connecter un compte TikTok, YouTube, Instagram, Threads ou Facebook'), done: own.length > 0 || shared.length > 0, run: () => nav('/comptes') },
@@ -140,7 +140,7 @@ function useProtect(enabled: boolean) {
 /** Le bandeau « Connectez un Google Drive » (StorageGate, Layout) est affiché : c'est déjà LA carte de la page. */
 function useDriveMissing() {
   const { spaces } = useSession()
-  return driveAlert(homeSpace(spaces)) === 'missing'
+  return driveAlert(myDrawer(spaces)) === 'missing'
 }
 
 /** La carte d'accueil du Planning : une seule, la plus utile (voir l'en-tête du fichier). */
