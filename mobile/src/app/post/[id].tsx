@@ -13,6 +13,7 @@ import { groupOf, isTrial, shortTitle, type VideoItem } from '../../features/pla
 import { apiUrl, openLink, PostMedia } from '../../features/planning/media'
 import { PlatformCard } from '../../features/planning/PlatformCard'
 import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, splitCommon } from '../../features/planning/sheet'
+import { mediaPreview } from '../../core/planning-actions.ts'
 import { RightsBox } from '../../features/planning/RightsBox'
 import { canShare, saveToGallery, shareFile } from '../../features/planning/save'
 import { t } from '../../lib/i18n'
@@ -67,10 +68,13 @@ export default function PublicationScreen() {
   const showBody = !!body && shortTitle(body) !== title
   // Nature : vidéo (lecture, durée, téléchargements), ou image, texte, carrousel (Threads, Facebook).
   const isVideo = isVideoPost(p)
-  const kind = kindLabel(p)
   const duration = isVideo ? p.duration_sec ?? asset.data?.duration_sec ?? video?.duration_sec ?? null : null
   const at = items[0]?.at || p.targets[0]?.scheduled_at || p.created_at
   const thumb = video?.thumbnail_url || (asset.data?.thumbnail ? apiUrl(asset.data.thumbnail, org) : null)
+  // Aperçu par nature : vidéo (lecture), image ou carrousel (l'image, sans bouton lecture), texte (début du texte).
+  const preview = mediaPreview({ kind: p.kind ?? 'video', platform: items[0]?.platform, thumb, text: p.caption || p.title, itemCount: p.item_count })
+  // Badge traduit (clé « Carrousel · {n} éléments » passée à t() avant d'y mettre le nombre) : kindLabel.
+  const badge = kindLabel(p, t)
   // Téléchargement dans l'app : Galerie puis partage proposé (avant : lien signé ouvert dans Chrome) ; miniature
   // choisie par la plateforme (pas d'image chez Chapote) : celle de la plateforme, ouverte dans le navigateur.
   const download = async (kind: 'video' | 'thumbnail') => {
@@ -100,12 +104,12 @@ export default function PublicationScreen() {
     <Screen onRefresh={refresh} refreshing={pulling}>
       {group ? <View style={{ height: 5, borderRadius: 3, backgroundColor: groupHex(group.color) }} accessibilityElementsHidden /> : null}
       <Row gap={space.lg} style={{ alignItems: 'flex-start' }}>
-        {p.kind === 'text' ? null
-          : <PostMedia stream={stream} thumb={thumb} poster={apiUrl(`/api/cm/posts/${p.id}/thumbnail`, null)} externalUrl={video?.url} width={124} fullscreen />}
+        <PostMedia stream={stream} thumb={preview.look === 'text' ? null : thumb} poster={preview.look === 'text' ? null : apiUrl(`/api/cm/posts/${p.id}/thumbnail`, null)}
+          externalUrl={video?.url} width={124} fullscreen preview={preview} platform={items[0]?.platform} itemCount={p.item_count} />
         <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
           {group ? <Row gap={6}><GroupAvatar group={group} /><Txt small bold numberOfLines={1}>{group.name}</Txt></Row> : null}
           <Txt bold size={20} accessibilityRole="header" numberOfLines={4}>{title}</Txt>
-          <Txt small muted>{fmtDateTime(at)}{duration ? ` · ${fmtDuration(duration)}` : ''}{kind ? ` · ${t(kind)}` : ''}</Txt>
+          <Txt small muted>{fmtDateTime(at)}{duration ? ` · ${fmtDuration(duration)}` : ''}{badge ? ` · ${badge}` : ''}</Txt>
           {video ? (
             <Pressable onPress={() => router.push({ pathname: '/video/[id]', params: { id: String(video.id) } })} accessibilityRole="link"
               accessibilityLabel={t('Fiche vidéo : stats et commentaires')} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -151,7 +155,7 @@ export default function PublicationScreen() {
         {items.map(i => {
           const k = `${i.kind}-${i.id}`
           const n = trials.indexOf(i)
-          return <PlatformCard key={k} item={i} common={common} open={shownKey === k} canEdit={canEdit} targets={post.data?.targets}
+          return <PlatformCard key={k} item={i} common={common} open={shownKey === k} canEdit={canEdit} targets={post.data?.targets} kind={p.kind}
             trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined}
             onToggle={() => setOpenKey(shownKey === k ? null : k)} onChanged={reload} />
         })}

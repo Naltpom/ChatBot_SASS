@@ -8,6 +8,7 @@ import { NoAccount, useNoAccount } from '../components/NoAccount'
 import { ExampleWeek, PlanningNudge } from '../components/StartChecklist'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { PlanRow, PublicationSheet, useGroupOf, type Group_ } from './PlanningParts'
+import { usePlanningMenu } from './PlanningMenu'
 import { Link, useLocation } from 'react-router-dom'
 import {
   cancelTarget, getCalendar, patchTarget, publishNow, retryTarget, PLATFORM_LABEL,
@@ -103,6 +104,8 @@ export default function Planning() {
   const [search, setSearch] = useState('')
   useEffect(() => { const t = setTimeout(() => setSearch(input.trim()), 300); return () => clearTimeout(t) }, [input])
   const found = useLoad(s => (search ? getCalendar(s, addDays(new Date(), -365), addDays(new Date(), 180), search) : Promise.resolve(null)), [search])
+  // Menu d'actions des cartes (« ⋯ », clic droit, clavier) : un seul ouvert à la fois ; planning relu après chaque action.
+  const plan = usePlanningMenu({ onOpen: g => setOpenGroup(g as Group), onChanged: () => { cal.reload(); if (search) found.reload() } })
   const filters = (list: CalendarItem[]) => byKind(list
     .filter(i => !(i.kind === 'target' && i.status === 'CANCELLED'))
     .filter(i => !platforms.length || platforms.includes(i.platform)), kind)
@@ -177,7 +180,7 @@ export default function Planning() {
         </div>
         {list.length === 0
           ? <p className="tiny muted" style={{ padding: '2px 2px 4px' }}>{date < today && !sameDay(date, today) ? t('Aucune publication') : t('Rien de prévu')}</p>
-          : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} />)}
+          : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />)}
       </section>
     )
   }
@@ -203,6 +206,7 @@ export default function Planning() {
       </div>
 
       {flash && <Msg kind="ok">{flash}</Msg>}
+      {plan.notice}
       {!search && <PlanningNudge />}
 
       <div className="cal-toolbar">
@@ -242,7 +246,7 @@ export default function Planning() {
           {results.map(([k, list]) => (
             <section key={k} className="agenda-day" aria-label={new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}>
               <div className="agenda-day-head"><h2>{cap(new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }))}</h2></div>
-              {groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} />)}
+              {groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />)}
             </section>
           ))}
         </section>
@@ -305,7 +309,7 @@ export default function Planning() {
                   <DayStats d={stats.get(k)} />
                 </div>
                 {list.length === 0 ? <p className="tiny faint">{past ? t('Aucune publication') : t('Rien de prévu')}</p>
-                  : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} />)}
+                  : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />)}
                 {!past && <Link to="/nouvelle" className="btn btn-sm btn-ghost" style={{ marginTop: 'auto', color: 'var(--muted)' }}><Icon name="plus" size={16} />{t('Programmer')}</Link>}
               </section>
             )
@@ -357,6 +361,7 @@ export default function Planning() {
       )}
 
       <p className="tiny muted">{t('Heures dans votre fuseau ({zone}). Une ligne par vidéo : ses plateformes sont en logos ; touchez-la pour le détail de chaque compte.', { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}</p>
+      {plan.view}
       {openGroup && <PublicationSheet g={openGroup} group={groupOf(openGroup.items)} onClose={() => setOpenGroup(null)}
                                       onChanged={() => { setOpenGroup(null); cal.reload() }} />}
     </>

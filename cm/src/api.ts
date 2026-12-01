@@ -67,6 +67,8 @@ export interface Post {
   duration_sec: number | null; status: string; has_media: boolean; created_at: string; targets: Target[]
   rights?: Rights | null; rights_note?: string | null; rights_warning?: string | null
   kind?: PostKind; item_count?: number | null
+  /** GET /posts/{id} : cibles sur des comptes que cette personne ne voit pas (tiroir partagé). */
+  hidden_targets?: number
 }
 export type Rights = 'public_domain' | 'protected' | 'unknown'
 export const RIGHTS_LABEL: Record<Rights, string> = { public_domain: 'Domaine public', protected: 'Œuvre protégée', unknown: 'Droits inconnus' }
@@ -100,9 +102,12 @@ export interface Group {
 export interface Scope { org: number | null; group: number | null; account?: string | null; scope?: string | null }
 export const ALL: Scope = { org: null, group: null, scope: 'all' }
 
+/** `post_kind` / `item_count` : nature de la publication Chapote (image, texte, carrousel…) et nombre d'éléments,
+ *  quand l'API les donne (absent : inconnue ; vidéo relevée hors Chapote : absent). */
 export type CalendarItem =
-  | (Video & { kind: 'video'; at: string; group?: string })
-  | (Target & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null })
+  | (Video & { kind: 'video'; at: string; group?: string; post_kind?: PostKind | null; item_count?: number | null })
+  | (Target & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null
+      post_kind?: PostKind | null; item_count?: number | null })
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
 export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[] }
 
@@ -128,6 +133,8 @@ export interface Config {
   facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
   /** Nature de publication → plateformes qui l'acceptent. */
   post_kinds?: Partial<Record<PostKind, Platform[]>>
+  /** Chiffres relevés par plateforme (miroir de GET /stats → metrics), s'il est donné ; sinon le registre commun. */
+  stats_metrics?: Partial<Record<Platform, Metric[]>>
 }
 export interface Creator {
   nickname: string | null; username: string | null; avatar_url: string | null; privacy_level_options: string[]
@@ -371,7 +378,10 @@ export const addAccountsToGroup = (org: number | null, target: { group_id: numbe
 export const createPost = (body: unknown) =>
   send<{ post_id: number; part_size?: number; part_count?: number; ready?: boolean; items?: { index: number; part_count: number }[] }>('POST', '/api/cm/posts', body)
 export const submitPost = (id: number) => send<Post>('POST', `/api/cm/posts/${id}/submit`)
-export const deletePost = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/posts/${id}`)
+/** Annule ce qui n'est pas encore parti. `onlyTargets` : seulement ces cibles (celles que la personne a confirmées) ;
+ *  `deleted` : plus rien n'est à venir, le fichier est effacé. */
+export const deletePost = (id: number, onlyTargets?: readonly number[]) =>
+  send<{ ok: boolean; deleted?: boolean }>('DELETE', `/api/cm/posts/${id}${onlyTargets ? `?only_targets=${onlyTargets.join(',')}` : ''}`)
 export const patchTarget = (id: number, body: { scheduled_at?: string; options?: Record<string, unknown> }) =>
   send<Target>('PATCH', `/api/cm/targets/${id}`, body)
 export const publishNow = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/publish-now`)

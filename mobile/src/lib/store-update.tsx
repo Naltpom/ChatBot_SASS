@@ -9,6 +9,7 @@
 // Ne fonctionne que sur une app installée depuis le store (piste de test interne comprise), pas dans Expo Go.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Application from 'expo-application'
+import Constants from 'expo-constants'
 import { requireOptionalNativeModule } from 'expo'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, AppState, Linking, Platform, Pressable, View } from 'react-native'
@@ -18,7 +19,7 @@ import { useLegalBannerInset } from '../features/LegalBanner'
 import { Button, Icon, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t } from './i18n'
-import { dueForCheck, isRequired, parseSnooze, shouldOffer, snoozeFor, storeUrl, type StoreInfo } from './store-update-logic'
+import { dueForCheck, iosAppStoreIdOf, isRequired, parseSnooze, shouldOffer, snoozeFor, storeUrl, type StoreInfo } from './store-update-logic'
 
 const SNOOZE_KEY = 'cm.store-update-snooze'
 const FIRST_CHECK_DELAY_MS = 3000
@@ -35,20 +36,26 @@ export interface StoreUpdate {
   visible: boolean
   required: boolean
   step: StoreUpdateStep
+  /** Le téléchargement dans l'app a échoué et la page du store ne peut pas s'ouvrir (iOS sans identifiant App
+   *  Store) : le bandeau dit de passer par le store soi-même. */
+  manual: boolean
   download: () => Promise<void>
   later: () => void
 }
 
-/** Ouvre la page de l'app sur le store (secours si le téléchargement dans l'app échoue). */
-function openStore() {
-  const url = storeUrl(Platform.OS, Application.applicationId)
+/** Ouvre la page de l'app sur le store (secours si le téléchargement dans l'app échoue). false : pas d'adresse
+ *  (iOS sans expo.extra.iosAppStoreId) : il faut le dire à la personne. */
+function openStore(): boolean {
+  const url = storeUrl(Platform.OS, Application.applicationId, iosAppStoreIdOf(Constants.expoConfig?.extra))
   if (url) Linking.openURL(url).catch(() => {})
+  return !!url
 }
 
 export function useStoreUpdate(): StoreUpdate {
   const [info, setInfo] = useState<StoreInfo | null>(null)
   const [offer, setOffer] = useState(false)
   const [step, setStep] = useState<StoreUpdateStep>('idle')
+  const [manual, setManual] = useState(false)
   const lastCheck = useRef(0)
   const busy = useRef(false)
 
@@ -81,15 +88,16 @@ export function useStoreUpdate(): StoreUpdate {
   const download = useCallback(async () => {
     if (!native || !info) return
     setStep('starting')
+    setManual(false)
     try {
       // Android : en arrière-plan (FLEXIBLE) pour garder l'app utilisable, plein écran si obligatoire.
       const immediate = isRequired(info) ? true : info.flexibleAllowed === false ? undefined : false
       const started = await native.startUpdate(immediate)
-      if (!started) { setStep('idle'); openStore() }
+      if (!started) { setStep('idle'); setManual(!openStore()) }
       else if (Platform.OS === 'ios') setStep('idle') // la page App Store est ouverte, rien à suivre ensuite
     } catch {
       setStep('idle')
-      openStore()
+      setManual(!openStore())
     }
   }, [info])
 
@@ -99,7 +107,7 @@ export function useStoreUpdate(): StoreUpdate {
     AsyncStorage.setItem(SNOOZE_KEY, JSON.stringify(snoozeFor(info, Date.now()))).catch(() => {})
   }, [info])
 
-  return { visible: !!native && offer, required: isRequired(info), step, download, later }
+  return { visible: !!native && offer, required: isRequired(info), step, manual, download, later }
 }
 
 /** Bandeau en bas de l'écran (au-dessus de celui des conditions s'il est affiché). */
@@ -112,6 +120,7 @@ export function StoreUpdateBanner({ update }: { update: StoreUpdate }) {
   const working = step !== 'idle'
   const sub = step === 'downloading' ? t('Téléchargement en cours… Vous pouvez continuer à utiliser l’app.')
     : step === 'installing' ? t('Installation : l’app va redémarrer toute seule.')
+    : update.manual ? t('Ouvrez l’App Store, cherchez « Chapote CM » et touchez « Mettre à jour ».')
     : Platform.OS === 'android' ? t('Elle se télécharge sans quitter l’app, puis l’app redémarre toute seule.')
     : t('Mettez à jour depuis l’App Store, sans la chercher.')
   return (

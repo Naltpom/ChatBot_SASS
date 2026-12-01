@@ -39,6 +39,7 @@ EN = {
         "Tokens deleted from Chapote. To also remove access on Instagram: Settings > Apps and websites, in the Instagram app.",
     "signed_request invalide": "Invalid signed_request",
     "signed_request sans user_id": "signed_request without user_id",
+    "only_targets : identifiants de cibles séparés par des virgules.": "only_targets: comma-separated target ids.",
     "⚠️ Œuvre protégée : risque de réclamation de droits d'auteur (Content ID, son coupé, vidéo bloquée).":
         "⚠️ Protected work: risk of a copyright claim (Content ID, muted audio, blocked video).",
     "La chaîne YouTube « {} » n'accepte que des œuvres du domaine public : cette publication est protégée ou ses droits sont inconnus.":

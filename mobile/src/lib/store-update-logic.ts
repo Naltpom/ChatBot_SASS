@@ -48,3 +48,11 @@ export function storeUrl(platform: string, androidPackage: string | null | undef
   if (platform === 'ios' && iosAppId) return `itms-apps://apps.apple.com/app/id${iosAppId}`
   return null
 }
+
+/** Identifiant App Store de l'app (app.json → expo.extra.iosAppStoreId, chiffres seulement) : sans lui, storeUrl ne
+ *  sait pas ouvrir la page de l'app sur iOS. */
+export function iosAppStoreIdOf(extra: unknown): string | null {
+  const v = (extra as { iosAppStoreId?: unknown } | null | undefined)?.iosAppStoreId
+  const id = typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : ''
+  return /^\d+$/.test(id) ? id : null
+}

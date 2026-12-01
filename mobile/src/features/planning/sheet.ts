@@ -2,6 +2,7 @@
 // plateforme (lignes, texte modifiable, lien, textes à copier) est dans son entrée du registre (lib/platforms.ts, sheet).
 import type { CalendarItem, Post, Target } from '../../lib/api'
 import { appPlatform, platformDef, PLATFORM_IDS, publishedLinkOf, type TextKey } from '../../lib/platforms.ts'
+import { mediaPreview } from '../../core/planning-actions.ts'
 import type { TargetItem } from './calendar'
 
 export { FACEBOOK_FORMAT } from '../../lib/platforms.ts'
@@ -28,13 +29,17 @@ export function diffsOf(item: CalendarItem, common: string): [string, string][] 
   return out
 }
 
+/** Remplit {n} sans traduire (français, la langue source). */
+const fillFr = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m))
+
 /** Nature d'une publication à afficher (rien pour une vidéo, la nature habituelle) : « Texte », « Image »,
- *  « Carrousel · 3 éléments ». Absent (serveur plus ancien) : vidéo. */
-export function kindLabel(p: { kind?: string | null; item_count?: number | null }): string | null {
-  if (p.kind === 'text') return 'Texte'
-  if (p.kind === 'image') return 'Image'
-  if (p.kind === 'carousel') return p.item_count ? `Carrousel · ${p.item_count} éléments` : 'Carrousel'
-  return null
+ *  « Carrousel · 3 éléments ». Absent (serveur plus ancien) : vidéo. Libellé de mediaPreview, traduit par `tr` (t()
+ *  de l'app dans la fiche : la clé « Carrousel · {n} éléments » est traduite AVANT d'y mettre le nombre). */
+export function kindLabel(p: { kind?: string | null; item_count?: number | null },
+  tr: (key: string, params?: Record<string, string | number>) => string = fillFr): string | null {
+  if (!p.kind || p.kind === 'video') return null
+  const badge = mediaPreview({ kind: p.kind, itemCount: p.item_count }).badge
+  return badge ? tr(badge, { n: p.item_count ?? '' }) : null
 }
 /** Publication vidéo (lecture, durée, téléchargement de la vidéo et de la miniature). */
 export const isVideoPost = (p: { kind?: string | null }) => !p.kind || p.kind === 'video'

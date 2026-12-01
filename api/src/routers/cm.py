@@ -283,6 +283,8 @@ async def config(user: User = Depends(get_cm_user)):
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
         # Nature de publication -> plateformes qui l'acceptent (video, image, text, carousel).
         "post_kinds": {k: list(v) for k, v in platforms.kind_platforms().items()},
+        # Chiffres relevés par plateforme (les mêmes que GET /stats → metrics) : cartes du planning du site et de l'app.
+        "stats_metrics": METRICS,
         "tiktok_stats": bool({tt.SCOPE_STATS, tt.SCOPE_VIDEO_LIST} & set(tt.scopes().split(","))),
         "google_client_id": settings.GOOGLE_CLIENT_ID or None,
         "app_url": settings.APP_URL,
@@ -1245,6 +1247,10 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
     # Versions d'essai Instagram : sur la ligne de leur publication principale.
     main_of = dict((await db.execute(select(CmPost.id, CmPost.variant_of).where(
         CmPost.id.in_(set(post_of.values())), CmPost.variant_of.is_not(None)))).all()) if post_of else {}
+    # Nature de la publication Chapote d'une vidéo relevée (image, texte, carrousel : jamais d'icône vidéo).
+    kind_of = {pid: (kind or POST_KIND_VIDEO, len(items or []) or None) for pid, kind, items in (await db.execute(
+        select(CmPost.id, CmPost.kind, CmPost.items).where(CmPost.id.in_(set(post_of.values()))))).all()} if post_of else {}
+    kind_by_target = {tid: kind_of[pid] for tid, pid in post_of.items() if pid in kind_of}
     post_of = {tid: main_of.get(pid, pid) for tid, pid in post_of.items()}
 
     def video_group(v: CmVideo) -> str:
@@ -1252,7 +1258,11 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
             return f"p{post_of[v.target_id]}"
         title = re.sub(r"\s+", " ", re.split(r"[#\n]", (v.title or ""))[0]).strip().lower()[:80]
         return f"t{title}|{v.published_at.date() if v.published_at else ''}" if title else f"v{v.id}"
-    items: list[dict] = [{"kind": "video", "at": cm.iso(v.published_at), "group": video_group(v), **_video_out(v, names)}
+    def video_kind(v: CmVideo) -> dict:
+        k = kind_by_target.get(v.target_id) if v.target_id else None
+        return {"post_kind": k[0], "item_count": k[1]} if k else {}
+    items: list[dict] = [{"kind": "video", "at": cm.iso(v.published_at), "group": video_group(v), **_video_out(v, names),
+                          **video_kind(v)}
                          for v in videos]
 
     rows = (await db.execute(
@@ -1270,7 +1280,9 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
             continue      # déjà là avec ses chiffres (vidéo relevée)
         items.append({"kind": "target", "at": cm.iso(t.published_at or t.scheduled_at), "title": post.title,
                       "rights": post.rights,
-                      "group": f"p{post.variant_of or post.id}", "variant_of": post.variant_of, **_target_out(t, names)})
+                      "group": f"p{post.variant_of or post.id}", "variant_of": post.variant_of,
+                      "post_kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
+                      **_target_out(t, names)})
     items.sort(key=lambda i: i["at"] or "")
 
     first, last = start.date(), min(end, now).date()
@@ -2841,24 +2853,43 @@ async def get_post(post_id: int, db: AsyncSession = Depends(get_db), user: User 
     post, tenant = await _get_post(db, user, post_id)
     targets = await _visible_targets(db, tenant, post)
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names, user.id)
+    total = (await db.execute(select(func.count()).select_from(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
+    # `hidden_targets` : cibles sur des comptes que cette personne ne voit pas (tiroir partagé) ; le menu du planning
+    # ne propose alors jamais de supprimer la publication (elle n'en connaît pas tout).
+    return {**_post_out(post, targets, names, user.id), "hidden_targets": total - len(targets)}
+
+
+def _only_targets(raw: Optional[str]) -> Optional[set[int]]:
+    """`only_targets=1,2` → {1, 2} ; vide → rien ; absent → None (toutes les cibles)."""
+    if raw is None:
+        return None
+    try:
+        return {int(x) for x in raw.split(",") if x.strip()}
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "only_targets : identifiants de cibles séparés par des virgules.")
 
 
 @router.delete("/posts/{post_id}")
-async def delete_post(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Annule toutes les publications pas encore parties de cette vidéo."""
+async def delete_post(post_id: int, only_targets: Optional[str] = Query(None, max_length=2000),
+                      db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Annule les publications pas encore parties de cette vidéo. `only_targets` (« 1,2 ») : seulement ces cibles
+    (celles que la personne a confirmées) ; une cible ajoutée entre-temps, ou sur un compte qu'elle ne voit pas, reste.
+    Le fichier n'est effacé que si plus rien n'est à venir (`deleted`)."""
+    only = _only_targets(only_targets)
     post, tenant = await _get_post(db, user, post_id, lock=True)
     cm_access.require(tenant, "edit")
     targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
     for t in targets:
-        if t.status in T_EDITABLE and cm_access.can_edit_account(tenant, t.platform, t.account_id):
+        if t.status in T_EDITABLE and cm_access.can_edit_account(tenant, t.platform, t.account_id) \
+                and (only is None or t.id in only):
             t.status = T_CANCELLED
-    if all(t.status in T_FINAL for t in targets):
+    deleted = all(t.status in T_FINAL for t in targets)
+    if deleted:
         cm.remove_media(post)
         if post.status == POST_RECEIVING:
             post.status = POST_CANCELLED
     await db.commit()
-    return {"ok": True}
+    return {"ok": True, "deleted": deleted}
 
 
 class TargetPatch(BaseModel):

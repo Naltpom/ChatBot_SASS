@@ -83,6 +83,16 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   comptes). Relevé quotidien par compte (`cm_account_stats`) + vidéos (`cm_videos`). Compte déconnecté : ses chiffres sont supprimés (le compte, lui, reste : voir « États d'un compte »).
   `GET /api/cm/stats` renvoie toujours `metrics` = les `stats_metrics` de chaque plateforme du registre (Threads et
   Facebook compris, même sans compte de ce type) : le pied de page de Stats (site et app) les liste toutes.
+  `GET /api/cm/config` les donne aussi (`stats_metrics`) pour les cartes de plateforme du planning (site et app) ;
+  le repli du registre commun (`shared/cm-core/platforms.ts` → `metrics`) est vérifié égal par
+  `api/tests/test_cm_planning_menu.py`.
+- **Menu des cartes du planning** (appui long dans l'app, « ⋯ » / clic droit / clavier sur le site ; logique commune
+  `shared/cm-core/planning-actions.ts`) : les actions portent sur les cibles DE LA CARTE ; la publication est relue
+  (`GET /posts/{id}`, qui donne `hidden_targets` : cibles sur des comptes que la personne ne voit pas) au choix d'une
+  action. « Retirer » annule chaque cible confirmée, puis, si la carte montre toute la publication et que rien n'est
+  publié, `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
+  confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). `GET /calendar` donne la nature de
+  la publication (`post_kind`, `item_count`) sur les cibles et sur les vidéos relevées d'une publication Chapote.
 - **Exports TikTok Studio** (Stats → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
   `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
   (Vue d'ensemble, Contenu, Spectateurs, Abonnés ; .xlsx ou .csv acceptés). Jours stockés dans `cm_export_days` (dates
