@@ -190,6 +190,13 @@ l'heure : la routine la publie elle-même (`GET /routine/due`, `GET /routine/tar
 - Tant que la permission « commentaires » n'est pas accordée à cm par Meta, les actions sur les commentaires
   remontés par la routine lui reviennent, même pour un compte connecté officiellement (mode api).
 
+## 5 bis. Carnet des user stories (lecture seule)
+`GET /routine/user-stories[?q=]` : les stories de l'administration (`/admin/user-stories`), dans le même ordre (priorité
+haute d'abord, puis la plus récemment modifiée) → `[{id, title, story, details, area, status: idea|planned|in_progress|
+done|dropped, priority: high|medium|low, created_at, updated_at}]` ; `q` cherche dans le titre, le récit, le détail et
+le domaine. La routine ne peut ni créer, ni modifier, ni supprimer une story : cela reste à l'administration
+(superadmin, second facteur), ou passe par une migration de données (exemple : `c1a0de5e5524`).
+
 ## 6. Vidéos rangées dans le Drive (`infos.json`)
 Un dossier de vidéo peut contenir `infos.json` (`compte`, `id`, `titre`, `heure`, `statut`, `reserve`, `publie_le`,
 `plateformes: {instagram|tiktok|youtube: {lien|permalink|url|media_id|video_id, …}}`). À chaque relecture du dossier :
