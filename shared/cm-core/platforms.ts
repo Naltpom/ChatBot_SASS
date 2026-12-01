@@ -1,0 +1,133 @@
+// Registre des plateformes sociales, commun au site (cm/) et à l'app (mobile/). Source unique : shared/cm-core/
+// (voir accounts.ts ; `node shared/sync.mjs` recopie ce fichier dans cm/src/core/ et mobile/src/core/).
+// Ici seulement ce qui est IDENTIQUE dans les deux projets (ordre, nom, routes, capacités, liens). Ce qui est propre à
+// un projet (logo, couleurs du thème, panneau d'options du Composer, textes de connexion) vit dans cm/src/platforms.ts
+// et mobile/src/lib/platforms.ts, qui ont une entrée par plateforme de ce registre.
+// Ajouter une plateforme côté front : une entrée dans DEFS (l'ordre du tableau est l'ordre affiché partout),
+// puis une entrée dans chacun des deux registres de projet.
+
+/** Nature d'une publication : vidéo, image, texte, carrousel. */
+export type PostKind = 'video' | 'image' | 'text' | 'carousel'
+/** Option d'une cible qui porte son texte propre (légende, titre, texte, description). */
+export type TextKey = 'caption' | 'title' | 'text' | 'description'
+/** Drapeau de GET /config qui ouvre la connexion d'une plateforme. */
+export type ConfigFlag = 'tiktok' | 'youtube' | 'instagram_api' | 'threads' | 'facebook'
+/** Ce que le lien de profil lit d'un compte. */
+export interface ProfileRef { username?: string | null; handle?: string | null; page_id?: string | null }
+
+interface Def<P extends string = string> {
+  id: P
+  /** Nom affiché, jamais traduit (« TikTok »). */
+  label: string
+  /** Clé i18n du type de compte attendu (accueil, parcours) : « Compte TikTok ». */
+  signupHint: string
+  /** Drapeau de /config qui ouvre la connexion. */
+  configFlag: ConfigFlag
+  /** Plateforme optionnelle : proposée à la connexion seulement si /config l'ouvre, pastille de filtre seulement
+   *  avec un compte (les autres : toujours listées, grisées si le module est éteint). */
+  optIn: boolean
+  /** Famille OAuth : 'meta' → /api/cm/{p}/oauth/… {org_id} ; 'own' → /api/{p}/oauth/… {org_id, app:'cm'}. */
+  oauth: 'meta' | 'own'
+  /** Connexion par choix de Pages : l'échange OAuth ne connecte rien, il rend des Pages à choisir (Facebook). */
+  pagePicker: boolean
+  /** Déconnexion : DELETE path(id), suivi de la requête ?org si withOrg. */
+  disconnect: { path: (id: number) => string; withOrg: boolean }
+  /** Natures acceptées quand /config.post_kinds ne le dit pas (repli de l'app ; le site garde « vidéo seulement »). */
+  kinds: readonly PostKind[]
+  /** Texte propre d'une cible (lignes « diffère du texte commun », publication manuelle). */
+  textKey: TextKey
+  /** Texte modifiable d'une cible déjà planifiée (≠ textKey pour YouTube : on modifie le titre). */
+  editKey: TextKey
+  /** Commentaires lisibles par l'API (TikTok : non, on renvoie vers l'app). */
+  comments: boolean
+  /** Repli « réponse privée » à un commentaire. */
+  privateReply: boolean
+  /** Messages privés (Instagram, Messenger d'une Page). */
+  dm: boolean
+  /** Réponses automatiques par mot-clé. */
+  keywordReplies: boolean
+  /** Reels d'essai (versions d'essai d'une publication). */
+  trials: boolean
+  /** Le compte a une catégorie affichée après son type (« Page Facebook · Restaurant »). */
+  hasCategory: boolean
+  /** Les chiffres comptent des « publications » (sinon des « vidéos »). */
+  countsPosts: boolean
+  /** Profil chez la plateforme (lien « Voir sur … ») ; null sans identifiant public connu. */
+  profileUrl: (a: ProfileRef) => string | null
+  /** Lien d'une publication faite à la main : motif attendu et exemple affiché. Absent : chaque projet a sa
+   *  propre variante (Facebook diffère entre le site et l'app), à fournir par son registre. */
+  publishedLink?: { pattern: RegExp; example: string }
+}
+
+const DEFS = [
+  {
+    id: 'tiktok', label: 'TikTok', signupHint: 'Compte TikTok', configFlag: 'tiktok', optIn: false,
+    oauth: 'own', pagePicker: false, disconnect: { path: id => `/api/tiktok/accounts/${id}`, withOrg: false },
+    kinds: ['video'], textKey: 'title', editKey: 'title',
+    comments: false, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: false,
+    profileUrl: a => (a.username ? `https://www.tiktok.com/@${encodeURIComponent(a.username)}` : null),
+    publishedLink: { pattern: /^https:\/\/(www\.|vm\.|vt\.|m\.)?tiktok\.com\//i, example: 'https://www.tiktok.com/@compte/video/…' },
+  },
+  {
+    id: 'youtube', label: 'YouTube', signupHint: 'Chaîne YouTube (Shorts)', configFlag: 'youtube', optIn: false,
+    oauth: 'own', pagePicker: false, disconnect: { path: id => `/api/youtube/accounts/${id}`, withOrg: false },
+    kinds: ['video'], textKey: 'description', editKey: 'title',
+    comments: true, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: false,
+    profileUrl: a => (a.handle ? `https://www.youtube.com/${a.handle.startsWith('@') ? encodeURI(a.handle) : '@' + encodeURIComponent(a.handle)}` : null),
+    publishedLink: { pattern: /^https:\/\/((www\.|m\.)?youtube\.com\/(shorts\/|watch\?v=|live\/)|youtu\.be\/)[\w-]{6,}/i, example: 'https://youtube.com/shorts/…' },
+  },
+  {
+    id: 'instagram', label: 'Instagram', signupHint: 'Compte pro ou créateur', configFlag: 'instagram_api', optIn: false,
+    oauth: 'meta', pagePicker: false, disconnect: { path: id => `/api/cm/instagram/accounts/${id}`, withOrg: true },
+    kinds: ['video'], textKey: 'caption', editKey: 'caption',
+    comments: true, privateReply: true, dm: true, keywordReplies: true, trials: true, hasCategory: false, countsPosts: false,
+    profileUrl: a => (a.username ? `https://www.instagram.com/${encodeURIComponent(a.username)}/` : null),
+    publishedLink: { pattern: /^https:\/\/(www\.)?instagram\.com\/([\w.]+\/)?(reels?|p|tv)\/[\w-]+/i, example: 'https://www.instagram.com/reel/…' },
+  },
+  {
+    id: 'threads', label: 'Threads', signupHint: 'Profil Threads', configFlag: 'threads', optIn: true,
+    oauth: 'meta', pagePicker: false, disconnect: { path: id => `/api/cm/threads/accounts/${id}`, withOrg: true },
+    kinds: ['video', 'image', 'text', 'carousel'], textKey: 'text', editKey: 'text',
+    comments: true, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: true,
+    profileUrl: a => (a.username ? `https://www.threads.com/@${encodeURIComponent(a.username)}` : null),
+    publishedLink: { pattern: /^https:\/\/(www\.)?threads\.(com|net)\/@[\w.]+\/post\/[\w-]+/i, example: 'https://www.threads.com/@compte/post/…' },
+  },
+  {
+    id: 'facebook', label: 'Facebook', signupHint: 'Page Facebook', configFlag: 'facebook', optIn: true,
+    oauth: 'meta', pagePicker: true, disconnect: { path: id => `/api/cm/facebook/pages/${id}`, withOrg: true },
+    kinds: ['video', 'image', 'text'], textKey: 'description', editKey: 'description',
+    comments: true, privateReply: true, dm: true, keywordReplies: false, trials: false, hasCategory: true, countsPosts: true,
+    profileUrl: a => (a.username || a.page_id ? `https://www.facebook.com/${encodeURIComponent((a.username || a.page_id)!)}` : null),
+    // publishedLink : variante propre à chaque projet (site : /^https:\/\/((www|m|web)\.)?(facebook\.com|fb\.watch)\//i ;
+    // app : /^https:\/\/((www\.|m\.|web\.)?facebook\.com|fb\.watch)\/\S+/i) → cm/src/platforms.ts, mobile/src/lib/platforms.ts.
+  },
+] as const satisfies readonly Def[]
+
+/** Identifiant d'une plateforme ('tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook'), dérivé du registre. */
+export type Platform = (typeof DEFS)[number]['id']
+/** Entrée du registre. */
+export type PlatformDef = Def<Platform>
+
+/** Le registre, dans l'ordre affiché partout (tri, sections, pastilles, courbes). */
+export const PLATFORMS: readonly PlatformDef[] = DEFS
+/** Les identifiants, dans le même ordre. */
+export const PLATFORM_IDS: readonly Platform[] = DEFS.map(d => d.id)
+
+const BY_ID = new Map<string, PlatformDef>(PLATFORMS.map(d => [d.id, d]))
+export const isPlatform = (x: unknown): x is Platform => typeof x === 'string' && BY_ID.has(x)
+/** Entrée d'une plateforme (l'identifiant doit être connu : vérifier avec isPlatform s'il vient de l'extérieur). */
+export const platformDef = (id: Platform): PlatformDef => BY_ID.get(id)!
+/** Plateformes qui ont une capacité, dans l'ordre du registre. */
+export const platformsWhere = (pred: (d: PlatformDef) => boolean): Platform[] => PLATFORMS.filter(pred).map(d => d.id)
+
+/** « tiktok:12 » : plateforme connue, id de 1 à 10 chiffres (groupes 1 et 2). */
+export const ACCOUNT_KEY_RE = new RegExp(`^(${PLATFORM_IDS.join('|')}):(\\d{1,10})$`)
+
+/** Connexion ouverte d'après /config (drapeau de la plateforme ; false sans /config). */
+export function configEnabled(config: Partial<Record<ConfigFlag, boolean | null | undefined>> | null | undefined, p: Platform): boolean {
+  return config?.[platformDef(p).configFlag] ?? false
+}
+/** Route OAuth : /api/cm/{p}/oauth/{step} (Meta) ou /api/{p}/oauth/{step}. Le corps reste celui de chaque projet
+ *  ('own' ajoute app:'cm'). */
+export const oauthPath = (p: Platform, step: 'start' | 'exchange'): string =>
+  platformDef(p).oauth === 'meta' ? `/api/cm/${p}/oauth/${step}` : `/api/${p}/oauth/${step}`
