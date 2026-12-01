@@ -285,7 +285,11 @@ class Adapter(PlatformAdapter):
         """routers/tiktok.disconnect_account et cm_provisional._revoke_accounts : révocation tentée seulement si
         le module est actif et qu'un jeton de rafraîchissement existe. Les erreurs passent à l'appelant."""
         if tt.is_enabled() and acc.refresh_token_enc:
-            await tt.revoke(await tt.valid_access_token(db, acc))
+            token = await tt.valid_access_token(db, acc)
+            if getattr(acc, "sandbox", False):     # compte connecté par l'app Sandbox : ses propres clés
+                await tt.revoke(token, True)
+            else:
+                await tt.revoke(token)
             return True
         return False
 

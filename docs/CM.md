@@ -204,7 +204,9 @@ Un compte « routine » connecté ensuite officiellement garde sa ligne (histori
 | `CM_PORT`, `CM_PROXY_KEY` | port du conteneur, clé partagée nginx ↔ API |
 | `CM_SERVICE_TOKEN`, `CM_SERVICE_USER_EMAIL` | routine Claude |
 | `CM_MEDIA_MAX_GB`, `CM_MAX_UPLOAD_MB`, `CM_STATS_EVERY_HOURS` | plafonds et fréquence des relevés |
-| `TIKTOK_EXTRA_SCOPES` | vide tant que TikTok n'a pas validé les statistiques |
+| `TIKTOK_EXTRA_SCOPES` | vide tant que TikTok n'a pas validé les statistiques (puis `user.info.profile,user.info.stats,video.list`) |
+| `TIKTOK_SANDBOX_CLIENT_KEY`, `TIKTOK_SANDBOX_CLIENT_SECRET` | clés de l'app **Sandbox** TikTok (vides = bouton masqué). Bouton « Connecter un compte Sandbox » sur chapote.fr/app/tiktok, superadmins seulement : le compte (un « target user » du Sandbox) obtient en plus `TIKTOK_SANDBOX_SCOPES` (défaut `user.info.profile,user.info.stats,video.list`) et garde les clés Sandbox pour son rafraîchissement et sa révocation. Sert à filmer la démo des autorisations pas encore validées. |
+| `TIKTOK_PULL_BASE_URL` | vide = envoi `FILE_UPLOAD` (comme avant). Ex. `https://chapote.fr/api/tiktok/media` : envoi `PULL_FROM_URL` (exigé par les guidelines pour une vidéo déjà sur nos serveurs) ; TikTok télécharge `…/media/{post}/{signature}.mp4` (route publique `routers/tiktok_media.py`, servie seulement pendant l'envoi). Le domaine `chapote.fr` doit d'abord être vérifié chez TikTok (Manage apps > URL properties, enregistrement DNS TXT). |
 | `TIKTOK_CM_REDIRECT_URI`, `YOUTUBE_CM_REDIRECT_URI` | vides par défaut (voir ci-dessous) |
 | `INSTAGRAM_CLIENT_ID`, `INSTAGRAM_CLIENT_SECRET`, `INSTAGRAM_REDIRECT_URI` | app Meta (vides = comptes « routine » seulement) |
 | `THREADS_APP_ID`, `THREADS_APP_SECRET`, `THREADS_REDIRECT_URI`, `THREADS_APP_REVIEWED` | app **Threads** (ID et clé propres, différents de l'app Meta). Clé vide = Threads désactivé |

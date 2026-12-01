@@ -26,10 +26,20 @@ const CREATOR = {
 const MUSIC = 'https://www.tiktok.com/legal/page/global/music-usage-confirmation/en'
 const BC = 'https://www.tiktok.com/legal/page/global/bc-policy/en'
 
-interface Mock { creator: any; calls: { method: string; path: string }[] }
+interface Mock { creator: any; calls: { method: string; path: string }[]; account: any; finalStatus: string }
 
-async function mockApi(page: Page, creator: any = CREATOR): Promise<Mock> {
-  const mock: Mock = { creator, calls: [] }
+const INSIGHTS = {
+  granted: ['user.info.profile', 'user.info.stats', 'video.list'], missing: [],
+  profile: { display_name: 'Studio Démo', avatar_url: null, username: 'studio.demo', bio: 'Vidéos de démo',
+             is_verified: false, profile_url: 'https://vm.tiktok.com/demo' },
+  stats: { follower_count: 1200, following_count: 80, likes_count: 45000, video_count: 37 },
+  videos: [{ id: '7311', title: 'Clip du jour', create_time: 1764590000, cover_image_url: null,
+             share_url: 'https://www.tiktok.com/@studio.demo/video/7311', duration: 21,
+             view_count: 5400, like_count: 410, comment_count: 12, share_count: 9 }],
+}
+
+async function mockApi(page: Page, creator: any = CREATOR, extra: Partial<Mock> = {}): Promise<Mock> {
+  const mock: Mock = { creator, calls: [], account: ACCOUNT, finalStatus: 'PROCESSING_UPLOAD', ...extra }
   await page.route(/\/api\//, async (route: Route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname
@@ -40,7 +50,8 @@ async function mockApi(page: Page, creator: any = CREATOR): Promise<Mock> {
       return json({ enabled: true, max_upload_bytes: 1024 ** 3, max_duration_sec: 600, part_size: 8 * 1024 * 1024,
                     title_max: 2200, formats: ['video/mp4', 'video/quicktime', 'video/webm'] })
     }
-    if (path === '/api/tiktok/accounts') return json([ACCOUNT])
+    if (path === '/api/tiktok/accounts') return json([mock.account])
+    if (path === '/api/tiktok/accounts/1/insights') return json(INSIGHTS)
     if (path === '/api/tiktok/accounts/1/creator-info') return json(mock.creator)
     if (path === '/api/tiktok/posts' && req.method() === 'POST') return json({ post_id: 42, part_size: 8 * 1024 * 1024, part_count: 1 })
     if (path === '/api/tiktok/posts/42/parts/0') return json({ ok: true, received_bytes: 10 })
@@ -49,7 +60,7 @@ async function mockApi(page: Page, creator: any = CREATOR): Promise<Mock> {
                    file_name: 'clip.mp4', video_size: 10, fail_reason: null, error_message: null, post_ids: [],
                    created_at: null, updated_at: null }
     if (path === '/api/tiktok/posts/42/submit') return json({ ...post, status: 'QUEUED' })
-    if (path === '/api/tiktok/posts/42') return json({ ...post, status: 'PROCESSING_UPLOAD' })
+    if (path === '/api/tiktok/posts/42') return json({ ...post, status: mock.finalStatus, account_username: 'studio.demo' })
     return json(req.method() === 'GET' ? [] : {})
   })
   return mock
@@ -210,4 +221,55 @@ test('page TikTok de l\'Espace client : comptes, conseil multi-comptes, liens l�
   await page.getByRole('link', { name: 'Publier une vidéo' }).click()
   await expect(page).toHaveURL(/\/app\/tiktok\/publish\?account=1$/)
   await expect(page.getByTestId('creator-nickname')).toContainText('Studio Démo')
+})
+
+test('anglais : textes obligatoires des guidelines mot pour mot', async ({ page }) => {
+  await blockAutoLogin(page)
+  await mockApi(page)
+  await page.goto('/app/tiktok/publish?account=1&lang=en')
+  await expect(page.getByTestId('creator-nickname')).toContainText('Studio Démo')
+  const consent = page.getByTestId('consent')
+  await expect(consent).toHaveText("By posting, you agree to TikTok's Music Usage Confirmation")
+  await page.getByLabel('Video', { exact: true }).setInputFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(10) })
+  await expect(page.getByLabel('Allow Comment')).not.toBeChecked()
+  await expect(page.getByLabel('Allow Duet')).toBeDisabled()
+  const toggle = page.getByRole('switch', { name: 'Disclose video content' })
+  await toggle.click()
+  await expect(page.getByTestId('publish-wrap')).toHaveAttribute('title',
+    'You need to indicate if your content promotes yourself, a third party, or both.')
+  await page.getByLabel('Your brand').check()
+  await expect(page.getByTestId('commercial-label')).toHaveText("Your video will be labeled as 'Promotional content'")
+  await page.getByLabel('Branded content').check()
+  await expect(page.getByTestId('commercial-label')).toHaveText("Your video will be labeled as 'Paid partnership'")
+  await expect(page.getByTestId('branded-private-hint')).toHaveText('Branded content visibility cannot be set to private.')
+  await expect(consent).toHaveText("By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation.")
+  await expect(page.getByRole('button', { name: 'Post', exact: true })).toBeDisabled()
+  // Bouton FR / EN : retour au français.
+  await page.getByTestId('tiktok-lang').getByRole('button', { name: 'FR' }).click()
+  await expect(consent).toHaveText('En publiant, vous acceptez la Branded Content Policy et la Music Usage Confirmation de TikTok.')
+})
+
+test('publication privée réussie : statut « Publiée » et lien vers le profil TikTok', async ({ page }) => {
+  await blockAutoLogin(page)
+  await mockApi(page, CREATOR, { finalStatus: 'PUBLISH_COMPLETE' })
+  await page.goto('/app/tiktok/publish?account=1')
+  await pickVideo(page)
+  await privacy(page).selectOption('SELF_ONLY')
+  await publishBtn(page).click()
+  await expect(page.getByTestId('publish-status-title')).toHaveText('Publiée')
+  await expect(page.getByTestId('publish-status')).toContainText('Visible uniquement par vous')
+  await expect(page.getByTestId('view-on-tiktok')).toHaveAttribute('href', 'https://www.tiktok.com/@studio.demo')
+})
+
+test('profil, statistiques et vidéos quand le compte a accordé les autorisations', async ({ page }) => {
+  await blockAutoLogin(page)
+  await mockApi(page, CREATOR, { account: { ...ACCOUNT, username: 'studio.demo', sandbox: true,
+                                            insights: ['user.info.profile', 'user.info.stats', 'video.list'] } })
+  await page.goto('/app/tiktok')
+  await expect(page.getByTestId('tiktok-account')).toContainText('Sandbox')
+  await expect(page.getByTestId('tiktok-profile')).toContainText('Vidéos de démo')
+  await expect(page.getByTestId('tiktok-stats')).toContainText('1 200')
+  await expect(page.getByTestId('tiktok-videos')).toContainText('Clip du jour')
+  await expect(page.getByTestId('tiktok-videos').getByRole('link', { name: 'Clip du jour' }))
+    .toHaveAttribute('href', 'https://www.tiktok.com/@studio.demo/video/7311')
 })

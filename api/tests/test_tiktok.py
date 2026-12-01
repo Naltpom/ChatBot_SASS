@@ -98,8 +98,21 @@ class FakeTikTok:
         if path == "/v2/oauth/revoke/":
             return httpx.Response(200, content=b"")  # corps vide, comme TikTok
         if path == "/v2/user/info/":
-            return self.ok({"user": {"open_id": self.open_id, "display_name": "studio.demo",
-                                     "avatar_url": "https://p16.tiktok/a.jpg"}})
+            user = {"open_id": self.open_id, "display_name": "studio.demo", "avatar_url": "https://p16.tiktok/a.jpg"}
+            fields = req.url.params.get("fields", "")
+            if "bio_description" in fields:
+                user.update(username="studio.demo", bio_description="Bio démo", is_verified=False,
+                            profile_deep_link="https://vm.tiktok.com/demo")
+            if "follower_count" in fields:
+                user.update(follower_count=1200, following_count=80, likes_count=45000, video_count=37)
+            return self.ok({"user": user})
+        if path == "/v2/video/list/":
+            return self.ok({"videos": [{"id": 7311, "title": "Clip", "create_time": 1764590000,
+                                        "cover_image_url": "https://p16.tiktok/c.jpg",
+                                        "share_url": "https://www.tiktok.com/@studio.demo/video/7311",
+                                        "duration": 21, "view_count": 5400, "like_count": 410,
+                                        "comment_count": 12, "share_count": 9}],
+                            "has_more": False, "cursor": 0})
         if path == "/v2/post/publish/creator_info/query/":
             if self.creator_error:
                 return self.err(403, self.creator_error)
@@ -1056,3 +1069,118 @@ async def test_unreadable_token_kept(pg_session, tiktok):
     await pg_session.refresh(acc)
     assert acc.needs_reconnect is True
     assert acc.refresh_token_enc == "pas-un-jeton-fernet" and acc.access_token_enc is not None
+
+
+# --------------------------------------------------------------------------
+# PULL_FROM_URL, Sandbox, profil / statistiques / vidéos (Display API)
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_pull_from_url_keeps_file_until_tiktok_downloaded(pg_session, tiktok, monkeypatch):
+    monkeypatch.setattr(settings, "TIKTOK_PULL_BASE_URL", "https://chapote.fr/api/tiktok/media/")
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _account(pg_session, owner=u)
+    await pg_session.commit()
+    data = mp4_bytes(42_000)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        plan = (await h.post("/api/tiktok/posts", json=_direct(acc.id, len(data), privacy_level="SELF_ONLY"))).json()
+        await _send(h, plan["post_id"], data)
+        assert (await h.post(f"/api/tiktok/posts/{plan['post_id']}/submit")).status_code == 200
+        post = await pg_session.get(TikTokPost, plan["post_id"])
+        tmp = post.tmp_path
+        await tiktok_jobs.process_post(pg_session, post)
+
+        init = json.loads(tiktok.last("/v2/post/publish/video/init/").content)
+        src = init["source_info"]
+        assert src["source"] == "PULL_FROM_URL" and set(src) == {"source", "video_url"}
+        url = src["video_url"]
+        assert url.startswith(f"https://chapote.fr/api/tiktok/media/{post.id}/") and url.endswith(".mp4")
+        assert not any(c.url.host == "upload.tiktok.test" for c in tiktok.calls)   # aucun FILE_UPLOAD
+        assert post.status == "PROCESSING_UPLOAD" and post.tmp_path == tmp and os.path.exists(tmp)
+
+        # TikTok télécharge : URL publique (sans session), signée ; mauvaise signature = 404.
+        anon = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        path = urlparse(url).path
+        r = await anon.get(path)
+        assert r.status_code == 200 and r.content == data and r.headers["content-type"] == "video/mp4"
+        assert (await anon.get(path.replace(".mp4", ".mov"))).status_code == 404
+        assert (await anon.get(f"/api/tiktok/media/{post.id}/{'0' * 40}.mp4")).status_code == 404
+
+        tiktok.status = {"status": "PROCESSING_DOWNLOAD"}
+        await tiktok_jobs.poll_post(pg_session, post)
+        assert post.status == "PROCESSING_UPLOAD" and os.path.exists(tmp)
+
+        tiktok.status = {"status": "PUBLISH_COMPLETE"}
+        await tiktok_jobs.poll_post(pg_session, post)
+        assert post.status == "PUBLISH_COMPLETE" and post.tmp_path is None and not os.path.exists(tmp)
+        assert (await anon.get(path)).status_code == 404          # plus rien à télécharger
+        await anon.aclose()
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_sandbox_connect_uses_sandbox_keys_everywhere(pg_session, tiktok, monkeypatch):
+    monkeypatch.setattr(settings, "TIKTOK_SANDBOX_CLIENT_KEY", "sbx_key")
+    monkeypatch.setattr(settings, "TIKTOK_SANDBOX_CLIENT_SECRET", "sbx_secret")
+    admin = await _user(pg_session, "admin@t.dev", is_superadmin=True)
+    member = await _user(pg_session, "m@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        assert (await c.as_(member).get("/api/tiktok/config")).json()["sandbox"] is False
+        assert (await c.as_(member).post("/api/tiktok/oauth/start", json={"sandbox": True})).status_code == 403
+        h = c.as_(admin)
+        assert (await h.get("/api/tiktok/config")).json()["sandbox"] is True
+        r = await h.post("/api/tiktok/oauth/start", json={"sandbox": True})
+        assert r.status_code == 200, r.text
+        q = parse_qs(urlparse(r.json()["authorize_url"]).query)
+        assert q["client_key"] == ["sbx_key"]
+        assert q["scope"] == [SCOPES + ",user.info.profile,user.info.stats,video.list"]
+        r = await h.post("/api/tiktok/oauth/exchange", json={"code": "c0de", "state": q["state"][0]})
+        assert r.status_code == 200, r.text
+        assert r.json()["account"]["sandbox"] is True
+        form = parse_qs(tiktok.last("/v2/oauth/token/").content.decode())
+        assert form["client_key"] == ["sbx_key"] and form["client_secret"] == ["sbx_secret"]
+
+        [acc] = (await pg_session.execute(select(TikTokAccount))).scalars().all()
+        assert acc.sandbox is True
+        # Rafraîchissement et révocation : clés du Sandbox aussi.
+        await tt.valid_access_token(pg_session, acc, force_refresh=True)
+        form = parse_qs(tiktok.last("/v2/oauth/token/").content.decode())
+        assert form["grant_type"] == ["refresh_token"] and form["client_key"] == ["sbx_key"]
+        assert (await h.delete(f"/api/tiktok/accounts/{acc.id}")).status_code == 200
+        form = parse_qs(tiktok.last("/v2/oauth/revoke/").content.decode())
+        assert form["client_key"] == ["sbx_key"]
+
+        # Connexion normale : clés de production, inchangées.
+        r = await h.post("/api/tiktok/oauth/start", json={})
+        assert parse_qs(urlparse(r.json()["authorize_url"]).query)["client_key"] == ["ck_test"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_insights_follow_granted_scopes(pg_session, tiktok):
+    u = await _user(pg_session, "a@t.dev")
+    plain = await _account(pg_session, owner=u)
+    full = await _account(pg_session, owner=u, open_id="oid-2",
+                          scopes=SCOPES + ",user.info.profile,user.info.stats,video.list")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        r = (await h.get(f"/api/tiktok/accounts/{plain.id}/insights")).json()
+        assert r["granted"] == [] and r["profile"] is None and r["stats"] is None and r["videos"] is None
+        assert not any(p in ("/v2/video/list/",) for p in tiktok.paths())
+
+        r = await h.get(f"/api/tiktok/accounts/{full.id}/insights")
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["missing"] == []
+        assert body["profile"]["username"] == "studio.demo" and body["profile"]["bio"] == "Bio démo"
+        assert body["stats"] == {"follower_count": 1200, "following_count": 80, "likes_count": 45000, "video_count": 37}
+        assert body["videos"][0]["id"] == "7311" and body["videos"][0]["view_count"] == 5400
+        accounts = (await h.get("/api/tiktok/accounts")).json()
+        assert next(a for a in accounts if a["id"] == full.id)["insights"] == [
+            "user.info.profile", "user.info.stats", "video.list"]
+        await pg_session.refresh(full)
+        assert full.username == "studio.demo"
