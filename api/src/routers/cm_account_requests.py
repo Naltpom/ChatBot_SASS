@@ -44,7 +44,8 @@ router = APIRouter(prefix="/api/cm", tags=["cm-account-requests"], dependencies=
 request_limiter = RateLimiter("rl:cmacctreq:", 10, 3600)
 REQUEST_TTL = timedelta(days=7)
 DISPUTE_AFTER = timedelta(days=3)
-# Façade de compatibilité : {nom: « TikTok »…} du registre (mêmes clés, même ordre).
+# Façade de compatibilité : {nom: « TikTok »…} du registre (mêmes clés, même ordre). Le module lit
+# `platforms.get(p).label` (registre vivant ; KeyError pour une plateforme inconnue, comme LABEL[p]).
 LABEL = platforms.labels()
 # Langue des e-mails : chaque destinataire reçoit sa langue de Chapote CM (cm_profiles.language = « en » : anglais,
 # sinon français). La réclamation au support reste en français (équipe Chapote).
@@ -137,13 +138,13 @@ async def create_request(body: RequestIn, db: AsyncSession = Depends(get_db), us
     db.add(r)
     await db.commit()
     await db.refresh(r)
-    name = cm.account_name(platform, acc) or LABEL[platform]
+    name = cm.account_name(platform, acc) or platforms.get(platform).label
     who = f"{user.name} ({user.email})" if user.name else user.email
     admins = await _admin_emails(db, acc)
     langs = await email_languages(db, admins)
     for lang in {langs.get(e.lower()) for e in admins}:
-        text = (trf("{} demande à reprendre le compte {} « {} », que vous gérez dans Chapote CM.", lang, who, LABEL[platform], name)
-                + "\n\n" + trf("Cette personne vient de se connecter au compte chez {}.", lang, LABEL[platform]) + "\n"
+        text = (trf("{} demande à reprendre le compte {} « {} », que vous gérez dans Chapote CM.", lang, who, platforms.get(platform).label, name)
+                + "\n\n" + trf("Cette personne vient de se connecter au compte chez {}.", lang, platforms.get(platform).label) + "\n"
                 + (trf("Son message : « {} »", lang, r.message) + "\n" if r.message else "")
                 + "\n" + trf("Acceptez ou refusez dans Chapote CM, page Comptes (sous 7 jours) :", lang)
                 + f"\n{settings.CM_URL.rstrip('/')}/comptes?demande={r.id}\n\n"
@@ -206,11 +207,11 @@ async def accept_request(request_id: int, db: AsyncSession = Depends(get_db), us
         o.status, o.resolved_at, o.resolved_by_user_id = "cancelled", now, user.id
     result = await cm_access.move_account(db, r.platform, acc, dest, requester.id)
     if requester and requester.email:
-        name = cm.account_name(r.platform, acc) or LABEL[r.platform]
+        name = cm.account_name(r.platform, acc) or platforms.get(r.platform).label
         lang = (await email_languages(db, [requester.email])).get(requester.email.lower())
         send_account_email([requester.email], trf("Compte {} : demande acceptée", lang, name),
                            trf("Votre demande a été acceptée : le compte {} « {} » est maintenant dans vos comptes Chapote CM, "
-                               "avec ses publications à venir.", lang, LABEL[r.platform], name),
+                               "avec ses publications à venir.", lang, platforms.get(r.platform).label, name),
                            error_label="cm account request accepted", lang=lang)
     return {"moved": True, **result}
 
@@ -222,10 +223,10 @@ async def decline_request(request_id: int, db: AsyncSession = Depends(get_db), u
     await db.commit()
     requester = await db.get(User, r.requester_user_id)
     if requester and requester.email:
-        name = cm.account_name(r.platform, acc) or LABEL[r.platform]
+        name = cm.account_name(r.platform, acc) or platforms.get(r.platform).label
         lang = (await email_languages(db, [requester.email])).get(requester.email.lower())
         send_account_email([requester.email], trf("Compte {} : demande refusée", lang, name),
-                           trf("La personne qui gère le compte {} « {} » a refusé votre demande de reprise.", lang, LABEL[r.platform], name)
+                           trf("La personne qui gère le compte {} « {} » a refusé votre demande de reprise.", lang, platforms.get(r.platform).label, name)
                            + "\n\n" + trf("Si ce compte vous appartient, vous pouvez faire une réclamation au support depuis Chapote CM (page Comptes).", lang),
                            error_label="cm account request declined", lang=lang)
     return {"ok": True}
@@ -258,10 +259,10 @@ async def dispute_request(request_id: int, body: DisputeIn, db: AsyncSession = D
     owner = await db.get(User, r.from_user_id) if r.from_user_id else None
     text = (f"Réclamation sur la reprise d'un compte (demande n° {r.id}).\n\n"
             f"Demandeur : {user.name or ''} <{user.email}> (utilisateur {user.id})\n"
-            f"Compte : {LABEL[r.platform]} « {cm.account_name(r.platform, acc) if acc else '?'} » (id {r.account_id})\n"
+            f"Compte : {platforms.get(r.platform).label} « {cm.account_name(r.platform, acc) if acc else '?'} » (id {r.account_id})\n"
             f"Espace actuel : {('équipe « ' + org.name + ' » (' + str(org.id) + ')') if org else ''}"
             f"{('espace perso de ' + (owner.email or str(owner.id))) if owner else ''}\n"
             f"État de la demande : {_state(r)}\n\nMessage :\n{r.dispute_message}")
-    send_account_email([SUPPORT_EMAIL], f"Réclamation compte {LABEL[r.platform]} (demande {r.id})", text,
+    send_account_email([SUPPORT_EMAIL], f"Réclamation compte {platforms.get(r.platform).label} (demande {r.id})", text,
                        error_label="cm account dispute", reply_to=user.email or SUPPORT_EMAIL)
     return {"ok": True, "message": "Réclamation envoyée au support de Chapote : réponse par e-mail sous 5 jours ouvrés."}
