@@ -1,0 +1,32 @@
+// Traductions anglaises (clé = texte français exact passé à t()).
+// Page Commentaires : « Lu », vues Fil / Par vidéo / Un par un (components/InboxViews.tsx, CommentCard.tsx).
+const EN: Record<string, string> = {
+  'Lu': 'Read',
+  'Lus': 'Read',
+  'Marquer comme lu': 'Mark as read',
+  'Marquer comme lus': 'Mark as read',
+  'Marquer comme lus les commentaires à traiter de « {title} » ?': 'Mark the to-do comments on “{title}” as read?',
+  'Marquer comme lus les {n} commentaires à traiter des comptes affichés ?': 'Mark the {n} to-do comments of the accounts shown as read?',
+  '{n} commentaires marqués comme lus.': '{n} comments marked as read.',
+  '{n} commentaire marqué comme lu.': '{n} comment marked as read.',
+  'Tout lire pour cette vidéo': 'Mark all read for this video',
+  'Tout marquer comme lu ({n})': 'Mark all as read ({n})',
+  'Tout marquer comme lu': 'Mark all as read',
+  'Aucune vidéo n’a de commentaire à traiter.': 'No video has comments to handle.',
+  '{n} commentaires à traiter': '{n} comments to handle',
+  '{n} commentaire à traiter': '{n} comment to handle',
+  '{n} à traiter': '{n} to handle',
+  'Tout est lu': 'All caught up',
+  '{n} commentaire(s) traité(s) dans cette session.': '{n} comment(s) handled in this session.',
+  'Aucun commentaire à traiter sur les comptes affichés.': 'No comments to handle on the accounts shown.',
+  '{i} / {n}': '{i} / {n}',
+  'Précédent': 'Previous',
+  'Précédent (←)': 'Previous (←)',
+  'Passer (S)': 'Skip (S)',
+  'Lu (L ou →)': 'Read (L or →)',
+  'Lu → suivant': 'Read → next',
+  'Clavier : L ou → lu, S passer, R répondre, ← précédent. Sur téléphone : glissez à gauche pour « Lu », à droite pour passer.': 'Keyboard: L or → read, S skip, R reply, ← previous. On a phone: swipe left for “Read”, right to skip.',
+  'Par vidéo': 'By video',
+  'Un par un': 'One by one',
+}
+export default EN

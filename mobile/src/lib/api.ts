@@ -49,7 +49,10 @@ export interface Video {
   duration_sec: number | null; views: number | null; likes: number | null; comments: number | null
   shares: number | null; saves: number | null; via_chapote: boolean
 }
-export interface SeriesPoint { day: string; views: number | null; followers: number | null; by_platform: Partial<Record<Platform, { views: number | null; followers: number | null }>> }
+/** Un jour : cumul (`views`, `followers`) et gain du jour (`*_gained`, calculé compte par compte : null le jour où un
+ *  compte apparaît). Les gains sont absents d'une API plus ancienne. */
+export interface SeriesValues { views: number | null; followers: number | null; views_gained?: number | null; followers_gained?: number | null }
+export interface SeriesPoint extends SeriesValues { day: string; by_platform: Partial<Record<Platform, SeriesValues>> }
 export interface Overview {
   days: number
   totals: { views: number | null; followers: number | null; likes: number | null; views_gained: number | null
@@ -127,8 +130,12 @@ export interface StatRow {
 }
 export interface PlatformStats extends StatRow { platform: Platform; accounts: number; metrics: Metric[] }
 export interface AccountStats extends StatRow { platform: Platform; id: number; name: string | null; avatar_url: string | null; stats_available: boolean }
+/** Tableau « Par groupe » de /stats : chiffres des comptes du périmètre additionnés par groupe. */
+export interface GroupStats extends StatRow { id: number; name: string; color: GroupColor | null; avatar_url: string | null; accounts: number; platforms: Platform[] }
 export interface DetailedStats {
   days: number; totals: StatRow & { accounts: number }; platforms: PlatformStats[]; accounts: AccountStats[]
+  /** Absent sur une API plus ancienne. */
+  groups?: GroupStats[]
   posts: { platform: Platform; published_at: string; views: number | null; interactions: number }[]
   metrics: Record<Platform, Metric[]>
 }

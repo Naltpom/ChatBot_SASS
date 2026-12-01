@@ -136,33 +136,9 @@ export function chartSummary(m: Pick<ChartModel, 'series' | 'totals'>, label: st
   return `${label} du ${fmtDay(m.series[0].day)} au ${fmtDay(m.series[n - 1].day)} : de ${fmt(a)} à ${fmt(b)}, ${diff >= 0 ? 'soit +' : 'soit '}${fmt(diff)}.`
 }
 
-// ——— Meilleurs moments (jour × tranche de 3 h, heure locale) ———
+// ——— Meilleurs moments : règles communes avec le site (core/stats.ts, copie de shared/cm-core) ———
 
-export const DOW = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim']
-export const DOW_LONG = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
-export const SLOTS = ['0h', '3h', '6h', '9h', '12h', '15h', '18h', '21h']
-
-export interface HeatCell { n: number; views: number; avg: number; level: number }
-export function heatmap(posts: DetailedStats['posts']) {
-  const grid: HeatCell[][] = Array.from({ length: 7 }, () => Array.from({ length: 8 }, () => ({ n: 0, views: 0, avg: 0, level: 0 })))
-  for (const p of posts) {
-    if (p.views == null) continue
-    const d = new Date(p.published_at)
-    const c = grid[(d.getDay() + 6) % 7][Math.floor(d.getHours() / 3)]
-    c.n++
-    c.views += p.views
-  }
-  let best: { d: number; s: number; avg: number } | null = null
-  let max = 1
-  grid.forEach(row => row.forEach(c => { if (c.n) { c.avg = c.views / c.n; max = Math.max(max, c.avg) } }))
-  grid.forEach((row, d) => row.forEach((c, s) => {
-    if (c.n) {
-      c.level = 0.18 + 0.82 * (c.avg / max)
-      if (!best || c.avg > best.avg) best = { d, s, avg: c.avg }
-    }
-  }))
-  return { grid, best: best as { d: number; s: number; avg: number } | null, empty: !grid.some(r => r.some(c => c.n)) }
-}
+export { DOW, DOW_LONG, SLOTS, slotGrid as heatmap, type HeatCell } from '../../core/stats.ts'
 
 // ——— Comptes, vidéos ———
 
@@ -194,14 +170,4 @@ export const isOwnUrl = (base: string, url: string) => url.startsWith(base.repla
 
 /** Tri : libellé avec flèche du sens. */
 export const sortLabel = (label: string, active: boolean, order: 'asc' | 'desc') => (active ? `${label} ${order === 'asc' ? '↑' : '↓'}` : label)
-
-/** Phrase de résumé de la période (ce que l'app a apporté, en clair) : « 30 derniers jours : 12 vidéos sur 3 réseaux, 45 k vues, +230 abonnés. » */
-export function periodSentence(days: number, t: { posts: number; views: number | null; followers_delta: number | null }, networks: number,
-  fmt: (n: number | null) => string): string {
-  const head = days === 365 ? 'Cette année' : `Ces ${days} derniers jours`
-  if (!t.posts) return `${head} : aucune vidéo publiée pour l’instant.`
-  const parts = [`${plural(t.posts, 'vidéo')} publiée${t.posts > 1 ? 's' : ''}${networks > 1 ? ` sur ${networks} réseaux` : ''}`]
-  if (t.views != null) parts.push(`${fmt(t.views)} vues`)
-  if (t.followers_delta) parts.push(`${t.followers_delta > 0 ? '+' : '−'}${fmt(Math.abs(t.followers_delta))} abonnés`)
-  return `${head} : ${parts.join(', ')}.`
-}
+// Phrase de résumé de la période : periodText de core/stats.ts (commune avec le site).

@@ -11,7 +11,7 @@ import { StorageGate } from './Storage'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useSession } from '../session'
-import { getProposalCount, getUnread, PLATFORM_LABEL, type Account, type Group } from '../api'
+import { getProposalCount, getUnread, PLATFORM_LABEL, UNREAD_EVENT, type Account, type Group } from '../api'
 import { PlatformLogo } from './PlatformLogo'
 import { useDesktop } from '../hooks'
 import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
@@ -235,7 +235,7 @@ function HeaderActions({ waiting }: { waiting: Waiting }) {
 }
 
 /** Compteur de l'onglet Commentaires : commentaires à traiter + messages privés non lus (relu toutes les 60 s,
- *  au retour sur l'onglet et à chaque notification reçue). */
+ *  au retour sur l'onglet, à chaque notification reçue et après une action sur un commentaire : UNREAD_EVENT). */
 function useUnread(pathname: string) {
   const [n, setN] = useState(0)
   useEffect(() => {
@@ -245,8 +245,9 @@ function useUnread(pathname: string) {
     const timer = window.setInterval(load, 60000)
     const onMsg = (e: MessageEvent) => { if (e.data?.type === 'cm-notification') load() }
     document.addEventListener('visibilitychange', load)
+    window.addEventListener(UNREAD_EVENT, load)
     navigator.serviceWorker?.addEventListener?.('message', onMsg)
-    return () => { alive = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', load); navigator.serviceWorker?.removeEventListener?.('message', onMsg) }
+    return () => { alive = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', load); window.removeEventListener(UNREAD_EVENT, load); navigator.serviceWorker?.removeEventListener?.('message', onMsg) }
   }, [pathname])
   return n
 }

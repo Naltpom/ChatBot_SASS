@@ -1,17 +1,19 @@
-// Stats, dans l'ordre de lecture : un résumé en une phrase et 3 chiffres, l'audience (courbe), ce qui marche
-// (vidéos, réseaux, meilleurs moments), la fiabilité des publications à part, puis le détail par compte.
-// Comme cm/src/pages/Dashboard.tsx et cm/src/pages/Stats.tsx ; recherche et tri des comptes par l'API.
+// Stats, dans l'ordre de lecture : un résumé en une phrase et 3 chiffres (vues comparées à la période d'avant), les
+// alertes, « À retenir », l'audience (courbe), ce qui marche (vidéos, réseaux, meilleurs moments), la fiabilité des
+// publications, puis le détail par groupe (dès 2 groupes) ou par compte. Calculs et ordre communs avec le site
+// (core/stats.ts, copie de shared/cm-core) ; recherche et tri des comptes et groupes par l'API.
 import { useRouter } from 'expo-router'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import {
   getAccounts, getOverview, getStats, getVideos, syncAccount, PLATFORM_LABEL,
-  type Account, type AccountStats, type Metric, type Platform, type PlatformStats,
+  type Account, type AccountStats, type GroupStats, type Metric, type Platform, type PlatformStats,
 } from '../../lib/api'
 import { METRIC_LABEL, num, pct, short, signed } from '../../lib/format'
 import { useLoad, useSession } from '../../lib/session'
 import {
   Avatar, Button, Card, Chip, Delta, Divider, Empty, Icon, Msg, PlatformLogo, Row, Screen, SearchField, Seg, Skeleton, Txt,
+  type IconName,
 } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { Heatmap } from '../../features/insights/Heatmap'
@@ -19,20 +21,17 @@ import { useListState } from '../../features/insights/hooks'
 import { accountState, share } from '../../features/insights/logic'
 import { ChipRow, Metrics, SectionHead, SortChips, Thumb } from '../../features/insights/parts'
 import { ViewsChart } from '../../features/insights/ViewsChart'
-import { t } from '../../lib/i18n'
+import { t, locale } from '../../lib/i18n'
+import { GroupAvatar } from '../../ui/GroupAvatar'
+import {
+  BREAKDOWN_PAGE, breakdownMode, gainsByPlatform, insights, overviewDays, periodText, slotGrid, splitIdle, splitPeriods, sumGained,
+  trend, trendText, type Insight, type Tr,
+} from '../../core/stats.ts'
 
 const videosText = (n: number) => (n > 1 ? t('{n} vidéos', { n }) : t('{n} vidéo', { n }))
 
-/** Phrase de résumé de la période (comme periodSentence de logic.ts, dans la langue choisie). */
-function periodText(days: number, tot: { posts: number; views: number | null; followers_delta: number | null }, networks: number): string {
-  const head = days === 365 ? t('Cette année') : t('Ces {n} derniers jours', { n: days })
-  if (!tot.posts) return t('{head} : aucune vidéo publiée pour l’instant.', { head })
-  const first = tot.posts > 1 ? t('{n} vidéos publiées', { n: tot.posts }) : t('{n} vidéo publiée', { n: tot.posts })
-  const parts = [networks > 1 ? `${first} ${t('sur {n} réseaux', { n: networks })}` : first]
-  if (tot.views != null) parts.push(t('{n} vues', { n: short(tot.views) }))
-  if (tot.followers_delta) parts.push(t('{n} abonnés', { n: `${tot.followers_delta > 0 ? '+' : '−'}${short(Math.abs(tot.followers_delta))}` }))
-  return t('{head} : {parts}.', { head, parts: parts.join(', ') })
-}
+const tr: Tr = (k, v) => t(k, v)
+const INSIGHT_ICON: Record<Insight['kind'], IconName> = { best_video: 'star', best_slot: 'clock', platform_share: 'trend', grower: 'trend', idle: 'info' }
 
 type AccSort = 'views' | 'posts' | 'engagement_rate' | 'followers' | 'followers_delta' | 'likes' | 'name'
 const ACC_SORTS: [AccSort, string][] = [['views', 'Vues'], ['followers', 'Abonnés'], ['followers_delta', 'Abonnés gagnés'],
@@ -97,20 +96,51 @@ function AccountRow({ a, state }: { a: AccountStats; state?: Account }) {
   )
 }
 
+function GroupRow({ g, onPress }: { g: GroupStats; onPress: () => void }) {
+  const { groups } = useSession()
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button"
+      accessibilityLabel={`${g.name}. ${g.accounts > 1 ? t('{n} comptes', { n: g.accounts }) : t('{n} compte', { n: g.accounts })}, ${t('{n} vues', { n: short(g.views) })}, ${videosText(g.posts)}. ${t('{n} abonnés', { n: short(g.followers) })}${g.followers_delta != null ? `, ${signed(g.followers_delta)}` : ''}.`}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, opacity: pressed ? 0.6 : 1 })}>
+      <GroupAvatar group={{ name: g.name, color: g.color, avatar_url: g.avatar_url, accounts: groups.find(x => x.id === g.id)?.accounts }} size={36} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Txt bold numberOfLines={1}>{g.name}</Txt>
+        <Row gap={4}>
+          <Txt small muted>{g.accounts > 1 ? t('{n} comptes', { n: g.accounts }) : t('{n} compte', { n: g.accounts })} ·</Txt>
+          {g.platforms.map(p => <PlatformLogo key={p} platform={p} size={12} />)}
+        </Row>
+        <Txt small muted numberOfLines={1}>{t('{n} vues', { n: short(g.views) })} · {videosText(g.posts)} · {pct(g.engagement_rate)}</Txt>
+      </View>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Txt bold>{short(g.followers)}</Txt>
+        {g.followers_delta != null ? <Delta value={g.followers_delta} /> : <Txt small muted>{t('abonnés')}</Txt>}
+      </View>
+    </Pressable>
+  )
+}
+
 export default function Stats() {
   const { c } = useTheme()
   const router = useRouter()
-  const { scope, group } = useSession()
+  const { scope, group, setGroup, groups } = useSession()
   const [days, setDays] = useState(30)
   const [metric, setMetric] = useState<'views' | 'followers'>('views')
   const [topSort, setTopSort] = useState<TopSort>('views')
   const acc = useListState<AccSort>('views', s => (s === 'name' ? 'asc' : 'desc'))
-  const ov = useLoad(s => getOverview(s, days), [days], 'stats-overview')
+  // 2 périodes quand elles tiennent dans un an : la seconde pour la courbe, la première pour comparer les vues.
+  const ovDays = overviewDays(days)
+  const ov = useLoad(s => getOverview(s, ovDays), [ovDays], 'stats-overview')
   const st = useLoad(s => getStats(s, days, { q: acc.q || undefined, sort: acc.sort, order: acc.order }), [days, acc.q, acc.sort, acc.order], 'stats-detailed')
   const top = useLoad(s => getVideos(s, { sort: topSort, days, limit: 12 }), [topSort, days], 'stats-top')
+  const best = useLoad(s => getVideos(s, { sort: 'views', days, limit: 1 }), [days], 'stats-best')
   const [syncing, setSyncing] = useState<string | null>(null)
   const [syncMsg, setSyncMsg] = useState('')
   const o = ov.data, d = st.data
+  const { current: series, previous } = useMemo(() => splitPeriods(o?.series || [], days), [o, days])
+  const { gains, total: gainedTotal } = useMemo(() => gainsByPlatform(series), [series])
+  const viewsNow = sumGained(series, 'views_gained', true)
+  const viewsTrend = trend(viewsNow, previous ? sumGained(previous, 'views_gained') : null)
+  const slots = useMemo(() => slotGrid(d?.posts || []), [d])
 
   // Relit chaque compte affiché (Instagram : tous les Reels, une fois par heure et par compte).
   const syncAll = async () => {
@@ -129,14 +159,26 @@ export default function Stats() {
     setSyncing(null)
     ov.reload(); st.reload(); top.reload()
   }
-  const reloadAll = () => { ov.reload(); st.reload(); top.reload() }
+  const reloadAll = () => { ov.reload(); st.reload(); top.reload(); best.reload() }
   const states = new Map((o?.accounts || []).map(a => [`${a.platform}:${a.id}`, a]))
   const reconnect = (o?.accounts || []).filter(a => a.needs_reconnect).length
   const noAccount = (o && o.totals.accounts === 0) || (d && d.totals.accounts === 0 && !acc.q)
 
   const [allAccounts, setAllAccounts] = useState(false)
+  const [showIdle, setShowIdle] = useState(false)
+  const [byPref, setBy] = useState<'groups' | 'accounts' | null>(null)
+  const statGroups = d?.groups || []
+  const by = breakdownMode(acc.q ? Math.max(statGroups.length, groups.length) : statGroups.length, byPref)
+  const hasGroups = by === 'groups' || breakdownMode(statGroups.length, null) === 'groups'
   const posted = d?.totals.posts ?? 0
-  const sentence = d ? periodText(days, d.totals, d.platforms.filter(p => p.posts > 0).length) : null
+  const sentence = d ? periodText(tr, short, days, { posts: d.totals.posts, views: viewsNow ?? d.totals.views, followers_delta: d.totals.followers_delta },
+    d.platforms.filter(p => p.posts > 0).length) : null
+  const notes = d ? insights(tr, short, num, { days, top: best.data?.[0], slots, gains, gainedTotal, accounts: d.accounts,
+    platformLabel: p => PLATFORM_LABEL[p] }, locale()) : []
+  const openInsight = (to?: string) => {
+    if (to === 'planning') router.push('/')
+    else if (to?.startsWith('video:')) router.push(`/video/${to.slice(6)}`)
+  }
 
   return (
     <Screen onRefresh={reloadAll} refreshing={(ov.loading && !!o) || (st.loading && !!d)}>
@@ -158,8 +200,10 @@ export default function Stats() {
             <Card style={{ gap: space.md }}>
               <Txt bold size={17} accessibilityRole="header">{sentence}</Txt>
               <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-                <Figure label={t('vues')} value={short(d.totals.views ?? o?.totals.views)}
-                  sub={d.totals.avg_views != null && posted ? t('{n} par vidéo', { n: short(d.totals.avg_views) }) : undefined} />
+                <Figure label={t('vues')} value={short(viewsNow ?? d.totals.views ?? o?.totals.views)}
+                  sub={viewsTrend != null
+                    ? <Txt size={12} bold color={viewsTrend > 0.005 ? c.ok : viewsTrend < -0.005 ? c.danger : c.muted} numberOfLines={1}>{t('{p} vs période d’avant', { p: trendText(viewsTrend, locale()) })}</Txt>
+                    : d.totals.avg_views != null && posted ? t('{n} par vidéo', { n: short(d.totals.avg_views) }) : undefined} />
                 <Figure label={t('abonnés')} value={short(d.totals.followers ?? o?.totals.followers)}
                   sub={d.totals.followers_delta != null ? <Row gap={4}><Delta value={d.totals.followers_delta} /></Row> : undefined} />
                 <Figure label={t('engagement')} value={pct(d.totals.engagement_rate)} />
@@ -184,6 +228,23 @@ export default function Stats() {
             </Empty>
           ) : null}
 
+          {/* 1 bis. À retenir : ce que disent les chiffres (règles communes avec le site). */}
+          {notes.length ? (
+            <Card style={{ gap: space.sm }}>
+              <Txt size={18} bold accessibilityRole="header">{t('À retenir')}</Txt>
+              {notes.map(n => (
+                <Pressable key={n.kind} disabled={!n.to} onPress={() => openInsight(n.to)} accessibilityRole={n.to ? 'link' : undefined}
+                  style={({ pressed }) => ({ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start', paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}>
+                  <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name={INSIGHT_ICON[n.kind]} size={15} color={c.primary} />
+                  </View>
+                  <Txt small style={{ flex: 1 }}>{n.parts.map((x, i) => (x.strong ? <Txt key={i} small bold>{x.text}</Txt> : x.text))}</Txt>
+                  {n.to ? <Icon name="right" size={16} color={c.faint} /> : null}
+                </Pressable>
+              ))}
+            </Card>
+          ) : null}
+
           {/* 2. Audience : l'évolution. */}
           {o ? (
             <Card>
@@ -193,7 +254,7 @@ export default function Stats() {
                   <Seg label={t('Mesure')} value={metric} onChange={setMetric} options={[['views', t('Vues')], ['followers', t('Abonnés')]]} />
                 </View>
               </Row>
-              <ViewsChart series={o.series} metric={metric} />
+              <ViewsChart series={series} metric={metric} />
             </Card>
           ) : null}
 
@@ -238,7 +299,7 @@ export default function Stats() {
           {d && posted ? (
             <Card>
               <Txt size={18} bold accessibilityRole="header">{t('Meilleurs moments pour publier')}</Txt>
-              <Heatmap posts={d.posts} />
+              <Heatmap posts={d.posts} grid={slots} />
             </Card>
           ) : null}
 
@@ -255,27 +316,38 @@ export default function Stats() {
             </Card>
           ) : null}
 
-          {/* 5. Le détail par compte : les 5 premiers, le reste sur demande. */}
-          {d && d.accounts.length ? (
-            <Card style={{ gap: space.sm }}>
-              <SectionHead title={t('Par compte · {n}', { n: d.accounts.length })} action={t('Gérer')} onAction={() => router.push('/accounts')} />
-              {allAccounts || d.accounts.length > 5 ? (
-                <>
-                  {allAccounts ? <SearchField value={acc.input} onChangeText={acc.setInput} placeholder={t('Rechercher un compte')} /> : null}
-                  <SortChips list={acc} options={ACC_SORTS} />
-                </>
-              ) : null}
-              <View>
-                {(allAccounts ? d.accounts : d.accounts.slice(0, 5)).map((a, i) => (
-                  <View key={`${a.platform}-${a.id}`}>
-                    {i ? <Divider /> : null}
-                    <AccountRow a={a} state={states.get(`${a.platform}:${a.id}`)} />
-                  </View>
-                ))}
-              </View>
-              {d.accounts.length > 5 && !allAccounts ? <Button small kind="ghost" title={t('Voir les {n} comptes', { n: d.accounts.length })} onPress={() => setAllAccounts(true)} /> : null}
-            </Card>
-          ) : d && acc.q ? <Txt small muted>{t('Aucun compte ne correspond à « {q} ».', { q: acc.q })}</Txt> : null}
+          {/* 5. Le détail par groupe (dès 2 groupes) ou par compte : les 5 premiers, le reste sur demande ; ceux sans
+              publication sur la période à part. */}
+          {d && (d.accounts.length || acc.q) ? (() => {
+            const rows: { posts: number; key: string; node: ReactNode }[] = by === 'groups'
+              ? statGroups.map(g => ({ posts: g.posts, key: `g${g.id}`, node: <GroupRow g={g} onPress={() => setGroup(g.id)} /> }))
+              : d.accounts.map(a => ({ posts: a.posts, key: `${a.platform}-${a.id}`, node: <AccountRow a={a} state={states.get(`${a.platform}:${a.id}`)} /> }))
+            const { active, idle } = splitIdle(rows)
+            const shown = [...active, ...(showIdle || acc.q ? idle : [])]
+            const visible = allAccounts ? shown : shown.slice(0, BREAKDOWN_PAGE.narrow)
+            const total = by === 'groups' ? statGroups.length : d.accounts.length
+            return (
+              <Card style={{ gap: space.sm }}>
+                <SectionHead title={by === 'groups' ? t('Par groupe · {n}', { n: total }) : t('Par compte · {n}', { n: total })} action={t('Gérer')} onAction={() => router.push('/accounts')} />
+                {hasGroups ? <Seg label={t('Détail')} value={by} onChange={v => { setBy(v); setAllAccounts(false) }} options={[['groups', t('Groupes')], ['accounts', t('Comptes')]]} /> : null}
+                {allAccounts || total > BREAKDOWN_PAGE.narrow ? (
+                  <>
+                    {allAccounts ? <SearchField value={acc.input} onChangeText={acc.setInput} placeholder={by === 'groups' ? t('Rechercher un groupe') : t('Rechercher un compte')} /> : null}
+                    <SortChips list={acc} options={ACC_SORTS} />
+                  </>
+                ) : null}
+                {!rows.length && acc.q ? <Txt small muted>{t('Rien ne correspond à « {q} ».', { q: acc.q })}</Txt> : null}
+                <View>
+                  {visible.map((r, i) => <View key={r.key} style={r.posts ? undefined : { opacity: 0.6 }}>{i ? <Divider /> : null}{r.node}</View>)}
+                </View>
+                {shown.length > BREAKDOWN_PAGE.narrow && !allAccounts
+                  ? <Button small kind="ghost" title={t('Voir les {n}', { n: shown.length })} onPress={() => setAllAccounts(true)} /> : null}
+                {!acc.q && idle.length ? (
+                  <Button small kind="ghost" title={showIdle ? t('Masquer ceux sans publication') : t('{n} sans publication sur la période', { n: idle.length })} onPress={() => setShowIdle(v => !v)} />
+                ) : null}
+              </Card>
+            )
+          })() : null}
 
           <View style={{ gap: space.sm }}>
             <Button small kind="ghost" icon="refresh" disabled={syncing !== null}

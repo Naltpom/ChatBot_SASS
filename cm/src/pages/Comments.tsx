@@ -1,18 +1,18 @@
 // Commentaires et messages de tous les comptes, au même endroit. Filtrés par la barre de comptes.
-// - À traiter : répondre, réponse privée (Instagram, Facebook), masquer, ignorer ; recherche et tri par l'API.
+// - À traiter : répondre, réponse privée (Instagram, Facebook), masquer, « Lu » ; en fil, par vidéo ou un par un
+//   (components/InboxViews.tsx) ; recherche et tri par l'API.
 // - Mot-clé : réponses automatiques (components/KeywordRules.tsx) : qui écrit BETA, SHEET… reçoit le message
 //   en privé puis une réponse publique ; sinon la liste des personnes à contacter, une ligne par personne.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (fenêtre de 24 h imposée par Meta).
 // Sans la permission de la plateforme, l'écran le dit au lieu d'échouer en silence.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CommentCard } from '../components/CommentCard'
+import { InboxByVideo, InboxFeed, InboxOneByOne } from '../components/InboxViews'
 import { KeywordRules } from '../components/KeywordRules'
 import {
-  ApiError, DM_DEFAULT, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
-  type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount,
+  ApiError, DM_DEFAULT, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
+  type Conversation, type DmMessage, type DmPlatform, type InboxAccount,
 } from '../api'
-import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
 import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { NoAccount } from '../components/NoAccount'
 import { useLoad, useRole, useSession } from '../session'
@@ -20,7 +20,6 @@ import { t } from '../i18n'
 import { can, CM_PLATFORMS, isPlatformWith, PLATFORM_IDS } from '../platforms'
 
 type Tab = 'todo' | 'keyword' | 'messages'
-const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
 
 function errText(e: unknown) {
   const ae = e as ApiError
@@ -39,41 +38,22 @@ function Notices({ accounts }: { accounts: InboxAccount[] }) {
   )
 }
 
-function Todo({ canEdit }: { canEdit: boolean }) {
-  const { scope } = useSession()
-  const [st, setSt] = useState('todo')
-  const list = useListState<'recent' | 'likes'>('recent', () => 'desc', 'c')
-  const opts = { status: st, q: list.q || undefined, sort: list.sort, order: list.order }
-  const first = useLoad(s => getCommentsPage(s, opts), [st, list.q, list.sort, list.order])
-  const pages = useMorePages(first.data, cursor => getCommentsPage(scope, { ...opts, cursor }), [scope, st, list.q, list.sort, list.order])
-  const [changed, setChanged] = useState<Record<number, Comment | null>>({})
-  const items = (pages.items || []).map(c => (c.id in changed ? changed[c.id] : c)).filter(Boolean) as Comment[]
-  const shown = st === 'todo' ? items.filter(c => c.status === 'new' || c.pending) : items
+type View = 'feed' | 'videos' | 'one'
+const VIEW_KEY = 'cm-comments-view'
+
+/** À traiter : le fil, par vidéo, ou un par un (components/InboxViews.tsx). La vue choisie est gardée sur l'appareil. */
+function Todo({ canEdit, total, onRead }: { canEdit: boolean; total: number | null; onRead: () => void }) {
+  const [view, setViewState] = useState<View>(() => {
+    try { const v = localStorage.getItem(VIEW_KEY); return v === 'videos' || v === 'one' ? v : 'feed' } catch { return 'feed' }
+  })
+  const setView = (v: View) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* stockage indisponible */ } }
   return (
     <>
-      <div className="listbar">
-        <SearchBox value={list.input} onChange={list.setInput} label={t('Rechercher (texte, pseudo, vidéo)')} />
-        <select className="select select-sm" aria-label={t('Afficher')} value={st} onChange={e => setSt(e.target.value)}>
-          {STATUS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
-        </select>
-        <span className="sortctl"><SortControl list={list} options={[['recent', t('Date')], ['likes', t('J’aime')]]} /></span>
-      </div>
-      <LiveCount n={shown.length} more={!!pages.next} what={t('commentaires')} />
-      {first.error && <Msg kind="err">{first.error}</Msg>}
-      {!first.data && first.loading && <Skeleton h={90} n={4} />}
-      {first.data && shown.length === 0 && (
-        <Empty title={st === 'todo' ? t('Rien à traiter') : t('Aucun commentaire')} icon="comment">
-          {list.q ? t('Rien ne correspond à « {q} ».', { q: list.q }) : t('Les nouveaux commentaires de vos vidéos arrivent ici.')}
-        </Empty>
-      )}
-      {/* Un fil, du plus récent au plus ancien : plateforme, compte, vidéo, auteur, date et message sur chaque carte. */}
-      {shown.length > 0 && (
-        <div className="cfeed">
-          {shown.map(c => <CommentCard key={c.id} c={c} feed canEdit={canEdit} onChanged={n => setChanged(m => ({ ...m, [c.id]: n }))} />)}
-        </div>
-      )}
-      <div ref={pages.sentinel} />
-      {pages.busy && <Skeleton h={70} />}
+      <Seg<View> value={view} onChange={setView} label={t('Affichage')}
+           options={[['feed', t('Fil')], ['videos', t('Par vidéo')], ['one', t('Un par un')]]} />
+      {view === 'feed' && <InboxFeed canEdit={canEdit} total={total} onRead={onRead} />}
+      {view === 'videos' && <InboxByVideo canEdit={canEdit} onRead={onRead} />}
+      {view === 'one' && <InboxOneByOne canEdit={canEdit} onRead={onRead} />}
     </>
   )
 }
@@ -242,7 +222,7 @@ export default function Comments() {
       {accounts.data && <Notices accounts={accounts.data} />}
       <Seg<Tab> value={tab} onChange={setTab} label={t('Vue')}
            options={[['todo', t('À traiter')], ['keyword', t('Mot-clé')], ['messages', t('Messages')]]} />
-      {tab === 'todo' && <Todo canEdit={canEdit} />}
+      {tab === 'todo' && <Todo canEdit={canEdit} total={accounts.data ? accounts.data.reduce((n, a) => n + (a.new || 0), 0) : null} onRead={accounts.reload} />}
       {tab === 'keyword' && <KeywordRules canEdit={canEdit} />}
       {tab === 'messages' && accounts.data && <Messages accounts={accounts.data} />}
     </>

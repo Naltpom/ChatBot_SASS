@@ -3,7 +3,9 @@ réponses privées, messages privés Instagram, et « mot-clé » (ex. les comme
 contacter les gens à la main quand l'API ne le permet pas.
 
   GET  /api/cm/inbox/accounts                 ce que cm peut faire pour chaque compte (permissions)
-  GET  /api/cm/inbox/comments                 commentaires (q, status, sort, order, cursor ; périmètre)
+  GET  /api/cm/inbox/comments                 commentaires (q, status, sort, order, cursor, media ; périmètre)
+  POST /api/cm/inbox/comments/read            « Lu » en lot : {ids?, media?, before?} → statut ignored (affiché « Lu »)
+  GET  /api/cm/inbox/videos                   vidéos qui ont des commentaires à traiter (vue « Par vidéo »)
   POST /api/cm/inbox/sync                     relire maintenant (comptes par API)
   POST /api/cm/comments/{id}/reply|hide|private-reply|ignore|contacted|reopen
   GET  /api/cm/inbox/keyword?word=SHEET       qui a écrit ce mot (une ligne par personne) ; ?rule_id= : les mots d'une règle
@@ -16,6 +18,7 @@ POST /api/cm/routine/actions/{id}/done.
 """
 import logging
 import time
+from datetime import datetime, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -63,6 +66,34 @@ async def _with_videos(db: AsyncSession, items: list[dict]) -> list[dict]:
     return items
 
 
+def _media_filter(media: str, accounts):
+    """« plateforme:id_du_compte:id_du_média » → condition SQL ; un compte hors du périmètre ne trouve rien."""
+    from sqlalchemy import and_, false
+    platform, _, rest = media.partition(":")
+    raw, _, media_id = rest.partition(":")
+    if not raw.isdigit() or not media_id or (platform, int(raw)) not in {(p, a.id) for p, a in accounts}:
+        return false()
+    return and_(CmComment.platform == platform, CmComment.account_id == int(raw), CmComment.media_id == media_id)
+
+
+def _no_pending():
+    """Pas de réponse / masquage en file pour la routine (colonne JSON : NULL SQL ou null JSON)."""
+    from sqlalchemy import Text, cast
+    return func.coalesce(cast(CmComment.pending_action, Text), "null") == "null"
+
+
+def _actionable(tenant, accounts):
+    """Comptes du périmètre où je peux agir (« Peut publier » ou Admin sur le compte). Vue combinée (?scope=) : on
+    juge dans l'espace du compte, comme les autres écritures."""
+    subs = tenant.tenants if getattr(tenant, "multi", False) else [tenant]
+    out = []
+    for p, a in accounts:
+        sub = next((t for t in subs if cm_access._same_tenant(a, t)), None) if getattr(tenant, "multi", False) else tenant
+        if sub is not None and cm_access.can_edit_account(sub, p, a.id):
+            out.append((p, a))
+    return out
+
+
 @router.get("/inbox/accounts")
 async def inbox_accounts(org_id: Optional[int] = Query(None), group_id: Optional[int] = Query(None),
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
@@ -83,13 +114,17 @@ async def list_comments(response: Response, org_id: Optional[int] = Query(None),
                         status_: Literal["todo", "new", "replied", "hidden", "ignored", "contacted", "all"] = Query("todo", alias="status"),
                         sort: Literal["recent", "likes"] = "recent", order: Literal["asc", "desc"] = "desc",
                         videos: Optional[str] = Query(None, max_length=200),
+                        media: Optional[str] = Query(None, max_length=200),
                         limit: int = Query(30, ge=1, le=100), cursor: Optional[str] = Query(None, max_length=300),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """« todo » = nouveaux + réponses en attente (routine) ; le reste par statut. En SQL, pages keyset.
-    `videos` : ids de vidéos (fiche vidéo) séparés par des virgules."""
+    `videos` : ids de vidéos (fiche vidéo) séparés par des virgules. `media` : une vidéo de la boîte de réception,
+    « plateforme:id_du_compte:id_du_média » (vue « Par vidéo », même relevée hors cm_videos)."""
     tenant = await _tenant(db, user, org_id)
     accounts, names = await _tenant_index(db, tenant, group_id)
     conds = [_account_filter(CmComment, accounts)]
+    if media:
+        conds.append(_media_filter(media, accounts))
     if videos:
         from sqlalchemy import and_, false, or_
         from src.models.cm import CmVideo
@@ -112,6 +147,77 @@ async def list_comments(response: Response, org_id: Optional[int] = Query(None),
     stmt = paging.apply(select(CmComment, key).where(*conds), key, kind, CmComment.id, order, cursor, limit)
     rows = paging.page(response, list((await db.execute(stmt)).all()), limit, lambda r: r[1], lambda r: r[0].id, cursor)
     return await _with_videos(db, [inbox.comment_out(c, names) for c, _ in rows])
+
+
+class ReadIn(BaseModel):
+    ids: Optional[list[int]] = Field(None, max_length=500)
+    media: Optional[str] = Field(None, max_length=200)
+    before: Optional[datetime] = None
+
+
+@router.post("/inbox/comments/read")
+async def read_comments(body: Optional[ReadIn] = None, org_id: Optional[int] = Query(None),
+                        group_id: Optional[int] = Query(None),
+                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """« Lu » : les commentaires « à traiter » du périmètre (barre de comptes) passent en `ignored` (affiché « Lu »),
+    sur les seuls comptes où je peux agir. `ids` : ceux-là seulement ; `media` : une vidéo ; `before` : heure du
+    chargement de la liste, un commentaire arrivé depuis reste à traiter. Une réponse en file pour la routine
+    (`pending_action`) n'est jamais touchée."""
+    from sqlalchemy import update
+    body = body or ReadIn()
+    tenant = await _tenant(db, user, org_id)
+    accounts, _ = await _tenant_index(db, tenant, group_id)
+    editable = _actionable(tenant, accounts)
+    if not editable:
+        if accounts:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Votre niveau (Lecture seule) ne permet pas de marquer ces commentaires comme lus.")
+        return {"count": 0}
+    conds = [_account_filter(CmComment, editable), CmComment.status == "new", _no_pending()]
+    if body.ids is not None:
+        conds.append(CmComment.id.in_(body.ids or [-1]))
+    if body.media:
+        conds.append(_media_filter(body.media, editable))
+    if body.before is not None:
+        b = body.before
+        if b.tzinfo is not None:
+            b = b.astimezone(timezone.utc).replace(tzinfo=None)
+        conds.append(CmComment.created_at <= b)
+    res = await db.execute(update(CmComment).where(*conds).values(status="ignored", updated_at=utcnow())
+                           .execution_options(synchronize_session=False))
+    await db.commit()
+    return {"count": res.rowcount or 0}
+
+
+@router.get("/inbox/videos")
+async def inbox_videos(org_id: Optional[int] = Query(None), group_id: Optional[int] = Query(None),
+                       limit: int = Query(50, ge=1, le=100),
+                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Vue « Par vidéo » et tri « Un par un » : les vidéos du périmètre qui ont des commentaires à traiter, celle au
+    commentaire le plus récent d'abord. `media` = clé à repasser à /inbox/comments et /inbox/comments/read."""
+    from sqlalchemy import and_, or_
+    from src.models.cm import CmVideo
+    tenant = await _tenant(db, user, org_id)
+    accounts, names = await _tenant_index(db, tenant, group_id)
+    last = func.max(func.coalesce(CmComment.published_at, CmComment.created_at)).label("last")
+    rows = (await db.execute(
+        select(CmComment.platform, CmComment.account_id, CmComment.media_id, func.count().label("n"), last,
+               func.max(CmComment.video_title), func.max(CmComment.video_url))
+        .where(_account_filter(CmComment, accounts), CmComment.status == "new", CmComment.media_id.is_not(None))
+        .group_by(CmComment.platform, CmComment.account_id, CmComment.media_id)
+        .order_by(last.desc(), CmComment.media_id).limit(limit))).all()
+    found = {}
+    if rows:
+        vids = (await db.execute(select(CmVideo).where(or_(*[
+            and_(CmVideo.platform == r[0], CmVideo.account_id == r[1], CmVideo.external_id == r[2]) for r in rows])))).scalars().all()
+        found = {(v.platform, v.account_id, v.external_id): v for v in vids}
+    out = []
+    for p, a, m, n, at, title, url in rows:
+        v = found.get((p, a, m))
+        out.append({"media": f"{p}:{a}:{m}", "platform": p, "account_id": a, "account_name": names.get((p, a)),
+                    "media_id": m, "new": n, "last_at": cm.iso(at), "video_id": v.id if v else None,
+                    "title": (v.title if v and v.title else title), "thumbnail_url": v.thumbnail_url if v else None,
+                    "url": (v.url if v and v.url else url), "published_at": cm.iso(v.published_at) if v else None})
+    return out
 
 
 @router.post("/inbox/sync")

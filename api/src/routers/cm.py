@@ -976,15 +976,18 @@ def _image_type(data: bytes) -> Optional[str]:
 async def list_groups(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
+    return await _groups_out(db, tenant, await _visible_groups(db, tenant))
+
+
+async def _visible_groups(db: AsyncSession, tenant: Tenant) -> list[CmGroup]:
+    """Groupes que cette personne voit (GET /groups, tableau « Par groupe » de /stats)."""
     groups = (await db.execute(
         select(CmGroup).where(tenant.where(CmGroup)).order_by(func.lower(CmGroup.name), CmGroup.id)
     )).scalars().all()
     if getattr(tenant, "multi", False):      # périmètre combiné : les groupes permis dans chaque espace
-        groups = [g for g in groups if any(cm_access._same_tenant(g, t) and cm_access.group_allowed(t, g.id)
-                                           for t in tenant.tenants)]
-    else:
-        groups = [g for g in groups if cm_access.group_allowed(tenant, g.id)]
-    return await _groups_out(db, tenant, list(groups))
+        return [g for g in groups if any(cm_access._same_tenant(g, t) and cm_access.group_allowed(t, g.id)
+                                         for t in tenant.tenants)]
+    return [g for g in groups if cm_access.group_allowed(tenant, g.id)]
 
 
 @router.post("/groups")
@@ -1320,6 +1323,37 @@ def _rates(row: dict) -> dict:
     return row
 
 
+async def _group_stats(db: AsyncSession, tenant: Tenant, account_rows: list[dict]) -> list[dict]:
+    """Une ligne par groupe visible qui a au moins un compte dans `account_rows`."""
+    groups = await _visible_groups(db, tenant)
+    if not groups:
+        return []
+    by_key = {(r["platform"], r["id"]): r for r in account_rows}
+    members = (await db.execute(select(CmGroupAccount.group_id, CmGroupAccount.platform, CmGroupAccount.account_id)
+                                .where(CmGroupAccount.group_id.in_([g.id for g in groups])))).all()
+    rows: dict[int, dict] = {}
+    for gid, p, aid in members:
+        r = by_key.get((p, aid))
+        if r is None:
+            continue
+        g = rows.setdefault(gid, {**_blank(), "accounts": 0, "followers": None, "followers_delta": None,
+                                  "platforms": []})
+        g["accounts"] += 1
+        g["posts"] += r["posts"]
+        if p not in g["platforms"]:
+            g["platforms"].append(p)
+        for f in ("views", "likes", "comments", "shares", "saves", "followers", "followers_delta"):
+            if r[f] is not None:
+                g[f] = (g[f] or 0) + r[f]
+    out = []
+    for g in groups:
+        if g.id in rows:
+            row = rows[g.id]
+            row["platforms"] = [p for p in platforms.NAMES if p in row["platforms"]]
+            out.append(_rates({**row, "id": g.id, "name": g.name, "color": g.color, "avatar_url": g.avatar_url}))
+    return out
+
+
 STAT_SORTS = ("views", "posts", "engagement_rate", "followers", "followers_delta", "likes", "name")
 
 
@@ -1374,11 +1408,16 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
     needle = (q or "").strip().lower().lstrip("@")
     shown = [r for r in account_rows if not needle or needle in (r["name"] or "").lower()]
     value = (lambda r: (r["name"] or "").lower().lstrip("@")) if sort == "name" else (lambda r: r[sort])
+    group_rows = await _group_stats(db, tenant, account_rows)
+    groups_shown = [r for r in group_rows if not needle or needle in (r["name"] or "").lower()]
     return {
         "days": days,
         "totals": _rates(total),
         "platforms": [_rates(by_platform[p]) for p in platforms.NAMES if p in by_platform],
         "accounts": _sort_rows(shown, sort, order, value),
+        # Tableau « Par groupe » : mêmes chiffres additionnés par groupe (comptes du périmètre seulement), mêmes
+        # recherche et tri que les comptes. Un compte dans deux groupes compte dans les deux.
+        "groups": _sort_rows(groups_shown, sort, order, value),
         # Une ligne par vidéo pour la carte « meilleurs moments » (heure locale côté navigateur).
         "posts": [{"platform": r[0], "published_at": cm.iso(r[1]), "views": r[2],
                    "interactions": sum(x or 0 for x in r[3:7])} for r in reversed(recent)],

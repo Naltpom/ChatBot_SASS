@@ -83,6 +83,25 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   comptes). Relevé quotidien par compte (`cm_account_stats`) + vidéos (`cm_videos`). Compte déconnecté : ses chiffres sont supprimés (le compte, lui, reste : voir « États d'un compte »).
   `GET /api/cm/stats` renvoie toujours `metrics` = les `stats_metrics` de chaque plateforme du registre (Threads et
   Facebook compris, même sans compte de ce type) : le pied de page de Stats (site et app) les liste toutes.
+  Il renvoie aussi `groups` : une ligne par groupe visible ayant au moins un compte dans le périmètre, chiffres de ses
+  comptes additionnés (un compte de deux groupes compte dans les deux), `platforms`, mêmes `q` / `sort` / `order` que
+  le tableau par compte.
+- **Écran Stats, commun au site et à l'app** : calculs et ordre du contenu dans `shared/cm-core/stats.ts` (recopié
+  dans `cm/src/core/` et `mobile/src/core/`, testé par `stats.test.ts`) : périodes (`overviewDays`, `splitPeriods`,
+  `trend`), gains par plateforme, carte des créneaux (`slotGrid`), phrase de résumé (`periodText`), « À retenir »
+  (`insights`, textes passés par le `t` du projet, morceaux en gras), choix groupes / comptes (`breakdownMode`) et lignes
+  sans publication (`splitIdle`). Chaque projet ne fait que la mise en page : site sur ordinateur = tableau triable et
+  colonnes, site sur téléphone et app = listes courtes (5 lignes) ; l'app garde tirer pour actualiser, le site les
+  exports TikTok repliés.
+- **Page Stats (site)**, de haut en bas : phrase de résumé, alertes (publications en échec, comptes à reconnecter),
+  4 chiffres clés (vues faites, abonnés, engagement, publications ; les vues
+  comparées à la période d'avant de même durée : `/overview` est lu sur 2 périodes quand elles tiennent dans 365 jours),
+  « À retenir » (2 à 4 phrases calculées dans le navigateur : meilleure vidéo, meilleur créneau s'il fait ≥ 1,3 fois la
+  moyenne, plateforme qui fait ≥ 40 % des vues, plus forte progression, comptes sans publication), courbe, « Par
+  plateforme » (dès 2 plateformes) à côté des meilleurs moments, tableau « Par groupe » (dès 2 groupes, bascule
+  Groupes / Comptes) ou « Par compte » (dès 2 comptes) : 10 lignes puis « Voir plus », lignes sans publication
+  repliées, une ligne choisit ce groupe / ce compte dans la barre « Afficher ». Vidéos qui marchent (6), puis replis :
+  exports TikTok Studio (provisoire) et sources des chiffres.
   `GET /api/cm/config` les donne aussi (`stats_metrics`) pour les cartes de plateforme du planning (site et app) ;
   le repli du registre commun (`shared/cm-core/platforms.ts` → `metrics`) est vérifié égal par
   `api/tests/test_cm_planning_menu.py`.
@@ -93,7 +112,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   publié, `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
   confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). `GET /calendar` donne la nature de
   la publication (`post_kind`, `item_count`) sur les cibles et sur les vidéos relevées d'une publication Chapote.
-- **Exports TikTok Studio** (Stats → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
+- **Exports TikTok Studio** (Stats → repli « Exports TikTok Studio » → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
   `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
   (Vue d'ensemble, Contenu, Spectateurs, Abonnés ; .xlsx ou .csv acceptés). Jours stockés dans `cm_export_days` (dates
   « 22 novembre » sans année : reconstituées à rebours depuis aujourd'hui), vidéos dans `cm_videos`. **L'API gagne
@@ -727,6 +746,19 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - `cm_comments` : commentaires de toutes les vidéos (filtrés par la barre de comptes), statut new / replied / hidden /
   ignored / contacted ; recherche, tri, pages keyset. Onglets : À traiter, Mot-clé (ex. SHEET : une ligne par personne,
   réponse privée si possible, sinon message prêt à copier + lien profil / ig.me), Messages (Instagram, fenêtre 24 h).
+- « Lu » (statut `ignored`, affiché « Lu ») : bouton visible sur chaque carte à traiter ; c'est la seule façon de sortir
+  un commentaire de « À traiter » sans y répondre, le compteur de l'onglet (`GET /inbox/unread`, `status = new`) ne
+  baisse que comme ça. En lot : `POST /api/cm/inbox/comments/read` `{ids?, media?, before?}` sur le périmètre demandé
+  (`org_id`, `group_id`, `account`, `scope`), seulement sur les comptes où la personne peut agir (« Peut publier » ou
+  Admin sur le compte ; vue combinée : jugé dans l'espace du compte ; aucun : 403) ; `before` = heure du chargement de la
+  liste (un commentaire relevé depuis, `created_at`, reste à traiter) ; une réponse en file pour la routine
+  (`pending_action`) n'est jamais touchée. Rend `{count}`. Le front relit le compteur aussitôt (événement `cm-unread`).
+- Vues de « À traiter » (components/InboxViews.tsx, choix gardé sur l'appareil) : **Fil** (+ « Tout marquer comme lu »),
+  **Par vidéo** (`GET /api/cm/inbox/videos` : vidéos du périmètre ayant des commentaires à traiter, groupées par
+  plateforme / compte / média, la plus récemment commentée d'abord, 50 au plus ; `media` = « plateforme:compte:média »,
+  filtre de `GET /inbox/comments?media=` et du « Lu » en lot), **Un par un** (tri rapide : vidéo par vidéo dans le même
+  ordre, les plus récents d'abord ; Répondre, « Lu → suivant », Passer ; clavier L ou →, S, R, ← ; glisser à gauche = lu,
+  à droite = passer).
 - Sources : Instagram officiel (`instagram_business_manage_comments` / `_messages`, demandées seulement si
   `INSTAGRAM_EXTRA_SCOPES` les liste, après la revue Meta) ; Instagram « routine » : la routine remonte les commentaires
   (`POST /routine/comments`) et exécute les réponses demandées dans cm (`GET /routine/actions`, `POST …/done`) ;
