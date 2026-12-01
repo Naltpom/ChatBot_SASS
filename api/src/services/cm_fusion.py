@@ -345,7 +345,10 @@ async def _merge_links(db: AsyncSession, org_id: int, owner_id: int, rep: list, 
     pointent vers le lien de l'équipe, qui reprend les réglages les plus prudents des deux (un écart est signalé)."""
     for keep, email, root, keep_rev in (await db.execute(
             select(CmDriveLink.id, CmDriveLink.email, CmDriveLink.root_folder_id, CmDriveLink.revoked_at)
-            .where(CmDriveLink.organization_id == org_id).order_by(CmDriveLink.id))).all():
+            .where(CmDriveLink.organization_id == org_id)
+            # Un lien connecté d'abord : il absorbe le double du tiroir (un ancien lien déconnecté vers le même Drive
+            # le prendrait sinon, et deux Drive connectés pointeraient alors sur le même dossier).
+            .order_by(CmDriveLink.revoked_at.is_not(None), CmDriveLink.id))).all():
         if not email or not root:
             continue
         dups = (await db.execute(select(CmDriveLink.id, CmDriveLink.revoked_at, CmDriveLink.source_id).where(
