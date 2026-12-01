@@ -6,8 +6,10 @@
 //  - confidentialité issue de privacy_level_options, SANS valeur présélectionnée ;
 //  - commentaires / Duo / Collage décochés par défaut, grisés si coupés chez le créateur ;
 //  - divulgation de contenu commercial (désactivée par défaut) : « Votre marque » /
-//    « Contenu de marque », libellés associés, « Moi uniquement » interdit pour
-//    le contenu de marque, Publier désactivé tant que le choix est incomplet ;
+//    « Contenu de marque », libellés associés ; contenu de marque jamais privé :
+//    case « Contenu de marque » grisée tant que « Moi uniquement » est choisi (avec
+//    le message), et « Moi uniquement » grisé quand la case est cochée ; Publier
+//    désactivé tant que le choix est incomplet ;
 //  - déclaration Music Usage Confirmation (+ Branded Content Policy) avant Publier ;
 //  - aperçu de la vidéo ; RIEN n'est envoyé avant le clic sur Publier.
 // Deux modes : Publication directe (video.publish) ou brouillon (video.upload,
@@ -69,6 +71,7 @@ export default function TikTokComposer() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [duration, setDuration] = useState<number | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
+  const [fileKey, setFileKey] = useState(0)
   // Codec illisible par le navigateur (ex. HEVC) : la durée sera vérifiée par le serveur.
   const [metaFailed, setMetaFailed] = useState(false)
 
@@ -151,9 +154,12 @@ export default function TikTokComposer() {
     }
   }
 
+  // Guidelines (3b, 1re option) : tant que « Moi uniquement » est choisi, la case « Contenu de marque » est grisée
+  // avec le message « Branded content visibility cannot be set to private. » ; rien n'est changé à la place du créateur.
+  const brandedBlocked = privacy === 'SELF_ONLY'
   const toggleBranded = (v: boolean) => {
+    if (v && brandedBlocked) return
     setBranded(v)
-    if (v && privacy === 'SELF_ONLY') setPrivacy('')   // « Moi uniquement » interdit pour le contenu de marque
   }
 
   const toggleCommercial = (v: boolean) => {
@@ -234,6 +240,7 @@ export default function TikTokComposer() {
   }
 
   const reset = () => {
+    setFileKey(k => k + 1)    // champ fichier remis à zéro : le nom de la vidéo précédente ne reste pas affiché
     pickFile(null); setTitle(''); setPrivacy(''); setAllowComment(false); setAllowDuet(false)
     setAllowStitch(false); toggleCommercial(false); setPhase('form'); setPost(null)
     setSubmitError(null); setProgress(0)
@@ -316,11 +323,11 @@ export default function TikTokComposer() {
             {/* Vidéo + aperçu */}
             <div>
               <span className="field-label">{t('Vidéo')}</span>
-              <input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={locked}
+              <input key={fileKey} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={locked}
                      aria-label={t('Vidéo')} onChange={e => pickFile(e.target.files?.[0] || null)} />
               <div className="field-hint">
                 {t('MP4, MOV ou WebM')}{maxBytes ? `, ${fmtSize(maxBytes, lang)} ${t('maximum')}` : ''}
-                {Number.isFinite(maxDur) ? `, ${fmtDuration(maxDur)} ${t('maximum pour ce compte')}` : ''}.
+                {Number.isFinite(maxDur) && <>, <strong data-testid="max-duration">{fmtDuration(maxDur)} {t('maximum pour ce compte')}</strong></>}.
               </div>
               {fileError && <div style={{ marginTop: 8 }}><InfoBox tone="danger">{fileError}</InfoBox></div>}
               {previewUrl && (
@@ -416,12 +423,19 @@ export default function TikTokComposer() {
                           <span className="muted" style={{ fontSize: 12.5 }}>{t('Vous faites la promotion de vous-même ou de votre propre activité.')}</span>
                         </span>
                       </label>
-                      <label style={{ ...labelStyle, alignItems: 'flex-start' }}>
-                        <input type="checkbox" checked={branded} disabled={locked} onChange={e => toggleBranded(e.target.checked)}
+                      <label style={{ ...(brandedBlocked ? disabledStyle : labelStyle), alignItems: 'flex-start' }}
+                             title={brandedBlocked ? t(TXT.brandedNotPrivate) : undefined} data-testid="branded-option">
+                        <input type="checkbox" checked={branded} disabled={locked || brandedBlocked}
+                               onChange={e => toggleBranded(e.target.checked)}
                                style={{ marginTop: 4 }} aria-label={t('Contenu de marque')} />
                         <span>
                           <strong>{t('Contenu de marque')}</strong><br />
                           <span className="muted" style={{ fontSize: 12.5 }}>{t("Vous faites la promotion d'une autre marque ou d'un tiers.")}</span>
+                          {brandedBlocked && (
+                            <span data-testid="branded-blocked-hint" style={{ display: 'block', fontSize: 12.5, color: 'var(--warn)' }}>
+                              {t(TXT.brandedNotPrivate)}
+                            </span>
+                          )}
                         </span>
                       </label>
                       {branded ? (

@@ -136,17 +136,25 @@ test('divulgation commerciale : bouton bloqué, libellés, « Moi uniquement » 
   await expect(publishBtn(page)).toBeEnabled()
   await expect(page.getByTestId('consent')).toHaveText('En publiant, vous acceptez la Music Usage Confirmation de TikTok.')
 
-  // « Contenu de marque » -> Partenariat rémunéré, SELF_ONLY retiré et désactivé.
-  await page.getByLabel('Contenu de marque').check()
+  // « Moi uniquement » choisi : la case « Contenu de marque » est grisée, avec le message (guidelines 3b, 1re option).
+  const brandedBox = page.getByLabel('Contenu de marque')
+  await expect(brandedBox).toBeDisabled()
+  await expect(page.getByTestId('branded-blocked-hint')).toHaveText("La visibilité d'un contenu de marque ne peut pas être privée.")
+  await expect(page.getByTestId('branded-option')).toHaveAttribute('title', "La visibilité d'un contenu de marque ne peut pas être privée.")
+  await expect(privacy(page)).toHaveValue('SELF_ONLY')     // rien n'est changé à la place du créateur
+
+  // Autre visibilité : la case se coche ; « Moi uniquement » devient grisé, même forcé.
+  await privacy(page).selectOption('MUTUAL_FOLLOW_FRIENDS')
+  await expect(brandedBox).toBeEnabled()
+  await brandedBox.check()
   await expect(page.getByTestId('commercial-label')).toHaveText('Votre vidéo sera étiquetée « Partenariat rémunéré ».')
-  await expect(privacy(page)).toHaveValue('')
   const selfOnly = privacy(page).locator('option[value="SELF_ONLY"]')
   expect(await selfOnly.evaluate(o => (o as HTMLOptionElement).disabled)).toBe(true)
   await privacy(page).selectOption('SELF_ONLY', { force: true })   // même forcé : refusé
-  await expect(privacy(page)).toHaveValue('')
+  await expect(privacy(page)).toHaveValue('MUTUAL_FOLLOW_FRIENDS')
   await expect(selfOnly).toHaveAttribute('title', "La visibilité d'un contenu de marque ne peut pas être privée.")
   await expect(page.getByTestId('branded-private-hint')).toHaveText("La visibilité d'un contenu de marque ne peut pas être privée.")
-  await expect(publishBtn(page)).toBeDisabled()        // confidentialité à re-choisir
+  await expect(publishBtn(page)).toBeEnabled()
 
   // Les deux cochées : toujours « Partenariat rémunéré ».
   await expect(page.getByLabel('Votre marque')).toBeChecked()
@@ -241,6 +249,7 @@ test('anglais : textes obligatoires des guidelines mot pour mot', async ({ page 
   await expect(page.getByTestId('commercial-label')).toHaveText("Your video will be labeled as 'Promotional content'")
   await page.getByLabel('Branded content').check()
   await expect(page.getByTestId('commercial-label')).toHaveText("Your video will be labeled as 'Paid partnership'")
+  await expect(page.getByLabel('Who can view this video').locator('option[value="SELF_ONLY"]')).toHaveAttribute('title', 'Branded content visibility cannot be set to private.')
   await expect(page.getByTestId('branded-private-hint')).toHaveText('Branded content visibility cannot be set to private.')
   await expect(consent).toHaveText("By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation.")
   await expect(page.getByRole('button', { name: 'Post', exact: true })).toBeDisabled()
