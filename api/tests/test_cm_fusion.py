@@ -133,6 +133,12 @@ async def _production(db) -> SimpleNamespace:
     lib = CmSource(organization_id=t3.id, folder_id="fold-neuron", name="easy-neuron", group_id=neuron.id)
     db.add_all([src7, lib])
     await db.flush()
+    # Ancien lien de l'équipe vers le même Drive, déconnecté (production : lien 1, id plus petit que le 7) : c'est le
+    # lien connecté (7) qui doit absorber le double du tiroir, sinon deux Drive connectés au même dossier.
+    db.add(CmDriveLink(organization_id=t3.id, connected_by_user_id=nathan.id, email="nathan@gmail.com",
+                       refresh_token_enc=encrypt_secret("rt-old"), root_folder_id="root-cm", name="Google Drive",
+                       position=1, revoked_at=utcnow()))
+    await db.flush()
     link7 = CmDriveLink(organization_id=t3.id, connected_by_user_id=nathan.id, email="nathan@gmail.com",
                         refresh_token_enc=encrypt_secret("rt-team"), root_folder_id="root-cm", source_id=src7.id,
                         name="Google Drive", position=0)
@@ -219,7 +225,7 @@ async def test_production_migration(pg_session, cmenv, tiktok):
         assert t3["deplacees"]["instagram_accounts"] == 6 and t3["deplacees"]["tiktok_accounts"] == 2
         assert t3["deplacees"]["tiktok_posts"] == 2 and t3["deplacees"]["youtube_posts"] == 1
         assert t3["deplacees"]["cm_posts"] == 2 and t3["deplacees"]["cm_groups"] == 5
-        assert t3["deplacees"]["threads_accounts"] == 1 and t3["deplacees"]["cm_drive_links"] == 1
+        assert t3["deplacees"]["threads_accounts"] == 1 and t3["deplacees"]["cm_drive_links"] == 2
         assert sorted(t3["lignes"]["cm_posts"]) == sorted(x.posts[:2])
         assert [(d["gardee"], d["supprimee"]) for d in t3["doublons"]["drive"]] == [(x.link7, x.link_dup)]
         src = t3["doublons"]["dossiers"]
@@ -248,7 +254,7 @@ async def test_production_migration(pg_session, cmenv, tiktok):
         assert await _count(db, InstagramAccount, InstagramAccount.organization_id == x.t3) == 6
         assert await _count(db, TikTokPost, TikTokPost.organization_id == x.t3) == 2
         assert await _count(db, Membership) == 4 and await _count(db, CmMemberRole) == 2
-        assert await _count(db, CmDriveLink) == 2 and await _count(db, InstagramAccount) == 10
+        assert await _count(db, CmDriveLink) == 3 and await _count(db, InstagramAccount) == 10
 
         # Application.
         r = await s.post(URL, json={"dry_run": False})
