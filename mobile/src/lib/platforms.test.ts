@@ -2,7 +2,8 @@
 // valeurs reprennent celles d'avant le registre (tables écrites à la main dans les écrans).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { APP_PLATFORMS, PLATFORM_IDS, appCallbackPlatforms, appPlatform, platformColors, platformHas, publishedLinkOf, upgradeOf } from './platforms.ts'
+import { readdirSync, readFileSync } from 'node:fs'
+import { APP_PLATFORMS, PLATFORM_IDS, appCallbackPlatforms, appPlatform, can, draftsLabel, platformColors, publishedLinkOf, upgradeOf } from './platforms.ts'
 import { kindAllows } from '../features/planning/compose.ts'
 import { LINK_EXAMPLE } from '../features/planning/sheet.ts'
 
@@ -13,8 +14,8 @@ test('une entrée par plateforme du registre partagé, avec lien publié et logo
     assert.ok(APP_PLATFORMS[p].logo.parts.length > 0, p)
   }
   assert.equal(appPlatform('myspace'), undefined)
-  assert.equal(platformHas('myspace', 'comments'), false)
-  assert.equal(platformHas('myspace', 'comments', true), true)
+  assert.equal(can('myspace', 'comments'), false)
+  assert.equal(can('myspace', 'comments', true), true)
 })
 
 test('couleurs du thème inchangées', () => {
@@ -45,4 +46,22 @@ test('textes « nouvelles permissions » : YouTube à part, repli d’avant pour
   assert.equal(upgradeOf('threads').title, '{platform} : nouvelles permissions')
   assert.equal(upgradeOf('tiktok').text, upgradeOf('threads').text)
   assert.equal(upgradeOf('myspace').text, upgradeOf('threads').text)
+})
+
+test('brouillons à terminer dans l’app : libellé de TikTok (capacité inboxDrafts)', () => {
+  assert.equal(draftsLabel(), 'À terminer dans TikTok')
+})
+
+test('clés i18n du registre : toutes traduites (i18n-check ne voit que les t(\'…\') littéraux)', () => {
+  const dir = new URL('../i18n/en/', import.meta.url), keys = new Set<string>()
+  for (const f of readdirSync(dir)) {
+    const src = readFileSync(new URL(f, dir), 'utf8')
+    for (const m of src.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+  }
+  for (const p of PLATFORM_IDS) {
+    const e = APP_PLATFORMS[p]
+    const texts = [e.connectHint, e.unavailable, e.kindLabel, e.replyInApp, e.drafts?.label, e.sheet.ownLabel, e.sheet.edit.label,
+      e.upgrade.title, e.upgrade.short, e.upgrade.line, e.upgrade.text, e.dm?.windowText, e.dm?.app?.label, e.dm?.accountsLabel]
+    for (const k of texts) if (k) assert.ok(keys.has(k), `${p} : ${k}`)
+  }
 })

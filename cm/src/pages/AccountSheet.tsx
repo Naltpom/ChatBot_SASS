@@ -18,7 +18,7 @@ import { useSession } from '../session'
 import { t } from '../i18n'
 import { accountKey, isDisconnected, profileUrl, stateOf } from './accounts-logic'
 import { EraseAccountSheet } from './EraseAccount'
-import { CM_PLATFORMS, platformDef } from '../platforms'
+import { can, cmPlatform, upgradeOf } from '../platforms'
 
 const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
 
@@ -45,8 +45,10 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const org = a.org_id ?? null
   const gone = isDisconnected(a)
   // Ce qui est propre à la plateforme (type de compte, nouvelles permissions, section Publication) : registre du site.
-  const cm = CM_PLATFORMS[a.platform]
-  const statsNote = cm.statsPendingNote?.(config) ?? null
+  // Plateforme inconnue (valeur de l'API absente du registre) : replis de l'ancien code (cmPlatform, upgradeOf, can).
+  const cm = cmPlatform(a.platform)
+  const statsNote = cm?.statsPending?.(config) ?? null
+  const SheetPublication = cm?.SheetPublication
   // Déconnecté : ses groupes viennent de la liste des comptes (les groupes n'exposent que les comptes actifs).
   const mine = gone ? groups.filter(g => a.groups?.includes(g.id))
     : groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
@@ -95,7 +97,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
             <h2 id="acc-panel-title" className="ellipsis">{name}</h2>
             <span className="small muted ellipsis">
-              {cm.sheetKind?.() ?? PLATFORM_LABEL[a.platform]}{platformDef(a.platform).hasCategory && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
+              {cm?.kindLabel?.() ?? PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
             </span>
           </div>
           <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={onClose}><Icon name="close" /></button>
@@ -117,7 +119,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           ) : a.needs_reconnect ? (
             <p className="small" style={{ margin: 0 }}>{t('La connexion à {platform} a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.', { platform: PLATFORM_LABEL[a.platform] })}</p>
           ) : (a.missing_scopes?.length ?? 0) > 0 ? (
-            <p className="small" style={{ margin: 0 }}>{cm.upgradeText()}</p>
+            <p className="small" style={{ margin: 0 }}>{upgradeOf(a.platform).text()}</p>
           ) : null}
           {/* Une seule ligne d'état : l'erreur du relevé (« Compte à reconnecter. ») redirait le titre. */}
           {a.stats?.error && !gone && !a.needs_reconnect && !(a.missing_scopes?.length) && <p className="small status-warn" style={{ margin: 0 }}>{a.stats.error}</p>}
@@ -143,16 +145,16 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
         {!gone && <nav className="card set-card set-list" aria-label={t('Raccourcis')}>
           <button type="button" className="set-row" onClick={() => goTo('/planning')}><Icon name="calendar" /><span className="grow">{t('Planning de ce compte')}</span><Icon name="right" size={16} /></button>
           <button type="button" className="set-row" onClick={() => goTo('/stats')}><Icon name="chart" /><span className="grow">{t('Statistiques de ce compte')}</span><Icon name="right" size={16} /></button>
-          {platformDef(a.platform).comments && (
+          {can(a.platform, 'comments', true) && (
             <button type="button" className="set-row" onClick={() => goTo('/commentaires')}><Icon name="comment" /><span className="grow">{t('Commentaires de ce compte')}</span><Icon name="right" size={16} /></button>
           )}
           <Link to={`/reglages/notifications?compte=${encodeURIComponent(key)}`} className="set-row"><Icon name="bell" /><span className="grow">{t('Notifications de ce compte')}</span><Icon name="right" size={16} /></Link>
         </nav>}
 
-        {!gone && cm.SheetPublication && (
+        {!gone && SheetPublication && (
           <section className="card col acc-panel-card" aria-labelledby="acc-pub">
             <h3 id="acc-pub" className="acc-panel-h">{t('Publication')}</h3>
-            <cm.SheetPublication a={a} org={org} manage={manage} working={working} run={run} />
+            <SheetPublication a={a} org={org} manage={manage} working={working} run={run} />
           </section>
         )}
 

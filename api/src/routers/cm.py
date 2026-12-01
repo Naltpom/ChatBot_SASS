@@ -33,7 +33,6 @@ from typing import Any, Literal, Optional
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
-from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy import update as sa_update
@@ -43,14 +42,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.services.cm_launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import _encode, get_current_user
+from src.core.security import get_current_user
 from src.core.time import utcnow
 from src.models.cm import (
     STATS_EXPORT,
     IG_MODE_API,
     IG_MODE_ROUTINE,
     KIND_PLATFORMS,
-    PLATFORMS,
     POST_CANCELLED,
     POST_KIND_CAROUSEL,
     POST_KIND_IMAGE,
@@ -91,8 +89,11 @@ from src.services import cm_paging as paging
 from src.services import cm_jobs
 from src.services import cm_journeys
 from src.services import cm_library
+from src.services import cm_oauth
 from src.services import gdrive_service as gd
 from src.services import cm_service as cm
+from src.services import platforms
+from src.services.platforms import PlatformName
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services import threads_service as th
@@ -116,7 +117,7 @@ async def _capture_account_scope(account: Optional[str] = Query(None, max_length
     scope = None
     if account:
         platform, _, raw = account.partition(":")
-        if platform not in PLATFORMS or not raw.isdigit():
+        if platform not in platforms.NAMES or not raw.isdigit():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte invalide.")
         scope = (platform, int(raw))
     _ACCOUNT_SCOPE.set(scope)
@@ -134,7 +135,9 @@ def _only_account(accounts):
 
 router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
 
-STATE_SCOPE = "instagram_oauth"
+# Instagram : connexion officielle, routine, rappels Meta et vidéo par lien signé sont servis par ce routeur.
+_IG = platforms.get("instagram")
+STATE_SCOPE = _IG.oauth_state_scope      # "instagram_oauth"
 STATE_TTL_SECONDS = 600
 MAX_TARGETS = 12
 MAX_RECEIVING = 3
@@ -244,8 +247,8 @@ def _page(response: Response, rows: list, offset: int, limit: int) -> list:
 
 @router.get("/health")
 async def health():
-    return {"ok": True, "tiktok": tt.is_enabled(), "youtube": yt.is_enabled(), "instagram_api": ig.is_enabled(),
-            "threads": th.is_enabled(), "facebook": fb.is_enabled()}
+    # Ordre du registre : tiktok, youtube, instagram_api, threads, facebook.
+    return {"ok": True, **{(a.health_key or a.name): a.is_enabled() for a in platforms.ALL}}
 
 
 @router.get("/public-config")
@@ -289,11 +292,9 @@ async def config(user: User = Depends(get_cm_user)):
 async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Espace perso + organisations dont l'utilisateur est membre. `accounts` : nombre de comptes
     connectés (l'interface n'affiche que les espaces utiles : un seul, la plupart du temps)."""
-    from src.services.cm_access import MODELS
-
     async def count(org_id, owner_id) -> int:
         n = 0
-        for model in MODELS.values():
+        for model in (a.model for a in platforms.ALL):
             cond = model.organization_id == org_id if org_id else (
                 (model.owner_user_id == owner_id) & model.organization_id.is_(None))
             n += (await db.execute(select(func.count()).select_from(model).where(cond, model.revoked_at.is_(None)))).scalar() or 0
@@ -375,6 +376,7 @@ async def _latest_stats_bulk(db: AsyncSession, accounts, days: int) -> dict:
 
 async def _fill_tiktok_usernames(db: AsyncSession, accounts, limit: int = 5) -> None:
     """Pseudo TikTok (pour « tiktok:@pseudo ») : lu une fois auprès de TikTok, sans permission en plus."""
+    # Propre à TikTok (pseudo absent de l'autorisation, lu par creator_info) : seul cas, gardé tel quel.
     todo = [a for p, a in accounts if p == "tiktok" and not a.username and not a.needs_reconnect][:limit]
     for a in todo:
         try:
@@ -421,7 +423,13 @@ async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) 
                   "groups": sorted(groups.get((p, a.id), [])),
                   "role": cm_access.role_for(t, p, a.id) if t is not None else "viewer",
                   "can_manage": t is not None and cm_access.owns_account(t, p, a, user),
-                  "can_reconnect": t is not None and (role == "admin" or (p != "instagram" and not getattr(t, "cm_explicit", False)))})
+                  "can_reconnect": t is not None and (role == "admin" or (_reconnect_by_member(p) and not getattr(t, "cm_explicit", False)))})
+
+
+def _reconnect_by_member(platform: str) -> bool:
+    """Un membre sans rôle cm explicite peut reconnecter (tout sauf Instagram) ; plateforme inconnue : oui."""
+    a = platforms.find(platform)
+    return a is None or a.reconnect_by_member
 
 
 def _sort_rows(rows: list, sort: str, order: str, value) -> list:
@@ -486,7 +494,7 @@ async def update_youtube_account(account_id: int, body: AccountSettingsIn, org_i
 
 
 @router.post("/accounts/{platform}/{account_id}/sync")
-async def sync_account(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int,
+async def sync_account(platform: PlatformName, account_id: int,
                        org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
@@ -495,7 +503,7 @@ async def sync_account(platform: Literal["tiktok", "youtube", "instagram", "thre
     cm_access.require_account(tenant, platform, acc.id, "edit")
     if not await sync_limiter.check(f"{platform}:{acc.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Chiffres déjà actualisés récemment : réessayez plus tard.")
-    full = platform == "instagram" and await full_sync_limiter.check(f"{platform}:{acc.id}")
+    full = platforms.get(platform).supports_full_sync and await full_sync_limiter.check(f"{platform}:{acc.id}")
     stat = await cm.sync_account(db, platform, acc, full=full)
     return cm.account_view(platform, acc, stat)
 
@@ -519,7 +527,7 @@ async def _erasable(db: AsyncSession, user: User, platform: str, account_id: int
 
 
 @router.get("/accounts/{platform}/{account_id}/erase")
-async def erase_preview(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int,
+async def erase_preview(platform: PlatformName, account_id: int,
                         posts: Literal["future", "all"] = "future", org_id: Optional[int] = Query(None),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Ce que « Supprimer les données » ferait (rien n'est supprimé ici) : publications, groupes, fichiers du Drive."""
@@ -528,7 +536,7 @@ async def erase_preview(platform: Literal["tiktok", "youtube", "instagram", "thr
 
 
 @router.post("/accounts/{platform}/{account_id}/erase/code")
-async def erase_code(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int,
+async def erase_code(platform: PlatformName, account_id: int,
                      org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                      user: User = Depends(get_cm_user)):
     """Code à 6 chiffres par e-mail, exigé pour toute suppression des données (action irréversible)."""
@@ -537,7 +545,7 @@ async def erase_code(platform: Literal["tiktok", "youtube", "instagram", "thread
 
 
 @router.post("/accounts/{platform}/{account_id}/erase")
-async def erase_account(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, body: EraseIn,
+async def erase_account(platform: PlatformName, account_id: int, body: EraseIn,
                         org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user)):
     acc = await _erasable(db, user, platform, account_id, org_id)
@@ -595,7 +603,7 @@ async def _scoped(db: AsyncSession, tenant: Tenant, group_id: Optional[int]):
 def _account_filter(model, accounts, platform: Optional[str] = None, account_id: Optional[int] = None):
     from sqlalchemy import and_, false, or_
     conds = []
-    for p in PLATFORMS:
+    for p in platforms.NAMES:
         if platform and p != platform:
             continue
         ids = [a.id for pl, a in accounts if pl == p and (account_id is None or a.id == account_id)]
@@ -618,7 +626,7 @@ def _video_sort_key(sort: str, order: str):
 
 
 @router.get("/videos")
-async def list_videos(org_id: Optional[int] = Query(None), platform: Optional[Literal["tiktok", "youtube", "instagram", "threads", "facebook"]] = None,
+async def list_videos(org_id: Optional[int] = Query(None), platform: Optional[PlatformName] = None,
                       account_id: Optional[int] = None,
                       sort: Literal["recent", "views", "likes", "comments", "shares", "engagement", "title"] = "recent",
                       order: Literal["asc", "desc"] = Query(None),
@@ -646,14 +654,9 @@ async def list_videos(org_id: Optional[int] = Query(None), platform: Optional[Li
 
 
 def _embed(v: CmVideo) -> Optional[str]:
-    """Lecteur officiel de la plateforme (aucune API, aucune donnée envoyée par cm)."""
-    import re as _re
-    if v.platform == "youtube":
-        return f"https://www.youtube-nocookie.com/embed/{v.external_id}?rel=0"
-    if v.platform == "tiktok":
-        return f"https://www.tiktok.com/embed/v2/{v.external_id}"
-    m = _re.search(r"instagram\.com/(?:reel|reels|p)/([A-Za-z0-9_-]+)", v.url or "")
-    return f"https://www.instagram.com/reel/{m.group(1)}/embed" if m else None
+    """Lecteur officiel de la plateforme (aucune API, aucune donnée envoyée par cm). Plateforme inconnue : lien
+    Instagram reconnu dans l'URL (défaut de l'interface, comme Threads et Facebook)."""
+    return (platforms.find(v.platform) or _IG).embed_url(v)
 
 
 @router.get("/videos/{video_id}/sheet")
@@ -821,7 +824,7 @@ GROUP_COLORS = ("blue", "orange", "green", "purple", "pink", "teal", "amber", "s
 
 
 class GroupAccountIn(BaseModel):
-    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
+    platform: PlatformName
     account_id: int
 
 
@@ -874,7 +877,7 @@ async def _validate_members(db: AsyncSession, tenant: Tenant, accounts: list[Gro
     for a in accounts:
         key = (a.platform, a.account_id)
         if key not in active:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, f"{cm.ACCOUNT_LABEL[a.platform]} introuvable.")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"{platforms.get(a.platform).account_label} introuvable.")
         if key not in wanted:
             wanted.append(key)
     return wanted
@@ -883,7 +886,7 @@ async def _validate_members(db: AsyncSession, tenant: Tenant, accounts: list[Gro
 async def _set_members(db: AsyncSession, group: CmGroup, wanted: list[tuple[str, int]]) -> None:
     current = (await db.execute(select(CmGroupAccount).where(CmGroupAccount.group_id == group.id))).scalars().all()
     gone = set()
-    for p, model in cm.MODELS.items():
+    for p, model in ((a.name, a.model) for a in platforms.ALL):
         ids = [m.account_id for m in current if m.platform == p]
         if ids:
             gone |= {(p, i) for i in (await db.execute(select(model.id).where(
@@ -956,7 +959,7 @@ async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = 
     if wanted is not None and not creator:
         current = await cm_access._group_accounts(db, group.id)
         for p, aid in wanted:
-            acc = await db.get(cm_access.MODELS[p], aid)
+            acc = await db.get(platforms.get(p).model, aid)
             if (p, aid) not in current and getattr(acc, "connected_by_user_id", None) != user.id:
                 raise HTTPException(status.HTTP_403_FORBIDDEN, "Vous ne pouvez ajouter au groupe que vos propres comptes.")
     if name is not None:
@@ -1058,12 +1061,10 @@ async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: A
 
 CALENDAR_MAX_DAYS = 120
 CALENDAR_SEARCH_DAYS = 550             # recherche : environ un an en arrière et quelques mois devant
-# Chiffres que chaque plateforme fournit réellement par vidéo (API officielles).
-METRICS = {
-    "tiktok": ["followers", "views", "likes", "comments", "shares"],
-    "youtube": ["followers", "views", "likes", "comments"],
-    "instagram": ["followers", "views", "likes", "comments", "shares", "saves"],
-}
+# Chiffres que chaque plateforme fournit réellement par vidéo (API officielles) : {"tiktok": [...], "youtube": [...],
+# "instagram": [...]}, ordre du registre. Threads et Facebook absents (stats_metrics None) : comportement actuel
+# conservé (METRICS[p] lève KeyError, d'où un 500 sur GET /stats avec un compte Threads ou Facebook).
+METRICS = {a.name: list(a.stats_metrics) for a in platforms.ALL if a.stats_metrics}
 
 
 @router.get("/calendar")
@@ -1193,7 +1194,7 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
     )).all()
 
     stats = await _latest_stats_bulk(db, accounts, days)
-    account_rows, platforms = [], {}
+    account_rows, by_platform = [], {}
     total = {**_blank(), "accounts": 0, "followers": None, "followers_delta": None}
     for p, a in accounts:
         stat, previous = stats.get((p, a.id), (None, None))
@@ -1204,7 +1205,7 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
                "followers": (view["stats"] or {}).get("followers"),
                "followers_delta": (view["stats"] or {}).get("delta_followers")}
         account_rows.append(_rates(row))
-        plat = platforms.setdefault(p, {**_blank(), "platform": p, "accounts": 0, "followers": None,
+        plat = by_platform.setdefault(p, {**_blank(), "platform": p, "accounts": 0, "followers": None,
                                         "followers_delta": None, "metrics": METRICS[p]})
         for agg_row in (plat, total):
             agg_row["accounts"] += 1
@@ -1218,7 +1219,7 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
     return {
         "days": days,
         "totals": _rates(total),
-        "platforms": [_rates(platforms[p]) for p in PLATFORMS if p in platforms],
+        "platforms": [_rates(by_platform[p]) for p in platforms.NAMES if p in by_platform],
         "accounts": _sort_rows(shown, sort, order, value),
         # Une ligne par vidéo pour la carte « meilleurs moments » (heure locale côté navigateur).
         "posts": [{"platform": r[0], "published_at": cm.iso(r[1]), "views": r[2],
@@ -1232,9 +1233,7 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
 # --------------------------------------------------------------------------
 
 def _require_ig() -> None:
-    if not ig.is_enabled():
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            "La connexion Instagram n'est pas encore disponible (validation Meta en cours).")
+    cm_oauth.require_enabled(_IG)     # 503 « La connexion Instagram n'est pas encore disponible (validation Meta en cours). »
 
 
 # Publications à venir annulées par la déconnexion d'un compte (remises en programmation s'il est reconnecté).
@@ -1250,16 +1249,8 @@ class StartIn(BaseModel):
 @router.post("/instagram/oauth/start")
 async def instagram_start(body: StartIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     _require_ig()
-    body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)   # avec les autres comptes
-    tenant = await _tenant(db, user, body.org_id)
-    grp = await cm_access.connect_group(db, tenant, body.group_id)
-    if not await oauth_limiter.check(f"{user.id}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Trop de tentatives de connexion Instagram. Réessayez dans une heure.")
-    jti = uuid.uuid4().hex
-    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id, "jti": jti, "grp": grp},
-                    timedelta(seconds=STATE_TTL_SECONDS))
-    await cm_debug.record("instagram.start", user_id=user.id, org=tenant.org_id, grp=grp, jti=jti[:8])
+    state = await cm_oauth.start(_IG, db, user, body, limiter=oauth_limiter, limiter_key=f"{user.id}",
+                                 ttl=STATE_TTL_SECONDS, debug=True)
     return {"authorize_url": ig.authorize_url(state)}
 
 
@@ -1268,13 +1259,8 @@ class ExchangeIn(BaseModel):
     state: str = Field(min_length=1, max_length=2048)
 
 
-_BAD_STATE = "Lien de connexion Instagram invalide ou expiré : relancez « Connecter Instagram »."
-
-
-def _ig_http(e: ig.InstagramError) -> HTTPException:
-    code = 429 if e.code == "rate_limited" else 502 if e.code == "network" else (
-        400 if 400 <= e.http_status < 500 or e.http_status == 0 else 502)
-    return HTTPException(code, e.describe())
+_BAD_STATE = _IG.oauth_bad_state_message
+_ig_http = cm_oauth.meta_http     # façade (même fonction que routers/cm_meta._meta_http)
 
 
 def _ig_out(acc: InstagramAccount) -> dict:
@@ -1299,32 +1285,13 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
 
 
 async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, claims: dict):
-    # Instagram ajoute « #_ » à la fin du lien de retour : l'app Android le gardait dans le dernier paramètre.
-    body.code, body.state = body.code.split("#")[0], body.state.split("#")[0]
-    try:
-        claims.update(jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]))
-    except JWTError as e:
-        claims["_why"] = f"state illisible ou expiré ({type(e).__name__}: {e})"
-        try:
-            claims.update({k: v for k, v in jwt.get_unverified_claims(body.state).items() if k in ("sub", "org", "grp", "jti", "exp")})
-        except Exception:  # noqa: BLE001
-            pass
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    if claims.get("scope") != STATE_SCOPE or not claims.get("jti"):
-        claims["_why"] = "state d'un autre usage"
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    if claims.get("sub") != str(user.id):
-        claims["_why"] = f"connexion lancée par l'utilisateur {claims.get('sub')}, terminée par {user.id}"
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    tenant = await _tenant(db, user, claims.get("org"))
-    grp = await cm_access.connect_group(db, tenant, claims.get("grp"))
-    if not await state_store.claim(claims["jti"]):
-        claims["_why"] = "lien déjà utilisé (retour traité deux fois : page du site et app ?)"
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
+    # Instagram ajoute « #_ » à la fin du lien de retour : l'app Android le gardait dans le dernier paramètre
+    # (coupé par verify_state). Raison détaillée d'un state illisible pour le journal de diagnostic.
+    tenant, grp = await cm_oauth.verify_state(_IG, body, db, user, claims, store=state_store, why_detail=True)
     try:
         short = await ig.exchange_code(body.code)
         if not short.get("access_token"):
-            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Réponse Instagram incomplète : réessayez.")
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, _IG.oauth_incomplete_message)
         long = await ig.long_lived_token(short["access_token"])
         prof = await ig.profile(long["access_token"])
     except ig.InstagramError as e:
@@ -1340,7 +1307,7 @@ async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, cl
     ig_id = str(prof.get("user_id") or short.get("user_id") or prof.get("id") or "")
     app_id = str(short.get("user_id") or prof.get("id") or "") or None
     if not ig_id:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Réponse Instagram incomplète : réessayez.")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, _IG.oauth_incomplete_message)
     username = prof.get("username") or ""
     model = InstagramAccount
     taken = (await cm_access.taken_elsewhere(db, "instagram", ig_id, tenant)
@@ -1445,26 +1412,11 @@ async def add_routine_account(body: RoutineAccountIn, db: AsyncSession = Depends
 @router.delete("/instagram/accounts/{account_id}")
 async def remove_instagram(account_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                            user: User = Depends(get_current_user)):
-    tenant = await _tenant(db, user, org_id)
-    acc = await cm.get_account(db, tenant, "instagram", account_id)
-    cm_access.require_owner(tenant, "instagram", acc, user)
-    await cm_debug.record("instagram.disconnect", user_id=user.id, account_id=acc.id, username=acc.username,
-                          org=acc.organization_id, owner=acc.owner_user_id)
-    ig.clear_tokens(acc)
-    acc.revoked_at = utcnow()
-    acc.needs_reconnect = False
-    # Publications à venir sur ce compte : annulées (remises en programmation si le compte est reconnecté).
-    # Le compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les données ».
-    await cm_account_data.on_disconnect(db, "instagram", acc)
-    # Assistant Chapote CM : conversations « mes données » de l'espace supprimées tout de suite.
-    from src.services import cm_assistant
-    await cm_assistant.erase_for_account(db, acc)
-    await db.commit()
-    warning = None
-    if acc.mode == IG_MODE_API:
-        warning = ("Jetons supprimés de Chapote. Pour retirer aussi l'accès côté Instagram : Paramètres > "
-                   "Applications et sites web, dans l'app Instagram.")
-    return {"ok": True, "warning": warning}
+    # Jetons effacés ; publications à venir annulées (remises en programmation si le compte est reconnecté) ; le
+    # compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les données » ; assistant :
+    # conversations « mes données » supprimées. Avertissement : connexion officielle (mode API) seulement.
+    acc = await cm_oauth.disconnect(db, _IG, account_id, org_id, user, debug_username=True)
+    return {"ok": True, "warning": _IG.disconnect_warning(acc)}
 
 
 async def _revoke_ig_user(db: AsyncSession, ig_user_id: str, erase_profile: bool = False) -> int:
@@ -1480,16 +1432,17 @@ async def _revoke_ig_user(db: AsyncSession, ig_user_id: str, erase_profile: bool
         acc.revoked_at = utcnow()
         acc.needs_reconnect = False
         if erase_profile:
-            acc.name = None
-            acc.profile_picture_url = None
+            _IG.erase_profile(acc)
     await db.commit()
     return len(accounts)
 
 
 def _meta_user_id(signed_request: str, kind: str) -> str:
-    data = ig.parse_signed_request(signed_request)
+    # Vérifié avec la clé de l'app Instagram. Historique conservé : 400 (et non 403) sur signature invalide,
+    # même réponse sans user_id (≠ Threads / Facebook, services/cm_oauth.signed_user).
+    data = _IG.parse_signed_request(signed_request)
     if not data or not data.get("user_id"):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "signed_request invalide")
+        raise HTTPException(_IG.signed_request_bad_status, "signed_request invalide")
     # Seul l'identifiant est loggé (jamais le signed_request) : sert à vérifier quel ID Meta envoie.
     logger.info("Instagram : rappel Meta %s reçu pour l'utilisateur %s", kind, data["user_id"])
     return str(data["user_id"])
@@ -1499,7 +1452,7 @@ def _meta_user_id(signed_request: str, kind: str) -> str:
 async def instagram_webhook_verify(request: Request):
     """Vérification de l'URL de rappel par Meta (hub.challenge renvoyé si le jeton correspond)."""
     q = request.query_params
-    token = settings.INSTAGRAM_WEBHOOK_VERIFY_TOKEN
+    token = _IG.webhook_verify_token()
     if (q.get("hub.mode") == "subscribe" and token and q.get("hub.verify_token")
             and hmac.compare_digest(q["hub.verify_token"].encode(), token.encode())):
         return Response(q.get("hub.challenge") or "", media_type="text/plain")
@@ -1546,7 +1499,7 @@ async def debug_instagram_accounts(username: str = Query(..., min_length=2, max_
                              .order_by(InstagramAccount.id))).scalars().all()
     out = []
     for a in rows:
-        groups = (await db.execute(select(CmGroupAccount.group_id).where(
+        groups = (await db.execute(select(CmGroupAccount.group_id).where(     # diagnostic Instagram seul
             CmGroupAccount.platform == "instagram", CmGroupAccount.account_id == a.id))).scalars().all()
         out.append({"id": a.id, "username": a.username, "mode": a.mode, "org": a.organization_id, "owner": a.owner_user_id,
                     "connected_by": a.connected_by_user_id, "ig_user_id": a.ig_user_id, "ig_app_user_id": a.ig_app_user_id,
@@ -1569,7 +1522,7 @@ async def debug_sources(org_id: Optional[int] = Query(None), db: AsyncSession = 
 
 
 class MoveAccountIn(BaseModel):
-    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
+    platform: PlatformName
     account_id: int
     org_id: int
     dry_run: bool = True
@@ -1582,7 +1535,7 @@ async def debug_move_account(body: MoveAccountIn, db: AsyncSession = Depends(get
     Refusé sauf si l'équipe appartient à la même personne."""
     from src.models.user import Organization
     from src.routers.tiktok import Tenant as _T
-    acc = await db.get(cm.MODELS[body.platform], body.account_id)
+    acc = await db.get(platforms.get(body.platform).model, body.account_id)
     org = await db.get(Organization, body.org_id)
     if acc is None or org is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte ou équipe introuvable")
@@ -1615,7 +1568,7 @@ async def debug_fusion_inventory(db: AsyncSession = Depends(get_db), _: User = D
 
     async def accounts(cond_of) -> dict:
         out = {}
-        for p_, m in cm.MODELS.items():
+        for p_, m in ((a.name, a.model) for a in platforms.ALL):
             act = await count(select(func.count()).select_from(m).where(cond_of(m), m.revoked_at.is_(None)))
             off = await count(select(func.count()).select_from(m).where(cond_of(m), m.revoked_at.is_not(None)))
             if act or off:
@@ -1651,7 +1604,7 @@ async def debug_fusion_inventory(db: AsyncSession = Depends(get_db), _: User = D
                 YouTubePost.organization_id == o.id, YouTubePost.id.not_in(yt_cm))),
         })
     perso_users = set()
-    for m in list(cm.MODELS.values()) + [CmGroup, CmPost]:
+    for m in [a.model for a in platforms.ALL] + [CmGroup, CmPost]:
         perso_users |= set((await db.execute(select(m.owner_user_id).where(m.owner_user_id.is_not(None),
                                                                             m.organization_id.is_(None)).distinct())).scalars())
     both = []
@@ -1789,7 +1742,7 @@ async def debug_instagram_reattach(body: ReattachIn, db: AsyncSession = Depends(
     dst.revoked_at = None
     ig.clear_tokens(src_acc)
     src_acc.revoked_at = utcnow()
-    restored = (await db.execute(sa_update(CmTarget).where(
+    restored = (await db.execute(sa_update(CmTarget).where(     # route de maintenance Instagram seule
         CmTarget.platform == "instagram", CmTarget.account_id == dst.id, CmTarget.status == T_CANCELLED,
         CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
         .values(status=T_SCHEDULED, fail_reason=None))).rowcount
@@ -1860,7 +1813,7 @@ async def instagram_data_deletion_status(code: str, db: AsyncSession = Depends(g
 # --------------------------------------------------------------------------
 
 class TargetIn(BaseModel):
-    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
+    platform: PlatformName
     account_id: Optional[int] = None
     account: Optional[str] = Field(None, max_length=120)   # nom lisible : « tiktok:@pseudo » (au lieu de l'id)
     scheduled_at: Optional[datetime] = None      # vide = dès que la vidéo est reçue
@@ -1874,7 +1827,14 @@ RIGHTS_WARNING = ("⚠️ Œuvre protégée : risque de réclamation de droits d
                   "vidéo bloquée).")
 
 
+def _has_rights_policy(adapter) -> bool:
+    """La plateforme peut refuser une publication selon ses droits (YouTube : `rights_refused` redéfini). Évite de
+    lire le compte des autres cibles (comme avant : seules les cibles YouTube étaient relues)."""
+    return type(adapter).rights_refused is not platforms.PlatformAdapter.rights_refused
+
+
 def _rights_refused(acc) -> HTTPException:
+    # Seule plateforme concernée : YouTube (chaîne « domaine public seulement »), d'où le texte.
     return HTTPException(422, {"code": "rights_protected", "message":
                                f"La chaîne YouTube « {cm.account_name('youtube', acc)} » n'accepte que des œuvres du "
                                "domaine public : cette publication est protégée ou ses droits sont inconnus."})
@@ -2003,6 +1963,7 @@ async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned
     main = await db.get(CmPost, main_id)
     if main is None or not _same(main, tenant) or main.variant_of is not None or main.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication principale introuvable.")
+    # Reel d'essai : fonction d'Instagram seule (option `trial` de ses cibles), littéral gardé.
     if len(planned) != 1 or planned[0][0].platform != "instagram" or not planned[0][1].get("trial"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             "Une version d'essai part sur un seul compte Instagram, en Reel d'essai.")
@@ -2092,22 +2053,23 @@ async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: 
         if err:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
         seen.add(key)
+        adapter = platforms.get(t.platform)
         acc = await cm.get_account(db, tenant, t.platform, t.account_id)
         cm_access.require_account(tenant, t.platform, acc.id, "edit")     # rôle par groupe partagé
         if not cm.can_publish(t.platform, acc):
             raise HTTPException(status.HTTP_409_CONFLICT,
-                                f"{cm.ACCOUNT_LABEL[t.platform]} « {cm.account_name(t.platform, acc)} » : publication "
+                                f"{adapter.account_label} « {cm.account_name(t.platform, acc)} » : publication "
                                 "impossible pour le moment (compte à reconnecter ou module indisponible).")
-        if t.platform == "youtube" and getattr(acc, "public_domain_only", False) and rights != "public_domain":
+        if adapter.rights_refused(acc, rights):          # chaîne YouTube « domaine public seulement »
             raise _rights_refused(acc)
         options = cm.normalize_options(t.platform, acc, t.options, title, caption or "")
-        if kind == POST_KIND_TEXT and t.platform == "threads" and not options.get("text"):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Threads : écrivez le texte de la publication.")
-        if kind == POST_KIND_TEXT and t.platform == "facebook" and not (options.get("description") or options.get("link")):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Facebook : écrivez un texte ou donnez un lien.")
-        if kind == POST_KIND_IMAGE and size:
-            limit = th.MAX_IMAGE_SIZE if t.platform == "threads" else fb.MAX_IMAGE_SIZE
-            if size > limit:
+        if kind == POST_KIND_TEXT:                       # texte vide (Threads, Facebook)
+            err = adapter.check_text_post(options)
+            if err:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
+        if kind == POST_KIND_IMAGE and size:             # check_kind a déjà refusé les plateformes sans image
+            limit = adapter.image_max_bytes()
+            if limit is not None and size > limit:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, cm.check_image_for(t.platform, "image/jpeg", size))
         if kind == POST_KIND_VIDEO and duration and mime:
             err = cm.check_video_for(t.platform, acc, mime, duration, size)
@@ -2323,9 +2285,10 @@ async def update_post(post_id: int, body: PostPatch, db: AsyncSession = Depends(
     if body.rights is not None:
         if body.rights != "public_domain":   # chaîne « domaine public seulement » déjà visée : refus
             for t in targets:
-                if t.platform == "youtube" and t.status not in T_FINAL:
-                    acc = await cm.get_account(db, tenant, "youtube", t.account_id)
-                    if getattr(acc, "public_domain_only", False):
+                adapter = platforms.find(t.platform)
+                if adapter is not None and _has_rights_policy(adapter) and t.status not in T_FINAL:
+                    acc = await cm.get_account(db, tenant, t.platform, t.account_id)
+                    if adapter.rights_refused(acc, body.rights):
                         raise _rights_refused(acc)
         post.rights = body.rights
     if body.rights_note is not None:
@@ -2749,8 +2712,9 @@ async def post_video(post_id: int, db: AsyncSession = Depends(get_db), user: Use
 
 
 def _chosen_ms(targets: list[CmTarget]) -> Optional[int]:
-    """Instant de la miniature choisi dans la vidéo (TikTok cover_timestamp_ms, sinon Instagram thumb_offset_ms)."""
-    for key in ("cover_timestamp_ms", "thumb_offset_ms"):
+    """Instant de la miniature choisi dans la vidéo (TikTok cover_timestamp_ms, sinon Instagram thumb_offset_ms :
+    options `thumbnail_option` des plateformes, ordre du registre)."""
+    for key in [a.thumbnail_option for a in platforms.ALL if a.thumbnail_option]:
         for t in targets:
             v = (t.options or {}).get(key)
             if v is not None:
@@ -3011,7 +2975,7 @@ class PublishedIn(BaseModel):
     published_at: Optional[datetime] = None
 
 
-TIKTOK_VIDEO_RE = re.compile(r"^https://(?:www\.|m\.|vm\.|vt\.)?tiktok\.com/[^\s]*$")
+TIKTOK_VIDEO_RE = platforms.tiktok.MANUAL_LINK_RE   # même objet (^https://(www.|m.|vm.|vt.)?tiktok.com/…)
 
 
 TIKTOK_FULL_RE = re.compile(r"^https://(?:www\.)?tiktok\.com/@[\w.]+/video/\d+")
@@ -3082,8 +3046,8 @@ async def resend_draft(target_id: int, db: AsyncSession = Depends(get_db), user:
 # Vidéo pour Instagram (lien signé, temporaire)
 # --------------------------------------------------------------------------
 
-# Plateformes qui téléchargent elles-mêmes le fichier par un lien signé (Meta).
-PULL_PLATFORMS = ("instagram", "threads", "facebook")
+# Plateformes qui téléchargent elles-mêmes le fichier par un lien signé (Meta) : ("instagram", "threads", "facebook").
+PULL_PLATFORMS = tuple(a.name for a in platforms.ALL if a.pulls_media)
 
 
 @router.get("/media/{target_id}/{exp}/{sig}")
@@ -3116,6 +3080,12 @@ async def media_item(target_id: int, item: int, exp: int, sig: str, db: AsyncSes
     return FileResponse(it["path"], media_type=it.get("mime") or "video/mp4", headers={"Cache-Control": "private, no-store"})
 
 
+def _serves_cover(platform: str) -> bool:
+    """Couverture téléchargée par la plateforme par lien signé (Instagram)."""
+    a = platforms.find(platform)
+    return a is not None and a.serves_cover
+
+
 @router.get("/cover/{target_id}/{exp}/{sig}")
 async def cover(target_id: int, exp: int, sig: str, db: AsyncSession = Depends(get_db)):
     sig = sig.rsplit(".", 1)[0]
@@ -3123,7 +3093,7 @@ async def cover(target_id: int, exp: int, sig: str, db: AsyncSession = Depends(g
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     t = await db.get(CmTarget, target_id)
     post = await db.get(CmPost, t.post_id) if t is not None else None
-    if t is None or t.platform != "instagram" or t.status != T_PUBLISHING or post is None \
+    if t is None or not _serves_cover(t.platform) or t.status != T_PUBLISHING or post is None \
             or not post.cover_path or not os.path.exists(post.cover_path):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     return FileResponse(post.cover_path, media_type="image/png" if post.cover_path.endswith(".png") else "image/jpeg",
@@ -3138,6 +3108,7 @@ async def _routine_target(db: AsyncSession, user: User, target_id: int) -> tuple
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    # Routine Claude : mode propre aux comptes Instagram (InstagramAccount.mode), littéral gardé.
     acc = await db.get(InstagramAccount, t.account_id) if t.platform == "instagram" else None
     if acc is None or acc.mode != IG_MODE_ROUTINE:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
@@ -3167,7 +3138,7 @@ async def routine_due(org_id: Optional[int] = Query(None), ahead_minutes: int = 
         InstagramAccount.revoked_at.is_(None)))).scalars().all()}
     if not accounts:
         return []
-    # Les cibles arrivées à leur heure passent d'abord en AWAITING_ROUTINE.
+    # Les cibles arrivées à leur heure passent d'abord en AWAITING_ROUTINE (routine : Instagram seul).
     now = utcnow()
     due = (await db.execute(select(CmTarget.id).where(
         CmTarget.platform == "instagram", CmTarget.account_id.in_(list(accounts)),

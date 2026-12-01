@@ -100,8 +100,8 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
     // Texte propre (clé du registre commun), puis les réglages propres à la plateforme (registre du site).
     const cm = cmPlatform(item.platform)
     const own = o[isPlatform(item.platform) ? platformDef(item.platform).textKey : 'description']
-    if (own && item.status !== 'INBOX' && String(own).trim() !== common.trim()) diffs.push([cm ? cm.ownTextLabel() : t('Légende'), String(own)])
-    if (cm) diffs.push(...cm.detailRows(o, item.status))
+    if (own && item.status !== 'INBOX' && String(own).trim() !== common.trim()) diffs.push([cm ? cm.sheet.ownLabel() : t('Légende'), String(own)])
+    if (cm) diffs.push(...cm.sheet.diffs(o, item.status))
   }
   const url = item.kind === 'video' ? item.url : item.url
   const when = item.kind === 'target' ? (item.published_at || item.scheduled_at) : item.at
@@ -291,7 +291,7 @@ function EditInline({ item, onDone, onCancel }: { item: Extract<CalendarItem, { 
   const [when, setWhen] = useState(toLocalInput(new Date(item.scheduled_at)))
   // Texte modifiable (clé `editKey` du registre commun) ; libellé, champ et texte figé : registre du site.
   const key = isPlatform(item.platform) ? platformDef(item.platform).editKey : 'title'
-  const edit = cmPlatform(item.platform)?.edit
+  const edit = cmPlatform(item.platform)?.sheet.edit
   const [text, setText] = useState<string>(item.options[key] ?? '')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)

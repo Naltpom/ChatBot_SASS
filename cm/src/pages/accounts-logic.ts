@@ -2,12 +2,12 @@
 // groupes) viennent du module partagé (src/core, copie de shared/cm-core) ; ici seulement ce qui est propre au site.
 import type { Platform } from '../api'
 import { PLATFORM_ORDER } from '../core/accounts.ts'
-import { configEnabled, platformDef } from '../core/platforms.ts'
+import { configEnabled, platformDef, type ConfigFlag } from '../core/platforms.ts'
 
 export * from '../core/accounts.ts'
 
 /** Connexion possible d'après /config (drapeau de la plateforme dans le registre commun). */
-export function connectEnabled(config: { tiktok?: boolean; youtube?: boolean; instagram_api?: boolean; threads?: boolean; facebook?: boolean } | null | undefined, p: Platform): boolean {
+export function connectEnabled(config: Partial<Record<ConfigFlag, boolean>> | null | undefined, p: Platform): boolean {
   return configEnabled(config, p)
 }
 /** Plateformes proposées à la connexion : les optionnelles (`optIn` : Threads, Facebook) seulement quand /config les

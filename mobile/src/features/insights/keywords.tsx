@@ -15,7 +15,7 @@ import { Button, Card, Chip, Field, Icon, Label, Msg, Row, Sheet, Skeleton, Txt 
 import { radius, space, useTheme } from '../../ui/theme'
 import { Choice } from '../library/ui'
 import { errText } from './hooks'
-import { platformHas } from '../../lib/platforms'
+import { can } from '../../lib/platforms'
 
 type G = Group & { org_id: number | null }
 
@@ -114,7 +114,7 @@ export function RuleSheet({ visible, rule, igAccounts, groups, onSave, onClose }
         <Txt small muted>{t('Seulement sur ces comptes : un « beta » écrit sous une vidéo d’un autre compte ne déclenche rien. Un groupe suit ses comptes, y compris ceux ajoutés plus tard.')}</Txt>
         {groups.length ? <Txt small bold style={{ marginTop: space.sm }}>{t('Groupes de comptes')}</Txt> : null}
         {groups.map(g => (
-          <Choice key={`g${g.id}`} label={g.name} hint={t('{n} compte(s) Instagram', { n: g.accounts.filter(a => platformHas(a.platform, 'keywordReplies')).length })}
+          <Choice key={`g${g.id}`} label={g.name} hint={t('{n} compte(s) Instagram', { n: g.accounts.filter(a => can(a.platform, 'keywordReplies')).length })}
             checked={pickedGroups.includes(g.id)} onPress={() => setPickedGroups(p => (p.includes(g.id) ? p.filter(x => x !== g.id) : [...p, g.id]))} />
         ))}
         <Txt small bold style={{ marginTop: space.sm }}>{t('Comptes Instagram')}</Txt>

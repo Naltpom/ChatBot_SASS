@@ -9,7 +9,7 @@ export { ApiError, type Page }
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
 import type { AccountStatus, GroupColor, Platform } from '../core/types.ts'
-import { isPlatform, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PostKind } from '../core/platforms.ts'
+import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
 export type { AccountStatus, GroupColor, Platform }
 // Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
 /** Les plateformes, dans l'ordre du registre. */
@@ -453,14 +453,16 @@ export const updateKeywordRule = (org: number | null, id: number, body: Partial<
   send<KeywordRule>('PATCH', `/api/cm/inbox/keyword-rules/${id}${q(org)}`, body)
 export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/inbox/keyword-rules/${id}${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
-/** Messages privés : Instagram (par défaut) ou Messenger d'une Page Facebook. Type littéral : valeurs du paramètre
- *  `platform` de l'API des messages (capacité `dm` du registre partagé ; à étendre avec elle). */
-export type DmPlatform = 'instagram' | 'facebook'
+/** Messages privés : Instagram (par défaut) ou Messenger d'une Page Facebook (capacité `dm` du registre partagé). */
+export type DmPlatform = PlatformWith<'dm'>
+/** Messages d'Instagram par défaut : valeur par défaut du paramètre `platform` de l'API des messages, pas une règle
+ *  d'affichage (même valeur dans cm/src/api.ts). */
+export const DM_DEFAULT: DmPlatform = 'instagram'
 export const DM_PLATFORMS = platformsWhere(d => d.dm) as DmPlatform[]
-export const isDmPlatform = (p: Platform): p is DmPlatform => isPlatform(p) && platformDef(p).dm
-export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = 'instagram') =>
+export const isDmPlatform = (p: Platform): p is DmPlatform => isPlatformWith(p, 'dm')
+export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = DM_DEFAULT) =>
   call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { platform, account_id: accountId })}`)
-export const getConversation = (org: number | null, accountId: number, id: string, platform: DmPlatform = 'instagram') =>
+export const getConversation = (org: number | null, accountId: number, id: string, platform: DmPlatform = DM_DEFAULT) =>
   call<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null }>(`/api/cm/inbox/conversations/${encodeURIComponent(id)}${q(org, { platform, account_id: accountId })}`)
 /** Le dernier message envoyé (le plus récent « à moi ») a-t-il été lu ? (accusé de lecture Instagram) */
 export function seenId(messages: DmMessage[], seenAt?: number | null): string | null {
@@ -482,9 +484,9 @@ export const getUnread = (off?: string[]) =>
 export const markMessagesSeen = (accountId?: number) =>
   send<{ ok: boolean }>('POST', `/api/cm/inbox/messages/seen${accountId != null ? `?account_id=${accountId}` : ''}`)
 /** Attente longue (25 s) : rend dès qu'un message privé arrive sur le compte (webhook Meta). */
-export const waitDm = (org: number | null, accountId: number, since: number, platform: DmPlatform = 'instagram') =>
+export const waitDm = (org: number | null, accountId: number, since: number, platform: DmPlatform = DM_DEFAULT) =>
   call<{ at: number; changed: boolean }>(`/api/cm/inbox/wait${q(org, { platform, account_id: accountId, since })}`)
-export const sendDm = (org: number | null, accountId: number, id: string, recipient_id: string, text: string, platform: DmPlatform = 'instagram') =>
+export const sendDm = (org: number | null, accountId: number, id: string, recipient_id: string, text: string, platform: DmPlatform = DM_DEFAULT) =>
   send<{ ok: boolean }>('POST', `/api/cm/inbox/conversations/${encodeURIComponent(id)}/send${q(org, { platform, account_id: accountId })}`, { recipient_id, text })
 
 // Fiche vidéo (la même vidéo sur chaque plateforme)

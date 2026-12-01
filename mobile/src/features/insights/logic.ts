@@ -2,7 +2,7 @@
 // regroupement des commentaires par vidéo, échelle et tracés de la courbe, carte des créneaux,
 // état d'un compte, totaux. Jamais d'import de react-native ici.
 import type { Account, Comment, CommentStatus, DetailedStats, Platform, SeriesPoint } from '../../lib/api'
-import { appPlatform, PLATFORM_IDS, platformHas } from '../../lib/platforms.ts'
+import { appPlatform, PLATFORM_IDS, can } from '../../lib/platforms.ts'
 
 // ——— Commentaires ———
 
@@ -56,8 +56,8 @@ export interface CommentAction { id: CommentActionId; label: string; danger?: bo
 export function commentActions(c: Comment, keyword: boolean): { main: CommentAction | null; more: CommentAction[] } {
   // Capacités du registre partagé : réponse privée (repli), commentaires lisibles par l'API (sinon : répondre dans
   // l'app de la plateforme, action « tiktok » ; plateforme inconnue de l'app : réponse possible, comme avant).
-  const canPrivate = (c.can_private_reply ?? (platformHas(c.platform, 'privateReply') && !c.private_replied_at)) && c.status !== 'contacted'
-  const api = platformHas(c.platform, 'comments', true), inApp = appPlatform(c.platform)?.replyInApp
+  const canPrivate = (c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)) && c.status !== 'contacted'
+  const api = can(c.platform, 'comments', true), inApp = appPlatform(c.platform)?.replyInApp
   const all: CommentAction[] = []
   if (api && c.status !== 'replied' && !keyword) all.push({ id: 'reply', label: 'Répondre' })
   if (canPrivate) all.push({ id: 'private', label: 'Réponse privée' })

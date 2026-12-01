@@ -81,6 +81,8 @@ export function StartChecklist() {
   )
 }
 
+// Contenu de démonstration (choix éditorial figé), pas la liste des plateformes : il ne suit pas le registre
+// (comme mobile/src/features/ExampleWeek.tsx).
 const SAMPLE: [string, string, Platform[]][] = [
   ['Lun. 18:30', 'Les coulisses du tournage', ['tiktok', 'instagram']],
   ['Mer. 12:00', 'Astuce de la semaine', ['youtube', 'tiktok']],

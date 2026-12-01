@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
   getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeywordRules, getKeywordTargets, getRulePeople, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
-  isDmPlatform, PLATFORM_LABEL, type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount, type KeywordRule,
+  DM_DEFAULT, isDmPlatform, PLATFORM_LABEL, type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount, type KeywordRule,
 } from '../../lib/api'
 import { fmtAgo } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -26,7 +26,7 @@ import { errText, openApp, useDebounced, useListState, usePages, useStored } fro
 import { applyChanges, byVideo, dmName, type CommentGroup } from '../../features/insights/logic'
 import { ChipRow, SortChips } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
-import { APP_PLATFORMS, platformHas } from '../../lib/platforms'
+import { APP_PLATFORMS, can } from '../../lib/platforms'
 import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
 
 type Tab = 'todo' | 'keyword' | 'messages'
@@ -145,7 +145,7 @@ function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean
           )
           // TikTok ne propose aucune API de commentaires (capacité `comments` du registre) : sans autre réseau, la page
           // restera vide, et on le dit.
-          : accounts.length > 0 && accounts.every(a => !platformHas(a.platform, 'comments', true)) ? (
+          : accounts.length > 0 && accounts.every(a => !can(a.platform, 'comments', true)) ? (
             <Empty title={t('TikTok ne permet pas de lire les commentaires')} icon="comment"
               action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
               {t('TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube, Instagram, Threads ou une Page Facebook pour les retrouver ici.')}
@@ -164,13 +164,13 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const { c } = useTheme()
   const { accounts: mine, groups: allGroups } = useSession()
   // Réponses par mot-clé : plateformes `keywordReplies` du registre partagé (Instagram).
-  const ig = mine.filter(a => platformHas(a.platform, 'keywordReplies'))
+  const ig = mine.filter(a => can(a.platform, 'keywordReplies'))
   // Les mots-clés appartiennent à un espace : celui des comptes Instagram (choix s'il y en a plusieurs).
   const spaces = [...new Map(ig.map(a => [a.org_id ?? null, a.owner || null])).entries()]
   const [org, setOrg] = useState<number | null>(spaces[0]?.[0] ?? null)
   useEffect(() => { if (spaces.length && !spaces.some(([o]) => o === org)) setOrg(spaces[0][0]) }, [spaces.map(x => x[0]).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
-  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => platformHas(a.platform, 'keywordReplies')))
+  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
   const [targets, setTargets] = useState<{ accounts: string[]; groups: number[] } | null>(null)
   const [err, setErr] = useState('')
@@ -237,7 +237,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
 }
 
 /** En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; attente longue tant que l'app est au premier plan. */
-function useLiveDm(org: number | null, accountId: number | null, onChange: () => void, platform: DmPlatform = 'instagram') {
+function useLiveDm(org: number | null, accountId: number | null, onChange: () => void, platform: DmPlatform = DM_DEFAULT) {
   const cb = useRef(onChange)
   cb.current = onChange
   useEffect(() => {

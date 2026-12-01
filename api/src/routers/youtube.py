@@ -31,7 +31,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.services.cm_launch import gate_cm_app as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import _encode, get_current_user
+from src.core.security import get_current_user
 from src.core.time import utcnow
 from src.models.user import User
 from src.models.youtube import (
@@ -52,16 +51,19 @@ from src.models.youtube import (
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import youtube_jobs
 from src.services import youtube_service as yt
-from src.services.crypto import decrypt_secret
 from src.services import cm_access
+from src.services import cm_oauth
+from src.services import platforms
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.video_probe import ProbeError, probe
 
 logger = logging.getLogger(__name__)
 
+_YT = platforms.get("youtube")   # adaptateur de la plateforme de ce routeur (textes OAuth, révocation)
+
 router = APIRouter(prefix="/api/youtube", tags=["youtube"], dependencies=[Depends(cm_launch_gate)])
 
-STATE_SCOPE = "youtube_oauth"
+STATE_SCOPE = _YT.oauth_state_scope      # "youtube_oauth"
 STATE_TTL_SECONDS = 600
 PART_SIZE = 8 * 1024 * 1024
 MAX_ACTIVE_POSTS = 3
@@ -123,9 +125,7 @@ async def _get_post(db: AsyncSession, user: User, post_id: int, *, lock: bool = 
 
 
 def _require_enabled() -> None:
-    if not yt.is_enabled():
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            "Le module YouTube n'est pas disponible pour le moment.")
+    cm_oauth.require_enabled(_YT)      # 503 « Le module YouTube n'est pas disponible pour le moment. »
 
 
 def _http_error(e: yt.YouTubeError) -> HTTPException:
@@ -212,18 +212,15 @@ class StartIn(BaseModel):
 async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_current_user)):
     _require_enabled()
-    if getattr(body, "app", "cm") == "cm":       # cm.chapote.fr : avec les autres comptes de la personne
-        body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)
-    tenant = await _tenant(db, user, body.org_id)
-    grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
-    if not await oauth_limiter.check(f"{user.id}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Trop de tentatives de connexion YouTube. Réessayez dans une heure.")
-    if body.comments_test and not user.is_superadmin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Connexion de test réservée à l'équipe Chapote.")
-    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id,
-                     "jti": uuid.uuid4().hex, "app": body.app, "grp": grp},
-                    timedelta(seconds=STATE_TTL_SECONDS))
+
+    def test_allowed() -> None:          # après la limite de tentatives, comme avant
+        if body.comments_test and not user.is_superadmin:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Connexion de test réservée à l'équipe Chapote.")
+
+    state = await cm_oauth.start(
+        _YT, db, user, body, limiter=oauth_limiter, limiter_key=f"{user.id}", ttl=STATE_TTL_SECONDS,
+        home_org=getattr(body, "app", "cm") == "cm",       # cm.chapote.fr : avec les autres comptes de la personne
+        explicit_only=True, extra_claims={"app": body.app}, check=test_allowed)
     return {"authorize_url": yt.authorize_url(state, body.app, force_ssl=body.comments_test)}
 
 
@@ -232,23 +229,17 @@ class ExchangeIn(BaseModel):
     state: str = Field(min_length=1, max_length=2048)
 
 
-_BAD_STATE = "Lien de connexion YouTube invalide ou expiré : relancez « Se connecter avec Google » depuis l'Espace client."
+_BAD_STATE = _YT.oauth_bad_state_message
 
 
 @router.post("/oauth/exchange")
 async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
                          user: User = Depends(get_current_user)):
     _require_enabled()
-    try:
-        claims = jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    if claims.get("scope") != STATE_SCOPE or claims.get("sub") != str(user.id) or not claims.get("jti"):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    tenant = await _tenant(db, user, claims.get("org"))
-    grp = await cm_access.connect_group(db, tenant, claims.get("grp"), explicit_only=True)
-    if not await state_store.claim(claims["jti"]):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
+    claims: dict = {}
+    # Pas de coupe au « # » ni de journal de diagnostic (flux Google) ; usage, personne et jti vérifiés ensemble.
+    tenant, grp = await cm_oauth.verify_state(_YT, body, db, user, claims, store=state_store, explicit_only=True,
+                                              split_hash=False, grouped_check=True)
 
     try:
         tok = await yt.exchange_code(body.code, "cm" if claims.get("app") == "cm" else "chapote")
@@ -256,7 +247,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         logger.info("YouTube : échange du code refusé (%s)", e.code)
         raise _http_error(e)
     if not tok.get("access_token"):
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Réponse Google incomplète : réessayez.")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, _YT.oauth_incomplete_message)
     if yt.SCOPE_UPLOAD not in yt.granted(tok.get("scope")):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, yt.ERROR_MESSAGES["scope_missing"])
     try:
@@ -326,25 +317,16 @@ async def disconnect_account(account_id: int, db: AsyncSession = Depends(get_db)
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             "Seul le membre qui a connecté cette chaîne ou un administrateur de l'équipe peut la déconnecter.")
     warning = None
-    if yt.is_enabled() and acc.refresh_token_enc:
-        try:
-            # Révoquer le refresh token retire toute l'autorisation.
-            await yt.revoke(decrypt_secret(acc.refresh_token_enc))
-        except yt.YouTubeError as e:
-            logger.warning("YouTube : révocation de la chaîne %s en échec (%s)", acc.id, e.code)
-            warning = ("La révocation chez Google a échoué : jetons supprimés de Chapote. Vous pouvez aussi "
-                       "retirer l'accès sur myaccount.google.com/connections.")
-    yt.clear_tokens(acc)
-    acc.revoked_at = utcnow()
-    acc.needs_reconnect = False
-    # Le compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les données » ;
-    # ses publications à venir sont annulées (reprises s'il est reconnecté).
-    from src.services import cm_account_data
-    await cm_account_data.on_disconnect(db, "youtube", acc)
-    # Assistant Chapote CM : conversations « mes données » de l'espace supprimées tout de suite.
-    from src.services import cm_assistant
-    await cm_assistant.erase_for_account(db, acc)
-    await db.commit()
+    try:
+        # Révoquer le refresh token retire toute l'autorisation (module actif et refresh token présent seulement).
+        await _YT.revoke_remote(db, acc)
+    except yt.YouTubeError as e:
+        logger.warning("YouTube : révocation de la chaîne %s en échec (%s)", acc.id, e.code)
+        warning = ("La révocation chez Google a échoué : jetons supprimés de Chapote. Vous pouvez aussi "
+                   "retirer l'accès sur myaccount.google.com/connections.")
+    # Jetons effacés ; le compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les
+    # données » ; publications à venir annulées (reprises s'il est reconnecté) ; assistant : conversations effacées.
+    await cm_oauth.revoke_local(db, _YT, acc)
     return {"ok": True, "warning": warning}
 
 

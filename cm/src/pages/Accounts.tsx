@@ -33,7 +33,7 @@ import { AccountSheet } from './AccountSheet'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
 import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from './reconnect-logic'
 import { loadQueue, saveQueue } from './reconnect-store'
-import { CM_PLATFORMS } from '../platforms'
+import { CM_PLATFORMS, upgradeOf } from '../platforms'
 import './accounts.css'
 
 // Aides et libellés de connexion par plateforme : registre du site (platforms.ts).
@@ -190,7 +190,7 @@ export default function Accounts() {
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
       {accounts.error && <Msg kind="err">{accounts.error}</Msg>}
 
-      {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (CM_PLATFORMS[p].hintInQueue ? CM_PLATFORMS[p].connectHint() : null)} onChange={setQueue} onStop={stopReconnect} />}
+      {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (CM_PLATFORMS[p].reconnectHint ? CM_PLATFORMS[p].connectHint() : null)} onChange={setQueue} onStop={stopReconnect} />}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy} highlight={Number(params.get('demande')) || null}
                  onOpen={openSheet} onReconnect={a => connect(a.platform, a.org_id ?? null)} onAct={act} home={home} queued={queue != null} />
@@ -296,7 +296,7 @@ function Disconnected({ list, openKey, onOpen }: { list: ManagedAccount[]; openK
 }
 
 /** Choix de la plateforme : sa page de connexion s'ouvre (avec l'astuce utile pour chacune ; celle de TikTok sur le
- *  « compte de plus » n'a pas de sens pour un premier compte : `hideHintOnFirst`). */
+ *  « compte de plus » n'a pas de sens pour un premier compte : `hideHintWhenFirst`). */
 function PlatformChoices({ platforms, enabled, busy, onPick, first }: {
   platforms: Platform[]; enabled: (p: Platform) => boolean; busy: string | null; onPick: (p: Platform) => void; first?: boolean
 }) {
@@ -308,7 +308,7 @@ function PlatformChoices({ platforms, enabled, busy, onPick, first }: {
           <PlatformLogo platform={p} size={28} />
           <span className="col grow" style={{ gap: 2 }}>
             <span className="strong">{CM_PLATFORMS[p].connectLabel?.() ?? PLATFORM_LABEL[p]}</span>
-            {!(first && CM_PLATFORMS[p].hideHintOnFirst && enabled(p)) && <span className="tiny muted">{enabled(p) ? CM_PLATFORMS[p].connectHint() : CM_PLATFORMS[p].unavailable()}</span>}
+            {!(first && CM_PLATFORMS[p].hideHintWhenFirst && enabled(p)) && <span className="tiny muted">{enabled(p) ? CM_PLATFORMS[p].connectHint() : CM_PLATFORMS[p].unavailable()}</span>}
           </span>
           {enabled(p) && <Icon name="right" size={18} />}
         </button>
@@ -444,7 +444,7 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
         <button type="button" className="linkbtn strong" onClick={() => onOpen(a)}>{name}</button>{' '}
         {compact ? <span className="muted">{PLATFORM_LABEL[a.platform]}</span>
           : p === 'reconnect' ? t('Connexion expirée : les publications sur ce compte sont en pause.')
-          : CM_PLATFORMS[a.platform].upgradeLine()}
+          : upgradeOf(a.platform).line()}
         {!can && <span className="muted"> {a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</span>}
       </span>
       {can && (

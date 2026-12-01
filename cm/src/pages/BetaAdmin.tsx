@@ -25,6 +25,9 @@ const SCREENS: [string, string][] = [['intro', 'Accueil'], ['role', 'Profil'], [
   ['price', 'Budget'], ['tests', 'Tests des apps'], ['message', 'Message']]
 const secs = (ms: number | null | undefined) => ms == null ? '—' : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}`
 const stepPct = (n: number) => Math.round((Math.min(LAST, Math.max(0, n)) / LAST) * 100)
+// Réseaux du formulaire de la bêta (contrat de l'API waitlist, BetaNetwork : champs fixes instagram / tiktok / youtube)
+// et non plateformes connectées : ils ne suivent pas le registre. Les pseudos y sont saisis tels quels (YouTube : @chaîne
+// ou lien complet), d'où ce lien à part plutôt que profileUrl du registre (qui encode un compte connecté).
 const netUrl = (p: string, h: string) => p === 'instagram' ? `https://www.instagram.com/${h}/` : p === 'tiktok' ? `https://www.tiktok.com/@${h}`
   : h.startsWith('@') ? `https://www.youtube.com/${h}` : h.startsWith('http') ? h : `https://${h}`
 
@@ -216,6 +219,7 @@ export default function BetaAdmin() {
           {data.rows.map(r => {
             const granted = r.cm_access === 'beta' || r.cm_access === 'actif'
             const step = Math.min(LAST, r.step ?? (r.filled_at ? LAST : 0))
+            // Anciennes réponses : champs fixes du formulaire de la bêta (BetaNetwork), pas la liste des plateformes.
             const nets = r.networks?.length ? r.networks
               : (['instagram', 'tiktok', 'youtube'] as const).filter(p => r[p]).map(p => ({ p, h: r[p] as string }))
             return (

@@ -7,7 +7,7 @@ import { webClient } from './version'
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
 import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
-import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, platformsWhere, type PostKind } from './core/platforms.ts'
+import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, platformsWhere, type PlatformWith, type PostKind } from './core/platforms.ts'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
@@ -604,8 +604,9 @@ export const getKeywordTargets = (org: number | null) => call<{ accounts: string
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
 /** Messages privés : Instagram (défaut) ou Messenger d'une Page Facebook. */
 /** Plateformes à messages privés (capacité `dm` du registre commun : Instagram, Pages Facebook). */
-export type DmPlatform = 'instagram' | 'facebook'
-/** Messages d'Instagram par défaut (l'API n'attend ?platform= que pour les autres). */
+export type DmPlatform = PlatformWith<'dm'>
+/** Messages d'Instagram par défaut (l'API n'attend ?platform= que pour les autres) : valeur par défaut du paramètre
+ *  `platform` de l'API des messages, pas une règle d'affichage (même valeur dans mobile/src/lib/api.ts). */
 export const DM_DEFAULT: DmPlatform = 'instagram'
 const dmq = (platform: DmPlatform) => (platform === DM_DEFAULT ? {} : { platform })
 export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = DM_DEFAULT) =>

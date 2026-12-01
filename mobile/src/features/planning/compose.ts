@@ -3,7 +3,7 @@
 // Ce qui est propre à chaque plateforme (réglages de départ, options de l'API, problèmes, récapitulatif) est dans
 // son entrée du registre (lib/platforms.ts, composer) ; ici les règles communes et l'aiguillage.
 import type { Account, Config, Group, Platform, PostKind } from '../../lib/api'
-import { APP_PLATFORMS, appPlatform, isPlatform, platformsWhere, type CommonChoices, type Composer, type CreatorState, type Opts } from '../../lib/platforms.ts'
+import { APP_PLATFORMS, appPlatform, platformOfKey, platformsWhere, type CommonChoices, type Composer, type CreatorState, type Opts } from '../../lib/platforms.ts'
 
 export {
   FB_FORMAT_LABEL, THREADS_REPLY_CONTROLS, THREADS_REPLY_LABEL, TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY,
@@ -14,11 +14,8 @@ export type { CreatorState, FacebookOpts, InstaOpts, Opts, ThreadsOpts, TikTokOp
 /** Réglages d'un compte d'une plateforme. Plateforme inconnue de l'app (serveur plus récent) : ceux d'Instagram,
  *  comme la dernière branche des anciens `if` (avant le registre). */
 const composerOf = (p: string): Composer<Opts> => (appPlatform(p) ?? APP_PLATFORMS.instagram).composer
-/** Plateforme d'une clé « tiktok:12 » (null si la clé ne commence pas par une plateforme connue). */
-export function platformOfKey(k: string): Platform | null {
-  const m = /^([^:]+):/.exec(k)
-  return m && isPlatform(m[1]) ? m[1] : null
-}
+/** Plateforme d'une clé « tiktok:12 » (null si la clé ne commence pas par une plateforme connue) : registre partagé. */
+export { platformOfKey }
 
 // ——— Nature de la publication (vidéo, image, texte, carrousel) ———
 

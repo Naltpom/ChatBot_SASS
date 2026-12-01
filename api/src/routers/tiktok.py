@@ -30,11 +30,9 @@ import logging
 import os
 import shutil
 import uuid
-from datetime import timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,8 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.services.cm_launch import gate_cm_app as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import _encode, get_current_user, get_membership
-from src.core.time import utcnow
+from src.core.security import get_current_user, get_membership
 from src.models.tiktok import (
     POST_ACTIVE,
     POST_QUEUED,
@@ -55,14 +52,18 @@ from src.models.user import User
 from src.services import tiktok_jobs
 from src.services import tiktok_service as tt
 from src.services import cm_access
+from src.services import cm_oauth
+from src.services import platforms
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.video_probe import ProbeError, probe
 
 logger = logging.getLogger(__name__)
 
+_TT = platforms.get("tiktok")   # adaptateur de la plateforme de ce routeur (textes OAuth, révocation)
+
 router = APIRouter(prefix="/api/tiktok", tags=["tiktok"], dependencies=[Depends(cm_launch_gate)])
 
-STATE_SCOPE = "tiktok_oauth"
+STATE_SCOPE = _TT.oauth_state_scope      # "tiktok_oauth"
 STATE_TTL_SECONDS = 600
 # Morceaux de la vidéo envoyés à Chapote : sous la limite de corps du reverse
 # proxy (50 Mo) et indépendants du découpage TikTok (fait côté serveur).
@@ -177,9 +178,7 @@ async def _get_post(db: AsyncSession, user: User, post_id: int, *, lock: bool = 
 
 
 def _require_enabled() -> None:
-    if not tt.is_enabled():
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            "Le module TikTok n'est pas disponible pour le moment.")
+    cm_oauth.require_enabled(_TT)      # 503 « Le module TikTok n'est pas disponible pour le moment. »
 
 
 def _http_error(e: tt.TikTokError) -> HTTPException:
@@ -272,16 +271,10 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
     """URL d'autorisation TikTok. Le state est un JWT signé (tenant + utilisateur
     + jti), valable 10 min et consommé une seule fois au retour."""
     _require_enabled()
-    if getattr(body, "app", "cm") == "cm":       # cm.chapote.fr : avec les autres comptes de la personne
-        body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)
-    tenant = await _tenant(db, user, body.org_id)
-    grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
-    if not await oauth_limiter.check(f"{user.id}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Trop de tentatives de connexion TikTok. Réessayez dans une heure.")
-    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id,
-                     "jti": uuid.uuid4().hex, "app": body.app, "grp": grp},
-                    timedelta(seconds=STATE_TTL_SECONDS))
+    state = await cm_oauth.start(
+        _TT, db, user, body, limiter=oauth_limiter, limiter_key=f"{user.id}", ttl=STATE_TTL_SECONDS,
+        home_org=getattr(body, "app", "cm") == "cm",       # cm.chapote.fr : avec les autres comptes de la personne
+        explicit_only=True, extra_claims={"app": body.app})
     return {"authorize_url": tt.authorize_url(state, body.app)}
 
 
@@ -290,7 +283,7 @@ class ExchangeIn(BaseModel):
     state: str = Field(min_length=1, max_length=2048)
 
 
-_BAD_STATE = "Lien de connexion TikTok invalide ou expiré : relancez « Se connecter avec TikTok » depuis l'Espace client."
+_BAD_STATE = _TT.oauth_bad_state_message
 
 
 @router.post("/oauth/exchange")
@@ -300,22 +293,17 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     dans le tenant d'origine (upsert tenant + open_id)."""
     _require_enabled()
     from src.services import cm_debug
-    body.code, body.state = body.code.split("#")[0], body.state.split("#")[0]     # fragment collé par l'app
-    try:
-        claims = jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError as e:
-        await cm_debug.record("tiktok.exchange.failed", user_id=user.id, why=f"state illisible ou expiré ({type(e).__name__})")
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    if claims.get("scope") != STATE_SCOPE or claims.get("sub") != str(user.id) or not claims.get("jti"):
-        await cm_debug.record("tiktok.exchange.failed", user_id=user.id, state=cm_debug.state_info(claims),
-                              why=f"lancée par {claims.get('sub')}, terminée par {user.id}, usage {claims.get('scope')}")
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    tenant = await _tenant(db, user, claims.get("org"))
-    grp = await cm_access.connect_group(db, tenant, claims.get("grp"), explicit_only=True)
-    if not await state_store.claim(claims["jti"]):
-        await cm_debug.record("tiktok.exchange.failed", user_id=user.id, state=cm_debug.state_info(claims),
-                              why="lien déjà utilisé (retour traité deux fois : page du site et app ?)")
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
+
+    async def failed(c: dict, decoded: bool) -> None:     # journal de diagnostic, à chaque refus du state
+        if decoded:
+            await cm_debug.record("tiktok.exchange.failed", user_id=user.id, state=cm_debug.state_info(c), why=c["_why"])
+        else:
+            await cm_debug.record("tiktok.exchange.failed", user_id=user.id, why=c["_why"])
+
+    claims: dict = {}
+    # Fragment « # » collé par l'app coupé ; usage, personne et jti vérifiés ensemble.
+    tenant, grp = await cm_oauth.verify_state(_TT, body, db, user, claims, store=state_store, explicit_only=True,
+                                              grouped_check=True, on_fail=failed)
 
     try:
         tok = await tt.exchange_code(body.code, "cm" if claims.get("app") == "cm" else "chapote")
@@ -326,7 +314,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         raise _http_error(e)
     open_id = tok.get("open_id")
     if not open_id or not tok.get("access_token") or not tok.get("refresh_token"):
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Réponse TikTok incomplète : réessayez.")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, _TT.oauth_incomplete_message)
 
     taken = await cm_access.taken_elsewhere(db, "tiktok", open_id, tenant)
     if taken is not None:
@@ -391,26 +379,16 @@ async def disconnect_account(account_id: int, db: AsyncSession = Depends(get_db)
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             "Seul le membre qui a connecté ce compte ou un administrateur de l'équipe peut le déconnecter.")
     warning = None
-    if tt.is_enabled() and acc.refresh_token_enc:
-        try:
-            token = await tt.valid_access_token(db, acc)
-            await tt.revoke(token)
-        except tt.ReconnectRequired:
-            warning = "L'autorisation avait déjà expiré côté TikTok : jetons supprimés de Chapote."
-        except tt.TikTokError as e:
-            logger.warning("TikTok : révocation du compte %s en échec (%s)", acc.id, e.code)
-            warning = "La révocation chez TikTok a échoué : jetons supprimés de Chapote. Vous pouvez aussi retirer l'accès depuis l'app TikTok (Paramètres > Sécurité > Applications)."
-    tt.clear_tokens(acc)
-    acc.revoked_at = utcnow()
-    acc.needs_reconnect = False
-    # Le compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les données » ;
-    # ses publications à venir sont annulées (reprises s'il est reconnecté).
-    from src.services import cm_account_data
-    await cm_account_data.on_disconnect(db, "tiktok", acc)
-    # Assistant Chapote CM : conversations « mes données » de l'espace supprimées tout de suite.
-    from src.services import cm_assistant
-    await cm_assistant.erase_for_account(db, acc)
-    await db.commit()
+    try:
+        await _TT.revoke_remote(db, acc)     # module actif et jeton de rafraîchissement présent seulement
+    except tt.ReconnectRequired:
+        warning = "L'autorisation avait déjà expiré côté TikTok : jetons supprimés de Chapote."
+    except tt.TikTokError as e:
+        logger.warning("TikTok : révocation du compte %s en échec (%s)", acc.id, e.code)
+        warning = "La révocation chez TikTok a échoué : jetons supprimés de Chapote. Vous pouvez aussi retirer l'accès depuis l'app TikTok (Paramètres > Sécurité > Applications)."
+    # Jetons effacés ; le compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les
+    # données » ; publications à venir annulées (reprises s'il est reconnecté) ; assistant : conversations effacées.
+    await cm_oauth.revoke_local(db, _TT, acc)
     return {"ok": True, "warning": warning}
 
 

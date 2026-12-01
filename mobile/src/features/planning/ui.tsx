@@ -9,7 +9,7 @@ import { locale, t } from '../../lib/i18n'
 import { Card, Icon, PlatformLogo, Row, Txt, groupHex } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { daySlots, earliestSlot, toSlot } from './compose'
-import { platformHas } from '../../lib/platforms'
+import { can } from '../../lib/platforms'
 import { isTrial, PILL_LABEL, pillOf, rowNote, rowSide, shortTitle, type Pill, type PlanGroup } from './calendar'
 
 const label = (p: CalendarItem['platform']) => PLATFORM_LABEL[p]
@@ -44,7 +44,7 @@ export function PlanRow({ g, group, onPress }: { g: PlanGroup; group: Group | nu
   const side = rowSide(g, short)
   const note = rowNote(g, label)
   // Reels d'essai (plateformes `trials` du registre partagé) : une seule pastille, avec le nombre de versions.
-  const isTrialOf = (i: CalendarItem) => platformHas(i.platform, 'trials') && isTrial(i)
+  const isTrialOf = (i: CalendarItem) => can(i.platform, 'trials') && isTrial(i)
   const trials = g.items.filter(isTrialOf)
   return (
     <Pressable onPress={() => { Haptics.selectionAsync().catch(() => {}); onPress() }} accessibilityRole="button"

@@ -37,7 +37,7 @@ import { AccountSheet } from '../features/planning/AccountSheet'
 import { LibrarySheet } from '../features/planning/LibrarySheet'
 import { apiUrl, useAuthHeaders } from '../features/planning/media'
 import type { Common, Media } from '../features/planning/Panels'
-import { APP_PLATFORMS, PLATFORM_IDS, platformHas } from '../lib/platforms'
+import { APP_PLATFORMS, PLATFORM_IDS, can } from '../lib/platforms'
 import { accountDetail, composerUi, PLATFORM_UI } from '../lib/platforms-ui'
 import { Check, Section, useNow } from '../features/planning/ui'
 import { DateParts } from '../features/planning/DateParts'
@@ -375,7 +375,7 @@ export default function NewPost() {
     let n = 1
     for (const a of chosen) {
       const i = s.opts[accKey(a)] as InstaOpts | undefined
-      if (!platformHas(a.platform, 'trials') || !i?.trial) continue
+      if (!can(a.platform, 'trials') || !i?.trial) continue
       for (const v of i.versions || []) {
         n += 1
         const one = { ...s, title: `${s.title.trim()} · ${t('essai {n}', { n })}`.slice(0, 200), caption: v.text, chosen: [a],

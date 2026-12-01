@@ -20,7 +20,7 @@ import { BROWSER_HINT, accountKind, akey, groupsOf, isDisconnected, parseAccount
 import { accountAccess, type AccountAccessPerson } from '../../lib/api-partage'
 import { FEATURES } from '../../lib/features'
 import { t } from '../../lib/i18n'
-import { appPlatform, platformHas, upgradeOf } from '../../lib/platforms'
+import { appPlatform, can, upgradeOf } from '../../lib/platforms'
 import { PLATFORM_UI } from '../../lib/platforms-ui'
 
 const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
@@ -116,7 +116,7 @@ export default function AccountSheet() {
         <View style={{ flex: 1 }}>
           <Txt bold size={18} numberOfLines={1}>{name}</Txt>
           <Txt small muted numberOfLines={1}>
-            {accountKind(a) ? t(accountKind(a)!) : PLATFORM_LABEL[a.platform]}{platformHas(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
+            {accountKind(a) ? t(accountKind(a)!) : PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
           </Txt>
         </View>
       </Row>
@@ -162,7 +162,7 @@ export default function AccountSheet() {
       {gone ? null : <Card style={{ paddingVertical: space.xs }}>
         {row('calendar', t('Planning de ce compte'), () => goTo('/'), true)}
         {row('chart', t('Statistiques de ce compte'), () => goTo('/stats'))}
-        {FEATURES.comments && platformHas(a.platform, 'comments', true) ? row('comment', t('Commentaires de ce compte'), () => goTo('/comments')) : null}
+        {FEATURES.comments && can(a.platform, 'comments', true) ? row('comment', t('Commentaires de ce compte'), () => goTo('/comments')) : null}
         {row('bell', t('Notifications de ce compte'), () => router.push({ pathname: '/settings/notifications', params: { account: akey(a.platform, a.id) } }))}
       </Card>}
 

@@ -10,6 +10,7 @@ import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { canReconnect, type ManagedAccount } from '../lib/api-comptes'
 import { storageHref } from '../features/storage'
 import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, spaceLabel, type Notif, type Post, type Target } from '../lib/api'
+import { draftsLabel } from '../lib/platforms'
 import { Select } from '../features/library/ui'
 import { useSession } from '../lib/session'
 import { notificationsRead } from '../lib/notifBus'
@@ -103,10 +104,11 @@ export default function Activity() {
   const look = {
     published: { icon: 'check', color: c.ok, title: t('Vidéo publiée') },
     failed: { icon: 'close', color: c.danger, title: t('Échec de publication') },
-    draft: { icon: 'clock', color: c.warn, title: t('À terminer dans TikTok') },
+    // Brouillons à terminer dans l'app de la plateforme (cibles INBOX) : libellé du registre (capacité `inboxDrafts`).
+    draft: { icon: 'clock', color: c.warn, title: t(draftsLabel()) },
   } as const
   const todo = todoCount ?? 0
-  const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t('À terminer dans TikTok'), published: t('Vidéos publiées') }
+  const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t(draftsLabel()), published: t('Vidéos publiées') }
   for (const sp of spaces) {
     const st = sp.storage?.state
     if (st === 'full' || st === 'almost_full' || (st === 'missing' && sp.accounts)) system.push({ key: `s${sp.org_id}`, icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,

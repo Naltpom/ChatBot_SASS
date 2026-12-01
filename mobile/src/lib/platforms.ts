@@ -8,10 +8,17 @@
 // (lib/platforms-ui.tsx : panneau d'options du Composer, mentions, carte de la fiche du compte).
 // L'ordre d'affichage est toujours celui du registre partagé (PLATFORM_IDS), jamais celui des clés ci-dessous.
 //
+// Même forme que le registre du site (cm/src/platforms.ts, CM_PLATFORMS) : color, logo, publishedLink (variante du
+// projet seulement), connectHint / unavailable / reconnectHint / hideHintWhenFirst, kindLabel, upgrade { title, short,
+// line, text }, statsPending, replyInApp, drafts, dm, sheet { ownLabel, diffs, edit, manualTexts } ; mêmes accès :
+// appPlatform(p) (≈ cmPlatform), publishedLinkOf, et du registre partagé can, isPlatformWith, platformOfKey.
+// Différences propres à l'app : textes en clés (traduits à l'écran ; ceux du site sont des fonctions qui appellent t()),
+// logo en données et réglages du Composer ici, composants dans lib/platforms-ui.tsx (ce fichier tourne sous Node).
+//
 // Fichier PUR (testé avec Node, importé par features/*/logic.ts, planning/compose.ts et planning/sheet.ts) :
 // pas de React Native ni de traduction ici. Les textes sont des clés françaises, traduites par l'écran (t()).
 import type { Account, Config, CreatorInfo } from './api'
-import { PLATFORM_IDS, isPlatform, platformDef, type Platform, type PlatformDef, type PostKind } from '../core/platforms.ts'
+import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, type Platform, type PostKind } from '../core/platforms.ts'
 
 export * from '../core/platforms.ts'
 
@@ -137,6 +144,9 @@ export interface AppPlatform {
   statsPending?: (config: Config) => string | null
   /** Action principale d'un commentaire quand l'API ne permet pas d'y répondre : ouvrir la vidéo dans l'app. */
   replyInApp?: string
+  /** Brouillons à terminer dans l'app de la plateforme (capacité `inboxDrafts` du registre partagé) : libellé du
+   *  filtre et des événements de l'écran Activité. */
+  drafts?: { label: string }
 
   /** Messages privés (plateformes `dm` du registre partagé). */
   dm?: {
@@ -213,6 +223,7 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
     statsPending: config => (config.tiktok_stats ? null
       : 'Statistiques TikTok : elles s’afficheront après la validation de l’accès aux chiffres par TikTok, puis une reconnexion des comptes.'),
     replyInApp: 'Répondre dans TikTok',
+    drafts: { label: 'À terminer dans TikTok' },
     sheet: {
       ownLabel: 'Légende',
       diffs: (o, item) => (o.mode === 'draft' && item.status !== 'INBOX' ? [['Envoi', 'Brouillon dans l’app TikTok']] : []),
@@ -510,11 +521,15 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
 export const appPlatform = (p: string | null | undefined): AppPlatform | undefined =>
   (p && isPlatform(p) ? APP_PLATFORMS[p] : undefined)
 
-type BoolCap = { [K in keyof PlatformDef]-?: PlatformDef[K] extends boolean ? K : never }[keyof PlatformDef]
-/** Capacité du registre partagé (comments, dm, trials…) pour une plateforme reçue du serveur ; `unknown` : la
- *  valeur pour une plateforme que l'app ne connaît pas. */
-export const platformHas = (p: string | null | undefined, cap: BoolCap, unknown = false): boolean =>
-  (p && isPlatform(p) ? platformDef(p)[cap] : unknown)
+// Capacité d'une plateforme reçue du serveur, tolérante aux valeurs inconnues : can(p, cap, unknown) du registre
+// partagé (ré-exporté ci-dessus) ; plateforme d'une clé « p:id » : platformOfKey.
+
+/** Libellé (clé i18n) des brouillons à terminer dans l'app de la plateforme (capacité `inboxDrafts` : TikTok seul ;
+ *  avec une deuxième, l'écran Activité devra les montrer par plateforme). */
+export const draftsLabel = (): string => {
+  const p = platformsWhere(d => d.inboxDrafts)[0]
+  return (p && APP_PLATFORMS[p].drafts?.label) || ''
+}
 
 /** Textes « nouvelles permissions » d'une plateforme ; plateforme inconnue de l'app (serveur plus récent) : ceux
  *  d'avant le registre (dernières branches des anciens `if`). */

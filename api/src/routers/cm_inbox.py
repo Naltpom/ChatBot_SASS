@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.core.time import utcnow
-from src.models.cm import IG_MODE_ROUTINE, CmComment, CmKeywordRule, CmKeywordSend, FacebookPage, InstagramAccount
+from src.models.cm import CmComment, CmKeywordRule, CmKeywordSend, InstagramAccount
 from src.models.user import User
 from src.routers.cm import _account_filter, _capture_account_scope, _tenant_index, get_cm_user, get_routine_user
 from src.routers.tiktok import Tenant, _tenant
@@ -35,8 +35,7 @@ from src.services import cm_service as cm
 from src.services import cm_inbox as inbox
 from src.services import cm_keywords as kw
 from src.services import cm_paging as paging
-from src.services import facebook_service as fb
-from src.services import instagram_service as ig
+from src.services import platforms
 from src.services.rate_limit import RateLimiter
 
 logger = logging.getLogger("cm.inbox")
@@ -208,7 +207,7 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
     if rule_id is not None:
         r = await _rule(db, tenant, rule_id)
         words = r.words or []
-        aimed = {(p, a.id) for p, a in [("instagram", x) for x in await kw.rule_accounts(db, r)]}
+        aimed = {_kw_key(x) for x in await kw.rule_accounts(db, r)}
         accounts = [(p, a) for p, a in accounts if (p, a.id) in aimed]
     else:
         words = kw.clean_words([word or "SHEET"])
@@ -229,7 +228,7 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
         if k in people:
             people[k]["count"] += 1
             continue
-        caps = inbox.capabilities(c.platform, await inbox.account_of(db, c.platform, c.account_id)) if c.platform != "tiktok" else {}
+        caps = inbox.capabilities(c.platform, await inbox.account_of(db, c.platform, c.account_id)) if _has_inbox(c.platform) else {}
         within = c.published_at is not None and (utcnow() - c.published_at).days < inbox.PRIVATE_REPLY_DAYS
         people[k] = {**inbox.comment_out(c, names), "count": 1,
                      "can_private_reply": bool(caps.get("private_reply")) and within and not c.private_replied_at}
@@ -262,13 +261,30 @@ class RulePatch(BaseModel):
     auto: Optional[bool] = None
 
 
+def _has_inbox(platform: str) -> bool:
+    """Plateforme à boîte de réception (tout sauf TikTok) ; inconnue : oui (comme l'ancien test `!= "tiktok"`)."""
+    a = platforms.find(platform)
+    return a is None or a.has_inbox
+
+
+def _supports_keywords(platform: str) -> bool:
+    """Mots-clés (réponses automatiques) : Instagram seulement (`supports_keywords`)."""
+    a = platforms.find(platform)
+    return a is not None and a.supports_keywords
+
+
+def _kw_key(acc) -> tuple:
+    """(plateforme, id) d'un compte visé par une règle (cm_keywords.rule_accounts : comptes Instagram)."""
+    return platforms.by_model(type(acc)).name, acc.id
+
+
 def _key(k: str) -> tuple:
     p, _, a = str(k).partition(":")
     return (p, int(a)) if a.isdigit() else (p, -1)
 
 
 async def _targets(db: AsyncSession, r: CmKeywordRule) -> set:
-    return {("instagram", a.id) for a in await kw.rule_accounts(db, r)}
+    return {_kw_key(a) for a in await kw.rule_accounts(db, r)}
 
 
 async def _visible(db: AsyncSession, tenant: Tenant, r: CmKeywordRule) -> bool:
@@ -314,7 +330,7 @@ NO_KEYWORDS = ("Vous n'avez pas la permission de modifier les mots-clés de ces 
 async def _rule_accounts(db: AsyncSession, tenant: Tenant, keys: list[str]) -> list[str]:
     """Comptes Instagram cochés : de l'espace, et que je peux modifier."""
     accounts, _ = await _tenant_index(db, tenant)
-    known = {f"{p}:{a.id}": (p, a.id) for p, a in accounts if p == "instagram"}
+    known = {f"{p}:{a.id}": (p, a.id) for p, a in accounts if _supports_keywords(p)}
     out = []
     for k in dict.fromkeys(str(x) for x in keys or []):
         if k not in known:
@@ -377,7 +393,7 @@ async def keyword_targets(org_id: Optional[int] = Query(None), db: AsyncSession 
     tenant = await _tenant(db, user, org_id)
     accounts, _ = await _tenant_index(db, tenant)
     groups = (await db.execute(select(CmGroup.id).where(tenant.where(CmGroup)))).scalars().all()
-    return {"accounts": [f"{p}:{a.id}" for p, a in accounts if p == "instagram" and cm_access.can_keywords(tenant, p, a.id)],
+    return {"accounts": [f"{p}:{a.id}" for p, a in accounts if _supports_keywords(p) and cm_access.can_keywords(tenant, p, a.id)],
             "groups": [g for g in groups if cm_access.group_allowed(tenant, g) and cm_access.can_keywords_group(tenant, g)]}
 
 
@@ -454,23 +470,24 @@ async def rule_sends(rule_id: int, org_id: Optional[int] = Query(None), limit: i
 # `platform` : instagram (défaut, anciens clients) | facebook.
 # --------------------------------------------------------------------------
 
-DmPlatform = Literal["instagram", "facebook"]
+# Plateformes à messages privés (`supports_dm`), ordre du registre : instagram, facebook. Literal["instagram",
+# "facebook"] construit depuis le registre : mêmes valeurs, même ordre, même schéma OpenAPI et mêmes 422.
+_DM = tuple(a for a in platforms.ALL if a.supports_dm)
+DmPlatform = Literal[tuple(a.name for a in _DM)]  # type: ignore[valid-type]
+
+
+def _dm_errors() -> tuple:
+    """Erreurs des clients des plateformes à messages (InstagramError, FacebookError), relues à l'appel."""
+    return tuple(a.error_class for a in _DM)
 
 
 async def _dm_account(db: AsyncSession, tenant: Tenant, account_id: int, platform: str = "instagram"):
-    model = FacebookPage if platform == "facebook" else InstagramAccount
-    acc = await db.get(model, account_id)
+    adapter = platforms.get(platform)
+    acc = await db.get(adapter.model, account_id)
     if acc is None or acc.revoked_at is not None or not cm_access._same_tenant(acc, tenant) \
             or not cm_access.account_allowed(tenant, platform, acc.id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable")
-    if platform == "facebook":
-        if not fb.has_scope(acc, fb.SCOPE_MESSAGING):
-            raise inbox.pending("messages_fb")
-        return acc
-    if acc.mode == IG_MODE_ROUTINE:
-        raise inbox.pending("routine_dm")
-    if not ig.has_scope(acc, ig.SCOPE_MESSAGES):
-        raise inbox.pending("messages_ig")
+    adapter.dm_check(acc)     # permission « messages » (et mode routine pour Instagram) : sinon inbox.pending(…)
     return acc
 
 
@@ -479,17 +496,18 @@ async def _ig_account(db: AsyncSession, tenant: Tenant, account_id: int) -> Inst
 
 
 def _me(platform: str, acc) -> str:
-    return str(acc.page_id if platform == "facebook" else acc.ig_user_id)
+    return platforms.get(platform).dm_self_id(acc)
 
 
 def _live_ids(platform: str, acc) -> list[str]:
-    return [i for i in ((acc.page_id,) if platform == "facebook" else (acc.ig_user_id, acc.ig_app_user_id)) if i]
+    return platforms.get(platform).dm_live_ids(acc)
 
 
 async def _dm_token(db: AsyncSession, platform: str, acc) -> str:
+    """Jeton des LECTURES de messages (l'envoi prend le sien dans dm_send)."""
     try:
-        return await (fb.valid_token(db, acc) if platform == "facebook" else ig.valid_token(db, acc))
-    except (fb.ReconnectRequired, ig.ReconnectRequired):
+        return await platforms.get(platform).valid_token(db, acc)
+    except tuple(a.reconnect_class for a in _DM):
         raise HTTPException(status.HTTP_409_CONFLICT, "Compte à reconnecter (page Comptes).")
 
 
@@ -500,11 +518,12 @@ async def conversations(account_id: int, org_id: Optional[int] = Query(None), pl
     acc = await _dm_account(db, tenant, account_id, platform)
     token = await _dm_token(db, platform, acc)
     me = _me(platform, acc)
+    adapter = platforms.get(platform)
     try:
-        convs = await (fb.conversations(token, me) if platform == "facebook" else ig.conversations(token, me))
-    except (ig.InstagramError, fb.FacebookError) as e:
+        convs = await adapter.dm_conversations(token, me)
+    except _dm_errors() as e:
         if e.code == "scope_missing":
-            raise inbox.pending("messages_fb" if platform == "facebook" else "messages_ig")
+            raise inbox.pending(adapter.dm_pending_code)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe())
     out = []
     for cv in convs:
@@ -525,19 +544,24 @@ async def conversation(conversation_id: str, account_id: int, org_id: Optional[i
     acc = await _dm_account(db, tenant, account_id, platform)
     token = await _dm_token(db, platform, acc)
     me = _me(platform, acc)
+    adapter = platforms.get(platform)
     try:
-        msgs = await (fb.conversation_messages(token, conversation_id) if platform == "facebook"
-                      else ig.conversation_messages(token, conversation_id))
-    except (ig.InstagramError, fb.FacebookError) as e:
+        msgs = await adapter.dm_messages(token, conversation_id)
+    except _dm_errors() as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe())
     from src.services import ig_live
     other = next((str((m.get("from") or {}).get("id")) for m in msgs
                   if (m.get("from") or {}).get("id") and str((m.get("from") or {}).get("id")) != me), None)
-    seen = await ig_live.seen_at(_live_ids(platform, acc), other) if platform == "instagram" else None
+    seen = await ig_live.seen_at(_live_ids(platform, acc), other) if adapter.dm_read_receipts else None
     return {"seen_at": seen or None, "messages": [{"id": m.get("id"), "text": m.get("message"), "at": m.get("created_time"),
                           "from_me": str((m.get("from") or {}).get("id")) == me,
                           "from": (m.get("from") or {}).get("username") or (m.get("from") or {}).get("name")} for m in msgs],
             "can_write": inbox.dm_window_open(msgs, me)}
+
+
+def _supports_dm(platform: str) -> bool:
+    a = platforms.find(platform)
+    return a is not None and a.supports_dm
 
 
 @router.get("/inbox/unread")
@@ -560,7 +584,8 @@ async def unread(off: Optional[str] = Query(None, max_length=4000), org_id: Opti
         rows = (await db.execute(select(CmNotification.data).where(
             CmNotification.user_id == user.id, CmNotification.kind == "messages",
             CmNotification.read_at.is_(None)).limit(500))).scalars().all()
-        allowed = {(p, a.id) for p, a in accounts if p in ("instagram", "facebook")}
+        allowed = {(p, a.id) for p, a in accounts if _supports_dm(p)}
+        # Notification sans plateforme (anciennes, d'avant Messenger) : Instagram.
         messages = sum(1 for d in rows if ((d or {}).get("platform") or "instagram", (d or {}).get("account_id")) in allowed
                        and f"{(d or {}).get('platform') or 'instagram'}:{(d or {}).get('account_id')}:messages" not in muted)
     return {"comments": comments, "messages": messages, "total": comments + messages}
@@ -597,10 +622,7 @@ async def wait_messages(account_id: int, since: float = 0.0, org_id: Optional[in
     if (platform, acc.id) not in _subscribed:    # abonnement de l'app aux webhooks du compte, une fois par process
         _subscribed.add((platform, acc.id))
         try:
-            if platform == "facebook":
-                await fb.subscribe_page(await fb.valid_token(db, acc), acc.page_id)
-            else:
-                await ig.subscribe_messages(await ig.valid_token(db, acc))
+            await platforms.get(platform).dm_subscribe(db, acc)
         except Exception as e:  # noqa: BLE001 - le direct est un plus : l'attente marche quand même
             logger.info("Instagram : abonnement webhook messages impossible (compte %s) : %s", acc.id, getattr(e, "code", type(e).__name__))
     await db.close()   # ne garde pas de connexion pendant l'attente
@@ -615,21 +637,12 @@ class SendIn(BaseModel):
     recipient_id: str = Field(min_length=1, max_length=100)
 
 
-async def _send_messenger(db: AsyncSession, tenant: Tenant, acc: FacebookPage, conversation_id: str, body: SendIn) -> dict:
-    """Messenger : réponse dans les 24 h qui suivent le dernier message de la personne (messaging_type RESPONSE)."""
+async def _send(db: AsyncSession, tenant: Tenant, platform: str, acc, conversation_id: str, body: SendIn) -> dict:
+    """Limite de débit, puis `dm_send` de la plateforme : jeton, fenêtre de 24 h (409 ; Messenger : messaging_type
+    RESPONSE), envoi (502), signal ig_live aux autres onglets / appareils ouverts."""
     if not await reply_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de messages d'un coup : réessayez dans un moment.")
-    token = await _dm_token(db, "facebook", acc)
-    try:
-        msgs = await fb.conversation_messages(token, conversation_id)
-        if not inbox.dm_window_open(msgs, acc.page_id):
-            raise HTTPException(status.HTTP_409_CONFLICT,
-                                "Messenger n'autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.")
-        mid = await fb.send_message(token, acc.page_id, body.recipient_id, body.text.strip())
-    except fb.FacebookError as e:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe())
-    from src.services import ig_live
-    await ig_live.mark(_live_ids("facebook", acc))
+    mid = await platforms.get(platform).dm_send(db, acc, conversation_id, body.recipient_id, body.text)
     return {"ok": True, "message_id": mid}
 
 
@@ -641,28 +654,7 @@ async def send(conversation_id: str, body: SendIn, account_id: int, org_id: Opti
     cm_access.require(tenant, "edit")
     acc = await _dm_account(db, tenant, account_id, platform)
     cm_access.require_account(tenant, platform, acc.id, "edit")
-    if platform == "facebook":
-        return await _send_messenger(db, tenant, acc, conversation_id, body)
-    if not await reply_limiter.check(tenant.key):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de messages d'un coup : réessayez dans un moment.")
-    token = await ig.valid_token(db, acc)
-    msgs = await ig.conversation_messages(token, conversation_id)
-    if not inbox.dm_window_open(msgs, acc.ig_user_id):
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            "Instagram n'autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.")
-    try:
-        mid = await ig.send_message(token, acc.ig_user_id, body.recipient_id, body.text.strip())
-    except ig.InstagramError as e:
-        if e.code in ("invalid_token", "rate_limited", "network", "scope_missing", "no_access"):
-            raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe())
-        # Cas le plus fréquent : la conversation est encore une « demande de message » (personne non suivie),
-        # à laquelle Instagram n'autorise pas de réponse par l'API tant qu'elle n'est pas acceptée.
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY,
-                            f"{e.describe()} Si c'est une demande de message, acceptez-la d'abord dans l'app Instagram "
-                            "(Messages → Demandes → Accepter), puis renvoyez votre réponse.")
-    from src.services import ig_live
-    await ig_live.mark([i for i in (acc.ig_user_id, acc.ig_app_user_id) if i])   # autres onglets / appareils ouverts
-    return {"ok": True, "message_id": mid}
+    return await _send(db, tenant, platform, acc, conversation_id, body)
 
 
 # --------------------------------------------------------------------------
@@ -693,7 +685,7 @@ async def routine_actions(org_id: Optional[int] = Query(None), db: AsyncSession 
                           user: User = Depends(get_routine_user)):
     """Réponses / masquages / réponses privées demandés dans cm pour les comptes gérés par la routine."""
     tenant = await _tenant(db, user, org_id)
-    rows = (await db.execute(select(CmComment, InstagramAccount).join(
+    rows = (await db.execute(select(CmComment, InstagramAccount).join(      # routine : Instagram seul
         InstagramAccount, InstagramAccount.id == CmComment.account_id).where(
         CmComment.platform == "instagram", tenant.where(CmComment), CmComment.pending_action.is_not(None)
     ).order_by(CmComment.updated_at).limit(100))).all()

@@ -16,7 +16,7 @@ import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, splitCommon
 import { RightsBox } from '../../features/planning/RightsBox'
 import { canShare, saveToGallery, shareFile } from '../../features/planning/save'
 import { t } from '../../lib/i18n'
-import { platformHas } from '../../lib/platforms'
+import { can } from '../../lib/platforms'
 
 export default function PublicationScreen() {
   const { c } = useTheme()
@@ -36,7 +36,7 @@ export default function PublicationScreen() {
 
   const items: CalendarItem[] = useMemo(() => (post.data ? postItems(post.data, cal.data?.items || []) : []), [post.data, cal.data])
   // Reels d'essai Instagram : version 1 = la publication d'origine, puis ses variantes.
-  const trials = items.filter(isTrial).filter(i => platformHas(i.platform, 'trials'))
+  const trials = items.filter(isTrial).filter(i => can(i.platform, 'trials'))
     .sort((x, y) => Number((x as { variant_of?: number | null }).variant_of != null) - Number((y as { variant_of?: number | null }).variant_of != null)
       || ((x as { post_id: number }).post_id - (y as { post_id: number }).post_id))
   const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)

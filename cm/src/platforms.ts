@@ -10,10 +10,18 @@
 //
 // Ajouter une plateforme au site : une entrée dans shared/cm-core/platforms.ts (puis `node shared/sync.mjs`), une
 // ici, une dans src/composer/platforms.ts, et sa couleur dans styles.css (variable --{id} claire et sombre, .dot-{id}).
+//
+// Même forme que le registre de l'app (mobile/src/lib/platforms.ts, APP_PLATFORMS) : color, logo, publishedLink
+// (variante du projet seulement), connectHint / unavailable / reconnectHint / hideHintWhenFirst, kindLabel,
+// upgrade { title, short, line, text }, statsPending, replyInApp, drafts, dm, sheet { ownLabel, diffs, edit,
+// manualTexts } ; mêmes accès : cmPlatform(p) (≈ appPlatform), publishedLinkOf, et du registre commun can,
+// isPlatformWith, platformOfKey. Différences propres au site : textes en fonctions qui appellent t() (l'app garde les
+// clés et traduit à l'écran), textes de retour de connexion (connectLabel, connectTitle…), SheetPublication et dm.Closed
+// (composants légers ici ; l'app les met dans lib/platforms-ui.tsx, car ce fichier-là tourne sous Node).
 import type { ComponentType } from 'react'
 import type { Account, Config } from './api'
 import { t } from './i18n'
-import { isPlatform, platformDef, type Platform, type PlatformDef } from './core/platforms.ts'
+import { isPlatform, platformDef, type Platform } from './core/platforms.ts'
 import {
   facebookLogo, FacebookDmClosed, instagramLogo, InstagramDmClosed, threadsLogo, tiktokLogo, TikTokSheetPublication, youtubeLogo,
   YouTubeSheetPublication, type DmClosedProps, type DrawLogo, type SheetPublicationProps,
@@ -21,8 +29,8 @@ import {
 
 // Registre commun, repris ici (sauf PLATFORMS, qui dans api.ts désigne la liste des identifiants : PLATFORM_IDS).
 export {
-  ACCOUNT_KEY_RE, configEnabled, isPlatform, oauthPath, platformDef, PLATFORM_IDS, platformsWhere,
-  type ConfigFlag, type Platform, type PlatformDef, type PostKind, type ProfileRef, type TextKey,
+  ACCOUNT_KEY_RE, can, configEnabled, isPlatform, isPlatformWith, oauthPath, platformDef, PLATFORM_IDS, platformOfKey, platformsWhere,
+  type Capability, type ConfigFlag, type Platform, type PlatformDef, type PlatformWith, type PostKind, type ProfileRef, type TextKey,
 } from './core/platforms.ts'
 
 /** Options d'une cible telles que l'API les rend (planning). */
@@ -33,8 +41,9 @@ export interface CmPlatform {
   color: string
   /** Dessin du logo (PlatformLogo.tsx). */
   logo: DrawLogo
-  /** Lien d'une publication faite à la main : motif attendu, exemple affiché (manual.ts). */
-  publishedLink: { pattern: RegExp; example: string }
+  /** Lien d'une publication faite à la main, quand celui du registre commun ne convient pas au site (Facebook) :
+   *  motif attendu, exemple affiché (manual.ts, via publishedLinkOf). */
+  publishedLink?: { pattern: RegExp; example: string }
 
   // Connexion (page Comptes, retours de connexion)
   /** Aide sous le bouton de connexion. */
@@ -44,9 +53,9 @@ export interface CmPlatform {
   /** Connexion fermée par /config. */
   unavailable: () => string
   /** L'aide accompagne aussi la reconnexion en lot (file de comptes). */
-  hintInQueue?: boolean
+  reconnectHint?: boolean
   /** Premier compte (liste vide) et connexion ouverte : pas d'aide sous le bouton. */
-  hideHintOnFirst?: boolean
+  hideHintWhenFirst?: boolean
   /** Titre de la page de retour de connexion (sinon « Connexion {plateforme} »). */
   connectTitle?: () => string
   /** Nom de ce qu'on connecte au retour d'un parcours (sinon le nom de la plateforme). */
@@ -54,21 +63,15 @@ export interface CmPlatform {
   /** Plusieurs comptes connectés d'un coup (sinon « Compte {plateforme} connecté. »). */
   manyConnected?: (n: number, inGroup: boolean) => string
 
-  // Nouvelles permissions à accepter (missing_scopes)
-  /** Explication (fenêtre de reconnexion, fiche du compte). */
-  upgradeText: () => string
-  /** Titre dans « À faire » de la cloche. */
-  upgradeTitle: () => string
-  /** Ligne « À traiter » de la page Comptes. */
-  upgradeLine: () => string
-  /** Fin du texte dans « À faire » de la cloche. */
-  upgradeShort: () => string
+  /** Nouvelles permissions à accepter (missing_scopes) : titre dans « À faire » de la cloche, fin de son texte,
+   *  ligne « À traiter » de la page Comptes, explication (fenêtre de reconnexion, fiche du compte). */
+  upgrade: { title: () => string; short: () => string; line: () => string; text: () => string }
 
   // Fiche du compte
   /** Type de compte affiché à la place du nom de la plateforme (« Page Facebook »). */
-  sheetKind?: () => string
+  kindLabel?: () => string
   /** Note sous l'état quand les chiffres attendent une validation de la plateforme. */
-  statsPendingNote?: (config: Config | null) => string | null
+  statsPending?: (config: Config | null) => string | null
   /** Section « Publication » de la fiche. */
   SheetPublication?: ComponentType<SheetPublicationProps>
 
@@ -81,18 +84,23 @@ export interface CmPlatform {
   // Commentaires et messages
   /** Pas de commentaires par l'API : lien vers la vidéo pour répondre dans l'app. */
   replyInApp?: () => string
+  /** Brouillons à terminer dans l'app de la plateforme (capacité `inboxDrafts` du registre commun) : « À faire » de
+   *  la cloche. */
+  drafts?: { title: (n: number) => string; text: () => string }
   /** Messages privés (capacité `dm` du registre commun) : interlocuteur affiché en @pseudo, note hors délai. */
   dm?: { at: boolean; Closed: ComponentType<DmClosedProps> }
 
-  // Planning (fenêtre d'une publication)
-  /** Libellé du texte propre de la cible (clé `textKey` du registre commun). */
-  ownTextLabel: () => string
-  /** Réglages propres qui diffèrent du commun, après le texte : [libellé, valeur]. */
-  detailRows: (o: TargetOptions, status: string) => [string, string][]
-  /** Modification d'une cible planifiée (clé `editKey`) : libellé, champ d'une ligne (input) ou non, texte figé. */
-  edit: { label: () => string; input?: { maxLength: number }; locked?: (o: TargetOptions) => boolean }
-  /** Publier soi-même : textes à copier, si la règle commune (texte propre, sinon légende, sinon commun) ne suffit pas. */
-  manualTexts?: (o: TargetOptions, common: string) => [string, string][]
+  /** Planning : fenêtre d'une publication. */
+  sheet: {
+    /** Libellé du texte propre de la cible (clé `textKey` du registre commun). */
+    ownLabel: () => string
+    /** Réglages propres qui diffèrent du commun, après le texte : [libellé, valeur]. */
+    diffs: (o: TargetOptions, status: string) => [string, string][]
+    /** Modification d'une cible planifiée (clé `editKey`) : libellé, champ d'une ligne (input) ou non, texte figé. */
+    edit: { label: () => string; input?: { maxLength: number }; locked?: (o: TargetOptions) => boolean }
+    /** Publier soi-même : textes à copier, si la règle commune (texte propre, sinon légende, sinon commun) ne suffit pas. */
+    manualTexts?: (o: TargetOptions, common: string) => [string, string][]
+  }
 }
 
 const label = (p: Platform) => platformDef(p).label
@@ -104,80 +112,92 @@ const instagramUpgradeText = () => t('Instagram peut maintenant donner à Chapot
 const metaUpgradeText = (p: Platform) => () => t('{platform} demande de nouvelles permissions pour ce compte (publication, commentaires, statistiques ou messages). Reconnectez-le et acceptez-les : rien d’autre ne change.', { platform: label(p) })
 const moduleOff = () => t('Module indisponible')
 const linkRow = (o: TargetOptions): [string, string][] => (o.link ? [[t('Lien'), String(o.link)]] : [])
-/** Motif et exemple communs (registre partagé) ; Facebook a sa variante ici. */
-const sharedLink = (p: Platform) => platformDef(p).publishedLink!
+const genericUpgrade = (p: Platform) => ({ title: genericUpgradeTitle(p), line: genericUpgradeLine, short: genericUpgradeShort })
 
 export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
   tiktok: {
-    color: 'var(--tiktok)', logo: tiktokLogo, publishedLink: sharedLink('tiktok'),
+    color: 'var(--tiktok)', logo: tiktokLogo,
     connectHint: () => t('Pour connecter un autre compte, connectez-vous d’abord à ce compte sur tiktok.com dans ce navigateur.'),
-    unavailable: moduleOff, hintInQueue: true, hideHintOnFirst: true,
+    unavailable: moduleOff, reconnectHint: true, hideHintWhenFirst: true,
     // TikTok ne demande pas de nouvelles permissions : mêmes replis qu'avant si cela arrivait.
-    upgradeText: instagramUpgradeText, upgradeTitle: genericUpgradeTitle('tiktok'), upgradeLine: genericUpgradeLine, upgradeShort: genericUpgradeShort,
-    statsPendingNote: config => (config && !config.tiktok_stats
+    upgrade: { ...genericUpgrade('tiktok'), text: instagramUpgradeText },
+    statsPending: config => (config && !config.tiktok_stats
       ? t("Statistiques TikTok : elles s'afficheront après la validation de l'accès aux chiffres par TikTok, puis une reconnexion des comptes.") : null),
     SheetPublication: TikTokSheetPublication,
     pickerDetail: () => '', limitName: 'TikTok',
     replyInApp: () => t('Répondre dans TikTok'),
-    ownTextLabel: legende,
-    detailRows: (o, status) => (o.mode === 'draft' && status !== 'INBOX' ? [[t('Envoi'), t('Brouillon dans l’app TikTok')]] : []),
-    // Brouillon : le texte s'écrit dans l'app TikTok.
-    edit: { label: legende, locked: o => o.mode === 'draft' },
+    drafts: {
+      title: n => (n > 1 ? t('{n} vidéos à terminer dans TikTok', { n }) : t('1 vidéo à terminer dans TikTok')),
+      text: () => t('Elles attendent dans votre boîte TikTok : ouvrez TikTok pour les publier.'),
+    },
+    sheet: {
+      ownLabel: legende,
+      diffs: (o, status) => (o.mode === 'draft' && status !== 'INBOX' ? [[t('Envoi'), t('Brouillon dans l’app TikTok')]] : []),
+      // Brouillon : le texte s'écrit dans l'app TikTok.
+      edit: { label: legende, locked: o => o.mode === 'draft' },
+    },
   },
   youtube: {
-    color: 'var(--youtube)', logo: youtubeLogo, publishedLink: sharedLink('youtube'),
+    color: 'var(--youtube)', logo: youtubeLogo,
     connectHint: () => t("Pour une chaîne de marque, choisissez-la sur l'écran Google qui s'ouvre."),
     unavailable: moduleOff,
-    upgradeText: () => t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.'),
-    upgradeTitle: () => t('YouTube : nouvelle permission'),
-    upgradeLine: () => t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.'),
-    upgradeShort: () => t('commentaires depuis Chapote'),
+    upgrade: {
+      title: () => t('YouTube : nouvelle permission'),
+      short: () => t('commentaires depuis Chapote'),
+      line: () => t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.'),
+      text: () => t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.'),
+    },
     SheetPublication: YouTubeSheetPublication,
     pickerDetail: () => ' · Short', limitName: 'YouTube Shorts',
-    ownTextLabel: () => t('Description'),
-    detailRows: o => {
-      const out: [string, string][] = []
-      if (o.title) out.push([t('Titre YouTube'), String(o.title)])
-      if (Array.isArray(o.tags) && o.tags.length) out.push([t('Tags'), o.tags.join(', ')])
-      if (o.privacy_status) out.push([t('Visibilité'), `${o.privacy_status === 'public' ? t('Publique') : o.privacy_status === 'unlisted' ? t('Non répertoriée') : t('Privée')}${o.made_for_kids ? ` · ${t('pour enfants')}` : ''}`])
-      return out
-    },
-    edit: { label: () => t('Titre YouTube'), input: { maxLength: 100 } },
-    // Titre et description à part (pas de hashtags ajoutés).
-    manualTexts: (o, common) => {
-      const out: [string, string][] = []
-      if (o.title) out.push(['Titre YouTube', String(o.title)])
-      const d = String(o.description || common || '').trim()
-      if (d) out.push(['Description', d])
-      return out
+    sheet: {
+      ownLabel: () => t('Description'),
+      diffs: o => {
+        const out: [string, string][] = []
+        if (o.title) out.push([t('Titre YouTube'), String(o.title)])
+        if (Array.isArray(o.tags) && o.tags.length) out.push([t('Tags'), o.tags.join(', ')])
+        if (o.privacy_status) out.push([t('Visibilité'), `${o.privacy_status === 'public' ? t('Publique') : o.privacy_status === 'unlisted' ? t('Non répertoriée') : t('Privée')}${o.made_for_kids ? ` · ${t('pour enfants')}` : ''}`])
+        return out
+      },
+      edit: { label: () => t('Titre YouTube'), input: { maxLength: 100 } },
+      // Titre et description à part (pas de hashtags ajoutés).
+      manualTexts: (o, common) => {
+        const out: [string, string][] = []
+        if (o.title) out.push(['Titre YouTube', String(o.title)])
+        const d = String(o.description || common || '').trim()
+        if (d) out.push(['Description', d])
+        return out
+      },
     },
   },
   instagram: {
-    color: 'var(--instagram)', logo: instagramLogo, publishedLink: sharedLink('instagram'),
+    color: 'var(--instagram)', logo: instagramLogo,
     connectHint: () => t('Compte professionnel (Créateur ou Entreprise) seulement.'),
     unavailable: () => t('Connexion officielle bientôt (validation Meta)'),
-    upgradeText: instagramUpgradeText, upgradeTitle: () => t('Instagram : nouvelles permissions'),
-    upgradeLine: genericUpgradeLine, upgradeShort: genericUpgradeShort,
+    upgrade: { title: () => t('Instagram : nouvelles permissions'), short: genericUpgradeShort, line: genericUpgradeLine, text: instagramUpgradeText },
     pickerDetail: a => ` · Reel${a.mode === 'routine' ? ' · routine' : ''}`, limitName: 'Instagram Reels',
     dm: { at: true, Closed: InstagramDmClosed },
-    ownTextLabel: legende,
-    detailRows: o => {
-      const out: [string, string][] = []
-      if (o.trial) out.push([t('Reel d’essai'), o.trial === 'manual' ? t('Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.') : t('Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.')])
-      if (Array.isArray(o.collaborators) && o.collaborators.length) out.push([t('Collaborateurs'), o.collaborators.map((c: string) => `@${c}`).join(', ')])
-      return out
+    sheet: {
+      ownLabel: legende,
+      diffs: o => {
+        const out: [string, string][] = []
+        if (o.trial) out.push([t('Reel d’essai'), o.trial === 'manual' ? t('Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.') : t('Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.')])
+        if (Array.isArray(o.collaborators) && o.collaborators.length) out.push([t('Collaborateurs'), o.collaborators.map((c: string) => `@${c}`).join(', ')])
+        return out
+      },
+      edit: { label: legende },
     },
-    edit: { label: legende },
   },
   threads: {
-    color: 'var(--threads)', logo: threadsLogo, publishedLink: sharedLink('threads'),
+    color: 'var(--threads)', logo: threadsLogo,
     connectHint: () => t('Votre profil Threads : la connexion se fait chez Threads, puis vous revenez ici.'),
     connectLabel: () => t('Connecter Threads'), unavailable: moduleOff,
-    upgradeText: metaUpgradeText('threads'), upgradeTitle: genericUpgradeTitle('threads'), upgradeLine: genericUpgradeLine, upgradeShort: genericUpgradeShort,
+    upgrade: { ...genericUpgrade('threads'), text: metaUpgradeText('threads') },
     pickerDetail: () => '', limitName: 'Threads',
-    ownTextLabel: legende,
-    detailRows: o => [...(o.topic_tag ? [[t('Sujet'), String(o.topic_tag)] as [string, string]] : []), ...linkRow(o)],
-    edit: { label: legende },
+    sheet: {
+      ownLabel: legende,
+      diffs: o => [...(o.topic_tag ? [[t('Sujet'), String(o.topic_tag)] as [string, string]] : []), ...linkRow(o)],
+      edit: { label: legende },
+    },
   },
   facebook: {
     color: 'var(--facebook)', logo: facebookLogo,
@@ -187,26 +207,30 @@ export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
     connectLabel: () => t('Connecter une Page Facebook'), unavailable: moduleOff,
     connectTitle: () => t('Connexion des Pages Facebook'), connectName: () => t('Pages Facebook'),
     manyConnected: (n, inGroup) => (inGroup ? t('{n} Pages Facebook connectées et ajoutées au groupe.', { n }) : t('{n} Pages Facebook connectées.', { n })),
-    upgradeText: metaUpgradeText('facebook'), upgradeTitle: genericUpgradeTitle('facebook'), upgradeLine: genericUpgradeLine, upgradeShort: genericUpgradeShort,
-    sheetKind: () => t('Page Facebook'),
+    upgrade: { ...genericUpgrade('facebook'), text: metaUpgradeText('facebook') },
+    kindLabel: () => t('Page Facebook'),
     pickerDetail: () => ` · ${t('Page')}`, limitName: 'Facebook',
     dm: { at: false, Closed: FacebookDmClosed },
-    ownTextLabel: legende,
-    detailRows: o => [...linkRow(o), ...(o.format && o.format !== 'auto' ? [[t('Format'), o.format === 'reel' ? t('Reel') : t('Vidéo classique')] as [string, string]] : [])],
-    edit: { label: legende },
+    sheet: {
+      ownLabel: legende,
+      diffs: o => [...linkRow(o), ...(o.format && o.format !== 'auto' ? [[t('Format'), o.format === 'reel' ? t('Reel') : t('Vidéo classique')] as [string, string]] : [])],
+      edit: { label: legende },
+    },
   },
 }
 
-/** Entrée du site d'une plateforme (undefined pour une valeur inconnue venue de l'API). */
+/** Entrée du site d'une plateforme (undefined pour une valeur inconnue venue de l'API). Une plateforme reçue de
+ *  l'API (compte, commentaire) passe par cmPlatform / upgradeOf / can(p, cap, repli), jamais CM_PLATFORMS[p]. */
 export const cmPlatform = (p: string | null | undefined): CmPlatform | undefined => (isPlatform(p) ? CM_PLATFORMS[p] : undefined)
 
-/** Capacités booléennes du registre commun. */
-export type Capability = { [K in keyof PlatformDef]-?: PlatformDef[K] extends boolean ? K : never }[keyof PlatformDef]
-/** La plateforme a-t-elle cette capacité ? (false pour une valeur inconnue). */
-export const can = (p: string | null | undefined, cap: Capability): boolean => isPlatform(p) && platformDef(p)[cap]
-
-/** « youtube:12 » → 'youtube' (null si la plateforme est inconnue). */
-export function platformOfKey(k: string): Platform | null {
-  const i = k.indexOf(':'), p = i < 0 ? null : k.slice(0, i)
-  return isPlatform(p) ? p : null
+/** Textes des nouvelles permissions d'une plateforme reçue de l'API. Valeur inconnue : mêmes replis que l'ancien
+ *  code (titre générique sans nom, texte d'Instagram), comme upgradeOf de l'app. */
+export const upgradeOf = (p: string | null | undefined): CmPlatform['upgrade'] => cmPlatform(p)?.upgrade ?? {
+  title: () => t('{platform} : nouvelles permissions', { platform: undefined }),
+  short: genericUpgradeShort, line: genericUpgradeLine, text: instagramUpgradeText,
 }
+
+
+/** Lien d'une publication faite à la main : variante du site, sinon celle du registre commun. */
+export const publishedLinkOf = (p: string | null | undefined): { pattern: RegExp; example: string } | undefined =>
+  (isPlatform(p) ? CM_PLATFORMS[p].publishedLink ?? platformDef(p).publishedLink : undefined)

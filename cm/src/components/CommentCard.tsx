@@ -107,8 +107,9 @@ export function CommentCard({ c, onChanged, canEdit, template, feed }:
   const keyword = template !== undefined
   const personal = (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
   const canPrivate = c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)
-  // Sans commentaires par l'API (TikTok) : ni masquer ni répondre ici, un lien pour répondre dans l'app.
-  const readable = can(c.platform, 'comments'), inApp = cmPlatform(c.platform)?.replyInApp
+  // Sans commentaires par l'API (TikTok) : ni masquer ni répondre ici, un lien pour répondre dans l'app. Plateforme
+  // inconnue (absente du registre) : traitée comme lisible, comme l'ancien code (`platform !== 'tiktok'`).
+  const readable = can(c.platform, 'comments', true), inApp = cmPlatform(c.platform)?.replyInApp
   const [bg, fg] = tint(c.author)
   const run = async (fn: () => Promise<Comment>) => {
     setBusy(true); setErr('')

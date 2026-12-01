@@ -8,7 +8,7 @@ import { canReconnect, type ManagedAccount } from '../api/comptes'
 import { useSession } from '../session'
 import { t } from '../i18n'
 import { Avatar, Msg, Sheet } from './ui'
-import { CM_PLATFORMS } from '../platforms'
+import { upgradeOf } from '../platforms'
 
 export function ReconnectDialog({ platform, accountId, onClose }: { platform: Platform; accountId: number; onClose: () => void }) {
   const { accounts } = useSession()
@@ -38,7 +38,7 @@ export function ReconnectDialog({ platform, accountId, onClose }: { platform: Pl
         </div>
         <p className="small" style={{ margin: 0 }}>
           {expired ? t('La connexion à {platform} a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.', { platform: PLATFORM_LABEL[platform] })
-            : upgrade ? CM_PLATFORMS[platform].upgradeText()
+            : upgrade ? upgradeOf(platform).text()
             : t('Ce compte est déjà à jour : rien à faire.')}
         </p>
         {err && <Msg kind="err">{err}</Msg>}

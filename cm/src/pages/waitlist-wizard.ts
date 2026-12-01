@@ -40,7 +40,8 @@ export function countTone(n: number, target: number): CountTone {
 const HANDLE = /^[A-Za-z0-9._]{1,30}$/
 const YOUTUBE = /^(@[A-Za-z0-9._-]{3,30}|(https?:\/\/)?(www\.|m\.)?youtube\.com\/[A-Za-z0-9@/._?=&-]{2,90})$/
 
-/** Même règle que l'API (routers/cm_launch.py, _handle / _youtube) : vrai si le pseudo ou le lien est accepté. */
+/** Même règle que l'API (routers/cm_launch.py, _handle / _youtube) : vrai si le pseudo ou le lien est accepté.
+ *  Réseaux du formulaire de la bêta (BetaNetwork, champs fixes), pas le registre des plateformes. */
 export function validHandle(p: BetaNetwork, value: string): boolean {
   let v = value.trim()
   if (!v) return true

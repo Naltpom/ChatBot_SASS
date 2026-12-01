@@ -17,7 +17,7 @@ import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { NoAccount } from '../components/NoAccount'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
-import { can, CM_PLATFORMS, PLATFORM_IDS } from '../platforms'
+import { can, CM_PLATFORMS, isPlatformWith, PLATFORM_IDS } from '../platforms'
 
 type Tab = 'todo' | 'keyword' | 'messages'
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
@@ -88,7 +88,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
   const first = ig.find(a => a.messages) ?? ig[0]
   const [acc, setAcc] = useState<string | null>(first ? keyOf(first) : null)
   const current = ig.find(a => keyOf(a) === acc)
-  const dm: DmPlatform = current && can(current.platform, 'dm') ? current.platform as DmPlatform : DM_DEFAULT
+  const dm: DmPlatform = current && isPlatformWith(current.platform, 'dm') ? current.platform : DM_DEFAULT
   const dmUi = CM_PLATFORMS[dm].dm
   const org = current ? orgOf(current.platform, current.id) : null
   const convs = useLoad(() => (current?.messages ? getConversations(org, current.id, dm) : Promise.resolve(null as Conversation[] | null)), [acc, current?.messages])
@@ -217,7 +217,7 @@ export default function Comments() {
   }
   // Rien à lire : aucun compte, ou seulement des comptes sans commentaires par l'API (capacité `comments` : TikTok,
   // seul dans ce cas, d'où le texte qui le nomme). La page le dit, sans onglets ni recherche qui ne serviraient à rien.
-  const nothing = accountsReady && (!mine.length ? 'none' : mine.every(a => !can(a.platform, 'comments')) ? 'no_api' : null)
+  const nothing = accountsReady && (!mine.length ? 'none' : mine.every(a => !can(a.platform, 'comments', true)) ? 'no_api' : null)
   if (nothing) return (
     <>
       <div className="page-head"><div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer un lien par mot-clé.')}</p></div></div>
