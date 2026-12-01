@@ -53,6 +53,8 @@ interface Def<P extends string = string> {
   hasCategory: boolean
   /** Les chiffres comptent des « publications » (sinon des « vidéos »). */
   countsPosts: boolean
+  /** Envoi en brouillon : la publication attend dans l'app de la plateforme (cible INBOX, « à terminer dans … »). */
+  inboxDrafts: boolean
   /** Profil chez la plateforme (lien « Voir sur … ») ; null sans identifiant public connu. */
   profileUrl: (a: ProfileRef) => string | null
   /** Lien d'une publication faite à la main : motif attendu et exemple affiché. Absent : chaque projet a sa
@@ -66,6 +68,7 @@ const DEFS = [
     oauth: 'own', pagePicker: false, disconnect: { path: id => `/api/tiktok/accounts/${id}`, withOrg: false },
     kinds: ['video'], textKey: 'title', editKey: 'title',
     comments: false, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: false,
+    inboxDrafts: true,
     profileUrl: a => (a.username ? `https://www.tiktok.com/@${encodeURIComponent(a.username)}` : null),
     publishedLink: { pattern: /^https:\/\/(www\.|vm\.|vt\.|m\.)?tiktok\.com\//i, example: 'https://www.tiktok.com/@compte/video/…' },
   },
@@ -74,6 +77,7 @@ const DEFS = [
     oauth: 'own', pagePicker: false, disconnect: { path: id => `/api/youtube/accounts/${id}`, withOrg: false },
     kinds: ['video'], textKey: 'description', editKey: 'title',
     comments: true, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: false,
+    inboxDrafts: false,
     profileUrl: a => (a.handle ? `https://www.youtube.com/${a.handle.startsWith('@') ? encodeURI(a.handle) : '@' + encodeURIComponent(a.handle)}` : null),
     publishedLink: { pattern: /^https:\/\/((www\.|m\.)?youtube\.com\/(shorts\/|watch\?v=|live\/)|youtu\.be\/)[\w-]{6,}/i, example: 'https://youtube.com/shorts/…' },
   },
@@ -82,6 +86,7 @@ const DEFS = [
     oauth: 'meta', pagePicker: false, disconnect: { path: id => `/api/cm/instagram/accounts/${id}`, withOrg: true },
     kinds: ['video'], textKey: 'caption', editKey: 'caption',
     comments: true, privateReply: true, dm: true, keywordReplies: true, trials: true, hasCategory: false, countsPosts: false,
+    inboxDrafts: false,
     profileUrl: a => (a.username ? `https://www.instagram.com/${encodeURIComponent(a.username)}/` : null),
     publishedLink: { pattern: /^https:\/\/(www\.)?instagram\.com\/([\w.]+\/)?(reels?|p|tv)\/[\w-]+/i, example: 'https://www.instagram.com/reel/…' },
   },
@@ -90,6 +95,7 @@ const DEFS = [
     oauth: 'meta', pagePicker: false, disconnect: { path: id => `/api/cm/threads/accounts/${id}`, withOrg: true },
     kinds: ['video', 'image', 'text', 'carousel'], textKey: 'text', editKey: 'text',
     comments: true, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: true,
+    inboxDrafts: false,
     profileUrl: a => (a.username ? `https://www.threads.com/@${encodeURIComponent(a.username)}` : null),
     publishedLink: { pattern: /^https:\/\/(www\.)?threads\.(com|net)\/@[\w.]+\/post\/[\w-]+/i, example: 'https://www.threads.com/@compte/post/…' },
   },
@@ -98,6 +104,7 @@ const DEFS = [
     oauth: 'meta', pagePicker: true, disconnect: { path: id => `/api/cm/facebook/pages/${id}`, withOrg: true },
     kinds: ['video', 'image', 'text'], textKey: 'description', editKey: 'description',
     comments: true, privateReply: true, dm: true, keywordReplies: false, trials: false, hasCategory: true, countsPosts: true,
+    inboxDrafts: false,
     profileUrl: a => (a.username || a.page_id ? `https://www.facebook.com/${encodeURIComponent((a.username || a.page_id)!)}` : null),
     // publishedLink : variante propre à chaque projet (site : /^https:\/\/((www|m|web)\.)?(facebook\.com|fb\.watch)\//i ;
     // app : /^https:\/\/((www\.|m\.|web\.)?facebook\.com|fb\.watch)\/\S+/i) → cm/src/platforms.ts, mobile/src/lib/platforms.ts.
@@ -120,6 +127,23 @@ export const isPlatform = (x: unknown): x is Platform => typeof x === 'string' &
 export const platformDef = (id: Platform): PlatformDef => BY_ID.get(id)!
 /** Plateformes qui ont une capacité, dans l'ordre du registre. */
 export const platformsWhere = (pred: (d: PlatformDef) => boolean): Platform[] => PLATFORMS.filter(pred).map(d => d.id)
+
+/** Capacités (champs booléens d'une entrée : comments, dm, trials, optIn…). */
+export type Capability = { [K in keyof Def]-?: Def[K] extends boolean ? K : never }[keyof Def]
+/** Plateformes qui ont une capacité, en type (DmPlatform = PlatformWith<'dm'>) : suit le registre tout seul. */
+export type PlatformWith<C extends Capability> = Extract<(typeof DEFS)[number], { readonly [K in C]: true }>['id']
+/** Capacité d'une plateforme reçue de l'API (lecture tolérante) ; `unknown` : la réponse pour une plateforme que ce
+ *  front ne connaît pas encore (serveur plus récent). */
+export const can = (p: string | null | undefined, cap: Capability, unknown = false): boolean =>
+  (isPlatform(p) ? platformDef(p)[cap] : unknown)
+/** Garde de type : plateforme connue qui a la capacité. */
+export const isPlatformWith = <C extends Capability>(p: unknown, cap: C): p is PlatformWith<C> => isPlatform(p) && platformDef(p)[cap]
+/** Plateforme d'une clé « youtube:12 » (sans contrôle de l'id ; null si la plateforme est inconnue). Clé complète
+ *  et vérifiée : parseAccountKey (accounts.ts). */
+export function platformOfKey(k: string): Platform | null {
+  const i = k.indexOf(':'), p = i < 0 ? null : k.slice(0, i)
+  return isPlatform(p) ? p : null
+}
 
 /** « tiktok:12 » : plateforme connue, id de 1 à 10 chiffres (groupes 1 et 2). */
 export const ACCOUNT_KEY_RE = new RegExp(`^(${PLATFORM_IDS.join('|')}):(\\d{1,10})$`)

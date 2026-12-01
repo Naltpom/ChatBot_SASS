@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ACCOUNT_KEY_RE, PLATFORMS, PLATFORM_IDS, configEnabled, isPlatform, oauthPath, platformDef, platformsWhere,
+  ACCOUNT_KEY_RE, PLATFORMS, PLATFORM_IDS, can, configEnabled, isPlatform, isPlatformWith, oauthPath, platformDef, platformOfKey,
+  platformsWhere, type PlatformWith,
 } from './platforms.ts'
 import { PLATFORM_ORDER, parseAccountKey, profileUrl } from './accounts.ts'
 
@@ -80,4 +81,22 @@ test('liens publiés communs (Facebook : variante de chaque projet)', () => {
   assert.deepEqual(PLATFORMS.filter(d => d.publishedLink).map(d => d.publishedLink!.example), [
     'https://www.tiktok.com/@compte/video/…', 'https://youtube.com/shorts/…', 'https://www.instagram.com/reel/…',
     'https://www.threads.com/@compte/post/…'])
+})
+
+test('capacités : lecture tolérante, types dérivés, plateforme d\'une clé', () => {
+  assert.deepEqual(platformsWhere(d => d.dm), ['instagram', 'facebook'])
+  assert.deepEqual(platformsWhere(d => d.inboxDrafts), ['tiktok'])
+  assert.equal(can('instagram', 'dm'), true)
+  assert.equal(can('tiktok', 'comments'), false)
+  assert.equal(can('myspace', 'comments'), false)
+  assert.equal(can('myspace', 'comments', true), true)
+  assert.equal(can(null, 'dm'), false)
+  assert.equal(isPlatformWith('facebook', 'dm') && isPlatformWith('instagram', 'dm'), true)
+  assert.equal(isPlatformWith('threads', 'dm') || isPlatformWith('myspace', 'dm'), false)
+  const dm: PlatformWith<'dm'>[] = ['instagram', 'facebook']
+  assert.equal(dm.length, 2)
+  assert.equal(platformOfKey('youtube:12'), 'youtube')
+  assert.equal(platformOfKey('threads:abc'), 'threads')
+  assert.equal(platformOfKey('drive:1'), null)
+  assert.equal(platformOfKey('tiktok'), null)
 })
