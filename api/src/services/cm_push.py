@@ -49,8 +49,14 @@ EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 WINDOW = timedelta(minutes=15)
 KEEP_NOTIFICATIONS = timedelta(days=30)
 TICK_SECONDS = 60
-# Façade de compatibilité : {nom: « TikTok »…} du registre (mêmes clés, même ordre) ; lu avec .get(p, p).
+# Façade de compatibilité : {nom: « TikTok »…} du registre (mêmes clés, même ordre). Le module lit le registre à
+# l'appel (`_label`) : nom brut pour une plateforme inconnue, comme l'ancien PLATFORM_LABEL.get(p, p).
 PLATFORM_LABEL = platforms.labels()
+
+
+def _label(platform: str) -> str:
+    a = platforms.find(platform)
+    return a.label if a is not None else platform
 # Statut de la cible → type du catalogue.
 KIND_OF_STATUS = {T_PUBLISHED: "published", T_FAILED: "failed", T_INBOX: "tiktok_inbox"}
 
@@ -416,7 +422,7 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
         if not (phone or bell):
             continue
         uids = await audience.users(post, t.platform, t.account_id)
-        label = PLATFORM_LABEL.get(t.platform, t.platform)
+        label = _label(t.platform)
         title = _short(post.title, 80)
         data = {"type": kind, "post_id": post.id, "target_id": t.id}
         bell_data = {**data, "platform": t.platform, "account_id": t.account_id}
@@ -479,7 +485,7 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
             phone, bell = await fan.reserve(f"reconnect_{platform}", acc.id * 100000 + day)
             if not (phone or bell):
                 continue
-            label = PLATFORM_LABEL.get(platform, platform)
+            label = _label(platform)
             name = getattr(acc, "username", None) or getattr(acc, "display_name", None) or getattr(acc, "title", None) or ""
             data = {"type": "reconnect", "platform": platform, "account_id": acc.id}
             fan.add(await audience.users(acc, platform, acc.id), key="reconnect",

@@ -216,6 +216,7 @@ def _networks(e: CmWaitlist) -> list[dict]:
 def _entry_out(e: Optional[CmWaitlist]) -> Optional[dict]:
     if e is None:
         return None
+    # Champs du questionnaire de liste d'attente (hors registre), pas des comptes connectés.
     return {
         "role": e.role, "accounts": e.accounts, "price": e.price, "instagram": e.instagram, "tiktok": e.tiktok,
         "youtube": e.youtube, "networks": _networks(e), "android": e.android, "ios": bool(e.ios),

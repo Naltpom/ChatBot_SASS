@@ -15,14 +15,19 @@ ajouté à `_MODULES` ci-dessous, + une entrée dans le site (cm/), une dans l'a
 du compte). Le test tests/test_platforms_registry.py vérifie que l'adaptateur est complet.
 
 Lire les attributs de ce module par `platforms.ALL` / `platforms.NAMES` (pas `from platforms import ALL`) :
-`register()` (tests) les remplace. `PlatformName` est figé à l'import (les routes FastAPI sont déclarées une fois).
+`register()` (tests) les remplace. `PlatformName` relit `NAMES` à chaque validation (routes déjà déclarées
+comprises) ; son schéma OpenAPI est celui du registre au moment où le schéma est construit.
 
 Ce paquet n'importe ni cm_service, ni cm_jobs, ni cm_inbox, ni les routeurs au niveau module (cycles d'import).
 """
 from __future__ import annotations
 
 import contextlib
-from typing import Iterator, Literal, Optional
+import functools
+from typing import Iterator, Optional
+
+from pydantic import ValidationError
+from pydantic_core import PydanticKnownError
 
 from src.services.platforms import base
 from src.services.platforms import facebook as _facebook
@@ -63,10 +68,40 @@ NAMES: tuple[str, ...] = tuple(_REGISTRY)
 # (instagram, youtube, threads, facebook), différent de l'ordre du registre.
 INBOX: tuple[PlatformAdapter, ...] = tuple(sorted((a for a in ALL if a.has_inbox), key=lambda a: a.inbox_rank))
 
-# Literal["tiktok", "youtube", "instagram", "threads", "facebook"] : annotation de paramètre de route ou de champ
-# Pydantic. typing.Literal[tuple] équivaut à Literal[a, b, …] : mêmes valeurs, même ordre, donc même schéma
-# OpenAPI et même message 422 que l'ancien Literal écrit à la main.
-PlatformName = Literal[NAMES]  # type: ignore[valid-type]
+class PlatformName(str):
+    """Annotation de paramètre de route ou de champ Pydantic : un nom du registre.
+
+    Se comporte exactement comme l'ancien Literal["tiktok", "youtube", "instagram", "threads", "facebook"] écrit
+    à la main (même validation, mêmes erreurs 422 « literal_error », même schéma OpenAPI `enum`), mais lit
+    `NAMES` AU MOMENT de la validation : une plateforme ajoutée par `register()` (tests) est acceptée par les
+    routes déjà déclarées, une plateforme retirée est refusée. La valeur validée est la chaîne elle-même (`str`).
+    Classe (et non `Annotated[str, …]`) : FastAPI garde le type quand le paramètre a un défaut `Query(…)`."""
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source, handler):
+        from pydantic_core import core_schema
+
+        def check(value, info):
+            strict = info.config.get("strict") if info.config else None
+            try:
+                return _literal_validator(NAMES).validate_python(value, strict=strict)
+            except ValidationError as e:
+                err = e.errors()[0]
+                raise PydanticKnownError(err["type"], err.get("ctx")) from None
+
+        return core_schema.with_info_plain_validator_function(check)
+
+    @classmethod
+    def __get_pydantic_json_schema__(cls, schema, handler):
+        from pydantic_core import core_schema
+        return handler(core_schema.literal_schema(list(NAMES)))
+
+
+@functools.lru_cache(maxsize=16)
+def _literal_validator(names: tuple[str, ...]):
+    """Validateur de Literal[names] (pydantic-core), un par état du registre."""
+    from pydantic_core import SchemaValidator, core_schema
+    return SchemaValidator(core_schema.literal_schema(list(names)))
 
 
 def _rebuild() -> None:

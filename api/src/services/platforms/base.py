@@ -209,6 +209,9 @@ class PlatformAdapter(ABC):
     oauth_bad_state_message: ClassVar[Optional[str]] = None
     oauth_incomplete_message: ClassVar[Optional[str]] = None
     signed_request_bad_status: ClassVar[int] = status.HTTP_403_FORBIDDEN   # Instagram : 400 (historique)
+    # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm.update_post ne relit
+    # le compte d'une cible que pour ces plateformes (comme avant : seules les cibles YouTube étaient relues).
+    has_rights_policy: ClassVar[bool] = False
 
     # ---- Accès dérivés -----------------------------------------------------------------------------------
     @property

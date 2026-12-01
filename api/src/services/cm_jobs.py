@@ -198,7 +198,7 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         t = await db.get(CmTarget, target_id)
         fail_target(t, e.code, e.message)
         if e.reconnect:
-            acc = await db.get(cm.MODELS[e.reconnect[0]], e.reconnect[1])
+            acc = await db.get(platforms.get(e.reconnect[0]).model, e.reconnect[1])
             if acc is not None:
                 acc.needs_reconnect = True
         await db.commit()

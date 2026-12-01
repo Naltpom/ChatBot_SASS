@@ -106,6 +106,7 @@ async def _record_open(db: AsyncSession, user_id: int) -> None:
 async def _new_device(db: AsyncSession, user: User, name: Optional[str], platform: Optional[str]) -> dict:
     token = secrets.token_urlsafe(48)
     await _record_open(db, user.id)
+    # `platform` = système du téléphone (ios / android), pas une plateforme du registre.
     dev = CmMobileDevice(user_id=user.id, token_hash=_hash(token), name=(name or "").strip()[:120] or None,
                          platform=platform if platform in ("ios", "android") else None,
                          last_used_at=utcnow())

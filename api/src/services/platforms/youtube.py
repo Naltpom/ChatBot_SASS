@@ -61,6 +61,7 @@ class Adapter(PlatformAdapter):
     connect_explicit_only = True
     stats_metrics = ("followers", "views", "likes", "comments")
     space_models = (YouTubeAccount, YouTubePost)
+    has_rights_policy = True          # rights_refused redéfini (chaîne « domaine public seulement »)
     inbox_rank = 1
     inbox_sync_every = timedelta(minutes=5)
     oauth_unavailable_message = "Le module YouTube n'est pas disponible pour le moment."

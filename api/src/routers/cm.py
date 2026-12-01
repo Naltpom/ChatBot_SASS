@@ -48,7 +48,6 @@ from src.models.cm import (
     STATS_EXPORT,
     IG_MODE_API,
     IG_MODE_ROUTINE,
-    KIND_PLATFORMS,
     POST_CANCELLED,
     POST_KIND_CAROUSEL,
     POST_KIND_IMAGE,
@@ -259,6 +258,8 @@ async def public_config():
 
 @router.get("/config")
 async def config(user: User = Depends(get_cm_user)):
+    # Dictionnaire explicite gardé (contrat du registre, routers/cm:256) : clés par plateforme entrelacées avec
+    # leurs limites (ordre JSON lu par le site et l'app), pas une boucle sur le registre.
     return {
         "tiktok": tt.is_enabled(),
         "youtube": yt.is_enabled(),
@@ -281,7 +282,7 @@ async def config(user: User = Depends(get_cm_user)):
         "facebook_reel_max_sec": fb.REEL_MAX_SEC,
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
         # Nature de publication -> plateformes qui l'acceptent (video, image, text, carousel).
-        "post_kinds": {k: list(v) for k, v in KIND_PLATFORMS.items()},
+        "post_kinds": {k: list(v) for k, v in platforms.kind_platforms().items()},
         "tiktok_stats": bool({tt.SCOPE_STATS, tt.SCOPE_VIDEO_LIST} & set(tt.scopes().split(","))),
         "google_client_id": settings.GOOGLE_CLIENT_ID or None,
         "app_url": settings.APP_URL,
@@ -1827,12 +1828,6 @@ RIGHTS_WARNING = ("⚠️ Œuvre protégée : risque de réclamation de droits d
                   "vidéo bloquée).")
 
 
-def _has_rights_policy(adapter) -> bool:
-    """La plateforme peut refuser une publication selon ses droits (YouTube : `rights_refused` redéfini). Évite de
-    lire le compte des autres cibles (comme avant : seules les cibles YouTube étaient relues)."""
-    return type(adapter).rights_refused is not platforms.PlatformAdapter.rights_refused
-
-
 def _rights_refused(acc) -> HTTPException:
     # Seule plateforme concernée : YouTube (chaîne « domaine public seulement »), d'où le texte.
     return HTTPException(422, {"code": "rights_protected", "message":
@@ -2286,7 +2281,7 @@ async def update_post(post_id: int, body: PostPatch, db: AsyncSession = Depends(
         if body.rights != "public_domain":   # chaîne « domaine public seulement » déjà visée : refus
             for t in targets:
                 adapter = platforms.find(t.platform)
-                if adapter is not None and _has_rights_policy(adapter) and t.status not in T_FINAL:
+                if adapter is not None and adapter.has_rights_policy and t.status not in T_FINAL:
                     acc = await cm.get_account(db, tenant, t.platform, t.account_id)
                     if adapter.rights_refused(acc, body.rights):
                         raise _rights_refused(acc)
@@ -3047,7 +3042,13 @@ async def resend_draft(target_id: int, db: AsyncSession = Depends(get_db), user:
 # --------------------------------------------------------------------------
 
 # Plateformes qui téléchargent elles-mêmes le fichier par un lien signé (Meta) : ("instagram", "threads", "facebook").
+# Façade (tuple figé à l'import) ; les routes lisent le registre à l'appel (`_pulls_media`).
 PULL_PLATFORMS = tuple(a.name for a in platforms.ALL if a.pulls_media)
+
+
+def _pulls_media(platform: str) -> bool:
+    a = platforms.find(platform)
+    return a is not None and a.pulls_media
 
 
 @router.get("/media/{target_id}/{exp}/{sig}")
@@ -3057,7 +3058,7 @@ async def media(target_id: int, exp: int, sig: str, db: AsyncSession = Depends(g
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     t = await db.get(CmTarget, target_id)
     post = await db.get(CmPost, t.post_id) if t is not None else None
-    if t is None or t.platform not in PULL_PLATFORMS or t.status != T_PUBLISHING or post is None \
+    if t is None or not _pulls_media(t.platform) or t.status != T_PUBLISHING or post is None \
             or not post.media_path or not os.path.exists(post.media_path):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     return FileResponse(post.media_path, media_type=post.mime_type or "video/mp4",
@@ -3074,7 +3075,7 @@ async def media_item(target_id: int, item: int, exp: int, sig: str, db: AsyncSes
     post = await db.get(CmPost, t.post_id) if t is not None else None
     items = (post.items or []) if post is not None else []
     it = items[item] if 0 <= item < len(items) else None
-    if t is None or t.platform not in PULL_PLATFORMS or t.status != T_PUBLISHING or not it \
+    if t is None or not _pulls_media(t.platform) or t.status != T_PUBLISHING or not it \
             or not it.get("path") or not os.path.exists(it["path"]):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     return FileResponse(it["path"], media_type=it.get("mime") or "video/mp4", headers={"Cache-Control": "private, no-store"})

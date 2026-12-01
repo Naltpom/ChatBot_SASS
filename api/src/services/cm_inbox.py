@@ -58,6 +58,7 @@ PENDING = {
                 "Vous pouvez répondre depuis YouTube Studio en attendant.",
     "read_yt": "Commentaires YouTube : en attente de validation par Google (permission « commentaires », puis "
                "reconnexion de la chaîne). Répondez depuis YouTube Studio en attendant.",
+    # Clé = code PENDING renvoyé au site (pending("tiktok")), pas un dictionnaire par plateforme.
     "tiktok": "TikTok ne donne pas accès aux commentaires aux applications comme Chapote : répondez dans l'appli TikTok.",
     "reconnect_ig": "Reconnectez ce compte (page Comptes, « Activer ») pour lire et répondre aux commentaires et messages "
                     "depuis Chapote : la permission est disponible, il suffit de l'accepter.",
