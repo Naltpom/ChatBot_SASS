@@ -30,8 +30,9 @@ from src.models.user import Membership, Organization, User
 from src.routers import cm_team
 from src.routers.cm import get_cm_user
 from src.routers.tiktok import _tenant_of
-from src.services import cm_access, cm_share
+from src.services import cm_access, cm_share, platforms
 from src.services import cm_service as cm
+from src.services.platforms import PlatformName
 from src.services.email_service import send_org_member_email
 
 router = APIRouter(prefix="/api/cm/sharing", tags=["cm-sharing"], dependencies=[Depends(cm_launch_gate)])
@@ -344,7 +345,7 @@ async def leave(body: LeaveIn, db: AsyncSession = Depends(get_db), user: User = 
 # --------------------------------------------------------------------------
 
 class AccountRef(BaseModel):
-    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
+    platform: PlatformName
     account_id: int
 
 
@@ -373,10 +374,11 @@ async def give_access(body: GiveIn, db: AsyncSession = Depends(get_db), user: Us
     else:
         if not picked:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cochez au moins un compte.")
-        first = await db.get(cm_access.MODELS[picked[0][0]], picked[0][1])
+        first_adapter = platforms.get(picked[0][0])
+        first = await db.get(first_adapter.model, picked[0][1])
         tenant = await _tenant_of(db, user, first) if first is not None and first.revoked_at is None else None
         if tenant is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, f"{cm.ACCOUNT_LABEL[picked[0][0]]} introuvable.")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"{first_adapter.account_label} introuvable.")
         cm_access.require(tenant, "admin")
         g = None
     accs = [(p, await cm.get_account(db, tenant, p, a)) for p, a in picked]

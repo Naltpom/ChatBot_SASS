@@ -34,6 +34,7 @@ from src.routers.cm import get_cm_user
 from src.routers.tiktok import _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_service as cm
+from src.services import platforms
 from src.i18n import trf
 from src.services.email_service import SUPPORT_EMAIL, email_languages, send_account_email
 from src.services.rate_limit import RateLimiter
@@ -43,7 +44,8 @@ router = APIRouter(prefix="/api/cm", tags=["cm-account-requests"], dependencies=
 request_limiter = RateLimiter("rl:cmacctreq:", 10, 3600)
 REQUEST_TTL = timedelta(days=7)
 DISPUTE_AFTER = timedelta(days=3)
-LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "threads": "Threads", "facebook": "Facebook"}
+# Façade de compatibilité : {nom: « TikTok »…} du registre (mêmes clés, même ordre).
+LABEL = platforms.labels()
 # Langue des e-mails : chaque destinataire reçoit sa langue de Chapote CM (cm_profiles.language = « en » : anglais,
 # sinon français). La réclamation au support reste en français (équipe Chapote).
 
@@ -74,7 +76,7 @@ def _still_there(r: CmAccountRequest, acc) -> bool:
 
 
 async def _out(db: AsyncSession, r: CmAccountRequest, *, incoming: bool) -> dict:
-    acc = await db.get(cm_access.MODELS[r.platform], r.account_id)
+    acc = await db.get(platforms.get(r.platform).model, r.account_id)
     d = {"id": r.id, "platform": r.platform, "account_id": r.account_id,
          "account_name": cm.account_name(r.platform, acc) if acc else None,
          "message": r.message, "status": _state(r), "disputed": r.disputed_at is not None,
@@ -100,7 +102,7 @@ async def _answerable(db: AsyncSession, user: User, request_id: int):
     r = (await db.execute(select(CmAccountRequest).where(CmAccountRequest.id == request_id).with_for_update())).scalar_one_or_none()
     if r is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Demande introuvable")
-    acc = await db.get(cm_access.MODELS[r.platform], r.account_id)
+    acc = await db.get(platforms.get(r.platform).model, r.account_id)
     tenant = await _tenant_of(db, user, acc) if _still_there(r, acc) else None
     if tenant is None or not cm_access.account_allowed(tenant, r.platform, acc.id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Demande introuvable")
@@ -117,7 +119,7 @@ async def create_request(body: RequestIn, db: AsyncSession = Depends(get_db), us
     platform, account_id, _tokens = await cm_access.read_claim_token(body.claim_token, user.id)
     dest = await _tenant(db, user, body.org_id)
     cm_access.require(dest, "admin")
-    acc = await db.get(cm_access.MODELS[platform], account_id)
+    acc = await db.get(platforms.get(platform).model, account_id)
     if acc is None or acc.revoked_at is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte n'est plus connecté ailleurs : connectez-le simplement.")
     if (dest.org_id is not None and acc.organization_id == dest.org_id) or (dest.org_id is None and acc.owner_user_id == user.id):
@@ -166,7 +168,7 @@ async def list_requests(db: AsyncSession = Depends(get_db), user: User = Depends
         .order_by(CmAccountRequest.id))).scalars().all()
     incoming = []
     for r in cand:
-        acc = await db.get(cm_access.MODELS[r.platform], r.account_id)
+        acc = await db.get(platforms.get(r.platform).model, r.account_id)
         tenant = await _tenant_of(db, user, acc) if _still_there(r, acc) else None
         if tenant is None or not cm_access.account_allowed(tenant, r.platform, acc.id):
             continue
@@ -251,7 +253,7 @@ async def dispute_request(request_id: int, body: DisputeIn, db: AsyncSession = D
         raise HTTPException(status.HTTP_409_CONFLICT, "Réclamation possible après un refus, ou sans réponse au bout de 3 jours.")
     r.disputed_at, r.dispute_message = utcnow(), body.message.strip()
     await db.commit()
-    acc = await db.get(cm_access.MODELS[r.platform], r.account_id)
+    acc = await db.get(platforms.get(r.platform).model, r.account_id)
     org = await db.get(Organization, r.from_organization_id) if r.from_organization_id else None
     owner = await db.get(User, r.from_user_id) if r.from_user_id else None
     text = (f"Réclamation sur la reprise d'un compte (demande n° {r.id}).\n\n"

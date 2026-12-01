@@ -131,6 +131,7 @@ def _links(a: CmAsset) -> dict:
     for p, v in (inf.get("plateformes") or {}).items():
         if isinstance(v, dict):
             url = v.get("lien") or v.get("permalink") or v.get("url")
+            # Littéral gardé (contrat du registre, cm_library:131) : vieux infos.json YouTube sans lien, rebâti en Short.
             if not url and p == "youtube" and v.get("video_id"):
                 url = f"https://youtube.com/shorts/{v['video_id']}"
             if url and str(url).startswith("https://"):

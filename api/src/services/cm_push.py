@@ -39,7 +39,7 @@ from src.models.cm import T_FAILED, T_INBOX, T_PUBLISHED, CmComment, CmDriveLink
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.services import cm_notif_catalog as catalog
-from src.services import cm_notif_email, cm_notif_prefs, web_push
+from src.services import cm_notif_email, cm_notif_prefs, platforms, web_push
 from src.models.user import Membership, User
 from src.services.rate_limit import SingleUseTokens
 
@@ -49,8 +49,8 @@ EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 WINDOW = timedelta(minutes=15)
 KEEP_NOTIFICATIONS = timedelta(days=30)
 TICK_SECONDS = 60
-PLATFORM_LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "threads": "Threads",
-                  "facebook": "Facebook"}
+# Façade de compatibilité : {nom: « TikTok »…} du registre (mêmes clés, même ordre) ; lu avec .get(p, p).
+PLATFORM_LABEL = platforms.labels()
 # Statut de la cible → type du catalogue.
 KIND_OF_STATUS = {T_PUBLISHED: "published", T_FAILED: "failed", T_INBOX: "tiktok_inbox"}
 
@@ -470,8 +470,8 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
                     body="Plus de 90 % utilisés : pensez à libérer de la place ou à changer la conservation.", **common)
 
     # Comptes passés « à reconnecter » (jeton expiré ou retiré) : une fois par compte et par jour au plus.
-    from src.services.cm_service import MODELS
-    for platform, model in MODELS.items():
+    for adapter in platforms.ALL:
+        platform, model = adapter.name, adapter.model
         accounts = (await db.execute(select(model).where(
             model.needs_reconnect.is_(True), model.revoked_at.is_(None), model.updated_at >= since))).scalars().all()
         for acc in accounts:
@@ -489,6 +489,8 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
                     data=data, bell_data=data, phone=phone, bell=bell, platform=platform, account_id=acc.id,
                     tag=f"reconnect-{platform}-{acc.id}")
 
+    # Blocs « permissions » Instagram puis YouTube gardés littéraux (contrat du registre, cm_push:494/514) : textes,
+    # clés de réservation et conditions propres à chaque plateforme, dans cet ordre.
     # Nouvelles permissions Instagram disponibles (commentaires, messages) pour un compte connecté avant :
     # une notification par compte et par ensemble de permissions manquantes (une reconnexion suffit).
     from src.models.cm import IG_MODE_API, InstagramAccount
@@ -688,6 +690,7 @@ async def direct_messages(events: list[dict], session_factory: Optional[Callable
         return 0
     from sqlalchemy import or_
     from src.models.cm import IG_MODE_API, InstagramAccount
+    # Instagram seulement (webhook Meta) : « instagram » reste littéral (contrat du registre, cm_push:684).
     async with (session_factory or AsyncSessionLocal)() as db:
         fan = await _Fanout.load(db)
         audience = _Audience(db)

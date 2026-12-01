@@ -53,13 +53,14 @@ from src.models.cm import (
 from src.models.cm_assistant import CmAccountAiPermission, CmAiConsent, CmAiConsentEvent, CmAssistantAudit  # noqa: F401
 from src.models.user import User
 from src.services import cm_access
+from src.services import platforms as _registry   # alias : ce module a sa propre fonction platforms()
 
 TOKEN_SCOPE = "cm_assistant:read"
 TOKEN_TTL = timedelta(minutes=5)
 TOKEN_ALG = "HS256"
 KINDS = ("stats", "planning", "captions")
-PLATFORM_LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "threads": "Threads",
-                  "facebook": "Facebook"}
+# Façade de compatibilité : {nom: « TikTok »…} du registre. ORDRE significatif (tri des alias de account_scope).
+PLATFORM_LABEL = _registry.labels()
 PROVIDER_LABEL = {"anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google (Gemini)"}
 PARIS = ZoneInfo("Europe/Paris")
 MAX_ITEMS = 10
@@ -97,7 +98,7 @@ def cm_host() -> str:
 
 
 def platforms() -> set[str]:
-    return {p.strip() for p in (settings.CM_MCP_PLATFORMS or "").split(",") if p.strip() in PLATFORM_LABEL}
+    return {p.strip() for p in (settings.CM_MCP_PLATFORMS or "").split(",") if p.strip() in _registry.NAMES}
 
 
 def is_assistant_server(bot, server: dict) -> bool:
@@ -269,7 +270,8 @@ async def account_scope(db: AsyncSession, user: User) -> list[AccountRef]:
     if not refs:
         return []
     # Vrais noms (pour la page cm seulement) et permissions.
-    for p, model in cm_access.MODELS.items():
+    for adapter in _registry.ALL:
+        p, model = adapter.name, adapter.model
         ids = [a for (pp, a) in refs if pp == p]
         if ids:
             for acc in (await db.execute(select(model).where(model.id.in_(ids)))).scalars():

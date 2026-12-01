@@ -45,7 +45,15 @@ CATEGORY_LABEL = {
     "admin": ("Administration", "Administration"),
 }
 LEVEL_LABEL = {"critique": ("Critique", "Critical"), "important": ("Important", "Important"), "info": ("Info", "Info")}
-PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook")
+
+
+def __getattr__(name: str):
+    """`PLATFORMS` (façade de compatibilité) = `platforms.NAMES` du registre, lu à la demande : ce catalogue reste
+    sans import lourd au chargement (contrat du registre, règle d'import 6)."""
+    if name == "PLATFORMS":
+        from src.services import platforms
+        return platforms.NAMES
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 @dataclass(frozen=True)
@@ -76,9 +84,13 @@ class NotifType:
             return True
         if platform not in self.platforms:
             return False
+        # Littéral gardé (contrat du registre, cm_notif_catalog:73) : le drapeau `instagram_api_only` ne concerne que
+        # les comptes Instagram (mode API officielle ou routine).
         return not (self.instagram_api_only and platform == "instagram" and ig_mode not in (None, "api"))
 
 
+# Les tuples `platforms=(…)` restent littéraux (contrat du registre, cm_notif_catalog:89) : quelles plateformes
+# produisent chaque type, dans un ordre propre au catalogue (différent de celui du registre).
 TYPES: dict[str, NotifType] = {t.key: t for t in (
     NotifType("failed", "Une publication a échoué", "A post failed",
               "Vous pouvez la relancer depuis le planning.", "You can retry it from the schedule.",

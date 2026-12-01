@@ -201,8 +201,8 @@ async def adopt_orphan_links(db: AsyncSession, user_id: int) -> Optional[int]:
     montrait le perso). Le Drive y passe avec ses publications archivées et son dossier de bibliothèque.
     Rend l'org_id de l'équipe si quelque chose a bougé (sans valider : l'appelant commit)."""
     from src.models.user import Organization
-    from src.services import cm_service as cm
-    models = tuple(cm.MODELS.values())
+    from src.services import platforms
+    models = tuple(a.model for a in platforms.ALL)
     perso = list((await db.execute(select(CmDriveLink).where(
         CmDriveLink.owner_user_id == user_id, CmDriveLink.organization_id.is_(None),
         CmDriveLink.revoked_at.is_(None)))).scalars())

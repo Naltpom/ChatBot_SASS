@@ -626,6 +626,7 @@ async def _known_videos(db: AsyncSession, platform: str, acc_id: int) -> dict:
 
 async def ingest_routine_stats(db: AsyncSession, acc: InstagramAccount, payload: dict) -> CmAccountStat:
     """Chiffres envoyés par la routine pour un compte Instagram."""
+    # « instagram » littéral gardé : la routine (outil de bureau) ne gère que des comptes Instagram.
     videos = payload.get("videos") or []
     for v in videos:
         ext = str(v.get("external_id") or v.get("url") or "").strip()[:255]

@@ -60,6 +60,7 @@ from src.models.cm import (
 )
 from src.services import cm_access
 from src.services import cm_service as cm
+from src.services import platforms
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,8 @@ async def disconnected_accounts(db: AsyncSession, tenant) -> list[tuple[str, obj
     """(plateforme, compte) déconnectés du tenant, encore gardés (pas de « Supprimer les données »)."""
     out = []
     allowed = getattr(tenant, "allowed", None)
-    for platform, model in cm.MODELS.items():
+    for a in platforms.ALL:
+        platform, model = a.name, a.model
         rows = (await db.execute(select(model).where(tenant.where(model), model.revoked_at.is_not(None))
                                  .order_by(model.revoked_at.desc()))).scalars().all()
         out += [(platform, r) for r in rows if allowed is None or (platform, r.id) in allowed]
@@ -94,8 +96,8 @@ async def disconnected_accounts(db: AsyncSession, tenant) -> list[tuple[str, obj
 
 
 async def get_disconnected(db: AsyncSession, tenant, platform: str, account_id: int):
-    model = cm.MODELS.get(platform)
-    acc = await db.get(model, account_id) if model is not None else None
+    adapter = platforms.find(platform)
+    acc = await db.get(adapter.model, account_id) if adapter is not None else None
     allowed = getattr(tenant, "allowed", None)
     if acc is None or not tenant_has(tenant, acc) or (allowed is not None and (platform, acc.id) not in allowed):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
@@ -138,13 +140,14 @@ async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Option
     Avant, une deuxième ligne était créée ici et l'ancienne restait seule dans ses groupes (groupes « fantômes »)."""
     from sqlalchemy import or_
     from src.routers.tiktok import _tenant_of
-    model = cm.MODELS[platform]
+    adapter = platforms.get(platform)   # KeyError (UnknownPlatform) si inconnue, comme cm.MODELS[platform]
+    model = adapter.model
     conds = []
     if ext_id:
-        conds.append(getattr(model, cm_access.EXT_KEY[platform]) == ext_id)
-    if platform == "instagram" and app_id:
-        conds.append(model.ig_app_user_id == app_id)
-    if platform == "instagram" and username:
+        conds.append(getattr(model, adapter.ext_key) == ext_id)
+    if adapter.app_user_attr and app_id:          # Instagram : id utilisateur de l'app (rappels Meta)
+        conds.append(getattr(model, adapter.app_user_attr) == app_id)
+    if adapter.match_by_username and username:    # Instagram : retrouvé par pseudo
         conds.append(func.lower(model.username) == username.lower())
     if not conds:
         return None
@@ -166,7 +169,7 @@ async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Option
         raise HTTPException(status.HTTP_409_CONFLICT, {
             "code": "account_disconnected_elsewhere", "org_id": row.organization_id,
             "platform": platform, "account_id": row.id,
-            "message": (f"{cm_access.LABEL[platform]} est déconnecté dans {where} : seul son administrateur peut le "
+            "message": (f"{adapter.access_label} est déconnecté dans {where} : seul son administrateur peut le "
                         "reconnecter (il retrouvera alors ses groupes et son planning).")})
     return None
 
@@ -316,7 +319,7 @@ def _snapshot(platform: str, acc, targets: list, whole: list, groups: list, post
         "posts_choice": posts, "drive_trashed": drive,
         "account": {"platform": platform, "id": acc.id, "name": cm.account_name(platform, acc),
                     "slug": cm.account_slug(platform, acc),
-                    "external_id": getattr(acc, cm_access.EXT_KEY[platform], None),
+                    "external_id": getattr(acc, platforms.get(platform).ext_key, None),
                     "organization_id": acc.organization_id, "owner_user_id": acc.owner_user_id,
                     "connected_by_user_id": getattr(acc, "connected_by_user_id", None),
                     "connected_at": _iso(acc.created_at), "disconnected_at": _iso(acc.revoked_at)},
@@ -424,7 +427,7 @@ async def send_code(db: AsyncSession, user, platform: str, acc) -> dict:
     ticket = _encode({"sub": str(user.id), "scope": CODE_SCOPE, "p": platform, "a": acc.id, "jti": jti,
                       "h": _digest(code, jti)}, CODE_TTL)
     from src.services.email_service import email_languages, send_account_email
-    name = cm.account_name(platform, acc) or cm.ACCOUNT_LABEL[platform]
+    name = cm.account_name(platform, acc) or platforms.get(platform).account_label
     en = (await email_languages(db, [user.email])).get((user.email or "").lower()) == "en"
     if en:
         subject = f"Your code to delete data: {code}"
@@ -490,7 +493,7 @@ async def rgpd_erase_account(db: AsyncSession, platform: str, acc, by_user_id: i
         acc.revoked_at = utcnow()
         acc.needs_reconnect = False
         await on_disconnect(db, platform, acc)
-    ext = getattr(acc, cm_access.EXT_KEY[platform], None)
+    ext = getattr(acc, platforms.get(platform).ext_key, None)
     out = await erase(db, platform, acc, "all", False, by_user_id=by_user_id, keep=False)
     conds = [(CmErasedData.platform == platform) & (CmErasedData.account_id == acc.id)]
     if ext:
@@ -505,7 +508,7 @@ async def rgpd_erase_archive(db: AsyncSession, row) -> dict:
     """Copie masquée effacée, et l'historique laissé en place pour ce compte s'il n'existe plus (« Supprimer les
     données » avec « seulement les publications à venir »)."""
     platform, account_id = row.platform, row.account_id
-    gone = await db.get(cm.MODELS[platform], account_id) is None
+    gone = await db.get(platforms.get(platform).model, account_id) is None
     targets = posts = 0
     if gone:
         rows = (await db.execute(select(CmTarget).where(CmTarget.platform == platform,
@@ -527,4 +530,4 @@ async def rgpd_erase_archive(db: AsyncSession, row) -> dict:
 
 
 def _clear_tokens(platform: str, acc) -> None:
-    cm.service(platform).clear_tokens(acc)
+    platforms.get(platform).clear_tokens(acc)

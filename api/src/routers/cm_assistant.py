@@ -25,6 +25,8 @@ from src.models.cm_assistant import CmAccountAiPermission
 from src.models.conversation import Conversation
 from src.models.user import User
 from src.services import cm_assistant as ca
+from src.services import platforms
+from src.services.platforms import PlatformName
 
 router = APIRouter(prefix="/api/cm/assistant", tags=["cm-assistant"], dependencies=[Depends(cm_launch_gate)])
 
@@ -116,7 +118,7 @@ class PermissionsIn(BaseModel):
 
 
 @router.put("/accounts/{platform}/{account_id}/permissions")
-async def put_permissions(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, body: PermissionsIn,
+async def put_permissions(platform: PlatformName, account_id: int, body: PermissionsIn,
                           db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """Tableau de permissions d'un compte : SEUL son possesseur (administrateur de l'espace qui le
     contient) le modifie. Les invités le voient (GET /status) sans pouvoir le changer."""
@@ -151,9 +153,8 @@ async def get_token(response: Response, db: AsyncSession = Depends(get_db), user
     token, exp = ca.issue_token(user.id, c.rev)
     response.headers["Cache-Control"] = "no-store"
     refs = await ca.account_scope(db, user)
-    from src.services.cm_assistant import PLATFORM_LABEL
     # « Naltpom (TikTok) » : deux comptes du même nom restent distincts à l'affichage.
-    aliases = {r.alias: f"{r.name} ({PLATFORM_LABEL[r.platform]})" for r in refs if r.name}
+    aliases = {r.alias: f"{r.name} ({platforms.get(r.platform).label})" for r in refs if r.name}
     for r in refs:   # groupes aussi : « Groupe 1 » s'affiche sous son vrai nom
         aliases.update({a: n for a, n in r.group_names.items() if n})
     return {"token": token, "expires_at": exp, "aliases": aliases}

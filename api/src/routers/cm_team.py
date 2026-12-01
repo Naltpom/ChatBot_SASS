@@ -33,8 +33,9 @@ from src.models.cm import CmGroup, CmGroupShare, CmMemberRole, CmProfile, CmTran
 from src.models.user import Invitation, Membership, Organization, User
 from src.routers.cm import get_cm_user
 from src.routers.tiktok import Tenant, _tenant
-from src.services import cm_access, cm_share
+from src.services import cm_access, cm_share, platforms
 from src.services import cm_service as cm
+from src.services.platforms import PlatformName
 from src.i18n import LANG
 from src.services.email_service import email_languages, send_org_member_email
 from src.services.org_service import ensure_not_last_admin
@@ -258,7 +259,7 @@ def _transfer_out(t: CmTransfer, acc, names: dict) -> dict:
 
 
 @router.post("/accounts/{platform}/{account_id}/transfer")
-async def transfer(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, body: TransferIn,
+async def transfer(platform: PlatformName, account_id: int, body: TransferIn,
                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, body.org_id)
     acc = await cm.get_account(db, tenant, platform, account_id)
@@ -301,7 +302,7 @@ async def list_transfers(db: AsyncSession = Depends(get_db), user: User = Depend
     out = {"incoming": [], "outgoing": []}
     for key, rows in (("incoming", incoming), ("outgoing", outgoing)):
         for t in rows:
-            acc = await db.get(cm_access.MODELS[t.platform], t.account_id)
+            acc = await db.get(platforms.get(t.platform).model, t.account_id)
             out[key].append(_transfer_out(t, acc, names))
     return out
 
@@ -323,7 +324,7 @@ async def _incoming(db: AsyncSession, user: User, transfer_id: int) -> CmTransfe
 async def accept_transfer(transfer_id: int, body: AcceptIn, db: AsyncSession = Depends(get_db),
                           user: User = Depends(get_cm_user)):
     t = await _incoming(db, user, transfer_id)
-    acc = await db.get(cm_access.MODELS[t.platform], t.account_id)
+    acc = await db.get(platforms.get(t.platform).model, t.account_id)
     still = acc is not None and acc.revoked_at is None and (
         (t.from_organization_id and acc.organization_id == t.from_organization_id)
         or (t.from_user_id and acc.owner_user_id == t.from_user_id))
@@ -384,10 +385,11 @@ def _space_models():
     """Tout ce qui appartient aux comptes d'une personne et déménage avec eux. Le Drive en fait partie : il était
     oublié ici, et l'équipe créée au premier partage se retrouvait sans Drive (publications refusées)."""
     from src.models.cm import (CmComment as _C, CmDriveLink as _D, CmGroup as _G, CmKeywordRule as _K, CmPost as _P,
-                               CmProposal as _R, CmSource as _S, InstagramAccount as _I)
-    from src.models.tiktok import TikTokAccount as _TA, TikTokPost as _TP
-    from src.models.youtube import YouTubeAccount as _YA, YouTubePost as _YP
-    return (_TA, _TP, _YA, _YP, _I, _P, _G, _S, _D, _K, _R, _C)
+                               CmProposal as _R, CmSource as _S)
+    # Comptes (et publications propres) de chaque plateforme, ordre du registre : TikTok, YouTube, Instagram.
+    # Threads et Facebook n'en déclarent pas (space_models vide) : comportement actuel conservé, à signaler.
+    accounts = tuple(m for a in platforms.ALL for m in a.space_models)
+    return accounts + (_P, _G, _S, _D, _K, _R, _C)
 
 
 async def ensure_shareable(db: AsyncSession, user: User, tenant: Tenant) -> Tenant:
@@ -519,7 +521,7 @@ class ShareIn(BaseModel):
     org_id: Optional[int] = None
     email: EmailStr
     role: Literal["admin", "editor", "viewer"] = "editor"
-    platform: Optional[Literal["tiktok", "youtube", "instagram", "threads", "facebook"]] = None   # partager un compte…
+    platform: Optional[PlatformName] = None   # partager un compte…
     account_id: Optional[int] = None
     group_id: Optional[int] = None                                         # … ou un groupe
     all: bool = False                                                      # … ou tous les comptes
@@ -618,7 +620,7 @@ async def update_person(body: PersonPatch, db: AsyncSession = Depends(get_db), u
     keys = set()
     for k in body.accounts:
         p, _, a = k.partition(":")
-        if p not in cm_access.MODELS or not a.isdigit():
+        if p not in platforms.NAMES or not a.isdigit():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte invalide.")
         await cm.get_account(db, tenant, p, int(a))
         keys.add(f"{p}:{int(a)}")
@@ -691,7 +693,7 @@ async def remove_person(body: PersonRef, db: AsyncSession = Depends(get_db), use
 
 
 @router.get("/shares/{platform}/{account_id}")
-async def account_access(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, org_id: Optional[int] = None,
+async def account_access(platform: PlatformName, account_id: int, org_id: Optional[int] = None,
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Qui a accès à ce compte (tout l'espace, ou par partage du compte ou d'un de ses groupes)."""
     tenant = await _tenant(db, user, org_id)

@@ -45,12 +45,8 @@ from src.models.cm import (
     CmMemberRole,
     CmPost,
     CmTarget,
-    FacebookPage,
-    InstagramAccount,
-    ThreadsAccount,
 )
-from src.models.tiktok import TikTokAccount
-from src.models.youtube import YouTubeAccount
+from src.services import platforms
 from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.rate_limit import SingleUseTokens
 
@@ -62,12 +58,10 @@ CLAIM_SCOPE = "cm_claim"
 CLAIM_TTL = timedelta(minutes=15)
 claim_store = SingleUseTokens("rl:cmclaim:", int(CLAIM_TTL.total_seconds()))
 
-MODELS = {"tiktok": TikTokAccount, "youtube": YouTubeAccount, "instagram": InstagramAccount,
-          "threads": ThreadsAccount, "facebook": FacebookPage}
-EXT_KEY = {"tiktok": "open_id", "youtube": "channel_id", "instagram": "ig_user_id", "threads": "threads_user_id",
-           "facebook": "page_id"}
-LABEL = {"tiktok": "Ce compte TikTok", "youtube": "Cette chaîne YouTube", "instagram": "Ce compte Instagram",
-         "threads": "Ce profil Threads", "facebook": "Cette Page Facebook"}
+# Façades de compatibilité (mêmes clés, même ordre, mêmes valeurs qu'avant) : la source est le registre.
+MODELS = platforms.mapping("model")
+EXT_KEY = platforms.mapping("ext_key")
+LABEL = platforms.mapping("access_label")
 
 
 # --------------------------------------------------------------------------
@@ -113,7 +107,7 @@ async def enrich(db: AsyncSession, tenant, user, membership_role: Optional[str])
                                                        .where(CmGroupAccount.group_id.in_(legacy_groups or [-1])))).all()}
         for key in row.account_keys or []:
             p, _, a = str(key).partition(":")
-            if p in MODELS and a.isdigit():
+            if p in platforms.NAMES and a.isdigit():
                 legacy.add((p, int(a)))
         allowed = legacy | {(p, a) for p, a in (await db.execute(select(CmGroupAccount.platform, CmGroupAccount.account_id)
                                                                  .where(CmGroupAccount.group_id.in_(valid or [-1])))).all()}
@@ -255,14 +249,14 @@ async def home_org(db: AsyncSession, user, org_id: Optional[int], group_id: Opti
     if org_id is not None or group_id is not None:
         return org_id
     from src.models.user import Organization
-    for m in MODELS.values():
+    for m in (a.model for a in platforms.ALL):
         if (await db.execute(select(m.id).where(m.owner_user_id == user.id, m.organization_id.is_(None),
                                                 m.revoked_at.is_(None)).limit(1))).first():
             return None
     teams = []
     for oid in (await db.execute(select(Organization.id).where(Organization.owner_user_id == user.id,
                                                                 Organization.is_active.is_(True)))).scalars():
-        for m in MODELS.values():
+        for m in (a.model for a in platforms.ALL):
             if (await db.execute(select(m.id).where(m.organization_id == oid, m.revoked_at.is_(None)).limit(1))).first():
                 teams.append(oid)
                 break
@@ -271,11 +265,12 @@ async def home_org(db: AsyncSession, user, org_id: Optional[int], group_id: Opti
 
 async def taken_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str], tenant, *, username: Optional[str] = None):
     """Compte actif identique dans UN AUTRE espace (ou None)."""
-    model = MODELS[platform]
-    if platform == "instagram" and username and not ext_id:
+    adapter = platforms.get(platform)   # KeyError (UnknownPlatform) si inconnue, comme MODELS[platform]
+    model = adapter.model
+    if adapter.match_by_username and username and not ext_id:
         cond = func.lower(model.username) == username.lower()
     elif ext_id:
-        cond = getattr(model, EXT_KEY[platform]) == ext_id
+        cond = getattr(model, adapter.ext_key) == ext_id
     else:
         return None
     rows = (await db.execute(select(model).where(cond, model.revoked_at.is_(None)))).scalars().all()
@@ -318,9 +313,10 @@ async def refuse_taken(db: AsyncSession, platform: str, row, user, claim_tokens:
     """409 « déjà connecté ». Avec `claim_tokens` (l'utilisateur vient de prouver qu'il contrôle
     le compte chez la plateforme) : jeton de reprise joint."""
     where = await _space_label(db, row, user)
-    msg = (f"{LABEL[platform]} est déjà connecté dans {where} : retrouvez-le sur la page Comptes."
+    label = platforms.get(platform).access_label
+    msg = (f"{label} est déjà connecté dans {where} : retrouvez-le sur la page Comptes."
            if where else
-           f"{LABEL[platform]} est déjà connecté à Chapote par une autre personne. Rapprochez-vous de la personne en "
+           f"{label} est déjà connecté à Chapote par une autre personne. Rapprochez-vous de la personne en "
            "charge (ou de l'administrateur de votre équipe) pour qu'elle vous le transfère.")
     detail = {"code": "account_taken", "message": msg, "own_space": bool(where)}
     if claim_tokens is not None and not where:
@@ -437,7 +433,8 @@ async def _all_tenants(db: AsyncSession, user) -> list:
 
 async def _visible(db: AsyncSession, tenant) -> set:
     rows = set()
-    for platform, model in MODELS.items():
+    for a in platforms.ALL:
+        platform, model = a.name, a.model
         for rid in (await db.execute(select(model.id).where(tenant.where(model), model.revoked_at.is_(None)))).scalars():
             if account_allowed(tenant, platform, rid):
                 rows.add((platform, rid))
@@ -471,7 +468,7 @@ async def resolve_scope(db: AsyncSession, user, scope: str) -> MultiTenant:
                     group_id = int(val)
                 elif kind == "acc":
                     p, _, a = val.partition(":")
-                    if p not in MODELS:
+                    if p not in platforms.NAMES:
                         raise ValueError
                     acc = (p, int(a))
                 else:
@@ -564,7 +561,7 @@ def check_group_connect(tenant, group_id: Optional[int], platform: str, acc) -> 
     if group_id is not None and acc is not None and getattr(tenant, "cm_role", "admin") != "admin" \
             and not account_allowed(tenant, platform, acc.id):
         raise HTTPException(status.HTTP_409_CONFLICT,
-                            f"{LABEL[platform]} est déjà connecté par le propriétaire : demandez-lui de l'ajouter au groupe.")
+                            f"{platforms.get(platform).access_label} est déjà connecté par le propriétaire : demandez-lui de l'ajouter au groupe.")
 
 
 async def attach_to_group(db: AsyncSession, group_id: Optional[int], platform: str, acc) -> None:

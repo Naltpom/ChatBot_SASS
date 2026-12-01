@@ -95,6 +95,8 @@ def _youtube(value: Optional[str]) -> Optional[str]:
 
 
 def _account(p: str, value: Optional[str]) -> Optional[str]:
+    # Hors registre (contrat, routers/cm_launch:76) : réseaux du questionnaire de liste d'attente
+    # (models.cm_launch.NETWORKS), pas des comptes connectés ; littéraux gardés.
     return _youtube(value) if p == "youtube" else _handle(value, "Instagram" if p == "instagram" else "TikTok")
 
 

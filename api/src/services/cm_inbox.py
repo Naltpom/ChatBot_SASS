@@ -157,6 +157,7 @@ async def _video_title(db: AsyncSession, platform: str, acc_id: int, media_id: s
 
 
 async def ingest_routine(db: AsyncSession, acc: InstagramAccount, items: list[dict]) -> int:
+    # « instagram » littéral gardé : la routine (outil de bureau) ne gère que des comptes Instagram.
     n = 0
     for it in items[:1000]:
         media = str(it.get("media_id") or "")
