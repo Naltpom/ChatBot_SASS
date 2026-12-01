@@ -1103,3 +1103,51 @@ div.pub-media.pub-logo { cursor: default; }
 .kw-peek ol { margin: 0; padding: 4px 12px 10px 32px; border-top: 1px solid var(--border); display: grid; gap: 6px; }
 .kw-peek li { white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; }
 .kw-peek-empty { cursor: default; }
+
+/* ---------- Stats : chiffres clés, « À retenir », plateformes, tableau groupes / comptes, replis ---------- */
+.kpi { position: relative; overflow: hidden; }
+.kpi .kpi-label { justify-content: space-between; }
+.kpi .kpi-label .delta-up, .kpi .kpi-label .delta-down, .kpi .kpi-label .muted { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kpi-spark { display: block; width: 100%; height: 28px; margin-top: 10px; overflow: visible; }
+.kpi-spark path { fill: none; stroke: var(--brand); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.stats-actions { flex-wrap: nowrap; }
+@media (max-width: 639px) { .hide-sm { display: none; } }
+.insights h2 { margin: 0 0 6px; }
+.insights ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+@media (min-width: 1024px) { .insights ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; } }
+.insights li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; font-size: 14px; line-height: 1.4; min-width: 0; }
+.insights li strong { overflow-wrap: anywhere; }
+.ins-ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--brand) 14%, var(--surface)); color: var(--brand); }
+.ins-go { flex: none; color: var(--muted); padding: 4px; margin: -2px -4px 0 0; }
+.ins-go:hover { color: var(--text); }
+.stats-split { align-items: stretch; }
+@media (min-width: 1024px) { .stats-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.ptable { list-style: none; margin: 0; padding: 0; display: grid; }
+.ptable > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 0; border-top: 1px solid var(--border); }
+.ptable > li:first-child { border-top: 0; padding-top: 4px; }
+.ptable-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ptable-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-variant-numeric: tabular-nums; }
+.ptable-nums span { display: flex; flex-direction: column; min-width: 0; font-size: 12px; }
+.ptable-nums b { font-size: 16px; font-weight: 600; white-space: nowrap; }
+.ptable-nums b + .delta-up, .ptable-nums b + .delta-down { font-size: 11.5px; }
+.ptable-nums i { font-style: normal; color: var(--muted); font-size: 12px; }
+@media (min-width: 640px) { .ptable > li { grid-template-columns: minmax(150px, 1fr) minmax(0, 1.6fr); align-items: center; column-gap: 16px; } .ptable > li .bar { grid-column: 1 / -1; } }
+.ptable .bar { height: 6px; }
+.bd-head { padding: 16px 20px 0; }
+.bd-head h2 { margin: 0; }
+.bd-bar { padding: 10px 20px 4px; }
+.bd-table td:first-child { max-width: 320px; }
+.bd-name { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.bd-name:hover .strong { text-decoration: underline; text-underline-offset: 2px; }
+.list .bd-name { padding: 2px 0; }
+.bd-logos { display: inline-flex; gap: 3px; vertical-align: -2px; }
+.bd-table tr.idle td, .list > li.idle { opacity: .6; }
+.bd-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 20px 16px; border-top: 1px solid var(--border); }
+.bd-foot:empty { display: none; }
+details.fold { padding: 0; }
+details.fold > summary { display: flex; align-items: center; gap: 12px; padding: 14px 18px; cursor: pointer; list-style: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold[open] > summary > svg:last-child { transform: rotate(180deg); }
+details.fold > .card { padding-top: 0; background: transparent; }
+.chip-soft { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); vertical-align: 1px; }
+details.fold-plain > summary { cursor: pointer; width: fit-content; }

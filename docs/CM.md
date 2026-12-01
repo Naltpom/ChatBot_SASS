@@ -83,6 +83,17 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   comptes). Relevé quotidien par compte (`cm_account_stats`) + vidéos (`cm_videos`). Compte déconnecté : ses chiffres sont supprimés (le compte, lui, reste : voir « États d'un compte »).
   `GET /api/cm/stats` renvoie toujours `metrics` = les `stats_metrics` de chaque plateforme du registre (Threads et
   Facebook compris, même sans compte de ce type) : le pied de page de Stats (site et app) les liste toutes.
+  Il renvoie aussi `groups` : une ligne par groupe visible ayant au moins un compte dans le périmètre, chiffres de ses
+  comptes additionnés (un compte de deux groupes compte dans les deux), `platforms`, mêmes `q` / `sort` / `order` que
+  le tableau par compte.
+- **Page Stats (site)**, de haut en bas : 4 chiffres clés (vues faites, abonnés, engagement, publications ; les vues
+  comparées à la période d'avant de même durée : `/overview` est lu sur 2 périodes quand elles tiennent dans 365 jours),
+  « À retenir » (2 à 4 phrases calculées dans le navigateur : meilleure vidéo, meilleur créneau s'il fait ≥ 1,3 fois la
+  moyenne, plateforme qui fait ≥ 40 % des vues, plus forte progression, comptes sans publication), courbe, « Par
+  plateforme » (dès 2 plateformes) à côté des meilleurs moments, tableau « Par groupe » (dès 2 groupes, bascule
+  Groupes / Comptes) ou « Par compte » (dès 2 comptes) : 10 lignes puis « Voir plus », lignes sans publication
+  repliées, une ligne choisit ce groupe / ce compte dans la barre « Afficher ». Vidéos qui marchent (6), puis replis :
+  exports TikTok Studio (provisoire) et sources des chiffres.
   `GET /api/cm/config` les donne aussi (`stats_metrics`) pour les cartes de plateforme du planning (site et app) ;
   le repli du registre commun (`shared/cm-core/platforms.ts` → `metrics`) est vérifié égal par
   `api/tests/test_cm_planning_menu.py`.
@@ -93,7 +104,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   publié, `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
   confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). `GET /calendar` donne la nature de
   la publication (`post_kind`, `item_count`) sur les cibles et sur les vidéos relevées d'une publication Chapote.
-- **Exports TikTok Studio** (Stats → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
+- **Exports TikTok Studio** (Stats → repli « Exports TikTok Studio » → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
   `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
   (Vue d'ensemble, Contenu, Spectateurs, Abonnés ; .xlsx ou .csv acceptés). Jours stockés dans `cm_export_days` (dates
   « 22 novembre » sans année : reconstituées à rebours depuis aujourd'hui), vidéos dans `cm_videos`. **L'API gagne
