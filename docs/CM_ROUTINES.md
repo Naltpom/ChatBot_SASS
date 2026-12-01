@@ -4,14 +4,35 @@ Une seule API pour Instagram, TikTok et YouTube : `https://cm.chapote.fr/api/cm`
 `Authorization: Bearer <CM_SERVICE_TOKEN>` (agit au nom de `CM_SERVICE_USER_EMAIL`). Le jeton ne s'écrit
 jamais dans un fichier commité, un log ou un message.
 
+## 0. `org_id` : un tiroir, plus une équipe (fusion du 01/12/2026, docs/CM_FUSION_SPEC.md)
+Dans cm, tout ce qui est à une personne (comptes, groupes, publications, Drive) est dans SON tiroir. Le paramètre
+`org_id` (requêtes et réponses) désigne un tiroir, relatif à la personne du jeton :
+- absent ou `null` : mon tiroir (celui de `CM_SERVICE_USER_EMAIL`) ; **c'est le cas normal des routines** ;
+- `-N` (négatif) : le tiroir de la personne N, qui m'a partagé un groupe (seulement les comptes de ce groupe, au rôle
+  du partage) ;
+- un `org_id` > 0 (ancienne équipe, ex. `3` dans les `cm.json` déjà commités) est **accepté et traduit pour toujours** :
+  équipe migrée → le tiroir de la personne qui a reçu ses données (moi : `null` ; une autre personne : `-N`, 404 sans
+  partage), même si l'équipe change ensuite de propriétaire sur chapote.fr. Avant la migration, une équipe qui a encore
+  des données cm garde l'ancien chemin (ses membres).
+- Les réponses (`GET /accounts`, `GET /posts`, `POST /posts`, `/spaces`…) donnent ce même identifiant relatif : après la
+  migration, `null` pour les comptes et publications de Nathan (jamais plus `3`).
+- `GET /spaces` → `[{org_id: null, …}]` (mon tiroir) puis un élément par personne qui m'a partagé un groupe
+  (`org_id: -N`, `name` « Comptes de <nom> », `owner: false`, `cm_role` = mon rôle le plus haut, `accounts` = nombre de
+  comptes partagés).
+- Un `slug` désigne un compte parmi TOUS ceux que le jeton voit : si deux comptes visibles ont le même (le mien et
+  celui d'une personne qui me l'a partagé), `POST /posts` et `POST /posts/{id}/targets` répondent **409** « Plusieurs
+  comptes « … » parmi vos comptes : donnez « account_id » » (jamais un choix au hasard) ; donner alors `account_id`
+  (ou l'`org_id` du bon tiroir).
+
 ## 1. Comptes : des noms lisibles, pas des numéros
-`GET /accounts?org_id=<espace>` → `[{platform, id, slug, name, can_publish, mode, …}]`. `slug` est le nom lisible
-et stable du compte : `instagram:@ghosthands.music`, `tiktok:@ghosthands.music`, `youtube:@ghosthandsmusic`
-(pseudo de la plateforme ; TikTok : lu auprès de TikTok au premier affichage). C'est lui qu'on écrit dans
-`compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Espaces : `GET /spaces`.
+`GET /accounts` (ou `?org_id=<tiroir>`, voir section 0) → `[{platform, id, slug, name, can_publish, mode, org_id, …}]`.
+`slug` est le nom lisible et stable du compte : `instagram:@ghosthands.music`, `tiktok:@ghosthands.music`,
+`youtube:@ghosthandsmusic` (pseudo de la plateforme ; TikTok : lu auprès de TikTok au premier affichage). C'est lui
+qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs visibles : `GET /spaces`.
 
 ## 2. Programmer une vidéo (au dépôt, pas à l'heure)
-1. `POST /posts` `{org_id, title, caption, file_name, video_size, ref, targets: [...]}` → `{post_id, part_count, part_size}`
+1. `POST /posts` `{org_id?, title, caption, file_name, video_size, ref, targets: [...]}` → `{post_id, part_count, part_size}`
+   - `org_id` : à omettre (mon tiroir) ; un ancien `3` est encore traduit (section 0).
    - `ref` (recommandé) : « compte/id » de la vidéo (le même que `infos.json` → `compte` + `id`). Relie la publication à
      sa vidéo du Drive (bibliothèque : « Programmée », fiche vidéo : lien Drive) et **refuse un doublon** : tant qu'une
      publication non annulée porte cette référence, `409 {"code": "duplicate_ref", "post_id": …}` (réutiliser ce post).
@@ -82,13 +103,13 @@ Le brouillon arrive **sans légende** : `targets[].options.title` contient la l�
   l'app TikTok **n'est pas supprimé** (l'API ne le permet pas) : le supprimer à la main.
 
 ### Retrouver ses publications : `GET /posts?ref_prefix=<compte>/`
-- Avec le jeton de service et sans `org_id` : recherche dans tous les espaces du jeton (perso + équipes) ;
-  avec `org_id` : cet espace seulement.
+- Avec le jeton de service et sans `org_id` : recherche dans tous les tiroirs que voit le jeton (le mien, ceux
+  partagés avec moi, et une équipe pas encore migrée) ; avec `org_id` : ce tiroir seulement (section 0).
 - `ref_prefix=kiwi/` : toutes les publications du compte kiwi ; `ref=kiwi/k12` : une seule. Sans `start`/`end`, **pas de
   fenêtre de dates** (avec : filtre sur l'heure des cibles).
 - `status=upcoming|published|failed` (cibles pas encore parties / publiées / en échec), `q`, `order=asc|desc`,
   `limit` (≤ 500) et pages par curseur (en-tête `X-Next-Cursor`, paramètre `cursor`), comme le planning.
-- Chaque post : `ref`, `org_id`, `rights`, `rights_note`, `rights_warning`, `status`, `archive {state: pending|ok|error, folder_url, error}`, `targets[]` avec `status`, `url`
+- Chaque post : `ref`, `org_id` (tiroir relatif au jeton : `null` = le mien), `rights`, `rights_note`, `rights_warning`, `status`, `archive {state: pending|ok|error, folder_url, error}`, `targets[]` avec `status`, `url`
   (lien de la publication), `external_id`, `published_at`, `error_message`.
 
 ### Poser une référence sur un post déjà créé : `PATCH /posts/{id}`
@@ -158,9 +179,10 @@ l'heure : la routine la publie elle-même (`GET /routine/due`, `GET /routine/tar
 `POST /routine/targets/{id}/claim`, puis `/done {url, external_id, published_at}` ou `/failed {message}`).
 
 ## 5. Commentaires (comptes Instagram)
-- Remonter : `POST /routine/comments` `{org_id, username, items: [{id, media_id, parent_id?, username, user_id?, text,
-  like_count, timestamp, video_title?, video_url?}]}` (n'importe quel compte Instagram de l'espace ; sans doublon).
-- Actions demandées dans cm (répondre, masquer, réponse privée) : `GET /routine/actions?org_id=` →
+- Remonter : `POST /routine/comments` `{org_id?, username, items: [{id, media_id, parent_id?, username, user_id?, text,
+  like_count, timestamp, video_title?, video_url?}]}` (n'importe quel compte Instagram du tiroir ; sans doublon ;
+  `org_id` à omettre pour mon tiroir, section 0).
+- Actions demandées dans cm (répondre, masquer, réponse privée) : `GET /routine/actions?org_id=` (même sens) →
   `[{id, account: "instagram:@…", username, comment_id, media_id, author, type: reply|hide|private_reply, text}]`,
   puis `POST /routine/actions/{id}/done?org_id=` `{ok: true}` ou `{ok: false, error}`.
 - Tant que la permission « commentaires » n'est pas accordée à cm par Meta, les actions sur les commentaires

@@ -5,12 +5,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { exchangeDriveOAuth } from '../api'
 import { Loading, Msg } from '../components/ui'
-import { useSession } from '../session'
 import { t } from '../i18n'
 import { DRIVE_RETURN_DEFAULT, takeDriveReturn } from '../drive-return'
 
 export default function DriveCallback() {
-  const { setOrg } = useSession()
   const [err, setErr] = useState('')
   const [target] = useState(takeDriveReturn)
   const once = useRef(false)
@@ -26,7 +24,7 @@ export default function DriveCallback() {
       return
     }
     exchangeDriveOAuth(code, state)
-      .then(r => { setOrg(r.org_id); window.location.replace(target) })   // espaces relus (stockage)
+      .then(() => window.location.replace(target))   // page relue : le Drive relié s'affiche
       .catch(e => setErr((e as Error).message))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (

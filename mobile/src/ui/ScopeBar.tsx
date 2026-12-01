@@ -12,10 +12,11 @@ import { avatarBadge, BADGE_KEYS, type Waiting } from '../lib/nav-logic'
 import { assistantAvailable } from '../lib/assistant'
 import { useCounters } from '../lib/counters'
 import { groupToken, useSession } from '../lib/session'
-import { Avatar, Button, Card, Chip, GroupDot, Icon, IconButton, Label, Row, SearchField, Sheet, Txt, type IconName } from './kit'
+import { Avatar, Button, Card, Chip, Icon, IconButton, Label, Row, SearchField, Sheet, Txt, type IconName } from './kit'
 import { space, useTheme } from './theme'
 import { showDialog } from './dialog'
 import { t } from '../lib/i18n'
+import { GroupAvatar, GroupAvatarOf } from './GroupAvatar'
 
 /** Texte de la sélection : « Tous », nom du groupe, « 3 groupes », nom du compte. */
 function useSelLabel(): string {
@@ -27,7 +28,6 @@ function useSelLabel(): string {
   }
   const gs = groups.filter(g => sel.includes(groupToken(g)))
   if (gs.length === 1) return gs[0].name
-  if (sel[0] === 'perso') return t('Mes comptes')
   return t('{n} groupes', { n: sel.length })
 }
 
@@ -45,7 +45,7 @@ export function PageTitle({ title, scoped }: { title: string; scoped?: boolean }
         style={{ minHeight: 44, justifyContent: 'center', maxWidth: 260 }}>
         <Txt bold size={17} numberOfLines={1}>{title}</Txt>
         <Row gap={4}>
-          {one ? <GroupDot color={one.color} size={8} /> : null}
+          {one ? <GroupAvatar group={one} size={14} /> : null}
           <Txt size={13} muted numberOfLines={1} style={{ flexShrink: 1 }}>{t('Afficher : {label}', { label })}</Txt>
           <Icon name="down" size={14} color={c.muted} />
         </Row>
@@ -140,7 +140,7 @@ export function InvitationCard({ inv }: { inv: Invitation }) {
   const done = async () => { await refresh(); await reloadGroups() }
   return (
     <Card>
-      <Row gap={8}><GroupDot color={inv.group_color} /><Txt bold style={{ flex: 1 }}>{inv.group_name}</Txt></Row>
+      <Row gap={8}><GroupAvatarOf id={inv.group_id} name={inv.group_name} color={inv.group_color} avatar_url={inv.group_avatar_url} size={28} known /><Txt bold style={{ flex: 1 }}>{inv.group_name}</Txt></Row>
       <Txt small muted>{t('{who} vous invite : {role}', { who: inv.invited_by || inv.owner || t('Quelqu’un'), role: inv.role_label ? t(inv.role_label) : '' })}{n ? ` · ${n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n })}` : ''}{inv.owner ? ` · ${t('chez {owner}', { owner: inv.owner })}` : ''}</Txt>
       <Row>
         <Button flex small kind="primary" title={t('Accepter')} onPress={async () => { try { await acceptInvitation(inv.id); await done() } catch (e: any) { showDialog(t('Erreur'), e?.message || '') } }} />
@@ -187,7 +187,7 @@ export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: ()
           <Row wrap>
             {groups.map(g => {
               const t = groupToken(g)
-              return <Chip key={t} label={g.name} selected={groupSel.includes(t)} left={<GroupDot color={g.color} />} onPress={() => toggleGroup(t)} />
+              return <Chip key={t} label={g.name} selected={groupSel.includes(t)} left={<GroupAvatar group={g} />} onPress={() => toggleGroup(t)} />
             })}
           </Row>
         </View>

@@ -2,7 +2,8 @@
 // Action principale : « Donner accès ». En haut, seulement s'il y en a : les invitations reçues (?invitation= la met
 // en avant). Puis Personnes · Mes groupes · Partagé avec moi, chaque vue seulement si elle a du contenu.
 // Paramètres : ?group=<id> ouvre un groupe, ?person=<e-mail> une personne, ?view=personnes|groupes|avec-moi.
-// Les groupes se créent et se gèrent ici (plus dans Comptes).
+// Les groupes se créent et se gèrent ici (plus dans Comptes) : photo, titre, description, membres. Partager = ajouter
+// quelqu'un à un groupe (fusion du 01/12/2026) : plus d'accès « tous les comptes » ni de compte seul.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
@@ -16,8 +17,10 @@ import { GiveAccessSheet, GroupEditor, GroupSheet, nComptes, PersonSheet } from 
 import { JoinByLink } from '../features/people/JoinByLink'
 import { filterPeople, hasPending, listTools, peopleByGroup, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View as Vue } from '../features/people/logic'
 import { showDialog } from '../ui/dialog'
-import { Avatar, Button, Card, Chip, Empty, Field, GroupDot, Icon, Label, Msg, Row, Screen, SearchField, Seg, Skeleton, Txt } from '../ui/kit'
+import { Avatar, Button, Card, Chip, Empty, Field, Icon, Label, Msg, Row, Screen, SearchField, Seg, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
+import { GroupAvatar, GroupAvatarOf } from '../ui/GroupAvatar'
+import { canLeaveAll, sharedGroupDescription } from '../core/groups.ts'
 
 const VIEW_LABEL: Record<Vue, string> = { personnes: 'Personnes', groupes: 'Mes groupes', 'avec-moi': 'Partagé avec moi' }
 type Note = { kind: 'ok' | 'err' | 'info'; text: string } | null
@@ -51,7 +54,7 @@ function Invitations({ list, highlight, onStart, onAnswered }: { list: Invitatio
         const n = Array.isArray(i.accounts) ? i.accounts.length : i.accounts
         return (
           <View key={i.id} style={{ gap: space.sm, paddingVertical: space.sm, borderRadius: 12, ...(i.id === highlight ? { backgroundColor: c.surface2, paddingHorizontal: space.sm } : {}) }}>
-            <Row gap={space.sm}><GroupDot color={i.group_color} /><Txt bold style={{ flex: 1 }} numberOfLines={1}>{i.group_name}</Txt></Row>
+            <Row gap={space.sm}><GroupAvatarOf id={i.group_id} name={i.group_name} color={i.group_color} avatar_url={i.group_avatar_url} size={28} known /><Txt bold style={{ flex: 1 }} numberOfLines={1}>{i.group_name}</Txt></Row>
             <Txt small muted>{[(i.invited_by || i.owner) && t('De {owner}', { owner: i.invited_by || i.owner }), nComptes(n), t(i.role_label)].filter(Boolean).join(' · ')}</Txt>
             <Row gap={space.sm}>
               <Button small flex title={t('Refuser')} onPress={() => answer(i, false)} />
@@ -116,10 +119,11 @@ function GroupsView({ groups, people, canCreate, onOpen, onCreate }: { groups: M
         return (
           <Card key={g.id} onPress={() => onOpen(g)} accessibilityLabel={g.name}>
             <Row gap={space.md}>
-              <GroupDot color={g.color} size={12} />
+              <GroupAvatar group={g} size={40} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Txt bold numberOfLines={1}>{g.name}</Txt>
-                <Txt small muted>{nComptes(g.accounts.length)} · {n === 0 ? t('pas partagé') : n > 1 ? t('{n} personnes', { n }) : t('{n} personne', { n })}</Txt>
+                <Txt small muted>{nComptes(g.accounts.length)} · {n === 0 ? t('pas partagé') : n > 1 ? t('{n} membres', { n }) : t('{n} membre', { n })}</Txt>
+                {g.description ? <Txt small muted numberOfLines={1}>{g.description}</Txt> : null}
               </View>
               <Icon name="right" size={16} color={c.faint} />
             </Row>
@@ -131,7 +135,7 @@ function GroupsView({ groups, people, canCreate, onOpen, onCreate }: { groups: M
 }
 
 function WithMeView({ list, onChanged }: { list: SharedWithMe[]; onChanged: (text: string) => void }) {
-  const { refresh, reloadGroups } = useSession()
+  const { refresh, reloadGroups, groups } = useSession()
   const [err, setErr] = useState('')
   const leave = (question: string, org: number, group?: number) => showDialog(question, undefined, [
     { text: t('Annuler'), style: 'cancel' },
@@ -151,22 +155,22 @@ function WithMeView({ list, onChanged }: { list: SharedWithMe[]; onChanged: (tex
             <Row gap={space.md}>
               <Avatar src={null} name={owner} />
               <View style={{ flex: 1 }}>
-                <Txt bold numberOfLines={1}>{t('De {owner}', { owner })}</Txt>
+                <Txt bold numberOfLines={1}>{t('Comptes de {name}', { name: owner })}</Txt>
                 <Txt small muted>{nComptes(s.accounts)} · {t(s.role_label)}</Txt>
               </View>
             </Row>
-            {s.full_access ? <Txt small>{t('Tous ses comptes')} · {t(s.full_access.role_label)}</Txt> : null}
             {s.groups.map(g => (
               <Row key={g.share_id} gap={space.sm}>
-                <GroupDot color={g.group_color} />
+                <GroupAvatarOf id={g.group_id} name={g.group_name} color={g.group_color} avatar_url={g.group_avatar_url} size={28} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Txt small bold numberOfLines={1}>{g.group_name}</Txt>
                   <Txt small muted>{nComptes(g.accounts)} · {t(g.role_label)}</Txt>
+                  {sharedGroupDescription(g, groups) ? <Txt small muted numberOfLines={2}>{sharedGroupDescription(g, groups)}</Txt> : null}
                 </View>
                 <Button small kind="ghost" title={t('Quitter')} onPress={() => leave(t('Quitter « {group} » ? Vous n’aurez plus accès à ses comptes.', { group: g.group_name }), s.org_id, g.group_id)} />
               </Row>
             ))}
-            {s.full_access || s.groups.length > 1
+            {canLeaveAll(s)
               ? <Button small kind="danger" title={t('Tout quitter')} style={{ alignSelf: 'flex-start' }} onPress={() => leave(t('Ne plus avoir accès à rien de ce que {owner} partage avec vous ?', { owner }), s.org_id)} />
               : null}
           </Card>
@@ -200,7 +204,7 @@ function DisplayName() {
 export default function People() {
   const router = useRouter()
   const params = useLocalSearchParams<{ group?: string; person?: string; invitation?: string; view?: string }>()
-  const { groups, accounts, spaces, invitations, reloadGroups, reloadInvitations } = useSession()
+  const { groups, accounts, invitations, reloadGroups, reloadInvitations } = useSession()
   const people = useLoad(() => getSharingPeople(), [], 'partage.people')
   const withMe = useLoad(() => getSharedWithMe(), [], 'partage.withme')
   const [note, setNote] = useState<Note>(null)
@@ -225,7 +229,7 @@ export default function People() {
   useEffect(() => { if (params.invitation) setHighlight(Number(params.invitation) || null) }, [params.invitation])
 
   const mine = (groups as ManagedGroup[]).filter(g => g.can_share)
-  const shareable = shareableAccounts(accounts, spaces)
+  const shareable = shareableAccounts(accounts)
   const peopleList = people.data || []
   const withMeList = withMe.data || []
   const v = views({ people: peopleList.length, groups: mine.length, withMe: withMeList.length, canCreate: shareable.length > 0 }, view)

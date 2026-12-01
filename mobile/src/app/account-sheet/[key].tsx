@@ -1,9 +1,10 @@
 // Fiche d'un compte (comme cm/src/pages/AccountSheet.tsx), key = « <platform>:<id> » : état et reconnexion,
 // chiffres, raccourcis, réglages de publication, groupes (gérés dans Partage), lien vers ses notifications,
-// puis, pour le propriétaire du compte seulement (spec §1.7 : l'administrateur de l'espace ou la personne qui
-// l'a connecté), « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
+// puis, pour le propriétaire du compte seulement (la personne à qui il appartient ; le serveur le dit par
+// `can_manage`), « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
 // Compte déconnecté (gardé, statut « disconnected ») : « Reconnecter » et, pour le propriétaire, « Supprimer les données ».
-// Chaque action vise l'espace du compte (a.org_id), jamais l'espace courant de la session.
+// Chaque action vise le tiroir du compte (a.org_id : null = le mien, -N = celui de la personne N), jamais celui
+// de la sélection.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { AppState, Linking, Pressable, StyleSheet, Switch, View } from 'react-native'
@@ -11,7 +12,7 @@ import { disconnect, openAuthorize, setYoutubeAccount, startOAuth, syncAccount, 
 import { canManage, canReconnect, getAllAccounts, isSuperadmin } from '../../lib/api-comptes'
 import { fmtDateTime, short } from '../../lib/format'
 import { useLoad, useSession } from '../../lib/session'
-import { Avatar, Button, Card, Delta, Empty, GroupDot, Icon, Label, Msg, Row, Screen, Skeleton, Stat, Txt } from '../../ui/kit'
+import { Avatar, Button, Card, Delta, Empty, Icon, Label, Msg, Row, Screen, Skeleton, Stat, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { ChangeOwnerSheet } from '../../features/accounts/components'
@@ -20,6 +21,8 @@ import { BROWSER_HINT, accountKind, akey, groupsOf, isDisconnected, parseAccount
 import { accountAccess, type AccountAccessPerson } from '../../lib/api-partage'
 import { FEATURES } from '../../lib/features'
 import { t } from '../../lib/i18n'
+import { GroupAvatar } from '../../ui/GroupAvatar'
+import { GroupEditor } from '../../features/people/components'
 
 const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
@@ -33,6 +36,7 @@ export default function AccountSheet() {
   const [msg, setMsg] = useState<Flash>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [owner, setOwner] = useState(false)
+  const [newGroup, setNewGroup] = useState(false)
   const [erasing, setErasing] = useState(false)
   const [browserHint, setBrowserHint] = useState(false)
   const ref = parseAccountKey(key)
@@ -195,13 +199,18 @@ export default function AccountSheet() {
             {mine.map(g => (
               <Pressable key={g.id} onPress={() => router.push({ pathname: '/people', params: { group: String(g.id) } })} accessibilityRole="link"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 999, backgroundColor: c.surface2 }}>
-                <GroupDot color={g.color} size={8} /><Txt small>{g.name}</Txt>
+                <GroupAvatar group={g} /><Txt small>{g.name}</Txt>
               </Pressable>
             ))}
           </Row>
         ) : <Txt small muted>{t('Dans aucun groupe.')}</Txt>}
+        {/* Partager = ajouter quelqu'un à un groupe : un compte seul se partage en créant un groupe avec lui (titre et
+            photo du compte proposés). Seulement pour mes comptes : un groupe ne contient que ceux de sa propriétaire. */}
+        {a.mine !== false && !gone ? <Button small icon="plus" title={t('Nouveau groupe avec ce compte')} style={{ alignSelf: 'flex-start' }} onPress={() => setNewGroup(true)} /> : null}
         <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Organiser en groupes et partager : Partage')}</Txt>
       </Card>
+      {newGroup ? <GroupEditor group={null} initialAccounts={[`${a.platform}:${a.id}`]} onClose={() => setNewGroup(false)}
+        onSaved={async g => { setNewGroup(false); await reloadGroups(); router.push({ pathname: '/people', params: { group: String(g.id) } }) }} /> : null}
 
       {gone ? null : <WhoHasAccess platform={a.platform} id={a.id} org={a.org_id ?? null} />}
 
@@ -225,10 +234,17 @@ export default function AccountSheet() {
   )
 }
 
-/** « Qui a accès » à ce compte (lu sur le serveur) ; masqué si la liste n'est pas lisible. Gestion dans Partage. */
+/** « Qui a accès » à ce compte : son propriétaire et les membres de ses groupes (avec le nom du groupe), lus sur le
+ *  serveur ; masqué si la liste n'est pas lisible. Gestion dans Partage. */
 function WhoHasAccess({ platform, id, org }: { platform: Platform; id: number; org: number | null }) {
   const router = useRouter()
   const { c } = useTheme()
+  const { groups } = useSession()
+  const via = (p: AccountAccessPerson) => {
+    if (p.owner) return t('Propriétaire')
+    const names = p.scope.groups.map(gid => groups.find(g => g.id === gid)?.name).filter(Boolean) as string[]
+    return names.length ? names.join(', ') : p.scope.groups.length ? t('Par un groupe') : null
+  }
   const [list, setList] = useState<AccountAccessPerson[] | null>(null)
   useEffect(() => {
     let alive = true
@@ -244,7 +260,7 @@ function WhoHasAccess({ platform, id, org }: { platform: Platform; id: number; o
           <Avatar src={null} name={p.name || p.email} size={32} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Txt numberOfLines={1} bold>{p.you ? t('Vous') : p.name || p.email}</Txt>
-            <Txt small muted numberOfLines={1}>{[t(ROLE_LABEL[p.role] || 'Lecture seule'), p.scope.all ? t('Tous les comptes') : t('Par partage'), p.pending ? t('En attente') : null].filter(Boolean).join(' · ')}</Txt>
+            <Txt small muted numberOfLines={1}>{[t(ROLE_LABEL[p.role] || 'Lecture seule'), via(p), p.pending ? t('En attente') : null].filter(Boolean).join(' · ')}</Txt>
           </View>
         </Row>
       ))}

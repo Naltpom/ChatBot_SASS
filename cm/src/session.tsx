@@ -1,9 +1,10 @@
 // Session (compte partagé avec chapote.fr : cookie httpOnly posé par l'API) et périmètre affiché.
-// Plus d'« espaces » visibles : « Tous » = mes comptes + les groupes partagés avec moi (tous espaces
-// confondus), ou quelques groupes, ou un seul compte. Gardé dans le navigateur.
-// `org` reste l'espace « où agir » (gestion, nouvelle publication) : celui du compte ou du groupe
-// choisi, sinon mon espace perso. Chaque action sur un élément utilise l'espace de son compte (`orgOf`).
-import { defaultSpace } from './core/spaces.ts'
+// Une personne = un tiroir (fusion du 01/12/2026, docs/CM_FUSION_SPEC.md) : « Tous » = mes comptes + ceux des groupes
+// partagés avec moi, ou quelques groupes, ou un seul compte. Gardé dans le navigateur.
+// `org` est le tiroir « où agir » : celui du compte ou du groupe choisi (null = le mien, -N = celui de la personne N),
+// sinon le mien (`homeDrawer` : pendant la transition, l'équipe qui porte encore mes comptes). Chaque action sur un
+// élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
+import { homeDrawer, ownerName } from './core/spaces.ts'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
@@ -30,13 +31,10 @@ interface SessionCtx {
   googleClientId: string | null
   appUrl: string
   config: Config | null
+  /** Mon tiroir (`org_id: null`, avec mon Drive) puis un par personne qui me partage des groupes (`org_id: -N`). */
   spaces: Space[]
-  /** Espaces utiles (avec des comptes, ou celui ouvert). En arrière-plan seulement. */
-  visibleSpaces: Space[]
-  /** Espace où agir (voir en tête). */
+  /** Tiroir où agir (voir en tête). */
   org: number | null
-  /** Change l'espace où agir (après une connexion de compte, de Drive…) ; garde le choix affiché. */
-  setOrg: (org: number | null) => void
   /** Tous mes groupes (les miens et ceux partagés avec moi), chacun avec son `org_id`. */
   groups: Group[]
   /** Groupes affichés (vide = tous). */
@@ -56,12 +54,12 @@ interface SessionCtx {
   /** Vrai une fois la liste des comptes lue (sinon « aucun compte » ne veut rien dire). */
   accountsReady: boolean
   caps: Capabilities | null
-  /** Espace d'un compte (pour agir sur un de ses éléments). */
+  /** Tiroir d'un compte (pour agir sur un de ses éléments). */
   orgOf: (platform: string, id: number) => number | null
   /** Mon rôle sur un compte. */
   roleOf: (platform: string, id: number) => CmRole
-  /** Nom d'espace affiché pour un groupe ou un compte qui n'est pas à moi (« de Nathan »), sinon null. */
-  ownerOf: (x: { org_id?: number | null }) => string | null
+  /** Nom du propriétaire d'un groupe ou d'un compte qui n'est pas à moi (« de Nathan »), sinon null. */
+  ownerOf: (x: { org_id?: number | null; owner_name?: string | null }) => string | null
   invitations: number
   /** Invitations reçues en attente (même lecture que le compteur) : /bienvenue et l'état « aucun compte ». */
   invitationList: Invitation[]
@@ -75,9 +73,11 @@ interface SessionCtx {
 }
 
 const Ctx = createContext<SessionCtx | null>(null)
-// « .v2 » (01/12/2026) : sélections et espace gardés avant « Tous les comptes » remis à zéro une fois.
+// « .v2 » (01/12/2026) : sélections gardées avant « Tous les comptes » remises à zéro une fois. Les numéros de
+// groupes ne changent pas avec la fusion : la sélection reste valable.
 const SEL_KEY = 'cm.sel.v2'
-const HOME_KEY = 'cm.org.v2'
+// Ancien « espace où agir » gardé par le navigateur : plus lu (mon tiroir par défaut), effacé une fois.
+const OLD_HOME_KEYS = ['cm.org.v2', 'cm.org']
 type Sel = { groups: number[]; account: string | null }
 
 function readSel(): Sel {
@@ -90,8 +90,8 @@ function readSel(): Sel {
 function writeSel(v: Sel) {
   try { localStorage.setItem(SEL_KEY, JSON.stringify(v)) } catch { /* stockage indisponible */ }
 }
-function readHome(): number | null {
-  try { const v = localStorage.getItem(HOME_KEY); return v ? Number(v) || null : null } catch { return null }
+function forgetOldHome() {
+  try { for (const k of OLD_HOME_KEYS) localStorage.removeItem(k) } catch { /* stockage indisponible */ }
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -103,7 +103,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [appUrl, setAppUrl] = useState('https://chapote.fr')
   const [config, setConfig] = useState<Config | null>(null)
   const [spaces, setSpaces] = useState<Space[]>([])
-  const [home, setHome] = useState<number | null>(readHome)
   const [groups, setGroups] = useState<Group[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [accountsReady, setAccountsReady] = useState(false)
@@ -132,7 +131,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const [c, s] = await Promise.all([getConfig(), getSpaces()])
       setConfig(c)
       setSpaces(s)
-      setHome(cur => (cur != null && !s.some(x => x.org_id === cur) ? null : cur))
     } catch {
       setMe(null)
       setLaunch(null)
@@ -201,6 +199,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    forgetOldHome()
     refresh()
     getLaunchStatus().then(st => setLaunchStatus(cur => cur ?? st)).catch(() => {})
     publicConfig().then(c => { setGoogle(c.google_client_id); setAppUrl(c.app_url) }).catch(() => {})
@@ -210,28 +209,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const byKey = useMemo(() => new Map(accounts.map(a => [`${a.platform}:${a.id}`, a])), [accounts])
   const orgOf = useCallback((platform: string, id: number) => byKey.get(`${platform}:${id}`)?.org_id ?? null, [byKey])
   const roleOf = useCallback((platform: string, id: number): CmRole => byKey.get(`${platform}:${id}`)?.role || 'admin', [byKey])
-  const ownerOf = useCallback((x: { org_id?: number | null }) => {
+  const ownerOf = useCallback((x: { org_id?: number | null; owner_name?: string | null }) => {
     if (x.org_id == null) return null
+    if (x.owner_name) return x.owner_name                 // groupe : nom de sa propriétaire, donné par le serveur
     const sp = spaces.find(s => s.org_id === x.org_id)
-    return sp && !sp.owner ? sp.owner_name || sp.name : null
-  }, [spaces])
+    if (sp) return ownerName(sp)
+    // Tiroir pas (encore) dans /spaces : le nom du propriétaire porté par un de ses comptes.
+    return accounts.find(a => a.org_id === x.org_id && a.mine === false)?.owner || null
+  }, [spaces, accounts])
 
   const account = sel.account
   const pickedGroups = groups.filter(g => sel.groups.includes(g.id))
   const group = !account && pickedGroups.length === 1 ? pickedGroups[0] : null
-  // Espace où agir : celui du compte / du groupe choisi, sinon celui gardé, sinon perso (ou le seul espace qui a des comptes).
+  // Tiroir où agir : celui du compte ou du groupe choisi, sinon le mien (pendant la transition, l'équipe qui porte
+  // encore mes comptes : `homeDrawer`, sinon la Bibliothèque et le Drive liraient mon tiroir vide).
   const org = useMemo(() => {
     if (account && byKey.has(account)) return byKey.get(account)!.org_id ?? null
     if (group) return group.org_id ?? null
-    // Règle commune avec l'app (src/core/spaces.ts) : l'espace gardé s'il a des comptes, sinon celui de mes comptes ;
-    // jamais un espace vide (cause du planning vide du 30/11/2026).
-    return defaultSpace(spaces, home)
-  }, [account, byKey, group, home, spaces])
-
-  const setOrg = (v: number | null) => {
-    setHome(v)
-    try { v == null ? localStorage.removeItem(HOME_KEY) : localStorage.setItem(HOME_KEY, String(v)) } catch { /* rien */ }
-  }
+    return homeDrawer(spaces)
+  }, [account, byKey, group, spaces])
   const setGroup = (id: number | null) => setSel({ groups: id == null ? [] : [id], account: null })
   const toggleGroup = (id: number) => setSel({ groups: sel.groups.includes(id) ? sel.groups.filter(x => x !== id) : [...sel.groups, id], account: null })
   const setAccount = (key: string | null) => setSel({ groups: key ? [] : sel.groups, account: key })
@@ -253,13 +249,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (pickedGroups.length) return { org: null, group: null, scope: pickedGroups.map(g => `group:${g.id}`).join(',') }
     return ALL
   }, [account, byKey, pickedGroups.map(g => g.id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
-  const visibleSpaces = useMemo(() => {
-    const v = spaces.filter(x => (x.accounts || 0) > 0 || x.org_id === org)
-    return v.length ? v : spaces.slice(0, 1)
-  }, [spaces, org])
 
   return (
-    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appUrl, config, spaces, visibleSpaces, org, setOrg, groups,
+    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appUrl, config, spaces, org, groups,
       picked: pickedGroups.map(g => g.id), group, setGroup, toggleGroup,
       account, setAccount, accounts, accountsReady, caps, orgOf, roleOf, ownerOf, invitations, invitationList,
       identity, setIdentity, reloadGroups, scope, refresh, signOut }}>
@@ -302,7 +294,8 @@ export function useLoad<T>(fn: (scope: Scope) => Promise<T>, deps: unknown[] = [
 export const clearCache = () => cache.clear()
 
 /** Ce que je peux faire. `canEdit` : publier sur au moins un compte affiché (ou le compte choisi) ;
- *  `canAdmin` : gérer l'espace où j'agis (comptes, groupes, bibliothèque). */
+ *  `canAdmin` : gérer le tiroir où j'agis (le mien : toujours ; celui d'une autre personne : jamais, le serveur
+ *  plafonne mon rôle à « Peut publier »). */
 export function useRole() {
   const { spaces, org, caps, account, roleOf } = useSession()
   const role = spaces.find(s => s.org_id === org)?.cm_role || 'admin'

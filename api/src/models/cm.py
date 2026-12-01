@@ -344,6 +344,10 @@ class CmGroup(Base):
     owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     name = Column(String(60), nullable=False)
     color = Column(String(20), nullable=True)
+    # Photo du groupe : par défaut celle de son premier compte ; une URL https choisie, ou l'image envoyée
+    # (rangée dans le volume média, servie par GET /api/cm/groups/{id}/avatar).
+    avatar_url = Column(Text, nullable=True)
+    description = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -719,3 +723,15 @@ class CmProfile(Base):
     locale = Column(String(10), nullable=True)           # fr | en
     web_seen_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmMigratedTeam(Base):
+    """Équipe migrée vers le tiroir de son propriétaire (services/cm_fusion : « une personne = un seul tiroir »).
+    Pour cm, elle n'est plus jamais une équipe : son `org_id` (anciens clients, routines, modules TikTok / YouTube de
+    l'Espace client chapote.fr) désigne toujours le tiroir de son propriétaire, même si une ligne y réapparaît. Sans
+    cette marque, une seule ligne écrite plus tard avec cet `org_id` ferait repasser toute l'équipe sur l'ancien chemin."""
+    __tablename__ = "cm_migrated_teams"
+
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)   # au moment de la migration
+    migrated_at = Column(DateTime, default=utcnow, nullable=False)

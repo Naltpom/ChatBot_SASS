@@ -38,6 +38,7 @@ from src.services import cm_notif_catalog as catalog
 from src.services import auth_sessions, cm_notif_prefs, web_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
+from src.services import cm_access
 
 router = APIRouter(prefix="/api/cm", tags=["cm-notifications"], dependencies=[Depends(cm_launch_gate)])
 
@@ -163,7 +164,7 @@ async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Op
         exc = prefs.account_mode(platform, acc.id)
         accounts.append({"key": f"{platform}:{acc.id}", "platform": platform, "id": acc.id,
                          "name": cm.account_name(platform, acc), "avatar_url": cm.account_avatar(platform, acc),
-                         "org_id": acc.organization_id, "needs_reconnect": bool(acc.needs_reconnect),
+                         "org_id": cm_access.space_of(acc, user.id), "needs_reconnect": bool(acc.needs_reconnect),
                          "mode": exc["mode"], "off": exc["off"],
                          "types": cm_notif_prefs.account_types(platform, ig_mode)})
     types = []

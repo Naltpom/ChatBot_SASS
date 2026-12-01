@@ -8,7 +8,9 @@ ni client_secret ni jeton.
 Scoping tenant : `org_id` absent = espace perso de l'utilisateur ; sinon il
 faut être MEMBRE de l'organisation (pas de passe-droit superadmin : le staff
 n'utilise pas les comptes TikTok des clients). Un compte / une publication d'un
-autre tenant répond 404 (anti-énumération).
+autre tenant répond 404 (anti-énumération). Ce chemin par équipe est celui de
+l'Espace client chapote.fr (`teams=True`) ; cm.chapote.fr range tout dans le
+tiroir d'une personne (voir `_tenant`).
 
 Jeton de service : les routes de publication (config, comptes, creator-info,
 posts) acceptent aussi `Authorization: Bearer <TIKTOK_SERVICE_TOKEN>`, qui agit
@@ -113,7 +115,7 @@ class Tenant:
     def __init__(self, org_id: Optional[int], owner_user_id: Optional[int], role: Optional[str]):
         self.org_id = org_id
         self.owner_user_id = owner_user_id
-        self.role = role   # rôle dans l'org (None = espace perso)
+        self.role = role   # rôle dans l'org (None = tiroir d'une personne)
         # Droits cm (services/cm_access.enrich) : admin | editor | viewer, périmètre de comptes.
         self.user_id: Optional[int] = owner_user_id
         self.cm_role = "admin"
@@ -124,13 +126,68 @@ class Tenant:
     def key(self) -> str:
         return f"org:{self.org_id}" if self.org_id else f"user:{self.owner_user_id}"
 
+    @property
+    def space_id(self) -> Optional[int]:
+        """Identifiant de tiroir tel que l'API l'émet pour la personne qui lit (`org_id` des réponses) : null pour
+        son propre tiroir, -N pour le tiroir de la personne N (partagé avec elle). Une équipe qui a encore des
+        données cm (transition, avant la migration) garde son identifiant."""
+        if self.org_id:
+            return self.org_id
+        if self.owner_user_id is None or self.owner_user_id == self.user_id:
+            return None
+        return -self.owner_user_id
+
     def where(self, model):
         if self.org_id:
             return model.organization_id == self.org_id
         return model.owner_user_id == self.owner_user_id
 
 
-async def _tenant(db: AsyncSession, user: User, org_id: Optional[int]) -> Tenant:
+NOT_FOUND_SPACE = "Comptes introuvables"
+
+
+async def _drawer(db: AsyncSession, user: User, owner_id: int) -> Tenant:
+    """Tiroir de la personne `owner_id` vu par `user` : le sien (administrateur de tout), ou celui d'une autre
+    personne, restreint aux groupes qu'elle lui a partagés (services/cm_access.enrich). Aucun partage : 404."""
+    from src.services import cm_access
+    if owner_id == user.id:
+        return await cm_access.enrich(db, Tenant(None, user.id, None), user, None)
+    t = await cm_access.enrich(db, Tenant(None, owner_id, None), user, None)
+    if getattr(t, "no_access", False):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND_SPACE)
+    return t
+
+
+async def _team_drawer(db: AsyncSession, user: User, org_id: int, owner_id: int) -> Tenant:
+    """Espace client chapote.fr (`teams=True`), équipe migrée : le tiroir de son propriétaire. Un membre de l'équipe
+    y voit les comptes des groupes qu'on lui a partagés ; sans aucun groupe, une liste vide (il reste membre de
+    l'équipe pour ses chatbots), sans droit d'y connecter ni d'y publier. Qui n'est pas membre : 404."""
+    from src.services import cm_access
+    if owner_id == user.id:
+        return await cm_access.enrich(db, Tenant(None, user.id, None), user, None)
+    t = await cm_access.enrich(db, Tenant(None, owner_id, None), user, None)
+    if getattr(t, "no_access", False) and await get_membership(org_id, user, db) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation introuvable")
+    return t
+
+
+async def _team_tenant(db: AsyncSession, user: User, org_id: int) -> Tenant:
+    """Ancien chemin d'une équipe : il faut en être membre (Membership), sinon 404."""
+    from src.services import cm_access
+    membership = await get_membership(org_id, user, db)
+    if membership is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation introuvable")
+    return await cm_access.enrich(db, Tenant(org_id, None, membership.role), user, membership.role)
+
+
+async def _tenant(db: AsyncSession, user: User, org_id: Optional[int], *, teams: bool = False) -> Tenant:
+    """Tiroir demandé par `org_id` (null = le mien ; -N = celui de la personne N, partagé avec moi).
+
+    Un `org_id` > 0 (anciens clients, routines) désigne une équipe : tant qu'elle a encore des données cm (avant la
+    migration), elle garde l'ancien chemin (Membership) ; sinon il est traduit en son propriétaire (moi : mon tiroir ;
+    une autre personne : son tiroir, s'il m'a partagé des groupes ; sinon 404). `teams=True` : modules TikTok et
+    YouTube de l'Espace client chapote.fr, qui gardent leurs équipes (aucune traduction), sauf une équipe migrée
+    (services/cm_fusion) : ses comptes sont dans le tiroir de son propriétaire, lu à sa place (_team_drawer)."""
     from src.services import cm_access
     if org_id is None:
         scope = cm_access.SCOPE.get()
@@ -141,17 +198,31 @@ async def _tenant(db: AsyncSession, user: User, org_id: Optional[int]) -> Tenant
             finally:
                 cm_access.SCOPE.set(scope)
         return await cm_access.enrich(db, Tenant(None, user.id, None), user, None)
-    membership = await get_membership(org_id, user, db)
-    if membership is None:
+    if org_id < 0:                            # jamais envoyé par chapote.fr : même sens partout
+        return await _drawer(db, user, -org_id)
+    migrated = await cm_access.migrated_owner(db, org_id)
+    if migrated is not None:
+        # Équipe migrée (services/cm_fusion) : toujours le tiroir de son propriétaire, y compris pour les modules
+        # TikTok / YouTube de chapote.fr (ses comptes et publications y sont passés ; une connexion y arrive aussi).
+        return await (_team_drawer(db, user, org_id, migrated) if teams else _drawer(db, user, migrated))
+    if teams or await cm_access.team_has_cm_data(db, org_id):
+        return await _team_tenant(db, user, org_id)
+    owner_id = await cm_access.team_owner(db, org_id)
+    if owner_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation introuvable")
-    return await cm_access.enrich(db, Tenant(org_id, None, membership.role), user, membership.role)
+    return await _drawer(db, user, owner_id)
 
 
 async def _tenant_of(db: AsyncSession, user: User, row) -> Optional[Tenant]:
-    """Tenant d'une ligne (compte/post) si l'utilisateur y a accès, sinon None."""
+    """Tenant d'une ligne (compte, publication, groupe…) si l'utilisateur y a accès, sinon None : mon tiroir pour mes
+    lignes ; le tiroir d'une autre personne (restreint aux groupes qu'elle m'a partagés) pour les siennes ; l'équipe
+    (ancien chemin, Membership) pour une ligne d'équipe pas encore migrée."""
     from src.services import cm_access
     if row.owner_user_id is not None:
-        return await cm_access.enrich(db, Tenant(None, user.id, None), user, None) if row.owner_user_id == user.id else None
+        if row.owner_user_id == user.id:
+            return await cm_access.enrich(db, Tenant(None, user.id, None), user, None)
+        t = await cm_access.enrich(db, Tenant(None, row.owner_user_id, None), user, None)
+        return None if getattr(t, "no_access", False) else t
     membership = await get_membership(row.organization_id, user, db)
     if not membership:
         return None
@@ -166,13 +237,19 @@ async def _get_account(db: AsyncSession, user: User, account_id: int) -> tuple[T
     return acc, tenant
 
 
-async def _get_post(db: AsyncSession, user: User, post_id: int, *, lock: bool = False) -> TikTokPost:
+async def _get_post(db: AsyncSession, user: User, post_id: int, *, lock: bool = False, edit: bool = False) -> TikTokPost:
+    """Publication visible : celle d'un compte que l'utilisateur voit (dans un tiroir partagé, seulement les comptes
+    des groupes partagés avec lui ; sinon 404). `edit` : envoi, morceaux, annulation, il faut pouvoir publier sur ce
+    compte (cm_access.require_publish)."""
     stmt = select(TikTokPost).where(TikTokPost.id == post_id)
     if lock:
         stmt = stmt.with_for_update()
     post = (await db.execute(stmt)).scalar_one_or_none()
-    if post is None or await _tenant_of(db, user, post) is None:
+    tenant = await _tenant_of(db, user, post) if post is not None else None
+    if tenant is None or not cm_access.account_allowed(tenant, "tiktok", post.tiktok_account_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
+    if edit:
+        cm_access.require_publish(tenant, "tiktok", post.tiktok_account_id)
     return post
 
 
@@ -272,14 +349,15 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
     """URL d'autorisation TikTok. Le state est un JWT signé (tenant + utilisateur
     + jti), valable 10 min et consommé une seule fois au retour."""
     _require_enabled()
-    if getattr(body, "app", "cm") == "cm":       # cm.chapote.fr : avec les autres comptes de la personne
+    cm_app = getattr(body, "app", "cm") == "cm"
+    if cm_app:      # cm.chapote.fr : dans mon tiroir, ou dans celui du propriétaire du groupe visé
         body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)
-    tenant = await _tenant(db, user, body.org_id)
+    tenant = await _tenant(db, user, body.org_id, teams=not cm_app)
     grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
     if not await oauth_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives de connexion TikTok. Réessayez dans une heure.")
-    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id,
+    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.space_id,
                      "jti": uuid.uuid4().hex, "app": body.app, "grp": grp},
                     timedelta(seconds=STATE_TTL_SECONDS))
     return {"authorize_url": tt.authorize_url(state, body.app)}
@@ -310,7 +388,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         await cm_debug.record("tiktok.exchange.failed", user_id=user.id, state=cm_debug.state_info(claims),
                               why=f"lancée par {claims.get('sub')}, terminée par {user.id}, usage {claims.get('scope')}")
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    tenant = await _tenant(db, user, claims.get("org"))
+    tenant = await _tenant(db, user, claims.get("org"), teams=claims.get("app") != "cm")
     grp = await cm_access.connect_group(db, tenant, claims.get("grp"), explicit_only=True)
     if not await state_store.claim(claims["jti"]):
         await cm_debug.record("tiktok.exchange.failed", user_id=user.id, state=cm_debug.state_info(claims),
@@ -364,7 +442,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     await db.commit()
     from src.services import cm_journeys
     await cm_journeys.milestone(db, user, cm_journeys.ACCOUNT_CONNECTED)
-    return {"account": _account_out(acc, tenant, user), "org_id": tenant.org_id}
+    return {"account": _account_out(acc, tenant, user), "org_id": tenant.space_id}
 
 
 # --------------------------------------------------------------------------
@@ -374,7 +452,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
 @router.get("/accounts")
 async def list_accounts(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_tiktok_user)):
-    tenant = await _tenant(db, user, org_id)
+    tenant = await _tenant(db, user, org_id, teams=True)
     accounts = (await db.execute(
         select(TikTokAccount).where(tenant.where(TikTokAccount), TikTokAccount.revoked_at.is_(None))
         .order_by(TikTokAccount.created_at)
@@ -474,7 +552,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db),
     """Clic « Publier » : valide la demande et prépare la réception de la vidéo."""
     _require_enabled()
     acc, tenant = await _get_account(db, user, body.account_id)
-    cm_access.require(tenant, "edit", explicit_only=True)
+    cm_access.require_publish(tenant, "tiktok", acc.id)      # rôle sur CE compte (groupes partagés)
     if acc.needs_reconnect:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte TikTok doit être reconnecté.")
     needed = "video.publish" if body.mode == "direct" else "video.upload"
@@ -533,7 +611,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db),
 async def upload_part(post_id: int, index: int, request: Request,
                       db: AsyncSession = Depends(get_db), user: User = Depends(get_tiktok_user)):
     """Reçoit le morceau `index` de la vidéo (corps brut, envoi séquentiel)."""
-    post = await _get_post(db, user, post_id, lock=True)
+    post = await _get_post(db, user, post_id, lock=True, edit=True)
     if post.status != POST_RECEIVING or not post.tmp_path:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'attend plus de vidéo.")
     start = index * PART_SIZE
@@ -568,7 +646,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db),
     """Vidéo reçue : validation serveur (format, taille, durée, options du
     créateur), puis envoi à TikTok en tâche de fond."""
     _require_enabled()
-    post = await _get_post(db, user, post_id, lock=True)
+    post = await _get_post(db, user, post_id, lock=True, edit=True)
     if post.status != POST_RECEIVING:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication a déjà été envoyée.")
     if post.received_bytes != post.video_size or not post.tmp_path:
@@ -617,7 +695,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db),
 async def cancel_post(post_id: int, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_tiktok_user)):
     """Annule une publication dont la vidéo est encore en cours d'envoi vers Chapote."""
-    post = await _get_post(db, user, post_id, lock=True)
+    post = await _get_post(db, user, post_id, lock=True, edit=True)
     if post.status != POST_RECEIVING:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication ne peut plus être annulée.")
     tiktok_jobs._fail(post, "cancelled", "Publication annulée.")
@@ -628,14 +706,18 @@ async def cancel_post(post_id: int, db: AsyncSession = Depends(get_db),
 @router.get("/posts")
 async def list_posts(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                      user: User = Depends(get_tiktok_user)):
-    tenant = await _tenant(db, user, org_id)
+    tenant = await _tenant(db, user, org_id, teams=True)
+    # Tiroir partagé : seulement les publications (et les noms) des comptes des groupes partagés avec moi.
+    allowed = getattr(tenant, "allowed", None)
+    stmt = select(TikTokPost).where(tenant.where(TikTokPost))
+    if allowed is not None:
+        stmt = stmt.where(TikTokPost.tiktok_account_id.in_([a for p, a in allowed if p == "tiktok"] or [-1]))
     posts = (await db.execute(
-        select(TikTokPost).where(tenant.where(TikTokPost))
-        .order_by(TikTokPost.created_at.desc(), TikTokPost.id.desc()).limit(100)
+        stmt.order_by(TikTokPost.created_at.desc(), TikTokPost.id.desc()).limit(100)
     )).scalars().all()
     accounts = {a.id: a for a in (await db.execute(
         select(TikTokAccount).where(tenant.where(TikTokAccount))
-    )).scalars().all()}
+    )).scalars().all() if cm_access.account_allowed(tenant, "tiktok", a.id)}
     return [_post_out(p, accounts.get(p.tiktok_account_id)) for p in posts]
 
 

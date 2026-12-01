@@ -683,8 +683,10 @@ async def routine_comments(body: RoutineComments, db: AsyncSession = Depends(get
     acc = (await db.execute(select(InstagramAccount).where(
         tenant.where(InstagramAccount), InstagramAccount.revoked_at.is_(None),
         func.lower(InstagramAccount.username) == body.username.strip().lstrip("@").lower()))).scalars().first()
-    if acc is None:
+    # Tiroir partagé (jeton de service d'une personne invitée) : seulement les comptes de ses groupes partagés.
+    if acc is None or not cm_access.account_allowed(tenant, "instagram", acc.id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram inconnu parmi vos comptes.")
+    cm_access.require_account(tenant, "instagram", acc.id, "edit")
     return {"saved": await inbox.ingest_routine(db, acc, body.items)}
 
 
@@ -693,10 +695,12 @@ async def routine_actions(org_id: Optional[int] = Query(None), db: AsyncSession 
                           user: User = Depends(get_routine_user)):
     """Réponses / masquages / réponses privées demandés dans cm pour les comptes gérés par la routine."""
     tenant = await _tenant(db, user, org_id)
-    rows = (await db.execute(select(CmComment, InstagramAccount).join(
-        InstagramAccount, InstagramAccount.id == CmComment.account_id).where(
-        CmComment.platform == "instagram", tenant.where(CmComment), CmComment.pending_action.is_not(None)
-    ).order_by(CmComment.updated_at).limit(100))).all()
+    stmt = select(CmComment, InstagramAccount).join(InstagramAccount, InstagramAccount.id == CmComment.account_id).where(
+        CmComment.platform == "instagram", tenant.where(CmComment), CmComment.pending_action.is_not(None))
+    allowed = getattr(tenant, "allowed", None)
+    if allowed is not None:            # tiroir partagé : seulement les comptes des groupes partagés
+        stmt = stmt.where(CmComment.account_id.in_([a for p, a in allowed if p == "instagram"] or [-1]))
+    rows = (await db.execute(stmt.order_by(CmComment.updated_at).limit(100))).all()
     return [{"id": c.id, "username": a.username, "account": cm.account_slug("instagram", a), "comment_id": c.external_id, "media_id": c.media_id,
              "author": c.author, "type": (c.pending_action or {}).get("type"), "text": (c.pending_action or {}).get("text")}
             for c, a in rows]
@@ -713,8 +717,10 @@ async def routine_action_done(comment_id: int, body: ActionDone, org_id: Optiona
     tenant = await _tenant(db, user, org_id)
     c = await db.get(CmComment, comment_id)
     if c is None or not ((tenant.org_id and c.organization_id == tenant.org_id)
-                         or (not tenant.org_id and c.owner_user_id == tenant.owner_user_id)):
+                         or (not tenant.org_id and c.owner_user_id == tenant.owner_user_id)) \
+            or not cm_access.account_allowed(tenant, c.platform, c.account_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Commentaire introuvable")
+    cm_access.require_account(tenant, c.platform, c.account_id, "edit")
     act = c.pending_action or {}
     if not act:
         return {"ok": True}

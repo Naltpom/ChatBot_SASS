@@ -16,7 +16,7 @@ import { PlatformLogo } from './PlatformLogo'
 import { useDesktop } from '../hooks'
 import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
 import { NotificationBell } from './NotificationBell'
-import { Avatar, Brand, GroupDot, Icon, Sheet, type IconName } from './ui'
+import { Avatar, Brand, Icon, Sheet, type IconName } from './ui'
 import { ADMIN_ENABLED, WHATS_NEW_ENABLED } from '../features'
 import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, type Waiting } from '../nav'
 import { TooYoungScreen } from './TooYoung'
@@ -25,6 +25,7 @@ import { useNewsUnseen } from '../news'
 import { takeWelcomeReturn } from '../onboarding'
 import { t } from '../i18n'
 import { AppVersion } from './AppVersion'
+import { GroupAvatar } from './GroupAvatar'
 
 // Barre du bas (téléphone) : Planning · Stats · « + » · Commentaires (compteur) · Bibliothèque.
 // Le reste est rangé dans la feuille « Moi » de l'avatar.
@@ -116,7 +117,7 @@ function ScopeBar() {
         <div className="scopebar-in">
           <button type="button" className="fchip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
                   aria-label={t('Afficher : {label}. Changer', { label: sel })}>
-            {oneGroup && <GroupDot color={oneGroup.color} />}
+            {oneGroup && <GroupAvatar group={oneGroup} />}
             {t('Afficher : {label}', { label: sel })}<Icon name="down" size={14} />
           </button>
         </div>
@@ -139,7 +140,7 @@ function ScopeBar() {
           return r.g ? (
             <button key={k} type="button" className="fchip" aria-pressed={on} onClick={() => pick({ group: r.g.id, account: null })}
                     title={`${r.g.accounts.length > 1 ? t('Groupe · {n} comptes', { n: r.g.accounts.length }) : t('Groupe · {n} compte', { n: r.g.accounts.length })}${owner ? t(' · partagé par {owner}', { owner }) : ''}`}>
-              <GroupDot color={r.g.color} />{r.g.name}{pins.includes(k) && <span className="sr-only"> {t('(épinglé)')}</span>}
+              <GroupAvatar group={r.g} />{r.g.name}{pins.includes(k) && <span className="sr-only"> {t('(épinglé)')}</span>}
             </button>
           ) : (
             <button key={k} type="button" className="fchip fchip-acc" aria-pressed={on} onClick={() => pick({ group: null, account: accKey(r.a) })}

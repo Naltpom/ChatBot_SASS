@@ -64,6 +64,29 @@ async def _source(db: AsyncSession, tenant: Tenant, source_id: int) -> CmSource:
     return s
 
 
+FOLDER_ROLE = "Votre niveau sur le groupe de ce dossier ({}) ne permet pas de modifier ses vidéos."
+
+
+def _require_folder_edit(tenant: Tenant, src: CmSource) -> None:
+    """Écrire dans un dossier (vidéos, relecture, brouillons) : « Peut publier » ou Admin sur le groupe auquel il est
+    rattaché. Dans un tiroir partagé, le rôle sur le tiroir (le plus haut de mes groupes) ne suffit pas : « Peut
+    publier » sur le groupe A ne donne rien sur le dossier du groupe B partagé en « Lecture seule »."""
+    cm_access.require(tenant, "edit")
+    if getattr(tenant, "group_ids", None) is None:
+        return                          # tout le tiroir : le rôle vérifié ci-dessus vaut pour chaque dossier
+    role = cm_access.role_for_group(tenant, src.group_id) if src.group_id is not None else "viewer"
+    if cm_access.LEVEL.get(role, 0) < 1:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, FOLDER_ROLE.format(cm_access.ROLE_LABEL.get(role, role)))
+
+
+def _editable_sources_clause(tenant: Tenant):
+    """Condition SQL « brouillon d'un dossier où je peux écrire » (None : tous ceux du tiroir)."""
+    if getattr(tenant, "group_ids", None) is None:
+        return None
+    groups = [g for g in tenant.group_ids if cm_access.LEVEL.get(cm_access.role_for_group(tenant, g), 0) >= 1]
+    return CmProposal.source_id.in_(select(CmSource.id).where(CmSource.group_id.in_(groups or [-1])))
+
+
 async def _check_group(db: AsyncSession, tenant: Tenant, group_id: Optional[int]) -> Optional[int]:
     if group_id is None:
         return None
@@ -87,8 +110,12 @@ async def _identities_out(db: AsyncSession, user: User) -> dict:
                              .order_by(CmGoogleIdentity.created_at))).scalars().all()
     return {
         "account_email": user.email,
-        "identities": [{"id": i.id, "email": i.email, "org_id": i.organization_id, "created_at": i.created_at.isoformat() + "Z"}
-                       for i in rows],
+        # Tiroir relatif à la personne qui lit (null : le sien), comme toutes les sorties : une équipe sans données
+        # cm (migrée, ou de chatbots) devient le tiroir de son propriétaire ; une équipe pas encore migrée garde son
+        # identifiant.
+        "identities": [{"id": i.id, "email": i.email,
+                        "org_id": await cm_access._space_of_org(db, user, i.organization_id) if i.organization_id else None,
+                        "created_at": i.created_at.isoformat() + "Z"} for i in rows],
     }
 
 
@@ -108,8 +135,11 @@ async def add_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
     adresse vérifiée) : les dossiers partagés au robot depuis cette adresse sont reliés tout seuls."""
     if not await ident_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d’essais : réessayez dans une heure.")
+    team = None
     if body.org_id is not None:
-        cm_access.require(await _tenant(db, user, body.org_id), "admin")   # admin de l'équipe
+        t = await _tenant(db, user, body.org_id)
+        cm_access.require(t, "admin")                                      # mon tiroir, ou admin de l'équipe
+        team = t.org_id                                                    # tiroir d'une personne : aucune équipe
     try:
         claims = await verify_google_id_token(body.credential)
     except GoogleAuthError as e:
@@ -123,7 +153,7 @@ async def add_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
         row = CmGoogleIdentity(user_id=user.id, email=email)
         db.add(row)
     row.google_sub = claims.get("sub")
-    row.organization_id = body.org_id
+    row.organization_id = team
     await db.commit()
     return await _identities_out(db, user)
 
@@ -138,9 +168,12 @@ async def update_identity(identity_id: int, body: IdentityPatch, db: AsyncSessio
     row = await db.get(CmGoogleIdentity, identity_id)
     if row is None or row.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Adresse introuvable")
+    team = None
     if body.org_id is not None:
-        cm_access.require(await _tenant(db, user, body.org_id), "admin")
-    row.organization_id = body.org_id
+        t = await _tenant(db, user, body.org_id)
+        cm_access.require(t, "admin")
+        team = t.org_id
+    row.organization_id = team
     await db.commit()
     return await _identities_out(db, user)
 
@@ -217,6 +250,7 @@ async def scan_now(source_id: int, org_id: Optional[int] = Query(None), db: Asyn
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "edit")
     src = await _source(db, tenant, source_id)
+    _require_folder_edit(tenant, src)
     if not await scan_limiter.check(f"{src.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Dossier relu il y a peu : réessayez dans quelques minutes.")
     result = await lib.scan_source(db, src)
@@ -327,7 +361,7 @@ async def library_elsewhere(org_id: Optional[int] = Query(None), db: AsyncSessio
     here = await _tenant(db, user, org_id)
     out = []
     for t in await acc._all_tenants(db, user):
-        if (t.org_id or None) == (here.org_id or None):
+        if t.key == here.key:
             continue
         ids = [s.id for s in (await db.execute(select(CmSource).where(t.where(CmSource), CmSource.revoked_at.is_(None)))).scalars()
                if acc.group_allowed(t, s.group_id)]
@@ -336,7 +370,7 @@ async def library_elsewhere(org_id: Optional[int] = Query(None), db: AsyncSessio
         n = (await db.execute(select(func.count()).select_from(CmAsset).where(
             CmAsset.source_id.in_(ids), CmAsset.removed_at.is_(None)))).scalar() or 0
         if n:
-            out.append({"org_id": t.org_id, "folders": len(ids), "videos": n})
+            out.append({"org_id": t.space_id, "folders": len(ids), "videos": n})
     return out
 
 
@@ -369,6 +403,7 @@ async def update_asset(asset_id: int, body: AssetPatch, org_id: Optional[int] = 
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "edit")
     a, src = await _asset(db, tenant, asset_id)
+    _require_folder_edit(tenant, src)
     if body.title is not None:
         a.title = body.title.strip() or None
     if body.caption is not None:
@@ -513,10 +548,10 @@ async def save_recipe(source_id: int, body: RecipeIn, org_id: Optional[int] = Qu
     return {"source": lib.source_out(src), "proposed": proposed}
 
 
-async def _proposal_out(db: AsyncSession, p: CmProposal, names: dict[str, str]) -> dict:
+async def _proposal_out(db: AsyncSession, p: CmProposal, names: dict[str, str], uid: Optional[int] = None) -> dict:
     a = await db.get(CmAsset, p.asset_id)
     src = await db.get(CmSource, p.source_id)
-    return {"id": p.id, "org_id": p.organization_id, "status": p.status, "title": p.title, "caption": p.caption,
+    return {"id": p.id, "org_id": cm_access.space_of(p, uid), "status": p.status, "title": p.title, "caption": p.caption,
             "scheduled_at": cm.iso(p.scheduled_at), "when_from": p.when_from,
             "accounts": [{"key": k, "name": names.get(k), "platform": k.split(":")[0]} for k in p.accounts or [] if k in names],
             "asset": lib.asset_out(a, src) if a else None, "created_at": cm.iso(p.created_at),
@@ -555,7 +590,7 @@ async def list_proposals(response: Response, org_id: Optional[int] = Query(None)
         src = await db.get(CmSource, p.source_id)
         if src is None or not cm_access.group_allowed(tenant, src.group_id):
             continue
-        out.append(await _proposal_out(db, p, accounts))
+        out.append(await _proposal_out(db, p, accounts, user.id))
     return out
 
 
@@ -607,8 +642,8 @@ async def get_proposal(proposal_id: int, org_id: Optional[int] = Query(None),
     if tenant is None:
         tenant = await _tenant(db, user, org_id)
     accounts, _ = await _names(db, tenant)
-    out = await _proposal_out(db, await _proposal(db, tenant, proposal_id), accounts)
-    out["org_id"] = tenant.org_id
+    out = await _proposal_out(db, await _proposal(db, tenant, proposal_id), accounts, user.id)
+    out["org_id"] = tenant.space_id
     return out
 
 
@@ -626,8 +661,11 @@ async def archive_proposals(body: ArchiveIn, org_id: Optional[int] = Query(None)
     cm_access.require(tenant, "edit")
     conds = [tenant.where(CmProposal), CmProposal.status == "open"]
     if body.source_id is not None:
-        await _source(db, tenant, body.source_id)
+        _require_folder_edit(tenant, await _source(db, tenant, body.source_id))
         conds.append(CmProposal.source_id == body.source_id)
+    editable = _editable_sources_clause(tenant)       # tiroir partagé : seulement les dossiers de mes groupes modifiables
+    if editable is not None:
+        conds.append(editable)
     scope = await _proposal_scope(db, tenant, group_id)
     if scope is not None:
         conds.append(scope)
@@ -670,7 +708,8 @@ async def launch_proposal(proposal_id: int, body: LaunchIn, db: AsyncSession = D
                         options=opts.get(k) or {}) for k in (p.accounts or [])]
     if not targets:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce brouillon ne vise aucun compte : ouvrez-le pour choisir.")
-    body_post = PostIn(org_id=p.organization_id, title=(p.title or (asset.title if asset else None) or "Vidéo")[:200],
+    # Tiroir du brouillon tel que create_post l'attend (null = le mien, -N = celui de la personne N).
+    body_post = PostIn(org_id=tenant.space_id, title=(p.title or (asset.title if asset else None) or "Vidéo")[:200],
                        caption=p.caption or "", asset_id=p.asset_id, targets=targets)
     out = await create_post(body_post, db=db, user=user)
     p = await db.get(CmProposal, proposal_id)
@@ -687,6 +726,10 @@ async def dismiss_proposal(proposal_id: int, org_id: Optional[int] = Query(None)
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "edit")
     p = await _proposal(db, tenant, proposal_id)
+    src = await db.get(CmSource, p.source_id)
+    if src is None or not cm_access.group_allowed(tenant, src.group_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Brouillon introuvable")
+    _require_folder_edit(tenant, src)
     p.status = "dismissed"
     await db.commit()
     return {"ok": True}
@@ -723,7 +766,7 @@ async def drive_oauth_start(body: DriveStartIn, db: AsyncSession = Depends(get_d
     cm_access.require(tenant, "admin")
     if not await drive_oauth_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez dans une heure.")
-    state = _encode({"sub": str(user.id), "scope": DRIVE_STATE_SCOPE, "org": tenant.org_id, "jti": uuid.uuid4().hex,
+    state = _encode({"sub": str(user.id), "scope": DRIVE_STATE_SCOPE, "org": tenant.space_id, "jti": uuid.uuid4().hex,
                      "name": (body.name or "").strip() or None},
                     timedelta(seconds=600))
     return {"authorize_url": cm_archive.authorize_url(state)}
@@ -765,7 +808,7 @@ async def drive_oauth_exchange(body: DriveExchangeIn, request: Request, response
     # accès bêta, session normale : services/cm_provisional.py).
     from src.services import cm_provisional
     await cm_provisional.on_drive_connected(db, user, request, response)
-    return {**cm_archive.link_out(link), "org_id": tenant.org_id}
+    return {**cm_archive.link_out(link), "org_id": tenant.space_id}
 
 
 @router.delete("/drive/archive")

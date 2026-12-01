@@ -1,4 +1,12 @@
-"""Droits dans cm.chapote.fr : rôles d'équipe, limitation par groupes, comptes uniques, transferts.
+"""Droits dans cm.chapote.fr : tiroir d'une personne, partage par groupes, comptes uniques, transferts.
+
+Tiroir (docs/CM_FUSION_SPEC.md) : tout ce qui est à une personne (comptes, groupes, publications, Drive…) est dans
+SON tiroir, `Tenant(org_id=None, owner_user_id=elle)`, où elle est administratrice de tout. Le tiroir d'une autre
+personne O, vu par moi, est restreint aux groupes que O m'a partagés (partages acceptés) : mêmes règles que le
+« membre limité à des groupes » d'avant (comptes visibles, rôle par compte et par groupe, rôle plafonné à
+« Peut publier »). Dans l'API, `org_id` désigne un tiroir : null = le mien, -N = celui de la personne N ; un
+`org_id` > 0 (équipe, anciens clients) est traduit en son propriétaire. Une équipe qui a encore des données cm
+(avant la migration) garde l'ancien chemin décrit ci-dessous.
 
 Rôles (dans une équipe ; l'espace perso est toujours « admin ») :
 - admin  : connecte / retire les comptes et dossiers, gère groupes et membres. Un admin de
@@ -14,8 +22,9 @@ plafonne à « editor ») ; ce qu'un admin de groupe peut faire en plus passe pa
 - admin du groupe : publier, répondre, inviter sur ce groupe et régler les niveaux, y ajouter SES propres
   comptes (ceux qu'il a connectés), en retirer un compte ;
 - administrateur de l'espace (qui seul crée les groupes) : en plus, renommer / supprimer le groupe ;
-- propriétaire du compte (administrateur de l'espace, ou la personne qui l'a connecté) : seul à pouvoir le
-  déconnecter, en changer le propriétaire ou changer ses réglages (owns_account).
+- propriétaire du compte (la personne à qui est le tiroir ; dans une équipe pas encore migrée, son administrateur ou
+  la personne qui l'a connecté) : seul à pouvoir le déconnecter, en changer le propriétaire ou changer ses réglages
+  (owns_account).
 
 Un compte TikTok / YouTube / Instagram n'est connecté que dans UN espace Chapote. Pour le
 déplacer : transfert par un admin de son espace (immédiat vers un de ses espaces, sinon
@@ -75,11 +84,17 @@ LABEL = {"tiktok": "Ce compte TikTok", "youtube": "Cette chaîne YouTube", "inst
 # --------------------------------------------------------------------------
 
 async def enrich(db: AsyncSession, tenant, user, membership_role: Optional[str]):
-    """Ajoute au tenant : user_id, cm_role, group_ids (None = tous), allowed (None = tous)."""
+    """Ajoute au tenant : user_id, cm_role, group_ids (None = tous), allowed (None = tous).
+    Mon tiroir : administrateur de tout. Tiroir d'une autre personne : restreint à ses groupes partagés avec moi
+    (`no_access` vrai s'il n'y en a aucun). Équipe (ancien chemin) : rôle et limites de la ligne CmMemberRole."""
     tenant.user_id = user.id
     tenant.cm_role, tenant.group_ids, tenant.allowed = "admin", None, None
     tenant.cm_explicit = False
-    if not tenant.org_id or membership_role == "admin":
+    if not tenant.org_id:
+        if tenant.owner_user_id != user.id:
+            await _shared_drawer(db, tenant, user)
+        return tenant
+    if membership_role == "admin":
         return tenant
     email = (user.email or "").lower()
     row = (await db.execute(select(CmMemberRole).where(
@@ -135,6 +150,46 @@ async def enrich(db: AsyncSession, tenant, user, membership_role: Optional[str])
     return tenant
 
 
+def _my_shares(user):
+    """Condition « partage accepté qui me vise » : par mon identifiant, ou par mon adresse tant que le partage n'est
+    rattaché à personne (jamais un partage accepté par quelqu'un d'autre)."""
+    from sqlalchemy import and_, or_
+    email = (user.email or "").lower()
+    return and_(CmGroupShare.status == "accepted",
+                or_(CmGroupShare.user_id == user.id, and_(CmGroupShare.user_id.is_(None), CmGroupShare.email == email)))
+
+
+async def _shared_drawer(db: AsyncSession, tenant, user) -> None:
+    """Tiroir de la personne `tenant.owner_user_id` vu par `user` : seulement les comptes des groupes qu'elle lui a
+    partagés (acceptés), avec le rôle de chaque groupe ; jamais administrateur de tout le tiroir (rôle plafonné à
+    « Peut publier », comme un membre limité à des groupes). Aucun partage : `no_access`."""
+    rows = (await db.execute(select(CmGroupShare.group_id, CmGroupShare.role, CmGroupShare.keywords)
+                             .join(CmGroup, CmGroup.id == CmGroupShare.group_id)
+                             .where(CmGroup.owner_user_id == tenant.owner_user_id, CmGroup.organization_id.is_(None),
+                                    _my_shares(user)))).all()
+    group_roles: dict = {}
+    for gid, role, _ in rows:
+        group_roles[gid] = _top(group_roles.get(gid), role if role in LEVEL else "viewer")
+    tenant.cm_explicit = True
+    tenant.group_roles = group_roles
+    tenant.keyword_groups = {gid for gid, role, kw in rows if role == "admin" or (role == "editor" and kw)}
+    tenant.group_ids = sorted(group_roles)
+    tenant.legacy_role = "viewer"
+    roles: dict = {}
+    keyword_accounts: set = set()
+    for gid, p, a in (await db.execute(select(CmGroupAccount.group_id, CmGroupAccount.platform, CmGroupAccount.account_id)
+                                       .where(CmGroupAccount.group_id.in_(list(group_roles) or [-1])))).all():
+        roles[(p, a)] = _top(roles.get((p, a)), group_roles[gid])
+        if gid in tenant.keyword_groups:
+            keyword_accounts.add((p, a))
+    tenant.allowed = set(roles)
+    tenant.account_roles = roles
+    tenant.keyword_accounts = keyword_accounts
+    tenant.no_access = not group_roles
+    top = max(group_roles.values(), key=lambda r: LEVEL.get(r, 0)) if group_roles else "viewer"
+    tenant.cm_role = _cap(top)
+
+
 def _top(a: Optional[str], b: str) -> str:
     """Le plus haut des deux rôles."""
     return b if LEVEL.get(b, 0) > LEVEL.get(a, -1) else a
@@ -177,18 +232,33 @@ def require_account(tenant, platform: str, account_id: int, need: str = "edit") 
                             f"Votre niveau sur ce compte ({ROLE_LABEL.get(role, role)}) ne permet pas de {NEED_LABEL[need]}.")
 
 
+def require_publish(tenant, platform: str, account_id: int) -> None:
+    """Modules TikTok / YouTube de l'Espace client : publier sur ce compte (ou toucher à une de ses publications). Il
+    faut « Peut publier » ou Admin sur le compte lui-même (rôle par groupe partagé : « Lecture seule » sur ce groupe,
+    « Peut publier » sur un autre ne suffit pas). Un membre d'équipe à qui aucun rôle cm n'a été donné garde l'ancien
+    droit de l'Espace client (`explicit_only`)."""
+    require(tenant, "edit", explicit_only=True)
+    if getattr(tenant, "cm_explicit", False):
+        require_account(tenant, platform, account_id, "edit")
+
+
 def can_edit_account(tenant, platform: str, account_id: int) -> bool:
     """Visible et modifiable (rôle « Peut publier » ou admin sur ce compte)."""
     return account_allowed(tenant, platform, account_id) and LEVEL.get(role_for(tenant, platform, account_id), 0) >= 1
 
 
 def owns_account(tenant, platform: str, acc, user) -> bool:
-    """Propriétaire du compte : l'administrateur de l'espace où il est connecté, ou la personne qui l'a connecté
-    (tant qu'elle peut le modifier). Seul lui le déconnecte, en change le propriétaire ou change ses réglages."""
+    """Propriétaire du compte : seul lui le déconnecte, en change le propriétaire ou change ses réglages.
+    Dans un tiroir, c'est la personne à qui est le tiroir, et elle seule : un compte connecté dans le groupe d'une
+    autre personne est à cette personne (docs/CM_FUSION_SPEC.md, « Connexion d'un compte »), même pour l'admin du
+    groupe qui l'y a connecté. Dans une équipe pas encore migrée : son administrateur, ou la personne qui a connecté
+    le compte (tant qu'elle peut le modifier)."""
     if getattr(tenant, "multi", False):
         # Vue combinée (?scope=) : on juge dans l'espace du compte.
         sub = next((t for t in tenant.tenants if _same_tenant(acc, t)), None)
         return sub is not None and owns_account(sub, platform, acc, user)
+    if not getattr(tenant, "org_id", None) and getattr(tenant, "owner_user_id", None) is not None:
+        return tenant.owner_user_id == user.id
     if getattr(tenant, "cm_role", "admin") == "admin" or getattr(tenant, "role", None) == "admin":
         return True
     return getattr(acc, "connected_by_user_id", None) == user.id and can_edit_account(tenant, platform, acc.id)
@@ -248,25 +318,75 @@ def _same_tenant(row, tenant) -> bool:
     return row.owner_user_id == tenant.owner_user_id
 
 
-async def home_org(db: AsyncSession, user, org_id: Optional[int], group_id: Optional[int] = None) -> Optional[int]:
-    """Où ranger un compte connecté « dans mes comptes » (org_id None = comptes perso). Pas d'« espace » à choisir
-    pour la personne : si ses comptes perso sont vides alors que ses comptes sont dans l'UNIQUE équipe dont elle est
-    propriétaire (créée en coulisse au premier partage), le nouveau compte les y rejoint. Sinon : inchangé."""
-    if org_id is not None or group_id is not None:
-        return org_id
+def space_of(row, user_id: Optional[int]) -> Optional[int]:
+    """Identifiant de tiroir d'une ligne (compte, groupe, publication…) pour la personne `user_id` : null si elle est
+    à elle, -N si elle est à la personne N ; une ligne d'équipe pas encore migrée garde l'identifiant de l'équipe."""
+    org = getattr(row, "organization_id", None)
+    if org:
+        return org
+    owner = getattr(row, "owner_user_id", None)
+    return None if owner is None or owner == user_id else -owner
+
+
+def _cm_team_models():
+    """Tables PROPRES à cm (les mêmes que la migration, services/cm_fusion.CM_ONLY_MODELS) : une équipe qui a encore
+    une ligne dans l'une d'elles garde l'ancien chemin (Membership) jusqu'à la migration. Les comptes et publications
+    TikTok / YouTube n'en font pas partie : une équipe qui n'a qu'eux peut être une équipe de l'Espace client
+    chapote.fr, hors de cm (son `org_id` désigne le tiroir de son propriétaire, et /spaces ne la montre pas)."""
+    from src.services.cm_fusion import CM_ONLY_MODELS
+    return CM_ONLY_MODELS
+
+
+def team_has_cm_data_clause(org_col):
+    """Condition SQL « l'équipe `org_col` garde l'ancien chemin » (voir team_has_cm_data), pour une requête."""
+    from sqlalchemy import and_, exists, or_
+    from src.models.cm import CmMigratedTeam
+    conds = [exists().where(m.organization_id == org_col) for m in _cm_team_models()]
+    return and_(or_(*conds), ~exists().where(CmMigratedTeam.organization_id == org_col))
+
+
+async def team_has_cm_data(db: AsyncSession, org_id: int) -> bool:
+    """Vrai si l'équipe garde l'ancien chemin (Membership) : elle a encore des données propres à cm (comptes
+    Instagram, Threads ou Facebook, déconnectés compris, groupes, publications cm, Drive, rôles cm…) et n'a pas été
+    migrée. Une équipe migrée (CmMigratedTeam) désigne toujours le tiroir de son propriétaire, même si une ligne y
+    réapparaît (connexion depuis chapote.fr, écriture concurrente) : sinon cette seule ligne ferait repasser toute
+    l'équipe sur l'ancien chemin."""
+    from sqlalchemy import literal
+    return bool((await db.execute(select(team_has_cm_data_clause(literal(org_id))))).scalar())
+
+
+async def migrated_owner(db: AsyncSession, org_id: int) -> Optional[int]:
+    """Personne qui a reçu les données d'une équipe migrée (services/cm_fusion), sinon None. C'est celle notée au
+    moment de la migration : un changement de propriétaire fait ensuite sur chapote.fr (transfer-owner) ne déplace
+    pas les comptes, donc ne change pas le tiroir que désigne l'`org_id` de l'équipe."""
+    from src.models.cm import CmMigratedTeam
     from src.models.user import Organization
-    for m in MODELS.values():
-        if (await db.execute(select(m.id).where(m.owner_user_id == user.id, m.organization_id.is_(None),
-                                                m.revoked_at.is_(None)).limit(1))).first():
-            return None
-    teams = []
-    for oid in (await db.execute(select(Organization.id).where(Organization.owner_user_id == user.id,
-                                                                Organization.is_active.is_(True)))).scalars():
-        for m in MODELS.values():
-            if (await db.execute(select(m.id).where(m.organization_id == oid, m.revoked_at.is_(None)).limit(1))).first():
-                teams.append(oid)
-                break
-    return teams[0] if len(teams) == 1 else None
+    return (await db.execute(select(func.coalesce(CmMigratedTeam.owner_user_id, Organization.owner_user_id))
+                             .select_from(CmMigratedTeam)
+                             .join(Organization, Organization.id == CmMigratedTeam.organization_id, isouter=True)
+                             .where(CmMigratedTeam.organization_id == org_id))).scalar()
+
+
+async def team_owner(db: AsyncSession, org_id: int) -> Optional[int]:
+    """Propriétaire d'une équipe (None si elle n'existe pas) : un `org_id` > 0 sans données cm désigne son tiroir."""
+    from src.models.user import Organization
+    org = await db.get(Organization, org_id)
+    return org.owner_user_id if org is not None else None
+
+
+async def home_org(db: AsyncSession, user, org_id: Optional[int], group_id: Optional[int] = None) -> Optional[int]:
+    """Où ranger un compte connecté depuis cm (identifiant de tiroir à passer à `_tenant`) : toujours dans mon
+    tiroir ; si la connexion vise un groupe, dans le tiroir du propriétaire de ce groupe (le compte entre dans son
+    groupe : c'est lui qui en est propriétaire, et son Drive qui reçoit les vidéos). Pendant la transition, une
+    équipe qui a encore des données cm, désignée par son `org_id` ou par le groupe visé, garde l'ancien chemin."""
+    if group_id is not None:
+        g = await db.get(CmGroup, group_id)
+        if g is None:
+            return None                        # connect_group répondra « Groupe introuvable »
+        return space_of(g, user.id)
+    if org_id is not None and org_id > 0 and await team_has_cm_data(db, org_id):
+        return org_id
+    return None
 
 
 async def taken_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str], tenant, *, username: Optional[str] = None):
@@ -283,11 +403,23 @@ async def taken_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str]
 
 
 async def _space_label(db: AsyncSession, row, user) -> Optional[str]:
-    """Où est déjà le compte, SEULEMENT si c'est chez l'utilisateur (ses comptes, ou ceux d'une équipe dont il est
-    membre) ; sans le mot « espace » (un seul ensemble de comptes par personne dans l'interface)."""
-    from src.models.user import Membership, Organization
+    """Où est déjà le compte, SEULEMENT si l'utilisateur le voit (ses comptes, ceux d'une personne qui lui a partagé un
+    groupe qui le contient, ou ceux d'une équipe dont il est membre) ; sans le mot « espace »."""
+    from src.models.user import Membership, Organization, User
     if row.owner_user_id is not None:
-        return "vos comptes" if row.owner_user_id == user.id else None
+        if row.owner_user_id == user.id:
+            return "vos comptes"
+        platform = next((p for p, m in MODELS.items() if isinstance(row, m)), None)
+        seen = platform is not None and (await db.execute(
+            select(CmGroupShare.id).join(CmGroup, CmGroup.id == CmGroupShare.group_id)
+            .join(CmGroupAccount, CmGroupAccount.group_id == CmGroup.id)
+            .where(CmGroup.owner_user_id == row.owner_user_id, CmGroupAccount.platform == platform,
+                   CmGroupAccount.account_id == row.id, _my_shares(user)).limit(1))).first() is not None
+        if not seen:
+            return None
+        owner = await db.get(User, row.owner_user_id)
+        name = ((owner.name or "").strip() or owner.email) if owner else None
+        return f"les comptes de {name}" if name else None
     m = (await db.execute(select(Organization.name).join(Membership, Membership.organization_id == Organization.id)
                           .where(Membership.user_id == user.id, Organization.id == row.organization_id))).scalar_one_or_none()
     return f"les comptes de « {m} »" if m else None
@@ -416,6 +548,10 @@ class MultiTenant:
         self.multi = True
 
     @property
+    def space_id(self) -> Optional[int]:
+        return None
+
+    @property
     def key(self) -> str:
         return "multi:" + ",".join(sorted(t.key for t in self.tenants))
 
@@ -426,12 +562,22 @@ class MultiTenant:
 
 
 async def _all_tenants(db: AsyncSession, user) -> list:
+    """Tous les tiroirs que je vois : le mien, puis celui de chaque personne qui m'a partagé un groupe (accepté), puis
+    (transition) chaque équipe dont je suis membre et qui a encore des données cm."""
     from src.models.user import Membership
-    from src.routers.tiktok import _tenant
-    out = [await _tenant(db, user, None)]
+    from src.routers.tiktok import Tenant, _team_tenant
+    out = [await enrich(db, Tenant(None, user.id, None), user, None)]
+    owners = (await db.execute(select(CmGroup.owner_user_id).join(CmGroupShare, CmGroupShare.group_id == CmGroup.id)
+                               .where(CmGroup.organization_id.is_(None), CmGroup.owner_user_id != user.id, _my_shares(user))
+                               .distinct().order_by(CmGroup.owner_user_id))).scalars().all()
+    for owner in owners:
+        t = await enrich(db, Tenant(None, owner, None), user, None)
+        if not getattr(t, "no_access", False):
+            out.append(t)
     for oid in (await db.execute(select(Membership.organization_id).where(Membership.user_id == user.id)
                                  .order_by(Membership.organization_id))).scalars():
-        out.append(await _tenant(db, user, oid))
+        if await team_has_cm_data(db, oid):
+            out.append(await _team_tenant(db, user, oid))
     return out
 
 
@@ -445,10 +591,12 @@ async def _visible(db: AsyncSession, tenant) -> set:
 
 
 async def resolve_scope(db: AsyncSession, user, scope: str) -> MultiTenant:
-    """`scope` : « all » (ou vide) | liste « perso », « org:12 », « org:12/group:3 » (ou « group:3 »),
-    « acc:tiktok:7 », séparés par des virgules. Chaque élément est vérifié : 404 s'il n'est pas visible."""
+    """`scope` : « all » (ou vide) | liste de jetons séparés par des virgules, chacun vérifié (404 s'il n'est pas
+    visible) : « perso » (mon tiroir), « user:N » ou « -N » (tiroir de la personne N), « org:N » (équipe : traduite en
+    son propriétaire si elle n'a plus de données cm), suivis ou non de « /group:G » ; « group:G » (tiroir du groupe) ;
+    « acc:tiktok:7 » (le compte, où qu'il soit visible)."""
     tenants = await _all_tenants(db, user)
-    by_key = {t.org_id: t for t in tenants}
+    by_key = {t.space_id: t for t in tenants}
     visible = {t.key: await _visible(db, t) for t in tenants}
     picked, allowed = {}, set()
     tokens = [x.strip() for x in (scope or "").split(",") if x.strip()]
@@ -457,16 +605,24 @@ async def resolve_scope(db: AsyncSession, user, scope: str) -> MultiTenant:
             picked[t.key] = t
             allowed |= visible[t.key]
         return MultiTenant(user.id, list(picked.values()), allowed)
+    unset = object()
     for tok in tokens:
-        org_id, group_id, acc = None, None, None
-        parts = tok.split("/")
+        space, group_id, acc = unset, None, None
         try:
-            for part in parts:
+            for part in tok.split("/"):
                 kind, _, val = part.partition(":")
                 if kind == "perso" and not val:
-                    org_id = None
+                    space = None
                 elif kind == "org":
-                    org_id = int(val)
+                    space = await _space_of_org(db, user, int(val))
+                elif kind == "user":
+                    n = int(val)
+                    space = None if n == user.id else -n
+                elif kind.startswith("-") and not val:
+                    n = -int(kind)
+                    if n <= 0:
+                        raise ValueError
+                    space = None if n == user.id else -n
                 elif kind == "group":
                     group_id = int(val)
                 elif kind == "acc":
@@ -478,13 +634,15 @@ async def resolve_scope(db: AsyncSession, user, scope: str) -> MultiTenant:
                     raise ValueError
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Périmètre invalide : « {tok} ».")
-        if group_id is not None and org_id is None and not tok.startswith("perso"):
+        if group_id is not None and space is unset:
             g = await db.get(CmGroup, group_id)
-            org_id = g.organization_id if g is not None else -1
-        if acc is not None and "org:" not in tok and not tok.startswith("perso"):
+            space = space_of(g, user.id) if g is not None else unset
+        if space is not unset:
+            t = by_key.get(space)
+        elif acc is not None and group_id is None:
             t = next((t for t in tenants if acc in visible[t.key]), None)
         else:
-            t = by_key.get(org_id)
+            t = None                                # groupe inconnu
         if t is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"Périmètre introuvable : « {tok} ».")
         items = visible[t.key]
@@ -504,16 +662,32 @@ async def resolve_scope(db: AsyncSession, user, scope: str) -> MultiTenant:
     return MultiTenant(user.id, list(picked.values()), allowed)
 
 
+async def _space_of_org(db: AsyncSession, user, org_id: int):
+    """Jeton « org:N » (ou équipe gardée sur une ligne) : l'équipe elle-même tant qu'elle a des données cm, sinon le
+    tiroir de son propriétaire (pour une équipe migrée, celui qui a reçu ses données)."""
+    if org_id <= 0:
+        return None if -org_id == user.id else org_id
+    if await team_has_cm_data(db, org_id):
+        return org_id
+    owner = await migrated_owner(db, org_id) or await team_owner(db, org_id)
+    if owner is None:
+        return org_id                       # inconnue : introuvable plus loin
+    return None if owner == user.id else -owner
+
+
 async def _group_accounts(db: AsyncSession, group_id: int) -> set:
     return {(p, a) for p, a in (await db.execute(select(CmGroupAccount.platform, CmGroupAccount.account_id)
                                                  .where(CmGroupAccount.group_id == group_id))).all()}
 
 
-async def recompute_member(db: AsyncSession, org_id: int, email: str, removed: tuple = ()) -> None:
-    """Après l'acceptation (ou le retrait) d'un partage de groupe : membre de l'équipe (en arrière-plan), limité aux
-    groupes partagés acceptés. Le rôle de chaque groupe s'applique à ses seuls comptes (enrich) : la ligne
+async def recompute_member(db: AsyncSession, org_id: Optional[int], email: str, removed: tuple = ()) -> None:
+    """Groupe d'une équipe qui a encore des données cm (ancien chemin, jusqu'à la migration) : après l'acceptation (ou
+    le retrait) d'un partage, membre de l'équipe (en arrière-plan), limité aux groupes partagés acceptés. Groupe du
+    tiroir d'une personne : rien (le partage accepté suffit, enrich le lit). Le rôle de chaque groupe s'applique à ses seuls comptes (enrich) : la ligne
     CmMemberRole ne garde que la liste des groupes, son rôle ne sert qu'aux accès donnés avant le partage par groupe."""
     from src.models.user import Membership, User
+    if not org_id:
+        return                                   # groupe du tiroir d'une personne : ni équipe ni Membership
     email = email.lower()
     groups = (await db.execute(select(CmGroupShare.group_id).join(CmGroup, CmGroup.id == CmGroupShare.group_id)
                                .where(CmGroup.organization_id == org_id, CmGroupShare.email == email,
@@ -568,7 +742,8 @@ def check_group_connect(tenant, group_id: Optional[int], platform: str, acc) -> 
 
 
 async def attach_to_group(db: AsyncSession, group_id: Optional[int], platform: str, acc) -> None:
-    """Compte qui vient d'être connecté pour un groupe : il y entre (une fois)."""
+    """Compte qui vient d'être connecté pour un groupe : il y entre (une fois). La photo du groupe n'est jamais une
+    copie de celle du compte (les interfaces montrent la photo actuelle du premier compte, voir groupPhotos)."""
     if group_id is None:
         return
     if acc.id is None:
@@ -578,7 +753,6 @@ async def attach_to_group(db: AsyncSession, group_id: Optional[int], platform: s
         CmGroupAccount.account_id == acc.id))).scalar_one_or_none()
     if exists is None:
         db.add(CmGroupAccount(group_id=group_id, platform=platform, account_id=acc.id))
-
 
 
 async def _tenant_for_group(db: AsyncSession, user, g):

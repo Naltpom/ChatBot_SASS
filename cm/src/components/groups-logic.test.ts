@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addableToGroup, filterAccounts, filterPeople, groupReturn, listTools, lockedSpace, peopleByGroup, platformsOf, readParams,
+  addableToGroup, filterAccounts, filterPeople, groupReturn, listTools, peopleByGroup, platformsOf, readParams,
   sectionsByGroup, shareableAccounts, toggleAll, views, type AccountLike, type PersonLike,
 } from './groups-logic.ts'
 
-const acc = (platform: AccountLike['platform'], id: number, org_id: number | null = null, name = `${platform}${id}`): AccountLike => ({ platform, id, org_id, name })
+const acc = (platform: AccountLike['platform'], id: number, org_id: number | null = null, name = `${platform}${id}`): AccountLike =>
+  ({ platform, id, org_id, name, mine: org_id === null })
 
 test('outils de liste selon le nombre d’éléments', () => {
   assert.deepEqual(listTools(5), { chips: false, search: false, sections: false })
@@ -14,25 +15,17 @@ test('outils de liste selon le nombre d’éléments', () => {
   assert.deepEqual(listTools(50), { chips: true, search: true, sections: true })
 })
 
-test('comptes partageables : seulement ceux des espaces que j’administre', () => {
-  const mine = acc('tiktok', 1), team = acc('youtube', 2, 7), shared = acc('instagram', 3, 9)
-  const spaces = [{ org_id: null, cm_role: 'admin' as const }, { org_id: 7, cm_role: 'admin' as const }, { org_id: 9, cm_role: 'editor' as const }]
-  assert.deepEqual(shareableAccounts([mine, team, shared], spaces), [mine, team])
+test('comptes partageables : seulement les miens (un compte partagé avec moi reste à son propriétaire)', () => {
+  const mine = acc('tiktok', 1), other = acc('youtube', 2, -7), shared = acc('instagram', 3, -9)
+  assert.deepEqual(shareableAccounts([mine, other, shared]), [mine])
 })
 
-test('un compte coché fixe l’espace des suivants', () => {
-  const list = [acc('tiktok', 1), acc('youtube', 2, 7)]
-  assert.equal(lockedSpace(list, []), undefined)
-  assert.equal(lockedSpace(list, ['tiktok:1']), null)
-  assert.equal(lockedSpace(list, ['youtube:2']), 7)
-})
-
-test('ajouter à un groupe : comptes de son espace, pas déjà dedans, et seulement pour son créateur', () => {
-  const a = acc('tiktok', 1, 7), b = acc('youtube', 2, 7), c = acc('tiktok', 3)
-  const spaces = [{ org_id: null, cm_role: 'admin' as const }, { org_id: 7, cm_role: 'admin' as const }]
-  const g = { id: 1, name: 'A', org_id: 7, accounts: [{ platform: 'tiktok' as const, id: 1 }], can_rename: true }
-  assert.deepEqual(addableToGroup([a, b, c], spaces, g), [b])
-  assert.deepEqual(addableToGroup([a, b, c], spaces, { ...g, can_rename: false }), [])
+test('ajouter à un groupe : mes comptes pas encore dedans, et seulement pour sa propriétaire', () => {
+  const a = acc('tiktok', 1), b = acc('youtube', 2), c = acc('tiktok', 3, -7)
+  const g = { id: 1, name: 'A', org_id: null, accounts: [{ platform: 'tiktok' as const, id: 1 }], can_rename: true }
+  assert.deepEqual(addableToGroup([a, b, c], g), [b])
+  assert.deepEqual(addableToGroup([a, b, c], { ...g, can_rename: false }), [])
+  assert.deepEqual(addableToGroup([a, b, c], { ...g, org_id: -7 }), [])     // groupe d'une autre personne
 })
 
 test('filtre par plateforme et recherche sans accents', () => {
@@ -58,7 +51,7 @@ test('tout cocher / tout décocher', () => {
 })
 
 const person = (email: string, groups: [number, PersonLike['status']][], status: PersonLike['status'] = 'accepted'): PersonLike => ({
-  email, name: null, status, role: 'editor', accounts: 1, can_manage: true, other_access: [],
+  email, name: null, status, role: 'editor', accounts: 1, can_manage: true,
   groups: groups.map(([group_id, st], i) => ({ share_id: i, group_id, role: 'editor', status: st, accounts: 1 })),
 })
 

@@ -72,7 +72,6 @@ const EN: Record<string, string> = {
   // Revue : fiche du compte (commentaires, qui a accès)
   'Commentaires de ce compte': 'Comments on this account',
   'Qui a accès': 'Who has access',
-  'Par partage': 'Through sharing',
   'Gérer dans Partage': 'Manage in Sharing',
   // Revue : actions en lot (≥ 50 comptes)
   '{n} en erreur': '{n} failed',
@@ -170,8 +169,6 @@ const EN: Record<string, string> = {
   'Valable 10 minutes.': 'Valid for 10 minutes.',
   'Renvoyer un code': 'Send a new code',
   'Google Drive': 'Google Drive',
-  'Stockage : {nom}': 'Storage: {nom}',
-  'Ce Drive sert aux comptes de « {nom} » ; chaque ensemble de comptes a le sien.': 'This Drive serves the accounts of “{nom}”; each set of accounts has its own.',
   'Supprimer définitivement': 'Delete permanently',
   'Action irréversible : un code envoyé à votre adresse e-mail la confirme.': 'This cannot be undone: a code sent to your email address confirms it.',
   'Ces données disparaissent de Chapote. Une copie masquée est gardée 1 an (obligation légale), puis effacée ; pour un effacement immédiat, écrivez à rgpd@chapote.fr.':

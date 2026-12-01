@@ -1,9 +1,13 @@
-// Stockage Drive de l'espace (obligatoire pour publier) : carte de réglages, bandeau presque plein / plein,
-// et écran « Connecter votre Google Drive » à la 1re ouverture d'un espace qui n'en a pas.
+// Mon stockage Drive (obligatoire pour publier mes comptes) : carte de réglages, bandeau presque plein / plein,
+// et écran « Connecter votre Google Drive » à la 1re ouverture si j'ai des comptes et pas de Drive. Une personne a un
+// seul tiroir, donc un seul ensemble de stockages (le sien) ; les comptes qu'on me partage rangent leurs vidéos dans
+// le Drive de leur propriétaire. Pendant la transition (avant la migration), mon Drive est encore celui de l'équipe
+// qui porte mes comptes (`homeSpace`, core/spaces.ts).
+import { homeDrawer, homeSpace } from '../core/spaces.ts'
 import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { addStorage, getAccounts, getStorages, patchStorage, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage, type StorageItem, type Storages } from '../api'
-import { useLoad, useRole, useSession } from '../session'
+import { useLoad, useSession } from '../session'
 import { Icon, Msg, Sheet } from './ui'
 import { confirmDialog } from './confirm'
 import { locale, t } from '../i18n'
@@ -47,11 +51,13 @@ function Gauge({ s }: { s: Storage }) {
   )
 }
 
-/** Stockages de l'espace : un ou plusieurs Google Drive (ou dossiers d'un même Drive), dans l'ordre de remplissage,
- *  éventuellement attribués à des comptes ou à des groupes. */
+/** Mes stockages : un ou plusieurs Google Drive (ou dossiers d'un même Drive), dans l'ordre de remplissage,
+ *  éventuellement attribués à mes comptes ou à mes groupes. */
 export function StorageCard() {
-  const { org, groups } = useSession()
-  const { canAdmin } = useRole()
+  const { groups: all, spaces } = useSession()
+  const org = homeDrawer(spaces)                     // mon tiroir (transition : l'équipe qui porte mes comptes)
+  const canAdmin = true                              // mon propre Drive
+  const groups = all.filter(g => (g.org_id ?? null) === org)
   const st = useLoad(() => getStorages(org), [org])
   const accounts = useLoad(() => getAccounts(org), [org])
   const [err, setErr] = useState('')
@@ -101,7 +107,7 @@ export function StorageCard() {
 }
 
 function AddStorage({ list, onFolder, onCancel, onErr }: { list: StorageItem[]; onFolder: (from: number, name: string) => void; onCancel: () => void; onErr: (s: string) => void }) {
-  const { org } = useSession()
+  const org = homeDrawer(useSession().spaces)        // mon tiroir (transition : l'équipe qui porte mes comptes)
   const emails = [...new Map(list.filter(s => s.email).map(s => [s.email, s])).values()]
   const [from, setFrom] = useState<number>(emails[0]?.id || list[0].id)
   const [name, setName] = useState('')
@@ -212,10 +218,11 @@ function StorageRow({ s, canAdmin, accounts, groups, first, last, onMove, onSave
   )
 }
 
-/** Bandeau (presque plein / plein) et écran de connexion du Drive à la 1re ouverture d'un espace sans Drive. */
+/** Bandeau (presque plein / plein) et écran de connexion de mon Drive à la 1re ouverture, si j'ai des comptes. */
 export function StorageGate() {
-  const { spaces, org } = useSession()
-  const { canAdmin } = useRole()
+  const { spaces } = useSession()
+  const sp = homeSpace(spaces)                       // mon tiroir (transition : l'équipe qui porte mes comptes)
+  const org = sp?.org_id ?? null
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   // Pages qui ont déjà leur carte « Connecter Google Drive » : rien de plus. Adresse qui ouvre une fiche (lien de la
@@ -223,14 +230,13 @@ export function StorageGate() {
   // sur une page simple : « vu » n'est pas noté).
   const ownCard = pathname.startsWith('/reglages/stockage') || pathname.startsWith('/bibliotheque')
   const quiet = ownCard || ['compte', 'personne', 'groupe'].some(k => params.has(k))
-  const sp = spaces.find(x => x.org_id === org)
   const s = sp?.storage
-  const key = `cm.storage-gate.${org ?? 'perso'}`
+  const key = 'cm.storage-gate.perso'
   const [seen, setSeen] = useState(() => { try { return sessionStorage.getItem(key) === '1' } catch { return false } })
   const [err, setErr] = useState('')
   // Le Drive est celui du propriétaire des comptes : rien à demander à qui n'a pas de comptes à lui
   // (comptes partagés avec moi : c'est leur propriétaire qui range les vidéos).
-  if (!s || !canAdmin || !(sp?.accounts || 0)) return null
+  if (!s || s.not_needed || !(sp?.accounts || 0)) return null
   const later = () => { try { sessionStorage.setItem(key, '1') } catch { /* */ } setSeen(true) }
   if (s.state === 'missing') {
     if (ownCard) return null

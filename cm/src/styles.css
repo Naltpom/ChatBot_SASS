@@ -364,6 +364,8 @@ legend { font-weight: 600; font-size: 13.5px; margin-bottom: 6px; padding: 0; }
 .dot-tiktok { background: var(--tiktok); } .dot-youtube { background: var(--youtube); } .dot-instagram { background: var(--instagram); }
 .dot-threads { background: var(--threads); } .dot-facebook { background: var(--facebook); }
 .gdot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; background: var(--g-slate); }
+.gav { display: inline-flex; flex: none; align-items: center; justify-content: center; object-fit: cover; background: var(--surface-2); overflow: hidden; vertical-align: middle; }
+.gav-txt { color: #fff; font-weight: 700; line-height: 1; letter-spacing: .02em; }
 .g-blue { background: var(--g-blue); } .g-orange { background: var(--g-orange); } .g-green { background: var(--g-green); } .g-purple { background: var(--g-purple); }
 .g-pink { background: var(--g-pink); } .g-teal { background: var(--g-teal); } .g-amber { background: var(--g-amber); } .g-slate { background: var(--g-slate); }
 .g-red { background: var(--g-red); } .g-indigo { background: var(--g-indigo); } .g-cyan { background: var(--g-cyan); } .g-lime { background: var(--g-lime); }

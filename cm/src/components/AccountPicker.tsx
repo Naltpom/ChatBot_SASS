@@ -7,8 +7,9 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 import { PLATFORM_LABEL, PLATFORMS, type Account, type Group, type Platform } from '../api'
 import { useDesktop } from '../hooks'
 import { PlatformLogo } from './PlatformLogo'
-import { Avatar, GroupDot, Icon } from './ui'
+import { Avatar, Icon } from './ui'
 import { t } from '../i18n'
+import { GroupAvatar } from './GroupAvatar'
 
 export const accKey = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
 const norm = (s: string | null | undefined) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/^@/, '')
@@ -181,7 +182,7 @@ export function AccountPicker(props: Single | Multi) {
               )}
               {r.kind === 'group' ? (
                 <>
-                  <span className="picker-ico"><GroupDot color={r.g.color} /></span>
+                  <span className="picker-ico"><GroupAvatar group={r.g} /></span>
                   <span className="grow col" style={{ minWidth: 0, gap: 0 }}>
                     <span className="ellipsis strong">{r.g.name}</span>
                     <span className="tiny muted row-nw" style={{ gap: 4 }}>

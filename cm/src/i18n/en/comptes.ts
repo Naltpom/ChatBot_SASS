@@ -101,7 +101,6 @@ const EN: Record<string, string> = {
   // Revue : fiche du compte (commentaires, qui a accès, profil)
   'Commentaires de ce compte': 'Comments on this account',
   'Qui a accès': 'Who has access',
-  'Par partage': 'Through sharing',
   'Gérer dans Partage': 'Manage in Sharing',
   'Voir sur {platform}': 'View on {platform}',
   // Revue : actions en lot (≥ 50 comptes)

@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import { acceptInvitation, declineInvitation, requestEmailVerification, type Invitation } from '../api'
 import { useSession } from '../session'
 import { t } from '../i18n'
-import { GroupDot, Msg } from './ui'
+import { Msg } from './ui'
+import { GroupAvatarOf } from './GroupAvatar'
 
 const n_comptes = (n: number) => (n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n }))
 
@@ -41,12 +42,13 @@ export function Invitations({ list, highlight = null, onAnswered, title }: {
       <ul className="list">
         {list.map(i => (
           <li key={i.id} ref={i.id === highlight ? ref : undefined} style={{ flexWrap: 'wrap', ...(i.id === highlight ? { background: 'var(--surface-2)', margin: '0 -12px', padding: '12px' } : {}) }}>
-            <GroupDot color={i.group_color} />
+            <GroupAvatarOf id={i.group_id} name={i.group_name} color={i.group_color} avatar_url={i.group_avatar_url} size={28} known />
             <div className="grow" style={{ flex: '1 1 200px', minWidth: 0 }}>
               <div className="strong ellipsis">{i.group_name}</div>
               <div className="tiny muted">
                 {[(i.invited_by || i.owner) && t('De {owner}', { owner: i.invited_by || i.owner }), n_comptes(i.accounts), t(i.role_label)].filter(Boolean).join(' · ')}
               </div>
+              {i.group_description && <div className="tiny muted ellipsis">{i.group_description}</div>}
             </div>
             <div className="row-nw" style={{ gap: 8, marginLeft: 'auto' }}>
               <button type="button" className="btn btn-sm" disabled={busy === i.id} onClick={() => answer(i, false)}>{t('Refuser')}</button>

@@ -8,9 +8,10 @@ import { View } from 'react-native'
 import { acceptInviteLink, previewInviteLink, type LinkPreview } from '../lib/api-partage'
 import { useSession } from '../lib/session'
 import { StickyFooter } from '../features/steps'
-import { Button, Card, GroupDot, H1, Msg, Row, Screen, Skeleton, Txt } from '../ui/kit'
+import { Button, Card, H1, Msg, Row, Screen, Skeleton, Txt } from '../ui/kit'
 import { space } from '../ui/theme'
 import { t } from '../lib/i18n'
+import { GroupAvatarOf } from '../ui/GroupAvatar'
 
 export const PENDING_JOIN = 'cm.pending-join'
 
@@ -55,7 +56,7 @@ export default function Join() {
         <View style={{ gap: space.md, paddingTop: space.md }}>
           <H1>{t('On vous invite à rejoindre « {groupe} »', { groupe: info.group_name })}</H1>
           <Card>
-            <Row gap={space.sm}><GroupDot color={info.group_color} size={12} /><Txt bold>{info.group_name}</Txt></Row>
+            <Row gap={space.sm}><GroupAvatarOf id={info.group_id} name={info.group_name} color={info.group_color} avatar_url={info.group_avatar_url} size={40} known /><Txt bold>{info.group_name}</Txt></Row>
             <Txt small muted>{info.accounts > 1 ? t('{n} comptes', { n: info.accounts }) : t('{n} compte', { n: info.accounts })}{info.owner ? t(' de {nom}', { nom: info.owner }) : ''}{info.invited_by ? t(' · invité par {nom}', { nom: info.invited_by }) : ''}</Txt>
             <Txt small>{t('Votre accès : ')}<Txt small bold>{t(info.role_label)}</Txt></Txt>
           </Card>

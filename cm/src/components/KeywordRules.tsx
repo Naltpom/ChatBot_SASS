@@ -14,6 +14,7 @@ import { Empty, Icon, Msg, Skeleton } from './ui'
 import { useSession } from '../session'
 import { fmtDateTime } from '../format'
 import { t } from '../i18n'
+import { drawerChoices } from '../core/accounts.ts'
 
 function errText(e: unknown) {
   const ae = e as ApiError
@@ -223,10 +224,12 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
 export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   const { accounts: mine, groups: allGroups } = useSession()
   const ig = mine.filter(a => a.platform === 'instagram')
-  // Les mots-clés appartiennent à un espace : celui des comptes Instagram (choix s'il y en a plusieurs).
-  const spaces = [...new Map(ig.map(a => [a.org_id ?? null, a.owner || null])).entries()]
-  const [org, setOrg] = useState<number | null>(spaces[0]?.[0] ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(([o]) => o === org)) setOrg(spaces[0][0]) }, [spaces.map(s => s[0]).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Les mots-clés appartiennent à une personne : celle des comptes Instagram (null = moi, -N = la personne N qui me
+  // partage un groupe ; pendant la transition, mon équipe garde son identifiant) ; choix s'il y en a plusieurs, les
+  // miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
+  const spaces = drawerChoices(ig)
+  const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
+  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => a.platform === 'instagram'))
   // Ce que je peux viser (permission « mots-clés » quand le compte m'est partagé) : le formulaire ne propose que ça.
@@ -252,8 +255,8 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
         {t('Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé, puis une réponse publique sous son commentaire. Une seule fois par personne.')}
       </p>
       {spaces.length > 1 && (
-        <select className="select" aria-label={t('Espace')} value={org ?? ''} onChange={e => setOrg(e.target.value ? Number(e.target.value) : null)}>
-          {spaces.map(([o, owner]) => <option key={o ?? ''} value={o ?? ''}>{owner || t('Mon espace')}</option>)}
+        <select className="select" aria-label={t('Comptes Instagram de')} value={org ?? ''} onChange={e => setOrg(e.target.value ? Number(e.target.value) : null)}>
+          {spaces.map(d => <option key={d.org ?? ''} value={d.org ?? ''}>{d.mine ? t('Mes comptes') : t('Comptes de {name}', { name: d.owner || t('quelqu’un') })}</option>)}
         </select>
       )}
       {err && <Msg kind="err">{err}</Msg>}

@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import func, select
 
 from src.core.time import utcnow
-from src.models.cm import CmGroupAccount
+from src.models.cm import CmGroupAccount, CmMemberRole
 from src.routers import cm as cm_router
 
 from test_cm import cmenv  # noqa: F401  (fixture)
@@ -102,6 +102,7 @@ async def test_group_admin_adds_only_his_own_accounts(pg_session, cmenv, tiktok)
     b2 = await _account(pg_session, org=org, by=boss, open_id="b2")
     m1 = await _account(pg_session, org=org, by=mate, open_id="m1")
     m2 = await _account(pg_session, org=org, by=mate, open_id="m2")
+    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
     await pg_session.commit()
     async with Client(pg_session) as c:
         g = (await c.as_(boss).post("/api/cm/groups", json={"org_id": org.id, "name": "G", "accounts": [_acc(b1)]})).json()
