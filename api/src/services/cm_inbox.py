@@ -201,12 +201,27 @@ async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False
     videos = (await db.execute(select(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id == acc.id,
                                                      CmVideo.published_at >= since)
                                .order_by(CmVideo.published_at.desc()).limit(VIDEOS_PER_ACCOUNT))).scalars().all()
-    # Plateforme inconnue : anciens défauts de _token / _sync_video (YouTube).
-    a = _adapter(platform, "youtube")
-    token = await a.valid_token(db, acc)
-    # Toutes les vidéos ; YouTube sans `force` : seulement celles dont le nombre de commentaires a changé.
-    n = await a.sync_inbox_videos(db, acc, videos, token, force)
+    a = platforms.find(platform)
+    if a is None:
+        # Plateforme inconnue : anciens défauts « sinon » — jeton YouTube (_token), toutes les vidéos sans filtre
+        # (branche `platform != "youtube"`), lecture YouTube (_sync_video) écrite sous le nom reçu.
+        n = await _sync_unknown(db, platform, acc, videos)
+    else:
+        token = await a.valid_token(db, acc)
+        # Toutes les vidéos ; YouTube sans `force` : seulement celles dont le nombre de commentaires a changé.
+        n = await a.sync_inbox_videos(db, acc, videos, token, force)
     await db.commit()
+    return n
+
+
+async def _sync_unknown(db: AsyncSession, platform: str, acc, videos: list) -> int:
+    """Ancienne branche « sinon » de _token / _sync_video pour un nom hors registre : jeton et lecture YouTube,
+    chaque vidéo relue (pas de filtre par nombre de commentaires), lignes écrites sous `platform`. Pas de commit."""
+    yt_a = platforms.get("youtube")      # ancien défaut (YouTube) : voir _adapter
+    token = await yt_a.valid_token(db, acc)
+    n = 0
+    for v in videos:
+        n += await yt_a.sync_video_comments(db, acc, v, token, as_platform=platform)
     return n
 
 
@@ -216,8 +231,11 @@ async def sync_one_video(db: AsyncSession, platform: str, acc, v: CmVideo) -> in
     caps = capabilities(platform, acc)
     if not caps["read"] or caps["source"] != "api":
         return 0
-    a = _adapter(platform, "youtube")         # inconnue : anciens défauts de _token / _sync_video (YouTube)
-    n = await a.sync_video_comments(db, acc, v, await a.valid_token(db, acc))
+    a = platforms.find(platform)
+    if a is None:                             # inconnue : anciens défauts de _token / _sync_video (voir _sync_unknown)
+        n = await _sync_unknown(db, platform, acc, [v])
+    else:
+        n = await a.sync_video_comments(db, acc, v, await a.valid_token(db, acc))
     await db.commit()
     return n
 

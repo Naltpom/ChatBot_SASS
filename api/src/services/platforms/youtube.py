@@ -45,6 +45,9 @@ def _yt_item(c: dict) -> dict:
             "like_count": sn.get("likeCount"), "timestamp": sn.get("publishedAt")}
 
 
+_SELF: Any = object()     # sync_video_comments : `as_platform` absent -> self.name
+
+
 class Adapter(PlatformAdapter):
     name = "youtube"
     label = "YouTube"
@@ -249,11 +252,13 @@ class Adapter(PlatformAdapter):
     def inbox_pending_code(self, kind: Optional[str]) -> str:
         return "reply_yt"
 
-    async def sync_video_comments(self, db, acc, video, token: str) -> int:
-        """Commentaires (et réponses) d'UNE vidéo (ancien défaut de cm_inbox._sync_video). Pas de commit."""
+    async def sync_video_comments(self, db, acc, video, token: str, as_platform: Any = _SELF) -> int:
+        """Commentaires (et réponses) d'UNE vidéo (ancien défaut de cm_inbox._sync_video). Pas de commit.
+        `as_platform` : nom sous lequel les lignes sont écrites, tel quel (plateforme inconnue de cm_inbox, ancienne
+        branche « sinon » qui écrivait sous le nom reçu) ; par défaut « youtube »."""
         from src.services import cm_inbox
         v = video
-        platform = self.name
+        platform = self.name if as_platform is _SELF else as_platform
         n = 0
         for thread in await yt.comment_threads(token, v.external_id):
             top = (thread.get("snippet") or {}).get("topLevelComment") or {}
