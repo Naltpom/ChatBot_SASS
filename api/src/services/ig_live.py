@@ -16,6 +16,7 @@ from src.core.config import settings
 from src.services.rate_limit import _get_redis, _redis_failed
 
 logger = logging.getLogger("cm.ig_live")
+# `payload["object"] != "instagram"` (plus bas) : type d'objet du webhook Meta, pas une branche par plateforme.
 
 _KEY = "cm:igdm:"
 _TTL = 2 * 24 * 3600

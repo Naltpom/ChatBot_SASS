@@ -10,6 +10,8 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import './demo.css'
 import { getLang, t } from '../i18n'
 
+// Contenu de démonstration (choix éditorial figé : trois réseaux, noms non traduits), pas la liste des plateformes :
+// il ne suit pas le registre. Idem pour la lecture automatique et l'état final plus bas.
 const NETS: { p: Platform; label: string }[] = [
   { p: 'tiktok', label: 'TikTok' }, { p: 'youtube', label: 'YouTube' }, { p: 'instagram', label: 'Instagram' },
 ]

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, getPosts, PLATFORM_LABEL, PLATFORMS, type Platform } from '../api'
+import { CM_PLATFORMS, platformsWhere, upgradeOf } from '../platforms'
 import { getNotifications, readNotifications, type Notif, type NotifKind } from '../api/notifications'
 import { canReconnect, type ManagedAccount } from '../api/comptes'
 import { useSession } from '../session'
@@ -117,8 +118,11 @@ export function NotificationBell() {
       .then(ps => setDrafts(ps.reduce((n, p) => n + p.targets.filter(x => x.status === 'INBOX').length, 0))).catch(() => {})
   }, [open])
   const todo: { key: string; icon: IconName; platform?: Platform; title: string; text: string; go: () => void }[] = []
-  if (drafts) todo.push({ key: 'drafts', icon: 'clock', platform: 'tiktok', title: drafts > 1 ? t('{n} vidéos à terminer dans TikTok', { n: drafts }) : t('1 vidéo à terminer dans TikTok'),
-    text: t('Elles attendent dans votre boîte TikTok : ouvrez TikTok pour les publier.'), go: () => { setOpen(false); nav('/planning') } })
+  // Brouillons à terminer dans l'app de la plateforme (cibles INBOX, envoi en brouillon) : capacité `inboxDrafts` du
+  // registre commun (TikTok seul ; avec une deuxième plateforme, compter les cibles INBOX par plateforme).
+  const draftsP = platformsWhere(d => d.inboxDrafts)[0], draftsText = draftsP ? CM_PLATFORMS[draftsP].drafts : undefined
+  if (drafts && draftsP && draftsText) todo.push({ key: 'drafts', icon: 'clock', platform: draftsP, title: draftsText.title(drafts),
+    text: draftsText.text(), go: () => { setOpen(false); nav('/planning') } })
   // Seulement les comptes que la personne peut reconnecter (même règle que la connexion côté serveur) : un compte
   // partagé avec elle se reconnecte chez son propriétaire, rien à faire ici.
   for (const a of accounts) {
@@ -126,9 +130,8 @@ export function NotificationBell() {
     if (a.needs_reconnect) todo.push({ key: `r${a.platform}${a.id}`, icon: 'link', platform: a.platform, title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }),
       text: `${a.name || ''} · ${t('les publications sur ce compte sont en pause')}`, go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
     else if ((a.missing_scopes?.length ?? 0) > 0) todo.push({ key: `u${a.platform}${a.id}`, icon: 'link', platform: a.platform,
-      title: a.platform === 'youtube' ? t('YouTube : nouvelle permission') : a.platform === 'instagram' ? t('Instagram : nouvelles permissions')
-        : t('{platform} : nouvelles permissions', { platform: PLATFORM_LABEL[a.platform] }),
-      text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`,
+      title: upgradeOf(a.platform).title(),
+      text: `${a.name || ''} · ${upgradeOf(a.platform).short()}`,
       go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
   }
 

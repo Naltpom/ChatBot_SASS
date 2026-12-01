@@ -9,7 +9,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { CommentCard } from '../components/CommentCard'
 import { KeywordRules } from '../components/KeywordRules'
 import {
-  ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
+  ApiError, DM_DEFAULT, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
   type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount,
 } from '../api'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
@@ -17,6 +17,7 @@ import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { NoAccount } from '../components/NoAccount'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
+import { can, CM_PLATFORMS, isPlatformWith, PLATFORM_IDS } from '../platforms'
 
 type Tab = 'todo' | 'keyword' | 'messages'
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
@@ -79,15 +80,16 @@ function Todo({ canEdit }: { canEdit: boolean }) {
 
 function Messages({ accounts }: { accounts: InboxAccount[] }) {
   const { orgOf } = useSession()
-  // Comptes Instagram puis Pages Facebook (Messenger) ; choisis par « plateforme:id ».
-  const ig = accounts.filter(a => a.platform === 'instagram' || a.platform === 'facebook')
-    .sort((a, b) => (a.platform === b.platform ? 0 : a.platform === 'instagram' ? -1 : 1))
+  // Comptes à messages privés (capacité `dm` : Instagram puis Pages Facebook / Messenger, ordre du registre) ;
+  // choisis par « plateforme:id ».
+  const ig = accounts.filter(a => can(a.platform, 'dm'))
+    .sort((a, b) => PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform))
   const keyOf = (a: InboxAccount) => `${a.platform}:${a.id}`
   const first = ig.find(a => a.messages) ?? ig[0]
   const [acc, setAcc] = useState<string | null>(first ? keyOf(first) : null)
   const current = ig.find(a => keyOf(a) === acc)
-  const dm: DmPlatform = current?.platform === 'facebook' ? 'facebook' : 'instagram'
-  const fb = dm === 'facebook'
+  const dm: DmPlatform = current && isPlatformWith(current.platform, 'dm') ? current.platform : DM_DEFAULT
+  const dmUi = CM_PLATFORMS[dm].dm
   const org = current ? orgOf(current.platform, current.id) : null
   const convs = useLoad(() => (current?.messages ? getConversations(org, current.id, dm) : Promise.resolve(null as Conversation[] | null)), [acc, current?.messages])
   const [open, setOpen] = useState<Conversation | null>(null)
@@ -135,7 +137,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
   }, [acc, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!ig.length) return <Empty title={t('Aucun compte Instagram ni Page Facebook')} icon="comment">{t('Les messages privés concernent Instagram et les Pages Facebook (Messenger).')}</Empty>
   // Facebook : `with` est un nom affiché (pas de @).
-  const who = (c: Conversation) => (fb ? c.with : `@${c.with}`)
+  const who = (c: Conversation) => (dmUi?.at ? `@${c.with}` : c.with)
   return (
     <div className="col" style={{ gap: 12 }}>
       {ig.length > 1 && (
@@ -184,12 +186,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
               <button className="btn btn-primary" disabled={!text.trim() || sending}>{sending ? t('Envoi…') : t('Envoyer')}</button>
             </form>
           ) : (
-            fb ? (
-              <p className="small muted" style={{ margin: 0 }}>{t('Messenger n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne. Répondez depuis la boîte de réception de la Page.')}</p>
-            ) : (
-              <p className="small muted" style={{ margin: 0 }}>{t('Instagram n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')}
-                {open.with && <> <a href={`https://ig.me/m/${open.with}`} target="_blank" rel="noreferrer">{t('Écrire depuis Instagram')}</a></>}</p>
-            )
+            dmUi && <dmUi.Closed with={open.with} />
           ))}
         </section>
       )}
@@ -218,9 +215,9 @@ export default function Comments() {
       setSyncMsg(r.comments > 1 ? t('{n} commentaires relus.', { n: r.comments }) : t('{n} commentaire relu.', { n: r.comments }))
     } catch (e) { setSyncMsg(errText(e)) }
   }
-  // Rien à lire : aucun compte, ou seulement TikTok (aucune API de commentaires). La page le dit, sans onglets ni
-  // recherche qui ne serviraient à rien.
-  const nothing = accountsReady && (!mine.length ? 'none' : mine.every(a => a.platform === 'tiktok') ? 'tiktok' : null)
+  // Rien à lire : aucun compte, ou seulement des comptes sans commentaires par l'API (capacité `comments` : TikTok,
+  // seul dans ce cas, d'où le texte qui le nomme). La page le dit, sans onglets ni recherche qui ne serviraient à rien.
+  const nothing = accountsReady && (!mine.length ? 'none' : mine.every(a => !can(a.platform, 'comments', true)) ? 'no_api' : null)
   if (nothing) return (
     <>
       <div className="page-head"><div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer un lien par mot-clé.')}</p></div></div>

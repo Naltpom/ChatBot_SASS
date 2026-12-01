@@ -30,7 +30,8 @@ from src.core.time import utcnow
 from src.i18n import lang_of
 from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
-from src.services import cm_admin_levels, cm_changelog, cm_legal, cm_user_stories
+from src.services import cm_admin_levels, cm_changelog, cm_legal, cm_user_stories, platforms
+from src.services.platforms import PlatformName
 from src.services.cm_changelog import ChangelogError
 from src.services.cm_legal import LegalError
 from src.services.cm_user_stories import StoryError
@@ -290,9 +291,8 @@ async def delete_story(story_id: int, db: AsyncSession = Depends(get_db), user: 
 # masquées, et l'historique laissé derrière par un « Supprimer les données » qui l'avait gardé. Jamais le Drive ni
 # le compte chez la plateforme.
 
-NAME_COLS = {"tiktok": ("display_name", "username", "open_id"), "youtube": ("title", "handle", "channel_id"),
-             "instagram": ("username", "name", "ig_user_id"), "threads": ("username", "name", "threads_user_id"),
-             "facebook": ("name", "username", "page_id")}
+# Façade de compatibilité : colonnes cherchées par plateforme (adaptateur : name_cols), ordre du registre.
+NAME_COLS = platforms.mapping("name_cols")
 
 
 @router.get("/rgpd")
@@ -305,8 +305,9 @@ async def rgpd_search(q: str = Query(..., min_length=2, max_length=100), db: Asy
     from src.services import cm_service as cm
     needle = f"%{q.strip().lstrip('@').lower()}%"
     accounts = []
-    for platform, model in cm.MODELS.items():
-        cond = or_(*[func.lower(getattr(model, c)).like(needle) for c in NAME_COLS[platform]])
+    for adapter in platforms.ALL:
+        platform, model = adapter.name, adapter.model
+        cond = or_(*[func.lower(getattr(model, c)).like(needle) for c in adapter.name_cols])
         for a in (await db.execute(select(model).where(cond).order_by(model.id).limit(50))).scalars():
             posts = (await db.execute(select(func.count()).select_from(CmTarget).where(
                 CmTarget.platform == platform, CmTarget.account_id == a.id))).scalar() or 0
@@ -334,12 +335,11 @@ def _confirm(body: RgpdEraseIn) -> None:
 
 
 @router.post("/rgpd/accounts/{platform}/{account_id}/erase")
-async def rgpd_erase_account(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, body: RgpdEraseIn,
+async def rgpd_erase_account(platform: PlatformName, account_id: int, body: RgpdEraseIn,
                              db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
     _confirm(body)
     from src.services import cm_account_data, cm_debug
-    from src.services import cm_service as cm
-    acc = await db.get(cm.MODELS[platform], account_id)
+    acc = await db.get(platforms.get(platform).model, account_id)
     if acc is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
     await cm_debug.record("account.rgpd_erase", user_id=user.id, platform=platform, account_id=acc.id,

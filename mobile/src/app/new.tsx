@@ -21,7 +21,7 @@ import {
   creatorInfo, createPost, getCalendar, sendFeedback, type AbandonReason, isRisky, RIGHTS_LABEL, RIGHTS_WARNING, type Rights, deletePost, getAccounts, getAsset, getProposal, getRobot, submitPost, PLATFORM_LABEL,
   type Account, type Asset, type PostKind,
 } from '../lib/api'
-import { fmtDuration, fmtSize, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from '../lib/format'
+import { fmtDuration, fmtSize, TIKTOK_PRIVACY } from '../lib/format'
 import { useLoad, useRole, useSession } from '../lib/session'
 import { uploadCover, uploadItemParts, uploadParts } from '../lib/upload'
 import { Avatar, Button, Chip, Empty, Field, Icon, Loading, Msg, Row, Screen, Seg, Sheet, Txt } from '../ui/kit'
@@ -30,13 +30,15 @@ import { locale, t } from '../lib/i18n'
 import { radius, space, useTheme } from '../ui/theme'
 import {
   accKey, fromApiOptions, accountProblems, buildBody, postOrg, captionCount, CAPTION_MAX, defaults, fileNameOf, groupAccounts, landingDay, nearbyPosts, earliestSlot,
-  needsOptions, recapOf, stepProblems, tooClose, carouselRange, FB_FORMAT_LABEL, imageNameOf, KIND_LABEL, kindProblem, offeredKinds, THREADS_REPLY_LABEL,
-  titleFromFile, YT_PRIVACY, type ComposeState, type CreatorState, type FacebookOpts, type InstaOpts, type Opts, type ThreadsOpts, type TikTokOpts, type YouTubeOpts,
+  needsOptions, recapOf, stepProblems, tooClose, carouselRange, imageNameOf, KIND_LABEL, kindProblem, offeredKinds, platformOfKey,
+  titleFromFile, withCommon, type ComposeState, type CreatorState, type InstaOpts, type Opts,
 } from '../features/planning/compose'
 import { AccountSheet } from '../features/planning/AccountSheet'
 import { LibrarySheet } from '../features/planning/LibrarySheet'
-import { apiUrl, openLink, useAuthHeaders } from '../features/planning/media'
-import { FacebookPanel, InstaPanel, ThreadsPanel, TikTokPanel, YouTubePanel, type Common, type Media } from '../features/planning/Panels'
+import { apiUrl, useAuthHeaders } from '../features/planning/media'
+import type { Common, Media } from '../features/planning/Panels'
+import { APP_PLATFORMS, PLATFORM_IDS, can } from '../lib/platforms'
+import { accountDetail, composerUi, PLATFORM_UI } from '../lib/platforms-ui'
 import { Check, Section, useNow } from '../features/planning/ui'
 import { DateParts } from '../features/planning/DateParts'
 import { AccountPager } from '../features/planning/AccountPager'
@@ -61,27 +63,8 @@ function LocalPreview({ uri }: { uri: string }) {
     style={{ width: '100%', height: 320, borderRadius: radius.md, backgroundColor: '#000' }} />
 }
 
-const detail = (a: Account) => `${PLATFORM_LABEL[a.platform]}${a.platform === 'youtube' ? ' · Short'
-  : a.platform === 'instagram' ? ` · Reel${a.mode === 'routine' ? ' · routine' : ''}`
-  : a.platform === 'facebook' ? ` · ${t('Page')}` : a.platform === 'threads' ? ''
-  : a.can_direct === false ? ` · ${t('brouillon dans l’app')}` : ''}`
-
-/** Ce qui est choisi pour un compte, en quelques mots. */
-function summaryOf(a: Account, o: Opts | undefined, kind: PostKind): string {
-  if (!o) return PLATFORM_LABEL[a.platform]
-  if (a.platform === 'threads') return t('Réponses : {who}', { who: t(THREADS_REPLY_LABEL[(o as ThreadsOpts).replyControl] || 'Tout le monde').toLowerCase() })
-  if (a.platform === 'facebook') return kind === 'video' ? t(FB_FORMAT_LABEL[(o as FacebookOpts).format]) : `${t('Page Facebook')} · ${t(KIND_LABEL[kind]).toLowerCase()}`
-  if (a.platform === 'tiktok') {
-    const tk = o as TikTokOpts
-    return tk.mode === 'draft' ? t('brouillon dans l’app') : `${t('publication directe')}${tk.privacy ? ` · ${(TIKTOK_PRIVACY[tk.privacy] ? t(TIKTOK_PRIVACY[tk.privacy]) : tk.privacy).toLowerCase()}` : ''}`
-  }
-  if (a.platform === 'youtube') {
-    const y = o as YouTubeOpts
-    const label = YT_PRIVACY.find(([v]) => v === y.privacy)?.[1]
-    return `Short · ${(label ? t(label) : '').toLowerCase()}${y.kids === 'yes' ? ` · ${t('pour enfants')}` : ''}`
-  }
-  return (o as InstaOpts).feed ? t('Reel + fil') : t('Reel seulement')
-}
+/** Ce qui est choisi pour un compte, en quelques mots (registre : lib/platforms-ui.tsx, summary). */
+const summaryOf = (a: Account, o: Opts | undefined, kind: PostKind): string => (o ? composerUi(a.platform).summary(o, kind) : PLATFORM_LABEL[a.platform])
 
 export default function NewPost() {
   const { c } = useTheme()
@@ -156,8 +139,7 @@ export default function NewPost() {
   const [kids, setKids] = useState<'' | 'yes' | 'no'>('')   // YouTube : conçue pour les enfants (à dire explicitement)
   const [ai, setAi] = useState(false)                        // YouTube « synthétique », TikTok « généré par IA »
   useEffect(() => {
-    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k,
-      k.startsWith('youtube:') ? { ...v, kids, synthetic: ai } : k.startsWith('tiktok:') ? { ...v, aigc: ai } : v])))
+    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, withCommon(platformOfKey(k) ?? '', v, { kids, ai })])))
   }, [kids, ai])
   const [review, setReview] = useState(false)
   const [captionOpen, setCaptionOpen] = useState(false)
@@ -214,13 +196,12 @@ export default function NewPost() {
       const n = { ...o }
       for (const a of fresh) {
         if (n[accKey(a)]) continue
-        const d = defaults(a)
-        n[accKey(a)] = a.platform === 'youtube' ? { ...d, kids, synthetic: ai } : a.platform === 'tiktok' ? { ...d, aigc: ai } : d
+        n[accKey(a)] = withCommon(a.platform, defaults(a), { kids, ai })
       }
       return n
     })
     for (const a of fresh) {
-      if (a.platform !== 'tiktok') continue
+      if (!APP_PLATFORMS[a.platform]?.composer.needsCreatorInfo) continue
       const k = accKey(a)
       setCreators(x => ({ ...x, [k]: 'loading' }))
       creatorInfo(a.id).then(ci => setCreators(x => ({ ...x, [k]: ci })))
@@ -261,7 +242,7 @@ export default function NewPost() {
       if (d.scheduled_at) { setWhen('at'); setAt(new Date(d.scheduled_at)) }
       // Réglages préparés par l'assistant (qui peut voir la vidéo, enfants, IA…) : posés une fois les comptes ajoutés.
       const o = d.options || {}
-      const yt = Object.entries(o).find(([k]) => k.startsWith('youtube:'))?.[1]
+      const yt = Object.entries(o).find(([k]) => { const p = platformOfKey(k); return !!p && !!APP_PLATFORMS[p].composer.asksKids })?.[1]
       if (typeof yt?.made_for_kids === 'boolean') setKids(yt.made_for_kids ? 'yes' : 'no')
       const anyAi = Object.values(o).find(v => typeof v.is_aigc === 'boolean' || typeof v.synthetic_media === 'boolean')
       if (anyAi) setAi(Boolean(anyAi.is_aigc ?? anyAi.synthetic_media))
@@ -369,15 +350,14 @@ export default function NewPost() {
     [video, asset, kind, image, items, caption, title, chosen.map(accKey).join(), opts, creators, when, at, sameTime, times, config, now]) // eslint-disable-line react-hooks/exhaustive-deps
   const problems = [...sp.content, ...sp.targets, ...sp.options]
   const count = captionCount(caption)
-  const hasTikTok = chosen.some(a => a.platform === 'tiktok')
-  const tiktokBranded = chosen.some(a => { const o = opts[accKey(a)] as TikTokOpts | undefined; return a.platform === 'tiktok' && o?.mode === 'direct' && o.commercial && o.branded })
   const n = chosen.length
-  const hasYouTube = chosen.some(a => a.platform === 'youtube')
+  // Un réseau demande si la vidéo est conçue pour les enfants (YouTube).
+  const asksKids = chosen.some(a => APP_PLATFORMS[a.platform]?.composer.asksKids)
   // Réglages compte par compte seulement si un réseau en demande (TikTok direct : visibilité à choisir à la main).
   const needSettings = needsOptions(chosen, opts)
   const total = needSettings || step === 3 ? 3 : 2
   const timeOf = (k: string) => (when === 'now' ? new Date() : sameTime ? at : times[k] || at)
-  const kidsMissing = isVideo && hasYouTube && !kids ? ['Indiquez si la vidéo est conçue pour les enfants (YouTube le demande).'] : []
+  const kidsMissing = isVideo && asksKids && !kids ? ['Indiquez si la vidéo est conçue pour les enfants (YouTube le demande).'] : []
 
   // Ce qui est déjà prévu sur les comptes choisis, le jour de cette publication.
   const dayKeys = [...new Set(chosen.map(a => timeOf(accKey(a)).toDateString()))].sort().join('|')
@@ -398,7 +378,7 @@ export default function NewPost() {
     let n = 1
     for (const a of chosen) {
       const i = s.opts[accKey(a)] as InstaOpts | undefined
-      if (a.platform !== 'instagram' || !i?.trial) continue
+      if (!can(a.platform, 'trials') || !i?.trial) continue
       for (const v of i.versions || []) {
         n += 1
         const one = { ...s, title: `${s.title.trim()} · ${t('essai {n}', { n })}`.slice(0, 200), caption: v.text, chosen: [a],
@@ -553,13 +533,9 @@ export default function NewPost() {
   const panel = (a: Account) => {
     const k = accKey(a), o = opts[k]
     if (!o) return null
-    return a.platform === 'tiktok' ? <TikTokPanel account={a} o={o as TikTokOpts} ci={creators[k]} busy={busy} set={p => set<TikTokOpts>(k, p)} media={media} common={common} />
-      : a.platform === 'youtube' ? <YouTubePanel o={o as YouTubeOpts} busy={busy} set={p => set<YouTubeOpts>(k, p)} common={common} />
-      : a.platform === 'threads' ? <ThreadsPanel o={o as ThreadsOpts} busy={busy} set={p => set<ThreadsOpts>(k, p)} common={common} kind={kind} max={config?.threads_text_max || 500}
-          shareScope={!(a.missing_scopes || []).includes('threads_share_to_instagram')} />
-      : a.platform === 'facebook' ? <FacebookPanel o={o as FacebookOpts} busy={busy} set={p => set<FacebookOpts>(k, p)} common={common} kind={kind} max={config?.facebook_description_max || 5000} />
-      : <InstaPanel o={o as InstaOpts} busy={busy} set={p => set<InstaOpts>(k, p)} media={media} common={common} canTrial={a.mode !== 'routine'}
-          image={{ uri: cover?.uri || null, pick: pickCover, remove: () => setCover(null), fromDrive: !!asset?.has_cover }} />
+    // Panneau d'options du réseau (registre : lib/platforms-ui.tsx, panel).
+    return composerUi(a.platform).panel({ account: a, o, ci: creators[k], busy, set: p => set(k, p), media, common, kind, config,
+      cover: { uri: cover?.uri || null, pick: pickCover, remove: () => setCover(null), fromDrive: !!asset?.has_cover } })
   }
   const recap = (a: Account) => {
     const o = opts[accKey(a)]
@@ -785,14 +761,11 @@ export default function NewPost() {
             onRemove={a => { remove(accKey(a)); if (n <= 1) go(2) }} />
         ) : null}
 
-        {step > 1 && hasTikTok ? (
-          <Txt size={12} muted>
-            {t('En publiant, vous acceptez')}{' '}
-            {tiktokBranded ? <><Text style={{ color: c.accent }} onPress={() => openLink(TIKTOK_BC_URL)} accessibilityRole="link">{t('la Branded Content Policy')}</Text>{t(' et ')}</> : null}
-            <Text style={{ color: c.accent }} onPress={() => openLink(TIKTOK_MUSIC_URL)} accessibilityRole="link">{t('la Music Usage Confirmation')}</Text>{t(' de TikTok.')}
-            {' '}{t('Le traitement peut prendre quelques minutes avant que la vidéo soit visible.')}
-          </Txt>
-        ) : null}
+        {/* Mentions des réseaux choisis (TikTok : ses règles), dans l'ordre du registre. */}
+        {step > 1 ? PLATFORM_IDS.map(p => {
+          const Notice = PLATFORM_UI[p].LegalNotice, mine = chosen.filter(a => a.platform === p)
+          return Notice && mine.length ? <Notice key={p} accounts={mine} opts={opts} /> : null
+        }) : null}
         {err ? <Msg kind="err">{err}</Msg> : null}
         {errCode === 'storage_required' || errCode === 'storage_full' ? (
           <Button icon="folder" title={errCode === 'storage_full' ? t('Voir le stockage') : t('Relier Google Drive')} onPress={() => router.push('/storage')} />
@@ -811,7 +784,7 @@ export default function NewPost() {
       <ReviewSheet visible={review} onClose={() => setReview(false)} accounts={chosen} busy={busy} finalLabel={finalLabel}
         when={a => (when === 'now' ? null : timeOf(accKey(a)))} recap={recap} problems={accProblems} renderEdit={panel}
         onRemove={a => remove(accKey(a))} onDone={publish} />
-      <AccountSheet visible={picking} onClose={() => setPicking(false)} picked={picked} detail={detail} why={a => kindProblem(config, kind, a.platform)}
+      <AccountSheet visible={picking} onClose={() => setPicking(false)} picked={picked} detail={accountDetail} why={a => kindProblem(config, kind, a.platform)}
         onChange={(keys, added) => {
           if (busy) return
           setPicked(p => p.filter(k => keys.includes(k)))

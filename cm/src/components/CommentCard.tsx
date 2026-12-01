@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, type Comment } from '../api'
+import { can, cmPlatform } from '../platforms'
 import { PlatformLogo } from './PlatformLogo'
 import { fmtAgo } from '../format'
 import { useSession } from '../session'
@@ -105,7 +106,10 @@ export function CommentCard({ c, onChanged, canEdit, template, feed }:
   const [copied, setCopied] = useState(false)
   const keyword = template !== undefined
   const personal = (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
-  const canPrivate = c.can_private_reply ?? ((c.platform === 'instagram' || c.platform === 'facebook') && !c.private_replied_at)
+  const canPrivate = c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)
+  // Sans commentaires par l'API (TikTok) : ni masquer ni répondre ici, un lien pour répondre dans l'app. Plateforme
+  // inconnue (absente du registre) : traitée comme lisible, comme l'ancien code (`platform !== 'tiktok'`).
+  const readable = can(c.platform, 'comments', true), inApp = cmPlatform(c.platform)?.replyInApp
   const [bg, fg] = tint(c.author)
   const run = async (fn: () => Promise<Comment>) => {
     setBusy(true); setErr('')
@@ -116,7 +120,7 @@ export function CommentCard({ c, onChanged, canEdit, template, feed }:
     catch { setErr(t('Copie impossible : sélectionnez le message à la main.')) }
   }
   const more = [
-    ...(c.status === 'new' && c.platform !== 'tiktok' ? [{ label: t('Masquer le commentaire'), danger: true, onClick: async () => { if (await confirmDialog({ message: t('Masquer ce commentaire pour tout le monde ?'), confirmLabel: t('Masquer'), danger: true })) run(() => commentAction(org, c.id, 'hide')) } }] : []),
+    ...(c.status === 'new' && readable ? [{ label: t('Masquer le commentaire'), danger: true, onClick: async () => { if (await confirmDialog({ message: t('Masquer ce commentaire pour tout le monde ?'), confirmLabel: t('Masquer'), danger: true })) run(() => commentAction(org, c.id, 'hide')) } }] : []),
     ...(c.status === 'new' ? [{ label: keyword ? t('Marquer comme contacté') : t('Marquer comme traité'), onClick: () => run(() => commentAction(org, c.id, keyword ? 'contacted' : 'ignore')) }] : []),
     ...(c.status !== 'new' ? [{ label: t('Remettre à traiter'), onClick: () => run(() => commentAction(org, c.id, 'reopen')) }] : []),
     ...(c.profile_url ? [{ label: t('Ouvrir le profil'), href: c.profile_url }] : []),
@@ -140,11 +144,11 @@ export function CommentCard({ c, onChanged, canEdit, template, feed }:
         {err && <Msg kind="err">{err}</Msg>}
         {canEdit && !c.pending && (
           <div className="ccard-actions">
-            {c.platform !== 'tiktok' && c.status !== 'replied' && !keyword &&
+            {readable && c.status !== 'replied' && !keyword &&
               <button type="button" className="linkbtn" aria-expanded={mode === 'reply'} onClick={() => { setMode(mode === 'reply' ? null : 'reply'); setText('') }}>{t('Répondre')}</button>}
             {canPrivate && c.status !== 'contacted' &&
               <button type="button" className={keyword ? 'linkbtn' : 'linkbtn muted'} aria-expanded={mode === 'private'} onClick={() => { setMode(mode === 'private' ? null : 'private'); setText(personal) }}>{t('Réponse privée')}</button>}
-            {c.platform === 'tiktok' && c.video_url && <a className="linkbtn muted" href={c.video_url} target="_blank" rel="noreferrer">{t('Répondre dans TikTok')}</a>}
+            {inApp && c.video_url && <a className="linkbtn muted" href={c.video_url} target="_blank" rel="noreferrer">{inApp()}</a>}
             {keyword && <button type="button" className="linkbtn muted" onClick={copy}>{copied ? t('Copié ✓') : t('Copier le message')}</button>}
             {keyword && c.dm_url && <a className="linkbtn muted" href={c.dm_url} target="_blank" rel="noreferrer">{t('Écrire sur Instagram')}</a>}
             <span className="grow" />

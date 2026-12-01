@@ -95,6 +95,8 @@ def _youtube(value: Optional[str]) -> Optional[str]:
 
 
 def _account(p: str, value: Optional[str]) -> Optional[str]:
+    # Hors registre (contrat, routers/cm_launch:76) : réseaux du questionnaire de liste d'attente
+    # (models.cm_launch.NETWORKS), pas des comptes connectés ; littéraux gardés.
     return _youtube(value) if p == "youtube" else _handle(value, "Instagram" if p == "instagram" else "TikTok")
 
 
@@ -214,6 +216,7 @@ def _networks(e: CmWaitlist) -> list[dict]:
 def _entry_out(e: Optional[CmWaitlist]) -> Optional[dict]:
     if e is None:
         return None
+    # Champs du questionnaire de liste d'attente (hors registre), pas des comptes connectés.
     return {
         "role": e.role, "accounts": e.accounts, "price": e.price, "instagram": e.instagram, "tiktok": e.tiktok,
         "youtube": e.youtube, "networks": _networks(e), "android": e.android, "ios": bool(e.ios),

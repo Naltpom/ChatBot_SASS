@@ -28,6 +28,9 @@ from src.models.cm import CmComment, CmKeywordRule, CmKeywordSend, InstagramAcco
 from src.services import cm_inbox as inbox
 from src.services import cm_service as cm
 
+# Fonction propre à Instagram (adaptateur : supports_keywords) : les filtres « instagram » de ce module restent
+# littéraux (contrat du registre, cm_keywords:121/170 ; ig.conversation_with est hors interface).
+
 logger = logging.getLogger("cm.keywords")
 
 MAX_RULES = 20

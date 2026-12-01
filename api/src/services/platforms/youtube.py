@@ -1,0 +1,329 @@
+"""Adaptateur YouTube (Shorts) : ce qui distingue YouTube des autres plateformes de Chapote CM.
+
+Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles et des effets) depuis :
+- cm_service : branches youtube de account_name, account_slug (ancienne branche « sinon »), account_avatar,
+  stats_available (« sinon » : True), can_publish, account_view, account_status, normalize_options,
+  check_video_for ; `_sync_youtube` ; `LANG` ;
+- cm_jobs : `_dispatch_youtube`, branche youtube de `follow_target` ;
+- cm_inbox : branches youtube de `capabilities`, `_is_own`, `_yt_item`, `_sync_video` (ancien défaut),
+  `_token` (ancien défaut), `sync_account` (filtre par nombre de commentaires), `act`, `unhide` ;
+- routeurs et autres services : `revoke_remote` (routers/youtube.disconnect_account, cm_provisional._revoke_accounts),
+  `_embed` (routers/cm), `rights_refused` (routers/cm._plan_targets / update_post), `own_ids` et
+  `discussion_limits` (cm_discussion), `assistant_draft_options` (cm_assistant_drafts._clean_options),
+  `manual_link_re` / `video_id_from_url` (routers/cm_manual).
+
+Client appelé par attribut de module (`yt.comment_threads(...)`, monkeypatch des tests : yt._transport,
+yt.comment_threads, yt.comment_counts, yt.reply_comment, yt.hold_comment). `youtube_jobs.launch`,
+`cm_jobs.MAX_ACTIVE_POSTS` et `src.routers.youtube.post_limiter` sont relus au moment de l'appel. cm_service,
+cm_jobs, cm_inbox et les routeurs sont importés dans les fonctions (cycles d'import). Aucun jeton n'est journalisé.
+"""
+import re
+from datetime import timedelta
+from typing import Any, Optional
+
+from src.core.config import settings
+from src.models import youtube as yt_models
+from src.models.cm import T_PUBLISHING
+from src.models.youtube import YouTubeAccount, YouTubePost
+from src.services import crypto
+from src.services import youtube_jobs
+from src.services import youtube_service as yt
+from src.services.platforms.base import Fail, Later, PlatformAdapter, _bool, _slugify, active_count, bad
+
+# Langue par défaut d'une vidéo (ancien cm_service.LANG, ré-exporté là-bas).
+LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
+# Saisie manuelle d'un lien publié (ancien routers/cm_manual.LINKS["youtube"] et YT_ID).
+MANUAL_LINK_RE = re.compile(r"^https://(?:(?:www\.|m\.)?youtube\.com/(?:shorts/|watch\?v=|live/)|youtu\.be/)[\w-]{6,}\S*$")
+YT_ID = re.compile(r"(?:shorts/|watch\?v=|live/|youtu\.be/)([\w-]{6,})")
+
+
+def _yt_item(c: dict) -> dict:
+    """Commentaire de l'API YouTube -> élément de cm_inbox.upsert (ancien cm_inbox._yt_item)."""
+    sn = c.get("snippet") or {}
+    return {"id": c.get("id"), "text": sn.get("textDisplay") or sn.get("textOriginal"),
+            "username": sn.get("authorDisplayName"), "user_id": (sn.get("authorChannelId") or {}).get("value"),
+            "like_count": sn.get("likeCount"), "timestamp": sn.get("publishedAt")}
+
+
+_SELF: Any = object()     # sync_video_comments : `as_platform` absent -> self.name
+
+
+class Adapter(PlatformAdapter):
+    name = "youtube"
+    label = "YouTube"
+    account_label = "Chaîne YouTube"
+    access_label = "Cette chaîne YouTube"
+    ext_key = "channel_id"
+    name_cols = ("title", "handle", "channel_id")
+    model = YouTubeAccount
+    service = yt
+    kinds = ("video",)
+    error_name = "YouTubeError"
+
+    oauth_state_scope = "youtube_oauth"
+    connect_explicit_only = True
+    stats_metrics = ("followers", "views", "likes", "comments")
+    has_rights_policy = True          # rights_refused redéfini (chaîne « domaine public seulement »)
+    inbox_rank = 1
+    inbox_sync_every = timedelta(minutes=5)
+    oauth_unavailable_message = "Le module YouTube n'est pas disponible pour le moment."
+    oauth_too_many_message = "Trop de tentatives de connexion YouTube. Réessayez dans une heure."
+    oauth_bad_state_message = ("Lien de connexion YouTube invalide ou expiré : relancez « Se connecter avec Google » "
+                               "depuis l'Espace client.")
+    oauth_incomplete_message = "Réponse Google incomplète : réessayez."
+    manual_link_example = "https://youtube.com/shorts/…"
+
+    # ---- Affichage ---------------------------------------------------------------------------------------
+    def account_name(self, acc) -> Optional[str]:
+        return acc.title or acc.handle
+
+    def slug_handle(self, acc) -> str:
+        return (acc.handle or "").lstrip("@") or _slugify(acc.title or "")
+
+    def avatar(self, acc) -> Optional[str]:
+        return acc.thumbnail_url
+
+    def embed_url(self, video) -> Optional[str]:
+        return f"https://www.youtube-nocookie.com/embed/{video.external_id}?rel=0"
+
+    # ---- État du compte ----------------------------------------------------------------------------------
+    def stats_available(self, acc) -> bool:
+        return True
+
+    def can_publish(self, acc) -> bool:
+        return yt.is_enabled() and yt.can_upload(acc)
+
+    def missing_scopes(self, acc) -> list[str]:
+        return yt.missing_scopes(acc)
+
+    def view_extras(self, acc) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        out["handle"] = acc.handle
+        # Nouvelles permissions (commentaires) une fois YOUTUBE_SCOPE_MODE=force_ssl : une reconnexion suffit.
+        out["missing_scopes"] = yt.missing_scopes(acc)
+        out["public_domain_only"] = bool(getattr(acc, "public_domain_only", False))
+        return out
+
+    # ---- Publication -------------------------------------------------------------------------------------
+    def normalize_options(self, acc, options: dict, post_title: str, post_caption: str) -> dict:
+        o = options or {}
+        title = str(o.get("title") if o.get("title") is not None else post_title).strip()
+        if not title or len(title) > yt.TITLE_MAX or "<" in title or ">" in title:
+            raise bad(yt.ERROR_MESSAGES["invalidTitle"])
+        desc = str(o.get("description") if o.get("description") is not None else (post_caption or ""))
+        if len(desc.encode("utf-8")) > yt.DESCRIPTION_MAX_BYTES or "<" in desc or ">" in desc:
+            raise bad(yt.ERROR_MESSAGES["invalidDescription"])
+        tags = [str(t).strip().lstrip("#") for t in (o.get("tags") or []) if str(t).strip().lstrip("#")]
+        tlen = sum(len(t) + (2 if " " in t else 0) for t in tags) + max(len(tags) - 1, 0)
+        if tlen > yt.TAGS_MAX or any("<" in t or ">" in t or "," in t for t in tags):
+            raise bad(yt.ERROR_MESSAGES["invalidTags"])
+        privacy = o.get("privacy_status") or "public"
+        if privacy not in ("public", "unlisted", "private"):
+            raise bad("YouTube : visibilité inconnue.")
+        if o.get("made_for_kids") is None:
+            raise bad("YouTube : indiquez si la vidéo est conçue pour les enfants.")
+        cat = str(o.get("category_id") or yt.DEFAULT_CATEGORY)
+        if not cat.isdigit() or len(cat) > 3:
+            raise bad(yt.ERROR_MESSAGES["invalidCategoryId"])
+        lang = o.get("default_language") or None
+        if lang is not None and not LANG.match(str(lang)):
+            raise bad("YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »).")
+        return {"title": title, "description": desc, "tags": tags, "category_id": cat,
+                "privacy_status": privacy, "made_for_kids": bool(o.get("made_for_kids")),
+                "synthetic_media": _bool(o.get("synthetic_media")),
+                "notify_subscribers": _bool(o.get("notify_subscribers"), True),
+                "default_language": o.get("default_language") or None}
+
+    def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
+        if mime not in yt.ALLOWED_MIME:
+            return "YouTube : format non pris en charge (MP4, MOV ou WebM)."
+        if duration > yt.MAX_DURATION_SEC:
+            return f"YouTube : vidéo trop longue pour un Short ({int(duration)} s pour {yt.MAX_DURATION_SEC} s maximum)."
+        if size > yt.max_upload_bytes():
+            return "YouTube : vidéo trop volumineuse."
+        return None
+
+    def rights_refused(self, acc, rights: Optional[str]) -> bool:
+        """Chaîne « domaine public seulement » visée par une œuvre protégée ou de droits inconnus."""
+        return bool(getattr(acc, "public_domain_only", False) and rights != "public_domain")
+
+    async def dispatch(self, db, t, post) -> None:
+        """Ancien cm_jobs._dispatch_youtube : crée la publication du module YouTube et la lance (envoi repris
+        par morceaux par youtube_jobs). Garde `is_enabled` AVANT le compte (ordre historique)."""
+        from src.routers import youtube as youtube_router
+        from src.services import cm_jobs
+        if not yt.is_enabled():
+            raise Fail("disabled", "Le module YouTube n'est pas disponible pour le moment.")
+        acc = await db.get(YouTubeAccount, t.account_id)
+        if acc is None or acc.revoked_at is not None:
+            raise Fail("account_removed", "Cette chaîne YouTube a été déconnectée.")
+        if acc.needs_reconnect:
+            raise Fail("reconnect_required", yt.ERROR_MESSAGES["invalid_grant"])
+        tenant = cm_jobs._tenant_of_post(post)
+        if await active_count(db, YouTubePost, yt_models.POST_ACTIVE, tenant) >= cm_jobs.MAX_ACTIVE_POSTS:
+            raise Later()
+        if not await youtube_router.post_limiter.check(tenant.key):
+            raise Fail("daily_limit", f"Limite de {settings.YOUTUBE_DAILY_POSTS} vidéos YouTube par 24 h atteinte pour vos comptes : réessayez plus tard.")
+        o = t.options or {}
+        path = await cm_jobs._copy_media(post, youtube_jobs.tmp_dir())
+        yp = YouTubePost(
+            organization_id=post.organization_id, owner_user_id=post.owner_user_id,
+            youtube_account_id=acc.id, user_id=post.user_id, title=o.get("title") or post.title,
+            description=o.get("description") or None, tags=o.get("tags") or None,
+            category_id=o.get("category_id") or yt.DEFAULT_CATEGORY, default_language=o.get("default_language"),
+            privacy_status=o.get("privacy_status") or "public", publish_at=None,
+            made_for_kids=bool(o.get("made_for_kids")), synthetic_media=bool(o.get("synthetic_media")),
+            notify_subscribers=bool(o.get("notify_subscribers", True)),
+            file_name=post.file_name, mime_type=post.mime_type, video_size=post.video_size,
+            received_bytes=post.video_size, duration_sec=post.duration_sec, tmp_path=path,
+            status=yt_models.POST_QUEUED,
+        )
+        db.add(yp)
+        await db.flush()
+        t.youtube_post_id = yp.id
+        t.status = T_PUBLISHING
+        await db.commit()
+        youtube_jobs.launch(yp.id)
+
+    async def follow(self, db, t, post, now) -> None:
+        """Ancienne branche youtube de cm_jobs.follow_target (follow_target commite après)."""
+        from src.services import cm_jobs
+        if t.youtube_post_id:
+            yp = await db.get(YouTubePost, t.youtube_post_id)
+            if yp is None:
+                cm_jobs.fail_target(t, "lost", "Publication YouTube introuvable.")
+            elif yp.status == yt_models.POST_PUBLISHED:
+                t.external_id = yp.video_id
+                t.url = f"https://youtube.com/shorts/{yp.video_id}" if yp.video_id else None
+                if yp.fail_reason == "locked_private":
+                    t.notice = yp.error_message
+                await cm_jobs._record_published(db, t, post)
+            elif yp.status == yt_models.POST_FAILED:
+                cm_jobs.fail_target(t, yp.fail_reason or "failed", yp.error_message or "Vidéo refusée par YouTube.")
+        else:
+            cm_jobs.fail_target(t, "lost", "Publication YouTube introuvable.")
+
+    # ---- Statistiques ------------------------------------------------------------------------------------
+    async def sync_stats(self, db, acc, full: bool = False):
+        """Ancien cm_service._sync_youtube (`full` sans effet : tout est relu à chaque relevé)."""
+        from src.services import cm_service as cm
+        token = await yt.valid_access_token(db, acc)
+        ch = await yt.channel_stats(token)
+        acc.title = ch.get("title") or acc.title
+        acc.handle = ch.get("handle") or acc.handle
+        acc.thumbnail_url = ch.get("thumbnail_url") or acc.thumbnail_url
+        videos = await yt.recent_videos(token, ch["uploads_playlist"])
+        for v in videos:
+            if v.get("id"):
+                await cm.upsert_video(db, "youtube", acc.id, v["id"], title=v["title"], url=v["url"],
+                                      thumbnail_url=v["thumbnail_url"], published_at=cm._parse_time(v["published_at"]),
+                                      duration_sec=v["duration_sec"], views=v["views"], likes=v["likes"],
+                                      comments=v["comments"])
+        row = await cm.save_snapshot(db, "youtube", acc.id, followers=ch["subscribers"], views=ch["views"],
+                                     likes=cm._sum(v["likes"] for v in videos), videos=ch["videos"])
+        await db.commit()
+        return row
+
+    # ---- Jetons ------------------------------------------------------------------------------------------
+    async def valid_token(self, db, acc) -> str:
+        return await yt.valid_access_token(db, acc)
+
+    async def revoke_remote(self, db, acc) -> bool:
+        """Révoquer le refresh token retire toute l'autorisation chez Google. Les erreurs (yt.YouTubeError,
+        clé de chiffrement…) remontent à l'appelant : avertissement (routers/youtube) ou silence (cm_provisional)."""
+        if yt.is_enabled() and acc.refresh_token_enc:
+            await yt.revoke(crypto.decrypt_secret(acc.refresh_token_enc))
+            return True
+        return False
+
+    # ---- Boîte de réception ------------------------------------------------------------------------------
+    def inbox_capabilities(self, acc) -> dict[str, Any]:
+        from src.services.cm_inbox import PENDING
+        # Lire comme répondre demande youtube.force-ssl (en attente de validation Google).
+        ok = bool(settings.YOUTUBE_COMMENTS_ENABLED) and yt.has_scope(acc, yt.SCOPE_FORCE_SSL)
+        upgrade = not ok and bool(yt.missing_scopes(acc))      # permission validée : il suffit de reconnecter
+        return {"read": ok, "reply": ok, "hide": ok, "private_reply": False, "messages": False, "reconnect": upgrade,
+                "source": "api", "notice": None if ok else PENDING["reconnect_yt" if upgrade else "read_yt"]}
+
+    def is_own_comment(self, acc, row) -> bool:
+        return bool(row.author_id) and row.author_id == (getattr(acc, "channel_id", None) or "")
+
+    def inbox_pending_code(self, kind: Optional[str]) -> str:
+        return "reply_yt"
+
+    async def sync_video_comments(self, db, acc, video, token: str, as_platform: Any = _SELF) -> int:
+        """Commentaires (et réponses) d'UNE vidéo (ancien défaut de cm_inbox._sync_video). Pas de commit.
+        `as_platform` : nom sous lequel les lignes sont écrites, tel quel (plateforme inconnue de cm_inbox, ancienne
+        branche « sinon » qui écrivait sous le nom reçu) ; par défaut « youtube »."""
+        from src.services import cm_inbox
+        v = video
+        platform = self.name if as_platform is _SELF else as_platform
+        n = 0
+        for thread in await yt.comment_threads(token, v.external_id):
+            top = (thread.get("snippet") or {}).get("topLevelComment") or {}
+            if await cm_inbox.upsert(db, acc, platform, _yt_item(top), media_id=v.external_id, title=v.title,
+                                     url=v.url):
+                n += 1
+            for r in ((thread.get("replies") or {}).get("comments") or []):    # réponses du fil
+                if await cm_inbox.upsert(db, acc, platform, _yt_item(r), media_id=v.external_id, title=v.title,
+                                         url=v.url, parent=top.get("id")):
+                    n += 1
+        return n
+
+    async def sync_inbox_videos(self, db, acc, videos: list, token: str, force: bool = False) -> int:
+        """YouTube n'a pas de webhook de commentaires : sans `force`, seules les vidéos dont le nombre de
+        commentaires a changé sont relues (1 unité de quota pour toutes ; mémoire cm_inbox._seen_count)."""
+        from src.services import cm_inbox
+        n = 0
+        counts = await yt.comment_counts(token, [v.external_id for v in videos])
+        for v in videos:
+            key = f"{acc.id}:{v.external_id}"
+            count = counts.get(v.external_id)
+            if not force and count is not None and await cm_inbox._seen_count(key) == count:
+                continue                                   # rien de nouveau sur cette vidéo
+            n += await self.sync_video_comments(db, acc, v, token)
+            if count is not None:
+                await cm_inbox._seen_count(key, count)
+        return n
+
+    async def reply_comment(self, db, acc, c, text: str) -> None:
+        token = await yt.valid_access_token(db, acc)
+        await yt.reply_comment(token, c.parent_external_id or c.external_id, text or "")
+
+    async def hide_comment(self, db, acc, c, hidden: bool) -> None:
+        """Masquer (cm_inbox.act) : `yt.hold_comment(token, id)` ; réafficher (cm_inbox.unhide) : `hidden=False`."""
+        if hidden:
+            token = await yt.valid_access_token(db, acc)
+            await yt.hold_comment(token, c.external_id)
+        else:
+            await yt.hold_comment(await yt.valid_access_token(db, acc), c.external_id, hidden=False)
+
+    # ---- Divers (assistant, parcours, saisie manuelle) ----------------------------------------------------
+    def discussion_limits(self, upload_max: int) -> Optional[dict]:
+        return {"max_bytes": min(yt.max_upload_bytes(), upload_max), "max_duration_sec": yt.MAX_DURATION_SEC,
+                "min_duration_sec": 0}
+
+    def own_ids(self, acc) -> tuple[set, set]:
+        if acc is None:
+            return set(), set()
+        return {str(acc.channel_id)}, {(acc.title or "").lower()} - {""}
+
+    def assistant_draft_options(self, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
+        out = {"privacy_status": o.get("privacy_status") or "public", "category_id": str(o.get("category_id") or "10")}
+        for k in ("title", "description", "tags"):
+            if k in o:
+                out[k] = o[k]
+        if kids is not None:
+            out["made_for_kids"] = bool(kids)
+        if ai is not None:
+            out["synthetic_media"] = bool(ai)
+        return out
+
+    def manual_link_re(self) -> Optional[re.Pattern]:
+        return MANUAL_LINK_RE
+
+    def video_id_from_url(self, url: str) -> Optional[str]:
+        if not url:
+            return None
+        m = YT_ID.search(url)
+        return m.group(1) if m else None

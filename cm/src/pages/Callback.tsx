@@ -20,6 +20,7 @@ import { loadQueue, saveQueue } from './reconnect-store'
 import { Loading, Msg } from '../components/ui'
 import { useSession } from '../session'
 import { t } from '../i18n'
+import { CM_PLATFORMS, platformDef } from '../platforms'
 
 export default function Callback({ platform }: { platform: Platform }) {
   const nav = useNavigate()
@@ -33,6 +34,7 @@ export default function Callback({ platform }: { platform: Platform }) {
   const [refused, setRefused] = useState<{ list: FacebookRefused[]; to: string; flash: string } | null>(null)
   const group = useRef<number | null>(null)
   const once = useRef(false)
+  const cm = CM_PLATFORMS[platform]
 
   // Compte(s) connecté(s) : file de reconnexion, groupe de Partage d'où l'on vient, ou page Comptes. Le compte est
   // dans le tiroir de son propriétaire (le mien, ou celui du propriétaire du groupe) : rien à choisir ici.
@@ -51,8 +53,8 @@ export default function Callback({ platform }: { platform: Platform }) {
         : t('Compte {platform} reconnecté.', { platform: PLATFORM_LABEL[platform] })
     } else {
       to = g != null ? `/partage?groupe=${g}` : '/comptes'
-      flash = platform === 'facebook' && count > 1
-        ? (g != null ? t('{n} Pages Facebook connectées et ajoutées au groupe.', { n: count }) : t('{n} Pages Facebook connectées.', { n: count }))
+      flash = cm.manyConnected && count > 1
+        ? cm.manyConnected(count, g != null)
         : g != null
           ? t('Compte {platform} connecté et ajouté au groupe.', { platform: PLATFORM_LABEL[platform] })
           : t('Compte {platform} connecté.', { platform: PLATFORM_LABEL[platform] })
@@ -83,7 +85,8 @@ export default function Callback({ platform }: { platform: Platform }) {
       return
     }
     group.current = takeGroupConnect()
-    const exchange = platform === 'facebook'
+    // Connexion par choix de Pages (Facebook) : l'échange rend les Pages à cocher.
+    const exchange = platformDef(platform).pagePicker
       ? exchangeFacebook(code, state).then(r => setPicker({ selection: r.selection, pages: r.pages, missing: r.missing_scopes || [] }))
       : exchangeOAuth(platform, code, state).then(r => finish((r.account as { id?: number } | null)?.id))
     exchange
@@ -106,7 +109,7 @@ export default function Callback({ platform }: { platform: Platform }) {
 
   return (
     <div className="col" style={{ maxWidth: 560, margin: '24px auto', width: '100%' }}>
-      <h1>{platform === 'facebook' ? t('Connexion des Pages Facebook') : t('Connexion {platform}', { platform: PLATFORM_LABEL[platform] })}</h1>
+      <h1>{cm.connectTitle?.() ?? t('Connexion {platform}', { platform: PLATFORM_LABEL[platform] })}</h1>
       {!err && !picker && !refused && <Loading label={t('Connexion du compte…')} />}
       {!err && picker && <FacebookPagePicker selection={picker.selection} pages={picker.pages} missingScopes={picker.missing} onDone={pagesConnected} />}
       {refused && (

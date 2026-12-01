@@ -7,8 +7,8 @@
 // de la sélection.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { AppState, Linking, Pressable, StyleSheet, Switch, View } from 'react-native'
-import { disconnect, openAuthorize, setYoutubeAccount, startOAuth, syncAccount, PLATFORM_LABEL, type Platform } from '../../lib/api'
+import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native'
+import { disconnect, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, type Platform } from '../../lib/api'
 import { canManage, canReconnect, getAllAccounts, isSuperadmin } from '../../lib/api-comptes'
 import { fmtDateTime, short } from '../../lib/format'
 import { useLoad, useSession } from '../../lib/session'
@@ -21,6 +21,8 @@ import { BROWSER_HINT, accountKind, akey, groupsOf, isDisconnected, parseAccount
 import { accountAccess, type AccountAccessPerson } from '../../lib/api-partage'
 import { FEATURES } from '../../lib/features'
 import { t } from '../../lib/i18n'
+import { appPlatform, can, upgradeOf } from '../../lib/platforms'
+import { PLATFORM_UI } from '../../lib/platforms-ui'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 import { GroupEditor } from '../../features/people/components'
 
@@ -62,6 +64,7 @@ export default function AccountSheet() {
   }
 
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
+  const P = appPlatform(a.platform), Publication = PLATFORM_UI[a.platform]?.SheetPublication
   const st = stateOf(a)
   const tone = { ok: c.ok, warn: c.warn, danger: c.danger, muted: c.muted }[st.tone]
   const manage = canManage(a)
@@ -117,7 +120,7 @@ export default function AccountSheet() {
         <View style={{ flex: 1 }}>
           <Txt bold size={18} numberOfLines={1}>{name}</Txt>
           <Txt small muted numberOfLines={1}>
-            {accountKind(a) ? t(accountKind(a)!) : PLATFORM_LABEL[a.platform]}{a.platform === 'facebook' && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
+            {accountKind(a) ? t(accountKind(a)!) : PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
           </Txt>
         </View>
       </Row>
@@ -135,11 +138,7 @@ export default function AccountSheet() {
         </Row>
         {gone ? <Txt small>{t('Déconnecté le {date}. Ses publications à venir sont en attente : elles reprendront si vous le reconnectez. « Supprimer les données » l’efface de Chapote.', { date: a.disconnected_at ? fmtDateTime(a.disconnected_at) : '—' })}</Txt>
           : a.needs_reconnect ? <Txt small>{t('La connexion a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.')}</Txt>
-          : upgrade ? <Txt small>{a.platform === 'youtube'
-            ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.')
-            : a.platform === 'instagram' ? t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')
-            : a.platform === 'facebook' ? t('Facebook demande de nouvelles permissions pour cette Page (publications, commentaires ou messages). Reconnectez-la et acceptez-les : rien d’autre ne change.')
-            : t('Threads demande de nouvelles permissions pour ce profil (publications ou réponses). Reconnectez-le et acceptez-les : rien d’autre ne change.')}</Txt> : null}
+          : upgrade ? <Txt small>{t(upgradeOf(a.platform).text)}</Txt> : null}
         {/* Une seule ligne d'état : l'erreur du relevé (« Compte à reconnecter. ») redirait le titre. */}
         {a.stats?.error && !gone && !a.needs_reconnect && !upgrade ? <Txt small color={c.warn}>{a.stats.error}</Txt> : null}
         {gone || a.needs_reconnect || upgrade ? (canReconnect(a)
@@ -151,8 +150,7 @@ export default function AccountSheet() {
             style={{ alignSelf: 'flex-start' }}
             onPress={() => run('sync', () => syncAccount(org, a), a.stats_available ? t('Chiffres actualisés.') : t('Nom et photo du compte actualisés.'))} />
         ) : null}
-        {a.platform === 'tiktok' && config && !config.tiktok_stats
-          ? <Txt small muted>{t('Statistiques TikTok : elles s’afficheront après la validation de l’accès aux chiffres par TikTok, puis une reconnexion des comptes.')}</Txt> : null}
+        {config && P?.statsPending?.(config) ? <Txt small muted>{t(P.statsPending(config)!)}</Txt> : null}
       </Card>
 
       {kpis.length && !gone ? (
@@ -168,27 +166,14 @@ export default function AccountSheet() {
       {gone ? null : <Card style={{ paddingVertical: space.xs }}>
         {row('calendar', t('Planning de ce compte'), () => goTo('/'), true)}
         {row('chart', t('Statistiques de ce compte'), () => goTo('/stats'))}
-        {FEATURES.comments && a.platform !== 'tiktok' ? row('comment', t('Commentaires de ce compte'), () => goTo('/comments')) : null}
+        {FEATURES.comments && can(a.platform, 'comments', true) ? row('comment', t('Commentaires de ce compte'), () => goTo('/comments')) : null}
         {row('bell', t('Notifications de ce compte'), () => router.push({ pathname: '/settings/notifications', params: { account: akey(a.platform, a.id) } }))}
       </Card>}
 
-      {!gone && (a.platform === 'tiktok' || a.platform === 'youtube') ? (
+      {!gone && Publication ? (
         <Card>
           <Label>{t('Publication')}</Label>
-          {a.platform === 'tiktok' ? (
-            <Txt small>{t('Publication directe : {v}', { v: a.can_direct ? t('oui') : t('non') })} · {t('Brouillons : {v}', { v: a.can_draft ? t('oui') : t('non') })}</Txt>
-          ) : (
-            <Row style={{ justifyContent: 'space-between' }}>
-              <View style={{ flex: 1 }}>
-                <Txt small bold>{t('N’accepter que le domaine public')}</Txt>
-                <Txt small muted>{t('Refuse les vidéos marquées « Œuvre protégée » ou « Droits inconnus », pour éviter les réclamations de droits d’auteur.')}</Txt>
-              </View>
-              <Switch value={!!a.public_domain_only} disabled={!manage || busy === 'pd'} trackColor={{ true: c.primary }}
-                accessibilityLabel={t('N’accepter que le domaine public')}
-                onValueChange={v => run('pd', () => setYoutubeAccount(org, a.id, { public_domain_only: v }),
-                  v ? t('Cette chaîne n’accepte plus que des œuvres du domaine public.') : t('Réglage « domaine public seulement » retiré.'))} />
-            </Row>
-          )}
+          <Publication a={a} org={org} manage={manage} busy={busy} run={run} />
         </Card>
       ) : null}
 

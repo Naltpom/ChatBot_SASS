@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
-import { disconnect, PLATFORM_LABEL, setYoutubeAccount, syncAccount, transferAccount, type Group } from '../api'
+import { disconnect, PLATFORM_LABEL, syncAccount, transferAccount, type Group } from '../api'
 import { canManage, canReconnect, type ManagedAccount } from '../api/comptes'
 import { accountAccess, type AccountAccessPerson } from '../api/partage'
 import { Avatar, Delta, Icon, Msg, Sheet } from '../components/ui'
@@ -18,6 +18,7 @@ import { useSession } from '../session'
 import { t } from '../i18n'
 import { accountKey, isDisconnected, profileUrl, stateOf } from './accounts-logic'
 import { EraseAccountSheet } from './EraseAccount'
+import { can, cmPlatform, upgradeOf } from '../platforms'
 import { GroupAvatar } from '../components/GroupAvatar'
 import { GroupEditor } from '../components/groups'
 
@@ -46,6 +47,11 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const reconnectable = canReconnect(a)
   const org = a.org_id ?? null
   const gone = isDisconnected(a)
+  // Ce qui est propre à la plateforme (type de compte, nouvelles permissions, section Publication) : registre du site.
+  // Plateforme inconnue (valeur de l'API absente du registre) : replis de l'ancien code (cmPlatform, upgradeOf, can).
+  const cm = cmPlatform(a.platform)
+  const statsNote = cm?.statsPending?.(config) ?? null
+  const SheetPublication = cm?.SheetPublication
   // Déconnecté : ses groupes viennent de la liste des comptes (les groupes n'exposent que les comptes actifs).
   const mine = gone ? groups.filter(g => a.groups?.includes(g.id))
     : groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
@@ -94,7 +100,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
             <h2 id="acc-panel-title" className="ellipsis">{name}</h2>
             <span className="small muted ellipsis">
-              {a.platform === 'facebook' ? t('Page Facebook') : PLATFORM_LABEL[a.platform]}{a.platform === 'facebook' && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
+              {cm?.kindLabel?.() ?? PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
             </span>
           </div>
           <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={onClose}><Icon name="close" /></button>
@@ -116,10 +122,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           ) : a.needs_reconnect ? (
             <p className="small" style={{ margin: 0 }}>{t('La connexion à {platform} a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.', { platform: PLATFORM_LABEL[a.platform] })}</p>
           ) : (a.missing_scopes?.length ?? 0) > 0 ? (
-            <p className="small" style={{ margin: 0 }}>{a.platform === 'youtube'
-              ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.')
-              : a.platform === 'threads' || a.platform === 'facebook' ? t('{platform} demande de nouvelles permissions pour ce compte (publication, commentaires, statistiques ou messages). Reconnectez-le et acceptez-les : rien d’autre ne change.', { platform: PLATFORM_LABEL[a.platform] })
-              : t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')}</p>
+            <p className="small" style={{ margin: 0 }}>{upgradeOf(a.platform).text()}</p>
           ) : null}
           {/* Une seule ligne d'état : l'erreur du relevé (« Compte à reconnecter. ») redirait le titre. */}
           {a.stats?.error && !gone && !a.needs_reconnect && !(a.missing_scopes?.length) && <p className="small status-warn" style={{ margin: 0 }}>{a.stats.error}</p>}
@@ -132,9 +135,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
               <Icon name="refresh" size={16} />{a.stats_available ? t('Actualiser les chiffres') : t('Actualiser le nom et la photo')}
             </button>
           )}
-          {a.platform === 'tiktok' && config && !config.tiktok_stats && (
-            <p className="tiny muted" style={{ margin: 0 }}>{t("Statistiques TikTok : elles s'afficheront après la validation de l'accès aux chiffres par TikTok, puis une reconnexion des comptes.")}</p>
-          )}
+          {statsNote && <p className="tiny muted" style={{ margin: 0 }}>{statsNote}</p>}
         </section>
 
         {/* Seulement les chiffres connus : pas de tuiles « — » (même fiche pour toutes les plateformes). */}
@@ -147,28 +148,16 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
         {!gone && <nav className="card set-card set-list" aria-label={t('Raccourcis')}>
           <button type="button" className="set-row" onClick={() => goTo('/planning')}><Icon name="calendar" /><span className="grow">{t('Planning de ce compte')}</span><Icon name="right" size={16} /></button>
           <button type="button" className="set-row" onClick={() => goTo('/stats')}><Icon name="chart" /><span className="grow">{t('Statistiques de ce compte')}</span><Icon name="right" size={16} /></button>
-          {a.platform !== 'tiktok' && (
+          {can(a.platform, 'comments', true) && (
             <button type="button" className="set-row" onClick={() => goTo('/commentaires')}><Icon name="comment" /><span className="grow">{t('Commentaires de ce compte')}</span><Icon name="right" size={16} /></button>
           )}
           <Link to={`/reglages/notifications?compte=${encodeURIComponent(key)}`} className="set-row"><Icon name="bell" /><span className="grow">{t('Notifications de ce compte')}</span><Icon name="right" size={16} /></Link>
         </nav>}
 
-        {!gone && (a.platform === 'youtube' || a.platform === 'tiktok') && (
+        {!gone && SheetPublication && (
           <section className="card col acc-panel-card" aria-labelledby="acc-pub">
             <h3 id="acc-pub" className="acc-panel-h">{t('Publication')}</h3>
-            {a.platform === 'tiktok' && (
-              <p className="small" style={{ margin: 0 }}>
-                {t('Publication directe : {v}', { v: a.can_direct ? t('oui') : t('non') })} · {t('Brouillons : {v}', { v: a.can_draft ? t('oui') : t('non') })}
-              </p>
-            )}
-            {a.platform === 'youtube' && (
-              <label className={`check small${manage ? '' : ' disabled'}`}>
-                <input type="checkbox" checked={!!a.public_domain_only} disabled={!manage || working === 'pd'}
-                       onChange={e => { const v = e.target.checked; run('pd', () => setYoutubeAccount(org, a.id, { public_domain_only: v }),
-                         v ? t('Cette chaîne n’accepte plus que des œuvres du domaine public.') : t('Réglage « domaine public seulement » retiré.')) }} />
-                <span>{t('N’accepter que le domaine public')}<br /><span className="muted tiny">{t('Refuse les vidéos marquées « Œuvre protégée » ou « Droits inconnus », pour éviter les réclamations de droits d’auteur.')}</span></span>
-              </label>
-            )}
+            <SheetPublication a={a} org={org} manage={manage} working={working} run={run} />
           </section>
         )}
 

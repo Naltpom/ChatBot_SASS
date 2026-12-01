@@ -27,6 +27,7 @@ router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launc
 import_limiter = RateLimiter("rl:cmexport:", 30, 3600)
 
 
+# Littéral « tiktok » gardé (contrat du registre, routers/cm_exports:30) : import des exports TikTok Studio seulement.
 @router.post("/accounts/tiktok/{account_id}/export")
 async def import_export(account_id: int, files: list[UploadFile] = File(...), org_id: Optional[int] = Query(None),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):

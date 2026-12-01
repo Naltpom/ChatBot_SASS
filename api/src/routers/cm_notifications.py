@@ -35,7 +35,7 @@ from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.models.user import User
 from src.routers.cm import get_cm_user
 from src.services import cm_notif_catalog as catalog
-from src.services import auth_sessions, cm_notif_prefs, web_push
+from src.services import auth_sessions, cm_notif_prefs, platforms, web_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
 from src.services import cm_access
@@ -131,10 +131,10 @@ def browser_label(user_agent: Optional[str]) -> str:
 async def _accounts(db: AsyncSession, user: User) -> list:
     """Comptes que la personne voit (tous ses espaces) : [(plateforme, compte)]."""
     from src.services import cm_access
-    from src.services.cm_service import MODELS
     scope = await cm_access.resolve_scope(db, user, "all")
     out = []
-    for platform, model in MODELS.items():
+    for adapter in platforms.ALL:
+        platform, model = adapter.name, adapter.model
         ids = [a for p, a in scope.allowed if p == platform]
         if ids:
             out += [(platform, a) for a in (await db.execute(select(model).where(
@@ -159,7 +159,7 @@ async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Op
     prefs = person.prefs
     accounts, present = [], set()
     for platform, acc in await _accounts(db, user):
-        ig_mode = getattr(acc, "mode", None) if platform == "instagram" else None
+        ig_mode = platforms.get(platform).notif_mode(acc)      # Instagram : mode du compte ; les autres : None
         present.add((platform, ig_mode))
         exc = prefs.account_mode(platform, acc.id)
         accounts.append({"key": f"{platform}:{acc.id}", "platform": platform, "id": acc.id,

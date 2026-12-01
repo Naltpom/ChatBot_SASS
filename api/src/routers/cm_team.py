@@ -26,8 +26,9 @@ from src.models.cm import CmGroup, CmGroupShare, CmProfile, CmTransfer
 from src.models.user import User
 from src.routers.cm import get_cm_user
 from src.routers.tiktok import Tenant, _tenant
-from src.services import cm_access, cm_share
+from src.services import cm_access, cm_share, platforms
 from src.services import cm_service as cm
+from src.services.platforms import PlatformName
 from src.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/api/cm", tags=["cm-team"], dependencies=[Depends(cm_launch_gate)])
@@ -60,7 +61,7 @@ def _transfer_out(t: CmTransfer, acc, names: dict) -> dict:
 
 
 @router.post("/accounts/{platform}/{account_id}/transfer")
-async def transfer(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, body: TransferIn,
+async def transfer(platform: PlatformName, account_id: int, body: TransferIn,
                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, body.org_id)
     acc = await cm.get_account(db, tenant, platform, account_id)
@@ -99,7 +100,7 @@ async def list_transfers(db: AsyncSession = Depends(get_db), user: User = Depend
     out = {"incoming": [], "outgoing": []}
     for key, rows in (("incoming", incoming), ("outgoing", outgoing)):
         for t in rows:
-            acc = await db.get(cm_access.MODELS[t.platform], t.account_id)
+            acc = await db.get(platforms.get(t.platform).model, t.account_id)
             out[key].append(_transfer_out(t, acc, names))
     return out
 
@@ -121,7 +122,7 @@ async def _incoming(db: AsyncSession, user: User, transfer_id: int) -> CmTransfe
 async def accept_transfer(transfer_id: int, body: AcceptIn, db: AsyncSession = Depends(get_db),
                           user: User = Depends(get_cm_user)):
     t = await _incoming(db, user, transfer_id)
-    acc = await db.get(cm_access.MODELS[t.platform], t.account_id)
+    acc = await db.get(platforms.get(t.platform).model, t.account_id)
     still = acc is not None and acc.revoked_at is None and t.from_user_id is not None \
         and acc.owner_user_id == t.from_user_id
     if not still:
@@ -270,7 +271,7 @@ class ShareIn(BaseModel):
     org_id: Optional[int] = None
     email: EmailStr
     role: Literal["admin", "editor", "viewer"] = "editor"
-    platform: Optional[Literal["tiktok", "youtube", "instagram", "threads", "facebook"]] = None   # partager un compte…
+    platform: Optional[PlatformName] = None   # partager un compte…
     account_id: Optional[int] = None
     group_id: Optional[int] = None                                         # … ou un groupe
     all: bool = False                                                      # … ou tous les comptes
@@ -349,7 +350,7 @@ async def update_person(body: PersonPatch, db: AsyncSession = Depends(get_db), u
     groups = await _drawer_groups(db, tenant.owner_user_id, body.groups)
     for k in body.accounts:
         p, _, a = k.partition(":")
-        if p not in cm_access.MODELS or not a.isdigit():
+        if p not in platforms.NAMES or not a.isdigit():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte invalide.")
         await cm.get_account(db, tenant, p, int(a))
     # Sur un tiroir, une personne n'a jamais « tous les comptes » ni de comptes donnés un par un : seulement des groupes.
@@ -389,7 +390,7 @@ async def remove_person(body: PersonRef, db: AsyncSession = Depends(get_db), use
 
 
 @router.get("/shares/{platform}/{account_id}")
-async def account_access(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, org_id: Optional[int] = None,
+async def account_access(platform: PlatformName, account_id: int, org_id: Optional[int] = None,
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Qui a accès à ce compte (le propriétaire du tiroir, ou par partage d'un de ses groupes)."""
     tenant = await _tenant(db, user, org_id)

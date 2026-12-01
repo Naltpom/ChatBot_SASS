@@ -56,6 +56,7 @@ _PHONE_RE = re.compile(r"(?:(?:\+|00)\d{1,3}[\s.\-]?)?(?:\(?\d\)?[\s.\-]?){8,}\d
 _PHONE_FR_RE = re.compile(r"(?:\+33|0033|0)\s*[1-9](?:[\s.\-]?\d{2}){4}")
 
 # Reseaux sociaux : domaine -> plateforme.
+# Hors registre CM (prospection : liens trouvés sur un site web, linkedin compris) : littéraux gardés.
 _SOCIAL_PATTERNS = {
     "linkedin": re.compile(r"https?://(?:[\w.]*\.)?linkedin\.com/[^\s\"'<>]+", re.I),
     "facebook": re.compile(r"https?://(?:[\w.]*\.)?facebook\.com/[^\s\"'<>]+", re.I),

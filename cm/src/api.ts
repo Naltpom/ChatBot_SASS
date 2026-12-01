@@ -7,11 +7,12 @@ import { webClient } from './version'
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
 import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
-export type { AccountStatus, GroupColor, Platform }
-export const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
-export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram', threads: 'Threads', facebook: 'Facebook' }
-/** Nature d'une publication : vidéo (toutes les plateformes), image ou texte (Threads, Facebook), carrousel (Threads). */
-export type PostKind = 'video' | 'image' | 'text' | 'carousel'
+import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, platformsWhere, type PlatformWith, type PostKind } from './core/platforms.ts'
+export type { AccountStatus, GroupColor, Platform, PostKind }
+/** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
+export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
+/** Noms affichés (« TikTok »), non traduits : registre commun. */
+export const PLATFORM_LABEL = Object.fromEntries(PLATFORM_DEFS.map(d => [d.id, d.label])) as Record<Platform, string>
 
 export interface Me { id: number; email: string; name: string; avatar_url?: string | null; auth_source?: 'local' | 'google'; is_superadmin?: boolean; email_verified?: boolean }
 export interface TwoFAChallenge { twofa_required: true; challenge: string; methods: { totp: boolean; passkey: boolean; recovery: boolean } }
@@ -422,16 +423,15 @@ export async function putPart(postId: number, index: number, bytes: Blob, item?:
 }
 
 // Connexion des comptes
-/** Plateformes de Meta connectées par /api/cm/{plateforme}/... (les autres : /api/{plateforme}/...). */
-export const META_PLATFORMS: Platform[] = ['instagram', 'threads', 'facebook']
-export const startOAuth = (platform: Platform, org: number | null, opts: { commentsTest?: boolean } = {}) => {
-  if (META_PLATFORMS.includes(platform)) return send<{ authorize_url: string }>('POST', `/api/cm/${platform}/oauth/start`, { org_id: org })
-  return send<{ authorize_url: string }>('POST', `/api/${platform}/oauth/start`, { org_id: org, app: 'cm', ...(opts.commentsTest ? { comments_test: true } : {}) })
-}
-/** Facebook : l'échange ne connecte rien, il rend les Pages à choisir (`selection` valable 15 min, une fois). */
-export const exchangeOAuth = (platform: Exclude<Platform, 'facebook'>, code: string, state: string) =>
-  send<{ account: unknown; org_id: number | null }>('POST',
-    META_PLATFORMS.includes(platform) ? `/api/cm/${platform}/oauth/exchange` : `/api/${platform}/oauth/exchange`, { code, state })
+/** Plateformes de Meta connectées par /api/cm/{plateforme}/... (les autres : /api/{plateforme}/...) : registre commun. */
+export const META_PLATFORMS: Platform[] = platformsWhere(d => d.oauth === 'meta')
+export const startOAuth = (platform: Platform, org: number | null, opts: { commentsTest?: boolean } = {}) =>
+  send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'), platformDef(platform).oauth === 'meta' ? { org_id: org }
+    : { org_id: org, app: 'cm', ...(opts.commentsTest ? { comments_test: true } : {}) })
+/** Pas pour une plateforme à choix de Pages (`pagePicker`, Facebook) : son échange ne connecte rien, il rend les Pages
+ *  à choisir (exchangeFacebook, `selection` valable 15 min, une fois). */
+export const exchangeOAuth = (platform: Platform, code: string, state: string) =>
+  send<{ account: unknown; org_id: number | null }>('POST', oauthPath(platform, 'exchange'), { code, state })
 export interface FacebookPageChoice {
   id: string; name: string; username: string | null; category: string | null; picture_url: string | null
   tasks: string[]; can_publish: boolean; connected: boolean; account_id: number | null
@@ -444,9 +444,8 @@ export const connectFacebookPages = (selection: string, page_ids: string[]) =>
 export const addRoutineAccount = (org: number | null, username: string) =>
   send<Account>('POST', '/api/cm/instagram/routine-accounts', { org_id: org, username })
 export const disconnect = (org: number | null, a: Account) => {
-  if (a.platform === 'instagram' || a.platform === 'threads') return send<{ ok: boolean; warning: string | null }>('DELETE', `/api/cm/${a.platform}/accounts/${a.id}${q(org)}`)
-  if (a.platform === 'facebook') return send<{ ok: boolean; warning: string | null }>('DELETE', `/api/cm/facebook/pages/${a.id}${q(org)}`)
-  return send<{ ok: boolean; warning: string | null }>('DELETE', `/api/${a.platform}/accounts/${a.id}`)
+  const d = platformDef(a.platform).disconnect
+  return send<{ ok: boolean; warning: string | null }>('DELETE', `${d.path(a.id)}${d.withOrg ? q(org) : ''}`)
 }
 export const creatorInfo = (accountId: number) => call<CreatorInfo>(`/api/tiktok/accounts/${accountId}/creator-info`)
 
@@ -609,11 +608,15 @@ export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: 
 export const getKeywordTargets = (org: number | null) => call<{ accounts: string[]; groups: number[] }>(`/api/cm/inbox/keyword-targets${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
 /** Messages privés : Instagram (défaut) ou Messenger d'une Page Facebook. */
-export type DmPlatform = 'instagram' | 'facebook'
-const dmq = (platform: DmPlatform) => (platform === 'facebook' ? { platform } : {})
-export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = 'instagram') =>
+/** Plateformes à messages privés (capacité `dm` du registre commun : Instagram, Pages Facebook). */
+export type DmPlatform = PlatformWith<'dm'>
+/** Messages d'Instagram par défaut (l'API n'attend ?platform= que pour les autres) : valeur par défaut du paramètre
+ *  `platform` de l'API des messages, pas une règle d'affichage (même valeur dans mobile/src/lib/api.ts). */
+export const DM_DEFAULT: DmPlatform = 'instagram'
+const dmq = (platform: DmPlatform) => (platform === DM_DEFAULT ? {} : { platform })
+export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = DM_DEFAULT) =>
   call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { ...dmq(platform), account_id: accountId })}`)
-export const getConversation = (org: number | null, accountId: number, id: string, platform: DmPlatform = 'instagram') =>
+export const getConversation = (org: number | null, accountId: number, id: string, platform: DmPlatform = DM_DEFAULT) =>
   call<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null }>(`/api/cm/inbox/conversations/${encodeURIComponent(id)}${q(org, { ...dmq(platform), account_id: accountId })}`)
 /** Le dernier message envoyé (le plus récent « à moi ») a-t-il été lu ? (accusé de lecture Instagram) */
 export function seenId(messages: DmMessage[], seenAt?: number | null): string | null {
@@ -622,9 +625,9 @@ export function seenId(messages: DmMessage[], seenAt?: number | null): string | 
   return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
 }
 /** Attente longue (25 s) : rend dès qu'un message privé arrive sur le compte (webhook Meta). */
-export const waitDm = (org: number | null, accountId: number, since: number, platform: DmPlatform = 'instagram') =>
+export const waitDm = (org: number | null, accountId: number, since: number, platform: DmPlatform = DM_DEFAULT) =>
   call<{ at: number; changed: boolean }>(`/api/cm/inbox/wait${q(org, { ...dmq(platform), account_id: accountId, since })}`)
-export const sendDm = (org: number | null, accountId: number, id: string, recipient_id: string, text: string, platform: DmPlatform = 'instagram') =>
+export const sendDm = (org: number | null, accountId: number, id: string, recipient_id: string, text: string, platform: DmPlatform = DM_DEFAULT) =>
   send<{ ok: boolean }>('POST', `/api/cm/inbox/conversations/${encodeURIComponent(id)}/send${q(org, { ...dmq(platform), account_id: accountId })}`, { recipient_id, text })
 
 // Fiche vidéo (la même vidéo sur chaque plateforme)

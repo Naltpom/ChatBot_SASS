@@ -1,6 +1,8 @@
 // Version web de démonstration, pour les captures d'écran : l'API est simulée avec de fausses données.
 // État choisi par l'adresse : ?demo=out | new | young | welcome | drive | groups | popup | full (défaut)
 // | waitlist | waitlist-saved (bêta privée) | maintenance.
+// Fausses données figées (comptes TikTok, YouTube, Instagram) : les tests de plateforme ci-dessous imitent les
+// réponses du serveur pour ces comptes-là, ils ne suivent pas le registre des plateformes (lib/platforms.ts).
 type S = 'out' | 'new' | 'young' | 'welcome' | 'drive' | 'groups' | 'popup' | 'full' | 'empty' | 'waitlist' | 'waitlist-saved' | 'maintenance'
 const qs = new URLSearchParams(globalThis.location?.search || '')
 let state = (qs.get('demo') || globalThis.sessionStorage?.getItem('cm.demo') || 'full') as S

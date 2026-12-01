@@ -509,7 +509,7 @@ async def tracking(offset: int = 0, limit: int = 50, db: AsyncSession = Depends(
     return {
         "links_sent": int(links_total), "links_with_visits": int(clicked),
         "next_offset": offset + limit if offset + limit < clicked else None,
-        "rows": [{
+        "rows": [{   # "instagram" : pseudo saisi pour un lien musique (hors CM), pas une plateforme du registre
             "code": code, "instagram": link.instagram_username if link else None,
             "source": link.source if link else None, "sheet_ref": link.sheet_ref if link else None,
             "sheet": ({"title": f"{sheet_urls[link.sheet_ref][0]} — {sheet_urls[link.sheet_ref][1]}", "url": sheet_urls[link.sheet_ref][2]}
@@ -531,7 +531,7 @@ async def tracking_detail(code: str, db: AsyncSession = Depends(get_db)):
         raise HTTPException(404, "Lien inconnu")
     orders = (await db.execute(select(MusicOrder).where(MusicOrder.track_code == code)
                                .order_by(MusicOrder.created_at))).scalars().all()
-    return {
+    return {    # "instagram" : pseudo du lien musique (hors CM)
         "code": code, "instagram": link.instagram_username if link else None, "source": link.source if link else None,
         "sheet_ref": link.sheet_ref if link else None, "sent_at": _iso(link.created_at) if link else None,
         "events": [{"at": _iso(e.created_at), "visit": e.visit, "kind": e.kind, "path": e.path, "data": e.data} for e in events],

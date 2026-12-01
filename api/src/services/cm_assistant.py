@@ -53,13 +53,14 @@ from src.models.cm import (
 from src.models.cm_assistant import CmAccountAiPermission, CmAiConsent, CmAiConsentEvent, CmAssistantAudit  # noqa: F401
 from src.models.user import User
 from src.services import cm_access
+from src.services import platforms as _registry   # alias : ce module a sa propre fonction platforms()
 
 TOKEN_SCOPE = "cm_assistant:read"
 TOKEN_TTL = timedelta(minutes=5)
 TOKEN_ALG = "HS256"
 KINDS = ("stats", "planning", "captions")
-PLATFORM_LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "threads": "Threads",
-                  "facebook": "Facebook"}
+# Façade de compatibilité : {nom: « TikTok »…} du registre (le module lit `_registry` à l'appel).
+PLATFORM_LABEL = _registry.labels()
 PROVIDER_LABEL = {"anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google (Gemini)"}
 PARIS = ZoneInfo("Europe/Paris")
 MAX_ITEMS = 10
@@ -97,7 +98,7 @@ def cm_host() -> str:
 
 
 def platforms() -> set[str]:
-    return {p.strip() for p in (settings.CM_MCP_PLATFORMS or "").split(",") if p.strip() in PLATFORM_LABEL}
+    return {p.strip() for p in (settings.CM_MCP_PLATFORMS or "").split(",") if p.strip() in _registry.NAMES}
 
 
 def is_assistant_server(bot, server: dict) -> bool:
@@ -269,7 +270,8 @@ async def account_scope(db: AsyncSession, user: User) -> list[AccountRef]:
     if not refs:
         return []
     # Vrais noms (pour la page cm seulement) et permissions.
-    for p, model in cm_access.MODELS.items():
+    for adapter in _registry.ALL:
+        p, model = adapter.name, adapter.model
         ids = [a for (pp, a) in refs if pp == p]
         if ids:
             for acc in (await db.execute(select(model).where(model.id.in_(ids)))).scalars():
@@ -280,11 +282,11 @@ async def account_scope(db: AsyncSession, user: User) -> list[AccountRef]:
         if ref is not None:
             ref.perm = perm
     # Alias : « Compte TikTok 1 », « Compte YouTube 1 »… dans l'ordre des id (création).
-    out = sorted(refs.values(), key=lambda r: (list(PLATFORM_LABEL).index(r.platform), r.id))
+    out = sorted(refs.values(), key=lambda r: (_registry.NAMES.index(r.platform), r.id))
     counters: dict[str, int] = {}
     for r in out:
         counters[r.platform] = counters.get(r.platform, 0) + 1
-        r.alias = f"Compte {PLATFORM_LABEL[r.platform]} {counters[r.platform]}"
+        r.alias = f"Compte {_registry.get(r.platform).label} {counters[r.platform]}"
     # Groupes : « Groupe 1 »… (seulement ceux qui contiennent au moins un compte visible).
     gnum = 0
     seen: set[int] = set()
@@ -409,7 +411,7 @@ async def tool_stats_summary(db, refs, consent, period: str = "7d", account: Opt
         vals = [int(n or 0), int(views or 0), int(likes or 0), int(shares or 0), int(saves or 0)]
         total = [a + b for a, b in zip(total, vals)]
         f = fol.get(r.key)
-        comptes.append({"compte": r.alias, "reseau": PLATFORM_LABEL[r.platform], "publications": vals[0],
+        comptes.append({"compte": r.alias, "reseau": _registry.get(r.platform).label, "publications": vals[0],
                         "vues": vals[1], "jaime": vals[2], "partages": vals[3], "enregistrements": vals[4],
                         "engagement_pct": _rate(vals[2], vals[3], vals[4], vals[1]),
                         "abonnes": f[0] if f else None, "abonnes_evolution": f[1] if f else None})
@@ -490,7 +492,7 @@ async def tool_schedule(db, refs, consent, when: str = "upcoming", days: int = 7
         day = _jour(dt)
         per_day[day] = per_day.get(day, 0) + 1
         if len(items) < MAX_ITEMS:
-            item = {"jour": day, "heure": dt.strftime("%H:%M"), "reseau": PLATFORM_LABEL[p], "compte": ref.alias,
+            item = {"jour": day, "heure": dt.strftime("%H:%M"), "reseau": _registry.get(p).label, "compte": ref.alias,
                     "statut": STATUS_FR.get(st, "autre")}
             if st == T_FAILED:
                 item["motif"] = _fail_label(reason)
@@ -538,7 +540,7 @@ async def tool_top_videos(db, refs, consent, period: str = "30d", metric: str = 
     videos = []
     for p, a, pub, views, likes, shares, saves, title in rows:
         ref = by_key[f"{p}:{a}"]
-        v = {"date": _jour(_paris(pub)) if pub else None, "reseau": PLATFORM_LABEL[p],
+        v = {"date": _jour(_paris(pub)) if pub else None, "reseau": _registry.get(p).label,
              "compte": ref.alias, "vues": int(views or 0), "jaime": int(likes or 0), "partages": int(shares or 0),
              "enregistrements": int(saves or 0), "engagement_pct": _rate(likes, shares, saves, views)}
         if allowed(ref, consent, "captions") and title:
@@ -557,7 +559,7 @@ async def tool_my_accounts(db, refs, consent) -> dict:
                                                                    CmVideo.account_id == r.id))).scalar() or 0
         last = (await db.execute(select(func.max(CmAccountStat.day)).where(
             CmAccountStat.platform == r.platform, CmAccountStat.account_id == r.id))).scalar()
-        out.append({"compte": r.alias, "reseau": PLATFORM_LABEL[r.platform], "groupes": r.groups[:5],
+        out.append({"compte": r.alias, "reseau": _registry.get(r.platform).label, "groupes": r.groups[:5],
                     "donnees_autorisees": kinds, "videos_suivies": int(n),
                     "dernier_releve": last.isoformat() if last else None})
     groups: dict[str, list[str]] = {}
@@ -587,7 +589,7 @@ async def tool_find_accounts(db, refs, consent, text: str = "") -> dict:
         n = _fold_txt(name)
         return bool(n) and any(w in n for w in words)
 
-    comptes = [{"compte": r.alias, "reseau": PLATFORM_LABEL[r.platform]} for r in visible if hit(r.name)]
+    comptes = [{"compte": r.alias, "reseau": _registry.get(r.platform).label} for r in visible if hit(r.name)]
     groupes = {}
     for r in visible:
         for alias, gname in r.group_names.items():
@@ -870,7 +872,7 @@ async def erase_for_account(db: AsyncSession, acc) -> int:
                                      .where(Membership.organization_id == acc.organization_id))).scalars())
     else:
         ids = [acc.owner_user_id] if getattr(acc, "owner_user_id", None) else []
-    platform = next((p for p, m in cm_access.MODELS.items() if isinstance(acc, m)), None)
+    platform = next((a.name for a in _registry.ALL if isinstance(acc, a.model)), None)
     if platform is not None and getattr(acc, "id", None) is not None:
         # Personnes à qui un groupe contenant ce compte est partagé (acceptés) : elles interrogent l'assistant sur lui.
         ids += list((await db.execute(select(CmGroupShare.user_id).join(CmGroup, CmGroup.id == CmGroupShare.group_id)

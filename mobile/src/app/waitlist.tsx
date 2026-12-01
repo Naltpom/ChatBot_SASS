@@ -163,6 +163,8 @@ export default function Waitlist() {
           <View style={{ gap: space.sm }}>
             <Txt small bold>{t('Vos réseaux')}</Txt>
             <Txt small muted>{t('Pour voir ce que vous publiez. Votre pseudo, ou le lien du profil.')}</Txt>
+            {/* Champs fixes du formulaire de la bêta (contrat de l'API waitlist, BetaForm) : une nouvelle plateforme
+                n'y ajoute pas de champ, d'où une liste à part du registre. */}
             {([['instagram', t('@pseudo Instagram')], ['tiktok', t('@pseudo TikTok')], ['youtube', t('@chaîne YouTube')]] as const).map(([p, ph]) => (
               <Row key={p} gap={space.sm}>
                 <PlatformLogo platform={p} size={24} />

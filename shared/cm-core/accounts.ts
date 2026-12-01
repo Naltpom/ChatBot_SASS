@@ -4,6 +4,7 @@
 // Ordre : ce qui demande une action d'abord, puis par plateforme et par nom. Les outils de liste apparaissent selon
 // le NOMBRE de comptes : ≤ 5 la liste seule ; ≥ 6 pastilles de filtre ; ≥ 15 recherche ; ≥ 50 sections.
 import type { AccountStatus, GroupColor, Platform } from './types'
+import { ACCOUNT_KEY_RE, PLATFORM_IDS, isPlatform, platformDef } from './platforms.ts'
 
 /** Ce que ces règles lisent d'un compte (le type Account de chaque projet convient). */
 export interface AccountLike {
@@ -15,7 +16,8 @@ type Acc = AccountLike
 /** Groupe (le type Group de chaque projet convient). */
 export interface GroupLike { id: number; name: string; color: GroupColor | null; avatar_url?: string | null; accounts: { platform: Platform; id: number }[] }
 
-export const PLATFORM_ORDER: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
+/** Ordre des plateformes : celui du registre (platforms.ts). */
+export const PLATFORM_ORDER: Platform[] = [...PLATFORM_IDS]
 export const accountKey = (a: { platform: Platform; id: number }) => `${a.platform}:${a.id}`
 
 /** Déconnecté depuis Chapote : jetons supprimés, le compte reste listé jusqu'à « Supprimer les données ». */
@@ -23,7 +25,7 @@ export const isDisconnected = (a: { status?: AccountStatus }) => a.status === 'd
 
 /** « tiktok:12 » → { platform, id } (null si l'adresse est mal formée). */
 export function parseAccountKey(k: string | null | undefined): { platform: Platform; id: number } | null {
-  const m = /^(tiktok|youtube|instagram|threads|facebook):(\d{1,10})$/.exec(k || '')
+  const m = ACCOUNT_KEY_RE.exec(k || '')
   return m ? { platform: m[1] as Platform, id: Number(m[2]) } : null
 }
 
@@ -128,12 +130,7 @@ export function initiallyOpen<A extends Acc>(sections: Section<A>[]): Set<string
 
 /** Profil du compte chez la plateforme (lien « Voir sur … ») ; null sans identifiant public connu. */
 export function profileUrl(a: { platform: string; username?: string | null; handle?: string | null; page_id?: string | null }): string | null {
-  if (a.platform === 'tiktok' && a.username) return `https://www.tiktok.com/@${encodeURIComponent(a.username)}`
-  if (a.platform === 'instagram' && a.username) return `https://www.instagram.com/${encodeURIComponent(a.username)}/`
-  if (a.platform === 'threads' && a.username) return `https://www.threads.com/@${encodeURIComponent(a.username)}`
-  if (a.platform === 'facebook' && (a.username || a.page_id)) return `https://www.facebook.com/${encodeURIComponent((a.username || a.page_id)!)}`
-  if (a.platform === 'youtube' && a.handle) return `https://www.youtube.com/${a.handle.startsWith('@') ? encodeURI(a.handle) : '@' + encodeURIComponent(a.handle)}`
-  return null
+  return isPlatform(a.platform) ? platformDef(a.platform).profileUrl(a) : null
 }
 
 // ---- Sélection en lot (≥ 50 comptes, spec §1.1) : cases par compte et « Tout le groupe » par section.

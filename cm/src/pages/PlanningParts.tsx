@@ -18,6 +18,7 @@ import { confirmDialog, type ConfirmOptions } from '../components/confirm'
 import { fmtDateTime, fmtDuration, fmtTime, num, short, toLocalInput } from '../format'
 import { useSession } from '../session'
 import { t } from '../i18n'
+import { can, cmPlatform, isPlatform, platformDef } from '../platforms'
 import { GroupAvatar } from '../components/GroupAvatar'
 
 export interface Group_ { key: string; items: CalendarItem[]; at: string; title: string | null }
@@ -41,8 +42,8 @@ export function useGroupOf() {
     groups.find(g => items.some(i => g.accounts.some(a => a.platform === i.platform && a.id === i.account_id))) || null
 }
 
-/** Version d'un Reel d'essai Instagram (la publication d'origine ou une variante). */
-const isTrialItem = (i: CalendarItem) => i.kind === 'target' && i.platform === 'instagram' && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial)
+/** Version d'un Reel d'essai Instagram (capacité `trials` : la publication d'origine ou une variante). */
+const isTrialItem = (i: CalendarItem) => i.kind === 'target' && can(i.platform, 'trials') && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial)
 
 export function PlanRow({ g, group, onOpen }: { g: Group_; group: Group | null; onOpen: (g: Group_) => void }) {
   const states = g.items.map(stateOf)
@@ -97,17 +98,11 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
   // Seulement ce qui diffère du commun.
   const diffs: [string, string][] = []
   if (item.kind === 'target') {
-    const own = item.platform === 'instagram' ? o.caption : item.platform === 'tiktok' ? o.title : item.platform === 'threads' ? o.text : o.description
-    if (own && item.status !== 'INBOX' && String(own).trim() !== common.trim()) diffs.push([item.platform === 'youtube' ? t('Description') : t('Légende'), String(own)])
-    if (item.platform === 'youtube' && o.title) diffs.push([t('Titre YouTube'), String(o.title)])
-    if (item.platform === 'youtube' && Array.isArray(o.tags) && o.tags.length) diffs.push([t('Tags'), o.tags.join(', ')])
-    if (item.platform === 'youtube' && o.privacy_status) diffs.push([t('Visibilité'), `${o.privacy_status === 'public' ? t('Publique') : o.privacy_status === 'unlisted' ? t('Non répertoriée') : t('Privée')}${o.made_for_kids ? ` · ${t('pour enfants')}` : ''}`])
-    if (item.platform === 'tiktok' && o.mode === 'draft' && item.status !== 'INBOX') diffs.push([t('Envoi'), t('Brouillon dans l’app TikTok')])
-    if (item.platform === 'instagram' && o.trial) diffs.push([t('Reel d’essai'), o.trial === 'manual' ? t('Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.') : t('Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.')])
-    if (item.platform === 'threads' && o.topic_tag) diffs.push([t('Sujet'), String(o.topic_tag)])
-    if ((item.platform === 'threads' || item.platform === 'facebook') && o.link) diffs.push([t('Lien'), String(o.link)])
-    if (item.platform === 'facebook' && o.format && o.format !== 'auto') diffs.push([t('Format'), o.format === 'reel' ? t('Reel') : t('Vidéo classique')])
-    if (item.platform === 'instagram' && Array.isArray(o.collaborators) && o.collaborators.length) diffs.push([t('Collaborateurs'), o.collaborators.map((c: string) => `@${c}`).join(', ')])
+    // Texte propre (clé du registre commun), puis les réglages propres à la plateforme (registre du site).
+    const cm = cmPlatform(item.platform)
+    const own = o[isPlatform(item.platform) ? platformDef(item.platform).textKey : 'description']
+    if (own && item.status !== 'INBOX' && String(own).trim() !== common.trim()) diffs.push([cm ? cm.sheet.ownLabel() : t('Légende'), String(own)])
+    if (cm) diffs.push(...cm.sheet.diffs(o, item.status))
   }
   const url = item.kind === 'video' ? item.url : item.url
   const when = item.kind === 'target' ? (item.published_at || item.scheduled_at) : item.at
@@ -295,11 +290,13 @@ function RightsBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }
 
 function EditInline({ item, onDone, onCancel }: { item: Extract<CalendarItem, { kind: 'target' }>; onDone: () => void; onCancel: () => void }) {
   const [when, setWhen] = useState(toLocalInput(new Date(item.scheduled_at)))
-  const key = item.platform === 'instagram' ? 'caption' : item.platform === 'threads' ? 'text' : item.platform === 'facebook' ? 'description' : 'title'
+  // Texte modifiable (clé `editKey` du registre commun) ; libellé, champ et texte figé : registre du site.
+  const key = isPlatform(item.platform) ? platformDef(item.platform).editKey : 'title'
+  const edit = cmPlatform(item.platform)?.sheet.edit
   const [text, setText] = useState<string>(item.options[key] ?? '')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const editText = !(item.platform === 'tiktok' && item.options.mode === 'draft')
+  const editText = !edit?.locked?.(item.options)
   const save = async () => {
     setBusy(true); setErr('')
     try { await patchTarget(item.id, { scheduled_at: new Date(when).toISOString(), ...(editText ? { options: { [key]: text } } : {}) }); onDone() }
@@ -309,8 +306,8 @@ function EditInline({ item, onDone, onCancel }: { item: Extract<CalendarItem, { 
     <div className="col" style={{ gap: 10 }}>
       <label className="field">{t('Date et heure')}<input className="input" type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} /></label>
       {editText && (
-        <label className="field">{item.platform === 'youtube' ? t('Titre YouTube') : t('Légende')}
-          {item.platform === 'youtube' ? <input className="input" value={text} maxLength={100} onChange={e => setText(e.target.value)} />
+        <label className="field">{edit ? edit.label() : t('Légende')}
+          {edit?.input ? <input className="input" value={text} maxLength={edit.input.maxLength} onChange={e => setText(e.target.value)} />
             : <textarea className="textarea" value={text} onChange={e => setText(e.target.value)} />}
         </label>
       )}
@@ -343,7 +340,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
   }, [postId]) // eslint-disable-line react-hooks/exhaustive-deps
   const video = g.items.find(i => i.kind === 'video') as Extract<CalendarItem, { kind: 'video' }> | undefined
   // Reels d'essai Instagram : version 1 = la publication d'origine, puis ses variantes (chacune sa vidéo/miniature).
-  const trials = g.items.filter(i => i.kind === 'target' && i.platform === 'instagram' && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial))
+  const trials = g.items.filter(isTrialItem)
     .sort((a, b) => Number((a as { variant_of?: number | null }).variant_of != null) - Number((b as { variant_of?: number | null }).variant_of != null)
       || ((a as { post_id: number }).post_id - (b as { post_id: number }).post_id))
   const common = post?.caption || video?.title || ''

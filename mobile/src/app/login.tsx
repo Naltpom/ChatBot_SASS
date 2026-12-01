@@ -17,6 +17,7 @@ import { Missing } from '../ui/Progress'
 import { Button, Field, Msg, PlatformLogo, Seg, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t } from '../lib/i18n'
+import { PLATFORM_IDS } from '../lib/platforms'
 
 WebBrowser.maybeCompleteAuthSession()
 
@@ -136,7 +137,7 @@ export default function Login() {
               <Txt size={32} bold style={{ lineHeight: 38, letterSpacing: -0.6 }} accessibilityRole="header">{t('Vos vidéos courtes, programmées et suivies.')}</Txt>
               <Txt muted size={16}>{t('Un seul planning pour TikTok, YouTube Shorts, Instagram Reels, Threads et Facebook. Vos chiffres au même endroit.')}</Txt>
               <View style={{ flexDirection: 'row', gap: space.sm }}>
-                {(['tiktok', 'youtube', 'instagram', 'threads', 'facebook'] as const).map(p => (
+                {PLATFORM_IDS.map(p => (
                   <View key={p} style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center' }}>
                     <PlatformLogo platform={p} size={20} />
                   </View>

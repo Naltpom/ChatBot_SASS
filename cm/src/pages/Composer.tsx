@@ -2,138 +2,60 @@
 // seul ou un carrousel : compose-kinds.ts), puis titre et légende, public, droits, IA ;
 // 2. les comptes et le jour / l'heure ; puis « Planifier » directement, ou « Réglages » (un onglet par compte,
 // carrousel) quand un réseau en demande. Une fenêtre fait valider chaque compte avant l'envoi.
-// TikTok (Content Sharing Guidelines) : options du créateur relues à chaque choix du compte,
-// pseudo affiché, confidentialité SANS valeur présélectionnée, interactions décochées et grisées
-// si coupées chez le créateur, divulgation commerciale, Music Usage Confirmation avant l'envoi.
+// Ce qui dépend de la plateforme (réglages, panneau d'options, problèmes, récapitulatif, conditions à accepter :
+// TikTok et ses Content Sharing Guidelines…) vient du registre du Composer (composer/platforms.ts).
 // Rien n'est envoyé à une plateforme avant l'heure choisie.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { AccountPicker } from '../components/AccountPicker'
-import { FramePicker } from '../components/FramePicker'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ALL, creatorInfo, createPost, getAccounts, getAsset, getProposal, getRobot, putCover, putPart, submitPost, PLATFORM_LABEL,
-  RIGHTS_LABEL, RIGHTS_WARNING, type Account, type Asset, type Config, type CreatorInfo, type Platform, type PostKind, type Rights,
+  RIGHTS_LABEL, RIGHTS_WARNING, type Account, type Asset, type Platform, type PostKind, type Rights,
   type Proposal,
 } from '../api'
 import {
-  availableKinds, facebookFormat, isImageFile, kindAccepts, KIND_LABEL, linkOk, mediaProblems, threadsLength, topicOk, type MediaProblem,
+  availableKinds, isImageFile, kindAccepts, KIND_LABEL, mediaProblems, type MediaProblem,
 } from '../compose-kinds'
 import { Avatar, GroupDot, Icon, Loading, Msg, Seg, Sheet } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { AssetGrid } from './Library'
 import { NoAccount } from '../components/NoAccount'
-import { fmtDuration, fmtSize, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY, toLocalInput } from '../format'
+import { fmtDuration, fmtSize, toLocalInput } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { parseDrawer } from '../core/spaces.ts'
 import { DateParts } from '../components/DateParts'
 import { AccountPager } from '../components/AccountPager'
 import { ReviewSheet } from '../components/ReviewSheet'
-import { fmtTime as fmtMs } from '../components/FramePicker'
 import { LOCALE } from '../compose'
-import { t, locale } from '../i18n'
+import { t } from '../i18n'
+import { CM_PLATFORMS, platformDef, platformOfKey, PLATFORM_IDS } from '../platforms'
+import { COMPOSER, mediaLimits, type Opts } from '../composer/platforms'
+import { Check, Section, type Common, type CreatorState, type Media } from '../composer/parts'
+import type { InstaOpts } from '../composer/instagram'
 
-export interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment: boolean; duet: boolean; stitch: boolean
-  commercial: boolean; yourBrand: boolean; branded: boolean; text: string; coverMs?: number | null; aigc?: boolean }
-export interface YouTubeOpts { title: string; description: string; privacy: string; kids: '' | 'yes' | 'no'; synthetic: boolean
-  category: string; notify: boolean; tags: string }
-// Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; versions = vidéos / couvertures / légendes en plus.
-interface TrialVersion { file: File | null; cover: File | null; text: string }
-export interface InstaOpts { text: string; feed: boolean; coverMs?: number | null; trial?: '' | 'auto' | 'manual'; versions?: TrialVersion[] }
-const TRIAL_MAX = 3   // versions au total, la principale comprise (CM_IG_TRIAL_MAX côté serveur)
-export type ReplyControl = 'everyone' | 'accounts_you_follow' | 'mentioned_only' | 'parent_post_author_only' | 'followers_only'
-export interface ThreadsOpts { text: string; reply: ReplyControl; topic: string; link: string; alt: string; igStory?: boolean }
-export interface FacebookOpts { description: string; title: string; format: 'auto' | 'reel' | 'video'; link: string }
-export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts
-const REPLY_CONTROLS: [ReplyControl, string][] = [
-  ['everyone', 'Tout le monde'], ['followers_only', 'Vos abonnés'], ['accounts_you_follow', 'Les profils que vous suivez'],
-  ['mentioned_only', 'Les profils mentionnés'], ['parent_post_author_only', 'Personne (vous seul)'],
-]
-const MB = 1024 * 1024
+// Réglages, panneaux et règles par plateforme : registre du Composer (composer/platforms.ts). Repris par les
+// parcours (pages/parcours) sous les noms d'avant.
+export type { Opts } from '../composer/platforms'
+export type { TikTokOpts } from '../composer/tiktok'
+export type { YouTubeOpts } from '../composer/youtube'
+export type { InstaOpts } from '../composer/instagram'
+export type { ReplyControl, ThreadsOpts } from '../composer/threads'
+export type { FacebookOpts } from '../composer/facebook'
+export type { Common, Media } from '../composer/parts'
+export { TikTokPanel } from '../composer/tiktok'
+export { YouTubePanel } from '../composer/youtube'
 
 const key = (a: Account) => `${a.platform}:${a.id}`
-const YT_CATEGORIES: [string, string][] = [['10', 'Musique'], ['22', 'Personnes et blogs'], ['24', 'Divertissement'], ['27', 'Éducation'], ['26', 'Vie pratique et style']]
-
-/** Options de cible (format de l'API, ex. brouillon préparé par l'assistant) → réglages de l'écran. */
-function fromApiOptions(k: string, v: Record<string, unknown>, base: Opts): Opts {
-  const str = (x: unknown) => (typeof x === 'string' ? x : undefined)
-  const bool = (x: unknown) => (typeof x === 'boolean' ? x : undefined)
-  const num = (x: unknown) => (typeof x === 'number' ? x : undefined)
-  if (k.startsWith('tiktok:')) {
-    const b = base as TikTokOpts
-    return { ...b, mode: v.mode === 'draft' ? 'draft' : b.mode, privacy: str(v.privacy_level) ?? b.privacy,
-      comment: bool(v.allow_comment) ?? b.comment, duet: bool(v.allow_duet) ?? b.duet, stitch: bool(v.allow_stitch) ?? b.stitch,
-      text: str(v.caption) ?? str(v.title) ?? b.text, coverMs: num(v.cover_timestamp_ms) ?? b.coverMs, aigc: bool(v.is_aigc) ?? b.aigc }
-  }
-  if (k.startsWith('youtube:')) {
-    const b = base as YouTubeOpts
-    return { ...b, title: str(v.title) ?? b.title, description: str(v.description) ?? b.description,
-      tags: Array.isArray(v.tags) ? (v.tags as unknown[]).map(String).join(', ') : b.tags, privacy: str(v.privacy_status) ?? b.privacy,
-      kids: typeof v.made_for_kids === 'boolean' ? (v.made_for_kids ? 'yes' : 'no') : b.kids,
-      synthetic: bool(v.synthetic_media) ?? b.synthetic, category: str(v.category_id) ?? b.category }
-  }
-  if (k.startsWith('threads:')) {
-    const b = base as ThreadsOpts
-    const rc = str(v.reply_control)
-    return { ...b, text: str(v.text) ?? str(v.caption) ?? b.text, topic: str(v.topic_tag) ?? b.topic, link: str(v.link) ?? b.link,
-      alt: str(v.alt_text) ?? b.alt, reply: rc && REPLY_CONTROLS.some(([x]) => x === rc) ? rc as ReplyControl : b.reply,
-      igStory: bool(v.crossreshare_to_ig) ?? b.igStory }
-  }
-  if (k.startsWith('facebook:')) {
-    const b = base as FacebookOpts
-    return { ...b, description: str(v.description) ?? str(v.caption) ?? b.description, title: str(v.title) ?? b.title,
-      link: str(v.link) ?? b.link, format: v.format === 'reel' || v.format === 'video' || v.format === 'auto' ? v.format : b.format }
-  }
-  const b = base as InstaOpts
-  return { ...b, text: str(v.caption) ?? b.text, feed: bool(v.share_to_feed) ?? b.feed, coverMs: num(v.thumb_offset_ms) ?? b.coverMs,
-    trial: v.trial === 'auto' || v.trial === 'manual' ? v.trial : b.trial }
-}
 
 export function defaults(a: Account): Opts {
-  if (a.platform === 'tiktok') return { mode: a.can_direct === false ? 'draft' : 'direct', privacy: '', comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false, text: '' }
-  if (a.platform === 'youtube') return { title: '', description: '', privacy: 'public', kids: '', synthetic: false, category: '10', notify: true, tags: '' }
-  if (a.platform === 'threads') return { text: '', reply: 'everyone', topic: '', link: '', alt: '', igStory: false }
-  if (a.platform === 'facebook') return { description: '', title: '', format: 'auto', link: '' }
-  return { text: '', feed: true }
+  return COMPOSER[a.platform].defaults(a)
 }
 
 /** Réglages d'un compte (écran) → options de cible de l'API. Repris par le parcours « planifier » (pages/parcours).
  *  `kind` : nature de la publication (lien joint : texte seul ; texte alternatif : image et carrousel). */
 export function apiOptions(a: Account, o: Opts, hasCover = false, kind: PostKind = 'video'): Record<string, unknown> {
-  if (a.platform === 'tiktok') {
-    const t = o as TikTokOpts
-    return {
-      mode: t.mode, privacy_level: t.mode === 'direct' ? t.privacy : null, allow_comment: t.comment, allow_duet: t.duet,
-      allow_stitch: t.stitch, brand_organic: t.commercial && t.yourBrand, brand_content: t.commercial && t.branded,
-      ...(t.mode === 'direct' && t.coverMs != null ? { cover_timestamp_ms: t.coverMs } : {}),
-      ...(t.mode === 'direct' && t.aigc ? { is_aigc: true } : {}),
-      ...(t.text.trim() ? { title: t.text } : {}) }
-  }
-  if (a.platform === 'youtube') {
-    const y = o as YouTubeOpts
-    return {
-      ...(y.title.trim() ? { title: y.title.trim() } : {}), ...(y.description.trim() ? { description: y.description } : {}),
-      tags: y.tags.split(',').map(s => s.trim()).filter(Boolean), privacy_status: y.privacy, made_for_kids: y.kids === 'yes',
-      synthetic_media: y.synthetic, category_id: y.category, notify_subscribers: y.notify }
-  }
-  if (a.platform === 'threads') {
-    const th = o as ThreadsOpts
-    return { reply_control: th.reply, ...(th.text.trim() ? { text: th.text } : {}),
-      ...(th.topic.trim() ? { topic_tag: th.topic.trim().replace(/^#/, '') } : {}),
-      ...(kind === 'text' && th.link.trim() ? { link: th.link.trim() } : {}),
-      ...((kind === 'image' || kind === 'carousel') && th.alt.trim() ? { alt_text: th.alt.trim() } : {}),
-      ...(th.igStory ? { crossreshare_to_ig: true } : {}) }
-  }
-  if (a.platform === 'facebook') {
-    const fb = o as FacebookOpts
-    return { ...(fb.description.trim() ? { description: fb.description } : {}),
-      ...(kind === 'video' ? { format: fb.format, ...(fb.title.trim() ? { title: fb.title.trim() } : {}) } : {}),
-      ...(kind === 'text' && fb.link.trim() ? { link: fb.link.trim() } : {}) }
-  }
-  const i = o as InstaOpts
-  return { share_to_feed: i.feed,
-    ...(i.coverMs != null && !hasCover ? { thumb_offset_ms: i.coverMs } : {}), ...(i.text.trim() ? { caption: i.text } : {}),
-    ...(i.trial ? { trial: i.trial } : {}) }
+  return COMPOSER[a.platform].toApi(o, hasCover, kind)
 }
 
 const STEP_LABELS = ['Votre vidéo', 'Comptes et date', 'Réglages']
@@ -146,24 +68,6 @@ function mediaText(m: MediaProblem, l: { imageMax: number; carouselMax: number; 
   if (m === 'carousel_count') return t('Un carrousel compte de 2 à {max} images ou vidéos.', { max: l.carouselMax })
   if (m === 'carousel_type') return t('Carrousel : images JPEG ou PNG et vidéos MP4 ou MOV seulement.')
   return t('Carrousel : chaque image fait {max} au plus.', { max: fmtSize(l.carouselImageMax) })
-}
-
-function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="card col" style={{ gap: 14 }}>
-      <div className="card-head"><h2>{title}</h2>{aside && <span className="muted small row-nw" style={{ gap: 8 }}>{aside}</span>}</div>
-      {children}
-    </section>
-  )
-}
-
-function Check({ label, checked, onChange, disabled, hint }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; hint?: ReactNode }) {
-  return (
-    <label className={`check${disabled ? ' disabled' : ''}`}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
-      <span>{label}{hint && <><br /><span className="field-hint">{hint}</span></>}</span>
-    </label>
-  )
 }
 
 export default function Composer() {
@@ -186,7 +90,7 @@ export default function Composer() {
   const [opts, setOpts] = useState<Record<string, Opts>>({})
   // Autre vidéo : les miniatures choisies (instants de l'ancienne vidéo) sont oubliées.
   const forgetCovers = () => setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, 'coverMs' in v ? { ...v, coverMs: null } : v])))
-  const [creators, setCreators] = useState<Record<string, CreatorInfo | 'loading' | { error: string }>>({})
+  const [creators, setCreators] = useState<Record<string, CreatorState>>({})
   const [when, setWhen] = useState<'now' | 'at'>('at')
   // Heure proposée : dans une heure au moins, arrondie au quart d'heure suivant.
   const [at, setAt] = useState(() => { const d = new Date(Date.now() + 3600000); d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0); return toLocalInput(d) })
@@ -244,13 +148,16 @@ export default function Composer() {
     if (draft.scheduled_at) { setWhen('at'); setAt(toLocalInput(new Date(draft.scheduled_at))) }
     // Réglages par compte préparés (assistant) : repris dans les réglages de chaque réseau.
     const o = draft.options || {}
-    const yt = Object.entries(o).find(([k]) => k.startsWith('youtube:'))?.[1]
-    if (yt && typeof yt.made_for_kids === 'boolean') setKids(yt.made_for_kids ? 'yes' : 'no')
+    // Limite d'âge : lue dans les options du premier compte d'un réseau qui la demande (YouTube).
+    const kidsOf = (k: string) => { const p = platformOfKey(k); return p ? COMPOSER[p].kidsFromApi : undefined }
+    const withKids = Object.entries(o).find(([k]) => kidsOf(k))
+    const draftKids = withKids && kidsOf(withKids[0])!(withKids[1])
+    if (draftKids) setKids(draftKids)
     const anyAi = Object.values(o).some(v => v.is_aigc === true || v.synthetic_media === true)
     if (anyAi) setAi(true)
     setTimeout(() => setOpts(cur => {
       const next = { ...cur }
-      for (const [k, v] of Object.entries(o)) { if (next[k]) next[k] = fromApiOptions(k, v, next[k]) }
+      for (const [k, v] of Object.entries(o)) { const p = platformOfKey(k); if (next[k] && p) next[k] = COMPOSER[p].fromApi(v, next[k]) }
       return next
     }), 0)
   }, [draft, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -289,13 +196,13 @@ export default function Composer() {
       const n = { ...o }
       for (const a of fresh) {
         if (n[key(a)]) continue
-        const d = defaults(a)
-        n[key(a)] = a.platform === 'youtube' ? { ...d, kids, synthetic: ai } : a.platform === 'tiktok' ? { ...d, aigc: ai } : d
+        const d = defaults(a), common = COMPOSER[a.platform].applyCommon
+        n[key(a)] = common ? common(d, { kids, ai }) : d
       }
       return n
     })
     for (const a of fresh) {
-      if (a.platform !== 'tiktok') continue
+      if (!COMPOSER[a.platform].needsCreatorInfo) continue
       const k = key(a)
       setCreators(c => ({ ...c, [k]: 'loading' }))
       creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [k]: ci })))
@@ -343,14 +250,16 @@ export default function Composer() {
   const addItems = (list: FileList | null) => {
     if (!list?.length) return
     const add = [...list]
-    setItems(cur => [...cur, ...add].slice(0, config?.threads_carousel_max || 20))
+    setItems(cur => [...cur, ...add].slice(0, mediaLimits(config).carouselMax))
     if (!title) setTitle(add[0].name.replace(/\.[^.]+$/, '').slice(0, 100))
   }
 
   // Communs → réglages de chaque compte qui les connaît (YouTube : enfants, synthétique ; TikTok : IA).
   useEffect(() => {
-    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k,
-      k.startsWith('youtube:') ? { ...v, kids, synthetic: ai } : k.startsWith('tiktok:') ? { ...v, aigc: ai } : v])))
+    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => {
+      const p = platformOfKey(k), common = p ? COMPOSER[p].applyCommon : undefined
+      return [k, common ? common(v, { kids, ai }) : v]
+    })))
   }, [kids, ai])
   // Contenu choisi (vidéo, image, éléments du carrousel ; texte seul : rien à choisir) : la carte du titre et de la
   // légende apparaît, la page descend jusqu'à elle.
@@ -359,49 +268,14 @@ export default function Composer() {
 
   // Problèmes bloquants : contenu (étape 1), comptes et heure (étape 2), puis réglages de chaque compte.
   const accProblems = (a: Account): string[] => {
-    const k = key(a), o = opts[k], out: string[] = []
-    if (!o) return out
-    if (a.platform === 'tiktok') {
-      const tk = o as TikTokOpts, ci = creators[k]
-      if (ci === 'loading') out.push(t('options du compte en cours de lecture…'))
-      else if (!ci || 'error' in ci) out.push(t('options du compte TikTok illisibles.'))
-      else if (!ci.can_post) out.push(ci.message || t('publication impossible sur ce compte.'))
-      else {
-        const max = Math.min(ci.creator?.max_video_post_duration_sec || 600, 600)
-        if (duration != null && duration > max) out.push(t('vidéo trop longue ({max} au plus sur ce compte).', { max: fmtDuration(max) }))
-        if (tk.mode === 'direct' && !tk.privacy) out.push(t('choisissez qui peut voir la vidéo.'))
-        if (tk.mode === 'direct' && tk.commercial && !tk.yourBrand && !tk.branded) out.push(t("indiquez si le contenu fait votre promotion, celle d'un tiers, ou les deux."))
-      }
-    } else if (a.platform === 'youtube') {
-      const y = o as YouTubeOpts
-      if (!y.kids) out.push(t('indiquez si la vidéo est conçue pour les enfants.'))
-      if (duration != null && duration > (config?.youtube_max_duration_sec || 180)) out.push(t('vidéo trop longue pour un Short (3 min au plus).'))
-    } else if (a.platform === 'threads') {
-      const th = o as ThreadsOpts, max = config?.threads_text_max || 500
-      if (threadsLength(th.text || caption || title) > max) out.push(t('texte trop long ({max} caractères au plus, un emoji compte pour plusieurs).', { max }))
-      if (!topicOk(th.topic)) out.push(t('sujet invalide (50 caractères au plus, sans point ni « & »).'))
-      if (kind === 'text' && !linkOk(th.link)) out.push(t('lien invalide (adresse complète, commençant par https://).'))
-      const maxSec = config?.threads_max_duration_sec || 300
-      if (kind === 'video' && duration != null && duration > maxSec) out.push(t('vidéo trop longue ({max} au plus sur Threads).', { max: fmtDuration(maxSec) }))
-      if (kind === 'image' && file && file.size > (config?.threads_image_max_bytes || 8 * MB)) out.push(t('image trop lourde ({max} au plus sur Threads).', { max: fmtSize(config?.threads_image_max_bytes || 8 * MB) }))
-    } else if (a.platform === 'facebook') {
-      const fb = o as FacebookOpts, max = config?.facebook_description_max || 5000
-      if ((fb.description || caption).length > max) out.push(t('texte trop long ({max} caractères au plus).', { max }))
-      if (kind === 'text' && !(fb.description || caption).trim() && !fb.link.trim()) out.push(t('écrivez un texte ou donnez un lien.'))
-      if (kind === 'text' && !linkOk(fb.link)) out.push(t('lien invalide (adresse complète, commençant par https://).'))
-      const reelMax = config?.facebook_reel_max_sec || 90
-      if (kind === 'video' && fb.format === 'reel' && duration != null && (duration < 3 || duration > reelMax)) out.push(t('un Reel Facebook dure de 3 s à {max} s.', { max: reelMax }))
-      if (kind === 'image' && file && file.size > (config?.facebook_image_max_bytes || 10 * MB)) out.push(t('image trop lourde ({max} au plus sur Facebook).', { max: fmtSize(config?.facebook_image_max_bytes || 10 * MB) }))
-    } else if (duration != null && (duration < 3 || duration > (config?.instagram_max_duration_sec || 900))) {
-      out.push(t('un Reel dure de 3 s à 15 min.'))
-    }
-    return out
+    const k = key(a), o = opts[k]
+    if (!o) return []
+    return COMPOSER[a.platform].problems(o, { ci: creators[k], duration, config, kind, file, title, caption })
   }
   const contentProblems = useMemo(() => {
     const out: string[] = []
     if (kind === 'video' && !file && !asset) out.push(t('Choisissez une vidéo.'))
-    const limits = { imageMax: Math.max(config?.threads_image_max_bytes || 8 * MB, config?.facebook_image_max_bytes || 10 * MB),
-      carouselMax: config?.threads_carousel_max || 20, carouselImageMax: config?.threads_image_max_bytes || 8 * MB }
+    const limits = mediaLimits(config)
     for (const m of mediaProblems(kind, file, items, limits)) out.push(mediaText(m, limits))
     if (!title.trim()) out.push(t('Donnez un titre à la publication.'))
     const size = kind === 'carousel' ? items.reduce((n, f) => n + f.size, 0) : file?.size || 0
@@ -414,12 +288,12 @@ export default function Composer() {
     if (!chosen.length) out.push(t('Choisissez au moins un compte.'))
     if (when === 'at' && sameTime && soon(at)) out.push(t('Choisissez une heure au moins 15 minutes plus tard.'))
     if (when === 'at' && !sameTime) for (const a of chosen) if (times[key(a)] && soon(times[key(a)])) out.push(t('{account} : choisissez une heure au moins 15 minutes plus tard.', { account: a.name }))
-    if (chosen.some(a => a.platform === 'youtube') && !kids) out.push(t('Indiquez la limite d’âge à l’étape 1 (YouTube le demande).'))
+    if (chosen.some(a => COMPOSER[a.platform].requiresKids) && !kids) out.push(t('Indiquez la limite d’âge à l’étape 1 (YouTube le demande).'))
     return out
   }, [chosen, when, at, sameTime, times, kids]) // eslint-disable-line react-hooks/exhaustive-deps
   const problems = [...contentProblems, ...targetProblems, ...chosen.flatMap(a => accProblems(a).map(p => t('{account} : {problem}', { account: a.name || PLATFORM_LABEL[a.platform], problem: p })))]
   // Réglages compte par compte seulement si un réseau en demande (TikTok direct : visibilité à choisir à la main).
-  const needSettings = chosen.some(a => a.platform === 'tiktok' && (opts[key(a)] as TikTokOpts)?.mode === 'direct')
+  const needSettings = chosen.some(a => COMPOSER[a.platform].needsSettings?.(opts[key(a)]))
     || chosen.some(a => accProblems(a).length > 0)
 
   const buildTarget = (a: Account) => {
@@ -428,13 +302,13 @@ export default function Composer() {
     return { platform: a.platform, account_id: a.id, scheduled_at, options: apiOptions(a, opts[k], !!cover, kind) }
   }
 
-  // Versions d'essai Instagram : une publication chacune, reliée à la principale (variant_of), en Reel d'essai
-  // sur le même compte ; vidéo de l'étape 1 si aucune autre n'est choisie.
+  // Versions d'essai (Reels d'essai Instagram : capacité `trials`) : une publication chacune, reliée à la principale
+  // (variant_of), en Reel d'essai sur le même compte ; vidéo de l'étape 1 si aucune autre n'est choisie.
   const sendVersions = async (mainId: number, rightsBody: Record<string, unknown>) => {
     let n = 1
     for (const a of chosen) {
       const i = opts[key(a)] as InstaOpts
-      if (a.platform !== 'instagram' || !i?.trial) continue
+      if (!platformDef(a.platform).trials || !i?.trial) continue
       for (const v of i.versions || []) {
         n += 1
         const target = { ...buildTarget(a), options: { ...buildTarget(a).options, caption: v.text, thumb_offset_ms: undefined } }
@@ -514,9 +388,11 @@ export default function Composer() {
     }
   }
 
-  const tiktokBranded = chosen.some(a => a.platform === 'tiktok' && (opts[key(a)] as TikTokOpts)?.mode === 'direct'
-    && (opts[key(a)] as TikTokOpts)?.commercial && (opts[key(a)] as TikTokOpts)?.branded)
-  const hasTikTok = chosen.some(a => a.platform === 'tiktok')
+  // Conditions à accepter (TikTok : Music Usage Confirmation, et Branded Content Policy pour un contenu de marque).
+  const legal = PLATFORM_IDS.flatMap(p => {
+    const l = COMPOSER[p].legal, mine = chosen.filter(a => a.platform === p)
+    return l && mine.length ? [{ p, Note: l.Note, branded: mine.some(a => l.branded(opts[key(a)])) }] : []
+  })
   const total = needSettings || step === 3 ? 3 : 2
   const timeOf = (a: Account) => new Date(sameTime ? at : (times[key(a)] || at))
   const media: Media = { src: preview || asset?.stream || (asset ? `/api/cm/assets/${asset.id}/stream` : null), duration }
@@ -524,56 +400,16 @@ export default function Composer() {
   const panel = (a: Account) => {
     const k = key(a), o = opts[k]
     if (!o) return null
-    if (a.platform === 'tiktok') return <TikTokPanel account={a} o={o as TikTokOpts} ci={creators[k]} busy={busy} set={p => set<TikTokOpts>(k, p)} media={media} common={common} />
-    if (a.platform === 'youtube') return <YouTubePanel account={a} o={o as YouTubeOpts} busy={busy} set={p => set<YouTubeOpts>(k, p)} common={common} />
-    if (a.platform === 'threads') return <ThreadsPanel account={a} o={o as ThreadsOpts} busy={busy} set={p => set<ThreadsOpts>(k, p)} common={common} kind={kind} config={config} />
-    if (a.platform === 'facebook') return <FacebookPanel account={a} o={o as FacebookOpts} busy={busy} set={p => set<FacebookOpts>(k, p)} common={common} kind={kind} config={config} duration={duration} />
-    return <InstaPanel account={a} o={o as InstaOpts} busy={busy} set={p => set<InstaOpts>(k, p)} media={media} common={common} mainCaption={caption}
-                       image={{ url: coverUrl, fromDrive: !!asset?.has_cover,
-                                pick: f => { if (coverUrl) URL.revokeObjectURL(coverUrl); setCover(f); setCoverUrl(f ? URL.createObjectURL(f) : null) } }} />
+    const { Panel } = COMPOSER[a.platform]
+    return <Panel account={a} o={o} ci={creators[k]} busy={busy} set={p => set(k, p)} media={media} common={common} mainCaption={caption}
+                  kind={kind} config={config} duration={duration}
+                  image={{ url: coverUrl, fromDrive: !!asset?.has_cover,
+                           pick: f => { if (coverUrl) URL.revokeObjectURL(coverUrl); setCover(f); setCoverUrl(f ? URL.createObjectURL(f) : null) } }} />
   }
   const recap = (a: Account): [string, string][] => {
     const o = opts[key(a)]
-    const ms = (v: number | null | undefined) => (v == null ? t('choisie par le réseau') : t('image à {time}', { time: fmtMs(v / 1000) }))
-    const yes = (b: boolean) => (b ? t('oui') : t('non'))
     if (!o) return []
-    if (a.platform === 'tiktok') {
-      const tk = o as TikTokOpts
-      if (tk.mode === 'draft') return [[t('Mode'), t('brouillon dans l’app TikTok')], [t('Légende'), t('à écrire dans l’app')]]
-      return [[t('Légende'), (tk.text || caption || title).trim() || '—'], [t('Visibilité'), tk.privacy ? (TIKTOK_PRIVACY[tk.privacy] ? t(TIKTOK_PRIVACY[tk.privacy]) : tk.privacy) : t('à choisir')],
-        [t('Autorisés'), [tk.comment && t('commentaires'), tk.duet && t('duos'), tk.stitch && t('collages')].filter(Boolean).join(', ') || t('rien')],
-        [t('Miniature'), ms(tk.coverMs)], [t('Contenu IA'), yes(!!tk.aigc)],
-        ...(tk.commercial ? [[t('Contenu commercial'), [tk.yourBrand && t('votre marque'), tk.branded && t('contenu de marque')].filter(Boolean).join(' + ') || t('à préciser')] as [string, string]] : [])]
-    }
-    if (a.platform === 'youtube') {
-      const y = o as YouTubeOpts
-      const yv = ({ public: 'Publique', unlisted: 'Non répertoriée', private: 'Privée' } as Record<string, string>)[y.privacy]
-      const yc = YT_CATEGORIES.find(([v]) => v === y.category)?.[1]
-      return [[t('Titre'), (y.title || title).trim() || '—'], [t('Description'), (y.description || caption).trim() || '—'],
-        [t('Visibilité'), yv ? t(yv) : y.privacy],
-        [t('Catégorie'), yc ? t(yc) : y.category],
-        [t('Pour les enfants'), y.kids ? yes(y.kids === 'yes') : t('à indiquer')], [t('Contenu IA'), yes(y.synthetic)], [t('Miniature'), t('choisie par YouTube')]]
-    }
-    if (a.platform === 'threads') {
-      const th = o as ThreadsOpts
-      return [[t('Nature'), t(KIND_LABEL[kind])], [t('Texte'), (th.text || caption || title).trim() || '—'],
-        [t('Qui peut répondre'), t(REPLY_CONTROLS.find(([v]) => v === th.reply)?.[1] || 'Tout le monde')],
-        ...(th.topic.trim() ? [[t('Sujet'), th.topic.trim().replace(/^#/, '')] as [string, string]] : []),
-        ...(kind === 'text' && th.link.trim() ? [[t('Lien'), th.link.trim()] as [string, string]] : []),
-        ...((kind === 'image' || kind === 'carousel') && th.alt.trim() ? [[t('Texte alternatif'), th.alt.trim()] as [string, string]] : [])]
-    }
-    if (a.platform === 'facebook') {
-      const fb = o as FacebookOpts
-      const f = facebookFormat(fb.format, duration, config?.facebook_reel_max_sec || 90)
-      return [[t('Nature'), t(KIND_LABEL[kind])], [t('Texte'), (fb.description || caption).trim() || '—'],
-        ...(kind === 'video' ? [[t('Format'), f === 'reel' ? t('Reel') : f === 'video' ? t('Vidéo classique') : t('Reel de 3 à 90 s, sinon vidéo')] as [string, string]] : []),
-        ...(kind === 'video' && fb.title.trim() ? [[t('Titre'), fb.title.trim()] as [string, string]] : []),
-        ...(kind === 'text' && fb.link.trim() ? [[t('Lien'), fb.link.trim()] as [string, string]] : [])]
-    }
-    const i = o as InstaOpts
-    return [[t('Légende'), (i.text || caption).trim() || '—'], [t('Fil'), i.feed ? t('Reel + fil') : t('Reel seulement')],
-      [t('Couverture'), cover ? t('image envoyée à part') : ms(i.coverMs)],
-      ...(i.trial ? [[t('Reel d’essai'), `${t('{n} version(s), montrées d’abord aux non-abonnés', { n: 1 + (i.versions || []).length })} · ${i.trial === 'auto' ? t('partage automatique s’il marche') : t('partage depuis Instagram')}`] as [string, string]] : [])]
+    return COMPOSER[a.platform].recap(o, { kind, duration, config, title, caption, hasCover: !!cover })
   }
   const canPlan = canEdit && !busy && !contentProblems.length && !targetProblems.length
   const planBtn = (
@@ -633,14 +469,14 @@ export default function Composer() {
                     ))}
                   </ol>
                 )}
-                {items.length < (config?.threads_carousel_max || 20) && (
+                {items.length < mediaLimits(config).carouselMax && (
                   <label className="btn">
                     <Icon name="plus" />{items.length ? t('Ajouter des éléments') : t('Choisir les images et vidéos')}
                     <input type="file" multiple accept="image/jpeg,image/png,video/mp4,video/quicktime,.jpg,.jpeg,.png,.mp4,.mov" disabled={busy} className="sr-only"
                            onChange={e => { addItems(e.target.files); e.target.value = '' }} />
                   </label>
                 )}
-                <span className="tiny muted" style={{ textAlign: 'center' }}>{t('De 2 à {max} images (JPEG, PNG) ou vidéos (MP4, MOV), dans l’ordre d’affichage. Threads seulement.', { max: config?.threads_carousel_max || 20 })}</span>
+                <span className="tiny muted" style={{ textAlign: 'center' }}>{t('De 2 à {max} images (JPEG, PNG) ou vidéos (MP4, MOV), dans l’ordre d’affichage. Threads seulement.', { max: mediaLimits(config).carouselMax })}</span>
               </>
             )}
             {kind === 'text' && <p className="small muted" style={{ margin: 0 }}>{t('Publication de texte seul, sans fichier : le texte est la légende ci-dessous (modifiable pour chaque compte, avec un lien si besoin).')}</p>}
@@ -753,7 +589,7 @@ export default function Composer() {
                              add(added)
                            }}
                            disabled={why} ownerOf={ownerOf}
-                           detail={a => `${PLATFORM_LABEL[a.platform]}${a.platform === 'youtube' ? ' · Short' : a.platform === 'instagram' ? ` · Reel${a.mode === 'routine' ? ' · routine' : ''}` : a.platform === 'facebook' ? ` · ${t('Page')}` : ''}`} />
+                           detail={a => `${PLATFORM_LABEL[a.platform]}${CM_PLATFORMS[a.platform].pickerDetail(a)}`} />
           </Section>
           <Section title={t('Quand')}>
             <Seg<'at' | 'now'> label={t('Quand')} value={when} onChange={v => !busy && setWhen(v)} options={[['at', t('Planifier')], ['now', t('Tout de suite')]]} />
@@ -776,14 +612,12 @@ export default function Composer() {
                       onRemove={a => { toggle(a); if (chosen.length <= 1) go(2) }} />
       )}
 
-      {step > 1 && hasTikTok && (
-        <p className="tiny muted" style={{ margin: 0 }}>
-          {tiktokBranded
-            ? <>{t('En publiant, vous acceptez la')} <a href={TIKTOK_BC_URL} target="_blank" rel="noreferrer">Branded Content Policy</a>{t(' et la ')}<a href={TIKTOK_MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a>{t(' de TikTok.')}</>
-            : <>{t('En publiant, vous acceptez la')} <a href={TIKTOK_MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a>{t(' de TikTok.')}</>}
+      {step > 1 && legal.map(({ p, Note, branded }) => (
+        <p key={p} className="tiny muted" style={{ margin: 0 }}>
+          <Note branded={branded} />
           {' '}{t('Le traitement peut prendre quelques minutes avant que la vidéo soit visible.')}
         </p>
-      )}
+      ))}
       {err && <Msg kind="err">{err}</Msg>}
 
       <div className="actionbar">
@@ -822,273 +656,3 @@ export default function Composer() {
   )
 }
 
-export type Media = { src: string | null; duration: number | null }
-export type Common = { title: string; caption: string }
-
-/** Texte propre à un réseau, déjà rempli avec le texte commun (modifié ici : seulement pour ce réseau). */
-function OwnText({ label, value, common, onChange, busy, max }: { label: string; value: string; common: string; onChange: (v: string) => void; busy: boolean; max: number }) {
-  const shown = value || common
-  const own = !!value && value !== common
-  return (
-    <label className="field">{label}
-      <textarea className="textarea" value={shown} maxLength={max} disabled={busy} onChange={e => onChange(e.target.value === common ? '' : e.target.value)}
-                placeholder={t('Le texte sous la vidéo')} />
-      <span className="field-hint">{shown.length.toLocaleString(locale())} / {max.toLocaleString(locale())} · {own ? <>{t('propre à ce réseau')} · <button type="button" className="linkbtn" onClick={() => onChange('')} disabled={busy}>{t('reprendre le texte commun')}</button></> : t('le texte commun')}</span>
-    </label>
-  )
-}
-
-/** Miniature d'un réseau : une image de la vidéo (Instagram : ou une image envoyée à part). */
-function Thumb({ media, value, onChange, busy, note, children }: { media?: Media; value: number | null | undefined; onChange: (ms: number | null) => void; busy: boolean; note: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="col" style={{ gap: 8, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-      <strong className="small">{t('Miniature')}</strong>
-      <span className="field-hint">{note}</span>
-      {media && <FramePicker src={media.src} duration={media.duration} value={value ?? null} onChange={onChange} disabled={busy} />}
-      {children}
-    </div>
-  )
-}
-
-export function TikTokPanel({ account, o, ci, busy, set, media, common }: { account: Account; o: TikTokOpts; ci: CreatorInfo | 'loading' | { error: string } | undefined; busy: boolean; set: (p: Partial<TikTokOpts>) => void; media: Media; common: Common }) {
-  if (!ci || ci === 'loading') return <Section title={`TikTok · ${account.name}`}><Loading label={t('Lecture des options du compte TikTok…')} /></Section>
-  if ('error' in ci) return <Section title={`TikTok · ${account.name}`}><Msg kind="err">{ci.error}</Msg></Section>
-  if (!ci.can_post || !ci.creator) return <Section title={`TikTok · ${account.name}`}><Msg kind="err">{ci.message}</Msg></Section>
-  const c = ci.creator
-  const direct = o.mode === 'direct'
-  const brandedOn = direct && o.commercial && o.branded
-  return (
-    <Section title="TikTok" aside={<span className="row" style={{ gap: 8 }}><Avatar src={c.avatar_url} name={c.nickname} />{t('Publié sur {name}', { name: c.nickname || c.username })}</span>}>
-      {account.can_draft && account.can_direct && (
-        <fieldset className="row" style={{ gap: 16 }}>
-          <legend>{t('Mode')}</legend>
-          <label className="check"><input type="radio" checked={direct} onChange={() => set({ mode: 'direct' })} disabled={busy} />{t('Publication directe')}</label>
-          <label className="check"><input type="radio" checked={!direct} onChange={() => set({ mode: 'draft' })} disabled={busy} />{t("Brouillon dans l'app TikTok")}</label>
-        </fieldset>
-      )}
-      {direct ? (
-        <>
-          <OwnText label={t('Légende TikTok')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy} max={2200} />
-          <label className="field">{t('Qui peut voir cette vidéo')}
-            <select className="select" value={o.privacy} disabled={busy} onChange={e => set({ privacy: e.target.value })}>
-              <option value="" disabled>{t('Choisir…')}</option>
-              {c.privacy_level_options.map(p => (
-                <option key={p} value={p} disabled={p === 'SELF_ONLY' && brandedOn}>{TIKTOK_PRIVACY[p] ? t(TIKTOK_PRIVACY[p]) : p}</option>
-              ))}
-            </select>
-            {brandedOn && <span className="field-hint">{t("La visibilité d'un contenu de marque ne peut pas être privée.")}</span>}
-          </label>
-          <fieldset className="row" style={{ gap: 4, columnGap: 20 }}>
-            <legend>{t('Autoriser')}</legend>
-            {([['Commentaires', 'comment', c.comment_disabled], ['Duos', 'duet', c.duet_disabled], ['Collages', 'stitch', c.stitch_disabled]] as const).map(([l, f, off]) => (
-              <Check key={f} label={t(l)} checked={!off && o[f]} disabled={off || busy} onChange={v => set({ [f]: v } as Partial<TikTokOpts>)} />
-            ))}
-          </fieldset>
-          {(c.comment_disabled || c.duet_disabled || c.stitch_disabled) && <span className="field-hint">{t('Les options grisées sont désactivées dans les paramètres de votre compte TikTok.')}</span>}
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }} className="col">
-            <Check label={<strong>{t('Divulgation de contenu commercial')}</strong>} checked={o.commercial} disabled={busy}
-                   hint={t("Activez si cette vidéo fait la promotion de vous-même, d'une marque, d'un produit ou d'un service.")}
-                   onChange={v => set(v ? { commercial: true } : { commercial: false, yourBrand: false, branded: false })} />
-            {o.commercial && (
-              <div className="col" style={{ paddingLeft: 26, gap: 6 }}>
-                <Check label={t('Votre marque')} hint={t('Vous faites la promotion de vous-même ou de votre propre activité.')} checked={o.yourBrand} disabled={busy} onChange={v => set({ yourBrand: v })} />
-                <Check label={t('Contenu de marque')} hint={t("Vous faites la promotion d'une autre marque ou d'un tiers.")} checked={o.branded} disabled={busy}
-                       onChange={v => set({ branded: v, ...(v && o.privacy === 'SELF_ONLY' ? { privacy: '' } : {}) })} />
-                {o.branded ? <Msg>{t('Votre vidéo sera étiquetée « Partenariat rémunéré ».')}</Msg>
-                  : o.yourBrand ? <Msg>{t('Votre vidéo sera étiquetée « Contenu promotionnel ».')}</Msg>
-                  : <span className="field-hint">{t("Vous devez indiquer si votre contenu fait la promotion de vous-même, d'un tiers, ou des deux.")}</span>}
-              </div>
-            )}
-          </div>
-        </>
-      ) : (
-        <p className="small muted" style={{ margin: 0 }}>{t("La vidéo arrivera dans la boîte de réception TikTok du compte : vous terminerez la légende et la publication dans l'app.")}</p>
-      )}
-      {direct && <Check label={t('Contenu généré par IA')} hint={t('TikTok affiche l’étiquette « Généré par IA ».')} checked={!!o.aigc} disabled={busy} onChange={v => set({ aigc: v })} />}
-      {direct && <Thumb media={media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
-                        note={t('TikTok prend une image de la vidéo : choisissez-la ici (sinon TikTok choisit).')} />}
-    </Section>
-  )
-}
-
-export function YouTubePanel({ account, o, busy, set, common }: { account: Account; o: YouTubeOpts; busy: boolean; set: (p: Partial<YouTubeOpts>) => void; common: Common }) {
-  return (
-    <Section title="YouTube" aside={t('Short sur {name}', { name: account.name })}>
-      <div className="row" style={{ alignItems: 'flex-start' }}>
-        <label className="field grow" style={{ flex: '1 1 220px' }}>{t('Titre YouTube')}
-          <input className="input" value={o.title || common.title.slice(0, 100)} maxLength={100} disabled={busy} onChange={e => set({ title: e.target.value === common.title ? '' : e.target.value })} placeholder={t('Le titre de la vidéo')} />
-        </label>
-        <label className="field" style={{ flex: '1 1 160px' }}>{t('Visibilité')}
-          <select className="select" value={o.privacy} disabled={busy} onChange={e => set({ privacy: e.target.value })}>
-            <option value="public">{t('Publique')}</option><option value="unlisted">{t('Non répertoriée')}</option><option value="private">{t('Privée')}</option>
-          </select>
-        </label>
-        <label className="field" style={{ flex: '1 1 160px' }}>{t('Catégorie')}
-          <select className="select" value={o.category} disabled={busy} onChange={e => set({ category: e.target.value })}>
-            {YT_CATEGORIES.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
-          </select>
-        </label>
-      </div>
-      <OwnText label={t('Description YouTube')} value={o.description} common={common.caption} onChange={v => set({ description: v })} busy={busy} max={5000} />
-      <label className="field">{t('Mots-clés')}<input className="input" value={o.tags} disabled={busy} onChange={e => set({ tags: e.target.value })} placeholder={t('piano, debussy, partition')} />
-        <span className="field-hint">{t('Séparés par des virgules.')}</span></label>
-      <fieldset className="row" style={{ gap: 20 }}>
-        <legend>{t('Conçue pour les enfants ? (obligatoire)')}</legend>
-        <label className="check"><input type="radio" checked={o.kids === 'yes'} onChange={() => set({ kids: 'yes' })} disabled={busy} />{t('Oui')}</label>
-        <label className="check"><input type="radio" checked={o.kids === 'no'} onChange={() => set({ kids: 'no' })} disabled={busy} />{t('Non')}</label>
-      </fieldset>
-      <Check label={t('Contenu modifié ou synthétique réaliste')} hint={t('Une personne, un lieu ou un événement réaliste créé ou modifié (IA comprise).')} checked={o.synthetic} disabled={busy} onChange={v => set({ synthetic: v })} />
-      <Check label={t('Prévenir les abonnés')} checked={o.notify} disabled={busy} onChange={v => set({ notify: v })} />
-      <Thumb busy={busy} value={null} onChange={() => {}} note={t('YouTube choisit lui-même l’image des Shorts : l’API ne permet pas de la choisir.')} />
-    </Section>
-  )
-}
-
-function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void; mainCaption: string }) {
-  const versions = o.versions || []
-  const put = (i: number, p: Partial<TrialVersion>) => set({ versions: versions.map((v, j) => (j === i ? { ...v, ...p } : v)) })
-  return (
-    <div className="col" style={{ gap: 10 }}>
-      <Check label={t('Reel d’essai : montré d’abord aux non-abonnés')} checked={!!o.trial} disabled={busy}
-             hint={t('Pour tester une vidéo sans la montrer à vos abonnés. Chaque version part comme un Reel séparé.')}
-             onChange={v => set({ trial: v ? 'auto' : '', versions: v ? versions : [] })} />
-      {o.trial && <>
-        <fieldset className="col" style={{ gap: 6 }}>
-          <legend className="small">{t('Ensuite')}</legend>
-          <label className="check"><input type="radio" checked={o.trial === 'auto'} disabled={busy} onChange={() => set({ trial: 'auto' })} />{t('Instagram le partage à mes abonnés s’il marche')}</label>
-          <label className="check"><input type="radio" checked={o.trial === 'manual'} disabled={busy} onChange={() => set({ trial: 'manual' })} />{t('Je décide moi-même dans l’app Instagram')}</label>
-        </fieldset>
-        <p className="small muted" style={{ margin: 0 }}>{t('Version 1 : la vidéo, la couverture et la légende ci-dessus.')}</p>
-        {versions.map((v, i) => (
-          <div key={i} className="card col" style={{ gap: 10, padding: 14 }}>
-            <div className="row-nw" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>{t('Version {n}', { n: i + 2 })}</strong>
-              <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => set({ versions: versions.filter((_, j) => j !== i) })}>{t('Retirer')}</button>
-            </div>
-            <label className="field">{t('Vidéo')}
-              <input type="file" accept="video/mp4,video/quicktime" disabled={busy} onChange={e => put(i, { file: e.target.files?.[0] || null })} />
-              <span className="field-hint">{v.file ? v.file.name : t('Vide : même vidéo que la version 1 (autre couverture ou autre légende).')}</span>
-            </label>
-            <label className="field">{t('Couverture')}
-              <input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={e => put(i, { cover: e.target.files?.[0] || null })} />
-              <span className="field-hint">{v.cover ? v.cover.name : t('Vide : même couverture que la version 1.')}</span>
-            </label>
-            <label className="field">{t('Légende')}
-              <textarea className="textarea" rows={3} maxLength={2200} value={v.text} disabled={busy} onChange={e => put(i, { text: e.target.value })} />
-            </label>
-          </div>
-        ))}
-        {1 + versions.length < TRIAL_MAX && (
-          <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} disabled={busy}
-                  onClick={() => set({ versions: [...versions, { file: null, cover: null, text: o.text || mainCaption }] })}>
-            <Icon name="plus" />{t('Ajouter une version d’essai')}
-          </button>
-        )}
-        <span className="field-hint">{t('{max} versions au plus. Comparez leurs vues dans les statistiques, puis gardez la meilleure.', { max: TRIAL_MAX })}</span>
-      </>}
-    </div>
-  )
-}
-
-function InstaPanel({ account, o, busy, set, media, common, image, mainCaption }: { account: Account; o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void
-  media: Media; common: Common; image: { url: string | null; fromDrive: boolean; pick: (f: File | null) => void }; mainCaption: string }) {
-  return (
-    <Section title="Instagram" aside={account.mode === 'routine' ? t('Reel publié par la routine sur {name}', { name: account.name }) : t('Reel sur {name}', { name: account.name })}>
-      <OwnText label={t('Légende Instagram')} value={o.text} common={common.caption} onChange={v => set({ text: v })} busy={busy} max={2200} />
-      <Check label={t('Afficher aussi le Reel dans le fil')} checked={o.feed} disabled={busy} onChange={v => set({ feed: v })} />
-      {account.mode !== 'routine' && <TrialBox o={o} busy={busy} set={set} mainCaption={mainCaption} />}
-      <Thumb media={image.url ? undefined : media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
-             note={image.url ? t('Image envoyée à part : c’est elle qui sert de couverture.')
-               : <>{t('Une image de la vidéo, ou une autre image ci-dessous.')}{image.fromDrive ? <> {t('Image trouvée à côté de la vidéo dans le Drive : utilisée si vous ne choisissez rien.')}</> : null}</>}>
-        <div className="row-nw" style={{ gap: 12, alignItems: 'center' }}>
-          {image.url ? <img src={image.url} alt={t('Image de couverture choisie')} style={{ width: 54, height: 96, objectFit: 'cover', borderRadius: 8, flex: 'none' }} />
-            : <span aria-hidden="true" style={{ width: 54, height: 96, borderRadius: 8, background: 'var(--surface-2)', flex: 'none' }} />}
-          <div className="col grow" style={{ gap: 6 }}>
-            <label className="btn btn-sm" style={{ alignSelf: 'flex-start' }}>
-              {image.url ? t('Changer l’image') : t('Choisir une autre image')}
-              <input type="file" accept="image/jpeg,image/png" className="sr-only" disabled={busy} onChange={e => image.pick(e.target.files?.[0] || null)} />
-            </label>
-            {image.url && <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => image.pick(null)}>{t('Retirer')}</button>}
-            <span className="field-hint">{t('JPEG ou PNG, 8 Mo au plus. Même image pour tous les comptes Instagram de la publication.')}</span>
-          </div>
-        </div>
-      </Thumb>
-    </Section>
-  )
-}
-
-/** Threads : texte (500 caractères, un emoji compte pour plusieurs), qui peut répondre, sujet, lien (texte seul),
- *  texte alternatif (image, carrousel), partage en story Instagram (crossreshare_to_ig). */
-function ThreadsPanel({ account, o, busy, set, common, kind, config }: { account: Account; o: ThreadsOpts; busy: boolean; set: (p: Partial<ThreadsOpts>) => void
-  common: Common; kind: PostKind; config: Config | null }) {
-  const max = config?.threads_text_max || 500
-  const used = threadsLength(o.text || common.caption || common.title)
-  const shareScope = !(account.missing_scopes || []).includes('threads_share_to_instagram')
-  return (
-    <Section title="Threads" aside={t('{kind} sur {name}', { kind: t(KIND_LABEL[kind]), name: account.name })}>
-      <OwnText label={t('Texte Threads')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy} max={2200} />
-      <span className="field-hint" style={{ marginTop: -8, color: used > max ? 'var(--danger)' : undefined }}>
-        {t('{n} / {max} pour Threads (un emoji compte pour plusieurs caractères, 5 liens au plus).', { n: used, max })}
-      </span>
-      <label className="field">{t('Qui peut répondre')}
-        <select className="select" value={o.reply} disabled={busy} onChange={e => set({ reply: e.target.value as ReplyControl })}>
-          {REPLY_CONTROLS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
-        </select>
-      </label>
-      <label className="field">{t('Sujet (facultatif)')}
-        <input className="input" value={o.topic} maxLength={51} disabled={busy} onChange={e => set({ topic: e.target.value })} placeholder={t('cuisine')} />
-        <span className="field-hint">{t('Un seul sujet, sans « # » : 50 caractères au plus, sans point ni « & ».')}</span>
-      </label>
-      {kind === 'text' && (
-        <label className="field">{t('Lien (facultatif)')}
-          <input className="input" type="url" value={o.link} disabled={busy} onChange={e => set({ link: e.target.value })} placeholder="https://…" />
-          <span className="field-hint">{t('Montré en aperçu sous le texte.')}</span>
-        </label>
-      )}
-      {(kind === 'image' || kind === 'carousel') && (
-        <label className="field">{t('Texte alternatif (facultatif)')}
-          <input className="input" value={o.alt} maxLength={1000} disabled={busy} onChange={e => set({ alt: e.target.value })} />
-          <span className="field-hint">{t('Décrit l’image pour les personnes qui ne la voient pas.')}</span>
-        </label>
-      )}
-      <Check label={t('Partager aussi en story Instagram')} checked={!!o.igStory} disabled={busy} onChange={v => set({ igStory: v })}
-             hint={shareScope ? t('Threads crée une story sur le compte Instagram relié à ce profil.')
-               : t('Reconnectez ce profil Threads en acceptant le partage sur Instagram, sinon la story ne sera pas créée.')} />
-    </Section>
-  )
-}
-
-/** Page Facebook : texte, et pour une vidéo son format (Reel de 3 à 90 s ou vidéo classique) et son titre ; lien
- *  pour un texte seul. */
-function FacebookPanel({ account, o, busy, set, common, kind, config, duration }: { account: Account; o: FacebookOpts; busy: boolean; set: (p: Partial<FacebookOpts>) => void
-  common: Common; kind: PostKind; config: Config | null; duration: number | null }) {
-  const reelMax = config?.facebook_reel_max_sec || 90
-  const auto = facebookFormat('auto', duration, reelMax)
-  return (
-    <Section title="Facebook" aside={t('{kind} sur la Page {name}', { kind: t(KIND_LABEL[kind]), name: account.name })}>
-      <OwnText label={t('Texte Facebook')} value={o.description} common={common.caption} onChange={v => set({ description: v })} busy={busy}
-               max={config?.facebook_description_max || 5000} />
-      {kind === 'video' && (
-        <>
-          <label className="field">{t('Format')}
-            <select className="select" value={o.format} disabled={busy} onChange={e => set({ format: e.target.value as FacebookOpts['format'] })}>
-              <option value="auto">{auto === 'reel' ? t('Automatique (ici : Reel)') : auto === 'video' ? t('Automatique (ici : vidéo classique)') : t('Automatique')}</option>
-              <option value="reel">{t('Reel')}</option>
-              <option value="video">{t('Vidéo classique')}</option>
-            </select>
-            <span className="field-hint">{t('Automatique : Reel si la vidéo dure de 3 à {max} s, sinon vidéo classique.', { max: reelMax })}</span>
-          </label>
-          <label className="field">{t('Titre de la vidéo (facultatif)')}
-            <input className="input" value={o.title} maxLength={255} disabled={busy} onChange={e => set({ title: e.target.value })} placeholder={common.title} />
-          </label>
-        </>
-      )}
-      {kind === 'text' && (
-        <label className="field">{t('Lien (facultatif)')}
-          <input className="input" type="url" value={o.link} disabled={busy} onChange={e => set({ link: e.target.value })} placeholder="https://…" />
-          <span className="field-hint">{t('Un texte, un lien, ou les deux.')}</span>
-        </label>
-      )}
-    </Section>
-  )
-}

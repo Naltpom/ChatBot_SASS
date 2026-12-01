@@ -444,6 +444,7 @@ async def _fill_videos(db: AsyncSession, platform: str, account_id: int, videos:
 async def funnel(db: AsyncSession, accounts: list[tuple[str, int]], since: date) -> dict:
     """Entonnoir des jours importés depuis `since` (inclus) : par compte, au total et jour par jour."""
     keys = set(accounts)
+    # Littéral gardé (contrat du registre, cm_exports:444) : les exports importés viennent de TikTok Studio seulement.
     ids = [a for p, a in accounts if p == "tiktok"]
     if not ids:
         return {"accounts": [], "totals": None, "series": []}

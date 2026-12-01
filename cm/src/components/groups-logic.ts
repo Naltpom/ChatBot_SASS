@@ -9,8 +9,10 @@
 // - Rôles : un niveau reçu sur un groupe ne vaut que pour les comptes de ce groupe.
 import { addableAccounts, myAccounts } from '../core/groups.ts'
 
+import { PLATFORM_IDS, type Platform } from '../core/platforms.ts'
+
 export type Role = 'admin' | 'editor' | 'viewer'
-export type Platform = 'tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook'
+export type { Platform }
 export type ShareStatus = 'accepted' | 'pending' | 'declined'
 
 export interface ListTools { chips: boolean; search: boolean; sections: boolean }
@@ -51,7 +53,7 @@ export function filterAccounts<A extends AccountLike>(accounts: A[], f: { platfo
 
 /** Plateformes présentes (pastilles de filtre), dans l'ordre habituel. */
 export const platformsOf = (accounts: AccountLike[]): Platform[] =>
-  (['tiktok', 'youtube', 'instagram', 'threads', 'facebook'] as Platform[]).filter(p => accounts.some(a => a.platform === p))
+  PLATFORM_IDS.filter(p => accounts.some(a => a.platform === p))
 
 /** Sections par groupe (≥ 50 comptes) : chaque groupe avec ses comptes, puis « Sans groupe ».
  *  Un compte de plusieurs groupes apparaît dans chacun (cocher l'un coche l'autre : même clé). */

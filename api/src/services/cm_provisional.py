@@ -73,6 +73,8 @@ LOGIN_REFUSED = ("Votre inscription n'est pas terminée : finissez-la dans le na
 # Ce qu'une session provisoire peut appeler : le parcours, l'envoi de SA vidéo, la connexion des comptes
 # (TikTok, YouTube, Instagram, Google Drive), l'étape d'identité, l'apparence et la déconnexion.
 # Chemin entier (fullmatch : pas de « \n » final toléré comme avec `$`).
+# Noms de plateformes gardés LITTÉRAUX (contrat du registre, « Kept as literals ») : liste blanche de sécurité
+# figée, à relire à la main ; une plateforme ajoutée au registre n'ouvre aucune route provisoire d'elle-même.
 _ALLOWED = re.compile(
     r"/api/(?:"
     r"auth/(?:me|logout)"
@@ -318,6 +320,7 @@ async def _to_drive(db: AsyncSession, post: CmPost) -> None:
     de la tâche de fond, dans la minute) : `<compte>/<AAAA-MM>/<date — titre>/`, comme les publications archivées."""
     from src.services import cm_archive
     from src.services import cm_service as cm
+    from src.services import platforms
 
     temp.move_to_media(post)
     if post.status != POST_READY:
@@ -325,7 +328,7 @@ async def _to_drive(db: AsyncSession, post: CmPost) -> None:
     if not post.ref:
         first = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id, CmTarget.status != T_CANCELLED)
                                   .order_by(CmTarget.id).limit(1))).scalar_one_or_none()
-        acc = await db.get(cm.MODELS[first.platform], first.account_id) if first is not None else None
+        acc = await db.get(platforms.get(first.platform).model, first.account_id) if first is not None else None
         compte = cm_archive.clean_name(cm.account_name(first.platform, acc) or "", 60) if acc is not None else "Chapote"
         post.ref = f"{compte.replace('/', ' ')}/parcours-{post.id}"[:200]
     post.archive_state, post.archive_synced_at = "pending", None
@@ -384,21 +387,16 @@ async def _quietly(label: str, user_id: int, coro) -> None:
 
 async def _revoke_accounts(db: AsyncSession, user_id: int) -> None:
     """Jetons des comptes connectés : révoqués chez la plateforme quand elle le permet, puis effacés."""
-    from src.services import cm_service as cm
-    from src.services import tiktok_service as tt
-    from src.services import youtube_service as yt
-    from src.services.crypto import decrypt_secret
+    from src.services import platforms
 
-    for platform, model in cm.MODELS.items():
+    for adapter in platforms.ALL:
+        platform, model = adapter.name, adapter.model
         rows = (await db.execute(select(model).where(model.owner_user_id == user_id))).scalars().all()
         for acc in rows:
-            async def _revoke(platform=platform, acc=acc):
-                if platform == "tiktok" and tt.is_enabled() and acc.refresh_token_enc:
-                    await tt.revoke(await tt.valid_access_token(db, acc))
-                elif platform == "youtube" and yt.is_enabled() and acc.refresh_token_enc:
-                    await yt.revoke(decrypt_secret(acc.refresh_token_enc))
-            await _quietly(platform, user_id, _revoke())
-            cm.service(platform).clear_tokens(acc)
+            # TikTok / YouTube : révocation chez la plateforme si le module est actif et qu'un refresh token
+            # existe ; les autres : rien (adapter.revoke_remote). Erreurs avalées par _quietly.
+            await _quietly(platform, user_id, adapter.revoke_remote(db, acc))
+            adapter.clear_tokens(acc)
             acc.revoked_at = utcnow()
     await db.flush()
 

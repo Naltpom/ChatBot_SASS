@@ -11,6 +11,7 @@ import { canReconnect, type ManagedAccount } from '../lib/api-comptes'
 import { storageHref } from '../features/storage'
 import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, type Notif, type Post, type Target } from '../lib/api'
 import { driveAlert, myDrawer } from '../core/spaces.ts'
+import { draftsLabel } from '../lib/platforms'
 import { Select } from '../features/library/ui'
 import { useSession } from '../lib/session'
 import { notificationsRead } from '../lib/notifBus'
@@ -18,6 +19,7 @@ import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../u
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
 import { appPathFor } from '../lib/web-route'
+import { upgradeOf } from '../lib/platforms'
 
 type Kind = 'published' | 'failed' | 'draft'
 type Ev = { key: string; post: Post; t: Target; at: string; kind: Kind }
@@ -103,10 +105,11 @@ export default function Activity() {
   const look = {
     published: { icon: 'check', color: c.ok, title: t('Vidéo publiée') },
     failed: { icon: 'close', color: c.danger, title: t('Échec de publication') },
-    draft: { icon: 'clock', color: c.warn, title: t('À terminer dans TikTok') },
+    // Brouillons à terminer dans l'app de la plateforme (cibles INBOX) : libellé du registre (capacité `inboxDrafts`).
+    draft: { icon: 'clock', color: c.warn, title: t(draftsLabel()) },
   } as const
   const todo = todoCount ?? 0
-  const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t('À terminer dans TikTok'), published: t('Vidéos publiées') }
+  const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t(draftsLabel()), published: t('Vidéos publiées') }
   // Mon Drive seulement (une personne = un tiroir ; les comptes partagés utilisent le Drive de leur propriétaire).
   const st = driveAlert(myDrawer(spaces))
   if (st) system.push({ key: 'storage', icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,
@@ -116,9 +119,10 @@ export default function Activity() {
   const mineToFix = accounts.filter(x => canReconnect(x as ManagedAccount))
   for (const a of mineToFix.filter(x => x.needs_reconnect)) system.push({ key: `a${a.platform}${a.id}`, icon: 'refresh', tone: c.danger,
     title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }), text: `${a.name || a.handle || ''} · ${t('les publications sur ce compte sont en pause')}`, cta: t('Reconnecter'), go: () => router.push('/accounts') })
+  // Nouvelles permissions : titre et texte court de la plateforme (registre lib/platforms.ts, upgrade).
   for (const a of mineToFix.filter(x => !x.needs_reconnect && (x.missing_scopes?.length ?? 0) > 0)) system.push({ key: `u${a.platform}${a.id}`, icon: 'refresh', tone: c.warn,
-    title: a.platform === 'youtube' ? t('YouTube : nouvelle permission') : t('{platform} : nouvelles permissions', { platform: PLATFORM_LABEL[a.platform] }),
-    text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`, cta: t('Activer'),
+    title: t(upgradeOf(a.platform).title, { platform: PLATFORM_LABEL[a.platform] }),
+    text: `${a.name || ''} · ${t(upgradeOf(a.platform).short)}`, cta: t('Activer'),
     go: () => router.push({ pathname: '/accounts', params: { reconnect: `${a.platform}:${a.id}` } }) })
   for (const i of invitations) system.push({ key: `i${i.id}`, icon: 'users', tone: c.primary,
     title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Quelqu’un') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push(`/people?invitation=${i.id}`) })

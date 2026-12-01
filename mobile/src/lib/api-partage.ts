@@ -5,6 +5,7 @@
 // de partage compte par compte. `org_id` désigne le tiroir d'une personne (null = le mien, -N = celui de la personne N).
 import { call } from './http'
 import type { CmRole, Group, GroupColor, Platform } from './api'
+import { oauthPath, platformDef } from '../core/platforms.ts'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -77,9 +78,8 @@ export const saveDisplayName = (display_name: string) => send<{ display_name: st
 /** Connexion d'un nouveau compte directement dans un groupe que j'administre (fiche du groupe), comme le site : le
  *  serveur le range dans le groupe au retour de la plateforme, dans le tiroir de la propriétaire du groupe (`org`). */
 export const startOAuthInGroup = (platform: Platform, org: number | null, group_id: number) =>
-  platform === 'instagram' || platform === 'threads' || platform === 'facebook'
-    ? send<{ authorize_url: string }>('POST', `/api/cm/${platform}/oauth/start`, { org_id: org, group_id })
-    : send<{ authorize_url: string }>('POST', `/api/${platform}/oauth/start`, { org_id: org, app: 'cm', group_id })
+  send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'),
+    platformDef(platform).oauth === 'meta' ? { org_id: org, group_id } : { org_id: org, app: 'cm', group_id })
 
 /** Qui a accès à un compte (fiche du compte) : son propriétaire et les membres de ses groupes. */
 export interface AccountAccessPerson {

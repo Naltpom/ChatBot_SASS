@@ -16,8 +16,8 @@ import { space, useTheme } from '../ui/theme'
 import { showDialog } from '../ui/dialog'
 import { offeredPlatforms } from '../features/accounts/logic'
 import { t } from '../lib/i18n'
+import { platformDef } from '../lib/platforms'
 
-const HINT: Record<Platform, string> = { tiktok: 'Compte TikTok', youtube: 'Chaîne YouTube (Shorts)', instagram: 'Compte pro ou créateur', threads: 'Profil Threads', facebook: 'Page Facebook' }
 
 export default function Welcome() {
   const router = useRouter()
@@ -67,7 +67,7 @@ export default function Welcome() {
                 <PlatformLogo platform={p} size={36} />
                 <View style={{ flex: 1 }}>
                   <Txt bold size={17}>{PLATFORM_LABEL[p]}</Txt>
-                  <Txt small muted numberOfLines={1}>{list.length ? list.map(a => a.name || a.handle).join(', ') : t(HINT[p])}</Txt>
+                  <Txt small muted numberOfLines={1}>{list.length ? list.map(a => a.name || a.handle).join(', ') : t(platformDef(p).signupHint)}</Txt>
                 </View>
                 {list.length
                   ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name="check" size={18} color={c.ok} /><Txt small bold color={c.ok}>{t('Connecté')}</Txt></View>

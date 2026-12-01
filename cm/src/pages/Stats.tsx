@@ -14,6 +14,7 @@ import { METRIC_LABEL, num, pct, short } from '../format'
 import { useLoad, useSession } from '../session'
 import { LiveCount, SearchBox, SortControl, useListState } from '../components/list'
 import { locale, t } from '../i18n'
+import { can, cmPlatform } from '../platforms'
 
 const ALL: Metric[] = ['followers', 'views', 'likes', 'comments', 'shares', 'saves']
 const SLOTS = ['0h', '3h', '6h', '9h', '12h', '15h', '18h', '21h']
@@ -78,7 +79,7 @@ function PlatformGains({ gained, share, platform }: { gained: { views: number | 
   const per1000 = gained.followers != null && gained.views > 0 ? (gained.followers / gained.views) * 1000 : null
   return (
     <div className="col" style={{ gap: 4 }}>
-      {share != null && <div className="bar" aria-hidden="true"><span style={{ width: `${Math.round(100 * share)}%`, background: `var(--${platform})` }} /></div>}
+      {share != null && <div className="bar" aria-hidden="true"><span style={{ width: `${Math.round(100 * share)}%`, background: cmPlatform(platform)?.color }} /></div>}
       <span className="tiny muted">
         {t('{n} vues faites sur la période', { n: short(gained.views) })}
         {share != null ? ` (${t('{n} %', { n: Math.round(100 * share) })})` : ''}
@@ -202,7 +203,7 @@ export default function Stats() {
               <article key={p.platform} className="card pcard">
                 <div className="pcard-head">
                   <PlatformLogo platform={p.platform} size={36} />
-                  <div className="grow"><h2>{PLATFORM_LABEL[p.platform]}</h2><div className="tiny muted">{p.accounts > 1 ? t('{n} comptes', { n: p.accounts }) : t('{n} compte', { n: p.accounts })} · {p.platform === 'threads' || p.platform === 'facebook' ? (p.posts > 1 ? t('{n} publications', { n: p.posts }) : t('{n} publication', { n: p.posts }))
+                  <div className="grow"><h2>{PLATFORM_LABEL[p.platform]}</h2><div className="tiny muted">{p.accounts > 1 ? t('{n} comptes', { n: p.accounts }) : t('{n} compte', { n: p.accounts })} · {can(p.platform, 'countsPosts') ? (p.posts > 1 ? t('{n} publications', { n: p.posts }) : t('{n} publication', { n: p.posts }))
                     : p.posts > 1 ? t('{n} vidéos', { n: p.posts }) : t('{n} vidéo', { n: p.posts })}</div></div>
                   <div style={{ textAlign: 'right' }}><div className="strong">{pct(p.engagement_rate)}</div><div className="tiny muted">{t('engagement')}</div></div>
                 </div>

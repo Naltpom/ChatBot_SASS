@@ -36,6 +36,9 @@ const PRICES: [BetaPrice, string][] = [
   ['gratuit', 'Seulement si c’est gratuit'], ['0-5', 'Moins de 5 €'], ['5-10', '5 à 10 €'], ['10-20', '10 à 20 €'],
   ['20-50', '20 à 50 €'], ['50+', 'Plus de 50 €'], ['nsp', 'Je ne sais pas encore'],
 ]
+// Champs fixes du formulaire de la bêta (contrat de l'API waitlist, BetaNetwork) : une nouvelle plateforme n'y ajoute
+// pas de champ, d'où une liste à part du registre (comme mobile/src/app/waitlist.tsx). Idem pour les `n.p === 'youtube'`
+// plus bas : YouTube y est saisi en @chaîne ou lien, les autres en @pseudo (validHandle, waitlist-wizard.ts).
 const NETS: [BetaNetwork, string, string][] = [
   ['instagram', 'Instagram', '@pseudo Instagram'], ['tiktok', 'TikTok', '@pseudo TikTok'], ['youtube', 'YouTube', '@chaîne YouTube'],
 ]

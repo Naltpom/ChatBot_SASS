@@ -13,6 +13,7 @@ import { Avatar, Button, Card, Chip, Field, Icon, Msg, PlatformLogo, Row, Sheet,
 import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { t } from '../../lib/i18n'
+import { upgradeOf } from '../../lib/platforms'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 import {
   akey, filterChips, initiallyOpen, isEmail, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Filter, type Section,
@@ -155,8 +156,7 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
           <Txt small bold onPress={() => onOpen(a)}>{accName(a)}</Txt>{' '}
           {compact ? <Txt small muted>{PLATFORM_LABEL[a.platform]}</Txt>
             : p === 'reconnect' ? t('Connexion expirée : les publications sur ce compte sont en pause.')
-            : a.platform === 'youtube' ? t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.')
-            : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.')}
+            : t(upgradeOf(a.platform).line)}
           {!can ? ` ${a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}` : ''}
         </Txt>
       </Row>

@@ -24,9 +24,11 @@ import { getNotifSettings, patchNotifSettings } from '../../api/notifications'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Loading, Msg } from '../../components/ui'
 import { PlatformLogo } from '../../components/PlatformLogo'
-import { apiOptions, defaults, TikTokPanel, YouTubePanel, type Opts, type TikTokOpts, type YouTubeOpts } from '../Composer'
+import { apiOptions, defaults, type Opts } from '../Composer'
+import { COMPOSER } from '../../composer/platforms'
 import { fmtDuration, fmtSize } from '../../format'
 import { locale, t } from '../../i18n'
+import { CM_PLATFORMS } from '../../platforms'
 import { PALETTES, THEMES, setAppearance } from '../../palette'
 import { JOURNEY_PATHS } from '../../parcours'
 import {
@@ -49,7 +51,8 @@ const PER_TIME = [5, 10, 30, 100]
 const TYPICAL = { yes: 'Oui, c’est typique', longer: 'Mes vidéos sont plus longues', shorter: 'Plutôt plus courtes' } as const
 const CAPTION = { own: 'Oui, je l’écris', help: 'Non, aidez-moi' } as const
 const NOTIF = { all: 'Tout', important: 'Seulement l’important', minimum: 'Le strict minimum', skip: 'Plus tard' } as const
-const LIMIT_NAME: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube Shorts', instagram: 'Instagram Reels', threads: 'Threads', facebook: 'Facebook' }
+/** Nom de la plateforme dans les limites de vidéo (registre du site). */
+const limitName = (p: Platform) => CM_PLATFORMS[p].limitName
 const POLL_MS = 5000
 const COMMENT_POLL_MS = 20_000
 const keyOf = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
@@ -372,9 +375,9 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
 function overText(p: Platform, fit: string, limits: PlatformLimits): string {
   const l = limits[p]
   if (!l) return ''
-  if (fit === 'too_big') return t('Attention : elle dépasse la limite de {platform} ({size} au plus).', { platform: LIMIT_NAME[p], size: sizeText(l.max_bytes) })
-  if (fit === 'too_long') return t('Attention : elle est trop longue pour {platform} ({d} au plus).', { platform: LIMIT_NAME[p], d: durText(l.max_duration_sec) })
-  return t('Attention : elle est trop courte pour {platform} ({d} au moins).', { platform: LIMIT_NAME[p], d: durText(l.min_duration_sec) })
+  if (fit === 'too_big') return t('Attention : elle dépasse la limite de {platform} ({size} au plus).', { platform: limitName(p), size: sizeText(l.max_bytes) })
+  if (fit === 'too_long') return t('Attention : elle est trop longue pour {platform} ({d} au plus).', { platform: limitName(p), d: durText(l.max_duration_sec) })
+  return t('Attention : elle est trop courte pour {platform} ({d} au moins).', { platform: limitName(p), d: durText(l.min_duration_sec) })
 }
 
 function Sizes({ limits, platforms }: { limits: PlatformLimits; platforms: Platform[] }) {
@@ -390,8 +393,8 @@ function Sizes({ limits, platforms }: { limits: PlatformLimits; platforms: Platf
           return (
             <li key={p}><PlatformLogo platform={p} size={16} />
               <span>{l.min_duration_sec
-                ? t('{platform} : {size}, de {min} à {max}', { platform: LIMIT_NAME[p], size: sizeText(l.max_bytes), min: durText(l.min_duration_sec), max: durText(l.max_duration_sec) })
-                : t('{platform} : {size} et {max} au plus', { platform: LIMIT_NAME[p], size: sizeText(l.max_bytes), max: durText(l.max_duration_sec) })}</span>
+                ? t('{platform} : {size}, de {min} à {max}', { platform: limitName(p), size: sizeText(l.max_bytes), min: durText(l.min_duration_sec), max: durText(l.max_duration_sec) })
+                : t('{platform} : {size} et {max} au plus', { platform: limitName(p), size: sizeText(l.max_bytes), max: durText(l.max_duration_sec) })}</span>
             </li>
           )
         })}
@@ -713,19 +716,18 @@ function Schedule(props: ActionProps) {
   const o = acc ? opts[keyOf(acc)] ?? defaults(acc) : null
   const set = <T extends Opts>(p: Partial<T>) => acc && setOpts(cur => ({ ...cur, [keyOf(acc)]: { ...(cur[keyOf(acc)] ?? defaults(acc)), ...p } as Opts }))
   useEffect(() => {
-    if (!acc || acc.platform !== 'tiktok' || ci[keyOf(acc)]) return
+    if (!acc || !COMPOSER[acc.platform].needsCreatorInfo || ci[keyOf(acc)]) return
     setCi(c => ({ ...c, [keyOf(acc)]: 'loading' }))
     creatorInfo(acc.id).then(x => setCi(c => ({ ...c, [keyOf(acc)]: x }))).catch(e => setCi(c => ({ ...c, [keyOf(acc)]: { error: (e as Error).message } })))
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   const problem = useMemo(() => {
     if (!acc || !o) return t('connectez un compte qui peut publier')
-    if (acc.platform === 'tiktok') {
-      const c = ci[keyOf(acc)]
-      if (!c || c === 'loading') return t('lecture des options du compte en cours')
-      if ('error' in c || !c.can_post) return t('ce compte TikTok ne peut pas publier pour le moment')
-      if ((o as TikTokOpts).mode === 'direct' && !(o as TikTokOpts).privacy) return t('choisissez qui peut voir la vidéo')
-    }
-    if (acc.platform === 'youtube' && !(o as YouTubeOpts).kids) return t('indiquez si la vidéo est conçue pour les enfants')
+    // Problème du compte dans le parcours (TikTok : options du créateur, visibilité ; YouTube : public enfant).
+    const p = COMPOSER[acc.platform].journey?.problem(o, ci[keyOf(acc)])
+    if (p === 'reading') return t('lecture des options du compte en cours')
+    if (p === 'cannot_post') return t('ce compte TikTok ne peut pas publier pour le moment')
+    if (p === 'privacy') return t('choisissez qui peut voir la vidéo')
+    if (p === 'kids') return t('indiquez si la vidéo est conçue pour les enfants')
     return ''
   }, [acc, o, ci])
   const go = async () => {
@@ -738,6 +740,9 @@ function Schedule(props: ActionProps) {
   }
   const v = st!.video!
   const common = { title: v.title, caption: v.caption || '' }
+  // Panneau du parcours (TikTok, YouTube) et conditions à accepter (TikTok) : registre du Composer.
+  const Panel = acc ? COMPOSER[acc.platform].journey?.Panel : undefined
+  const Legal = acc ? COMPOSER[acc.platform].legal?.Note : undefined
   if (!accounts.length) return <><Msg kind="err">{t('Ce compte ne peut pas publier pour le moment. Connectez-en un autre.')}</Msg><Connect {...props} /></>
   return (
     <div className="col" style={{ gap: 10 }}>
@@ -750,11 +755,8 @@ function Schedule(props: ActionProps) {
           ))}
         </div>
       )}
-      {acc && o && acc.platform === 'tiktok' && (
-        <div className="dc-card"><TikTokPanel account={acc} o={o as TikTokOpts} ci={ci[keyOf(acc)]} busy={busy} set={p => set<TikTokOpts>(p)} media={{ src: null, duration: v.duration_sec }} common={common} /></div>
-      )}
-      {acc && o && acc.platform === 'youtube' && (
-        <div className="dc-card"><YouTubePanel account={acc} o={o as YouTubeOpts} busy={busy} set={p => set<YouTubeOpts>(p)} common={common} /></div>
+      {acc && o && Panel && (
+        <div className="dc-card"><Panel account={acc} o={o} ci={ci[keyOf(acc)]} busy={busy} set={p => set(p)} media={{ src: null, duration: v.duration_sec }} common={common} /></div>
       )}
       <div className="dc-chips">
         <button type="button" className="dc-chip" aria-pressed="true" disabled={busy || !!problem} onClick={go}>
@@ -762,9 +764,7 @@ function Schedule(props: ActionProps) {
         </button>
       </div>
       {problem && <p className="tiny muted" style={{ margin: 0 }}>{t('Il manque : {items}.', { items: problem })}</p>}
-      {acc?.platform === 'tiktok' && (
-        <p className="tiny muted" style={{ margin: 0 }}>{t('En publiant, vous acceptez la')} <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noreferrer">Music Usage Confirmation</a>{t(' de TikTok.')}</p>
-      )}
+      {Legal && <p className="tiny muted" style={{ margin: 0 }}><Legal branded={false} /></p>}
     </div>
   )
 }

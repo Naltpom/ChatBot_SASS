@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
   getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeywordRules, getKeywordTargets, getRulePeople, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
-  isDmPlatform, PLATFORM_LABEL, type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount, type KeywordRule,
+  DM_DEFAULT, isDmPlatform, PLATFORM_LABEL, type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount, type KeywordRule,
 } from '../../lib/api'
 import { fmtAgo } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -26,6 +26,7 @@ import { errText, openApp, useDebounced, useListState, usePages, useStored } fro
 import { applyChanges, byVideo, dmName, type CommentGroup } from '../../features/insights/logic'
 import { ChipRow, SortChips } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
+import { APP_PLATFORMS, can } from '../../lib/platforms'
 import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
 import { drawerChoices } from '../../core/accounts.ts'
 
@@ -143,8 +144,9 @@ function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean
               {t('Cette page rassemble les commentaires et les messages de vos publications YouTube, Instagram, Threads et Facebook, pour y répondre au même endroit.')}
             </Empty>
           )
-          // TikTok ne propose aucune API de commentaires : sans autre réseau, la page restera vide, et on le dit.
-          : accounts.length > 0 && accounts.every(a => a.platform === 'tiktok') ? (
+          // TikTok ne propose aucune API de commentaires (capacité `comments` du registre) : sans autre réseau, la page
+          // restera vide, et on le dit.
+          : accounts.length > 0 && accounts.every(a => !can(a.platform, 'comments', true)) ? (
             <Empty title={t('TikTok ne permet pas de lire les commentaires')} icon="comment"
               action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
               {t('TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube, Instagram, Threads ou une Page Facebook pour les retrouver ici.')}
@@ -162,14 +164,16 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const listStyle = useListStyle()
   const { c } = useTheme()
   const { accounts: mine, groups: allGroups } = useSession()
-  const ig = mine.filter(a => a.platform === 'instagram')
+  // Réponses par mot-clé : plateformes `keywordReplies` du registre partagé (Instagram).
+  // Littéral gardé : le libellé « Comptes Instagram de » plus bas (message traduit tel quel, comme sur le site).
+  const ig = mine.filter(a => can(a.platform, 'keywordReplies'))
   // Les mots-clés appartiennent à une personne : celle des comptes Instagram (null = moi, -N = la personne N qui me
   // partage un groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
   const spaces = drawerChoices(ig)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
   useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
-  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => a.platform === 'instagram'))
+  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
   const [targets, setTargets] = useState<{ accounts: string[]; groups: number[] } | null>(null)
   const [err, setErr] = useState('')
@@ -180,7 +184,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
     getKeywordRules(org).then(r => { setRules(r); setSel(x => (r.some(y => y.id === x) ? x : r[0]?.id ?? null)) }).catch(e => setErr(errText(e)))
     getKeywordTargets(org).then(setTargets).catch(() => setTargets({ accounts: [], groups: [] }))
   }, [org, tick])
-  const editAccounts = igHere.filter(a => targets?.accounts.includes(`instagram:${a.id}`))
+  const editAccounts = igHere.filter(a => targets?.accounts.includes(`${a.platform}:${a.id}`))
   const editGroups = groupsHere.filter(g => targets?.groups.includes(g.id))
   const canCreate = canEdit && (editAccounts.length > 0 || editGroups.length > 0)
   const add = useAddRule(org, r => { setRules(rs => [...(rs || []), r]); setSel(r.id) })
@@ -236,7 +240,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
 }
 
 /** En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; attente longue tant que l'app est au premier plan. */
-function useLiveDm(org: number | null, accountId: number | null, onChange: () => void, platform: DmPlatform = 'instagram') {
+function useLiveDm(org: number | null, accountId: number | null, onChange: () => void, platform: DmPlatform = DM_DEFAULT) {
   const cb = useRef(onChange)
   cb.current = onChange
   useEffect(() => {
@@ -263,6 +267,7 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
   const platform = acc.platform
   const org = orgOf(platform, acc.id)
   const who = dmName(conv.with, platform)
+  const dm = APP_PLATFORMS[platform].dm!     // DmPlatform : plateforme `dm` du registre, qui a ses textes de messages
   const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null } | null>(null)
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
@@ -312,9 +317,8 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
             </Row>
           ) : (
             <View style={{ gap: space.sm }}>
-              <Txt small muted>{platform === 'facebook' ? t('Messenger n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')
-                : t('Instagram n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')}</Txt>
-              {conv.with && platform === 'instagram' ? <Button small title={t('Écrire depuis Instagram')} icon="external" onPress={() => openApp(`https://ig.me/m/${conv.with}`)} /> : null}
+              <Txt small muted>{t(dm.windowText)}</Txt>
+              {conv.with && dm.app ? <Button small title={t(dm.app.label)} icon="external" onPress={() => openApp(dm.app!.url(conv.with!))} /> : null}
             </View>
           )}
         </View>
@@ -372,7 +376,7 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
         <View style={{ gap: space.md }}>
           {top}
           {dm.length > 1 ? (
-            <ChipRow label={dm.every(a => a.platform === 'instagram') ? t('Compte Instagram') : t('Compte')}>
+            <ChipRow label={t((dm.every(a => a.platform === dm[0].platform) && APP_PLATFORMS[dm[0].platform].dm?.accountsLabel) || 'Compte')}>
               {dm.map(a => <Chip key={keyOf(a)} label={a.name || PLATFORM_LABEL[a.platform]} left={<PlatformLogo platform={a.platform} size={14} />}
                 selected={keyOf(a) === acc} onPress={() => { setAcc(keyOf(a)); setOpen(null) }} />)}
             </ChipRow>

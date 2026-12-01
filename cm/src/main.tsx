@@ -12,6 +12,7 @@ import { t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
 import { isNewAccount } from './onboarding'
 import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
+import { PLATFORM_IDS } from './core/platforms.ts'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
@@ -195,11 +196,7 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
-        <Route path="/tiktok/callback" element={<JourneyCallback platform="tiktok" journey={journey} />} />
-        <Route path="/youtube/callback" element={<JourneyCallback platform="youtube" journey={journey} />} />
-        <Route path="/instagram/callback" element={<JourneyCallback platform="instagram" journey={journey} />} />
-        <Route path="/threads/callback" element={<JourneyCallback platform="threads" journey={journey} />} />
-        <Route path="/facebook/callback" element={<JourneyCallback platform="facebook" journey={journey} />} />
+        {PLATFORM_IDS.map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
         <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
         <Route path="*" element={<Navigate to={JOURNEY_PATHS[journey]} replace />} />
       </Routes>
@@ -305,11 +302,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/app" element={<Navigate to="/partage" replace />} />
         <Route path="/register" element={<Navigate to="/partage" replace />} />
         <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
-        <Route path="/tiktok/callback" element={<Callback platform="tiktok" />} />
-        <Route path="/youtube/callback" element={<Callback platform="youtube" />} />
-        <Route path="/instagram/callback" element={<Callback platform="instagram" />} />
-        <Route path="/threads/callback" element={<Callback platform="threads" />} />
-        <Route path="/facebook/callback" element={<Callback platform="facebook" />} />
+        {PLATFORM_IDS.map(p => <Route key={p} path={`/${p}/callback`} element={<Callback platform={p} />} />)}
         <Route path="/drive/callback" element={<DriveCallback />} />
         <Route path="*" element={<div className="col"><h1>{t('Page introuvable')}</h1><Link to="/">{t('Retour à l’accueil')}</Link></div>} />
       </Route>

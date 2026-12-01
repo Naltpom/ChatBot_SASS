@@ -28,7 +28,7 @@ function stateClaims(state: string): { sub?: string; app?: string } {
 
 export default function OAuthReturn() {
   const q = useLocalSearchParams<Record<string, string>>()
-  const p = (q.platform || 'youtube') as P
+  const p = (q.platform || 'youtube') as P   // ancien lien de retour sans ?platform : YouTube (compatibilité)
   const router = useRouter()
   const { me, refresh } = useSession()
   const [err, setErr] = useState<string | null>(null)

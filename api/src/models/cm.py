@@ -42,6 +42,8 @@ from sqlalchemy import (
 from src.core.database import Base
 from src.core.time import utcnow
 
+# Littéral gardé (contrat du registre, models/cm.py:45) : ce module n'importe jamais src.services.platforms
+# (cycle instagram_service -> models.cm). Égalité avec platforms.NAMES vérifiée par tests/test_platforms_registry.py.
 PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook")
 
 IG_MODE_API = "api"
@@ -59,6 +61,7 @@ POST_KIND_TEXT = "text"
 POST_KIND_CAROUSEL = "carousel"
 POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL)
 # Plateformes qui acceptent chaque nature de publication (les autres : vidéo seulement).
+# Littéral gardé (même raison que PLATFORMS) ; égalité avec platforms.kind_platforms() vérifiée par les tests.
 KIND_PLATFORMS = {
     POST_KIND_VIDEO: ("tiktok", "youtube", "instagram", "threads", "facebook"),
     POST_KIND_IMAGE: ("threads", "facebook"),
