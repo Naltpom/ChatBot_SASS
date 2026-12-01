@@ -109,6 +109,12 @@ services:
       - TIKTOK_REDIRECT_URI=${TIKTOK_REDIRECT_URI:-https://chapote.fr/tiktok/callback}
       - TIKTOK_SERVICE_TOKEN=${TIKTOK_SERVICE_TOKEN:-}
       - TIKTOK_SERVICE_USER_EMAIL=${TIKTOK_SERVICE_USER_EMAIL:-}
+      # Démo TikTok (chapote.fr) : app Sandbox (bouton « Connect a Sandbox account », superadmins) et envoi
+      # PULL_FROM_URL (vide = FILE_UPLOAD). Voir docs/tiktok-demo/README.md.
+      - TIKTOK_SANDBOX_CLIENT_KEY=${TIKTOK_SANDBOX_CLIENT_KEY:-}
+      - TIKTOK_SANDBOX_CLIENT_SECRET=${TIKTOK_SANDBOX_CLIENT_SECRET:-}
+      - TIKTOK_SANDBOX_SCOPES=${TIKTOK_SANDBOX_SCOPES:-user.info.profile,user.info.stats,video.list}
+      - TIKTOK_PULL_BASE_URL=${TIKTOK_PULL_BASE_URL:-}
       - YOUTUBE_CLIENT_ID=${YOUTUBE_CLIENT_ID:-}
       - YOUTUBE_CLIENT_SECRET=${YOUTUBE_CLIENT_SECRET:-}
       - YOUTUBE_REDIRECT_URI=${YOUTUBE_REDIRECT_URI:-https://chapote.fr/youtube/callback}
