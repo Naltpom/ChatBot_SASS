@@ -345,8 +345,9 @@ class Adapter(PlatformAdapter):
     # ---- Statistiques ------------------------------------------------------------------------------------
     async def sync_stats(self, db, acc, full: bool = False):
         """Ancien cm_service._sync_instagram. Routine : dernier relevé envoyé par la routine, sinon ligne d'attente
-        commitée (comme TikTok « non autorisé » ; la routine la remplace par ses chiffres). API : profil, liste des publications (Reels supprimés retirés si la liste est complète), vues par
-        tournées de cm_service.INSIGHTS_PER_SYNC (toutes si `full`), puis historique."""
+        commitée (comme TikTok « non autorisé » ; la routine la remplace par ses chiffres). API : profil, liste des
+        publications (Reels supprimés retirés si la liste est complète), vues par tournées de
+        cm_service.INSIGHTS_PER_SYNC (toutes si `full`), puis historique."""
         from src.services import cm_service as cm
         if acc.mode != IG_MODE_API:     # chiffres envoyés par la routine
             row = (await db.execute(select(CmAccountStat).where(

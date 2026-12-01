@@ -464,7 +464,8 @@ class PlatformAdapter(ABC):
 
     def own_ids(self, acc) -> tuple[set, set]:
         """(ids, noms) du compte pour reconnaître ses propres commentaires (cm_discussion._own_ids). Défaut =
-        ancienne branche « sinon » (lit ig_user_id / username : Instagram) ; YouTube, Threads, Facebook redéfinissent."""
+        ancienne branche « sinon » (lit ig_user_id / username : Instagram) ; YouTube, Threads, Facebook
+        redéfinissent."""
         if acc is None:
             return set(), set()
         return {str(acc.ig_user_id)} - {"None", ""}, {(acc.username or "").lower().lstrip("@")} - {""}
