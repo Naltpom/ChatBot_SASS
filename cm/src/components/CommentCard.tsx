@@ -1,9 +1,9 @@
 // Un commentaire (page Commentaires, fiche vidéo). Sobre : avatar, @pseudo, plateforme et heure,
-// le texte ; une action visible (Répondre, et Réponse privée sur Instagram et Facebook), le reste dans « … ».
+// le texte ; actions visibles (Répondre, Réponse privée sur Instagram et Facebook, « Lu »), le reste dans « … ».
 // La réponse s'ouvre sous le commentaire ; envoyée, elle s'affiche en bulle « Vous ».
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, type Comment } from '../api'
+import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
 import { can, cmPlatform } from '../platforms'
 import { PlatformLogo } from './PlatformLogo'
 import { fmtAgo } from '../format'
@@ -19,7 +19,7 @@ function tint(name: string | null) {
   return TINTS[h % TINTS.length]
 }
 const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')
-const STATUS_LABEL: Record<string, string> = { replied: 'Répondu', contacted: 'Contacté', hidden: 'Masqué', ignored: 'Traité' }
+const STATUS_LABEL: Record<string, string> = { replied: 'Répondu', contacted: 'Contacté', hidden: 'Masqué', ignored: 'Lu' }
 
 export function MoreMenu({ items }: { items: { label: string; onClick?: () => void; href?: string; danger?: boolean }[] }) {
   const [open, setOpen] = useState(false)
@@ -93,10 +93,14 @@ function Thread({ c }: { c: Comment }) {
   )
 }
 
-export function CommentCard({ c, onChanged, canEdit, template, feed }:
+export function CommentCard({ c, onChanged, canEdit, template, feed, noRead, openReply }:
   { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string
     /** Fil de la page Commentaires : affiche plateforme, compte et vidéo, et la conversation d'une réponse. */
-    feed?: boolean }) {
+    feed?: boolean
+    /** Tri « Un par un » : « Lu » est un gros bouton à part, pas sur la carte. */
+    noRead?: boolean
+    /** Change de valeur → ouvre la zone de réponse (raccourci R du tri « Un par un »). */
+    openReply?: number }) {
   const { orgOf } = useSession()
   const org = orgOf(c.platform, c.account_id)
   const [mode, setMode] = useState<'reply' | 'private' | null>(null)
@@ -113,15 +117,16 @@ export function CommentCard({ c, onChanged, canEdit, template, feed }:
   const [bg, fg] = tint(c.author)
   const run = async (fn: () => Promise<Comment>) => {
     setBusy(true); setErr('')
-    try { onChanged(await fn()); setMode(null); setText('') } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
+    try { onChanged(await fn()); setMode(null); setText(''); refreshUnread() } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
+  useEffect(() => { if (openReply && readable && canEdit && c.status !== 'replied') { setMode('reply'); setText('') } }, [openReply]) // eslint-disable-line react-hooks/exhaustive-deps
   const copy = async () => {
     try { await navigator.clipboard.writeText(personal); setCopied(true); window.setTimeout(() => setCopied(false), 1500) }
     catch { setErr(t('Copie impossible : sélectionnez le message à la main.')) }
   }
   const more = [
     ...(c.status === 'new' && readable ? [{ label: t('Masquer le commentaire'), danger: true, onClick: async () => { if (await confirmDialog({ message: t('Masquer ce commentaire pour tout le monde ?'), confirmLabel: t('Masquer'), danger: true })) run(() => commentAction(org, c.id, 'hide')) } }] : []),
-    ...(c.status === 'new' ? [{ label: keyword ? t('Marquer comme contacté') : t('Marquer comme traité'), onClick: () => run(() => commentAction(org, c.id, keyword ? 'contacted' : 'ignore')) }] : []),
+    ...(c.status === 'new' && keyword ? [{ label: t('Marquer comme contacté'), onClick: () => run(() => commentAction(org, c.id, 'contacted')) }] : []),
     ...(c.status !== 'new' ? [{ label: t('Remettre à traiter'), onClick: () => run(() => commentAction(org, c.id, 'reopen')) }] : []),
     ...(c.profile_url ? [{ label: t('Ouvrir le profil'), href: c.profile_url }] : []),
   ]
@@ -152,6 +157,9 @@ export function CommentCard({ c, onChanged, canEdit, template, feed }:
             {keyword && <button type="button" className="linkbtn muted" onClick={copy}>{copied ? t('Copié ✓') : t('Copier le message')}</button>}
             {keyword && c.dm_url && <a className="linkbtn muted" href={c.dm_url} target="_blank" rel="noreferrer">{t('Écrire sur Instagram')}</a>}
             <span className="grow" />
+            {c.status === 'new' && !keyword && !noRead &&
+              <button type="button" className="linkbtn ccard-read" disabled={busy} onClick={() => run(() => commentAction(org, c.id, 'ignore'))}
+                      aria-label={t('Marquer comme lu')} title={t('Marquer comme lu')}><Icon name="check" size={15} />{t('Lu')}</button>}
             <MoreMenu items={more} />
           </div>
         )}

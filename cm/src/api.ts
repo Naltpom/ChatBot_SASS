@@ -596,8 +596,22 @@ export const markMessagesSeen = (accountId?: number) =>
   send<{ ok: boolean }>('POST', `/api/cm/inbox/messages/seen${accountId != null ? `?account_id=${accountId}` : ''}`)
 export const getCommentThread = (org: number | null, id: number) => call<Comment[]>(`/api/cm/inbox/comments/${id}/thread${q(org)}`)
 export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/inbox/accounts${q(s)}`)
-export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string }) =>
+export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string }) =>
   callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)
+/** Vidéo qui a des commentaires à traiter (vue « Par vidéo », tri « Un par un ») ; `media` = clé de filtre
+ *  (« plateforme:compte:média ») pour getCommentsPage et markCommentsRead. */
+export interface InboxVideo {
+  media: string; platform: Platform; account_id: number; account_name: string | null; media_id: string; new: number
+  last_at: string | null; video_id: number | null; title: string | null; thumbnail_url: string | null; url: string | null; published_at: string | null
+}
+export const getInboxVideos = (s: ScopeArg) => call<InboxVideo[]>(`/api/cm/inbox/videos${q(s)}`)
+/** « Lu » en lot sur le périmètre affiché (comptes où je peux agir) : `ids`, une vidéo (`media`), et `before` = heure du
+ *  chargement de la liste (un commentaire arrivé depuis reste à traiter). */
+export const markCommentsRead = (s: ScopeArg, body: { ids?: number[]; media?: string; before?: string } = {}) =>
+  send<{ count: number }>('POST', `/api/cm/inbox/comments/read${q(s)}`, body)
+/** Le compteur de l'onglet Commentaires (Layout) se relit tout de suite : après « Lu », une réponse… */
+export const UNREAD_EVENT = 'cm-unread'
+export const refreshUnread = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(UNREAD_EVENT)) }
 export const syncInbox = (org: number | null) => send<{ comments: number; notices: string[] }>('POST', `/api/cm/inbox/sync${q(org)}`)
 export const commentAction = (org: number | null, id: number, action: 'reply' | 'hide' | 'private-reply' | 'ignore' | 'contacted' | 'reopen', text?: string) =>
   send<Comment>('POST', `/api/cm/comments/${id}/${action}${q(org)}`, text ? { text } : undefined)

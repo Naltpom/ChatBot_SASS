@@ -259,3 +259,103 @@ async def test_unread_counter(pg_session, cmenv):
         assert (await h.get("/api/cm/inbox/unread?off=messages")).json()["messages"] == 0
         await h.post(f"/api/cm/inbox/messages/seen?account_id={acc.id}")
         assert (await h.get("/api/cm/inbox/unread")).json()["messages"] == 0
+
+
+def _c(u, acc, ext, media="m1", minutes_ago=5, **kw):
+    return CmComment(owner_user_id=u.id, platform="instagram", account_id=acc.id, external_id=ext, media_id=media,
+                     text=ext, author="ana", status="new", published_at=utcnow() - timedelta(minutes=minutes_ago), **kw)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_mark_read_in_bulk_scope_and_before(pg_session, cmenv):
+    """« Lu » en lot : seulement le périmètre demandé (compte, vidéo, ids), pas ce qui est arrivé après le chargement,
+    jamais une réponse en file pour la routine ; le compteur de l'onglet baisse d'autant."""
+    u = await _user(pg_session, "a@t.dev")
+    a1 = await _ig_routine(pg_session, owner=u, username="un")
+    a2 = await _ig_routine(pg_session, owner=u, username="deux")
+    pg_session.add_all([_c(u, a1, "x1"), _c(u, a1, "x2", media="m2"), _c(u, a1, "x3", pending_action={"type": "reply", "text": "ok"}),
+                        _c(u, a2, "y1"), _c(u, a2, "y2")])
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        assert (await h.get("/api/cm/inbox/unread")).json()["comments"] == 5
+        # Une vidéo d'un compte.
+        r = await h.post("/api/cm/inbox/comments/read", json={"media": f"instagram:{a1.id}:m2"})
+        assert r.status_code == 200 and r.json() == {"count": 1}
+        # Un compte (barre de comptes) : x3 a une réponse en file, il reste à traiter.
+        r = await h.post(f"/api/cm/inbox/comments/read?account=instagram:{a1.id}", json={})
+        assert r.json() == {"count": 1}
+        got = {x["external_id"]: x["status"] for x in (await h.get("/api/cm/inbox/comments?status=all")).json()}
+        assert got == {"x1": "ignored", "x2": "ignored", "x3": "new", "y1": "new", "y2": "new"}
+        # `before` : un commentaire relevé après le chargement de la liste reste à traiter.
+        loaded = utcnow()
+        late = _c(u, a2, "y3")
+        late.created_at = utcnow() + timedelta(seconds=5)
+        pg_session.add(late)
+        await pg_session.commit()
+        r = await h.post("/api/cm/inbox/comments/read", json={"before": loaded.isoformat() + "Z"})
+        assert r.json() == {"count": 2}
+        assert (await h.get("/api/cm/inbox/unread")).json()["comments"] == 2          # x3 (en file) + y3 (arrivé après)
+        # `ids` : seulement ceux-là ; un id d'un autre périmètre n'est pas touché.
+        y3 = next(x for x in (await h.get("/api/cm/inbox/comments")).json() if x["external_id"] == "y3")
+        r = await h.post(f"/api/cm/inbox/comments/read?account=instagram:{a1.id}", json={"ids": [y3["id"]]})
+        assert r.json() == {"count": 0}
+        assert (await h.post("/api/cm/inbox/comments/read", json={"ids": [y3["id"]]})).json() == {"count": 1}
+        # Remettre à traiter marche toujours.
+        x1 = next(x for x in (await h.get("/api/cm/inbox/comments?status=ignored")).json() if x["external_id"] == "x1")
+        assert (await h.post(f"/api/cm/comments/{x1['id']}/reopen")).json()["status"] == "new"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_mark_read_needs_edit_role_per_account(pg_session, cmenv):
+    """Groupe partagé en Lecture seule : 403, rien ne bouge ; en « Peut publier » sur un groupe et Lecture seule sur
+    l'autre : seuls les commentaires du premier passent en lus."""
+    from test_tiktok import _shared_group
+    owner = await _user(pg_session, "o@t.dev")
+    guest = await _user(pg_session, "g@t.dev")
+    a1 = await _ig_routine(pg_session, owner=owner, username="un")
+    a2 = await _ig_routine(pg_session, owner=owner, username="deux")
+    g1 = await _shared_group(pg_session, owner, guest, a1, role="viewer", name="Lecture")
+    pg_session.add_all([_c(owner, a1, "x1"), _c(owner, a2, "y1")])
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(guest)
+        r = await h.post(f"/api/cm/inbox/comments/read?org_id={-owner.id}", json={})
+        assert r.status_code == 403
+        await _shared_group(pg_session, owner, guest, a2, role="editor", name="Publier")
+        await pg_session.commit()
+        r = await h.post(f"/api/cm/inbox/comments/read?org_id={-owner.id}", json={})
+        assert r.status_code == 200 and r.json() == {"count": 1}
+        # Vue combinée (« Tous ») : même règle, compte par compte.
+        pg_session.add(_c(owner, a2, "y2"))
+        await pg_session.commit()
+        r = await h.post("/api/cm/inbox/comments/read?scope=all", json={})
+        assert r.status_code == 200 and r.json() == {"count": 1}
+        rows = {x.external_id: x.status for x in (await pg_session.execute(select(CmComment))).scalars().all()}
+        assert rows == {"x1": "new", "y1": "ignored", "y2": "ignored"}
+        assert g1.id
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_inbox_videos_grouped_latest_first(pg_session, cmenv):
+    u = await _user(pg_session, "a@t.dev")
+    a1 = await _ig_routine(pg_session, owner=u, username="un")
+    pg_session.add(CmVideo(platform="instagram", account_id=a1.id, external_id="m1", title="Clair de lune", thumbnail_url="https://img/1"))
+    pg_session.add_all([_c(u, a1, "x1", media="m1", minutes_ago=30), _c(u, a1, "x2", media="m1", minutes_ago=20),
+                        _c(u, a1, "x3", media="m2", minutes_ago=2, video_title="Nocturne"),
+                        CmComment(owner_user_id=u.id, platform="instagram", account_id=a1.id, external_id="x4", media_id="m3",
+                                  status="replied", published_at=utcnow())])
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        vids = (await h.get("/api/cm/inbox/videos")).json()
+        assert [(v["media_id"], v["new"], v["title"]) for v in vids] == [("m2", 1, "Nocturne"), ("m1", 2, "Clair de lune")]
+        assert vids[1]["thumbnail_url"] == "https://img/1" and vids[1]["video_id"] and vids[0]["video_id"] is None
+        assert vids[1]["media"] == f"instagram:{a1.id}:m1"
+        got = (await h.get(f"/api/cm/inbox/comments?media={vids[1]['media']}")).json()
+        assert sorted(x["external_id"] for x in got) == ["x1", "x2"]
+        # Média d'un compte hors du périmètre : rien.
+        assert (await h.get(f"/api/cm/inbox/comments?media=instagram:999999:m1")).json() == []

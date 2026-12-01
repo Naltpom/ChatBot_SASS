@@ -738,6 +738,19 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - `cm_comments` : commentaires de toutes les vidéos (filtrés par la barre de comptes), statut new / replied / hidden /
   ignored / contacted ; recherche, tri, pages keyset. Onglets : À traiter, Mot-clé (ex. SHEET : une ligne par personne,
   réponse privée si possible, sinon message prêt à copier + lien profil / ig.me), Messages (Instagram, fenêtre 24 h).
+- « Lu » (statut `ignored`, affiché « Lu ») : bouton visible sur chaque carte à traiter ; c'est la seule façon de sortir
+  un commentaire de « À traiter » sans y répondre, le compteur de l'onglet (`GET /inbox/unread`, `status = new`) ne
+  baisse que comme ça. En lot : `POST /api/cm/inbox/comments/read` `{ids?, media?, before?}` sur le périmètre demandé
+  (`org_id`, `group_id`, `account`, `scope`), seulement sur les comptes où la personne peut agir (« Peut publier » ou
+  Admin sur le compte ; vue combinée : jugé dans l'espace du compte ; aucun : 403) ; `before` = heure du chargement de la
+  liste (un commentaire relevé depuis, `created_at`, reste à traiter) ; une réponse en file pour la routine
+  (`pending_action`) n'est jamais touchée. Rend `{count}`. Le front relit le compteur aussitôt (événement `cm-unread`).
+- Vues de « À traiter » (components/InboxViews.tsx, choix gardé sur l'appareil) : **Fil** (+ « Tout marquer comme lu »),
+  **Par vidéo** (`GET /api/cm/inbox/videos` : vidéos du périmètre ayant des commentaires à traiter, groupées par
+  plateforme / compte / média, la plus récemment commentée d'abord, 50 au plus ; `media` = « plateforme:compte:média »,
+  filtre de `GET /inbox/comments?media=` et du « Lu » en lot), **Un par un** (tri rapide : vidéo par vidéo dans le même
+  ordre, les plus récents d'abord ; Répondre, « Lu → suivant », Passer ; clavier L ou →, S, R, ← ; glisser à gauche = lu,
+  à droite = passer).
 - Sources : Instagram officiel (`instagram_business_manage_comments` / `_messages`, demandées seulement si
   `INSTAGRAM_EXTRA_SCOPES` les liste, après la revue Meta) ; Instagram « routine » : la routine remonte les commentaires
   (`POST /routine/comments`) et exécute les réponses demandées dans cm (`GET /routine/actions`, `POST …/done`) ;
