@@ -12,8 +12,11 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   (`/api/auth/(login|register|google|logout|me|…|2fa/login/totp|2fa/login/recovery)`) vers `api` : même origine, pas de CORS.
   Clé partagée `CM_PROXY_KEY` : vraie IP du visiteur (`X-Cm-Client-IP`) pour les limiteurs.
 - **API** `api/src/routers/cm*.py`, `services/cm_*.py`, `models/cm.py` (migration `f1a2b3c4d5e6`). Mêmes règles de
-  tenant que TikTok / YouTube : `org_id` absent = espace perso. Le code commun ne connaît aucune plateforme par son nom :
-  il passe par le registre des plateformes (ci-dessous).
+  tenant que TikTok / YouTube : `org_id` absent = espace perso.
+  Depuis la fusion du 01/12/2026 (docs/CM_FUSION_SPEC.md), `org_id` désigne un tiroir relatif à la personne qui
+  appelle : `null` = le sien, `-N` = celui de la personne N (groupes partagés avec elle), un ancien id d'équipe > 0 est
+  traduit en son propriétaire (contrat des routines : docs/CM_ROUTINES.md, section 0).
+  Le code commun ne connaît aucune plateforme par son nom : il passe par le registre des plateformes (ci-dessous).
 - **Registre des plateformes (API)** `api/src/services/platforms/` :
   - `__init__.py` : le registre. `platforms.get(nom)` (lève `UnknownPlatform`, à la fois `KeyError` et `ValueError`),
     `platforms.find(nom)` (`None` si inconnu), `platforms.ALL` / `platforms.NAMES` (ordre fixe : tiktok, youtube,

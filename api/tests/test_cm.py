@@ -27,7 +27,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.security import _encode
 from src.core.time import utcnow
-from src.models.cm import CmAccountStat, CmPost, CmTarget, CmVideo, InstagramAccount
+from src.models.cm import CmAccountStat, CmMemberRole, CmPost, CmTarget, CmVideo, InstagramAccount
 from src.models.tiktok import TikTokPost
 from src.models.youtube import YouTubePost
 from src.services import cm_jobs
@@ -488,6 +488,7 @@ async def test_tenant_isolation(pg_session, cmenv, tiktok):
     org = await _org(pg_session, a, (member, "member"))
     a_acc = await _tt_account(pg_session, owner=a)
     org_acc = await _tt_account(pg_session, org=org, by=a, open_id="oid-org")
+    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
     await pg_session.commit()
     async with Client(pg_session) as c:
         post_id, r = await _publish(c.as_(a), [_tt_target(a_acc.id)], mp4_bytes(5_000))

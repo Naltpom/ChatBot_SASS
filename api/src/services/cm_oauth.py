@@ -67,16 +67,20 @@ def meta_http(e) -> HTTPException:
 # --------------------------------------------------------------------------
 
 async def start(adapter, db, user, body, *, limiter, limiter_key: str, ttl: int = STATE_TTL_SECONDS,
-                home_org: bool = True, explicit_only: bool = False, extra_claims: Optional[dict] = None,
-                check: Optional[Callable[[], None]] = None, debug: bool = False) -> str:
-    """State signé d'un départ de connexion (`body` : org_id, group_id). Ordre des contrôles : espace d'accueil
-    (`home_org`), espace, groupe visé, limite de tentatives (429), `check` (contrôle propre à la plateforme), puis
-    state. `extra_claims` (ex. « app » de TikTok / YouTube) se placent entre jti et grp, comme avant."""
+                home_org: bool = True, teams: bool = False, explicit_only: bool = False,
+                extra_claims: Optional[dict] = None, check: Optional[Callable[[], None]] = None,
+                debug: bool = False) -> str:
+    """State signé d'un départ de connexion (`body` : org_id, group_id). Ordre des contrôles : tiroir d'accueil
+    (`home_org` : le mien, ou celui du propriétaire du groupe visé), tiroir, groupe visé, limite de tentatives (429),
+    `check` (contrôle propre à la plateforme), puis state. `teams` : Espace client chapote.fr (TikTok / YouTube hors
+    cm), qui garde ses équipes (routers/tiktok._tenant). Le state porte le tiroir tel que l'API l'émet pour la
+    personne (`space_id` : null, -N ou une équipe). `extra_claims` (ex. « app » de TikTok / YouTube) se placent entre
+    jti et grp, comme avant."""
     from src.routers import tiktok as tenants
     from src.services import cm_access
-    if home_org:                       # avec les autres comptes de la personne
+    if home_org:                       # dans mon tiroir, ou dans celui du propriétaire du groupe visé
         body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)
-    tenant = await tenants._tenant(db, user, body.org_id)
+    tenant = await tenants._tenant(db, user, body.org_id, teams=teams)
     if explicit_only:
         grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
     else:
@@ -86,7 +90,7 @@ async def start(adapter, db, user, body, *, limiter, limiter_key: str, ttl: int 
     if check is not None:
         check()
     jti = uuid.uuid4().hex
-    state = _encode({"sub": str(user.id), "scope": adapter.oauth_state_scope, "org": tenant.org_id, "jti": jti,
+    state = _encode({"sub": str(user.id), "scope": adapter.oauth_state_scope, "org": tenant.space_id, "jti": jti,
                      **(extra_claims or {}), "grp": grp},
                     timedelta(seconds=ttl))
     if debug:
@@ -100,14 +104,16 @@ USED_WHY = "lien déjà utilisé (retour traité deux fois : page du site et app
 
 async def verify_state(adapter, body, db, user, claims: dict, *, store, explicit_only: bool = False,
                        split_hash: bool = True, why_detail: bool = False, grouped_check: bool = False,
-                       used_why: str = USED_WHY,
+                       used_why: str = USED_WHY, teams: Optional[Callable[[dict], bool]] = None,
                        on_fail: Optional[Callable[[dict, bool], Awaitable[None]]] = None):
     """State vérifié (signé, bon usage, même personne, usage unique) : (tenant, groupe visé).
 
     `claims` reçoit le contenu du state et, en cas de refus, `claims["_why"]` (journal de diagnostic). Variantes :
     `split_hash` (fragment « #_ » collé au code et au state par certaines apps), `why_detail` (Instagram : texte de
     l'erreur JWT et champs non vérifiés du state), `grouped_check` (TikTok / YouTube : usage, personne et jti en un
-    seul contrôle), `on_fail(claims, decoded)` appelé avant chaque refus (TikTok : journal immédiat)."""
+    seul contrôle), `teams(claims)` (TikTok / YouTube : vrai pour une connexion lancée depuis l'Espace client
+    chapote.fr, qui garde ses équipes), `on_fail(claims, decoded)` appelé avant chaque refus (TikTok : journal
+    immédiat)."""
     from src.routers import tiktok as tenants
     from src.services import cm_access
 
@@ -141,7 +147,7 @@ async def verify_state(adapter, body, db, user, claims: dict, *, store, explicit
             raise await refuse("state d'un autre usage")
         if claims.get("sub") != str(user.id):
             raise await refuse(f"connexion lancée par l'utilisateur {claims.get('sub')}, terminée par {user.id}")
-    tenant = await tenants._tenant(db, user, claims.get("org"))
+    tenant = await tenants._tenant(db, user, claims.get("org"), teams=bool(teams and teams(claims)))
     if explicit_only:
         grp = await cm_access.connect_group(db, tenant, claims.get("grp"), explicit_only=True)
     else:

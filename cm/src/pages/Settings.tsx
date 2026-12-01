@@ -14,6 +14,7 @@ import { getAppearance, PALETTES } from '../palette'
 import { useSession } from '../session'
 import { currentSubscription, pushPermission, pushSupported } from '../webpush'
 import { legacyTarget, SECTIONS, type SectionId } from './settings/sections'
+import { homeSpace } from '../core/spaces.ts'
 
 // Ligne d'état des Préférences : chaque valeur dit ce qu'elle règle (« Langue automatique · Thème automatique ·
 // Orange »), sinon trois « Automatique » à la suite ne veulent rien dire.
@@ -23,7 +24,7 @@ const THEME_LABEL = { system: 'Thème automatique', light: 'Thème clair', dark:
 /** État de chaque rubrique en une ligne (« Français · Automatique · Orange », « 2,3 Go utilisés »…). */
 /** `ai` : l'assistant IA est-il proposé (null tant que l'API n'a pas répondu) ; sinon sa rubrique n'existe pas. */
 function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null } {
-  const { me, spaces, org } = useSession()
+  const { me, spaces } = useSession()
   const { pathname } = useLocation()
   const [look, setLook] = useState(getAppearance)
   const [push, setPush] = useState<'on' | 'off' | 'none' | null>(null)
@@ -50,8 +51,8 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null 
     get2fa().then(s => setTwofa(s.enabled)).catch(() => setTwofa(null))
   }, [pathname])
 
-  // Même espace que la page Stockage (celui où l'on agit), plus le perso par défaut : le Drive est rangé par espace.
-  const perso = spaces.find(x => x.org_id === org)
+  // Mon Drive (même que la page Stockage) : une personne n'en a qu'un ensemble.
+  const perso = homeSpace(spaces)
   const storage = !perso?.storage || perso.storage.state === 'missing' ? t('À relier')
     : t('{n} Go utilisés', { n: (perso.storage.used_bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
   const theme = THEME_LABEL[look.theme]

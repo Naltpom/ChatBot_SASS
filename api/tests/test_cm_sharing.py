@@ -107,6 +107,7 @@ async def test_people_view_role_resend_and_remove(pg_session, cmenv, tiktok, mai
     org = await _org(pg_session, boss, (d, "member"))
     a1 = await _account(pg_session, org=org, by=boss, open_id="v1")
     a2 = await _account(pg_session, org=org, by=boss, open_id="v2")
+    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
     await pg_session.commit()
     async with Client(pg_session) as c:
         g1 = await _group(c, boss, org.id, "Client A", a1)
@@ -212,14 +213,15 @@ async def test_give_access_wizard(pg_session, cmenv, tiktok, mails):
     async with Client(pg_session) as c:
         assert (await c.as_(a).post("/api/cm/sharing/give", json={"email": "b@t.dev", "accounts": []})).status_code == 400
         assert (await c.as_(a).post("/api/cm/sharing/give", json={"email": "a@t.dev", "accounts": acc(a1)})).status_code == 400
-        # Comptes cochés : nouveau groupe « Accès de … », espace perso rendu partageable, invitation prévenue.
+        # Comptes cochés : nouveau groupe « Accès de … » dans mon tiroir (aucune équipe), invitation prévenue.
         r = await c.as_(a).post("/api/cm/sharing/give", json={"email": "B@t.dev", "role": "editor", "accounts": acc(a1, a2)})
         assert r.status_code == 200, r.text
         out = r.json()
-        assert out["group"]["name"] == "Accès de b@t.dev" and len(out["group"]["accounts"]) == 2 and out["org_id"]
+        assert out["group"]["name"] == "Accès de b@t.dev" and len(out["group"]["accounts"]) == 2 and out["org_id"] is None
         assert out["share"]["status"] == "pending" and out["invited"] is False and mails[-1]["to"] == ["b@t.dev"]
+        assert (await pg_session.execute(select(Organization))).scalars().all() == []
         org_id = out["org_id"]
-        # Même personne, sans nom : même groupe (comptes ajoutés, pas de nouvel e-mail).
+        # Même personne, sans nom, un seul compte : le groupe déjà partagé avec elle (comptes ajoutés, pas de nouvel e-mail).
         r = await c.as_(a).post("/api/cm/sharing/give", json={"email": "b@t.dev", "role": "editor", "accounts": acc(a3)})
         assert r.json()["group"]["id"] == out["group"]["id"] and len(r.json()["group"]["accounts"]) == 3 and len(mails) == 1
         # Groupe nommé : nouveau groupe ; groupe existant choisi : comptes ajoutés.
@@ -240,11 +242,12 @@ async def test_give_access_wizard(pg_session, cmenv, tiktok, mails):
         assert r.status_code == 200 and r.json()["share"]["email"] == "y@t.dev"
         r = await c.as_(b).post("/api/cm/sharing/give", json={"email": "y@t.dev", "group_id": named["group"]["id"], "accounts": []})
         assert r.status_code == 404
-        b_acc = await _account(pg_session, org=await pg_session.get(Organization, org_id), by=b, open_id="z-b")
+        b_acc = await _account(pg_session, owner=a, by=b, open_id="z-b")       # dans le tiroir de A, hors de ses groupes
         await pg_session.commit()
         r = await c.as_(b).post("/api/cm/sharing/give", json={"email": "y@t.dev", "group_id": out["group"]["id"], "accounts": acc(b_acc)})
         assert r.status_code == 404                                       # pas dans ses groupes : invisible
-        assert (await c.as_(a).get(f"/api/cm/accounts?org_id={org_id}")).status_code == 200
+        assert (await c.as_(a).get("/api/cm/accounts")).status_code == 200
+        assert (await pg_session.execute(select(Membership))).scalars().all() == []
 
 
 @pytest.mark.real_db

@@ -114,13 +114,19 @@ async def _get_account(db: AsyncSession, user: User, account_id: int) -> tuple[Y
     return acc, tenant
 
 
-async def _get_post(db: AsyncSession, user: User, post_id: int, *, lock: bool = False) -> YouTubePost:
+async def _get_post(db: AsyncSession, user: User, post_id: int, *, lock: bool = False, edit: bool = False) -> YouTubePost:
+    """Publication visible : celle d'une chaîne que l'utilisateur voit (dans un tiroir partagé, seulement les chaînes
+    des groupes partagés avec lui ; sinon 404). `edit` : envoi, morceaux, annulation, il faut pouvoir publier sur
+    cette chaîne (cm_access.require_publish)."""
     stmt = select(YouTubePost).where(YouTubePost.id == post_id)
     if lock:
         stmt = stmt.with_for_update()
     post = (await db.execute(stmt)).scalar_one_or_none()
-    if post is None or await _tenant_of(db, user, post) is None:
+    tenant = await _tenant_of(db, user, post) if post is not None else None
+    if tenant is None or not cm_access.account_allowed(tenant, "youtube", post.youtube_account_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
+    if edit:
+        cm_access.require_publish(tenant, "youtube", post.youtube_account_id)
     return post
 
 
@@ -217,10 +223,11 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
         if body.comments_test and not user.is_superadmin:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Connexion de test réservée à l'équipe Chapote.")
 
+    cm_app = getattr(body, "app", "cm") == "cm"
     state = await cm_oauth.start(
         _YT, db, user, body, limiter=oauth_limiter, limiter_key=f"{user.id}", ttl=STATE_TTL_SECONDS,
-        home_org=getattr(body, "app", "cm") == "cm",       # cm.chapote.fr : avec les autres comptes de la personne
-        explicit_only=True, extra_claims={"app": body.app}, check=test_allowed)
+        home_org=cm_app,       # cm.chapote.fr : dans mon tiroir, ou dans celui du propriétaire du groupe visé
+        teams=not cm_app, explicit_only=True, extra_claims={"app": body.app}, check=test_allowed)
     return {"authorize_url": yt.authorize_url(state, body.app, force_ssl=body.comments_test)}
 
 
@@ -239,7 +246,8 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     claims: dict = {}
     # Pas de coupe au « # » ni de journal de diagnostic (flux Google) ; usage, personne et jti vérifiés ensemble.
     tenant, grp = await cm_oauth.verify_state(_YT, body, db, user, claims, store=state_store, explicit_only=True,
-                                              split_hash=False, grouped_check=True)
+                                              split_hash=False, grouped_check=True,
+                                              teams=lambda c: c.get("app") != "cm")
 
     try:
         tok = await yt.exchange_code(body.code, "cm" if claims.get("app") == "cm" else "chapote")
@@ -290,7 +298,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     await db.commit()
     from src.services import cm_journeys
     await cm_journeys.milestone(db, user, cm_journeys.ACCOUNT_CONNECTED)
-    return {"account": _account_out(acc, tenant, user), "org_id": tenant.org_id}
+    return {"account": _account_out(acc, tenant, user), "org_id": tenant.space_id}
 
 
 # --------------------------------------------------------------------------
@@ -300,7 +308,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
 @router.get("/accounts")
 async def list_accounts(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_youtube_user)):
-    tenant = await _tenant(db, user, org_id)
+    tenant = await _tenant(db, user, org_id, teams=True)
     accounts = (await db.execute(
         select(YouTubeAccount).where(tenant.where(YouTubeAccount), YouTubeAccount.revoked_at.is_(None))
         .order_by(YouTubeAccount.created_at)
@@ -362,7 +370,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db),
     """Clic « Publier » : valide la demande et prépare la réception de la vidéo."""
     _require_enabled()
     acc, tenant = await _get_account(db, user, body.account_id)
-    cm_access.require(tenant, "edit", explicit_only=True)
+    cm_access.require_publish(tenant, "youtube", acc.id)     # rôle sur CETTE chaîne (groupes partagés)
     if acc.needs_reconnect:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette chaîne YouTube doit être reconnectée.")
     if not yt.can_upload(acc):
@@ -428,7 +436,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db),
 async def upload_part(post_id: int, index: int, request: Request,
                       db: AsyncSession = Depends(get_db), user: User = Depends(get_youtube_user)):
     """Reçoit le morceau `index` de la vidéo (corps brut, envoi séquentiel)."""
-    post = await _get_post(db, user, post_id, lock=True)
+    post = await _get_post(db, user, post_id, lock=True, edit=True)
     if post.status != POST_RECEIVING or not post.tmp_path:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'attend plus de vidéo.")
     start = index * PART_SIZE
@@ -462,7 +470,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_youtube_user)):
     """Vidéo reçue : validation (format, taille, durée d'un Short), puis envoi en tâche de fond."""
     _require_enabled()
-    post = await _get_post(db, user, post_id, lock=True)
+    post = await _get_post(db, user, post_id, lock=True, edit=True)
     if post.status != POST_RECEIVING:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication a déjà été envoyée.")
     if post.received_bytes != post.video_size or not post.tmp_path:
@@ -494,7 +502,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db),
 @router.delete("/posts/{post_id}")
 async def cancel_post(post_id: int, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_youtube_user)):
-    post = await _get_post(db, user, post_id, lock=True)
+    post = await _get_post(db, user, post_id, lock=True, edit=True)
     if post.status != POST_RECEIVING:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication ne peut plus être annulée.")
     youtube_jobs._fail(post, "cancelled", "Publication annulée.")
@@ -505,14 +513,18 @@ async def cancel_post(post_id: int, db: AsyncSession = Depends(get_db),
 @router.get("/posts")
 async def list_posts(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                      user: User = Depends(get_youtube_user)):
-    tenant = await _tenant(db, user, org_id)
+    tenant = await _tenant(db, user, org_id, teams=True)
+    # Tiroir partagé : seulement les publications (et les noms) des chaînes des groupes partagés avec moi.
+    allowed = getattr(tenant, "allowed", None)
+    stmt = select(YouTubePost).where(tenant.where(YouTubePost))
+    if allowed is not None:
+        stmt = stmt.where(YouTubePost.youtube_account_id.in_([a for p, a in allowed if p == "youtube"] or [-1]))
     posts = (await db.execute(
-        select(YouTubePost).where(tenant.where(YouTubePost))
-        .order_by(YouTubePost.created_at.desc(), YouTubePost.id.desc()).limit(100)
+        stmt.order_by(YouTubePost.created_at.desc(), YouTubePost.id.desc()).limit(100)
     )).scalars().all()
     accounts = {a.id: a for a in (await db.execute(
         select(YouTubeAccount).where(tenant.where(YouTubeAccount))
-    )).scalars().all()}
+    )).scalars().all() if cm_access.account_allowed(tenant, "youtube", a.id)}
     return [_post_out(p, accounts.get(p.youtube_account_id)) for p in posts]
 
 

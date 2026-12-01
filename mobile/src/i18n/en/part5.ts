@@ -172,7 +172,6 @@ const EN: Record<string, string> = {
   'Ouvrir le dossier {name}': 'Open folder {name}',
   'Aucune vidéo posée directement dans ce dossier : ouvrez un sous-dossier.': 'No video directly in this folder: open a subfolder.',
   'Aucune vidéo dans cet espace. Vos dossiers Drive sont reliés à un autre espace :': 'No videos in this space. Your Drive folders are linked to another space:',
-  'Ouvrir « {space} » ({n} vidéos)': 'Open “{space}” ({n} videos)',
   'Seuls les dossiers partagés avec l’adresse du robot de Chapote apparaissent ici : le reste de votre Drive reste privé.': 'Only folders shared with the Chapote robot’s address show up here: the rest of your Drive stays private.',
   // Planning et activité : filtres par état
   'Tout': 'All',
@@ -261,7 +260,6 @@ const EN: Record<string, string> = {
   // Commentaires → Mot-clé (réponses automatiques) et permission « mots-clés » du partage
   "Les réponses par mot-clé concernent Instagram.": "Keyword replies are for Instagram.",
   "Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé, puis une réponse publique sous son commentaire. Une seule fois par personne.": "When someone writes one of the words in a comment, they get your message privately, then a public reply under their comment. Once per person.",
-  "Espace": "Space",
   "Ajouter un mot-clé": "Add a keyword",
   "Ces comptes vous sont partagés sans la permission « Peut modifier les mots-clés » : vous voyez leurs mots-clés sans pouvoir les changer. Demandez-la à leur propriétaire.": "These accounts are shared with you without the “Can edit keywords” permission: you see their keywords but cannot change them. Ask their owner.",
   "Aucun mot-clé": "No keyword",
@@ -318,6 +316,5 @@ const EN: Record<string, string> = {
   "Peut modifier les mots-clés de « {group} ».": "Can edit the keywords of “{group}”.",
   "Ne peut plus modifier les mots-clés de « {group} ».": "Can no longer edit the keywords of “{group}”.",
   "Ou connectez un nouveau compte directement dans ce groupe :": "Or connect a new account directly into this group:",
-  "Aucun autre compte dans cet espace : connectez-en un directement dans ce groupe, il y entre tout de suite.": "No other account in this space: connect one directly into this group, it joins right away.",
 }
 export default EN

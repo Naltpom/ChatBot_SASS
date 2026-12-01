@@ -175,7 +175,7 @@ async def _threads_exchange(body: ExchangeIn, db: AsyncSession, user: User, clai
     await cm_debug.record("threads.exchange.ok", user_id=user.id, account_id=acc.id, username=acc.username,
                           org=acc.organization_id, owner=acc.owner_user_id, restored=restored, new=is_new)
     await cm_journeys.milestone(db, user, cm_journeys.ACCOUNT_CONNECTED)
-    return {"account": cm.account_view("threads", acc), "org_id": tenant.org_id}
+    return {"account": cm.account_view("threads", acc), "org_id": tenant.space_id}
 
 
 async def _disconnect(db: AsyncSession, platform: str, account_id: int, org_id: Optional[int], user: User):
@@ -237,7 +237,7 @@ async def facebook_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db)
         tenant.where(FacebookPage), FacebookPage.revoked_at.is_(None),
         FacebookPage.page_id.in_([str(p["id"]) for p in pages])))).scalars().all()}
     jti = uuid.uuid4().hex
-    selection = _encode({"sub": str(user.id), "scope": SELECTION_SCOPE, "org": tenant.org_id, "grp": grp, "jti": jti,
+    selection = _encode({"sub": str(user.id), "scope": SELECTION_SCOPE, "org": tenant.space_id, "grp": grp, "jti": jti,
                          "fb": str(me.get("id") or ""), "perm": ",".join(granted),
                          "t": encrypt_secret(token)}, SELECTION_TTL)
     await cm_debug.record("facebook.exchange.ok", user_id=user.id, pages=len(pages), org=tenant.org_id)
@@ -277,7 +277,7 @@ async def facebook_connect_pages(body: PagesConnectIn, db: AsyncSession = Depend
     if not wanted:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez au moins une Page parmi celles partagées avec Chapote.")
     connected, refused = [], []
-    org_id = tenant.org_id
+    org_id = tenant.space_id
     for pid in wanted:
         p = pages[pid]
         if not p.get("access_token"):
@@ -302,7 +302,7 @@ async def facebook_connect_pages(body: PagesConnectIn, db: AsyncSession = Depend
         fb.apply_page_token(acc, p["access_token"])
         await _finish(db, "facebook", acc, user, g, restored)
         await db.commit()
-        org_id = home.org_id
+        org_id = home.space_id
         connected.append(cm.account_view("facebook", acc))
         await cm_debug.record("facebook.page.connected", user_id=user.id, account_id=acc.id, org=acc.organization_id,
                               restored=restored, new=is_new)

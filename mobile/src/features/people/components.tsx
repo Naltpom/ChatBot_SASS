@@ -1,12 +1,20 @@
 // Briques de l'écran Partage (comme cm/src/components/groups.tsx) : niveaux expliqués, comptes à cocher (outils selon
-// le nombre), « Donner accès », créer / renommer un groupe, fiche d'un groupe, fiche d'une personne.
-// Une seule feuille ouverte à la fois (Modal) : renommer remplace la fiche du groupe au lieu de s'y empiler.
+// le nombre), « Donner accès » (à des groupes, ou à un nouveau groupe), créer / modifier un groupe (photo, titre,
+// description), fiche d'un groupe, fiche d'une personne. Partager = ajouter quelqu'un à un groupe (fusion du
+// 01/12/2026) : plus de partage d'un compte seul. Règles communes avec le site : ../../core/groups.ts.
+// Une seule feuille ouverte à la fois (Modal) : modifier remplace la fiche du groupe au lieu de s'y empiler.
+import * as ImagePicker from 'expo-image-picker'
+import { File } from 'expo-file-system'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Share as RNShare, View } from 'react-native'
 import {
   createGroup, createInviteLink, deleteGroup, GROUP_COLORS, openAuthorize, PLATFORM_LABEL, revokeInviteLinks, updateGroup,
-  type Account, type CmRole, type GroupColor, type Platform,
+  type Account, type CmRole, type Group, type GroupColor, type Platform,
 } from '../../lib/api'
+import { uploadGroupAvatar } from '../../lib/upload'
+import {
+  avatarProblem, defaultGroupName, drawerOf, firstPicked, followName, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, groupPatch, hasOwnGroupPhoto, shareableGroups,
+} from '../../core/groups.ts'
 import {
   getShares, giveAccess, putShare, removeEverywhere, removeShare, resendPerson, resendShare, setPersonRole, startOAuthInGroup,
   type ManagedGroup, type SharePerson, type Share,
@@ -18,10 +26,11 @@ import { Avatar, Button, Chip, Field, GroupDot, Label, Msg, PlatformLogo, Row, S
 import { space, useTheme } from '../../ui/theme'
 import { Choice, Fold, Select } from '../library/ui'
 import {
-  accKey, addableToGroup, filterAccounts, fromKey, hasPending, listTools, lockedSpace, platformsOf, RESERVED, ROLE_NAME, ROLES,
+  accKey, addableToGroup, filterAccounts, fromKey, hasPending, listTools, platformsOf, RESERVED, ROLE_NAME, ROLES,
   sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
 } from './logic'
 import { offeredPlatforms, SECTION_PAGE } from '../accounts/logic'
+import { GroupAvatar, GroupAvatarOf } from '../../ui/GroupAvatar'
 
 export const COLOR_LABEL: Record<GroupColor, string> = { blue: 'Bleu', orange: 'Orange', green: 'Vert', purple: 'Violet', pink: 'Rose', teal: 'Turquoise', amber: 'Ambre', slate: 'Gris',
   red: 'Rouge', indigo: 'Indigo', cyan: 'Cyan', lime: 'Citron vert', rose: 'Framboise', sky: 'Ciel', emerald: 'Émeraude', brown: 'Marron' }
@@ -90,19 +99,18 @@ export function ShareRow({ lead, title, sub, children, onRemove, removeLabel }: 
 // Comptes à cocher
 // ---------------------------------------------------------------------------
 
-export function AccountChecklist({ accounts, picked, onChange, lockOrg }: { accounts: Account[]; picked: string[]; onChange: (k: string[]) => void; lockOrg?: number | null }) {
+export function AccountChecklist({ accounts, picked, onChange }: { accounts: Account[]; picked: string[]; onChange: (k: string[]) => void }) {
   const { groups } = useSession()
   const tools = listTools(accounts.length)
   const [platform, setPlatform] = useState<Platform | null>(null)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<string[]>([])
   const shown = filterAccounts(accounts, { platform, q })
-  const locked = (a: Account) => lockOrg !== undefined && (a.org_id ?? null) !== lockOrg
-  const keysOf = (list: Account[]) => list.filter(a => !locked(a)).map(accKey)
+  const keysOf = (list: Account[]) => list.map(accKey)
   const allOn = (list: Account[]) => { const ks = keysOf(list); return ks.length > 0 && ks.every(k => picked.includes(k)) }
   const toggle = (k: string) => onChange(picked.includes(k) ? picked.filter(x => x !== k) : [...picked, k])
   const row = (a: Account, sk = '') => (
-    <Choice key={sk + accKey(a)} label={a.name || a.username || PLATFORM_LABEL[a.platform]} checked={picked.includes(accKey(a))} disabled={locked(a)}
+    <Choice key={sk + accKey(a)} label={a.name || a.username || PLATFORM_LABEL[a.platform]} checked={picked.includes(accKey(a))}
       onPress={() => toggle(accKey(a))} left={<Avatar src={a.avatar_url} name={a.name || a.username} platform={a.platform} size={32} />} />
   )
   const sections = tools.sections && !q && !platform ? sectionsByGroup(shown, groups) : null
@@ -142,7 +150,7 @@ export function AccountChecklist({ accounts, picked, onChange, lockOrg }: { acco
         return (
           <View key={s.key}>
             <Choice label={`${name} · ${on ? `${on}/${s.items.length}` : s.items.length}`} checked={allOn(s.items)}
-              left={s.group ? <GroupDot color={s.group.color as GroupColor | null} /> : undefined} onPress={() => onChange(toggleAll(picked, keysOf(s.items)))} />
+              left={s.group ? <GroupAvatar group={s.group} /> : undefined} onPress={() => onChange(toggleAll(picked, keysOf(s.items)))} />
             <Button small kind="ghost" style={{ alignSelf: 'flex-start' }} title={isOpen ? t('Masquer') : t('Voir les comptes')}
               onPress={() => setOpen(o => isOpen ? o.filter(x => x !== s.key) : [...o, s.key])} />
             {isOpen ? <View style={{ paddingLeft: space.lg }}>{paged(s.key, s.items, s.key)}</View> : null}
@@ -154,64 +162,80 @@ export function AccountChecklist({ accounts, picked, onChange, lockOrg }: { acco
 }
 
 // ---------------------------------------------------------------------------
-// « Donner accès »
+// « Donner accès » : à des groupes, ou à un nouveau groupe fait de mes comptes
 // ---------------------------------------------------------------------------
 
-/** `initialAccounts` : comptes déjà cochés (sélection en lot de Comptes) ; ceux qu'on ne peut pas partager sont ignorés. */
+/** `initialAccounts` : comptes déjà cochés (sélection en lot de Comptes) : on part sur un nouveau groupe fait de ces
+ *  comptes (ceux qu'on ne peut pas partager sont ignorés). `groupId` : groupe déjà choisi. */
 export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: { groupId?: number | null; initialAccounts?: string[]; onClose: () => void; onDone: (text: string) => void }) {
-  const { accounts, spaces, groups, refresh, reloadGroups } = useSession()
-  const mine = (groups as ManagedGroup[]).filter(g => g.can_share)
-  const shareable = useMemo(() => shareableAccounts(accounts, spaces), [accounts, spaces])
-  const [mode, setMode] = useState<'accounts' | 'group'>(groupId != null && mine.some(g => g.id === groupId) ? 'group' : shareable.length ? 'accounts' : 'group')
+  const { accounts, groups, refresh, reloadGroups } = useSession()
+  const mine = useMemo(() => shareableGroups(groups as ManagedGroup[]), [groups])
+  const shareable = useMemo(() => shareableAccounts(accounts), [accounts])
+  const fromAccounts = !!initialAccounts?.length && shareable.length > 0
+  const [mode, setMode] = useState<'group' | 'new'>(!fromAccounts && mine.length ? 'group' : 'new')
+  const [gids, setGids] = useState<number[]>(() => groupId != null && mine.some(g => g.id === groupId) ? [groupId] : mine.length === 1 ? [mine[0].id] : [])
   const [picked, setPicked] = useState<string[]>(() => {
     if (initialAccounts?.length) { const ok = new Set(shareable.map(accKey)); return initialAccounts.filter(k => ok.has(k)) }
     return shareable.length === 1 ? [accKey(shareable[0])] : []
   })
-  const [gid, setGid] = useState<number | null>(groupId ?? (mine.length === 1 ? mine[0].id : null))
-  const [groupName, setGroupName] = useState('')
+  const [name, setName] = useState(() => defaultGroupName(firstPicked(shareable, picked)))
+  const [proposed, setProposed] = useState(name)
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<CmRole>('editor')
   const [kw, setKw] = useState(false)
   const [err, setErr] = useState('')
-  const lock = lockedSpace(shareable, picked)
-  const ready = isEmail(email) && (mode === 'accounts' ? picked.length > 0 : gid != null)
+  const [busy, setBusy] = useState(false)
+  const pick = (keys: string[]) => {
+    setPicked(keys)
+    const f = followName(name, proposed, firstPicked(shareable, keys)); setName(f.name); setProposed(f.proposed)
+  }
+  const ready = !busy && isEmail(email) && (mode === 'new' ? picked.length > 0 && name.trim().length > 0 : gids.length > 0)
   const submit = async () => {
     setErr('')
     const to = email.trim().toLowerCase()
+    const base = { email: to, role, keywords: role === 'editor' && kw }
+    setBusy(true)
     try {
-      const r = await giveAccess(mode === 'accounts'
-        ? { email: to, role, keywords: role === 'editor' && kw, accounts: picked.map(fromKey), ...(groupName.trim() ? { group_name: groupName.trim() } : {}) }
-        : { email: to, role, keywords: role === 'editor' && kw, accounts: [], group_id: gid! })
+      const results = mode === 'new' ? [await giveAccess({ ...base, accounts: picked.map(fromKey), group_name: name.trim() })] : []
+      if (mode === 'group') for (const id of gids) results.push(await giveAccess({ ...base, accounts: [], group_id: id }))
       await refresh(); await reloadGroups()
-      onDone(r.share?.status === 'accepted'
-        ? t('{email} a maintenant le niveau « {role} » sur « {group} ».', { email: to, role: t(ROLE_NAME[role]), group: r.group.name })
-        : r.invited
+      const r = results[results.length - 1]
+      const where = results.length > 1 ? t('{n} groupes', { n: results.length }) : `« ${r.group.name} »`
+      onDone(results.every(x => x.share?.status === 'accepted')
+        ? t('{email} a maintenant le niveau « {role} » sur {where}.', { email: to, role: t(ROLE_NAME[role]), where })
+        : results.some(x => x.invited)
           ? t('Invitation envoyée à {email}. L’accès s’ouvrira quand cette personne aura créé son compte Chapote avec cette adresse, puis accepté.', { email: to })
           : t('Invitation envoyée à {email}. L’accès s’ouvrira quand cette personne l’aura acceptée.', { email: to }))
-    } catch (e) { setErr((e as Error).message) }
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
+  const toggleGid = (id: number) => setGids(x => (x.includes(id) ? x.filter(y => y !== id) : [...x, id]))
+  const preview = { name: name || '?', color: null, accounts: picked.map(k => { const r = fromKey(k); return { platform: r.platform, id: r.account_id } }) }
   return (
     <Sheet visible title={t('Donner accès')} onClose={onClose}
       footer={<Row gap={space.sm}><Button title={t('Annuler')} onPress={onClose} flex /><Button kind="primary" title={t('Envoyer l’invitation')} disabled={!ready} onPress={submit} flex /></Row>}>
       <Field label={t('1. À qui ?')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
         placeholder={t('prenom@exemple.fr')} hint={t('La personne reçoit un e-mail et accepte l’invitation dans sa page Partage. Sans compte Chapote, elle en crée un avec cette adresse.')} />
       <View style={{ gap: space.sm }}>
-        <Txt small bold>{t('2. Sur quels comptes ?')}</Txt>
+        <Txt small bold>{t('2. Sur quels groupes ?')}</Txt>
+        <Txt small muted>{t('On partage un groupe : la personne en devient membre et voit tous ses comptes, y compris ceux ajoutés plus tard.')}</Txt>
         {mine.length > 0 && shareable.length > 0 ? (
-          <Seg<'accounts' | 'group'> label={t('Sur quels comptes ?')} value={mode} onChange={setMode}
-            options={[['accounts', t('Choisir des comptes')], ['group', t('Un groupe existant')]]} />
+          <Seg<'group' | 'new'> label={t('Sur quels groupes ?')} value={mode} onChange={setMode}
+            options={[['group', t('Des groupes existants')], ['new', t('Nouveau groupe')]]} />
         ) : null}
-        {mode === 'accounts' ? (
-          <>
-            <AccountChecklist accounts={shareable} picked={picked} onChange={setPicked} lockOrg={lock} />
-            {lock !== undefined && shareable.some(a => (a.org_id ?? null) !== lock) ? <Txt small muted>{t('Un accès réunit les comptes d’un même propriétaire : les autres sont grisés.')}</Txt> : null}
-            <Field label={t('Nom du groupe (facultatif)')} value={groupName} onChangeText={setGroupName} maxLength={60} placeholder={t('Ex. Client A, Montage')}
-              hint={t('Les comptes cochés forment un groupe, que vous retrouverez dans « Mes groupes ».')} />
-          </>
-        ) : (
-          <View accessibilityRole="radiogroup" accessibilityLabel={t('Groupe')}>
-            {mine.map(g => <Choice key={g.id} radio label={g.name} hint={nComptes(g.accounts.length)} checked={gid === g.id} left={<GroupDot color={g.color} />} onPress={() => setGid(g.id)} />)}
+        {mode === 'group' ? (
+          <View accessibilityLabel={t('Groupes')}>
+            {mine.map(g => <Choice key={g.id} label={g.name} hint={[nComptes(g.accounts.length), g.description].filter(Boolean).join(' · ')} checked={gids.includes(g.id)}
+              left={<GroupAvatar group={g} size={28} />} onPress={() => toggleGid(g.id)} />)}
           </View>
+        ) : (
+          <>
+            <AccountChecklist accounts={shareable} picked={picked} onChange={pick} />
+            <Row gap={space.md} style={{ alignItems: 'flex-end' }}>
+              <GroupAvatar group={preview} size={44} />
+              <Field style={{ flex: 1 }} label={t('Titre du groupe')} value={name} onChangeText={setName} maxLength={GROUP_NAME_MAX} placeholder={t('Ex. Client A, Montage')} />
+            </Row>
+            <Txt small muted>{t('Photo et titre du premier compte coché, proposés par défaut : vous les changerez dans « Mes groupes ».')}</Txt>
+          </>
         )}
       </View>
       <RoleChoice value={role} onChange={setRole} label={t('3. Quel niveau ?')} />
@@ -222,41 +246,108 @@ export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: {
 }
 
 // ---------------------------------------------------------------------------
-// Créer / renommer un groupe
+// Créer / modifier un groupe (photo, titre, description, couleur ; sa propriétaire seulement)
 // ---------------------------------------------------------------------------
 
-export function GroupEditor({ group, onClose, onSaved }: { group: ManagedGroup | null; onClose: () => void; onSaved: (g: { id: number; name: string }) => void }) {
-  const { accounts, spaces, org: home } = useSession()
-  const shareable = useMemo(() => shareableAccounts(accounts, spaces), [accounts, spaces])
-  const [name, setName] = useState(group?.name || '')
+/** Photo choisie dans l'éditeur : garder, revenir à celle du premier compte, ou une image du téléphone à envoyer. */
+type PhotoChoice = { kind: 'keep' } | { kind: 'reset' } | { kind: 'file'; uri: string; mime: string }
+
+/** `initialAccounts` : nouveau groupe créé depuis un compte (fiche du compte) : ce compte est coché, et son nom et sa
+ *  photo sont proposés pour le groupe. */
+export function GroupEditor({ group, initialAccounts, onClose, onSaved }: { group: ManagedGroup | null; initialAccounts?: string[]; onClose: () => void; onSaved: (g: { id: number; name: string }) => void }) {
+  const { accounts, reloadGroups } = useSession()
+  const shareable = useMemo(() => shareableAccounts(accounts), [accounts])
+  const start = useMemo(() => (initialAccounts || []).filter(k => shareable.some(a => accKey(a) === k)), []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Groupe créé ici mais dont la photo n'a pas pu partir : l'éditeur passe en modification de CE groupe (un nouvel
+  // appui renvoie la photo au lieu de créer un deuxième groupe identique).
+  const [created, setCreated] = useState<Group | null>(null)
+  const cur = group ?? created
+  const [name, setName] = useState(group?.name || defaultGroupName(firstPicked(shareable, start)))
+  const [proposed, setProposed] = useState(group ? '' : defaultGroupName(firstPicked(shareable, start)))
+  const [description, setDescription] = useState(group?.description || '')
   const [color, setColor] = useState<GroupColor>(group?.color || GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)])
-  const [picked, setPicked] = useState<string[]>([])
+  const [photo, setPhoto] = useState<PhotoChoice>({ kind: 'keep' })
+  const [picked, setPicked] = useState<string[]>(start)
   const [err, setErr] = useState('')
-  const lock = lockedSpace(shareable, picked)
-  const save = async () => {
-    setErr('')
+  const [busy, setBusy] = useState(false)
+  const pick = (keys: string[]) => {
+    setPicked(keys)
+    const f = followName(name, proposed, firstPicked(shareable, keys)); setName(f.name); setProposed(f.proposed)
+  }
+  const choosePhoto = async () => {
     try {
-      if (group) onSaved(await updateGroup(group.org_id, group.id, { name: name.trim(), color }))
-      else {
-        const org = lock !== undefined ? lock : (spaces.find(s => s.org_id === home)?.cm_role || 'admin') === 'admin' ? home : null
-        onSaved(await createGroup(org, { name: name.trim(), color, accounts: picked.map(fromKey) }))
+      await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => null)
+      // Qualité 0,5 : une photo d'appareil récent recadrée au carré reste sous 2 Mo (à 0,8, elle les dépassait souvent ;
+      // l'app n'a pas de quoi réduire une image elle-même).
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.5 })
+      if (r.canceled || !r.assets?.length) return
+      const a = r.assets[0]
+      let size = a.fileSize || 0
+      if (!size) { try { size = new File(a.uri).size || 0 } catch { /* taille inconnue */ } }
+      const mime = a.mimeType || (/\.png$/i.test(a.uri) ? 'image/png' : /\.webp$/i.test(a.uri) ? 'image/webp' : 'image/jpeg')
+      const why = avatarProblem({ size, type: mime, name: a.fileName })
+      if (why) { setErr(why === 'size' ? t('Image trop lourde (2 Mo au plus), même recadrée : choisissez une photo plus petite, ou une capture d’écran de celle-ci.') : t('Format refusé : choisissez une image PNG, JPEG ou WebP.')); return }
+      setErr(''); setPhoto({ kind: 'file', uri: a.uri, mime })
+    } catch (e) { showDialog(t('Galerie indisponible'), (e as Error).message) }
+  }
+  // Aperçu : l'image choisie, sinon la photo actuelle (ou celle du premier compte), sinon les initiales.
+  const members = cur ? cur.accounts : picked.map(k => { const r = fromKey(k); return { platform: r.platform, id: r.account_id } })
+  const preview = { name: name || '?', color, accounts: members, avatar_url: photo.kind === 'reset' ? null : cur?.avatar_url ?? null }
+  // Photo propre au groupe (envoyée) : une copie de la photo du compte faite par le serveur n'en est pas une.
+  const hasOwnPhoto = photo.kind === 'file' || (photo.kind === 'keep' && hasOwnGroupPhoto(cur))
+  const save = async () => {
+    setErr(''); setBusy(true)
+    try {
+      let g: Group
+      if (cur) {
+        const body = groupPatch(cur, { name, description, color, photo: photo.kind === 'reset' ? 'reset' : 'keep' })
+        g = Object.keys(body).length ? await updateGroup(cur.org_id ?? null, cur.id, body) : cur
+        if (created) setCreated(g)
+      } else {
+        // Un nouveau groupe est toujours à moi (mes comptes cochés, ou vide).
+        g = await createGroup(drawerOf(shareable, picked), { name: name.trim(), color, description: description.trim() || undefined, accounts: picked.map(fromKey) })
       }
-    } catch (e) { setErr((e as Error).message) }
+      if (photo.kind === 'file') {
+        try { g = { ...g, ...await uploadGroupAvatar<Group>(g.id, photo.uri, photo.mime) } }
+        catch (e) {
+          // Le groupe existe : il apparaît dans les listes, et l'éditeur le modifie désormais (nouvel essai de la photo).
+          if (!cur) { setCreated(g); reloadGroups().catch(() => {}) }
+          setErr(t('Groupe enregistré, mais la photo n’a pas pu être envoyée : {error}', { error: (e as Error).message })); return
+        }
+      }
+      onSaved(g)
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <Sheet visible title={group ? t('Renommer le groupe') : t('Nouveau groupe')} onClose={onClose}
-      footer={<Row gap={space.sm}><Button title={t('Annuler')} onPress={onClose} flex /><Button kind="primary" title={group ? t('Enregistrer') : t('Créer le groupe')} disabled={!name.trim()} onPress={save} flex /></Row>}>
-      <Field label={t('Nom')} value={name} onChangeText={setName} maxLength={60} placeholder={t('Ex. Client A, Montage')} />
+    <Sheet visible title={cur ? t('Modifier le groupe') : t('Nouveau groupe')} onClose={onClose}
+      footer={<Row gap={space.sm}><Button title={t('Annuler')} onPress={onClose} flex /><Button kind="primary" title={cur ? t('Enregistrer') : t('Créer le groupe')} disabled={busy || !name.trim()} onPress={save} flex /></Row>}>
       <View style={{ gap: space.sm }}>
-        <Txt small bold>{t('Couleur · {couleur}', { couleur: t(COLOR_LABEL[color]) })}</Txt>
+        <Txt small bold>{t('Photo du groupe')}</Txt>
+        <Row gap={space.md}>
+          <GroupAvatar group={preview} size={64} uri={photo.kind === 'file' ? photo.uri : null} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <Button small icon="edit" title={t('Changer la photo')} style={{ alignSelf: 'flex-start' }} onPress={choosePhoto} />
+            {hasOwnPhoto ? <Button small kind="ghost" title={t('Reprendre la photo du compte')} style={{ alignSelf: 'flex-start' }}
+              onPress={() => setPhoto(hasOwnGroupPhoto(cur) ? { kind: 'reset' } : { kind: 'keep' })} /> : null}
+          </View>
+        </Row>
+        <Txt small muted>{t('Par défaut, la photo du premier compte du groupe. PNG, JPEG ou WebP, 2 Mo au plus.')}</Txt>
+      </View>
+      <Field label={t('Titre')} value={name} onChangeText={setName} maxLength={GROUP_NAME_MAX} placeholder={t('Ex. Client A, Montage')}
+        hint={cur ? undefined : t('Proposé d’après le premier compte coché ; changez-le si besoin.')} />
+      <Field label={t('Description (facultatif)')} value={description} onChangeText={setDescription} maxLength={GROUP_DESCRIPTION_MAX} multiline
+        placeholder={t('Ex. Comptes du client A, vidéos montées par Léa')}
+        hint={t('{n} / {max} caractères. Visible par les membres du groupe.', { n: description.length, max: GROUP_DESCRIPTION_MAX })} />
+      <View style={{ gap: space.sm }}>
+        <Txt small bold>{t('Couleur (sans photo) · {couleur}', { couleur: t(COLOR_LABEL[color]) })}</Txt>
         <Row wrap>
           {GROUP_COLORS.map(k => <Chip key={k} label="" selected={k === color} left={<GroupDot color={k} size={14} />} onPress={() => setColor(k)} />)}
         </Row>
       </View>
-      {!group ? (
+      {!cur ? (
         <View style={{ gap: space.sm }}>
           <Txt small bold>{t('Comptes du groupe')}</Txt>
-          {shareable.length ? <AccountChecklist accounts={shareable} picked={picked} onChange={setPicked} lockOrg={lock} /> : <Txt small muted>{t('Connectez d’abord des comptes.')}</Txt>}
+          {shareable.length ? <AccountChecklist accounts={shareable} picked={picked} onChange={pick} /> : <Txt small muted>{t('Connectez d’abord des comptes.')}</Txt>}
         </View>
       ) : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
@@ -269,7 +360,7 @@ export function GroupEditor({ group, onClose, onSaved }: { group: ManagedGroup |
 // ---------------------------------------------------------------------------
 
 export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose: () => void; onChanged: (text?: string) => void }) {
-  const { accounts, spaces, reloadGroups, refresh, config } = useSession()
+  const { accounts, reloadGroups, refresh, config, ownerOf } = useSession()
   const [shares, setShares] = useState<Share[] | null>(null)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
@@ -284,7 +375,8 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
   useEffect(load, [g.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const byKey = new Map(accounts.map(a => [accKey(a), a]))
   const members = g.accounts.map(x => byKey.get(accKey(x))).filter(Boolean) as Account[]
-  const addable = addableToGroup(accounts, spaces, g)
+  const addable = addableToGroup(accounts, g)
+  const owner = ownerOf(g)          // groupe d'une autre personne dont je suis admin : son nom
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     setErr(''); setOk('')
     try { await fn(); if (done) setOk(done) } catch (e) { setErr((e as Error).message) }
@@ -293,9 +385,17 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
   if (editing) return <GroupEditor group={g} onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); await reloadGroups(); onChanged() }} />
   return (
     <Sheet visible title={g.name} onClose={onClose}>
+      <Row gap={space.md}>
+        <GroupAvatar group={g} size={56} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          {owner ? <Txt small muted>{t('Groupe de {owner}', { owner })}</Txt> : null}
+          {g.description ? <Txt small>{g.description}</Txt> : null}
+          <Txt small muted>{nComptes(g.accounts.length)}</Txt>
+        </View>
+      </Row>
       {g.can_rename ? (
         <Row wrap>
-          <Button small icon="edit" title={t('Renommer')} onPress={() => setEditing(true)} />
+          <Button small icon="edit" title={t('Modifier')} onPress={() => setEditing(true)} />
           <Button small kind="danger" icon="trash" title={t('Supprimer le groupe')} onPress={() => confirm(t('Supprimer le groupe « {group} » ?', { group: g.name }),
             t('Les comptes restent connectés ; les personnes invitées sur ce groupe perdent leur accès.'), t('Supprimer'),
             () => run(async () => { await deleteGroup(g.org_id, g.id); await reloadGroups(); onChanged(t('Groupe « {group} » supprimé.', { group: g.name })); onClose() }))} />
@@ -324,14 +424,14 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
             </Row>
           </View>
         ) : g.can_rename || g.can_share ? (
-            // Administrateur du groupe sans en être le créateur : il y connecte un de SES comptes (spec §1.7).
-            // Créateur : ajouter un compte existant de l'espace, ou en connecter un directement ici (sans compte à
-            // ajouter, le bouton « Ajouter » n'apparaissait pas, sans explication).
+            // Admin d'un groupe d'une autre personne : il y connecte un NOUVEAU compte, qui appartient à cette personne
+            // (son Drive reçoit les vidéos). Propriétaire : ajouter un de ses comptes, ou en connecter un directement
+            // ici (sans compte à ajouter, le bouton « Ajouter » n'apparaissait pas, sans explication).
             <View style={{ gap: space.sm, marginTop: space.sm }}>
               {g.can_rename && addable.length ? <Button small icon="plus" title={t('Ajouter des comptes')} style={{ alignSelf: 'flex-start' }} onPress={() => setAdding([])} /> : null}
-              <Txt small muted>{!g.can_rename ? t('Connectez un de vos comptes directement dans ce groupe :')
+              <Txt small muted>{!g.can_rename ? t('Connecter un nouveau compte dans ce groupe : il appartiendra à {owner}, dont le Drive recevra les vidéos.', { owner: owner || t('la personne à qui est le groupe') })
                 : addable.length ? t('Ou connectez un nouveau compte directement dans ce groupe :')
-                : t('Aucun autre compte dans cet espace : connectez-en un directement dans ce groupe, il y entre tout de suite.')}</Txt>
+                : t('Aucun autre de vos comptes à ajouter : connectez-en un directement dans ce groupe, il y entre tout de suite.')}</Txt>
               <Row wrap>
                 {offeredPlatforms(config).map(p => (
                   <Button key={p} small icon="plus" title={PLATFORM_LABEL[p]} disabled={connecting != null}
@@ -399,7 +499,6 @@ export function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose
     setErr(''); setOk('')
     try { await fn(); if (close) { onChanged(done); onClose() } else { onChanged(); if (done) setOk(done) } } catch (e) { setErr((e as Error).message) }
   }
-  const legacyEditable = p.can_manage && p.groups.length === 0
   return (
     <Sheet visible title={p.name || p.email} onClose={onClose}>
       <Txt small muted>{p.name ? `${p.email} · ` : ''}{t(STATUS_NAME[p.status])}{!p.has_account ? ` · ${t('pas encore de compte Chapote')}` : ''}</Txt>
@@ -409,28 +508,15 @@ export function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose
         <View>
           <Label>{t('Groupes')}</Label>
           {p.groups.map(g => (
-            <ShareRow key={g.share_id} lead={<GroupDot color={g.group_color} />} title={g.group_name} sub={`${nComptes(g.accounts)} · ${t(STATUS_NAME[g.status])}`}
+            <ShareRow key={g.share_id} lead={<GroupAvatarOf id={g.group_id} name={g.group_name} color={g.group_color} avatar_url={g.group_avatar_url} size={28} />} title={g.group_name} sub={`${nComptes(g.accounts)} · ${t(STATUS_NAME[g.status])}`}
               removeLabel={t('Retirer de {group}', { group: g.group_name })}
               onRemove={p.can_manage ? () => confirm(t('Retirer l’accès de {email} au groupe « {group} » ?', { email: p.email, group: g.group_name }), '', t('Retirer'),
-                () => run(() => removeShare(g.group_id, g.share_id), t('Accès retiré.'), p.groups.length === 1 && !p.other_access.length)) : undefined}>
+                () => run(() => removeShare(g.group_id, g.share_id), t('Accès retiré.'), p.groups.length === 1)) : undefined}>
               <RoleSelect label="" value={g.role} disabled={!p.can_manage || g.status === 'declined'}
                 onChange={r => run(() => setPersonRole(p.email, r, [g.group_id]), t('Niveau sur « {group} » : {role}.', { group: g.group_name, role: t(ROLE_NAME[r]) }))} />
               <KeywordsCheck compact role={g.role} value={!!g.keywords} disabled={!p.can_manage || g.status === 'declined'}
                 onChange={v => run(() => setPersonRole(p.email, g.role, [g.group_id], v),
                   v ? t('Peut modifier les mots-clés de « {group} ».', { group: g.group_name }) : t('Ne peut plus modifier les mots-clés de « {group} ».', { group: g.group_name }))} />
-            </ShareRow>
-          ))}
-        </View>
-      ) : null}
-      {p.other_access.length ? (
-        <View>
-          <Label>{t('Autres accès')}</Label>
-          {p.other_access.map(o => (
-            <ShareRow key={o.org_id} lead={<View />} title={o.owner ? t('Propriétaire des comptes') : o.all ? t('Tous les comptes') : nComptes(o.accounts)}
-              sub={`${o.pending ? t('En attente') : t('A accepté')}${!o.all && !o.owner ? ` · ${t('partage d’avant les groupes')}` : ''}`}>
-              {legacyEditable && !o.owner && !o.team_admin
-                ? <RoleSelect label="" value={o.role} noAdmin={o.all} onChange={r => run(() => setPersonRole(p.email, r), t('Niveau mis à jour.'))} />
-                : <Txt small muted>{t(o.role_label)}</Txt>}
             </ShareRow>
           ))}
         </View>

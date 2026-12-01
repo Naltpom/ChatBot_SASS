@@ -131,7 +131,6 @@ EN = {
     # ---- routers/cm_team.py
     "Équipe introuvable": "Team not found",
     "Seul un administrateur de l'équipe peut gérer ses membres.": "Only a team admin can manage its members.",
-    "Groupe inconnu dans cette équipe.": "Unknown group in this team.",
     "Donnez un nom à l'équipe.": "Give the team a name.",
     "10 équipes au plus par compte.": "Up to 10 teams per account.",
     "Trop d'invitations : réessayez dans une heure.": "Too many invitations. Try again in an hour.",

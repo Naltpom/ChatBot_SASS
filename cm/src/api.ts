@@ -34,7 +34,8 @@ export interface Account {
   /** État (serveur à jour) : connecté, droits à mettre à jour, expiré, ou déconnecté (gardé jusqu'à « Supprimer les données »). */
   status?: AccountStatus; disconnected_at?: string | null
   stats: Stats | null
-  /** Vue « Tous » (?scope=) : espace du compte, son propriétaire, mes droits dessus. */
+  /** Vue « Tous » (?scope=) : tiroir du compte (null = le mien, -N = celui de la personne N), son propriétaire, mes
+   *  droits dessus. */
   org_id?: number | null; owner?: string | null; mine?: boolean; groups?: number[]; role?: CmRole
 }
 export interface Video {
@@ -79,10 +80,21 @@ export type StorageState = 'ok' | 'almost_full' | 'full' | 'missing'
 export interface Storage {
   connected: boolean; email: string | null; folder_url?: string | null; quota_gb: number | null; used_bytes: number; drive_free_bytes: number | null
   retention: Retention | null; delete_after_days: number | null; state: StorageState; max_quota_gb?: number | null
+  /** Pas de Drive à relier (aucun compte à moi) : lu comme « ok ». */
+  not_needed?: boolean
 }
+/** Tiroir de comptes (GET /api/cm/spaces) : le mien (`org_id: null`), puis un par personne qui m'a partagé un groupe
+ *  (`org_id: -N`, nom « Comptes de <nom> »). Règles communes : ./core/spaces.ts. */
 export interface Space { org_id: number | null; name: string | null; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage }
 export const GROUP_COLORS: GroupColor[] = ['blue', 'sky', 'cyan', 'teal', 'emerald', 'green', 'lime', 'amber', 'orange', 'brown', 'red', 'rose', 'pink', 'purple', 'indigo', 'slate']
-export interface Group { id: number; org_id?: number | null; name: string; color: GroupColor | null; accounts: { platform: Platform; id: number }[] }
+/** Groupe de comptes : appartient à une personne (`org_id` : null = à moi, -N = à la personne N), photo
+ *  (`avatar_url`, par défaut celle du premier compte), titre et description. Règles communes : ./core/groups.ts. */
+export interface Group {
+  id: number; org_id?: number | null; name: string; color: GroupColor | null; accounts: { platform: Platform; id: number }[]
+  avatar_url?: string | null; description?: string | null
+  /** À moi ; sinon le nom de sa propriétaire. */
+  mine?: boolean; owner_name?: string | null
+}
 /** Périmètre affiché : un espace et, éventuellement, un groupe de comptes OU un seul compte ("tiktok:12").
  *  `scope` (« all », « group:3,group:5 »…) : vue combinée de plusieurs espaces, en lecture seule ; prime sur le reste. */
 export interface Scope { org: number | null; group: number | null; account?: string | null; scope?: string | null }
@@ -335,11 +347,19 @@ export function importTikTokExport(org: number | null, accountId: number, files:
 }
 
 // Groupes de comptes
-type GroupBody = { name?: string; color?: GroupColor; accounts?: { platform: Platform; account_id: number }[] }
+type GroupBody = {
+  name?: string; color?: GroupColor; description?: string; accounts?: { platform: Platform; account_id: number }[]
+  /** Adresse https d'une image, ou null pour revenir à la photo du premier compte. */
+  avatar_url?: string | null
+}
 export const getGroups = (s: ScopeArg) => call<Group[]>(`/api/cm/groups${q(s)}`)
 export const createGroup = (org: number | null, body: GroupBody) => send<Group>('POST', '/api/cm/groups', { org_id: org, ...body })
 export const updateGroup = (org: number | null, id: number, body: GroupBody) => send<Group>('PATCH', `/api/cm/groups/${id}${q(org)}`, body)
 export const deleteGroup = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${id}${q(org)}`)
+/** Envoie la photo d'un groupe (corps = l'image : PNG, JPEG ou WebP, 2 Mo au plus) ; le groupe revient avec sa
+ *  nouvelle `avatar_url` (GET /api/cm/groups/{id}/avatar, même contrôle d'accès que le groupe). */
+export const uploadGroupAvatar = (id: number, file: File) =>
+  call<Group>(`/api/cm/groups/${id}/avatar`, { method: 'PUT', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' } })
 /** « Ajouter à un groupe » en lot (page Comptes) : groupe existant ou nouveau (par son nom), un résultat par compte. */
 export type GroupAddStatus = 'added' | 'already' | 'not_yours' | 'not_found' | 'full'
 export interface GroupAddResult {
@@ -517,9 +537,6 @@ export const removeSource = (org: number | null, id: number) => send<{ ok: boole
 export interface FolderView { source_id: number; name: string | null; path: string; videos: number; folders: { name: string; path: string; videos: number }[] }
 export const getFolders = (org: number | null, sourceId: number, path: string) =>
   call<FolderView>(`/api/cm/sources/${sourceId}/folders${q(org, { path: path || undefined })}`)
-/** Espaces de la personne qui ont des vidéos (bibliothèque vide dans l'espace affiché). */
-export const getLibraryElsewhere = (org: number | null) =>
-  call<{ org_id: number | null; folders: number; videos: number }[]>(`/api/cm/library/elsewhere${q(org)}`)
 /** `folder` : vidéos posées directement dans ce sous-dossier (« / » = à la racine du dossier relié). */
 export const getAssetsPage = (org: number | null, opts: { source_id?: number; state?: AssetState; q?: string; sort?: string; order?: Order; limit?: number; cursor?: string | null; folder?: string }) =>
   callPage<Asset>(`/api/cm/assets${q(org, { ...opts, cursor: opts.cursor || undefined })}`)
@@ -532,19 +549,8 @@ export const addIdentity = (credential: string, org_id: number | null) => send<I
 export const patchIdentity = (id: number, org_id: number | null) => send<Identities>('PATCH', `/api/cm/google-identities/${id}`, { org_id })
 export const removeIdentity = (id: number) => send<Identities>('DELETE', `/api/cm/google-identities/${id}`)
 
-// Équipe et transferts
-export interface TeamMember { user_id: number; name: string; email: string; org_role: string; cm_role: CmRole; group_ids: number[] | null; is_owner: boolean; you: boolean }
-export interface TeamInvite { id: number; email: string; org_role: string; cm_role: CmRole; group_ids: number[] | null }
-export interface Team { org_id: number; name: string; my_role: CmRole; my_group_ids: number[] | null; can_manage_members: boolean; can_manage_roles: boolean; members: TeamMember[]; invitations: TeamInvite[] }
+// Transferts de comptes
 export interface Transfer { id: number; platform: Platform; account_id: number; account_name: string | null; to_email: string; from: string | null; status: string; expires_at: string; created_at: string }
-export const getTeam = (org: number) => call<Team>(`/api/cm/team?org_id=${org}`)
-export const createTeam = (name: string) => send<{ org_id: number; name: string }>('POST', '/api/cm/team', { name })
-export const inviteMember = (org: number, email: string, role: CmRole, group_ids: number[] | null) =>
-  send<{ joined: boolean }>('POST', `/api/cm/team/${org}/members`, { email, role, group_ids })
-export const setMemberRole = (org: number, email: string, role: CmRole, group_ids: number[] | null) =>
-  send<{ ok: boolean }>('PATCH', `/api/cm/team/${org}/members/${encodeURIComponent(email)}`, { role, group_ids })
-export const removeMember = (org: number, userId: number) => send<{ ok: boolean }>('DELETE', `/api/cm/team/${org}/members/${userId}`)
-export const cancelInvite = (org: number, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/team/${org}/invitations/${id}`)
 export const transferAccount = (org: number | null, a: Account, body: { to_org_id?: number; to_perso?: boolean; to_email?: string }) =>
   send<{ moved?: boolean; pending?: boolean; message?: string; moved_targets?: number }>('POST', `/api/cm/accounts/${a.platform}/${a.id}/transfer`, { org_id: org, ...body })
 export const getTransfers = () => call<{ incoming: Transfer[]; outgoing: Transfer[] }>('/api/cm/transfers')
@@ -644,13 +650,14 @@ export const addGroupShare = (id: number, email: string, role: CmRole, keywords?
 export const removeGroupShare = (id: number, shareId: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${id}/shares/${shareId}`)
 export interface Invitation {
   id: number; group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string
+  group_avatar_url?: string | null; group_description?: string | null
   owner: string | null; invited_by: string | null; accounts: number; created_at: string
   /** Adresse pas encore confirmée : accepter est refusé (on propose de renvoyer l'e-mail de confirmation). */
   needs_verification?: boolean
 }
 export const requestEmailVerification = () => send<{ ok?: boolean }>('POST', '/api/auth/verify-email/request')
 export const getInvitations = () => call<Invitation[]>('/api/cm/invitations')
-export const acceptInvitation = (id: number) => send<{ org_id: number }>('POST', `/api/cm/invitations/${id}/accept`)
+export const acceptInvitation = (id: number) => send<{ org_id?: number | null }>('POST', `/api/cm/invitations/${id}/accept`)
 export const declineInvitation = (id: number) => send<{ status: string }>('POST', `/api/cm/invitations/${id}/decline`)
 export interface Capabilities { can_publish_any: boolean; accounts: { key: string; platform: Platform; id: number; org_id: number | null; role: CmRole; owner: string | null; mine: boolean }[] }
 export const getCapabilities = () => call<Capabilities>('/api/cm/me/capabilities')

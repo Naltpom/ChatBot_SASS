@@ -2,7 +2,7 @@
 // Tout ce qui concerne UN compte est ici, pas sur la ligne de la liste : état et reconnexion, chiffres,
 // raccourcis (planning, statistiques, commentaires, notifications), réglages de publication, groupes et « Qui a
 // accès » (gérés dans Partage), lien vers le profil chez la plateforme, puis, pour
-// le propriétaire du compte seulement (spec §1.7 : l'administrateur de l'espace ou la personne qui l'a connecté),
+// le propriétaire du compte seulement (la personne à qui il appartient ; le serveur le dit par `can_manage`),
 // « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
 // Compte déconnecté (gardé, statut « disconnected ») : « Reconnecter » et, pour le propriétaire, « Supprimer les données ».
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -11,7 +11,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { disconnect, PLATFORM_LABEL, syncAccount, transferAccount, type Group } from '../api'
 import { canManage, canReconnect, type ManagedAccount } from '../api/comptes'
 import { accountAccess, type AccountAccessPerson } from '../api/partage'
-import { Avatar, Delta, GroupDot, Icon, Msg, Sheet } from '../components/ui'
+import { Avatar, Delta, Icon, Msg, Sheet } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { fmtDateTime, short } from '../format'
 import { useSession } from '../session'
@@ -19,6 +19,8 @@ import { t } from '../i18n'
 import { accountKey, isDisconnected, profileUrl, stateOf } from './accounts-logic'
 import { EraseAccountSheet } from './EraseAccount'
 import { can, cmPlatform, upgradeOf } from '../platforms'
+import { GroupAvatar } from '../components/GroupAvatar'
+import { GroupEditor } from '../components/groups'
 
 const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
 
@@ -27,7 +29,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   /** Après une action : message à afficher sur la page, `gone` si le compte n'est plus dans la liste. */
   onChanged: (msg: { kind: 'ok' | 'err' | 'info'; text: string }, gone?: boolean) => void
 }) {
-  const { me, config, setAccount } = useSession()
+  const { me, config, setAccount, reloadGroups } = useSession()
   const nav = useNavigate()
   const box = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -36,6 +38,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const [working, setWorking] = useState<string | null>(null)
   const [owner, setOwner] = useState(false)
   const [erasing, setErasing] = useState(false)
+  const [newGroup, setNewGroup] = useState(false)
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
   const key = accountKey(a)
   const st = stateOf(a)
@@ -162,11 +165,20 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           <h3 id="acc-groups" className="acc-panel-h">{t('Groupes')}</h3>
           {mine.length ? (
             <div className="row" style={{ gap: 6 }}>
-              {mine.map(g => <Link key={g.id} to={`/partage?groupe=${g.id}`} className="chip"><GroupDot color={g.color} />{g.name}</Link>)}
+              {mine.map(g => <Link key={g.id} to={`/partage?groupe=${g.id}`} className="chip"><GroupAvatar group={g} />{g.name}</Link>)}
             </div>
           ) : <p className="small muted" style={{ margin: 0 }}>{t('Dans aucun groupe.')}</p>}
+          {/* Partager = ajouter quelqu'un à un groupe : un compte seul se partage en créant un groupe avec lui (titre et
+              photo du compte proposés). Seulement pour mes comptes : un groupe ne contient que ceux de sa propriétaire. */}
+          {a.mine !== false && !gone && (
+            <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setNewGroup(true)}>
+              <Icon name="plus" size={16} />{t('Nouveau groupe avec ce compte')}
+            </button>
+          )}
           <Link to="/partage" className="small">{t('Organiser en groupes et partager : Partage')}</Link>
         </section>
+        {newGroup && <GroupEditor group={null} initialAccounts={[key]} onClose={() => setNewGroup(false)}
+                                  onSaved={async g => { setNewGroup(false); await reloadGroups(); nav(`/partage?groupe=${g.id}`) }} />}
 
         {!gone && <WhoHasAccess a={a} />}
 
@@ -244,10 +256,16 @@ function ChangeOwnerSheet({ a, name, onClose, onDone }: { a: ManagedAccount; nam
   )
 }
 
-/** « Qui a accès » à ce compte : lu sur le serveur (toute l'équipe, ou par partage du compte ou d'un groupe).
- *  Masqué si la liste n'est pas lisible (niveau insuffisant, ancien serveur). La gestion reste dans Partage. */
+/** « Qui a accès » à ce compte : son propriétaire et les membres de ses groupes (avec le nom du groupe), lus sur le
+ *  serveur. Masqué si la liste n'est pas lisible (niveau insuffisant, ancien serveur). La gestion reste dans Partage. */
 function WhoHasAccess({ a }: { a: ManagedAccount }) {
+  const { groups } = useSession()
   const [list, setList] = useState<AccountAccessPerson[] | null>(null)
+  const via = (p: AccountAccessPerson) => {
+    if (p.owner) return t('Propriétaire')
+    const names = p.scope.groups.map(id => groups.find(g => g.id === id)?.name).filter(Boolean) as string[]
+    return names.length ? names.join(', ') : p.scope.groups.length ? t('Par un groupe') : null
+  }
   useEffect(() => {
     let alive = true
     accountAccess(a.platform, a.id, a.org_id ?? null).then(l => { if (alive) setList(l) }).catch(() => { if (alive) setList(null) })
@@ -263,7 +281,7 @@ function WhoHasAccess({ a }: { a: ManagedAccount }) {
             <Avatar src={null} name={p.name || p.email} size="sm" />
             <span className="col grow" style={{ gap: 0, minWidth: 0 }}>
               <span className="strong ellipsis">{p.you ? t('Vous') : p.name || p.email}</span>
-              <span className="tiny muted ellipsis">{[t(ROLE_LABEL[p.role] || 'Lecture seule'), p.scope.all ? t('Tous les comptes') : t('Par partage'), p.pending && t('En attente')].filter(Boolean).join(' · ')}</span>
+              <span className="tiny muted ellipsis">{[t(ROLE_LABEL[p.role] || 'Lecture seule'), via(p), p.pending && t('En attente')].filter(Boolean).join(' · ')}</span>
             </span>
           </li>
         ))}

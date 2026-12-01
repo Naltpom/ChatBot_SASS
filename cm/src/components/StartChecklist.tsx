@@ -10,7 +10,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, get2fa, getPosts, requestEmailVerification, type Platform } from '../api'
-import { useRole, useSession } from '../session'
+import { useSession } from '../session'
+import { driveAlert, homeSpace } from '../core/spaces.ts'
 import { t } from '../i18n'
 import { PlatformLogo } from './PlatformLogo'
 import { Icon } from './ui'
@@ -22,7 +23,7 @@ type Item = { key: string; title: string; done: boolean; run?: () => void }
 
 export function StartChecklist() {
   const nav = useNavigate()
-  const { me, accounts, spaces, org } = useSession()
+  const { me, accounts, spaces } = useSession()
   const own = accounts.filter(a => a.mine !== false)
   const shared = accounts.filter(a => a.mine === false)
   const key = `cm.checklist.hidden.${me?.id}`
@@ -35,7 +36,7 @@ export function StartChecklist() {
       .then(p => setHasPost(p.length > 0)).catch(() => setHasPost(null))
   }, [own.length])
 
-  const storage = spaces.find(s => (s.org_id ?? null) === org)?.storage
+  const storage = homeSpace(spaces)?.storage        // mon Drive (une personne = un tiroir)
   const items: Item[] = [
     { key: 'account', title: t('Compte Chapote créé'), done: true },
     { key: 'connect', title: t('Connecter un compte TikTok, YouTube, Instagram, Threads ou Facebook'), done: own.length > 0 || shared.length > 0, run: () => nav('/comptes') },
@@ -140,10 +141,8 @@ function useProtect(enabled: boolean) {
 
 /** Le bandeau « Connectez un Google Drive » (StorageGate, Layout) est affiché : c'est déjà LA carte de la page. */
 function useDriveMissing() {
-  const { spaces, org } = useSession()
-  const { canAdmin } = useRole()
-  const sp = spaces.find(x => (x.org_id ?? null) === org)
-  return !!sp?.storage && canAdmin && !!sp.accounts && sp.storage.state === 'missing'
+  const { spaces } = useSession()
+  return driveAlert(homeSpace(spaces)) === 'missing'
 }
 
 /** La carte d'accueil du Planning : une seule, la plus utile (voir l'en-tête du fichier). */

@@ -109,9 +109,18 @@ class _Audience:
         return self._tenants[key]
 
     async def _people(self, row) -> list[User]:
-        """Personnes actives de l'espace de `row` (son propriétaire, ou les membres de l'équipe)."""
+        """Personnes actives qui peuvent voir le tiroir de `row` : son propriétaire et les personnes qui ont accepté un
+        partage de l'un de ses groupes (équipe pas encore migrée : ses membres)."""
         if row.organization_id is None:
-            candidates = [row.owner_user_id]
+            key = ("user", row.owner_user_id)
+            if key not in self._members:
+                from src.models.cm import CmGroup, CmGroupShare
+                guests = (await self.db.execute(select(CmGroupShare.user_id).join(CmGroup, CmGroup.id == CmGroupShare.group_id)
+                                                .where(CmGroup.owner_user_id == row.owner_user_id,
+                                                       CmGroup.organization_id.is_(None), CmGroupShare.status == "accepted",
+                                                       CmGroupShare.user_id.is_not(None)).distinct())).scalars().all()
+                self._members[key] = [row.owner_user_id] + sorted(set(guests) - {row.owner_user_id})
+            candidates = self._members[key]
         else:
             if row.organization_id not in self._members:
                 self._members[row.organization_id] = list((await self.db.execute(select(Membership.user_id).where(
@@ -129,7 +138,7 @@ class _Audience:
         from src.services import cm_access
         out = []
         for user in await self._people(row):
-            tenant = await self._tenant(user, row.organization_id)
+            tenant = await self._tenant(user, cm_access.space_of(row, user.id))
             if tenant is not None and cm_access.account_allowed(tenant, platform, account_id):
                 out.append(user.id)
         return out
@@ -140,7 +149,7 @@ class _Audience:
         from src.services import cm_access
         out = []
         for user in await self._people(row):
-            tenant = await self._tenant(user, row.organization_id)
+            tenant = await self._tenant(user, cm_access.space_of(row, user.id))
             if tenant is None:
                 continue
             for p in proposals:
@@ -465,7 +474,10 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
         else:
             uids = list((await db.execute(select(Membership.user_id).where(
                 Membership.organization_id == link.organization_id))).scalars())
-        data = {"type": "storage", "state": link.storage_alert, "org_id": link.organization_id}
+        # Identifiant de tiroir relatif aux destinataires (comme toutes les sorties) : un Drive de tiroir ne prévient
+        # que son propriétaire (null, le sien) ; une équipe pas encore migrée garde son identifiant.
+        from src.services.cm_access import space_of
+        data = {"type": "storage", "state": link.storage_alert, "org_id": space_of(link, link.owner_user_id)}
         common = dict(key="storage", data=data, bell_data=data, phone=phone, bell=bell, tag="storage",
                       group=f"drive:{link.id}:{link.storage_alert}")      # « plein » part même après « presque plein »
         if link.storage_alert == "full":

@@ -62,3 +62,28 @@ export async function uploadCover(postId: number, uri: string, mime: string): Pr
   if (bytes.length > 8 * 1024 * 1024) throw new ApiError(400, t('Couverture trop lourde (8 Mo au plus).'))
   await put(`/api/cm/posts/${postId}/cover`, bytes, mime || 'image/jpeg')
 }
+
+/** Photo d'un groupe (PUT /api/cm/groups/{id}/avatar, corps = l'image : PNG, JPEG ou WebP, 2 Mo au plus) ; le groupe
+ *  revient avec sa nouvelle `avatar_url`. */
+export async function uploadGroupAvatar<G>(groupId: number, uri: string, mime: string): Promise<G> {
+  const bytes = await new File(uri).bytes()
+  for (let attempt = 0; ; attempt++) {
+    let res: Response
+    try {
+      res = await expoFetch(`${API_URL}/api/cm/groups/${groupId}/avatar`, {
+        method: 'PUT', body: bytes as unknown as BodyInit, credentials: 'omit',
+        headers: { 'Content-Type': mime || 'image/jpeg', ...(await authHeaders(attempt > 0)) },
+      }) as unknown as Response
+    } catch {
+      if (attempt < 2) continue
+      throw new ApiError(0, t('Envoi interrompu : vérifiez votre connexion et relancez.'))
+    }
+    if (res.status === 401 && attempt < 2) continue
+    if (!res.ok) {
+      let message = t('Envoi refusé ({status})', { status: res.status })
+      try { const b = await res.json(); if (typeof b?.detail === 'string') message = b.detail } catch { /* corps non JSON */ }
+      throw new ApiError(res.status, message)
+    }
+    return await res.json() as G
+  }
+}

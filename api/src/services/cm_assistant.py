@@ -858,9 +858,11 @@ async def _run_tool(db: AsyncSession, token: str, name: str, args: Optional[dict
 
 async def erase_for_account(db: AsyncSession, acc) -> int:
     """Compte déconnecté (YouTube : suppression sous 7 jours exigée par Google ; idem Meta, TikTok) :
-    supprime TOUT DE SUITE les conversations « mes données » des personnes de l'espace du compte
-    (possesseur de l'espace perso, ou membres de l'équipe). Ne valide pas : l'appelant commit."""
+    supprime TOUT DE SUITE les conversations « mes données » des personnes qui voyaient le compte : son
+    propriétaire et chaque personne qui a accepté le partage d'un groupe qui le contient (tiroir d'une personne), ou
+    les membres de l'équipe (équipe pas encore migrée). Ne valide pas : l'appelant commit."""
     from sqlalchemy import delete as sa_delete
+    from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
     from src.models.conversation import Conversation
     from src.models.user import Membership
     if not settings.CM_ASSISTANT_TOKEN_KEY:
@@ -870,6 +872,14 @@ async def erase_for_account(db: AsyncSession, acc) -> int:
                                      .where(Membership.organization_id == acc.organization_id))).scalars())
     else:
         ids = [acc.owner_user_id] if getattr(acc, "owner_user_id", None) else []
+    platform = next((a.name for a in _registry.ALL if isinstance(acc, a.model)), None)
+    if platform is not None and getattr(acc, "id", None) is not None:
+        # Personnes à qui un groupe contenant ce compte est partagé (acceptés) : elles interrogent l'assistant sur lui.
+        ids += list((await db.execute(select(CmGroupShare.user_id).join(CmGroup, CmGroup.id == CmGroupShare.group_id)
+                                      .join(CmGroupAccount, CmGroupAccount.group_id == CmGroup.id)
+                                      .where(CmGroupAccount.platform == platform, CmGroupAccount.account_id == acc.id,
+                                             CmGroupShare.status == "accepted", CmGroupShare.user_id.is_not(None))
+                                      .distinct())).scalars())
     hashes = [user_hash(i) for i in ids if i]
     if not hashes:
         return 0

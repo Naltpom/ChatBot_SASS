@@ -21,7 +21,7 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import CmAsset, CmGoogleIdentity, CmPost, CmSource, CmTarget
+from src.models.cm import CmAsset, CmGoogleIdentity, CmMemberRole, CmPost, CmSource, CmTarget
 from src.services import cm_jobs
 from src.services import cm_library as lib
 from src.services import gdrive_service as gd
@@ -210,14 +210,38 @@ async def test_link_refused_when_not_shared_or_already_linked(pg_session, cmenv,
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_folder_shared_by_a_teammate_is_verified(pg_session, cmenv, drive):
+    """Dossier partagé avec le robot par une personne qui a accès à mes groupes (partage accepté) : vérifié ; par
+    une personne sans partage accepté : non. Pendant la transition, un membre d'une équipe qui a encore des
+    données cm compte aussi."""
+    from test_tiktok import _account
     owner = await _user(pg_session, "owner@t.dev")
     editor = await _user(pg_session, "monteur@t.dev")
-    org = await _org(pg_session, owner, (editor, "member"))
+    acc = await _account(pg_session, owner=owner, open_id="lib-1")
     await pg_session.commit()
     drive.sharer = "monteur@t.dev"
     async with Client(pg_session) as c:
-        r = await c.as_(owner).post("/api/cm/sources", json={"org_id": org.id, "url": _link()})
+        r = await c.as_(owner).post("/api/cm/sources", json={"url": _link()})
+        assert r.status_code == 200 and r.json()["verified"] is False
+        await c.as_(owner).delete(f"/api/cm/sources/{r.json()['id']}")
+        g = (await c.as_(owner).post("/api/cm/groups", json={"name": "Montage", "accounts": [
+            {"platform": "tiktok", "account_id": acc.id}]})).json()
+        await c.as_(owner).post(f"/api/cm/groups/{g['id']}/shares", json={"email": "monteur@t.dev", "role": "editor"})
+        inv = (await c.as_(editor).get("/api/cm/invitations")).json()[0]
+        assert (await c.as_(editor).post(f"/api/cm/invitations/{inv['id']}/accept")).status_code == 200
+        r = await c.as_(owner).post("/api/cm/sources", json={"url": _link()})
         assert r.status_code == 200 and r.json()["verified"] is True and r.json()["shared_by"] == "mo•••••@t.dev"
+        await c.as_(owner).delete(f"/api/cm/sources/{r.json()['id']}")
+    # Équipe pas encore migrée (elle a encore des données cm) : ses membres comptent comme avant.
+    boss = await _user(pg_session, "boss@t.dev")
+    teammate = await _user(pg_session, "coequipier@t.dev")
+    org = await _org(pg_session, boss, (teammate, "member"))
+    await _account(pg_session, org=org, by=boss, open_id="lib-team")
+    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
+    await pg_session.commit()
+    drive.sharer = "coequipier@t.dev"
+    async with Client(pg_session) as c:
+        r = await c.as_(boss).post("/api/cm/sources", json={"org_id": org.id, "url": _link()})
+        assert r.status_code == 200 and r.json()["verified"] is True
 
 
 @pytest.mark.real_db
@@ -228,6 +252,9 @@ async def test_team_video_stream_link_works_without_org(pg_session, cmenv, drive
     member = await _user(pg_session, "membre@t.dev")
     outsider = await _user(pg_session, "autre@t.dev")
     org = await _org(pg_session, owner, (member, "member"))
+    from test_tiktok import _account
+    await _account(pg_session, org=org, by=owner, open_id="team-data")    # équipe pas encore migrée : ancien chemin
+    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
     await pg_session.commit()
 
     async def fake_stream(file_id, rng=None):
@@ -511,6 +538,9 @@ async def test_shared_folder_is_linked_automatically(pg_session, cmenv, drive, g
     owner = await _user(pg_session, "chapote@t.dev")
     teammate = await _user(pg_session, "coeq@t.dev")
     org = await _org(pg_session, owner, (teammate, "member"))
+    from test_tiktok import _account
+    await _account(pg_session, org=org, by=owner, open_id="team-data")    # équipe pas encore migrée : ancien chemin
+    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
     await pg_session.commit()
     drive.sharer = "nathan.drive@gmail.com"          # adresse Google différente du compte Chapote
     # Adresse inconnue : rien n'est relié.

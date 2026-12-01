@@ -17,6 +17,7 @@ import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { locale, t } from '../i18n'
 import { platformDef } from '../core/platforms.ts'
+import { homeDrawer } from '../core/spaces.ts'
 
 /** Type de compte attendu (clé i18n du registre commun). */
 const hint = (p: Platform) => platformDef(p).signupHint
@@ -78,7 +79,7 @@ export function IdentityStep({ id, onDone, cta, intro }: { id: Identity; onDone:
 
 export default function Welcome() {
   const nav = useNavigate()
-  const { me, accounts, accountsReady, org, spaces, refresh, signOut, invitationList, setIdentity, config } = useSession()
+  const { me, accounts, accountsReady, spaces, refresh, signOut, invitationList, setIdentity, config } = useSession()
   const [answered, setAnswered] = useState('')
   const [id, setId] = useState<Identity | null>(null)
   const [drive, setDrive] = useState<boolean | null>(null)
@@ -90,7 +91,8 @@ export default function Welcome() {
   useEffect(() => { takeNewAccount(); takeWelcomeReturn() }, [])
   // Serveur pas à jour ou hors ligne : on ne bloque pas, l'étape 1 est simplement sautée.
   useEffect(() => { getIdentity().then(setId).catch(() => setId({ done: true, blocked_until: null, min_age: 15 } as Identity)) }, [])
-  useEffect(() => { getStorages(org).then(s => setDrive(s.storages.length > 0)).catch(() => setDrive(false)) }, [org, spaces])
+  // Mon Drive et mes comptes : toujours dans mon tiroir (null).
+  useEffect(() => { getStorages(null).then(s => setDrive(s.storages.length > 0)).catch(() => setDrive(false)) }, [spaces])
   // Étape de départ : la première qui reste à faire.
   useEffect(() => {
     if (step != null || !id || !accountsReady || drive === null) return
@@ -138,7 +140,7 @@ export default function Welcome() {
                     {connectChoices(config).map(p => {
                       const list = own.filter(a => a.platform === p)
                       return (
-                        <button key={p} type="button" className="card row" style={{ gap: 12, textAlign: 'left', alignItems: 'center' }} onClick={() => leave(() => startOAuth(p, org))}
+                        <button key={p} type="button" className="card row" style={{ gap: 12, textAlign: 'left', alignItems: 'center' }} onClick={() => leave(() => startOAuth(p, homeDrawer(spaces)))}
                                 aria-label={list.length ? t('Ajouter un autre compte {plateforme}', { plateforme: PLATFORM_LABEL[p] }) : t('Connecter {plateforme}', { plateforme: PLATFORM_LABEL[p] })}>
                           <PlatformLogo platform={p} size={32} />
                           <span className="col" style={{ gap: 0, flex: 1, minWidth: 0 }}>
@@ -175,7 +177,7 @@ export default function Welcome() {
                   {drive
                     ? <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => setStep(4)}>{t('Continuer : ma première vidéo')}</button>
                     : <>
-                        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => leave(() => startDriveOAuth(org))}><Icon name="layers" size={18} />{t('Connecter Google Drive')}</button>
+                        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => leave(() => startDriveOAuth(null))}><Icon name="layers" size={18} />{t('Connecter Google Drive')}</button>
                         <button type="button" className="btn btn-ghost btn-block" onClick={() => setStep(4)}>{t('Plus tard')}</button>
                       </>}
                 </>

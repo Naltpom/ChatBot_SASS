@@ -15,12 +15,12 @@ import {
   type AccountRequest, type ManagedAccount, canReconnect, getAllAccounts,
 } from '../api/comptes'
 import { PlatformLogo } from '../components/PlatformLogo'
-import { Avatar, Empty, GroupDot, Icon, Msg, Sheet, Skeleton } from '../components/ui'
+import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { MoreMenu } from '../components/CommentCard'
 import { SearchBox } from '../components/list'
 import { short } from '../format'
-import { useLoad, useRole, useSession } from '../session'
+import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
 import {
   accountKey, applyFilter, bulkTargets, connectChoices, connectEnabled, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
@@ -35,13 +35,14 @@ import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, ty
 import { loadQueue, saveQueue } from './reconnect-store'
 import { CM_PLATFORMS, upgradeOf } from '../platforms'
 import './accounts.css'
+import { GroupAvatar } from '../components/GroupAvatar'
+import { homeDrawer } from '../core/spaces.ts'
 
 // Aides et libellés de connexion par plateforme : registre du site (platforms.ts).
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
 export default function Accounts() {
-  const { org, config, groups, reloadGroups, me, spaces } = useSession()
-  const { canAdmin } = useRole()
+  const { config, groups, reloadGroups, me, spaces } = useSession()
   const loc = useLocation()
   const [params, setParams] = useSearchParams()
   const accounts = useLoad(() => getAllAccounts(), ['all'])
@@ -55,8 +56,10 @@ export default function Accounts() {
   const [q, setQ] = useState('')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
 
-  // Où connecter un nouveau compte : l'espace où j'agis si je l'administre, sinon le mien.
-  const home = canAdmin ? org : null
+  // Où connecter un nouveau compte (ou recevoir un compte transféré ou repris) : mon tiroir ; pendant la transition,
+  // l'équipe qui porte encore mes comptes (`homeDrawer`), sinon il arriverait seul dans mon tiroir vide, avec un autre
+  // Drive (bug Threads du 30/11/2026). Pour le connecter dans le groupe d'une autre personne : la fiche du groupe.
+  const home = homeDrawer(spaces)
   // Déconnectés (gardés jusqu'à « Supprimer les données ») : à part, en bas, hors des outils de la liste.
   const all = useMemo(() => sortAccounts((accounts.data || []).filter(a => !isDisconnected(a))), [accounts.data])
   const gone = useMemo(() => sortAccounts((accounts.data || []).filter(isDisconnected)), [accounts.data])
@@ -425,7 +428,7 @@ function Sections({ list, groups, openKey, onOpen, forceOpen, selection }: {
 }
 
 function SectionTitle({ s }: { s: Section<ManagedAccount> }) {
-  if (s.kind === 'group') return <><GroupDot color={s.group.color} /><span className="ellipsis">{s.group.name}</span></>
+  if (s.kind === 'group') return <><GroupAvatar group={s.group} /><span className="ellipsis">{s.group.name}</span></>
   if (s.kind === 'platform') return <><PlatformLogo platform={s.platform} size={18} /><span>{PLATFORM_LABEL[s.platform]}</span></>
   return <span>{t('Sans groupe')}</span>
 }

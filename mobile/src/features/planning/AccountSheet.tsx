@@ -5,10 +5,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { getAccounts, PLATFORM_LABEL, PLATFORMS, type Account, type Group, type Platform } from '../../lib/api'
 import { useLoad, useSession } from '../../lib/session'
-import { Avatar, Button, Chip, GroupDot, Icon, Msg, PlatformLogo, SearchField, Sheet, Skeleton, Txt } from '../../ui/kit'
+import { Avatar, Button, Chip, Icon, Msg, PlatformLogo, SearchField, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { t } from '../../lib/i18n'
 import { space, useTheme } from '../../ui/theme'
 import { accKey, groupAccounts, unavailable } from './compose'
+import { GroupAvatar } from '../../ui/GroupAvatar'
 
 type Row = { type: 'group'; g: Group; members: Account[] } | { type: 'other' } | { type: 'acc'; a: Account; in: string }
 
@@ -90,7 +91,7 @@ export function AccountSheet({ visible, onClose, picked, onChange, detail, why }
               const full = ok.length > 0 && ok.every(a => picked.includes(accKey(a)))
               return (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: space.md, paddingBottom: 4 }}>
-                  <GroupDot color={r.g.color} />
+                  <GroupAvatar group={r.g} />
                   <Txt bold style={{ flex: 1 }} numberOfLines={1}>{r.g.name}</Txt>
                   <Button small kind="ghost" title={full ? t('Retirer le groupe') : t('Tout le groupe')} disabled={!ok.length} onPress={() => toggleGroup(r.members)} />
                 </View>

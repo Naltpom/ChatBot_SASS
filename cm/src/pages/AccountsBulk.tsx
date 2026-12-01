@@ -8,11 +8,13 @@ import { addAccountsToGroup, PLATFORM_LABEL, startOAuth, type Platform } from '.
 import type { ManagedAccount } from '../api/comptes'
 import type { ManagedGroup } from '../api/partage'
 import { SearchBox } from '../components/list'
-import { Avatar, GroupDot, Icon, Msg, Seg, Sheet } from '../components/ui'
+import { Avatar, Icon, Msg, Seg, Sheet } from '../components/ui'
 import { useSession } from '../session'
 import { t } from '../i18n'
 import { accountKey, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from './accounts-logic'
+import { defaultGroupName } from '../core/groups.ts'
 import { current, finished, itemKey, launch, progress, recordFailure, shouldAutoOpen, skip, type ReconnectQueue } from './reconnect-logic'
+import { GroupAvatar } from '../components/GroupAvatar'
 
 type Flash = { kind: 'ok' | 'info' | 'err'; text: string }
 /** Plafond d'un groupe (MAX_GROUP_ACCOUNTS côté serveur). */
@@ -31,7 +33,8 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
   const [mode, setMode] = useState<'existing' | 'new'>(choices.length ? 'existing' : 'new')
   const [gid, setGid] = useState<number | null>(choices.length === 1 ? choices[0].id : null)
   const [gq, setGq] = useState('')
-  const [name, setName] = useState('')
+  // Nouveau groupe : titre proposé = nom du premier compte qui peut y entrer (modifiable), comme sa photo par défaut.
+  const [name, setName] = useState(() => defaultGroupName(splitForGroup(picked, createOrg).send[0]))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const target = mode === 'existing' ? choices.find(g => g.id === gid) ?? null : null
@@ -73,7 +76,7 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
             {shown.map(g => (
               <label key={g.id} className="check" style={{ alignItems: 'center', paddingTop: 0, minHeight: 44 }}>
                 <input type="radio" name="atg-group" checked={gid === g.id} onChange={() => setGid(g.id)} style={{ marginTop: 0 }} />
-                <GroupDot color={g.color} />
+                <GroupAvatar group={g} size={28} />
                 <span className="grow ellipsis">{g.name}</span>
                 <span className="tiny muted">{n_comptes(g.accounts.length)}</span>
               </label>
@@ -82,6 +85,7 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
         ) : (
           <label className="field">{t('Nom du nouveau groupe')}
             <input className="input" value={name} maxLength={60} onChange={e => setName(e.target.value)} required autoFocus placeholder={t('Ex. Client A, Montage')} />
+            <span className="field-hint">{t('Proposé d’après le premier compte, comme la photo du groupe : modifiables ensuite dans Partage.')}</span>
           </label>
         )}
         {org !== undefined && split.otherOwner.length > 0 && (

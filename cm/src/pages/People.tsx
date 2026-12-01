@@ -1,13 +1,15 @@
 // Partage (/partage) : qui peut voir ou publier sur mes comptes. Action principale : « Donner accès ».
 // En haut, seulement s'il y en a : l'invitation reçue par lien (?lien=), les invitations reçues (?invitation= la met en
-// avant). Puis trois vues, chacune seulement si elle a du contenu : Personnes (tous ceux qui ont accès à ce que je
-// gère : statut, groupes, niveau ; fiche : niveau par groupe, renvoyer, retirer partout), Mes groupes (ceux que j'ai
-// créés ou administre ; fiche : comptes, personnes, invitations), Partagé avec moi (propriétaire, niveau, quitter).
+// avant). Puis trois vues, chacune seulement si elle a du contenu : Personnes (les membres de mes groupes : statut,
+// groupes, niveau ; fiche : niveau par groupe, renvoyer, retirer partout), Mes groupes (ceux que j'ai créés ou
+// administre, avec leur photo ; fiche : photo, titre, description, comptes, membres, invitations), Partagé avec moi
+// (les groupes d'autres personnes dont je suis membre, par propriétaire ; quitter).
+// Partager = ajouter quelqu'un à un groupe (fusion du 01/12/2026) : plus d'accès « tous les comptes » ni de compte seul.
 // ?groupe=<id> ouvre la fiche du groupe, ?personne=<e-mail> celle de la personne, ?vue= choisit la vue.
 // Sans session, /partage?… passe par la connexion ou l'inscription (?suite=) puis revient ici.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { getInvitations, removeGroupShare, type CmRole } from '../api'
+import { getInvitations, removeGroupShare } from '../api'
 import { Invitations } from '../components/Invitations'
 import {
   acceptInviteLink, getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, previewInviteLink, removeEverywhere,
@@ -18,10 +20,12 @@ import {
   filterPeople, hasPending, listTools, peopleByGroup, readParams, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View,
 } from '../components/groups-logic'
 import { SearchBox } from '../components/list'
-import { Avatar, Empty, GroupDot, Icon, Msg, Sheet, Skeleton } from '../components/ui'
+import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
+import { GroupAvatar, GroupAvatarOf } from '../components/GroupAvatar'
+import { canLeaveAll, sharedGroupDescription } from '../core/groups.ts'
 
 const n_comptes = (n: number) => (n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n }))
 type Note = { kind: 'ok' | 'err' | 'info'; text: string } | null
@@ -49,10 +53,11 @@ function LinkInvite({ token, onDone, onClose }: { token: string; onDone: (text: 
       {!d && !info.error && <Skeleton h={48} />}
       {d && (
         <div className="row-nw" style={{ gap: 10 }}>
-          <GroupDot color={d.group_color} />
+          <GroupAvatarOf id={d.group_id} name={d.group_name} color={d.group_color} avatar_url={d.group_avatar_url} size={36} known />
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="strong ellipsis">{d.group_name}</div>
             <div className="tiny muted">{[d.owner && t('De {owner}', { owner: d.owner }), n_comptes(d.accounts), t(d.role_label)].filter(Boolean).join(' · ')}</div>
+            {d.group_description && <div className="tiny muted" style={{ whiteSpace: 'pre-line' }}>{d.group_description}</div>}
           </div>
         </div>
       )}
@@ -122,7 +127,6 @@ function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose: () =>
     catch (e) { setErr((e as Error).message) } finally { setBusy(null) }
   }
   const who = p.name || p.email
-  const legacyEditable = p.can_manage && p.groups.length === 0 && p.other_access.some(o => !o.owner && !o.team_admin)
   return (
     <Sheet title={who} onClose={onClose} labelledBy="ps-title">
       <p className="small muted" style={{ margin: '-8px 0 0' }}>{p.name ? `${p.email} · ` : ''}{t(STATUS_NAME[p.status])}{!p.has_account ? ` · ${t('pas encore de compte Chapote')}` : ''}</p>
@@ -133,10 +137,10 @@ function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose: () =>
           <h3 id="ps-groups" className="small strong" style={{ margin: 0 }}>{t('Groupes')}</h3>
           <ul className="list">
             {p.groups.map(g => (
-              <ShareRow key={g.share_id} lead={<GroupDot color={g.group_color} />} title={g.group_name} sub={`${n_comptes(g.accounts)} · ${t(STATUS_NAME[g.status])}`}
+              <ShareRow key={g.share_id} lead={<GroupAvatarOf id={g.group_id} name={g.group_name} color={g.group_color} avatar_url={g.group_avatar_url} size={28} />} title={g.group_name} sub={`${n_comptes(g.accounts)} · ${t(STATUS_NAME[g.status])}`}
                         busy={busy === `x${g.share_id}`} removeLabel={t('Retirer de {group}', { group: g.group_name })}
                         onRemove={p.can_manage ? async () => await confirmDialog({ message: t('Retirer l’accès de {email} au groupe « {group} » ?', { email: p.email, group: g.group_name }), confirmLabel: t('Retirer l’accès'), danger: true })
-                          && run(`x${g.share_id}`, () => removeGroupShare(g.group_id, g.share_id), t('Accès retiré.'), p.groups.length === 1 && !p.other_access.length) : undefined}
+                          && run(`x${g.share_id}`, () => removeGroupShare(g.group_id, g.share_id), t('Accès retiré.'), p.groups.length === 1) : undefined}
                         controls={<>
                           <RoleSelect value={g.role} label={t('Niveau sur {group}', { group: g.group_name })} disabled={!p.can_manage || g.status === 'declined' || busy === `r${g.share_id}`}
                             onChange={r => run(`r${g.share_id}`, () => setPersonRole(p.email, r, [g.group_id]), t('Niveau sur « {group} » : {role}.', { group: g.group_name, role: t(ROLE_NAME[r]) }))} />
@@ -144,25 +148,6 @@ function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose: () =>
                             onChange={v => run(`k${g.share_id}`, () => setPersonRole(p.email, g.role, [g.group_id], v),
                               v ? t('Peut modifier les mots-clés de « {group} ».', { group: g.group_name }) : t('Ne peut plus modifier les mots-clés de « {group} ».', { group: g.group_name }))} />
                         </>} />
-            ))}
-          </ul>
-        </section>
-      )}
-      {p.other_access.length > 0 && (
-        <section className="col" style={{ gap: 4 }} aria-labelledby="ps-other">
-          <h3 id="ps-other" className="small strong" style={{ margin: 0 }}>{t('Autres accès')}</h3>
-          <ul className="list">
-            {p.other_access.map(o => (
-              <li key={o.org_id} style={{ flexWrap: 'wrap', padding: '8px 0' }}>
-                <span className="grow col" style={{ minWidth: 0, gap: 0, flex: '1 1 150px' }}>
-                  <span className="small strong">{o.owner ? t('Propriétaire des comptes') : o.all ? t('Tous les comptes') : n_comptes(o.accounts)}</span>
-                  <span className="tiny muted">{o.pending ? t('En attente') : t('A accepté')}{!o.all && !o.owner ? ` · ${t('partage d’avant les groupes')}` : ''}</span>
-                </span>
-                {legacyEditable && !o.owner && !o.team_admin
-                  ? <RoleSelect value={o.role} label={t('Niveau')} noAdmin={o.all} disabled={busy === `o${o.org_id}`}
-                                onChange={r => run(`o${o.org_id}`, () => setPersonRole(p.email, r as CmRole), t('Niveau mis à jour.'))} />
-                  : <span className="tiny muted">{t(o.role_label)}</span>}
-              </li>
             ))}
           </ul>
         </section>
@@ -207,10 +192,11 @@ function GroupsView({ groups, people, canCreate, onOpen, onCreate }: { groups: M
               <li key={g.id}>
                 <button type="button" className="row-nw grow" onClick={() => onOpen(g)}
                         style={{ border: 0, background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer', padding: 0, gap: 12, minWidth: 0, minHeight: 44 }}>
-                  <GroupDot color={g.color} />
+                  <GroupAvatar group={g} size={36} />
                   <span className="grow col" style={{ minWidth: 0, gap: 0 }}>
                     <span className="strong ellipsis">{g.name}</span>
-                    <span className="tiny muted">{n_comptes(g.accounts.length)} · {n === 0 ? t('pas partagé') : n > 1 ? t('{n} personnes', { n }) : t('{n} personne', { n })}</span>
+                    <span className="tiny muted">{n_comptes(g.accounts.length)} · {n === 0 ? t('pas partagé') : n > 1 ? t('{n} membres', { n }) : t('{n} membre', { n })}</span>
+                    {g.description && <span className="tiny muted ellipsis">{g.description}</span>}
                   </span>
                   <Icon name="right" size={16} />
                 </button>
@@ -228,7 +214,7 @@ function GroupsView({ groups, people, canCreate, onOpen, onCreate }: { groups: M
 // ---------------------------------------------------------------------------
 
 function WithMeView({ list, onChanged }: { list: SharedWithMe[]; onChanged: (text: string) => void }) {
-  const { refresh, reloadGroups } = useSession()
+  const { refresh, reloadGroups, groups } = useSession()
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const leave = async (key: string, question: string, org: number, group?: number) => {
@@ -247,24 +233,18 @@ function WithMeView({ list, onChanged }: { list: SharedWithMe[]; onChanged: (tex
             <div className="row-nw" style={{ gap: 10 }}>
               <Avatar src={null} name={owner} />
               <div className="grow" style={{ minWidth: 0 }}>
-                <div className="strong ellipsis">{t('De {owner}', { owner })}</div>
+                <div className="strong ellipsis">{t('Comptes de {name}', { name: owner })}</div>
                 <div className="tiny muted">{n_comptes(s.accounts)} · {t(s.role_label)}</div>
               </div>
             </div>
             <ul className="list">
-              {s.full_access && (
-                <li style={{ padding: '8px 0' }}>
-                  <Icon name="users" size={16} />
-                  <span className="grow small">{t('Tous ses comptes')}</span>
-                  <span className="tiny muted">{t(s.full_access.role_label)}</span>
-                </li>
-              )}
               {s.groups.map(g => (
                 <li key={g.share_id} style={{ flexWrap: 'wrap', padding: '8px 0' }}>
-                  <GroupDot color={g.group_color} />
+                  <GroupAvatarOf id={g.group_id} name={g.group_name} color={g.group_color} avatar_url={g.group_avatar_url} size={28} />
                   <span className="grow col" style={{ minWidth: 0, gap: 0, flex: '1 1 150px' }}>
                     <span className="small strong ellipsis">{g.group_name}</span>
                     <span className="tiny muted">{n_comptes(g.accounts)} · {t(g.role_label)}</span>
+                    {sharedGroupDescription(g, groups) && <span className="tiny muted ellipsis">{sharedGroupDescription(g, groups)}</span>}
                   </span>
                   <button type="button" className="btn btn-sm btn-ghost" disabled={busy === `g${g.group_id}`}
                           onClick={() => leave(`g${g.group_id}`, t('Quitter « {group} » ? Vous n’aurez plus accès à ses comptes.', { group: g.group_name }), s.org_id, g.group_id)}>
@@ -273,7 +253,7 @@ function WithMeView({ list, onChanged }: { list: SharedWithMe[]; onChanged: (tex
                 </li>
               ))}
             </ul>
-            {(s.full_access || s.groups.length > 1) && (
+            {canLeaveAll(s) && (
               <button type="button" className="btn btn-sm btn-ghost btn-danger" style={{ alignSelf: 'flex-start' }} disabled={busy === `o${s.org_id}`}
                       onClick={() => leave(`o${s.org_id}`, t('Ne plus avoir accès à rien de ce que {owner} partage avec vous ?', { owner }), s.org_id)}>
                 {t('Tout quitter')}
@@ -324,7 +304,7 @@ function DisplayName() {
 // ---------------------------------------------------------------------------
 
 export default function People() {
-  const { groups, accounts, spaces, reloadGroups } = useSession()
+  const { groups, accounts, reloadGroups } = useSession()
   const [params, setParams] = useSearchParams()
   const p = readParams(params)
   const people = useLoad(() => getSharingPeople(), [])
@@ -341,7 +321,7 @@ export default function People() {
   useEffect(() => { reloadGroups().catch(() => {}).finally(() => setGroupsRead(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = (groups as ManagedGroup[]).filter(g => g.can_share)
-  const shareable = shareableAccounts(accounts, spaces)
+  const shareable = shareableAccounts(accounts)
   const peopleList = people.data || []
   const withMeList = withMe.data || []
   const invList = inv.data || []

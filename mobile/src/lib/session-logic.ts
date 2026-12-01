@@ -56,3 +56,35 @@ export function isChallenge(r: unknown): r is { twofa_required: true; challenge:
   const x = r as { twofa_required?: unknown; challenge?: unknown } | null
   return !!x && x.twofa_required === true && typeof x.challenge === 'string'
 }
+
+/** Sélection gardée avant la fusion du 01/12/2026 : `org:N/group:G` devient `group:G` (le groupe choisi reste),
+ *  `perso` et `org:N` deviennent « Tous ». */
+export function normalizeSel(v: unknown[]): string[] {
+  const out: string[] = []
+  for (const x of v) {
+    if (typeof x !== 'string') continue
+    const g = /(?:^|\/)group:(\d{1,10})$/.exec(x)
+    const tok = g ? `group:${g[1]}` : x === 'perso' || x.startsWith('org:') ? 'all' : x
+    if (!out.includes(tok)) out.push(tok)
+  }
+  const kept = out.length > 1 ? out.filter(x => x !== 'all') : out
+  return kept.length ? kept : ['all']
+}
+
+/** Tiroir des écritures (bibliothèque, mots-clés, Drive…) pour la sélection affichée : celui du compte ou des groupes
+ *  choisis s'ils sont tous dans un même tiroir, sinon `home` (mon tiroir ; pendant la transition, l'équipe qui porte
+ *  encore mes comptes : `homeDrawer`, src/core/spaces.ts). Un compte ou un groupe inconnu compte pour `home`. */
+export function selectionDrawer(sel: string[], accounts: { platform: string; id: number; org_id?: number | null }[],
+  groups: { id: number; org_id?: number | null }[], home: number | null): number | null {
+  const orgs = new Set<number | null>()
+  for (const tok of sel) {
+    if (tok.startsWith('acc:')) {
+      const a = accounts.find(x => `acc:${x.platform}:${x.id}` === tok)
+      orgs.add(a ? a.org_id ?? null : home)
+    } else if (tok.startsWith('group:')) {
+      const g = groups.find(x => `group:${x.id}` === tok)
+      orgs.add(g ? g.org_id ?? null : home)
+    } else orgs.add(home)
+  }
+  return orgs.size === 1 ? [...orgs][0] : home
+}

@@ -13,12 +13,13 @@ import {
 } from '../api'
 import { linkOk, LINK_EXAMPLE, manualTexts } from '../manual'
 import { PlatformLogo } from '../components/PlatformLogo'
-import { GroupDot, Icon, Msg, Sheet } from '../components/ui'
+import { Icon, Msg, Sheet } from '../components/ui'
 import { confirmDialog, type ConfirmOptions } from '../components/confirm'
 import { fmtDateTime, fmtDuration, fmtTime, num, short, toLocalInput } from '../format'
 import { useSession } from '../session'
 import { t } from '../i18n'
 import { can, cmPlatform, isPlatform, platformDef } from '../platforms'
+import { GroupAvatar } from '../components/GroupAvatar'
 
 export interface Group_ { key: string; items: CalendarItem[]; at: string; title: string | null }
 type State = 'done' | 'planned' | 'failed'
@@ -380,7 +381,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
               <button type="button" className="vfull-x" aria-label={t('Fermer')} onClick={closePlayer} autoFocus><Icon name="close" size={22} /></button>
             </div>, document.body)}
           <div className="col" style={{ gap: 6, minWidth: 0 }}>
-            {group && <span className="row-nw tiny strong" style={{ gap: 6 }}><GroupDot color={group.color} />{group.name}</span>}
+            {group && <span className="row-nw tiny strong" style={{ gap: 6 }}><GroupAvatar group={group} />{group.name}</span>}
             <h2 className="pub-title">{title}</h2>
             <span className="small muted">{fmtDateTime(g.at)}{duration ? ` · ${fmtDuration(duration)}` : ''}</span>
             {fiche && <Link className="linkbtn" to={`/videos/${fiche.id}`}>{t('Fiche vidéo : stats et commentaires')}</Link>}

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import CmGroup, CmGroupAccount, CmMemberRole, CmPost, CmTarget, CmTransfer
 from src.models.tiktok import TikTokAccount
-from src.models.user import Invitation, Membership
+from src.models.user import Invitation, Membership, Organization
 
 from test_cm import _ig_routine, _tt_target, _send, cmenv  # noqa: F401  (fixture)
 from test_tiktok import Client, _account, _org, _state, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
@@ -81,27 +81,35 @@ async def test_roles_and_group_scope(pg_session, cmenv, tiktok):
         assert (await hv.post(f"/api/cm/targets/{hidden.id}/cancel")).status_code == 403
         spaces = {s["org_id"]: s for s in (await hv.get("/api/cm/spaces")).json()}
         assert spaces[org.id]["cm_role"] == "viewer"
-        # Seul un admin d'équipe invite.
-        assert (await hv.post(f"/api/cm/team/{org.id}/members", json={"email": "x@t.dev"})).status_code == 403
+        # cm n'invite plus à une équipe (partager = ajouter à un groupe) : ancienne route fermée pour tous.
+        assert (await hv.post(f"/api/cm/team/{org.id}/members", json={"email": "x@t.dev"})).status_code == 410
 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_invite_existing_and_new_people(pg_session, cmenv):
+    """cm ne crée plus d'équipe ni n'y invite (410, avec la marche à suivre) ; une équipe qui a encore des données cm
+    (avant la migration) se gère toujours : rôles, invitation annulée, membre retiré, jamais le dernier admin."""
     boss = await _user(pg_session, "boss@t.dev")
     known = await _user(pg_session, "known@t.dev")
+    org = await _org(pg_session, boss, (known, "member"))
+    pg_session.add(CmGroup(organization_id=org.id, name="Équipe"))
+    pg_session.add(Invitation(organization_id=org.id, email="nouveau@t.dev", role="member"))
+    pg_session.add_all([CmMemberRole(organization_id=org.id, email="known@t.dev", role="viewer"),
+                        CmMemberRole(organization_id=org.id, email="nouveau@t.dev", role="editor")])
     await pg_session.commit()
+    org_id = org.id
     async with Client(pg_session) as c:
         h = c.as_(boss)
-        org_id = (await h.post("/api/cm/team", json={"name": "Studio"})).json()["org_id"]
-        r = await h.post(f"/api/cm/team/{org_id}/members", json={"email": "Known@t.dev", "role": "viewer"})
-        assert r.status_code == 200 and r.json()["joined"] is True
-        r = await h.post(f"/api/cm/team/{org_id}/members", json={"email": "nouveau@t.dev", "role": "editor"})
-        assert r.status_code == 200 and r.json()["joined"] is False
-        assert (await h.post(f"/api/cm/team/{org_id}/members", json={"email": "known@t.dev"})).status_code == 409
+        for r in (await h.post("/api/cm/team", json={"name": "Studio"}),
+                  await h.post(f"/api/cm/team/{org_id}/members", json={"email": "autre@t.dev", "role": "viewer"})):
+            assert r.status_code == 410 and "Partage" in r.json()["detail"] and "équipe" not in r.json()["detail"]
+        assert (await pg_session.execute(select(Organization).where(Organization.name == "Studio"))).first() is None
         team = (await h.get(f"/api/cm/team?org_id={org_id}")).json()
         assert {m["email"]: m["cm_role"] for m in team["members"]}["known@t.dev"] == "viewer"
         assert [(i["email"], i["cm_role"]) for i in team["invitations"]] == [("nouveau@t.dev", "editor")]
+        r = await h.patch(f"/api/cm/team/{org_id}/members/known@t.dev", json={"role": "editor"})
+        assert r.status_code == 200, r.text
         inv = (await pg_session.execute(select(Invitation))).scalar_one()
         assert (await h.delete(f"/api/cm/team/{org_id}/invitations/{inv.id}")).status_code == 200
         assert (await h.delete(f"/api/cm/team/{org_id}/members/{known.id}")).status_code == 200
@@ -153,6 +161,9 @@ async def test_account_connected_elsewhere_is_refused_then_claimed(pg_session, c
 async def test_own_other_space_and_direct_transfer_splits_mixed_posts(pg_session, cmenv, tiktok):
     u = await _user(pg_session, "a@t.dev")
     org = await _org(pg_session, u)
+    # Équipe qui a encore des données cm (transition, avant la migration) : elle garde l'ancien chemin.
+    await _account(pg_session, org=org, by=u, open_id="oid-team")
+    pg_session.add(CmGroup(organization_id=org.id, name="Équipe"))
     acc = await _account(pg_session, owner=u, open_id="oid-1")
     other = await _account(pg_session, owner=u, open_id="oid-2")
     await pg_session.commit()
@@ -228,8 +239,8 @@ async def _accept_all(c, who):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_share_account_from_personal_space(pg_session, cmenv, tiktok):
-    """Ancienne route /shares (app d'avant la page Partage) : un compte seul passe par le groupe « Accès de … »,
-    à accepter ; PATCH /people ne fait plus que réduire ou changer le niveau."""
+    """Ancienne route /shares (app d'avant la page Partage) : un compte seul passe par le groupe visible « Accès de … »
+    de mon tiroir, à accepter, sans créer d'équipe ; PATCH /people ne fait plus que réduire ou changer le niveau."""
     me = await _user(pg_session, "moi@t.dev")
     friend = await _user(pg_session, "ami@t.dev")
     a1 = await _account(pg_session, owner=me, open_id="p1")
@@ -240,59 +251,73 @@ async def test_share_account_from_personal_space(pg_session, cmenv, tiktok):
         await _plan(c.as_(me), [_tt_target(a1.id, scheduled_at=later)])
         sp = (await c.as_(me).get("/api/cm/spaces")).json()
         assert sp[0]["org_id"] is None and sp[0]["accounts"] == 2
-        # Partager un compte : l'espace perso devient partageable, tout y passe ; l'ami est invité.
+        # Partager un compte : il entre dans un groupe visible de mon tiroir ; aucune équipe, rien ne déménage.
         r = await c.as_(me).post("/api/cm/shares", json={"email": "ami@t.dev", "role": "editor", "platform": "tiktok", "account_id": a1.id})
         assert r.status_code == 200, r.text
-        org_id = r.json()["org_id"]
-        assert org_id and r.json()["invited"] is False and "Invitation envoyée à ami@t.dev" in r.json()["message"]
+        assert r.json()["org_id"] is None and r.json()["invited"] is False and "Invitation envoyée à ami@t.dev" in r.json()["message"]
+        assert (await pg_session.execute(select(Organization))).scalars().all() == []
+        assert (await pg_session.execute(select(Membership))).scalars().all() == []
         await pg_session.refresh(a2)
-        assert a2.organization_id == org_id and a2.owner_user_id is None
-        assert len((await c.as_(me).get(f"/api/cm/posts?org_id={org_id}")).json()) == 1
-        sp = {s["org_id"]: s for s in (await c.as_(me).get("/api/cm/spaces")).json()}
-        assert sp[None]["accounts"] == 0 and sp[org_id]["accounts"] == 2 and sp[org_id]["owner"] is True
+        assert a2.organization_id is None and a2.owner_user_id == me.id
+        assert len((await c.as_(me).get("/api/cm/posts")).json()) == 1
+        sp = (await c.as_(me).get("/api/cm/spaces")).json()
+        assert [(s["org_id"], s["accounts"], s["owner"]) for s in sp] == [(None, 2, True)]
+        groups = (await c.as_(me).get("/api/cm/groups")).json()
+        assert [(g["name"], g["mine"]) for g in groups] == [("Accès de ami@t.dev", True)]
 
-        # Rien avant d'accepter ; ensuite, seulement le compte partagé.
+        # Rien avant d'accepter ; ensuite, seulement le compte partagé, dans le tiroir -<moi>.
+        drawer = -me.id
         assert (await c.as_(friend).get("/api/cm/accounts?scope=all")).json() == []
+        assert (await c.as_(friend).get(f"/api/cm/accounts?org_id={drawer}")).status_code == 404
         inv = (await c.as_(friend).get("/api/cm/invitations")).json()
-        assert [(i["group_name"], i["accounts"], i["role"]) for i in inv] == [("Accès de ami@t.dev", 1, "editor")]
+        assert [(i["group_name"], i["accounts"], i["role"], i["org_id"]) for i in inv] == [("Accès de ami@t.dev", 1, "editor", drawer)]
         await _accept_all(c, friend)
-        assert [a["id"] for a in (await c.as_(friend).get(f"/api/cm/accounts?org_id={org_id}")).json()] == [a1.id]
+        assert (await pg_session.execute(select(Membership))).scalars().all() == []
+        assert [a["id"] for a in (await c.as_(friend).get(f"/api/cm/accounts?org_id={drawer}")).json()] == [a1.id]
         sf = {s["org_id"]: s for s in (await c.as_(friend).get("/api/cm/spaces")).json()}
-        assert sf[org_id]["owner_name"] and sf[org_id]["cm_role"] == "editor"
-        assert (await c.as_(friend).post("/api/cm/shares", json={"org_id": org_id, "email": "x@t.dev", "platform": "tiktok", "account_id": a1.id})).status_code == 403
+        assert sf[drawer]["owner_name"] == "moi" and sf[drawer]["cm_role"] == "editor" and sf[drawer]["owner"] is False
+        assert sf[drawer]["name"] == "Comptes de moi" and sf[drawer]["accounts"] == 1
+        assert (await c.as_(friend).post("/api/cm/shares", json={"org_id": drawer, "email": "x@t.dev", "platform": "tiktok", "account_id": a1.id})).status_code == 403
 
         # Deuxième partage : même groupe, déjà accepté, accès tout de suite.
-        r = await c.as_(me).post("/api/cm/shares", json={"org_id": org_id, "email": "ami@t.dev", "role": "editor", "platform": "tiktok", "account_id": a2.id})
+        r = await c.as_(me).post("/api/cm/shares", json={"email": "ami@t.dev", "role": "editor", "platform": "tiktok", "account_id": a2.id})
         assert r.status_code == 200 and r.json()["message"] == "Accès de ami@t.dev mis à jour."
-        assert len((await c.as_(friend).get(f"/api/cm/accounts?org_id={org_id}")).json()) == 2
-        acc = await c.as_(me).get(f"/api/cm/shares/tiktok/{a2.id}?org_id={org_id}")
+        assert len((await c.as_(friend).get(f"/api/cm/accounts?org_id={drawer}")).json()) == 2
+        acc = await c.as_(me).get(f"/api/cm/shares/tiktok/{a2.id}")
         assert {p["email"] for p in acc.json()} == {"moi@t.dev", "ami@t.dev"}
         g_id = r.json()["group_id"]
 
         # Filtre compte unique.
-        assert len((await c.as_(me).get(f"/api/cm/accounts?org_id={org_id}&account=tiktok:{a2.id}")).json()) == 1
-        assert (await c.as_(me).get(f"/api/cm/accounts?org_id={org_id}&account=tiktok:x")).status_code == 400
+        assert len((await c.as_(me).get(f"/api/cm/accounts?account=tiktok:{a2.id}")).json()) == 1
+        assert (await c.as_(me).get("/api/cm/accounts?account=tiktok:x")).status_code == 400
 
         # Personnes : changer de niveau oui ; étendre non (message traduit) ; réduire oui ; retirer.
-        ppl = (await c.as_(me).get(f"/api/cm/people?org_id={org_id}")).json()
+        ppl = (await c.as_(me).get("/api/cm/people")).json()
         assert ppl["can_manage"] and {p["email"]: p["role"] for p in ppl["people"]} == {"moi@t.dev": "admin", "ami@t.dev": "editor"}
         friend_row = next(p for p in ppl["people"] if p["email"] == "ami@t.dev")
         assert friend_row["scope"] == {"all": False, "groups": [g_id], "accounts": []}
-        r = await c.as_(me).patch("/api/cm/people", json={"org_id": org_id, "email": "ami@t.dev", "role": "viewer", "all": False, "groups": [g_id]})
+        assert {p["email"] for p in (await c.as_(friend).get(f"/api/cm/people?org_id={drawer}")).json()["people"]} == {"moi@t.dev", "ami@t.dev"}
+        r = await c.as_(me).patch("/api/cm/people", json={"email": "ami@t.dev", "role": "viewer", "all": False, "groups": [g_id]})
         assert r.status_code == 200, r.text
         caps = {x["key"]: x["role"] for x in (await c.as_(friend).get("/api/cm/me/capabilities")).json()["accounts"]}
         assert caps == {f"tiktok:{a1.id}": "viewer", f"tiktok:{a2.id}": "viewer"}
         for extend in ({"all": True}, {"all": False, "groups": [g_id], "accounts": [f"tiktok:{a1.id}"]}):
-            r = await c.as_(me).patch("/api/cm/people", json={"org_id": org_id, "email": "ami@t.dev", "role": "viewer", **extend},
+            r = await c.as_(me).patch("/api/cm/people", json={"email": "ami@t.dev", "role": "viewer", **extend},
                                       headers={"X-Chapote-Lang": "en"})
             assert r.status_code == 400 and "update the app" in r.json()["detail"]
-        r = await c.as_(me).patch("/api/cm/people", json={"org_id": org_id, "email": "ami@t.dev", "role": "viewer", "all": False, "groups": []})
+        # Lecture seule : il ne modifie pas les personnes du tiroir.
+        assert (await c.as_(friend).patch("/api/cm/people", json={"org_id": drawer, "email": "ami@t.dev", "role": "viewer",
+                                                                    "all": False, "groups": [g_id]})).status_code == 403
+        r = await c.as_(me).patch("/api/cm/people", json={"email": "ami@t.dev", "role": "viewer", "all": False, "groups": []})
         assert r.status_code == 200
-        assert (await c.as_(friend).get(f"/api/cm/accounts?org_id={org_id}")).json() == []
-        assert (await c.as_(me).patch("/api/cm/people", json={"org_id": org_id, "email": "moi@t.dev", "role": "viewer"})).status_code == 400
-        assert (await c.as_(me).post("/api/cm/people/remove", json={"org_id": org_id, "email": "moi@t.dev"})).status_code == 400
-        assert (await c.as_(me).post("/api/cm/people/remove", json={"org_id": org_id, "email": "ami@t.dev"})).status_code == 200
-        assert (await c.as_(friend).get(f"/api/cm/accounts?org_id={org_id}")).status_code in (403, 404)
+        assert (await c.as_(friend).get(f"/api/cm/accounts?org_id={drawer}")).status_code == 404
+        assert (await c.as_(me).patch("/api/cm/people", json={"email": "moi@t.dev", "role": "viewer"})).status_code == 400
+        assert (await c.as_(me).post("/api/cm/people/remove", json={"email": "moi@t.dev"})).status_code == 400
+        assert (await c.as_(me).post("/api/cm/people/remove", json={"email": "ami@t.dev"})).status_code == 404   # plus rien
+        await c.as_(me).post("/api/cm/shares", json={"email": "ami@t.dev", "role": "viewer", "platform": "tiktok", "account_id": a1.id})
+        assert (await c.as_(me).post("/api/cm/people/remove", json={"email": "ami@t.dev"})).status_code == 200
+        assert (await c.as_(friend).get("/api/cm/invitations")).json() == []
+        assert (await c.as_(friend).get(f"/api/cm/accounts?org_id={drawer}")).status_code in (403, 404)
 
 
 @pytest.mark.real_db

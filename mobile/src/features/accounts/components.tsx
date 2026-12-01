@@ -9,11 +9,12 @@ import {
 } from '../../lib/api'
 import { short } from '../../lib/format'
 import { canReconnect, type ManagedAccount } from '../../lib/api-comptes'
-import { Avatar, Button, Card, Chip, Field, GroupDot, Icon, Msg, PlatformLogo, Row, Sheet, Txt } from '../../ui/kit'
+import { Avatar, Button, Card, Chip, Field, Icon, Msg, PlatformLogo, Row, Sheet, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { t } from '../../lib/i18n'
 import { upgradeOf } from '../../lib/platforms'
+import { GroupAvatar } from '../../ui/GroupAvatar'
 import {
   akey, filterChips, initiallyOpen, isEmail, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Filter, type Section,
 } from './logic'
@@ -132,7 +133,7 @@ export function Sections({ list, groups, onOpen, forceOpen, selection }: { list:
 }
 
 function SectionTitle({ s }: { s: Section<ManagedAccount> }) {
-  if (s.kind === 'group') return <><GroupDot color={s.group.color} /><Txt bold numberOfLines={1} style={{ flexShrink: 1 }}>{s.group.name}</Txt></>
+  if (s.kind === 'group') return <><GroupAvatar group={s.group} /><Txt bold numberOfLines={1} style={{ flexShrink: 1 }}>{s.group.name}</Txt></>
   if (s.kind === 'platform') return <><PlatformLogo platform={s.platform} size={18} /><Txt bold>{PLATFORM_LABEL[s.platform]}</Txt></>
   return <Txt bold>{t('Sans groupe')}</Txt>
 }

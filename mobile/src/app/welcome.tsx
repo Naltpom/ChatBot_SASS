@@ -7,7 +7,7 @@ import { openAuthorize, PLATFORM_LABEL, startOAuth, type Platform } from '../lib
 import { STEPS } from '../lib/onboarding'
 import { setExplored } from '../lib/explore'
 import { useSession } from '../lib/session'
-import { StepHeader, StickyFooter, useOwnAccounts, useSetupOrg, useSharedAccounts } from '../features/steps'
+import { StepHeader, StickyFooter, useOwnAccounts, useSharedAccounts } from '../features/steps'
 import { InvitationCard } from '../ui/ScopeBar'
 import { JoinByLink } from '../features/people/JoinByLink'
 import { Missing, StepProgress } from '../ui/Progress'
@@ -23,7 +23,7 @@ export default function Welcome() {
   const router = useRouter()
   const { c } = useTheme()
   const { me, signOut, refresh, invitations, config } = useSession()
-  const org = useSetupOrg()
+  const org = null                                   // un nouveau compte va toujours dans mon tiroir
   const own = useOwnAccounts()
   const shared = useSharedAccounts()
   const [err, setErr] = useState<string | null>(null)
@@ -53,7 +53,7 @@ export default function Welcome() {
       </View>
       {invitations.length ? (
         <View style={{ gap: space.sm }}>
-          <Txt bold>{t('Une équipe vous attend')}</Txt>
+          <Txt bold>{t('Un groupe vous attend')}</Txt>
           {invitations.map(i => <InvitationCard key={i.id} inv={i} />)}
         </View>
       ) : null}
