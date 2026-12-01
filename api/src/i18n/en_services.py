@@ -190,9 +190,10 @@ EN = {
         "TikTok doesn't give apps like Chapote access to comments. Reply in the TikTok app.",
     "Les messages de ce compte (géré par la routine) se lisent dans Instagram.":
         "Messages for this account (managed by the routine) are read in Instagram.",
-    "Réponse privée : Instagram seulement.": "Private reply: Instagram only.",
-    "Instagram n'autorise la réponse privée que 7 jours après le commentaire : écrivez-lui depuis Instagram.":
-        "Instagram only allows a private reply within 7 days of the comment. Message them from Instagram.",
+    "Réponse privée : Instagram et Pages Facebook seulement.": "Private reply: Instagram and Facebook Pages only.",
+    # {} = libellé de la plateforme (Instagram, Facebook), cm_inbox.act.
+    "{} n'autorise la réponse privée que 7 jours après le commentaire : écrivez-lui depuis {}.":
+        "{} only allows a private reply within 7 days of the comment. Message them from {}.",
     "Une réponse privée a déjà été envoyée pour ce commentaire.": "A private reply was already sent for this comment.",
 
     # ---- cm_assistant.py / cm_mcp.py : assistant IA (erreurs renvoyées)

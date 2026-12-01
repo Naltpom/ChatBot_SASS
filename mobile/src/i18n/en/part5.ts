@@ -147,6 +147,16 @@ const EN: Record<string, string> = {
   'Nouvelle version prête': 'New version ready',
   'Redémarrer': 'Restart',
 
+  // lib/store-update.tsx
+  'Une mise à jour est disponible': 'An update is available',
+  'Mise à jour nécessaire': 'Update required',
+  'Elle se télécharge sans quitter l’app, puis l’app redémarre toute seule.': 'It downloads without leaving the app, then the app restarts on its own.',
+  'Mettez à jour depuis l’App Store, sans la chercher.': 'Update from the App Store, no searching needed.',
+  'Ouvrez l’App Store, cherchez « Chapote CM » et touchez « Mettre à jour ».': 'Open the App Store, search for “Chapote CM” and tap “Update”.',
+  'Téléchargement en cours… Vous pouvez continuer à utiliser l’app.': 'Downloading… You can keep using the app.',
+  'Installation : l’app va redémarrer toute seule.': 'Installing: the app will restart on its own.',
+  'Télécharger': 'Download',
+
   // lib/app-icon.ts, lib/appearance-sync.tsx
   'Icône {color} ?': 'Use the {color} icon?',
   'Sur certains téléphones, l’app redémarre pour changer d’icône : vous reviendrez ici. L’icône peut mettre quelques secondes à changer sur l’écran d’accueil.': 'On some phones, the app restarts to change its icon: you’ll come back here. The icon may take a few seconds to update on the home screen.',

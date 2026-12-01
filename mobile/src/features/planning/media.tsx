@@ -1,12 +1,15 @@
-// Média 9:16 d'une publication : vignette, puis lecture de la vidéo (expo-video) avec la session de l'app.
+// Média 9:16 d'une publication : vignette, puis lecture de la vidéo (expo-video) avec la session de l'app ; image,
+// carrousel ou texte (Threads, Facebook) : l'image ou un aperçu du texte, jamais l'icône vidéo (mediaPreview).
 import { Image } from 'expo-image'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useEffect, useState } from 'react'
 import { Linking, Modal, Pressable, StatusBar, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { MediaPreview } from '../../core/planning-actions.ts'
+import type { Platform } from '../../lib/api'
 import { API_URL, authHeaders } from '../../lib/http'
 import { t } from '../../lib/i18n'
-import { Icon } from '../../ui/kit'
+import { Icon, PlatformLogo, Txt } from '../../ui/kit'
 import { radius, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 
@@ -52,17 +55,26 @@ function FullScreenPlayer({ uri, headers, onClose }: { uri: string; headers: Rec
   )
 }
 
-export function PostMedia({ stream, thumb, poster, externalUrl, width = 120, fullscreen }: {
+export function PostMedia({ stream, thumb, poster, externalUrl, width = 120, fullscreen, preview, platform, itemCount }: {
   stream: string | null; thumb: string | null; externalUrl?: string | null; width?: number
   /** Image montrée en premier (miniature choisie) ; si elle ne charge pas : `thumb`. */
   poster?: string | null
   /** Lecture en plein écran au lieu de dans la vignette. */
   fullscreen?: boolean
+  /** Aperçu par nature (mediaPreview) ; absent : vidéo. */
+  preview?: MediaPreview
+  /** Plateforme (logo quand il n'y a ni image ni texte). */
+  platform?: Platform | null
+  /** Carrousel : nombre d'éléments (badge). */
+  itemCount?: number | null
 }) {
   const { c } = useTheme()
   const headers = useAuthHeaders()
   const [playing, setPlaying] = useState(false)
   const [posterFailed, setPosterFailed] = useState(false)
+  if (preview && preview.look !== 'video') {
+    return <StillMedia preview={preview} sources={[poster, thumb]} externalUrl={externalUrl} width={width} platform={platform} itemCount={itemCount} headers={headers} />
+  }
   const box: ViewStyle = { width, aspectRatio: 9 / 16, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#000' }
   if (playing && stream && headers && !fullscreen) return <View style={box}><Player uri={stream} headers={isApi(stream) ? headers : {}} style={{ flex: 1 }} /></View>
   const can = !!stream || !!externalUrl
@@ -81,6 +93,49 @@ export function PostMedia({ stream, thumb, poster, externalUrl, width = 120, ful
         </View>
       ) : null}
       {fullscreen && playing && stream && headers ? <FullScreenPlayer uri={stream} headers={isApi(stream) ? headers : {}} onClose={() => setPlaying(false)} /> : null}
+    </Pressable>
+  )
+}
+
+/** Publication sans lecture (image, carrousel, texte, ou rien à montrer) : l'image ; à défaut le début du texte ;
+ *  à défaut le logo de la plateforme. Badge de nature en bas à gauche, petite flèche si la publication s'ouvre chez
+ *  la plateforme. */
+function StillMedia({ preview, sources, externalUrl, width, platform, itemCount, headers }: {
+  preview: MediaPreview; sources: (string | null | undefined)[]; externalUrl?: string | null; width: number
+  platform?: Platform | null; itemCount?: number | null; headers: Record<string, string> | null
+}) {
+  const { c } = useTheme()
+  const [failed, setFailed] = useState<string[]>([])
+  const images = preview.look === 'image' ? sources.filter((u): u is string => !!u && !failed.includes(u)) : []
+  const shown = images[0] ?? null
+  const badge = preview.badge ? t(preview.badge, { n: itemCount ?? '' }) : null
+  const what = badge ?? (preview.look === 'text' ? t('Texte') : t('Image'))
+  const box: ViewStyle = { width, aspectRatio: 9 / 16, borderRadius: radius.md, overflow: 'hidden', backgroundColor: c.surface2 }
+  return (
+    <Pressable onPress={externalUrl ? () => openLink(externalUrl) : undefined} disabled={!externalUrl}
+      accessibilityRole={externalUrl ? 'link' : 'image'}
+      accessibilityLabel={externalUrl ? `${what}, ${t('Voir la publication sur la plateforme')}` : preview.look === 'text' && preview.excerpt ? `${what} : ${preview.excerpt}` : what}
+      style={({ pressed }) => [box, { opacity: pressed ? 0.8 : 1, alignItems: 'center', justifyContent: 'center' }]}>
+      {shown ? (
+        !isApi(shown) || headers
+          ? <Image key={shown} source={{ uri: shown, headers: isApi(shown) ? headers || undefined : undefined }} onError={() => setFailed(f => [...f, shown])}
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" accessible={false} />
+          : null
+      ) : preview.excerpt ? (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, padding: 8, paddingBottom: badge ? 28 : 8 }}>
+          <Txt size={12} color={c.text} numberOfLines={11}>{preview.excerpt}</Txt>
+        </View>
+      ) : platform ? <PlatformLogo platform={platform} size={32} /> : null}
+      {badge ? (
+        <View style={{ position: 'absolute', left: 6, bottom: 6, maxWidth: width - 12, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: 'rgba(0,0,0,0.6)' }}>
+          <Txt size={11} bold color="#fff" numberOfLines={1}>{badge}</Txt>
+        </View>
+      ) : null}
+      {externalUrl ? (
+        <View style={{ position: 'absolute', top: 6, right: 6, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="external" size={14} color="#fff" strokeWidth={2.4} />
+        </View>
+      ) : null}
     </Pressable>
   )
 }

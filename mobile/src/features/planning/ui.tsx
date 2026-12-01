@@ -11,6 +11,7 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { daySlots, earliestSlot, toSlot } from './compose'
 import { can } from '../../lib/platforms'
 import { isTrial, PILL_LABEL, pillOf, rowNote, rowSide, shortTitle, type Pill, type PlanGroup } from './calendar'
+import { rowBadge } from './menu'
 
 const label = (p: CalendarItem['platform']) => PLATFORM_LABEL[p]
 
@@ -32,13 +33,20 @@ export function PlatformPill({ item, pill, withLabel = true }: { item: CalendarI
 const risky = (g: PlanGroup) => g.items.some(i => i.kind === 'target' && (i.rights === 'protected' || i.rights === 'unknown'))
 
 /** Libellé accessible d'une ligne (comme rowLabel de calendar.ts, traduit). */
-function rowA11y(g: PlanGroup, time: string, title: string, groupName?: string | null): string {
+function rowA11y(g: PlanGroup, time: string, title: string, groupName?: string | null, nature?: string | null): string {
   const list = g.items.map(i => `${label(i.platform)} ${t(PILL_LABEL[pillOf(i)])}`).join(', ')
-  return groupName ? t('{time}, {title}, groupe {group} : {list}', { time, title, group: groupName, list }) : t('{time}, {title} : {list}', { time, title, list })
+  const head = nature ? `${title} (${nature})` : title
+  return groupName ? t('{time}, {title}, groupe {group} : {list}', { time, title: head, group: groupName, list }) : t('{time}, {title} : {list}', { time, title: head, list })
 }
 
-/** Une ligne du planning : heure, titre, pastilles, bordure gauche à la couleur du groupe. */
-export function PlanRow({ g, group, onPress }: { g: PlanGroup; group: Group | null; onPress: () => void }) {
+/** Action d'accessibilité qui ouvre le menu : « longpress » (TalkBack : toucher deux fois et maintenir) sur Android,
+ *  action personnalisée « menu » (rotor « Actions » de VoiceOver) sur iOS. */
+const MENU_A11Y = RNPlatform.OS === 'android' ? 'longpress' : 'menu'
+
+/** Une ligne du planning : heure, titre, pastilles, marque de nature (image, texte, carrousel), bordure gauche à la
+ *  couleur du groupe. `onMenu` : menu d'actions (appui long, ou action d'accessibilité « Actions ») ; absent (rien
+ *  d'autre qu'« Ouvrir », rôle « viewer ») : l'appui long ouvre la fiche comme un appui. */
+export function PlanRow({ g, group, onPress, onMenu }: { g: PlanGroup; group: Group | null; onPress: () => void; onMenu?: () => void }) {
   const { c } = useTheme()
   const title = shortTitle(g.title) || t('Sans titre')
   const side = rowSide(g, short)
@@ -46,9 +54,20 @@ export function PlanRow({ g, group, onPress }: { g: PlanGroup; group: Group | nu
   // Reels d'essai (plateformes `trials` du registre partagé) : une seule pastille, avec le nombre de versions.
   const isTrialOf = (i: CalendarItem) => can(i.platform, 'trials') && isTrial(i)
   const trials = g.items.filter(isTrialOf)
+  // Nature (GET /calendar → post_kind) : « Image », « Texte », « Carrousel · 3 éléments » ; rien pour une vidéo.
+  const b = rowBadge(g)
+  const nature = b ? t(b.key, { n: b.n ?? '' }) : null
+  const press = () => { Haptics.selectionAsync().catch(() => {}); onPress() }
   return (
-    <Pressable onPress={() => { Haptics.selectionAsync().catch(() => {}); onPress() }} accessibilityRole="button"
-      accessibilityLabel={rowA11y(g, fmtTime(g.at), title, group?.name)} accessibilityHint={t('Ouvre le détail')}
+    <Pressable onPress={press} onLongPress={onMenu} delayLongPress={350} accessibilityRole="button"
+      accessibilityLabel={rowA11y(g, fmtTime(g.at), title, group?.name, nature)}
+      accessibilityHint={onMenu ? t('Ouvre le détail. Appui long : autres actions.') : t('Ouvre le détail')}
+      accessibilityActions={onMenu ? [{ name: 'activate' }, { name: MENU_A11Y, label: t('Actions') }] : undefined}
+      onAccessibilityAction={onMenu ? e => {
+        const n = e.nativeEvent.actionName
+        if (n === 'activate') press()
+        else if (n === 'longpress' || n === 'menu') onMenu()
+      } : undefined}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, paddingVertical: space.md,
         paddingLeft: space.md, paddingRight: space.md, backgroundColor: pressed ? c.surface2 : c.surface, borderRadius: radius.md,
         borderWidth: StyleSheet.hairlineWidth * 2, borderColor: c.border, borderLeftWidth: 5, borderLeftColor: group ? groupHex(group.color) : c.borderStrong })}>
@@ -58,6 +77,11 @@ export function PlanRow({ g, group, onPress }: { g: PlanGroup; group: Group | nu
         <Row gap={5} wrap>
           {g.items.filter(i => !isTrialOf(i) || i === trials[0]).map(i => <PlatformPill key={`${i.kind}-${i.id}`} item={i} />)}
           {trials.length > 1 ? <Txt size={12} bold color={c.accent}>{t('essai ×{n}', { n: trials.length })}</Txt> : null}
+          {nature ? (
+            <View style={{ paddingHorizontal: 8, height: 26, borderRadius: 999, justifyContent: 'center', backgroundColor: c.surface2 }}>
+              <Txt size={12} bold color={c.muted} numberOfLines={1}>{nature}</Txt>
+            </View>
+          ) : null}
         </Row>
         {note ? <Txt size={12} color={note.tone === 'danger' ? c.danger : c.warn} numberOfLines={2}>{t(note.text)}</Txt> : null}
       </View>

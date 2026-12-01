@@ -53,8 +53,8 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   - `start` / `verify_state` : state JWT signé, à usage unique (Redis), scope `oauth_state_scope` de l'adaptateur ;
   - `attach_account` / `finish_connect` : choix de la ligne du compte, reconnexion ;
   - `revoke_local` / `disconnect` : déconnexion (jetons effacés, données effacées, journal) ;
-  - `signed_user` : rappels Meta (désautorisation, suppression), 403 si la signature ne correspond pas
-    (400 historique pour Instagram : `signed_request_bad_status`).
+  - `signed_user` : rappels Meta (désautorisation, suppression) des 3 plateformes Meta, 403 si la signature ne
+    correspond pas, 400 sans user_id.
   Les jetons sont chiffrés en base et jamais journalisés.
 - **Registre des plateformes (front)** :
   - `shared/cm-core/platforms.ts` : ce qui est identique au site et à l'app (ordre, nom, drapeau de `/config`, famille
@@ -81,6 +81,18 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   ≈ 3 unités de quota), Instagram officiel (profil, médias récents, insights `views,shares,saved,reach`), TikTok seulement si
   `TIKTOK_EXTRA_SCOPES` contient `user.info.stats` / `video.list` (à poser **après** validation TikTok, puis reconnecter les
   comptes). Relevé quotidien par compte (`cm_account_stats`) + vidéos (`cm_videos`). Compte déconnecté : ses chiffres sont supprimés (le compte, lui, reste : voir « États d'un compte »).
+  `GET /api/cm/stats` renvoie toujours `metrics` = les `stats_metrics` de chaque plateforme du registre (Threads et
+  Facebook compris, même sans compte de ce type) : le pied de page de Stats (site et app) les liste toutes.
+  `GET /api/cm/config` les donne aussi (`stats_metrics`) pour les cartes de plateforme du planning (site et app) ;
+  le repli du registre commun (`shared/cm-core/platforms.ts` → `metrics`) est vérifié égal par
+  `api/tests/test_cm_planning_menu.py`.
+- **Menu des cartes du planning** (appui long dans l'app, « ⋯ » / clic droit / clavier sur le site ; logique commune
+  `shared/cm-core/planning-actions.ts`) : les actions portent sur les cibles DE LA CARTE ; la publication est relue
+  (`GET /posts/{id}`, qui donne `hidden_targets` : cibles sur des comptes que la personne ne voit pas) au choix d'une
+  action. « Retirer » annule chaque cible confirmée, puis, si la carte montre toute la publication et que rien n'est
+  publié, `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
+  confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). `GET /calendar` donne la nature de
+  la publication (`post_kind`, `item_count`) sur les cibles et sur les vidéos relevées d'une publication Chapote.
 - **Exports TikTok Studio** (Stats → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
   `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
   (Vue d'ensemble, Contenu, Spectateurs, Abonnés ; .xlsx ou .csv acceptés). Jours stockés dans `cm_export_days` (dates
@@ -220,7 +232,8 @@ chez la plateforme, poser `TIKTOK_CM_REDIRECT_URI` / `YOUTUBE_CM_REDIRECT_URI` p
 
 Instagram : URI de retour `https://cm.chapote.fr/instagram/callback` (Meta) ; rappels
 désautorisation `https://cm.chapote.fr/api/cm/instagram/deauthorize` et suppression des données
-`https://cm.chapote.fr/api/cm/instagram/data-deletion`. Pages légales : `/legal/instagram-cgu`,
+`https://cm.chapote.fr/api/cm/instagram/data-deletion` (403 si la signature est invalide ; les publications à venir
+du compte sont annulées, puis reprises s'il est reconnecté). Pages légales : `/legal/instagram-cgu`,
 `/legal/instagram-confidentialite`. Connexion Google : origine JavaScript `https://cm.chapote.fr`.
 
 ## Threads et Pages Facebook (app Meta « Chapote Publisher »)

@@ -642,7 +642,7 @@ async def test_meta_deauthorize_and_data_deletion_callbacks(pg_session, cmenv, m
     async with Client(pg_session) as c:
         r = await c.http.post("/api/cm/instagram/deauthorize",
                               data={"signed_request": _signed({"user_id": IG_APP_ID}, "faux-secret")})
-        assert r.status_code == 400
+        assert r.status_code == 403
         await pg_session.refresh(acc)
         assert acc.revoked_at is None
         r = await c.http.post("/api/cm/instagram/data-deletion",

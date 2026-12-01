@@ -22,6 +22,8 @@ import {
   shiftKey, weekKeys, weekRange, type PlanGroup, type StatusFilter,
 } from '../../features/planning/calendar'
 import { PlanRow } from '../../features/planning/ui'
+import { usePlanMenu, type Notice } from '../../features/planning/PlanMenu'
+import { allVideos, countKey } from '../../features/planning/menu'
 import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t, locale } from '../../lib/i18n'
 
@@ -56,6 +58,9 @@ export default function Planning() {
     if (params.flash) setFlash(params.flash)
   }, [params.day, params.flash, params.t])
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 6000); return () => clearTimeout(t) }, [flash])
+  // Résultat d'une action du menu des cartes (déjà traduit).
+  const [notice, setNotice] = useState<Notice | null>(null)
+  useEffect(() => { if (!notice) return; const x = setTimeout(() => setNotice(null), 6000); return () => clearTimeout(x) }, [notice])
 
   // Semaine du jour choisi (la bande des 7 jours a ses points).
   const week = useMemo(() => weekKeys(selected), [selected])
@@ -125,6 +130,8 @@ export default function Planning() {
     const t = openTarget(g)
     if (t) router.push({ pathname: t.pathname, params: { id: t.id } })
   }
+  // Menu des cartes (appui long) : Ouvrir, Publier maintenant, Marquer comme publiée, Retirer du planning.
+  const menu = usePlanMenu({ onOpen: open, onNotice: n => { setFlash(null); setNotice(n) }, onChanged: () => { cal.reload(); if (search) found.reload() } })
   // Filtre par réseau : seulement si au moins 2 types de réseaux sont connectés.
   const connected = useMemo(() => PLATFORMS.filter(p => accounts.some(a => a.platform === p)), [accounts])
   useEffect(() => { setPlatforms(ps => ps.filter(p => connected.includes(p))) }, [connected])
@@ -140,6 +147,7 @@ export default function Planning() {
 
   const header = (
     <View style={{ gap: space.md, paddingBottom: space.sm }}>
+      {notice ? <Msg kind={notice.kind === 'ok' ? 'ok' : 'err'}>{notice.text}</Msg> : null}
       {flash ? (
         <Msg kind="ok">{t(flash)}{canEdit ? <Txt bold color={c.primary} onPress={() => router.push('/new')}>{'  '}{t('Planifier la suivante →')}</Txt> : null}</Msg>
       ) : null}
@@ -158,12 +166,13 @@ export default function Planning() {
       {!search ? (
         <>
           <WeekStrip touchRef={onStrip} selected={selected} today={today} counts={k => groupItems(days.get(k) || []).length}
+            videos={k => allVideos(groupItems(days.get(k) || []))}
             onSelect={k => { Haptics.selectionAsync().catch(() => {}); setSelected(k) }} />
           <Row style={{ justifyContent: 'space-between' }}>
             <View style={{ flex: 1, gap: 2 }}>
               <Txt bold size={18} accessibilityRole="header">{title}</Txt>
               <Row gap={10} wrap>
-                <Txt small muted>{dayGroups.length ? (dayGroups.length > 1 ? t('{n} vidéos', { n: dayGroups.length }) : t('{n} vidéo', { n: dayGroups.length })) : isPast ? t('Aucune publication') : t('Rien de prévu')}</Txt>
+                <Txt small muted>{dayGroups.length ? t(countKey(dayGroups.length, allVideos(dayGroups)), { n: dayGroups.length }) : isPast ? t('Aucune publication') : t('Rien de prévu')}</Txt>
                 {dayStats?.followers_delta ? <Row gap={4}><Delta value={dayStats.followers_delta} /><Txt small muted>{t('abonnés')}</Txt></Row> : null}
               </Row>
             </View>
@@ -180,7 +189,11 @@ export default function Planning() {
         </>
       ) : (
         <Txt small muted accessibilityRole="text">
-          {found.data ? (results.length ? t('{n} vidéo(s) pour « {search} »', { n: results.reduce((n, s) => n + s.groups.length, 0), search }) : t('Aucune vidéo pour « {search} »', { search })) : t('Recherche…')}
+          {found.data ? (results.length
+            ? (allVideos(results.flatMap(s => s.groups))
+              ? t('{n} vidéo(s) pour « {search} »', { n: results.reduce((n, s) => n + s.groups.length, 0), search })
+              : t('{n} publication(s) pour « {search} »', { n: results.reduce((n, s) => n + s.groups.length, 0), search }))
+            : t('Aucune vidéo pour « {search} »', { search })) : t('Recherche…')}
         </Txt>
       )}
       {cal.error && !search ? <Msg kind="err">{cal.error}</Msg> : null}
@@ -219,8 +232,8 @@ export default function Planning() {
             ? <Txt bold size={15} style={{ marginTop: space.sm }} accessibilityRole="header">
                 {fromKey(r.day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^./, x => x.toUpperCase())}
               </Txt>
-            : search ? <PlanRow g={r.g} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} />
-            : <Animated.View style={face}><PlanRow g={r.g} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} /></Animated.View>}
+            : search ? <PlanRow g={r.g} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} onMenu={menu.menuFor(r.g)} />
+            : <Animated.View style={face}><PlanRow g={r.g} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} onMenu={menu.menuFor(r.g)} /></Animated.View>}
           ListHeaderComponent={header}
           ListEmptyComponent={empty}
           ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
@@ -233,6 +246,7 @@ export default function Planning() {
           removeClippedSubviews
           style={StyleSheet.absoluteFill}
         />
+        {menu.sheet}
       </View>
     </GestureDetector>
   )
@@ -240,8 +254,10 @@ export default function Planning() {
 
 
 /** Bande des jours : une page par semaine, qui glisse et se cale (comme un carrousel de photos). */
-function WeekStrip({ touchRef, selected, today, counts, onSelect }: {
-  touchRef: { current: boolean }; selected: string; today: string; counts: (k: string) => number; onSelect: (k: string) => void
+function WeekStrip({ touchRef, selected, today, counts, videos, onSelect }: {
+  touchRef: { current: boolean }; selected: string; today: string; counts: (k: string) => number
+  /** Le jour n'a que des vidéos (« {n} vidéos ») ; sinon « {n} publications ». */
+  videos: (k: string) => boolean; onSelect: (k: string) => void
 }) {
   const { c } = useTheme()
   const { width: win } = useWindowDimensions()
@@ -268,7 +284,7 @@ function WeekStrip({ touchRef, selected, today, counts, onSelect }: {
               const d = fromKey(k), on = k === selected, n = counts(k)
               return (
                 <Pressable key={k} onPress={() => onSelect(k)} accessibilityRole="button" accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${longDay(k)}, ${n ? (n > 1 ? t('{n} vidéos', { n }) : t('{n} vidéo', { n })) : t('rien')}${k === today ? `, ${t('aujourd’hui')}` : ''}`}
+                  accessibilityLabel={`${longDay(k)}, ${n ? t(countKey(n, videos(k)), { n }) : t('rien')}${k === today ? `, ${t('aujourd’hui')}` : ''}`}
                   style={{ flex: 1, minHeight: 58, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', gap: 1,
                     backgroundColor: on ? c.ink : 'transparent', borderWidth: k === today && !on ? 1.5 : 0, borderColor: c.primary }}>
                   <Txt size={12} color={on ? c.onInk : c.muted}>{d.toLocaleDateString(locale(), { weekday: 'short' })

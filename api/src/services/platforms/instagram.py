@@ -14,8 +14,9 @@ Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles
   `_sync_video`, `_token`, `act` (répondre, masquer, réponse privée), `unhide` ;
 - routers/cm_inbox (messages privés) : partie Instagram de `_dm_account`, `_me`, `_live_ids`, `conversations`,
   `conversation`, `wait_messages` (abonnement), `send` ;
-- routers/cm : `_meta_user_id` (signed_request vérifié avec la clé de l'app Instagram), `instagram_webhook_verify`
-  (jeton), `_revoke_ig_user` (profil effacé), `remove_instagram` (avertissement, mode API seulement) ;
+- routers/cm : `_meta_user_id` (signed_request vérifié avec la clé de l'app Instagram, via cm_oauth.signed_user),
+  `instagram_webhook_verify` (jeton), `_revoke_ig_user` (profil effacé, publications à venir annulées),
+  `remove_instagram` (avertissement, mode API seulement) ;
 - routers/cm_notifications (`ig_mode`), cm_discussion.platform_limits, routers/cm_manual.LINKS["instagram"].
 
 Client appelé par attribut de module (`ig.profile(...)` ; monkeypatch des tests : ig.profile, ig.all_media,
@@ -153,7 +154,6 @@ class Adapter(PlatformAdapter):
     oauth_too_many_message = "Trop de tentatives de connexion Instagram. Réessayez dans une heure."
     oauth_bad_state_message = "Lien de connexion Instagram invalide ou expiré : relancez « Connecter Instagram »."
     oauth_incomplete_message = "Réponse Instagram incomplète : réessayez."
-    signed_request_bad_status = 400
     manual_link_example = "https://www.instagram.com/reel/…"
 
     # ---- Affichage (cm_service.account_name / account_slug / account_avatar, cm_inbox.comment_out) ---------
@@ -344,15 +344,19 @@ class Adapter(PlatformAdapter):
 
     # ---- Statistiques ------------------------------------------------------------------------------------
     async def sync_stats(self, db, acc, full: bool = False):
-        """Ancien cm_service._sync_instagram. Routine : dernier relevé envoyé par la routine (sans commit, comme
-        avant). API : profil, liste des publications (Reels supprimés retirés si la liste est complète), vues par
-        tournées de cm_service.INSIGHTS_PER_SYNC (toutes si `full`), puis historique."""
+        """Ancien cm_service._sync_instagram. Routine : dernier relevé envoyé par la routine, sinon ligne d'attente
+        commitée (comme TikTok « non autorisé » ; la routine la remplace par ses chiffres). API : profil, liste des
+        publications (Reels supprimés retirés si la liste est complète), vues par tournées de
+        cm_service.INSIGHTS_PER_SYNC (toutes si `full`), puis historique."""
         from src.services import cm_service as cm
         if acc.mode != IG_MODE_API:     # chiffres envoyés par la routine
             row = (await db.execute(select(CmAccountStat).where(
                 CmAccountStat.platform == "instagram", CmAccountStat.account_id == acc.id)
                 .order_by(CmAccountStat.day.desc()).limit(1))).scalar_one_or_none()
-            return row or await cm.save_snapshot(db, "instagram", acc.id, error="En attente des chiffres de la routine.")
+            if row is None:
+                row = await cm.save_snapshot(db, "instagram", acc.id, error="En attente des chiffres de la routine.")
+                await db.commit()
+            return row
         token = await ig.valid_token(db, acc)
         prof = await ig.profile(token)
         if prof.get("id") and not acc.ig_app_user_id:     # comptes connectés avant le stockage de l'ID des rappels Meta
@@ -509,12 +513,16 @@ class Adapter(PlatformAdapter):
 
     async def dm_send(self, db, acc, conversation_id: str, recipient_id: str, text: str) -> str:
         """Partie Instagram de routers/cm_inbox.send, après la limite de débit (restée dans le routeur).
-        Asymétries conservées : `ig.valid_token` et `ig.conversation_messages` HORS try (erreurs non converties),
-        fenêtre de 24 h -> 409, erreur d'envoi -> 502 (avec l'explication « demande de message » sauf codes
-        listés). Signal ig_live.mark après l'envoi, comme avant (autres onglets / appareils ouverts)."""
+        Jeton comme `_dm_token` et Facebook (à reconnecter -> 409, hors try d'envoi) ; `ig.conversation_messages`
+        HORS try (erreurs non converties) ; fenêtre de 24 h -> 409, erreur d'envoi -> 502 (avec l'explication
+        « demande de message » sauf codes listés). Signal ig_live.mark après l'envoi, comme avant (autres onglets /
+        appareils ouverts)."""
         from src.services import cm_inbox
         from src.services import ig_live
-        token = await ig.valid_token(db, acc)
+        try:
+            token = await ig.valid_token(db, acc)
+        except ig.ReconnectRequired:     # = routers/cm_inbox._dm_token et FacebookAdapter.dm_send
+            raise HTTPException(status.HTTP_409_CONFLICT, "Compte à reconnecter (page Comptes).")
         msgs = await ig.conversation_messages(token, conversation_id)
         if not cm_inbox.dm_window_open(msgs, acc.ig_user_id):
             raise HTTPException(status.HTTP_409_CONFLICT,

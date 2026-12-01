@@ -182,7 +182,9 @@ class PlatformAdapter(ABC):
     serves_cover: ClassVar[bool] = False            # route /cover (Instagram seulement)
     supports_full_sync: ClassVar[bool] = False      # bouton Actualiser : relevé complet (Instagram)
     clears_token_on_invalid: ClassVar[bool] = False  # sync_account : invalid_token -> jetons effacés (3 Meta)
-    stats_metrics: ClassVar[Optional[tuple[str, ...]]] = None   # routers/cm.METRICS (None : absent, cf. KeyError actuel)
+    # routers/cm.METRICS : chiffres réellement relevés par vidéo. Chaque adaptateur DOIT le déclarer (GET /stats
+    # en a besoin pour chaque compte du périmètre ; test_cm_platform_fixes le vérifie).
+    stats_metrics: ClassVar[Optional[tuple[str, ...]]] = None
     thumbnail_option: ClassVar[Optional[str]] = None  # option « instant de la miniature » (routers/cm._chosen_ms)
     meta_user_attr: ClassVar[Optional[str]] = None    # colonne de l'id utilisateur Meta des rappels (Threads, Facebook)
     deletion_subject: ClassVar[Optional[str]] = None  # page de statut de suppression Meta (« profil Threads »…)
@@ -206,7 +208,9 @@ class PlatformAdapter(ABC):
     oauth_too_many_message: ClassVar[Optional[str]] = None
     oauth_bad_state_message: ClassVar[Optional[str]] = None
     oauth_incomplete_message: ClassVar[Optional[str]] = None
-    signed_request_bad_status: ClassVar[int] = status.HTTP_403_FORBIDDEN   # Instagram : 400 (historique)
+    # Rappels Meta, signature invalide (cm_oauth.signed_user) : 403 pour toutes les plateformes ; aucun adaptateur
+    # ne le redéfinit aujourd'hui (point d'extension gardé, lu aussi par test_platforms_registry).
+    signed_request_bad_status: ClassVar[int] = status.HTTP_403_FORBIDDEN
     # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm.update_post ne relit
     # le compte d'une cible que pour ces plateformes (comme avant : seules les cibles YouTube étaient relues).
     has_rights_policy: ClassVar[bool] = False
@@ -433,8 +437,8 @@ class PlatformAdapter(ABC):
         """Envoie un message ; rend son id (le routeur répond {"ok": True, "message_id": id}). Fait tout ce qui
         suit la limite de débit : jeton, fenêtre de 24 h (409), envoi (502 selon la plateforme), puis
         `ig_live.mark(dm_live_ids(acc))` (le routeur ne marque pas). `text` est passé brut, `strip()` ici.
-        Asymétries : Instagram laisse passer les erreurs du jeton et de la lecture ; Facebook convertit
-        ReconnectRequired en 409 « Compte à reconnecter (page Comptes). » et toute FacebookError en 502."""
+        Les deux convertissent ReconnectRequired en 409 « Compte à reconnecter (page Comptes). ». Asymétrie :
+        Instagram laisse passer les erreurs de la lecture ; Facebook convertit toute FacebookError en 502."""
         raise NotImplementedError(f"{self.name} : messages privés non pris en charge")
 
     # ---- Conformité Meta ---------------------------------------------------------------------------------
@@ -462,14 +466,15 @@ class PlatformAdapter(ABC):
 
     def own_ids(self, acc) -> tuple[set, set]:
         """(ids, noms) du compte pour reconnaître ses propres commentaires (cm_discussion._own_ids). Défaut =
-        ancienne branche « sinon » (lit ig_user_id / username)."""
+        ancienne branche « sinon » (lit ig_user_id / username : Instagram) ; YouTube, Threads, Facebook
+        redéfinissent."""
         if acc is None:
             return set(), set()
         return {str(acc.ig_user_id)} - {"None", ""}, {(acc.username or "").lower().lstrip("@")} - {""}
 
     def assistant_draft_options(self, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
         """Options d'une cible créée par l'assistant (cm_assistant_drafts._clean_options). Défaut = ancienne
-        branche « sinon » (forme Instagram), appliquée aussi à Threads et Facebook comme aujourd'hui."""
+        branche « sinon » (forme Instagram) ; TikTok, YouTube, Threads, Facebook redéfinissent."""
         out: dict[str, Any] = {"share_to_feed": bool(o.get("share_to_feed", True))}
         for k in ("caption", "thumb_offset_ms"):
             if k in o:

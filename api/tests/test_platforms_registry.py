@@ -87,7 +87,9 @@ def test_compat_mappings():
     assert {a.name: a.stats_metrics for a in platforms.ALL if a.stats_metrics is not None} == {
         "tiktok": ("followers", "views", "likes", "comments", "shares"),
         "youtube": ("followers", "views", "likes", "comments"),
-        "instagram": ("followers", "views", "likes", "comments", "shares", "saves")}
+        "instagram": ("followers", "views", "likes", "comments", "shares", "saves"),
+        "threads": ("followers", "views", "likes", "comments", "shares"),
+        "facebook": ("followers", "views", "likes", "comments")}
 
 
 def test_get_find():

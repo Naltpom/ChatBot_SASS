@@ -152,7 +152,9 @@ def test_router_facades():
     assert cm_router.PULL_PLATFORMS == ("instagram", "threads", "facebook")
     assert cm_router.METRICS == {"tiktok": ["followers", "views", "likes", "comments", "shares"],
                                  "youtube": ["followers", "views", "likes", "comments"],
-                                 "instagram": ["followers", "views", "likes", "comments", "shares", "saves"]}
+                                 "instagram": ["followers", "views", "likes", "comments", "shares", "saves"],
+                                 "threads": ["followers", "views", "likes", "comments", "shares"],
+                                 "facebook": ["followers", "views", "likes", "comments"]}
     assert cm_router.TIKTOK_VIDEO_RE is platforms.tiktok.MANUAL_LINK_RE
     assert inbox_router.DmPlatform.__args__ == ("instagram", "facebook")
     assert cm_meta.MetaPlatform.__args__ == ("threads", "facebook")

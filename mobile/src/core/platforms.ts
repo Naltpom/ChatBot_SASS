@@ -11,6 +11,9 @@
 export type PostKind = 'video' | 'image' | 'text' | 'carousel'
 /** Option d'une cible qui porte son texte propre (légende, titre, texte, description). */
 export type TextKey = 'caption' | 'title' | 'text' | 'description'
+/** Chiffre relevé par les API officielles (GET /api/cm/stats → metrics ; `followers` : du compte, les autres : par
+ *  publication). */
+export type StatMetric = 'followers' | 'views' | 'likes' | 'comments' | 'shares' | 'saves'
 /** Drapeau de GET /config qui ouvre la connexion d'une plateforme. */
 export type ConfigFlag = 'tiktok' | 'youtube' | 'instagram_api' | 'threads' | 'facebook'
 /** Ce que le lien de profil lit d'un compte. */
@@ -35,6 +38,9 @@ interface Def<P extends string = string> {
   disconnect: { path: (id: number) => string; withOrg: boolean }
   /** Natures acceptées quand /config.post_kinds ne le dit pas (repli de l'app ; le site garde « vidéo seulement »). */
   kinds: readonly PostKind[]
+  /** Chiffres relevés pour cette plateforme (repli : miroir de `stats_metrics` des adaptateurs de l'API, que
+   *  GET /api/cm/stats renvoie dans `metrics` ; la valeur de l'API passe avant quand elle est connue). */
+  metrics: readonly StatMetric[]
   /** Texte propre d'une cible (lignes « diffère du texte commun », publication manuelle). */
   textKey: TextKey
   /** Texte modifiable d'une cible déjà planifiée (≠ textKey pour YouTube : on modifie le titre). */
@@ -66,7 +72,7 @@ const DEFS = [
   {
     id: 'tiktok', label: 'TikTok', signupHint: 'Compte TikTok', configFlag: 'tiktok', optIn: false,
     oauth: 'own', pagePicker: false, disconnect: { path: id => `/api/tiktok/accounts/${id}`, withOrg: false },
-    kinds: ['video'], textKey: 'title', editKey: 'title',
+    kinds: ['video'], metrics: ['followers', 'views', 'likes', 'comments', 'shares'], textKey: 'title', editKey: 'title',
     comments: false, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: false,
     inboxDrafts: true,
     profileUrl: a => (a.username ? `https://www.tiktok.com/@${encodeURIComponent(a.username)}` : null),
@@ -75,7 +81,7 @@ const DEFS = [
   {
     id: 'youtube', label: 'YouTube', signupHint: 'Chaîne YouTube (Shorts)', configFlag: 'youtube', optIn: false,
     oauth: 'own', pagePicker: false, disconnect: { path: id => `/api/youtube/accounts/${id}`, withOrg: false },
-    kinds: ['video'], textKey: 'description', editKey: 'title',
+    kinds: ['video'], metrics: ['followers', 'views', 'likes', 'comments'], textKey: 'description', editKey: 'title',
     comments: true, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: false,
     inboxDrafts: false,
     profileUrl: a => (a.handle ? `https://www.youtube.com/${a.handle.startsWith('@') ? encodeURI(a.handle) : '@' + encodeURIComponent(a.handle)}` : null),
@@ -84,7 +90,7 @@ const DEFS = [
   {
     id: 'instagram', label: 'Instagram', signupHint: 'Compte pro ou créateur', configFlag: 'instagram_api', optIn: false,
     oauth: 'meta', pagePicker: false, disconnect: { path: id => `/api/cm/instagram/accounts/${id}`, withOrg: true },
-    kinds: ['video'], textKey: 'caption', editKey: 'caption',
+    kinds: ['video'], metrics: ['followers', 'views', 'likes', 'comments', 'shares', 'saves'], textKey: 'caption', editKey: 'caption',
     comments: true, privateReply: true, dm: true, keywordReplies: true, trials: true, hasCategory: false, countsPosts: false,
     inboxDrafts: false,
     profileUrl: a => (a.username ? `https://www.instagram.com/${encodeURIComponent(a.username)}/` : null),
@@ -93,7 +99,7 @@ const DEFS = [
   {
     id: 'threads', label: 'Threads', signupHint: 'Profil Threads', configFlag: 'threads', optIn: true,
     oauth: 'meta', pagePicker: false, disconnect: { path: id => `/api/cm/threads/accounts/${id}`, withOrg: true },
-    kinds: ['video', 'image', 'text', 'carousel'], textKey: 'text', editKey: 'text',
+    kinds: ['video', 'image', 'text', 'carousel'], metrics: ['followers', 'views', 'likes', 'comments', 'shares'], textKey: 'text', editKey: 'text',
     comments: true, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: true,
     inboxDrafts: false,
     profileUrl: a => (a.username ? `https://www.threads.com/@${encodeURIComponent(a.username)}` : null),
@@ -102,7 +108,7 @@ const DEFS = [
   {
     id: 'facebook', label: 'Facebook', signupHint: 'Page Facebook', configFlag: 'facebook', optIn: true,
     oauth: 'meta', pagePicker: true, disconnect: { path: id => `/api/cm/facebook/pages/${id}`, withOrg: true },
-    kinds: ['video', 'image', 'text'], textKey: 'description', editKey: 'description',
+    kinds: ['video', 'image', 'text'], metrics: ['followers', 'views', 'likes', 'comments'], textKey: 'description', editKey: 'description',
     comments: true, privateReply: true, dm: true, keywordReplies: false, trials: false, hasCategory: true, countsPosts: true,
     inboxDrafts: false,
     profileUrl: a => (a.username || a.page_id ? `https://www.facebook.com/${encodeURIComponent((a.username || a.page_id)!)}` : null),

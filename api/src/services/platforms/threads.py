@@ -99,6 +99,8 @@ class Adapter(PlatformAdapter):
     oauth_state_scope = "threads_oauth"
     pulls_media = True
     clears_token_on_invalid = True
+    # Par vidéo (scope insights) : comments = réponses ; shares = reposts + citations + partages ; pas de saves.
+    stats_metrics = ("followers", "views", "likes", "comments", "shares")
     meta_user_attr = "threads_user_id"
     deletion_subject = "profil Threads"
     inbox_rank = 2
@@ -360,6 +362,18 @@ class Adapter(PlatformAdapter):
         )).scalars().all()
         for acc in threads:
             await th.refresh_if_due(db, acc)
+
+    # ---- Divers (assistant, parcours) ---------------------------------------------------------------------
+    def own_ids(self, acc) -> tuple[set, set]:
+        # cm_discussion._own_ids : les réponses Threads n'ont que le pseudo (comme is_own_comment).
+        if acc is None:
+            return set(), set()
+        return {str(acc.threads_user_id)} - {"None", ""}, {(acc.username or "").lower().lstrip("@")} - {""}
+
+    def assistant_draft_options(self, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
+        # cm_assistant_drafts._clean_options : clés connues du composer et de normalize_options (validées au
+        # lancement). kids / ai : sans équivalent sur Threads.
+        return {k: o[k] for k in ("text", "caption", "reply_control", "topic_tag", "crossreshare_to_ig") if k in o}
 
     # ---- Boîte de réception ------------------------------------------------------------------------------
     def inbox_capabilities(self, acc) -> dict[str, Any]:

@@ -88,6 +88,7 @@ class Adapter(PlatformAdapter):
     oauth_state_scope = "facebook_oauth"
     pulls_media = True
     clears_token_on_invalid = True
+    stats_metrics = ("followers", "views", "likes", "comments")   # likes = réactions ; ni partages ni enregistrements
     meta_user_attr = "fb_user_id"
     deletion_subject = "vos Pages Facebook"
     inbox_rank = 3
@@ -393,7 +394,20 @@ class Adapter(PlatformAdapter):
         # routers/cm_meta.remove_facebook
         return DISCONNECT_WARNING
 
+    # ---- Divers (assistant, parcours) ---------------------------------------------------------------------
+    def own_ids(self, acc) -> tuple[set, set]:
+        # cm_discussion._own_ids : un commentaire de la Page a from.id = page_id (_fb_item fournit toujours
+        # user_id = from.id). On ne compare que l'id, comme is_own_comment : le nom affiché n'est pas unique (un
+        # visiteur homonyme de la Page ne doit pas apparaître comme « c'est vous »).
+        if acc is None:
+            return set(), set()
+        return {str(acc.page_id)} - {"None", ""}, set()
+
+    def assistant_draft_options(self, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
+        # cm_assistant_drafts._clean_options : clés connues du composer et de normalize_options (validées au
+        # lancement). kids / ai : sans équivalent sur Facebook.
+        return {k: o[k] for k in ("description", "caption", "title", "format") if k in o}
+
     # Défauts de la base conservés (comportement actuel) : embed_url (regex Instagram de l'ancienne branche
-    # « sinon » de routers/cm._embed), own_ids (AttributeError de cm_discussion._own_ids), assistant_draft_options
-    # (forme Instagram de cm_assistant_drafts._clean_options), notif_mode, discussion_limits, manual_link_re,
+    # « sinon » de routers/cm._embed), notif_mode, discussion_limits, manual_link_re,
     # video_id_from_url (None : Facebook absent de ces tables).
