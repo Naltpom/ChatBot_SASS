@@ -115,17 +115,22 @@ def is_staff(user) -> bool:
 
 
 async def invited(db: AsyncSession, user) -> bool:
-    """Invitée par quelqu'un : membre d'une équipe, groupe partagé avec elle, ou rôle cm à son adresse."""
+    """Invitée par quelqu'un : un groupe partagé avec elle (pas refusé). cm ne lit plus les équipes de chapote.fr
+    (docs/CM_FUSION_SPEC.md) : être membre d'une équipe de chatbots n'ouvre pas cm. Pendant la transition seulement,
+    une équipe qui a encore des données cm (pas encore migrée) laisse entrer ses membres et les adresses qui y ont un
+    rôle cm (invitation en attente)."""
     from src.models.cm import CmGroupShare, CmMemberRole
     from src.models.user import Membership
+    from src.services.cm_access import team_has_cm_data_clause
 
     email = (user.email or "").strip().lower()
     q = select(
         or_(
-            exists().where(Membership.user_id == user.id),
             exists().where(or_(CmGroupShare.user_id == user.id, func.lower(CmGroupShare.email) == email),
                            CmGroupShare.status != "declined"),
-            exists().where(func.lower(CmMemberRole.email) == email),
+            exists().where(Membership.user_id == user.id, team_has_cm_data_clause(Membership.organization_id)),
+            exists().where(func.lower(CmMemberRole.email) == email,
+                           team_has_cm_data_clause(CmMemberRole.organization_id)),
         )
     )
     return bool((await db.execute(q)).scalar())

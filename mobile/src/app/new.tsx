@@ -43,6 +43,7 @@ import { AccountPager } from '../features/planning/AccountPager'
 import { ReviewSheet } from '../features/planning/ReviewSheet'
 import { fmtTime as fmtMs } from '../features/planning/FramePicker'
 import { showDialog } from '../ui/dialog'
+import { parseDrawer } from '../core/spaces.ts'
 
 const TIPS = [
   'vous pouvez fermer l’app : l’envoi reprend où il s’est arrêté.',
@@ -249,7 +250,9 @@ export default function NewPost() {
     const id = Number(params.proposal)
     if (!id || draftDone.current || !accounts.data) return
     draftDone.current = true
-    const where = params.org ? Number(params.org) : org
+    // ?org= (brouillon) : « perso » ou le tiroir de la personne (-N, négatif accepté) ; sinon celui affiché.
+    const asked = parseDrawer(params.org)
+    const where = asked !== undefined ? asked : org
     getProposal(where, id).catch(() => getProposal(null, id)).then(d => {
       if (d.asset) { setAsset(d.asset); setVideo(null); setKind('video') }
       setTitle((d.title || d.asset?.title || '').slice(0, 200))
@@ -588,7 +591,7 @@ export default function NewPost() {
             <Text onPress={restart} style={{ color: c.primary, fontWeight: '600' }} accessibilityRole="button">{t('Repartir de zéro')}</Text>
           </Msg>
         ) : null}
-        {!canEdit ? <Msg kind="err">{t('Votre rôle dans cette équipe (lecteur) ne permet pas de publier. Demandez à un administrateur de l’équipe.')}</Msg> : null}
+        {!canEdit ? <Msg kind="err">{t('Votre niveau sur ces comptes (Lecture seule) ne permet pas de publier. Demandez à leur propriétaire.')}</Msg> : null}
         {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
 
         {step === 1 ? (

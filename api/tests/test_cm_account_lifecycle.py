@@ -8,12 +8,14 @@
   avec un code reçu par e-mail.
 """
 from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
 
 import pytest
+from jose import jwt
 from sqlalchemy import select
 
 from src.core.time import utcnow
-from src.models.cm import T_CANCELLED, T_PUBLISHED, T_SCHEDULED, CmGroup, CmGroupAccount, CmPost, CmTarget
+from src.models.cm import T_CANCELLED, T_PUBLISHED, T_SCHEDULED, CmGroup, CmGroupAccount, CmMemberRole, CmPost, CmTarget
 from src.models.tiktok import TikTokAccount
 from src.services import cm_account_data
 from test_cm import cmenv  # noqa: F401  (fixture)
@@ -119,6 +121,7 @@ async def test_drive_follows_the_accounts(pg_session, cmenv, tiktok):
     boss = await _user(pg_session, "boss@t.dev")
     org = await _org(pg_session, boss)
     await _account(pg_session, org=org, by=boss)
+    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
     link = CmDriveLink(owner_user_id=boss.id, refresh_token_enc=encrypt_secret("r"), root_folder_id="ROOT", name="Drive")
     pg_session.add(link)
     await pg_session.commit()
@@ -136,11 +139,14 @@ async def test_drive_follows_the_accounts(pg_session, cmenv, tiktok):
     pg_session.add(solo_link)
     await pg_session.commit()
     assert await cm_archive.adopt_orphan_links(pg_session, solo.id) is None
-    # Premier partage depuis les comptes perso : comptes ET Drive passent dans l'équipe créée en coulisse.
+    # Fusion cm : partager ne crée plus d'équipe ; comptes et Drive restent dans le tiroir de la personne.
     t = await cm_access.enrich(pg_session, Tenant(None, solo.id, None), solo, None)
     team = await cm_team.ensure_shareable(pg_session, solo, t)
     await pg_session.refresh(solo_link)
-    assert team.org_id and solo_link.organization_id == team.org_id and solo_link.owner_user_id is None
+    assert team is t and team.org_id is None
+    assert solo_link.organization_id is None and solo_link.owner_user_id == solo.id
+    from src.models.user import Organization
+    assert (await pg_session.execute(select(Organization).where(Organization.owner_user_id == solo.id))).first() is None
 
 
 @pytest.mark.real_db
@@ -302,6 +308,7 @@ async def test_empty_perso_space_does_not_ask_for_a_drive(pg_session, cmenv, tik
     boss = await _user(pg_session, "boss@t.dev")
     org = await _org(pg_session, boss)
     await _account(pg_session, org=org, by=boss)
+    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
     await pg_session.commit()
     async with Client(pg_session) as c:
         spaces = {s["org_id"]: s["storage"] for s in (await c.as_(boss).get("/api/cm/spaces")).json()}
@@ -363,26 +370,36 @@ async def test_storage_folder_not_removable_and_restore_source(pg_session, cmenv
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_new_account_joins_the_other_accounts_and_move_from_perso(pg_session, cmenv, tiktok):
-    """Pas d'« espace » à choisir : comptes perso vides et comptes dans l'équipe de la personne → un nouveau compte
-    connecté depuis la vue perso les y rejoint ; un compte resté en perso y est déplacé (maintenance)."""
+    """Fusion cm : un nouveau compte va toujours dans le tiroir de la personne (plus d'heuristique « perso vide →
+    équipe ») ; pendant la transition, un lien de connexion émis pour une équipe qui a encore des données cm y range
+    encore le compte ; un compte resté en perso peut être déplacé (maintenance)."""
     from test_cm import _service
     boss = await _user(pg_session, "a@t.dev")           # CM_SERVICE_USER_EMAIL des tests
     org = await _org(pg_session, boss)
     await _account(pg_session, org=org, by=boss, open_id="oid-team")
+    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
     await pg_session.commit()
     async with Client(pg_session) as c:
         r = await c.as_(boss).post("/api/tiktok/oauth/start", json={"app": "cm"})
         assert r.status_code == 200, r.text
+        claims = jwt.get_unverified_claims(parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0])
+        assert claims["org"] is None                                                  # mon tiroir
         tiktok.open_id = "oid-new"
-        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, org.id)})
-        assert r.status_code == 200 and r.json()["org_id"] == org.id, r.text
+        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, None, app="cm")})
+        assert r.status_code == 200 and r.json()["org_id"] is None, r.text
+        new = (await pg_session.execute(select(TikTokAccount).where(TikTokAccount.open_id == "oid-new"))).scalar_one()
+        assert new.owner_user_id == boss.id and new.organization_id is None
+        tiktok.open_id = "oid-old-link"
+        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, org.id, app="cm")})
+        assert r.status_code == 200 and r.json()["org_id"] == org.id, r.text           # équipe pas encore migrée
         from src.services import cm_access
-        assert await cm_access.home_org(pg_session, boss, None) == org.id
-        assert await cm_access.home_org(pg_session, boss, None, group_id=5) is None      # groupe visé : inchangé
+        assert await cm_access.home_org(pg_session, boss, None) is None
+        assert await cm_access.home_org(pg_session, boss, org.id) == org.id              # transition : équipe gardée
+        assert await cm_access.home_org(pg_session, boss, None, group_id=5) is None      # groupe inconnu
         # Compte resté en perso : il rejoint l'équipe (simulation d'abord, puis pour de bon).
         solo = await _account(pg_session, owner=boss, open_id="oid-perso")
         await pg_session.commit()
-        assert await cm_access.home_org(pg_session, boss, None) is None                # perso plus vide : inchangé
+        assert await cm_access.home_org(pg_session, boss, None) is None
         h = _service(c.as_(boss))
         body = {"platform": "tiktok", "account_id": solo.id, "org_id": org.id}
         assert (await h.post("/api/cm/debug/move-account", json=body)).json()["dry_run"] is True

@@ -164,7 +164,7 @@ async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Option
             except HTTPException:
                 pass
         raise HTTPException(status.HTTP_409_CONFLICT, {
-            "code": "account_disconnected_elsewhere", "org_id": row.organization_id,
+            "code": "account_disconnected_elsewhere", "org_id": cm_access.space_of(row, user.id),
             "platform": platform, "account_id": row.id,
             "message": (f"{cm_access.LABEL[platform]} est déconnecté dans {where} : seul son administrateur peut le "
                         "reconnecter (il retrouvera alors ses groupes et son planning).")})

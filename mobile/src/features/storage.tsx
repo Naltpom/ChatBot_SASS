@@ -1,33 +1,26 @@
-// Stockage Drive de l'espace : obligatoire pour publier (docs/CM_ROUTINES.md §9).
+// Mon stockage Drive : obligatoire pour publier mes comptes (docs/CM_ROUTINES.md §9). Une personne = un tiroir
+// (fusion du 01/12/2026) : un seul ensemble de stockages, le mien ; les comptes qu'on me partage rangent leurs vidéos
+// dans le Drive de leur propriétaire.
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { openAuthorize, startDriveOAuth, type Space, type Storage } from '../lib/api'
 import { fmtSize } from '../lib/format'
 import { t } from '../lib/i18n'
-import { useSession } from '../lib/session'
-import { driveSpace } from '../core/spaces.ts'
+import { driveAlert } from '../core/spaces.ts'
 import { Button, Msg, Txt } from '../ui/kit'
 import { radius, useTheme } from '../ui/theme'
 
-/** Lien vers l'écran Stockage d'un espace précis (« perso » = espace perso). Le Drive est rangé PAR ESPACE. */
-export const storageHref = (org: number | null) => ({ pathname: '/storage' as const, params: { org: org == null ? 'perso' : String(org) } })
+/** Lien vers l'écran Stockage (mon Drive). Un ancien lien avec ?org= reste valable : le paramètre est ignoré. */
+export const storageHref = () => ({ pathname: '/storage' as const })
 
-/** Espace dont l'écran Stockage parle : celui demandé (?org=), sinon l'espace choisi s'il a des comptes, sinon celui
- *  de mes comptes (avec « Afficher : Tous », l'espace de session est le perso, souvent vide : il montrait le Drive
- *  du perso alors que le bandeau parlait de l'espace des comptes). */
-export function useStorageOrg(): number | null {
-  const { org: param } = useLocalSearchParams<{ org?: string }>()
-  const { org, spaces } = useSession()
-  const asked = param === 'perso' ? null : param && /^\d+$/.test(param) ? Number(param) : undefined
-  return driveSpace(spaces, org, asked)              // règle commune avec le site (src/core/spaces.ts)
-}
+/** « Plus tard » : une clé unique (celle de l'ancien espace perso, pour ne pas redemander tout de suite). */
+export const STORAGE_LATER_KEY = 'cm.storage-later.perso'
+export const markLater = () => AsyncStorage.setItem(STORAGE_LATER_KEY, String(Date.now())).catch(() => {})
+export const laterAt = async () => Number(await AsyncStorage.getItem(STORAGE_LATER_KEY).catch(() => null)) || 0
 
-export const storageLater = (org: number | null) => `cm.storage-later.${org ?? 'perso'}`
-export const markLater = (org: number | null) => AsyncStorage.setItem(storageLater(org), String(Date.now())).catch(() => {})
-export const laterAt = async (org: number | null) => Number(await AsyncStorage.getItem(storageLater(org)).catch(() => null)) || 0
-
-/** Ouvre la connexion Google Drive (même connexion que le site, dans le navigateur). */
+/** Ouvre la connexion Google Drive (même connexion que le site, dans le navigateur), pour mon tiroir (`org` :
+ *  `homeDrawer(spaces)`, qui pendant la transition est l'équipe qui porte encore mes comptes). */
 export async function connectDrive(org: number | null, name?: string) {
   const { authorize_url } = await startDriveOAuth(org, name)
   await openAuthorize(authorize_url)
@@ -55,18 +48,19 @@ export function Gauge({ s }: { s: Storage }) {
   )
 }
 
-/** Bandeau presque plein / plein / Drive manquant, pour l'espace affiché. */
+/** Bandeau presque plein / plein / Drive manquant, pour mon Drive (`space` = `homeSpace(spaces)` ; rien pour le
+ *  tiroir d'une autre personne). Règle commune avec le site : `driveAlert` (src/core/spaces.ts). */
 export function StorageBanner({ space }: { space: Space | undefined }) {
   const router = useRouter()
-  const st = space?.storage?.state
-  if (!st || st === 'ok') return null
+  const st = driveAlert(space)
+  if (!st) return null
   const text = st === 'missing' ? t('Connectez un Google Drive pour publier sur ces comptes.')
     : st === 'full' ? t('Stockage Drive plein : libérez de la place ou augmentez le quota pour publier.')
     : t('Stockage Drive presque plein (90 %).')
   return (
     <Msg kind={st === 'almost_full' ? 'warn' : 'err'}>
       <Txt small>{text}</Txt>
-      <Button small kind="ghost" title={t('Voir le stockage')} onPress={() => router.push(storageHref(space?.org_id ?? null))} style={{ alignSelf: 'flex-start' }} />
+      <Button small kind="ghost" title={t('Voir le stockage')} onPress={() => router.push(storageHref())} style={{ alignSelf: 'flex-start' }} />
     </Msg>
   )
 }

@@ -25,6 +25,7 @@ import { AssetGrid } from './Library'
 import { NoAccount } from '../components/NoAccount'
 import { fmtDuration, fmtSize, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY, toLocalInput } from '../format'
 import { useLoad, useRole, useSession } from '../session'
+import { parseDrawer } from '../core/spaces.ts'
 import { DateParts } from '../components/DateParts'
 import { AccountPager } from '../components/AccountPager'
 import { ReviewSheet } from '../components/ReviewSheet'
@@ -260,9 +261,10 @@ export default function Composer() {
 
   const all = accounts.data || []
   const chosen = all.filter(a => picked.includes(key(a)))
-  // Espace de la publication : celui des comptes choisis, sinon celui du brouillon / de la vidéo, sinon le mien.
-  const fixed = params.get('org')
-  const baseOrg = fixed ? (fixed === 'perso' ? null : Number(fixed)) : home
+  // Tiroir de la publication (une publication = les comptes d'une seule personne) : celui des comptes choisis, sinon
+  // celui du brouillon / de la vidéo (?org= : « perso », -N pour le tiroir de la personne N), sinon celui affiché.
+  const fixed = parseDrawer(params.get('org'))
+  const baseOrg = fixed !== undefined ? fixed : home
   const org = chosen.length ? chosen[0].org_id ?? null : draft && draft.org_id !== undefined ? draft.org_id ?? null : baseOrg
   const sameOrg = (a: Account) => (a.org_id ?? null) === org
   const accepts = (a: Pick<Account, 'platform'>, k: PostKind = kind) => kindAccepts(config?.post_kinds, k, a.platform)

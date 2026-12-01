@@ -6,19 +6,21 @@ import { useEffect, useRef, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { openAuthorize,
   addSource, disconnectDriveArchive, getDriveArchive, getIdentities, getSources, patchIdentity, patchSource, removeIdentity, removeSource,
-  scanSource, spaceLabel, startDriveOAuth, type Asset, type DriveArchive, type Identities, type Source,
+  scanSource, startDriveOAuth, type Asset, type DriveArchive, type Identities, type Source,
 } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { API_URL } from '../../lib/http'
 import { useRole, useSession } from '../../lib/session'
-import { Button, Card, Divider, Field, GroupDot, Icon, IconButton, Msg, Row, Sheet, Txt } from '../../ui/kit'
+import { Button, Card, Divider, Field, Icon, IconButton, Msg, Row, Sheet, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { BROWSER_HINT } from '../accounts/logic'
 import { assetBadge, recipeSavedNote, sourceLine } from './logic'
 import { RecipeSheet } from './RecipeSheet'
 import { AuthImage, Badge, Fold, Select, ToggleRow } from './ui'
 import { showDialog } from '../../ui/dialog'
+import { GroupAvatar } from '../../ui/GroupAvatar'
+import { homeDrawer, ownDrawer } from '../../core/spaces.ts'
 
 const open = (url: string) => Linking.openURL(url).catch(() => WebBrowser.openBrowserAsync(url).catch(() => {}))
 
@@ -39,14 +41,15 @@ function CopyField({ value }: { value: string }) {
   )
 }
 
-/** Adresses Google d'où les dossiers partagés au robot sont reliés automatiquement. */
+/** Adresses Google d'où les dossiers partagés au robot sont reliés automatiquement (toujours à ma bibliothèque :
+ *  une personne n'a qu'un tiroir ; pendant la transition, l'équipe qui porte encore mes comptes, `homeDrawer`). */
 export function GoogleAddresses({ compact = false }: { compact?: boolean }) {
-  const { spaces, org } = useSession()
-  const { canAdmin } = useRole()
+  const canAdmin = true                              // mes propres adresses
+  const { spaces } = useSession()
+  const home = homeDrawer(spaces)
   const [d, setD] = useState<Identities | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => { getIdentities().then(setD).catch(e => setErr((e as Error).message)) }, [])
-  const spaceName = (o: number | null) => spaces.find(x => x.org_id === o)?.name || t('Mes comptes')
   const run = async (fn: () => Promise<Identities>) => {
     setErr('')
     try { setD(await fn()) } catch (e) { setErr((e as Error).message) }
@@ -65,20 +68,20 @@ export function GoogleAddresses({ compact = false }: { compact?: boolean }) {
               <Row gap={space.sm}>
                 <Icon name="check" size={16} />
                 <Txt small numberOfLines={1} style={{ flex: 1 }}>{i.email}</Txt>
-                {compact || spaces.length > 1 ? null : <Txt small muted>→ {spaceName(i.org_id)}</Txt>}
                 {!compact && canAdmin ? <IconButton icon="close" label={t('Retirer {email}', { email: i.email })} onPress={() => remove(i.id, i.email)} /> : null}
               </Row>
-              {!compact && spaces.length > 1 && canAdmin ? (
-                <Select label="" value={String(i.org_id ?? '')} options={spaces.map(sp => [String(sp.org_id ?? ''), spaceLabel(sp, t)] as [string, string])}
-                  onChange={v => run(() => patchIdentity(i.id, v ? Number(v) : null))} />
-              ) : compact && spaces.length > 1 ? <Txt small muted>→ {spaceName(i.org_id)}</Txt> : null}
+              {/* Adresse rattachée avant la fusion à la bibliothèque d'une autre personne : on la ramène dans la mienne.
+                  Une adresse déjà chez moi (mon tiroir, ou mon équipe pendant la transition) ne bouge pas. */}
+              {!compact && !ownDrawer(spaces, i.org_id) ? (
+                <Button small title={t('Relier à ma bibliothèque')} style={{ alignSelf: 'flex-start' }} onPress={() => run(() => patchIdentity(i.id, home))} />
+              ) : null}
             </View>
           ))}
         </>
       ) : null}
       {!compact ? (
         <>
-          <Txt small muted>{t('Associer une autre adresse Google se fait sur cm.chapote.fr (connexion Google), dans « {space} ».', { space: spaceName(org) })}</Txt>
+          <Txt small muted>{t('Associer une autre adresse Google se fait sur cm.chapote.fr (connexion Google).')}</Txt>
           <Button small icon="external" title={t('Ouvrir cm.chapote.fr')} style={{ alignSelf: 'flex-start' }}
             onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/bibliotheque`).then(() => getIdentities().then(setD)).catch(() => {})} />
         </>
@@ -91,7 +94,8 @@ export function GoogleAddresses({ compact = false }: { compact?: boolean }) {
 /** « Ajouter un dossier Drive » : partager au robot, et le dossier apparaît tout seul. */
 export function AddFolderSheet({ visible, robot, known, onClose, onAdded }:
   { visible: boolean; robot: string; known: number[]; onClose: () => void; onAdded: (s: Source) => void }) {
-  const { org, groups } = useSession()
+  const { org, groups: all } = useSession()
+  const groups = all.filter(g => (g.org_id ?? null) === org)      // groupes de cette bibliothèque seulement
   const [url, setUrl] = useState('')
   const [group, setGroup] = useState<number | ''>('')
   const [err, setErr] = useState('')
@@ -142,7 +146,8 @@ export function AddFolderSheet({ visible, robot, known, onClose, onAdded }:
 
 export function SourceCard({ s, onChanged, onRemoved }: { s: Source; onChanged: (s: Source) => void; onRemoved: () => void }) {
   const { c } = useTheme()
-  const { org, groups } = useSession()
+  const { org, groups: all } = useSession()
+  const groups = all.filter(g => (g.org_id ?? null) === org)      // groupes de cette bibliothèque seulement
   const { canAdmin } = useRole()
   const [openMenu, setOpenMenu] = useState(false)
   const [recipe, setRecipe] = useState(false)
@@ -169,7 +174,7 @@ export function SourceCard({ s, onChanged, onRemoved }: { s: Source; onChanged: 
         <Pressable style={{ flex: 1, minHeight: 44 }} onPress={() => open(s.url)} accessibilityRole="link" accessibilityLabel={t('{name}, ouvrir dans Google Drive', { name: s.name || t('Dossier Drive') })}>
           <Txt bold numberOfLines={1}>{s.name || t('Dossier Drive')}</Txt>
           <Txt small muted>{sourceLine(s, t)}{s.last_scan_at ? ` · ${t('relu {date}', { date: fmtDateTime(s.last_scan_at) })}` : ''}</Txt>
-          {group ? <Row gap={6}><GroupDot color={group.color} /><Txt small muted>{group.name}</Txt></Row> : null}
+          {group ? <Row gap={6}><GroupAvatar group={group} /><Txt small muted>{group.name}</Txt></Row> : null}
           {s.auto_drafts ? <Row gap={6}><Icon name="bolt" size={14} color={c.primary} /><Txt small color={c.primary}>{t('Publications préparées toutes seules')}</Txt></Row> : null}
         </Pressable>
         {canAdmin ? <IconButton icon={openMenu ? 'close' : 'menu'} label={t('Réglages du dossier')} onPress={() => setOpenMenu(o => !o)} /> : null}

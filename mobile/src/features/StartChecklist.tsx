@@ -9,7 +9,8 @@ import { getPosts } from '../lib/api'
 import { call } from '../lib/http'
 import { t } from '../lib/i18n'
 import { useSession } from '../lib/session'
-import { useOwnAccounts, useSetupOrg, useSharedAccounts } from './steps'
+import { useOwnAccounts, useSharedAccounts } from './steps'
+import { homeSpace } from '../core/spaces.ts'
 import { Card, Icon, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 
@@ -21,7 +22,7 @@ export function StartChecklist() {
   const { me, spaces } = useSession()
   const own = useOwnAccounts()
   const shared = useSharedAccounts()
-  const org = useSetupOrg()
+  const org = null                                   // mon tiroir
   const [hidden, setHidden] = useState<boolean | null>(null)
   const [hasPost, setHasPost] = useState<boolean | null>(null)
   const [mailSent, setMailSent] = useState(false)
@@ -30,9 +31,9 @@ export function StartChecklist() {
   useFocusEffect(useCallback(() => {
     if (own.length) getPosts(org, new Date(Date.now() - 90 * 864e5), new Date(Date.now() + 365 * 864e5), { limit: 1 })
       .then(p => setHasPost(p.length > 0)).catch(() => setHasPost(null))
-  }, [own.length, org]))
+  }, [own.length]))
 
-  const storage = spaces.find(s => (s.org_id ?? null) === org)?.storage
+  const storage = homeSpace(spaces)?.storage
   const items: Item[] = [
     { key: 'account', title: t('Compte Chapote créé'), done: true },
     { key: 'connect', title: t('Connecter un compte TikTok, YouTube, Instagram, Threads ou Facebook'), done: own.length > 0 || shared.length > 0, run: () => router.push('/accounts') },

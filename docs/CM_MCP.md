@@ -66,7 +66,8 @@ IA (prestataire du bot) → réponse avec alias → le widget remplace les alias
 
 1. **Les droits du possesseur du compte priment.** Chaque compte connecté a un **tableau de
    permissions IA** (statistiques, planning, titres et légendes), réglé par son possesseur, c'est-à-dire
-   l'administrateur de l'espace qui contient le compte. Les personnes invitées (éditeurs, lecteurs)
+   l'administrateur de l'espace qui contient le compte (depuis la fusion du 01/12/2026 : la personne dont le tiroir
+   le contient ; un `org_id` y désigne un tiroir, voir docs/CM_ROUTINES.md section 0). Les personnes invitées (éditeurs, lecteurs)
    voient ce qui est activé, sans pouvoir le changer. (§3)
 2. **Conservation** des conversations « mes données » sur chapote.fr : 30 jours, hors boîte de
    réception, effaçables à tout moment. (§2)
@@ -286,7 +287,8 @@ vers la politique.
 - **Tableau de permissions de chaque compte** (droits du possesseur) :
   - une ligne par compte, trois colonnes : statistiques, planning et statuts, titres et légendes ;
   - **modifiable seulement par le possesseur** du compte (administrateur de l'espace qui le
-    contient ; pour l'espace perso, l'utilisateur lui-même) ;
+    contient ; pour l'espace perso, l'utilisateur lui-même ; depuis la fusion du 01/12/2026, la personne dont le
+    tiroir contient le compte, même si un admin d'un de ses groupes l'y a connecté : docs/CM_FUSION_SPEC.md) ;
   - **les personnes invitées** (éditeurs, lecteurs) voient le tableau en lecture seule : elles savent
     ce qui peut partir vers l'IA pour ces comptes, sans pouvoir le changer ;
   - valeurs proposées quand le possesseur active l'assistant : statistiques et planning activés,

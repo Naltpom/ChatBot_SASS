@@ -201,10 +201,18 @@ async def source_counts(db: AsyncSession, source_ids: list[int]) -> dict[int, di
 # --------------------------------------------------------------------------
 
 async def _tenant_emails(db: AsyncSession, tenant, user: User) -> set[str]:
+    """Adresses de confiance pour un dossier relié : celles du propriétaire du tiroir et des personnes qui ont accepté
+    un partage de l'un de ses groupes (équipe pas encore migrée : ses membres), avec leurs adresses Google."""
     user_ids = [user.id]
     if tenant.org_id:
         user_ids = list((await db.execute(select(Membership.user_id).where(
             Membership.organization_id == tenant.org_id))).scalars())
+    elif tenant.owner_user_id:
+        from src.models.cm import CmGroup, CmGroupShare
+        user_ids = [user.id, tenant.owner_user_id] + list((await db.execute(
+            select(CmGroupShare.user_id).join(CmGroup, CmGroup.id == CmGroupShare.group_id).where(
+                CmGroup.owner_user_id == tenant.owner_user_id, CmGroup.organization_id.is_(None),
+                CmGroupShare.status == "accepted", CmGroupShare.user_id.is_not(None)))).scalars())
     emails = {e.lower() for e in (await db.execute(select(User.email).where(User.id.in_(user_ids)))).scalars() if e}
     emails |= set((await db.execute(select(CmGoogleIdentity.email).where(CmGoogleIdentity.user_id.in_(user_ids)))).scalars())
     return emails | {user.email.lower()}

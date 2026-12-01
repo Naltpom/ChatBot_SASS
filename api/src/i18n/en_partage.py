@@ -16,6 +16,8 @@ EN = {
     "{} comptes au plus par groupe.": "Up to {} accounts per group.",
 
     # ---- Partage, invitations
+    "Cette version de l'app ne peut plus créer de groupe de personnes ainsi : partagez un groupe depuis Partage.":
+        "This version of the app can no longer bring people together this way: share a group from Sharing.",
     "Accès de {} mis à jour.": "Access for {} updated.",
     "Invitation envoyée à {} : l'accès s'ouvrira quand cette personne l'acceptera dans Partage.":
         "Invitation sent to {}: access opens once they accept it in Sharing.",
@@ -58,4 +60,20 @@ EN = {
 
     # ---- Page du lien d'invitation (/api/cm/join)
     "Continuer sur le site": "Continue on the website",
+
+    # ---- Tiroir d'une personne (fusion cm), photo et description des groupes
+    "Comptes introuvables": "Accounts not found",
+    "les comptes de {}": "{}'s accounts",
+    "Seul le créateur du groupe peut changer sa photo ou sa description.":
+        "Only the group's creator can change its photo or description.",
+    "Photo du groupe : envoyez une image. Sans image, le groupe montre la photo de son premier compte.":
+        "Group photo: upload an image. Without one, the group shows its first account's photo.",
+    "Votre niveau sur le groupe de ce dossier ({}) ne permet pas de modifier ses vidéos.":
+        "Your level on this folder's group ({}) doesn't allow you to edit its videos.",
+    "Photo du groupe : image PNG, JPEG ou WebP de 2 Mo au plus.": "Group photo: PNG, JPEG or WebP image of 2 MB at most.",
+    "Photo du groupe : seules les images PNG, JPEG ou WebP sont acceptées.":
+        "Group photo: only PNG, JPEG or WebP images are accepted.",
+    "Pas de photo envoyée pour ce groupe.": "No photo was uploaded for this group.",
+    "Plusieurs comptes « {} » parmi vos comptes : donnez « account_id ».":
+        "Several “{}” accounts among your accounts: give “account_id”.",
 }

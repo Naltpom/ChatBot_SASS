@@ -13,6 +13,9 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   Clé partagée `CM_PROXY_KEY` : vraie IP du visiteur (`X-Cm-Client-IP`) pour les limiteurs.
 - **API** `api/src/routers/cm.py`, `services/cm_service.py`, `services/cm_jobs.py`, `services/instagram_service.py`,
   `models/cm.py` (migration `f1a2b3c4d5e6`). Mêmes règles de tenant que TikTok / YouTube : `org_id` absent = espace perso.
+  Depuis la fusion du 01/12/2026 (docs/CM_FUSION_SPEC.md), `org_id` désigne un tiroir relatif à la personne qui
+  appelle : `null` = le sien, `-N` = celui de la personne N (groupes partagés avec elle), un ancien id d'équipe > 0 est
+  traduit en son propriétaire (contrat des routines : docs/CM_ROUTINES.md, section 0).
 - **Publication** : `CmPost` (la vidéo, gardée dans le volume privé `cm_media` jusqu'à la fin) + une `CmTarget` par compte
   (heure, options, statut). À l'heure dite, la tâche de fond (1 tick / min, un seul worker via Redis, prise en charge atomique) :
   - TikTok : relit les options du créateur (confidentialité proposée, durée max), copie la vidéo et crée une `tiktok_posts`

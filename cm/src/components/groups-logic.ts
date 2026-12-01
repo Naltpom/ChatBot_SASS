@@ -3,9 +3,11 @@
 //
 // - Outils de liste selon le NOMBRE d'éléments (pas la taille d'écran) : ≤ 5 rien ; ≥ 6 pastilles de filtre ;
 //   ≥ 15 recherche ; ≥ 50 regroupement en sections (par groupe) avec « tout cocher » par section.
-// - Un accès (« Donner accès ») réunit des comptes d'un même propriétaire : l'API rattache le groupe à l'espace
-//   du premier compte coché ; on ne propose donc que des comptes de ce même espace une fois le premier coché.
+// - Partager = ajouter quelqu'un à un groupe (fusion du 01/12/2026) : « Donner accès » choisit des groupes, ou en
+//   crée un avec mes comptes cochés. Un groupe appartient à une personne et ne contient que ses comptes ; photo,
+//   titre et description par défaut : ceux du premier compte (règles communes : ../core/groups.ts).
 // - Rôles : un niveau reçu sur un groupe ne vaut que pour les comptes de ce groupe.
+import { addableAccounts, myAccounts } from '../core/groups.ts'
 
 export type Role = 'admin' | 'editor' | 'viewer'
 export type Platform = 'tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook'
@@ -18,41 +20,28 @@ export const listTools = (n: number): ListTools => ({ chips: n >= 6, search: n >
 export const ROLES: [Role, string, string][] = [
   ['editor', 'Peut publier', 'Programme, modifie et annule les publications de ces comptes, et répond aux commentaires.'],
   ['viewer', 'Lecture seule', 'Voit le planning, les publications et les statistiques de ces comptes, sans rien modifier.'],
-  ['admin', 'Admin', 'Comme « Peut publier », et invite d’autres personnes sur ce groupe, règle leur niveau, ajoute ses propres comptes au groupe ou en retire.'],
+  ['admin', 'Admin', 'Comme « Peut publier », et invite d’autres personnes sur ce groupe, règle leur niveau, y connecte de nouveaux comptes ou en retire.'],
 ]
 export const ROLE_NAME: Record<Role, string> = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' }
 /** Ce qui reste réservé, quel que soit le niveau donné (spec §1.7). */
 export const RESERVED = [
-  'Renommer ou supprimer le groupe : seulement la personne qui l’a créé.',
+  'Changer la photo, le titre ou la description du groupe, ou le supprimer : seulement la personne à qui il appartient.',
   'Déconnecter un compte ou en changer le propriétaire : seulement son propriétaire.',
 ]
 export const STATUS_NAME: Record<ShareStatus, string> = { accepted: 'A accepté', pending: 'En attente', declined: 'A refusé' }
 
-export interface AccountLike { platform: Platform; id: number; name?: string | null; username?: string | null; handle?: string | null; org_id?: number | null; groups?: number[] }
-export interface SpaceLike { org_id: number | null; cm_role?: Role }
-export interface GroupLike { id: number; name: string; color?: string | null; org_id?: number | null; accounts: { platform: Platform; id: number }[]; can_share?: boolean; can_rename?: boolean; my_role?: Role }
+export interface AccountLike { platform: Platform; id: number; name?: string | null; username?: string | null; handle?: string | null; org_id?: number | null; mine?: boolean; groups?: number[] }
+export interface GroupLike { id: number; name: string; color?: string | null; avatar_url?: string | null; org_id?: number | null; accounts: { platform: Platform; id: number }[]; can_share?: boolean; can_rename?: boolean; my_role?: Role }
 
 export const accKey = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
 export const fromKey = (k: string) => { const [platform, id] = k.split(':'); return { platform: platform as Platform, account_id: Number(id) } }
 const norm = (s: string | null | undefined) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/^@/, '')
 
-/** Comptes que je peux mettre dans un nouvel accès : ceux des espaces que j'administre (mon espace perso compris). */
-export function shareableAccounts<A extends AccountLike>(accounts: A[], spaces: SpaceLike[]): A[] {
-  return accounts.filter(a => (spaces.find(s => s.org_id === (a.org_id ?? null))?.cm_role || 'admin') === 'admin')
-}
+/** Comptes que je peux mettre dans un nouveau groupe (et donc partager) : les miens. */
+export const shareableAccounts = <A extends AccountLike>(accounts: A[]): A[] => myAccounts(accounts)
 
-/** Comptes ajoutables à un groupe existant : ceux de son espace (pour son créateur), qui n'y sont pas déjà. */
-export function addableToGroup<A extends AccountLike>(accounts: A[], spaces: SpaceLike[], g: GroupLike): A[] {
-  if (!g.can_rename) return []
-  const inside = new Set(g.accounts.map(accKey))
-  return shareableAccounts(accounts, spaces).filter(a => (a.org_id ?? null) === (g.org_id ?? null) && !inside.has(accKey(a)))
-}
-
-/** Un compte coché fixe l'espace : les comptes d'un autre propriétaire ne sont plus cochables. */
-export function lockedSpace<A extends AccountLike>(accounts: A[], picked: string[]): number | null | undefined {
-  const first = accounts.find(a => picked.includes(accKey(a)))
-  return first ? first.org_id ?? null : undefined
-}
+/** Comptes ajoutables à un groupe existant : ceux de sa propriétaire (pour elle seule), qui n'y sont pas déjà. */
+export const addableToGroup = <A extends AccountLike>(accounts: A[], g: GroupLike): A[] => addableAccounts(accounts, g)
 
 export function filterAccounts<A extends AccountLike>(accounts: A[], f: { platform?: Platform | null; q?: string }): A[] {
   const q = norm(f.q).trim()
@@ -94,7 +83,7 @@ export function toggleAll(picked: string[], keys: string[]): string[] {
 export interface PersonGroupLike { share_id: number; group_id: number; role: Role; status: ShareStatus; accounts: number }
 export interface PersonLike {
   email: string; name: string | null; status: ShareStatus; role: Role; accounts: number
-  groups: PersonGroupLike[]; other_access: { role: Role; all: boolean; accounts: number; pending: boolean; owner: boolean }[]; can_manage: boolean
+  groups: PersonGroupLike[]; can_manage: boolean
 }
 
 /** Personnes visibles sur un groupe (hors refus), par groupe. */
@@ -104,7 +93,7 @@ export function peopleByGroup(people: PersonLike[]): Map<number, number> {
   return out
 }
 
-export const hasPending = (p: PersonLike) => p.status === 'pending' || p.groups.some(g => g.status === 'pending') || p.other_access.some(o => o.pending)
+export const hasPending = (p: PersonLike) => p.status === 'pending' || p.groups.some(g => g.status === 'pending')
 
 export function filterPeople<P extends PersonLike>(people: P[], f: { pending?: boolean; q?: string }): P[] {
   const q = norm(f.q).trim()

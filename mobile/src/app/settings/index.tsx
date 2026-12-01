@@ -4,7 +4,7 @@ import { t, locale } from '../../lib/i18n'
 // Assistant IA (si proposé), Aide et avis ; « Se déconnecter » en bas, bouton neutre. Comptes, Partage et
 // À valider n'y sont pas : ils sont dans la feuille « Moi » de l'avatar. Les anciennes adresses
 // (/settings?section=…, ?passkey=1) mènent à la bonne rubrique.
-import { useStorageOrg } from '../../features/storage'
+import { homeSpace } from '../../core/spaces.ts'
 import Constants from 'expo-constants'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
@@ -40,9 +40,8 @@ export default function SettingsHome() {
   // Rubrique seulement si l'assistant est proposé (sans appeler son API privée, qui répond 404 sinon).
   useEffect(() => { getAiPublic().then(r => setAi(!!r.enabled)).catch(() => setAi(false)) }, [])
 
-  // Même espace que l'écran Stockage (celui des comptes), plus le perso par défaut.
-  const storageOrg = useStorageOrg()
-  const space0 = spaces.find(x => x.org_id === storageOrg)
+  // Mon Drive (même que l'écran Stockage) : une personne n'en a qu'un ensemble.
+  const space0 = homeSpace(spaces)
   const storage = !space0?.storage || space0.storage.state === 'missing' ? t('À relier')
     : space0.storage.used_bytes != null ? t('{taille} Go utilisés', { taille: (space0.storage.used_bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : t('Relié')
   const notif = pushUnsupported() ? t('Non disponibles sur ce téléphone') : push == null ? null

@@ -12,7 +12,7 @@ import hashlib
 import html
 import secrets
 from datetime import timedelta
-from typing import Literal
+from typing import Literal, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -63,10 +63,7 @@ async def create_link(group_id: int, body: LinkIn, db: AsyncSession = Depends(ge
     g, tenant = await cm_team._group_admin(db, user, group_id)
     if not await link_limiter.check(str(user.id)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de liens créés : réessayez dans une heure.")
-    if not tenant.org_id:            # groupe de l'espace perso : même passage en équipe invisible que le partage par e-mail
-        await cm_team.ensure_shareable(db, user, tenant)
-        g = await db.get(CmGroup, group_id)
-    token = secrets.token_urlsafe(24)
+    token = secrets.token_urlsafe(24)          # groupe de mon tiroir : partagé tel quel, sans équipe
     link = CmGroupInviteLink(group_id=g.id, token_hash=_hash(token), role=body.role, created_by_user_id=user.id,
                              created_at=utcnow(), expires_at=utcnow() + LINK_TTL)
     db.add(link)
@@ -98,6 +95,26 @@ async def _valid(db: AsyncSession, token: str) -> tuple[CmGroupInviteLink, CmGro
     return link, g
 
 
+def avatar_with_token(g: CmGroup, token: str) -> Optional[str]:
+    """Photo envoyée du groupe, lisible par la personne qui a le lien (GET /groups/{id}/avatar?t=…) : elle ne voit pas
+    encore le groupe, l'API lui refuserait sinon l'image."""
+    url = g.avatar_url
+    if not url or not url.startswith(f"/api/cm/groups/{g.id}/avatar"):
+        return url
+    return f"{url}{'&' if '?' in url else '?'}t={quote(token)}"
+
+
+async def link_allows(db: AsyncSession, token: Optional[str], group_id: int) -> bool:
+    """Le jeton est celui d'un lien d'invitation valide de ce groupe."""
+    if not token:
+        return False
+    try:
+        _, g = await _valid(db, token)
+    except HTTPException:
+        return False
+    return g.id == group_id
+
+
 @router.get("/invite-links/{token}")
 async def preview(token: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     link, g = await _valid(db, token)
@@ -105,7 +122,8 @@ async def preview(token: str, db: AsyncSession = Depends(get_db), user: User = D
     email = (user.email or "").lower()
     mine = (await db.execute(select(CmGroupShare.status).where(CmGroupShare.group_id == g.id,
                                                                CmGroupShare.email == email))).scalar_one_or_none()
-    return {"group_id": g.id, "group_name": g.name, "group_color": g.color, "role": link.role,
+    return {"group_id": g.id, "group_name": g.name, "group_color": g.color,
+            "group_avatar_url": avatar_with_token(g, token), "group_description": g.description, "role": link.role,
             "role_label": cm_share.ROLE_LABEL[link.role], "accounts": len(await cm_access._group_accounts(db, g.id)),
             "owner": await cm_share.owner_name(db, g.organization_id, g.owner_user_id),
             "invited_by": cm_share.display_name(by), "expires_at": link.expires_at.isoformat(),
@@ -113,7 +131,7 @@ async def preview(token: str, db: AsyncSession = Depends(get_db), user: User = D
 
 
 async def _owns_group(db: AsyncSession, user: User, g: CmGroup) -> bool:
-    """Le groupe est à moi (mon espace, ou une équipe que j'administre) : rien à rejoindre."""
+    """Le groupe est à moi (mon tiroir, ou une équipe pas encore migrée que j'administre) : rien à rejoindre."""
     t = await cm_access._tenant_for_group(db, user, g)
     return t is not None and t.cm_role == "admin"
 
@@ -137,7 +155,7 @@ async def accept(token: str, db: AsyncSession = Depends(get_db), user: User = De
     await db.flush()
     await cm_access.recompute_member(db, g.organization_id, email)
     await db.commit()
-    return {"ok": True, "group_id": g.id, "group_name": g.name, "org_id": g.organization_id, "role": s.role}
+    return {"ok": True, "group_id": g.id, "group_name": g.name, "org_id": cm_access.space_of(g, user.id), "role": s.role}
 
 
 _JOIN = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

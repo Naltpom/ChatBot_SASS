@@ -18,13 +18,13 @@ import { takeGroupConnect } from '../components/groups-logic'
 import { current, finished, recordFailure, recordReturn } from './reconnect-logic'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { Loading, Msg } from '../components/ui'
-import { useRole, useSession } from '../session'
+import { useSession } from '../session'
 import { t } from '../i18n'
+import { homeDrawer } from '../core/spaces.ts'
 
 export default function Callback({ platform }: { platform: Platform }) {
   const nav = useNavigate()
-  const { setOrg, org, reloadGroups } = useSession()
-  const { canAdmin } = useRole()
+  const { reloadGroups, spaces } = useSession()
   const [err, setErr] = useState('')
   const [claim, setClaim] = useState<string | null>(null)
   const [note, setNote] = useState('')
@@ -35,9 +35,10 @@ export default function Callback({ platform }: { platform: Platform }) {
   const group = useRef<number | null>(null)
   const once = useRef(false)
 
-  // Compte(s) connecté(s) : file de reconnexion, groupe de Partage d'où l'on vient, ou page Comptes.
-  const finish = async (orgId: number | null, accountId: number | null | undefined, count = 1, refusedList: FacebookRefused[] = []) => {
-    setOrg(orgId); await reloadGroups()
+  // Compte(s) connecté(s) : file de reconnexion, groupe de Partage d'où l'on vient, ou page Comptes. Le compte est
+  // dans le tiroir de son propriétaire (le mien, ou celui du propriétaire du groupe) : rien à choisir ici.
+  const finish = async (accountId: number | null | undefined, count = 1, refusedList: FacebookRefused[] = []) => {
+    await reloadGroups()
     const g = group.current
     const q = g == null ? loadQueue() : null
     let to: string, flash: string
@@ -64,7 +65,7 @@ export default function Callback({ platform }: { platform: Platform }) {
   const pagesConnected = (r: FacebookConnected) => {
     const q = loadQueue()
     const expected = group.current == null && q && !finished(q) ? current(q) : null
-    finish(r.org_id, returnedAccount(r.accounts, expected), r.accounts.length, r.refused).catch(e => setErr((e as Error).message))
+    finish(returnedAccount(r.accounts, expected), r.accounts.length, r.refused).catch(e => setErr((e as Error).message))
   }
   useEffect(() => {
     if (once.current) return
@@ -85,7 +86,7 @@ export default function Callback({ platform }: { platform: Platform }) {
     group.current = takeGroupConnect()
     const exchange = platform === 'facebook'
       ? exchangeFacebook(code, state).then(r => setPicker({ selection: r.selection, pages: r.pages, missing: r.missing_scopes || [] }))
-      : exchangeOAuth(platform, code, state).then(r => finish(r.org_id, (r.account as { id?: number } | null)?.id))
+      : exchangeOAuth(platform, code, state).then(r => finish((r.account as { id?: number } | null)?.id))
     exchange
       .catch(e => {
         const ae = e as ApiError
@@ -99,7 +100,7 @@ export default function Callback({ platform }: { platform: Platform }) {
     if (!claim) return
     setBusy(true)
     try {
-      const r = await requestAccount(claim, canAdmin ? org : null, note.trim())
+      const r = await requestAccount(claim, homeDrawer(spaces), note.trim())   // le compte demandé arrive avec mes comptes
       nav('/comptes', { replace: true, state: { flash: r.message } })
     } catch (e) { setErr((e as Error).message); setClaim(null) } finally { setBusy(false) }
   }

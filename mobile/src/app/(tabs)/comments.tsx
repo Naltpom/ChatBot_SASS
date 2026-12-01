@@ -27,6 +27,7 @@ import { applyChanges, byVideo, dmName, type CommentGroup } from '../../features
 import { ChipRow, SortChips } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
 import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
+import { drawerChoices } from '../../core/accounts.ts'
 
 type Tab = 'todo' | 'keyword' | 'messages'
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
@@ -162,10 +163,12 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const { c } = useTheme()
   const { accounts: mine, groups: allGroups } = useSession()
   const ig = mine.filter(a => a.platform === 'instagram')
-  // Les mots-clés appartiennent à un espace : celui des comptes Instagram (choix s'il y en a plusieurs).
-  const spaces = [...new Map(ig.map(a => [a.org_id ?? null, a.owner || null])).entries()]
-  const [org, setOrg] = useState<number | null>(spaces[0]?.[0] ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(([o]) => o === org)) setOrg(spaces[0][0]) }, [spaces.map(x => x[0]).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Les mots-clés appartiennent à une personne : celle des comptes Instagram (null = moi, -N = la personne N qui me
+  // partage un groupe ; pendant la transition, mon équipe garde son identifiant) ; choix s'il y en a plusieurs, les
+  // miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
+  const spaces = drawerChoices(ig)
+  const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
+  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => a.platform === 'instagram'))
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
@@ -204,7 +207,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
           {top}
           <Txt small muted>{t('Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé, puis une réponse publique sous son commentaire. Une seule fois par personne.')}</Txt>
           {spaces.length > 1 ? (
-            <ChipRow label={t('Espace')}>{spaces.map(([o, owner]) => <Chip key={o ?? 'perso'} label={owner || t('Mon espace')} selected={o === org} onPress={() => setOrg(o)} />)}</ChipRow>
+            <ChipRow label={t('Comptes Instagram de')}>{spaces.map(d => <Chip key={d.org ?? 'perso'} label={d.mine ? t('Mes comptes') : t('Comptes de {name}', { name: d.owner || t('quelqu’un') })} selected={d.org === org} onPress={() => setOrg(d.org)} />)}</ChipRow>
           ) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
           {!rules && !err ? <Skeleton h={120} n={2} /> : null}

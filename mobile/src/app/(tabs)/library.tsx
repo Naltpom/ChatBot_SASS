@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t } from '../../lib/i18n'
-import { getAssetsPage, getFolders, getLibraryElsewhere, getProposalCount, getRobot, getSources, type Asset, type AssetState, type Order, type Source } from '../../lib/api'
+import { getAssetsPage, getFolders, getProposalCount, getRobot, getSources, type Asset, type AssetState, type Order, type Source } from '../../lib/api'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { Button, Card, Empty, Icon, Msg, Row, SearchField, Seg, Skeleton, Txt } from '../../ui/kit'
 import { Gauge, StorageBanner } from '../../features/storage'
@@ -14,13 +14,15 @@ import { AddFolderSheet, AssetCard, SourceCard } from '../../features/library/co
 import { useAuthHeaders, useDebounced, usePaged } from '../../features/library/hooks'
 import { ASSET_SORTS, STATE_OPTIONS, addedFlash, assetNaturalOrder, emptyAssetsText, type AssetSort } from '../../features/library/logic'
 import { Select, SortBar } from '../../features/library/ui'
+import { homeSpace } from '../../core/spaces.ts'
 
 export default function Library() {
   const bannerInset = useLegalBannerInset()   // bandeau des conditions : rien ne reste caché dessous
   const { c } = useTheme()
   const router = useRouter()
-  const { org, spaces, setOrg } = useSession()
-  const current = spaces.find(x => x.org_id === org)
+  const { org, spaces, ownerOf } = useSession()
+  const current = homeSpace(spaces)                    // bandeau Drive : le mien seulement
+  const owner = ownerOf({ org_id: org })              // bibliothèque d'une personne qui me partage un groupe
   const { canAdmin } = useRole()
   const robot = useLoad(() => getRobot(), [], 'library.robot')
   const sources = useLoad(() => getSources(org), [org], 'library.sources')
@@ -52,8 +54,6 @@ export default function Library() {
     folder: tree && source !== '' ? (path || '/') : undefined,
   }) : Promise.resolve({ items: [], next: null })), [org, source, path, view, state, q, sort, order, refreshKey])
   const folders = useLoad(() => (tree && source !== '' ? getFolders(org, source, path) : Promise.resolve(null)), [org, source, path, tree, refreshKey], 'library.folders')
-  const elsewhere = useLoad(() => getLibraryElsewhere(org), [org], 'library.elsewhere')
-  const emptyHere = !!sources.data && (!hasSources || list.every(x => !x.videos))
 
   const changed = (n: Source) => { sources.setData(list.map(x => (x.id === n.id ? { ...x, ...n } : x))); setRefreshKey(k => k + 1) }
   const removed = (s: Source) => { sources.setData(list.filter(x => x.id !== s.id)); setRefreshKey(k => k + 1); if (source === s.id) setSource('') }
@@ -66,6 +66,7 @@ export default function Library() {
     <View style={{ gap: space.md, paddingBottom: space.md }}>
       <StorageBanner space={current} />
       <Txt muted>{t('Les vidéos que vous (ou vos monteurs) déposez dans Google Drive arrivent ici. Touchez-en une pour la planifier.')}</Txt>
+      {owner ? <Txt small bold>{t('Comptes de {name}', { name: owner })}</Txt> : null}
       {drafts > 0 ? (
         <Card onPress={() => router.push('/drafts')} accessibilityLabel={drafts > 1 ? t('{n} brouillons à valider. Ouvrir', { n: drafts }) : t('{n} brouillon à valider. Ouvrir', { n: drafts })} style={{ borderWidth: 1.5, borderColor: c.primary }}>
           <Row gap={space.md}>
@@ -85,16 +86,6 @@ export default function Library() {
       {robot.data?.enabled && !canAdmin && sources.data && !hasSources
         ? <Msg>{t('Aucun dossier Drive relié à ces comptes pour l’instant : la personne qui les gère peut en ajouter.')}</Msg> : null}
       {sources.error ? <Msg kind="err">{sources.error}</Msg> : null}
-      {emptyHere && elsewhere.data?.length ? (
-        <Card style={{ gap: space.sm }}>
-          <Txt bold>{t('Aucune vidéo parmi les comptes affichés. Vos dossiers Drive sont reliés à d’autres comptes :')}</Txt>
-          {elsewhere.data.map(o => (
-            <Button key={o.org_id ?? 'perso'} kind="primary" icon="folder" onPress={() => setOrg(o.org_id)}
-              title={t('Ouvrir « {space} » ({n} vidéos)', { space: spaces.find(x => x.org_id === o.org_id)?.name || t('Mes comptes'), n: o.videos })} />
-          ))}
-          <Txt small muted>{t('Seuls les dossiers partagés avec l’adresse du robot de Chapote apparaissent ici : le reste de votre Drive reste privé.')}</Txt>
-        </Card>
-      ) : null}
       {!sources.data && sources.loading ? <Skeleton h={90} n={2} /> : null}
       {sources.data && !hasSources && enabled ? (
         <Empty title={t('Reliez le dossier de vos monteurs')} icon="folder"

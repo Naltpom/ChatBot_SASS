@@ -226,7 +226,9 @@ async def test_shared_access_sees_and_edits_keywords_with_permission(pg_session,
         r = await c.as_(toto).post("/api/cm/sharing/give", json={"email": "tata@t.dev", "role": "editor",
                                                                  "accounts": [{"platform": "instagram", "account_id": pro.id}]})
         assert r.status_code == 200, r.text
-        org, gid = r.json()["org_id"], r.json()["group"]["id"]
+        # Aucune équipe : le groupe est dans le tiroir de Toto (null pour lui) ; -<Toto> le désigne pour tous les deux.
+        assert r.json()["org_id"] is None
+        org, gid = -toto.id, r.json()["group"]["id"]
         assert r.json()["share"]["keywords"] is False
         inv = next(i for i in (await c.as_(tata).get("/api/cm/invitations")).json() if i["group_id"] == gid)
         assert (await c.as_(tata).post(f"/api/cm/invitations/{inv['id']}/accept")).status_code == 200

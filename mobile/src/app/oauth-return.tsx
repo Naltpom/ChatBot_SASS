@@ -14,6 +14,7 @@ import { space } from '../ui/theme'
 import { t } from '../lib/i18n'
 import { current, finished, recordFailure, recordReturn } from '../features/accounts/reconnect-logic'
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
+import { homeDrawer } from '../core/spaces.ts'
 
 type P = Platform | 'drive'
 const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
@@ -30,7 +31,7 @@ export default function OAuthReturn() {
   const q = useLocalSearchParams<Record<string, string>>()
   const p = (q.platform || 'youtube') as P
   const router = useRouter()
-  const { me, refresh, setOrg, org } = useSession()
+  const { me, refresh, spaces } = useSession()
   const [err, setErr] = useState<string | null>(null)
   const [done, setDone] = useState(false)
   const [claim, setClaim] = useState<string | null>(null)
@@ -61,8 +62,8 @@ export default function OAuthReturn() {
     // Connexion commencée sur le site chapote.fr ou par un autre compte : elle se termine sur le site.
     if ((c.app && c.app !== 'cm') || (c.sub && c.sub !== String(me.id))) { openOnWeb(); return }
     const run = p === 'drive' ? exchangeDriveOAuth(code, state) : exchangeOAuth(p, code, state)
+    // Le compte (ou le Drive) est dans le tiroir de son propriétaire : la sélection « Afficher » ne change pas.
     run.then(async r => {
-      setOrg(r.org_id ?? null)
       const qq = p !== 'drive' ? await loadQueue() : null
       if (qq && !finished(qq) && p !== 'drive') {
         const expected = current(qq)
@@ -86,7 +87,7 @@ export default function OAuthReturn() {
   const [asked, setAsked] = useState<string | null>(null)
   const askOwner = async () => {
     if (!claim) return
-    try { const r = await requestAccount(claim, org); setClaim(null); setErr(null); setAsked(r.message) }
+    try { const r = await requestAccount(claim, homeDrawer(spaces)); setClaim(null); setErr(null); setAsked(r.message) }
     catch (e) { setErr((e as Error).message); setClaim(null) }
   }
 

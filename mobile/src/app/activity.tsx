@@ -9,7 +9,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { canReconnect, type ManagedAccount } from '../lib/api-comptes'
 import { storageHref } from '../features/storage'
-import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, spaceLabel, type Notif, type Post, type Target } from '../lib/api'
+import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, type Notif, type Post, type Target } from '../lib/api'
+import { driveAlert, homeSpace } from '../core/spaces.ts'
 import { Select } from '../features/library/ui'
 import { useSession } from '../lib/session'
 import { notificationsRead } from '../lib/notifBus'
@@ -106,12 +107,11 @@ export default function Activity() {
   } as const
   const todo = todoCount ?? 0
   const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t('À terminer dans TikTok'), published: t('Vidéos publiées') }
-  for (const sp of spaces) {
-    const st = sp.storage?.state
-    if (st === 'full' || st === 'almost_full' || (st === 'missing' && sp.accounts)) system.push({ key: `s${sp.org_id}`, icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,
-      title: st === 'missing' ? t('Google Drive à relier') : st === 'full' ? t('Stockage Drive plein') : t('Stockage Drive presque plein'),
-      text: `${spaceLabel(sp, t)} · ${st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées')}`, cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push(storageHref(sp.org_id ?? null)) })
-  }
+  // Mon Drive seulement (une personne = un tiroir ; les comptes partagés utilisent le Drive de leur propriétaire).
+  const st = driveAlert(homeSpace(spaces))
+  if (st) system.push({ key: 'storage', icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,
+    title: st === 'missing' ? t('Google Drive à relier') : st === 'full' ? t('Stockage Drive plein') : t('Stockage Drive presque plein'),
+    text: st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées'), cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push(storageHref()) })
   // Seulement les comptes que la personne peut reconnecter (un compte partagé se reconnecte chez son propriétaire).
   const mineToFix = accounts.filter(x => canReconnect(x as ManagedAccount))
   for (const a of mineToFix.filter(x => x.needs_reconnect)) system.push({ key: `a${a.platform}${a.id}`, icon: 'refresh', tone: c.danger,
@@ -121,7 +121,7 @@ export default function Activity() {
     text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`, cta: t('Activer'),
     go: () => router.push({ pathname: '/accounts', params: { reconnect: `${a.platform}:${a.id}` } }) })
   for (const i of invitations) system.push({ key: `i${i.id}`, icon: 'users', tone: c.primary,
-    title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Une équipe') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push(`/people?invitation=${i.id}`) })
+    title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Quelqu’un') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push(`/people?invitation=${i.id}`) })
 
   return (
     <FlatList

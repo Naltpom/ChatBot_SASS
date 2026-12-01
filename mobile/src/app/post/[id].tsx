@@ -6,7 +6,7 @@ import { Platform, Pressable, ScrollView, View } from 'react-native'
 import { downloadLink, getAsset, getCalendar, getPost, type CalendarItem, type Post } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
-import { Button, Chip, GroupDot, Icon, Loading, Msg, Row, Screen, Skeleton, Txt, groupHex } from '../../ui/kit'
+import { Button, Chip, Icon, Loading, Msg, Row, Screen, Skeleton, Txt, groupHex } from '../../ui/kit'
 import { showDialog } from '../../ui/dialog'
 import { space, useTheme } from '../../ui/theme'
 import { groupOf, isTrial, shortTitle, type VideoItem } from '../../features/planning/calendar'
@@ -16,6 +16,7 @@ import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, splitCommon
 import { RightsBox } from '../../features/planning/RightsBox'
 import { canShare, saveToGallery, shareFile } from '../../features/planning/save'
 import { t } from '../../lib/i18n'
+import { GroupAvatar } from '../../ui/GroupAvatar'
 
 export default function PublicationScreen() {
   const { c } = useTheme()
@@ -101,7 +102,7 @@ export default function PublicationScreen() {
         {p.kind === 'text' ? null
           : <PostMedia stream={stream} thumb={thumb} poster={apiUrl(`/api/cm/posts/${p.id}/thumbnail`, null)} externalUrl={video?.url} width={124} fullscreen />}
         <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-          {group ? <Row gap={6}><GroupDot color={group.color} /><Txt small bold numberOfLines={1}>{group.name}</Txt></Row> : null}
+          {group ? <Row gap={6}><GroupAvatar group={group} /><Txt small bold numberOfLines={1}>{group.name}</Txt></Row> : null}
           <Txt bold size={20} accessibilityRole="header" numberOfLines={4}>{title}</Txt>
           <Txt small muted>{fmtDateTime(at)}{duration ? ` · ${fmtDuration(duration)}` : ''}{kind ? ` · ${t(kind)}` : ''}</Txt>
           {video ? (

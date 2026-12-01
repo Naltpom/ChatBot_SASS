@@ -73,6 +73,7 @@ from src.models.cm import (
     CmAsset,
     CmGroup,
     CmGroupAccount,
+    CmGroupShare,
     CmPost,
     CmSource,
     CmTarget,
@@ -287,8 +288,10 @@ async def config(user: User = Depends(get_cm_user)):
 
 @router.get("/spaces")
 async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Espace perso + organisations dont l'utilisateur est membre. `accounts` : nombre de comptes
-    connectés (l'interface n'affiche que les espaces utiles : un seul, la plupart du temps)."""
+    """Tiroirs que je vois : le mien (`org_id: null`), puis un élément par personne qui m'a partagé des groupes
+    (`org_id: -N`, « Comptes de <nom> », comptes partagés seulement, son stockage en lecture). Pendant la transition,
+    une équipe qui a encore des données cm garde son élément d'avant. `accounts` : nombre de comptes connectés."""
+    from src.models.cm import CmProfile
     from src.services.cm_access import MODELS
 
     async def count(org_id, owner_id) -> int:
@@ -299,36 +302,61 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
             n += (await db.execute(select(func.count()).select_from(model).where(cond, model.revoked_at.is_(None)))).scalar() or 0
         return n
 
+    prof = await db.get(CmProfile, user.id)
+    # Nom de mon tiroir : celui choisi par la personne, sinon null (les clients affichent « Mes comptes »).
+    out = [{"org_id": None, "name": (prof.perso_name if prof else None) or None, "role": None, "cm_role": "admin", "group_ids": None,
+            "owner": True, "owner_name": None, "accounts": await count(None, user.id)}]
+    guest: set = set()
+    for t in await cm_access._all_tenants(db, user):
+        if t.org_id or t.owner_user_id == user.id:
+            continue
+        owner = await db.get(User, t.owner_user_id)
+        name = cm_share_display_name(owner)
+        out.append({"org_id": t.space_id, "name": f"Comptes de {name}", "role": None, "cm_role": t.cm_role,
+                    "group_ids": t.group_ids, "owner": False, "owner_name": name,
+                    "accounts": len(await cm.tenant_accounts(db, t))})
+        guest.add(t.space_id)
+    # Transition : équipes dont je suis membre et qui ont encore des données cm (elles passeront chez leur propriétaire).
     rows = (await db.execute(
         select(Organization, Membership).join(Membership, Membership.organization_id == Organization.id)
         .where(Membership.user_id == user.id, Organization.is_active.is_(True)).order_by(Organization.name)
     )).all()
-    from src.models.cm import CmProfile
-    prof = await db.get(CmProfile, user.id)
-    # Nom de l'espace perso : celui choisi par la personne, sinon null (les clients affichent « Mes comptes »).
-    out = [{"org_id": None, "name": (prof.perso_name if prof else None) or None, "role": None, "cm_role": "admin", "group_ids": None,
-            "owner": True, "owner_name": None, "accounts": await count(None, user.id)}]
     for o, m in rows:
+        if not await cm_access.team_has_cm_data(db, o.id):
+            continue
         t = await cm_access.enrich(db, Tenant(o.id, None, m.role), user, m.role)
         owner = await db.get(User, o.owner_user_id) if o.owner_user_id != user.id else None
         out.append({"org_id": o.id, "name": o.name, "role": m.role, "cm_role": t.cm_role, "group_ids": t.group_ids,
                     "owner": o.owner_user_id == user.id,
                     "owner_name": (owner.name or owner.email) if owner else None,
                     "accounts": await count(o.id, None)})
-    # Stockage Drive de chaque espace (valeurs connues, sans appel à Google ici).
-    elsewhere = any((sp["accounts"] or 0) > 0 for sp in out if sp["org_id"] is not None)
+    # Stockage Drive de chaque tiroir (valeurs connues, sans appel à Google ici) : celui de son propriétaire.
+    elsewhere = any((sp["accounts"] or 0) > 0 for sp in out if sp["org_id"] is not None and sp["org_id"] > 0)
     for sp in out:
-        st = await cm_storage.status_of(db, sp["org_id"], None if sp["org_id"] else user.id)
+        org_id = sp["org_id"] if sp["org_id"] and sp["org_id"] > 0 else None
+        owner_id = None if org_id else (-sp["org_id"] if sp["org_id"] else user.id)
+        st = await cm_storage.status_of(db, org_id, owner_id)
         sp["storage"] = {**{k: st[k] for k in ("connected", "email", "folder_url", "quota_gb", "used_bytes",
                                                "drive_free_bytes", "retention", "delete_after_days", "state")},
                          "count": len(st["storages"])}
-        # Comptes perso vides alors que les comptes de la personne sont ailleurs (équipe créée au premier partage) :
-        # rien à y publier, donc pas de Drive à réclamer (« not_needed » ; les apps le lisent comme « ok » et ne
-        # demandent plus de le relier). Le Drive est celui de l'espace des comptes.
+        if sp["org_id"] in guest:
+            # Tiroir partagé avec moi : son Drive est l'affaire de son propriétaire, rien à me réclamer.
+            if sp["storage"]["state"] == "missing":
+                sp["storage"]["state"] = "ok"
+                sp["storage"]["not_needed"] = True
+        # Mon tiroir vide alors que mes comptes sont encore dans une équipe (transition) : rien à y publier, donc pas
+        # de Drive à réclamer (« not_needed » ; les apps le lisent comme « ok »).
         if sp["org_id"] is None and not sp["accounts"] and elsewhere and sp["storage"]["state"] == "missing":
             sp["storage"]["state"] = "ok"
             sp["storage"]["not_needed"] = True
     return out
+
+
+def cm_share_display_name(u: Optional[User]) -> Optional[str]:
+    """Nom que les autres voient d'une personne (même règle que services/cm_share.display_name)."""
+    if u is None:
+        return None
+    return (u.name or "").strip() or u.email
 
 
 # --------------------------------------------------------------------------
@@ -391,7 +419,8 @@ ACCOUNT_SORTS = ("name", "followers", "views", "connected", "platform")
 
 
 async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) -> None:
-    """Chaque compte porte son espace (org_id), son propriétaire, ses groupes et le rôle de la personne qui demande."""
+    """Chaque compte porte son tiroir (org_id : null = le mien, -N = celui de la personne N), son propriétaire, ses
+    groupes et le rôle de la personne qui demande."""
     from src.models.cm import CmGroupAccount
     owners: dict = {}
     keys = {(p, a.id) for p, a in accounts}
@@ -417,8 +446,8 @@ async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) 
         # can_reconnect : même règle que POST …/oauth/start (connect_group sans groupe) dans l'espace du compte :
         # l'administrateur ; pour TikTok et YouTube, aussi un membre sans rôle cm explicite (explicit_only).
         role = getattr(t, "cm_role", "admin")
-        v.update({"org_id": a.organization_id, "owner": owners[k]["name"], "mine": owners[k]["you"],
-                  "groups": sorted(groups.get((p, a.id), [])),
+        v.update({"org_id": cm_access.space_of(a, user.id), "owner": owners[k]["name"], "mine": owners[k]["you"],
+                  "groups": sorted(g for g in groups.get((p, a.id), []) if t is not None and cm_access.group_allowed(t, g)),
                   "role": cm_access.role_for(t, p, a.id) if t is not None else "viewer",
                   "can_manage": t is not None and cm_access.owns_account(t, p, a, user),
                   "can_reconnect": t is not None and (role == "admin" or (p != "instagram" and not getattr(t, "cm_explicit", False)))})
@@ -825,17 +854,30 @@ class GroupAccountIn(BaseModel):
     account_id: int
 
 
+GROUP_DESCRIPTION_MAX = 500
+GROUP_AVATAR_MAX_BYTES = 2 * 1024 * 1024
+GROUP_AVATAR_TYPES = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}
+
+
 class GroupIn(BaseModel):
     org_id: Optional[int] = None
-    name: str = Field(min_length=1, max_length=60)
+    # Sans nom, un groupe créé depuis un seul compte prend le nom de ce compte.
+    name: Optional[str] = Field(default=None, max_length=60)
     color: Optional[Literal["blue", "orange", "green", "purple", "pink", "teal", "amber", "slate", "red", "indigo", "cyan", "lime", "rose", "sky", "emerald", "brown"]] = None
     accounts: list[GroupAccountIn] = Field(default_factory=list, max_length=MAX_GROUP_ACCOUNTS)
+    # Ancien champ : une photo se donne en envoyant une image (PUT /groups/{id}/avatar) ; une adresse est refusée.
+    avatar_url: Optional[str] = Field(default=None, max_length=2000)
+    description: Optional[str] = Field(default=None, max_length=GROUP_DESCRIPTION_MAX)
 
 
 class GroupPatch(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=60)
     color: Optional[Literal["blue", "orange", "green", "purple", "pink", "teal", "amber", "slate", "red", "indigo", "cyan", "lime", "rose", "sky", "emerald", "brown"]] = None
     accounts: Optional[list[GroupAccountIn]] = Field(default=None, max_length=MAX_GROUP_ACCOUNTS)
+    # Photo : null efface l'image envoyée (les interfaces montrent alors celle du premier compte) ; une adresse est
+    # refusée (envoyer une image : PUT /groups/{id}/avatar). Description : 500 caractères au plus (vide ou null : aucune).
+    avatar_url: Optional[str] = Field(default=None, max_length=2000)
+    description: Optional[str] = Field(default=None, max_length=GROUP_DESCRIPTION_MAX)
 
 
 async def _groups_out(db: AsyncSession, tenant: Tenant, groups: list[CmGroup]) -> list[dict]:
@@ -855,7 +897,15 @@ async def _groups_out(db: AsyncSession, tenant: Tenant, groups: list[CmGroup]) -
                 # Déconnecté mais gardé : toujours membre (il revient tel quel s'il est reconnecté), à part pour que
                 # rien ne publie dessus ; « Supprimer les données » l'en retire.
                 asleep.setdefault(m.group_id, []).append({"platform": m.platform, "id": m.account_id})
-    return [{"id": g.id, "org_id": g.organization_id, "name": g.name, "color": g.color, "accounts": members.get(g.id, []),
+    owners: dict = {}
+    for g in groups:
+        if g.owner_user_id and g.owner_user_id not in owners:
+            owners[g.owner_user_id] = cm_share_display_name(await db.get(User, g.owner_user_id))
+    uid = getattr(tenant, "user_id", None)
+    return [{"id": g.id, "org_id": cm_access.space_of(g, uid), "name": g.name, "color": g.color,
+             "avatar_url": g.avatar_url, "description": g.description,
+             "mine": g.owner_user_id is not None and g.owner_user_id == uid,
+             "owner_name": owners.get(g.owner_user_id), "accounts": members.get(g.id, []),
              "disconnected_accounts": asleep.get(g.id, []),
              "created_at": cm.iso(g.created_at), **_group_rights(tenant, g)} for g in groups]
 
@@ -906,6 +956,46 @@ def _group_name(name: str) -> str:
     return name
 
 
+def _group_description(text: Optional[str]) -> Optional[str]:
+    text = (text or "").strip()
+    return text or None
+
+
+AVATAR_BY_URL = "Photo du groupe : envoyez une image. Sans image, le groupe montre la photo de son premier compte."
+
+
+def _refuse_avatar_url(url: Optional[str]) -> None:
+    """La photo d'un groupe n'est jamais une adresse : seulement une image envoyée (PUT …/avatar), sinon aucune (les
+    interfaces montrent alors la photo ACTUELLE du premier compte). Une adresse recopiée d'une plateforme (photos
+    signées Instagram, TikTok) expire, et une adresse quelconque serait chargée par l'app de chaque invité, et par
+    quiconque ouvre un lien d'invitation : son serveur apprendrait leur adresse IP et l'heure d'ouverture."""
+    if url:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, AVATAR_BY_URL)
+
+
+def _avatar_dir():
+    """Photos envoyées pour les groupes : sous-dossier du volume média (le ménage des fichiers orphelins ne regarde
+    que les fichiers posés directement dans le volume)."""
+    d = cm.media_dir() / "groupes"
+    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return d
+
+
+def _avatar_files(group_id: int) -> list:
+    return [_avatar_dir() / f"{group_id}.{ext}" for ext in GROUP_AVATAR_TYPES]
+
+
+def _remove_avatar_file(group_id: int) -> None:
+    for f in _avatar_files(group_id):
+        cm.unlink_quiet(str(f))
+
+
+def _image_type(data: bytes) -> Optional[str]:
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return cm.image_kind(data)
+
+
 @router.get("/groups")
 async def list_groups(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
@@ -923,15 +1013,23 @@ async def list_groups(org_id: Optional[int] = Query(None), db: AsyncSession = De
 
 @router.post("/groups")
 async def create_group(body: GroupIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Nouveau groupe dans mon tiroir. Sans nom, créé depuis un seul compte : le nom de ce compte. Pas de photo ici
+    (PUT …/avatar ensuite) : sans photo envoyée, les interfaces montrent celle du premier compte."""
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "admin")
     count = (await db.execute(select(func.count()).select_from(CmGroup).where(tenant.where(CmGroup)))).scalar() or 0
     if count >= MAX_GROUPS:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus.")
-    name = _group_name(body.name)
     wanted = await _validate_members(db, tenant, body.accounts)
+    raw = body.name or ""
+    if not raw.strip() and len(wanted) == 1:
+        p, aid = wanted[0]
+        raw = cm.account_name(p, await db.get(cm.MODELS[p], aid)) or ""
+    name = _group_name(raw)[:60]
+    _refuse_avatar_url(body.avatar_url)
     group = CmGroup(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id,
-                    name=name, color=body.color or GROUP_COLORS[count % len(GROUP_COLORS)])
+                    name=name, color=body.color or GROUP_COLORS[count % len(GROUP_COLORS)],
+                    description=_group_description(body.description))
     db.add(group)
     await db.flush()
     await _set_members(db, group, wanted)
@@ -949,8 +1047,11 @@ async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = 
     if not creator and not (cm_access.group_allowed(tenant, group_id) and cm_access.role_for_group(tenant, group_id) == "admin"):
         cm_access.require(tenant, "admin")
     group = await _get_group(db, tenant, group_id, lock=True)
+    sent = body.model_fields_set
     if not creator and (body.name is not None or body.color is not None):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul le créateur du groupe peut le renommer ou changer sa couleur.")
+    if not creator and ({"avatar_url", "description"} & sent):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul le créateur du groupe peut changer sa photo ou sa description.")
     name = _group_name(body.name) if body.name is not None else None
     wanted = await _validate_members(db, tenant, body.accounts) if body.accounts is not None else None
     if wanted is not None and not creator:
@@ -965,9 +1066,83 @@ async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = 
         group.color = body.color
     if wanted is not None:
         await _set_members(db, group, wanted)
+    if "description" in sent:
+        group.description = _group_description(body.description)
+    if "avatar_url" in sent and body.avatar_url != group.avatar_url:
+        # null : retour à la photo du premier compte (rien de gardé ici) ; l'image envoyée avant est effacée. Renvoyer
+        # l'adresse actuelle ne change rien ; toute autre adresse est refusée.
+        _refuse_avatar_url(body.avatar_url)
+        _remove_avatar_file(group.id)
+        group.avatar_url = None
     group.updated_at = utcnow()
     await db.commit()
     return (await _groups_out(db, tenant, [group]))[0]
+
+
+async def _group_for_avatar(db: AsyncSession, user: User, group_id: int) -> tuple[CmGroup, Tenant]:
+    """Même contrôle d'accès que le groupe : mon groupe, ou un groupe qu'on m'a partagé ; sinon 404."""
+    g = await db.get(CmGroup, group_id)
+    tenant = await cm_access._tenant_for_group(db, user, g) if g is not None else None
+    if tenant is None or not cm_access.group_allowed(tenant, g.id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Groupe introuvable")
+    return g, tenant
+
+
+@router.put("/groups/{group_id}/avatar")
+async def upload_group_avatar(group_id: int, request: Request, db: AsyncSession = Depends(get_db),
+                              user: User = Depends(get_cm_user)):
+    """Photo du groupe envoyée par son créateur (corps = l'image : PNG, JPEG ou WebP, 2 Mo au plus)."""
+    g, tenant = await _group_for_avatar(db, user, group_id)
+    if not _group_rights(tenant, g)["can_rename"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul le créateur du groupe peut changer sa photo ou sa description.")
+    data = await request.body()
+    if not data or len(data) > GROUP_AVATAR_MAX_BYTES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Photo du groupe : image PNG, JPEG ou WebP de 2 Mo au plus.")
+    kind = _image_type(data)
+    if kind is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Photo du groupe : seules les images PNG, JPEG ou WebP sont acceptées.")
+    _remove_avatar_file(g.id)
+    path = _avatar_dir() / f"{g.id}.{kind}"
+    with open(path, "wb") as f:
+        f.write(data)
+    os.chmod(path, 0o600)
+    g.avatar_url = f"/api/cm/groups/{g.id}/avatar?v={uuid.uuid4().hex[:12]}"
+    g.updated_at = utcnow()
+    await db.commit()
+    return (await _groups_out(db, tenant, [g]))[0]
+
+
+async def _invited_to(db: AsyncSession, user: User, group_id: int, token: Optional[str]) -> Optional[CmGroup]:
+    """Groupe que je ne vois pas encore mais auquel on m'invite : invitation en attente à mon adresse, ou lien
+    d'invitation valide de ce groupe (`token`). Sinon None."""
+    from src.routers.cm_invite_links import link_allows
+    g = await db.get(CmGroup, group_id)
+    if g is None:
+        return None
+    if await link_allows(db, token, g.id):
+        return g
+    pending = (await db.execute(select(CmGroupShare.id).where(
+        CmGroupShare.group_id == g.id, CmGroupShare.status == "pending",
+        CmGroupShare.email == (user.email or "").lower()).limit(1))).scalar_one_or_none()
+    return g if pending is not None else None
+
+
+@router.get("/groups/{group_id}/avatar")
+async def group_avatar(group_id: int, t: Optional[str] = Query(None, max_length=100), db: AsyncSession = Depends(get_db),
+                       user: User = Depends(get_cm_user)):
+    """Image envoyée pour la photo du groupe (404 si le groupe n'en a pas). Même contrôle d'accès que le groupe ; une
+    personne invitée la voit aussi (invitation en attente à son adresse, ou `t` : jeton d'un lien d'invitation)."""
+    try:
+        g, _ = await _group_for_avatar(db, user, group_id)
+    except HTTPException:
+        g = await _invited_to(db, user, group_id, t)
+        if g is None:
+            raise
+    for ext, mime in GROUP_AVATAR_TYPES.items():
+        path = _avatar_dir() / f"{g.id}.{ext}"
+        if (g.avatar_url or "").startswith(f"/api/cm/groups/{g.id}/avatar") and path.exists():
+            return FileResponse(str(path), media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
+    raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de photo envoyée pour ce groupe.")
 
 
 class GroupAddIn(BaseModel):
@@ -1049,6 +1224,7 @@ async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: A
     group = await _get_group(db, tenant, group_id, lock=True)
     await db.delete(group)
     await db.commit()
+    _remove_avatar_file(group_id)
     return {"ok": True}
 
 
@@ -1257,7 +1433,7 @@ async def instagram_start(body: StartIn, db: AsyncSession = Depends(get_db), use
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives de connexion Instagram. Réessayez dans une heure.")
     jti = uuid.uuid4().hex
-    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id, "jti": jti, "grp": grp},
+    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.space_id, "jti": jti, "grp": grp},
                     timedelta(seconds=STATE_TTL_SECONDS))
     await cm_debug.record("instagram.start", user_id=user.id, org=tenant.org_id, grp=grp, jti=jti[:8])
     return {"authorize_url": ig.authorize_url(state)}
@@ -1406,7 +1582,7 @@ async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, cl
         except Exception as e:  # noqa: BLE001 - réessayé à l'ouverture des messages
             logger.info("Instagram : abonnement webhook à la connexion impossible (%s)", getattr(e, "code", type(e).__name__))
     await cm_journeys.milestone(db, user, cm_journeys.ACCOUNT_CONNECTED)
-    return {"account": _ig_out(acc), "org_id": tenant.org_id}
+    return {"account": _ig_out(acc), "org_id": tenant.space_id}
 
 
 class RoutineAccountIn(BaseModel):
@@ -1662,6 +1838,30 @@ async def debug_fusion_inventory(db: AsyncSession = Depends(get_db), _: User = D
             both.append({"user_id": uid, "comptes_perso": acc})
     return {"equipes": orgs, "personnes_avec_donnees_perso": len(perso_users),
             "personnes_avec_comptes_perso_ET_equipe": both}
+
+
+class FusionMigrateIn(BaseModel):
+    dry_run: bool = True
+    org_ids: Optional[list[int]] = Field(None, max_length=50)
+
+
+@router.post("/debug/fusion-migrate")
+async def debug_fusion_migrate(body: FusionMigrateIn, db: AsyncSession = Depends(get_db),
+                               user: User = Depends(get_routine_user)):
+    """Maintenance (jeton de service) : migration « une personne = un seul tiroir » (services/cm_fusion.py). Simulation
+    par défaut (tout est fait puis annulé, rapport complet) ; `dry_run: false` applique, sauf perte d'accès inexpliquée
+    ou contrôle en échec (409, rien n'est écrit). `org_ids` limite aux équipes données. Relancer ne fait rien de plus."""
+    from src.services import cm_fusion
+    by = user.id                       # la session est validée ou annulée par la migration : lu avant
+    report = await cm_fusion.migrate(db, dry_run=body.dry_run, org_ids=body.org_ids)
+    if not body.dry_run and not report["applique"] and (report["equipes"] or report["bloquants"]):
+        raise HTTPException(status.HTTP_409_CONFLICT, {
+            "code": "fusion_refused", **report,
+            "message": "Migration refusée : une perte d'accès ou un contrôle en échec (voir « bloquants ») ; rien n'a été écrit."})
+    if report["applique"]:
+        await cm_debug.record("fusion.migrate", by=by, teams=[t["equipe"] for t in report["equipes"]],
+                              moved={t["equipe"]: sum(t["deplacees"].values()) for t in report["equipes"]})
+    return report
 
 
 class DeleteTeamIn(BaseModel):
@@ -1931,9 +2131,10 @@ def _target_out(t: CmTarget, names: dict) -> dict:
     }
 
 
-def _post_out(post: CmPost, targets: list[CmTarget], names: dict) -> dict:
+def _post_out(post: CmPost, targets: list[CmTarget], names: dict, uid: Optional[int] = None) -> dict:
+    """`uid` : la personne qui lit (org_id = tiroir de la publication relatif à elle : null = le sien, -N sinon)."""
     return {
-        "id": post.id, "ref": post.ref, "org_id": post.organization_id, "title": post.title,
+        "id": post.id, "ref": post.ref, "org_id": cm_access.space_of(post, uid), "title": post.title,
         "rights": post.rights, "rights_note": post.rights_note,
         "rights_warning": RIGHTS_WARNING if post.rights in ("protected", "unknown") else None, "caption": post.caption, "file_name": post.file_name,
         "video_size": post.video_size, "duration_sec": post.duration_sec, "status": post.status,
@@ -2051,7 +2252,7 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
     for target_id in due:
         cm_jobs.launch(target_id)
     _, names = await _tenant_index(db, tenant)
-    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names)}
+    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names, user.id)}
 
 
 async def _asset_by_ref(db: AsyncSession, tenant: Tenant, ref: Optional[str]) -> Optional[int]:
@@ -2069,9 +2270,12 @@ async def _account_by_slug(db: AsyncSession, tenant: Tenant, platform: str, slug
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cible sans compte : donnez « account » (ex. tiktok:@pseudo) ou « account_id ».")
     if not slug.lower().startswith(f"{platform}:"):
         slug = f"{platform}:{slug}"
-    for p, a in await cm.tenant_accounts(db, tenant):
-        if p == platform and cm.same_slug(slug, p, a):
-            return a.id
+    found = [a.id for p, a in await cm.tenant_accounts(db, tenant) if p == platform and cm.same_slug(slug, p, a)]
+    if len(found) > 1:
+        # Deux comptes de même pseudo visibles (le mien et celui d'une personne qui me l'a partagé) : jamais au hasard.
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Plusieurs comptes « {slug} » parmi vos comptes : donnez « account_id ».")
+    if found:
+        return found[0]
     raise HTTPException(status.HTTP_404_NOT_FOUND, f"Compte « {slug} » introuvable parmi vos comptes (voir GET /api/cm/accounts → slug).")
 
 
@@ -2154,7 +2358,8 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
         await _check_variant(db, tenant, body.variant_of, planned, illimite=bool(getattr(user, "is_superadmin", False)))
     # Stockage : un Drive relié obligatoire ; la vidéo envoyée doit tenir dans le stockage choisi pour ses comptes.
     org = await db.get(Organization, tenant.org_id) if tenant.org_id else None
-    owner = await db.get(User, org.owner_user_id) if org and org.owner_user_id != user.id else None
+    owner_id = org.owner_user_id if org else tenant.owner_user_id      # le Drive est celui du propriétaire du tiroir
+    owner = await db.get(User, owner_id) if owner_id and owner_id != user.id else None
     await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, 0 if asset else size,
                                   [(t.platform, t.account_id) for t, _, _ in planned],
                                   owner_name=(owner.name or owner.email) if owner else None)
@@ -2228,7 +2433,7 @@ async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str,
         if row.scheduled_at <= now:
             cm_jobs.launch(row.id)
     _, names = await _tenant_index(db, tenant)
-    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names)}
+    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names, user.id)}
 
 
 @router.put("/posts/{post_id}/items/{item}/parts/{index}")
@@ -2236,7 +2441,7 @@ async def upload_item_part(post_id: int, item: int, index: int, request: Request
                            user: User = Depends(get_cm_user)):
     """Carrousel : un morceau (8 Mio) de l'élément `item`, dans l'ordre, comme PUT /posts/{id}/parts/{n}."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    await _editable_post(db, tenant, post)
     items = list(post.items or [])
     if post.status != POST_RECEIVING or post.kind != POST_KIND_CAROUSEL or not (0 <= item < len(items)) \
             or not items[item].get("path"):
@@ -2269,7 +2474,7 @@ async def upload_item_part(post_id: int, item: int, index: int, request: Request
 async def upload_part(post_id: int, index: int, request: Request, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    await _editable_post(db, tenant, post)
     if post.status != POST_RECEIVING or not post.media_path:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'attend plus de vidéo.")
     start = index * cm.PART_SIZE
@@ -2316,8 +2521,7 @@ async def update_post(post_id: int, body: PostPatch, db: AsyncSession = Depends(
     """Pose une référence (« compte/id ») et, pour un conte, le bloc archive sur une publication déjà créée,
     quel que soit son statut (même publiée). Elle est alors rangée dans le Drive comme les autres."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
-    targets = await _visible_targets(db, tenant, post)
+    targets = await _editable_post(db, tenant, post)
     if body.ref is None and body.archive is None and body.rights is None and body.rights_note is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Rien à modifier : donnez « ref », « archive » ou « rights ».")
     if body.rights is not None:
@@ -2345,21 +2549,20 @@ async def update_post(post_id: int, body: PostPatch, db: AsyncSession = Depends(
             post.archive_state, post.archive_synced_at = "pending", None    # rangé au prochain passage
     await db.commit()
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names)
+    return _post_out(post, targets, names, user.id)
 
 
 @router.post("/posts/{post_id}/archive/retry")
 async def archive_retry(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Relance l'archivage Drive d'une publication (en erreur ou en attente) : repris dans la minute."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
-    targets = await _visible_targets(db, tenant, post)
+    targets = await _editable_post(db, tenant, post)
     if not post.ref:
         raise HTTPException(status.HTTP_409_CONFLICT, "Publication sans référence : posez-la d'abord (PATCH /posts/{id}).")
     cm_archive.retry_now(post)
     await db.commit()
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names)
+    return _post_out(post, targets, names, user.id)
 
 
 class ArchiveRetryIn(BaseModel):
@@ -2373,10 +2576,18 @@ async def archive_retry_all(body: ArchiveRetryIn = ArchiveRetryIn(), db: AsyncSe
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "edit")
     posts = (await db.execute(select(CmPost).where(tenant.where(CmPost), CmPost.archive_state == "error"))).scalars().all()
+    relaunched = 0
     for post in posts:
+        # Tiroir partagé : seulement les publications dont je peux modifier chaque compte (comme POST /posts/{id}/archive/retry).
+        if getattr(tenant, "allowed", None) is not None:
+            try:
+                await _editable_post(db, tenant, post)
+            except HTTPException:
+                continue
         cm_archive.retry_now(post)
+        relaunched += 1
     await db.commit()
-    return {"relaunched": len(posts)}
+    return {"relaunched": relaunched}
 
 
 class VideoIn(BaseModel):
@@ -2388,8 +2599,7 @@ async def reupload_start(post_id: int, body: VideoIn, db: AsyncSession = Depends
     """Renvoyer la vidéo d'une publication qui n'est plus sur le serveur (pour l'archiver, relancer un brouillon
     TikTok…). Même découpage que la création : PUT …/video/parts/{n}, puis POST …/video/complete."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
-    await _visible_targets(db, tenant, post)
+    await _editable_post(db, tenant, post)
     if post.status != POST_READY:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas prête : envoyez la vidéo par la création.")
     if post.media_path and os.path.exists(post.media_path):
@@ -2424,7 +2634,7 @@ def _upload_of(post: CmPost) -> dict:
 async def reupload_part(post_id: int, index: int, request: Request, db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user)):
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    await _editable_post(db, tenant, post)
     up = _upload_of(post)
     start, size = index * cm.PART_SIZE, up["size"]
     if index < 0 or start >= size:
@@ -2450,7 +2660,7 @@ async def reupload_part(post_id: int, index: int, request: Request, db: AsyncSes
 async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Vidéo renvoyée complète : vérifiée, remise à la publication ; archivée au prochain passage si elle a une ref."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    await _editable_post(db, tenant, post)
     up = _upload_of(post)
     a = {k: v for k, v in post.archive.items() if k != "upload"}
     if up["received"] != up["size"] or os.path.getsize(up["path"]) != up["size"]:
@@ -2474,7 +2684,7 @@ async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), us
     await db.commit()
     targets = await _visible_targets(db, tenant, post)
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names)
+    return _post_out(post, targets, names, user.id)
 
 
 @router.put("/posts/{post_id}/cover")
@@ -2482,7 +2692,7 @@ async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depend
                        user: User = Depends(get_cm_user)):
     """Couverture personnalisée (JPEG ou PNG, 8 Mo max), utilisée par Instagram (`cover_url`)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    await _editable_post(db, tenant, post)
     if post.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Publication annulée.")
     data = await request.body()
@@ -2562,10 +2772,9 @@ async def _check_carousel(db: AsyncSession, tenant, post: CmPost, targets) -> No
 async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Vidéo reçue : format et durée vérifiés pour chaque compte, puis programmation."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    targets = await _editable_post(db, tenant, post)
     if post.status != POST_RECEIVING:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication a déjà été validée.")
-    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
     if post.kind == POST_KIND_CAROUSEL:
         await _check_carousel(db, tenant, post, targets)
     else:
@@ -2592,7 +2801,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
     for target_id in due:
         cm_jobs.launch(target_id)
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names)
+    return _post_out(post, targets, names, user.id)
 
 
 class TargetsAddIn(BaseModel):
@@ -2615,12 +2824,18 @@ async def add_targets(post_id: int, body: TargetsAddIn, db: AsyncSession = Depen
     visible = [t for t in existing if cm_access.account_allowed(tenant, t.platform, t.account_id)]
     if not visible:                    # publication d'un groupe auquel ce membre n'a pas accès
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
+    # Compléter une publication : il faut pouvoir publier sur au moins un de ses comptes (pas seulement la voir).
+    if not any(cm_access.can_edit_account(tenant, t.platform, t.account_id) for t in visible):
+        cm_access.require_account(tenant, visible[0].platform, visible[0].account_id, "edit")
     active = {t.platform: t for t in existing if t.status != T_CANCELLED}
     wanted, skipped = [], []
     for t in body.targets:
         if t.platform in active:
             had = active[t.platform]
-            skipped.append({"platform": t.platform, "target_id": had.id, "status": had.status})
+            # Une cible d'un compte que je ne vois pas : ni son id ni son état.
+            seen = cm_access.account_allowed(tenant, had.platform, had.account_id)
+            skipped.append({"platform": t.platform, "target_id": had.id if seen else None,
+                            "status": had.status if seen else "PRESENT"})
         elif any(w.platform == t.platform for w in wanted):
             skipped.append({"platform": t.platform, "target_id": None, "status": "DUPLICATE"})
         else:
@@ -2648,7 +2863,7 @@ async def add_targets(post_id: int, body: TargetsAddIn, db: AsyncSession = Depen
                 cm_jobs.launch(row.id)
     _, names = await _tenant_index(db, tenant)
     return {"added": [_target_out(r, names) for r in added], "skipped": skipped,
-            "post": _post_out(post, visible + added, names)}
+            "post": _post_out(post, visible + added, names, user.id)}
 
 
 @router.get("/posts")
@@ -2671,11 +2886,9 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     now = utcnow()
     by_ref = bool(ref or ref_prefix)
     if org_id is None and request is not None and _bearer(request) is not None:
-        # Jeton de service sans org_id : tous les espaces auxquels il a accès (perso + équipes), pour retrouver une
-        # publication par sa référence où qu'elle soit (comme GET /posts/{id}).
-        tenants = [await _tenant(db, user, None)] + [
-            await _tenant(db, user, oid) for oid in (await db.execute(
-                select(Membership.organization_id).where(Membership.user_id == user.id))).scalars()]
+        # Jeton de service sans org_id : tous les tiroirs qu'il voit (le sien, ceux partagés avec lui, équipes pas encore
+        # migrées), pour retrouver une publication par sa référence où qu'elle soit (comme GET /posts/{id}).
+        tenants = await cm_access._all_tenants(db, user)
     else:
         tenants = [await _tenant(db, user, org_id)]
     tenant = tenants[0]
@@ -2690,12 +2903,19 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     if end or not by_ref:
         conds.append(CmTarget.scheduled_at <= (cm.to_utc_naive(end) or now + timedelta(days=90)))
     accounts, names = await _tenant_index(db, tenant, group_id)
+    per = [(tenant, accounts)]
     for other in tenants[1:]:
         more, more_names = await _tenant_index(db, other, None)
+        per.append((other, more))
         accounts, names = accounts + more, {**names, **more_names}
     narrowed = len(tenants) == 1 and (group_id is not None or tenant.allowed is not None or _ACCOUNT_SCOPE.get() is not None)
     if narrowed:
         conds.append(_account_filter(CmTarget, accounts))
+    elif len(tenants) > 1:
+        # Plusieurs tiroirs : dans un tiroir partagé avec moi, seulement les cibles de ses comptes que je vois.
+        from sqlalchemy import and_
+        conds[0] = or_(*[t.where(CmPost) if t.allowed is None else and_(t.where(CmPost), _account_filter(CmTarget, accs))
+                         for t, accs in per])
     if status_ == "upcoming":
         conds.append(CmTarget.status.not_in(T_FINAL))
     elif status_ == "published":
@@ -2720,7 +2940,14 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     if narrowed:
         keep = {(p, a.id) for p, a in accounts}
         targets = {pid: [t for t in ts if (t.platform, t.account_id) in keep] for pid, ts in targets.items()}
-    return [_post_out(posts[i], targets.get(i, []), names) for i in ids if i in posts]
+    elif len(tenants) > 1:
+        for pid, ts in list(targets.items()):
+            post = posts.get(pid)
+            t_accs = next(((t, accs) for t, accs in per if post is not None and _same(post, t)), None)
+            if t_accs is not None and t_accs[0].allowed is not None:
+                keep = {(p, a.id) for p, a in t_accs[1]}
+                targets[pid] = [t for t in ts if (t.platform, t.account_id) in keep]
+    return [_post_out(posts[i], targets.get(i, []), names, user.id) for i in ids if i in posts]
 
 
 async def _visible_targets(db: AsyncSession, tenant: Tenant, post: CmPost) -> list[CmTarget]:
@@ -2730,6 +2957,25 @@ async def _visible_targets(db: AsyncSession, tenant: Tenant, post: CmPost) -> li
     if not targets:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
     return targets
+
+
+async def _editable_post(db: AsyncSession, tenant: Tenant, post: CmPost) -> list[CmTarget]:
+    """Écriture qui touche toute la publication (vidéo, couverture, référence, archive) : il faut pouvoir publier sur
+    CHACUN de ses comptes. Dans un tiroir partagé, « Peut publier » sur un groupe ne donne rien sur la publication
+    d'un compte d'un autre groupe (Lecture seule, ou pas partagé). Rend les cibles visibles."""
+    cm_access.require(tenant, "edit")
+    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
+    if getattr(tenant, "allowed", None) is None:
+        return list(targets)          # tout l'espace : le rôle d'espace (vérifié ci-dessus) vaut sur chaque compte
+    visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
+    if not visible:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
+    if len(visible) < len(targets):
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "Cette publication vise aussi des comptes que vous ne gérez pas : demandez à son propriétaire.")
+    for t in visible:
+        cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    return visible
 
 
 @router.get("/posts/{post_id}/video")
@@ -2898,7 +3144,7 @@ async def get_post(post_id: int, db: AsyncSession = Depends(get_db), user: User 
     post, tenant = await _get_post(db, user, post_id)
     targets = await _visible_targets(db, tenant, post)
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names)
+    return _post_out(post, targets, names, user.id)
 
 
 @router.delete("/posts/{post_id}")
@@ -3164,7 +3410,8 @@ async def routine_due(org_id: Optional[int] = Query(None), ahead_minutes: int = 
     tenant = await _tenant(db, user, org_id)
     accounts = {a.id: a for a in (await db.execute(select(InstagramAccount).where(
         tenant.where(InstagramAccount), InstagramAccount.mode == IG_MODE_ROUTINE,
-        InstagramAccount.revoked_at.is_(None)))).scalars().all()}
+        InstagramAccount.revoked_at.is_(None)))).scalars().all()
+        if cm_access.account_allowed(tenant, "instagram", a.id)}
     if not accounts:
         return []
     # Les cibles arrivées à leur heure passent d'abord en AWAITING_ROUTINE.
@@ -3308,8 +3555,9 @@ async def routine_stats_history(body: RoutineHistoryIn, db: AsyncSession = Depen
         tenant.where(InstagramAccount), InstagramAccount.revoked_at.is_(None),
         func.lower(InstagramAccount.username) == username.lower(), InstagramAccount.mode == IG_MODE_ROUTINE)
     )).scalars().first()
-    if acc is None:
+    if acc is None or not cm_access.account_allowed(tenant, "instagram", acc.id):    # tiroir partagé : ses groupes
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram introuvable")
+    cm_access.require_account(tenant, "instagram", acc.id, "edit")
     added = await cm.backfill_history(db, "instagram", acc.id, [d.model_dump() for d in body.days])
     return {"added": added}
 
@@ -3326,6 +3574,13 @@ async def routine_stats(body: RoutineStatsIn, db: AsyncSession = Depends(get_db)
         tenant.where(InstagramAccount), InstagramAccount.revoked_at.is_(None),
         func.lower(InstagramAccount.username) == username.lower()).order_by(InstagramAccount.mode)
     )).scalars().first()
+    if acc is not None and not cm_access.account_allowed(tenant, "instagram", acc.id):
+        # Tiroir partagé : un compte hors des groupes partagés n'existe pas pour cette personne (ni créé en double).
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram introuvable")
+    if acc is not None:
+        cm_access.require_account(tenant, "instagram", acc.id, "edit")
+    else:
+        cm_access.require(tenant, "admin")      # créer un compte « routine » : administrateur du tiroir seulement
     if acc is not None and acc.mode == IG_MODE_API:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Ce compte est connecté à l'API Instagram : ses chiffres sont relevés directement.")

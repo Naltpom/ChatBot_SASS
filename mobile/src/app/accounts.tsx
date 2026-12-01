@@ -5,7 +5,8 @@
 // (account-sheet/[key]) où se font ses actions ; les groupes et le partage se gèrent dans Partage.
 // La connexion d'un compte passe par la page web de cm.chapote.fr, ouverte dans le navigateur : la liste est
 // relue au retour dans l'app. Threads et Pages Facebook : la page web de retour termine la connexion (choix des
-// Pages Facebook à connecter compris). Chaque action sur un compte vise l'espace du compte (a.org_id).
+// Pages Facebook à connecter compris). Chaque action sur un compte vise le tiroir du compte (a.org_id : null = le
+// mien, -N = celui de la personne N) ; un nouveau compte va toujours dans mon tiroir.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
@@ -14,7 +15,7 @@ import {
 } from '../lib/api'
 import { canReconnect, getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
 import type { ManagedGroup } from '../lib/api-partage'
-import { useLoad, useRole, useSession } from '../lib/session'
+import { useLoad, useSession } from '../lib/session'
 import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { AccountLine, FilterBar, Sections, TodoBlock } from '../features/accounts/components'
@@ -29,14 +30,14 @@ import {
 } from '../features/accounts/logic'
 import { useDebounced } from '../features/library/hooks'
 import { t } from '../lib/i18n'
+import { homeDrawer } from '../core/spaces.ts'
 
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
 export default function Accounts() {
   const router = useRouter()
   const { c } = useTheme()
-  const { org, config, groups, reloadGroups, me, spaces } = useSession()
-  const { canAdmin } = useRole()
+  const { config, groups, reloadGroups, me, spaces } = useSession()
   const accounts = useLoad(() => getAllAccounts(), [], 'accounts.all')
   const transfers = useLoad(() => getTransfers().catch(() => null), [], 'accounts.transfers')
   const requests = useLoad(() => getAccountRequests().catch(() => null), [], 'accounts.requests')
@@ -50,8 +51,10 @@ export default function Accounts() {
   const [routineName, setRoutineName] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
-  // Où connecter un nouveau compte : l'espace où j'agis si je l'administre, sinon le mien.
-  const home = canAdmin ? org : null
+  // Où connecter un nouveau compte (ou recevoir un compte transféré ou repris) : mon tiroir ; pendant la transition,
+  // l'équipe qui porte encore mes comptes (`homeDrawer`), sinon il arriverait seul dans mon tiroir vide, avec un autre
+  // Drive (bug Threads du 30/11/2026). Pour le connecter dans le groupe d'une autre personne : la fiche du groupe.
+  const home = homeDrawer(spaces)
   // Déconnectés (gardés jusqu'à « Supprimer les données ») : à part, en bas, hors des outils de la liste.
   const all = useMemo(() => sortAccounts((accounts.data || []).filter(a => !isDisconnected(a))), [accounts.data])
   const gone = useMemo(() => sortAccounts((accounts.data || []).filter(isDisconnected)), [accounts.data])

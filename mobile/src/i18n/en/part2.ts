@@ -287,7 +287,6 @@ const EN: Record<string, string> = {
   'Reconnecter': 'Reconnect',
   'Invitation : {group}': 'Invitation: {group}',
   '{who} vous invite': '{who} invited you',
-  'Une équipe': 'A team',
   'Type d’activité': 'Activity type',
   'Système': 'System',
   '{n} à regarder': '{n} to check',

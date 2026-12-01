@@ -313,7 +313,6 @@ const EN: Record<string, string> = {
   'Fichier': 'File',
   'Saisie reprise là où vous l’aviez laissée.': 'Picked up where you left off.',
   'Repartir de zéro': 'Start over',
-  'Votre rôle dans cette équipe (lecteur) ne permet pas de publier. Demandez à un administrateur de l’équipe.': 'Your role in this team (viewer) doesn’t allow posting. Ask a team admin.',
   'taille inconnue': 'unknown size',
   'MP4 ou MOV, vertical, {max} au plus': 'MP4 or MOV, vertical, {max} max',
   '1 Go': '1 GB',
