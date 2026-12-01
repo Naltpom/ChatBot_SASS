@@ -10,7 +10,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
 import {
-  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, META_PLATFORMS, PLATFORM_LABEL, PLATFORMS, type Platform,
+  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, PLATFORMS, type Platform,
 } from '../lib/api'
 import { canReconnect, getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
 import type { ManagedGroup } from '../lib/api-partage'
@@ -29,6 +29,7 @@ import {
 } from '../features/accounts/logic'
 import { useDebounced } from '../features/library/hooks'
 import { t } from '../lib/i18n'
+import { APP_PLATFORMS } from '../lib/platforms'
 
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
@@ -169,7 +170,7 @@ export default function Accounts() {
       {browserHint ? <Msg>{t(BROWSER_HINT)}</Msg> : null}
       {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
 
-      {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(CONNECT_HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} focused={onTop} /> : null}
+      {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (APP_PLATFORMS[p]?.reconnectHint ? t(CONNECT_HINT[p]) : null)} onChange={setQueue} onStop={stopReconnect} focused={onTop} /> : null}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} home={home} busy={busy}
         onOpen={open} onReconnect={a => connect(a.platform, a.org_id ?? null)}
@@ -252,7 +253,7 @@ function PlatformChoices({ config, busy, onPick, first }: { config: Parameters<t
   return (
     <View style={{ gap: space.sm }}>
       {PLATFORMS.map(p => {
-        const on = connectEnabled(config, p)
+        const on = connectEnabled(config, p), P = APP_PLATFORMS[p]
         return (
           <Pressable key={p} disabled={!on || busy === p} onPress={() => onPick(p)} accessibilityRole="button"
             accessibilityLabel={t('Connecter un compte {plateforme}', { plateforme: PLATFORM_LABEL[p] })} accessibilityState={{ disabled: !on }}
@@ -261,7 +262,7 @@ function PlatformChoices({ config, busy, onPick, first }: { config: Parameters<t
             <PlatformLogo platform={p} size={28} />
             <View style={{ flex: 1 }}>
               <Txt bold>{PLATFORM_LABEL[p]}</Txt>
-              {first && on && p === 'tiktok' ? null : <Txt small muted>{on ? t(CONNECT_HINT[p]) : META_PLATFORMS.includes(p) ? t('Connexion officielle bientôt (validation Meta)') : t('Module indisponible')}</Txt>}
+              {first && on && P.hideHintWhenFirst ? null : <Txt small muted>{on ? t(CONNECT_HINT[p]) : t(P.unavailable)}</Txt>}
             </View>
             {on ? <Icon name="right" size={18} color={c.muted} /> : null}
           </Pressable>

@@ -9,6 +9,7 @@ import { getJourney } from '../../api/parcours'
 import { Brand, Loading, Msg } from '../../components/ui'
 import { JOURNEY_PATHS, type Journey } from '../../parcours'
 import { t } from '../../i18n'
+import { CM_PLATFORMS, platformDef } from '../../platforms'
 import '../../parcours.css'
 
 /** Les parcours ne sont pas liés et ne doivent pas être indexés. */
@@ -75,7 +76,8 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
         await exchangeDriveOAuth(code, state)
         const s = await getJourney().catch(() => null)
         if (s && !s.provisional) { openPlanning(journey === 'discussion' ? discussionWelcome() : undefined); return }
-      } else if (platform === 'facebook') {
+      } else if (platformDef(platform).pagePicker) {
+        // Connexion par choix de Pages (Facebook) : les Pages à cocher avant de revenir au parcours.
         const r = await exchangeFacebook(code, state)
         setPicker({ selection: r.selection, pages: r.pages, missing: r.missing_scopes || [] })
         return
@@ -86,7 +88,7 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
     }
     done().catch(e => setErr((e as Error).message))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const label = platform === 'drive' ? 'Google Drive' : platform === 'facebook' ? t('Pages Facebook') : PLATFORM_LABEL[platform]
+  const label = platform === 'drive' ? 'Google Drive' : CM_PLATFORMS[platform].connectName?.() ?? PLATFORM_LABEL[platform]
   return (
     <JourneyFrame>
       <h1>{t('Connexion {platform}', { platform: label })}</h1>

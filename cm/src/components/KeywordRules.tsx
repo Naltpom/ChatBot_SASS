@@ -12,6 +12,8 @@ import { byVideo, CommentCard } from './CommentCard'
 import { LiveCount } from './list'
 import { Empty, Icon, Msg, Skeleton } from './ui'
 import { useSession } from '../session'
+import { can } from '../platforms'
+import { accountKey } from '../core/accounts.ts'
 import { fmtDateTime } from '../format'
 import { t } from '../i18n'
 
@@ -62,7 +64,7 @@ function RuleForm({ rule, igAccounts, groups, onSave, onCancel }: {
   const [publicsNew, setPublicsNew] = useState<string[]>(rule.public_replies_new?.length ? rule.public_replies_new : [''])
   // Toujours choisis (jamais « tous les comptes ») : un seul compte Instagram → coché d'office.
   const [picked, setPicked] = useState<string[]>(rule.accounts?.length || rule.groups?.length ? rule.accounts || []
-    : igAccounts.length === 1 ? [`instagram:${igAccounts[0].id}`] : [])
+    : igAccounts.length === 1 ? [accountKey(igAccounts[0])] : [])
   const [pickedGroups, setPickedGroups] = useState<number[]>(rule.groups || [])
   const [auto, setAuto] = useState(rule.auto ?? true)
   const [busy, setBusy] = useState(false)
@@ -100,12 +102,12 @@ function RuleForm({ rule, igAccounts, groups, onSave, onCancel }: {
         {groups.map(g => (
           <label key={`g${g.id}`} className="check small">
             <input type="checkbox" checked={pickedGroups.includes(g.id)} onChange={e => setPickedGroups(p => (e.target.checked ? [...p, g.id] : p.filter(x => x !== g.id)))} />
-            <span>{g.name} <span className="muted tiny">· {t('{n} compte(s) Instagram', { n: g.accounts.filter(a => a.platform === 'instagram').length })}</span></span>
+            <span>{g.name} <span className="muted tiny">· {t('{n} compte(s) Instagram', { n: g.accounts.filter(a => can(a.platform, 'keywordReplies')).length })}</span></span>
           </label>
         ))}
         <span className="tiny strong" style={{ marginTop: 4 }}>{t('Comptes Instagram')}</span>
         {igAccounts.map(a => {
-          const k = `instagram:${a.id}`
+          const k = accountKey(a)
           return (
             <label key={k} className="check small">
               <input type="checkbox" checked={picked.includes(k)} onChange={e => setPicked(p => (e.target.checked ? [...p, k] : p.filter(x => x !== k)))} />
@@ -176,7 +178,7 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
                              onSave={async b => { onChanged(await updateKeywordRule(org, rule.id, b)); setEdit(false) }} />
   const where = [
     ...rule.groups.map(id => groups.find(g => g.id === id)).filter(Boolean).map(g => t('Groupe « {g} »', { g: g!.name })),
-    ...rule.accounts.map(k => igAccounts.find(a => `instagram:${a.id}` === k)).filter(Boolean).map(a => a!.name || a!.username || ''),
+    ...rule.accounts.map(k => igAccounts.find(a => accountKey(a) === k)).filter(Boolean).map(a => a!.name || a!.username || ''),
   ]
   return (
     <section className={`card col${selected ? ' kw-on' : ''}`} style={{ gap: 8 }} aria-label={t('Mot-clé {w}', { w: rule.words.join(', ') })}>
@@ -222,17 +224,18 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
 
 export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   const { accounts: mine, groups: allGroups } = useSession()
-  const ig = mine.filter(a => a.platform === 'instagram')
+  // Comptes à réponses par mot-clé (capacité `keywordReplies` : Instagram).
+  const ig = mine.filter(a => can(a.platform, 'keywordReplies'))
   // Les mots-clés appartiennent à un espace : celui des comptes Instagram (choix s'il y en a plusieurs).
   const spaces = [...new Map(ig.map(a => [a.org_id ?? null, a.owner || null])).entries()]
   const [org, setOrg] = useState<number | null>(spaces[0]?.[0] ?? null)
   useEffect(() => { if (spaces.length && !spaces.some(([o]) => o === org)) setOrg(spaces[0][0]) }, [spaces.map(s => s[0]).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
-  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => a.platform === 'instagram'))
+  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
   // Ce que je peux viser (permission « mots-clés » quand le compte m'est partagé) : le formulaire ne propose que ça.
   const [targets, setTargets] = useState<{ accounts: string[]; groups: number[] } | null>(null)
   useEffect(() => { setTargets(null); getKeywordTargets(org).then(setTargets).catch(() => setTargets({ accounts: [], groups: [] })) }, [org])
-  const editAccounts = igHere.filter(a => targets?.accounts.includes(`instagram:${a.id}`))
+  const editAccounts = igHere.filter(a => targets?.accounts.includes(accountKey(a)))
   const editGroups = groupsHere.filter(g => targets?.groups.includes(g.id))
   const canCreate = canEdit && (editAccounts.length > 0 || editGroups.length > 0)
   const [rules, setRules] = useState<KeywordRule[] | null>(null)

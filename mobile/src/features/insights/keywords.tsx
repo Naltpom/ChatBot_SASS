@@ -15,6 +15,7 @@ import { Button, Card, Chip, Field, Icon, Label, Msg, Row, Sheet, Skeleton, Txt 
 import { radius, space, useTheme } from '../../ui/theme'
 import { Choice } from '../library/ui'
 import { errText } from './hooks'
+import { platformHas } from '../../lib/platforms'
 
 type G = Group & { org_id: number | null }
 
@@ -83,7 +84,7 @@ export function RuleSheet({ visible, rule, igAccounts, groups, onSave, onClose }
     if (!visible) return
     setWords((rule.words || []).join(', ')); setMessages(rule.messages?.length ? rule.messages : [''])
     setPublics(rule.public_replies?.length ? rule.public_replies : ['']); setPublicsNew(rule.public_replies_new?.length ? rule.public_replies_new : [''])
-    setPicked(rule.accounts?.length || rule.groups?.length ? rule.accounts || [] : igAccounts.length === 1 ? [`instagram:${igAccounts[0].id}`] : [])
+    setPicked(rule.accounts?.length || rule.groups?.length ? rule.accounts || [] : igAccounts.length === 1 ? [`${igAccounts[0].platform}:${igAccounts[0].id}`] : [])
     setPickedGroups(rule.groups || []); setAuto(rule.auto ?? true); setErr('')
   }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps
   const clean = (l: string[]) => l.map(x => x.trim()).filter(Boolean)
@@ -113,12 +114,12 @@ export function RuleSheet({ visible, rule, igAccounts, groups, onSave, onClose }
         <Txt small muted>{t('Seulement sur ces comptes : un « beta » écrit sous une vidéo d’un autre compte ne déclenche rien. Un groupe suit ses comptes, y compris ceux ajoutés plus tard.')}</Txt>
         {groups.length ? <Txt small bold style={{ marginTop: space.sm }}>{t('Groupes de comptes')}</Txt> : null}
         {groups.map(g => (
-          <Choice key={`g${g.id}`} label={g.name} hint={t('{n} compte(s) Instagram', { n: g.accounts.filter(a => a.platform === 'instagram').length })}
+          <Choice key={`g${g.id}`} label={g.name} hint={t('{n} compte(s) Instagram', { n: g.accounts.filter(a => platformHas(a.platform, 'keywordReplies')).length })}
             checked={pickedGroups.includes(g.id)} onPress={() => setPickedGroups(p => (p.includes(g.id) ? p.filter(x => x !== g.id) : [...p, g.id]))} />
         ))}
         <Txt small bold style={{ marginTop: space.sm }}>{t('Comptes Instagram')}</Txt>
         {igAccounts.map(a => {
-          const k = `instagram:${a.id}`
+          const k = `${a.platform}:${a.id}`
           return <Choice key={k} label={a.name || a.username || k} checked={picked.includes(k)} onPress={() => setPicked(p => (p.includes(k) ? p.filter(x => x !== k) : [...p, k]))} />
         })}
       </View>
@@ -162,7 +163,7 @@ export function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, 
   const [err, setErr] = useState('')
   const where = [
     ...rule.groups.map(id => groups.find(g => g.id === id)).filter(Boolean).map(g => t('Groupe « {g} »', { g: g!.name })),
-    ...rule.accounts.map(k => igAccounts.find(a => `instagram:${a.id}` === k)).filter(Boolean).map(a => a!.name || a!.username || ''),
+    ...rule.accounts.map(k => igAccounts.find(a => `${a.platform}:${a.id}` === k)).filter(Boolean).map(a => a!.name || a!.username || ''),
   ]
   const setAuto = async (v: boolean) => { setErr(''); try { onChanged(await updateKeywordRule(org, rule.id, { auto: v })) } catch (e) { setErr(errText(e)) } }
   const remove = () => showDialog(t('Supprimer ce mot-clé ?'), rule.words.join(', '), [

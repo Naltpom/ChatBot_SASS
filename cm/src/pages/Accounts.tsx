@@ -33,18 +33,10 @@ import { AccountSheet } from './AccountSheet'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
 import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from './reconnect-logic'
 import { loadQueue, saveQueue } from './reconnect-store'
+import { CM_PLATFORMS } from '../platforms'
 import './accounts.css'
 
-const HINT: Record<Platform, string> = {
-  tiktok: 'Pour connecter un autre compte, connectez-vous d’abord à ce compte sur tiktok.com dans ce navigateur.',
-  youtube: "Pour une chaîne de marque, choisissez-la sur l'écran Google qui s'ouvre.",
-  instagram: 'Compte professionnel (Créateur ou Entreprise) seulement.',
-  threads: 'Votre profil Threads : la connexion se fait chez Threads, puis vous revenez ici.',
-  facebook: 'Vous choisissez ensuite les Pages à connecter (il faut pouvoir y publier).',
-}
-/** Texte du bouton de connexion (Threads et Facebook : l'action, pas seulement le nom). */
-const CONNECT_LABEL: Partial<Record<Platform, string>> = { threads: 'Connecter Threads', facebook: 'Connecter une Page Facebook' }
-const UNAVAILABLE = (p: Platform) => p === 'instagram' ? 'Connexion officielle bientôt (validation Meta)' : 'Module indisponible'
+// Aides et libellés de connexion par plateforme : registre du site (platforms.ts).
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
 export default function Accounts() {
@@ -175,6 +167,8 @@ export default function Accounts() {
   const menu = [
     ...(refreshable.length ? [{ label: busy === 'all' && progress ? t('Actualisation {done}/{total}…', progress) : t('Tout actualiser'), onClick: () => { refreshAll() } }] : []),
     // Équipe Chapote : connexion YouTube avec la permission « commentaires » en attente de validation Google.
+    // Outil interne (équipe) pour la validation par Google de la permission « commentaires » de YouTube : propre à
+    // YouTube, pas une liste de plateformes.
     ...(me?.is_superadmin && enabled('youtube') ? [{ label: t('Connexion de test : commentaires YouTube (équipe)'), onClick: () => connect('youtube', home, { commentsTest: true }) }] : []),
   ]
   const loaded = !!accounts.data
@@ -196,7 +190,7 @@ export default function Accounts() {
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
       {accounts.error && <Msg kind="err">{accounts.error}</Msg>}
 
-      {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} />}
+      {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (CM_PLATFORMS[p].hintInQueue ? CM_PLATFORMS[p].connectHint() : null)} onChange={setQueue} onStop={stopReconnect} />}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy} highlight={Number(params.get('demande')) || null}
                  onOpen={openSheet} onReconnect={a => connect(a.platform, a.org_id ?? null)} onAct={act} home={home} queued={queue != null} />
@@ -302,7 +296,7 @@ function Disconnected({ list, openKey, onOpen }: { list: ManagedAccount[]; openK
 }
 
 /** Choix de la plateforme : sa page de connexion s'ouvre (avec l'astuce utile pour chacune ; celle de TikTok sur le
- *  « compte de plus » n'a pas de sens pour un premier compte). */
+ *  « compte de plus » n'a pas de sens pour un premier compte : `hideHintOnFirst`). */
 function PlatformChoices({ platforms, enabled, busy, onPick, first }: {
   platforms: Platform[]; enabled: (p: Platform) => boolean; busy: string | null; onPick: (p: Platform) => void; first?: boolean
 }) {
@@ -313,8 +307,8 @@ function PlatformChoices({ platforms, enabled, busy, onPick, first }: {
                 style={{ gap: 12, textAlign: 'left', cursor: enabled(p) ? 'pointer' : 'not-allowed', color: 'var(--text)', opacity: enabled(p) ? 1 : 0.6, width: '100%', border: '1px solid var(--border)' }}>
           <PlatformLogo platform={p} size={28} />
           <span className="col grow" style={{ gap: 2 }}>
-            <span className="strong">{CONNECT_LABEL[p] ? t(CONNECT_LABEL[p]!) : PLATFORM_LABEL[p]}</span>
-            {!(first && p === 'tiktok' && enabled(p)) && <span className="tiny muted">{enabled(p) ? t(HINT[p]) : t(UNAVAILABLE(p))}</span>}
+            <span className="strong">{CM_PLATFORMS[p].connectLabel?.() ?? PLATFORM_LABEL[p]}</span>
+            {!(first && CM_PLATFORMS[p].hideHintOnFirst && enabled(p)) && <span className="tiny muted">{enabled(p) ? CM_PLATFORMS[p].connectHint() : CM_PLATFORMS[p].unavailable()}</span>}
           </span>
           {enabled(p) && <Icon name="right" size={18} />}
         </button>
@@ -450,8 +444,7 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
         <button type="button" className="linkbtn strong" onClick={() => onOpen(a)}>{name}</button>{' '}
         {compact ? <span className="muted">{PLATFORM_LABEL[a.platform]}</span>
           : p === 'reconnect' ? t('Connexion expirée : les publications sur ce compte sont en pause.')
-          : a.platform === 'youtube' ? t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.')
-          : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.')}
+          : CM_PLATFORMS[a.platform].upgradeLine()}
         {!can && <span className="muted"> {a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</span>}
       </span>
       {can && (

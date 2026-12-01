@@ -2,6 +2,7 @@
 // de l'exception d'un compte, outils de la liste des comptes selon leur nombre (règle commune du produit :
 // ≤ 5 la liste seule, ≥ 6 pastilles de filtre, ≥ 15 recherche, ≥ 50 sections par groupe), et ?compte=.
 import type { AccountMode, NotifAccount, NotifType } from '../../api/notifications'
+import { ACCOUNT_KEY_RE } from '../../core/platforms.ts'
 
 export const CHIPS_AT = 6
 export const SEARCH_AT = 15
@@ -37,7 +38,7 @@ export function toggleOff(off: string[], key: string, on: boolean): string[] {
 
 /** `instagram:9` → clé valide (plateforme connue, id numérique), sinon null. */
 export function parseAccountKey(v: string | null | undefined): string | null {
-  const m = /^(tiktok|youtube|instagram|threads|facebook):(\d{1,10})$/.exec((v || '').trim())
+  const m = ACCOUNT_KEY_RE.exec((v || '').trim())
   return m ? `${m[1]}:${Number(m[2])}` : null
 }
 

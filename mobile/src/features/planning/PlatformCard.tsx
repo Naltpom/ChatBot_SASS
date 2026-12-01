@@ -15,7 +15,7 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { STATE_LABEL, stateOf, type TargetItem } from './calendar'
 import { apiUrl, openLink, useAuthHeaders } from './media'
 import { Image } from 'expo-image'
-import { diffsOf, editableText, linkOk, LINK_EXAMPLE, manualTexts } from './sheet'
+import { diffsOf, editableText, editMultiline, linkOk, LINK_EXAMPLE, manualTexts } from './sheet'
 import { DateTimeField } from './ui'
 import { showDialog } from '../../ui/dialog'
 
@@ -235,7 +235,7 @@ function EditInline({ item, onDone, onCancel }: { item: TargetItem; onDone: () =
     <View style={{ gap: space.md }}>
       <DateTimeField label={t('Nouvelle heure')} value={when} onChange={setWhen} minimumDate={new Date()} />
       {edit ? (
-        <Field label={t(edit.label)} value={text} onChangeText={setText} maxLength={edit.max} multiline={edit.label !== 'Titre YouTube'}
+        <Field label={t(edit.label)} value={text} onChangeText={setText} maxLength={edit.max} multiline={editMultiline(item.platform)}
           hint={`${text.length.toLocaleString(locale())} / ${edit.max.toLocaleString(locale())}`} />
       ) : null}
       {err ? <Msg kind="err">{err}</Msg> : null}

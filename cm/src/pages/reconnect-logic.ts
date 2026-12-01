@@ -15,10 +15,10 @@
 // Comptes écartés dès le départ, avec une explication : ceux que je ne peux pas reconnecter (seul leur propriétaire
 // le peut : can_reconnect faux) et ceux qui sont déjà à jour.
 import type { Platform } from '../api'
+import { PLATFORM_IDS as PLATFORMS } from '../core/platforms.ts'
 
 export const RECONNECT_KEY = 'cm.comptes.reconnect'
 export const RECONNECT_TTL = 2 * 3600_000
-const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
 
 export interface QueueAccount {
   platform: Platform; id: number; org_id?: number | null; name?: string | null; username?: string | null; handle?: string | null

@@ -17,6 +17,7 @@ import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../u
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
 import { appPathFor } from '../lib/web-route'
+import { upgradeOf } from '../lib/platforms'
 
 type Kind = 'published' | 'failed' | 'draft'
 type Ev = { key: string; post: Post; t: Target; at: string; kind: Kind }
@@ -116,9 +117,10 @@ export default function Activity() {
   const mineToFix = accounts.filter(x => canReconnect(x as ManagedAccount))
   for (const a of mineToFix.filter(x => x.needs_reconnect)) system.push({ key: `a${a.platform}${a.id}`, icon: 'refresh', tone: c.danger,
     title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }), text: `${a.name || a.handle || ''} · ${t('les publications sur ce compte sont en pause')}`, cta: t('Reconnecter'), go: () => router.push('/accounts') })
+  // Nouvelles permissions : titre et texte court de la plateforme (registre lib/platforms.ts, upgrade).
   for (const a of mineToFix.filter(x => !x.needs_reconnect && (x.missing_scopes?.length ?? 0) > 0)) system.push({ key: `u${a.platform}${a.id}`, icon: 'refresh', tone: c.warn,
-    title: a.platform === 'youtube' ? t('YouTube : nouvelle permission') : t('{platform} : nouvelles permissions', { platform: PLATFORM_LABEL[a.platform] }),
-    text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`, cta: t('Activer'),
+    title: t(upgradeOf(a.platform).title, { platform: PLATFORM_LABEL[a.platform] }),
+    text: `${a.name || ''} · ${t(upgradeOf(a.platform).short)}`, cta: t('Activer'),
     go: () => router.push({ pathname: '/accounts', params: { reconnect: `${a.platform}:${a.id}` } }) })
   for (const i of invitations) system.push({ key: `i${i.id}`, icon: 'users', tone: c.primary,
     title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Une équipe') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push(`/people?invitation=${i.id}`) })

@@ -2,6 +2,7 @@
 // regroupement des commentaires par vidéo, échelle et tracés de la courbe, carte des créneaux,
 // état d'un compte, totaux. Jamais d'import de react-native ici.
 import type { Account, Comment, CommentStatus, DetailedStats, Platform, SeriesPoint } from '../../lib/api'
+import { appPlatform, PLATFORM_IDS, platformHas } from '../../lib/platforms.ts'
 
 // ——— Commentaires ———
 
@@ -46,21 +47,24 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 
 
 /** Interlocuteur d'une conversation privée : @pseudo sur Instagram, nom affiché sur Messenger (Page Facebook). */
 export const dmName = (who: string | null | undefined, platform?: string | null) =>
-  !who ? '' : platform === 'facebook' ? who : `@${who.replace(/^@/, '')}`
+  !who ? '' : appPlatform(platform)?.dm?.handle === 'name' ? who : `@${who.replace(/^@/, '')}`
 
 export type CommentActionId = 'reply' | 'private' | 'tiktok' | 'copy' | 'dm' | 'hide' | 'done' | 'reopen' | 'profile'
 export interface CommentAction { id: CommentActionId; label: string; danger?: boolean }
 
 /** Action principale (un seul bouton visible) et actions du menu « … » d'un commentaire. */
 export function commentActions(c: Comment, keyword: boolean): { main: CommentAction | null; more: CommentAction[] } {
-  const canPrivate = (c.can_private_reply ?? ((c.platform === 'instagram' || c.platform === 'facebook') && !c.private_replied_at)) && c.status !== 'contacted'
+  // Capacités du registre partagé : réponse privée (repli), commentaires lisibles par l'API (sinon : répondre dans
+  // l'app de la plateforme, action « tiktok » ; plateforme inconnue de l'app : réponse possible, comme avant).
+  const canPrivate = (c.can_private_reply ?? (platformHas(c.platform, 'privateReply') && !c.private_replied_at)) && c.status !== 'contacted'
+  const api = platformHas(c.platform, 'comments', true), inApp = appPlatform(c.platform)?.replyInApp
   const all: CommentAction[] = []
-  if (c.platform !== 'tiktok' && c.status !== 'replied' && !keyword) all.push({ id: 'reply', label: 'Répondre' })
+  if (api && c.status !== 'replied' && !keyword) all.push({ id: 'reply', label: 'Répondre' })
   if (canPrivate) all.push({ id: 'private', label: 'Réponse privée' })
-  if (c.platform === 'tiktok' && c.video_url) all.push({ id: 'tiktok', label: 'Répondre dans TikTok' })
+  if (inApp && c.video_url) all.push({ id: 'tiktok', label: inApp })
   if (keyword) all.push({ id: 'copy', label: 'Copier le message' })
   if (keyword && c.dm_url) all.push({ id: 'dm', label: 'Écrire sur Instagram' })
-  if (c.status === 'new' && c.platform !== 'tiktok') all.push({ id: 'hide', label: 'Masquer le commentaire', danger: true })
+  if (c.status === 'new' && api) all.push({ id: 'hide', label: 'Masquer le commentaire', danger: true })
   if (c.status === 'new') all.push({ id: 'done', label: keyword ? 'Marquer comme contacté' : 'Marquer comme traité' })
   if (c.status !== 'new') all.push({ id: 'reopen', label: 'Remettre à traiter' })
   if (c.profile_url) all.push({ id: 'profile', label: 'Ouvrir le profil' })
@@ -71,7 +75,8 @@ export function commentActions(c: Comment, keyword: boolean): { main: CommentAct
 
 // ——— Courbe (vues / abonnés empilés par plateforme) ———
 
-export const CHART_PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
+/** Ordre des courbes : celui du registre partagé. */
+export const CHART_PLATFORMS: Platform[] = [...PLATFORM_IDS]
 
 /** Pas « rond » (1, 2, 5 × 10ⁿ) pour les graduations. */
 export function niceStep(raw: number): number {

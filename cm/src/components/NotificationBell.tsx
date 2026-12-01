@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, getPosts, PLATFORM_LABEL, PLATFORMS, type Platform } from '../api'
+import { CM_PLATFORMS } from '../platforms'
 import { getNotifications, readNotifications, type Notif, type NotifKind } from '../api/notifications'
 import { canReconnect, type ManagedAccount } from '../api/comptes'
 import { useSession } from '../session'
@@ -117,6 +118,7 @@ export function NotificationBell() {
       .then(ps => setDrafts(ps.reduce((n, p) => n + p.targets.filter(x => x.status === 'INBOX').length, 0))).catch(() => {})
   }, [open])
   const todo: { key: string; icon: IconName; platform?: Platform; title: string; text: string; go: () => void }[] = []
+  // Brouillons à terminer dans l'app : n'existent que pour TikTok (cibles INBOX, envoi en brouillon).
   if (drafts) todo.push({ key: 'drafts', icon: 'clock', platform: 'tiktok', title: drafts > 1 ? t('{n} vidéos à terminer dans TikTok', { n: drafts }) : t('1 vidéo à terminer dans TikTok'),
     text: t('Elles attendent dans votre boîte TikTok : ouvrez TikTok pour les publier.'), go: () => { setOpen(false); nav('/planning') } })
   // Seulement les comptes que la personne peut reconnecter (même règle que la connexion côté serveur) : un compte
@@ -126,9 +128,8 @@ export function NotificationBell() {
     if (a.needs_reconnect) todo.push({ key: `r${a.platform}${a.id}`, icon: 'link', platform: a.platform, title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }),
       text: `${a.name || ''} · ${t('les publications sur ce compte sont en pause')}`, go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
     else if ((a.missing_scopes?.length ?? 0) > 0) todo.push({ key: `u${a.platform}${a.id}`, icon: 'link', platform: a.platform,
-      title: a.platform === 'youtube' ? t('YouTube : nouvelle permission') : a.platform === 'instagram' ? t('Instagram : nouvelles permissions')
-        : t('{platform} : nouvelles permissions', { platform: PLATFORM_LABEL[a.platform] }),
-      text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`,
+      title: CM_PLATFORMS[a.platform].upgradeTitle(),
+      text: `${a.name || ''} · ${CM_PLATFORMS[a.platform].upgradeShort()}`,
       go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
   }
 
