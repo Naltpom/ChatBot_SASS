@@ -1,5 +1,8 @@
 # Démo TikTok de chapote.fr : vidéos à filmer pour TikTok
 
+**chapote.fr (`/app/tiktok`) est la référence pour TikTok.** Rien ici ne change cm.chapote.fr : ses
+publications restent en `FILE_UPLOAD`, son adaptateur et sa doc sont intacts.
+
 Deux demandes, donc **deux vidéos**, chacune filmée **en une seule prise** (pas de coupe au montage) :
 
 - **A. Audit Direct Post** (refusé le 01/12/2026 : *« The Demo Video does not show a successful publication result on
@@ -64,7 +67,15 @@ Une fois validées : `TIKTOK_EXTRA_SCOPES=user.info.profile,user.info.stats,vide
 
 Les guidelines demandent `PULL_FROM_URL` quand la vidéo est déjà sur nos serveurs. Pour l'activer : vérifier le
 domaine `chapote.fr` chez TikTok (Manage apps → URL properties, enregistrement DNS TXT), puis
-`TIKTOK_PULL_BASE_URL=https://chapote.fr/api/tiktok/media`. Vide = `FILE_UPLOAD`, comme avant.
+`TIKTOK_PULL_BASE_URL=https://chapote.fr/api/tiktok/media`. Vide = `FILE_UPLOAD`, comme avant. Ne vaut que pour
+les publications de chapote.fr (celles de cm restent en `FILE_UPLOAD`).
+
+| Variable | Rôle |
+|---|---|
+| `TIKTOK_PULL_BASE_URL` | préfixe public des vidéos lues par TikTok (route signée `routers/tiktok_media.py`, servie seulement pendant l'envoi) |
+| `TIKTOK_SANDBOX_CLIENT_KEY`, `TIKTOK_SANDBOX_CLIENT_SECRET` | clés de l'app Sandbox ; vides = bouton masqué |
+| `TIKTOK_SANDBOX_SCOPES` | permissions en plus pour un compte Sandbox (défaut `user.info.profile,user.info.stats,video.list`) |
+| `TIKTOK_EXTRA_SCOPES` | les mêmes, pour tous les comptes, une fois validées par TikTok |
 
 ## Régénérer la simulation et la vidéo guide
 

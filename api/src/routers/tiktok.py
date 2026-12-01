@@ -476,7 +476,11 @@ async def disconnect_account(account_id: int, db: AsyncSession = Depends(get_db)
                             "Seul le membre qui a connecté ce compte ou un administrateur de l'équipe peut le déconnecter.")
     warning = None
     try:
-        await _TT.revoke_remote(db, acc)     # module actif et jeton de rafraîchissement présent seulement
+        if acc.sandbox:      # compte connecté par l'app Sandbox (chapote.fr) : révoqué avec les clés du Sandbox
+            if tt.sandbox_enabled() and acc.refresh_token_enc:
+                await tt.revoke(await tt.valid_access_token(db, acc), True)
+        else:
+            await _TT.revoke_remote(db, acc)     # module actif et jeton de rafraîchissement présent seulement
     except tt.ReconnectRequired:
         warning = "L'autorisation avait déjà expiré côté TikTok : jetons supprimés de Chapote."
     except tt.TikTokError as e:

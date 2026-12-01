@@ -130,20 +130,23 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
         return
     # Compte pas encore finalisé (parcours d'inscription cm) : rien ne part, même par une nouvelle tentative.
     from src.services import cm_provisional
-    refusal = await cm_provisional.publish_refusal(db, (post.owner_user_id, post.user_id), await _cm_post_id(db, post))
+    cm_post_id = await _cm_post_id(db, post)
+    refusal = await cm_provisional.publish_refusal(db, (post.owner_user_id, post.user_id), cm_post_id)
     if refusal:
         _fail(post, "signup_unfinished", refusal)
         await db.commit()
         return
     acc = await db.get(TikTokAccount, post.tiktok_account_id)
+    pull_url = None
     try:
         if acc is None:
             raise tt.ReconnectRequired("compte supprimé")
         post.status = POST_UPLOADING
         await db.commit()
         token = await tt.valid_access_token(db, acc)
-        pull_url = None
-        if tt.pull_enabled():      # PULL_FROM_URL : TikTok télécharge la vidéo sur notre URL signée
+        # PULL_FROM_URL (publications de chapote.fr seulement ; celles de cm restent en FILE_UPLOAD) :
+        # TikTok télécharge la vidéo sur notre URL signée.
+        if tt.pull_enabled() and cm_post_id is None:
             from src.routers.tiktok_media import media_url
             pull_url = media_url(post)
         if post.mode == "direct":
@@ -184,7 +187,7 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
         await db.commit()
     finally:
         # Filet : jamais de fichier laissé derrière, sauf celui que TikTok doit encore télécharger.
-        if post.tmp_path and not (tt.pull_enabled() and post.status == POST_PROCESSING):
+        if post.tmp_path and not (pull_url and post.status == POST_PROCESSING):
             remove_tmp(post)
             await db.commit()
 

@@ -1184,3 +1184,32 @@ async def test_insights_follow_granted_scopes(pg_session, tiktok):
             "user.info.profile", "user.info.stats", "video.list"]
         await pg_session.refresh(full)
         assert full.username == "studio.demo"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_pull_from_url_never_used_for_cm_posts(pg_session, tiktok, monkeypatch):
+    """chapote.fr seulement : une publication venue de cm reste en FILE_UPLOAD, même avec TIKTOK_PULL_BASE_URL."""
+    from src.models.cm import CmPost, CmTarget
+    monkeypatch.setattr(settings, "TIKTOK_PULL_BASE_URL", "https://chapote.fr/api/tiktok/media")
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _account(pg_session, owner=u)
+    path = tiktok_jobs.tmp_dir() / "cm.part"
+    data = mp4_bytes(10_000)
+    path.write_bytes(data)
+    post = TikTokPost(owner_user_id=u.id, tiktok_account_id=acc.id, mode="direct", privacy_level="SELF_ONLY",
+                      disable_comment=True, disable_duet=True, disable_stitch=True, brand_organic=False,
+                      brand_content=False, video_size=len(data), received_bytes=len(data), mime_type="video/mp4",
+                      tmp_path=str(path), status="QUEUED")
+    pg_session.add(post)
+    await pg_session.flush()
+    cm_post = CmPost(owner_user_id=u.id, user_id=u.id, title="cm", video_size=len(data), status="READY")
+    pg_session.add(cm_post)
+    await pg_session.flush()
+    pg_session.add(CmTarget(post_id=cm_post.id, platform="tiktok", account_id=acc.id, scheduled_at=utcnow(),
+                            options={}, tiktok_post_id=post.id))
+    await pg_session.commit()
+    await tiktok_jobs.process_post(pg_session, post)
+    init = json.loads(tiktok.last("/v2/post/publish/video/init/").content)
+    assert init["source_info"]["source"] == "FILE_UPLOAD"
+    assert post.status == "PROCESSING_UPLOAD" and post.tmp_path is None and not path.exists()
