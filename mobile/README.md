@@ -33,6 +33,15 @@ EXPO_TOKEN=… eas update --branch preview --environment preview --message "…"
 `runtimeVersion` vaut `exposdk:58.0.0` pour qu'Expo Go (SDK 58) ouvre les mises à jour. Pour une build
 (notifications Android, partage depuis la galerie, stores), passer à `{ "policy": "appVersion" }` et `eas build`.
 
+## Nouvelle version sur le store
+`src/lib/store-update.tsx` (module `expo-in-app-updates`) : peu après l'ouverture puis au retour dans l'app (1×/heure),
+l'app demande au store s'il y a une version plus récente et affiche « Une mise à jour est disponible » + **Télécharger**.
+- Android : téléchargement Google Play sans quitter l'app, puis installation et réouverture automatiques.
+  Priorité 4 ou 5 dans la Play Console (« in-app update priority ») = mise à jour obligatoire (pas de « Plus tard »).
+- iOS : la page App Store de l'app s'ouvre par-dessus l'app (Apple ne permet pas de télécharger ni de rouvrir l'app).
+- « Plus tard » : plus proposée pendant 24 h. Ne marche que pour une app installée depuis le store (piste de test
+  interne comprise) ; module natif, donc actif à partir de la prochaine build (désactivé sans erreur avant).
+
 ## Structure
 - `src/app/` : écrans (expo-router). Onglets : Planning, Commentaires, + Publier, Stats, Bibliothèque.
 - `src/lib/` : API (copie des appels du site), session, connexion, envoi en morceaux, notifications.
