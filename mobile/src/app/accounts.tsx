@@ -30,7 +30,6 @@ import {
 } from '../features/accounts/logic'
 import { useDebounced } from '../features/library/hooks'
 import { t } from '../lib/i18n'
-import { homeDrawer } from '../core/spaces.ts'
 
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
@@ -51,10 +50,6 @@ export default function Accounts() {
   const [routineName, setRoutineName] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
-  // Où connecter un nouveau compte (ou recevoir un compte transféré ou repris) : mon tiroir ; pendant la transition,
-  // l'équipe qui porte encore mes comptes (`homeDrawer`), sinon il arriverait seul dans mon tiroir vide, avec un autre
-  // Drive (bug Threads du 30/11/2026). Pour le connecter dans le groupe d'une autre personne : la fiche du groupe.
-  const home = homeDrawer(spaces)
   // Déconnectés (gardés jusqu'à « Supprimer les données ») : à part, en bas, hors des outils de la liste.
   const all = useMemo(() => sortAccounts((accounts.data || []).filter(a => !isDisconnected(a))), [accounts.data])
   const gone = useMemo(() => sortAccounts((accounts.data || []).filter(isDisconnected)), [accounts.data])
@@ -146,7 +141,8 @@ export default function Accounts() {
     return () => sub.remove()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const connect = async (p: Platform, where: number | null = home) => {
+  // Un nouveau compte se connecte dans mon tiroir (null) ; dans le groupe d'une autre personne : depuis la fiche du groupe.
+  const connect = async (p: Platform, where: number | null = null) => {
     setBusy(p); setMsg(null); setBrowserHint(true); setAdding(false)
     try { await openAuthorize((await startOAuth(p, where)).authorize_url) }
     catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) }
@@ -157,7 +153,7 @@ export default function Accounts() {
     if (!routineName.trim()) return
     setBusy('routine'); setMsg(null)
     try {
-      await addRoutineAccount(home, routineName.trim())
+      await addRoutineAccount(null, routineName.trim())
       setRoutineName(''); setMsg({ kind: 'ok', text: t('Compte ajouté : la routine publiera les Reels programmés et enverra les chiffres.') }); reloadAll()
     } catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) } finally { setBusy(null) }
   }
@@ -174,7 +170,7 @@ export default function Accounts() {
 
       {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(CONNECT_HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} focused={onTop} /> : null}
 
-      <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} home={home} busy={busy}
+      <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy}
         onOpen={open} onReconnect={a => connect(a.platform, a.org_id ?? null)}
         onChanged={(text, err) => { setMsg(err ? { kind: 'err', text: err } : { kind: 'ok', text: text || '' }); reloadAll() }} />
 

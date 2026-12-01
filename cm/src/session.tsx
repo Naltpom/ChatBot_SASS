@@ -2,9 +2,8 @@
 // Une personne = un tiroir (fusion du 01/12/2026, docs/CM_FUSION_SPEC.md) : « Tous » = mes comptes + ceux des groupes
 // partagés avec moi, ou quelques groupes, ou un seul compte. Gardé dans le navigateur.
 // `org` est le tiroir « où agir » : celui du compte ou du groupe choisi (null = le mien, -N = celui de la personne N),
-// sinon le mien (`homeDrawer` : pendant la transition, l'équipe qui porte encore mes comptes). Chaque action sur un
-// élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
-import { homeDrawer, ownerName } from './core/spaces.ts'
+// sinon le mien. Chaque action sur un élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
+import { ownerName } from './core/spaces.ts'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
@@ -221,13 +220,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const account = sel.account
   const pickedGroups = groups.filter(g => sel.groups.includes(g.id))
   const group = !account && pickedGroups.length === 1 ? pickedGroups[0] : null
-  // Tiroir où agir : celui du compte ou du groupe choisi, sinon le mien (pendant la transition, l'équipe qui porte
-  // encore mes comptes : `homeDrawer`, sinon la Bibliothèque et le Drive liraient mon tiroir vide).
+  // Tiroir où agir : celui du compte ou du groupe choisi, sinon le mien.
   const org = useMemo(() => {
     if (account && byKey.has(account)) return byKey.get(account)!.org_id ?? null
     if (group) return group.org_id ?? null
-    return homeDrawer(spaces)
-  }, [account, byKey, group, spaces])
+    return null
+  }, [account, byKey, group])
   const setGroup = (id: number | null) => setSel({ groups: id == null ? [] : [id], account: null })
   const toggleGroup = (id: number) => setSel({ groups: sel.groups.includes(id) ? sel.groups.filter(x => x !== id) : [...sel.groups, id], account: null })
   const setAccount = (key: string | null) => setSel({ groups: key ? [] : sel.groups, account: key })

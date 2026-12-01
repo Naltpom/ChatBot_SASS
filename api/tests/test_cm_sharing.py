@@ -10,14 +10,14 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from sqlalchemy import select
 
-from src.models.cm import CmGroupShare, CmMemberRole, CmProfile
+from src.models.cm import CmGroupShare, CmProfile
 from src.models.cm_notifications import CmNotification
 from src.models.user import Membership, Organization
 from src.routers import cm_team
 from src.services.rate_limit import RateLimiter
 
 from test_cm import cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _org, _user, tiktok  # noqa: F401  (fixture)
+from test_tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
 
 
 @pytest.fixture
@@ -102,16 +102,13 @@ async def test_invitation_is_notified_by_email_and_bell(pg_session, cmenv, tikto
 async def test_people_view_role_resend_and_remove(pg_session, cmenv, tiktok, mails):
     boss = await _user(pg_session, "boss@t.dev")
     b = await _named(pg_session, "b@t.dev", "Karim")
-    d = await _user(pg_session, "d@t.dev")
     e = await _user(pg_session, "e@t.dev")
-    org = await _org(pg_session, boss, (d, "member"))
-    a1 = await _account(pg_session, org=org, by=boss, open_id="v1")
-    a2 = await _account(pg_session, org=org, by=boss, open_id="v2")
-    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
+    a1 = await _account(pg_session, owner=boss, open_id="v1")
+    a2 = await _account(pg_session, owner=boss, open_id="v2")
     await pg_session.commit()
     async with Client(pg_session) as c:
-        g1 = await _group(c, boss, org.id, "Client A", a1)
-        g2 = await _group(c, boss, org.id, "Client B", a2)
+        g1 = await _group(c, boss, None, "Client A", a1)
+        g2 = await _group(c, boss, None, "Client B", a2)
         hb = c.as_(boss)
         for gid, email, role in ((g1["id"], "b@t.dev", "editor"), (g2["id"], "b@t.dev", "viewer"),
                                  (g1["id"], "c@t.dev", "viewer"), (g1["id"], "e@t.dev", "admin")):
@@ -120,23 +117,24 @@ async def test_people_view_role_resend_and_remove(pg_session, cmenv, tiktok, mai
         await _accept(c, e, g1["id"])
 
         ppl = {p["email"]: p for p in (await c.as_(boss).get("/api/cm/sharing/people")).json()}
-        assert set(ppl) == {"b@t.dev", "c@t.dev", "d@t.dev", "e@t.dev"}
+        assert set(ppl) == {"b@t.dev", "c@t.dev", "e@t.dev"}
         pb = ppl["b@t.dev"]
         assert (pb["name"], pb["status"], pb["role"], pb["role_label"], pb["accounts"]) == ("Karim", "accepted", "editor", "Peut publier", 2)
+        assert "other_access" not in pb
         assert {(x["group_name"], x["role"], x["status"]) for x in pb["groups"]} == {("Client A", "editor", "accepted"), ("Client B", "viewer", "pending")}
         assert (ppl["c@t.dev"]["has_account"], ppl["c@t.dev"]["name"], ppl["c@t.dev"]["status"]) == (False, None, "pending")
-        pd = ppl["d@t.dev"]
-        assert pd["groups"] == [] and pd["other_access"][0]["all"] is True and pd["role"] == "editor" and pd["accounts"] == 2
         assert all(p["can_manage"] for p in ppl.values())
         assert [p["email"] for p in (await c.as_(boss).get("/api/cm/sharing/people?q=karim")).json()] == ["b@t.dev"]
 
-        # Changer de niveau : sur tous ses groupes ; Admin de tous les comptes : jamais.
+        # Changer de niveau : sur tous ses groupes ; Admin ne vaut que pour leurs comptes, jamais pour tout le tiroir.
+        r = await c.as_(boss).patch("/api/cm/sharing/people/b@t.dev", json={"role": "admin"})
+        assert r.status_code == 200 and {x["role"] for x in r.json()["groups"]} == {"admin"}
+        drawer = {s["org_id"]: s for s in (await c.as_(b).get("/api/cm/spaces")).json()}[-boss.id]
+        assert drawer["cm_role"] == "editor" and drawer["group_ids"] == [g1["id"]]
+        assert (await c.as_(b).post("/api/cm/groups", json={"org_id": -boss.id, "name": "x", "accounts": []})).status_code == 403
         r = await c.as_(boss).patch("/api/cm/sharing/people/b@t.dev", json={"role": "viewer"})
         assert r.status_code == 200 and {x["role"] for x in r.json()["groups"]} == {"viewer"}
-        assert (await c.as_(boss).patch("/api/cm/sharing/people/d@t.dev", json={"role": "admin"})).status_code == 400
-        r = await c.as_(boss).patch("/api/cm/sharing/people/d@t.dev", json={"role": "viewer"})
-        assert r.status_code == 200 and r.json()["role"] == "viewer"
-        assert {x["role"] for x in (await c.as_(d).get("/api/cm/me/capabilities")).json()["accounts"]} == {"viewer"}
+        assert {x["role"] for x in (await c.as_(b).get("/api/cm/me/capabilities")).json()["accounts"]} == {"viewer"}
         assert (await c.as_(boss).patch("/api/cm/sharing/people/x@t.dev", json={"role": "viewer"})).status_code == 404
 
         # Renvoyer : ses invitations en attente seulement.
@@ -146,20 +144,20 @@ async def test_people_view_role_resend_and_remove(pg_session, cmenv, tiktok, mai
         assert len(mails) == before + 2
         assert (await c.as_(boss).post("/api/cm/sharing/people/e@t.dev/resend")).status_code == 409
 
-        # L'admin d'un groupe ne voit que les personnes de SES groupes, sans les accès d'avant.
+        # L'admin d'un groupe ne voit que les personnes de SES groupes, et ne touche qu'à leurs partages sur ses groupes.
         ppl_e = {p["email"]: p for p in (await c.as_(e).get("/api/cm/sharing/people")).json()}
         assert set(ppl_e) == {"b@t.dev", "c@t.dev"} and [x["group_name"] for x in ppl_e["b@t.dev"]["groups"]] == ["Client A"]
-        assert (await c.as_(e).patch("/api/cm/sharing/people/d@t.dev", json={"role": "editor"})).status_code == 404
+        r = await c.as_(e).patch("/api/cm/sharing/people/b@t.dev", json={"role": "admin", "group_ids": [g2["id"]]})
+        assert r.status_code == 404
         assert (await c.as_(e).delete("/api/cm/sharing/people/c@t.dev")).status_code == 200
         assert [s.email for s in (await pg_session.execute(select(CmGroupShare).where(CmGroupShare.email == "c@t.dev"))).scalars()] == []
 
-        # Retirer partout : groupes et équipe ; les comptes restent.
+        # Retirer partout : tous ses partages ; les comptes restent.
         assert (await c.as_(boss).delete("/api/cm/sharing/people/b@t.dev")).status_code == 200
         assert (await c.as_(b).get("/api/cm/accounts?scope=all")).json() == []
-        assert (await pg_session.execute(select(Membership).where(Membership.user_id == b.id))).scalars().all() == []
-        assert (await c.as_(boss).delete("/api/cm/sharing/people/d@t.dev")).status_code == 200
+        assert (await c.as_(boss).delete("/api/cm/sharing/people/b@t.dev")).status_code == 404
         assert {p["email"] for p in (await c.as_(boss).get("/api/cm/sharing/people")).json()} == {"e@t.dev"}
-        assert len((await c.as_(boss).get(f"/api/cm/accounts?org_id={org.id}")).json()) == 2
+        assert len((await c.as_(boss).get("/api/cm/accounts")).json()) == 2
 
 
 @pytest.mark.real_db
@@ -185,17 +183,17 @@ async def test_shared_with_me_leave_and_display_name(pg_session, cmenv, tiktok, 
         await c.as_(a).post(f"/api/cm/groups/{g2['id']}/shares", json={"email": "b@t.dev", "role": "viewer"})
         await _accept(c, b, g2["id"])
         mine = (await c.as_(b).get("/api/cm/sharing/shared-with-me")).json()
-        assert len(mine) == 1 and mine[0]["owner"] == "Sophie M." and mine[0]["accounts"] == 2 and mine[0]["full_access"] is None
+        assert len(mine) == 1 and mine[0]["owner"] == "Sophie M." and mine[0]["accounts"] == 2 and "full_access" not in mine[0]
         assert [(x["group_name"], x["role"], x["accounts"]) for x in mine[0]["groups"]] == [("Contes", "editor", 1), ("Musique", "viewer", 1)]
         assert mine[0]["role"] == "editor"
         assert (await c.as_(a).get("/api/cm/sharing/shared-with-me")).json() == []           # ses propres comptes
         assert (await c.as_(a).post("/api/cm/sharing/leave", json={"org_id": org_id})).status_code == 400
-        # Quitter un groupe, puis le dernier : plus rien, plus membre.
+        # Quitter un groupe, puis le dernier : plus rien.
         assert (await c.as_(b).post("/api/cm/sharing/leave", json={"org_id": org_id, "group_id": g2["id"]})).status_code == 200
         assert [a["id"] for a in (await c.as_(b).get("/api/cm/accounts?scope=all")).json()] == [a1.id]
         assert (await c.as_(b).post("/api/cm/sharing/leave", json={"org_id": org_id, "group_id": g1["id"]})).status_code == 200
         assert (await c.as_(b).get("/api/cm/sharing/shared-with-me")).json() == []
-        assert (await pg_session.execute(select(Membership).where(Membership.user_id == b.id))).scalars().all() == []
+        assert (await c.as_(b).get(f"/api/cm/accounts?org_id={org_id}")).status_code == 404
         assert (await c.as_(b).post("/api/cm/sharing/leave", json={"org_id": org_id})).status_code == 404
 
 
@@ -319,7 +317,7 @@ async def test_unverified_address_cannot_accept_an_invitation(pg_session, cmenv,
         assert inv["needs_verification"] is True
         r = await c.as_(squat).post(f"/api/cm/invitations/{inv['id']}/accept")
         assert r.status_code == 403
-        assert (await pg_session.execute(select(CmMemberRole))).scalars().all() == []
+        assert (await pg_session.execute(select(CmGroupShare.status))).scalars().all() == ["pending", "pending"]
         squat.email_verified = True
         await pg_session.commit()
         assert (await c.as_(squat).post(f"/api/cm/invitations/{inv['id']}/accept")).status_code == 200

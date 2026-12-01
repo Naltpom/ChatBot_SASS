@@ -19,8 +19,7 @@ export const STORAGE_LATER_KEY = 'cm.storage-later.perso'
 export const markLater = () => AsyncStorage.setItem(STORAGE_LATER_KEY, String(Date.now())).catch(() => {})
 export const laterAt = async () => Number(await AsyncStorage.getItem(STORAGE_LATER_KEY).catch(() => null)) || 0
 
-/** Ouvre la connexion Google Drive (même connexion que le site, dans le navigateur), pour mon tiroir (`org` :
- *  `homeDrawer(spaces)`, qui pendant la transition est l'équipe qui porte encore mes comptes). */
+/** Ouvre la connexion Google Drive (même connexion que le site, dans le navigateur), pour mon tiroir (`org` null). */
 export async function connectDrive(org: number | null, name?: string) {
   const { authorize_url } = await startDriveOAuth(org, name)
   await openAuthorize(authorize_url)
@@ -48,7 +47,7 @@ export function Gauge({ s }: { s: Storage }) {
   )
 }
 
-/** Bandeau presque plein / plein / Drive manquant, pour mon Drive (`space` = `homeSpace(spaces)` ; rien pour le
+/** Bandeau presque plein / plein / Drive manquant, pour mon Drive (`space` = `myDrawer(spaces)` ; rien pour le
  *  tiroir d'une autre personne). Règle commune avec le site : `driveAlert` (src/core/spaces.ts). */
 export function StorageBanner({ space }: { space: Space | undefined }) {
   const router = useRouter()

@@ -25,17 +25,16 @@ test('tri : à traiter, puis plateforme et nom, déconnectés à la fin', () => 
 })
 
 test('mots-clés : « Mes comptes » se lit sur le compte, pas sur l\'identifiant du tiroir', () => {
-  // Nathan avant la migration : ses Instagram dans l'équipe 3 (à lui), celui de l'équipe 4 partagé avec lui.
+  // Mes Instagram (mon tiroir, null), celui de la personne 16 partagé avec moi (-16).
   const ig = [
-    { org_id: 4, mine: false, owner: 'Meta Review' },
-    { org_id: 3, mine: true, owner: null },
-    { org_id: 3, mine: true },
+    { org_id: -16, mine: false, owner: 'Meta Review' },
+    { org_id: null, mine: true, owner: null },
+    { org_id: null, mine: true },
   ]
   assert.deepEqual(drawerChoices(ig), [
-    { org: 3, mine: true, owner: null },                  // à moi, en tête, même avec un identifiant d'équipe
-    { org: 4, mine: false, owner: 'Meta Review' },
+    { org: null, mine: true, owner: null },               // à moi, en tête
+    { org: -16, mine: false, owner: 'Meta Review' },
   ])
-  // Après la migration : mon tiroir (null) et celui de la personne 16 (-16).
   assert.deepEqual(drawerChoices([{ org_id: -16, mine: false, owner: 'Meta Review' }, { org_id: null }]).map(d => [d.org, d.mine]), [[null, true], [-16, false]])
   assert.deepEqual(drawerChoices([]), [])
 })

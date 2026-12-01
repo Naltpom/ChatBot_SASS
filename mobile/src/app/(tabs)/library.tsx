@@ -14,14 +14,14 @@ import { AddFolderSheet, AssetCard, SourceCard } from '../../features/library/co
 import { useAuthHeaders, useDebounced, usePaged } from '../../features/library/hooks'
 import { ASSET_SORTS, STATE_OPTIONS, addedFlash, assetNaturalOrder, emptyAssetsText, type AssetSort } from '../../features/library/logic'
 import { Select, SortBar } from '../../features/library/ui'
-import { homeSpace } from '../../core/spaces.ts'
+import { myDrawer } from '../../core/spaces.ts'
 
 export default function Library() {
   const bannerInset = useLegalBannerInset()   // bandeau des conditions : rien ne reste caché dessous
   const { c } = useTheme()
   const router = useRouter()
   const { org, spaces, ownerOf } = useSession()
-  const current = homeSpace(spaces)                    // bandeau Drive : le mien seulement
+  const current = myDrawer(spaces)                    // bandeau Drive : le mien seulement
   const owner = ownerOf({ org_id: org })              // bibliothèque d'une personne qui me partage un groupe
   const { canAdmin } = useRole()
   const robot = useLoad(() => getRobot(), [], 'library.robot')

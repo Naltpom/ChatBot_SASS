@@ -10,7 +10,6 @@ import { t } from '../../lib/i18n'
 import { STEPS } from '../../lib/onboarding'
 import { useSession } from '../../lib/session'
 import { connectDrive } from '../../features/storage'
-import { homeDrawer } from '../../core/spaces.ts'
 import { StepHeader, StickyFooter } from '../../features/steps'
 import { StepProgress } from '../../ui/Progress'
 import { Button, Card, Field, H1, Icon, Msg, Row, Screen, Txt } from '../../ui/kit'
@@ -21,16 +20,15 @@ const ROOT = 'cm.chapote.fr'
 export default function SetupDrive() {
   const router = useRouter()
   const { c } = useTheme()
-  const { refresh, spaces } = useSession()
-  const org = homeDrawer(spaces)                     // mon Drive (transition : celui de l'équipe qui porte mes comptes)
+  const { refresh } = useSession()
   const [list, setList] = useState<DriveStorage[] | null>(null)
   const [name, setName] = useState('')
   const [err, setErr] = useState<string | null>(null)
-  const load = useCallback(() => { getStorages(org).then(r => setList(r.storages || [])).catch(() => setList([])) }, [org])
+  const load = useCallback(() => { getStorages(null).then(r => setList(r.storages || [])).catch(() => setList([])) }, [])   // mon Drive
   useFocusEffect(load)
   const connect = async () => {
     setErr(null)
-    try { await connectDrive(org, name.trim() || undefined); await refresh(); load() } catch (e: any) { setErr(e?.message || t('Connexion impossible')) }
+    try { await connectDrive(null, name.trim() || undefined); await refresh(); load() } catch (e: any) { setErr(e?.message || t('Connexion impossible')) }
   }
   const main = list?.[0]
   const folder = name.trim() ? `${ROOT} — ${name.trim()}` : ROOT

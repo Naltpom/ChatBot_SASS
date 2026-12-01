@@ -50,7 +50,7 @@ LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "th
 
 class RequestIn(BaseModel):
     claim_token: str = Field(min_length=20, max_length=8000)
-    org_id: Optional[int] = None                 # espace d'arrivée (vide = perso)
+    org_id: Optional[int] = None                 # tiroir d'arrivée (vide = le mien)
     message: Optional[str] = Field(default=None, max_length=500)
 
 
@@ -120,7 +120,7 @@ async def create_request(body: RequestIn, db: AsyncSession = Depends(get_db), us
     acc = await db.get(cm_access.MODELS[platform], account_id)
     if acc is None or acc.revoked_at is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte n'est plus connecté ailleurs : connectez-le simplement.")
-    if (dest.org_id is not None and acc.organization_id == dest.org_id) or (dest.org_id is None and acc.owner_user_id == user.id):
+    if acc.owner_user_id == dest.owner_user_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce compte est déjà chez vous.")
     now = utcnow()
     same = (await db.execute(select(CmAccountRequest).where(
@@ -129,7 +129,7 @@ async def create_request(body: RequestIn, db: AsyncSession = Depends(get_db), us
         CmAccountRequest.expires_at > now))).scalars().all()
     for p in same:                                  # une seule demande en cours par personne et par compte
         p.status, p.resolved_at, p.resolved_by_user_id = "cancelled", now, user.id
-    r = CmAccountRequest(platform=platform, account_id=acc.id, requester_user_id=user.id, dest_organization_id=dest.org_id,
+    r = CmAccountRequest(platform=platform, account_id=acc.id, requester_user_id=user.id,
                          from_organization_id=acc.organization_id, from_user_id=acc.owner_user_id,
                          message=(body.message or "").strip() or None, status="pending", expires_at=now + REQUEST_TTL)
     db.add(r)

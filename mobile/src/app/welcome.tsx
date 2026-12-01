@@ -23,13 +23,12 @@ export default function Welcome() {
   const router = useRouter()
   const { c } = useTheme()
   const { me, signOut, refresh, invitations, config } = useSession()
-  const org = null                                   // un nouveau compte va toujours dans mon tiroir
   const own = useOwnAccounts()
   const shared = useSharedAccounts()
   const [err, setErr] = useState<string | null>(null)
-  const connect = async (p: Platform) => {
+  const connect = async (p: Platform) => {     // un nouveau compte va toujours dans mon tiroir (null)
     setErr(null)
-    try { const { authorize_url } = await startOAuth(p, org); await openAuthorize(authorize_url); await refresh() }
+    try { const { authorize_url } = await startOAuth(p, null); await openAuthorize(authorize_url); await refresh() }
     catch (e: any) { setErr(e?.message || t('Connexion impossible')) }
   }
   const done = (p: Platform) => own.filter(a => a.platform === p)

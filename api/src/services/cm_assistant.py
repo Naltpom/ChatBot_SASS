@@ -857,8 +857,8 @@ async def _run_tool(db: AsyncSession, token: str, name: str, args: Optional[dict
 async def erase_for_account(db: AsyncSession, acc) -> int:
     """Compte déconnecté (YouTube : suppression sous 7 jours exigée par Google ; idem Meta, TikTok) :
     supprime TOUT DE SUITE les conversations « mes données » des personnes qui voyaient le compte : son
-    propriétaire et chaque personne qui a accepté le partage d'un groupe qui le contient (tiroir d'une personne), ou
-    les membres de l'équipe (équipe pas encore migrée). Ne valide pas : l'appelant commit."""
+    propriétaire et chaque personne qui a accepté le partage d'un groupe qui le contient (compte TikTok / YouTube d'une
+    équipe de l'Espace client chapote.fr : ses membres). Ne valide pas : l'appelant commit."""
     from sqlalchemy import delete as sa_delete
     from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
     from src.models.conversation import Conversation

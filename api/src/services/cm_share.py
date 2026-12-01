@@ -7,8 +7,8 @@
 - Groupe « Accès de <e-mail> » : partager des comptes cochés (assistant « Donner accès », ancienne route de partage
   d'un compte seul) les range dans ce groupe, réutilisé ensuite pour la même personne. C'est un groupe comme les
   autres (visible et modifiable) : on ne partage plus un compte seul, on partage des groupes.
-- Aucune équipe : partager un groupe de mon tiroir crée seulement le partage (cm_group_shares) ; l'accepter ne crée
-  aucune Membership (le tiroir partagé est calculé par services/cm_access.enrich).
+- Partager un groupe de mon tiroir crée seulement le partage (cm_group_shares) ; le tiroir partagé est calculé par
+  services/cm_access.enrich à partir des partages acceptés.
 - Nom affiché : ce que les autres voient de moi (invitations, « Partagé avec moi », propriétaire d'un compte), c'est
   le nom de mon compte (modifiable depuis la page Partage et Mon compte).
 """
@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.i18n import LANG, tr, trf
 from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
-from src.models.user import Organization, User
+from src.models.user import User
 from src.services import cm_access, cm_notif_prefs
 from src.services.email_service import EMAIL_SIGNATURE, HELLO_EMAIL, HELLO_FROM, email_languages, send_account_email
 
@@ -38,13 +38,9 @@ def display_name(u: Optional[User]) -> Optional[str]:
     return (u.name or "").strip() or u.email
 
 
-async def owner_name(db: AsyncSession, org_id: Optional[int], owner_user_id: Optional[int]) -> Optional[str]:
-    """Nom affiché du propriétaire d'un tiroir (équipe pas encore migrée : son propriétaire)."""
-    uid = owner_user_id
-    if org_id:
-        org = await db.get(Organization, org_id)
-        uid = org.owner_user_id if org else None
-    return display_name(await db.get(User, uid) if uid else None)
+async def owner_name(db: AsyncSession, owner_user_id: Optional[int]) -> Optional[str]:
+    """Nom affiché du propriétaire d'un tiroir."""
+    return display_name(await db.get(User, owner_user_id) if owner_user_id else None)
 
 
 async def user_by_email(db: AsyncSession, email: str) -> Optional[User]:
@@ -82,8 +78,6 @@ async def upsert_share(db: AsyncSession, g: CmGroup, email: str, role: str, by: 
         if s.status == "declined":
             s.status, s.responded_at, s.invited_by_user_id = "pending", None, by.id
     await db.flush()
-    if s.status == "accepted" and g.organization_id:      # équipe pas encore migrée : ancien chemin
-        await cm_access.recompute_member(db, g.organization_id, email)
     return s, notify
 
 
@@ -142,6 +136,8 @@ async def implicit_group(db: AsyncSession, tenant, email: str, name: Optional[st
     <e-mail> » (ancienne route /shares). Sans nom choisi, un groupe de l'un de ces noms déjà partagé avec cette personne
     est réutilisé (les comptes s'y ajoutent)."""
     from src.routers.cm import GROUP_COLORS, MAX_GROUPS
+    if tenant.org_id or tenant.owner_user_id is None:     # pas un tiroir (équipe chapote.fr) : aucun groupe cm
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Groupe introuvable")
     names = {lang: tpl.format(email)[:60] for lang, tpl in IMPLICIT_NAME.items()}
     default_name = " ".join((default_name or "").split())[:60] or None
     auto = default_name or names.get(LANG.get(), names["fr"])
@@ -155,7 +151,7 @@ async def implicit_group(db: AsyncSession, tenant, email: str, name: Optional[st
     count = (await db.execute(select(func.count()).select_from(CmGroup).where(tenant.where(CmGroup)))).scalar() or 0
     if count >= MAX_GROUPS:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus.")
-    g = CmGroup(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id,
+    g = CmGroup(owner_user_id=tenant.owner_user_id,
                 name=(" ".join((name or "").split()) or auto)[:60], color=GROUP_COLORS[count % len(GROUP_COLORS)])
     db.add(g)
     await db.flush()

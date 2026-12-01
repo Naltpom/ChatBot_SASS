@@ -110,12 +110,8 @@ async def _identities_out(db: AsyncSession, user: User) -> dict:
                              .order_by(CmGoogleIdentity.created_at))).scalars().all()
     return {
         "account_email": user.email,
-        # Tiroir relatif à la personne qui lit (null : le sien), comme toutes les sorties : une équipe sans données
-        # cm (migrée, ou de chatbots) devient le tiroir de son propriétaire ; une équipe pas encore migrée garde son
-        # identifiant.
-        "identities": [{"id": i.id, "email": i.email,
-                        "org_id": await cm_access._space_of_org(db, user, i.organization_id) if i.organization_id else None,
-                        "created_at": i.created_at.isoformat() + "Z"} for i in rows],
+        # Les dossiers partagés depuis une de ces adresses vont toujours dans mon tiroir.
+        "identities": [{"id": i.id, "email": i.email, "created_at": i.created_at.isoformat() + "Z"} for i in rows],
     }
 
 
@@ -126,7 +122,7 @@ async def list_identities(db: AsyncSession = Depends(get_db), user: User = Depen
 
 class IdentityIn(BaseModel):
     credential: str = Field(min_length=20, max_length=8000)   # ID token Google (Google Identity Services)
-    org_id: Optional[int] = None                               # espace où relier les dossiers (vide = perso)
+    org_id: Optional[int] = None                               # anciens clients : tiroir où il faut être admin
 
 
 @router.post("/google-identities")
@@ -135,11 +131,8 @@ async def add_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
     adresse vérifiée) : les dossiers partagés au robot depuis cette adresse sont reliés tout seuls."""
     if not await ident_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d’essais : réessayez dans une heure.")
-    team = None
-    if body.org_id is not None:
-        t = await _tenant(db, user, body.org_id)
-        cm_access.require(t, "admin")                                      # mon tiroir, ou admin de l'équipe
-        team = t.org_id                                                    # tiroir d'une personne : aucune équipe
+    if body.org_id is not None:                       # anciens clients : seulement mon tiroir (404 ou 403 sinon)
+        cm_access.require(await _tenant(db, user, body.org_id), "admin")
     try:
         claims = await verify_google_id_token(body.credential)
     except GoogleAuthError as e:
@@ -153,27 +146,6 @@ async def add_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
         row = CmGoogleIdentity(user_id=user.id, email=email)
         db.add(row)
     row.google_sub = claims.get("sub")
-    row.organization_id = team
-    await db.commit()
-    return await _identities_out(db, user)
-
-
-class IdentityPatch(BaseModel):
-    org_id: Optional[int] = None
-
-
-@router.patch("/google-identities/{identity_id}")
-async def update_identity(identity_id: int, body: IdentityPatch, db: AsyncSession = Depends(get_db),
-                          user: User = Depends(get_cm_user)):
-    row = await db.get(CmGoogleIdentity, identity_id)
-    if row is None or row.user_id != user.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Adresse introuvable")
-    team = None
-    if body.org_id is not None:
-        t = await _tenant(db, user, body.org_id)
-        cm_access.require(t, "admin")
-        team = t.org_id
-    row.organization_id = team
     await db.commit()
     return await _identities_out(db, user)
 
@@ -355,8 +327,8 @@ async def source_folders(source_id: int, path: str = Query("", max_length=500), 
 @router.get("/library/elsewhere")
 async def library_elsewhere(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                             user: User = Depends(get_cm_user)):
-    """Bibliothèque vide ici : les autres espaces de la personne qui ont des vidéos (nom, nombre), pour
-    lui montrer où sont ses dossiers Drive au lieu d'un simple « aucune vidéo »."""
+    """Bibliothèque vide ici : les autres tiroirs que voit la personne (partagés avec elle) qui ont des vidéos
+    (identifiant, nombre), pour lui montrer où sont les dossiers Drive au lieu d'un simple « aucune vidéo »."""
     from src.services import cm_access as acc
     here = await _tenant(db, user, org_id)
     out = []
@@ -797,13 +769,6 @@ async def drive_oauth_exchange(body: DriveExchangeIn, request: Request, response
         link = await cm_archive.connect(db, tenant, user, tok, claims.get("name"))
     except cm_archive.ArchiveError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST if e.code != "drive_error" else status.HTTP_502_BAD_GATEWAY, e.message)
-    if tenant.org_id is None:
-        # Relié aux comptes perso alors qu'ils sont vides et que les comptes de la personne sont dans son équipe :
-        # le Drive va où sont les comptes.
-        moved = await cm_archive.adopt_orphan_links(db, user.id)
-        if moved is not None:
-            await db.commit()
-            tenant = await _tenant(db, user, moved)
     # Parcours d'inscription : étape mesurée ; un compte provisoire prêt est finalisé ici (vidéo vers ce Drive,
     # accès bêta, session normale : services/cm_provisional.py).
     from src.services import cm_provisional

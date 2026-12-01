@@ -10,7 +10,7 @@ import { call } from '../lib/http'
 import { t } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { useOwnAccounts, useSharedAccounts } from './steps'
-import { homeSpace } from '../core/spaces.ts'
+import { myDrawer } from '../core/spaces.ts'
 import { Card, Icon, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 
@@ -22,18 +22,17 @@ export function StartChecklist() {
   const { me, spaces } = useSession()
   const own = useOwnAccounts()
   const shared = useSharedAccounts()
-  const org = null                                   // mon tiroir
   const [hidden, setHidden] = useState<boolean | null>(null)
   const [hasPost, setHasPost] = useState<boolean | null>(null)
   const [mailSent, setMailSent] = useState(false)
   const key = `cm.checklist.hidden.${me?.id}`
   useEffect(() => { AsyncStorage.getItem(key).then(v => setHidden(v === '1')).catch(() => setHidden(false)) }, [key])
   useFocusEffect(useCallback(() => {
-    if (own.length) getPosts(org, new Date(Date.now() - 90 * 864e5), new Date(Date.now() + 365 * 864e5), { limit: 1 })
+    if (own.length) getPosts(null, new Date(Date.now() - 90 * 864e5), new Date(Date.now() + 365 * 864e5), { limit: 1 })
       .then(p => setHasPost(p.length > 0)).catch(() => setHasPost(null))
   }, [own.length]))
 
-  const storage = homeSpace(spaces)?.storage
+  const storage = myDrawer(spaces)?.storage
   const items: Item[] = [
     { key: 'account', title: t('Compte Chapote créé'), done: true },
     { key: 'connect', title: t('Connecter un compte TikTok, YouTube, Instagram, Threads ou Facebook'), done: own.length > 0 || shared.length > 0, run: () => router.push('/accounts') },

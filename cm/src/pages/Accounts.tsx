@@ -35,7 +35,6 @@ import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, ty
 import { loadQueue, saveQueue } from './reconnect-store'
 import './accounts.css'
 import { GroupAvatar } from '../components/GroupAvatar'
-import { homeDrawer } from '../core/spaces.ts'
 
 const HINT: Record<Platform, string> = {
   tiktok: 'Pour connecter un autre compte, connectez-vous d’abord à ce compte sur tiktok.com dans ce navigateur.',
@@ -64,10 +63,6 @@ export default function Accounts() {
   const [q, setQ] = useState('')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
 
-  // Où connecter un nouveau compte (ou recevoir un compte transféré ou repris) : mon tiroir ; pendant la transition,
-  // l'équipe qui porte encore mes comptes (`homeDrawer`), sinon il arriverait seul dans mon tiroir vide, avec un autre
-  // Drive (bug Threads du 30/11/2026). Pour le connecter dans le groupe d'une autre personne : la fiche du groupe.
-  const home = homeDrawer(spaces)
   // Déconnectés (gardés jusqu'à « Supprimer les données ») : à part, en bas, hors des outils de la liste.
   const all = useMemo(() => sortAccounts((accounts.data || []).filter(a => !isDisconnected(a))), [accounts.data])
   const gone = useMemo(() => sortAccounts((accounts.data || []).filter(isDisconnected)), [accounts.data])
@@ -138,7 +133,8 @@ export default function Accounts() {
 
   const enabled = (p: Platform) => connectEnabled(config, p)
   const choices = connectChoices(config)
-  const connect = async (p: Platform, where: number | null = home, opts: { commentsTest?: boolean } = {}) => {
+  // Un nouveau compte se connecte dans mon tiroir (null) ; dans le groupe d'une autre personne : depuis la fiche du groupe.
+  const connect = async (p: Platform, where: number | null = null, opts: { commentsTest?: boolean } = {}) => {
     setBusy(p); setMsg(null)
     try { window.location.assign((await startOAuth(p, where, opts)).authorize_url) }
     catch (e) { setMsg({ kind: 'err', text: (e as Error).message }); setBusy(null) }
@@ -178,7 +174,7 @@ export default function Accounts() {
   const menu = [
     ...(refreshable.length ? [{ label: busy === 'all' && progress ? t('Actualisation {done}/{total}…', progress) : t('Tout actualiser'), onClick: () => { refreshAll() } }] : []),
     // Équipe Chapote : connexion YouTube avec la permission « commentaires » en attente de validation Google.
-    ...(me?.is_superadmin && enabled('youtube') ? [{ label: t('Connexion de test : commentaires YouTube (équipe)'), onClick: () => connect('youtube', home, { commentsTest: true }) }] : []),
+    ...(me?.is_superadmin && enabled('youtube') ? [{ label: t('Connexion de test : commentaires YouTube (équipe)'), onClick: () => connect('youtube', null, { commentsTest: true }) }] : []),
   ]
   const loaded = !!accounts.data
 
@@ -202,7 +198,7 @@ export default function Accounts() {
       {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} />}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy} highlight={Number(params.get('demande')) || null}
-                 onOpen={openSheet} onReconnect={a => connect(a.platform, a.org_id ?? null)} onAct={act} home={home} queued={queue != null} />
+                 onOpen={openSheet} onReconnect={a => connect(a.platform, a.org_id ?? null)} onAct={act} queued={queue != null} />
 
       {!loaded && accounts.loading && <Skeleton h={64} n={4} />}
       {loaded && all.length === 0 && (
@@ -470,10 +466,9 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
 
 /** « À traiter » : seulement s'il y a quelque chose à faire ; les comptes dans le même cas sont regroupés en une ligne. En dessous, en gris,
  *  ce que j'attends des autres (proposition envoyée, demande de reprise envoyée). */
-function TodoBlock({ accounts, transfers, requests, busy, highlight, home, onOpen, onReconnect, onAct, queued = false }: {
+function TodoBlock({ accounts, transfers, requests, busy, highlight, onOpen, onReconnect, onAct, queued = false }: {
   accounts: ManagedAccount[]; transfers: { incoming: Transfer[]; outgoing: Transfer[] } | null
   requests: { incoming: AccountRequest[]; outgoing: AccountRequest[] } | null; busy: string | null; highlight: number | null
-  home: number | null
   onOpen: (a: ManagedAccount) => void; onReconnect: (a: ManagedAccount) => void
   onAct: (id: string, fn: () => Promise<unknown>, ok: string) => void
   queued?: boolean
@@ -534,7 +529,7 @@ function TodoBlock({ accounts, transfers, requests, busy, highlight, home, onOpe
           <span className="grow small">{t('{from} vous propose de devenir propriétaire de {account}.', { from: tr.from || t('Quelqu’un'), account: nameOf(tr) })}</span>
           <span className="todo-actions">
             <button type="button" className="btn btn-sm btn-primary" disabled={busy === `t${tr.id}`}
-                    onClick={() => onAct(`t${tr.id}`, () => acceptTransfer(tr.id, home), t('{account} est maintenant dans vos comptes.', { account: tr.account_name || PLATFORM_LABEL[tr.platform] }))}>{t('Accepter')}</button>
+                    onClick={() => onAct(`t${tr.id}`, () => acceptTransfer(tr.id, null), t('{account} est maintenant dans vos comptes.', { account: tr.account_name || PLATFORM_LABEL[tr.platform] }))}>{t('Accepter')}</button>
             <button type="button" className="btn btn-sm" disabled={busy === `t${tr.id}`} onClick={() => onAct(`t${tr.id}`, () => declineTransfer(tr.id), t('Proposition refusée.'))}>{t('Refuser')}</button>
           </span>
         </div>

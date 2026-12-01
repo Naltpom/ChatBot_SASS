@@ -148,11 +148,10 @@ export function shareableGroups<G extends GroupPhotoLike>(groups: G[]): G[] {
 }
 
 /** « Tout quitter » sur une carte « Comptes de <nom> » (Partagé avec moi) : dès que la carte n'a pas exactement un
- *  groupe (plusieurs, ou aucun : accès à toute une équipe pas encore migrée), ou qu'un accès à toute l'équipe
- *  (`full_access`, transition) s'y ajoute. Sinon le seul « Quitter » du groupe suffit. Une carte sans groupe garde
- *  toujours un moyen de renoncer à l'accès. */
-export function canLeaveAll(s: { groups: readonly unknown[]; full_access?: unknown }): boolean {
-  return s.groups.length !== 1 || !!s.full_access
+ *  groupe. Sinon le seul « Quitter » du groupe suffit. Une carte sans groupe garde toujours un moyen de renoncer à
+ *  l'accès. */
+export function canLeaveAll(s: { groups: readonly unknown[] }): boolean {
+  return s.groups.length !== 1
 }
 
 /** Description d'un groupe partagé avec moi : celle donnée par la réponse de partage, sinon celle du groupe tel que la

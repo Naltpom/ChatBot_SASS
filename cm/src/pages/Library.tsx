@@ -5,7 +5,7 @@ import { StorageCard } from '../components/Storage'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  addIdentity, addSource, getAssetsPage, getFolders, getIdentities, getRobot, getSources, patchAsset, patchIdentity, patchSource,
+  addIdentity, addSource, getAssetsPage, getFolders, getIdentities, getRobot, getSources, patchAsset, patchSource,
   removeIdentity, removeSource, scanSource, type Asset, type AssetState, type Identities, type Source,
 } from '../api'
 import GoogleButton from '../components/GoogleButton'
@@ -19,7 +19,6 @@ import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '.
 import { PLATFORM_LABEL, type Order, type Platform } from '../api'
 import { t } from '../i18n'
 import { GroupAvatar } from '../components/GroupAvatar'
-import { homeDrawer, ownDrawer } from '../core/spaces.ts'
 
 function CopyField({ value }: { value: string }) {
   const [done, setDone] = useState(false)
@@ -35,10 +34,9 @@ function CopyField({ value }: { value: string }) {
 }
 
 /** Adresses Google d'où les dossiers partagés au robot sont reliés automatiquement (toujours à ma bibliothèque :
- *  une personne n'a qu'un tiroir ; pendant la transition, l'équipe qui porte encore mes comptes, `homeDrawer`). */
+ *  une personne n'a qu'un tiroir). */
 function GoogleAddresses({ compact = false }: { compact?: boolean }) {
-  const { googleClientId, spaces } = useSession()
-  const home = homeDrawer(spaces)
+  const { googleClientId } = useSession()
   const ids = useLoad(() => getIdentities(), [])
   const [err, setErr] = useState('')
   const [adding, setAdding] = useState(false)
@@ -55,11 +53,6 @@ function GoogleAddresses({ compact = false }: { compact?: boolean }) {
           {d.identities.map(i => (
             <li key={i.id} className="row-nw" style={{ gap: 8 }}>
               <Icon name="check" size={16} /><span className="ellipsis grow">{i.email}</span>
-              {/* Adresse rattachée avant la fusion à la bibliothèque d'une autre personne : on la ramène dans la mienne.
-                  Une adresse déjà chez moi (mon tiroir, ou mon équipe pendant la transition) ne bouge pas. */}
-              {!compact && !ownDrawer(spaces, i.org_id) && (
-                <button type="button" className="btn btn-sm" onClick={() => run(() => patchIdentity(i.id, home))}>{t('Relier à ma bibliothèque')}</button>
-              )}
               {!compact && <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Retirer {email}', { email: i.email })} onClick={() => run(() => removeIdentity(i.id))}><Icon name="close" /></button>}
             </li>
           ))}
@@ -68,7 +61,7 @@ function GoogleAddresses({ compact = false }: { compact?: boolean }) {
       {googleClientId && (adding ? (
         <div className="col" style={{ gap: 6 }}>
           <span className="tiny muted">{t("Connectez-vous avec le compte Google qui partage les dossiers (pour prouver que l'adresse est à vous). Ses dossiers iront dans votre bibliothèque.")}</span>
-          <GoogleButton clientId={googleClientId} text="continue_with" onCredential={cred => run(() => addIdentity(cred, home))} />
+          <GoogleButton clientId={googleClientId} text="continue_with" onCredential={cred => run(() => addIdentity(cred))} />
         </div>
       ) : (
         <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAdding(true)}>

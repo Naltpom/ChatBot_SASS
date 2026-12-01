@@ -74,7 +74,6 @@ const EN: Record<string, string> = {
   'Aucun dossier Drive relié à ces comptes pour l’instant : la personne qui les gère peut en ajouter.': 'No Drive folder linked to these accounts yet: the person who manages them can add some.',
   'Pour chaque compte, son propriétaire décide de ce qui peut être envoyé à l’IA. Les personnes invitées voient ces réglages sans pouvoir les changer. Un compte jamais réglé n’envoie rien. L’IA ne voit que « Compte TikTok 1 », jamais vos pseudos.': 'For each account, its owner decides what can be sent to the AI. Invited people see these settings without being able to change them. An account never set sends nothing. The AI only sees “TikTok account 1”, never your handles.',
   'Les vidéos de vos comptes sont rangées dans votre Google Drive le temps de la publication. Chapote ne voit que les fichiers qu’il crée, et vous choisissez ce qui est gardé après publication.': 'Your accounts’ videos are stored in your Google Drive until they are posted. Chapote only sees the files it creates, and you choose what is kept after posting.',
-  'La personne qui gère ces comptes doit connecter son Google Drive.': 'The person who manages these accounts must connect their Google Drive.',
   'Connectez un Google Drive pour publier sur ces comptes.': 'Connect a Google Drive to post on these accounts.',
 }
 

@@ -14,7 +14,7 @@ import { getAppearance, PALETTES } from '../palette'
 import { useSession } from '../session'
 import { currentSubscription, pushPermission, pushSupported } from '../webpush'
 import { legacyTarget, SECTIONS, type SectionId } from './settings/sections'
-import { homeSpace } from '../core/spaces.ts'
+import { myDrawer } from '../core/spaces.ts'
 
 // Ligne d'état des Préférences : chaque valeur dit ce qu'elle règle (« Langue automatique · Thème automatique ·
 // Orange »), sinon trois « Automatique » à la suite ne veulent rien dire.
@@ -52,7 +52,7 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null 
   }, [pathname])
 
   // Mon Drive (même que la page Stockage) : une personne n'en a qu'un ensemble.
-  const perso = homeSpace(spaces)
+  const perso = myDrawer(spaces)
   const storage = !perso?.storage || perso.storage.state === 'missing' ? t('À relier')
     : t('{n} Go utilisés', { n: (perso.storage.used_bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
   const theme = THEME_LABEL[look.theme]

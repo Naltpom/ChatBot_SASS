@@ -220,7 +220,7 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
     _require_enabled()
     cm_app = getattr(body, "app", "cm") == "cm"
     if cm_app:      # cm.chapote.fr : dans mon tiroir, ou dans celui du propriétaire du groupe visé
-        body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)
+        body.org_id = await cm_access.home_org(db, user, body.group_id)
     tenant = await _tenant(db, user, body.org_id, teams=not cm_app)
     grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
     if not await oauth_limiter.check(f"{user.id}"):

@@ -2,19 +2,19 @@
 
 Un seul appel, une seule transaction, un résultat par compte : added, already (rejouer l'appel ne change rien),
 not_yours (admin d'un groupe partagé : seulement ses propres comptes), not_found (compte d'un autre propriétaire,
-déconnecté, inconnu), full (plafond du groupe). Créer un groupe par son nom reste à l'administrateur de l'espace.
+déconnecté, inconnu), full (plafond du groupe). Créer un groupe par son nom reste à la propriétaire du tiroir.
 Vraie base jetable, authentification réelle par le cookie de session.
 """
 import pytest
 from sqlalchemy import func, select
 
 from src.core.time import utcnow
-from src.models.cm import CmGroupAccount, CmMemberRole
+from src.models.cm import CmGroupAccount
 from src.routers import cm as cm_router
 
 from test_cm import cmenv  # noqa: F401  (fixture)
 from test_cm_rights import _shared
-from test_tiktok import Client, _account, _org, _user, tiktok  # noqa: F401  (fixture)
+from test_tiktok import Client, _account, _shared_group, _user, tiktok  # noqa: F401  (fixture)
 
 URL = "/api/cm/groups/add-accounts"
 
@@ -91,37 +91,37 @@ async def test_create_group_by_name_with_accounts(pg_session, cmenv):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_group_admin_adds_only_his_own_accounts(pg_session, cmenv, tiktok):
-    """Membre de l'équipe (voit tous les comptes) et admin d'un groupe partagé : il y ajoute SES comptes ; ceux du
-    propriétaire sont signalés (not_yours), pas ignorés en silence ; il ne crée pas de groupe ; un invité en Lecture
-    seule n'ajoute rien."""
+    """Admin d'un groupe partagé (qui voit aussi d'autres comptes du tiroir par un autre groupe) : il y ajoute les
+    comptes qu'il a connectés ; ceux du propriétaire sont signalés (not_yours), pas ignorés en silence ; il ne crée pas
+    de groupe ; un invité en Lecture seule n'ajoute rien."""
     boss = await _user(pg_session, "boss@t.dev")
     mate = await _user(pg_session, "mate@t.dev")
     reader = await _user(pg_session, "reader@t.dev")
-    org = await _org(pg_session, boss, (mate, "member"))
-    b1 = await _account(pg_session, org=org, by=boss, open_id="b1")
-    b2 = await _account(pg_session, org=org, by=boss, open_id="b2")
-    m1 = await _account(pg_session, org=org, by=mate, open_id="m1")
-    m2 = await _account(pg_session, org=org, by=mate, open_id="m2")
-    pg_session.add(CmMemberRole(organization_id=org.id, email="transition@t.dev", role="editor"))   # donnée propre à cm : équipe d'avant la migration
+    b1 = await _account(pg_session, owner=boss, open_id="b1")
+    b2 = await _account(pg_session, owner=boss, open_id="b2")
+    m1 = await _account(pg_session, owner=boss, by=mate, open_id="m1")
+    m2 = await _account(pg_session, owner=boss, by=mate, open_id="m2")
+    await _shared_group(pg_session, boss, mate, b2, m1, m2, name="Autres")
     await pg_session.commit()
+    drawer = -boss.id
     async with Client(pg_session) as c:
-        g = (await c.as_(boss).post("/api/cm/groups", json={"org_id": org.id, "name": "G", "accounts": [_acc(b1)]})).json()
+        g = (await c.as_(boss).post("/api/cm/groups", json={"name": "G", "accounts": [_acc(b1)]})).json()
         await _shared(c, boss, mate, g["id"], "admin")
-        r = await c.as_(mate).post(f"{URL}?org_id={org.id}", json={"group_id": g["id"], "accounts": [_acc(b1), _acc(b2), _acc(m1), _acc(m2)]})
+        r = await c.as_(mate).post(f"{URL}?org_id={drawer}", json={"group_id": g["id"], "accounts": [_acc(b1), _acc(b2), _acc(m1), _acc(m2)]})
         assert r.status_code == 200, r.text
         assert _status(r) == {("tiktok", b1.id): "already", ("tiktok", b2.id): "not_yours",
                               ("tiktok", m1.id): "added", ("tiktok", m2.id): "added"}
-        assert (await c.as_(mate).post(f"{URL}?org_id={org.id}", json={"group_name": "Moi", "accounts": [_acc(m1)]})).status_code == 403
+        assert (await c.as_(mate).post(f"{URL}?org_id={drawer}", json={"group_name": "Moi", "accounts": [_acc(m1)]})).status_code == 403
 
         # Lecture seule sur le groupe : 403, rien n'est ajouté.
         await _shared(c, boss, reader, g["id"], "viewer")
-        r = await c.as_(reader).post(f"{URL}?org_id={org.id}", json={"group_id": g["id"], "accounts": [_acc(b2)]})
+        r = await c.as_(reader).post(f"{URL}?org_id={drawer}", json={"group_id": g["id"], "accounts": [_acc(b1)]})
         assert r.status_code == 403
-        members = {a["id"] for a in (await c.as_(boss).get(f"/api/cm/groups?org_id={org.id}")).json()[0]["accounts"]}
+        members = {a["id"] for a in next(x for x in (await c.as_(boss).get("/api/cm/groups")).json() if x["id"] == g["id"])["accounts"]}
         assert members == {b1.id, m1.id, m2.id}
 
-        # L'administrateur de l'espace, lui, ajoute le compte refusé plus haut.
-        r = await c.as_(boss).post(f"{URL}?org_id={org.id}", json={"group_id": g["id"], "accounts": [_acc(b2), _acc(m1)]})
+        # La propriétaire du tiroir, elle, ajoute le compte refusé plus haut.
+        r = await c.as_(boss).post(URL, json={"group_id": g["id"], "accounts": [_acc(b2), _acc(m1)]})
         assert _status(r) == {("tiktok", b2.id): "added", ("tiktok", m1.id): "already"}
 
 

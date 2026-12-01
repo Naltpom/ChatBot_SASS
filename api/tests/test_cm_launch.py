@@ -95,7 +95,7 @@ async def test_access_emails_invited_people_and_service_token(pg_session, beta, 
     bots = Organization(name="Chatbots", owner_user_id=owner.id)
     pg_session.add_all([org, bots])
     await pg_session.flush()
-    # Équipe qui a encore des données cm (transition) : ses membres entrent ; équipe de chatbots seulement : non.
+    # Être membre d'une équipe chapote.fr n'ouvre pas cm, même si une ligne propre à cm y était restée.
     pg_session.add(CmGroup(name="Équipe", organization_id=org.id))
     pg_session.add(Membership(user_id=member.id, organization_id=org.id, role="member", permissions={}))
     pg_session.add(Membership(user_id=chatbots.id, organization_id=bots.id, role="member", permissions={}))
@@ -106,9 +106,9 @@ async def test_access_emails_invited_people_and_service_token(pg_session, beta, 
     pg_session.add(CmGroupShare(group_id=g.id, email="declined@t.dev", role="viewer", status="declined"))
     await pg_session.commit()
     async with Client(pg_session) as c:
-        for u in (reviewer, routine, member, shared):
+        for u in (reviewer, routine, shared):
             assert (await c.as_(u).get("/api/cm/config")).status_code == 200, u.email
-        for u in (declined, chatbots):
+        for u in (declined, chatbots, member):
             assert (await c.as_(u).get("/api/cm/config")).status_code == 403, u.email
         assert (await c.http.get("/api/cm/launch/me")).json()["access"] == "waitlist"
     async with Client(pg_session) as c:

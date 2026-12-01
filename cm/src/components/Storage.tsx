@@ -1,9 +1,8 @@
 // Mon stockage Drive (obligatoire pour publier mes comptes) : carte de réglages, bandeau presque plein / plein,
 // et écran « Connecter votre Google Drive » à la 1re ouverture si j'ai des comptes et pas de Drive. Une personne a un
 // seul tiroir, donc un seul ensemble de stockages (le sien) ; les comptes qu'on me partage rangent leurs vidéos dans
-// le Drive de leur propriétaire. Pendant la transition (avant la migration), mon Drive est encore celui de l'équipe
-// qui porte mes comptes (`homeSpace`, core/spaces.ts).
-import { homeDrawer, homeSpace } from '../core/spaces.ts'
+// le Drive de leur propriétaire (`myDrawer`, core/spaces.ts).
+import { myDrawer } from '../core/spaces.ts'
 import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { addStorage, getAccounts, getStorages, patchStorage, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage, type StorageItem, type Storages } from '../api'
@@ -54,12 +53,10 @@ function Gauge({ s }: { s: Storage }) {
 /** Mes stockages : un ou plusieurs Google Drive (ou dossiers d'un même Drive), dans l'ordre de remplissage,
  *  éventuellement attribués à mes comptes ou à mes groupes. */
 export function StorageCard() {
-  const { groups: all, spaces } = useSession()
-  const org = homeDrawer(spaces)                     // mon tiroir (transition : l'équipe qui porte mes comptes)
-  const canAdmin = true                              // mon propre Drive
-  const groups = all.filter(g => (g.org_id ?? null) === org)
-  const st = useLoad(() => getStorages(org), [org])
-  const accounts = useLoad(() => getAccounts(org), [org])
+  const { groups: all } = useSession()
+  const groups = all.filter(g => g.org_id == null)
+  const st = useLoad(() => getStorages(null), [])
+  const accounts = useLoad(() => getAccounts(null), [])
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [adding, setAdding] = useState(false)
@@ -73,7 +70,7 @@ export function StorageCard() {
   const move = (i: number, d: number) => {
     const j = i + d
     if (j < 0 || j >= list.length) return
-    run(async () => { await patchStorage(org, list[i].id, { position: list[j].position }); return patchStorage(org, list[j].id, { position: list[i].position }) })
+    run(async () => { await patchStorage(null, list[i].id, { position: list[j].position }); return patchStorage(null, list[j].id, { position: list[i].position }) })
   }
   return (
     <section className="card col" style={{ gap: 12 }} aria-labelledby="t-storage">
@@ -84,20 +81,20 @@ export function StorageCard() {
           <h2 id="t-storage" style={{ margin: 0, fontSize: 16 }}>{t('Stockage')}</h2>
           <div className="tiny muted">{list.length ? (list.length > 1 ? t('{n} stockages · {used} utilisés', { n: list.length, used: bytes(data.used_bytes) }) : t('{n} stockage · {used} utilisés', { n: list.length, used: bytes(data.used_bytes) })) : t('Aucun Google Drive relié : obligatoire pour publier.')}</div>
         </div>
-        {canAdmin && (list.length
+        {list.length
           ? <button type="button" className="btn btn-sm storage-cta" onClick={() => setAdding(a => !a)}><Icon name="plus" size={16} />{t('Ajouter')}</button>
-          : <button type="button" className="btn btn-sm btn-primary storage-cta" onClick={() => connectDrive(org, setErr)}>{t('Connecter Google Drive')}</button>)}
+          : <button type="button" className="btn btn-sm btn-primary storage-cta" onClick={() => connectDrive(null, setErr)}>{t('Connecter Google Drive')}</button>}
       </div>
       {adding && <AddStorage list={list} onCancel={() => setAdding(false)} onErr={setErr}
-                             onFolder={(from, name) => run(() => addStorage(org, from, name), t('Dossier « {name} » créé.', { name })).then(() => setAdding(false))} />}
+                             onFolder={(from, name) => run(() => addStorage(null, from, name), t('Dossier « {name} » créé.', { name })).then(() => setAdding(false))} />}
       {list.length > 1 && <p className="tiny muted" style={{ margin: 0 }}>{t('Chaque vidéo va dans le stockage attribué à son compte (ou à son groupe) ; sinon dans le premier stockage « tous les comptes » qui a de la place, dans l’ordre ci-dessous.')}</p>}
       {list.map((s, i) => (
-        <StorageRow key={s.id} s={s} canAdmin={canAdmin} accounts={accounts.data || []} groups={groups}
+        <StorageRow key={s.id} s={s} accounts={accounts.data || []} groups={groups}
                     first={i === 0} last={i === list.length - 1} onMove={d => move(i, d)}
-                    onSave={body => run(() => patchStorage(org, s.id, body), t('Stockage enregistré.'))}
+                    onSave={body => run(() => patchStorage(null, s.id, body), t('Stockage enregistré.'))}
                     onRemove={async () => {
                       if (await confirmDialog({ message: list.length === 1 ? t('Retirer « {name} » ? Les fichiers déjà rangés restent dans le Drive. Sans stockage, impossible de publier.', { name: s.name }) : t('Retirer « {name} » ? Les fichiers déjà rangés restent dans le Drive.', { name: s.name }), confirmLabel: t('Retirer'), danger: true }))
-                        run(() => removeStorage(org, s.id), t('Stockage retiré.'))
+                        run(() => removeStorage(null, s.id), t('Stockage retiré.'))
                     }} />
       ))}
       {ok && <Msg kind="ok">{ok}</Msg>}
@@ -107,7 +104,6 @@ export function StorageCard() {
 }
 
 function AddStorage({ list, onFolder, onCancel, onErr }: { list: StorageItem[]; onFolder: (from: number, name: string) => void; onCancel: () => void; onErr: (s: string) => void }) {
-  const org = homeDrawer(useSession().spaces)        // mon tiroir (transition : l'équipe qui porte mes comptes)
   const emails = [...new Map(list.filter(s => s.email).map(s => [s.email, s])).values()]
   const [from, setFrom] = useState<number>(emails[0]?.id || list[0].id)
   const [name, setName] = useState('')
@@ -123,7 +119,7 @@ function AddStorage({ list, onFolder, onCancel, onErr }: { list: StorageItem[]; 
       </label>
       <div className="row" style={{ gap: 8 }}>
         <button type="button" className="btn btn-sm btn-primary" disabled={!name.trim()} onClick={() => onFolder(from, name.trim())}>{t('Créer le dossier')}</button>
-        <button type="button" className="btn btn-sm" onClick={() => connectDrive(org, onErr, name.trim() || undefined)}>{t('Autre compte Google…')}</button>
+        <button type="button" className="btn btn-sm" onClick={() => connectDrive(null, onErr, name.trim() || undefined)}>{t('Autre compte Google…')}</button>
         <button type="button" className="btn btn-sm btn-ghost" onClick={onCancel}>{t('Annuler')}</button>
       </div>
       <span className="field-hint">{t('Chapote crée le dossier « cm.chapote.fr — nom » à la racine du Drive ; vous pouvez ensuite le déplacer ou le renommer.')}</span>
@@ -131,8 +127,8 @@ function AddStorage({ list, onFolder, onCancel, onErr }: { list: StorageItem[]; 
   )
 }
 
-function StorageRow({ s, canAdmin, accounts, groups, first, last, onMove, onSave, onRemove }: {
-  s: StorageItem; canAdmin: boolean; accounts: Account[]; groups: Group[]; first: boolean; last: boolean
+function StorageRow({ s, accounts, groups, first, last, onMove, onSave, onRemove }: {
+  s: StorageItem; accounts: Account[]; groups: Group[]; first: boolean; last: boolean
   onMove: (d: number) => void; onSave: (body: Record<string, unknown>) => void; onRemove: () => void
 }) {
   const [form, setForm] = useState<null | { name: string; quota: string; retention: Retention; days: string; accounts: string[]; groups: number[] }>(null)
@@ -158,12 +154,10 @@ function StorageRow({ s, canAdmin, accounts, groups, first, last, onMove, onSave
           <span className="tiny muted ellipsis">{s.email}{s.folder_url ? <> · <a href={s.folder_url} target="_blank" rel="noreferrer">{t('ouvrir le dossier')}</a></> : null}</span>
           <span className="tiny">{assigned.length ? <>{t('Pour :')} <b>{assigned.join(', ')}</b></> : <span className="muted">{t('Pour : tous les comptes (dans l’ordre)')}</span>}</span>
         </div>
-        {canAdmin && (
-          <span className="row-nw" style={{ gap: 2 }}>
-            <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Monter « {name} »', { name: s.name })} disabled={first} onClick={() => onMove(-1)}><Icon name="up" size={16} /></button>
-            <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Descendre « {name} »', { name: s.name })} disabled={last} onClick={() => onMove(1)}><Icon name="down" size={16} /></button>
-          </span>
-        )}
+        <span className="row-nw" style={{ gap: 2 }}>
+          <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Monter « {name} »', { name: s.name })} disabled={first} onClick={() => onMove(-1)}><Icon name="up" size={16} /></button>
+          <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Descendre « {name} »', { name: s.name })} disabled={last} onClick={() => onMove(1)}><Icon name="down" size={16} /></button>
+        </span>
       </div>
       <Gauge s={s} />
       {s.error && <Msg kind="err">{s.error}</Msg>}
@@ -173,8 +167,8 @@ function StorageRow({ s, canAdmin, accounts, groups, first, last, onMove, onSave
         <div className="row small" style={{ gap: 8, alignItems: 'center' }}>
           <span className="muted">{t('Conservation :')}</span>
           <b>{s.retention === 'delete_after_days' ? t('supprimer {n} j après publication', { n: s.delete_after_days }) : t(RETENTION.find(r => r[0] === s.retention)?.[1] || '')}</b>
-          {canAdmin && <button type="button" className="linkbtn" onClick={edit}>{t('Modifier')}</button>}
-          {canAdmin && <button type="button" className="linkbtn" style={{ color: 'var(--danger)' }} onClick={onRemove}>{t('Retirer')}</button>}
+          <button type="button" className="linkbtn" onClick={edit}>{t('Modifier')}</button>
+          <button type="button" className="linkbtn" style={{ color: 'var(--danger)' }} onClick={onRemove}>{t('Retirer')}</button>
         </div>
       )}
       {form && (
@@ -221,8 +215,7 @@ function StorageRow({ s, canAdmin, accounts, groups, first, last, onMove, onSave
 /** Bandeau (presque plein / plein) et écran de connexion de mon Drive à la 1re ouverture, si j'ai des comptes. */
 export function StorageGate() {
   const { spaces } = useSession()
-  const sp = homeSpace(spaces)                       // mon tiroir (transition : l'équipe qui porte mes comptes)
-  const org = sp?.org_id ?? null
+  const sp = myDrawer(spaces)
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   // Pages qui ont déjà leur carte « Connecter Google Drive » : rien de plus. Adresse qui ouvre une fiche (lien de la
@@ -255,7 +248,7 @@ export function StorageGate() {
             <li>{t('Sans Drive relié, impossible de créer une publication.')}</li>
           </ul>
           {err && <Msg kind="err">{err}</Msg>}
-          <button type="button" className="btn btn-primary" onClick={() => connectDrive(org, setErr)}>{t('Connecter Google Drive')}</button>
+          <button type="button" className="btn btn-primary" onClick={() => connectDrive(null, setErr)}>{t('Connecter Google Drive')}</button>
           <button type="button" className="btn btn-ghost" onClick={later}>{t('Plus tard')}</button>
         </div>
       </Sheet>

@@ -15,7 +15,8 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   `models/cm.py` (migration `f1a2b3c4d5e6`). Mêmes règles de tenant que TikTok / YouTube : `org_id` absent = espace perso.
   Depuis la fusion du 01/12/2026 (docs/CM_FUSION_SPEC.md), `org_id` désigne un tiroir relatif à la personne qui
   appelle : `null` = le sien, `-N` = celui de la personne N (groupes partagés avec elle), un ancien id d'équipe > 0 est
-  traduit en son propriétaire (contrat des routines : docs/CM_ROUTINES.md, section 0).
+  traduit pour toujours en son propriétaire (contrat des routines : docs/CM_ROUTINES.md, section 0). Plus aucune
+  donnée cm n'est rangée dans une équipe (migration appliquée le 01/12/2026, ménage fait : docs/CM_FUSION.md).
 - **Publication** : `CmPost` (la vidéo, gardée dans le volume privé `cm_media` jusqu'à la fin) + une `CmTarget` par compte
   (heure, options, statut). À l'heure dite, la tâche de fond (1 tick / min, un seul worker via Redis, prise en charge atomique) :
   - TikTok : relit les options du créateur (confidentialité proposée, durée max), copie la vidéo et crée une `tiktok_posts`
@@ -72,15 +73,12 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   (`POST /api/cm/admin/rgpd/accounts/{plateforme}/{id}/erase` : compte encore là, avec son historique ;
   `POST /api/cm/admin/rgpd/archives/{id}/erase` : copie masquée et historique laissé derrière), `{"confirm": "EFFACER"}`.
   Jamais le Drive ni le compte chez la plateforme.
-- **Le Drive suit les comptes** : le premier partage (comptes perso → équipe créée en coulisse,
-  `cm_team.ensure_shareable`) déménage aussi le Drive, les mots-clés, propositions et commentaires (le Drive était
-  oublié : l'équipe n'avait plus de Drive et les publications étaient refusées). Réparation
-  (`cm_archive.adopt_orphan_links`, chaque heure et après une connexion du Drive) : Drive relié à des comptes perso
-  vides alors que la personne a une seule équipe à elle, avec ses comptes et sans Drive → il y passe (avec ses
-  publications archivées et son dossier de bibliothèque).
-- **Stockage (affichage)** : le Drive est rangé par espace. L'écran Stockage de l'app montre l'espace demandé
-  (`/storage?org=<id>|perso`), sinon celui des comptes ; « Relier » (Activité) et « Voir le stockage » y mènent. La
-  ligne Stockage des Réglages (site et app) lit le même espace que la page Stockage.
+- **Le Drive suit les comptes** : il est dans le tiroir de la personne, avec ses comptes ; partager un groupe ne
+  déplace rien (plus d'équipe créée en coulisse depuis la fusion du 01/12/2026, ni de réparation
+  `adopt_orphan_links`, retirée au ménage).
+- **Stockage (affichage)** : un seul Drive à régler, celui de mon tiroir. L'écran Stockage de l'app le montre (un
+  ancien lien `/storage?org=<id>|perso` est ignoré) ; « Relier » (Activité) et « Voir le stockage » y mènent. La
+  ligne Stockage des Réglages (site et app) lit le même Drive que la page Stockage.
 
 ## Routine Claude (jeton `CM_SERVICE_TOKEN`, au nom de `CM_SERVICE_USER_EMAIL`)
 
@@ -187,8 +185,8 @@ Pas de rebuild du site, pas de nouvelle version de l'app. Code : `services/cm_la
 
 **Qui a l'accès pendant la bêta privée.** Le staff (superadmins, `CM_ACCESS_EMAILS`, compte de la routine) ;
 les comptes avec `users.cm_access` = `actif` (tous les comptes qui existaient avant la migration) ou `beta`
-(accès donné depuis l'administration) ; les personnes invitées (membre d'une équipe, groupe partagé avec
-elles, rôle cm à leur adresse). Les autres voient la liste d'attente.
+(accès donné depuis l'administration) ; les personnes invitées (groupe partagé avec elles, invitation acceptée
+ou en attente ; être membre d'une équipe chapote.fr n'ouvre pas cm). Les autres voient la liste d'attente.
 
 **La garde.** Dépendance posée sur les routeurs `/api/cm/…` (et `/api/tiktok/…`, `/api/youtube/…` quand
 l'appel vient de cm : `X-Chapote-App: cm` ou `cm-mobile`). Elle ne regarde que la session : un jeton Bearer
@@ -244,13 +242,14 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
 
 - **Relier un dossier** (cm → Bibliothèque → « Ajouter un dossier Drive ») : partager le dossier avec l'adresse
   du robot (Lecteur, ou Éditeur pour ranger les vidéos publiées), puis coller son lien. Un dossier n'est relié
-  qu'à un seul espace ; `verified` si celui qui a partagé (ou le propriétaire) est l'utilisateur ou un membre de
-  son équipe. Groupe de comptes par défaut par dossier (pré-coché dans « Programmer »).
+  qu'à un seul tiroir ; `verified` si celui qui a partagé (ou le propriétaire) est l'utilisateur, le propriétaire du
+  tiroir ou une personne qui en a accepté un groupe. Groupe de comptes par défaut par dossier (pré-coché dans
+  « Programmer »).
 - **Détection automatique** (chaque minute) : le robot liste les dossiers qu'on lui a partagés
-  (`sharedWithMe`) et relie tout seul chaque nouveau dossier à l'espace de la personne qui l'a partagé :
+  (`sharedWithMe`) et relie tout seul chaque nouveau dossier au tiroir de la personne qui l'a partagé :
   adresse du compte Chapote, ou **adresse Google associée** (cm → Bibliothèque → « Associer un compte Google »,
-  prouvée par une connexion Google : ID token vérifié, une adresse = un seul compte Chapote), avec l'espace
-  choisi pour cette adresse (équipe quittée = espace perso). Un dossier déjà relié une fois (même retiré) n'est
+  prouvée par une connexion Google : ID token vérifié, une adresse = un seul compte Chapote ; ses dossiers vont
+  toujours dans le tiroir de cette personne). Un dossier déjà relié une fois (même retiré) n'est
   jamais relié de nouveau automatiquement. Partage depuis une autre adresse : coller le lien.
 - **Relecture** toutes les `GDRIVE_SCAN_MINUTES` (et « Relire maintenant ») : vidéos du dossier et de ses
   sous-dossiers (3 niveaux). Un fichier `.txt` du même nom que la vidéo devient sa légende, tant qu'elle n'a pas
@@ -450,9 +449,10 @@ compte créé, Drive connecté.
 ## Partage, groupes et droits
 
 Vocabulaire : dans l'interface on parle de **comptes**, de **groupes** et de **Partage** ; jamais d'« espace »,
-d'« organisation » ni de « tenant ». Le modèle `Organization` (l'« espace » du code, un par personne, plus les
-équipes chapote.fr) reste en base et dans les routes `/api/cm` (`org_id` absent = espace perso) : c'est un détail
-d'implémentation, personne ne le voit. Un compte TikTok / YouTube / Instagram n'appartient qu'à un seul espace :
+d'« organisation » ni de « tenant ». Dans le code, tout est dans le tiroir d'une personne (`Tenant(org_id=None,
+owner_user_id=…)`) ; les équipes (`Organization`) ne servent plus qu'à chapote.fr, et le champ `org_id` des routes
+`/api/cm` désigne un tiroir (absent = le mien) : c'est un détail d'implémentation, personne ne le voit. Un compte
+TikTok / YouTube / Instagram n'appartient qu'à un seul tiroir :
 le connecter ailleurs est refusé (409 `account_taken`) et la personne qui le contrôle peut le **reprendre** (jeton
 signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plateforme).
 
@@ -467,15 +467,15 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   les groupes (plus rien sur Comptes ni dans la feuille « Afficher », qui renvoie vers Partage pour les invitations).
 - **Niveaux** : *Lecture seule* (viewer), *Peut publier* (editor, le défaut), *Admin*. Un niveau reçu sur un groupe
   ne vaut **que pour les comptes de ce groupe** (compte par compte : `account_roles` / `group_roles` dans
-  `services/cm_access.py`). Une restriction de groupe s'applique quel que soit le rôle ; un rôle d'équipe
-  « tout l'espace » n'est jamais relevé par un partage de groupe.
+  `services/cm_access.py`). Dans le tiroir d'une autre personne, on ne voit que les comptes de ses groupes partagés
+  avec soi, et on n'en est jamais administrateur de tout (rôle plafonné à « Peut publier »).
 - **Qui peut quoi** :
-  - *Admin de l'espace* (propriétaire, admin d'équipe chapote.fr, admin cm sans restriction) : tout, dont créer,
-    renommer et supprimer les groupes (`CmGroup` n'a pas de `created_by` : « créateur » = admin de l'espace).
+  - *Propriétaire du tiroir* : tout, dont créer, renommer et supprimer les groupes (`CmGroup` n'a pas de
+    `created_by` : « créateur » = propriétaire du tiroir).
   - *Admin d'un groupe* : publier, répondre, inviter sur CE groupe et régler les niveaux, retirer un compte du
     groupe, ajouter SES propres comptes (connexion avec `group_id` : `oauth/start` TikTok / YouTube / Instagram,
     le `state` porte `grp`). Pas renommer ni supprimer le groupe, pas toucher aux comptes des autres.
-  - *Propriétaire d'un compte* (admin de l'espace ou la personne qui l'a connecté, `cm_access.owns_account`) :
+  - *Propriétaire d'un compte* (la personne à qui est le tiroir du compte, `cm_access.owns_account`) :
     déconnecter, supprimer les données d'un compte déconnecté, **Changer de propriétaire** (vers une personne ; acceptation sous 14 jours, `cm_transfers`),
     réglage « domaine public » YouTube, retrait d'Instagram. Le compte part avec son planning à venir
     (publication commune à plusieurs comptes coupée en deux), ses chiffres et ses vidéos ; l'historique reste.
@@ -488,8 +488,9 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   /sharing/leave`, `POST /sharing/give`. Un membre restreint ne voit pas les personnes hors de ses groupes.
 - **Anciennes routes** (apps Android déjà installées, jamais cassées) : `POST /shares` crée désormais une
   invitation à accepter (groupe implicite « Accès de <e-mail> » pour un compte seul ou « tout ») ; `PATCH /people`
-  ne sait que réduire (étendre renvoie 400 `LEGACY_NO_EXTEND`) ; `GET /people`, `/team`, `/api/cm/spaces` gardent
-  leur forme. Nom affiché d'une personne = `User.name` (Réglages → Mon compte), exposé en `display_name`.
+  ne sait que réduire (étendre renvoie 400 `LEGACY_NO_EXTEND`) ; `GET /people` et `/api/cm/spaces` gardent leur
+  forme. Les routes `/api/cm/team…` (équipes de cm : création, invitations, rôles, retrait) sont supprimées
+  (ménage du 01/12/2026). Nom affiché d'une personne = `User.name` (Réglages → Mon compte), exposé en `display_name`.
 - **Filtre « Afficher »** : `?account=tiktok:12` ou `?group_id=` sur toutes les routes `/api/cm`. Les outils de liste
   suivent le **nombre d'éléments**, pas la taille de l'écran : ≤ 5 liste seule ; ≥ 6 pastilles de filtre
   (plateforme, « À traiter ») ; ≥ 15 recherche ; ≥ 50 sections par groupe repliables, actions en lot, rendu
