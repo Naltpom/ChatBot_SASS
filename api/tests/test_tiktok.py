@@ -1213,3 +1213,99 @@ async def test_pull_from_url_never_used_for_cm_posts(pg_session, tiktok, monkeyp
     init = json.loads(tiktok.last("/v2/post/publish/video/init/").content)
     assert init["source_info"]["source"] == "FILE_UPLOAD"
     assert post.status == "PROCESSING_UPLOAD" and post.tmp_path is None and not path.exists()
+
+
+# --------------------------------------------------------------------------
+# Webhooks TikTok (routers/tiktok_webhook.py)
+# --------------------------------------------------------------------------
+
+def _signed(body: dict, secret: str = "cs_test", ts: Optional[int] = None):
+    import hashlib, hmac, time as _t
+    raw = json.dumps(body).encode()
+    t = str(ts if ts is not None else int(_t.time()))
+    sig = hmac.new(secret.encode(), f"{t}.".encode() + raw, hashlib.sha256).hexdigest()
+    return raw, {"TikTok-Signature": f"t={t},s={sig}", "Content-Type": "application/json"}
+
+
+@pytest.fixture
+def webhook(monkeypatch, pg_session):
+    """Tâches de fond capturées et exécutées par le test, sur la session de test."""
+    from contextlib import asynccontextmanager
+    from src.routers import tiktok_webhook as wh
+    pending = []
+    monkeypatch.setattr(wh, "spawn_background", lambda coro, **kw: pending.append(coro))
+
+    @asynccontextmanager
+    async def _factory():
+        yield pg_session
+    monkeypatch.setattr(wh, "_session_factory", _factory)
+    return pending
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_rejects_bad_or_unknown_signature(pg_session, tiktok, webhook):
+    event = {"client_key": "ck_test", "event": "post.publish.complete", "create_time": 1, "user_openid": "oid-1",
+             "content": json.dumps({"publish_id": "v_pub_file~1"})}
+    async with Client(pg_session) as c:
+        raw, headers = _signed(event, secret="wrong")
+        assert (await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)).status_code == 401
+        raw, headers = _signed({**event, "client_key": "other_app"})
+        assert (await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)).status_code == 401
+        raw, headers = _signed(event, ts=1)          # trop vieux (au-delà des 72 h de rejeux)
+        assert (await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)).status_code == 401
+        raw = json.dumps(event).encode()
+        assert (await c.http.post("/api/tiktok/webhook", content=raw,
+                                  headers={"Content-Type": "application/json"})).status_code == 401
+    assert webhook == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_publish_event_refreshes_status_from_tiktok(pg_session, tiktok, webhook):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _account(pg_session, owner=u)
+    post = TikTokPost(owner_user_id=u.id, tiktok_account_id=acc.id, mode="direct", privacy_level="SELF_ONLY",
+                      disable_comment=True, disable_duet=True, disable_stitch=True, brand_organic=False,
+                      brand_content=False, video_size=10, received_bytes=10, mime_type="video/mp4",
+                      publish_id="v_pub_file~1", status="PROCESSING_UPLOAD")
+    pg_session.add(post)
+    await pg_session.commit()
+    tiktok.status = {"status": "PUBLISH_COMPLETE"}
+    # Le contenu du webhook n'est qu'un signal : c'est le statut relu chez TikTok qui compte.
+    event = {"client_key": "ck_test", "event": "post.publish.failed", "create_time": 1, "user_openid": "oid-1",
+             "content": json.dumps({"publish_id": "v_pub_file~1", "reason": "spam_risk", "publish_type": "DIRECT_PUBLISH"})}
+    async with Client(pg_session) as c:
+        raw, headers = _signed(event)
+        r = await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)
+        assert r.status_code == 200 and r.json() == {"ok": True}
+    assert len(webhook) == 1
+    await webhook.pop()
+    await pg_session.refresh(post)
+    assert post.status == "PUBLISH_COMPLETE"
+    assert "/v2/post/publish/status/fetch/" in tiktok.paths()
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_authorization_removed_checks_with_tiktok(pg_session, tiktok, webhook):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _account(pg_session, owner=u)
+    await pg_session.commit()
+    event = {"client_key": "ck_test", "event": "authorization.removed", "create_time": 1, "user_openid": "oid-1",
+             "content": json.dumps({"reason": 1})}
+    # Rejeu d'un vieil évènement alors que l'accès est toujours valide : le compte reste connecté.
+    async with Client(pg_session) as c:
+        raw, headers = _signed(event)
+        assert (await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)).status_code == 200
+    await webhook.pop()
+    await pg_session.refresh(acc)
+    assert acc.needs_reconnect is False
+    # Accès réellement retiré : TikTok refuse le rafraîchissement, le compte passe « à reconnecter ».
+    tiktok.refresh_error = "invalid_grant"
+    async with Client(pg_session) as c:
+        raw, headers = _signed(event)
+        assert (await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)).status_code == 200
+    await webhook.pop()
+    await pg_session.refresh(acc)
+    assert acc.needs_reconnect is True and acc.access_token_enc is None
