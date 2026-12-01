@@ -11,7 +11,9 @@
 //  - déclaration Music Usage Confirmation (+ Branded Content Policy) avant Publier ;
 //  - aperçu de la vidéo ; RIEN n'est envoyé avant le clic sur Publier.
 // Deux modes : Publication directe (video.publish) ou brouillon (video.upload,
-// boîte de réception TikTok du créateur).
+// boîte de réception TikTok du créateur). Français ou anglais (bouton FR / EN,
+// textes obligatoires des guidelines mot pour mot) ; après publication, lien
+// vers le profil TikTok du créateur (vidéo privée : visible là seulement).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, putBytes } from '../../api'
@@ -20,8 +22,10 @@ import { Btn, Card, InfoBox, SectionTitle, Seg, Toggle } from '../../ui'
 import { errMsg } from '../../utils/errors'
 import {
   BC_POLICY_URL, FINAL_STATUSES, MUSIC_URL, PRIVACY_LABELS, STATUS_LABELS, TXT, TikTokAccount, TikTokConfig,
-  TikTokPost, fmtDuration, fmtSize, useTikTokSpace,
+  TikTokPost, fmtDuration, fmtSize, profileUrl, useTikTokSpace, videoUrl,
 } from './common'
+import { LangSwitch } from './LangSwitch'
+import { useTtLang } from './i18n'
 
 interface Creator {
   nickname: string | null
@@ -48,6 +52,7 @@ function isVideo(file: File, formats: string[]): boolean {
 }
 
 export default function TikTokComposer() {
+  const { lang, t } = useTtLang()
   const [params] = useSearchParams()
   const accountId = Number(params.get('account') || 0)
   const space = useTikTokSpace()
@@ -81,15 +86,17 @@ export default function TikTokComposer() {
   const [post, setPost] = useState<TikTokPost | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const alive = useRef(true)
+  const statusRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])  // remis à true : StrictMode démonte puis remonte
 
   // creator_info à CHAQUE ouverture du composer (exigence TikTok).
   useEffect(() => {
-    if (!accountId) { setLoadError('Aucun compte sélectionné.'); return }
+    if (!accountId) { setLoadError(t('Aucun compte sélectionné.')); return }
     setInfo(null); setLoadError(null)
     api<CreatorInfo>(`/api/tiktok/accounts/${accountId}/creator-info`)
       .then(setInfo)
       .catch(e => setLoadError(errMsg(e)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId])
 
   // Mode par défaut selon les autorisations du compte.
@@ -98,6 +105,13 @@ export default function TikTokComposer() {
   }, [account])
 
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
+
+  // Après « Publier » : le statut (envoi, traitement, publiée) reste sous les yeux.
+  useEffect(() => {
+    if (phase === 'sending' || phase === 'done' || phase === 'failed') {
+      statusRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    }
+  }, [phase])
 
   const creator = info?.creator || null
   const formats = config.data?.formats || ['video/mp4', 'video/quicktime', 'video/webm']
@@ -113,11 +127,13 @@ export default function TikTokComposer() {
     setFile(null); setPreviewUrl(null)
     if (!f) return
     if (!isVideo(f, formats)) {
-      setFileError('Format non pris en charge : choisissez une vidéo MP4, MOV ou WebM.')
+      setFileError(t('Format non pris en charge : choisissez une vidéo MP4, MOV ou WebM.'))
       return
     }
     if (maxBytes && f.size > maxBytes) {
-      setFileError(`Vidéo trop volumineuse (${fmtSize(f.size)}) : ${fmtSize(maxBytes)} maximum.`)
+      setFileError(lang === 'en'
+        ? `Video too large (${fmtSize(f.size, lang)}): ${fmtSize(maxBytes, lang)} max.`
+        : `Vidéo trop volumineuse (${fmtSize(f.size)}) : ${fmtSize(maxBytes)} maximum.`)
       return
     }
     setFile(f)
@@ -129,7 +145,9 @@ export default function TikTokComposer() {
     if (!Number.isFinite(d)) return
     setDuration(d)
     if (Number.isFinite(maxDur) && d > maxDur) {
-      setFileError(`Vidéo trop longue (${fmtDuration(d)}) : ce compte accepte ${fmtDuration(maxDur)} maximum.`)
+      setFileError(lang === 'en'
+        ? `Video too long (${fmtDuration(d)}): this account accepts ${fmtDuration(maxDur)} max.`
+        : `Vidéo trop longue (${fmtDuration(d)}) : ce compte accepte ${fmtDuration(maxDur)} maximum.`)
     }
   }
 
@@ -147,12 +165,12 @@ export default function TikTokComposer() {
   const brandedOn = direct && commercial && branded
   const missing = useMemo(() => {
     const m: string[] = []
-    if (!file) m.push('une vidéo')
-    else if (!durationOk) m.push('une vidéo de durée valide')
-    if (direct && !privacy) m.push('qui peut voir cette vidéo')
-    if (commercialIncomplete) m.push('le type de contenu commercial')
+    if (!file) m.push(t('une vidéo'))
+    else if (!durationOk) m.push(t('une vidéo de durée valide'))
+    if (direct && !privacy) m.push(lang === 'en' ? 'who can view this video' : 'qui peut voir cette vidéo')
+    if (commercialIncomplete) m.push(t('le type de contenu commercial'))
     return m
-  }, [file, durationOk, direct, privacy, commercialIncomplete])
+  }, [file, durationOk, direct, privacy, commercialIncomplete, lang, t])
   const modeAllowed = direct ? !!account?.can_publish : !!account?.can_upload
   const canSubmit = !!info?.can_post && modeAllowed && missing.length === 0 && phase === 'form'
 
@@ -221,22 +239,29 @@ export default function TikTokComposer() {
     setSubmitError(null); setProgress(0)
   }
 
-  const back = <Link to={backHref} className="btn btn-ghost" style={{ textDecoration: 'none' }}>← Comptes</Link>
+  const back = (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <LangSwitch />
+      <Link to={backHref} className="btn btn-ghost" style={{ textDecoration: 'none' }}>{t('← Comptes')}</Link>
+    </div>
+  )
+  const username = creator?.username || account?.username || null
+  const postedUrl = videoUrl(username, post?.post_ids?.[0]) || profileUrl(username)
 
   if (loadError) {
     return (
       <div className="col g18" style={{ maxWidth: 760 }}>
-        <SectionTitle right={back}>Publier sur TikTok</SectionTitle>
-        <InfoBox tone="danger" title="Impossible de préparer la publication">{loadError}</InfoBox>
+        <SectionTitle right={back}>{t('Publier sur TikTok')}</SectionTitle>
+        <InfoBox tone="danger" title={t('Impossible de préparer la publication')}>{loadError}</InfoBox>
       </div>
     )
   }
-  if (!info || !accounts.data) return <div className="center-page">Chargement des informations du compte TikTok…</div>
+  if (!info || !accounts.data) return <div className="center-page">{t('Chargement des informations du compte TikTok…')}</div>
   if (!account) {
     return (
       <div className="col g18" style={{ maxWidth: 760 }}>
-        <SectionTitle right={back}>Publier sur TikTok</SectionTitle>
-        <InfoBox tone="danger">Compte TikTok introuvable dans cet espace.</InfoBox>
+        <SectionTitle right={back}>{t('Publier sur TikTok')}</SectionTitle>
+        <InfoBox tone="danger">{t('Compte TikTok introuvable dans cet espace.')}</InfoBox>
       </div>
     )
   }
@@ -247,7 +272,7 @@ export default function TikTokComposer() {
 
   return (
     <div className="col g18" style={{ maxWidth: 760 }}>
-      <SectionTitle right={back}>Publier sur TikTok</SectionTitle>
+      <SectionTitle right={back}>{t('Publier sur TikTok')}</SectionTitle>
 
       {/* Compte de publication (creator_info) */}
       <Card>
@@ -257,9 +282,9 @@ export default function TikTokComposer() {
                    style={{ borderRadius: '50%', objectFit: 'cover' }} />
             : <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#e5e7eb' }} />}
           <div>
-            <div className="muted" style={{ fontSize: 12 }}>Publication sur le compte TikTok</div>
+            <div className="muted" style={{ fontSize: 12 }}>{t('Publication sur le compte TikTok')}</div>
             <div data-testid="creator-nickname" style={{ fontWeight: 700, fontSize: 15 }}>
-              {creator?.nickname || account.display_name || 'Compte TikTok'}
+              {creator?.nickname || account.display_name || t('Compte TikTok')}
               {creator?.username && <span className="muted" style={{ fontWeight: 500 }}> @{creator.username}</span>}
             </div>
           </div>
@@ -267,35 +292,35 @@ export default function TikTokComposer() {
       </Card>
 
       {!info.can_post ? (
-        <InfoBox tone="danger" title="Publication impossible pour le moment">
-          {info.message} Réessayez plus tard.
+        <InfoBox tone="danger" title={t('Publication impossible pour le moment')}>
+          {info.message} {t('Réessayez plus tard.')}
         </InfoBox>
       ) : (
         <Card>
           <div className="col" style={{ gap: 20 }}>
             {/* Mode */}
             <div>
-              <span className="field-label">Mode de publication</span>
+              <span className="field-label">{t('Mode de publication')}</span>
               <Seg value={mode} onChange={v => !locked && setMode(v as Mode)}
                    options={[
-                     ...(account.can_publish ? [{ value: 'direct', label: 'Publier directement' }] : []),
-                     ...(account.can_upload ? [{ value: 'draft', label: 'Envoyer en brouillon' }] : []),
+                     ...(account.can_publish ? [{ value: 'direct', label: t('Publier directement') }] : []),
+                     ...(account.can_upload ? [{ value: 'draft', label: t('Envoyer en brouillon') }] : []),
                    ]} />
               <div className="field-hint">
                 {direct
-                  ? 'La vidéo est publiée sur le profil TikTok avec les réglages ci-dessous.'
-                  : "La vidéo est envoyée dans la boîte de réception TikTok de ce compte. Vous recevrez une notification dans l'app TikTok pour terminer l'édition (légende, son, confidentialité) et la publier vous-même."}
+                  ? t('La vidéo est publiée sur le profil TikTok avec les réglages ci-dessous.')
+                  : t("La vidéo est envoyée dans la boîte de réception TikTok de ce compte. Vous recevrez une notification dans l'app TikTok pour terminer l'édition (légende, son, confidentialité) et la publier vous-même.")}
               </div>
             </div>
 
             {/* Vidéo + aperçu */}
             <div>
-              <span className="field-label">Vidéo</span>
+              <span className="field-label">{t('Vidéo')}</span>
               <input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={locked}
-                     aria-label="Vidéo" onChange={e => pickFile(e.target.files?.[0] || null)} />
+                     aria-label={t('Vidéo')} onChange={e => pickFile(e.target.files?.[0] || null)} />
               <div className="field-hint">
-                MP4, MOV ou WebM{maxBytes ? `, ${fmtSize(maxBytes)} maximum` : ''}
-                {Number.isFinite(maxDur) ? `, ${fmtDuration(maxDur)} maximum pour ce compte` : ''}.
+                {t('MP4, MOV ou WebM')}{maxBytes ? `, ${fmtSize(maxBytes, lang)} ${t('maximum')}` : ''}
+                {Number.isFinite(maxDur) ? `, ${fmtDuration(maxDur)} ${t('maximum pour ce compte')}` : ''}.
               </div>
               {fileError && <div style={{ marginTop: 8 }}><InfoBox tone="danger">{fileError}</InfoBox></div>}
               {previewUrl && (
@@ -305,12 +330,12 @@ export default function TikTokComposer() {
               )}
               {metaFailed && (
                 <div style={{ marginTop: 8 }}>
-                  <InfoBox tone="warn">Aperçu indisponible dans ce navigateur (codec non pris en charge) : la durée sera vérifiée par Chapote avant l'envoi.</InfoBox>
+                  <InfoBox tone="warn">{t("Aperçu indisponible dans ce navigateur (codec non pris en charge) : la durée sera vérifiée par Chapote avant l'envoi.")}</InfoBox>
                 </div>
               )}
               {file && (
                 <div className="field-hint">
-                  {file.name} — {durationKnown || duration !== null ? `${fmtDuration(duration!)} — ` : ''}{fmtSize(file.size)}
+                  {file.name} — {durationKnown || duration !== null ? `${fmtDuration(duration!)} — ` : ''}{fmtSize(file.size, lang)}
                 </div>
               )}
             </div>
@@ -319,38 +344,38 @@ export default function TikTokComposer() {
               <>
                 {/* Titre : éditable, rien d'imposé */}
                 <label style={{ display: 'block' }}>
-                  <span className="field-label">Titre</span>
+                  <span className="field-label">{t('Titre')}</span>
                   <textarea value={title} maxLength={config.data?.title_max || 2200} rows={3} disabled={locked}
-                            aria-label="Titre" onChange={e => setTitle(e.target.value)} />
+                            aria-label={t('Titre')} onChange={e => setTitle(e.target.value)} />
                   <div className="field-hint">{title.length} / {config.data?.title_max || 2200}</div>
                 </label>
 
                 {/* Confidentialité : options de creator_info, aucune présélection */}
                 <label style={{ display: 'block' }}>
-                  <span className="field-label">Qui peut voir cette vidéo</span>
-                  <select value={privacy} disabled={locked} required aria-label="Qui peut voir cette vidéo"
+                  <span className="field-label">{t('Qui peut voir cette vidéo')}</span>
+                  <select value={privacy} disabled={locked} required aria-label={t('Qui peut voir cette vidéo')}
                           onChange={e => {
                             // « Moi uniquement » interdit pour le contenu de marque (même forcé).
                             if (!(e.target.value === 'SELF_ONLY' && brandedOn)) setPrivacy(e.target.value)
                           }}>
-                    <option value="" disabled>Choisir…</option>
+                    <option value="" disabled>{t('Choisir…')}</option>
                     {creator!.privacy_level_options.map(opt => {
                       const blocked = opt === 'SELF_ONLY' && brandedOn
                       return (
-                        <option key={opt} value={opt} disabled={blocked} title={blocked ? TXT.brandedNotPrivate : undefined}>
-                          {PRIVACY_LABELS[opt] || opt}
+                        <option key={opt} value={opt} disabled={blocked} title={blocked ? t(TXT.brandedNotPrivate) : undefined}>
+                          {PRIVACY_LABELS[opt] ? t(PRIVACY_LABELS[opt]) : opt}
                         </option>
                       )
                     })}
                   </select>
                   {brandedOn && creator!.privacy_level_options.includes('SELF_ONLY') && (
-                    <div className="field-hint" data-testid="branded-private-hint">{TXT.brandedNotPrivate}</div>
+                    <div className="field-hint" data-testid="branded-private-hint">{t(TXT.brandedNotPrivate)}</div>
                   )}
                 </label>
 
                 {/* Interactions : décochées par défaut, grisées si coupées chez le créateur */}
                 <div>
-                  <span className="field-label">Interactions</span>
+                  <span className="field-label">{t('Interactions')}</span>
                   <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
                     {([
                       ['Autoriser les commentaires', allowComment, setAllowComment, creator!.comment_disabled],
@@ -358,15 +383,15 @@ export default function TikTokComposer() {
                       ['Autoriser les Collages', allowStitch, setAllowStitch, creator!.stitch_disabled],
                     ] as const).map(([label, value, set, off]) => (
                       <label key={label} style={off ? disabledStyle : labelStyle}
-                             title={off ? 'Désactivé dans les paramètres de votre compte TikTok' : undefined}>
+                             title={off ? t('Désactivé dans les paramètres de votre compte TikTok') : undefined}>
                         <input type="checkbox" checked={off ? false : value} disabled={off || locked}
-                               onChange={e => set(e.target.checked)} />
-                        {label}
+                               aria-label={t(label)} onChange={e => set(e.target.checked)} />
+                        {t(label)}
                       </label>
                     ))}
                   </div>
                   {(creator!.comment_disabled || creator!.duet_disabled || creator!.stitch_disabled) && (
-                    <div className="field-hint">Les options grisées sont désactivées dans les paramètres de votre compte TikTok.</div>
+                    <div className="field-hint">{t('Les options grisées sont désactivées dans les paramètres de votre compte TikTok.')}</div>
                   )}
                 </div>
 
@@ -374,35 +399,35 @@ export default function TikTokComposer() {
                 <div style={{ borderTop: '1px solid var(--border, #eee)', paddingTop: 16 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: 13.5 }}>Divulgation de contenu commercial</div>
+                      <div style={{ fontWeight: 700, fontSize: 13.5 }}>{t('Divulgation de contenu commercial')}</div>
                       <div className="muted" style={{ fontSize: 12.5 }}>
-                        Activez si cette vidéo fait la promotion de vous-même, d'une marque, d'un produit ou d'un service.
+                        {t("Activez si cette vidéo fait la promotion de vous-même, d'une marque, d'un produit ou d'un service.")}
                       </div>
                     </div>
-                    <Toggle on={commercial} onChange={toggleCommercial} disabled={locked} label="Divulgation de contenu commercial" />
+                    <Toggle on={commercial} onChange={toggleCommercial} disabled={locked} label={t('Divulgation de contenu commercial')} />
                   </div>
                   {commercial && (
                     <div className="col" style={{ gap: 12, marginTop: 14, paddingLeft: 4 }}>
                       <label style={{ ...labelStyle, alignItems: 'flex-start' }}>
                         <input type="checkbox" checked={yourBrand} disabled={locked} onChange={e => setYourBrand(e.target.checked)}
-                               style={{ marginTop: 4 }} aria-label="Votre marque" />
+                               style={{ marginTop: 4 }} aria-label={t('Votre marque')} />
                         <span>
-                          <strong>Votre marque</strong><br />
-                          <span className="muted" style={{ fontSize: 12.5 }}>Vous faites la promotion de vous-même ou de votre propre activité.</span>
+                          <strong>{t('Votre marque')}</strong><br />
+                          <span className="muted" style={{ fontSize: 12.5 }}>{t('Vous faites la promotion de vous-même ou de votre propre activité.')}</span>
                         </span>
                       </label>
                       <label style={{ ...labelStyle, alignItems: 'flex-start' }}>
                         <input type="checkbox" checked={branded} disabled={locked} onChange={e => toggleBranded(e.target.checked)}
-                               style={{ marginTop: 4 }} aria-label="Contenu de marque" />
+                               style={{ marginTop: 4 }} aria-label={t('Contenu de marque')} />
                         <span>
-                          <strong>Contenu de marque</strong><br />
-                          <span className="muted" style={{ fontSize: 12.5 }}>Vous faites la promotion d'une autre marque ou d'un tiers.</span>
+                          <strong>{t('Contenu de marque')}</strong><br />
+                          <span className="muted" style={{ fontSize: 12.5 }}>{t("Vous faites la promotion d'une autre marque ou d'un tiers.")}</span>
                         </span>
                       </label>
                       {branded ? (
-                        <InfoBox tone="info"><span data-testid="commercial-label">{TXT.labelPaidPartnership}</span></InfoBox>
+                        <InfoBox tone="info"><span data-testid="commercial-label">{t(TXT.labelPaidPartnership)}</span></InfoBox>
                       ) : yourBrand ? (
-                        <InfoBox tone="info"><span data-testid="commercial-label">{TXT.labelPromotional}</span></InfoBox>
+                        <InfoBox tone="info"><span data-testid="commercial-label">{t(TXT.labelPromotional)}</span></InfoBox>
                       ) : null}
                     </div>
                   )}
@@ -411,10 +436,14 @@ export default function TikTokComposer() {
                 {/* Déclaration de consentement, juste avant Publier */}
                 <p data-testid="consent" style={{ fontSize: 12.5, margin: 0 }} className="muted">
                   {brandedOn ? (
-                    <>En publiant, vous acceptez la <a href={BC_POLICY_URL} target="_blank" rel="noreferrer">Branded Content Policy</a> et
-                      la <a href={MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a> de TikTok.</>
+                    lang === 'en'
+                      ? <>By posting, you agree to TikTok's <a href={BC_POLICY_URL} target="_blank" rel="noreferrer">Branded Content Policy</a> and <a href={MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a>.</>
+                      : <>En publiant, vous acceptez la <a href={BC_POLICY_URL} target="_blank" rel="noreferrer">Branded Content Policy</a> et
+                          la <a href={MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a> de TikTok.</>
                   ) : (
-                    <>En publiant, vous acceptez la <a href={MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a> de TikTok.</>
+                    lang === 'en'
+                      ? <>By posting, you agree to TikTok's <a href={MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a></>
+                      : <>En publiant, vous acceptez la <a href={MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a> de TikTok.</>
                   )}
                 </p>
               </>
@@ -422,13 +451,13 @@ export default function TikTokComposer() {
 
             {phase === 'form' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <span data-testid="publish-wrap" title={commercialIncomplete ? TXT.commercialIncomplete : undefined}>
-                  <Btn onClick={submit} disabled={!canSubmit}>{direct ? 'Publier' : 'Envoyer en brouillon'}</Btn>
+                <span data-testid="publish-wrap" title={commercialIncomplete ? t(TXT.commercialIncomplete) : undefined}>
+                  <Btn onClick={submit} disabled={!canSubmit}>{direct ? t('Publier') : t('Envoyer en brouillon')}</Btn>
                 </span>
                 {commercialIncomplete ? (
-                  <span style={{ fontSize: 12.5, color: 'var(--warn)' }}>{TXT.commercialIncomplete}</span>
+                  <span style={{ fontSize: 12.5, color: 'var(--warn)' }}>{t(TXT.commercialIncomplete)}</span>
                 ) : missing.length > 0 && (
-                  <span className="muted" style={{ fontSize: 12.5 }}>À compléter : {missing.join(', ')}.</span>
+                  <span className="muted" style={{ fontSize: 12.5 }}>{t('À compléter :')} {missing.join(', ')}.</span>
                 )}
               </div>
             )}
@@ -438,26 +467,35 @@ export default function TikTokComposer() {
 
       {phase !== 'form' && (
         <Card>
-          <div className="col" style={{ gap: 10 }} data-testid="publish-status">
-            {phase === 'sending' && <div>Envoi de la vidéo… {progress} %</div>}
+          <div className="col" style={{ gap: 10 }} data-testid="publish-status" ref={statusRef}>
+            {phase === 'sending' && <div>{t('Envoi de la vidéo…')} {progress} %</div>}
             {(phase === 'tracking' || phase === 'done') && (
               <InfoBox tone={phase === 'done' ? 'go' : 'info'}
-                       title={post ? STATUS_LABELS[post.status] || post.status : 'Vidéo envoyée'}>
+                       title={<span data-testid="publish-status-title">{post ? (STATUS_LABELS[post.status] ? t(STATUS_LABELS[post.status]) : post.status) : t('Vidéo envoyée')}</span>}>
                 {post?.mode === 'draft'
-                  ? "Ouvrez l'app TikTok : la vidéo vous attend dans votre boîte de réception pour être finalisée et publiée."
-                  : TXT.processing}
+                  ? t("Ouvrez l'app TikTok : la vidéo vous attend dans votre boîte de réception pour être finalisée et publiée.")
+                  : t(TXT.processing)}
+                {phase === 'done' && post?.mode === 'direct' && post.status === 'PUBLISH_COMPLETE' && !post.post_ids?.length && (
+                  <div style={{ marginTop: 6 }}>{t('Visible uniquement par vous : ouvrez votre profil TikTok pour la voir (vidéos privées).')}</div>
+                )}
               </InfoBox>
             )}
+            {phase === 'done' && post?.status === 'PUBLISH_COMPLETE' && postedUrl && (
+              <a href={postedUrl} target="_blank" rel="noreferrer" className="btn btn-primary" data-testid="view-on-tiktok"
+                 style={{ textDecoration: 'none', alignSelf: 'flex-start' }}>
+                {post.post_ids?.length ? t('Voir la vidéo sur TikTok') : t('Voir sur mon profil TikTok')} ↗
+              </a>
+            )}
             {phase === 'failed' && (
-              <InfoBox tone="danger" title="La publication a échoué">
+              <InfoBox tone="danger" title={t('La publication a échoué')}>
                 {post?.error_message || submitError}
               </InfoBox>
             )}
             {submitError && phase !== 'failed' && <InfoBox tone="warn">{submitError}</InfoBox>}
             {phase !== 'sending' && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <Btn kind="ghost" onClick={reset}>Publier une autre vidéo</Btn>
-                <Link to={backHref} className="btn btn-ghost" style={{ textDecoration: 'none' }}>Voir l'historique</Link>
+                <Btn kind="ghost" onClick={reset}>{t('Publier une autre vidéo')}</Btn>
+                <Link to={backHref} className="btn btn-ghost" style={{ textDecoration: 'none' }}>{t("Voir l'historique")}</Link>
               </div>
             )}
           </div>
