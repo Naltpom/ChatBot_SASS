@@ -1000,6 +1000,52 @@ async def test_thumbnail_and_download_links(pg_session, cmenv, tmp_path):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_routine_reads_user_stories_but_cannot_write(pg_session, cmenv):
+    """Carnet des user stories de l'administration : lisible par le jeton de service (même ordre que l'admin,
+    recherche ?q=), jamais sans lui ; l'écriture reste à l'administration (session superadmin)."""
+    from src.models.cm_admin import CmUserStory
+    from src.services import cm_user_stories
+    await _user(pg_session, "a@t.dev")
+    for title, priority in (("Basse", "low"), ("Haute", "high")):
+        s = CmUserStory()
+        cm_user_stories.apply(s, {"title": title, "story": "En tant que…", "details": f"Détail {title}",
+                                  "area": "Planning", "priority": priority})
+        pg_session.add(s)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        assert (await c.http.get("/api/cm/routine/user-stories")).status_code == 401
+        c.http.headers["Authorization"] = "Bearer faux"
+        assert (await c.http.get("/api/cm/routine/user-stories")).status_code == 401
+        r = _service(c.http)
+        rows = (await r.get("/api/cm/routine/user-stories")).json()
+        assert [(s["title"], s["priority"], s["area"], s["status"]) for s in rows] == [
+            ("Haute", "high", "planning", "idea"), ("Basse", "low", "planning", "idea")]
+        assert [s["title"] for s in (await r.get("/api/cm/routine/user-stories?q=détail basse")).json()] == ["Basse"]
+        assert (await r.post("/api/cm/routine/user-stories", json={"title": "x", "story": "y"})).status_code == 405
+        assert (await r.post("/api/cm/admin/user-stories", json={"title": "x", "story": "y"})).status_code == 401
+        del c.http.headers["Authorization"]
+
+
+def test_user_stories_migration_dec_2026_passes_the_admin_checks():
+    """Les stories posées par la migration c1a0de5e5524 respectent les règles de la saisie de l'administration."""
+    import importlib.util
+    import pathlib
+    from src.models.cm_admin import CmUserStory
+    from src.services import cm_user_stories
+    path = next(pathlib.Path(__file__).parent.parent.glob("alembic/versions/*_c1a0de5e5524_*.py"))
+    spec = importlib.util.spec_from_file_location("m5524", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert len({s["title"] for s in mod.STORIES}) == len(mod.STORIES) == 3
+    for story in mod.STORIES:
+        s = CmUserStory()
+        cm_user_stories.apply(s, story)
+        assert (s.title, s.story, s.details, s.area, s.status, s.priority) == (
+            story["title"], story["story"], story["details"], story["area"], story["status"], story["priority"])
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_routine_history_backfills_days_before_first_reading(pg_session, cmenv, monkeypatch):
     """Historique Instagram envoyé par la routine : jours d'avant le 1er relevé reconstitués à rebours, jamais écrasés."""
     from datetime import date

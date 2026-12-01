@@ -288,8 +288,12 @@ def _account_out(acc: TikTokAccount, tenant: Tenant, user: User) -> dict:
         "id": acc.id,
         "display_name": acc.display_name,
         "avatar_url": acc.avatar_url,
+        "username": acc.username,
         "can_publish": "video.publish" in scopes,
         "can_upload": "video.upload" in scopes,
+        "sandbox": bool(acc.sandbox),
+        # Autorisations Display API (profil, statistiques, liste des vidéos) accordées par ce compte.
+        "insights": sorted(scopes & {tt.SCOPE_PROFILE, tt.SCOPE_STATS, tt.SCOPE_VIDEO_LIST}),
         "needs_reconnect": bool(acc.needs_reconnect),
         "connected_at": acc.created_at.isoformat() if acc.created_at else None,
         "can_disconnect": _can_disconnect(acc, tenant, user),
@@ -301,6 +305,7 @@ def _post_out(post: TikTokPost, acc: Optional[TikTokAccount]) -> dict:
         "id": post.id,
         "account_id": post.tiktok_account_id,
         "account_name": acc.display_name if acc else None,
+        "account_username": acc.username if acc else None,
         "mode": post.mode,
         "title": post.title,
         "privacy_level": post.privacy_level,
@@ -330,6 +335,8 @@ async def tiktok_config(user: User = Depends(get_tiktok_user)):
         "part_size": PART_SIZE,
         "title_max": tt.TITLE_MAX,
         "formats": sorted(tt.ALLOWED_MIME),
+        # Bouton « Connecter un compte Sandbox » : app Sandbox configurée, administrateurs Chapote seulement.
+        "sandbox": tt.sandbox_enabled() and bool(getattr(user, "is_superadmin", False)),
     }
 
 
@@ -339,6 +346,8 @@ class StartIn(BaseModel):
     app: Literal["chapote", "cm"] = "chapote"
     # Groupe partagé où ranger le compte : permet à l'admin du groupe d'y connecter ses propres comptes.
     group_id: Optional[int] = None
+    # Connexion par l'app Sandbox TikTok (démonstration des autorisations pas encore validées).
+    sandbox: bool = False
 
 
 @router.post("/oauth/start")
@@ -348,11 +357,15 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
     + jti), valable 10 min et consommé une seule fois au retour."""
     _require_enabled()
     cm_app = getattr(body, "app", "cm") == "cm"
+    sandbox = bool(getattr(body, "sandbox", False))
+    if sandbox and not (tt.sandbox_enabled() and getattr(user, "is_superadmin", False)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Connexion Sandbox TikTok indisponible.")
+    claims = {"app": body.app, **({"sandbox": True} if sandbox else {})}
     state = await cm_oauth.start(
         _TT, db, user, body, limiter=oauth_limiter, limiter_key=f"{user.id}", ttl=STATE_TTL_SECONDS,
         home_org=cm_app,       # cm.chapote.fr : dans mon tiroir, ou dans celui du propriétaire du groupe visé
-        teams=not cm_app, explicit_only=True, extra_claims={"app": body.app})
-    return {"authorize_url": tt.authorize_url(state, body.app)}
+        teams=not cm_app, explicit_only=True, extra_claims=claims)
+    return {"authorize_url": tt.authorize_url(state, body.app, sandbox) if sandbox else tt.authorize_url(state, body.app)}
 
 
 class ExchangeIn(BaseModel):
@@ -383,8 +396,12 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
                                               grouped_check=True, teams=lambda c: c.get("app") != "cm",
                                               on_fail=failed)
 
+    sandbox = bool(claims.get("sandbox"))
+    if sandbox and not tt.sandbox_enabled():
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Connexion Sandbox TikTok indisponible.")
     try:
-        tok = await tt.exchange_code(body.code, "cm" if claims.get("app") == "cm" else "chapote")
+        app_name = "cm" if claims.get("app") == "cm" else "chapote"
+        tok = await (tt.exchange_code(body.code, app_name, True) if sandbox else tt.exchange_code(body.code, app_name))
     except tt.TikTokError as e:
         logger.info("TikTok : échange du code refusé (%s, log_id %s)", e.code, e.log_id)
         await cm_debug.record("tiktok.exchange.failed", user_id=user.id, state=cm_debug.state_info(claims),
@@ -416,6 +433,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
         db.add(acc)
     cm_access.set_connector(tenant, "tiktok", acc, user, is_new=is_new)
     acc.revoked_at = None
+    acc.sandbox = sandbox
     tt.apply_tokens(acc, tok)
     try:
         info = await tt.user_info(tok["access_token"])
@@ -458,7 +476,11 @@ async def disconnect_account(account_id: int, db: AsyncSession = Depends(get_db)
                             "Seul le membre qui a connecté ce compte ou un administrateur de l'équipe peut le déconnecter.")
     warning = None
     try:
-        await _TT.revoke_remote(db, acc)     # module actif et jeton de rafraîchissement présent seulement
+        if acc.sandbox:      # compte connecté par l'app Sandbox (chapote.fr) : révoqué avec les clés du Sandbox
+            if tt.sandbox_enabled() and acc.refresh_token_enc:
+                await tt.revoke(await tt.valid_access_token(db, acc), True)
+        else:
+            await _TT.revoke_remote(db, acc)     # module actif et jeton de rafraîchissement présent seulement
     except tt.ReconnectRequired:
         warning = "L'autorisation avait déjà expiré côté TikTok : jetons supprimés de Chapote."
     except tt.TikTokError as e:
@@ -479,6 +501,9 @@ async def _creator_info(db: AsyncSession, acc: TikTokAccount) -> dict:
         if e.code in tt.CANNOT_POST:
             return {"can_post": False, "reason_code": e.code, "message": e.describe(), "creator": None}
         raise _http_error(e)
+    if info.get("creator_username") and acc.username != info["creator_username"]:
+        acc.username = info["creator_username"]      # lien « Voir sur mon profil TikTok » après publication
+        await db.commit()
     return {
         "can_post": True,
         "creator": {
@@ -500,6 +525,45 @@ async def get_creator_info(account_id: int, db: AsyncSession = Depends(get_db),
     _require_enabled()
     acc, _ = await _get_account(db, user, account_id)
     return await _creator_info(db, acc)
+
+
+@router.get("/accounts/{account_id}/insights")
+async def get_insights(account_id: int, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(get_tiktok_user)):
+    """Profil (user.info.profile), statistiques (user.info.stats) et vidéos récentes avec leurs chiffres
+    (video.list), selon les autorisations accordées par le compte. Rien n'est stocké : relu à chaque appel."""
+    _require_enabled()
+    acc, _ = await _get_account(db, user, account_id)
+    scopes = _scopes(acc)
+    wanted = [tt.SCOPE_PROFILE, tt.SCOPE_STATS, tt.SCOPE_VIDEO_LIST]
+    out: dict = {"granted": [s for s in wanted if s in scopes], "missing": [s for s in wanted if s not in scopes],
+                 "profile": None, "stats": None, "videos": None}
+    if not out["granted"]:
+        return out
+    token = await _token(db, acc)
+    try:
+        if tt.SCOPE_PROFILE in scopes or tt.SCOPE_STATS in scopes:
+            u = await tt.user_details(token, scopes)
+            if tt.SCOPE_PROFILE in scopes:
+                out["profile"] = {"display_name": u.get("display_name"), "avatar_url": u.get("avatar_url"),
+                                  "username": u.get("username"), "bio": u.get("bio_description"),
+                                  "is_verified": bool(u.get("is_verified")), "profile_url": u.get("profile_deep_link")}
+                if u.get("username") and acc.username != u["username"]:
+                    acc.username = u["username"]
+                    await db.commit()
+            if tt.SCOPE_STATS in scopes:
+                out["stats"] = {k: u.get(k) for k in ("follower_count", "following_count", "likes_count", "video_count")}
+        if tt.SCOPE_VIDEO_LIST in scopes:
+            out["videos"] = [{
+                "id": str(v.get("id")), "title": v.get("title") or v.get("video_description") or "",
+                "create_time": v.get("create_time"), "cover_image_url": v.get("cover_image_url"),
+                "share_url": v.get("share_url"), "duration": v.get("duration"),
+                "view_count": v.get("view_count"), "like_count": v.get("like_count"),
+                "comment_count": v.get("comment_count"), "share_count": v.get("share_count"),
+            } for v in await tt.list_videos(token)]
+    except tt.TikTokError as e:
+        raise _http_error(e)
+    return out
 
 
 # --------------------------------------------------------------------------

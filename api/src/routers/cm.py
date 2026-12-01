@@ -7,7 +7,8 @@ tenant répond 404.
 
 Jeton de service : toutes les routes de lecture et de publication acceptent
 `Authorization: Bearer <CM_SERVICE_TOKEN>` (routine Claude), au nom de
-CM_SERVICE_USER_EMAIL. Les routes /routine/* l'exigent. La connexion et la
+CM_SERVICE_USER_EMAIL. Les routes /routine/* l'exigent (dont GET /routine/user-stories :
+carnet des user stories de l'administration, en lecture seule). La connexion et la
 déconnexion d'un compte restent réservées à la session.
 
 Publication d'une vidéo sur plusieurs comptes :
@@ -88,6 +89,7 @@ from src.services import cm_paging as paging
 from src.services import cm_jobs
 from src.services import cm_journeys
 from src.services import cm_library
+from src.services import cm_user_stories
 from src.services import cm_oauth
 from src.services import gdrive_service as gd
 from src.services import cm_service as cm
@@ -3173,6 +3175,15 @@ async def routine_due(org_id: Optional[int] = Query(None), ahead_minutes: int = 
         if post is not None and post.status == POST_READY:
             out.append(_routine_out(t, post, accounts[t.account_id]))
     return out
+
+
+@router.get("/routine/user-stories")
+async def routine_user_stories(q: Optional[str] = None, db: AsyncSession = Depends(get_db),
+                               user: User = Depends(get_routine_user)):
+    """Carnet des user stories (/admin/user-stories) en lecture seule pour la routine Claude : mêmes données et même
+    ordre que GET /admin/user-stories (priorité, puis modification la plus récente). Écrire reste réservé à
+    l'administration (superadmin, second facteur)."""
+    return [cm_user_stories.out(s) for s in await cm_user_stories.all_stories(db, q)]
 
 
 @router.get("/routine/targets/{target_id}/video")

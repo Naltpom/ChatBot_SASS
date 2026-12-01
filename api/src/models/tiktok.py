@@ -38,6 +38,8 @@ POST_RECEIVING = "RECEIVING"
 POST_QUEUED = "QUEUED"
 POST_UPLOADING = "UPLOADING"
 POST_PROCESSING = "PROCESSING_UPLOAD"
+# PULL_FROM_URL : TikTok télécharge la vidéo (statut TikTok), rangé avec POST_PROCESSING côté Chapote.
+POST_DOWNLOADING = "PROCESSING_DOWNLOAD"
 POST_INBOX = "SEND_TO_USER_INBOX"
 POST_COMPLETE = "PUBLISH_COMPLETE"
 POST_FAILED = "FAILED"
@@ -70,6 +72,8 @@ class TikTokAccount(Base):
     refresh_token_expires_at = Column(DateTime, nullable=True)
     # Refresh en échec (révoqué côté TikTok, expiré…) : l'UI affiche « À reconnecter ».
     needs_reconnect = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # Connecté par l'app Sandbox TikTok (TIKTOK_SANDBOX_CLIENT_KEY) : jetons liés à ces clés-là.
+    sandbox = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     revoked_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

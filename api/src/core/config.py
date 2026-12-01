@@ -199,6 +199,17 @@ class Settings(BaseSettings):
     # Autorisations TikTok supplémentaires, à poser SEULEMENT une fois validées par
     # TikTok (sinon la connexion échoue) : « user.info.stats,video.list ».
     TIKTOK_EXTRA_SCOPES: str = ""
+    # App Sandbox TikTok (portail développeur > Sandbox) : clés DISTINCTES de l'app de production. Sert à
+    # tester et filmer, avec les comptes « target users » du Sandbox, les autorisations pas encore validées
+    # (TIKTOK_SANDBOX_SCOPES en plus de celles de publication). Vide = bouton Sandbox masqué. Un compte
+    # connecté par le Sandbox garde ses clés (rafraîchissement, révocation) : les autres comptes ne changent pas.
+    TIKTOK_SANDBOX_CLIENT_KEY: str | None = None
+    TIKTOK_SANDBOX_CLIENT_SECRET: str | None = None
+    TIKTOK_SANDBOX_SCOPES: str = "user.info.profile,user.info.stats,video.list"
+    # Envoi PULL_FROM_URL (Content Sharing Guidelines : une vidéo déjà sur nos serveurs ne part pas en
+    # FILE_UPLOAD) : préfixe public des vidéos, ex. https://chapote.fr/api/tiktok/media. Le domaine (ou ce
+    # préfixe) doit être vérifié chez TikTok (Manage apps > URL properties). Vide = FILE_UPLOAD, comme avant.
+    TIKTOK_PULL_BASE_URL: str = ""
     # Retour OAuth DIRECT sur cm.chapote.fr (ex. https://cm.chapote.fr/tiktok/callback), à poser
     # seulement si l'URI est déclarée chez TikTok / Google. Vide = la connexion lancée depuis cm
     # revient par l'URI déjà déclarée (chapote.fr/…/callback), dont la page renvoie vers cm.
