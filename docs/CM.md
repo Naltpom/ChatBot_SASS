@@ -53,8 +53,8 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   - `start` / `verify_state` : state JWT signé, à usage unique (Redis), scope `oauth_state_scope` de l'adaptateur ;
   - `attach_account` / `finish_connect` : choix de la ligne du compte, reconnexion ;
   - `revoke_local` / `disconnect` : déconnexion (jetons effacés, données effacées, journal) ;
-  - `signed_user` : rappels Meta (désautorisation, suppression), 403 si la signature ne correspond pas
-    (400 historique pour Instagram : `signed_request_bad_status`).
+  - `signed_user` : rappels Meta (désautorisation, suppression) des 3 plateformes Meta, 403 si la signature ne
+    correspond pas, 400 sans user_id.
   Les jetons sont chiffrés en base et jamais journalisés.
 - **Registre des plateformes (front)** :
   - `shared/cm-core/platforms.ts` : ce qui est identique au site et à l'app (ordre, nom, drapeau de `/config`, famille
@@ -220,7 +220,8 @@ chez la plateforme, poser `TIKTOK_CM_REDIRECT_URI` / `YOUTUBE_CM_REDIRECT_URI` p
 
 Instagram : URI de retour `https://cm.chapote.fr/instagram/callback` (Meta) ; rappels
 désautorisation `https://cm.chapote.fr/api/cm/instagram/deauthorize` et suppression des données
-`https://cm.chapote.fr/api/cm/instagram/data-deletion`. Pages légales : `/legal/instagram-cgu`,
+`https://cm.chapote.fr/api/cm/instagram/data-deletion` (403 si la signature est invalide ; les publications à venir
+du compte sont annulées, puis reprises s'il est reconnecté). Pages légales : `/legal/instagram-cgu`,
 `/legal/instagram-confidentialite`. Connexion Google : origine JavaScript `https://cm.chapote.fr`.
 
 ## Threads et Pages Facebook (app Meta « Chapote Publisher »)

@@ -394,7 +394,19 @@ class Adapter(PlatformAdapter):
         # routers/cm_meta.remove_facebook
         return DISCONNECT_WARNING
 
+    # ---- Divers (assistant, parcours) ---------------------------------------------------------------------
+    def own_ids(self, acc) -> tuple[set, set]:
+        # cm_discussion._own_ids : un commentaire de la Page a from.id = page_id et from.name = nom affiché
+        # (_fb_item ; comme YouTube compare au titre de la chaîne).
+        if acc is None:
+            return set(), set()
+        return {str(acc.page_id)} - {"None", ""}, {(acc.name or "").lower()} - {""}
+
+    def assistant_draft_options(self, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
+        # cm_assistant_drafts._clean_options : clés connues du composer et de normalize_options (validées au
+        # lancement). kids / ai : sans équivalent sur Facebook.
+        return {k: o[k] for k in ("description", "caption", "title", "format") if k in o}
+
     # Défauts de la base conservés (comportement actuel) : embed_url (regex Instagram de l'ancienne branche
-    # « sinon » de routers/cm._embed), own_ids (AttributeError de cm_discussion._own_ids), assistant_draft_options
-    # (forme Instagram de cm_assistant_drafts._clean_options), notif_mode, discussion_limits, manual_link_re,
+    # « sinon » de routers/cm._embed), notif_mode, discussion_limits, manual_link_re,
     # video_id_from_url (None : Facebook absent de ces tables).

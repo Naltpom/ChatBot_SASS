@@ -706,7 +706,8 @@ TOOLS.update({
                 "Réglages propres à un compte, par alias. TikTok : privacy_level (PUBLIC_TO_EVERYONE, "
                 "MUTUAL_FOLLOW_FRIENDS, SELF_ONLY), allow_comment, allow_duet, allow_stitch, caption. YouTube : "
                 "title, description, tags, privacy_status (public, unlisted, private), category_id. Instagram : "
-                "caption, share_to_feed.")},
+                "caption, share_to_feed. Threads : text, reply_control (everyone, accounts_you_follow, "
+                "mentioned_only), topic_tag. Facebook : description, title, format (reel, video).")},
             "made_for_kids": {"type": "boolean", "description": "YouTube : vidéo conçue pour les enfants."},
             "ai_generated": {"type": "boolean", "description": "Contenu réaliste généré ou modifié par IA."}},
             "required": ["video_id", "accounts", "when"], "additionalProperties": False},

@@ -38,6 +38,7 @@ EN = {
     "Jetons supprimés de Chapote. Pour retirer aussi l'accès côté Instagram : Paramètres > Applications et sites web, dans l'app Instagram.":
         "Tokens deleted from Chapote. To also remove access on Instagram: Settings > Apps and websites, in the Instagram app.",
     "signed_request invalide": "Invalid signed_request",
+    "signed_request sans user_id": "signed_request without user_id",
     "⚠️ Œuvre protégée : risque de réclamation de droits d'auteur (Content ID, son coupé, vidéo bloquée).":
         "⚠️ Protected work: risk of a copyright claim (Content ID, muted audio, blocked video).",
     "La chaîne YouTube « {} » n'accepte que des œuvres du domaine public : cette publication est protégée ou ses droits sont inconnus.":
@@ -227,6 +228,7 @@ EN = {
     "Instagram n'autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.":
         "Instagram only allows a reply within 24 h of the person's last message.",
     "Compte Instagram inconnu parmi vos comptes.": "Unknown Instagram account among your accounts.",
+    "Compte à reconnecter (page Comptes).": "Account needs to be reconnected (Accounts page).",
     "Échec côté routine": "Failed on the routine side",
 
     # ---- routers/cm_invite_links.py

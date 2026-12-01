@@ -1572,6 +1572,8 @@ async def _revoke_ig_user(db: AsyncSession, ig_user_id: str, erase_profile: bool
     for acc in accounts:
         await cm_debug.record("instagram.meta_revoke", ig_id=ig_user_id, account_id=acc.id, username=acc.username,
                               org=acc.organization_id, erase=erase_profile)
+        # Publications à venir annulées (reprises à la reconnexion), comme Threads / Facebook et la déconnexion.
+        await cm_account_data.on_disconnect(db, _IG.name, acc)
         ig.clear_tokens(acc)
         acc.revoked_at = utcnow()
         acc.needs_reconnect = False
@@ -1582,14 +1584,9 @@ async def _revoke_ig_user(db: AsyncSession, ig_user_id: str, erase_profile: bool
 
 
 def _meta_user_id(signed_request: str, kind: str) -> str:
-    # Vérifié avec la clé de l'app Instagram. Historique conservé : 400 (et non 403) sur signature invalide,
-    # même réponse sans user_id (≠ Threads / Facebook, services/cm_oauth.signed_user).
-    data = _IG.parse_signed_request(signed_request)
-    if not data or not data.get("user_id"):
-        raise HTTPException(_IG.signed_request_bad_status, "signed_request invalide")
-    # Seul l'identifiant est loggé (jamais le signed_request) : sert à vérifier quel ID Meta envoie.
-    logger.info("Instagram : rappel Meta %s reçu pour l'utilisateur %s", kind, data["user_id"])
-    return str(data["user_id"])
+    # Vérifié avec la clé de l'app Instagram ; chemin commun des rappels Meta (services/cm_oauth.signed_user) :
+    # 403 sur signature invalide (avertissement journalisé), 400 sans user_id. Seul l'identifiant est loggé.
+    return cm_oauth.signed_user(_IG, signed_request, kind, log=logger)
 
 
 @router.get("/instagram/webhook")
