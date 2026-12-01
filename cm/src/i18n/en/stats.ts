@@ -44,5 +44,23 @@ const EN: Record<string, string> = {
   'Visites du profil et spectateurs, en attendant les statistiques de l’API TikTok.': 'Profile visits and viewers, until the TikTok API provides statistics.',
   'D’où viennent ces chiffres ?': 'Where do these figures come from?',
   'Vues : vues faites chaque jour, toutes vidéos confondues ; engagement et publications : vidéos publiées sur la période.': 'Views: views made each day, across all videos; engagement and posts: videos published during the period.',
+
+  // ---- Résumé et alertes (communs avec l'app : core/stats.ts)
+  'Cette année': 'This year',
+  'Ces {n} derniers jours': 'Last {n} days',
+  '{head} : aucune vidéo publiée pour l’instant.': '{head}: no videos posted yet.',
+  '{n} vidéos publiées': '{n} videos posted',
+  '{n} vidéo publiée': '{n} video posted',
+  'sur {n} réseaux': 'on {n} networks',
+  '{head} : {parts}.': '{head}: {parts}.',
+  '{n} comptes à reconnecter : leurs chiffres ne sont plus relevés.': '{n} accounts to reconnect: their figures are no longer collected.',
+  '{n} compte à reconnecter : ses chiffres ne sont plus relevés.': '{n} account to reconnect: its figures are no longer collected.',
+  'Ouvrir Comptes': 'Open Accounts',
+  '{n} programmées': '{n} scheduled',
+  '{n} programmée': '{n} scheduled',
+  '{n} en échec': '{n} failed',
+  'Vos chiffres arrivent avec la première vidéo': 'Your numbers arrive with your first video',
+  'Ici : les vidéos qui marchent, la part de chaque réseau, les meilleurs moments pour publier. Les chiffres arrivent quelques heures après la publication.': 'Here: your top videos, each network’s share, the best times to post. Numbers arrive a few hours after posting.',
+  'Planifier une vidéo': 'Schedule a video',
 }
 export default EN

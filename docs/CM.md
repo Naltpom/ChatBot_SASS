@@ -86,7 +86,15 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   Il renvoie aussi `groups` : une ligne par groupe visible ayant au moins un compte dans le périmètre, chiffres de ses
   comptes additionnés (un compte de deux groupes compte dans les deux), `platforms`, mêmes `q` / `sort` / `order` que
   le tableau par compte.
-- **Page Stats (site)**, de haut en bas : 4 chiffres clés (vues faites, abonnés, engagement, publications ; les vues
+- **Écran Stats, commun au site et à l'app** : calculs et ordre du contenu dans `shared/cm-core/stats.ts` (recopié
+  dans `cm/src/core/` et `mobile/src/core/`, testé par `stats.test.ts`) : périodes (`overviewDays`, `splitPeriods`,
+  `trend`), gains par plateforme, carte des créneaux (`slotGrid`), phrase de résumé (`periodText`), « À retenir »
+  (`insights`, textes passés par le `t` du projet, morceaux en gras), choix groupes / comptes (`breakdownMode`) et lignes
+  sans publication (`splitIdle`). Chaque projet ne fait que la mise en page : site sur ordinateur = tableau triable et
+  colonnes, site sur téléphone et app = listes courtes (5 lignes) ; l'app garde tirer pour actualiser, le site les
+  exports TikTok repliés.
+- **Page Stats (site)**, de haut en bas : phrase de résumé, alertes (publications en échec, comptes à reconnecter),
+  4 chiffres clés (vues faites, abonnés, engagement, publications ; les vues
   comparées à la période d'avant de même durée : `/overview` est lu sur 2 périodes quand elles tiennent dans 365 jours),
   « À retenir » (2 à 4 phrases calculées dans le navigateur : meilleure vidéo, meilleur créneau s'il fait ≥ 1,3 fois la
   moyenne, plateforme qui fait ≥ 40 % des vues, plus forte progression, comptes sans publication), courbe, « Par

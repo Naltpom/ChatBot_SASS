@@ -1,5 +1,8 @@
-// Statistiques du périmètre (barre « Afficher » : tout, des groupes ou un compte) sur une période. Lecture de haut en bas :
-//   1. 4 chiffres clés, comparés à la période d'avant (même durée) ;
+// Statistiques du périmètre (barre « Afficher » : tout, des groupes ou un compte) sur une période. Calculs et ordre du
+// contenu communs avec l'app (core/stats.ts, copie de shared/cm-core) ; ici, la mise en page du site (ordinateur :
+// tableau triable, colonnes ; téléphone : listes courtes). Lecture de haut en bas :
+//   0. phrase de résumé, alertes (publications en échec, comptes à reconnecter) ;
+//   1. 4 chiffres clés, comparés à la période d'avant (même durée) ; écran « première vidéo » s'il n'y a rien ;
 //   2. « À retenir » : 2 à 4 phrases tirées des chiffres (meilleure vidéo, meilleur créneau, plateforme qui porte les
 //      vues, comptes qui n'ont rien publié) : ce qu'il faut savoir sans lire de tableau ;
 //   3. la courbe jour par jour ;
@@ -15,53 +18,32 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { GroupAvatar } from '../components/GroupAvatar'
 import {
   getAccounts, getFunnel, getOverview, getStats, getVideos, syncAccount, PLATFORM_LABEL,
-  type AccountStats, type DetailedStats, type GroupStats, type Metric, type Platform, type SeriesPoint, type Video,
+  type AccountStats, type DetailedStats, type GroupStats, type Metric, type Platform,
 } from '../api'
 import ViewsChart, { type ChartMode } from '../components/ViewsChart'
 import { StatsTabs } from '../components/StatsTabs'
 import { ExportSheet, FunnelCard, useImportableTikTok } from '../components/TikTokExport'
 import { NoAccount } from '../components/NoAccount'
-import { Avatar, Delta, Icon, Msg, Seg, Skeleton } from '../components/ui'
+import { Avatar, Delta, Icon, Msg, Seg, Skeleton, type IconName } from '../components/ui'
 import { METRIC_LABEL, num, pct, short } from '../format'
 import { useLoad, useSession } from '../session'
 import { LiveCount, SearchBox, SortControl, SortTh, useListState, type ListState } from '../components/list'
 import { locale, t } from '../i18n'
 import { can, cmPlatform } from '../platforms'
+import {
+  BREAKDOWN_PAGE, breakdownMode, DOW, gainsByPlatform, insights, overviewDays, periodText, SLOTS, slotGrid, slotText, splitIdle,
+  splitPeriods, sumGained, trend, trendText, type Insight, type SlotGrid, type Tr,
+} from '../core/stats.ts'
 
-const SLOTS = ['0h', '3h', '6h', '9h', '12h', '15h', '18h', '21h']
-const DOW = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim']
-const DAY_NAMES = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
 /** Lignes montrées avant « Voir plus » dans le tableau par groupe / par compte. */
-const PAGE = 10
+const PAGE = BREAKDOWN_PAGE.wide
+const tr: Tr = (k, v) => t(k, v)
 
-type Cell = { n: number; views: number }
-type Slot = { d: number; s: number; avg: number }
-
-/** Vues moyennes par jour × tranche de 3 h (heure locale), et le meilleur créneau (au moins 2 vidéos, sinon le seul). */
-function slotGrid(posts: DetailedStats['posts']) {
-  const grid: Cell[][] = Array.from({ length: 7 }, () => Array.from({ length: 8 }, () => ({ n: 0, views: 0 })))
-  let all = 0, count = 0
-  for (const p of posts) {
-    if (p.views == null) continue
-    const d = new Date(p.published_at)
-    const c = grid[(d.getDay() + 6) % 7][Math.floor(d.getHours() / 3)]
-    c.n++; c.views += p.views; all += p.views; count++
-  }
-  let best: Slot | null = null
-  const minN = count >= 10 ? 2 : 1
-  grid.forEach((row, d) => row.forEach((c, s) => {
-    if (c.n >= minN && (!best || c.views / c.n > best.avg)) best = { d, s, avg: c.views / c.n }
-  }))
-  return { grid, best: best as Slot | null, mean: count ? all / count : 0, count }
-}
-
-function Heatmap({ grid, best }: ReturnType<typeof slotGrid>) {
-  const avgs = grid.flat().filter(c => c.n).map(c => c.views / c.n)
-  const max = Math.max(1, ...avgs)
-  if (!avgs.length) return <p className="muted small">{t('La carte se remplit dès que des vidéos avec des vues sont relevées sur la période.')}</p>
+function Heatmap({ grid, best, empty }: SlotGrid) {
+  if (empty) return <p className="muted small">{t('La carte se remplit dès que des vidéos avec des vues sont relevées sur la période.')}</p>
   return (
     <div className="col" style={{ gap: 12 }}>
-      {best && <p className="small" style={{ margin: 0 }}>{t('Meilleur créneau :')} <strong>{t('{day} entre {from} h et {to} h', { day: t(DAY_NAMES[best.d]), from: best.s * 3, to: best.s * 3 + 3 })}</strong> · {t('{n} vues en moyenne.', { n: short(Math.round(best.avg)) })}</p>}
+      {best && <p className="small" style={{ margin: 0 }}>{t('Meilleur créneau :')} <strong>{slotText(tr, best)}</strong> · {t('{n} vues en moyenne.', { n: short(Math.round(best.avg)) })}</p>}
       <div className="heat" role="table" aria-label={t('Vues moyennes par jour et par tranche de 3 heures')}>
         <span />
         {SLOTS.map(s => <span key={s} className="hl" role="columnheader">{s}</span>)}
@@ -69,9 +51,9 @@ function Heatmap({ grid, best }: ReturnType<typeof slotGrid>) {
           <div key={d} style={{ display: 'contents' }} role="row">
             <span className="lab" role="rowheader">{t(DOW[d])}</span>
             {row.map((c, s) => (
-              <span key={s} role="cell" className="cell" title={c.n ? t('{day} {slot} : {n} vidéo(s), {avg} vues en moyenne', { day: t(DOW[d]), slot: SLOTS[s], n: c.n, avg: short(Math.round(c.views / c.n)) }) : t('{day} {slot} : aucune vidéo', { day: t(DOW[d]), slot: SLOTS[s] })}
-                    style={c.n ? { background: `color-mix(in srgb, var(--brand) ${Math.round(18 + 82 * (c.views / c.n) / max)}%, var(--surface-2))` } : undefined}>
-                <span className="sr-only">{c.n ? t('{n} vidéo(s), {avg} vues en moyenne', { n: c.n, avg: Math.round(c.views / c.n) }) : t('aucune vidéo')}</span>
+              <span key={s} role="cell" className="cell" title={c.n ? t('{day} {slot} : {n} vidéo(s), {avg} vues en moyenne', { day: t(DOW[d]), slot: SLOTS[s], n: c.n, avg: short(Math.round(c.avg)) }) : t('{day} {slot} : aucune vidéo', { day: t(DOW[d]), slot: SLOTS[s] })}
+                    style={c.n ? { background: `color-mix(in srgb, var(--brand) ${Math.round(100 * c.level)}%, var(--surface-2))` } : undefined}>
+                <span className="sr-only">{c.n ? t('{n} vidéo(s), {avg} vues en moyenne', { n: c.n, avg: Math.round(c.avg) }) : t('aucune vidéo')}</span>
               </span>
             ))}
           </div>
@@ -92,53 +74,21 @@ function Spark({ values }: { values: (number | null)[] }) {
   return <svg className="kpi-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true"><path d={d} /></svg>
 }
 
-/** Évolution par rapport à la période d'avant, en % (rien si inconnue ou nulle avant). */
+/** Évolution par rapport à la période d'avant (rien si inconnue). */
 function Trend({ now, before }: { now: number | null | undefined; before: number | null | undefined }) {
-  if (now == null || !before) return null
-  const r = (now - before) / Math.abs(before)
-  const txt = `${r > 0 ? '+' : ''}${(r * 100).toLocaleString(locale(), { maximumFractionDigits: Math.abs(r) < 0.1 ? 1 : 0 })} %`
-  return <span className={r > 0.005 ? 'delta-up' : r < -0.005 ? 'delta-down' : 'muted'} title={t('Par rapport à la période d’avant, de même durée')}>{txt}</span>
+  const r = trend(now, before)
+  if (r == null) return null
+  return <span className={r > 0.005 ? 'delta-up' : r < -0.005 ? 'delta-down' : 'muted'} title={t('Par rapport à la période d’avant, de même durée')}>{trendText(r, locale())}</span>
 }
 
-const sum = (pts: SeriesPoint[], f: 'views_gained' | 'followers_gained') => {
-  let total: number | null = null
-  for (const p of pts) if (p[f] != null) total = (total ?? 0) + (p[f] as number)
-  return total
-}
-
-type Insight = { icon: 'trend' | 'clock' | 'star' | 'video' | 'info'; text: ReactNode; to?: string }
-
-function insights({ d, top, slots, gains, gainedTotal, days }: {
-  d: DetailedStats; top: Video[] | null; slots: ReturnType<typeof slotGrid>
-  gains: Partial<Record<Platform, { views: number | null }>>; gainedTotal: number; days: number
-}): Insight[] {
-  const out: Insight[] = []
-  const v = top?.[0]
-  if (v && v.views) out.push({ icon: 'star', to: `/videos/${v.id}`,
-    text: <>{t('Meilleure vidéo :')} <strong>« {v.title || t('Sans titre')} »</strong> {t('({account}), {n} vues.', { account: v.account_name || PLATFORM_LABEL[v.platform], n: short(v.views) })}</> })
-  if (slots.best && slots.mean > 0 && slots.count >= 6) {
-    const x = slots.best.avg / slots.mean
-    if (x >= 1.3) out.push({ icon: 'clock', text: <>{t('Publiées le')} <strong>{t('{day} entre {from} h et {to} h', { day: t(DAY_NAMES[slots.best.d]), from: slots.best.s * 3, to: slots.best.s * 3 + 3 })}</strong>, {t('vos vidéos font {x} fois plus de vues que la moyenne.', { x: x.toLocaleString(locale(), { maximumFractionDigits: 1 }) })}</> })
-  }
-  const shares = (Object.entries(gains) as [Platform, { views: number | null }][]).filter(([, g]) => g.views).sort((a, b) => (b[1].views ?? 0) - (a[1].views ?? 0))
-  if (shares.length >= 2 && gainedTotal > 0) {
-    const [p, g] = shares[0]
-    const share = (g.views ?? 0) / gainedTotal
-    if (share >= 0.4) out.push({ icon: 'trend', text: <><strong>{PLATFORM_LABEL[p]}</strong> {t('fait {p} de vos vues sur la période.', { p: `${Math.round(share * 100)} %` })}</> })
-  }
-  const grower = [...d.accounts].filter(a => (a.followers_delta ?? 0) > 0).sort((a, b) => (b.followers_delta ?? 0) - (a.followers_delta ?? 0))[0]
-  if (grower && d.accounts.length > 1) out.push({ icon: 'trend', text: <>{t('Plus forte progression :')} <strong>{grower.name}</strong>, {t('{n} abonnés.', { n: `+${num(grower.followers_delta)}` })}</> })
-  const idle = d.accounts.filter(a => !a.posts).length
-  if (idle && d.totals.accounts > 1) out.push({ icon: 'info', to: '/planning',
-    text: idle > 1 ? t('{n} comptes n’ont rien publié en {d} jours.', { n: idle, d: days }) : t('{n} compte n’a rien publié en {d} jours.', { n: idle, d: days }) })
-  return out.slice(0, 4)
-}
+const INSIGHT_ICON: Record<Insight['kind'], IconName> = { best_video: 'star', best_slot: 'clock', platform_share: 'trend', grower: 'trend', idle: 'info' }
+const insightLink = (to?: string) => (!to ? null : to === 'planning' ? '/planning' : to.startsWith('video:') ? `/videos/${to.slice(6)}` : null)
 
 type AccSort = 'views' | 'posts' | 'engagement_rate' | 'followers' | 'followers_delta' | 'likes' | 'name'
 const ACC_SORTS: [AccSort, string][] = [['views', 'Vues'], ['followers', 'Abonnés'], ['followers_delta', 'Abonnés gagnés'],
   ['engagement_rate', 'Engagement'], ['posts', 'Publications'], ['likes', 'J’aime'], ['name', 'Nom']]
 
-type Row = { key: string; name: string; sub: ReactNode; avatar: ReactNode; r: AccountStats | GroupStats; idle: boolean; open: () => void }
+type Row = { key: string; name: string; sub: ReactNode; avatar: ReactNode; r: AccountStats | GroupStats; posts: number; open: () => void }
 
 /** Tableau par groupe ou par compte : tableau sur ordinateur, liste sur téléphone ; 10 lignes puis « voir plus ». */
 function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
@@ -146,8 +96,7 @@ function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
 }) {
   const [limit, setLimit] = useState(PAGE)
   const [showIdle, setShowIdle] = useState(false)
-  const active = rows.filter(r => !r.idle)
-  const idle = rows.filter(r => r.idle)
+  const { active, idle } = splitIdle(rows)
   const shown = [...active, ...(showIdle || list.q ? idle : [])]
   const visible = shown.slice(0, limit)
   const what = by === 'groups' ? t('groupes') : t('comptes')
@@ -178,7 +127,7 @@ function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
               </tr></thead>
               <tbody>
                 {visible.map(x => (
-                  <tr key={x.key} className={x.idle ? 'idle' : undefined}>
+                  <tr key={x.key} className={!x.posts ? 'idle' : undefined}>
                     <td>
                       <button type="button" className="bd-name" onClick={x.open} title={by === 'groups' ? t('Afficher ce groupe') : t('Afficher ce compte')}>
                         {x.avatar}<span className="grow" style={{ minWidth: 0 }}><span className="ellipsis strong" style={{ display: 'block' }}>{x.name}</span><span className="tiny muted">{x.sub}</span></span>
@@ -197,7 +146,7 @@ function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
           </div>
           <ul className="list list-pad only-mobile">
             {visible.map(x => (
-              <li key={x.key} className={x.idle ? 'idle' : undefined}>
+              <li key={x.key} className={!x.posts ? 'idle' : undefined}>
                 <button type="button" className="bd-name" onClick={x.open}>
                   {x.avatar}
                   <span className="grow" style={{ minWidth: 0 }}>
@@ -263,28 +212,15 @@ export default function Stats() {
   const [sort, setSort] = useState<'views' | 'engagement' | 'likes' | 'comments' | 'shares'>('views')
   const acc = useListState<AccSort>('views', s => (s === 'name' ? 'asc' : 'desc'), 'c')
   const st = useLoad(s => getStats(s, days, { q: acc.q || undefined, sort: acc.sort, order: acc.order }), [days, acc.q, acc.sort, acc.order])
-  // Série sur 2 périodes quand c'est possible (1 an au plus) : la seconde moitié pour la courbe, la première pour comparer.
-  const ovDays = days * 2 <= 365 ? days * 2 : days
+  // Série sur 2 périodes quand c'est possible (1 an au plus) : la seconde pour la courbe, la première pour comparer.
+  const ovDays = overviewDays(days)
   const ov = useLoad(s => getOverview(s, ovDays), [ovDays])
-  const series = useMemo(() => (ov.data?.series || []).slice(-(days + 1)), [ov.data, days])
-  const before = useMemo(() => (ovDays > days ? (ov.data?.series || []).slice(-(2 * days + 1), -(days + 1)).slice(1) : []), [ov.data, days, ovDays])
+  const { current: series, previous } = useMemo(() => splitPeriods(ov.data?.series || [], days), [ov.data, days])
   const [metric, setMetric] = useState<'views' | 'followers'>('views')
   const [chartMode, setChartMode] = useState<ChartMode>('daily')
-  // Gains de la période par plateforme (somme des gains du jour, compte par compte) : vues faites et abonnés gagnés.
-  const gains = useMemo(() => {
-    const out: Partial<Record<Platform, { views: number | null; followers: number | null }>> = {}
-    for (const pt of series.slice(1)) {
-      for (const [p, v] of Object.entries(pt.by_platform) as [Platform, NonNullable<typeof pt.by_platform[Platform]>][]) {
-        const g = out[p] ??= { views: null, followers: null }
-        if (v.views_gained != null) g.views = (g.views ?? 0) + v.views_gained
-        if (v.followers_gained != null) g.followers = (g.followers ?? 0) + v.followers_gained
-      }
-    }
-    return out
-  }, [series])
-  const gainedTotal = Object.values(gains).reduce((s, g) => s + (g?.views ?? 0), 0)
-  const viewsNow = sum(series.slice(1), 'views_gained')
-  const viewsBefore = before.length ? sum(before, 'views_gained') : null
+  const { gains, total: gainedTotal } = useMemo(() => gainsByPlatform(series), [series])
+  const viewsNow = sumGained(series, 'views_gained', true)
+  const viewsBefore = previous ? sumGained(previous, 'views_gained') : null
   const top = useLoad(s => getVideos(s, { sort, days, limit: 6 }), [sort, days])
   const best = useLoad(s => getVideos(s, { sort: 'views', days, limit: 1 }), [days])
   const funnel = useLoad(s => getFunnel(s, days), [days])
@@ -296,9 +232,10 @@ export default function Stats() {
   const [syncMsg, setSyncMsg] = useState('')
   const statGroups = d?.groups || []
   // Par groupe dès qu'il y a 2 groupes dans le périmètre (agences) ; sinon par compte.
-  const hasGroups = statGroups.length >= 2 || (acc.q !== '' && (groups?.length || 0) >= 2)
   const [byPref, setBy] = useState<'groups' | 'accounts' | null>(null)
-  const by = hasGroups ? (byPref ?? 'groups') : 'accounts'
+  // Recherche en cours : la bascule reste là même si un seul groupe correspond.
+  const by = breakdownMode(acc.q ? Math.max(statGroups.length, groups.length) : statGroups.length, byPref)
+  const hasGroups = by === 'groups' || breakdownMode(statGroups.length, null) === 'groups'
   // Relit chaque compte affiché (Instagram : tous les Reels, une fois par heure et par compte).
   const syncAll = async () => {
     setSyncMsg('')
@@ -315,18 +252,23 @@ export default function Stats() {
   const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' })
   const rows: Row[] = !d ? [] : by === 'groups'
     ? statGroups.map(g => ({
-        key: `g${g.id}`, name: g.name, r: g, idle: !g.posts,
+        key: `g${g.id}`, name: g.name, r: g, posts: g.posts,
         avatar: <GroupAvatar group={{ name: g.name, color: g.color, avatar_url: g.avatar_url, accounts: groups.find(x => x.id === g.id)?.accounts }} size={32} />,
         sub: <>{g.accounts > 1 ? t('{n} comptes', { n: g.accounts }) : t('{n} compte', { n: g.accounts })} · <span className="bd-logos">{g.platforms.map(p => <PlatformLogo key={p} platform={p} size={12} />)}</span></>,
         open: () => { setGroup(g.id); toTop() },
       }))
     : d.accounts.map(a => ({
-        key: `${a.platform}-${a.id}`, name: a.name || PLATFORM_LABEL[a.platform], r: a, idle: !a.posts,
+        key: `${a.platform}-${a.id}`, name: a.name || PLATFORM_LABEL[a.platform], r: a, posts: a.posts,
         avatar: <Avatar src={a.avatar_url} name={a.name} platform={a.platform} />,
         sub: <>{PLATFORM_LABEL[a.platform]}{a.stats_available ? '' : ` · ${t('abonnés non fournis')}`}</>,
         open: () => { setAccount(`${a.platform}:${a.id}`); toTop() },
       }))
-  const notes = d ? insights({ d, top: best.data, slots, gains, gainedTotal, days }) : []
+  const notes = d ? insights(tr, short, num, { days, top: best.data?.[0], slots, gains, gainedTotal, accounts: d.accounts,
+    platformLabel: p => PLATFORM_LABEL[p] }, locale()) : []
+  const o = ov.data
+  const reconnect = (o?.accounts || []).filter(a => a.needs_reconnect).length
+  const summary = d ? periodText(tr, short, days, { posts: d.totals.posts, views: viewsNow ?? d.totals.views, followers_delta: d.totals.followers_delta },
+    d.platforms.filter(p => p.posts > 0).length) : ''
   const showTikTok = importable.length > 0 || !!funnel.data?.totals
 
   return (
@@ -356,8 +298,13 @@ export default function Stats() {
       )}
       {d && d.totals.accounts > 0 && (
         <>
+          <p className="stats-summary">{summary}</p>
           {(ov.data?.totals.failed_recent || 0) > 0 && (
             <Msg kind="err">{ov.data!.totals.failed_recent > 1 ? t('{n} publications en échec ces 7 derniers jours.', { n: ov.data!.totals.failed_recent }) : t('{n} publication en échec ces 7 derniers jours.', { n: ov.data!.totals.failed_recent })} <Link to="/planning">{t('Voir le planning')}</Link></Msg>
+          )}
+
+          {reconnect > 0 && (
+            <Msg kind="err">{reconnect > 1 ? t('{n} comptes à reconnecter : leurs chiffres ne sont plus relevés.', { n: reconnect }) : t('{n} compte à reconnecter : ses chiffres ne sont plus relevés.', { n: reconnect })} <Link to="/comptes">{t('Ouvrir Comptes')}</Link></Msg>
           )}
 
           <section className="kpis" aria-label={t('Chiffres clés')}>
@@ -382,20 +329,39 @@ export default function Stats() {
               <div className="kpi-label">{t('Publications')}</div>
               <div className="kpi-value">{num(d.totals.posts)}</div>
               <div className="kpi-sub">{d.totals.posts && d.totals.views != null ? t('{n} vues en moyenne', { n: short(Math.round(d.totals.views / d.totals.posts)) }) : t('en {n} j', { n: days })}</div>
+              {o && (o.totals.upcoming > 0 || o.totals.failed_recent > 0) && (
+                <Link to="/planning" className="kpi-foot">
+                  {o.totals.upcoming > 1 ? t('{n} programmées', { n: o.totals.upcoming }) : t('{n} programmée', { n: o.totals.upcoming })}
+                  {o.totals.failed_recent > 0 && <span className="delta-down"> · {o.totals.failed_recent > 1 ? t('{n} en échec', { n: o.totals.failed_recent }) : t('{n} en échec', { n: o.totals.failed_recent })}</span>}
+                </Link>
+              )}
             </div>
           </section>
+
+          {!d.totals.posts && (
+            <section className="card empty-cta">
+              <div className="grow">
+                <h2>{t('Vos chiffres arrivent avec la première vidéo')}</h2>
+                <p className="small muted" style={{ margin: '4px 0 0' }}>{t('Ici : les vidéos qui marchent, la part de chaque réseau, les meilleurs moments pour publier. Les chiffres arrivent quelques heures après la publication.')}</p>
+              </div>
+              <Link to="/nouvelle" className="btn btn-primary btn-sm"><Icon name="plus" size={16} />{t('Planifier une vidéo')}</Link>
+            </section>
+          )}
 
           {notes.length > 0 && (
             <section className="card insights" aria-labelledby="t-retenir">
               <h2 id="t-retenir">{t('À retenir')}</h2>
               <ul>
-                {notes.map((n, i) => (
-                  <li key={i}>
-                    <span className="ins-ic" aria-hidden="true"><Icon name={n.icon} size={16} /></span>
-                    <span className="grow">{n.text}</span>
-                    {n.to && <Link to={n.to} className="ins-go" aria-label={t('Voir')}><Icon name="right" size={16} /></Link>}
-                  </li>
-                ))}
+                {notes.map(n => {
+                  const to = insightLink(n.to)
+                  return (
+                    <li key={n.kind}>
+                      <span className="ins-ic" aria-hidden="true"><Icon name={INSIGHT_ICON[n.kind]} size={16} /></span>
+                      <span className="grow">{n.parts.map((x, i) => (x.strong ? <strong key={i}>{x.text}</strong> : <span key={i}>{x.text}</span>))}</span>
+                      {to && <Link to={to} className="ins-go" aria-label={t('Voir')}><Icon name="right" size={16} /></Link>}
+                    </li>
+                  )
+                })}
               </ul>
             </section>
           )}
