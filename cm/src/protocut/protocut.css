@@ -117,3 +117,13 @@
   background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .pc-idea:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
 .pc-spin-sm { width: 14px; height: 14px; border-width: 2px; border-color: color-mix(in srgb, var(--text) 25%, transparent); border-top-color: var(--text); }
+
+/* Coûts IA */
+.pc-cost-total { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pc-cost-rows { display: grid; gap: 4px; }
+.pc-cost-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; font-size: 13px; }
+.pc-cost-row b, .pc-cost-row > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.pc-days { display: flex; align-items: flex-end; gap: 3px; height: 56px; padding: 4px; border-radius: 10px; background: var(--surface-2); }
+.pc-days span { flex: 1; border-radius: 3px 3px 0 0; background: var(--primary); min-width: 3px; }
+.pc-cost-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pc-cost-jobs li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; font-size: 13.5px; }

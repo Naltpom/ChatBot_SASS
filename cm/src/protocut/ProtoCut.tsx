@@ -7,9 +7,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { AdminHead, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
-import type { JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status } from './api'
-import { STEPS, THEMES, ago, themeQuery, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl } from './logic'
-import { Heatmap, OptionsForm, SourceCard, usePoll } from './parts'
+import type { Costs, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status } from './api'
+import { MODEL_LABEL, STEPS, THEMES, ago, fmtUsd, modelOption, themeQuery, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl } from './logic'
+import { CostCard, Heatmap, OptionsForm, SourceCard, usePoll } from './parts'
 import './protocut.css'
 import '../pages/settings/notifications.css'   // interrupteur .nt-switch
 
@@ -162,7 +162,7 @@ function useSettings() {
   return [s, setS] as const
 }
 
-const optionsOf = (s: Settings): Options => ({ clips: s.clips, min_sec: s.min_sec, max_sec: s.max_sec, style: s.style, layout: s.layout, instructions: s.instructions })
+const optionsOf = (s: Settings): Options => ({ clips: s.clips, min_sec: s.min_sec, max_sec: s.max_sec, style: s.style, layout: s.layout, instructions: s.instructions, model: s.model })
 
 function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
   const run = useAdmin()
@@ -173,6 +173,8 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
   const [opts, setOpts] = useState<Options | null>(null)
   const [err, setErr] = useState('')
   const [sending, setSending] = useState<number | null>(null)
+  const [waiting, setWaiting] = useState(false)
+  const [costIds, setCostIds] = useState<string[]>([])
   const abort = useRef<AbortController | null>(null)
 
   useEffect(() => { if (settings && !opts) setOpts(optionsOf(settings)) }, [settings, opts])
@@ -193,11 +195,11 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
       if (pick.kind === 'file') {
         abort.current = new AbortController()
         setSending(0)
-        const id = await run(() => api.upload(pick.file, (d, t) => setSending(d / t), abort.current!.signal))
+        const id = await run(() => api.upload(pick.file, (d, t) => setSending(d / t), abort.current!.signal, setWaiting))
         job = await run(() => api.createJob({ ...opts, upload_id: id }))
       } else {
         setSending(1)
-        job = await run(() => api.createJob({ ...opts, url: source?.url || pick.url, source: source || undefined }))
+        job = await run(() => api.createJob({ ...opts, url: source?.url || pick.url, source: source || undefined, cost_ids: costIds }))
       }
       nav(`/admin/proto-cut/${job.id}`)
     } catch (e) { setErr(errorText(e)); setSending(null) }
@@ -215,11 +217,19 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
         {err && <Msg kind="err">{err}</Msg>}
         {tooLong && <Msg kind="err">Vidéo plus longue que la limite ({settings!.max_source_min} min, onglet Réglages).</Msg>}
         {settings && !settings.has_key && <Msg>Sans clé Anthropic (onglet Réglages), les clips sont choisis aux pics d'audience, sans IA.</Msg>}
-        {opts && <OptionsForm value={opts} onChange={setOpts} withInstructions={!!settings?.has_key} duration={source?.duration} source={pick.kind === 'url' ? source : null} />}
+        {opts && <OptionsForm value={opts} onChange={setOpts} withInstructions={!!settings?.has_key} duration={source?.duration}
+                              source={pick.kind === 'url' ? source : null} onCost={c => setCostIds(ids => [...ids, c.id])} />}
+        {opts && settings?.has_key && (
+          <label className="field">Modèle pour la sélection des moments
+            <select className="select" value={opts.model || settings.model} onChange={e => setOpts({ ...opts, model: e.target.value })}>
+              {settings.models.map(m => <option key={m} value={m}>{modelOption(m)}</option>)}
+            </select>
+          </label>
+        )}
         {sending != null && pick.kind === 'file' && (
           <div className="col" style={{ gap: 6 }}>
             <Progress value={Math.round(sending * 100)} max={100} label="Import du fichier" />
-            <span className="tiny muted">Import : {Math.round(sending * 100)} % de {fmtSize(pick.file.size)}. Gardez la page ouverte.</span>
+            <span className="tiny muted">{waiting ? 'Serveur momentanément injoignable (mise à jour ?) : l’import reprend tout seul dès son retour.' : `Import : ${Math.round(sending * 100)} % de ${fmtSize(pick.file.size)}. Gardez la page ouverte.`}</span>
           </div>
         )}
         <div className="pc-sheet-actions">
@@ -236,7 +246,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
 // --------------------------------------------------------------------------- Projets
 
 export const STATUS_PILL: Record<string, [string, 'ok' | 'warn' | 'danger' | 'info' | 'muted']> = {
-  queued: ['En attente', 'muted'], running: ['En cours', 'info'], done: ['Terminé', 'ok'], error: ['Erreur', 'danger'], interrupted: ['Interrompu', 'warn'],
+  queued: ['En attente', 'muted'], running: ['En cours', 'info'], done: ['Terminé', 'ok'], error: ['Erreur', 'danger'], interrupted: ['Reprise…', 'warn'],
 }
 
 function JobsTab() {
@@ -280,7 +290,6 @@ function JobsTab() {
 // --------------------------------------------------------------------------- Réglages
 
 const TOOL_LABEL: Record<string, string> = { ffmpeg: 'ffmpeg', yt_dlp: 'yt-dlp', deno: 'Deno (YouTube)', whisper: 'Whisper', opencv: 'OpenCV (visages)', anthropic: 'SDK Anthropic' }
-const MODEL_LABEL: Record<string, string> = { 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' }
 const WHISPER_LABEL: Record<string, string> = { base: 'base (rapide)', small: 'small', medium: 'medium (lent)', 'large-v3-turbo': 'large-v3-turbo (très lent)' }
 
 function SettingsTab() {
@@ -326,12 +335,17 @@ function SettingsTab() {
             <button className="btn btn-sm btn-ghost btn-danger" type="button" onClick={() => save({ anthropic_key: '' }, 'Clé retirée.')}>Retirer</button>
           </div>
         )}
-        <label className="field">Modèle
+        <label className="field">Modèle : sélection des meilleurs moments <span className="field-hint">Lit toute la transcription : la qualité compte, Opus par défaut.</span>
           <select className="select" value={s.model} onChange={e => save({ model: e.target.value })}>
-            {s.models.map(m => <option key={m} value={m}>{MODEL_LABEL[m] || m}</option>)}
+            {s.models.map(m => <option key={m} value={m}>{modelOption(m)}</option>)}
           </select>
         </label>
-        <div className="field">Réflexion
+        <label className="field">Modèle : idées de consignes <span className="field-hint">Petite tâche (titre, description, miniature) : Haiku suffit et coûte ~40 fois moins.</span>
+          <select className="select" value={s.model_suggest} onChange={e => save({ model_suggest: e.target.value })}>
+            {s.models.map(m => <option key={m} value={m}>{modelOption(m)}</option>)}
+          </select>
+        </label>
+        <div className="field">Réflexion (sélection)
           <Seg label="Effort de Claude" value={s.effort} options={[['low', 'Rapide'], ['medium', 'Normale'], ['high', 'Poussée']]} onChange={effort => save({ effort })} />
         </div>
       </section>
@@ -359,6 +373,8 @@ function SettingsTab() {
                  onBlur={e => { const v = Number(e.target.value); if (v && v !== s.max_source_min) save({ max_source_min: v }) }} />
         </label>
       </section>
+
+      <CostsSection />
 
       <PcRelay s={s} save={save} />
 
@@ -444,6 +460,40 @@ function PcRelay({ s, save }: { s: Settings; save: (p: Parameters<typeof api.sav
           <input type="checkbox" role="switch" className="nt-switch" checked={s.pc_always} onChange={e => save({ pc_always: e.target.checked })} />
           <span className="small">Toujours télécharger par le PC <span className="muted">(sinon : seulement quand YouTube refuse le serveur)</span></span>
         </label>
+      )}
+    </section>
+  )
+}
+
+/** Dépenses de Claude : total, par modèle, par outil, 30 derniers jours, et les projets qui ont coûté. */
+function CostsSection() {
+  const run = useAdmin()
+  const [c, setC] = useState<Costs | null>(null)
+  useEffect(() => { run(api.getCosts).then(setC).catch(() => {}) }, [run])
+  if (!c) return null
+  const days = Object.entries(c.days).sort(([a], [b]) => a.localeCompare(b))
+  const max = Math.max(0.000001, ...days.map(([, v]) => v))
+  return (
+    <section className="card col" aria-labelledby="pc-costs">
+      <h2 id="pc-costs" className="pc-h2">Dépenses IA (API Anthropic)</h2>
+      {!c.total.calls ? <span className="small muted">Aucun appel à Claude pour l’instant.</span> : (
+        <>
+          <CostCard costs={c.total} tools={c.tools} title="Total" />
+          {days.length > 1 && (
+            <div className="pc-days" aria-label="Dépenses des 30 derniers jours">
+              {days.map(([d, v]) => <span key={d} title={`${d} : ${fmtUsd(v)}`} style={{ height: `${Math.max(4, (v / max) * 100)}%` }} />)}
+            </div>
+          )}
+          {c.jobs.length > 0 && (
+            <ul className="pc-cost-jobs">
+              {c.jobs.map(j => (
+                <li key={j.id}><Link to={`/admin/proto-cut/${j.id}`} className="ellipsis">{j.title || j.id}</Link>
+                  <span className="tiny muted">{Object.keys(j.by_model).map(m => MODEL_LABEL[m] || m).join(', ')}</span><b className="small">{fmtUsd(j.usd)}</b></li>
+              ))}
+            </ul>
+          )}
+          <span className="tiny muted">Estimation aux prix publics de l’API (entrée, sortie, cache) ; la facture Anthropic fait foi.</span>
+        </>
       )}
     </section>
   )

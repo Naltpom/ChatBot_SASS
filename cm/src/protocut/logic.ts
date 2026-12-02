@@ -109,3 +109,17 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
   const h = Math.max(0, (now - new Date(iso).getTime()) / 3.6e6)
   return h < 1 ? 'il y a moins d’1 h' : h < 48 ? `il y a ${Math.round(h)} h` : `il y a ${Math.round(h / 24)} j`
 }
+
+/** Prix en dollars lisible : « 0,24 $ », « 0,003 $ », « < 0,001 $ ». */
+export function fmtUsd(v: number | null | undefined): string {
+  if (v == null) return '–'
+  if (v === 0) return '0 $'
+  if (v < 0.001) return '< 0,001 $'
+  const digits = v >= 1 ? 2 : v >= 0.01 ? 3 : 4
+  return `${v.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',')} $`
+}
+
+export const MODEL_LABEL: Record<string, string> = { 'claude-opus-5-5': 'Opus 5.5', 'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-haiku-5-5': 'Haiku 5.5' }
+/** Prix publics ($ par million de jetons, entrée / sortie), même table que api/src/protocut/costs.py. */
+export const MODEL_PRICE: Record<string, [number, number]> = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] }
+export const modelOption = (m: string) => `${MODEL_LABEL[m] || m}${MODEL_PRICE[m] ? ` · ${MODEL_PRICE[m][0]} $ / ${MODEL_PRICE[m][1]} $ par M de jetons` : ''}`

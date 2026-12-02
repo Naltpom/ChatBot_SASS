@@ -10,7 +10,7 @@ import { BackTo, Pill, Progress, errorText, useAdmin } from '../pages/admin/shar
 import * as api from './api'
 import type { Clip, Job, Layout, Options, Segment, Style } from './api'
 import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, postText, scoreTone } from './logic'
-import { Heatmap, OptionsForm, SourceCard, StylePreview, usePoll } from './parts'
+import { CostCard, Heatmap, OptionsForm, SourceCard, StylePreview, usePoll } from './parts'
 import { STATUS_PILL } from './ProtoCut'
 import './protocut.css'
 
@@ -67,6 +67,8 @@ export default function ProtoCutJob() {
           {job.analysis.auto && <span className="tiny muted">Nombre de clips automatique : {job.analysis.max_clips} au plus pour cette durée, {job.clips.length} retenu{job.clips.length > 1 ? 's' : ''}.</span>}
         </div>
       )}
+
+      <CostCard costs={job.costs} />
 
       {job.clips.length > 0 && (
         <section className="col" style={{ gap: 10 }} aria-labelledby="pc-clips">
@@ -235,7 +237,7 @@ function AnalyzeSheet({ job, onClose, onRun }: { job: Job; onClose: () => void; 
     <Sheet title="Nouvelle sélection" onClose={onClose} className="pc-sheet">
       <div className="col" style={{ gap: 14 }}>
         <p className="small muted">Les clips actuels sont remplacés. La transcription est gardée : seule la sélection et le rendu recommencent.</p>
-        <OptionsForm value={o} onChange={setO} duration={job.source.duration || job.media?.duration} source={job.source.kind === 'url' ? job.source : null} />
+        <OptionsForm value={o} onChange={setO} duration={job.source.duration || job.media?.duration} source={job.source.kind === 'url' ? job.source : null} jobId={job.id} />
         <div className="pc-sheet-actions">
           <button type="button" className="btn btn-primary btn-block btn-lg" disabled={sending}
                   onClick={async () => { setSending(true); if (!await onRun(o)) setSending(false) }}><Icon name="bolt" />{sending ? 'Envoi…' : 'Relancer la sélection'}</button>

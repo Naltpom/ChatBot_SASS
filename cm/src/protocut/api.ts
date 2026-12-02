@@ -12,7 +12,7 @@ export type StepName = 'source' | 'download' | 'transcribe' | 'analyze' | 'rende
 export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'interrupted'
 
 export interface Settings {
-  model: string; effort: string; whisper_model: string; language: string; max_source_min: number
+  model: string; model_suggest: string; effort: string; whisper_model: string; language: string; max_source_min: number
   clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout; instructions: string
   has_key: boolean; key_hint: string | null; has_cookies: boolean; has_proxy: boolean
   pc_url: string; pc_always: boolean; has_pc_token: boolean
@@ -44,12 +44,21 @@ export interface Job {
   analysis: { by: 'claude' | 'auto'; summary: string | null; model: string | null; auto?: boolean; max_clips?: number } | null
   usage: { model: string; input_tokens: number; output_tokens: number; cache_read: number } | null
   media?: { width: number; height: number; duration: number; has_audio: boolean }; language?: string; words?: number
+  costs?: CostSummary; resumes?: number
 }
 export interface JobSummary {
   id: string; created_at: number; status: JobStatus; step: StepName; message: string | null; title: string | null
   channel: string | null; duration: number | null; thumbnail: string | null; has_thumb: boolean; clips: number; done: number; progress: number
 }
 export interface Segment { s: number; e: number; t: string }
+/** Dépenses de Claude (api/src/protocut/costs.py), en dollars. */
+export interface CostSummary {
+  usd: number; calls: number
+  by_model: Record<string, { usd: number; calls: number; input: number; output: number }>
+  by_tool: Record<string, { usd: number; calls: number }>
+}
+export interface Costs { total: CostSummary; tools: Record<string, string>; days: Record<string, number>; jobs: (CostSummary & { id: string; title: string | null })[] }
+export interface SuggestCost { id: string; usd: number; model: string }
 
 export const getStatus = () => call<Status>(`${BASE}/status`)
 export const getSettings = () => call<Settings>(`${BASE}/settings`)
@@ -65,13 +74,15 @@ export const search = (s: SearchQuery) =>
 export const trending = (region: string, category = '0', longOnly = true) =>
   call<{ items: SearchItem[] }>(`${BASE}/trending?${new URLSearchParams({ region, category, long_only: String(longOnly) })}`)
 /** Idées de consignes pour Claude d'après la fiche de la vidéo (titre, description, chapitres, miniature). */
-export const suggest = (source: Source) => send<{ items: { label: string; instruction: string }[] }>('POST', '/suggestions', { source })
+export const suggest = (source: Source, jobId?: string) =>
+  send<{ items: { label: string; instruction: string }[]; cost: SuggestCost }>('POST', '/suggestions', { source, job_id: jobId })
+export const getCosts = () => call<Costs>(`${BASE}/costs`)
 export const probe = (url: string) => send<Source>('POST', '/probe', { url })
 
 export const listJobs = () => call<{ items: JobSummary[] }>(`${BASE}/jobs`)
 export const getJob = (id: string) => call<Job>(`${BASE}/jobs/${id}`)
 export const getTranscript = (id: string) => call<{ language: string; duration: number; model: string; segments: Segment[] }>(`${BASE}/jobs/${id}/transcript`)
-export const createJob = (body: Partial<Options> & { url?: string; upload_id?: string; source?: Source }) => send<Job>('POST', '/jobs', body)
+export const createJob = (body: Partial<Options> & { url?: string; upload_id?: string; source?: Source; cost_ids?: string[] }) => send<Job>('POST', '/jobs', body)
 export const deleteJob = (id: string) => send<{ ok: boolean }>('DELETE', `/jobs/${id}`)
 export const retryJob = (id: string) => send<Job>('POST', `/jobs/${id}/retry`)
 export const reanalyze = (id: string, o: Partial<Options>) => send<Job>('POST', `/jobs/${id}/analyze`, o)
@@ -83,25 +94,29 @@ export const fileUrl = (id: string, cid: string, name: 'clip.mp4' | 'poster.jpg'
   `${BASE}/jobs/${id}/clips/${cid}/${name}${v ? `?v=${Math.round(v)}` : ''}`
 export const thumbUrl = (id: string) => `${BASE}/jobs/${id}/thumb.jpg`
 
-/** Import d'un fichier par morceaux (le nginx de cm limite chaque requête à 10 Mo) ; reprend un morceau raté 3 fois. */
-export async function upload(file: File, onProgress: (done: number, total: number) => void, signal?: AbortSignal): Promise<string> {
+/** Import d'un fichier par morceaux (le nginx de cm limite chaque requête à 10 Mo). Une coupure (réseau, redémarrage du
+ *  serveur pendant une mise à jour) ne perd rien : on attend que le serveur revienne (jusqu'à ~5 min), on lui demande
+ *  combien d'octets il a reçus, et on reprend de là. `onWait` dit à la page que l'import patiente. */
+export async function upload(file: File, onProgress: (done: number, total: number) => void, signal?: AbortSignal,
+                             onWait?: (waiting: boolean) => void): Promise<string> {
   const { upload_id, chunk } = await send<{ upload_id: string; chunk: number }>('POST', '/uploads', { name: file.name, size: file.size })
   let offset = 0
+  let fails = 0
   while (offset < file.size) {
     if (signal?.aborted) throw new Error('Import annulé.')
-    const part = file.slice(offset, offset + chunk)
-    let tries = 0
-    for (;;) {
-      try {
-        await call(`${BASE}/uploads/${upload_id}?offset=${offset}`, { method: 'PUT', body: part, headers: { 'Content-Type': 'application/octet-stream' }, signal })
-        break
-      } catch (e) {
-        if (++tries >= 3 || signal?.aborted) throw e
-        await new Promise(r => setTimeout(r, 1000 * tries))
-      }
+    try {
+      const part = file.slice(offset, offset + chunk)
+      await call(`${BASE}/uploads/${upload_id}?offset=${offset}`, { method: 'PUT', body: part, headers: { 'Content-Type': 'application/octet-stream' }, signal })
+      offset += part.size
+      fails = 0
+      onWait?.(false)
+      onProgress(offset, file.size)
+    } catch (e) {
+      if (signal?.aborted || ++fails > 40) throw e
+      onWait?.(true)
+      await new Promise(r => setTimeout(r, Math.min(15000, 1000 * fails)))
+      try { offset = (await call<{ received: number }>(`${BASE}/uploads/${upload_id}`)).received } catch { /* serveur encore absent */ }
     }
-    offset += part.size
-    onProgress(offset, file.size)
   }
   return upload_id
 }

@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Seg } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
-import { suggest, type Clip, type Layout, type Options, type Source, type Style } from './api'
-import { DURATIONS, LAYOUT_LABEL, STYLE_LABEL, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel } from './logic'
+import { suggest, type Clip, type CostSummary, type Layout, type Options, type Source, type Style, type SuggestCost } from './api'
+import { DURATIONS, LAYOUT_LABEL, MODEL_LABEL, STYLE_LABEL, autoClips, fmtUsd, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel } from './logic'
 
 /** Rappelle `fn` toutes les `ms` tant que `active` (et l'onglet visible). */
 export function usePoll(fn: () => void, active: boolean, ms = 2000) {
@@ -71,10 +71,13 @@ export function SourceCard({ source, thumb, children }: { source: Source; thumb?
 }
 
 /** Réglages d'un découpage : nombre de clips, durées, style des sous-titres, cadrage, consigne pour Claude. */
-export function OptionsForm({ value, onChange, withInstructions = true, duration, source }: {
+export function OptionsForm({ value, onChange, withInstructions = true, duration, source, jobId, onCost }: {
   value: Options; onChange: (o: Options) => void; withInstructions?: boolean; duration?: number | null
   /** Fiche de la vidéo : bouton « Idées de l'IA » pour la consigne. */
   source?: Source | null
+  /** Projet déjà créé (« Nouvelle sélection ») : le coût des idées lui est rattaché. */
+  jobId?: string
+  onCost?: (c: SuggestCost) => void
 }) {
   const set = (p: Partial<Options>) => onChange({ ...value, ...p })
   const di = durationIndex(value.min_sec, value.max_sec)
@@ -105,7 +108,7 @@ export function OptionsForm({ value, onChange, withInstructions = true, duration
           <textarea className="textarea" rows={2} maxLength={1000} value={value.instructions || ''} onChange={e => set({ instructions: e.target.value })} />
         </label>
       )}
-      {withInstructions && source && <Ideas source={source} onPick={instructions => set({ instructions })} />}
+      {withInstructions && source && <Ideas source={source} jobId={jobId} onCost={onCost} onPick={instructions => set({ instructions })} />}
     </div>
   )
 }
@@ -122,14 +125,18 @@ export function StylePreview({ style }: { style: Style }) {
 }
 
 /** « ✨ Idées de l'IA » : Claude lit le titre, la description, les chapitres et la miniature, et propose des consignes. */
-function Ideas({ source, onPick }: { source: Source; onPick: (instruction: string) => void }) {
+function Ideas({ source, onPick, jobId, onCost }: { source: Source; onPick: (instruction: string) => void; jobId?: string; onCost?: (c: SuggestCost) => void }) {
   const run = useAdmin()
   const [items, setItems] = useState<{ label: string; instruction: string }[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [cost, setCost] = useState(0)
   const ask = async () => {
     setBusy(true); setErr('')
-    try { setItems((await run(() => suggest(source))).items) } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
+    try {
+      const r = await run(() => suggest(source, jobId))
+      setItems(r.items); setCost(c => c + r.cost.usd); onCost?.(r.cost)
+    } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
   }
   return (
     <div className="col" style={{ gap: 8 }}>
@@ -137,6 +144,7 @@ function Ideas({ source, onPick }: { source: Source; onPick: (instruction: strin
         {busy ? <><span className="pc-spin pc-spin-sm" aria-hidden="true" />Claude regarde la vidéo…</> : items ? '✨ Autres idées' : '✨ Idées de l’IA pour cette vidéo'}
       </button>
       {err && <span className="small field-err">{err}</span>}
+      {cost > 0 && <span className="tiny muted">Idées : {fmtUsd(cost)}</span>}
       {items && (
         <div className="pc-ideas" role="list" aria-label="Idées de consignes">
           {items.map(i => (
@@ -146,6 +154,28 @@ function Ideas({ source, onPick }: { source: Source; onPick: (instruction: strin
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Coût de Claude pour un projet (ou au total) : montant, et détail par modèle et par outil. */
+export function CostCard({ costs, tools, title = 'Coût IA de ce projet' }: { costs?: CostSummary | null; tools?: Record<string, string>; title?: string }) {
+  if (!costs || !costs.calls) return null
+  const TOOL: Record<string, string> = { selection: 'Sélection des moments', idees: 'Idées de consignes', ...(tools || {}) }
+  return (
+    <div className="card col pc-cost" style={{ gap: 8 }}>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <span className="strong small">{title}</span>
+        <span className="pc-cost-total">{fmtUsd(costs.usd)}</span>
+      </div>
+      <div className="pc-cost-rows">
+        {Object.entries(costs.by_model).map(([m, v]) => (
+          <span key={m} className="pc-cost-row"><span>{MODEL_LABEL[m] || m}</span><span className="muted tiny">{v.calls} appel{v.calls > 1 ? 's' : ''} · {Math.round(v.input / 1000)} k + {Math.round(v.output / 1000)} k jetons</span><b>{fmtUsd(v.usd)}</b></span>
+        ))}
+        {Object.entries(costs.by_tool).map(([k, v]) => (
+          <span key={k} className="pc-cost-row muted"><span>{TOOL[k] || k}</span><span className="tiny">{v.calls} appel{v.calls > 1 ? 's' : ''}</span><span>{fmtUsd(v.usd)}</span></span>
+        ))}
+      </div>
     </div>
   )
 }
