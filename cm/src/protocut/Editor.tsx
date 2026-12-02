@@ -259,15 +259,21 @@ function Timeline({ duration, clips, sel, t, heatmap, words, onSelect, onSeek, o
   onSelect: (id: string) => void; onSeek: (t: number) => void; onBounds: (id: string, s: number, e: number) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ id: string; kind: 'start' | 'end' | 'move'; x0: number; s0: number; e0: number } | null>(null)
+  const drag = useRef<{ id: string; kind: 'start' | 'end' | 'move'; x0: number; s0: number; e0: number; moved: boolean } | null>(null)
   const toT = useCallback((dx: number) => dx / (box.current?.getBoundingClientRect().width || 1) * duration, [duration])
+  // Un moment non sélectionné : un clic le sélectionne seulement. Déplacer et étirer : sur le moment sélectionné, et après
+  // un vrai glissé (6 px), pour qu'un simple clic ne décale rien.
   const down = (e: RPointerEvent, c: Draft, kind: 'start' | 'end' | 'move') => {
-    e.stopPropagation(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    drag.current = { id: c.id, kind, x0: e.clientX, s0: c.start, e0: c.end }; onSelect(c.id)
+    e.stopPropagation()
+    if (c.id !== sel) { onSelect(c.id); return }
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    drag.current = { id: c.id, kind, x0: e.clientX, s0: c.start, e0: c.end, moved: false }
   }
   const move = (e: RPointerEvent) => {
     const d = drag.current
     if (!d) return
+    if (!d.moved && Math.abs(e.clientX - d.x0) < 6) return
+    d.moved = true
     const dt = toT(e.clientX - d.x0)
     if (d.kind === 'start') onBounds(d.id, d.s0 + dt, d.e0)
     else if (d.kind === 'end') onBounds(d.id, d.s0, d.e0 + dt)
@@ -276,7 +282,7 @@ function Timeline({ duration, clips, sel, t, heatmap, words, onSelect, onSeek, o
   const up = () => {
     const d = drag.current
     drag.current = null
-    const c = d && clips.find(x => x.id === d.id)
+    const c = d && d.moved && clips.find(x => x.id === d.id)
     if (c) onBounds(c.id, snapTime(c.start, words, 'start', 0.6), snapTime(c.end, words, 'end', 0.6))
   }
   const pct = (v: number) => `${(v / (duration || 1)) * 100}%`
@@ -289,8 +295,10 @@ function Timeline({ duration, clips, sel, t, heatmap, words, onSelect, onSeek, o
       {clips.map(c => (
         <span key={c.id} className={`pc-tl-band${c.id === sel ? ' on' : ''}`} style={{ left: pct(c.start), width: pct(c.end - c.start) }}
               onPointerDown={e => down(e, c, 'move')}>
-          <i className="pc-tl-h l" onPointerDown={e => down(e, c, 'start')} />
-          <i className="pc-tl-h r" onPointerDown={e => down(e, c, 'end')} />
+          {c.id === sel && <>
+            <i className="pc-tl-h l" onPointerDown={e => down(e, c, 'start')} />
+            <i className="pc-tl-h r" onPointerDown={e => down(e, c, 'end')} />
+          </>}
         </span>
       ))}
       <span className="pc-tl-head" style={{ left: pct(t) }} />

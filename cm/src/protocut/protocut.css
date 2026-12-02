@@ -156,7 +156,8 @@
 .pc-tl { position: relative; height: 56px; border-radius: 10px; background: var(--surface-2); touch-action: none; user-select: none; cursor: pointer; }
 .pc-tl svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pc-tl-band { position: absolute; top: 6px; bottom: 6px; min-width: 6px; border-radius: 6px; background: color-mix(in srgb, var(--g-amber, #f5a623) 45%, transparent);
-  border: 2px solid color-mix(in srgb, var(--g-amber, #f5a623) 80%, transparent); cursor: grab; }
+  border: 2px solid color-mix(in srgb, var(--g-amber, #f5a623) 80%, transparent); cursor: pointer; }
+.pc-tl-band.on { cursor: grab; }
 .pc-tl-band.on { background: color-mix(in srgb, var(--primary) 40%, transparent); border-color: var(--primary); z-index: 2; }
 .pc-tl-h { position: absolute; top: -4px; bottom: -4px; width: 16px; cursor: ew-resize; }
 .pc-tl-h.l { left: -9px; } .pc-tl-h.r { right: -9px; }
