@@ -300,3 +300,32 @@ async def test_pc_url_must_be_https(pc):
         assert (await c.put(f"{BASE}/settings", json={"pc_url": "http://pc.test"})).status_code == 422
         r = await c.put(f"{BASE}/settings", json={"pc_url": "https://pc.test/", "pc_always": True})
         assert r.json()["pc_url"] == "https://pc.test" and r.json()["pc_always"] is True
+
+
+@pytest.mark.asyncio
+async def test_suggestions_need_a_key_then_use_title_and_thumbnail(pc, monkeypatch):
+    import anthropic
+    from types import SimpleNamespace
+    seen = {}
+
+    class FakeMessages:
+        def create(self, **kw):
+            seen.update(kw)
+            text = json.dumps({"suggestions": [{"label": "Les conseils", "instruction": "Garde les conseils concrets."}]})
+            return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=text)])
+
+    class FakeClient:
+        def __init__(self, **kw):
+            self.beta = SimpleNamespace(messages=FakeMessages())
+    monkeypatch.setattr(anthropic, "Anthropic", FakeClient)
+    src = {"title": "Podcast business", "description": "On parle d'argent", "thumbnail": "https://i.ytimg.com/vi/x/hq.jpg",
+           "chapters": [{"start": 0, "title": "Intro"}], "evil": "x"}
+    async with _client() as c:
+        assert (await c.post(f"{BASE}/suggestions", json={"source": src})).status_code == 409
+        await c.put(f"{BASE}/settings", json={"anthropic_key": "sk-ant-api03-XYZXYZXYZXYZ"})
+        r = await c.post(f"{BASE}/suggestions", json={"source": src})
+        assert r.status_code == 200 and r.json()["items"] == [{"label": "Les conseils", "instruction": "Garde les conseils concrets."}]
+    content = seen["messages"][0]["content"]
+    assert content[0] == {"type": "image", "source": {"type": "url", "url": "https://i.ytimg.com/vi/x/hq.jpg"}}
+    assert "Podcast business" in content[1]["text"] and "On parle d'argent" in content[1]["text"] and "evil" not in content[1]["text"]
+    assert seen["output_config"]["format"]["type"] == "json_schema"

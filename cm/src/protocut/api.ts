@@ -64,6 +64,8 @@ export const search = (s: SearchQuery) =>
 /** Vidéos populaires du moment (API YouTube, avec la chaîne connectée dans cm). */
 export const trending = (region: string, category = '0', longOnly = true) =>
   call<{ items: SearchItem[] }>(`${BASE}/trending?${new URLSearchParams({ region, category, long_only: String(longOnly) })}`)
+/** Idées de consignes pour Claude d'après la fiche de la vidéo (titre, description, chapitres, miniature). */
+export const suggest = (source: Source) => send<{ items: { label: string; instruction: string }[] }>('POST', '/suggestions', { source })
 export const probe = (url: string) => send<Source>('POST', '/probe', { url })
 
 export const listJobs = () => call<{ items: JobSummary[] }>(`${BASE}/jobs`)
