@@ -20,7 +20,8 @@ from typing import Any, Callable, Optional
 from . import config
 
 DEFAULTS: dict[str, Any] = {
-    "model": "claude-opus-5-5",
+    "model": "claude-opus-5-5",          # sélection des meilleurs moments (la qualité compte)
+    "model_suggest": "claude-haiku-5-5",  # idées de consignes (simple : le moins cher suffit)
     "effort": "medium",
     "whisper_model": "base",
     "language": "auto",
@@ -160,8 +161,16 @@ def read_job(job_id: str) -> Optional[dict]:
         return None
     if job and job["status"] in ("running", "queued") and now() - job.get("heartbeat", 0) > STALE_AFTER:
         job["status"] = "interrupted"
-        job["message"] = "Interrompu (redémarrage du serveur ?) : relancez le projet."
+        job["message"] = "Serveur redémarré : le projet reprend tout seul dans un instant."
     return job
+
+
+def raw_job(job_id: str) -> Optional[dict]:
+    """job.json tel qu'il est écrit (sans le statut « interrompu » calculé à la lecture)."""
+    try:
+        return _read(job_file(job_id), None)
+    except KeyError:
+        return None
 
 
 def update_job(job_id: str, fn: Callable[[dict], None]) -> dict:

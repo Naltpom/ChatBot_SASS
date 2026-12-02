@@ -153,10 +153,8 @@ def with_claude(api_key: str, model: str, effort: str, source: dict, segments: l
         data = json.loads(text)
     except json.JSONDecodeError as e:
         raise AnalyzeError("Réponse de Claude illisible : relancez l'analyse.") from e
-    u = resp.usage
-    usage = {"model": resp.model, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
-             "cache_read": getattr(u, "cache_read_input_tokens", 0) or 0,
-             "cache_write": getattr(u, "cache_creation_input_tokens", 0) or 0}
+    from .costs import usage_of
+    usage = usage_of(resp)
     return data, usage
 
 
@@ -187,8 +185,8 @@ choc, les désaccords, une personne en particulier, une émotion…) et un publi
 n'importe quelle vidéo. Écris en français."""
 
 
-def suggest_instructions(api_key: str, model: str, source: dict) -> list[dict]:
-    """Idées de consignes pour Claude, tirées de la fiche de la vidéo et de sa miniature."""
+def suggest_instructions(api_key: str, model: str, source: dict) -> tuple[list[dict], dict]:
+    """Idées de consignes pour Claude, tirées de la fiche de la vidéo et de sa miniature ; rend aussi l'usage (coût)."""
     import anthropic
 
     client = anthropic.Anthropic(api_key=api_key, max_retries=1, timeout=120)
@@ -234,8 +232,9 @@ def suggest_instructions(api_key: str, model: str, source: dict) -> list[dict]:
         items = json.loads(text).get("suggestions") or []
     except json.JSONDecodeError as e:
         raise AnalyzeError("Réponse de Claude illisible : réessayez.") from e
+    from .costs import usage_of
     return [{"label": str(i.get("label") or "")[:60], "instruction": str(i.get("instruction") or "")[:1000]}
-            for i in items if i.get("instruction")][:6]
+            for i in items if i.get("instruction")][:6], usage_of(resp)
 
 
 def test_key(api_key: str, model: str) -> dict:

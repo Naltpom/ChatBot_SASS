@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { THEMES, ago, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, postText, scoreTone } from './logic.ts'
+import { THEMES, ago, fmtUsd, modelOption, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, postText, scoreTone } from './logic.ts'
 
 test('fmtTime', () => {
   assert.equal(fmtTime(75), '1:15')
@@ -58,4 +58,13 @@ test('thèmes et ancienneté', () => {
   assert.equal(ago('2026-12-02T09:00:00Z', now), 'il y a 3 h')
   assert.equal(ago('2026-11-28T12:00:00Z', now), 'il y a 4 j')
   assert.equal(ago(null, now), '')
+})
+
+test('fmtUsd et modèles', () => {
+  assert.equal(fmtUsd(0.24), '0,24 $')
+  assert.equal(fmtUsd(1.5), '1,5 $')
+  assert.equal(fmtUsd(0.0035), '0,0035 $')
+  assert.equal(fmtUsd(0.0004), '< 0,001 $')
+  assert.equal(fmtUsd(0), '0 $')
+  assert.equal(modelOption('claude-haiku-5-5'), 'Haiku 5.5 · 0.1 $ / 0.5 $ par M de jetons')
 })

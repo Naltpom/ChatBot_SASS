@@ -7,7 +7,8 @@
 - `GET  /search?q=&sort=&cc=&duration=&upload=` : recherche YouTube (Creative Commons par défaut, triée par vues).
 - `GET  /trending?region=FR&category=0&long_only=` : vidéos populaires du moment (API YouTube, chaîne connectée dans cm).
 - `POST /probe {url}`                   : fiche d'une vidéo (vues, licence, moments les plus revus) sans la télécharger.
-- `POST /suggestions {source}`          : idées de consignes pour Claude (titre, description, chapitres, miniature).
+- `POST /suggestions {source, job_id?}` : idées de consignes pour Claude (titre, description, chapitres, miniature).
+- `GET  /costs`                         : dépenses de Claude (total, par modèle, par outil, par jour, par projet).
 - `POST /uploads {name,size}` → `PUT /uploads/{id}?offset=` (morceaux de 9 Mo au plus) : import d'un fichier.
 - `POST /jobs {url | upload_id, …options}` : nouveau projet, lancé tout de suite.
 - `GET  /jobs` · `GET /jobs/{id}` · `GET /jobs/{id}/transcript` · `DELETE /jobs/{id}`.
@@ -37,6 +38,14 @@ from src.models.user import User
 from . import config, store
 
 router = APIRouter(prefix="/api/cm/admin/proto-cut", tags=["proto-cut"])
+
+
+def _start_resumer() -> None:
+    from . import pipeline
+    pipeline.start_resumer()   # projets interrompus par un déploiement : repris tout seuls
+
+
+_start_resumer()
 Admin = Depends(require_superadmin)
 
 Style = Literal["karaoke", "pop", "sobre"]
@@ -84,6 +93,7 @@ class SettingsIn(BaseModel):
     cookies: Optional[str] = Field(None, max_length=200_000)
     proxy: Optional[str] = Field(None, max_length=500)
     model: Optional[str] = None
+    model_suggest: Optional[str] = None
     effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = None
     whisper_model: Optional[str] = None
     language: Optional[str] = Field(None, max_length=8)
@@ -106,8 +116,9 @@ async def get_settings(user: User = Admin):
 @router.put("/settings")
 async def put_settings(body: SettingsIn, user: User = Admin):
     patch = body.model_dump(exclude_none=True)
-    if "model" in patch and patch["model"] not in config.MODELS_CLAUDE:
-        raise _err(422, "Modèle Claude inconnu.")
+    for k in ("model", "model_suggest"):
+        if k in patch and patch[k] not in config.MODELS_CLAUDE:
+            raise _err(422, "Modèle Claude inconnu.")
     if "whisper_model" in patch and patch["whisper_model"] not in config.MODELS_WHISPER:
         raise _err(422, "Modèle Whisper inconnu.")
     if patch.get("pc_url"):
@@ -205,6 +216,7 @@ async def probe(body: ProbeIn, user: User = Admin):
 
 class SuggestIn(BaseModel):
     source: dict
+    job_id: Optional[str] = Field(None, max_length=40)   # « Nouvelle sélection » d'un projet : coût rattaché au projet
 
 
 @router.post("/suggestions")
@@ -215,11 +227,36 @@ async def suggestions(body: SuggestIn, user: User = Admin):
     if not key:
         raise _err(409, "Ajoutez une clé Anthropic dans les réglages pour avoir des idées de consignes.")
     src = {k: body.source.get(k) for k in ("title", "channel", "duration", "views", "tags", "chapters", "description", "thumbnail")}
+    from . import costs
+    model = store.raw_settings().get("model_suggest") or "claude-haiku-5-5"
     try:
-        items = await asyncio.to_thread(analyze.suggest_instructions, key, store.raw_settings().get("model") or "claude-opus-5-5", src)
+        items, usage = await asyncio.to_thread(analyze.suggest_instructions, key, model, src)
     except analyze.AnalyzeError as e:
         raise _err(502, str(e))
-    return {"items": items}
+    job_id = body.job_id if body.job_id and store.read_job(body.job_id) else None
+    entry = costs.record("idees", usage, job_id)
+    return {"items": items, "cost": {"id": entry["id"], "usd": entry["usd"], "model": entry["model"]}}
+
+
+@router.get("/costs")
+async def get_costs(user: User = Admin):
+    """Dépenses de Claude : total, par modèle, par outil, par jour (30 derniers jours) et par projet."""
+    import time as _time
+    from . import costs
+    rows = costs.entries()
+    titles = {j["id"]: j["source"].get("title") or j["source"].get("url") for j in store.list_jobs()}
+    by_job: dict = {}
+    for r in rows:
+        if r.get("job_id"):
+            by_job.setdefault(r["job_id"], []).append(r)
+    days: dict = {}
+    for r in rows:
+        if r.get("at", 0) > _time.time() - 30 * 86400:
+            d = _time.strftime("%Y-%m-%d", _time.localtime(r["at"]))
+            days[d] = round(days.get(d, 0) + (r.get("usd") or 0), 6)
+    return {"total": costs.summarize(rows), "tools": costs.TOOLS, "days": days,
+            "jobs": sorted(({"id": k, "title": titles.get(k), **costs.summarize(v)} for k, v in by_job.items()),
+                           key=lambda x: x["id"], reverse=True)[:50]}
 
 
 # --------------------------------------------------------------------------- import de fichier
@@ -240,6 +277,16 @@ async def new_upload(body: UploadIn, user: User = Admin):
     (d / "data").touch()
     (d / "meta").write_text(f"{body.size}\n{os.path.basename(body.name)}", "utf-8")
     return {"upload_id": uid, "chunk": config.CHUNK_MAX_BYTES}
+
+
+@router.get("/uploads/{uid}")
+async def upload_state(uid: str, user: User = Admin):
+    """Octets déjà reçus : le téléphone reprend l'import là, après une coupure (redémarrage du serveur)."""
+    d = config.UPLOADS / uid
+    if not uid.isalnum() or not (d / "meta").exists():
+        raise _err(404, "Import introuvable.")
+    size = int((d / "meta").read_text("utf-8").split("\n")[0])
+    return {"received": (d / "data").stat().st_size, "size": size}
 
 
 @router.put("/uploads/{uid}")
@@ -282,6 +329,7 @@ class Options(BaseModel):
 
 
 class JobIn(Options):
+    cost_ids: Optional[list[str]] = Field(None, max_length=20)   # idées de consignes demandées sur la fiche de lancement
     url: Optional[str] = Field(None, max_length=1000)
     upload_id: Optional[str] = Field(None, max_length=40)
     source: Optional[dict] = None   # fiche déjà lue par /probe (évite une seconde lecture)
@@ -291,7 +339,7 @@ def _options(o: Options) -> dict:
     s = store.raw_settings()
     out = {k: s.get(k) for k in ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "instructions")}
     out["model"] = s.get("model")
-    out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source"}))
+    out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids"}))
     if out["min_sec"] >= out["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
     if out.get("whisper_model") not in config.MODELS_WHISPER:
@@ -325,6 +373,9 @@ async def create_job(body: JobIn, user: User = Admin):
     else:
         raise _err(422, "Donnez un lien ou un fichier.")
     job = store.new_job(source, opts)
+    if body.cost_ids:
+        from . import costs
+        costs.attach(body.cost_ids, job["id"])
     pipeline.launch(job["id"])
     return store.read_job(job["id"])
 
@@ -354,6 +405,8 @@ async def get_job(job_id: str, user: User = Admin):
     j = _job_or_404(job_id)
     j["progress"] = _progress(j)
     j["has_thumb"] = (store.job_dir(job_id) / "thumb.jpg").exists()
+    from . import costs
+    j["costs"] = costs.of_job(job_id)
     return j
 
 

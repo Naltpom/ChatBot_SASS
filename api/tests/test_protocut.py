@@ -312,7 +312,9 @@ async def test_suggestions_need_a_key_then_use_title_and_thumbnail(pc, monkeypat
         def create(self, **kw):
             seen.update(kw)
             text = json.dumps({"suggestions": [{"label": "Les conseils", "instruction": "Garde les conseils concrets."}]})
-            return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=text)])
+            return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=text)], model=kw["model"],
+                                   usage=SimpleNamespace(input_tokens=2000, output_tokens=300, cache_read_input_tokens=0,
+                                                         cache_creation_input_tokens=0))
 
     class FakeClient:
         def __init__(self, **kw):
@@ -325,7 +327,56 @@ async def test_suggestions_need_a_key_then_use_title_and_thumbnail(pc, monkeypat
         await c.put(f"{BASE}/settings", json={"anthropic_key": "sk-ant-api03-XYZXYZXYZXYZ"})
         r = await c.post(f"{BASE}/suggestions", json={"source": src})
         assert r.status_code == 200 and r.json()["items"] == [{"label": "Les conseils", "instruction": "Garde les conseils concrets."}]
+        assert r.json()["cost"]["model"] == "claude-haiku-5-5" and r.json()["cost"]["usd"] == round((2000 * 0.1 + 300 * 0.5) / 1e6, 6)
+        assert (await c.get(f"{BASE}/costs")).json()["total"]["by_tool"]["idees"]["calls"] == 1
     content = seen["messages"][0]["content"]
     assert content[0] == {"type": "image", "source": {"type": "url", "url": "https://i.ytimg.com/vi/x/hq.jpg"}}
     assert "Podcast business" in content[1]["text"] and "On parle d'argent" in content[1]["text"] and "evil" not in content[1]["text"]
     assert seen["output_config"]["format"]["type"] == "json_schema"
+
+
+def test_stale_jobs_resume_after_restart(pc, monkeypatch):
+    """Projet « en cours » sans signe de vie (déploiement) : relancé une fois, à son mode, clips en cours remis à faire ;
+    projet vivant ou fini : rien ; trop de reprises : erreur."""
+    from src.protocut import pipeline, store
+    launched = []
+    monkeypatch.setattr(pipeline, "launch", lambda job_id, mode="full", message="": launched.append((job_id, mode, message)))
+    dead = store.new_job({"kind": "url", "url": "https://x.test/a"}, {})["id"]
+    alive = store.new_job({"kind": "url", "url": "https://x.test/b"}, {})["id"]
+    done = store.new_job({"kind": "url", "url": "https://x.test/c"}, {})["id"]
+    old = store.now() - 600
+    store.update_job(dead, lambda j: j.update(status="running", heartbeat=old, mode="render:c2",
+                                              clips=[{"id": "c2", "status": "running"}]))
+    store.update_job(alive, lambda j: j.update(status="running", heartbeat=store.now()))
+    store.update_job(done, lambda j: j.update(status="done", heartbeat=old))
+    assert store.read_job(dead)["status"] == "interrupted"
+    assert pipeline.resume_stale() == [dead]
+    assert launched[0][:2] == (dead, "render:c2") and "Reprise" in launched[0][2]
+    j = store.raw_job(dead)
+    assert j["resumes"] == 1 and j["clips"][0]["status"] == "todo"
+    assert pipeline.resume_stale() == []                      # heartbeat rafraîchi : pas deux fois
+    store.update_job(dead, lambda j: j.update(heartbeat=old, resumes=pipeline.MAX_RESUMES))
+    assert pipeline.resume_stale() == [] and store.raw_job(dead)["status"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_upload_state_for_resume(pc):
+    async with _client() as c:
+        uid = (await c.post(f"{BASE}/uploads", json={"name": "v.mp4", "size": 10})).json()["upload_id"]
+        await c.put(f"{BASE}/uploads/{uid}?offset=0", content=b"01234")
+        assert (await c.get(f"{BASE}/uploads/{uid}")).json() == {"received": 5, "size": 10}
+        assert (await c.get(f"{BASE}/uploads/zz")).status_code == 404
+
+
+def test_costs_by_model_and_job(pc):
+    from src.protocut import costs
+    assert costs.usd("claude-opus-5-5", 1_000_000, 100_000) == 6.0
+    assert costs.usd("claude-haiku-5-5", 10_000, 1_000) == round((10_000 * 0.10 + 1_000 * 0.50) / 1e6, 6)
+    assert costs.usd("claude-haiku-5-5", 200_000, 0) == 0.1                     # tarif long contexte
+    assert costs.usd("claude-opus-5-5", 0, 0, cache_read=1_000_000) == 0.2       # lecture du cache : 5 %
+    a = costs.record("idees", {"model": "claude-haiku-5-5", "input_tokens": 1000, "output_tokens": 200, "usd": 0.0002})
+    costs.record("selection", {"model": "claude-opus-5-5", "input_tokens": 50000, "output_tokens": 2000, "usd": 0.24}, "job1")
+    costs.attach([a["id"]], "job1")
+    s = costs.of_job("job1")
+    assert s["calls"] == 2 and s["usd"] == 0.2402 and set(s["by_model"]) == {"claude-haiku-5-5", "claude-opus-5-5"}
+    assert s["by_tool"]["idees"]["calls"] == 1

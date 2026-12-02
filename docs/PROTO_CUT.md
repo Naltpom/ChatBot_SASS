@@ -24,6 +24,20 @@ Chaque projet tourne dans un **processus à part** (`python -m src.protocut.work
 (verrou de fichier) ; « Relancer » reprend à l'étape ratée. Retouche d'un clip (bornes, accroche, style, cadrage) =
 nouveau rendu de ce clip seul ; « Clip à la main » se choisit phrase par phrase dans la transcription.
 
+## Modèles et coûts
+
+Un modèle par outil (Réglages) : **sélection des moments** (Opus 5.5 par défaut : lit toute la transcription) et **idées
+de consignes** (Haiku 5.5 par défaut : petite tâche) ; le modèle de la sélection se change aussi au lancement d'un projet.
+Chaque appel est relevé (`costs.jsonl` : modèle, jetons d'entrée / sortie / cache, coût en $ aux prix publics) et rattaché à
+son projet : coût par projet (page du projet) et total par modèle, par outil et par jour (Réglages → Dépenses IA).
+
+## Reprise après un redémarrage
+
+Un déploiement redémarre l'API et tue le processus d'un projet en cours. Chaque worker de l'API regarde toutes les minutes les
+projets « en cours » sans signe de vie depuis 2 min et les relance à leur étape (étapes finies gardées ; une nouvelle
+sélection déjà remise à zéro continue sans rappeler Claude) ; 3 reprises au plus, puis erreur. L'import depuis le téléphone
+patiente pendant la coupure (jusqu'à ~5 min) et reprend à l'octet reçu (`GET /uploads/{id}`).
+
 ## Données
 
 Volume `proto_cut` monté sur `PROTO_CUT_DIR=/app/proto_cut` : `settings.json`, `jobs/<id>/` (source, transcript.json,

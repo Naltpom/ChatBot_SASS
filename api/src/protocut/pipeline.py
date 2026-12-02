@@ -10,6 +10,7 @@ Un verrou de fichier fait passer les projets un par un (Whisper et ffmpeg prenne
 from __future__ import annotations
 
 import fcntl
+import logging
 import os
 import shutil
 import subprocess
@@ -19,20 +20,81 @@ import time
 import traceback
 from pathlib import Path
 
-from . import analyze, config, render, source as src_mod, store, transcribe
+from . import analyze, config, costs, render, source as src_mod, store, transcribe
 
 
-def launch(job_id: str, mode: str = "full") -> None:
+def launch(job_id: str, mode: str = "full", message: str = "Démarrage…") -> None:
     """Démarre le travail dans un processus détaché (survit à la requête, n'occupe pas un worker de l'API)."""
     d = store.job_dir(job_id)
     store.update_job(job_id, lambda j: j.update(status="queued", error=None, heartbeat=store.now(),
-                                                message="Démarrage…", mode=mode))
+                                                message=message, mode=mode))
     api_root = Path(__file__).resolve().parents[2]
     log = open(d / "log.txt", "a")
     subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.protocut.worker", job_id, mode],
                      cwd=api_root, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                      start_new_session=True, env={**os.environ, "PYTHONUNBUFFERED": "1"})
     log.close()
+
+
+# --------------------------------------------------------------------------- reprise après un redémarrage
+
+MAX_RESUMES = 3
+log = logging.getLogger(__name__)
+
+
+def resume_stale() -> list[str]:
+    """Relance les projets « en cours » dont le processus est mort (déploiement, redémarrage du serveur) : chacun reprend
+    à l'étape où il s'était arrêté (les étapes finies sont gardées). Deux workers de l'API peuvent scanner en même temps :
+    le verrou du job.json fait qu'un seul le relance. Au-delà de MAX_RESUMES reprises : erreur (boucle de plantages)."""
+    if not config.JOBS.exists():
+        return []
+    resumed = []
+    for d in config.JOBS.iterdir():
+        raw = store.raw_job(d.name) if (d / "job.json").exists() else None
+        if not raw or raw.get("status") not in ("running", "queued") or store.now() - raw.get("heartbeat", 0) <= store.STALE_AFTER:
+            continue
+        decision = {}
+
+        def claim(j: dict) -> None:
+            if j.get("status") not in ("running", "queued") or store.now() - j.get("heartbeat", 0) <= store.STALE_AFTER:
+                return   # un autre worker l'a déjà repris
+            if j.get("resumes", 0) >= MAX_RESUMES:
+                j.update(status="error", error="Le projet s'est arrêté plusieurs fois de suite : relancez-le à la main.",
+                         message="Arrêté plusieurs fois de suite.")
+                return
+            j["resumes"] = j.get("resumes", 0) + 1
+            j["heartbeat"] = store.now()
+            for c in j.get("clips") or []:
+                if c.get("status") == "running":
+                    c["status"] = "todo"
+            decision["mode"] = j.get("mode") or "full"
+        store.update_job(d.name, claim)
+        if decision:
+            launch(d.name, decision["mode"], "Reprise automatique après un redémarrage du serveur")
+            resumed.append(d.name)
+            log.info("Proto Cut : projet %s repris (%s)", d.name, decision["mode"])
+    return resumed
+
+
+_resumer_started = False
+
+
+def start_resumer() -> None:
+    """Toutes les minutes (après 30 s), dans chaque worker de l'API : reprise des projets interrompus."""
+    global _resumer_started
+    if _resumer_started or os.environ.get("PROTO_CUT_RESUME", "1") == "0" or "pytest" in sys.modules:
+        return
+    _resumer_started = True
+
+    def loop() -> None:
+        time.sleep(30)
+        while True:
+            try:
+                resume_stale()
+            except Exception:
+                log.exception("Proto Cut : reprise des projets")
+            time.sleep(60)
+    threading.Thread(target=loop, daemon=True, name="protocut-resume").start()
 
 
 class Job:
@@ -101,6 +163,8 @@ def run(job_id: str, mode: str = "full") -> None:
                 if mode == "analyze":
                     job.update(lambda j: j.update(clips=[], analysis=None))
                     shutil.rmtree(job.dir / "clips", ignore_errors=True)
+                    # Remise à zéro faite : une reprise après redémarrage continue simplement (« full »), sans tout refaire.
+                    job.update(lambda j: j.update(mode="full"))
                     for s in ("analyze", "render"):
                         job.update(lambda j, s=s: j["steps"][s].update(status="todo", progress=0.0, detail=None))
                 step_source(job)
@@ -216,6 +280,7 @@ def step_analyze(job: Job) -> None:
         job.step("analyze", "running", 0.2, f"Claude ({model}) cherche les meilleurs moments")
         raw, usage = analyze.with_claude(key, model, settings.get("effort") or "medium", j["source"], tr["segments"], opts)
         by = "claude"
+        costs.record("selection", usage, job.id)
     else:
         job.step("analyze", "running", 0.5, "Sans clé Anthropic : choix par les pics d'audience")
         raw, usage, by = analyze.heuristic(j["source"], tr["segments"], opts), None, "auto"
