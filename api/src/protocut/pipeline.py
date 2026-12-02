@@ -1,0 +1,266 @@
+"""Déroulé d'un projet, étape par étape, dans un processus à part (`worker.py`, priorité basse).
+
+Chaque étape écrit son résultat dans le dossier du projet et se saute si ce résultat existe déjà : « Relancer »
+reprend là où le projet s'était arrêté. Modes :
+- « full »        : toutes les étapes qui restent ;
+- « analyze »     : nouvelle sélection (autre consigne, autre nombre de clips…) puis rendu ;
+- « render:<id> » : nouveau rendu d'un seul clip (bornes, accroche, style ou cadrage changés).
+Un verrou de fichier fait passer les projets un par un (Whisper et ffmpeg prennent tout le processeur).
+"""
+from __future__ import annotations
+
+import fcntl
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import traceback
+from pathlib import Path
+
+from . import analyze, config, render, source as src_mod, store, transcribe
+
+
+def launch(job_id: str, mode: str = "full") -> None:
+    """Démarre le travail dans un processus détaché (survit à la requête, n'occupe pas un worker de l'API)."""
+    d = store.job_dir(job_id)
+    store.update_job(job_id, lambda j: j.update(status="queued", error=None, heartbeat=store.now(),
+                                                message="Démarrage…", mode=mode))
+    api_root = Path(__file__).resolve().parents[2]
+    log = open(d / "log.txt", "a")
+    subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.protocut.worker", job_id, mode],
+                     cwd=api_root, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                     start_new_session=True, env={**os.environ, "PYTHONUNBUFFERED": "1"})
+    log.close()
+
+
+class Job:
+    def __init__(self, job_id: str):
+        self.id = job_id
+        self.dir = store.job_dir(job_id)
+        self._last = 0.0
+
+    def get(self) -> dict:
+        return store.read_job(self.id) or {}
+
+    def update(self, fn) -> dict:
+        return store.update_job(self.id, fn)
+
+    def step(self, name: str, status: str, progress: float | None = None, detail: str | None = None, force: bool = True) -> None:
+        now = time.time()
+        if not force and now - self._last < 1.0:
+            return
+        self._last = now
+
+        def fn(j: dict) -> None:
+            st = j["steps"][name]
+            if status == "running" and st["status"] != "running":
+                st["started_at"] = store.now()
+            if status in ("done", "error"):
+                st["ended_at"] = store.now()
+            st["status"] = status
+            if progress is not None:
+                st["progress"] = round(progress, 3)
+            if detail is not None:
+                st["detail"] = detail
+            j["step"] = name
+            j["heartbeat"] = store.now()
+            if detail:
+                j["message"] = detail
+        self.update(fn)
+
+    def progress(self, name: str):
+        return lambda p, detail=None: self.step(name, "running", p, detail, force=False)
+
+
+def _heartbeat(job: Job, stop: threading.Event) -> None:
+    while not stop.wait(20):
+        try:
+            job.update(lambda j: j.update(heartbeat=store.now()))
+        except Exception:
+            pass
+
+
+def run(job_id: str, mode: str = "full") -> None:
+    job = Job(job_id)
+    stop = threading.Event()
+    threading.Thread(target=_heartbeat, args=(job, stop), daemon=True).start()
+    config.ensure_dirs()
+    try:
+        with open(config.HEAVY_LOCK, "a+") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                job.update(lambda j: j.update(status="queued", message="En attente : un autre projet est en cours"))
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            job.update(lambda j: j.update(status="running", message="En cours"))
+            if mode.startswith("render:"):
+                step_render(job, only=mode.split(":", 1)[1])
+            else:
+                if mode == "analyze":
+                    job.update(lambda j: j.update(clips=[], analysis=None))
+                    shutil.rmtree(job.dir / "clips", ignore_errors=True)
+                    for s in ("analyze", "render"):
+                        job.update(lambda j, s=s: j["steps"][s].update(status="todo", progress=0.0, detail=None))
+                step_source(job)
+                step_download(job)
+                step_transcribe(job)
+                step_analyze(job)
+                step_render(job)
+        job.update(lambda j: j.update(status="done", message="Terminé", finished_at=store.now()))
+    except Exception as e:  # erreur lisible sur la page, détail dans log.txt
+        traceback.print_exc()
+        known = (src_mod.SourceError, analyze.AnalyzeError, render.RenderError)
+        msg = str(e) if isinstance(e, known) else f"Erreur inattendue : {e}"[:400]
+
+        def fail(j: dict) -> None:
+            j.update(status="error", error=msg, message=msg)
+            st = j["steps"].get(j.get("step") or "source")
+            if st and st["status"] == "running":
+                st["status"] = "error"
+        job.update(fail)
+    finally:
+        stop.set()
+
+
+# --------------------------------------------------------------------------- étapes
+
+def step_source(job: Job) -> None:
+    j = job.get()
+    if j["steps"]["source"]["status"] == "done":
+        return
+    job.step("source", "running", 0.1, "Lecture de la fiche de la vidéo")
+    s = j["source"]
+    max_min = int(store.raw_settings().get("max_source_min") or config.MAX_SOURCE_MIN_DEFAULT)
+    if s.get("kind") == "url" and not s.get("probed"):
+        info = src_mod.probe(s["url"])
+        info["probed"] = True
+        job.update(lambda jj: jj["source"].update(info))
+        s = {**s, **info}
+    if s.get("duration") and s["duration"] > max_min * 60:
+        raise src_mod.SourceError(f"Vidéo trop longue ({s['duration'] // 60:.0f} min) : la limite est {max_min} min "
+                                  "(réglages de Proto Cut).")
+    job.step("source", "done", 1.0, s.get("title") or "Vidéo")
+
+
+def source_file(d: Path) -> Path | None:
+    for p in d.glob("source.*"):
+        if p.suffix in (".mp4", ".mkv", ".webm", ".mov", ".m4v") and not p.name.endswith(".part"):
+            return p
+    return None
+
+
+def step_download(job: Job) -> None:
+    j = job.get()
+    if j["steps"]["download"]["status"] == "done" and source_file(job.dir):
+        return
+    s = j["source"]
+    job.step("download", "running", 0.0, "Téléchargement")
+    if s.get("kind") == "upload":
+        up = config.UPLOADS / s["upload_id"]
+        data = up / "data"
+        if not data.exists():
+            raise src_mod.SourceError("Fichier importé introuvable : importez-le à nouveau.")
+        dest = job.dir / f"source{Path(s.get('file_name') or 'v.mp4').suffix.lower() or '.mp4'}"
+        shutil.move(str(data), dest)
+        shutil.rmtree(up, ignore_errors=True)
+    else:
+        dest = src_mod.download(s["url"], job.dir / "source.mp4", job.progress("download"))
+    media = render.probe_media(dest)
+    subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{media['duration'] * 0.1:.1f}", "-i", str(dest),
+                    "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "5", str(job.dir / "thumb.jpg")], check=False)
+    max_min = int(store.raw_settings().get("max_source_min") or config.MAX_SOURCE_MIN_DEFAULT)
+    if media["duration"] > max_min * 60:
+        raise src_mod.SourceError(f"Vidéo trop longue ({media['duration'] / 60:.0f} min) : la limite est {max_min} min.")
+
+    def fn(jj: dict) -> None:
+        jj["media"] = media
+        if not jj["source"].get("duration"):
+            jj["source"]["duration"] = round(media["duration"], 2)
+    job.update(fn)
+    job.step("download", "done", 1.0, f"{media['width']}×{media['height']}, {media['duration'] / 60:.1f} min")
+
+
+def step_transcribe(job: Job) -> None:
+    j = job.get()
+    if j["steps"]["transcribe"]["status"] == "done" and (job.dir / "transcript.json").exists():
+        return
+    src = source_file(job.dir)
+    if not src:
+        raise render.RenderError("Vidéo source absente : relancez le projet.")
+    if not j.get("media", {}).get("has_audio", True):
+        raise render.RenderError("Cette vidéo n'a pas de son : rien à transcrire.")
+    opts = j["options"]
+    job.step("transcribe", "running", 0.0, "Transcription (Whisper)")
+    tr = transcribe.transcribe(src, opts.get("whisper_model") or "base", opts.get("language") or "auto",
+                               job.progress("transcribe"))
+    store.write_json(job.id, "transcript.json", tr)
+    job.update(lambda jj: jj.update(language=tr["language"], words=len(tr["words"])))
+    job.step("transcribe", "done", 1.0, f"{len(tr['words'])} mots ({tr['language']})")
+
+
+def step_analyze(job: Job) -> None:
+    j = job.get()
+    if j["steps"]["analyze"]["status"] == "done" and j.get("clips"):
+        return
+    tr = store.read_json(job.id, "transcript.json", {})
+    if not tr.get("words"):
+        raise analyze.AnalyzeError("Aucune parole détectée dans la vidéo.")
+    settings = store.raw_settings()
+    key = store.secret("anthropic_key")
+    duration = j["source"].get("duration") or tr.get("duration") or 0
+    opts = analyze.with_count(j["options"], duration)   # « Auto » : nombre de clips selon la durée
+    if key:
+        model = opts.get("model") or settings.get("model") or "claude-opus-5-5"
+        job.step("analyze", "running", 0.2, f"Claude ({model}) cherche les meilleurs moments")
+        raw, usage = analyze.with_claude(key, model, settings.get("effort") or "medium", j["source"], tr["segments"], opts)
+        by = "claude"
+    else:
+        job.step("analyze", "running", 0.5, "Sans clé Anthropic : choix par les pics d'audience")
+        raw, usage, by = analyze.heuristic(j["source"], tr["segments"], opts), None, "auto"
+    store.write_json(job.id, "analysis.json", raw)
+    clips = analyze.finalize(raw, tr["segments"], opts, duration)
+    if not clips:
+        raise analyze.AnalyzeError("Aucun clip retenu : essayez d'autres durées ou une autre consigne.")
+    for c in clips:
+        c["style"] = opts.get("style") or "karaoke"
+        c["layout"] = opts.get("layout") or "auto"
+    job.update(lambda jj: jj.update(clips=clips, usage=usage,
+                                    analysis={"by": by, "summary": raw.get("summary"), "model": (usage or {}).get("model"),
+                                              "auto": opts["auto"], "max_clips": opts["clips"]}))
+    job.step("analyze", "done", 1.0, f"{len(clips)} clips choisis")
+
+
+def step_render(job: Job, only: str | None = None) -> None:
+    j = job.get()
+    src = source_file(job.dir)
+    if not src:
+        raise render.RenderError("Vidéo source absente : relancez le projet.")
+    tr = store.read_json(job.id, "transcript.json", {})
+    media = j.get("media") or render.probe_media(src)
+    todo = [c for c in j["clips"] if (c["id"] == only if only else c.get("status") != "done")]
+    total = max(len(todo), 1)
+    job.step("render", "running", 0.0, "Rendu des clips")
+    for n, clip in enumerate(todo):
+        def mark(status: str, extra: dict | None = None, cid: str = clip["id"]) -> None:
+            def fn(jj: dict) -> None:
+                for c in jj["clips"]:
+                    if c["id"] == cid:
+                        c["status"] = status
+                        c.update(extra or {})
+            job.update(fn)
+        mark("running")
+        cb = job.progress("render")
+        try:
+            res = render.render_clip(src, job.dir / "clips" / clip["id"], clip, tr.get("words") or [], media, j["source"],
+                                     clip.get("style") or "karaoke", clip.get("layout") or "auto",
+                                     lambda p, d, n=n: cb((n + p) / total, f"Clip {n + 1}/{len(todo)} : {d}"))
+        except render.RenderError as e:
+            mark("error", {"error": str(e)})
+            continue
+        mark("done", {**res, "rendered_at": store.now(), "error": None})
+    errors = [c for c in job.get()["clips"] if c.get("status") == "error"]
+    if errors and len(errors) == len(job.get()["clips"]):
+        raise render.RenderError(errors[0].get("error") or "Rendu impossible.")
+    job.step("render", "done", 1.0, "Clips prêts" if not errors else f"{len(errors)} clip(s) en erreur")

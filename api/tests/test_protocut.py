@@ -1,0 +1,302 @@
+"""Proto Cut (cm.chapote.fr/admin/proto-cut) : fonctions pures (filtres de recherche YouTube, pics d'audience,
+recalage des clips, sous-titres mot à mot, cadrage, projet HyperFrames, plages HTTP) et API (superadmins seulement,
+secrets jamais renvoyés, import par morceaux, lecture des fichiers par plages). Sans base, sans réseau, sans ffmpeg."""
+import base64
+import json
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from src.core.database import get_db
+from src.core.security import get_current_user
+
+
+@pytest.fixture
+def pc(tmp_path, monkeypatch):
+    """Proto Cut pointé sur un dossier jetable, sans lancer de processus de travail."""
+    from src.protocut import config, pipeline
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    monkeypatch.setattr(config, "JOBS", tmp_path / "jobs")
+    monkeypatch.setattr(config, "UPLOADS", tmp_path / "uploads")
+    monkeypatch.setattr(config, "MODELS", tmp_path / "models")
+    monkeypatch.setattr(config, "SETTINGS_FILE", tmp_path / "settings.json")
+    monkeypatch.setattr(config, "HEAVY_LOCK", tmp_path / ".heavy.lock")
+    launched = []
+    monkeypatch.setattr(pipeline, "launch", lambda job_id, mode="full": launched.append((job_id, mode)))
+    return launched
+
+
+class _User:
+    def __init__(self, superadmin=True):
+        self.id, self.email, self.is_superadmin = 1, "admin@test", superadmin
+
+
+def _client(superadmin=True):
+    from src.protocut.router import router
+    app = FastAPI()
+    app.include_router(router)
+
+    async def _db():
+        yield None
+    app.dependency_overrides[get_current_user] = lambda: _User(superadmin)
+    app.dependency_overrides[get_db] = _db
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
+
+
+BASE = "/api/cm/admin/proto-cut"
+
+
+# --------------------------------------------------------------------------- fonctions pures
+
+def test_search_filter_matches_youtube_codes():
+    from src.protocut.source import search_filter
+    assert search_filter("relevance", cc=True) == "EgIwAQ=="           # filtre « Creative Commons » de YouTube
+    assert search_filter("views", cc=False) == "CAM="                  # tri par nombre de vues
+    raw = base64.b64decode(search_filter("views", cc=True, duration="long", upload="month"))
+    assert raw == bytes([0x08, 3, 0x12, 6, 0x08, 4, 0x18, 2, 0x30, 1])
+
+
+def test_peaks_skip_intro_and_keep_distinct_maxima():
+    from src.protocut.source import peaks
+    hm = [[i * 10, i * 10 + 10, v] for i, v in enumerate([1.0, .2, .3, .9, .3, .2, .25, .8, .79, .2] + [.1] * 10)]
+    p = peaks(hm, n=5)
+    assert [x["t"] for x in p] == [35.0, 75.0]          # pic du tout début ignoré, 80 s trop près de 75 s
+    assert peaks([]) == []
+
+
+def test_snap_aligns_on_sentences_within_bounds():
+    from src.protocut.analyze import finalize, snap
+    segs = [{"s": i * 5.0, "e": i * 5.0 + 4.8, "t": f"Phrase {i}."} for i in range(40)]
+    s, e = snap({"start": 21.0, "end": 52.0}, segs, 20, 40, 200)
+    assert s == pytest.approx(19.92) and 20 <= e - s <= 41
+    clips = finalize({"clips": [{"start": 10, "end": 40, "score": 40, "title": "b", "hook": "", "hashtags": ["x y"]},
+                                {"start": 12, "end": 42, "score": 90, "title": "a", "hook": "", "hashtags": ["#ok"]},
+                                {"start": 100, "end": 130, "score": 60, "title": "c", "hook": "", "hashtags": []}]},
+                     segs, {"clips": 5, "min_sec": 20, "max_sec": 40}, 200)
+    assert [c["title"] for c in clips] == ["a", "c"]    # meilleur score d'abord, chevauchement écarté
+    assert [c["id"] for c in clips] == ["c1", "c2"] and clips[0]["hashtags"] == ["#ok"]
+
+
+def test_heuristic_uses_peaks_without_key():
+    from src.protocut.analyze import heuristic
+    segs = [{"s": i * 5.0, "e": i * 5.0 + 4.8, "t": f"Mot{i} deux trois"} for i in range(60)]
+    raw = heuristic({"duration": 300, "peaks": [{"t": 150, "value": 1}]}, segs, {"clips": 3, "min_sec": 20, "max_sec": 40})
+    assert len(raw["clips"]) == 3 and raw["clips"][0]["start"] == 135.0
+
+
+def test_ass_highlights_spoken_word_and_hook():
+    from src.protocut.subtitles import build_ass, groups
+    words = [{"w": w, "s": 10 + i * 0.4, "e": 10.35 + i * 0.4} for i, w in enumerate("Salut à tous. On {va} voir ça".split())]
+    g = groups(words, 3, 20)
+    assert [len(x) for x in g] == [3, 3, 1]             # coupé après « tous. » puis à 3 mots
+    ass = build_ass(words, 10, 14, "karaoke", "Le secret")
+    assert "PlayResX: 1080" in ass and "Montserrat ExtraBold" in ass
+    assert ass.count("Style: Hook") == 1 and "Le secret" in ass
+    assert "{\\c&H0000D4FF&\\fscx112\\fscy112}SALUT" in ass   # 1er mot surligné en jaune, en majuscules
+    assert "(VA)" in ass                                       # accolades neutralisées (pas de balise ASS injectée)
+    sobre = build_ass(words, 10, 14, "sobre")
+    assert "\\c&H" not in sobre.split("[Events]")[1]
+
+
+def test_crop_filter_follows_shots():
+    from src.protocut.reframe import crop_filter, plan
+    f = crop_filter([(0.0, 0.3), (4.0, 0.7)], 1920, 1080, 1080, 1920)
+    assert f.startswith("crop=608:1080:if(lt(t\\,4.00)\\,272\\,1040):0,scale=1080:1920")
+    assert plan([(0, None)], 0.3) == [(0.0, 0.5)]
+    still = plan([(t / 2, 0.5) for t in range(20)], 0.3)
+    assert len(still) == 1
+
+
+def test_hyperframes_composition():
+    from src.protocut.hyperframes import composition
+    words = [{"w": "Bonjour", "s": 5.0, "e": 5.4}, {"w": "<tous>", "s": 5.5, "e": 5.9}]
+    html = composition(words, {"start": 5.0, "end": 9.0, "hook": "Écoute ça", "title": "T"}, "karaoke")
+    assert 'data-composition-id="main"' in html and 'data-duration="4.0"' in html
+    assert 'src="assets/video.mp4"' in html and 'data-has-audio="true"' in html
+    assert "&lt;TOUS&gt;" in html and 'window.__timelines["main"] = tl' in html
+    assert 'id="hook"' in html
+
+
+def test_parse_range():
+    from src.protocut.router import parse_range
+    assert parse_range("bytes=0-99", 1000) == (0, 99)
+    assert parse_range("bytes=900-", 1000) == (900, 999)
+    assert parse_range("bytes=-100", 1000) == (900, 999)
+    assert parse_range("bytes=2000-", 1000) is None
+    assert parse_range(None, 1000) is None
+
+
+# --------------------------------------------------------------------------- API
+
+@pytest.mark.asyncio
+async def test_not_superadmin_gets_403(pc):
+    async with _client(superadmin=False) as c:
+        assert (await c.get(f"{BASE}/settings")).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_settings_never_return_secrets(pc):
+    async with _client() as c:
+        r = await c.put(f"{BASE}/settings", json={"anthropic_key": "nope"})
+        assert r.status_code == 422
+        r = await c.put(f"{BASE}/settings", json={"anthropic_key": "sk-ant-api03-SECRETSECRET-abcd", "cookies": "# cookies",
+                                                  "clips": 4, "model": "claude-sonnet-5-5"})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["has_key"] and body["key_hint"] == "sk-ant-…abcd" and body["has_cookies"] and body["clips"] == 4
+        assert "SECRET" not in r.text
+        from src.protocut import config, store
+        assert "SECRET" not in config.SETTINGS_FILE.read_text()     # chiffré sur disque
+        assert store.secret("anthropic_key") == "sk-ant-api03-SECRETSECRET-abcd"
+        r = await c.put(f"{BASE}/settings", json={"anthropic_key": ""})   # effacer la clé
+        assert r.json()["has_key"] is False
+
+
+@pytest.mark.asyncio
+async def test_upload_in_chunks_then_job(pc):
+    async with _client() as c:
+        r = await c.post(f"{BASE}/uploads", json={"name": "../../ma vidéo.mp4", "size": 10})
+        uid = r.json()["upload_id"]
+        assert (await c.post(f"{BASE}/jobs", json={"upload_id": uid})).status_code == 409   # incomplet
+        assert (await c.put(f"{BASE}/uploads/{uid}?offset=4", content=b"x")).status_code == 409
+        assert (await c.put(f"{BASE}/uploads/{uid}?offset=0", content=b"01234")).json()["received"] == 5
+        assert (await c.put(f"{BASE}/uploads/{uid}?offset=0", content=b"01234")).json()["received"] == 5   # renvoi
+        assert (await c.put(f"{BASE}/uploads/{uid}?offset=5", content=b"56789")).json()["complete"] is True
+        r = await c.post(f"{BASE}/jobs", json={"upload_id": uid, "clips": 2, "min_sec": 15, "max_sec": 30})
+        assert r.status_code == 200
+        job = r.json()
+        assert job["source"]["file_name"] == "ma vidéo.mp4" and job["options"]["clips"] == 2
+        assert pc == [(job["id"], "full")]
+        listed = (await c.get(f"{BASE}/jobs")).json()["items"]
+        assert [j["id"] for j in listed] == [job["id"]]
+        assert (await c.post(f"{BASE}/jobs", json={"url": "https://x.test/v", "min_sec": 40, "max_sec": 30})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_clip_files_served_by_range_and_edit(pc):
+    from src.protocut import store
+    job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 120, "title": "Vidéo"},
+                        {"clips": 3, "min_sec": 20, "max_sec": 60, "style": "karaoke", "layout": "auto"})
+    jid = job["id"]
+    store.update_job(jid, lambda j: j.update(status="done", clips=[{"id": "c1", "start": 10, "end": 40, "title": "Un titre !",
+                                                                    "hook": "", "status": "done"}]))
+    d = store.job_dir(jid) / "clips" / "c1"
+    d.mkdir(parents=True)
+    (d / "clip.mp4").write_bytes(bytes(range(256)) * 4)
+    async with _client() as c:
+        r = await c.get(f"{BASE}/jobs/{jid}/clips/c1/clip.mp4", headers={"Range": "bytes=1000-"})
+        assert r.status_code == 206 and r.headers["content-range"] == "bytes 1000-1023/1024" and len(r.content) == 24
+        r = await c.get(f"{BASE}/jobs/{jid}/clips/c1/clip.mp4?dl=1")
+        assert r.status_code == 200 and 'filename="un-titre.mp4"' in r.headers["content-disposition"]
+        assert (await c.get(f"{BASE}/jobs/{jid}/clips/c1/source.mp4")).status_code == 404
+        assert (await c.get(f"{BASE}/jobs/..%2Fx/clips/c1/clip.mp4")).status_code == 404
+        r = await c.patch(f"{BASE}/jobs/{jid}/clips/c1", json={"caption": "Nouvelle légende"})
+        assert r.json()["clips"][0]["status"] == "done" and pc == []          # texte seul : pas de re-rendu
+        r = await c.patch(f"{BASE}/jobs/{jid}/clips/c1", json={"end": 45, "style": "pop"})
+        assert r.json()["clips"][0]["status"] == "todo" and pc == [(jid, "render:c1")]
+        assert (await c.patch(f"{BASE}/jobs/{jid}/clips/c1", json={"end": 500})).status_code in (409, 422)
+
+
+def test_auto_clip_count_grows_with_duration():
+    from src.protocut.analyze import auto_count, build_user, heuristic, with_count
+    assert auto_count(120, 20) == 3 and auto_count(600, 20) == 6 and auto_count(1800, 20) == 11
+    assert auto_count(9000, 20) == 15 and auto_count(40, 20) == 1          # jamais plus que la vidéo ne contient
+    o = with_count({"clips": 0, "min_sec": 20, "max_sec": 60}, 600)
+    assert o["auto"] and o["clips"] == 6
+    assert with_count({"clips": 4, "min_sec": 20, "max_sec": 60}, 600) == {"clips": 4, "min_sec": 20, "max_sec": 60, "auto": False}
+    assert "6 au plus" in build_user({"title": "T", "duration": 600}, o)
+    segs = [{"s": i * 5.0, "e": i * 5.0 + 4.8, "t": "Phrase."} for i in range(120)]
+    raw = heuristic({"duration": 600, "peaks": [{"t": 300, "value": 1}]}, segs, o)
+    assert len(raw["clips"]) == 1                                          # Auto + pics : seulement les pics
+
+
+@pytest.mark.asyncio
+async def test_most_popular_parses_videos(monkeypatch):
+    from src.services import youtube_service as yt
+    seen = {}
+
+    def handler(req):
+        seen.update(dict(req.url.params))
+        return httpx.Response(200, json={"items": [
+            {"id": "a1", "snippet": {"title": "Long", "channelTitle": "C", "publishedAt": "2026-12-02T08:00:00Z",
+                                     "thumbnails": {"high": {"url": "https://i.ytimg.com/a1.jpg"}}},
+             "statistics": {"viewCount": "123456"}, "contentDetails": {"duration": "PT12M3S"}, "status": {"license": "creativeCommon"}},
+            {"id": "b2", "snippet": {"title": "Court"}, "statistics": {}, "contentDetails": {"duration": "PT45S"}, "status": {"license": "youtube"}}]})
+    monkeypatch.setattr(yt, "_transport", httpx.MockTransport(handler))
+    items = await yt.most_popular("tok", "FR", "27")
+    assert seen["chart"] == "mostPopular" and seen["regionCode"] == "FR" and seen["videoCategoryId"] == "27"
+    assert items[0]["duration"] == 723 and items[0]["views"] == 123456 and items[0]["license"] == "Creative Commons"
+    assert items[1]["license"] is None
+
+
+@pytest.mark.asyncio
+async def test_trending_needs_a_connected_channel(pc):
+    from src.protocut.router import router
+
+    class _Res:
+        def scalars(self):
+            return self
+
+        def all(self):
+            return []
+
+    class _Db:
+        async def execute(self, *_a, **_k):
+            return _Res()
+
+    app = FastAPI()
+    app.include_router(router)
+
+    async def _db():
+        yield _Db()
+    app.dependency_overrides[get_current_user] = lambda: _User()
+    app.dependency_overrides[get_db] = _db
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        r = await c.get(f"{BASE}/trending?region=FR")
+        assert r.status_code == 409 and "Connectez une chaîne YouTube" in r.json()["detail"]
+        assert (await c.get(f"{BASE}/trending?region=france")).status_code == 422
+
+
+def test_download_falls_back_to_pc_when_youtube_blocks(pc, monkeypatch, tmp_path):
+    """YouTube refuse le serveur → le PC télécharge, cm rapatrie le fichier puis le fait effacer ; sans relais : l'erreur."""
+    from src.protocut import source, store
+    calls = []
+
+    def blocked(url, dest, progress):
+        raise source.SourceError(source.BLOCKED_HINT)
+    monkeypatch.setattr(source, "_download_local", blocked)
+    with pytest.raises(source.SourceError):
+        source.download("https://youtu.be/x", tmp_path / "source.mp4", lambda *a: None)
+
+    store.save_settings({"pc_url": "https://pc.test", "pc_token": "SECRETPC"})
+    states = iter([{"etat": "en_cours", "progres": 0.5}, {"etat": "fini", "taille": 6}])
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append((req.method, req.url.path, req.headers.get("authorization")))
+        if req.method == "POST":
+            return httpx.Response(202, json={"id": "a" * 32, "etat": "attente"})
+        if req.url.path.endswith("/video"):
+            return httpx.Response(200, content="vidéo".encode())
+        if req.method == "DELETE":
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(200, json=next(states))
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(httpx, "request", lambda *a, **k: httpx.Client(transport=transport).request(*a, **{x: y for x, y in k.items() if x != "timeout"}))
+    monkeypatch.setattr(httpx, "stream", lambda *a, **k: httpx.Client(transport=transport).stream(*a, **{x: y for x, y in k.items() if x != "timeout"}))
+    monkeypatch.setattr(source.time, "sleep", lambda s: None)
+    out = source.download("https://youtu.be/x", tmp_path / "source.mp4", lambda *a: None)
+    assert out.read_bytes() == "vidéo".encode()
+    assert [c[:2] for c in calls] == [("POST", "/relais/telechargements"), ("GET", f"/relais/telechargements/{'a' * 32}"),
+                                      ("GET", f"/relais/telechargements/{'a' * 32}"), ("GET", f"/relais/telechargements/{'a' * 32}/video"),
+                                      ("DELETE", f"/relais/telechargements/{'a' * 32}")]
+    assert all(c[2] == "Bearer SECRETPC" for c in calls)
+    assert store.public_settings()["has_pc_token"] and "SECRETPC" not in json.dumps(store.public_settings())
+
+
+@pytest.mark.asyncio
+async def test_pc_url_must_be_https(pc):
+    async with _client() as c:
+        assert (await c.put(f"{BASE}/settings", json={"pc_url": "http://pc.test"})).status_code == 422
+        r = await c.put(f"{BASE}/settings", json={"pc_url": "https://pc.test/", "pc_always": True})
+        assert r.json()["pc_url"] == "https://pc.test" and r.json()["pc_always"] is True

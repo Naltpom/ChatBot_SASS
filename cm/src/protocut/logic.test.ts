@@ -1,0 +1,61 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { THEMES, ago, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, postText, scoreTone } from './logic.ts'
+
+test('fmtTime', () => {
+  assert.equal(fmtTime(75), '1:15')
+  assert.equal(fmtTime(3725), '1:02:05')
+  assert.equal(fmtTime(12.34, true), '0:12.3')
+  assert.equal(fmtTime(null), '–')
+})
+
+test('fmtCount', () => {
+  assert.equal(fmtCount(1234567), '1,2 M')
+  assert.equal(fmtCount(2000000), '2 M')
+  assert.equal(fmtCount(15300), '15 k')
+  assert.equal(fmtCount(1500), '1,5 k')
+  assert.equal(fmtCount(999), '999')
+})
+
+test('licence', () => {
+  assert.equal(licenseLabel('http://creativecommons.org/licenses/by-nc-nd/3.0/'), 'Creative Commons BY-NC-ND')
+  assert.equal(licenseLabel('Creative Commons Attribution license (reuse allowed)'), 'Creative Commons')
+  assert.ok(isFreeLicense('Creative Commons'))
+  assert.ok(!isFreeLicense('Fichier importé'))
+})
+
+test('heatmapPath : aire fermée dans la boîte', () => {
+  const d = heatmapPath([[0, 10, 0.5], [10, 20, 1]], 20, 100, 40)
+  assert.ok(d.startsWith('M0,40 L0,21'))
+  assert.ok(d.includes('L75,2'))
+  assert.ok(d.endsWith('L100,40 Z'))
+  assert.equal(heatmapPath([], 10, 100, 40), '')
+})
+
+test('divers', () => {
+  assert.equal(scoreTone(80), 'ok')
+  assert.equal(scoreTone(55), 'warn')
+  assert.equal(scoreTone(null), 'muted')
+  assert.equal(durationIndex(20, 60), 1)
+  assert.equal(durationIndex(20, 61), -1)
+  assert.ok(looksLikeUrl('https://www.youtube.com/watch?v=abc'))
+  assert.ok(!looksLikeUrl('podcast entrepreneur'))
+  assert.equal(postText(' Une légende ', ['#a', '#b']), 'Une légende\n\n#a #b')
+})
+
+test('autoClips suit la durée', () => {
+  assert.deepEqual([120, 600, 1800, 9000].map(d => autoClips(d, 20)), [3, 6, 11, 15])
+  assert.equal(autoClips(40, 20), 1)
+})
+
+test('thèmes et ancienneté', () => {
+  assert.equal(THEMES[0].id, 'trend')
+  assert.equal(new Set(THEMES.map(t => t.id)).size, THEMES.length)
+  assert.ok(THEMES.slice(1).every(t => t.fr && t.world))
+  assert.equal(themeQuery('humour', 'world'), 'stand up comedy')
+  assert.equal(themeQuery('trend', 'fr'), null)
+  const now = Date.parse('2026-12-02T12:00:00Z')
+  assert.equal(ago('2026-12-02T09:00:00Z', now), 'il y a 3 h')
+  assert.equal(ago('2026-11-28T12:00:00Z', now), 'il y a 4 j')
+  assert.equal(ago(null, now), '')
+})

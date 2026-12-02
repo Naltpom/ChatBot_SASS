@@ -163,6 +163,8 @@ const EN: Record<string, string> = {
 
   // ---- User stories (/admin/user-stories)
   'User stories': 'User stories',
+  'Proto Cut': 'Proto Cut',
+  'Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).': 'Prototype: a long video becomes captioned vertical clips (Whisper, Claude, 9:16 render).',
   '{n} idées': '{n} ideas',
   '1 idée': '1 idea',
   '{n} prévues': '{n} planned',
