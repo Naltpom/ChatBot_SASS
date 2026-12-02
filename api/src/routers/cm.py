@@ -305,7 +305,13 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         # Fonctions ouvertes pour cette personne (étiquettes des commentaires : docs/CM_FLAGS.md §6).
         # references : références des publications (services/cm_references.py) ; agent_status : « Traité MCP »
         # (agent_*, filtre agent=, POST /inbox/comments/{id}/agent-done), séparé du statut « Traité interface ».
-        "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True},
+        # dm_routine : messages privés par id de la personne et commentaire d'appel (docs/CM_ROUTINES.md §5 quater) ; toujours
+        # vrai une fois déployé (sonde de déploiement de claude-cloud).
+        # stats_v2 : reach / avg_watch_ms / interactions et filtre external_id de GET /videos, GET
+        # /accounts/instagram/{id}/audience ; copyright_check : GET /accounts/instagram/{id}/copyright
+        # (docs/CM_ROUTINES.md §11).
+        "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True,
+                     "dm_routine": True, "stats_v2": True, "copyright_check": True},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
         "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),
@@ -524,6 +530,158 @@ async def sync_account(platform: PlatformName, account_id: int,
     return cm.account_view(platform, acc, stat)
 
 
+# Bilans des routines (docs/CM_ROUTINES.md §11) : audience et droits musicaux d'un compte Instagram, lus par cm avec
+# son propre jeton (claude-cloud n'a plus de jeton Instagram direct). Lecture seule, rôle « Lecture seule » suffisant
+# (comme GET /videos) ; compte hors du périmètre : 404. Réponses gardées en mémoire (une par processus) pour ne pas
+# rappeler Instagram à chaque passage d'une routine.
+_IG_AUDIENCE_CACHE: dict[int, tuple[datetime, dict]] = {}
+_IG_AUDIENCE_TTL = timedelta(hours=24)
+_IG_AUDIENCE_REFRESH_MIN = timedelta(minutes=15)
+_IG_COPYRIGHT_CACHE: dict[tuple, tuple[datetime, dict]] = {}
+_IG_COPYRIGHT_TTL = timedelta(minutes=10)
+# Lectures chez Instagram (réponses pas gardées) par compte : au plus _IG_COPYRIGHT_READS par _IG_COPYRIGHT_WINDOW,
+# quels que soient days et media_id (le quota Graph du compte sert aussi aux publications, réponses et messages).
+_IG_COPYRIGHT_READS = 6
+_IG_COPYRIGHT_WINDOW = timedelta(minutes=10)
+_IG_COPYRIGHT_HITS: dict[int, list[datetime]] = {}
+# Champ copyright_check_information refusé pour la liste ET pour chaque vidéo d'un compte : plus redemandé pour ce
+# compte pendant 24 h (liste lue sans le champ seulement, aucune lecture une à une).
+_IG_COPYRIGHT_FIELD_OFF: dict[int, datetime] = {}
+_IG_COPYRIGHT_FIELD_OFF_FOR = timedelta(hours=24)
+
+
+async def _visible_ig_account(db: AsyncSession, user: User, org_id: Optional[int], account_id: int) -> InstagramAccount:
+    tenant = await _tenant(db, user, org_id)
+    accounts, _ = await _tenant_index(db, tenant)
+    acc = next((a for p, a in accounts if p == "instagram" and a.id == account_id), None)
+    if acc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram introuvable.")
+    return acc
+
+
+async def _ig_read_error(db: AsyncSession, acc: InstagramAccount, e: "ig.InstagramError") -> Optional[HTTPException]:
+    """Jeton refusé -> 409 reconnect_required ; trop de requêtes / panne -> 502 platform_error ; le reste (chiffre
+    refusé pour ce compte) -> None : réponse `available: false`."""
+    adapter = platforms.get("instagram")
+    if e.code == "invalid_token":
+        return await adapter.routine_error(db, acc, e, "comments_ig")
+    if e.code == "rate_limited" or e.transient:
+        return HTTPException(status.HTTP_502_BAD_GATEWAY, {"code": "platform_error", "message": e.describe()})
+    return None
+
+
+def _cache_put(cache: dict, key, value, cap: int = 500) -> None:
+    cache[key] = (utcnow(), value)
+    if len(cache) > cap:
+        cache.pop(next(iter(cache)))
+
+
+@router.get("/accounts/instagram/{account_id}/audience")
+async def instagram_audience(account_id: int, org_id: Optional[int] = Query(None), refresh: bool = False,
+                             db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Abonnés en ligne par heure (Instagram `online_followers`, période « lifetime ») : `hours` = {"0".."23": n}
+    du dernier jour rendu, heures dans le fuseau `timezone` (America/Los_Angeles, celui d'Instagram) ; `days` = tous
+    les jours rendus. Gardé 24 h (`refresh=1` : relu, pas plus d'une fois par 15 min). `available: false` + `reason` :
+    `routine` (compte sans jeton), `scope` (permission des statistiques pas donnée : reconnecter), `no_data` (rien
+    rendu : moins de 100 abonnés, ou compte trop récent), `unavailable` (+ `message` : refusé par Instagram)."""
+    acc = await _visible_ig_account(db, user, org_id, account_id)
+    if acc.mode != IG_MODE_API:
+        return {"available": False, "reason": "routine", "account_id": acc.id}
+    if not ig.has_scope(acc, ig.SCOPE_INSIGHTS):
+        return {"available": False, "reason": "scope", "account_id": acc.id}
+    now = utcnow()
+    hit = _IG_AUDIENCE_CACHE.get(acc.id)
+    if hit and now - hit[0] < (_IG_AUDIENCE_REFRESH_MIN if refresh else _IG_AUDIENCE_TTL):
+        return hit[1]
+    token = await platforms.get("instagram").routine_token(db, acc)
+    try:
+        data = await ig.online_followers(token, str(acc.ig_user_id))
+    except ig.InstagramError as e:
+        err = await _ig_read_error(db, acc, e)
+        if err is not None:
+            raise err
+        out = {"available": False, "reason": "unavailable", "message": e.describe(), "account_id": acc.id,
+               "updated_at": cm.iso(now)}
+        _cache_put(_IG_AUDIENCE_CACHE, acc.id, out)
+        return out
+    if not data["hours"]:
+        out = {"available": False, "reason": "no_data", "account_id": acc.id, "updated_at": cm.iso(now)}
+    else:
+        out = {"available": True, "account_id": acc.id, "metric": "online_followers",
+               "timezone": ig.ONLINE_FOLLOWERS_TZ, "hours": data["hours"], "end_time": data["end_time"],
+               "days": data["days"], "updated_at": cm.iso(now)}
+    _cache_put(_IG_AUDIENCE_CACHE, acc.id, out)
+    return out
+
+
+@router.get("/accounts/instagram/{account_id}/copyright")
+async def instagram_copyright(account_id: int, org_id: Optional[int] = Query(None),
+                              days: int = Query(7, ge=1, le=30),
+                              media_id: Optional[str] = Query(None, pattern=r"^[0-9]{1,40}$"),
+                              db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Contrôle des droits musicaux fait par Instagram (champ `copyright_check_information` de chaque vidéo) : vidéos
+    publiées ces `days` derniers jours (100 au plus), ou la seule vidéo `media_id` du compte. Par vidéo : `check_status`
+    (statut du contrôle chez Instagram, null si le champ n'est pas rendu : `field_present: false`, pas une alerte),
+    `matches_found`, `matches` [{title, author, actions}], `titles`, `actions` (MUTE, BLOCK…), `muted` (son coupé par
+    un ayant droit), `blocked` (vidéo bloquée), `field_refused` (champ refusé par Instagram pour cette vidéo : inconnu,
+    pas « propre »). `field_refused: true` au niveau de la réponse : Instagram a refusé le champ (liste relue sans lui,
+    vidéos relues une à une ; refusé partout : plus redemandé pendant 24 h pour ce compte, `field_off_until`).
+    `truncated: true` : plus de 100 vidéos dans la fenêtre, les plus récentes seulement. Archiver une vidéo reste
+    impossible par l'API. Gardé 10 min ; au plus 6 lectures chez Instagram par compte et par 10 min (sinon 429
+    too_many_requests + Retry-After). `available: false` + `reason: "routine"` pour un compte sans jeton ;
+    409 reconnect_required ; 403 permission_pending (permission absente) ; 404 media_not_found (vidéo introuvable) ;
+    502 platform_error (trop de requêtes, panne : rien n'est présenté comme « sans le champ »)."""
+    acc = await _visible_ig_account(db, user, org_id, account_id)
+    if acc.mode != IG_MODE_API:
+        return {"available": False, "reason": "routine", "account_id": acc.id, "items": []}
+    key = (acc.id, days, media_id)
+    now = utcnow()
+    hit = _IG_COPYRIGHT_CACHE.get(key)
+    if hit and now - hit[0] < _IG_COPYRIGHT_TTL:
+        return hit[1]
+    recent = [t for t in _IG_COPYRIGHT_HITS.get(acc.id, []) if now - t < _IG_COPYRIGHT_WINDOW]
+    if len(recent) >= _IG_COPYRIGHT_READS:
+        wait = max(1, int((_IG_COPYRIGHT_WINDOW - (now - recent[0])).total_seconds()) + 1)
+        _IG_COPYRIGHT_HITS[acc.id] = recent
+        msg = "Trop de contrôles des droits pour ce compte : réessayez dans quelques minutes."
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            {"code": "too_many_requests", "retry_after": wait, "message": msg},
+                            headers={"Retry-After": str(wait)})
+    _IG_COPYRIGHT_HITS[acc.id] = recent + [now]
+    if len(_IG_COPYRIGHT_HITS) > 500:
+        _IG_COPYRIGHT_HITS.pop(next(iter(_IG_COPYRIGHT_HITS)))
+    off_until = _IG_COPYRIGHT_FIELD_OFF.get(acc.id)
+    field_off = off_until is not None and off_until > now
+    token = await platforms.get("instagram").routine_token(db, acc)
+    refused, truncated = False, False
+    try:
+        if media_id:
+            raw = [await ig.copyright_media(token, media_id)]
+            refused = bool(raw[0].get("_field_refused"))
+        else:
+            got = await ig.copyright_recent(token, str(acc.ig_user_id), now - timedelta(days=days), field_off=field_off)
+            raw, refused, truncated = got["media"], got["field_refused"], got["truncated"]
+            if got["field_refused_everywhere"] and not field_off:
+                _IG_COPYRIGHT_FIELD_OFF[acc.id] = now + _IG_COPYRIGHT_FIELD_OFF_FOR
+    except ig.InstagramError as e:
+        err = await _ig_read_error(db, acc, e)
+        if err is not None:
+            raise err
+        if e.code == "scope_missing":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "permission_pending", "message": e.describe()})
+        if media_id and e.code in ("no_access", "ig_100"):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, {"code": "media_not_found", "message": e.describe()})
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, {"code": "platform_error", "message": e.describe()})
+    out = {"available": True, "account_id": acc.id, "days": None if media_id else days, "field_refused": refused,
+           "truncated": truncated,
+           "items": [ig.copyright_view(m) for m in raw if isinstance(m, dict) and m.get("id")],
+           "checked_at": cm.iso(now)}
+    if field_off:
+        out["field_off_until"] = cm.iso(off_until)
+    _cache_put(_IG_COPYRIGHT_CACHE, key, out)
+    return out
+
+
 # Supprimer les données d'un compte déconnecté (services/cm_account_data.py) : aperçu, code, suppression.
 
 class EraseIn(BaseModel):
@@ -579,8 +737,21 @@ def _video_out(v: CmVideo, names: dict) -> dict:
         "title": v.title, "url": v.url, "thumbnail_url": v.thumbnail_url,
         "published_at": cm.iso(v.published_at), "duration_sec": v.duration_sec,
         "views": v.views, "likes": v.likes, "comments": v.comments, "shares": v.shares, "saves": v.saves,
+        # Instagram (Reels) : portée, temps moyen regardé en ms, total des interactions ; null ailleurs ou pas relevé.
+        "reach": v.reach, "avg_watch_ms": v.avg_watch_ms, "interactions": v.interactions,
         "via_chapote": v.target_id is not None, "stats_updated_at": cm.iso(v.stats_updated_at),
     }
+
+
+async def _video_refs(db: AsyncSession, tenant: Tenant, videos) -> dict:
+    """{id de la cible: ref du post} des vidéos publiées par cm, seulement pour les posts du périmètre (`ref` d'un post
+    d'un autre tiroir jamais montré)."""
+    tids = {v.target_id for v in videos if v.target_id}
+    if not tids:
+        return {}
+    rows = (await db.execute(select(CmTarget.id, CmPost.ref).join(CmPost, CmPost.id == CmTarget.post_id)
+                             .where(CmTarget.id.in_(tids), tenant.where(CmPost), CmPost.ref.is_not(None)))).all()
+    return {tid: ref for tid, ref in rows}
 
 
 async def _tenant_index(db: AsyncSession, tenant: Tenant, group_id: Optional[int] = None):
@@ -653,16 +824,26 @@ async def list_videos(org_id: Optional[int] = Query(None), platform: Optional[Pl
                       order: Literal["asc", "desc"] = Query(None),
                       q: Optional[str] = Query(None, max_length=100),
                       group_id: Optional[int] = Query(None), days: Optional[int] = Query(None, ge=1, le=365),
+                      external_id: Optional[list[str]] = Query(None),
                       limit: int = Query(50, ge=1, le=200), cursor: Optional[str] = Query(None, max_length=300),
                       response: Response = None, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     """Vidéos relevées : recherche (titre), tri dans les deux sens, pages par curseur (X-Next-Cursor).
-    Tout est fait en SQL (index d'expression par tri) : tient sur des millions de vidéos."""
+    Tout est fait en SQL (index d'expression par tri) : tient sur des millions de vidéos.
+    `external_id` : id(s) de la vidéo chez la plateforme (répété ou séparé par des virgules, 200 au plus), pour relire
+    les chiffres de vidéos précises sans tout parcourir. Chaque vidéo porte `ref` (référence du post cm qui l'a
+    publiée, null sinon)."""
     order = order or ("asc" if sort == "title" else "desc")
     tenant = await _tenant(db, user, org_id)
     accounts, names = await _tenant_index(db, tenant, group_id)
     key = _video_sort_key(sort, order).label("_k")
     conds = [_account_filter(CmVideo, accounts, platform, account_id)]
+    if external_id:
+        ids = list(dict.fromkeys(x.strip() for raw in external_id for x in raw.split(",") if x.strip()))
+        if len(ids) > 200 or any(len(x) > 200 for x in ids):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "external_id : 200 identifiants au plus.")
+        if ids:
+            conds.append(CmVideo.external_id.in_(ids))
     if days:
         conds.append(CmVideo.published_at >= utcnow() - timedelta(days=days))
     pattern = paging.like(q)
@@ -671,7 +852,8 @@ async def list_videos(org_id: Optional[int] = Query(None), platform: Optional[Pl
     stmt = paging.apply(select(CmVideo, key).where(*conds), key, VIDEO_SORTS[sort], CmVideo.id, order, cursor, limit)
     rows = list((await db.execute(stmt)).all())
     rows = paging.page(response, rows, limit, lambda r: r[1], lambda r: r[0].id, cursor)
-    return [_video_out(v, names) for v, _ in rows]
+    refs = await _video_refs(db, tenant, [v for v, _ in rows])
+    return [{**_video_out(v, names), "ref": refs.get(v.target_id)} for v, _ in rows]
 
 
 def _embed(v: CmVideo) -> Optional[str]:
@@ -704,9 +886,11 @@ async def video_sheet(video_id: int, org_id: Optional[int] = Query(None),
                         if (x.platform, x.account_id) in allowed] or [v]
     counts = dict((await db.execute(select(CmComment.media_id, func.count()).where(
         CmComment.media_id.in_([x.external_id for x in siblings])).group_by(CmComment.media_id))).all())
-    rows = [{**_video_out(x, names), "embed": _embed(x), "comments_stored": counts.get(x.external_id, 0)} for x in siblings]
+    refs = await _video_refs(db, tenant, siblings)
+    rows = [{**_video_out(x, names), "ref": refs.get(x.target_id), "embed": _embed(x),
+             "comments_stored": counts.get(x.external_id, 0)} for x in siblings]
     total = {f: (sum(getattr(x, f) or 0 for x in siblings) if any(getattr(x, f) is not None for x in siblings) else None)
-             for f in ("views", "likes", "comments", "shares", "saves")}
+             for f in ("views", "likes", "comments", "shares", "saves", "reach", "interactions")}
     asset = None
     if post and post.asset_id:
         a = await db.get(CmAsset, post.asset_id)

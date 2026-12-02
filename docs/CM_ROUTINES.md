@@ -479,6 +479,92 @@ Porte : `CM_FLAGS_OPEN` faux et propriétaire du tiroir ni « staff » ni dans `
 le reste de la boîte marche comme avant. Un périmètre combiné (`?scope=`) est en lecture seule : étiqueter avec
 `scope` → 403.
 
+## 5 quater. Messages privés et commentaire d'appel (routine)
+Pour la routine des partitions (commentaire « SHEET » → message privé), sans jeton Instagram côté claude-cloud : tout
+passe par la connexion officielle du compte dans cm (mode api, permissions `instagram_business_manage_messages` et
+`instagram_business_manage_comments`). Instagram seulement. Routes sous `https://cm.chapote.fr/api/cm`, même
+authentification que le reste (cookie, ou `Authorization: Bearer <CM_SERVICE_TOKEN>` au nom de
+`CM_SERVICE_USER_EMAIL`) ; `org_id` facultatif comme ailleurs (section 0). Droits : lire = voir le compte ; écrire
+(B et C en envoi, D) = « Peut publier » ou Admin sur le compte (`require_account(edit)`), sinon 403 (partage en Lecture
+seule). Compte inconnu, déconnecté ou hors de mon périmètre : 404. Code : `routers/cm_inbox.py` (routes),
+`services/platforms/instagram.py` (`dm_lookup`, `dm_send_to`, `comment_own_media`), `services/instagram_service.py`
+(appels Graph) ; tests `api/tests/test_cm_dm_routine.py`.
+
+**Sonde de déploiement (E)** : `GET /config` → `features.dm_routine: true` (toujours vrai une fois déployé ; absent =
+version d'avant, ne pas appeler les routes ci-dessous).
+
+**A. Auteur d'un commentaire** : chaque commentaire rendu par `GET /inbox/comments` et `GET /inbox/comments/{id}/thread`
+gagne `author_id` : l'id Instagram de la personne qui a écrit (IGSID, `from.id` de l'API ou `user_id` remonté par la
+routine), `null` s'il est inconnu. C'est l'id à passer en `user_id` / `recipient_id` ci-dessous.
+
+**B. Lire la conversation avec une personne** :
+`GET /inbox/dm/lookup?platform=instagram&account_id=<id cm du compte>&user_id=<id Instagram>` →
+```json
+{"conversation_id": "aWdfZA…", "messages": [
+   {"id": "m_1", "text": "SHEET please", "at": "2026-12-02T09:14:00Z", "from_id": "1784…555", "mine": false,
+    "attachments": []},
+   {"id": "m_2", "text": "", "at": "2026-12-02T09:20:00Z", "from_id": "1784…001", "mine": true,
+    "attachments": [{"type": "file", "url": "https://…"}]}],
+ "can_write": true, "follows": true}
+```
+- `user_id` : chiffres seulement (IGSID), sans espace → `422` sinon. Seule une conversation dont `user_id` est
+  participant est rendue (jamais le fil d'une autre personne).
+- `messages` : du plus ancien au plus récent, 50 au plus ; `at` en ISO 8601 UTC (« Z », comme les autres dates de cm) ;
+  `mine` = écrit par le compte ; `attachments` :
+  `[{type: image|video|file|<type Instagram>, url|null}]`. Personne qui n'a jamais écrit au compte :
+  `{"conversation_id": null, "messages": [], "can_write": false, …}`.
+- `can_write` : fenêtre de 24 h ouverte (dernier message de la personne il y a moins de 24 h ; les messages du compte,
+  sous son id ou son id app-scoped, ne comptent jamais).
+- `follows` : `is_user_follow_business` de l'API Instagram (la personne suit-elle le compte ?) ; `null` quand Instagram
+  refuse de le dire (pas encore de consentement : la personne n'a pas écrit au compte, erreur 230 ; ou toute autre
+  erreur de l'API) — jamais une erreur de la route.
+- Erreurs : `platform` autre qu'`instagram` → `400 {"detail": {"code": "platform_unsupported", "message"}}` ; compte
+  géré par la routine ou sans la permission « messages » → `403 {"detail": {"code": "permission_pending", "message"}}` ;
+  compte à reconnecter → `409 {"detail": {"code": "reconnect_required", "message"}}` (jeton absent ou expiré, **ou
+  refusé par Meta** : code 190, mot de passe changé, « session invalidée » ; cm marque alors le compte « à
+  reconnecter » et efface le jeton, comme au relevé : ne pas réessayer avant la reconnexion) ; Instagram en échec →
+  `502 {"detail": {"code": "platform_error", "message"}}` (transitoire : réessayer plus tard).
+
+**C. Envoyer un message privé par l'id de la personne** :
+`POST /inbox/dm/send?platform=instagram&account_id=<id>` `{"recipient_id": "<id Instagram>", "text": "…"}` (≤ 1000
+caractères) **ou** `{"recipient_id": "…", "attachment": {"type": "image"|"file", "url": "https://…"}}` (`file` = PDF ;
+Instagram télécharge le fichier au lien donné, qui doit être public) → `200 {"message_id": "…"}`.
+- Exactement l'un des deux, `text` (non vide) ou `attachment` : sinon `422` (aussi : lien non `https://`, autre type,
+  `recipient_id` autre que des chiffres).
+- Pas besoin d'id de conversation : cm lit la conversation du compte avec la personne pour la fenêtre de 24 h. Fenêtre
+  fermée (dernier message de la personne il y a plus de 24 h, ou elle n'a jamais écrit) →
+  `409 {"detail": {"code": "dm_window_closed", "message": "Instagram n'autorise une réponse que dans les 24 h …"}}`.
+- Même limite de débit que les réponses de la boîte (300 envois par heure et par tiroir, `rl:cmreply:`) → `429`.
+- Instagram refuse l'envoi (demande de message pas acceptée, personne indisponible, quota…) →
+  `502 {"detail": {"code": "platform_error", "message"}}` ; mêmes `400` / `403` / `404` / `409 reconnect_required` que B.
+- `POST /inbox/conversations/{conversation_id}/send?account_id=` (envoi depuis une conversation, site et app) accepte le
+  même `attachment` : `text` devient facultatif, exactement l'un des deux (`422` sinon) ; pièce jointe sur Messenger
+  (`platform=facebook`) → `400 attachment_unsupported`. Sur cette route Instagram aussi, la fenêtre fermée est
+  désormais `409 {"detail": {"code": "dm_window_closed", "message"}}` et un refus d'Instagram
+  `502 {"detail": {"code": "platform_error", "message"}}` (avant : `detail` en simple texte, même message ; le site et
+  l'app lisent les deux formes) ; « Compte à reconnecter » reste un `409` en texte sur cette route.
+
+**D. Commentaire d'appel sous sa propre publication** :
+`POST /inbox/media/comment?platform=instagram&account_id=<id>` `{"media_id": "<id Instagram du Reel>", "text": "…"
+(≤ 2200), "pin": true}` → `200 {"id": "<id Instagram du commentaire>", "pinned": false}`. `media_id` : lettres,
+chiffres et `_` seulement (les ids Instagram sont numériques) → `422` sinon.
+- Commentaire de premier niveau écrit par le compte sous l'une de ses publications (Instagram refuse une publication
+  d'un autre compte → `502 platform_error`).
+- `pin: true` : cm essaie de l'épingler ; l'API Instagram ne documente pas l'épinglage, Instagram le refuse le plus
+  souvent → `pinned: false`, ce n'est pas une erreur (épingler à la main dans l'app si besoin).
+- Le commentaire est enregistré aussitôt dans la boîte comme écrit par le compte (statut `ignored`, `own: true`, auteur
+  = le compte) : jamais « à traiter », jamais « À classer », jamais d'étiquette (`own_comment`), jamais de réponse ; il
+  le reste quand cm le relit sous la publication.
+- Compte géré par la routine (pas d'accès API) ou sans la permission « commentaires » → `403 permission_pending` ;
+  jeton absent, expiré ou refusé par Meta → `409 reconnect_required` (comme B) ; texte vide → `422` ; même limite de
+  débit que C (`429`).
+
+**Déroulé type (partitions)** : `GET /inbox/comments?…` → commentaire « SHEET » avec `author_id` ;
+`GET /inbox/dm/lookup?…&user_id=<author_id>` → `can_write` et `follows` ; si `can_write` : `POST /inbox/dm/send` (texte,
+puis `attachment` `file` du PDF) ; sinon réponse privée au commentaire (`POST /comments/{id}/private-reply`, 7 jours,
+une seule fois) ou réponse publique. Après publication d'un Reel : `POST /inbox/media/comment` avec l'appel « Comment
+SHEET… ».
+
 ## 6. Vidéos rangées dans le Drive (`infos.json`)
 Un dossier de vidéo peut contenir `infos.json` (`compte`, `id`, `titre`, `heure`, `statut`, `reserve`, `publie_le`,
 `plateformes: {instagram|tiktok|youtube: {lien|permalink|url|media_id|video_id, …}}`). À chaque relecture du dossier :
@@ -623,3 +709,92 @@ Limites : `CM_MAX_UPLOAD_MB` par vidéo, nombre de publications par jour et par 
 YouTube : `YOUTUBE_DAILY_POSTS` envois par 24 h et par espace (50 par défaut), et 100 envois par jour pour tout le projet Google.
 Création de publications : `CM_DAILY_POSTS` par espace et par 24 h glissantes (150 par défaut ; seules les publications
 réellement créées comptent, pas les tentatives refusées) → au-delà, `429`.
+
+## 11. Chiffres des bilans, audience et droits musicaux (routines, 02/12/2026)
+Pour les bilans de claude-cloud (`instagram.py insights / bilan / media / boutique-stats / droits`,
+`analyse_compte.py`) sans jeton Instagram direct : cm relève les chiffres avec la connexion officielle de chaque
+compte (mode api) et les rend par les routes ci-dessous. Même authentification que le reste (cookie, ou
+`Authorization: Bearer <CM_SERVICE_TOKEN>`) ; `org_id` facultatif (section 0). Lecture seule : le rôle « Lecture
+seule » suffit ; compte inconnu, déconnecté ou hors de mon périmètre : `404` (rien n'est demandé à Instagram). Code :
+`routers/cm.py` (`list_videos`, `instagram_audience`, `instagram_copyright`), `services/instagram_service.py`
+(`media_insights`, `_extra_insights`, `online_followers`, `copyright_recent`, `copyright_view`),
+`services/platforms/instagram.py` (`sync_stats`) ; tests `api/tests/test_cm_stats_v2.py`.
+
+**Sondes** : `GET /config` → `features.stats_v2: true` (A, B, C) et `features.copyright_check: true` (D). Absentes :
+cm d'avant, garder l'ancien chemin.
+
+**A. Chiffres de chaque Reel** : `GET /videos?platform=instagram&account_id=<id cm>&days=&sort=&limit≤200&cursor=`
+(pages : en-tête `X-Next-Cursor`). Chaque vidéo : `id`, `external_id` (id du média Instagram), `url` (permalink),
+`published_at` (ISO UTC), `duration_sec`, `views`, `likes`, `comments`, `shares`, `saves`, et depuis `stats_v2` :
+- `reach` (comptes touchés), `avg_watch_ms` (temps moyen regardé d'un Reel, `ig_reels_avg_watch_time`, en
+  millisecondes), `interactions` (`total_interactions`) ; `null` = pas encore relevé ou refusé par Instagram pour ce
+  média (anciens Reels) ; toujours `null` hors Instagram ;
+- `ref` : référence du post cm qui a publié la vidéo (`"<compte>/<id>"`), `null` pour un Reel publié hors de cm ou par
+  un post d'un autre tiroir ;
+- `stats_updated_at` : dernier relevé. Relevé : chaque heure (`CM_STATS_EVERY_HOURS`), j'aime et commentaires de tous
+  les Reels (500 au plus), vues / portée / temps regardé pour 60 Reels par relevé (d'abord ceux jamais mesurés, puis
+  les 15 plus récents, puis les plus anciennement relevés) ; `POST /accounts/instagram/{id}/sync` force un relevé
+  (droit « Peut publier », 6 par heure, relevé complet 1 par heure).
+
+Filtre `external_id` : un ou plusieurs ids de médias (répété `?external_id=a&external_id=b` ou séparés par des
+virgules), 200 au plus (`400` au-delà) : les chiffres d'un Reel précis sans tout parcourir (remplace `instagram.py
+media --media-id`). `GET /videos/{id}/sheet` rend les mêmes champs par plateforme (`ref` compris, même règle du
+tiroir), et `totals.reach` / `totals.interactions`.
+
+Les chiffres en plus partent dans une requête Instagram à part (la requête principale `views,shares,saved,reach` ne
+change pas ; refusée, chaque chiffre est redemandé seul, portée comprise). `avg_watch_ms` n'est demandé que pour un
+Reel (`media_product_type` REELS) : `null` pour une vidéo du fil. Seul un refus du chiffre lui-même (erreur #100)
+compte : un chiffre refusé 20 fois de suite **pour un compte** n'est plus demandé pour ce compte pendant 24 h (les
+autres comptes ne sont pas touchés) ; trop de requêtes, panne, réseau ou permission absente ne comptent jamais (et
+pendant une limite de requêtes d'Instagram, le relevé s'arrête de demander des chiffres jusqu'au suivant).
+
+**B. Abonnés** : `GET /accounts` → compte `instagram` (et `tiktok`, `youtube`) : `stats.followers`, `stats.views`,
+`stats.likes`, `stats.videos`, `stats.updated_at`, `stats.error`, `stats.delta_followers` ; état de la connexion :
+`status` (`connected` | `expired` | `update_permissions` | `disconnected`), `needs_reconnect`, `missing_scopes`. cm
+renouvelle lui-même les jetons : plus de date d'expiration à suivre côté routine.
+
+**C. Audience (abonnés en ligne par heure)** : `GET /accounts/instagram/{id}/audience[?refresh=1]` →
+```json
+{"available": true, "account_id": 3, "metric": "online_followers", "timezone": "America/Los_Angeles",
+ "hours": {"0": 12, "1": 8, "…": 0, "23": 30}, "end_time": "2026-12-01T08:00:00+0000",
+ "days": [{"end_time": "2026-11-30T08:00:00+0000", "hours": null}, {"end_time": "…", "hours": {"0": 12}}],
+ "updated_at": "2026-12-02T10:00:00Z"}
+```
+- `hours` : dernier jour non vide rendu par Instagram (`online_followers`, période `lifetime`), heures **dans le
+  fuseau du Pacifique** (`timezone`), à convertir côté routine ; `days` : tous les jours rendus.
+- Gardé 24 h par cm ; `refresh=1` relit, pas plus d'une fois par 15 min.
+- `available: false` + `reason` : `routine` (compte sans jeton), `scope` (permission des statistiques pas donnée :
+  reconnecter), `no_data` (rien rendu : moins de 100 abonnés, compte trop récent), `unavailable` (+ `message` :
+  refusé par Instagram). `409 {code: "reconnect_required"}` : jeton refusé (compte marqué à reconnecter) ; `502
+  {code: "platform_error"}` : trop de requêtes ou panne d'Instagram.
+
+**D. Droits musicaux** : `GET /accounts/instagram/{id}/copyright?days=7` (1 à 30 ; vidéos publiées pendant ces jours,
+100 vidéos au plus, photos et carrousels non comptés ; plus que ça : les plus récentes et `truncated: true`)
+ou `?media_id=<id du média>` (une vidéo du compte, quel que soit son âge) →
+```json
+{"available": true, "account_id": 3, "days": 7, "field_refused": false, "truncated": false,
+ "checked_at": "2026-12-02T10:00:00Z",
+ "items": [{"media_id": "1801…", "permalink": "https://www.instagram.com/reel/…/", "published_at": "2026-12-01T…+0000",
+            "media_type": "VIDEO", "media_product_type": "REELS", "field_present": true, "field_refused": false,
+            "check_status": "completed", "matches_found": true,
+            "matches": [{"title": "Song", "author": "Label", "actions": ["MUTE"]}],
+            "titles": ["Song"], "actions": ["MUTE"], "muted": true, "blocked": false}]}
+```
+- Lu par cm avec son jeton : champ `copyright_check_information` de l'objet IG Media (statut du contrôle, ayants droit
+  trouvés, politique de chaque ayant droit : `MUTE` = son coupé, `BLOCK` = vidéo bloquée). `titles` = `content_title`,
+  sinon `author`, sinon « ? ».
+- `field_present: false` / `check_status: null` : Instagram ne rend pas le champ pour ce média : **pas une alerte**.
+- `field_refused: true` sur une vidéo : Instagram a refusé le champ pour elle (rendue sans : **inconnu**, ni alerte
+  ni « propre »). Sur la réponse : Instagram a refusé la liste avec ce champ ; cm l'a relue sans, puis chaque vidéo
+  seule ; refusé pour la liste ET pour chaque vidéo : plus redemandé pour ce compte pendant 24 h (liste sans le champ
+  seulement, `field_off_until`). Une panne, une limite de requêtes ou une permission absente n'est jamais présentée
+  comme « champ absent » : la route répond en erreur.
+- Gardé 10 min ; au plus 6 lectures chez Instagram par compte et par 10 min, toutes requêtes confondues (au-delà :
+  `429 {code: "too_many_requests", retry_after}` + en-tête `Retry-After`). `media_id` : chiffres seulement (`422`
+  sinon) ; média introuvable pour ce compte : `404 {code: "media_not_found"}` ; permission absente : `403
+  {code: "permission_pending"}`. Compte sans jeton : `available: false`, `reason: "routine"`. `409
+  reconnect_required`, `502 platform_error` comme en C.
+- Archiver ou supprimer la musique d'une vidéo reste impossible par l'API : à faire à la main dans l'app.
+- Correspondance avec `instagram.py droits` : `controle` ← `check_status` (`"inconnu (champ absent)"` si
+  `field_present` est faux), `correspondances` ← `matches_found`, `titres` ← `titles`, `actions`, `sourdine` ← `muted`,
+  `bloquee` ← `blocked`, `publie_le` ← `published_at`.

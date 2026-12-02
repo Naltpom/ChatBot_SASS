@@ -280,6 +280,11 @@ class CmVideo(Base):
     comments = Column(BigInteger, nullable=True)
     shares = Column(BigInteger, nullable=True)
     saves = Column(BigInteger, nullable=True)
+    # Instagram seulement (Reels, insights) : portée, temps moyen regardé (ms), total des interactions. NULL : pas
+    # encore relevé, ou refusé par Instagram pour ce média (lus par les bilans des routines, docs/CM_ROUTINES.md §11).
+    reach = Column(BigInteger, nullable=True)
+    avg_watch_ms = Column(BigInteger, nullable=True)
+    interactions = Column(BigInteger, nullable=True)
     stats_updated_at = Column(DateTime, nullable=True)
     # STATS_EXPORT : chiffres venus d'un export TikTok Studio (le prochain relevé de l'API les remplace).
     # NULL : chiffres de l'API (jamais écrasés par un export).
