@@ -7,6 +7,7 @@ import { ALL, getCommentsPage, getVideoSheet, PLATFORM_LABEL, type Comment, type
 import { CommentThreads } from '../components/CommentCard'
 import { useMorePages } from '../components/list'
 import { PlatformLogo } from '../components/PlatformLogo'
+import { YouTubeAnalytics } from '../components/YouTubeAnalytics'
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
 import { fmtDate, num } from '../format'
 import { useLoad, useRole, useSession } from '../session'
@@ -35,6 +36,8 @@ export default function VideoSheet() {
     return vals.length ? vals.reduce((a, b) => a + b, 0) : null
   }
   const scope = p === 'all' ? t('toutes plateformes') : PLATFORM_LABEL[p]
+  // Vidéo YouTube de la fiche : analytics privés de la chaîne (rétention, durée moyenne regardée…).
+  const ytVideo = shown.find(v => v.platform === 'youtube') || null
 
   return (
     <>
@@ -99,6 +102,8 @@ export default function VideoSheet() {
                 </div>
               )}
             </section>
+
+            {ytVideo && <YouTubeAnalytics videoId={ytVideo.id} duration={ytVideo.duration_sec} />}
 
             {(d.caption || shown[0]?.published_at) && (
               <section className="col" style={{ gap: 6 }} aria-labelledby="t-leg">

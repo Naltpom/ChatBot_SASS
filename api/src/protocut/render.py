@@ -1,0 +1,152 @@
+"""Rendu d'un clip avec ffmpeg : découpe, recadrage 9:16 (visage, centre ou fond flou), sous-titres brûlés.
+
+Rendu : `clip.mp4` (sous-titres et accroche brûlés, à publier) et son affiche `poster.jpg`. Le projet HyperFrames
+(`hyperframes.zip` : la même vidéo sans texte + la composition HTML) n'est fabriqué qu'à la première demande.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import uuid
+from pathlib import Path
+from typing import Callable, Optional
+
+from . import config, hyperframes, reframe, subtitles
+from .transcribe import words_between
+
+
+class RenderError(Exception):
+    pass
+
+
+def probe_media(path: Path) -> dict:
+    out = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        raise RenderError("Fichier vidéo illisible.")
+    data = json.loads(out.stdout or "{}")
+    v = next((s for s in data.get("streams", []) if s.get("codec_type") == "video" and s.get("disposition", {}).get("attached_pic") != 1), None)
+    if not v:
+        raise RenderError("Aucune piste vidéo dans ce fichier.")
+    rot = 0
+    for sd in v.get("side_data_list") or []:
+        if "rotation" in sd:
+            rot = abs(int(sd["rotation"])) % 180
+    w, h = int(v["width"]), int(v["height"])
+    if rot == 90:
+        w, h = h, w
+    has_audio = any(s.get("codec_type") == "audio" for s in data.get("streams", []))
+    return {"width": w, "height": h, "duration": float(data.get("format", {}).get("duration") or v.get("duration") or 0),
+            "has_audio": has_audio}
+
+
+def run_ffmpeg(args: list[str], duration: float, progress: Optional[Callable[[float], None]] = None, cwd: Optional[Path] = None) -> None:
+    cmd = ["ffmpeg", "-y", "-nostdin", "-v", "error", "-progress", "pipe:1", *args]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd)
+    assert proc.stdout
+    for line in proc.stdout:
+        if progress and line.startswith("out_time_us=") and duration:
+            try:
+                progress(min(int(line.split("=")[1]) / 1e6 / duration, 1.0))
+            except ValueError:
+                pass
+    err = proc.stderr.read() if proc.stderr else ""
+    if proc.wait() != 0:
+        raise RenderError("ffmpeg : " + (err.strip().splitlines() or ["erreur inconnue"])[-1][:300])
+
+
+def make_proxy(src: Path, dest: Path, media: dict) -> None:
+    """Copie légère de la vidéo pour l'éditeur (640 px de large, une image clé par seconde : on s'y déplace vite)."""
+    if dest.exists():
+        return
+    tmp = dest.with_suffix(".tmp.mp4")
+    aud = ["-map", "0:a:0", "-c:a", "aac", "-b:a", "64k", "-ac", "1"] if media.get("has_audio") else []
+    subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-i", str(src), "-map", "0:v:0", "-vf", "scale=640:-2",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-g", "30", "-pix_fmt", "yuv420p", *aud,
+                    "-movflags", "+faststart", str(tmp)], check=False)
+    if tmp.exists() and tmp.stat().st_size > 0:
+        tmp.replace(dest)
+
+
+def video_filter(layout: str, src: Path, start: float, end: float, w: int, h: int, clip: Optional[dict] = None) -> tuple[str, list]:
+    """Graphe ffmpeg de [0:v] vers [v0] (1080×1920) ; rend aussi les plans de cadrage retenus.
+    Cadrages : auto (suit le visage), center/left/right, fixed (`crop_x` 0-1 choisi dans l'éditeur), track (suit la cible
+    `target` {t, x, y, w, h} touchée dans l'éditeur), blur (vidéo entière sur fond flou)."""
+    W, H = config.OUT_W, config.OUT_H
+    clip = clip or {}
+    if layout == "blur" or w / h < 0.75:   # source déjà verticale ou presque : fond flou
+        return (f"[0:v]split=2[bg][fg];[bg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                f"boxblur=28:2,eq=brightness=-0.07[bgb];[fg]scale={W}:-2:flags=lanczos[fgs];"
+                f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1[v0]"), []
+    crop_frac = min(1.0, (h * W / H) / w)
+    if layout == "auto":
+        shots = reframe.plan(reframe.face_centers(src, start, end), crop_frac)
+    elif layout == "track" and clip.get("target"):
+        shots = reframe.plan(reframe.track_centers(src, start, end, clip["target"]), crop_frac, hold=0.8)
+    elif layout == "fixed":
+        half = crop_frac / 2
+        shots = [(0.0, min(max(float(clip.get("crop_x", 0.5)), half), 1 - half))]
+    else:
+        half, x = crop_frac / 2, {"left": 0.3, "right": 0.7}.get(layout, 0.5)
+        shots = [(0.0, min(max(x, half), 1 - half))]
+    return f"[0:v]{reframe.crop_filter(shots, w, h, W, H)}[v0]", shots
+
+
+def placement(clip: dict) -> dict:
+    """Emplacement des sous-titres et de l'accroche : celui du clip (éditeur), sinon celui des réglages."""
+    from . import store
+    s = store.raw_settings()
+    return {k: float(clip.get(k) if clip.get(k) is not None else s.get(k)) for k in ("sub_bottom", "sub_side", "hook_top")}
+
+
+ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p"]
+
+
+def _audio(media: dict) -> list[str]:
+    return ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k"] if media.get("has_audio") else []
+
+
+def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: dict, source: dict,
+                style: str, layout: str, progress: Optional[Callable[[float, str], None]] = None) -> dict:
+    """clip.mp4 (sous-titres et accroche brûlés) + poster.jpg. Le cadrage choisi est gardé (frame.txt) pour refaire
+    à l'identique la version sans texte du projet HyperFrames, fabriquée seulement si on la demande."""
+    progress = progress or (lambda *_: None)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "hyperframes.zip").unlink(missing_ok=True)
+    start, end = float(clip["start"]), float(clip["end"])
+    dur = end - start
+    cw = words_between(words, start, end)
+    (out_dir / "sub.ass").write_text(subtitles.build_ass(cw, start, end, style, clip.get("hook") or "", placement(clip)), "utf-8")
+    progress(0.05, "Cadrage")
+    vf, shots = video_filter(layout, src, start, end, media["width"], media["height"], clip)
+    (out_dir / "frame.txt").write_text(vf, "utf-8")
+    graph = f"{vf};[v0]subtitles=filename=sub.ass:fontsdir={config.FONTS_DIR}[vs]"
+    # -ss et -t avant -i : lecture rapide jusqu'au début, et seulement la durée du clip.
+    args = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src), "-filter_complex", graph,
+            "-map", "[vs]", *_audio(media), *ENC, "-movflags", "+faststart", "clip.mp4"]
+    run_ffmpeg(args, dur, lambda p: progress(0.15 + 0.8 * p, "Rendu"), cwd=out_dir)
+    progress(0.96, "Affiche")
+    subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{min(1.2, dur / 2):.2f}", "-i", "clip.mp4",
+                    "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "4", "poster.jpg"], cwd=out_dir, check=False)
+    size = (out_dir / "clip.mp4").stat().st_size
+    return {"file": "clip.mp4", "size": size, "shots": len(shots) or None, "words": len(cw)}
+
+
+def hyperframes_project(src: Path, out_dir: Path, clip: dict, words: list[dict], media: dict, source: dict) -> Path:
+    """hyperframes.zip du clip (fabriqué à la première demande, puis gardé jusqu'au prochain rendu du clip)."""
+    zpath = out_dir / "hyperframes.zip"
+    if zpath.exists():
+        return zpath
+    vf_file = out_dir / "frame.txt"
+    if not vf_file.exists():
+        raise RenderError("Rendez d'abord le clip.")
+    start, end = float(clip["start"]), float(clip["end"])
+    tag = uuid.uuid4().hex[:8]   # deux demandes en même temps ne se marchent pas dessus
+    base = out_dir / f"base-{tag}.mp4"
+    run_ffmpeg(["-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", str(src), "-filter_complex", vf_file.read_text("utf-8"),
+                "-map", "[v0]", *_audio(media), *ENC, "-movflags", "+faststart", base.name], end - start, cwd=out_dir)
+    tmp = out_dir / f"hyperframes-{tag}.zip.tmp"
+    hyperframes.export_zip(tmp, base, words_between(words, start, end), clip, clip.get("style") or "karaoke", source, placement(clip))
+    tmp.replace(zpath)
+    base.unlink(missing_ok=True)
+    return zpath

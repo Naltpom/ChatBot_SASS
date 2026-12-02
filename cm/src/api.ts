@@ -761,6 +761,9 @@ export interface VideoSheet {
   asset: Asset | null
 }
 export const getVideoSheet = (org: ScopeArg, id: number) => call<VideoSheet>(`/api/cm/videos/${id}/sheet${q(org)}`)
+/** Analytics YouTube d'une vidéo de nos chaînes (rétention, durée moyenne regardée, sources) : youtube-analytics.ts. */
+export const getVideoAnalytics = (id: number, refresh = false) =>
+  call<import('./youtube-analytics.ts').VideoAnalytics>(`/api/cm/videos/${id}/analytics${refresh ? '?refresh=true' : ''}`)
 
 // Partage par groupe, invitations reçues, capacités (docs/CM_ROUTINES.md §10 ; page Partage : ./api/partage.ts)
 export interface GroupShare { id: number; email: string; name?: string | null; role: CmRole; role_label?: string; status: 'pending' | 'accepted' | 'declined'; created_at?: string

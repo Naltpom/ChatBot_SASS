@@ -37,3 +37,11 @@ mcp>=1.20,<2
 # le conteneur de dev prêt à lancer pytest sans installation à la volée.
 pytest==8.4.2
 pytest-asyncio==1.4.0
+# Proto Cut (cm.chapote.fr/admin/proto-cut, src/protocut/) : téléchargement (yt-dlp + deno, son moteur JavaScript
+# pour YouTube), transcription Whisper sur processeur, recadrage sur les visages (OpenCV 4 : ses détecteurs de Haar
+# sont inclus), SDK Anthropic (clé posée dans les réglages de la page).
+yt-dlp[default]>=2026.11.23
+deno>=2.5
+faster-whisper>=1.2,<2
+opencv-python-headless>=4.9,<5
+anthropic>=2.16,<3

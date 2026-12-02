@@ -242,6 +242,7 @@ Un compte « routine » connecté ensuite officiellement garde sa ligne (histori
 | `CM_SERVICE_CLIENT` | nom du client noté sur ce qu'écrit le jeton de service (étiquettes des commentaires : `routine` par défaut) |
 | `CM_FLAGS_OPEN`, `CM_FLAGS_EMAILS` | étiquettes des commentaires (lot 1) : `CM_FLAGS_OPEN` faux par défaut = ouvertes seulement aux tiroirs dont le propriétaire est « staff » ou figure dans `CM_FLAGS_EMAILS` (adresses séparées par des virgules) ; vrai = ouvertes à tous (voir « Commentaires et messages ») |
 | `CM_MEDIA_MAX_GB`, `CM_MAX_UPLOAD_MB`, `CM_STATS_EVERY_HOURS` | plafonds et fréquence des relevés |
+| `CM_STORY_MEDIA_MAX_MB` | réserve des fichiers joints des user stories (1024 Mo par défaut, à part des vidéos) |
 | `TIKTOK_EXTRA_SCOPES` | vide tant que TikTok n'a pas validé les statistiques |
 | `TIKTOK_CM_REDIRECT_URI`, `YOUTUBE_CM_REDIRECT_URI` | vides par défaut (voir ci-dessous) |
 | `INSTAGRAM_CLIENT_ID`, `INSTAGRAM_CLIENT_SECRET`, `INSTAGRAM_REDIRECT_URI` | app Meta (vides = comptes « routine » seulement) |
@@ -737,10 +738,42 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
 - `/admin/user-stories` : carnet des fonctionnalités imaginées qu'on ne fait pas tout de suite (titre, récit
   « En tant que…, je veux…, afin de… », détails en Markdown, domaine, état idée → prévue → en cours → faite /
   abandonnée, priorité). Interne : rien n'est montré aux utilisateurs (`services/cm_user_stories.py`, table
-  `cm_user_stories`).
+  `cm_user_stories`). Depuis le 02/12/2026, c'est un tableau de **tickets** que la routine Claude fait avancer avec
+  le jeton de service pendant le développement (compte du jeton superadmin ; routes `/api/cm/routine/user-stories/…`,
+  docs/CM_ROUTINES.md « User stories (routine) ») :
+  - **Historique** (`cm_user_story_events`) : chaque changement, par l'administration (auteur « human », nom de la
+    personne) ou par la routine (auteur « service », affiché « Claude (jeton de service · <client>) », client
+    `CM_SERVICE_CLIENT`), écrit par le service dans la même transaction : création, état, priorité, champ modifié
+    (un événement par champ), commentaire, fichier ajouté ou retiré, suppression. Une story supprimée garde ses
+    événements (`story_id` vidé, `story_ref` gardé) et un dernier « deleted » avec son titre.
+    `GET /api/cm/admin/user-stories/history[?since=&story_id=&after_id=&before_id=&limit=]` : fil rendu le plus
+    récent d'abord (panneau « Historique » de la page, rafraîchi en direct) ; avec `after_id`/`since`, les `limit`
+    premiers après le curseur (page pleine = il en reste). Création avec un état ou une priorité autres que les
+    défauts : un événement `status`/`priority` de plus (`old_value` vide).
+  - **Commentaires** Markdown (`cm_user_story_comments`) : `POST /api/cm/admin/user-stories/{id}/comments {body}`.
+  - **Fichiers** (`cm_user_story_media`) : images, SVG, PDF, source Mermaid, 10 Mo au plus, type vérifié par le
+    contenu, rangés dans le volume privé `CM_MEDIA_DIR/user_stories/<story>/` (jamais servi par nginx, jamais sous
+    UPLOAD_DIR ; supprimés avec la story, ou si le commit de l'envoi échoue ; réserve propre `CM_STORY_MEDIA_MAX_MB`,
+    1024 Mo, à part des vidéos : 507 pleine, 503 disque presque plein) : `POST /api/cm/admin/user-stories/{id}/media` (multipart `file`, `caption?`,
+    `comment_id?`), `GET|DELETE /api/cm/admin/user-stories/{id}/media/{media_id}` (superadmin seulement ; SVG en
+    pièce jointe sous CSP `sandbox`, `nosniff` partout).
+  - `GET /api/cm/admin/user-stories/{id}` : la story avec ses commentaires, fichiers et historique (frise du détail).
+  - **Page web** (`cm/src/pages/admin/Stories.tsx`, `StoryTicket.tsx`, règles sans React dans `cm/src/stories-live.ts`) :
+    vues tableau, liste et **Historique** (fil de toutes les stories, auteur et changement, lien vers la story ;
+    bouton « Voir les changements plus anciens » par `before_id`) ; au-dessus du tableau, le dernier changement en
+    une ligne. Suivi **en direct** : `history?after_id=<dernier − 20>` toutes les 5 s tant que l'onglet est visible (et
+    dès qu'il le redevient), page après page tant qu'elles sont pleines, doublons écartés (le recouvrement rattrape un
+    événement commité dans le désordre par deux écritures simultanées) ; un changement recharge le tableau et la story ouverte (le formulaire suit, sauf
+    modifications non enregistrées). Détail d'une story : bloc « Suivi » sous le texte, frise du plus ancien au plus
+    récent (changements, commentaires en Markdown, fichiers ; un fichier joint à un commentaire s'affiche dedans),
+    puis la boîte de commentaire (Écrire/Aperçu, Ctrl+Entrée) et la zone de dépôt (glisser, choisir ou coller une
+    capture ; légende par fichier ; envoyés avec le commentaire, `comment_id`, ou seuls). Les fichiers sont lus avec
+    la session (`fetch` → adresse `blob:`), jamais par une adresse publique : images et SVG en aperçu `<img>` (un SVG
+    n'est jamais ouvert dans un onglet, seulement téléchargé), PDF ouvert dans un onglet ou téléchargé, source
+    Mermaid affichée en code (pas de bibliothèque Mermaid dans cm).
 
 Routes `api/src/routers/cm_admin.py` (superadmin) et `cm_admin_public.py`, modèles `models/cm_admin.py`, tests
-`api/tests/test_cm_admin.py`. `/promo` n'en fait pas partie : c'est un outil personnel.
+`api/tests/test_cm_admin.py` et `api/tests/test_cm_user_stories_v2.py` (tickets). `/promo` n'en fait pas partie : c'est un outil personnel.
 
 ## Routines (claude-cloud) : voir docs/CM_ROUTINES.md
 

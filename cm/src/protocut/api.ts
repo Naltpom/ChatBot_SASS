@@ -1,0 +1,130 @@
+// Proto Cut (/admin/proto-cut) : appels à /api/cm/admin/proto-cut/… (superadmins ; contrat dans
+// api/src/protocut/router.py). Prototype à part : rien d'autre dans cm n'utilise ces appels.
+import { call } from '../api'
+
+export const BASE = '/api/cm/admin/proto-cut'
+const send = <T>(method: string, path: string, body?: unknown) =>
+  call<T>(`${BASE}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+
+export type Style = 'karaoke' | 'pop' | 'sobre'
+export type Layout = 'auto' | 'center' | 'left' | 'right' | 'blur' | 'fixed' | 'track'
+export type StepName = 'source' | 'download' | 'transcribe' | 'analyze' | 'render'
+export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'interrupted' | 'review'
+
+export interface Settings {
+  model: string; model_suggest: string; effort: string; whisper_model: string; language: string; max_source_min: number
+  clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout; instructions: string
+  review: boolean; sub_bottom: number; sub_side: number; hook_top: number
+  has_key: boolean; key_hint: string | null; has_cookies: boolean; has_proxy: boolean
+  pc_url: string; pc_always: boolean; has_pc_token: boolean
+  models: string[]; whisper_models: string[]
+}
+export interface Status { tools: Record<string, boolean>; ready: boolean; disk: { free_gb: number; total_gb: number } | null; dir: string }
+export interface SearchItem { id: string; url: string; title: string | null; channel: string | null; duration: number | null; views: number | null; thumbnail: string; license: string | null; published_at?: string | null }
+export interface Peak { t: number; value: number }
+export interface Source {
+  kind: 'url' | 'upload'; url?: string; id?: string; extractor?: string; title?: string | null; channel?: string | null
+  duration?: number | null; views?: number | null; likes?: number | null; comments?: number | null; upload_date?: string | null
+  license?: string | null; language?: string | null; thumbnail?: string | null
+  heatmap?: [number, number, number][]; peaks?: Peak[]; chapters?: { start: number; end: number; title: string }[]
+  description?: string; tags?: string[]; file_name?: string
+}
+export interface Options {
+  review?: boolean
+  clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout
+  language?: string; whisper_model?: string; model?: string; instructions?: string
+}
+export interface Clip {
+  id: string; start: number; end: number; title: string; hook: string; reason: string; score: number | null
+  caption: string; hashtags: string[]; status: 'draft' | 'todo' | 'running' | 'done' | 'error'; error?: string | null
+  crop_x?: number; target?: { t: number; x: number; y: number; w?: number; h?: number }; sub_bottom?: number; hook_top?: number
+  style?: Style; layout?: Layout; size?: number; shots?: number | null; manual?: boolean; rendered_at?: number
+}
+export interface Step { status: 'todo' | 'running' | 'done' | 'error'; progress: number; detail?: string; started_at?: number; ended_at?: number }
+export interface Job {
+  id: string; created_at: number; updated_at: number; status: JobStatus; step: StepName; message: string | null; error: string | null
+  steps: Record<StepName, Step>; source: Source; options: Options; clips: Clip[]; progress: number; has_thumb: boolean
+  analysis: { by: 'claude' | 'auto'; summary: string | null; model: string | null; auto?: boolean; max_clips?: number } | null
+  usage: { model: string; input_tokens: number; output_tokens: number; cache_read: number } | null
+  media?: { width: number; height: number; duration: number; has_audio: boolean }; language?: string; words?: number
+  costs?: CostSummary; resumes?: number
+}
+export interface JobSummary {
+  id: string; created_at: number; status: JobStatus; step: StepName; message: string | null; title: string | null
+  channel: string | null; duration: number | null; thumbnail: string | null; has_thumb: boolean; clips: number; done: number; progress: number
+}
+export interface Segment { s: number; e: number; t: string }
+/** Dépenses de Claude (api/src/protocut/costs.py), en dollars. */
+export interface CostSummary {
+  usd: number; calls: number
+  by_model: Record<string, { usd: number; calls: number; input: number; output: number }>
+  by_tool: Record<string, { usd: number; calls: number }>
+}
+export interface Costs { total: CostSummary; tools: Record<string, string>; days: Record<string, number>; jobs: (CostSummary & { id: string; title: string | null })[] }
+export interface SuggestCost { id: string; usd: number; model: string }
+
+export const getStatus = () => call<Status>(`${BASE}/status`)
+export const getSettings = () => call<Settings>(`${BASE}/settings`)
+export const saveSettings = (patch: Partial<Settings> & { anthropic_key?: string; cookies?: string; proxy?: string; pc_token?: string }) =>
+  send<Settings>('PUT', '/settings', patch)
+export const testPc = () => send<{ ok: boolean; error?: string; yt_dlp?: string; missing?: string[] }>('POST', '/settings/test-pc')
+export const testKey = () => send<{ ok: boolean; error?: string; model?: string; name?: string }>('POST', '/settings/test-key')
+
+export interface SearchQuery { q: string; sort: 'views' | 'relevance' | 'date'; cc: boolean; duration: 'any' | 'short' | 'medium' | 'long'; upload: 'any' | 'today' | 'week' | 'month' | 'year' }
+export const search = (s: SearchQuery) =>
+  call<{ items: SearchItem[] }>(`${BASE}/search?${new URLSearchParams({ q: s.q, sort: s.sort, cc: String(s.cc), duration: s.duration, upload: s.upload })}`)
+/** Vidéos populaires du moment (API YouTube, avec la chaîne connectée dans cm). */
+export const trending = (region: string, category = '0', longOnly = true) =>
+  call<{ items: SearchItem[] }>(`${BASE}/trending?${new URLSearchParams({ region, category, long_only: String(longOnly) })}`)
+/** Idées de consignes pour Claude d'après la fiche de la vidéo (titre, description, chapitres, miniature). */
+export const suggest = (source: Source, jobId?: string) =>
+  send<{ items: { label: string; instruction: string }[]; cost: SuggestCost }>('POST', '/suggestions', { source, job_id: jobId })
+export const getCosts = () => call<Costs>(`${BASE}/costs`)
+export const probe = (url: string) => send<Source>('POST', '/probe', { url })
+
+export const listJobs = () => call<{ items: JobSummary[] }>(`${BASE}/jobs`)
+export const getJob = (id: string) => call<Job>(`${BASE}/jobs/${id}`)
+export const getTranscript = (id: string) => call<{ language: string; duration: number; model: string; segments: Segment[] }>(`${BASE}/jobs/${id}/transcript`)
+export const createJob = (body: Partial<Options> & { url?: string; upload_id?: string; source?: Source; cost_ids?: string[] }) => send<Job>('POST', '/jobs', body)
+export const deleteJob = (id: string) => send<{ ok: boolean }>('DELETE', `/jobs/${id}`)
+export const retryJob = (id: string) => send<Job>('POST', `/jobs/${id}/retry`)
+export const reanalyze = (id: string, o: Partial<Options>) => send<Job>('POST', `/jobs/${id}/analyze`, o)
+export const addClip = (id: string, c: Partial<Clip>) => send<Job>('POST', `/jobs/${id}/clips`, c)
+export const editClip = (id: string, cid: string, c: Partial<Clip>) => send<Job>('PATCH', `/jobs/${id}/clips/${cid}`, c)
+export const deleteClip = (id: string, cid: string) => send<Job>('DELETE', `/jobs/${id}/clips/${cid}`)
+
+export const saveDraft = (id: string, clips: Partial<Clip>[]) => send<Job>('PUT', `/jobs/${id}/draft`, { clips })
+export const finalize = (id: string, clips: Partial<Clip>[]) => send<Job>('POST', `/jobs/${id}/finalize`, { clips })
+export const reopenReview = (id: string) => send<Job>('POST', `/jobs/${id}/review`)
+export const getWords = (id: string) => call<{ words: [string, number, number][] }>(`${BASE}/jobs/${id}/words`)
+export const proxyUrl = (id: string) => `${BASE}/jobs/${id}/proxy.mp4`
+export const fileUrl = (id: string, cid: string, name: 'clip.mp4' | 'poster.jpg' | 'hyperframes.zip', v?: number) =>
+  `${BASE}/jobs/${id}/clips/${cid}/${name}${v ? `?v=${Math.round(v)}` : ''}`
+export const thumbUrl = (id: string) => `${BASE}/jobs/${id}/thumb.jpg`
+
+/** Import d'un fichier par morceaux (le nginx de cm limite chaque requête à 10 Mo). Une coupure (réseau, redémarrage du
+ *  serveur pendant une mise à jour) ne perd rien : on attend que le serveur revienne (jusqu'à ~5 min), on lui demande
+ *  combien d'octets il a reçus, et on reprend de là. `onWait` dit à la page que l'import patiente. */
+export async function upload(file: File, onProgress: (done: number, total: number) => void, signal?: AbortSignal,
+                             onWait?: (waiting: boolean) => void): Promise<string> {
+  const { upload_id, chunk } = await send<{ upload_id: string; chunk: number }>('POST', '/uploads', { name: file.name, size: file.size })
+  let offset = 0
+  let fails = 0
+  while (offset < file.size) {
+    if (signal?.aborted) throw new Error('Import annulé.')
+    try {
+      const part = file.slice(offset, offset + chunk)
+      await call(`${BASE}/uploads/${upload_id}?offset=${offset}`, { method: 'PUT', body: part, headers: { 'Content-Type': 'application/octet-stream' }, signal })
+      offset += part.size
+      fails = 0
+      onWait?.(false)
+      onProgress(offset, file.size)
+    } catch (e) {
+      if (signal?.aborted || ++fails > 40) throw e
+      onWait?.(true)
+      await new Promise(r => setTimeout(r, Math.min(15000, 1000 * fails)))
+      try { offset = (await call<{ received: number }>(`${BASE}/uploads/${upload_id}`)).received } catch { /* serveur encore absent */ }
+    }
+  }
+  return upload_id
+}

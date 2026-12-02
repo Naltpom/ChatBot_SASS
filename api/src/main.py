@@ -46,6 +46,8 @@ from src.routers import cm_references as cm_references_router
 from src.routers import cm_exports as cm_exports_router
 from src.routers import cm_admin, cm_admin_public
 from src.routers import cm_launch as cm_launch_router
+# Proto Cut (cm.chapote.fr/admin/proto-cut) : prototype isolé, superadmins seulement (src/protocut/).
+from src.protocut.router import router as protocut_router
 from src.services import cm_push
 from src.services import cm_mcp, emails_mcp
 from src.services.auth_service import ensure_dev_admin
@@ -406,6 +408,7 @@ app.include_router(cm_manual.router)
 app.include_router(cm_exports_router.router)
 app.include_router(cm_admin.router)
 app.include_router(cm_admin_public.router)
+app.include_router(protocut_router)
 app.include_router(cm_launch_router.router)
 app.include_router(cm_journeys_router.router)
 app.include_router(cm_journeys_discussion_router.router)

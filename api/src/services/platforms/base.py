@@ -84,6 +84,25 @@ def _with_hashtags(text: str, tags) -> str:
     return f"{text.rstrip()}\n\n{' '.join(add)}".strip() if add else text
 
 
+def _cap_hashtags(text: str, maxi: int) -> str:
+    """Garde les `maxi` premiers hashtags du texte (TikTok : 5 au plus, il refuse au-delà) ; retire les suivants et les
+    lignes qu'ils laissent vides."""
+    seen = [0]
+
+    def keep(m):
+        seen[0] += 1
+        return m.group(0) if seen[0] <= maxi else ""
+    out = re.sub(r"#[^\s#]+", keep, text or "")
+    if seen[0] <= maxi:
+        return text
+    lines = []
+    for new, old in zip(out.splitlines(), (text or "").splitlines()):
+        new = re.sub(r"[ \t]{2,}", " ", new).rstrip()
+        if new.strip() or not old.strip():
+            lines.append(new)
+    return "\n".join(lines).strip()
+
+
 def _cover_ms(v, label: str) -> Optional[int]:
     """Instant de la miniature dans la vidéo, en millisecondes (None : choix de la plateforme)."""
     if v is None or v == "":

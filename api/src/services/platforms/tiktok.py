@@ -26,6 +26,7 @@ from src.services.platforms.base import (
     _cover_ms,
     _slugify,
     _utf16_len,
+    _cap_hashtags,
     _with_hashtags,
     bad,
 )
@@ -57,6 +58,9 @@ def _cover_in_video(ms, duration_sec) -> Optional[int]:
 def _tiktok_url(t, video_id: str) -> Optional[str]:
     user = (t.options or {}).get("username")
     return f"https://www.tiktok.com/@{user}/video/{video_id}" if user else None
+
+
+TIKTOK_MAX_HASHTAGS = 5
 
 
 class Adapter(PlatformAdapter):
@@ -120,7 +124,8 @@ class Adapter(PlatformAdapter):
             raise bad(tt.ERROR_MESSAGES["scope_not_authorized"])
         title = o.get("title") if o.get("title") is not None else o.get("caption")
         title = (post_caption or post_title or "") if title is None else str(title)
-        title = _with_hashtags(title, o.get("hashtags"))
+        # 5 hashtags au plus en tout (légende comprise) : TikTok refuse au-delà ; aussi pour le texte à copier (brouillon).
+        title = _cap_hashtags(_with_hashtags(title, o.get("hashtags")), TIKTOK_MAX_HASHTAGS)
         # Brouillon : TikTok n'accepte pas de légende, elle est gardée pour être copiée dans l'app.
         out = {"mode": mode, "title": title,
                "privacy_level": o.get("privacy_level") if mode == "direct" else None,

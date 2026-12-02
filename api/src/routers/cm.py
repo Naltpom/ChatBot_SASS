@@ -8,7 +8,8 @@ tenant répond 404.
 Jeton de service : toutes les routes de lecture et de publication acceptent
 `Authorization: Bearer <CM_SERVICE_TOKEN>` (routine Claude), au nom de
 CM_SERVICE_USER_EMAIL. Les routes /routine/* l'exigent (dont GET /routine/user-stories :
-carnet des user stories de l'administration, en lecture seule). La connexion et la
+carnet des user stories de l'administration ; les tickets — création, modification, commentaires, fichiers,
+historique — sous /routine/user-stories/… demandent en plus que ce compte soit superadmin). La connexion et la
 déconnexion d'un compte restent réservées à la session.
 
 Publication d'une vidéo sur plusieurs comptes :
@@ -32,7 +33,8 @@ from datetime import datetime, timedelta
 from typing import Any, Literal, Optional
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Request, Response, status
+from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile,
+                     status)
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
@@ -713,6 +715,55 @@ async def video_sheet(video_id: int, org_id: Optional[int] = Query(None),
             asset = lib.asset_out(a, src)
     return {"id": v.id, "title": (post.title if post else None) or v.title, "caption": post.caption if post else None,
             "post_id": post.id if post else None, "videos": rows, "totals": total, "asset": asset}
+
+
+# Analytics YouTube d'une vidéo (yt-analytics.readonly) : gardés 30 min en mémoire (chiffres consolidés avec
+# ~2 jours de retard, inutile de les relire à chaque ouverture de la fiche).
+_YT_ANALYTICS_CACHE: dict[int, tuple[datetime, dict]] = {}
+_YT_ANALYTICS_TTL = timedelta(minutes=30)
+
+
+@router.get("/videos/{video_id}/analytics")
+async def video_analytics(video_id: int, org_id: Optional[int] = Query(None), refresh: bool = False,
+                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Chiffres privés d'une vidéo YouTube de nos chaînes : durée moyenne regardée, part regardée, minutes vues,
+    abonnés gagnés, courbe de rétention (et comparée aux vidéos de même durée), sources de trafic.
+    `available: false` + `reason` : `not_youtube`, `disabled` (permission pas encore demandée par cm), `scope`
+    (chaîne à reconnecter pour donner la permission), `reconnect`, `error`."""
+    from src.models.youtube import YouTubeAccount
+    tenant = await _tenant(db, user, org_id)
+    accounts, _ = await _tenant_index(db, tenant)
+    v = await db.get(CmVideo, video_id)
+    if v is None or (v.platform, v.account_id) not in {(p, a.id) for p, a in accounts}:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo introuvable")
+    if v.platform != "youtube":
+        return {"available": False, "reason": "not_youtube"}
+    acc = await db.get(YouTubeAccount, v.account_id)
+    if acc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Chaîne introuvable")
+    if not yt.has_scope(acc, yt.SCOPE_ANALYTICS):
+        return {"available": False, "reason": "scope" if yt.analytics_requested() else "disabled"}
+    now = utcnow()
+    hit = _YT_ANALYTICS_CACHE.get(v.id)
+    if hit and not refresh and now - hit[0] < _YT_ANALYTICS_TTL:
+        return hit[1]
+    start = (v.published_at or now - timedelta(days=365)).date().isoformat()
+    try:
+        token = await yt.valid_access_token(db, acc)
+        data = await yt.video_analytics(token, v.external_id, start, now.date().isoformat())
+    except yt.ReconnectRequired:
+        return {"available": False, "reason": "reconnect"}
+    except yt.YouTubeError as e:
+        if e.code in ("insufficientPermissions", "forbidden", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"):
+            return {"available": False, "reason": "scope"}
+        logger.info("Analytics YouTube indisponibles pour la vidéo %s : %s %s", v.id, e.code, e)
+        return {"available": False, "reason": "error", "message": e.describe()}
+    out = {"available": True, "video_id": v.external_id, "period": {"start": start, "end": now.date().isoformat()},
+           "duration_sec": v.duration_sec, "updated_at": cm.iso(now), **data}
+    _YT_ANALYTICS_CACHE[v.id] = (now, out)
+    if len(_YT_ANALYTICS_CACHE) > 500:
+        _YT_ANALYTICS_CACHE.pop(next(iter(_YT_ANALYTICS_CACHE)))
+    return out
 
 
 async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
@@ -3353,6 +3404,137 @@ async def routine_user_stories(q: Optional[str] = None, db: AsyncSession = Depen
     ordre que GET /admin/user-stories (priorité, puis modification la plus récente). Écrire reste réservé à
     l'administration (superadmin, second facteur)."""
     return [cm_user_stories.out(s) for s in await cm_user_stories.all_stories(db, q)]
+
+
+# Tickets des user stories pour la routine Claude (docs/CM_ROUTINES.md « User stories (routine) ») : mêmes
+# règles que l'administration (services/cm_user_stories.py), auteur « service » dans l'historique. Le compte du
+# jeton doit être superadmin (sinon 403), comme une session de l'administration.
+ROUTINE_STORIES_BASE = "/api/cm/routine/user-stories"
+
+
+async def get_routine_superadmin(user: User = Depends(get_routine_user)) -> User:
+    if not user.is_superadmin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
+    return user
+
+
+class RoutineStoryIn(BaseModel):
+    title: Optional[str] = Field(None, max_length=cm_user_stories.MAX_TITLE)
+    story: Optional[str] = Field(None, max_length=cm_user_stories.MAX_STORY)
+    details: Optional[str] = Field(None, max_length=cm_user_stories.MAX_DETAILS)
+    area: Optional[str] = Field(None, max_length=cm_user_stories.MAX_AREA)
+    status: Optional[Literal["idea", "planned", "in_progress", "done", "dropped"]] = None
+    priority: Optional[Literal["high", "medium", "low"]] = None
+
+
+class RoutineStoryCommentIn(BaseModel):
+    body: str = Field(..., max_length=cm_user_stories.MAX_COMMENT)
+
+
+def _story_error(err: "cm_user_stories.StoryError") -> HTTPException:
+    return HTTPException(err.status, str(err))
+
+
+async def _routine_story(db: AsyncSession, story_id: int):
+    try:
+        return await cm_user_stories.get_story(db, story_id)
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+
+
+@router.get("/routine/user-stories/history")
+async def routine_stories_history(since: Optional[str] = None, story_id: Optional[int] = None,
+                                  after_id: Optional[int] = None, before_id: Optional[int] = None,
+                                  limit: int = Query(100, ge=1, le=cm_user_stories.HISTORY_LIMIT),
+                                  db: AsyncSession = Depends(get_db), user: User = Depends(get_routine_superadmin)):
+    try:
+        return await cm_user_stories.history(db, since=cm_user_stories.parse_since(since), story_id=story_id,
+                                             after_id=after_id, before_id=before_id, limit=limit)
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+
+
+@router.post("/routine/user-stories", status_code=status.HTTP_201_CREATED)
+async def routine_create_story(body: RoutineStoryIn, db: AsyncSession = Depends(get_db),
+                               user: User = Depends(get_routine_superadmin)):
+    try:
+        s = await cm_user_stories.create_story(db, body.model_dump(exclude_unset=True), cm_user_stories.service(user))
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    await db.commit()
+    await db.refresh(s)
+    return cm_user_stories.out(s)
+
+
+@router.get("/routine/user-stories/{story_id}")
+async def routine_story_detail(story_id: int, db: AsyncSession = Depends(get_db),
+                               user: User = Depends(get_routine_superadmin)):
+    return await cm_user_stories.detail(db, await _routine_story(db, story_id), ROUTINE_STORIES_BASE)
+
+
+@router.patch("/routine/user-stories/{story_id}")
+async def routine_update_story(story_id: int, body: RoutineStoryIn, db: AsyncSession = Depends(get_db),
+                               user: User = Depends(get_routine_superadmin)):
+    s = await _routine_story(db, story_id)
+    try:
+        await cm_user_stories.update_story(db, s, body.model_dump(exclude_unset=True), cm_user_stories.service(user))
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    await db.commit()
+    await db.refresh(s)
+    return cm_user_stories.out(s)
+
+
+@router.post("/routine/user-stories/{story_id}/comments", status_code=status.HTTP_201_CREATED)
+async def routine_story_comment(story_id: int, body: RoutineStoryCommentIn, db: AsyncSession = Depends(get_db),
+                                user: User = Depends(get_routine_superadmin)):
+    s = await _routine_story(db, story_id)
+    try:
+        c = await cm_user_stories.add_comment(db, s, body.body, cm_user_stories.service(user))
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    await db.commit()
+    return await cm_user_stories.comment_out(db, c)
+
+
+@router.post("/routine/user-stories/{story_id}/media", status_code=status.HTTP_201_CREATED)
+async def routine_story_media(story_id: int, file: UploadFile = File(...), caption: Optional[str] = Form(None),
+                              comment_id: Optional[int] = Form(None), db: AsyncSession = Depends(get_db),
+                              user: User = Depends(get_routine_superadmin)):
+    s = await _routine_story(db, story_id)
+    try:
+        data = await cm_user_stories.read_upload(file)
+        m = await cm_user_stories.add_media(db, s, file.filename, data, cm_user_stories.service(user),
+                                            caption=caption, comment_id=comment_id)
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    await cm_user_stories.commit_media(db, m)
+    return await cm_user_stories.media_out(db, m, ROUTINE_STORIES_BASE)
+
+
+@router.get("/routine/user-stories/{story_id}/media/{media_id}")
+async def routine_story_media_file(story_id: int, media_id: int, db: AsyncSession = Depends(get_db),
+                                   user: User = Depends(get_routine_superadmin)):
+    s = await _routine_story(db, story_id)
+    try:
+        m = await cm_user_stories.get_media(db, s, media_id)
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    return cm_user_stories.media_response(m)
+
+
+@router.delete("/routine/user-stories/{story_id}/media/{media_id}")
+async def routine_story_media_delete(story_id: int, media_id: int, db: AsyncSession = Depends(get_db),
+                                     user: User = Depends(get_routine_superadmin)):
+    s = await _routine_story(db, story_id)
+    try:
+        keys = await cm_user_stories.delete_media(db, s, await cm_user_stories.get_media(db, s, media_id),
+                                                  cm_user_stories.service(user))
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    await db.commit()
+    cm_user_stories.remove_files(keys)
+    return {"ok": True}
 
 
 @router.get("/routine/targets/{target_id}/video")

@@ -1237,3 +1237,17 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .flag-desc { white-space: pre-wrap; overflow-wrap: anywhere; }
 .flag-since { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
 .flag-since .input[type="date"] { width: auto; }
+
+/* Fiche vidéo → Analytics YouTube (components/YouTubeAnalytics.tsx) */
+.yta-ret svg { width: 100%; height: 120px; display: block; border-radius: 10px; background: var(--surface-2); }
+.yta-area { fill: color-mix(in srgb, var(--primary) 35%, transparent); stroke: var(--primary); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.yta-100 { stroke: var(--border-strong); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.yta-drop { stroke: var(--danger); stroke-width: 1.5; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.yta-level { font-weight: 600; }
+.yta-above { color: var(--ok); }
+.yta-below { color: var(--danger); }
+.yta-average { color: var(--muted); }
+.yta-src { display: grid; grid-template-columns: minmax(0, 9em) 1fr auto; align-items: center; gap: 10px; }
+.yta-bar { height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.yta-bar i { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
+.yta-src .r { text-align: right; font-variant-numeric: tabular-nums; }
