@@ -7,12 +7,26 @@ const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(`${BASE}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
 export type Style = 'karaoke' | 'pop' | 'sobre'
-export type Layout = 'auto' | 'center' | 'left' | 'right' | 'blur' | 'fixed' | 'track'
+export type Layout = 'auto' | 'center' | 'left' | 'right' | 'blur' | 'fixed' | 'track' | 'compose'
+export type Shape = 'rect' | 'round' | 'circle'
+export type Effect = 'cut' | 'fade' | 'slide' | 'pop'
+export interface Box { x: number; y: number; w: number; h: number }
+/** Calque d'une mise en page « compose » (api/src/protocut/compose.py) : zone `src` de la source posée en `dst` sur
+ *  l'image verticale (parts 0-1) ; suivi = centres [t absolu, cx, cy] ; fenêtre `start`/`end` en s depuis le début du moment. */
+export interface Layer {
+  id: string; name: string; src: Box; dst: Box; shape: Shape; border: boolean; border_color: string
+  track: { t: number; points: [number, number, number][] } | null
+  start: number | null; end: number | null; enter: Effect; exit: Effect
+}
+export interface Composition {
+  template: string; background: { type: 'blur' | 'fill' | 'color'; color: string }; layers: Layer[]
+  reason?: string; by?: string
+}
 export type StepName = 'source' | 'download' | 'transcribe' | 'analyze' | 'render'
 export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'interrupted' | 'review'
 
 export interface Settings {
-  model: string; model_suggest: string; effort: string; whisper_model: string; language: string; max_source_min: number
+  model: string; model_suggest: string; model_montage: string; montage_auto: boolean; effort: string; whisper_model: string; language: string; max_source_min: number
   clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout; instructions: string
   review: boolean; sub_bottom: number; sub_side: number; hook_top: number
   has_key: boolean; key_hint: string | null; has_cookies: boolean; has_proxy: boolean
@@ -38,6 +52,7 @@ export interface Clip {
   id: string; start: number; end: number; title: string; hook: string; reason: string; score: number | null
   caption: string; hashtags: string[]; status: 'draft' | 'todo' | 'running' | 'done' | 'error'; error?: string | null
   crop_x?: number; target?: { t: number; x: number; y: number; w?: number; h?: number }; sub_bottom?: number; hook_top?: number
+  composition?: Composition | null
   style?: Style; layout?: Layout; size?: number; shots?: number | null; manual?: boolean; rendered_at?: number
 }
 export interface Step { status: 'todo' | 'running' | 'done' | 'error'; progress: number; detail?: string; started_at?: number; ended_at?: number }
@@ -100,6 +115,13 @@ export const getWords = (id: string) => call<{ words: [string, number, number][]
 export const proxyUrl = (id: string) => `${BASE}/jobs/${id}/proxy.mp4`
 export const fileUrl = (id: string, cid: string, name: 'clip.mp4' | 'poster.jpg' | 'hyperframes.zip', v?: number) =>
   `${BASE}/jobs/${id}/clips/${cid}/${name}${v ? `?v=${Math.round(v)}` : ''}`
+export const templates = () => call<{ items: { id: string; label: string }[] }>(`${BASE}/templates`)
+export const clipTemplate = (id: string, cid: string, name: string) =>
+  send<{ composition: Composition }>('POST', `/jobs/${id}/clips/${cid}/template`, { name })
+export const clipMontage = (id: string, cid: string) =>
+  send<{ composition: Composition; cost: SuggestCost }>('POST', `/jobs/${id}/clips/${cid}/montage`)
+export const trackZone = (id: string, body: { t: number; box: Box; start: number; end: number }) =>
+  send<{ points: [number, number, number][]; window: [number, number] | null }>('POST', `/jobs/${id}/track`, body)
 export const thumbUrl = (id: string) => `${BASE}/jobs/${id}/thumb.jpg`
 
 /** Import d'un fichier par morceaux (le nginx de cm limite chaque requête à 10 Mo). Une coupure (réseau, redémarrage du

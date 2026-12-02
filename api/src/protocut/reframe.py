@@ -96,6 +96,99 @@ def track_centers(video: Path, start: float, end: float, target: dict, fps: floa
     return [(round(frames[i][0] - start, 2), centers.get(i)) for i in range(len(frames))]
 
 
+def _small_frames(video: Path, start: float, end: float, fps: float) -> list:
+    """[(t absolu, image réduite à 360 px de haut)], `fps` images par seconde entre start et end."""
+    import cv2
+    cap = cv2.VideoCapture(str(video))
+    if not cap.isOpened():
+        return []
+    frames: list = []
+    try:
+        cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, start) * 1000)
+        src_fps = cap.get(cv2.CAP_PROP_FPS) or 25
+        every = max(1, round(src_fps / fps))
+        n = 0
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+            if t > end + 1e-3:
+                break
+            if t >= start - 1e-3 and n % every == 0:
+                h, w = frame.shape[:2]
+                scale = 360 / h
+                frames.append((t, cv2.resize(frame, (max(2, int(round(w * scale))), 360))))
+            n += 1
+    finally:
+        cap.release()
+    return frames
+
+
+def track_object(video: Path, start: float, end: float, t0: float, box, fps: float = 5.0) -> dict:
+    """Suit un objet d'un calque (« track » de la composition) : `box` = zone touchée à l'instant absolu `t0`
+    ({x, y, w, h} ou (x, y, w, h), coin haut-gauche et taille en parts de l'image). Traqueur MIL d'OpenCV vers l'avant
+    puis vers l'arrière depuis t0, borné à [start, end], sur des images réduites à 360 px de haut (`fps` par seconde).
+    L'objet est « perdu » quand la ressemblance (corrélation normalisée) avec la vignette 32×32 en gris du départ reste
+    sous 0,35 trois fois de suite : le suivi s'arrête alors de ce côté (les points ratés sont retirés).
+    Rend {"points": [[t_abs, cx, cy], …] (centres en parts), "window": [t_premier, t_dernier]}."""
+    if isinstance(box, dict):
+        bx, by, bw, bh = (float(box[k]) for k in ("x", "y", "w", "h"))
+    else:
+        bx, by, bw, bh = (float(v) for v in box)
+    cx0, cy0 = bx + bw / 2, by + bh / 2
+    empty = {"points": [[round(float(t0), 3), round(cx0, 4), round(cy0, 4)]], "window": [float(t0), float(t0)]}
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        return empty
+    frames = _small_frames(video, start, end, fps)
+    if not frames:
+        return empty
+    fh, fw = frames[0][1].shape[:2]
+    k0 = min(range(len(frames)), key=lambda i: abs(frames[i][0] - t0))
+    pw, ph = max(8, int(round(bw * fw))), max(8, int(round(bh * fh)))
+    px = int(min(max(0, round(bx * fw)), fw - pw))
+    py = int(min(max(0, round(by * fh)), fh - ph))
+
+    def patch(img, x, y, w, h):
+        x, y = int(max(0, min(fw - 2, x))), int(max(0, min(fh - 2, y)))
+        w, h = int(max(2, min(fw - x, w))), int(max(2, min(fh - y, h)))
+        g = cv2.cvtColor(img[y:y + h, x:x + w], cv2.COLOR_BGR2GRAY)
+        return cv2.resize(g, (32, 32)).astype(np.float32)
+
+    ref = patch(frames[k0][1], px, py, pw, ph)
+    flat = float(ref.std()) < 2.0   # vignette unie : la ressemblance ne veut rien dire, on ne la contrôle pas
+
+    def ncc(a) -> float:
+        return float(cv2.matchTemplate(a, ref, cv2.TM_CCOEFF_NORMED)[0][0])
+
+    pts: dict[int, tuple[float, float]] = {k0: (cx0, cy0)}
+    for order in (range(k0 + 1, len(frames)), range(k0 - 1, -1, -1)):
+        tracker = cv2.TrackerMIL_create()
+        tracker.init(frames[k0][1], (px, py, pw, ph))
+        bad: list[int] = []
+        for i in order:
+            ok, b = tracker.update(frames[i][1])
+            if not ok:
+                bad.append(i)
+            else:
+                cx, cy = (b[0] + b[2] / 2) / fw, (b[1] + b[3] / 2) / fh
+                pts[i] = (min(1.0, max(0.0, cx)), min(1.0, max(0.0, cy)))
+                if flat or ncc(patch(frames[i][1], b[0], b[1], b[2], b[3])) >= 0.35:
+                    bad = []
+                else:
+                    bad.append(i)
+            if len(bad) >= 3:
+                for j in bad:
+                    pts.pop(j, None)
+                break
+    keys = sorted(pts)
+    points = [[round(frames[i][0], 3), round(pts[i][0], 4), round(pts[i][1], 4)] for i in keys]
+    return {"points": points, "window": [points[0][0], points[-1][0]]}
+
+
 def plan(samples: list[tuple[float, float | None]], crop_frac: float, hold: float = 1.5) -> list[tuple[float, float]]:
     """Plans fixes : [(t, x_centre)] — un nouveau plan quand le visage reste à plus de 30 % de largeur de cadre du
     centre actuel pendant au moins `hold` secondes. `crop_frac` = largeur du cadre / largeur de la source."""

@@ -89,3 +89,22 @@ Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence
 ## Tests
 
 `api/tests/test_protocut.py` (sans base ni réseau) et `cm/src/protocut/logic.test.ts`.
+
+## Mise en page par calques (cadrage « compose », 02/12/2026)
+
+Un moment peut être composé en calques au lieu d'un simple recadrage : `clip.layout = "compose"` + `clip.composition`
+(format dans `api/src/protocut/compose.py`) : un fond (flou, image, couleur) puis des zones de la vidéo (`src`) posées sur
+l'image verticale (`dst`), dans l'ordre d'empilement ; formes carré / arrondi / rond, bordure, fenêtre d'affichage
+(`start`/`end` depuis le début du moment) et effets d'entrée / sortie (net, fondu, glissé, rebond). Sous-titres et
+accroche toujours au-dessus.
+
+- **Modèles** : plein cadre, tête en haut / en bas, incrustation ronde, duo, fond flou au centre
+  (`POST /jobs/{id}/clips/{cid}/template`, la tête placée sur le visage le plus grand du moment).
+- **Suivi** : `POST /jobs/{id}/track` (`reframe.track_object`, MIL d'OpenCV sur la copie légère) : centres de l'élément et
+  fenêtre où il est visible ; le calque n'apparaît que là (rebond à l'entrée, fondu à la sortie).
+- **Montage par l'IA** : `montage.py` (5 images du moment, visages, transcription → Claude, modèle `model_montage`,
+  Sonnet par défaut) ; `POST /jobs/{id}/clips/{cid}/montage` (bouton « Proposer un montage » de l'éditeur) et, avec
+  `montage_auto` (réglage), chaque moment arrive déjà monté après la sélection. Coût relevé sous l'outil « montage ».
+- **Éditeur** (`cm/src/protocut/Compose.tsx`) : zone prise réglée sur l'image source, place réglée sur l'aperçu 9:16
+  (dessiné en direct comme le rendu), « Ajouter une zone » se trace sur l'image ; calques réordonnés par ↑/↓.
+- Le brouillon s'enregistre même incomplet ; « Créer les clips » refuse un cadrage « cible » sans cible ou « calques » sans calque.

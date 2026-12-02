@@ -49,7 +49,7 @@ _start_resumer()
 Admin = Depends(require_superadmin)
 
 Style = Literal["karaoke", "pop", "sobre"]
-Layout = Literal["auto", "center", "left", "right", "blur", "fixed", "track"]
+Layout = Literal["auto", "center", "left", "right", "blur", "fixed", "track", "compose"]
 
 
 def _err(status: int, msg: str) -> HTTPException:
@@ -94,6 +94,8 @@ class SettingsIn(BaseModel):
     proxy: Optional[str] = Field(None, max_length=500)
     model: Optional[str] = None
     model_suggest: Optional[str] = None
+    model_montage: Optional[str] = None
+    montage_auto: Optional[bool] = None
     effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = None
     whisper_model: Optional[str] = None
     language: Optional[str] = Field(None, max_length=8)
@@ -120,7 +122,7 @@ async def get_settings(user: User = Admin):
 @router.put("/settings")
 async def put_settings(body: SettingsIn, user: User = Admin):
     patch = body.model_dump(exclude_none=True)
-    for k in ("model", "model_suggest"):
+    for k in ("model", "model_suggest", "model_montage"):
         if k in patch and patch[k] not in config.MODELS_CLAUDE:
             raise _err(422, "Modèle Claude inconnu.")
     if "whisper_model" in patch and patch["whisper_model"] not in config.MODELS_WHISPER:
@@ -486,6 +488,7 @@ class ClipIn(BaseModel):
     target: Optional[Target] = None                           # cadrage « track »
     sub_bottom: Optional[float] = Field(None, ge=0.2, le=0.98)
     hook_top: Optional[float] = Field(None, ge=0, le=0.6)
+    composition: Optional[dict] = None                        # mise en page par calques (compose.py), cadrage « compose »
 
 
 def _check_bounds(j: dict, start: float, end: float) -> None:
@@ -530,8 +533,10 @@ async def edit_clip(job_id: str, cid: str, body: ClipIn, user: User = Admin):
     patch = body.model_dump(exclude_none=True)
     start, end = patch.get("start", clip["start"]), patch.get("end", clip["end"])
     _check_bounds(j, start, end)
+    if "composition" in patch:
+        patch["composition"] = _check_composition(patch["composition"])
     visual = any(k in patch and patch[k] != clip.get(k) for k in ("start", "end", "hook", "style", "layout", "crop_x", "target",
-                                                                 "sub_bottom", "hook_top"))
+                                                                 "sub_bottom", "hook_top", "composition"))
 
     def fn(jj: dict) -> None:
         for c in jj["clips"]:
@@ -567,7 +572,7 @@ class DraftIn(BaseModel):
     clips: list[DraftClip] = Field(..., max_length=30)
 
 
-def _save_draft(job_id: str, j: dict, clips: list[DraftClip]) -> dict:
+def _save_draft(job_id: str, j: dict, clips: list[DraftClip], strict: bool = False) -> dict:
     """Remplace les moments du projet par ceux de l'éditeur (bornes vérifiées) ; ids gardés, nouveaux numérotés."""
     old = {c["id"]: c for c in j.get("clips") or []}
     used = {int(c["id"][1:]) for c in old.values() if c["id"][1:].isdigit()}
@@ -582,19 +587,23 @@ def _save_draft(job_id: str, j: dict, clips: list[DraftClip]) -> dict:
             n = max(used, default=0) + 1
             used.add(n)
             cid = f"c{n}"
-        base = {k: v for k, v in old.get(cid, {}).items() if k not in ("crop_x", "target", "sub_bottom", "hook_top")}
+        base = {k: v for k, v in old.get(cid, {}).items() if k not in ("crop_x", "target", "sub_bottom", "hook_top", "composition")}
+        if "composition" in data:
+            data["composition"] = _check_composition(data["composition"])
         clip = {"title": "Clip", "hook": "", "reason": "Choisi à la main", "score": None, "caption": "", "hashtags": [],
                 "style": j["options"].get("style") or "karaoke", "layout": j["options"].get("layout") or "auto",
                 **base, **data, "id": cid, "start": round(c.start, 2), "end": round(c.end, 2), "status": "draft"}
-        if clip.get("layout") == "track" and not clip.get("target"):
+        if strict and clip.get("layout") == "track" and not clip.get("target"):
             raise _err(422, "Cadrage « suivre une cible » : touchez la cible sur l'image.")
+        if strict and clip.get("layout") == "compose" and not (clip.get("composition") or {}).get("layers"):
+            raise _err(422, "Mise en page par calques : ajoutez au moins un calque (ou choisissez un modèle).")
         out.append(clip)
     out.sort(key=lambda c: c["start"])
     for c in out:
         if c["id"] in old and old[c["id"]].get("status") == "done":
             # Moment déjà rendu et inchangé : on garde son rendu.
             if all(old[c["id"]].get(k) == c.get(k) for k in ("start", "end", "hook", "style", "layout", "crop_x", "target",
-                                                                "sub_bottom", "hook_top")):
+                                                                "sub_bottom", "hook_top", "composition")):
                 c["status"] = "done"
                 c.update({k: old[c["id"]][k] for k in ("file", "size", "rendered_at") if k in old[c["id"]]})
     store.update_job(job_id, lambda jj: jj.update(clips=out))
@@ -621,7 +630,7 @@ async def finalize(job_id: str, body: DraftIn, user: User = Admin):
         raise _err(409, "Ce projet n'attend pas de validation.")
     if not body.clips:
         raise _err(422, "Gardez au moins un moment.")
-    _save_draft(job_id, j, body.clips)
+    _save_draft(job_id, j, body.clips, strict=True)
     pipeline.launch(job_id, "finalize", "Rendu des clips validés")
     return store.read_job(job_id)
 
@@ -636,6 +645,126 @@ async def reopen_review(job_id: str, user: User = Admin):
         raise _err(409, "La transcription n'est pas finie.")
     store.update_job(job_id, lambda jj: jj.update(status="review", message="Moments à valider"))
     return store.read_job(job_id)
+
+
+def _num(v, lo=0.0, hi=1.0) -> float:
+    try:
+        return min(max(float(v), lo), hi)
+    except (TypeError, ValueError):
+        raise _err(422, "Mise en page : valeur invalide.")
+
+
+def _box(b) -> dict:
+    if not isinstance(b, dict):
+        raise _err(422, "Mise en page : zone invalide.")
+    x, y = _num(b.get("x")), _num(b.get("y"))
+    return {"x": x, "y": y, "w": _num(b.get("w"), 0.01, 1 - x if x < 0.99 else 0.01), "h": _num(b.get("h"), 0.01, 1 - y if y < 0.99 else 0.01)}
+
+
+def _check_composition(c) -> dict:
+    """Mise en page par calques vérifiée (format de compose.py) : 6 calques au plus, zones dans l'image, valeurs connues."""
+    if not isinstance(c, dict):
+        raise _err(422, "Mise en page invalide.")
+    bg = c.get("background") or {}
+    out = {"template": str(c.get("template") or "custom")[:30],
+           "background": {"type": bg.get("type") if bg.get("type") in ("blur", "fill", "color") else "blur",
+                          "color": str(bg.get("color") or "#000000")[:9]},
+           "layers": [], "reason": str(c.get("reason") or "")[:300], "by": str(c.get("by") or "")[:10]}
+    for i, l in enumerate((c.get("layers") or [])[:6]):
+        tr = l.get("track")
+        track = None
+        if isinstance(tr, dict) and tr.get("t") is not None:
+            pts = [[float(p[0]), _num(p[1]), _num(p[2])] for p in (tr.get("points") or [])[:2000] if isinstance(p, (list, tuple)) and len(p) >= 3]
+            track = {"t": float(tr["t"]), "points": pts}
+        start, end = l.get("start"), l.get("end")
+        out["layers"].append({
+            "id": str(l.get("id") or f"l{i + 1}")[:12], "name": str(l.get("name") or f"Calque {i + 1}")[:40],
+            "src": _box(l.get("src")), "dst": _box(l.get("dst")),
+            "shape": l.get("shape") if l.get("shape") in ("rect", "round", "circle") else "rect",
+            "border": bool(l.get("border")), "border_color": str(l.get("border_color") or "#ffffff")[:9],
+            "track": track, "start": None if start is None else max(0.0, float(start)), "end": None if end is None else max(0.0, float(end)),
+            "enter": l.get("enter") if l.get("enter") in ("cut", "fade", "slide", "pop") else "cut",
+            "exit": l.get("exit") if l.get("exit") in ("cut", "fade", "slide", "pop") else "cut"})
+    return out
+
+
+class TrackIn(BaseModel):
+    t: float = Field(..., ge=0)
+    box: dict
+    start: float = Field(..., ge=0)
+    end: float = Field(..., gt=0)
+
+
+@router.post("/jobs/{job_id}/track")
+async def track(job_id: str, body: TrackIn, user: User = Admin):
+    """Suit l'élément de la zone `box` (à l'instant `t`) entre `start` et `end` : centres et fenêtre de présence, pour
+    l'aperçu de l'éditeur et le rendu (sur la copie légère de la vidéo : mêmes parts d'image, bien plus rapide)."""
+    from . import pipeline, reframe
+    _job_or_404(job_id)
+    if body.end - body.start > 180:
+        raise _err(422, "Suivi : 3 minutes au plus.")
+    d = store.job_dir(job_id)
+    video = d / "proxy.mp4" if (d / "proxy.mp4").exists() else pipeline.source_file(d)
+    if not video:
+        raise _err(404, "Vidéo absente.")
+    res = await asyncio.to_thread(reframe.track_object, video, body.start, body.end, body.t, _box(body.box))
+    return res
+
+
+@router.get("/templates")
+async def templates(user: User = Admin):
+    from . import montage
+    return {"items": montage.template_list()}
+
+
+class TemplateIn(BaseModel):
+    name: str = Field(..., max_length=30)
+
+
+@router.post("/jobs/{job_id}/clips/{cid}/template")
+async def clip_template(job_id: str, cid: str, body: TemplateIn, user: User = Admin):
+    """Composition d'un modèle pour ce moment, la tête placée sur le visage le plus grand vu dans le moment."""
+    from . import compose, montage, pipeline
+    j = _job_or_404(job_id)
+    clip = next((c for c in j.get("clips") or [] if c["id"] == cid), None)
+    if not clip:
+        raise _err(404, "Moment introuvable.")
+    media = j.get("media") or {}
+    ratio = media.get("width", 16) / max(media.get("height", 9), 1)
+    d = store.job_dir(job_id)
+    video = d / "proxy.mp4" if (d / "proxy.mp4").exists() else pipeline.source_file(d)
+    found: list = []
+    if video and body.name in ("facecam_haut", "facecam_bas", "incrustation"):
+        images = await asyncio.to_thread(montage.frames, video, clip["start"], clip["end"], 3)
+        found = [b for _, boxes in await asyncio.to_thread(montage.faces, images) for b in boxes]
+    return {"composition": compose.apply_template(body.name, ratio, found or None)}
+
+
+@router.post("/jobs/{job_id}/clips/{cid}/montage")
+async def clip_montage(job_id: str, cid: str, user: User = Admin):
+    """Montage par calques proposé par Claude pour ce moment (images, visages, transcription) ; rendu dans la réponse,
+    pas enregistré : l'éditeur l'applique et l'enregistre avec le reste."""
+    from . import costs, montage, pipeline
+    j = _job_or_404(job_id)
+    clip = next((c for c in j.get("clips") or [] if c["id"] == cid), None)
+    if not clip:
+        raise _err(404, "Moment introuvable.")
+    key = store.secret("anthropic_key")
+    if not key:
+        raise _err(409, "Ajoutez une clé Anthropic dans les réglages pour le montage par l'IA.")
+    d = store.job_dir(job_id)
+    video = d / "proxy.mp4" if (d / "proxy.mp4").exists() else pipeline.source_file(d)
+    if not video:
+        raise _err(404, "Vidéo absente.")
+    words = (store.read_json(job_id, "transcript.json", {}) or {}).get("words") or []
+    s = store.raw_settings()
+    try:
+        comp, usage = await asyncio.to_thread(montage.for_clip, key, s.get("model_montage") or "claude-sonnet-5-5",
+                                              "medium", j, clip, video, words, montage.template_list())
+    except Exception as e:
+        raise _err(502, str(e)[:300])
+    entry = costs.record("montage", usage, job_id)
+    return {"composition": comp, "cost": {"id": entry["id"], "usd": entry["usd"], "model": entry["model"]}}
 
 
 @router.get("/jobs/{job_id}/words")

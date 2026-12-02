@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import config, hyperframes, reframe, subtitles
+from . import compose, config, hyperframes, reframe, subtitles
 from .transcribe import words_between
 
 
@@ -106,6 +106,22 @@ def _audio(media: dict) -> list[str]:
     return ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k"] if media.get("has_audio") else []
 
 
+def frame_graph(layout: str, src: Path, start: float, end: float, media: dict, clip: dict,
+                out_dir: Path) -> tuple[str, list, list[str]]:
+    """(graphe [0:v] → [v0], plans, entrées ffmpeg en plus) ; gardés dans frame.txt et frame_inputs.json pour refaire
+    la même image sans texte (HyperFrames). Mise en page par calques (`layout` « compose » + `clip.composition`) :
+    compose.build, les masques et bords PNG sont écrits dans out_dir."""
+    if layout == "compose" and clip.get("composition"):
+        extra, vf = compose.build(clip["composition"], media["width"], media["height"], start, end - start, out_dir)
+        shots: list = []
+    else:
+        vf, shots = video_filter(layout, src, start, end, media["width"], media["height"], clip)
+        extra = []
+    (out_dir / "frame.txt").write_text(vf, "utf-8")
+    (out_dir / "frame_inputs.json").write_text(json.dumps(extra), "utf-8")
+    return vf, shots, extra
+
+
 def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: dict, source: dict,
                 style: str, layout: str, progress: Optional[Callable[[float, str], None]] = None) -> dict:
     """clip.mp4 (sous-titres et accroche brûlés) + poster.jpg. Le cadrage choisi est gardé (frame.txt) pour refaire
@@ -118,11 +134,10 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
     cw = words_between(words, start, end)
     (out_dir / "sub.ass").write_text(subtitles.build_ass(cw, start, end, style, clip.get("hook") or "", placement(clip)), "utf-8")
     progress(0.05, "Cadrage")
-    vf, shots = video_filter(layout, src, start, end, media["width"], media["height"], clip)
-    (out_dir / "frame.txt").write_text(vf, "utf-8")
+    vf, shots, extra = frame_graph(layout, src, start, end, media, clip, out_dir)
     graph = f"{vf};[v0]subtitles=filename=sub.ass:fontsdir={config.FONTS_DIR}[vs]"
     # -ss et -t avant -i : lecture rapide jusqu'au début, et seulement la durée du clip.
-    args = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src), "-filter_complex", graph,
+    args = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src), *extra, "-filter_complex", graph,
             "-map", "[vs]", *_audio(media), *ENC, "-movflags", "+faststart", "clip.mp4"]
     run_ffmpeg(args, dur, lambda p: progress(0.15 + 0.8 * p, "Rendu"), cwd=out_dir)
     progress(0.96, "Affiche")
@@ -143,7 +158,12 @@ def hyperframes_project(src: Path, out_dir: Path, clip: dict, words: list[dict],
     start, end = float(clip["start"]), float(clip["end"])
     tag = uuid.uuid4().hex[:8]   # deux demandes en même temps ne se marchent pas dessus
     base = out_dir / f"base-{tag}.mp4"
-    run_ffmpeg(["-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", str(src), "-filter_complex", vf_file.read_text("utf-8"),
+    try:
+        extra = json.loads((out_dir / "frame_inputs.json").read_text("utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        extra = []
+    run_ffmpeg(["-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", str(src), *extra,
+                "-filter_complex", vf_file.read_text("utf-8"),
                 "-map", "[v0]", *_audio(media), *ENC, "-movflags", "+faststart", base.name], end - start, cwd=out_dir)
     tmp = out_dir / f"hyperframes-{tag}.zip.tmp"
     hyperframes.export_zip(tmp, base, words_between(words, start, end), clip, clip.get("style") or "karaoke", source, placement(clip))
