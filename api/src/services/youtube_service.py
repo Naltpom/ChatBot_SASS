@@ -587,11 +587,35 @@ async def recent_videos(access_token: str, uploads_playlist: str, limit: int = 5
 # pour commentThreads.list : 403 insufficientPermissions, vérifié en prod).
 # --------------------------------------------------------------------------
 
-async def comment_threads(access_token: str, video_id: str, limit: int = 50) -> list[dict]:
-    body = await _api("GET", "/youtube/v3/commentThreads", access_token, params={
+# Boîte de réception : plafonds par vidéo et par passage (1 unité de quota par page de 100).
+THREADS_MAX = 1000
+REPLIES_MAX = 200
+
+
+async def _pages(path: str, access_token: str, params: dict, max_items: int) -> list[dict]:
+    """Toutes les pages d'une liste (nextPageToken), `max_items` au plus."""
+    out: list[dict] = []
+    while True:
+        body = await _api("GET", path, access_token, params=params)
+        out += [t for t in (body.get("items") or []) if isinstance(t, dict)]
+        nxt = body.get("nextPageToken")
+        if len(out) >= max_items or not nxt:
+            return out[:max_items]
+        params = {**params, "pageToken": nxt}
+
+
+async def comment_threads(access_token: str, video_id: str, limit: int = 100, max_items: int = THREADS_MAX) -> list[dict]:
+    """Fils de commentaires d'une vidéo (toutes les pages, `max_items` au plus) ; chaque fil inclut au plus 5 réponses
+    (snippet.totalReplyCount : leur nombre réel, voir comment_replies)."""
+    return await _pages("/youtube/v3/commentThreads", access_token, {
         "part": "snippet,replies", "videoId": video_id, "maxResults": str(min(100, limit)),
-        "order": "time", "textFormat": "plainText"})
-    return [t for t in (body.get("items") or []) if isinstance(t, dict)]
+        "order": "time", "textFormat": "plainText"}, max_items)
+
+
+async def comment_replies(access_token: str, parent_id: str, max_items: int = REPLIES_MAX) -> list[dict]:
+    """Toutes les réponses d'un commentaire (comments.list parentId, toutes les pages, `max_items` au plus)."""
+    return await _pages("/youtube/v3/comments", access_token, {
+        "part": "snippet", "parentId": parent_id, "maxResults": "100", "textFormat": "plainText"}, max_items)
 
 
 async def comment_counts(access_token: str, video_ids: list[str]) -> dict[str, int]:

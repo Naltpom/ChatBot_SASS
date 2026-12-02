@@ -27,7 +27,7 @@ from datetime import timedelta
 from typing import Callable, Iterable, Optional
 
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -567,8 +567,13 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
 
     await _drafts_ready(db, fan, audience, since)
 
+    # Commentaire ancien retrouvé par un rattrapage de la boîte de réception (cm_inbox : vidéos en retard, relecture
+    # complète) : rangé « à traiter » sans notification (date de publication au-delà de cm_inbox.FRESH_DAYS).
+    from src.services.cm_inbox import FRESH_DAYS
+    fresh = utcnow() - timedelta(days=FRESH_DAYS)
     comments = (await db.execute(select(CmComment).where(
-        CmComment.status == "new", CmComment.created_at >= since).order_by(CmComment.id))).scalars().all()
+        CmComment.status == "new", CmComment.created_at >= since,
+        or_(CmComment.published_at.is_(None), CmComment.published_at >= fresh)).order_by(CmComment.id))).scalars().all()
     for c in comments:
         phone, bell = await fan.reserve("comment", c.id)
         if phone or bell:

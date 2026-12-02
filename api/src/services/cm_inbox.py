@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
@@ -45,7 +45,25 @@ INBOX_MODELS = tuple((a.name, a.model) for a in platforms.INBOX)
 _yt_counts: dict[str, int] = {}
 VIDEO_WINDOW = timedelta(days=30)
 VIDEOS_PER_ACCOUNT = 15
+# Vidéos « en retard » (nombre de commentaires du relevé des chiffres > commentaires gardés par cm), quel que soit leur
+# âge : relues par la tâche planifiée et le bouton « Relire », GAP_VIDEOS_PER_PASS au plus par compte et par passage
+# (le plus grand écart d'abord) : le retard se rattrape en quelques passages sans rafale vers la plateforme.
+GAP_VIDEOS_PER_PASS = 10
+# Relecture complète (POST /inbox/sync?full=1) : vidéos relues au plus par appel (tous comptes), et durée au-delà de
+# laquelle l'appel s'arrête (la suite au prochain appel : `remaining`).
+FULL_VIDEOS_PER_CALL = 25
+FULL_TIME_BUDGET = 40.0
 PRIVATE_REPLY_DAYS = 7
+# Un commentaire plus vieux que ça, arrivé par un rattrapage, ne déclenche ni notification ni réponse automatique par
+# mot-clé (cm_keywords.scan : commentaires de moins de PRIVATE_REPLY_DAYS jours ; cm_push : même borne).
+FRESH_DAYS = PRIVATE_REPLY_DAYS
+# Codes d'erreur des plateformes : limite de requêtes (le passage du compte s'arrête là, repris au suivant) ; accès du
+# compte (l'erreur remonte : rien ne sert de lire ses autres vidéos). Toute autre erreur ne concerne que la vidéo
+# (supprimée, commentaires fermés…) : notée relue jusqu'au prochain changement de son nombre de commentaires.
+RATE_LIMIT_CODES = frozenset({"rate_limited", "quotaExceeded", "rateLimitExceeded", "userRateLimitExceeded",
+                              "dailyLimitExceeded"})
+ACCOUNT_ERROR_CODES = frozenset({"invalid_token", "scope_missing", "insufficientPermissions", "forbidden", "authError",
+                                 "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "PERMISSION_DENIED", "UNAUTHENTICATED"})
 DM_WINDOW = timedelta(hours=24)
 sync_lock = SingleUseTokens("rl:cminbox:", int(SYNC_EVERY.total_seconds()))
 
@@ -268,14 +286,119 @@ async def _seen_count(key: str, value: Optional[int] = None) -> Optional[int]:
     return value
 
 
-async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False) -> int:
+def _have_counts(platform: str, acc_id: int):
+    """Sous-requête : nombre de commentaires gardés par cm pour chaque média du compte (réponses comprises, comme
+    le nombre des plateformes)."""
+    return (select(CmComment.media_id.label("media_id"), func.count().label("n"))
+            .where(CmComment.platform == platform, CmComment.account_id == acc_id, CmComment.media_id.is_not(None))
+            .group_by(CmComment.media_id).subquery())
+
+
+def _gap_query(platform: str, acc_id: int):
+    """Vidéos du compte dont le nombre de commentaires de la plateforme (relevé des chiffres, CmVideo.comments)
+    dépasse ceux de cm, et qui n'ont pas été relues entièrement depuis que ce nombre a changé ; plus grand écart
+    d'abord, puis les plus récentes. Rend (requête, expression de l'écart)."""
+    have = _have_counts(platform, acc_id)
+    gap = CmVideo.comments - func.coalesce(have.c.n, 0)
+    stmt = (select(CmVideo).outerjoin(have, have.c.media_id == CmVideo.external_id)
+            .where(CmVideo.platform == platform, CmVideo.account_id == acc_id, CmVideo.comments > 0, gap > 0,
+                   or_(CmVideo.inbox_synced_count.is_(None), CmVideo.inbox_synced_count != CmVideo.comments)))
+    return stmt, gap
+
+
+async def gap_videos(db: AsyncSession, platform: str, acc_id: int, limit: Optional[int] = None) -> tuple[list, int]:
+    """Vidéos en retard à relire à ce passage (`limit` au plus, GAP_VIDEOS_PER_PASS par défaut) et nombre de celles
+    reportées au passage suivant."""
+    limit = GAP_VIDEOS_PER_PASS if limit is None else limit
+    stmt, gap = _gap_query(platform, acc_id)
+    rows = (await db.execute(stmt.order_by(gap.desc(), CmVideo.published_at.desc().nulls_last(), CmVideo.id.desc())
+                             .limit(limit))).scalars().all()
+    total = len(rows)
+    if total >= limit:
+        total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+    return list(rows), total - len(rows)
+
+
+def _full_query(platform: str, acc_id: int):
+    """Relecture complète : vidéos du compte jamais relues entièrement (sauf celles qui n'ont aucun commentaire selon le
+    relevé des chiffres)."""
+    return select(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id == acc_id,
+                                 CmVideo.inbox_synced_at.is_(None),
+                                 or_(CmVideo.comments.is_(None), CmVideo.comments > 0))
+
+
+def mark_synced(v: CmVideo, when: Optional[datetime] = None) -> None:
+    """Vidéo relue entièrement : son nombre de commentaires du moment est retenu (relue de nouveau s'il change)."""
+    v.inbox_synced_count = v.comments
+    v.inbox_synced_at = when or utcnow()
+
+
+def _error_kind(e: Exception) -> str:
+    """« rate » (limite de requêtes ou panne passagère : arrêter le passage du compte), « account » (accès du compte :
+    laisser remonter) ou « video » (propre à la vidéo)."""
+    code = str(getattr(e, "code", "") or "")
+    if code in RATE_LIMIT_CODES or code == "network" or getattr(e, "transient", False) \
+            or int(getattr(e, "http_status", 0) or 0) >= 500:
+        return "rate"
+    if code in ACCOUNT_ERROR_CODES or isinstance(e, _reconnect_errors()):
+        return "account"
+    return "video"
+
+
+def _reconnect_errors() -> tuple:
+    return tuple(c for c in (a.reconnect_class for a in platforms.INBOX) if isinstance(c, type))
+
+
+async def _read_videos(db: AsyncSession, a, acc, videos: list, token: str, *, deadline: Optional[float] = None) -> tuple[int, int, bool]:
+    """Relit entièrement chaque vidéo (commentaires et réponses, toutes les pages) et la note relue ; une validation par
+    vidéo (une erreur plus loin ne perd pas ce qui est lu). Rend (éléments vus, vidéos relues, arrêté avant la fin :
+    limite de la plateforme ou `deadline` (time.monotonic) dépassée). Les erreurs d'accès du compte remontent."""
+    import time
+    n = done = 0
+    # Un rollback (vidéo en erreur) expire tous les objets de la session : compte et vidéos relus par leur id.
+    acc_cls, acc_id = type(acc), acc.id
+    for vid, ext in [(v.id, v.external_id) for v in videos]:
+        if deadline is not None and time.monotonic() > deadline:
+            return n, done, True
+        v = await db.get(CmVideo, vid)
+        if v is None:
+            continue
+        try:
+            n += await a.sync_video_comments(db, acc, v, token)
+        except Exception as e:  # noqa: BLE001
+            if not isinstance(e, _inbox_errors()):
+                raise
+            kind = _error_kind(e)
+            await db.rollback()
+            if kind == "account":
+                raise
+            if kind == "rate":
+                logger.info("cm : commentaires %s %s : limite de la plateforme (%s), suite au prochain passage",
+                            a.name, acc_id, getattr(e, "code", type(e).__name__))
+                return n, done, True
+            logger.info("cm : commentaires %s %s, vidéo %s non relue (%s)", a.name, acc_id, ext,
+                        getattr(e, "code", type(e).__name__))
+            acc = await db.get(acc_cls, acc_id)
+            v = await db.get(CmVideo, vid)
+            if acc is None or v is None:
+                return n, done, True
+        mark_synced(v)
+        await db.commit()
+        done += 1
+    return n, done, False
+
+
+async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False, *, gaps: bool = False) -> int:
     """Commentaires des vidéos récentes, par l'API (si la permission le permet). `force` : toutes les vidéos
-    (bouton « Relire ») ; sinon, sur YouTube, seulement celles dont le nombre de commentaires a changé."""
+    (bouton « Relire ») ; sinon, sur YouTube, seulement celles dont le nombre de commentaires a changé.
+    `gaps` (tâche planifiée, bouton « Relire ») : aussi les vidéos en retard, quel que soit leur âge (gap_videos),
+    relues entièrement, GAP_VIDEOS_PER_PASS au plus ; le reste au passage suivant (journalisé)."""
     caps = capabilities(platform, acc)
     if not caps["read"] or caps["source"] != "api":
         return 0
+    acc_id = acc.id
     since = utcnow() - VIDEO_WINDOW
-    videos = (await db.execute(select(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id == acc.id,
+    videos = (await db.execute(select(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id == acc_id,
                                                      CmVideo.published_at >= since)
                                .order_by(CmVideo.published_at.desc()).limit(VIDEOS_PER_ACCOUNT))).scalars().all()
     a = platforms.find(platform)
@@ -283,12 +406,71 @@ async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False
         # Plateforme inconnue : anciens défauts « sinon » — jeton YouTube (_token), toutes les vidéos sans filtre
         # (ancienne branche hors YouTube), lecture YouTube (_sync_video) écrite sous le nom reçu.
         n = await _sync_unknown(db, platform, acc, videos)
-    else:
-        token = await a.valid_token(db, acc)
-        # Toutes les vidéos ; YouTube sans `force` : seulement celles dont le nombre de commentaires a changé.
-        n = await a.sync_inbox_videos(db, acc, videos, token, force)
+        await db.commit()
+        return n
+    late, deferred = (await gap_videos(db, platform, acc_id)) if gaps else ([], 0)
+    late_ids = {v.id for v in late}
+    token = await a.valid_token(db, acc)
+    # Toutes les vidéos ; YouTube sans `force` : seulement celles dont le nombre de commentaires a changé. Une vidéo
+    # récente en retard est relue avec les autres en retard (lecture forcée, notée relue).
+    n = await a.sync_inbox_videos(db, acc, [v for v in videos if v.id not in late_ids], token, force)
     await db.commit()
+    if late:
+        recent_ids = {v.id for v in videos}
+        late.sort(key=lambda v: v.id not in recent_ids)          # les récentes d'abord, puis le plus grand écart
+        got, read, stopped = await _read_videos(db, a, acc, late, token)
+        n += got
+        if stopped or deferred:
+            logger.info("cm : commentaires %s %s : %d vidéo(s) en retard relue(s), %d reportée(s) au passage suivant",
+                        platform, acc_id, read, deferred + len(late) - read)
     return n
+
+
+async def backfill(db: AsyncSession, accounts: list[tuple[str, object, int]], *, limit: Optional[int] = None,
+                   budget: Optional[float] = None) -> dict:
+    """Relecture complète (POST /inbox/sync?full=1) : relit entièrement les vidéos jamais relues de ces comptes
+    ((plateforme, modèle, id)), `limit` vidéos (FULL_VIDEOS_PER_CALL) et `budget` secondes (FULL_TIME_BUDGET) au plus
+    pour l'appel ; à rappeler tant que
+    `remaining` > 0. Les commentaires anciens ainsi retrouvés arrivent « à traiter » (status new, agent todo) sans
+    notification ni réponse automatique par mot-clé (FRESH_DAYS). L'échec d'un compte n'arrête pas les autres."""
+    import time
+    limit = FULL_VIDEOS_PER_CALL if limit is None else limit
+    deadline = time.monotonic() + (FULL_TIME_BUDGET if budget is None else budget)
+    out = {"comments": 0, "videos": 0, "remaining": 0, "stopped": [], "errors": []}
+    left = limit
+    for platform, model, acc_id in accounts:
+        a = platforms.find(platform)
+        try:
+            acc = await db.get(model, acc_id)
+            if a is None or acc is None or acc.revoked_at is not None:
+                continue
+            caps = capabilities(platform, acc)
+            if not caps["read"] or caps["source"] != "api":
+                continue
+            todo = []
+            if left > 0 and time.monotonic() < deadline:
+                todo = list((await db.execute(_full_query(platform, acc_id)
+                                              .order_by(CmVideo.published_at.desc().nulls_last(), CmVideo.id.desc())
+                                              .limit(left))).scalars().all())
+            if todo:
+                token = await a.valid_token(db, acc)
+                got, read, stopped = await _read_videos(db, a, acc, todo, token, deadline=deadline)
+                out["comments"] += got
+                out["videos"] += read
+                left -= read
+                if stopped:
+                    out["stopped"].append(f"{platform}:{acc_id}")
+                    left = 0 if time.monotonic() > deadline else left
+        except Exception as e:  # noqa: BLE001  (un compte en échec n'arrête pas les autres)
+            await db.rollback()
+            logger.info("cm : relecture complète %s %s impossible (%s)", platform, acc_id, type(e).__name__)
+            out["errors"].append(f"{platform}:{acc_id}")
+        try:
+            out["remaining"] += (await db.execute(select(func.count()).select_from(
+                _full_query(platform, acc_id).subquery()))).scalar_one()
+        except Exception:  # noqa: BLE001
+            await db.rollback()
+    return out
 
 
 async def _sync_unknown(db: AsyncSession, platform: str, acc, videos: list) -> int:
@@ -341,7 +523,7 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
             if not await sync_lock.claim(f"{platform}:{acc.id}:{int(utcnow().timestamp() // every.total_seconds())}"):
                 continue
             try:
-                await sync_account(db, platform, acc)
+                await sync_account(db, platform, acc, gaps=True)
             except Exception as e:                 # une erreur de compte n'arrête pas les autres
                 logger.info("cm : commentaires %s %s non relus (%s)", platform, acc_id, type(e).__name__)
                 await db.rollback()
@@ -460,4 +642,4 @@ def dm_window_open(messages: list[dict], me) -> bool:
     return False
 
 
-__all__ = ["capabilities", "effective_caps", "mark_agent", "unmark_queued_agent", "cancel_queued", "agent_out", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]
+__all__ = ["capabilities", "effective_caps", "gap_videos", "backfill", "mark_synced", "mark_agent", "unmark_queued_agent", "cancel_queued", "agent_out", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]

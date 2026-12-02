@@ -264,7 +264,14 @@ class Adapter(PlatformAdapter):
             if await cm_inbox.upsert(db, acc, platform, _yt_item(top), media_id=v.external_id, title=v.title,
                                      url=v.url):
                 n += 1
-            for r in ((thread.get("replies") or {}).get("comments") or []):    # réponses du fil
+            replies = (thread.get("replies") or {}).get("comments") or []
+            try:
+                total = int((thread.get("snippet") or {}).get("totalReplyCount") or 0)
+            except (TypeError, ValueError):
+                total = 0
+            if top.get("id") and total and total > len(replies):    # 5 réponses incluses au plus : le reste à part
+                replies = await yt.comment_replies(token, str(top["id"]))
+            for r in replies:                                                  # réponses du fil
                 if await cm_inbox.upsert(db, acc, platform, _yt_item(r), media_id=v.external_id, title=v.title,
                                          url=v.url, parent=top.get("id")):
                     n += 1

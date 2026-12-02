@@ -303,15 +303,18 @@ class Adapter(PlatformAdapter):
         return "reconnect_fb"
 
     async def sync_video_comments(self, db, acc, video, token: str) -> int:
-        """Ancienne branche facebook de cm_inbox._sync_video : commentaires d'une publication et leurs réponses
-        (un niveau). Pas de commit."""
+        """Ancienne branche facebook de cm_inbox._sync_video : commentaires d'une publication (toutes les pages) et
+        leurs réponses (un niveau ; toutes quand la liste incluse est tronquée). Pas de commit."""
         from src.services import cm_inbox
         n = 0
         for c in await fb.object_comments(token, video.external_id):
             if await cm_inbox.upsert(db, acc, "facebook", _fb_item(c), media_id=video.external_id, title=video.title,
                                      url=video.url):
                 n += 1
-            for r in ((c.get("comments") or {}).get("data") or []):
+            replies = (c.get("comments") or {}).get("data") or []
+            if c.get("id") and fb.replies_truncated(c):          # plus de 50 réponses : toutes, à part
+                replies = await fb.comment_replies(token, str(c["id"]))
+            for r in replies:
                 if await cm_inbox.upsert(db, acc, "facebook", _fb_item(r), media_id=video.external_id,
                                          title=video.title, url=video.url, parent=c.get("id")):
                     n += 1

@@ -543,14 +543,18 @@ class Adapter(PlatformAdapter):
         return "messages_ig" if kind == "private_reply" else "comments_ig"
 
     async def sync_video_comments(self, db, acc, video, token: str) -> int:
-        """Branche instagram de cm_inbox._sync_video : commentaires et leurs réponses. Pas de commit."""
+        """Branche instagram de cm_inbox._sync_video : commentaires (toutes les pages) et leurs réponses (celles
+        incluses ; toutes par /{comment-id}/replies quand la liste incluse est tronquée). Pas de commit."""
         from src.services import cm_inbox
         n = 0
         v = video
         for c in await ig.media_comments(token, v.external_id):
             if await cm_inbox.upsert(db, acc, self.name, c, media_id=v.external_id, title=v.title, url=v.url):
                 n += 1
-            for r in ((c.get("replies") or {}).get("data") or []):
+            replies = (c.get("replies") or {}).get("data") or []
+            if c.get("id") and ig.replies_truncated(c):
+                replies = await ig.comment_replies(token, str(c["id"]))
+            for r in replies:
                 if await cm_inbox.upsert(db, acc, self.name, r, media_id=v.external_id, title=v.title, url=v.url,
                                          parent=c.get("id")):
                     n += 1
