@@ -388,6 +388,11 @@ async def reply_comment(page_token: str, comment_id: str, text: str) -> str:
     return str(body.get("id") or "")
 
 
+async def delete_object(page_token: str, object_id: str) -> None:
+    """Supprime une publication de la Page (vidéo, Reel, photo ou post du fil) : pages_manage_posts."""
+    await _request("DELETE", _graph(f"/{object_id}"), token=page_token)
+
+
 async def hide_comment(page_token: str, comment_id: str, hide: bool = True) -> None:
     await _request("POST", _graph(f"/{comment_id}"), token=page_token, data={"is_hidden": "true" if hide else "false"})
 

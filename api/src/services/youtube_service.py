@@ -595,6 +595,11 @@ async def reply_comment(access_token: str, parent_id: str, text: str) -> str:
     return str(body.get("id") or "")
 
 
+async def delete_video(access_token: str, video_id: str) -> None:
+    """Supprime la vidéo de la chaîne (videos.delete, permission youtube.force-ssl)."""
+    await _api("DELETE", "/youtube/v3/videos", access_token, params={"id": video_id})
+
+
 async def hold_comment(access_token: str, comment_id: str, hidden: bool = True) -> None:
     """Masque le commentaire pour le public (« rejected » : lui et ses réponses), ou le rétablit (« published »).
     « heldForReview » est accepté par l'API mais sans effet sur un commentaire déjà publié (vu en prod)."""

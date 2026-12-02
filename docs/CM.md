@@ -108,9 +108,15 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
 - **Menu des cartes du planning** (appui long dans l'app, « ⋯ » / clic droit / clavier sur le site ; logique commune
   `shared/cm-core/planning-actions.ts`) : les actions portent sur les cibles DE LA CARTE ; la publication est relue
   (`GET /posts/{id}`, qui donne `hidden_targets` : cibles sur des comptes que la personne ne voit pas) au choix d'une
-  action. « Retirer » annule chaque cible confirmée, puis, si la carte montre toute la publication et que rien n'est
-  publié, `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
-  confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). `GET /calendar` donne la nature de
+  action. « Supprimer » (sur toute carte, passée ou à venir) annule chaque cible confirmée pas encore partie, supprime
+  ce qui est en ligne (`DELETE /targets/{id}/published`, `DELETE /videos/{id}`, `services/cm_remove.py` : chez
+  Threads, Facebook et YouTube si la permission est donnée ; Instagram et TikTok : retirée du planning, « supprimez-la
+  dans l'app »), puis, si la carte montre toute la publication et qu'il n'en reste rien,
+  `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
+  confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). Fait par une personne, c'est
+  définitif : `cm_targets.removed_at` (la routine ne rajoute pas la plateforme, la référence reste prise) et
+  `cm_removed_videos` (le relevé ne recrée pas la carte). Confirmation simple pour ce qui n'est pas parti, détaillée
+  par plateforme pour ce qui est en ligne. `GET /calendar` donne la nature de
   la publication (`post_kind`, `item_count`) sur les cibles et sur les vidéos relevées d'une publication Chapote.
 - **Exports TikTok Studio** (Stats → repli « Exports TikTok Studio » → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
   `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio

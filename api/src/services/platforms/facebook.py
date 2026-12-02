@@ -284,6 +284,14 @@ class Adapter(PlatformAdapter):
     async def valid_token(self, db, acc) -> str:
         return await fb.valid_token(db, acc)
 
+    deletes_published = True
+
+    def can_delete_published(self, acc) -> bool:
+        return fb.has_scope(acc, fb.SCOPE_POSTS)
+
+    async def delete_published(self, db, acc, external_id: str) -> None:
+        await fb.delete_object(await fb.valid_token(db, acc), external_id)
+
     # refresh_tokens_due : défaut (rien) — jeton de Page tiré d'un jeton utilisateur long, sans expiration.
     # revoke_remote : défaut (rien) — l'accès se retire dans Facebook (disconnect_warning).
 

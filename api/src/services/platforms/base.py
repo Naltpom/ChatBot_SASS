@@ -180,6 +180,7 @@ class PlatformAdapter(ABC):
     connect_explicit_only: ClassVar[bool] = False   # cm_access.connect_group(explicit_only=True) : TikTok, YouTube
     pulls_media: ClassVar[bool] = False             # télécharge la vidéo par lien signé (routers/cm.PULL_PLATFORMS)
     serves_cover: ClassVar[bool] = False            # route /cover (Instagram seulement)
+    deletes_published: ClassVar[bool] = False       # API de suppression d'une publication en ligne (planning)
     supports_full_sync: ClassVar[bool] = False      # bouton Actualiser : relevé complet (Instagram)
     clears_token_on_invalid: ClassVar[bool] = False  # sync_account : invalid_token -> jetons effacés (3 Meta)
     # routers/cm.METRICS : chiffres réellement relevés par vidéo. Chaque adaptateur DOIT le déclarer (GET /stats
@@ -362,6 +363,16 @@ class PlatformAdapter(ABC):
         été tentée. Laisse passer les erreurs du client : l'appelant les traite (avertissement ou silence).
         Défaut : rien (Meta : l'accès se retire dans l'app)."""
         return False
+
+    # ---- Suppression d'une publication en ligne (planning : « Supprimer ») -------------------------------
+    def can_delete_published(self, acc) -> bool:
+        """L'API de la plateforme supprime-t-elle une publication de ce compte (permission donnée) ? Défaut : non
+        (Instagram, TikTok : pas d'API de suppression, la personne la supprime dans l'app)."""
+        return False
+
+    async def delete_published(self, db, acc, external_id: str) -> None:
+        """Supprime la publication `external_id` chez la plateforme. Laisse passer les erreurs du client."""
+        raise NotImplementedError
 
     # ---- Boîte de réception ------------------------------------------------------------------------------
     @abstractmethod

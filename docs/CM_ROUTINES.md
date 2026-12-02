@@ -155,7 +155,11 @@ POST /api/cm/posts/412/targets
   tableau de la section 2, textes par défaut tirés du titre et de la légende commune du post, vidéo vérifiée pour le
   compte, heure vide = tout de suite. Une seule cible invalide → erreur (400 / 404 / 409) et rien n'est ajouté.
 - Une plateforme déjà présente sur le post (cible non annulée) est **ignorée** et listée dans `skipped`, sans erreur :
-  l'appel peut être rejoué. Une plateforme annulée peut être rajoutée.
+  l'appel peut être rejoué. Une plateforme annulée par la routine (jeton) peut être rajoutée.
+- Une plateforme **retirée par une personne** dans le planning (« Supprimer », cible `removed_at`) n'est **jamais**
+  rajoutée par le jeton : `skipped` avec `"status": "REMOVED"`. Ne pas insister ni recréer la publication : ce
+  qu'une personne supprime ne revient pas. De même, une publication qu'une personne a entièrement retirée garde sa
+  référence (`POST /posts` → 409 `duplicate_ref`).
 - Post encore en envoi (avant `submit`) : les cibles ajoutées attendent le `submit` (`DRAFT`), comme les autres.
 - Post annulé, ou vidéo plus disponible : 409, recréer la publication.
 

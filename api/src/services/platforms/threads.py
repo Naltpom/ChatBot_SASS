@@ -355,6 +355,14 @@ class Adapter(PlatformAdapter):
     async def valid_token(self, db, acc) -> str:
         return await th.valid_token(db, acc)
 
+    deletes_published = True
+
+    def can_delete_published(self, acc) -> bool:
+        return th.has_scope(acc, th.SCOPE_DELETE)
+
+    async def delete_published(self, db, acc, external_id: str) -> None:
+        await th.delete_media(await th.valid_token(db, acc), external_id)
+
     async def refresh_tokens_due(self, db) -> None:
         """Partie Threads de cm_jobs.refresh_instagram_tokens : même règle qu'Instagram (jeton de 60 jours)."""
         threads = (await db.execute(
