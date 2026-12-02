@@ -56,11 +56,22 @@ SCOPE_FORCE_SSL = "https://www.googleapis.com/auth/youtube.force-ssl"
 IMPLIED = {SCOPE_FORCE_SSL: {SCOPE_UPLOAD, SCOPE_READONLY}}
 
 
+# YouTube Analytics (rétention, durée moyenne regardée, sources de trafic) des chaînes connectées. Permission
+# « sensible » : demandée seulement quand YOUTUBE_EXTRA_SCOPES la contient (après son ajout dans l'écran de
+# consentement du projet Google et l'activation de « YouTube Analytics API »).
+SCOPE_ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"
+EXTRA_ALLOWED = (SCOPE_FORCE_SSL, SCOPE_ANALYTICS)
+
+
 def scopes(force_ssl: bool = False) -> str:
+    extra = [x for x in (settings.YOUTUBE_EXTRA_SCOPES or "").split() if x in EXTRA_ALLOWED]
     if force_ssl or settings.YOUTUBE_SCOPE_MODE == "force_ssl":
-        return SCOPE_FORCE_SSL
-    extra = [x for x in (settings.YOUTUBE_EXTRA_SCOPES or "").split() if x == SCOPE_FORCE_SSL]
+        return " ".join([SCOPE_FORCE_SSL] + [x for x in extra if x != SCOPE_FORCE_SSL])
     return " ".join([SCOPES] + extra)
+
+
+def analytics_requested() -> bool:
+    return SCOPE_ANALYTICS in scopes().split()
 
 
 def granted(scope_str: Optional[str]) -> set[str]:
@@ -603,3 +614,49 @@ async def hold_comment(access_token: str, comment_id: str, hidden: bool = True) 
     « heldForReview » est accepté par l'API mais sans effet sur un commentaire déjà publié (vu en prod)."""
     await _api("POST", "/youtube/v3/comments/setModerationStatus", access_token,
                params={"id": comment_id, "moderationStatus": "rejected" if hidden else "published"})
+
+
+# --------------------------------------------------------------------------
+# YouTube Analytics (yt-analytics.readonly) : chiffres privés d'une vidéo de la chaîne connectée.
+# https://developers.google.com/youtube/analytics/reference/reports/query — ids=channel==MINE, filtre video==ID.
+# Rétention : dimension elapsedVideoTimeRatio (100 points de 0,01 à 1), audienceWatchRatio (part des
+# spectateurs encore là, peut dépasser 1 avec les relectures) et relativeRetentionPerformance (0-1, par rapport
+# aux vidéos YouTube de même durée). Données consolidées avec ~2 jours de retard.
+# --------------------------------------------------------------------------
+
+ANALYTICS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
+ANALYTICS_TOTALS = ("views", "estimatedMinutesWatched", "averageViewDuration", "averageViewPercentage",
+                    "likes", "comments", "shares", "subscribersGained", "subscribersLost")
+
+
+async def _report(access_token: str, params: dict) -> dict:
+    async with _client() as c:
+        resp = await c.get(ANALYTICS_URL, headers={"Authorization": f"Bearer {access_token}"},
+                           params={"ids": "channel==MINE", **params})
+    body = _json(resp)
+    if resp.status_code >= 400:
+        raise _api_error(resp, body)
+    return body
+
+
+def _rows(body: dict) -> list[dict]:
+    names = [h.get("name") for h in body.get("columnHeaders") or []]
+    return [dict(zip(names, r)) for r in body.get("rows") or []]
+
+
+async def video_analytics(access_token: str, video_id: str, start: str, end: str) -> dict:
+    """{totals, retention: [[ratio, audienceWatchRatio, relativeRetentionPerformance]], traffic: [{source, views}]}
+    d'une vidéo, entre `start` et `end` (AAAA-MM-JJ). Trois rapports (le quota de l'API Analytics est à part)."""
+    base = {"startDate": start, "endDate": end, "filters": f"video=={video_id}"}
+    totals_b, ret_b, traf_b = await asyncio.gather(
+        _report(access_token, {**base, "metrics": ",".join(ANALYTICS_TOTALS)}),
+        _report(access_token, {**base, "dimensions": "elapsedVideoTimeRatio",
+                               "metrics": "audienceWatchRatio,relativeRetentionPerformance"}),
+        _report(access_token, {**base, "dimensions": "insightTrafficSourceType", "metrics": "views", "sort": "-views"}),
+    )
+    tot = (_rows(totals_b) or [{}])[0]
+    retention = [[round(float(r.get("elapsedVideoTimeRatio") or 0), 3), round(float(r.get("audienceWatchRatio") or 0), 4),
+                  None if r.get("relativeRetentionPerformance") is None else round(float(r["relativeRetentionPerformance"]), 4)]
+                 for r in _rows(ret_b)]
+    traffic = [{"source": r.get("insightTrafficSourceType"), "views": _int(r.get("views"))} for r in _rows(traf_b)]
+    return {"totals": {k: tot.get(k) for k in ANALYTICS_TOTALS}, "retention": sorted(retention), "traffic": traffic[:8]}

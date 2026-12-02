@@ -153,6 +153,9 @@ services:
       - WEB_PUSH_VAPID_PRIVATE_KEY=${WEB_PUSH_VAPID_PRIVATE_KEY:-}
       - WEB_PUSH_CONTACT=${WEB_PUSH_CONTACT:-}
       - INSTAGRAM_API_VERSION=${INSTAGRAM_API_VERSION:-v27.0}
+      # Permissions YouTube en plus (séparées par des espaces) : youtube.force-ssl et/ou
+      # https://www.googleapis.com/auth/yt-analytics.readonly (analytics de la fiche vidéo, après l'avoir ajoutée
+      # dans l'écran de consentement Google et activé « YouTube Analytics API » ; les chaînes se reconnectent).
       - YOUTUBE_EXTRA_SCOPES=${YOUTUBE_EXTRA_SCOPES:-}
       - YOUTUBE_SCOPE_MODE=${YOUTUBE_SCOPE_MODE:-}
       - YOUTUBE_COMMENTS_ENABLED=${YOUTUBE_COMMENTS_ENABLED:-false}

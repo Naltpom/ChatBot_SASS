@@ -713,6 +713,55 @@ async def video_sheet(video_id: int, org_id: Optional[int] = Query(None),
             "post_id": post.id if post else None, "videos": rows, "totals": total, "asset": asset}
 
 
+# Analytics YouTube d'une vidéo (yt-analytics.readonly) : gardés 30 min en mémoire (chiffres consolidés avec
+# ~2 jours de retard, inutile de les relire à chaque ouverture de la fiche).
+_YT_ANALYTICS_CACHE: dict[int, tuple[datetime, dict]] = {}
+_YT_ANALYTICS_TTL = timedelta(minutes=30)
+
+
+@router.get("/videos/{video_id}/analytics")
+async def video_analytics(video_id: int, org_id: Optional[int] = Query(None), refresh: bool = False,
+                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Chiffres privés d'une vidéo YouTube de nos chaînes : durée moyenne regardée, part regardée, minutes vues,
+    abonnés gagnés, courbe de rétention (et comparée aux vidéos de même durée), sources de trafic.
+    `available: false` + `reason` : `not_youtube`, `disabled` (permission pas encore demandée par cm), `scope`
+    (chaîne à reconnecter pour donner la permission), `reconnect`, `error`."""
+    from src.models.youtube import YouTubeAccount
+    tenant = await _tenant(db, user, org_id)
+    accounts, _ = await _tenant_index(db, tenant)
+    v = await db.get(CmVideo, video_id)
+    if v is None or (v.platform, v.account_id) not in {(p, a.id) for p, a in accounts}:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo introuvable")
+    if v.platform != "youtube":
+        return {"available": False, "reason": "not_youtube"}
+    acc = await db.get(YouTubeAccount, v.account_id)
+    if acc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Chaîne introuvable")
+    if not yt.has_scope(acc, yt.SCOPE_ANALYTICS):
+        return {"available": False, "reason": "scope" if yt.analytics_requested() else "disabled"}
+    now = utcnow()
+    hit = _YT_ANALYTICS_CACHE.get(v.id)
+    if hit and not refresh and now - hit[0] < _YT_ANALYTICS_TTL:
+        return hit[1]
+    start = (v.published_at or now - timedelta(days=365)).date().isoformat()
+    try:
+        token = await yt.valid_access_token(db, acc)
+        data = await yt.video_analytics(token, v.external_id, start, now.date().isoformat())
+    except yt.ReconnectRequired:
+        return {"available": False, "reason": "reconnect"}
+    except yt.YouTubeError as e:
+        if e.code in ("insufficientPermissions", "forbidden", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"):
+            return {"available": False, "reason": "scope"}
+        logger.info("Analytics YouTube indisponibles pour la vidéo %s : %s %s", v.id, e.code, e)
+        return {"available": False, "reason": "error", "message": e.describe()}
+    out = {"available": True, "video_id": v.external_id, "period": {"start": start, "end": now.date().isoformat()},
+           "duration_sec": v.duration_sec, "updated_at": cm.iso(now), **data}
+    _YT_ANALYTICS_CACHE[v.id] = (now, out)
+    if len(_YT_ANALYTICS_CACHE) > 500:
+        _YT_ANALYTICS_CACHE.pop(next(iter(_YT_ANALYTICS_CACHE)))
+    return out
+
+
 async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
     """Série jour par jour (du `since` au `until` inclus) : dernière valeur connue de
     chaque compte (report des jours sans relevé), totalisée et par plateforme.
