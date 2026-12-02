@@ -357,6 +357,7 @@ SOURCE_KEYS = ("url", "id", "extractor", "title", "channel", "duration", "views"
 async def create_job(body: JobIn, user: User = Admin):
     from . import pipeline
     opts = _options(body)
+    upload = None
     if body.upload_id:
         d = config.UPLOADS / body.upload_id
         if not body.upload_id.isalnum() or not (d / "meta").exists():
@@ -364,19 +365,24 @@ async def create_job(body: JobIn, user: User = Admin):
         size, name = (d / "meta").read_text("utf-8").split("\n", 1)
         if (d / "data").stat().st_size != int(size):
             raise _err(409, "Import incomplet.")
-        source = {"kind": "upload", "upload_id": body.upload_id, "file_name": name,
-                  "title": os.path.splitext(name)[0], "license": "Fichier importé"}
-    elif body.url:
-        source = {"kind": "url", "url": body.url.strip()}
+        upload = {"upload_id": body.upload_id, "file_name": name}
+    if body.url:
+        # Lien (fiche YouTube : vues, courbe d'audience…) ; avec un fichier importé, c'est lui qui sert de vidéo.
+        source = {"kind": "url", "url": body.url.strip(), **(upload or {})}
         if body.source and body.source.get("url") == body.url.strip():
             source.update({k: body.source.get(k) for k in SOURCE_KEYS if k in body.source}, probed=True)
+    elif upload:
+        source = {"kind": "upload", **upload, "title": os.path.splitext(upload["file_name"])[0], "license": "Fichier importé"}
     else:
         raise _err(422, "Donnez un lien ou un fichier.")
     job = store.new_job(source, opts)
+    store.patch_job(job["id"], owner_user_id=user.id)   # notifications « protocut » de ce projet
     if body.cost_ids:
         from . import costs
         costs.attach(body.cost_ids, job["id"])
     pipeline.launch(job["id"])
+    from . import notify
+    notify.send(store.raw_job(job["id"]) or {}, "started")
     return store.read_job(job["id"])
 
 

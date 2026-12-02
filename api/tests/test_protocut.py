@@ -22,8 +22,14 @@ def pc(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "MODELS", tmp_path / "models")
     monkeypatch.setattr(config, "SETTINGS_FILE", tmp_path / "settings.json")
     monkeypatch.setattr(config, "HEAVY_LOCK", tmp_path / ".heavy.lock")
-    launched = []
+    from src.protocut import notify
+    class Calls(list):
+        pass
+    launched = Calls()
     monkeypatch.setattr(pipeline, "launch", lambda job_id, mode="full": launched.append((job_id, mode)))
+    notices = []
+    monkeypatch.setattr(notify, "send", lambda job, event, detail="", wait=False: notices.append((job.get("id"), event, job.get("owner_user_id"))))
+    launched.notices = notices
     return launched
 
 
@@ -168,6 +174,7 @@ async def test_upload_in_chunks_then_job(pc):
         job = r.json()
         assert job["source"]["file_name"] == "ma vidéo.mp4" and job["options"]["clips"] == 2
         assert pc == [(job["id"], "full")]
+        assert pc.notices == [(job["id"], "started", 1)]                    # notification « Projet lancé » au superadmin
         listed = (await c.get(f"{BASE}/jobs")).json()["items"]
         assert [j["id"] for j in listed] == [job["id"]]
         assert (await c.post(f"{BASE}/jobs", json={"url": "https://x.test/v", "min_sec": 40, "max_sec": 30})).status_code == 422
@@ -380,3 +387,26 @@ def test_costs_by_model_and_job(pc):
     s = costs.of_job("job1")
     assert s["calls"] == 2 and s["usd"] == 0.2402 and set(s["by_model"]) == {"claude-haiku-5-5", "claude-opus-5-5"}
     assert s["by_tool"]["idees"]["calls"] == 1
+
+
+@pytest.mark.asyncio
+async def test_link_with_own_file_keeps_youtube_sheet(pc):
+    """Lien YouTube + fichier importé : la fiche (titre, courbe) vient du lien, la vidéo du fichier."""
+    async with _client() as c:
+        uid = (await c.post(f"{BASE}/uploads", json={"name": "telecharge.mp4", "size": 3})).json()["upload_id"]
+        await c.put(f"{BASE}/uploads/{uid}?offset=0", content=b"abc")
+        src = {"url": "https://www.youtube.com/watch?v=x", "title": "Le vrai titre", "heatmap": [[0, 1, 0.5]], "views": 10}
+        job = (await c.post(f"{BASE}/jobs", json={"url": src["url"], "source": src, "upload_id": uid})).json()
+        assert job["source"]["kind"] == "url" and job["source"]["upload_id"] == uid and job["source"]["title"] == "Le vrai titre"
+        assert job["source"]["file_name"] == "telecharge.mp4" and job["source"]["probed"] is True
+
+
+def test_notification_texts_and_catalog():
+    from src.protocut.notify import _body
+    from src.services import cm_notif_catalog as catalog
+    t = catalog.TYPES["protocut"]
+    assert t.staff_only and t.category == "admin" and catalog.BELL_KINDS["protocut"] == "protocut"
+    job = {"id": "j1", "source": {"title": "Podcast"}, "clips": [{"status": "done"}, {"status": "done"}, {"status": "error"}]}
+    assert _body(job, "done") == "« Podcast » : 2 clips prêts"
+    assert _body({**job, "error": "YouTube refuse"}, "blocked") == "« Podcast » : YouTube refuse"
+    assert "redémarrage" in _body(job, "resumed")
