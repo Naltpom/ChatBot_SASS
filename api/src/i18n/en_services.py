@@ -237,6 +237,8 @@ EN = {
     "Échec sur {}": "Failed on {}",
     "voir le planning": "see the schedule",
     "À terminer dans TikTok": "Finish in TikTok",
+    "C'est l'heure pour {}": "Time to post on {}",
+    "à publier sur {}": "to post on {}",
     "Nouvelles vidéos à valider": "New videos to review",
     "{} vidéos préparées depuis votre Drive": "{} videos prepared from your Drive",
     "préparée depuis votre Drive, à valider": "prepared from your Drive, ready to review",

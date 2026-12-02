@@ -1,8 +1,8 @@
 """cm : étiquettes des commentaires (cm_flags, cm_comment_flags, cm_flag_settings, cm_comments.classified_at/by)
 
-Revision ID: c1a0de5e5526
-Revises: c1a0de5e5525
-Create Date: 2027-01-08 10:00:00.000000
+Revision ID: c1a0de5e5529
+Revises: c1a0de5e5528
+Create Date: 2027-01-11 10:00:00.000000
 
 docs/CM_FLAGS.md, lot 1. Les étiquettes système ne sont pas posées ici : le code les pose et les tient à jour
 (services/cm_flags.ensure_system_flags, idempotent), y compris dans une base créée par create_all (tests).
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = 'c1a0de5e5526'
-down_revision: Union[str, None] = 'c1a0de5e5525'
+revision: str = 'c1a0de5e5529'
+down_revision: Union[str, None] = 'c1a0de5e5528'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

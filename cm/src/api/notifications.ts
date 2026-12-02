@@ -4,7 +4,7 @@ import { call, type Platform } from '../api'
 
 // ---- Cloche
 /** `kind` : ligne de la cloche (stable, lu par les apps déjà installées) ; le type exact est dans `data.pref`. */
-export type NotifKind = 'published' | 'failed' | 'draft' | 'comments' | 'messages' | 'storage' | 'reconnect'
+export type NotifKind = 'published' | 'failed' | 'draft' | 'manual' | 'comments' | 'messages' | 'storage' | 'reconnect'
   | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup'
 export interface Notif {
   id: number; kind: NotifKind; title: string; body: string | null; read: boolean; created_at: string

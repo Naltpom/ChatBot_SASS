@@ -31,13 +31,17 @@ test('exec : chaque étape appelle la bonne fonction d’API', async () => {
     publishNow: async (id: number) => { calls.push(`now ${id}`) },
     publishedByHand: async (id: number) => { calls.push(`hand ${id}`) },
     deletePost: async (id: number) => { calls.push(`delete ${id}`) },
+    removePublished: async (id: number) => { calls.push(`removePublished ${id}`) },
+    removeVideo: async (id: number) => { calls.push(`removeVideo ${id}`) },
   }
   const exec = execWith(api)
   await exec({ op: 'cancel', id: 1 })
   await exec({ op: 'publishNow', id: 2 })
   await exec({ op: 'publishedByHand', id: 3 })
   await exec({ op: 'deletePost', id: 4 })
-  assert.deepEqual(calls, ['cancel 1', 'now 2', 'hand 3', 'delete 4'])
+  await exec({ op: 'removePublished', id: 5 })
+  await exec({ op: 'removeVideo', id: 6 })
+  assert.deepEqual(calls, ['cancel 1', 'now 2', 'hand 3', 'delete 4', 'removePublished 5', 'removeVideo 6'])
 
   // Retirer une publication relue, rien de publié : annule chaque cible puis supprime la publication.
   calls.length = 0

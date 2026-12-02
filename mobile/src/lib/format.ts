@@ -54,6 +54,7 @@ export const STATUS: Record<TargetStatus, { label: string; tone: 'ok' | 'warn' |
   INBOX: { label: 'Brouillon TikTok', tone: 'ok' },
   FAILED: { label: 'Échec', tone: 'danger' },
   CANCELLED: { label: 'Annulée', tone: 'muted' },
+  MANUAL: { label: 'À publier à la main', tone: 'warn' },
 }
 
 export const TIKTOK_PRIVACY: Record<string, string> = {

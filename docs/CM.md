@@ -108,9 +108,14 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
 - **Menu des cartes du planning** (appui long dans l'app, « ⋯ » / clic droit / clavier sur le site ; logique commune
   `shared/cm-core/planning-actions.ts`) : les actions portent sur les cibles DE LA CARTE ; la publication est relue
   (`GET /posts/{id}`, qui donne `hidden_targets` : cibles sur des comptes que la personne ne voit pas) au choix d'une
-  action. « Retirer » annule chaque cible confirmée, puis, si la carte montre toute la publication et que rien n'est
-  publié, `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
-  confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). `GET /calendar` donne la nature de
+  action. « Supprimer » (sur toute carte, passée ou à venir) annule chaque cible confirmée pas encore partie, retire
+  du calendrier ce qui est en ligne (`DELETE /targets/{id}/published`, `DELETE /videos/{id}`, `services/cm_remove.py` :
+  rien n'est supprimé chez les plateformes, la publication reste en ligne), puis, si la carte montre toute la publication et qu'il n'en reste rien,
+  `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
+  confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). Fait par une personne, c'est
+  définitif : `cm_targets.removed_at` (la routine ne rajoute pas la plateforme, la référence reste prise) et
+  `cm_removed_videos` (le relevé ne recrée pas la carte). La confirmation dit, pour ce qui est en ligne, qu'il reste
+  en ligne sur chaque plateforme. `GET /calendar` donne la nature de
   la publication (`post_kind`, `item_count`) sur les cibles et sur les vidéos relevées d'une publication Chapote.
 - **Exports TikTok Studio** (Stats → repli « Exports TikTok Studio » → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
   `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
@@ -764,7 +769,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - **Étiquettes des commentaires** (lot 1 ; contrat complet, règles et lots suivants : docs/CM_FLAGS.md ; routes pour les
   routines : docs/CM_ROUTINES.md §5 ter). Code : `services/cm_flags.py` (règles), `routers/cm_flags.py` (inclus avant
   `cm_inbox` dans `main.py` : `POST /comments/{id}/{action}` capturerait sinon les chemins), tables `cm_flags`,
-  `cm_comment_flags`, `cm_flag_settings` + `cm_comments.classified_at` / `classified_by` (migration `c1a0de5e5526`).
+  `cm_comment_flags`, `cm_flag_settings` + `cm_comments.classified_at` / `classified_by` (migration `c1a0de5e5529`).
   - Un commentaire porte une ou plusieurs étiquettes, chacune avec une valeur facultative (« Vivaldi – Les Quatre
     Saisons » pour `demande_morceau`). Catalogue : étiquettes **système** (fournies par Chapote, lecture seule, posées
     par `ensure_system_flags`), du **tiroir** (tous mes comptes), ou pour des **comptes / groupes** (même portée que les

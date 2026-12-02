@@ -286,3 +286,10 @@
 .adm-person-head > .btn { flex: 1 1 100%; }
 @media (min-width: 640px) { .adm-person-head > .btn { flex: none; } }
 .adm-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); color: var(--muted); font-weight: 700; flex: none; }
+
+/* Diffusion : aperçu de la notification reçue (comme sur le téléphone) */
+.adm-diff .adm-notif-text { gap: 8px; }
+.adm-push { display: flex; flex-direction: column; gap: 6px; max-width: 440px; margin-top: 4px; padding: 10px 12px; border-radius: 14px;
+  background: var(--surface-2); border: 1px solid var(--border); }
+.adm-push-app { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.adm-push-body { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

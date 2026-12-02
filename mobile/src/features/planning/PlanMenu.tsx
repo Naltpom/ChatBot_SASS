@@ -5,7 +5,7 @@
 import * as Haptics from 'expo-haptics'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, ActivityIndicator, Pressable, View } from 'react-native'
-import { cancelTarget, deletePost, getPost, publishNow, publishedByHand } from '../../lib/api'
+import { cancelTarget, deletePost, getPost, publishNow, publishedByHand, removePublished, removeVideo } from '../../lib/api'
 import { t } from '../../lib/i18n'
 import { useRole, useSession } from '../../lib/session'
 import { Divider, Icon, Sheet, Txt } from '../../ui/kit'
@@ -21,7 +21,8 @@ import { confirm } from './PlatformCard'
 /** Message après une action (déjà traduit : ne pas le repasser dans t()). */
 export type Notice = { kind: 'ok' | 'err'; text: string }
 
-const exec = execWith({ cancelTarget, publishNow, publishedByHand: id => publishedByHand(id), deletePost: (id, only) => deletePost(id, only) })
+const exec = execWith({ cancelTarget, publishNow, publishedByHand: id => publishedByHand(id), deletePost: (id, only) => deletePost(id, only),
+  removePublished, removeVideo })
 /** La feuille (Modal) doit avoir fini de descendre avant la fenêtre de confirmation (autre Modal) : sinon iOS ne
  *  l'affiche pas. */
 const afterSheet = () => new Promise<void>(r => setTimeout(r, 380))
@@ -72,8 +73,8 @@ export function usePlanMenu({ onOpen, onNotice, onChanged }: {
     try {
       // Relue au choix (pas à l'ouverture de la feuille) : état à jour des cibles de la carte ; une cible ajoutée
       // entre-temps n'est jamais annulée (DELETE /posts ne vise que les cibles confirmées).
-      if (cur.subject.postId == null) throw new Error(t('Publication introuvable.'))
-      fresh = withPost(cur.subject, await getPost(cur.subject.postId))
+      // Vidéo publiée hors Chapote (pas de publication) : rien à relire.
+      fresh = cur.subject.postId == null ? cur.subject : withPost(cur.subject, await getPost(cur.subject.postId))
     } catch (e) {
       if (token !== run.current) return
       close(); finish({ kind: 'err', text: (e as Error).message }); return

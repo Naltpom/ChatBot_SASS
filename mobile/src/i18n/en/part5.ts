@@ -93,6 +93,7 @@ const EN: Record<string, string> = {
   'Routine en cours': 'Routine running',
   'Publiée': 'Posted',
   'Brouillon TikTok': 'TikTok draft',
+  'À publier à la main': 'To post by hand',
   'Échec': 'Failed',
   'Annulée': 'Cancelled',
   // TIKTOK_PRIVACY

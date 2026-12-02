@@ -63,7 +63,10 @@ test('cible publiée montrée comme vidéo relevée : sur la carte (déjà en li
   const fresh = withPost(card, { id: 123, targets: [tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'youtube', 'PUBLISHED', 123, 2)] })
   assert.deepEqual(fresh.elsewhere, [])
   assert.equal(confirmationOf(remove(fresh), fresh, t)!.message,
-    'La vidéo ne partira pas sur TikTok. Ce qui est déjà publié sur YouTube reste en ligne.')
+    'La vidéo ne partira pas sur TikTok. Elle disparaît du planning et des statistiques, pour de bon. '
+    + 'Elle reste en ligne sur YouTube : rien n’y est supprimé.')
+  // La vidéo relevée est retirée par sa cible (DELETE /targets/{id}/published), pas deux fois.
+  assert.deepEqual(stepsOf(remove(fresh), fresh.postId).map(s => `${s.op}:${s.id}`), ['cancel:1', 'removePublished:2', 'deletePost:123'])
 })
 
 test('DELETE : le serveur dit si plus rien n’est à venir ; sinon pas de « publication supprimée »', async () => {

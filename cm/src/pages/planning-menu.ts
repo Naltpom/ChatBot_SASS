@@ -13,14 +13,18 @@ export interface PlanningApi {
   publishNow: (id: number) => Promise<unknown>
   publishedByHand: (id: number) => Promise<unknown>
   deletePost: (id: number, onlyTargets?: readonly number[]) => Promise<unknown>
+  removePublished: (targetId: number) => Promise<unknown>
+  removeVideo: (videoId: number) => Promise<unknown>
 }
 
-/** `exec` de runSteps : une étape → l'appel d'API existant (aucune route nouvelle). */
+/** `exec` de runSteps : une étape → l'appel d'API du site. */
 export const execWith = (api: PlanningApi) => (s: Step): Promise<unknown> =>
   s.op === 'cancel' ? api.cancelTarget(s.id)
     : s.op === 'publishNow' ? api.publishNow(s.id)
       : s.op === 'publishedByHand' ? api.publishedByHand(s.id)
-        : api.deletePost(s.id, s.targets ?? [])
+        : s.op === 'removePublished' ? api.removePublished(s.id)
+          : s.op === 'removeVideo' ? api.removeVideo(s.id)
+            : api.deletePost(s.id, s.targets ?? [])
 
 /** Droits du menu : `canEdit` (useRole) et le rôle de chaque compte (useSession().roleOf, « viewer » = lecture). */
 export function rightsOf(canEdit: boolean, roleOf: (platform: string, id: number) => string): ActionRights {

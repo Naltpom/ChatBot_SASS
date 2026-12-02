@@ -30,7 +30,7 @@ const KIND_KEY = 'cm.planning.status.v2'   // .v2 : filtre remis à « Tout » u
 
 const isPlanned = (i: CalendarItem) => i.kind === 'target' && i.status !== 'PUBLISHED'   // brouillon TikTok : encore à publier
 const itemKey = (i: CalendarItem) => `${i.kind}-${i.id}`
-const needsAction = (i: CalendarItem) => i.kind === 'target' && (i.status === 'FAILED' || i.status === 'INBOX')
+const needsAction = (i: CalendarItem) => i.kind === 'target' && (i.status === 'FAILED' || i.status === 'INBOX' || i.status === 'MANUAL')
 const matchesKind = (i: CalendarItem, k: Kind) =>
   k === 'all' || (k === 'action' ? needsAction(i) : k === 'done' ? !isPlanned(i) : isPlanned(i) && !needsAction(i))
 /** Garde les publications dont au moins une plateforme correspond (toutes ses plateformes restent affichées). */

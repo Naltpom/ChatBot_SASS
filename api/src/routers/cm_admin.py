@@ -5,6 +5,8 @@ ouverte par un appareil de confiance seul répond 403 `twofa_session_required` (
 re-vérification POST /api/auth/2fa/step-up puis réessaie).
 
 - `GET /api/cm/admin` : le tableau de bord (un état par rubrique).
+- Diffusion (services/cm_diffusion.py) : `GET /api/cm/admin/diffusion` ; `PUT /api/cm/admin/diffusion/{platform}
+  {scheduled}` (publication programmée active ou non pour cette plateforme, tous les utilisateurs). Rend la liste.
 - Niveaux des notifications (services/cm_admin_levels.py) :
   `GET /api/cm/admin/notifications` ; `PUT /api/cm/admin/notifications/{key} {level}` ;
   `DELETE /api/cm/admin/notifications/{key}` (retour au niveau du catalogue). Rendent la liste à jour.
@@ -30,7 +32,7 @@ from src.core.time import utcnow
 from src.i18n import lang_of
 from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
-from src.services import cm_admin_levels, cm_changelog, cm_legal, cm_user_stories, platforms
+from src.services import cm_admin_levels, cm_changelog, cm_diffusion, cm_legal, cm_user_stories, platforms
 from src.services.platforms import PlatformName
 from src.services.cm_changelog import ChangelogError
 from src.services.cm_legal import LegalError
@@ -66,7 +68,32 @@ async def dashboard(request: Request, db: AsyncSession = Depends(get_db), user: 
     return {"notifications": {"types": len(lv["types"]), "overridden": sum(1 for t in lv["types"] if t["overridden"])},
             "legal": legal,
             "changelog": {"published": counts.get(True, 0), "drafts": counts.get(False, 0), "last": cm_changelog.iso(last)},
-            "stories": await cm_user_stories.counts(db)}
+            "stories": await cm_user_stories.counts(db),
+            "diffusion": {"manual": sorted(await cm_diffusion.manual_platforms(db))}}
+
+
+# --------------------------------------------------------------------------
+# Diffusion : publication programmée par plateforme (services/cm_diffusion.py)
+# --------------------------------------------------------------------------
+
+class DiffusionIn(BaseModel):
+    scheduled: bool
+
+
+@router.get("/diffusion")
+async def list_diffusion(db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    return await cm_diffusion.overview(db)
+
+
+@router.put("/diffusion/{platform}")
+async def set_diffusion(platform: str, body: DiffusionIn, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(require_superadmin)):
+    try:
+        await cm_diffusion.set_scheduled(db, platform, body.scheduled, user.id)
+    except cm_diffusion.UnknownPlatform:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Plateforme inconnue.")
+    await db.commit()
+    return await cm_diffusion.overview(db)
 
 
 # --------------------------------------------------------------------------

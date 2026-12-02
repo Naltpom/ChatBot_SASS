@@ -130,7 +130,7 @@ export default function Planning() {
     const t = openTarget(g)
     if (t) router.push({ pathname: t.pathname, params: { id: t.id } })
   }
-  // Menu des cartes (appui long) : Ouvrir, Publier maintenant, Marquer comme publiée, Retirer du planning.
+  // Menu des cartes (appui long) : Ouvrir, Publier maintenant, Marquer comme publiée, Supprimer.
   const menu = usePlanMenu({ onOpen: open, onNotice: n => { setFlash(null); setNotice(n) }, onChanged: () => { cal.reload(); if (search) found.reload() } })
   // Filtre par réseau : seulement si au moins 2 types de réseaux sont connectés.
   const connected = useMemo(() => PLATFORMS.filter(p => accounts.some(a => a.platform === p)), [accounts])

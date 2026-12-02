@@ -18,6 +18,7 @@ perso, CHECK ; accès toujours scopé dans routers/cm.py).
   une cible TikTok/YouTube crée une publication du module correspondant
   (tiktok_posts / youtube_posts), qui fait l'envoi ; Instagram est publié ici.
 - CmVideo : vidéos récentes de chaque compte et leurs chiffres (vues, j'aime…).
+- CmRemovedVideo : publication en ligne supprimée du planning par une personne (le relevé ne la recrée plus).
 - CmAccountStat : relevé quotidien d'un compte (abonnés, vues, j'aime, vidéos).
 - CmExportDay : chiffres jour par jour importés d'un export TikTok Studio (vues, visites du profil,
   abonnés, spectateurs) ; ils remplissent CmAccountStat tant que l'API ne donne pas ces chiffres.
@@ -73,14 +74,16 @@ KIND_PLATFORMS = {
 # Cible : DRAFT (vidéo pas encore reçue), SCHEDULED (attend son heure),
 # DISPATCHING (envoi en préparation), PUBLISHING (chez la plateforme),
 # AWAITING_ROUTINE (Instagram géré par la routine : à publier), ROUTINE_CLAIMED
-# (pris en charge par la routine). Fins : PUBLISHED, INBOX (brouillon TikTok
-# envoyé dans l'app), FAILED, CANCELLED.
+# (pris en charge par la routine), MANUAL (à publier à la main : la publication programmée de la plateforme est
+# coupée dans Administration → Diffusion, services/cm_diffusion.py ; la personne est prévenue à l'heure et publie
+# elle-même). Fins : PUBLISHED, INBOX (brouillon TikTok envoyé dans l'app), FAILED, CANCELLED.
 T_DRAFT = "DRAFT"
 T_SCHEDULED = "SCHEDULED"
 T_DISPATCHING = "DISPATCHING"
 T_PUBLISHING = "PUBLISHING"
 T_AWAITING_ROUTINE = "AWAITING_ROUTINE"
 T_ROUTINE_CLAIMED = "ROUTINE_CLAIMED"
+T_MANUAL = "MANUAL"
 T_PUBLISHED = "PUBLISHED"
 T_INBOX = "INBOX"
 T_FAILED = "FAILED"
@@ -247,6 +250,9 @@ class CmTarget(Base):
     attempts = Column(Integer, nullable=False, default=0)
     claimed_at = Column(DateTime, nullable=True)
     published_at = Column(DateTime, nullable=True)
+    # Retirée par une personne (« Supprimer » du planning, session et pas jeton de service) : définitif. La routine ne
+    # la recrée pas (POST /posts/{id}/targets saute la plateforme) et sa référence reste prise (_check_ref_free).
+    removed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -279,6 +285,22 @@ class CmVideo(Base):
     # NULL : chiffres de l'API (jamais écrasés par un export).
     stats_source = Column(String(10), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmRemovedVideo(Base):
+    """Publication en ligne supprimée du planning par une personne : sa carte (CmVideo) est effacée et le relevé
+    des plateformes ne la recrée plus (cm_service.upsert_video). Rien n'est supprimé chez la plateforme."""
+    __tablename__ = "cm_removed_videos"
+    __table_args__ = (
+        Index("uq_cm_removed_videos", "platform", "account_id", "external_id", unique=True),
+    )
+
+    id = Column(Integer, primary_key=True)
+    platform = Column(String(20), nullable=False)
+    account_id = Column(Integer, nullable=False)
+    external_id = Column(String, nullable=False)
+    removed_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    removed_at = Column(DateTime, default=utcnow, nullable=False)
 
 
 class CmAccountStat(Base):

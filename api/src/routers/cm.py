@@ -62,6 +62,7 @@ from src.models.cm import (
     T_FAILED,
     T_INBOX,
     T_FINAL,
+    T_MANUAL,
     T_PUBLISHED,
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
@@ -83,6 +84,7 @@ from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_account_data
 from src.services import cm_debug
+from src.services import cm_diffusion
 from src.services import cm_archive
 from src.services import cm_storage
 from src.services import cm_paging as paging
@@ -90,6 +92,7 @@ from src.services import cm_jobs
 from src.services import cm_journeys
 from src.services import cm_library
 from src.services import cm_user_stories
+from src.services import cm_remove
 from src.services import cm_oauth
 from src.services import gdrive_service as gd
 from src.services import cm_service as cm
@@ -299,6 +302,9 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "app_url": settings.APP_URL,
         # Fonctions ouvertes pour cette personne (étiquettes des commentaires : docs/CM_FLAGS.md §6).
         "features": {"flags": await cm_flags.features_for(db, user)},
+        # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
+        # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
+        "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),
     }
 
 
@@ -1824,7 +1830,7 @@ class TargetIn(BaseModel):
     options: dict[str, Any] = Field(default_factory=dict)
 
 
-CANCELLABLE = (*T_EDITABLE, T_INBOX, T_FAILED)   # pas encore partie, brouillon TikTok, échec
+CANCELLABLE = (*T_EDITABLE, T_INBOX, T_FAILED, T_MANUAL)   # pas encore partie, brouillon TikTok, échec, à la main
 
 Rights = Literal["public_domain", "protected", "unknown"]
 RIGHTS_WARNING = ("⚠️ Œuvre protégée : risque de réclamation de droits d'auteur (Content ID, son coupé, "
@@ -1886,6 +1892,7 @@ def _target_out(t: CmTarget, names: dict) -> dict:
         "published_at": cm.iso(t.published_at), "updated_at": cm.iso(t.updated_at),
         "can_edit": t.status in T_EDITABLE, "can_retry": t.status == T_FAILED, "can_cancel": t.status in CANCELLABLE,
         "is_draft": t.status == T_INBOX,      # brouillon TikTok : à publier dans l'app (légende à copier)
+        "is_manual": t.status == T_MANUAL,    # à publier à la main : publication programmée coupée (cm_diffusion)
     }
 
 
@@ -2258,8 +2265,10 @@ async def upload_part(post_id: int, index: int, request: Request, db: AsyncSessi
 
 async def _check_ref_free(db: AsyncSession, tenant: Tenant, ref: str, post_id: Optional[int] = None) -> None:
     """409 duplicate_ref si une autre publication active (non annulée) porte déjà cette référence."""
+    # Une publication retirée par une personne (cible `removed_at`) garde sa référence : la routine ne la recrée pas.
     stmt = (select(CmPost.id).join(CmTarget, CmTarget.post_id == CmPost.id).where(
-        tenant.where(CmPost), CmPost.ref == ref, CmPost.status != POST_CANCELLED, CmTarget.status != T_CANCELLED))
+        tenant.where(CmPost), CmPost.ref == ref, CmPost.status != POST_CANCELLED,
+        or_(CmTarget.status != T_CANCELLED, CmTarget.removed_at.is_not(None))))
     if post_id is not None:
         stmt = stmt.where(CmPost.id != post_id)
     dup = (await db.execute(stmt.limit(1))).scalar_one_or_none()
@@ -2569,10 +2578,12 @@ class TargetsAddIn(BaseModel):
 
 
 @router.post("/posts/{post_id}/targets")
-async def add_targets(post_id: int, body: TargetsAddIn, db: AsyncSession = Depends(get_db),
+async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     """Complète un post déjà créé (ex. TikTok / YouTube ajoutés à un Reel programmé). Mêmes règles que les cibles
-    de POST /posts ; une plateforme déjà présente (cible non annulée) est ignorée et listée dans `skipped`."""
+    de POST /posts ; une plateforme déjà présente (cible non annulée) est ignorée et listée dans `skipped`.
+    Jeton de service (routine) : une plateforme qu'une personne a retirée du planning (`removed_at`) est aussi
+    ignorée (`status: "REMOVED"`) : ce qu'une personne supprime ne revient pas."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     cm_access.require(tenant, "edit")
     if post.status == POST_CANCELLED:
@@ -2588,9 +2599,14 @@ async def add_targets(post_id: int, body: TargetsAddIn, db: AsyncSession = Depen
     if not any(cm_access.can_edit_account(tenant, t.platform, t.account_id) for t in visible):
         cm_access.require_account(tenant, visible[0].platform, visible[0].account_id, "edit")
     active = {t.platform: t for t in existing if t.status != T_CANCELLED}
+    removed = {t.platform: t for t in existing if t.removed_at is not None} if _bearer(request) is not None else {}
     wanted, skipped = [], []
     for t in body.targets:
-        if t.platform in active:
+        if t.platform not in active and t.platform in removed:
+            had = removed[t.platform]
+            seen = cm_access.account_allowed(tenant, had.platform, had.account_id)
+            skipped.append({"platform": t.platform, "target_id": had.id if seen else None, "status": "REMOVED"})
+        elif t.platform in active:
             had = active[t.platform]
             # Une cible d'un compte que je ne vois pas : ni son id ni son état.
             seen = cm_access.account_allowed(tenant, had.platform, had.account_id)
@@ -2685,7 +2701,7 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     elif status_ == "inbox":
         conds.append(CmTarget.status == T_INBOX)
     elif status_ == "action":
-        conds.append(CmTarget.status.in_((T_FAILED, T_INBOX)))
+        conds.append(CmTarget.status.in_((T_FAILED, T_INBOX, T_MANUAL)))
     pattern = paging.like(q)
     if pattern:
         conds.append(or_(CmPost.title.ilike(pattern, escape="\\"), CmPost.caption.ilike(pattern, escape="\\")))
@@ -2922,12 +2938,14 @@ def _only_targets(raw: Optional[str]) -> Optional[set[int]]:
 
 
 @router.delete("/posts/{post_id}")
-async def delete_post(post_id: int, only_targets: Optional[str] = Query(None, max_length=2000),
+async def delete_post(post_id: int, request: Request, only_targets: Optional[str] = Query(None, max_length=2000),
                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Annule les publications pas encore parties de cette vidéo. `only_targets` (« 1,2 ») : seulement ces cibles
     (celles que la personne a confirmées) ; une cible ajoutée entre-temps, ou sur un compte qu'elle ne voit pas, reste.
-    Le fichier n'est effacé que si plus rien n'est à venir (`deleted`)."""
+    Le fichier n'est effacé que si plus rien n'est à venir (`deleted`). Fait par une personne (session) : définitif,
+    la routine ne recrée ni ces cibles ni la publication (`removed_at`)."""
     only = _only_targets(only_targets)
+    person = _bearer(request) is None
     post, tenant = await _get_post(db, user, post_id, lock=True)
     cm_access.require(tenant, "edit")
     targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
@@ -2935,6 +2953,8 @@ async def delete_post(post_id: int, only_targets: Optional[str] = Query(None, ma
         if t.status in T_EDITABLE and cm_access.can_edit_account(tenant, t.platform, t.account_id) \
                 and (only is None or t.id in only):
             t.status = T_CANCELLED
+            if person:
+                t.removed_at = t.removed_at or utcnow()
     deleted = all(t.status in T_FINAL for t in targets)
     if deleted:
         cm.remove_media(post)
@@ -2987,19 +3007,60 @@ async def publish_now(target_id: int, db: AsyncSession = Depends(get_db), user: 
 
 
 @router.post("/targets/{target_id}/cancel")
-async def cancel_target(target_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def cancel_target(target_id: int, request: Request, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(get_cm_user)):
     """Annule une cible pas encore partie, ou retire une cible en échec ou un brouillon TikTok (INBOX) : elle sort du
-    planning et la plateforme peut être rajoutée (POST /posts/{id}/targets). Brouillon : rien n'est supprimé dans
-    l'app TikTok (l'API ne le permet pas)."""
+    planning. Brouillon : rien n'est supprimé dans l'app TikTok (l'API ne le permet pas).
+    Par une personne (session) : définitif (`removed_at`), la routine (jeton de service) ne peut pas la rajouter par
+    POST /posts/{id}/targets ; une personne le peut. Par le jeton : la plateforme peut être rajoutée."""
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status not in CANCELLABLE:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie : elle ne peut plus être annulée.")
     t.status = T_CANCELLED
+    if _bearer(request) is None:
+        t.removed_at = t.removed_at or utcnow()
     await db.commit()
     _, names = await _tenant_index(db, tenant)
     return _target_out(t, names)
+
+
+@router.delete("/targets/{target_id}/published")
+async def remove_published_target(target_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """« Supprimer » une publication déjà en ligne (cible PUBLISHED) : retirée du calendrier seulement, définitivement
+    (services/cm_remove.py) ; elle reste en ligne chez la plateforme (rien n'y est supprimé). → {platform}"""
+    t, post, tenant = await _get_target(db, user, target_id)
+    cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    if t.status != T_PUBLISHED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas en ligne.")
+    out = await cm_remove.remove_online(db, user.id, t.platform, t.account_id, t.external_id, target=t)
+    await db.commit()
+    return out
+
+
+@router.delete("/videos/{video_id}")
+async def remove_video(video_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """« Supprimer » une vidéo relevée sur un compte (publiée depuis Chapote ou ailleurs) : retirée du calendrier
+    seulement, comme DELETE /targets/{id}/published. Le tiroir est celui, parmi ceux que je vois, qui contient le
+    compte."""
+    v = await db.get(CmVideo, video_id)
+    tenant = None
+    if v is not None:
+        for tn in await cm_access._all_tenants(db, user):
+            accounts, _ = await _tenant_index(db, tn)
+            if (v.platform, v.account_id) in {(p, a.id) for p, a in accounts}:
+                tenant = tn
+                break
+    if v is None or tenant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo introuvable")
+    cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, v.platform, v.account_id, "edit")
+    target = await db.get(CmTarget, v.target_id) if v.target_id else None
+    out = await cm_remove.remove_online(db, user.id, v.platform, v.account_id, v.external_id, target=target)
+    await db.commit()
+    return out
 
 
 class RetryIn(BaseModel):

@@ -39,6 +39,7 @@ from src.models.cm import (
     T_DISPATCHING,
     T_FAILED,
     T_INBOX,
+    T_MANUAL,
     T_PUBLISHED,
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
@@ -347,7 +348,7 @@ PERIODS = {"7d": 7, "30d": 30, "90d": 90, "365d": 365}
 UPCOMING = (T_SCHEDULED, T_AWAITING_ROUTINE, T_DISPATCHING, T_PUBLISHING, T_ROUTINE_CLAIMED)
 STATUS_FR = {T_SCHEDULED: "programmée", T_AWAITING_ROUTINE: "programmée", T_DISPATCHING: "en cours d'envoi",
              T_PUBLISHING: "en cours d'envoi", T_ROUTINE_CLAIMED: "en cours d'envoi", T_PUBLISHED: "publiée",
-             T_INBOX: "envoyée en brouillon", T_FAILED: "en échec"}
+             T_INBOX: "envoyée en brouillon", T_FAILED: "en échec", T_MANUAL: "à publier à la main"}
 
 
 JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")

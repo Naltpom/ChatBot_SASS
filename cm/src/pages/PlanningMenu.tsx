@@ -7,7 +7,7 @@
 // routes existantes ; DELETE /posts n'annule que les cibles confirmées) → message (resultMessage) → planning relu. Droits : canEdit (useRole) et rôle du compte (roleOf) ; une action non
 // permise n'apparaît pas, le serveur revérifie (un 403 s'affiche comme erreur).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { cancelTarget, deletePost, getPost, publishNow, publishedByHand, type Post } from '../api'
+import { cancelTarget, deletePost, getPost, publishNow, publishedByHand, removePublished, removeVideo, type Post } from '../api'
 import { ActionMenu, type MenuCloseReason, type MenuPlace } from '../components/ActionMenu'
 import { confirmDialog } from '../components/confirm'
 import { Msg } from '../components/ui'
@@ -20,7 +20,7 @@ import {
 import { cardKey, execWith, menuItemsOf, rightsOf } from './planning-menu.ts'
 import { shortTitle, type Group_ } from './PlanningParts'
 
-const exec = execWith({ cancelTarget, publishNow, publishedByHand, deletePost })
+const exec = execWith({ cancelTarget, publishNow, publishedByHand, deletePost, removePublished, removeVideo })
 
 /** Ce que reçoit chaque carte. */
 export interface PlanMenu {
@@ -80,13 +80,13 @@ export function usePlanningMenu({ onOpen, onChanged }: { onOpen: (g: Group_) => 
     if (!a) return
     if (a.id === 'open') { shut(true); onOpen(cur.g); return }
     const subject = subjectFromItems(cur.g.items, cur.g.key)
-    if (subject.postId == null) return
     setBusy(a.id)
     const mine = seq.current
-    let post: Post
+    let post: Post | null = null
     try {
       // Relue au choix (pas à l'ouverture du menu) : une cible ajoutée entre-temps est vue, et la confirmation la nomme.
-      post = await getPost(subject.postId)
+      // Vidéo publiée hors Chapote (pas de publication) : rien à relire.
+      if (subject.postId != null) post = await getPost(subject.postId)
     } catch (e) {
       if (seq.current !== mine) return   // menu fermé entre-temps
       shut(true)
@@ -97,7 +97,7 @@ export function usePlanningMenu({ onOpen, onChanged }: { onOpen: (g: Group_) => 
     if (seq.current !== mine) return
     // Focus rendu à la carte AVANT la confirmation : elle le rendra à son tour à la carte en se fermant.
     shut(true)
-    const fresh = withPost(subject, post)
+    const fresh = post ? withPost(subject, post) : subject
     const next = refreshAction(a, fresh, rights)
     if (!next) {
       setNotice({ kind: 'err', text: t('Cette action n’est plus possible : la publication a changé.') })

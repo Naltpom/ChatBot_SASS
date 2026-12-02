@@ -8,19 +8,24 @@ import {
   type ActionRights, type PlanningAction, type PlanningActionId, type PlanningSubject, type Step,
 } from '../../core/planning-actions.ts'
 
-/** Fonctions d'API qui font les étapes (lib/api : cancelTarget, publishNow, publishedByHand, deletePost). */
+/** Fonctions d'API qui font les étapes (lib/api : cancelTarget, publishNow, publishedByHand, deletePost,
+ *  removePublished, removeVideo). */
 export interface StepApi {
   cancelTarget: (id: number) => Promise<unknown>
   publishNow: (id: number) => Promise<unknown>
   publishedByHand: (id: number) => Promise<unknown>
   deletePost: (id: number, onlyTargets?: readonly number[]) => Promise<unknown>
+  removePublished: (targetId: number) => Promise<unknown>
+  removeVideo: (videoId: number) => Promise<unknown>
 }
 /** `exec` de runSteps : une étape → l'appel d'API correspondant (« marquer publiée » sans lien : corps {}). */
 export const execWith = (api: StepApi) => (s: Step): Promise<unknown> =>
   s.op === 'cancel' ? api.cancelTarget(s.id)
     : s.op === 'publishNow' ? api.publishNow(s.id)
       : s.op === 'publishedByHand' ? api.publishedByHand(s.id)
-        : api.deletePost(s.id, s.targets ?? [])
+        : s.op === 'removePublished' ? api.removePublished(s.id)
+          : s.op === 'removeVideo' ? api.removeVideo(s.id)
+            : api.deletePost(s.id, s.targets ?? [])
 
 /** Droits : rôle (useRole().canEdit) et rôle sur chaque compte (useSession().accounts[].role ; inconnu : admin,
  *  le serveur revérifie). */

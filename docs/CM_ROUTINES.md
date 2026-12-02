@@ -83,7 +83,7 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
 
 ## 3. Suivre
 `GET /posts/{id}` → `targets[]` : `status` (`SCHEDULED`, `DISPATCHING`, `PUBLISHING`, `AWAITING_ROUTINE`,
-`PUBLISHED`, `INBOX`, `FAILED`, `CANCELLED`), `url`, `external_id`, `error_message`. Après une erreur Instagram,
+`MANUAL`, `PUBLISHED`, `INBOX`, `FAILED`, `CANCELLED`), `url`, `external_id`, `error_message`. Après une erreur Instagram,
 cm vérifie lui-même si le Reel est en ligne quand même (même légende) avant de conclure à l'échec.
 Annuler : `POST /targets/{id}/cancel` (cible pas encore partie, en échec `FAILED` ou brouillon TikTok `INBOX` ; sinon 409 ;
 la cible passe `CANCELLED`, sort du planning, et la même plateforme peut être rajoutée par `POST /posts/{id}/targets`) ; relancer un échec : `POST /targets/{id}/retry` (la vidéo est relue depuis
@@ -103,6 +103,16 @@ Le brouillon arrive **sans légende** : `targets[].options.title` contient la l�
   « Renvoyer le brouillon », « Retirer ».
 - `POST /targets/{id}/cancel` sur une cible `INBOX` : elle passe `CANCELLED` et sort du planning. Le brouillon déjà dans
   l'app TikTok **n'est pas supprimé** (l'API ne le permet pas) : le supprimer à la main.
+
+### À publier à la main (`MANUAL`, 02/12/2026)
+Administration → Diffusion par plateforme (superadmin) : une case « publication programmée » par plateforme, pour tous
+les utilisateurs. Décochée (TikTok depuis le 02/12/2026, tant que l'app n'est pas auditée), à l'heure prévue **rien n'est
+envoyé** : la cible passe `MANUAL` (`notice` explique), la personne reçoit « C'est l'heure pour TikTok » (type
+`manual_due`), et publie elle-même depuis la fiche (vidéo et miniature à télécharger, textes à copier).
+- `GET /config` → `manual_platforms` : la liste des plateformes décochées (ex. `["tiktok"]`). Une cible TikTok n'a alors
+  pas besoin de la couverture collée en fin de vidéo (`cover_timestamp_ms`).
+- `POST /targets/{id}/published-by-hand {url?}` : faite à la main → `PUBLISHED` (lien facultatif, stats suivies).
+- `POST /targets/{id}/cancel` : retirée du planning. Jamais d'échec, jamais de `retry` : `MANUAL` n'est pas final.
 
 ### Retrouver ses publications : `GET /posts?ref_prefix=<compte>/`
 - Avec le jeton de service et sans `org_id` : recherche dans tous les tiroirs que voit le jeton (le mien et ceux
@@ -155,7 +165,11 @@ POST /api/cm/posts/412/targets
   tableau de la section 2, textes par défaut tirés du titre et de la légende commune du post, vidéo vérifiée pour le
   compte, heure vide = tout de suite. Une seule cible invalide → erreur (400 / 404 / 409) et rien n'est ajouté.
 - Une plateforme déjà présente sur le post (cible non annulée) est **ignorée** et listée dans `skipped`, sans erreur :
-  l'appel peut être rejoué. Une plateforme annulée peut être rajoutée.
+  l'appel peut être rejoué. Une plateforme annulée par la routine (jeton) peut être rajoutée.
+- Une plateforme **retirée par une personne** dans le planning (« Supprimer », cible `removed_at`) n'est **jamais**
+  rajoutée par le jeton : `skipped` avec `"status": "REMOVED"`. Ne pas insister ni recréer la publication : ce
+  qu'une personne supprime ne revient pas. De même, une publication qu'une personne a entièrement retirée garde sa
+  référence (`POST /posts` → 409 `duplicate_ref`).
 - Post encore en envoi (avant `submit`) : les cibles ajoutées attendent le `submit` (`DRAFT`), comme les autres.
 - Post annulé, ou vidéo plus disponible : 409, recréer la publication.
 
