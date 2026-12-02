@@ -660,3 +660,25 @@ async def video_analytics(access_token: str, video_id: str, start: str, end: str
                  for r in _rows(ret_b)]
     traffic = [{"source": r.get("insightTrafficSourceType"), "views": _int(r.get("views"))} for r in _rows(traf_b)]
     return {"totals": {k: tot.get(k) for k in ANALYTICS_TOTALS}, "retention": sorted(retention), "traffic": traffic[:8]}
+
+
+async def most_popular(access_token: str, region: str = "FR", category: str = "0", limit: int = 50) -> list[dict]:
+    """Vidéos populaires du moment (videos.list chart=mostPopular, 1 unité) : pour les démos de Proto Cut."""
+    params = {"part": "snippet,statistics,contentDetails,status", "chart": "mostPopular", "regionCode": region,
+              "maxResults": str(min(limit, 50))}
+    if category and category != "0":
+        params["videoCategoryId"] = category
+    body = await _api("GET", "/youtube/v3/videos", access_token, params=params)
+    out = []
+    for v in body.get("items") or []:
+        sn, st = v.get("snippet") or {}, v.get("statistics") or {}
+        thumbs = sn.get("thumbnails") or {}
+        out.append({
+            "id": v.get("id"), "url": f"https://www.youtube.com/watch?v={v.get('id')}", "title": sn.get("title"),
+            "channel": sn.get("channelTitle"), "published_at": sn.get("publishedAt"),
+            "duration": iso_duration((v.get("contentDetails") or {}).get("duration")),
+            "views": _int(st.get("viewCount")),
+            "thumbnail": (thumbs.get("high") or thumbs.get("medium") or thumbs.get("default") or {}).get("url"),
+            "license": "Creative Commons" if (v.get("status") or {}).get("license") == "creativeCommon" else None,
+        })
+    return out

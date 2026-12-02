@@ -78,3 +78,33 @@ export function autoClips(duration: number | null | undefined, minSec: number): 
   const fit = Math.floor(d / Math.max(minSec * 1.5, 1)) || 1
   return Math.max(1, Math.min(n, fit, 15))
 }
+
+/** Thèmes de l'onglet « Nouveau » : un clic = les vidéos les plus vues du moment sur ce thème (recherche YouTube
+ *  triée par vues ; « français » dans la requête, la recherche depuis le serveur ne suit pas le pays), sauf
+ *  « Tendances » (classement des vidéos populaires de YouTube). */
+export const THEMES: { id: string; label: string; query?: string }[] = [
+  { id: 'trend', label: '🔥 Tendances' },
+  { id: 'podcast', label: '🎙️ Podcasts', query: 'podcast français' },
+  { id: 'interview', label: '🎤 Interviews', query: 'interview français' },
+  { id: 'business', label: '💼 Business', query: 'entrepreneur business français' },
+  { id: 'ia', label: '🤖 IA et tech', query: 'intelligence artificielle' },
+  { id: 'argent', label: '💸 Argent', query: 'argent investissement' },
+  { id: 'motivation', label: '⚡ Motivation', query: 'motivation développement personnel' },
+  { id: 'humour', label: '😂 Humour', query: 'humour français stand up' },
+  { id: 'science', label: '🔬 Science', query: 'science vulgarisation' },
+  { id: 'histoire', label: '🏛️ Histoire', query: 'histoire documentaire' },
+  { id: 'debat', label: '🗣️ Débats', query: 'débat français' },
+  { id: 'sport', label: '⚽ Sport', query: 'sport français' },
+  { id: 'gaming', label: '🎮 Gaming', query: 'gaming français' },
+  { id: 'cuisine', label: '🍳 Cuisine', query: 'recette cuisine' },
+  { id: 'sante', label: '🧠 Santé', query: 'santé nutrition' },
+  { id: 'voyage', label: '✈️ Voyage', query: 'voyage vlog français' },
+  { id: 'en', label: '🌍 Monde (anglais)', query: 'podcast' },
+]
+
+/** « il y a 3 h », « il y a 2 j » (date ISO), vide sans date. */
+export function ago(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return ''
+  const h = Math.max(0, (now - new Date(iso).getTime()) / 3.6e6)
+  return h < 1 ? 'il y a moins d’1 h' : h < 48 ? `il y a ${Math.round(h)} h` : `il y a ${Math.round(h / 24)} j`
+}

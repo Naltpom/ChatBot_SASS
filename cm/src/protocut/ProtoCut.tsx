@@ -8,7 +8,7 @@ import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { AdminHead, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status } from './api'
-import { STEPS, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl } from './logic'
+import { STEPS, THEMES, ago, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl } from './logic'
 import { Heatmap, OptionsForm, SourceCard, usePoll } from './parts'
 import './protocut.css'
 
@@ -40,10 +40,14 @@ function loadFilters(): Omit<SearchQuery, 'q'> {
 
 type Pick = { kind: 'url'; url: string; item?: SearchItem } | { kind: 'file'; file: File }
 
+type Current = { kind: 'theme'; id: string } | { kind: 'search'; q: string }
+
 function NewTab() {
   const run = useAdmin()
   const [q, setQ] = useState('')
   const [f, setF] = useState(loadFilters)
+  const [region, setRegion] = useState<'FR' | 'US'>('FR')
+  const [current, setCurrent] = useState<Current>({ kind: 'theme', id: 'trend' })
   const [items, setItems] = useState<SearchItem[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
@@ -51,15 +55,29 @@ function NewTab() {
   const fileInput = useRef<HTMLInputElement>(null)
   useEffect(() => { try { localStorage.setItem(FILTERS_KEY, JSON.stringify(f)) } catch { /* privé */ } }, [f])
 
-  const go = async (e?: React.FormEvent) => {
+  // Résultats du thème ou de la recherche en cours, relus quand un filtre change.
+  useEffect(() => {
+    let off = false
+    setLoading(true); setErr(''); setItems(null)
+    const theme = current.kind === 'theme' ? THEMES.find(x => x.id === current.id) : null
+    // Thèmes : « du moment » = cette semaine si aucune date n'est choisie.
+    const fetch = current.kind === 'search' ? () => api.search({ q: current.q, ...f })
+      : theme?.query ? () => api.search({ q: theme.query!, ...f, sort: 'views', upload: f.upload === 'any' ? 'week' : f.upload })
+      : () => api.trending(region, '0', f.duration !== 'short')
+    run(fetch).then(r => { if (!off) setItems(r.items) }).catch(e => { if (!off) setErr(errorText(e)) }).finally(() => { if (!off) setLoading(false) })
+    return () => { off = true }
+  }, [current, f, region, run])
+
+  const go = (e?: React.FormEvent) => {
     e?.preventDefault()
     const text = q.trim()
     if (!text) return
     if (looksLikeUrl(text)) { setPick({ kind: 'url', url: text }); return }
-    setLoading(true); setErr('')
-    try { setItems((await run(() => api.search({ q: text, ...f }))).items) } catch (e) { setErr(errorText(e)) } finally { setLoading(false) }
+    setCurrent({ kind: 'search', q: text })
   }
   const setFilter = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(prev => ({ ...prev, [k]: v }))
+  const isTrend = current.kind === 'theme' && current.id === 'trend'
+  const themeLabel = current.kind === 'theme' ? THEMES.find(x => x.id === current.id)?.label : `« ${current.q} »`
 
   return (
     <div className="col" style={{ gap: 14 }}>
@@ -69,24 +87,40 @@ function NewTab() {
                aria-label="Recherche ou lien" value={q} onChange={e => setQ(e.target.value)} />
         <button className="btn btn-primary" type="submit" disabled={loading || !q.trim()}>{looksLikeUrl(q) ? 'Ouvrir' : 'Chercher'}</button>
       </form>
-      <div className="pc-filters" role="group" aria-label="Filtres de recherche">
-        <button type="button" className="chip" aria-pressed={f.cc} onClick={() => setFilter('cc', !f.cc)}>
-          {f.cc && <Icon name="check" size={15} />}Creative Commons
-        </button>
-        <select className="chip" aria-label="Tri" value={f.sort} onChange={e => setFilter('sort', e.target.value as SearchQuery['sort'])}>
-          <option value="views">Plus vues</option><option value="relevance">Pertinence</option><option value="date">Plus récentes</option>
-        </select>
+      <div className="pc-themes" role="group" aria-label="Thèmes">
+        {THEMES.map(th => (
+          <button key={th.id} type="button" className="chip" aria-pressed={current.kind === 'theme' && current.id === th.id}
+                  onClick={() => { setQ(''); setCurrent({ kind: 'theme', id: th.id }) }}>{th.label}</button>
+        ))}
+      </div>
+      <div className="pc-filters" role="group" aria-label="Filtres">
+        {isTrend
+          ? <select className="chip" aria-label="Pays" value={region} onChange={e => setRegion(e.target.value as 'FR' | 'US')}>
+              <option value="FR">France</option><option value="US">États-Unis</option>
+            </select>
+          : <button type="button" className="chip" aria-pressed={f.cc} onClick={() => setFilter('cc', !f.cc)}>
+              {f.cc && <Icon name="check" size={15} />}Creative Commons
+            </button>}
+        {!isTrend && current.kind === 'search' && (
+          <select className="chip" aria-label="Tri" value={f.sort} onChange={e => setFilter('sort', e.target.value as SearchQuery['sort'])}>
+            <option value="views">Plus vues</option><option value="relevance">Pertinence</option><option value="date">Plus récentes</option>
+          </select>
+        )}
         <select className="chip" aria-label="Durée" value={f.duration} onChange={e => setFilter('duration', e.target.value as SearchQuery['duration'])}>
-          <option value="any">Toutes durées</option><option value="medium">4 à 20 min</option><option value="long">Plus de 20 min</option><option value="short">Moins de 4 min</option>
+          <option value="any">{isTrend ? 'Plus de 4 min' : 'Toutes durées'}</option><option value="medium">4 à 20 min</option><option value="long">Plus de 20 min</option><option value="short">Moins de 4 min</option>
         </select>
-        <select className="chip" aria-label="Date de mise en ligne" value={f.upload} onChange={e => setFilter('upload', e.target.value as SearchQuery['upload'])}>
-          <option value="any">Toutes dates</option><option value="week">Cette semaine</option><option value="month">Ce mois-ci</option><option value="year">Cette année</option>
-        </select>
+        {!isTrend && (
+          <select className="chip" aria-label="Date de mise en ligne" value={f.upload} onChange={e => setFilter('upload', e.target.value as SearchQuery['upload'])}>
+            <option value="any">{current.kind === 'theme' ? 'Cette semaine' : 'Toutes dates'}</option><option value="today">Aujourd'hui</option>
+            <option value="week">Cette semaine</option><option value="month">Ce mois-ci</option><option value="year">Cette année</option>
+          </select>
+        )}
       </div>
       <button type="button" className="btn pc-upload-btn" onClick={() => fileInput.current?.click()}>
         <Icon name="upload" />Importer une vidéo du téléphone
       </button>
       <input ref={fileInput} type="file" accept="video/*" hidden onChange={e => { const file = e.target.files?.[0]; if (file) setPick({ kind: 'file', file }); e.target.value = '' }} />
+      <span className="small muted">{themeLabel}{isTrend ? ` · vidéos populaires du moment (${region === 'FR' ? 'France' : 'États-Unis'}), toutes licences : vérifiez-la avant de publier` : ' · les plus vues'}</span>
       {err && <Msg kind="err">{err}</Msg>}
       {loading && <div className="pc-results"><Skeleton h={92} n={5} /></div>}
       {!loading && items && (items.length
@@ -98,23 +132,14 @@ function NewTab() {
                   <span className="col" style={{ gap: 4, minWidth: 0, textAlign: 'left' }}>
                     <span className="strong pc-clamp2">{it.title}</span>
                     <span className="small muted ellipsis">{it.channel}</span>
-                    <span className="small"><b>{fmtCount(it.views)}</b> <span className="muted">vues</span></span>
+                    <span className="small"><b>{fmtCount(it.views)}</b> <span className="muted">vues{it.published_at ? ` · ${ago(it.published_at)}` : ''}</span>
+                      {it.license && isTrend && <span className="pc-cc">CC</span>}</span>
                   </span>
                 </button>
               </li>
             ))}
           </ul>
-        : <Msg>Aucun résultat{f.cc ? ' en Creative Commons : essayez sans ce filtre ou un autre sujet.' : '.'}</Msg>)}
-      {!items && !loading && (
-        <div className="card col pc-help" style={{ gap: 8 }}>
-          <span className="strong">Comment ça marche</span>
-          <ol className="small muted">
-            <li>Cherchez un sujet : les vidéos les plus vues sortent en premier (licence Creative Commons par défaut, réutilisable).</li>
-            <li>Ouvrez-en une : vues, licence et courbe des moments les plus revus.</li>
-            <li>Lancez : téléchargement, Whisper, Claude choisit les meilleurs moments, rendu 9:16 sous-titré.</li>
-          </ol>
-        </div>
-      )}
+        : <Msg>Aucun résultat{!isTrend && f.cc ? ' en Creative Commons : retirez ce filtre ou élargissez la date.' : '.'}</Msg>)}
       {pick && <StartSheet pick={pick} onClose={() => setPick(null)} />}
     </div>
   )
