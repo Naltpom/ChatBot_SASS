@@ -5,13 +5,18 @@
 // - Un par un : tri rapide, un commentaire à la fois, vidéo par vidéo (même ordre) : Répondre, « Lu → suivant »,
 //   Passer ; clavier (L ou →, S, R, ←) et glisser à gauche sur mobile.
 // Tout suit la barre de comptes (groupe, compte). « Lu » = statut `ignored` côté API (POST /inbox/comments/read).
+// Étiquettes (docs/CM_FLAGS.md) : filtre du fil (Toutes · À classer · À confirmer · avec une étiquette · sans une
+// étiquette, gardé dans l'adresse : ?cetiq=), suivi par « Tout marquer comme lu » ; la 4e vue « Trier » est dans
+// components/InboxSort.tsx.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   ApiError, commentAction, getCommentsPage, getInboxVideos, markCommentsRead, PLATFORM_LABEL, refreshUnread,
-  type Comment, type InboxVideo,
+  type Comment, type FlagFilter, type InboxVideo,
 } from '../api'
+import { getFlags, type Flag } from '../api/etiquettes'
 import { CommentCard } from './CommentCard'
+import { flagLabel, useFlagsOn } from './Flags'
 import { confirmDialog } from './confirm'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from './list'
 import { PlatformLogo } from './PlatformLogo'
@@ -23,6 +28,19 @@ import { t } from '../i18n'
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Lus'], ['all', 'Tous']]
 const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')
 
+// Filtre d'étiquettes du fil : valeurs spéciales avec un tiret (jamais dans une clé, faite de [a-z0-9_]), une clé
+// (avec cette étiquette), ou « ! » + une clé (sans cette étiquette : no_flags).
+const UNCLASSIFIED = 'a-classer', UNCONFIRMED = 'a-confirmer', WITHOUT = '!'
+const FLAG_PARAM = 'cetiq'
+/** Paramètres de GET /inbox/comments (et de « Tout marquer comme lu ») pour un filtre. */
+function flagQuery(filter: string): FlagFilter {
+  if (!filter) return {}
+  if (filter === UNCLASSIFIED) return { unclassified: '1' }
+  if (filter === UNCONFIRMED) return { unconfirmed: '1' }
+  if (filter.startsWith(WITHOUT)) return { no_flags: filter.slice(WITHOUT.length) }
+  return { flags: filter }
+}
+
 /** Le fil (toute la boîte, ou une vidéo avec `video`). `total` : nombre de commentaires à traiter du périmètre, pour le
  *  bouton « Tout marquer comme lu (N) ». */
 export function InboxFeed({ canEdit, total, video, onBack, onRead }:
@@ -30,9 +48,18 @@ export function InboxFeed({ canEdit, total, video, onBack, onRead }:
   const { scope } = useSession()
   const [st, setSt] = useState('todo')
   const list = useListState<'recent' | 'likes'>('recent', () => 'desc', 'c')
-  const opts = { status: st, q: list.q || undefined, sort: list.sort, order: list.order, media: video?.media }
-  const first = useLoad(s => getCommentsPage(s, opts), [st, list.q, list.sort, list.order, video?.media])
-  const pages = useMorePages(first.data, cursor => getCommentsPage(scope, { ...opts, cursor }), [scope, st, list.q, list.sort, list.order, video?.media])
+  // Filtre d'étiquettes (fonction ouverte seulement), dans l'adresse comme la recherche et le tri.
+  const flagsOn = useFlagsOn()
+  const [params, setParams] = useSearchParams()
+  const catalog = useLoad(s => (flagsOn ? getFlags(s.org, { account: s.scope ? null : s.account, status: 'all' }) : Promise.resolve([] as Flag[])), [flagsOn])
+  const flagFilter = flagsOn ? params.get(FLAG_PARAM) || '' : ''
+  const setFlagFilter = (v: string) => setParams(prev => { const p = new URLSearchParams(prev); if (v) p.set(FLAG_PARAM, v); else p.delete(FLAG_PARAM); return p }, { replace: true })
+  const fq = flagQuery(flagFilter)
+  const usable = (catalog.data || []).filter(f => f.status === 'active' || f.status === 'proposed')
+  const opts = { status: st, q: list.q || undefined, sort: list.sort, order: list.order, media: video?.media, ...fq }
+  const fkey = JSON.stringify(fq)
+  const first = useLoad(s => getCommentsPage(s, opts), [st, list.q, list.sort, list.order, video?.media, fkey])
+  const pages = useMorePages(first.data, cursor => getCommentsPage(scope, { ...opts, cursor }), [scope, st, list.q, list.sort, list.order, video?.media, fkey])
   const [changed, setChanged] = useState<Record<number, Comment | null>>({})
   // Heure du chargement de la liste : « Tout marquer comme lu » ne touche pas ce qui est arrivé depuis.
   const loadedAt = useRef(new Date().toISOString())
@@ -41,11 +68,14 @@ export function InboxFeed({ canEdit, total, video, onBack, onRead }:
   const [msg, setMsg] = useState('')
   const items = (pages.items || []).map(c => (c.id in changed ? changed[c.id] : c)).filter(Boolean) as Comment[]
   const shown = st === 'todo' ? items.filter(c => c.status === 'new' || c.pending) : items
-  const left = video ? video.new : total
+  // Avec un filtre d'étiquettes, le total du périmètre ne vaut plus : pas de nombre.
+  const left = flagFilter ? null : video ? video.new : total
   const readAll = async () => {
     const n = left ?? shown.length
     const ok = await confirmDialog({
-      message: video
+      message: flagFilter
+        ? t('Marquer comme lus les commentaires à traiter de ce filtre ?')
+        : video
         ? t('Marquer comme lus les commentaires à traiter de « {title} » ?', { title: video.title || t('Sans titre') })
         : t('Marquer comme lus les {n} commentaires à traiter des comptes affichés ?', { n }),
       confirmLabel: t('Marquer comme lus'),
@@ -53,7 +83,7 @@ export function InboxFeed({ canEdit, total, video, onBack, onRead }:
     if (!ok) return
     setBusy(true); setMsg('')
     try {
-      const r = await markCommentsRead(scope, { media: video?.media, before: loadedAt.current })
+      const r = await markCommentsRead(scope, { media: video?.media, before: loadedAt.current }, fq)
       setMsg(r.count > 1 ? t('{n} commentaires marqués comme lus.', { n: r.count }) : t('{n} commentaire marqué comme lu.', { n: r.count }))
       setChanged({}); first.reload(); refreshUnread(); onRead?.()
     } catch (e) { setMsg(errText(e)) } finally { setBusy(false) }
@@ -71,6 +101,25 @@ export function InboxFeed({ canEdit, total, video, onBack, onRead }:
         <select className="select select-sm" aria-label={t('Afficher')} value={st} onChange={e => setSt(e.target.value)}>
           {STATUS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
         </select>
+        {flagsOn && (
+          <select className="select select-sm" aria-label={t('Étiquettes')} value={flagFilter} onChange={e => setFlagFilter(e.target.value)}>
+            <option value="">{t('Toutes')}</option>
+            <option value={UNCLASSIFIED}>{t('À classer')}</option>
+            <option value={UNCONFIRMED}>{t('À confirmer')}</option>
+            {flagFilter && flagFilter !== UNCLASSIFIED && flagFilter !== UNCONFIRMED && !usable.some(f => f.key === flagFilter || WITHOUT + f.key === flagFilter) &&
+              <option value={flagFilter}>{flagFilter}</option>}
+            {usable.length > 0 && (
+              <optgroup label={t('Avec l’étiquette')}>
+                {usable.map(f => <option key={f.id} value={f.key}>{flagLabel(f)}</option>)}
+              </optgroup>
+            )}
+            {usable.length > 0 && (
+              <optgroup label={t('Sans l’étiquette')}>
+                {usable.map(f => <option key={f.id} value={WITHOUT + f.key}>{t('Sans « {label} »', { label: flagLabel(f) })}</option>)}
+              </optgroup>
+            )}
+          </select>
+        )}
         <span className="sortctl"><SortControl list={list} options={[['recent', t('Date')], ['likes', t('J’aime')]]} /></span>
         {canEdit && st === 'todo' && shown.length > 0 && (
           <button type="button" className="btn btn-sm iread-all" disabled={busy} onClick={readAll}>
@@ -164,7 +213,8 @@ export function InboxOneByOne({ canEdit, onRead }: { canEdit: boolean; onRead?: 
   const [pos, setPos] = useState(0)
   const [fate, setFate] = useState<Record<number, Fate>>({})
   const [err, setErr] = useState('')
-  const [replyTick, setReplyTick] = useState(0)
+  // R : ouvre la réponse du commentaire affiché seulement (`id`), jamais celle des suivants.
+  const [reply, setReply] = useState<{ id: number; n: number }>({ id: 0, n: 0 })
   const [dx, setDx] = useState(0)
   // Où en est le chargement : vidéo courante et curseur de sa page suivante (null = vidéo finie).
   const src = useRef<{ vi: number; cursor: string | null; started: boolean; loading: boolean; done: boolean }>({ vi: 0, cursor: null, started: false, loading: false, done: false })
@@ -200,6 +250,7 @@ export function InboxOneByOne({ canEdit, onRead }: { canEdit: boolean; onRead?: 
 
   const cur = queue[pos] as Comment | undefined
   const curVideo = cur ? list.find(v => v.platform === cur.platform && v.account_id === cur.account_id && v.media_id === cur.media_id) : undefined
+  useEffect(() => { setReply({ id: 0, n: 0 }) }, [cur?.id])
   const next = () => { setDx(0); setPos(p => p + 1) }
   const read = () => {
     if (!cur || !canEdit) return
@@ -216,10 +267,11 @@ export function InboxOneByOne({ canEdit, onRead }: { canEdit: boolean; onRead?: 
   keys.current = e => {
     const el = e.target as HTMLElement | null
     if (e.altKey || e.ctrlKey || e.metaKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return
+    if (document.querySelector('.sheet-back')) return      // fenêtre ouverte par-dessus (« Étiquettes… », confirmation)
     const k = e.key.toLowerCase()
     if (k === 'l' || e.key === 'ArrowRight') { e.preventDefault(); read() }
     else if (k === 's') { e.preventDefault(); skip() }
-    else if (k === 'r') { e.preventDefault(); setReplyTick(n => n + 1) }
+    else if (k === 'r') { if (cur) { e.preventDefault(); const id = cur.id; setReply(r => ({ id, n: r.n + 1 })) } }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); back() }
   }
   useEffect(() => {
@@ -231,6 +283,9 @@ export function InboxOneByOne({ canEdit, onRead }: { canEdit: boolean; onRead?: 
   // Glisser (doigt, stylet) : à gauche = lu, à droite = passer ; seuil 80 px.
   const start = useRef<{ x: number; y: number; id: number } | null>(null)
   const onDown = (e: ReactPointerEvent) => {
+    // Une fenêtre ouverte depuis la carte (« Étiquettes… », rendue hors de la carte) remonte ses événements jusqu'ici :
+    // on ne glisse que depuis la carte elle-même.
+    if (!e.currentTarget.contains(e.target as Node)) return
     if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button, a, textarea, input, select, form')) return
     start.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
   }
@@ -274,8 +329,11 @@ export function InboxOneByOne({ canEdit, onRead }: { canEdit: boolean; onRead?: 
       <div className={`one-card card card-flush${dx < -80 ? ' is-read' : dx > 80 ? ' is-skip' : ''}`}
            style={{ transform: dx ? `translateX(${dx}px) rotate(${tilt * 3}deg)` : undefined, transition: dx ? 'none' : undefined }}
            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
-        <CommentCard key={cur.id} c={cur} canEdit={canEdit} noRead openReply={replyTick}
-                     onChanged={n => { if (n && n.status !== 'new') { setFate(f => ({ ...f, [cur.id]: 'replied' })); onRead?.(); next() } }} />
+        <CommentCard key={cur.id} c={cur} canEdit={canEdit} noRead openReply={reply.id === cur.id ? reply.n : 0}
+                     onChanged={n => {
+                       if (n && n.status !== 'new') { setFate(f => ({ ...f, [cur.id]: 'replied' })); onRead?.(); next() }
+                       else if (n) setQueue(q => q.map(x => (x.id === n.id ? n : x)))      // étiquettes changées : la carte se met à jour
+                     }} />
       </div>
       <div className="one-actions">
         <button type="button" className="btn" disabled={pos === 0} onClick={back} aria-label={t('Précédent')} title={t('Précédent (←)')}><Icon name="left" /></button>

@@ -1,6 +1,7 @@
 // Un commentaire (page Commentaires, fiche vidéo). Sobre : avatar, @pseudo, plateforme et heure,
 // le texte ; actions visibles (Répondre, Réponse privée sur Instagram et Facebook, « Lu »), le reste dans « … ».
 // La réponse s'ouvre sous le commentaire ; envoyée, elle s'affiche en bulle « Vous ».
+// Étiquettes (docs/CM_FLAGS.md) : leurs puces sous le texte et « Étiquettes… » dans « … » (components/Flags.tsx).
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
@@ -10,6 +11,7 @@ import { fmtAgo } from '../format'
 import { useSession } from '../session'
 import { Icon, Msg } from './ui'
 import { confirmDialog } from './confirm'
+import { FlagChips, FlagDialog, useFlagsOn } from './Flags'
 import { t } from '../i18n'
 
 const TINTS = [['#DBEAFE', '#1E3A8A'], ['#FFEDD5', '#9A3412'], ['#DCFCE7', '#166534'], ['#F3E8FF', '#6B21A8'], ['#FCE7F3', '#9D174D']]
@@ -108,6 +110,8 @@ export function CommentCard({ c, onChanged, canEdit, template, feed, noRead, ope
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
+  const [flagging, setFlagging] = useState(false)
+  const flagsOn = useFlagsOn()
   const keyword = template !== undefined
   const personal = (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
   const canPrivate = c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)
@@ -125,6 +129,7 @@ export function CommentCard({ c, onChanged, canEdit, template, feed, noRead, ope
     catch { setErr(t('Copie impossible : sélectionnez le message à la main.')) }
   }
   const more = [
+    ...(flagsOn && !c.own && readable ? [{ label: t('Étiquettes…'), onClick: () => setFlagging(true) }] : []),
     ...(c.status === 'new' && readable ? [{ label: t('Masquer le commentaire'), danger: true, onClick: async () => { if (await confirmDialog({ message: t('Masquer ce commentaire pour tout le monde ?'), confirmLabel: t('Masquer'), danger: true })) run(() => commentAction(org, c.id, 'hide')) } }] : []),
     ...(c.status === 'new' && keyword ? [{ label: t('Marquer comme contacté'), onClick: () => run(() => commentAction(org, c.id, 'contacted')) }] : []),
     ...(c.status !== 'new' ? [{ label: t('Remettre à traiter'), onClick: () => run(() => commentAction(org, c.id, 'reopen')) }] : []),
@@ -141,6 +146,7 @@ export function CommentCard({ c, onChanged, canEdit, template, feed, noRead, ope
         </div>
         {feed && c.parent_id && <span className="tiny muted">{t('Réponse à un commentaire')}</span>}
         <p className="ccard-text">{c.text}</p>
+        {flagsOn && <FlagChips c={c} org={org} canEdit={canEdit} onChanged={onChanged} />}
         {feed && c.parent_id && <Thread c={c} />}
         {c.reply_text && <div className="ccard-reply"><b>{t('Vous')}</b><span>{c.reply_text}</span></div>}
         {c.status !== 'new' && STATUS_LABEL[c.status] && !c.pending && <span className="tiny" style={{ color: 'var(--ok, #166534)' }}>{t(STATUS_LABEL[c.status])}</span>}
@@ -174,6 +180,7 @@ export function CommentCard({ c, onChanged, canEdit, template, feed, noRead, ope
             </div>
           </form>
         )}
+        {flagging && <FlagDialog c={c} org={org} onClose={() => setFlagging(false)} onChanged={onChanged} />}
       </div>
     </article>
   )

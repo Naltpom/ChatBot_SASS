@@ -304,7 +304,10 @@ function People({ org, rule, canEdit }: { org: number | null; rule: KeywordRule;
       {people && rows.length === 0 && <Empty title={t('Personne à contacter')} icon="check">{rule.auto ? t('Les messages partent tout seuls dès qu’un commentaire arrive.') : t('Aucun nouveau commentaire avec ce mot.')}</Empty>}
       <div className="col" style={{ gap: 14 }}>
         {byVideo(rows).map(g => <VideoGroup key={g.key} g={g} canEdit={canEdit} template={rule.messages[0]}
-          onChanged={(id, n) => { if (!n || n.status !== 'new' || n.private_replied_at) setDone(d => [...d, id]) }} />)}
+          onChanged={(id, n) => {
+            if (!n || n.status !== 'new' || n.private_replied_at) setDone(d => [...d, id])
+            else setPeople(ps => ps && ps.map(x => (x.id === id ? n : x)))      // étiquettes changées : la carte se met à jour
+          }} />)}
       </div>
     </section>
   )

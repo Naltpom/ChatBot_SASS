@@ -1184,3 +1184,49 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .one-actions .btn { min-height: 48px; justify-content: center; }
 .one-help { text-align: center; margin: 0; }
 @media (prefers-reduced-motion: reduce) { .one-card, .one-bar > span { transition: none; } }
+
+/* Étiquettes des commentaires (components/Flags.tsx, InboxSort.tsx, pages/Etiquettes.tsx). Une couleur = un nom de
+   la palette des groupes (--g-*, déjà redéfinies en sombre) ; fond et bord en mélange, texte lisible dans les deux
+   thèmes. Pose d'une IA à confirmer : bord en pointillés. */
+.fc-blue { --fc: var(--g-blue); } .fc-orange { --fc: var(--g-orange); } .fc-green { --fc: var(--g-green); } .fc-purple { --fc: var(--g-purple); }
+.fc-pink { --fc: var(--g-pink); } .fc-teal { --fc: var(--g-teal); } .fc-amber { --fc: var(--g-amber); } .fc-slate { --fc: var(--g-slate); }
+.fc-red { --fc: var(--g-red); } .fc-indigo { --fc: var(--g-indigo); } .fc-cyan { --fc: var(--g-cyan); } .fc-lime { --fc: var(--g-lime); }
+.fc-rose { --fc: var(--g-rose); } .fc-sky { --fc: var(--g-sky); } .fc-emerald { --fc: var(--g-emerald); } .fc-brown { --fc: var(--g-brown); }
+.ccard-flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 0; padding: 0; list-style: none; }
+.flag-chip { --fc: var(--g-slate); display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 26px; padding: 2px 10px;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--fc) 45%, transparent); background: color-mix(in srgb, var(--fc) 12%, var(--surface));
+  color: color-mix(in srgb, var(--fc) 70%, var(--text)); font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+.flag-chip.is-unconfirmed { border-style: dashed; border-color: color-mix(in srgb, var(--fc) 75%, transparent); background: transparent; }
+.flag-chip-note { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--surface-3); color: var(--muted); white-space: nowrap; }
+.flag-chip-btn { display: inline-grid; place-items: center; width: 22px; height: 22px; margin: -2px -4px -2px 0; border: 0; border-radius: 50%;
+  background: transparent; color: inherit; cursor: pointer; }
+.flag-chip-btn:hover { background: color-mix(in srgb, var(--fc) 18%, transparent); }
+.flag-chip-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.flag-chip-btn:disabled { opacity: .5; cursor: default; }
+.flag-colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.flag-color { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border-strong); cursor: pointer; padding: 0; }
+.flag-color[aria-checked="true"] { box-shadow: 0 0 0 2px var(--text); }
+.flag-color:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.flag-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 46dvh; overflow-y: auto; }
+.flag-pick > li { display: flex; flex-direction: column; gap: 4px; padding: 0 2px 4px; border-bottom: 1px solid var(--border); }
+.flag-pick > li:last-child { border-bottom: 0; }
+.flag-pick-value { margin-left: 28px; width: calc(100% - 28px); }
+.sort-flags { display: flex; flex-wrap: wrap; gap: 8px; }
+.sort-flag { --fc: var(--g-slate); display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 6px 14px 6px 8px;
+  border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 14px;
+  font-weight: 600; cursor: pointer; }
+.sort-flag:hover { border-color: color-mix(in srgb, var(--fc) 60%, transparent); }
+.sort-flag[aria-pressed="true"] { border-color: var(--fc); background: color-mix(in srgb, var(--fc) 16%, var(--surface)); color: color-mix(in srgb, var(--fc) 70%, var(--text)); }
+.sort-flag:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sort-flag kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 7px; background: var(--surface-3);
+  color: var(--muted); font: 600 12px var(--mono); flex: none; }
+.sort-flag[aria-pressed="true"] kbd { background: var(--fc); color: var(--surface); }
+.sort-value { max-width: 420px; }
+.flag-section h2 { margin: 0; }
+.flag-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.flag-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.flag-list > li:first-child { border-top: 0; }
+.flag-row-actions { flex: none; }
+.flag-desc { white-space: pre-wrap; overflow-wrap: anywhere; }
+.flag-since { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+.flag-since .input[type="date"] { width: auto; }

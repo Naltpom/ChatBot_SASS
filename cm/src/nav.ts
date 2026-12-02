@@ -6,7 +6,7 @@ const TITLES: [string, string][] = [
   ['/nouvelle', 'Nouvelle publication'],
   ...SECTIONS.map(s => [`/reglages/${s.id}`, s.short ?? s.label] as [string, string]),
   ['/reglages', 'Réglages'], ['/planning', 'Planning'], ['/stats', 'Stats'], ['/videos', 'Stats'],
-  ['/commentaires', 'Commentaires'], ['/a-valider', 'À valider'], ['/comptes', 'Comptes'], ['/partage', 'Partage'],
+  ['/commentaires/etiquettes', 'Étiquettes'], ['/commentaires', 'Commentaires'], ['/a-valider', 'À valider'], ['/comptes', 'Comptes'], ['/partage', 'Partage'],
   ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
   ['/admin/beta', 'Bêta et lancement'], ['/admin/user-stories', 'User stories'],
@@ -27,6 +27,7 @@ export function pageTitle(path: string, superadmin = true): string | null {
 export function backTo(path: string, superadmin = true): string | null {
   if (path === '/nouvelle') return '/planning'
   if (path.startsWith('/reglages/')) return '/reglages'
+  if (under(path, '/commentaires/etiquettes')) return '/commentaires'
   if (path.startsWith('/admin/')) {
     if (!superadmin) return null
     // Éditeur d'un élément (/admin/user-stories/12) : retour à sa liste ; rubrique : retour au tableau de bord.

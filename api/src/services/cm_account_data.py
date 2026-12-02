@@ -298,6 +298,8 @@ async def _drop_group(db: AsyncSession, g: CmGroup) -> None:
         if g.id in (asg.get("groups") or []):
             asg["groups"] = [x for x in asg["groups"] if x != g.id]
             link.assign = asg
+    from src.services import cm_flags
+    await cm_flags.drop_group(db, g)
     await db.execute(delete(CmGroupShare).where(CmGroupShare.group_id == g.id))
     await db.delete(g)
 
@@ -360,6 +362,8 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
         await db.execute(delete(model).where(model.platform == platform, model.account_id == acc.id))
     from src.models.cm_assistant import CmAccountAiPermission
     from src.models.cm_mobile import CmAccountRequest
+    from src.services import cm_flags
+    await cm_flags.erase_for_account(db, platform, acc)      # réglages de classement ; poses : CASCADE avec les commentaires
     await db.execute(delete(CmAccountAiPermission).where(CmAccountAiPermission.platform == platform,
                                                          CmAccountAiPermission.account_id == acc.id))
     await db.execute(update(CmAccountRequest).where(CmAccountRequest.platform == platform, CmAccountRequest.account_id == acc.id,

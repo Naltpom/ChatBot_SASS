@@ -3,11 +3,14 @@ réponses privées, messages privés Instagram, et « mot-clé » (ex. les comme
 contacter les gens à la main quand l'API ne le permet pas.
 
   GET  /api/cm/inbox/accounts                 ce que cm peut faire pour chaque compte (permissions)
-  GET  /api/cm/inbox/comments                 commentaires (q, status, sort, order, cursor, media ; périmètre)
-  POST /api/cm/inbox/comments/read            « Lu » en lot : {ids?, media?, before?} → statut ignored (affiché « Lu »)
-  GET  /api/cm/inbox/videos                   vidéos qui ont des commentaires à traiter (vue « Par vidéo »)
+  GET  /api/cm/inbox/comments                 commentaires (q, status, sort, order, cursor, media ; périmètre ;
+                                              étiquettes : flags, no_flags, unclassified, unconfirmed)
+  POST /api/cm/inbox/comments/read            « Lu » en lot : {ids?, media?, before?, filtres d'étiquettes} → statut ignored
+  GET  /api/cm/inbox/videos                   vidéos qui ont des commentaires à traiter (vue « Par vidéo » ; mêmes filtres)
   POST /api/cm/inbox/sync                     relire maintenant (comptes par API)
   POST /api/cm/comments/{id}/reply|hide|private-reply|ignore|contacted|reopen
+                                              (jeton de service : 409 reply_blocked_by_flag sur un commentaire en « never »,
+                                              tiroir aux étiquettes ouvertes)
   GET  /api/cm/inbox/keyword?word=SHEET       qui a écrit ce mot (une ligne par personne) ; ?rule_id= : les mots d'une règle
   GET|POST /api/cm/inbox/keyword-rules        réponses automatiques par mot-clé ; PATCH|DELETE …/{id} ; GET …/{id}/sends
   GET  /api/cm/inbox/keyword-targets          comptes et groupes que je peux viser (permission « mots-clés » du partage)
@@ -15,15 +18,17 @@ contacter les gens à la main quand l'API ne le permet pas.
   GET  /api/cm/inbox/conversations/{id}?account_id=   ; POST …/send {text}
 Routine (jeton de service) : POST /api/cm/routine/comments, GET /api/cm/routine/actions,
 POST /api/cm/routine/actions/{id}/done.
+Chaque commentaire rendu porte ses étiquettes (flags, reply_mode, classified_at, own : services/cm_flags.with_flags) ;
+les routes d'étiquettes sont dans routers/cm_flags.py (incluses avant celles-ci).
 """
 import logging
 import time
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services.cm_launch import gate as cm_launch_gate
@@ -31,10 +36,11 @@ from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmKeywordRule, CmKeywordSend, InstagramAccount
 from src.models.user import User
-from src.routers.cm import _account_filter, _capture_account_scope, _tenant_index, get_cm_user, get_routine_user
+from src.routers.cm import _account_filter, _bearer, _capture_account_scope, _tenant_index, get_cm_user, get_routine_user
 from src.routers.tiktok import Tenant, _tenant
 from src.services import cm_access
 from src.services import cm_service as cm
+from src.services import cm_flags
 from src.services import cm_inbox as inbox
 from src.services import cm_keywords as kw
 from src.services import cm_paging as paging
@@ -64,6 +70,11 @@ async def _with_videos(db: AsyncSession, items: list[dict]) -> list[dict]:
         if r and not c.get("video_title"):
             c["video_title"] = r[5]
     return items
+
+
+async def _with_flags(db: AsyncSession, items: list[dict]) -> list[dict]:
+    """Étiquettes de chaque commentaire (flags, reply_mode, classified_at, own) : une requête par page."""
+    return await cm_flags.with_flags(db, items)
 
 
 def _media_filter(media: str, accounts):
@@ -116,13 +127,19 @@ async def list_comments(response: Response, org_id: Optional[int] = Query(None),
                         videos: Optional[str] = Query(None, max_length=200),
                         media: Optional[str] = Query(None, max_length=200),
                         limit: int = Query(30, ge=1, le=100), cursor: Optional[str] = Query(None, max_length=300),
+                        flags: Optional[str] = Query(None, max_length=500), no_flags: Optional[str] = Query(None, max_length=500),
+                        unclassified: bool = False, unconfirmed: bool = False,
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """« todo » = nouveaux + réponses en attente (routine) ; le reste par statut. En SQL, pages keyset.
     `videos` : ids de vidéos (fiche vidéo) séparés par des virgules. `media` : une vidéo de la boîte de réception,
-    « plateforme:id_du_compte:id_du_média » (vue « Par vidéo », même relevée hors cm_videos)."""
+    « plateforme:id_du_compte:id_du_média » (vue « Par vidéo », même relevée hors cm_videos).
+    Étiquettes : `flags=a,b` (au moins une), `no_flags=c` (aucune), `unclassified=1` (« À classer » : pas classé, pas
+    écrit par l'un de mes comptes, après classify_since), `unconfirmed=1` (une pose IA à confirmer)."""
     tenant = await _tenant(db, user, org_id)
     accounts, names = await _tenant_index(db, tenant, group_id)
     conds = [_account_filter(CmComment, accounts)]
+    conds += await cm_flags.filters(db, accounts, flags=flags, no_flags=no_flags, unclassified_=unclassified,
+                                    unconfirmed_=unconfirmed)
     if media:
         conds.append(_media_filter(media, accounts))
     if videos:
@@ -146,13 +163,18 @@ async def list_comments(response: Response, org_id: Optional[int] = Query(None),
     key = paging.nulls_last(col, kind, order).label("_k")
     stmt = paging.apply(select(CmComment, key).where(*conds), key, kind, CmComment.id, order, cursor, limit)
     rows = paging.page(response, list((await db.execute(stmt)).all()), limit, lambda r: r[1], lambda r: r[0].id, cursor)
-    return await _with_videos(db, [inbox.comment_out(c, names) for c, _ in rows])
+    return await _with_flags(db, await _with_videos(db, [inbox.comment_out(c, names) for c, _ in rows]))
 
 
 class ReadIn(BaseModel):
     ids: Optional[list[int]] = Field(None, max_length=500)
     media: Optional[str] = Field(None, max_length=200)
     before: Optional[datetime] = None
+    # Filtres d'étiquettes (mêmes sens que GET /inbox/comments) : « Tout marquer comme lu » sur un filtre.
+    flags: Optional[str] = Field(None, max_length=500)
+    no_flags: Optional[str] = Field(None, max_length=500)
+    unclassified: bool = False
+    unconfirmed: bool = False
 
 
 @router.post("/inbox/comments/read")
@@ -182,6 +204,8 @@ async def read_comments(body: Optional[ReadIn] = None, org_id: Optional[int] = Q
         if b.tzinfo is not None:
             b = b.astimezone(timezone.utc).replace(tzinfo=None)
         conds.append(CmComment.created_at <= b)
+    conds += await cm_flags.filters(db, editable, flags=body.flags, no_flags=body.no_flags,
+                                    unclassified_=body.unclassified, unconfirmed_=body.unconfirmed)
     res = await db.execute(update(CmComment).where(*conds).values(status="ignored", updated_at=utcnow())
                            .execution_options(synchronize_session=False))
     await db.commit()
@@ -191,18 +215,23 @@ async def read_comments(body: Optional[ReadIn] = None, org_id: Optional[int] = Q
 @router.get("/inbox/videos")
 async def inbox_videos(org_id: Optional[int] = Query(None), group_id: Optional[int] = Query(None),
                        limit: int = Query(50, ge=1, le=100),
+                       flags: Optional[str] = Query(None, max_length=500), no_flags: Optional[str] = Query(None, max_length=500),
+                       unclassified: bool = False, unconfirmed: bool = False,
                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Vue « Par vidéo » et tri « Un par un » : les vidéos du périmètre qui ont des commentaires à traiter, celle au
-    commentaire le plus récent d'abord. `media` = clé à repasser à /inbox/comments et /inbox/comments/read."""
+    commentaire le plus récent d'abord. `media` = clé à repasser à /inbox/comments et /inbox/comments/read.
+    Filtres d'étiquettes : comme GET /inbox/comments (les compteurs ne comptent que les commentaires filtrés)."""
     from sqlalchemy import and_, or_
     from src.models.cm import CmVideo
     tenant = await _tenant(db, user, org_id)
     accounts, names = await _tenant_index(db, tenant, group_id)
     last = func.max(func.coalesce(CmComment.published_at, CmComment.created_at)).label("last")
+    extra = await cm_flags.filters(db, accounts, flags=flags, no_flags=no_flags, unclassified_=unclassified,
+                                   unconfirmed_=unconfirmed)
     rows = (await db.execute(
         select(CmComment.platform, CmComment.account_id, CmComment.media_id, func.count().label("n"), last,
                func.max(CmComment.video_title), func.max(CmComment.video_url))
-        .where(_account_filter(CmComment, accounts), CmComment.status == "new", CmComment.media_id.is_not(None))
+        .where(_account_filter(CmComment, accounts), CmComment.status == "new", CmComment.media_id.is_not(None), *extra)
         .group_by(CmComment.platform, CmComment.account_id, CmComment.media_id)
         .order_by(last.desc(), CmComment.media_id).limit(limit))).all()
     found = {}
@@ -261,7 +290,7 @@ async def comment_thread(comment_id: int, org_id: Optional[int] = Query(None),
         (CmComment.external_id == root_ext) | (CmComment.parent_external_id == root_ext))
         .order_by(CmComment.published_at.asc().nulls_last(), CmComment.id))).scalars().all()
     names = (await _tenant_index(db, tenant))[1]
-    return await _with_videos(db, [inbox.comment_out(x, names) for x in rows])
+    return await _with_flags(db, await _with_videos(db, [inbox.comment_out(x, names) for x in rows]))
 
 
 class TextIn(BaseModel):
@@ -270,11 +299,18 @@ class TextIn(BaseModel):
 
 @router.post("/comments/{comment_id}/{action}")
 async def comment_action(comment_id: int, action: Literal["reply", "hide", "private-reply", "ignore", "contacted", "reopen"],
-                         body: Optional[TextIn] = None, org_id: Optional[int] = Query(None),
+                         request: Request, body: Optional[TextIn] = None, org_id: Optional[int] = Query(None),
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     c, tenant, acc = await _comment(db, user, comment_id, org_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, c.platform, c.account_id, "edit")      # rôle par groupe partagé
+    service = _bearer(request) is not None
+    if action in ("reply", "private-reply") and service \
+            and await cm_flags.drawer_open(db, cm_flags.row_drawer(c)) \
+            and await cm_flags.reply_mode_of(db, c.id) == "never":
+        # Une routine ne répond jamais à un commentaire dont une étiquette dit « personne ne répond » ; un humain peut.
+        # Tiroir fermé (porte) : la routine ne voit ni ne retire les étiquettes, la garde ne s'applique pas.
+        raise cm_flags.http_error(cm_flags.FlagError("reply_blocked_by_flag"), status.HTTP_409_CONFLICT)
     names = (await _tenant_index(db, tenant))[1]
     if action in ("ignore", "contacted", "reopen"):
         if action == "reopen":
@@ -287,7 +323,7 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
             await db.execute(update(CmComment).where(CmComment.platform == c.platform, CmComment.account_id == c.account_id,
                                                      who, CmComment.status == "new").values(status="contacted"))
         await db.commit()
-        return inbox.comment_out(c, names)
+        return (await _with_flags(db, [inbox.comment_out(c, names)]))[0]
     if action in ("reply", "private-reply") and not (body and body.text.strip()):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Écrivez la réponse.")
     if acc is None:
@@ -295,8 +331,8 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
     if not await reply_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de réponses d'un coup : réessayez dans un moment.")
     kind = {"reply": "reply", "hide": "hide", "private-reply": "private_reply"}[action]
-    c = await inbox.act(db, c, acc, kind, body.text.strip() if body else None, user.id)
-    return inbox.comment_out(c, names)
+    c = await inbox.act(db, c, acc, kind, body.text.strip() if body else None, user.id, via="service" if service else None)
+    return (await _with_flags(db, [inbox.comment_out(c, names)]))[0]
 
 
 @router.get("/inbox/keyword")
@@ -340,7 +376,7 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
                      "can_private_reply": bool(caps.get("private_reply")) and within and not c.private_replied_at}
         if len(people) >= limit:
             break
-    return await _with_videos(db, list(people.values()))
+    return await _with_flags(db, await _with_videos(db, list(people.values())))
 
 
 # --------------------------------------------------------------------------
@@ -795,11 +831,23 @@ async def routine_actions(org_id: Optional[int] = Query(None), db: AsyncSession 
     tenant = await _tenant(db, user, org_id)
     # Routine : Instagram seul.
     stmt = select(CmComment, InstagramAccount).join(InstagramAccount, InstagramAccount.id == CmComment.account_id).where(
-        CmComment.platform == "instagram", tenant.where(CmComment), CmComment.pending_action.is_not(None))
+        CmComment.platform == "instagram", tenant.where(CmComment), not_(_no_pending()))
     allowed = getattr(tenant, "allowed", None)
     if allowed is not None:            # tiroir partagé : seulement les comptes des groupes partagés
         stmt = stmt.where(CmComment.account_id.in_([a for p, a in allowed if p == "instagram"] or [-1]))
     rows = (await db.execute(stmt.order_by(CmComment.updated_at).limit(100))).all()
+    # Réponse demandée par le jeton de service sur un commentaire passé depuis en « never » (étiquette posée ou
+    # étiquette passée en « never ») : annulée, jamais livrée (services/cm_flags.block_service_reply).
+    gates: dict = {}
+    blocked = set()
+    for c, _a in rows:
+        if cm_flags.service_reply(c) and await cm_flags.drawer_open(db, cm_flags.row_drawer(c), gates) \
+                and await cm_flags.reply_mode_of(db, c.id) == "never":
+            cm_flags.block_service_reply(c)
+            blocked.add(c.id)
+    if blocked:
+        await db.commit()
+        rows = [(c, a) for c, a in rows if c.id not in blocked]
     return [{"id": c.id, "username": a.username, "account": cm.account_slug("instagram", a), "comment_id": c.external_id, "media_id": c.media_id,
              "author": c.author, "type": (c.pending_action or {}).get("type"), "text": (c.pending_action or {}).get("text")}
             for c, a in rows]

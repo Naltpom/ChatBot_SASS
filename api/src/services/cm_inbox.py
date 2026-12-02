@@ -275,8 +275,10 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
 # Actions
 # --------------------------------------------------------------------------
 
-async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str], user_id: int) -> CmComment:
-    """kind : reply | hide | private_reply. Par l'API, ou mis en file pour la routine."""
+async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str], user_id: int,
+              via: Optional[str] = None) -> CmComment:
+    """kind : reply | hide | private_reply. Par l'API, ou mis en file pour la routine. `via = "service"` : demandé avec
+    le jeton de service (noté dans la file : une étiquette « never » posée ensuite l'annule, services/cm_flags)."""
     caps = capabilities(c.platform, acc)
     known = platforms.find(c.platform)
     if known is not None and not known.has_inbox:
@@ -300,7 +302,7 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
         raise HTTPException(status.HTTP_409_CONFLICT, "Une réponse privée a déjà été envoyée pour ce commentaire.")
     now = utcnow()
     if caps["source"] == "routine":
-        c.pending_action = {"type": kind, "text": text, "by": user_id, "at": now.isoformat()}
+        c.pending_action = {"type": kind, "text": text, "by": user_id, "at": now.isoformat(), **({"via": via} if via else {})}
         c.action_error = None
         await db.commit()
         return c

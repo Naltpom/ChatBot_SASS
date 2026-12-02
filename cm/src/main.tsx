@@ -56,6 +56,7 @@ const Library = lazyPage(() => import('./pages/Library'))
 const People = lazyPage(() => import('./pages/People'))
 const Drafts = lazyPage(() => import('./pages/Drafts'))
 const Comments = lazyPage(() => import('./pages/Comments'))
+const Etiquettes = lazyPage(() => import('./pages/Etiquettes'))
 const VideoSheet = lazyPage(() => import('./pages/VideoSheet'))
 const Callback = lazyPage(() => import('./pages/Callback'))
 const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
@@ -103,7 +104,7 @@ function PageLoading() {
 }
 
 const TITLES: Record<string, string> = {
-  '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Comptes', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'À valider', '/commentaires': 'Commentaires',
+  '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Comptes', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'À valider', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/beta': 'Bêta et lancement',
@@ -287,6 +288,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/personnes" element={<Navigate to="/partage" replace />} />
         <Route path="/a-valider" element={<Drafts />} />
         <Route path="/commentaires" element={<Comments />} />
+        <Route path="/commentaires/etiquettes" element={<Etiquettes />} />
         <Route path="/quoi-de-neuf" element={<WhatsNew />} />
         <Route path="/admin" element={<Admin />}>
           <Route index element={<AdminHome />} />
