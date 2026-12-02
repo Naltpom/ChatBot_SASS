@@ -1,0 +1,41 @@
+# Proto Cut — une vidéo longue → des clips verticaux (prototype, admin)
+
+`cm.chapote.fr/admin/proto-cut`, superadmins seulement (2FA comme toute l'administration). Sert à faire des démos à
+des créateurs avant de décider d'un vrai produit. Domaine isolé : `api/src/protocut/` (API + traitement),
+`cm/src/protocut/` (pages), aucune table en base, aucun réglage dans `core/config.py`.
+
+## Chaîne
+
+1. **Recherche** : YouTube via yt-dlp (sans clé d'API), triée par vues, filtre Creative Commons par défaut, durée et
+   date ; ou un lien collé (YouTube, archive.org, Vimeo… ~1 800 sites) ; ou un fichier importé depuis le téléphone
+   (morceaux de 9 Mo : le nginx de cm limite les requêtes à 10 Mo).
+2. **Fiche** : vues, j'aime, licence, chapitres et courbe « moments les plus revus » (heatmap YouTube, pics repérés).
+3. **Téléchargement** (1080p max) → **transcription Whisper** (faster-whisper, CPU, int8, mots horodatés ; modèle
+   `base` par défaut, ~15× le temps réel sur 4 cœurs).
+4. **Sélection** : Claude (clé Anthropic posée dans l'onglet Réglages, chiffrée par `ENCRYPTION_KEY`, jamais renvoyée ;
+   Opus 5.5 par défaut, sorties structurées, transcription en cache pour les nouvelles sélections) choisit N clips
+   (accroche, idée complète, pics d'audience) ; sans clé : fenêtres autour des pics. Chaque clip est recalé sur les phrases.
+5. **Rendu** ffmpeg : recadrage 9:16 qui suit le visage (OpenCV, plans fixes comme un cadreur), fond flou, ou centre ;
+   sous-titres mot à mot (ASS : Karaoké, Pop, Sobre, police Montserrat ExtraBold OFL incluse) ; accroche 3 s en haut.
+6. **HyperFrames** (HeyGen, Apache-2.0) : `hyperframes.zip` par clip (vidéo sans texte + composition HTML/GSAP des
+   sous-titres et de l'accroche), fabriqué à la première demande, pour retoucher puis `npx hyperframes render`.
+
+Chaque projet tourne dans un **processus à part** (`python -m src.protocut.worker`, `nice 10`), un seul à la fois
+(verrou de fichier) ; « Relancer » reprend à l'étape ratée. Retouche d'un clip (bornes, accroche, style, cadrage) =
+nouveau rendu de ce clip seul ; « Clip à la main » se choisit phrase par phrase dans la transcription.
+
+## Données
+
+Volume `proto_cut` monté sur `PROTO_CUT_DIR=/app/proto_cut` : `settings.json`, `jobs/<id>/` (source, transcript.json,
+analysis.json, clips/<cid>/clip.mp4, poster.jpg, hyperframes.zip, log.txt), `models/` (Whisper). Les 40 projets les
+plus récents sont gardés (`PROTO_CUT_KEEP_JOBS`). Autres variables : `PROTO_CUT_MAX_MIN` (90), `PROTO_CUT_MAX_UPLOAD_MB` (2048).
+
+## YouTube depuis le serveur
+
+YouTube demande souvent aux IP de serveurs de « confirmer qu'on n'est pas un robot ». Réglages → Accès à YouTube :
+cookies.txt d'un compte dédié et/ou proxy (chiffrés). Sinon : lien d'un autre site ou import du fichier.
+Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence affichée partout, rien n'est publié d'ici.
+
+## Tests
+
+`api/tests/test_protocut.py` (sans base ni réseau) et `cm/src/protocut/logic.test.ts`.

@@ -43,6 +43,7 @@ export const SECTIONS: { to: string; label: string; short: string; icon: IconNam
   { to: '/admin/beta', label: 'Bêta et lancement', short: 'Bêta', icon: 'users', tone: 'var(--g-teal)' },
   { to: '/admin/user-stories', label: 'User stories', short: 'User stories', icon: 'list', tone: 'var(--g-purple)' },
   { to: '/admin/rgpd', label: 'RGPD : effacer un compte', short: 'RGPD', icon: 'shield', tone: 'var(--g-red, var(--danger))' },
+  { to: '/admin/proto-cut', label: 'Proto Cut', short: 'Proto Cut', icon: 'video', tone: 'var(--g-pink, var(--g-purple))' },
 ]
 
 /** Onglets des rubriques, en haut de chaque page de l'administration (défilent sur téléphone). */

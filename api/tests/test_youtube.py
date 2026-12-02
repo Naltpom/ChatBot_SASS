@@ -610,3 +610,54 @@ def test_force_ssl_mode_scopes(monkeypatch):
     monkeypatch.setattr(settings, "YOUTUBE_SCOPE_MODE", "")
     # Connexion normale : jamais de reprise des permissions déjà accordées (force-ssl de la connexion de test).
     assert "include_granted_scopes=false" in yt.authorize_url("st") and "force-ssl" not in yt.authorize_url("st")
+
+
+def test_analytics_scope_only_when_configured(monkeypatch):
+    """yt-analytics.readonly n'est demandé que s'il est dans YOUTUBE_EXTRA_SCOPES (aussi avec force-ssl seul) ;
+    les chaînes connectées avant le voient manquer (reconnexion)."""
+    from types import SimpleNamespace
+    monkeypatch.setattr(settings, "YOUTUBE_SCOPE_MODE", "")
+    monkeypatch.setattr(settings, "YOUTUBE_EXTRA_SCOPES", "")
+    assert not yt.analytics_requested()
+    monkeypatch.setattr(settings, "YOUTUBE_EXTRA_SCOPES", f"{yt.SCOPE_ANALYTICS} https://evil.test/scope")
+    assert yt.scopes() == f"{yt.SCOPE_UPLOAD} {yt.SCOPE_READONLY} {yt.SCOPE_ANALYTICS}"
+    assert yt.scopes(force_ssl=True) == f"{yt.SCOPE_FORCE_SSL} {yt.SCOPE_ANALYTICS}"
+    old = SimpleNamespace(scopes=f"{yt.SCOPE_UPLOAD} {yt.SCOPE_READONLY}")
+    assert yt.missing_scopes(old) == [yt.SCOPE_ANALYTICS] and yt.analytics_requested()
+    assert "yt-analytics.readonly" in yt.authorize_url("st")
+
+
+@pytest.mark.asyncio
+async def test_video_analytics_reports(monkeypatch):
+    """Trois rapports YouTube Analytics (totaux, rétention, sources) pour la vidéo, chaîne MINE."""
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        q = dict(req.url.params)
+        seen.append(q)
+        assert req.url.host == "youtubeanalytics.googleapis.com" and req.headers["authorization"] == "Bearer tok"
+        assert q["ids"] == "channel==MINE" and q["filters"] == "video==vid1" and q["startDate"] == "2026-11-01"
+        dim = q.get("dimensions")
+        if dim == "elapsedVideoTimeRatio":
+            return httpx.Response(200, json={"columnHeaders": [{"name": "elapsedVideoTimeRatio"}, {"name": "audienceWatchRatio"},
+                                                               {"name": "relativeRetentionPerformance"}],
+                                             "rows": [[0.02, 0.9, 0.6], [0.01, 1.2, 0.7]]})
+        if dim == "insightTrafficSourceType":
+            return httpx.Response(200, json={"columnHeaders": [{"name": "insightTrafficSourceType"}, {"name": "views"}],
+                                             "rows": [["SHORTS", 900], ["YT_SEARCH", 40]]})
+        names = q["metrics"].split(",")
+        return httpx.Response(200, json={"columnHeaders": [{"name": n} for n in names], "rows": [[i + 1 for i in range(len(names))]]})
+
+    monkeypatch.setattr(yt, "_transport", httpx.MockTransport(handler))
+    out = await yt.video_analytics("tok", "vid1", "2026-11-01", "2026-12-02")
+    assert out["retention"] == [[0.01, 1.2, 0.7], [0.02, 0.9, 0.6]]                  # triée par position
+    assert out["traffic"] == [{"source": "SHORTS", "views": 900}, {"source": "YT_SEARCH", "views": 40}]
+    assert out["totals"]["views"] == 1 and out["totals"]["averageViewPercentage"] == 4 and len(seen) == 3
+
+    def denied(req):
+        return httpx.Response(403, json={"error": {"code": 403, "message": "Insufficient permission",
+                                                   "errors": [{"reason": "insufficientPermissions"}]}})
+    monkeypatch.setattr(yt, "_transport", httpx.MockTransport(denied))
+    with pytest.raises(yt.YouTubeError) as e:
+        await yt.video_analytics("tok", "vid1", "2026-11-01", "2026-12-02")
+    assert e.value.code == "insufficientPermissions"

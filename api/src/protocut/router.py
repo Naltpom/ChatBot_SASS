@@ -1,0 +1,489 @@
+"""API de Proto Cut : /api/cm/admin/proto-cut/… (superadmins seulement, comme toute l'administration de cm).
+
+- `GET  /status`                        : outils présents (ffmpeg, yt-dlp, Whisper, OpenCV, SDK Anthropic).
+- `GET  /settings` · `PUT /settings`    : réglages ; la clé Anthropic, les cookies et le proxy ne ressortent jamais.
+- `POST /settings/test-key`             : vérifie la clé Anthropic enregistrée.
+- `GET  /search?q=&sort=&cc=&duration=&upload=` : recherche YouTube (Creative Commons par défaut, triée par vues).
+- `POST /probe {url}`                   : fiche d'une vidéo (vues, licence, moments les plus revus) sans la télécharger.
+- `POST /uploads {name,size}` → `PUT /uploads/{id}?offset=` (morceaux de 9 Mo au plus) : import d'un fichier.
+- `POST /jobs {url | upload_id, …options}` : nouveau projet, lancé tout de suite.
+- `GET  /jobs` · `GET /jobs/{id}` · `GET /jobs/{id}/transcript` · `DELETE /jobs/{id}`.
+- `POST /jobs/{id}/retry` (reprend où il s'est arrêté) · `POST /jobs/{id}/analyze {…options}` (nouvelle sélection).
+- `POST /jobs/{id}/clips {start,end,…}` (clip choisi à la main) · `PATCH /jobs/{id}/clips/{cid}` (re-rendu) ·
+  `DELETE /jobs/{id}/clips/{cid}`.
+- `GET  /jobs/{id}/thumb.jpg` · `GET /jobs/{id}/clips/{cid}/{clip.mp4|poster.jpg|hyperframes.zip}` (lecture par plages).
+"""
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import os
+import secrets
+import shutil
+from pathlib import Path
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field
+
+from src.core.security import require_superadmin
+from src.models.user import User
+
+from . import config, store
+
+router = APIRouter(prefix="/api/cm/admin/proto-cut", tags=["proto-cut"])
+Admin = Depends(require_superadmin)
+
+Style = Literal["karaoke", "pop", "sobre"]
+Layout = Literal["auto", "center", "left", "right", "blur"]
+
+
+def _err(status: int, msg: str) -> HTTPException:
+    return HTTPException(status, msg)
+
+
+def _job_or_404(job_id: str) -> dict:
+    try:
+        job = store.read_job(job_id)
+    except KeyError:
+        job = None
+    if not job:
+        raise _err(404, "Projet introuvable.")
+    return job
+
+
+def _busy(job: dict) -> bool:
+    return job["status"] in ("queued", "running")
+
+
+# --------------------------------------------------------------------------- état et réglages
+
+@router.get("/status")
+async def status(user: User = Admin):
+    def has(mod: str) -> bool:
+        return importlib.util.find_spec(mod) is not None
+    tools = {"ffmpeg": shutil.which("ffmpeg") is not None, "yt_dlp": has("yt_dlp"), "deno": shutil.which("deno") is not None,
+             "whisper": has("faster_whisper"), "opencv": has("cv2"), "anthropic": has("anthropic")}
+    disk = None
+    try:
+        config.ensure_dirs()
+        du = shutil.disk_usage(config.ROOT)
+        disk = {"free_gb": round(du.free / 1e9, 1), "total_gb": round(du.total / 1e9, 1)}
+    except OSError:
+        pass
+    return {"tools": tools, "ready": all(v for k, v in tools.items() if k != "deno"), "disk": disk, "dir": str(config.ROOT)}
+
+
+class SettingsIn(BaseModel):
+    anthropic_key: Optional[str] = Field(None, max_length=300)
+    cookies: Optional[str] = Field(None, max_length=200_000)
+    proxy: Optional[str] = Field(None, max_length=500)
+    model: Optional[str] = None
+    effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = None
+    whisper_model: Optional[str] = None
+    language: Optional[str] = Field(None, max_length=8)
+    max_source_min: Optional[int] = Field(None, ge=1, le=240)
+    clips: Optional[int] = Field(None, ge=1, le=12)
+    min_sec: Optional[int] = Field(None, ge=5, le=170)
+    max_sec: Optional[int] = Field(None, ge=10, le=180)
+    style: Optional[Style] = None
+    layout: Optional[Layout] = None
+
+
+@router.get("/settings")
+async def get_settings(user: User = Admin):
+    return store.public_settings()
+
+
+@router.put("/settings")
+async def put_settings(body: SettingsIn, user: User = Admin):
+    patch = body.model_dump(exclude_none=True)
+    if "model" in patch and patch["model"] not in config.MODELS_CLAUDE:
+        raise _err(422, "Modèle Claude inconnu.")
+    if "whisper_model" in patch and patch["whisper_model"] not in config.MODELS_WHISPER:
+        raise _err(422, "Modèle Whisper inconnu.")
+    key = (patch.get("anthropic_key") or "").strip()
+    if key and not key.startswith("sk-ant-"):
+        raise _err(422, "Une clé Anthropic commence par « sk-ant- ».")
+    return store.save_settings(patch)
+
+
+@router.post("/settings/test-key")
+async def test_key(user: User = Admin):
+    key = store.secret("anthropic_key")
+    if not key:
+        return {"ok": False, "error": "Aucune clé enregistrée."}
+    from . import analyze
+    return await asyncio.to_thread(analyze.test_key, key, store.raw_settings().get("model") or "claude-opus-5-5")
+
+
+# --------------------------------------------------------------------------- recherche et fiche
+
+@router.get("/search")
+async def search(q: str = Query(..., min_length=1, max_length=200),
+                 sort: Literal["views", "relevance", "date"] = "views", cc: bool = True,
+                 duration: Literal["any", "short", "medium", "long"] = "any",
+                 upload: Literal["any", "today", "week", "month", "year"] = "any",
+                 user: User = Admin):
+    from . import source
+    try:
+        return {"items": await asyncio.to_thread(source.search, q, sort, cc, duration, upload)}
+    except source.SourceError as e:
+        raise _err(502, str(e))
+
+
+class ProbeIn(BaseModel):
+    url: str = Field(..., min_length=8, max_length=1000)
+
+
+@router.post("/probe")
+async def probe(body: ProbeIn, user: User = Admin):
+    from . import source
+    try:
+        return await asyncio.to_thread(source.probe, body.url.strip())
+    except source.SourceError as e:
+        raise _err(422, str(e))
+
+
+# --------------------------------------------------------------------------- import de fichier
+
+class UploadIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    size: int = Field(..., gt=0)
+
+
+@router.post("/uploads")
+async def new_upload(body: UploadIn, user: User = Admin):
+    if body.size > config.MAX_UPLOAD_MB * 1024 * 1024:
+        raise _err(413, f"Fichier trop lourd ({config.MAX_UPLOAD_MB} Mo au plus).")
+    config.ensure_dirs()
+    uid = secrets.token_hex(8)
+    d = config.UPLOADS / uid
+    d.mkdir()
+    (d / "data").touch()
+    (d / "meta").write_text(f"{body.size}\n{os.path.basename(body.name)}", "utf-8")
+    return {"upload_id": uid, "chunk": config.CHUNK_MAX_BYTES}
+
+
+@router.put("/uploads/{uid}")
+async def put_chunk(uid: str, request: Request, offset: int = Query(..., ge=0), user: User = Admin):
+    if not uid.isalnum():
+        raise _err(404, "Import introuvable.")
+    d = config.UPLOADS / uid
+    if not (d / "meta").exists():
+        raise _err(404, "Import introuvable.")
+    size = int((d / "meta").read_text("utf-8").split("\n")[0])
+    body = await request.body()
+    if len(body) > config.CHUNK_MAX_BYTES:
+        raise _err(413, "Morceau trop gros.")
+    path = d / "data"
+    cur = path.stat().st_size
+    if offset > cur:
+        raise _err(409, f"Morceau manquant (reçu {cur} octets).")
+    with open(path, "r+b") as fh:   # renvoi d'un morceau déjà reçu : on réécrit à partir de son début
+        fh.truncate(offset)
+        fh.seek(offset)
+        fh.write(body)
+    received = offset + len(body)
+    if received > size:
+        raise _err(413, "Plus d'octets que prévu.")
+    return {"received": received, "complete": received == size}
+
+
+# --------------------------------------------------------------------------- projets
+
+class Options(BaseModel):
+    clips: Optional[int] = Field(None, ge=1, le=12)
+    min_sec: Optional[int] = Field(None, ge=5, le=170)
+    max_sec: Optional[int] = Field(None, ge=10, le=180)
+    style: Optional[Style] = None
+    layout: Optional[Layout] = None
+    language: Optional[str] = Field(None, max_length=8)
+    whisper_model: Optional[str] = None
+    model: Optional[str] = None
+    instructions: Optional[str] = Field(None, max_length=1000)
+
+
+class JobIn(Options):
+    url: Optional[str] = Field(None, max_length=1000)
+    upload_id: Optional[str] = Field(None, max_length=40)
+    source: Optional[dict] = None   # fiche déjà lue par /probe (évite une seconde lecture)
+
+
+def _options(o: Options) -> dict:
+    s = store.raw_settings()
+    out = {k: s.get(k) for k in ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "instructions")}
+    out["model"] = s.get("model")
+    out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source"}))
+    if out["min_sec"] >= out["max_sec"]:
+        raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
+    if out.get("whisper_model") not in config.MODELS_WHISPER:
+        out["whisper_model"] = "base"
+    if out.get("model") not in config.MODELS_CLAUDE:
+        out["model"] = "claude-opus-5-5"
+    return out
+
+
+SOURCE_KEYS = ("url", "id", "extractor", "title", "channel", "duration", "views", "likes", "comments", "upload_date",
+               "license", "language", "thumbnail", "heatmap", "peaks", "chapters", "description", "tags")
+
+
+@router.post("/jobs")
+async def create_job(body: JobIn, user: User = Admin):
+    from . import pipeline
+    opts = _options(body)
+    if body.upload_id:
+        d = config.UPLOADS / body.upload_id
+        if not body.upload_id.isalnum() or not (d / "meta").exists():
+            raise _err(404, "Import introuvable.")
+        size, name = (d / "meta").read_text("utf-8").split("\n", 1)
+        if (d / "data").stat().st_size != int(size):
+            raise _err(409, "Import incomplet.")
+        source = {"kind": "upload", "upload_id": body.upload_id, "file_name": name,
+                  "title": os.path.splitext(name)[0], "license": "Fichier importé"}
+    elif body.url:
+        source = {"kind": "url", "url": body.url.strip()}
+        if body.source and body.source.get("url") == body.url.strip():
+            source.update({k: body.source.get(k) for k in SOURCE_KEYS if k in body.source}, probed=True)
+    else:
+        raise _err(422, "Donnez un lien ou un fichier.")
+    job = store.new_job(source, opts)
+    pipeline.launch(job["id"])
+    return store.read_job(job["id"])
+
+
+def _summary(j: dict) -> dict:
+    s = j["source"]
+    return {"id": j["id"], "created_at": j["created_at"], "status": j["status"], "step": j["step"], "message": j.get("message"),
+            "title": s.get("title") or s.get("url"), "channel": s.get("channel"), "duration": s.get("duration"),
+            "thumbnail": s.get("thumbnail"), "has_thumb": (store.job_dir(j["id"]) / "thumb.jpg").exists(),
+            "clips": len(j.get("clips") or []), "done": sum(1 for c in j.get("clips") or [] if c.get("status") == "done"),
+            "progress": _progress(j)}
+
+
+def _progress(j: dict) -> float:
+    w = {"source": 0.03, "download": 0.17, "transcribe": 0.4, "analyze": 0.1, "render": 0.3}
+    return round(sum(w[k] * (1.0 if v["status"] == "done" else v.get("progress", 0.0) if v["status"] == "running" else 0.0)
+                     for k, v in j["steps"].items()), 3)
+
+
+@router.get("/jobs")
+async def list_jobs(user: User = Admin):
+    return {"items": [_summary(j) for j in store.list_jobs()]}
+
+
+@router.get("/jobs/{job_id}")
+async def get_job(job_id: str, user: User = Admin):
+    j = _job_or_404(job_id)
+    j["progress"] = _progress(j)
+    j["has_thumb"] = (store.job_dir(job_id) / "thumb.jpg").exists()
+    return j
+
+
+@router.get("/jobs/{job_id}/transcript")
+async def get_transcript(job_id: str, user: User = Admin):
+    _job_or_404(job_id)
+    tr = store.read_json(job_id, "transcript.json", None)
+    if not tr:
+        raise _err(404, "Pas encore de transcription.")
+    return {"language": tr.get("language"), "duration": tr.get("duration"), "model": tr.get("model"), "segments": tr["segments"]}
+
+
+@router.delete("/jobs/{job_id}")
+async def delete_job(job_id: str, user: User = Admin):
+    j = _job_or_404(job_id)
+    if _busy(j):
+        raise _err(409, "Projet en cours : attendez la fin ou qu'il soit interrompu.")
+    store.delete_job(job_id)
+    return {"ok": True}
+
+
+@router.post("/jobs/{job_id}/retry")
+async def retry(job_id: str, user: User = Admin):
+    from . import pipeline
+    j = _job_or_404(job_id)
+    if _busy(j):
+        raise _err(409, "Projet déjà en cours.")
+    pipeline.launch(job_id, "full")
+    return store.read_job(job_id)
+
+
+@router.post("/jobs/{job_id}/analyze")
+async def reanalyze(job_id: str, body: Options, user: User = Admin):
+    from . import pipeline
+    j = _job_or_404(job_id)
+    if _busy(j):
+        raise _err(409, "Projet déjà en cours.")
+    if j["steps"]["transcribe"]["status"] != "done":
+        raise _err(409, "La transcription n'est pas finie.")
+    opts = {**j["options"], **body.model_dump(exclude_none=True)}
+    if opts["min_sec"] >= opts["max_sec"]:
+        raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
+    store.patch_job(job_id, options=opts)
+    pipeline.launch(job_id, "analyze")
+    return store.read_job(job_id)
+
+
+class ClipIn(BaseModel):
+    start: Optional[float] = Field(None, ge=0)
+    end: Optional[float] = Field(None, gt=0)
+    title: Optional[str] = Field(None, max_length=120)
+    hook: Optional[str] = Field(None, max_length=90)
+    caption: Optional[str] = Field(None, max_length=2200)
+    style: Optional[Style] = None
+    layout: Optional[Layout] = None
+
+
+def _check_bounds(j: dict, start: float, end: float) -> None:
+    dur = j["source"].get("duration") or (j.get("media") or {}).get("duration") or 0
+    if end - start < 3 or end - start > 180:
+        raise _err(422, "Un clip dure entre 3 secondes et 3 minutes.")
+    if dur and end > dur + 0.5:
+        raise _err(422, "La fin dépasse la durée de la vidéo.")
+
+
+@router.post("/jobs/{job_id}/clips")
+async def add_clip(job_id: str, body: ClipIn, user: User = Admin):
+    from . import pipeline
+    j = _job_or_404(job_id)
+    if _busy(j):
+        raise _err(409, "Projet déjà en cours.")
+    if body.start is None or body.end is None:
+        raise _err(422, "Donnez le début et la fin.")
+    if j["steps"]["transcribe"]["status"] != "done":
+        raise _err(409, "La transcription n'est pas finie.")
+    _check_bounds(j, body.start, body.end)
+    ids = [int(c["id"][1:]) for c in j.get("clips") or [] if c["id"][1:].isdigit()]
+    cid = f"c{max(ids, default=0) + 1}"
+    clip = {"id": cid, "start": round(body.start, 2), "end": round(body.end, 2), "title": body.title or "Clip à la main",
+            "hook": body.hook or "", "reason": "Choisi à la main", "score": None, "caption": body.caption or "",
+            "hashtags": [], "status": "todo", "manual": True,
+            "style": body.style or j["options"].get("style") or "karaoke", "layout": body.layout or j["options"].get("layout") or "auto"}
+    store.update_job(job_id, lambda jj: jj["clips"].append(clip))
+    pipeline.launch(job_id, f"render:{cid}")
+    return store.read_job(job_id)
+
+
+@router.patch("/jobs/{job_id}/clips/{cid}")
+async def edit_clip(job_id: str, cid: str, body: ClipIn, user: User = Admin):
+    from . import pipeline
+    j = _job_or_404(job_id)
+    if _busy(j):
+        raise _err(409, "Projet déjà en cours.")
+    clip = next((c for c in j.get("clips") or [] if c["id"] == cid), None)
+    if not clip:
+        raise _err(404, "Clip introuvable.")
+    patch = body.model_dump(exclude_none=True)
+    start, end = patch.get("start", clip["start"]), patch.get("end", clip["end"])
+    _check_bounds(j, start, end)
+    visual = any(k in patch and patch[k] != clip.get(k) for k in ("start", "end", "hook", "style", "layout"))
+
+    def fn(jj: dict) -> None:
+        for c in jj["clips"]:
+            if c["id"] == cid:
+                c.update(patch)
+                if visual:
+                    c["status"] = "todo"
+    store.update_job(job_id, fn)
+    if visual:
+        pipeline.launch(job_id, f"render:{cid}")
+    return store.read_job(job_id)
+
+
+@router.delete("/jobs/{job_id}/clips/{cid}")
+async def delete_clip(job_id: str, cid: str, user: User = Admin):
+    j = _job_or_404(job_id)
+    if _busy(j):
+        raise _err(409, "Projet en cours.")
+    store.update_job(job_id, lambda jj: jj.update(clips=[c for c in jj["clips"] if c["id"] != cid]))
+    shutil.rmtree(store.job_dir(job_id) / "clips" / cid, ignore_errors=True)
+    return store.read_job(job_id)
+
+
+# --------------------------------------------------------------------------- fichiers (lecture par plages)
+
+FILES = {"clip.mp4": "video/mp4", "poster.jpg": "image/jpeg", "hyperframes.zip": "application/zip"}
+
+
+def parse_range(header: Optional[str], size: int) -> Optional[tuple[int, int]]:
+    """« bytes=a-b » → (a, b) inclus, borné à la taille ; None si absent ou illisible (fichier entier)."""
+    if not header or not header.startswith("bytes=") or "," in header:
+        return None
+    a, _, b = header[6:].strip().partition("-")
+    try:
+        if a == "":
+            n = int(b)
+            return (max(0, size - n), size - 1) if n > 0 else None
+        start = int(a)
+        end = min(int(b), size - 1) if b else size - 1
+    except ValueError:
+        return None
+    if start >= size or start > end:
+        return None
+    return start, end
+
+
+def serve(path: Path, request: Request, media_type: str, download: Optional[str] = None):
+    if not path.exists():
+        raise _err(404, "Fichier introuvable.")
+    size = path.stat().st_size
+    headers = {"Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600"}
+    if download:
+        headers["Content-Disposition"] = f'attachment; filename="{download}"'
+    rng = parse_range(request.headers.get("range"), size)
+    if request.headers.get("range") and rng is None:
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+    start, end = rng or (0, size - 1)
+
+    def body(chunk: int = 512 * 1024):
+        with open(path, "rb") as fh:
+            fh.seek(start)
+            left = end - start + 1
+            while left > 0:
+                data = fh.read(min(chunk, left))
+                if not data:
+                    break
+                left -= len(data)
+                yield data
+    headers["Content-Length"] = str(end - start + 1)
+    if rng:
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    return StreamingResponse(body(), status_code=206 if rng else 200, media_type=media_type, headers=headers)
+
+
+def _slug(text: str) -> str:
+    keep = "".join(c if c.isalnum() else "-" for c in (text or "clip").lower())
+    return "-".join(p for p in keep.split("-") if p)[:50] or "clip"
+
+
+@router.get("/jobs/{job_id}/thumb.jpg")
+async def thumb(job_id: str, request: Request, user: User = Admin):
+    _job_or_404(job_id)
+    return serve(store.job_dir(job_id) / "thumb.jpg", request, "image/jpeg")
+
+
+@router.get("/jobs/{job_id}/clips/{cid}/{name}")
+async def clip_file(job_id: str, cid: str, name: str, request: Request, dl: bool = False, user: User = Admin):
+    j = _job_or_404(job_id)
+    clip = next((c for c in j.get("clips") or [] if c["id"] == cid), None)
+    if not clip or name not in FILES:
+        raise _err(404, "Fichier introuvable.")
+    path = store.job_dir(job_id) / "clips" / cid / name
+    if name == "hyperframes.zip" and not path.exists():
+        if clip.get("status") != "done":
+            raise _err(409, "Le clip n'est pas encore rendu.")
+        from . import pipeline, render
+        src = pipeline.source_file(store.job_dir(job_id))
+        if not src:
+            raise _err(404, "Vidéo source absente.")
+        words = (store.read_json(job_id, "transcript.json", {}) or {}).get("words") or []
+        try:
+            await asyncio.to_thread(render.hyperframes_project, src, path.parent, clip, words, j.get("media") or {}, j["source"])
+        except render.RenderError as e:
+            raise _err(500, str(e))
+    fname = None
+    if dl or name == "hyperframes.zip":
+        ext = name.rsplit(".", 1)[1]
+        fname = f"{_slug(clip.get('title'))}{'-hyperframes' if ext == 'zip' else ''}.{ext}"
+    return serve(path, request, FILES[name], fname)
