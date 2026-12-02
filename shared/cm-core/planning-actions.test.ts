@@ -61,10 +61,10 @@ test('confirmations : phrases et plateformes nommées (exemple du propriétaire)
   const s = subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'instagram', 'SCHEDULED'), tg(3, 'youtube', 'PUBLISHED')])
   const [, now, hand, rm] = planningActions(s, editor)
   assert.deepEqual(confirmationOf(rm, s, t), {
-    title: 'Supprimer la publication ?',
-    message: 'La vidéo ne partira pas sur TikTok et Instagram. Elle est supprimée de YouTube : c’est définitif, personne ne '
-      + 'pourra plus la voir. Ses chiffres disparaissent du planning et des statistiques.',
-    confirmLabel: 'Supprimer définitivement', cancelLabel: 'Garder', danger: true,
+    title: 'Supprimer du planning ?',
+    message: 'La vidéo ne partira pas sur TikTok et Instagram. Elle disparaît du planning et des statistiques, pour de bon. '
+      + 'Elle reste en ligne sur YouTube : rien n’y est supprimé.',
+    confirmLabel: 'Supprimer du planning', cancelLabel: 'Garder', danger: true,
   })
   // À venir seulement : confirmation simple.
   const up = subject([tg(1, 'tiktok', 'SCHEDULED')])
@@ -72,12 +72,11 @@ test('confirmations : phrases et plateformes nommées (exemple du propriétaire)
     title: 'Supprimer du planning ?', message: 'La vidéo ne partira pas sur TikTok. Rien n’est encore publié : la publication est supprimée.',
     confirmLabel: 'Supprimer', cancelLabel: 'Garder', danger: true,
   })
-  // Déjà passée, sur des plateformes sans suppression par API : reste en ligne, à supprimer dans l'app.
+  // Déjà passée : retirée du calendrier seulement, rien n'est supprimé chez les plateformes.
   const past = subject([tg(1, 'tiktok', 'PUBLISHED'), tg(2, 'instagram', 'PUBLISHED'), tg(3, 'threads', 'PUBLISHED')])
   assert.equal(confirmationOf(planningActions(past, editor).find(a => a.id === 'remove')!, past, t)!.message,
-    'Elle est supprimée de Threads : c’est définitif, personne ne pourra plus la voir. Sur TikTok et Instagram, impossible '
-    + 'de la supprimer d’ici : elle disparaît du planning mais reste en ligne, supprimez-la aussi dans l’app. '
-    + 'Ses chiffres disparaissent du planning et des statistiques.')
+    'Elle disparaît du planning et des statistiques, pour de bon. Elle reste en ligne sur TikTok, Instagram et Threads : '
+    + 'rien n’y est supprimé.')
   assert.equal(confirmationOf(now, s, t)!.message, 'La vidéo part tout de suite sur TikTok et Instagram. Impossible de l’annuler ensuite.')
   assert.equal(confirmationOf(hand, s, t)!.message, 'À faire seulement si vous avez déjà publié vous-même sur TikTok et Instagram. '
     + 'La publication programmée sur TikTok et Instagram est retirée : rien ne partira en double. Vous pourrez ajouter le lien dans la fiche.')
@@ -165,7 +164,7 @@ test('étapes : ordre des appels, 409 sauté, erreur qui arrête, suppression ja
   assert.deepEqual(resultMessage(now, await runSteps(stepsOf(now, 7), async st => { sent.push(st) }), t).text, 'Envoi lancé sur TikTok.')
 })
 
-test('supprimer ce qui est en ligne : étapes et message (supprimée chez la plateforme, ou seulement du planning)', async () => {
+test('supprimer ce qui est en ligne : retiré du calendrier seulement, étapes et message', async () => {
   const s = subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'threads', 'PUBLISHED')],
     { published: [{ platform: 'instagram', account_id: 5, id: 40, account_name: 'Compte 5' }] })
   const rm = planningActions(s, editor).find(a => a.id === 'remove')!
@@ -173,15 +172,14 @@ test('supprimer ce qui est en ligne : étapes et message (supprimée chez la pla
   const steps = stepsOf(rm, 7)
   assert.deepEqual(steps.map(x => `${x.op}:${x.id}`), ['cancel:1', 'removePublished:2', 'removeVideo:40', 'deletePost:7'])
   assert.deepEqual(steps[3].targets, [1])
-  const r = await runSteps(steps, async st => st.op === 'removePublished' ? { platform: 'threads', on_platform: true, reason: null }
-    : st.op === 'removeVideo' ? { platform: 'instagram', on_platform: false, reason: 'no_api' } : { ok: true, deleted: true })
-  assert.deepEqual(resultMessage(rm, r, t), { kind: 'ok', text: 'Plus rien ne partira sur TikTok. Supprimée de Threads et du planning. '
-    + 'Retirée du planning, mais toujours en ligne sur Instagram : supprimez-la dans l’app.' })
+  const r = await runSteps(steps, async st => (st.op === 'deletePost' ? { ok: true, deleted: true } : { platform: st.platform }))
+  assert.deepEqual(resultMessage(rm, r, t), { kind: 'ok', text: 'Plus rien ne partira sur TikTok. '
+    + 'Retirée du planning (toujours en ligne sur Instagram et Threads).' })
   // Carte d'une vidéo publiée hors Chapote.
   const other = { postId: null, targets: [], published: [{ platform: 'youtube', account_id: 2, id: 9 }] }
   const rmo = planningActions(other, editor).find(a => a.id === 'remove')!
   assert.deepEqual(stepsOf(rmo, null).map(x => `${x.op}:${x.id}`), ['removeVideo:9'])
-  assert.equal(confirmationOf(rmo, other, t)!.title, 'Supprimer la publication ?')
+  assert.equal(confirmationOf(rmo, other, t)!.confirmLabel, 'Supprimer du planning')
 })
 
 test('chiffres d\'une carte : ceux que l\'API déclare (Facebook : ni partages ni enregistrements)', () => {

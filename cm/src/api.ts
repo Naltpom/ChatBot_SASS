@@ -391,8 +391,8 @@ export const patchTarget = (id: number, body: { scheduled_at?: string; options?:
   send<Target>('PATCH', `/api/cm/targets/${id}`, body)
 export const publishNow = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/publish-now`)
 export const cancelTarget = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/cancel`)
-/** Supprimer une publication en ligne : chez la plateforme si son API le permet (`on_platform`), du planning toujours. */
-export interface RemovedOnline { platform: string; on_platform: boolean; reason: string | null }
+/** Supprimer une publication en ligne : retirée du calendrier seulement (elle reste en ligne chez la plateforme). */
+export interface RemovedOnline { platform: string }
 export const removePublished = (targetId: number) => send<RemovedOnline>('DELETE', `/api/cm/targets/${targetId}/published`)
 export const removeVideo = (videoId: number) => send<RemovedOnline>('DELETE', `/api/cm/videos/${videoId}`)
 export const getPost = (id: number) => call<Post>(`/api/cm/posts/${id}`)

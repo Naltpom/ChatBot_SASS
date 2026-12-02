@@ -4,8 +4,8 @@
   par POST /posts/{id}/targets (constat du 01/12/2026 : TikTok supprimé du post 280, recréé par la routine, publié) ;
   une personne le peut toujours. Retirée par la routine elle-même : elle peut être rajoutée, comme avant.
 - Une publication entièrement retirée par une personne garde sa référence (409 duplicate_ref : pas recréée).
-- Publication en ligne : DELETE /targets/{id}/published et DELETE /videos/{id} suppriment chez la plateforme quand
-  son API le permet (Threads), sinon disent de le faire dans l'app (TikTok), et la carte ne revient pas au relevé.
+- Publication en ligne : DELETE /targets/{id}/published et DELETE /videos/{id} la retirent du calendrier seulement
+  (rien n'est appelé chez la plateforme : elle reste en ligne), et la carte ne revient pas au relevé.
 """
 from datetime import timedelta
 
@@ -101,7 +101,7 @@ async def test_post_removed_by_person_keeps_its_ref(pg_session, cmenv, tiktok):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_remove_published_everywhere(pg_session, cmenv, tiktok, monkeypatch):
+async def test_remove_published_from_calendar_only(pg_session, cmenv, tiktok, monkeypatch):
     u = await _user(pg_session, "a@t.dev")
     tk = await _account(pg_session, owner=u, open_id="rm4")
     thr = ThreadsAccount(owner_user_id=u.id, threads_user_id="th-1", username="ghosthands", scopes=th.SCOPES,
@@ -119,24 +119,19 @@ async def test_remove_published_everywhere(pg_session, cmenv, tiktok, monkeypatc
     v_tk = CmVideo(platform="tiktok", account_id=tk.id, external_id="v-9", published_at=utcnow() - timedelta(days=3))
     pg_session.add(v_tk)
     await pg_session.commit()
-    deleted: list[str] = []
 
-    async def fake_delete(token, media_id):
-        deleted.append(media_id)
-
-    async def fake_token(db, acc):
-        return "THlong"
-    monkeypatch.setattr(th, "delete_media", fake_delete)
-    monkeypatch.setattr(th, "valid_token", fake_token)
+    async def never(*a, **kw):
+        raise AssertionError("rien ne doit être supprimé chez la plateforme")
+    monkeypatch.setattr(th, "delete_media", never)
     async with Client(pg_session) as c:
         h = c.as_(u)
-        # Threads : supprimé chez Threads et du planning.
+        # Cible publiée (Threads) : retirée du calendrier, toujours en ligne sur Threads.
         r = await h.delete(f"/api/cm/targets/{t_th.id}/published")
         assert r.status_code == 200, r.text
-        assert r.json() == {"platform": "threads", "on_platform": True, "reason": None} and deleted == ["m-1"]
-        # TikTok (pas d'API de suppression) : retiré du planning, à supprimer dans l'app.
+        assert r.json() == {"platform": "threads"}
+        # Vidéo relevée publiée hors Chapote (TikTok) : pareil.
         r = await h.delete(f"/api/cm/videos/{v_tk.id}")
-        assert r.json() == {"platform": "tiktok", "on_platform": False, "reason": "no_api"}
+        assert r.json() == {"platform": "tiktok"}
         assert (await h.delete(f"/api/cm/videos/{v_tk.id}")).status_code == 404
         # Plus rien dans le calendrier.
         items = (await h.get("/api/cm/calendar")).json()["items"]
@@ -146,19 +141,9 @@ async def test_remove_published_everywhere(pg_session, cmenv, tiktok, monkeypatc
     await pg_session.refresh(t_th)
     assert t_th.status == T_CANCELLED and t_th.removed_at is not None
     assert (await pg_session.execute(select(CmVideo))).scalars().all() == []
-    assert {(r.platform, r.on_platform) for r in (await pg_session.execute(select(CmRemovedVideo))).scalars()} == \
-        {("threads", True), ("tiktok", False)}
+    assert {r.platform for r in (await pg_session.execute(select(CmRemovedVideo))).scalars()} == {"threads", "tiktok"}
     # Le relevé suivant ne la recrée pas.
     assert await cm.upsert_video(pg_session, "tiktok", tk.id, "v-9", title="revenue ?") is None
     await pg_session.flush()
     assert (await pg_session.execute(select(CmVideo))).scalars().all() == []
 
-
-def test_front_deletable_platforms_match_api():
-    """DELETABLE_ONLINE (shared/cm-core/planning-actions.ts : texte de la confirmation) = adaptateurs `deletes_published`."""
-    import re
-    from pathlib import Path
-    from src.services import platforms
-    src = (Path(__file__).resolve().parents[2] / "shared" / "cm-core" / "planning-actions.ts").read_text(encoding="utf-8")
-    m = re.search(r"DELETABLE_ONLINE: readonly string\[\] = \[([^\]]*)\]", src)
-    assert m and set(re.findall(r"'(\w+)'", m.group(1))) == {a.name for a in platforms.ALL if a.deletes_published}

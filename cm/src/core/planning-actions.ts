@@ -40,10 +40,6 @@ export interface ActionTarget {
 }
 /** Ce qui est déjà en ligne sans cible connue (vidéo relevée du calendrier ; `id` : son id, pour la supprimer). */
 export interface PublishedRef { platform: string; account_id: number; id?: number; account_name?: string | null }
-
-/** Plateformes dont l'API supprime une publication en ligne (adaptateurs `deletes_published` de l'API, vérifié par
- *  api/tests/test_cm_remove.py) : ailleurs, « Supprimer » la retire du planning et dit de la supprimer dans l'app. */
-export const DELETABLE_ONLINE: readonly string[] = ['youtube', 'threads', 'facebook']
 export interface PlanningSubject {
   /** Publication Chapote (null : vidéo publiée ailleurs, seulement « Ouvrir »). */
   postId: number | null
@@ -167,7 +163,8 @@ export function planningActions(s: PlanningSubject, rights: ActionRights, opts: 
   if (now.length) out.push(make('publishNow', now))
   const hand = mine.filter(x => BY_HAND.includes(x.status))
   if (hand.length) out.push(make('markPublished', hand))
-  // Supprimer : ce qui n'est pas parti (annulé) et ce qui est en ligne (supprimé), sur toute carte, passée ou à venir.
+  // Supprimer : ce qui n'est pas parti (annulé) et ce qui est en ligne (retiré du calendrier seulement : rien n'est
+  // supprimé chez la plateforme), sur toute carte, passée ou à venir.
   const cancel = mine.filter(x => CANCELLABLE.includes(x.status))
   const online = mine.filter(x => x.status === 'PUBLISHED')
   if (cancel.length || online.length || videos.length) {
@@ -247,11 +244,10 @@ export function confirmationOf(a: PlanningAction, s: PlanningSubject, t: Transla
     const rest = pending.filter(x => x.status !== 'INBOX')
     if (rest.length) parts.push(t(WONT_LEAVE[k], { platforms: by(rest) }))
     if (drafts.length) parts.push(t('Le brouillon reste dans l’app {platforms} : supprimez-le vous-même.', { platforms: by(drafts) }))
-    const api = online.filter(x => DELETABLE_ONLINE.includes(x.platform))
-    const app = online.filter(x => !DELETABLE_ONLINE.includes(x.platform))
-    if (api.length) parts.push(t('Elle est supprimée de {platforms} : c’est définitif, personne ne pourra plus la voir.', { platforms: listNames(namesOf(api), t) }))
-    if (app.length) parts.push(t('Sur {platforms}, impossible de la supprimer d’ici : elle disparaît du planning mais reste en ligne, supprimez-la aussi dans l’app.', { platforms: listNames(namesOf(app), t) }))
-    if (online.length) parts.push(t('Ses chiffres disparaissent du planning et des statistiques.'))
+    if (online.length) {
+      parts.push(t('Elle disparaît du planning et des statistiques, pour de bon.'))
+      parts.push(t('Elle reste en ligne sur {platforms} : rien n’y est supprimé.', { platforms: listNames(namesOf(online), t) }))
+    }
     const going = live(s).filter(x => IN_FLIGHT.includes(x.status))
     if (going.length) parts.push(t('L’envoi déjà commencé sur {platforms} continue.', { platforms: by(going) }))
     // Annulables ou en ligne, mais pas par moi (droits du compte) : elles restent.
@@ -263,7 +259,7 @@ export function confirmationOf(a: PlanningAction, s: PlanningSubject, t: Transla
     if (s.hidden) parts.push(t('Elle vise aussi des comptes que vous ne gérez pas : rien n’y change.'))
     if (a.deletesPost && !online.length) parts.push(t('Rien n’est encore publié : la publication est supprimée.'))
     if (online.length) {
-      return { title: t('Supprimer la publication ?'), message: parts.join(' '), confirmLabel: t('Supprimer définitivement'), cancelLabel: t('Garder'), danger: true }
+      return { title: t('Supprimer du planning ?'), message: parts.join(' '), confirmLabel: t('Supprimer du planning'), cancelLabel: t('Garder'), danger: true }
     }
     return { title: t('Supprimer du planning ?'), message: parts.join(' '), confirmLabel: t('Supprimer'), cancelLabel: t('Garder'), danger: true }
   }
@@ -275,8 +271,8 @@ export function confirmationOf(a: PlanningAction, s: PlanningSubject, t: Transla
  *  publishedByHand → publishedByHand(id) (sans lien ; brouillon TikTok compris : la route accepte INBOX),
  *  deletePost → deletePost(id, targets) : DELETE /posts/{id}?only_targets=… (seulement les cibles confirmées),
  *  removePublished → removePublished(id) : DELETE /targets/{id}/published (cible en ligne),
- *  removeVideo → removeVideo(id) : DELETE /videos/{id} (vidéo relevée). Les deux dernières rendent
- *  {platform, on_platform, reason} : supprimée chez la plateforme, ou seulement du planning. */
+ *  removeVideo → removeVideo(id) : DELETE /videos/{id} (vidéo relevée). Ces deux-là retirent du calendrier
+ *  seulement : la publication reste en ligne chez la plateforme. */
 export type StepOp = 'cancel' | 'publishNow' | 'publishedByHand' | 'deletePost' | 'removePublished' | 'removeVideo'
 export interface Step {
   op: StepOp; id: number; platform?: string; account_name?: string | null
@@ -317,9 +313,8 @@ export interface StepsResult {
   error: string | null
   /** DELETE /posts fait : le serveur dit si plus rien n'est à venir (`deleted` ; absent, serveur plus ancien : oui). */
   postDeleted?: boolean
-  /** Publications en ligne supprimées (removePublished, removeVideo) : chez la plateforme (`on_platform`) ou
-   *  seulement du planning. */
-  online?: { platform: string; account_name?: string | null; on_platform: boolean; reason?: string | null }[]
+  /** Publications en ligne retirées du calendrier (removePublished, removeVideo) ; toujours en ligne chez la plateforme. */
+  online?: { platform: string; account_name?: string | null }[]
 }
 const statusOf = (e: unknown): number | undefined => (e as { status?: number } | null)?.status
 
@@ -334,10 +329,7 @@ export async function runSteps(steps: readonly Step[], exec: (s: Step) => Promis
       const res = await exec(s)
       r.done.push(s)
       if (s.op === 'deletePost') r.postDeleted = (res as { deleted?: unknown } | null | undefined)?.deleted !== false
-      if (s.op === 'removePublished' || s.op === 'removeVideo') {
-        const o = (res || {}) as { on_platform?: unknown; reason?: string | null }
-        ;(r.online ||= []).push({ platform: s.platform || '', account_name: s.account_name, on_platform: o.on_platform === true, reason: o.reason ?? null })
-      }
+      if (s.op === 'removePublished' || s.op === 'removeVideo') (r.online ||= []).push({ platform: s.platform || '', account_name: s.account_name })
     }
     catch (e) {
       if (statusOf(e) === 409) { r.skipped.push(s); continue }
@@ -361,10 +353,7 @@ export function resultMessage(a: PlanningAction, r: StepsResult, t: Translate): 
     if (a.id === 'markPublished') parts.push(t('C’est noté : publié sur {platforms}.', { platforms: names(own) }))
     const cancelled = own.filter(s => s.op === 'cancel')
     if (a.id === 'remove' && cancelled.length) parts.push(t('Plus rien ne partira sur {platforms}.', { platforms: names(cancelled) }))
-    const gone = online.filter(o => o.on_platform)
-    const stay = online.filter(o => !o.on_platform)
-    if (gone.length) parts.push(t('Supprimée de {platforms} et du planning.', { platforms: listNames(namesOf(gone), t) }))
-    if (stay.length) parts.push(t('Retirée du planning, mais toujours en ligne sur {platforms} : supprimez-la dans l’app.', { platforms: listNames(namesOf(stay), t) }))
+    if (online.length) parts.push(t('Retirée du planning (toujours en ligne sur {platforms}).', { platforms: listNames(namesOf(online), t) }))
   }
   if (r.skipped.length) parts.push(t('Déjà parti ou en cours d’envoi sur {platforms} : rien n’a changé là.', { platforms: names(r.skipped) }))
   if (r.error) parts.push(t('Action interrompue : {message}', { message: r.error }))
@@ -446,12 +435,9 @@ export const PLANNING_TEXTS: readonly string[] = [
   'L’envoi déjà commencé sur {platforms} continue.',
   'Rien ne change sur {platforms} : vous ne pouvez pas modifier ces comptes.',
   'Rien n’est encore publié : la publication est supprimée.', 'Supprimer du planning ?',
-  'Supprimer la publication ?', 'Supprimer définitivement',
-  'Elle est supprimée de {platforms} : c’est définitif, personne ne pourra plus la voir.',
-  'Sur {platforms}, impossible de la supprimer d’ici : elle disparaît du planning mais reste en ligne, supprimez-la aussi dans l’app.',
-  'Ses chiffres disparaissent du planning et des statistiques.',
-  'Supprimée de {platforms} et du planning.',
-  'Retirée du planning, mais toujours en ligne sur {platforms} : supprimez-la dans l’app.',
+  'Supprimer du planning', 'Elle disparaît du planning et des statistiques, pour de bon.',
+  'Elle reste en ligne sur {platforms} : rien n’y est supprimé.',
+  'Retirée du planning (toujours en ligne sur {platforms}).',
   'Publication supprimée du planning.', 'Envoi lancé sur {platforms}.', 'C’est noté : publié sur {platforms}.',
   'Plus rien ne partira sur {platforms}.', 'Déjà parti ou en cours d’envoi sur {platforms} : rien n’a changé là.',
   'Action interrompue : {message}', 'Image', 'Carrousel', 'Carrousel · {n} éléments', 'Texte',

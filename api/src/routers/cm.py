@@ -3011,9 +3011,8 @@ async def cancel_target(target_id: int, request: Request, db: AsyncSession = Dep
 
 @router.delete("/targets/{target_id}/published")
 async def remove_published_target(target_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """« Supprimer » une publication déjà en ligne (cible PUBLISHED) : chez la plateforme quand son API le permet
-    (Threads, Facebook, YouTube avec la permission), et du planning dans tous les cas, définitivement
-    (services/cm_remove.py). → {platform, on_platform, reason} ; `on_platform: false` : à supprimer dans l'app."""
+    """« Supprimer » une publication déjà en ligne (cible PUBLISHED) : retirée du calendrier seulement, définitivement
+    (services/cm_remove.py) ; elle reste en ligne chez la plateforme (rien n'y est supprimé). → {platform}"""
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
@@ -3026,8 +3025,9 @@ async def remove_published_target(target_id: int, db: AsyncSession = Depends(get
 
 @router.delete("/videos/{video_id}")
 async def remove_video(video_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """« Supprimer » une vidéo relevée sur un compte (publiée depuis Chapote ou ailleurs) : comme
-    DELETE /targets/{id}/published. Le tiroir est celui, parmi ceux que je vois, qui contient le compte."""
+    """« Supprimer » une vidéo relevée sur un compte (publiée depuis Chapote ou ailleurs) : retirée du calendrier
+    seulement, comme DELETE /targets/{id}/published. Le tiroir est celui, parmi ceux que je vois, qui contient le
+    compte."""
     v = await db.get(CmVideo, video_id)
     tenant = None
     if v is not None:

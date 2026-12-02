@@ -228,15 +228,6 @@ class Adapter(PlatformAdapter):
     async def valid_token(self, db, acc) -> str:
         return await yt.valid_access_token(db, acc)
 
-    deletes_published = True
-
-    def can_delete_published(self, acc) -> bool:
-        # videos.delete : youtube.force-ssl (youtube.upload ne suffit pas).
-        return yt.has_scope(acc, yt.SCOPE_FORCE_SSL)
-
-    async def delete_published(self, db, acc, external_id: str) -> None:
-        await yt.delete_video(await yt.valid_access_token(db, acc), external_id)
-
     async def revoke_remote(self, db, acc) -> bool:
         """Révoquer le refresh token retire toute l'autorisation chez Google. Les erreurs (yt.YouTubeError,
         clé de chiffrement…) remontent à l'appelant : avertissement (routers/youtube) ou silence (cm_provisional)."""

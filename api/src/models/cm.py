@@ -286,8 +286,7 @@ class CmVideo(Base):
 
 class CmRemovedVideo(Base):
     """Publication en ligne supprimée du planning par une personne : sa carte (CmVideo) est effacée et le relevé
-    des plateformes ne la recrée plus (cm_service.upsert_video). `on_platform` : supprimée aussi chez la plateforme
-    (Threads, Facebook, YouTube quand la permission est donnée) ; sinon elle reste en ligne, à supprimer dans l'app."""
+    des plateformes ne la recrée plus (cm_service.upsert_video). Rien n'est supprimé chez la plateforme."""
     __tablename__ = "cm_removed_videos"
     __table_args__ = (
         Index("uq_cm_removed_videos", "platform", "account_id", "external_id", unique=True),
@@ -297,7 +296,6 @@ class CmRemovedVideo(Base):
     platform = Column(String(20), nullable=False)
     account_id = Column(Integer, nullable=False)
     external_id = Column(String, nullable=False)
-    on_platform = Column(Boolean, nullable=False, default=False)
     removed_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     removed_at = Column(DateTime, default=utcnow, nullable=False)
 
