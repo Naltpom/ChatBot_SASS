@@ -2,11 +2,11 @@
 
 *This is a translation; the French version prevails.*
 
-Last updated: November 23, 2026.
+Last updated: December 2, 2026.
 
 ## 1. Purpose
 
-Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) lets you schedule and publish your videos on TikTok, YouTube and Instagram, track their statistics and comments, and archive your content in your own Google Drive. The service is published by **Nathan Provost**, an individual, under the Chapote brand. Contact: [nathan.provost78990@gmail.com](mailto:nathan.provost78990@gmail.com).
+Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) lets you schedule and publish your videos on TikTok, YouTube and Instagram, track their statistics and comments, and archive your content in your own Google Drive. The service is published by **Nathan Provost**, an individual (private person, not registered as a business), 1 rue du Danube, 78990 Élancourt, France, under the Chapote brand. Contact: [legal@chapote.fr](mailto:legal@chapote.fr).
 
 Using the service constitutes acceptance of these terms.
 
@@ -34,7 +34,7 @@ The processing of your data is described in the [Privacy Policy](/privacy).
 
 ## 6. Termination
 
-- You may stop at any time: disconnect your accounts and your Drive, and request the deletion of your account at [nathan.provost78990@gmail.com](mailto:nathan.provost78990@gmail.com).
+- You may stop at any time: disconnect your accounts and your Drive, and request the deletion of your account at [rgpd@chapote.fr](mailto:rgpd@chapote.fr).
 - The publisher may suspend or close an account in the event of abuse or breach of these terms, after notifying you except in an emergency.
 - Files already archived in your Google Drive belong to you and remain there.
 
