@@ -57,14 +57,14 @@ def _keys(comment: dict) -> list[str]:
 @pytest.mark.asyncio
 async def test_system_flags_idempotent_and_updated(pg_session, flagsenv):
     first = await fl.ensure_system_flags(pg_session)
-    assert set(first) == fl.SYSTEM_KEYS and len(first) == 19
+    assert set(first) == fl.SYSTEM_KEYS and len(first) == 21
     assert first["spam"].reply_mode == "never" and first["spam"].moderation_weight == 1 and first["menace"].moderation_weight == 5
     assert first["demande_contenu"].value_label == "Sujet" and first["remerciement"].reply_mode == "auto"
     await pg_session.execute(update(CmFlag).where(CmFlag.key == "spam").values(label="Vieux libellé", status="archived"))
     await pg_session.commit()
     again = await fl.ensure_system_flags(pg_session)
-    assert len(again) == 19 and again["spam"].label == "Spam" and again["spam"].status == "active"
-    assert (await pg_session.execute(select(func.count()).select_from(CmFlag))).scalar_one() == 19
+    assert len(again) == 21 and again["spam"].label == "Spam" and again["spam"].status == "active"
+    assert (await pg_session.execute(select(func.count()).select_from(CmFlag))).scalar_one() == 21
     # La contrainte du propriétaire : une étiquette d'utilisateur sans tiroir est refusée.
     from sqlalchemy.exc import IntegrityError
     pg_session.add(CmFlag(key="x", label="X", created_by="user"))
@@ -89,7 +89,7 @@ async def test_catalog_scopes_rights_and_isolation(pg_session, flagsenv):
     async with Client(pg_session) as c:
         h = _as(c, u)
         r = await h.get("/api/cm/flags")
-        assert r.status_code == 200 and len(r.json()) == 19 and all(f["system"] and not f["can_edit"] for f in r.json())
+        assert r.status_code == 200 and len(r.json()) == 21 and all(f["system"] and not f["can_edit"] for f in r.json())
         r = await h.post("/api/cm/flags", json={"label": "Demande de morceau", "value_label": "Morceau", "color": "violet",
                                                  "kind": "intent", "accounts": [f"instagram:{gh.id}", f"youtube:{yt.id}"]})
         assert r.status_code == 201, r.text
@@ -471,7 +471,7 @@ async def test_batch_cap_errors_shared_drawer_and_rate_limit(pg_session, flagsen
         # Vue combinée (?scope=) : lecture seule.
         assert (await h.post(f"/api/cm/inbox/comments/{mine[3].id}/flags?scope=all", json={"none": True})).status_code == 403
         assert (await h.post("/api/cm/inbox/comments/flags/batch?scope=all", json={"items": [{"id": mine[3].id, "none": True}]})).status_code == 403
-        assert len((await h.get("/api/cm/flags?scope=all")).json()) == 19
+        assert len((await h.get("/api/cm/flags?scope=all")).json()) == 21
         r = await h.post("/api/cm/flags", json={"label": "Lecture seule"})
         assert r.status_code == 201
         fid = r.json()["id"]
@@ -591,7 +591,7 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
         assert r.status_code == 403 and r.json()["detail"]["code"] == "feature_off"
         assert (await h.post(f"/api/cm/inbox/comments/{xb.id}/flags", json={"none": True})).status_code == 403
         assert (await h.get("/api/cm/inbox/flags/summary")).status_code == 403
-        assert (await h.get("/api/cm/config")).json()["features"] == {"flags": False}
+        assert (await h.get("/api/cm/config")).json()["features"] == {"flags": False, "references": True, "agent_status": True}
         # Le jeton de service (staff) ne décide pas : c'est le propriétaire du tiroir, b, qui compte.
         s = _service(c.http)
         r = await s.post(f"/api/cm/inbox/comments/{xb.id}/flags", json={"flags": [{"key": "spam"}]})
@@ -613,7 +613,7 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
         r = await s.post(f"/api/cm/comments/{xb.id}/reply?org_id=-{b.id}", json={"text": "Merci"})
         assert r.status_code == 200 and r.json()["pending"] == "reply"
         h = _as(c, staff)
-        assert (await h.get("/api/cm/config")).json()["features"] == {"flags": True}
+        assert (await h.get("/api/cm/config")).json()["features"] == {"flags": True, "references": True, "agent_status": True}
         monkeypatch.setattr(settings, "CM_FLAGS_EMAILS", "x@t.dev, B@t.dev")
         s = _service(c.http)
         r = await s.post(f"/api/cm/comments/{xb.id}/reply?org_id=-{b.id}", json={"text": "Merci"})
@@ -621,7 +621,7 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
         h = _as(c, b)
         assert (await h.get("/api/cm/flags")).status_code == 200
         assert _keys((await h.get("/api/cm/inbox/comments")).json()[0]) == ["spam"]
-        assert (await h.get("/api/cm/config")).json()["features"] == {"flags": True}
+        assert (await h.get("/api/cm/config")).json()["features"] == {"flags": True, "references": True, "agent_status": True}
         monkeypatch.setattr(settings, "CM_FLAGS_EMAILS", "")
         monkeypatch.setattr(settings, "CM_FLAGS_OPEN", True)
         assert (await h.get("/api/cm/flags")).status_code == 200

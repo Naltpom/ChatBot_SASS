@@ -102,6 +102,46 @@ def capabilities(platform: str, acc) -> dict:
     return _adapter(platform, "instagram").inbox_capabilities(acc)
 
 
+def effective_caps(platform: str, acc, kind: Optional[str]) -> dict:
+    """Capacités d'une ACTION (reply | hide | private_reply) : Instagram officiel sans la permission de cette action →
+    confiée à la routine (un commentaire présent ici a été remonté par elle, qui a les accès), comme un compte
+    « routine ». Sert à act et aux réponses automatiques par mot-clé (cm_keywords.auto_due)."""
+    caps = capabilities(platform, acc)
+    known = platforms.find(platform)
+    if known is not None and known.inbox_routine_fallback and caps["source"] == "api" \
+            and not caps["reply" if kind != "private_reply" else "private_reply"]:
+        caps = {**caps, "source": "routine", "reply": True, "hide": True, "private_reply": True}
+    return caps
+
+
+# « Traité MCP » (agent_*) : posé par un client du jeton de service ou du MCP ; `status` (« Traité interface ») n'est
+# changé que par une personne (cookie) ou par cm lui-même (règle de mot-clé, commentaire de l'un de mes comptes).
+AGENT_ACTIONS = ("flagged", "replied", "private_replied", "hidden", "skipped")
+AGENT_OF_KIND = {"reply": "replied", "hide": "hidden", "private_reply": "private_replied"}
+
+
+def agent_client() -> str:
+    """Nom du client du jeton de service (CM_SERVICE_CLIENT, « routine » par défaut)."""
+    from src.core.config import settings
+    return (settings.CM_SERVICE_CLIENT or "routine")[:48]
+
+
+def mark_agent(c: CmComment, action: str, by: Optional[str] = None, when: Optional[datetime] = None,
+               note: Optional[str] = None) -> None:
+    """« Traité MCP » : dernière action d'un agent sur ce commentaire. Ne touche jamais `status`. Ne valide pas."""
+    c.agent_processed_at = when or utcnow()
+    c.agent_processed_by = (by or agent_client())[:48]
+    c.agent_action = action
+    c.agent_note = (note or "").strip()[:200] or None
+
+
+def agent_out(c: CmComment) -> Optional[dict]:
+    if c.agent_processed_at is None:
+        return None
+    return {"processed_at": cm.iso(c.agent_processed_at), "by": c.agent_processed_by, "action": c.agent_action,
+            "note": c.agent_note}
+
+
 def comment_out(c: CmComment, names: dict) -> dict:
     a = platforms.find(c.platform)
     return {"id": c.id, "platform": c.platform, "account_id": c.account_id,
@@ -111,6 +151,7 @@ def comment_out(c: CmComment, names: dict) -> dict:
             "published_at": cm.iso(c.published_at), "status": c.status, "reply_text": c.reply_text,
             "replied_at": cm.iso(c.replied_at), "private_replied_at": cm.iso(c.private_replied_at),
             "pending": (c.pending_action or {}).get("type"), "error": c.action_error,
+            "agent": agent_out(c),
             "profile_url": a.profile_url(c.author) if a is not None else None,
             "dm_url": a.dm_url(c.author) if a is not None else None}
 
@@ -278,8 +319,9 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
 async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str], user_id: int,
               via: Optional[str] = None) -> CmComment:
     """kind : reply | hide | private_reply. Par l'API, ou mis en file pour la routine. `via = "service"` : demandé avec
-    le jeton de service (noté dans la file : une étiquette « never » posée ensuite l'annule, services/cm_flags)."""
-    caps = capabilities(c.platform, acc)
+    le jeton de service (noté dans la file : une étiquette « never » posée ensuite l'annule, services/cm_flags) ; le
+    statut ne change pas, l'action est notée « Traité MCP » (agent_*). `via = "rule:<id>"` : règle de mot-clé (cm
+    lui-même : statut comme pour une personne)."""
     known = platforms.find(c.platform)
     if known is not None and not known.has_inbox:
         raise pending("tiktok")         # seule plateforme sans boîte de réception (code PENDING « tiktok »)
@@ -287,9 +329,7 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Réponse privée : Instagram et Pages Facebook seulement.")
     # Instagram officiel sans la permission : un commentaire présent ici a été remonté par la
     # routine, qui a les accès -> l'action lui est confiée (comme pour un compte « routine »).
-    if known is not None and known.inbox_routine_fallback and caps["source"] == "api" \
-            and not caps["reply" if kind != "private_reply" else "private_reply"]:
-        caps = {**caps, "source": "routine", "reply": True, "hide": True, "private_reply": True}
+    caps = effective_caps(c.platform, acc, kind)
     # Code PENDING de la permission manquante ; plateforme inconnue : ancienne branche « sinon » (Instagram).
     codes = _adapter(c.platform, "instagram")
     if not caps["reply" if kind == "reply" else "hide" if kind == "hide" else "private_reply"]:
@@ -304,6 +344,8 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
     if caps["source"] == "routine":
         c.pending_action = {"type": kind, "text": text, "by": user_id, "at": now.isoformat(), **({"via": via} if via else {})}
         c.action_error = None
+        if via == "service":
+            mark_agent(c, AGENT_OF_KIND[kind], when=now)     # l'agent a décidé : « Traité MCP » dès la demande
         await db.commit()
         return c
     # Par l'API de la plateforme (jeton lu par l'adaptateur) ; plateforme inconnue : ancienne branche « sinon »
@@ -324,7 +366,7 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
                     "PERMISSION_DENIED"):
             raise pending(codes.inbox_pending_code(None))
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe() if hasattr(e, "describe") else str(e))
-    done(c, kind, text, user_id, now)
+    done(c, kind, text, user_id, now, via=via)
     await db.commit()
     return c
 
@@ -341,15 +383,24 @@ async def unhide(db: AsyncSession, c: CmComment, acc) -> None:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe() if hasattr(e, "describe") else str(e))
 
 
-def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], when: datetime) -> None:
+def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], when: datetime,
+         via: Optional[str] = None) -> None:
+    """Action faite (par l'API ou par la routine). Demandée par le jeton de service (`via = "service"`) : la réponse
+    est notée (texte, heure) mais le statut ne change pas ; « Traité MCP » à la place (agent_*)."""
+    agent = via == "service"
     if kind == "reply":
-        c.status, c.reply_text, c.replied_at, c.replied_by_user_id = "replied", text, when, user_id
+        c.reply_text, c.replied_at, c.replied_by_user_id = text, when, user_id
+        if not agent:
+            c.status = "replied"
     elif kind == "hide":
-        c.status = "hidden"
+        if not agent:
+            c.status = "hidden"
     else:
         c.private_replied_at = when
-        if c.status == "new":
+        if not agent and c.status == "new":
             c.status = "contacted"
+    if agent and kind in AGENT_OF_KIND:
+        mark_agent(c, AGENT_OF_KIND[kind], when=when)
     c.pending_action = None
     c.action_error = None
 
@@ -369,4 +420,4 @@ def dm_window_open(messages: list[dict], me: str) -> bool:
     return False
 
 
-__all__ = ["capabilities", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]
+__all__ = ["capabilities", "effective_caps", "mark_agent", "agent_out", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]

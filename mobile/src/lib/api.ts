@@ -9,6 +9,7 @@ export { ApiError, type Page }
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
 import type { AccountStatus, GroupColor, Platform } from '../core/types.ts'
+import type { CommentAgent } from '../core/references.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
 export type { AccountStatus, GroupColor, Platform }
 // Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
@@ -75,6 +76,9 @@ export interface Post {
   kind?: PostKind; item_count?: number | null
   /** GET /posts/{id} : cibles sur des comptes que cette personne ne voit pas (tiroir partagé). */
   hidden_targets?: number
+  /** Références de la publication ({clé: valeur}, ex. url_music), citées par les mots-clés ({url_music}) ;
+   *  absent : serveur plus ancien. Lecture seule dans l'app (modifiables sur le site). */
+  references?: Record<string, string | null>
 }
 /** Droits d'auteur de l'œuvre jouée (absent = non précisés). */
 export type Rights = 'public_domain' | 'protected' | 'unknown'
@@ -445,7 +449,19 @@ export interface Comment {
   status: CommentStatus; reply_text: string | null; replied_at: string | null; private_replied_at: string | null
   pending: 'reply' | 'hide' | 'private_reply' | null; error: string | null; profile_url: string | null; dm_url: string | null
   count?: number; can_private_reply?: boolean; video_id?: number | null; video_thumb?: string | null
+  /** « Traité MCP » : traité par un agent (jeton de service ou client MCP), indépendant de `status` (« Traité
+   *  interface », changé seulement par une personne ou par cm). null : pas encore ; absent : serveur plus ancien. */
+  agent?: CommentAgent | null
+  /** Références de la publication du commentaire ({clé: valeur}). */
+  video_refs?: Record<string, string | null>
+  /** Règle de mot-clé qui concerne ce commentaire et son état (will_send, queued, sent, missing_reference:<clé>…). */
+  keyword?: { rule_id: number; state: string } | null
+  /** Liste « À contacter » d'une règle (GET /inbox/keyword?rule_id=) : message prêt à envoyer, rendu par le serveur
+   *  (pseudo, références) ; missing_refs : références sans valeur, rien ne peut partir (ni copie, ni réponse privée). */
+  message?: string | null; missing_refs?: string[]
 }
+/** « Traité MCP » d'un commentaire : type et libellés communs (../core/references.ts). */
+export type { AgentAction, CommentAgent } from '../core/references.ts'
 export interface Conversation { id: string; with: string | null; with_id: string | null; updated_at: string | null; last: string | null; last_from_me: boolean }
 export interface DmMessage { id: string; text: string | null; at: string | null; from_me: boolean; from: string | null }
 export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/inbox/accounts${q(s)}`)
@@ -462,6 +478,10 @@ export interface KeywordRule {
   id: number; words: string[]; messages: string[]; public_replies: string[]; public_replies_new: string[]
   accounts: string[]; groups: number[]; auto: boolean; sent: number; failed: number; last_sent_at: string | null
   created_at: string | null; can_edit: boolean
+  /** Réglages du site (absents : serveur plus ancien) : « exact » = le commentaire n'est que le mot ; étiquettes qui
+   *  déclenchent aussi la règle (mots alors facultatifs) ; une fois par personne et par publication ; clés de
+   *  références citées par les messages ({url_music}). L'app ne les modifie pas (règle en lecture seule, ruleWebOnly). */
+  match?: 'word' | 'exact'; flags?: string[]; per_post?: boolean; references?: string[]
 }
 export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'messages' | 'public_replies' | 'public_replies_new' | 'auto' | 'accounts' | 'groups'>
 export interface KeywordSend { id: number; author: string | null; comment_id: number | null; comment: string | null; account: string; sent_at: string; error: string | null; first_contact: boolean | null }

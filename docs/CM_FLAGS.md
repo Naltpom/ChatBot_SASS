@@ -125,8 +125,11 @@ Contraintes : `ck_cm_flags_owner` = `(created_by = 'system' AND owner_user_id IS
 | `menace` | Menace | moderation (5) | | never |
 | `contenu_sexuel` | Contenu sexuel | moderation (3) | | never |
 | `a_signaler` | À signaler | moderation (0) | Raison | never |
+| `avis` | Avis ou remarque | intent | | suggest |
+| `reponse_video` | Répond à la vidéo | intent | | auto |
 
-(entre parenthèses : `moderation_weight`).
+(entre parenthèses : `moderation_weight`). `avis` et `reponse_video` (02/12/2026) sont neutres : avec elles, chaque
+commentaire traité par une routine porte au moins une étiquette (plus de « none » côté claude-cloud).
 
 ### `cm_comment_flags` — une étiquette posée sur un commentaire
 
@@ -309,8 +312,10 @@ le reste de cm. Cookie de session **ou** jeton de service (Bearer).
 - Actions : masquage automatique des commentaires suivants (`hide` : Instagram, YouTube, Facebook, Threads) ; bannissement
   YouTube et blocage d'une Page Facebook, à ajouter dans les adaptateurs ; signalement et blocage Instagram = tâche manuelle
   avec lien. `ban` et `report` ne partent jamais sans un clic humain.
-- Page `/commentaires/avertissements` ; permission de partage « Modération » ; le serveur applique `reply_mode = never` aux
-  réponses automatiques par mot-clé (`cm_keywords.auto_due`).
+- Page `/commentaires/avertissements` ; permission de partage « Modération ». **Fait le 02/12/2026** : le serveur
+  applique `reply_mode = never` aux réponses automatiques par mot-clé (`cm_keywords.scan` : commentaire écarté,
+  raison `reply_never` dans l'aperçu ; une réponse de règle déjà en file pour la routine est annulée si une étiquette
+  `never` arrive ensuite : `block_queued_reply`, envoi noté `reply_blocked_by_flag`).
 - Données personnelles : profilage de tiers → politique de confidentialité (art. 13/14), conservation alignée sur celle des
   commentaires (purge 365 j, effacement avec le compte), jamais montré à l'auteur, jamais partagé entre tiroirs.
 

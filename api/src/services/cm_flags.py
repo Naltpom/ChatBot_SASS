@@ -92,6 +92,11 @@ _SYSTEM = (
      "Contenu ou proposition à caractère sexuel."),
     ("a_signaler", "À signaler", "moderation", "Raison", "never", 0, "red",
      "Cas délicat à montrer à un humain ; valeur : la raison."),
+    # Neutres (ajoutées le 02/12/2026 : chaque commentaire traité porte au moins une étiquette, plus de « none »).
+    ("avis", "Avis ou remarque", "intent", None, "suggest", 0, "slate",
+     "Avis, remarque ou réaction sans compliment, question ni demande."),
+    ("reponse_video", "Répond à la vidéo", "intent", None, "auto", 0, "teal",
+     "Répond à la question posée dans la vidéo (« bloqué au niveau 3 »)."),
 )
 SYSTEM_FLAGS: tuple[dict, ...] = tuple(
     {"key": k, "label": lab, "kind": kind, "value_label": val, "reply_mode": mode, "moderation_weight": w, "color": col,
@@ -684,23 +689,44 @@ async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source
             .execution_options(synchronize_session=False))
     if items or none or (replace and human):
         await classify(db, c.id, source, client)
+    if not human and (items or none):
+        # « Traité MCP » (étiquetée) seulement si aucune action plus forte n'est déjà notée (réponse, masquage…).
+        await db.execute(update(CmComment).where(
+            CmComment.id == c.id, or_(CmComment.agent_action.is_(None), CmComment.agent_action == "flagged"))
+            .values(agent_processed_at=now, agent_processed_by=f"{client or 'routine'}"[:48], agent_action="flagged",
+                    agent_note=None).execution_options(synchronize_session=False))
     if service_reply(c) and any(flags[it["key"]].reply_mode == "never" for it in items) \
             and await reply_mode_of(db, c.id) == "never":
-        block_service_reply(c)
+        await block_queued_reply(db, c)
 
 
 def service_reply(c: CmComment) -> bool:
-    """Réponse (publique ou privée) en file pour la routine, demandée avec le jeton de service."""
+    """Réponse (publique ou privée) en file pour la routine, demandée avec le jeton de service ou par une règle de
+    mot-clé (via « rule:<id> »)."""
     act = c.pending_action or {}
-    return act.get("via") == "service" and act.get("type") in ("reply", "private_reply")
+    via = str(act.get("via") or "")
+    return (via == "service" or via.startswith("rule:")) and act.get("type") in ("reply", "private_reply")
 
 
 def block_service_reply(c: CmComment) -> None:
-    """Commentaire passé en « never » : la réponse demandée par le jeton de service n'est jamais livrée (GET
-    /routine/actions ne la rend plus ; erreur visible sur le commentaire). Celles d'une personne ne sont pas touchées.
-    Ne valide pas."""
+    """Commentaire passé en « never » : la réponse demandée par le jeton de service ou par une règle de mot-clé n'est
+    jamais livrée (GET /routine/actions ne la rend plus ; erreur visible sur le commentaire). Celles d'une personne ne
+    sont pas touchées. Ne valide pas."""
     c.pending_action = None
     c.action_error = "reply_blocked_by_flag"
+
+
+async def block_queued_reply(db: AsyncSession, c: CmComment) -> None:
+    """block_service_reply, et pour une règle de mot-clé, l'envoi noté en échec (historique, état « failed »). Ne
+    valide pas."""
+    via = str((c.pending_action or {}).get("via") or "")
+    block_service_reply(c)
+    rid = via.partition(":")[2]
+    if via.startswith("rule:") and rid.isdigit():
+        from src.models.cm import CmKeywordSend
+        await db.execute(update(CmKeywordSend).where(CmKeywordSend.rule_id == int(rid), CmKeywordSend.comment_id == c.id,
+                                                     CmKeywordSend.error.is_(None))
+                         .values(error="reply_blocked_by_flag").execution_options(synchronize_session=False))
 
 
 async def remove_flag(db: AsyncSession, c: CmComment, key: str, *, source: str, user_id: Optional[int]) -> None:
@@ -774,6 +800,31 @@ def pose_out(cf: CmCommentFlag, f: CmFlag) -> dict:
     return {"key": f.key, "label": f.label, "color": f.color, "kind": f.kind, "source": cf.source, "client": cf.client,
             "confidence": cf.confidence, "value": cf.value, "confirmed": cf.confirmed_at is not None,
             "proposed": f.status == "proposed"}
+
+
+async def reply_modes(db: AsyncSession, comment_ids: list[int]) -> dict[int, str]:
+    """{commentaire: mode de réponse le plus strict} des commentaires qui ont des étiquettes actives."""
+    if not comment_ids:
+        return {}
+    rows = (await db.execute(select(CmCommentFlag.comment_id, CmFlag.reply_mode)
+                             .join(CmFlag, CmFlag.id == CmCommentFlag.flag_id)
+                             .join(CmComment, CmComment.id == CmCommentFlag.comment_id)
+                             .where(CmCommentFlag.comment_id.in_(comment_ids), _live()))).all()
+    by: dict[int, list] = {}
+    for cid, mode in rows:
+        by.setdefault(cid, []).append(mode)
+    return {cid: strictest(ms) for cid, ms in by.items()}
+
+
+async def flagged_with(db: AsyncSession, comment_ids: list[int], keys: Iterable[str]) -> set[int]:
+    """Commentaires (parmi ceux-là) qui portent une pose active de l'une de ces étiquettes."""
+    keys = [k for k in keys or [] if k]
+    if not comment_ids or not keys:
+        return set()
+    return set((await db.execute(select(CmCommentFlag.comment_id).join(CmFlag, CmFlag.id == CmCommentFlag.flag_id)
+                                 .join(CmComment, CmComment.id == CmCommentFlag.comment_id)
+                                 .where(CmCommentFlag.comment_id.in_(comment_ids), CmFlag.key.in_(keys), _live())))
+               .scalars().all())
 
 
 async def reply_mode_of(db: AsyncSession, comment_id: int) -> Optional[str]:

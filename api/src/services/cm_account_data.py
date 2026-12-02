@@ -360,6 +360,10 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
     # Ce que Chapote a relevé ou réglé pour ce compte.
     for model in (CmAccountStat, CmVideo, CmComment, CmExportDay, CmKeywordSend):
         await db.execute(delete(model).where(model.platform == platform, model.account_id == acc.id))
+    # Valeurs de références posées sur ses médias sans publication cm (celles des publications partent avec elles).
+    from src.models.cm import CmRefValue
+    await db.execute(delete(CmRefValue).where(CmRefValue.platform == platform, CmRefValue.account_id == acc.id,
+                                              CmRefValue.media_id.is_not(None)))
     from src.models.cm_assistant import CmAccountAiPermission
     from src.models.cm_mobile import CmAccountRequest
     from src.services import cm_flags

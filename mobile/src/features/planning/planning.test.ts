@@ -4,7 +4,7 @@ import {
   byDay, dayKey, filterByStatus, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
-import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts } from './sheet.ts'
+import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences } from './sheet.ts'
 import {
   buildBody, buildTarget, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
@@ -291,4 +291,10 @@ test('publier soi-même : lien par réseau et textes à copier', () => {
   assert.deepEqual(manualTexts({ platform: 'instagram', options: { caption: 'Clair', hashtags: ['piano'] } } as any, ''), [['Légende', 'Clair\n\n#piano']])
   assert.deepEqual(manualTexts({ platform: 'tiktok', options: { title: 'Clair\n\n#piano', hashtags: ['piano'] } } as any, ''), [['Légende', 'Clair\n\n#piano']])
   assert.deepEqual(manualTexts({ platform: 'tiktok', options: {} } as any, 'Texte commun'), [['Légende', 'Texte commun']])
+})
+
+test('postReferences : valeurs non vides triées, rien sans références', () => {
+  assert.deepEqual(postReferences({}), [])
+  assert.deepEqual(postReferences({ references: { url_music: 'https://music.chapote.fr/s/a?c=1', vide: '  ', nul: null, a: 'x' } }),
+    [['a', 'x'], ['url_music', 'https://music.chapote.fr/s/a?c=1']])
 })

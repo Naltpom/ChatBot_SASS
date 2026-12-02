@@ -1,7 +1,8 @@
 // Commentaires et messages de tous les comptes, au même endroit. Filtrés par la barre de comptes.
 // - À traiter : répondre, réponse privée (Instagram, Facebook), masquer, « Lu » ; en fil, par vidéo ou un par un
 //   (components/InboxViews.tsx) ; recherche et tri par l'API. Étiquettes ouvertes (docs/CM_FLAGS.md) : 4e vue
-//   « Trier » (components/InboxSort.tsx) et lien vers /commentaires/etiquettes.
+//   « Trier » (components/InboxSort.tsx) et lien vers /commentaires/etiquettes. « Masquer les traités MCP » (fonction
+//   `agent_status`) : seulement les commentaires qu'aucun agent (routine, MCP) n'a encore traités, gardé sur l'appareil.
 // - Mot-clé : réponses automatiques (components/KeywordRules.tsx) : qui écrit BETA, SHEET… reçoit le message
 //   en privé puis une réponse publique ; sinon la liste des personnes à contacter, une ligne par personne.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (fenêtre de 24 h imposée par Meta).
@@ -43,6 +44,7 @@ function Notices({ accounts }: { accounts: InboxAccount[] }) {
 
 type View = 'feed' | 'videos' | 'one' | 'sort'
 const VIEW_KEY = 'cm-comments-view'
+const AGENT_KEY = 'cm-comments-hide-agent'
 
 /** À traiter : le fil, par vidéo, un par un (components/InboxViews.tsx) ou « Trier » (étiquettes, fonction ouverte
  *  seulement : components/InboxSort.tsx). La vue choisie est gardée sur l'appareil. */
@@ -53,13 +55,26 @@ function Todo({ canEdit, total, onRead }: { canEdit: boolean; total: number | nu
   })
   const view: View = saved === 'sort' && !flagsOn ? 'feed' : saved
   const setView = (v: View) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* stockage indisponible */ } }
+  // « Masquer les traités MCP » : agent=todo (GET /inbox/comments, /inbox/videos, « Tout marquer comme lu »).
+  const agentOn = useSession().config?.features?.agent_status === true
+  const [hideAgent, setHideAgentState] = useState(() => { try { return localStorage.getItem(AGENT_KEY) === '1' } catch { return false } })
+  const setHideAgent = (v: boolean) => { setHideAgentState(v); try { localStorage.setItem(AGENT_KEY, v ? '1' : '0') } catch { /* stockage indisponible */ } }
+  const agent = agentOn && hideAgent && view !== 'sort' ? 'todo' as const : undefined
   return (
     <>
-      <Seg<View> value={view} onChange={setView} label={t('Affichage')}
-           options={[['feed', t('Fil')], ['videos', t('Par vidéo')], ['one', t('Un par un')], ...(flagsOn ? [['sort', t('Trier')] as [View, string]] : [])]} />
-      {view === 'feed' && <InboxFeed canEdit={canEdit} total={total} onRead={onRead} />}
-      {view === 'videos' && <InboxByVideo canEdit={canEdit} onRead={onRead} />}
-      {view === 'one' && <InboxOneByOne canEdit={canEdit} onRead={onRead} />}
+      <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Seg<View> value={view} onChange={setView} label={t('Affichage')}
+             options={[['feed', t('Fil')], ['videos', t('Par vidéo')], ['one', t('Un par un')], ...(flagsOn ? [['sort', t('Trier')] as [View, string]] : [])]} />
+        {agentOn && view !== 'sort' && (
+          <label className="check small" style={{ minHeight: 0, paddingTop: 0 }} title={t('« Traité MCP » : un agent (routine, assistant) a déjà traité le commentaire, sans changer son statut.')}>
+            <input type="checkbox" checked={hideAgent} onChange={e => setHideAgent(e.target.checked)} />
+            <span>{t('Masquer les traités MCP')}</span>
+          </label>
+        )}
+      </div>
+      {view === 'feed' && <InboxFeed canEdit={canEdit} total={total} onRead={onRead} agent={agent} />}
+      {view === 'videos' && <InboxByVideo canEdit={canEdit} onRead={onRead} agent={agent} />}
+      {view === 'one' && <InboxOneByOne canEdit={canEdit} onRead={onRead} agent={agent} />}
       {view === 'sort' && <InboxSort canEdit={canEdit} />}
     </>
   )

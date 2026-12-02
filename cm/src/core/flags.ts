@@ -92,6 +92,8 @@ export const SYSTEM_FLAGS: Readonly<Record<string, { label: string; value_label?
   menace: { label: 'Menace' },
   contenu_sexuel: { label: 'Contenu sexuel' },
   a_signaler: { label: 'À signaler', value_label: 'Raison' },
+  avis: { label: 'Avis ou remarque' },
+  reponse_video: { label: 'Répond à la vidéo' },
 }
 
 /** Libellé à afficher : celui d'une étiquette système passe par `tr` (traduction du projet) tant qu'il n'a pas changé ;

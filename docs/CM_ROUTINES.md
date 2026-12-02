@@ -131,6 +131,30 @@ envoyé** : la cible passe `MANUAL` (`notice` explique), la personne reçoit « 
 - Le post est ensuite rangé dans le Drive comme les autres (section 8), `infos.json` compris (statut et liens actuels).
 - Si sa vidéo n'est plus sur le serveur, l'archivage s'arrête en erreur (`archive.error` le dit) : renvoyer la vidéo.
 
+### 3 bis. Références des publications (`url_music`…, 02/12/2026)
+Une **référence** est une clé du tiroir qui prend une valeur par publication ; les mots-clés la citent dans leurs
+messages (`{url_music}`) et chaque commentaire la porte (`video_refs`). Sonde : `GET /config` → `features.references`.
+- Clés : `GET /references` → `[{id, key, label, kind: url|text, description, used_by_rules: [ids], missing_count}]` ;
+  `POST /references` `{key, label?, kind?, description?}` (201 ; `key` : une lettre puis 1 à 39 lettres, chiffres ou
+  `_`, jamais `pseudo` → 400 `invalid_key` | `reserved_key` ; 409 `key_taken`) ; `PATCH /references/{id}` `{label?,
+  description?}` (la clé ne change jamais) ; `DELETE /references/{id}` (409 `reference_in_use {rules}` tant qu'un
+  mot-clé la cite).
+- Valeurs en lot : `PUT /references/values` `{org_id?, items: [{key, value|null, post_id | ref | account + media_id}]}`
+  (≤ 500). `ref` : toutes les publications actives (reçues, pas annulées) qui portent exactement cette référence de
+  l'outil ; `account` : « instagram:@pseudo » ou « instagram:9 », avec `media_id` = id du média en ligne (anciens Reels
+  sans publication cm). `value` null ou vide : effacée ; `url` : `https://` obligatoire, 1 000 caractères au plus. Une
+  version d'essai (`variant_of`) hérite de la valeur de sa publication principale : inutile de la poser (ôter
+  `~version` de la référence). Résultat par élément, dans l'ordre : `{index, key, ok, changed, posts?: [ids], error?:
+  not_found | forbidden | invalid, message?}` (`changed: false` = valeur déjà là, rien de réécrit). Droits : « Peut
+  publier » sur chaque compte de la publication (ou du média).
+- Publications sans valeur : `GET /references/missing?key=url_music&ref_prefix=ghost-hands/&status=published|upcoming
+  &limit=200[&cursor=]` → `[{post_id, ref, title, variant_of, targets: [{platform, account_id, external_id, url,
+  status, published_at}]}]`, les plus récentes d'abord, pages par `X-Next-Cursor` (une version d'essai dont la
+  principale a une valeur n'y figure pas).
+- Posts : `references: {clé: valeur}` dans `POST /posts` (clé inconnue → 400 `unknown_reference`, valeur refusée →
+  400 `invalid`) et dans `PATCH /posts/{id}` (fusion ; `null` efface ; à tout statut) ; chaque post rendu porte
+  `references` (les siennes).
+
 ### Renvoyer la vidéo d'un post : `PUT /posts/{id}/video`
 Pour un post prêt dont la vidéo n'est plus sur le serveur (l'archiver, relancer un brouillon TikTok…). Même découpage
 que la création :
@@ -199,8 +223,10 @@ l'heure : la routine la publie elle-même (`GET /routine/due`, `GET /routine/tar
   like_count, timestamp, video_title?, video_url?}]}` (n'importe quel compte Instagram du tiroir ; sans doublon ;
   `org_id` à omettre pour mon tiroir, section 0).
 - Actions demandées dans cm (répondre, masquer, réponse privée) : `GET /routine/actions?org_id=` (même sens) →
-  `[{id, account: "instagram:@…", username, comment_id, media_id, author, type: reply|hide|private_reply, text}]`,
-  puis `POST /routine/actions/{id}/done?org_id=` `{ok: true}` ou `{ok: false, error}`.
+  `[{id, account: "instagram:@…", username, comment_id, media_id, author, type: reply|hide|private_reply, text, via}]`,
+  puis `POST /routine/actions/{id}/done?org_id=` `{ok: true}` ou `{ok: false, error}`. `via` : `null` (une personne
+  dans cm), `"service"` (le jeton de service : statut inchangé une fois faite, « Traité MCP ») ou `"rule:<id>"` (une
+  règle de mot-clé : faite, le commentaire passe « contacté » comme pour une personne).
 - Tant que la permission « commentaires » n'est pas accordée à cm par Meta, les actions sur les commentaires
   remontés par la routine lui reviennent, même pour un compte connecté officiellement (mode api).
 
@@ -240,9 +266,28 @@ lus et traités par la routine dans la boîte de réception de cm (claude-cloud 
   value, confirmed, proposed}]` (poses actives), `reply_mode` (le plus strict de ses étiquettes, `never` > `suggest` >
   `auto` ; `null` sans étiquette), `classified_at` et `own` (écrit par l'un des comptes connectés du tiroir, toutes
   plateformes). Fonction fermée pour le tiroir : champs présents mais vides.
+  Depuis le 02/12/2026, aussi : `agent` (« Traité MCP », voir **Agir**), `video_refs: {clé: valeur}` (références de la
+  publication du commentaire, §3 bis) et `keyword: {rule_id, state} | null` : état de la règle de mot-clé qui le
+  concerne. `state` : `will_send` (règle Auto : le message partira au prochain tour — ne pas répondre à sa place) |
+  `queued` (en file pour la routine) | `sent` | `failed:<erreur>` | `missing_reference:<clé>` (la publication n'a pas
+  encore cette référence : la règle enverra dès qu'elle sera posée, dans les 7 jours) | `reply_never` | `already_sent`
+  (déjà envoyé à cette personne, pour cette publication si la règle est par publication) | `manual` (règle sans Auto).
+
+**Deux statuts (02/12/2026)** : `status` = « Traité interface », changé SEULEMENT par une personne (site, app) ou par
+cm lui-même (règle de mot-clé → `contacted`) ; `agent` = « Traité MCP » (`{processed_at, by, action: flagged | replied |
+private_replied | hidden | skipped, note} | null`), posé par toute action faite avec le jeton de service ou par un client
+MCP. Sonde : `GET /config` → `features.agent_status`. Une routine choisit ses commentaires par **`agent=todo`**
+(`GET /inbox/comments?status=all&agent=todo`, pas encore traités par un agent ; `agent=done` : déjà traités ; aussi sur
+`GET /inbox/videos` et dans le corps de `POST /inbox/comments/read`), plus par `status`.
 
 **Agir** : `POST /comments/{id}/reply` `{text}` (≤ 2 200 caractères), `/private-reply` `{text}`, `/hide`, `/ignore`
-(« Lu ») ; aussi `/contacted`, `/reopen` → le commentaire. Commentaire de mon tiroir : sans `org_id` (`org_id=-N` pour
+(« Lu ») ; aussi `/contacted`, `/reopen` → le commentaire. **Avec le jeton de service, `reply`, `private-reply`, `hide`
+et `ignore` ne changent plus `status`** : l'action est faite sur la plateforme (ou mise en file pour la routine) et notée
+dans `agent` (`replied`, `private_replied`, `hidden` ; `ignore` = `skipped`, rien n'est envoyé ; « Lu » en lot avec le
+jeton : `skipped` aussi). Étiqueter avec le jeton note `flagged` si aucune action plus forte n'est déjà notée.
+« Traité » sans action : `POST /inbox/comments/{id}/agent-done` `{action?: "skipped", note?: ≤ 200}` → le commentaire
+(409 `own_comment` ; jeton ou cookie) ; en lot : `POST /inbox/comments/agent-done` `{items: [{id, note?}]}` (≤ 200) →
+`[{id, ok, error?: not_found | forbidden | own_comment}]`. Commentaire de mon tiroir : sans `org_id` (`org_id=-N` pour
 celui d'une personne qui m'a partagé un groupe, section 0). Il faut « Peut publier » ou Admin sur le compte (403
 sinon) ; `429` au-delà de 300 réponses, masquages ou réponses privées par heure et par tiroir (`/ignore`,
 `/contacted`, `/reopen` ne sont pas limités). Instagram « routine » : l'action est mise en file et
@@ -260,8 +305,9 @@ revient par `GET /routine/actions` (section 5). **Garde (nouveau)** : avec le je
   `value_label` non nul = l'étiquette prend une valeur (« Morceau », « Sujet ») ; `can_edit` toujours faux avec le jeton.
   Étiquettes système (pour tous) : `remerciement`, `question`, `demande_contenu` (Sujet), `retour_constructif` (Sur
   quoi), `correction` (Sur quoi), `tag_ami`, `vide_emoji`, `hors_sujet`, `moquerie`, `question_ia`, `partenariat`,
-  `spam`, `arnaque`, `insulte`, `haine`, `harcelement`, `menace`, `contenu_sexuel`, `a_signaler` (Raison) ; modes de
-  réponse : docs/CM_FLAGS.md §2.
+  `spam`, `arnaque`, `insulte`, `haine`, `harcelement`, `menace`, `contenu_sexuel`, `a_signaler` (Raison), et, neutres
+  (02/12/2026), `avis` (avis ou remarque sans compliment, question ni demande) et `reponse_video` (répond à la question
+  posée dans la vidéo) ; modes de réponse : docs/CM_FLAGS.md §2.
 - Proposer : `POST /flags` `{label, key?, color?, kind?: intent|tone|moderation|other, description?, value_label?,
   reply_mode?: never|suggest|auto, accounts?: ["instagram:3"], groups?: [ids]}`. Avec le jeton, l'étiquette est
   **proposée** (`201`, `status: "proposed"`, `created_by: "ai"`, `client: "routine"`), à valider par une personne sur
@@ -331,7 +377,15 @@ serveur : avec le jeton, toute pose est `source: "ai"`, `client: "routine"`, quo
    ```
 4. répondre seulement si le `reply_mode` du commentaire n'est pas `never` (sinon `409 reply_blocked_by_flag`) : le
    lot ne le renvoie pas, le relire par `GET /inbox/comments` (ou dans la réponse de
-   `POST /inbox/comments/{id}/flags`, qui renvoie le commentaire).
+   `POST /inbox/comments/{id}/flags`, qui renvoie le commentaire) ;
+5. finir chaque commentaire « Traité MCP » : réponse (`reply`), masquage (`hide`) ou `agent-done` ; un commentaire dont
+   `keyword.state` est `will_send` ou `queued` (ou `missing_reference` récent) : étiquette + `agent-done` seulement, la
+   règle envoie elle-même.
+
+**Mots-clés pour une routine** (`/inbox/keyword-rules`, jeton accepté, mêmes droits qu'une personne) : `{words, match:
+word|exact, flags: [clés d'étiquettes], per_post, messages, public_replies?, public_replies_new?, accounts, groups,
+auto}` ; messages avec `{pseudo}` et les références (§3 bis ; référence inconnue → `400 unknown_reference`) ;
+`GET /inbox/keyword-rules/{id}/preview` → `{will_send, skipped}` avant d'activer `auto`.
 
 Porte : `CM_FLAGS_OPEN` faux et propriétaire du tiroir ni « staff » ni dans `CM_FLAGS_EMAILS` → `403 {"code":
 "feature_off"}` sur les routes d'étiquettes (la porte teste le propriétaire du tiroir, jamais la personne du jeton) ;

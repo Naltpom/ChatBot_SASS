@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from src.core.time import utcnow
-from src.models.cm import CmComment, CmKeywordSend
+from src.models.cm import CmComment, CmKeywordRule, CmKeywordSend, CmPost, CmTarget
 from src.services import cm_keywords as kw
 from src.services import instagram_service as ig
 
@@ -141,7 +141,9 @@ async def test_rules_crud_and_auto_send_once_per_person(pg_session, cmenv, monke
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_auto_waits_for_messages_permission(pg_session, cmenv, monkeypatch):
+async def test_auto_without_messages_permission_goes_to_routine(pg_session, cmenv, monkeypatch):
+    """Instagram officiel sans la permission « messages » : comme inbox.act (effective_caps), la réponse privée de la
+    règle est confiée à la routine (en file, via « rule:<id> »), jamais envoyée par l'API."""
     u = await _user(pg_session, "a@t.dev")
     acc = await _ig_api(pg_session, u)                                  # sans la permission « messages »
     pg_session.add(_c(u, acc, "c1", "BETA", "lea"))
@@ -153,10 +155,18 @@ async def test_auto_waits_for_messages_permission(pg_session, cmenv, monkeypatch
     monkeypatch.setattr(ig, "private_reply", private)
     async with Client(pg_session) as c:
         h = c.as_(u)
-        assert (await h.post("/api/cm/inbox/keyword-rules", json={"words": ["beta"], "messages": ["lien"], "auto": True,
-                                                                  "accounts": [f"instagram:{acc.id}"]})).status_code == 201
+        r = await h.post("/api/cm/inbox/keyword-rules", json={"words": ["beta"], "messages": ["lien"], "auto": True,
+                                                              "accounts": [f"instagram:{acc.id}"]})
+        assert r.status_code == 201
+        rid = r.json()["id"]
     await kw.auto_due(pg_session)
-    assert sent == [] and (await pg_session.execute(select(CmKeywordSend))).scalars().all() == []
+    assert sent == []
+    rows = (await pg_session.execute(select(CmKeywordSend))).scalars().all()
+    assert [(x.author, x.error) for x in rows] == [("lea", None)]
+    c1 = (await pg_session.execute(select(CmComment).where(CmComment.external_id == "c1"))).scalar_one()
+    await pg_session.refresh(c1)
+    assert c1.pending_action["type"] == "private_reply" and c1.pending_action["via"] == f"rule:{rid}"
+    assert c1.pending_action["text"] == "lien" and c1.status == "new"
     assert acc.id in await kw.auto_accounts(pg_session)
 
 
@@ -266,3 +276,230 @@ async def test_shared_access_sees_and_edits_keywords_with_permission(pg_session,
         assert len(rules) == 2 and not any(x["can_edit"] for x in rules)
         # Toto voit tout, et peut tout modifier.
         assert all(x["can_edit"] for x in (await c.as_(toto).get(f"/api/cm/inbox/keyword-rules?org_id={org}")).json())
+
+
+# --------------------------------------------------------------------------
+# Correspondance exacte, références, par publication, étiquettes, garde « never » (02/12/2026)
+# --------------------------------------------------------------------------
+
+def test_exact_match_rejects_real_false_positives():
+    words = ["SHEET"]
+    # Les 4 commentaires qui ont reçu le lien de la partition alors qu'ils la critiquaient (routine, 02/12/2026).
+    for t in ("SHEET MUSIC SHOULD BE SPACED", "what is this sheet music there are no bar lines",
+              "I have actual sheet, its different", "The sheet: 1+1"):
+        assert not kw.matches_exact(t, words), t
+        assert kw.matches(t, words), t                       # le mode « word » les prenait
+    for t in ("SHEET", "Sheet please", "@ghosthands.music SHEET", "sheet!!", "SHEET 🙏🙏", "Shéet svp", "por favor sheet",
+              "sheet, thanks", "  SHEET.  ", "sheet bitte"):
+        assert kw.matches_exact(t, words), t
+    for t in ("", None, "please", "sheets", "🙏", "@ghosthands.music"):
+        assert not kw.matches_exact(t, words), t
+    assert kw.matches_exact("Sheet music please", ["sheet music"]) and not kw.matches_exact("sheet", ["sheet music"])
+    r = CmKeywordRule(words=["SHEET"], match="exact")
+    assert kw.matches_rule("Sheet please", r) and not kw.matches_rule("The sheet: 1+1", r)
+    r.match = "word"
+    assert kw.matches_rule("The sheet: 1+1", r)
+    assert kw.render("Hi {pseudo} {url_music}", "@lea", {"url_music": "https://m/1"}) == "Hi lea https://m/1"
+    assert kw.render("Hi {pseudo} {url_music}", "@lea", {}) is None
+    assert kw.pick(["a {url_music}", "b"], "lea", {}) == "b"                     # seule variante utilisable
+    assert kw.pick(["a {url_music}"], "lea", {}) is None
+    assert kw.pick(["x" * 400], "lea", None, 300) is None                        # trop longue une fois rendue
+
+
+async def _ref_post(db, u, acc, ref, media, variant_of=None):
+    p = CmPost(owner_user_id=u.id, title=ref, video_size=1, status="READY", ref=ref, variant_of=variant_of)
+    db.add(p)
+    await db.flush()
+    db.add(CmTarget(post_id=p.id, platform="instagram", account_id=acc.id, scheduled_at=utcnow(), options={},
+                    status="PUBLISHED", external_id=media, published_at=utcnow()))
+    await db.flush()
+    return p.id
+
+
+def _rc(u, acc, ext, media, text, author, minutes):
+    return CmComment(owner_user_id=u.id, platform="instagram", account_id=acc.id, external_id=ext, text=text, author=author,
+                     author_id=f"id-{author}", status="new", published_at=utcnow() - timedelta(minutes=minutes), media_id=media)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_references_per_post_variant_media_and_missing(pg_session, cmenv):
+    """Règle SHEET (exacte, par publication, {url_music}) sur un compte « routine » : la valeur vient de la
+    publication, de sa publication principale (version d'essai) ou du média ; sans valeur : rien n'est envoyé ni noté,
+    et la règle envoie dès que la valeur est posée."""
+    from types import SimpleNamespace as NS
+    from test_cm import _ig_routine, _service
+    URL = "https://music.chapote.fr/s/clair-de-lune?i=piano"
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    main = await _ref_post(pg_session, u, acc, "ghost-hands/a", "111")
+    await _ref_post(pg_session, u, acc, "ghost-hands/a~b", "222", variant_of=main)
+    bare_post = await _ref_post(pg_session, u, acc, "ghost-hands/c", "333")
+    pg_session.add_all([
+        _rc(u, acc, "c1", "111", "SHEET", "lea", 50),
+        _rc(u, acc, "c2", "222", "Sheet please", "lea", 40),                # autre publication : 2ᵉ message (per_post)
+        _rc(u, acc, "c3", "333", "SHEET", "tom", 30),                       # publication sans valeur
+        _rc(u, acc, "c4", "555", "@ghosthands.music SHEET", "ana", 20),     # ancien Reel : valeur du média
+        _rc(u, acc, "c5", "111", "sheet!!", "lea", 10),                     # même personne, même publication
+        _rc(u, acc, "c6", "111", "SHEET MUSIC SHOULD BE SPACED", "bob", 5),  # critique : pas une demande
+    ])
+    await pg_session.commit()
+    uid, acc_id = u.id, acc.id
+    async with Client(pg_session) as c:
+        h = c.as_(NS(id=uid))
+        assert (await h.post("/api/cm/references", json={"key": "url_music", "kind": "url"})).status_code == 201
+        r = await h.put("/api/cm/references/values", json={"items": [
+            {"key": "url_music", "post_id": main, "value": URL},
+            {"key": "url_music", "account": f"instagram:{acc_id}", "media_id": "555", "value": URL + "&old=1"}]})
+        assert all(x["ok"] for x in r.json())
+        r = await h.post("/api/cm/inbox/keyword-rules", json={
+            "words": ["SHEET"], "match": "exact", "per_post": True, "messages": ["Hi {pseudo}! Your sheet: {url_music}"],
+            "public_replies": ["@{pseudo} check your DMs"], "accounts": [f"instagram:{acc_id}"], "auto": True})
+        assert r.status_code == 201, r.text
+        rule = r.json()
+        assert rule["match"] == "exact" and rule["per_post"] is True and rule["flags"] == [] and rule["references"] == ["url_music"]
+        prev = (await h.get(f"/api/cm/inbox/keyword-rules/{rule['id']}/preview")).json()
+        assert {(x["external_id"], x["message"]) for x in prev["will_send"]} == {
+            ("c1", f"Hi lea! Your sheet: {URL}"), ("c2", f"Hi lea! Your sheet: {URL}"),
+            ("c4", f"Hi ana! Your sheet: {URL}&old=1")}
+        assert [(x["external_id"], x["reason"]) for x in prev["skipped"]] == [("c3", "missing_reference:url_music")]
+        states = {x["external_id"]: x["keyword"] for x in (await h.get("/api/cm/inbox/comments?limit=50")).json()}
+        assert states["c1"] == {"rule_id": rule["id"], "state": "will_send"}
+        assert states["c3"] == {"rule_id": rule["id"], "state": "missing_reference:url_music"}
+        assert states["c6"] is None
+        people = {p["author"]: p for p in (await h.get(f"/api/cm/inbox/keyword?rule_id={rule['id']}")).json()}
+        assert people["tom"]["message"] is None and people["tom"]["missing_refs"] == ["url_music"]
+        assert people["ana"]["message"] == f"Hi ana! Your sheet: {URL}&old=1" and people["ana"]["missing_refs"] == []
+        assert "bob" not in people
+    await kw.auto_due(pg_session)
+    sends = (await pg_session.execute(select(CmKeywordSend).order_by(CmKeywordSend.id))).scalars().all()
+    assert sorted((x.author, x.scope_key, x.error) for x in sends) == [("ana", "555", None), ("lea", "111", None),
+                                                                       ("lea", "222", None)]
+    rows = {x.external_id: x for x in (await pg_session.execute(select(CmComment))).scalars().all()}
+    for x in rows.values():
+        await pg_session.refresh(x)
+    assert rows["c1"].pending_action["text"] == f"Hi lea! Your sheet: {URL}" and rows["c1"].pending_action["via"] == f"rule:{rule['id']}"
+    assert rows["c2"].pending_action["text"] == f"Hi lea! Your sheet: {URL}"
+    assert rows["c4"].pending_action["text"] == f"Hi ana! Your sheet: {URL}&old=1"
+    assert rows["c3"].pending_action is None and rows["c3"].status == "new"           # rien en file, rien de noté
+    assert rows["c5"].pending_action is None and rows["c6"].pending_action is None
+    async with Client(pg_session) as c:
+        h = c.as_(NS(id=uid))
+        states = {x["external_id"]: x["keyword"] for x in (await h.get("/api/cm/inbox/comments?limit=50")).json()}
+        assert states["c1"]["state"] == "queued" and states["c5"]["state"] == "already_sent"
+        assert states["c3"]["state"] == "missing_reference:url_music"
+        # La routine livre la réponse privée de la règle : cm lui-même → « contactée » (statut d'interface).
+        s = _service(c.http)
+        todo = {a["comment_id"]: a for a in (await s.get("/api/cm/routine/actions")).json()}
+        assert todo["c1"]["via"] == f"rule:{rule['id']}" and todo["c1"]["type"] == "private_reply"
+        assert (await s.post(f"/api/cm/routine/actions/{rows['c1'].id}/done", json={"ok": True})).status_code == 200
+        # La valeur arrive pour la publication de tom : la règle envoie au tour suivant.
+        r = await s.put("/api/cm/references/values", json={"items": [{"key": "url_music", "post_id": bare_post, "value": URL + "&c=1"}]})
+        assert r.json()[0]["ok"]
+    await pg_session.refresh(rows["c1"])
+    assert rows["c1"].status == "contacted" and rows["c1"].agent_processed_at is None
+    await kw.auto_due(pg_session)
+    await pg_session.refresh(rows["c3"])
+    assert rows["c3"].pending_action["text"] == f"Hi tom! Your sheet: {URL}&c=1"
+    assert len((await pg_session.execute(select(CmKeywordSend))).scalars().all()) == 4
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_flag_trigger_and_never_guard(pg_session, cmenv, monkeypatch):
+    """Une règle se déclenche sur ses mots OU une étiquette ; un commentaire « never » (spam…) ne reçoit jamais rien."""
+    from types import SimpleNamespace as NS
+    from src.models.cm import CmCommentFlag
+    from src.services import cm_flags
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])
+    pg_session.add_all([
+        _c(u, acc, "f1", "could you share the music sheet for this one?", "lea", 30),   # pas le mot seul : étiquette
+        _c(u, acc, "f2", "SHEET", "spammer", 20),                                       # le mot, mais « spam »
+        _c(u, acc, "f3", "SHEET", "tom", 10),
+        _c(u, acc, "f4", "nice", "ana", 5),
+    ])
+    await pg_session.commit()
+    flags = await cm_flags.ensure_system_flags(pg_session)
+    ids = {x.external_id: x.id for x in (await pg_session.execute(select(CmComment))).scalars().all()}
+    pg_session.add_all([CmCommentFlag(comment_id=ids["f1"], flag_id=flags["demande_contenu"].id, source="ai", value="sheet"),
+                        CmCommentFlag(comment_id=ids["f2"], flag_id=flags["spam"].id, source="ai")])
+    await pg_session.commit()
+    sent = []
+
+    async def private(token, uid_, cid, text):
+        sent.append(cid)
+
+    async def conv_with(*a):
+        return []
+    monkeypatch.setattr(ig, "private_reply", private)
+    monkeypatch.setattr(ig, "conversation_with", conv_with)
+    uid, acc_id = u.id, acc.id
+    async with Client(pg_session) as c:
+        h = c.as_(NS(id=uid))
+        base = {"messages": ["lien"], "accounts": [f"instagram:{acc_id}"]}
+        r = await h.post("/api/cm/inbox/keyword-rules", json={**base, "words": [], "flags": []})
+        assert r.status_code == 400                                     # ni mot ni étiquette
+        r = await h.post("/api/cm/inbox/keyword-rules", json={**base, "flags": ["inconnue"]})
+        assert r.status_code == 400 and r.json()["detail"]["code"] == "unknown_flag"
+        r = await h.post("/api/cm/inbox/keyword-rules", json={**base, "words": ["sheet"], "match": "exact",
+                                                              "flags": ["demande_contenu"], "auto": True})
+        assert r.status_code == 201, r.text
+        rid = r.json()["id"]
+        assert r.json()["flags"] == ["demande_contenu"]
+        prev = (await h.get(f"/api/cm/inbox/keyword-rules/{rid}/preview")).json()
+        assert sorted(x["external_id"] for x in prev["will_send"]) == ["f1", "f3"]
+        assert [(x["external_id"], x["reason"]) for x in prev["skipped"]] == [("f2", "reply_never")]
+        states = {x["external_id"]: x["keyword"] for x in (await h.get("/api/cm/inbox/comments?limit=50")).json()}
+        assert states["f2"]["state"] == "reply_never" and states["f1"]["state"] == "will_send" and states["f4"] is None
+        # Une règle d'étiquettes seulement : mots vides permis.
+        r = await h.patch(f"/api/cm/inbox/keyword-rules/{rid}", json={"words": []})
+        assert r.status_code == 200 and r.json()["words"] == []
+        prev = (await h.get(f"/api/cm/inbox/keyword-rules/{rid}/preview")).json()
+        assert [x["external_id"] for x in prev["will_send"]] == ["f1"]
+        r = await h.patch(f"/api/cm/inbox/keyword-rules/{rid}", json={"words": ["sheet"]})
+    await kw.auto_due(pg_session)
+    assert sorted(sent) == ["f1", "f3"]                                  # jamais f2 (spam)
+    rows = (await pg_session.execute(select(CmKeywordSend))).scalars().all()
+    assert sorted(x.author for x in rows) == ["lea", "tom"]
+    f1 = await pg_session.get(CmComment, ids["f1"])
+    await pg_session.refresh(f1)
+    assert f1.status == "contacted" and f1.private_replied_at and f1.agent_processed_at is None    # cm lui-même
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_rule_reply_cancelled_when_flag_turns_never(pg_session, cmenv, monkeypatch):
+    """Réponse privée de la règle en file pour la routine, puis une personne pose « spam » : jamais livrée, envoi en
+    échec (reply_blocked_by_flag)."""
+    from types import SimpleNamespace as NS
+    from src.core.config import settings
+    from test_cm import _ig_routine, _service
+    monkeypatch.setattr(settings, "CM_FLAGS_OPEN", True)
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    pg_session.add(_c(u, acc, "k1", "SHEET", "lea", 5))
+    await pg_session.commit()
+    uid, acc_id = u.id, acc.id
+    async with Client(pg_session) as c:
+        h = c.as_(NS(id=uid))
+        rid = (await h.post("/api/cm/inbox/keyword-rules", json={"words": ["sheet"], "messages": ["lien"], "auto": True,
+                                                                 "accounts": [f"instagram:{acc_id}"]})).json()["id"]
+    await kw.auto_due(pg_session)
+    k1 = (await pg_session.execute(select(CmComment).where(CmComment.external_id == "k1"))).scalar_one()
+    await pg_session.refresh(k1)
+    assert k1.pending_action["via"] == f"rule:{rid}"
+    kid = k1.id
+    async with Client(pg_session) as c:
+        h = c.as_(NS(id=uid))
+        r = await h.post(f"/api/cm/inbox/comments/{kid}/flags", json={"flags": [{"key": "spam"}]})
+        assert r.status_code == 200, r.text
+        assert r.json()["pending"] is None and r.json()["error"] == "reply_blocked_by_flag"
+        assert (await _service(c.http).get("/api/cm/routine/actions")).json() == []
+        c.http.headers.pop("Authorization", None)
+        st = {x["external_id"]: x["keyword"] for x in (await c.as_(NS(id=uid)).get("/api/cm/inbox/comments?status=all")).json()}
+        assert st["k1"] == {"rule_id": rid, "state": "failed:reply_blocked_by_flag"}
+    row = (await pg_session.execute(select(CmKeywordSend))).scalar_one()
+    await pg_session.refresh(row)
+    assert row.error == "reply_blocked_by_flag"

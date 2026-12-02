@@ -23,7 +23,7 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { useNoAccount } from '../../features/steps'
 import { CommentCard, GroupHead } from '../../features/insights/CommentCard'
 import { errText, openApp, useDebounced, useListState, usePages, useStored } from '../../features/insights/hooks'
-import { applyChanges, byVideo, dmName, type CommentGroup } from '../../features/insights/logic'
+import { applyChanges, byVideo, dmName, ruleName, type CommentGroup } from '../../features/insights/logic'
 import { ChipRow, SortChips } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
 import { APP_PLATFORMS, can } from '../../lib/platforms'
@@ -223,7 +223,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
           {rules && !rules.length ? <Empty title={t('Aucun mot-clé')} icon="comment">{canCreate ? t('Ajoutez un mot (par exemple BETA) et le message à envoyer à ceux qui l’écrivent.') : t('Aucun mot-clé sur les comptes que vous voyez.')}</Empty> : null}
           {rule ? (
             <View style={{ gap: space.xs, marginTop: space.sm }}>
-              <Txt bold>{t('À contacter pour « {w} »', { w: rule.words.join(', ') })}</Txt>
+              <Txt bold>{t('À contacter pour « {w} »', { w: ruleName(rule) })}</Txt>
               <Txt small muted>{t('Ceux qui ont écrit le mot et n’ont pas encore reçu de message. Réponse privée possible 7 jours après le commentaire ; sinon copiez le message et ouvrez la conversation Instagram.')}</Txt>
               {people ? <Txt small muted>{rows.length > 1 ? t('{n} personnes', { n: rows.length }) : t('{n} personne', { n: rows.length })}</Txt> : null}
             </View>

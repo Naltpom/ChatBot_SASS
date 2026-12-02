@@ -1103,6 +1103,13 @@ div.pub-media.pub-logo { cursor: default; }
 .kw-peek ol { margin: 0; padding: 4px 12px 10px 32px; border-top: 1px solid var(--border); display: grid; gap: 6px; }
 .kw-peek li { white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; }
 .kw-peek-empty { cursor: default; }
+/* Références ({url_music}), boutons « Insérer », aperçu d'un mot-clé (message rendu) */
+.kw-key, .kw-insert { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.kw-key { padding: 1px 6px; border-radius: 6px; background: var(--surface-2); }
+.kw-insert { min-height: 30px; padding: 2px 8px; }
+.kw-msg { margin-top: 4px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; }
+.kw-preview, .kw-refform { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.ccard-agent { display: inline-flex; align-items: center; gap: 4px; }
 
 /* ---------- Stats : chiffres clés, « À retenir », plateformes, tableau groupes / comptes, replis ---------- */
 .kpi { position: relative; overflow: hidden; }

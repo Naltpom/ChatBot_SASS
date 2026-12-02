@@ -336,5 +336,21 @@ const EN: Record<string, string> = {
   "Peut modifier les mots-clés de « {group} ».": "Can edit the keywords of “{group}”.",
   "Ne peut plus modifier les mots-clés de « {group} ».": "Can no longer edit the keywords of “{group}”.",
   "Ou connectez un nouveau compte directement dans ce groupe :": "Or connect a new account directly into this group:",
+  // Références des publications, règles de mot-clé réglées sur le site, « Traité MCP » (docs/CM.md)
+  'Traité MCP': 'Done by MCP',
+  'étiqueté': 'flagged',
+  'répondu': 'replied',
+  'réponse privée': 'private reply',
+  'masqué': 'hidden',
+  'rien à faire': 'nothing to do',
+  'Message impossible : la publication n’a pas de valeur pour {k}. Ajoutez-la sur le site.': 'Message unavailable: the post has no value for {k}. Add it on the website.',
+  'Le commentaire n’est que le mot (mot exact)': 'The comment is only the word (exact word)',
+  'Une fois par personne et par publication': 'Once per person and per post',
+  'Aussi sur l’étiquette « {f} »': 'Also on the “{f}” flag',
+  'Cite la référence {k}': 'Uses the reference {k}',
+  'Réglages du site': 'Website settings',
+  'Réglages faits sur le site : à modifier sur le site.': 'Set up on the website: edit it on the website.',
+  'Références': 'References',
+  'Citées par les mots-clés ; à modifier sur le site.': 'Used by keywords; edit them on the website.',
 }
 export default EN

@@ -522,6 +522,8 @@ class CmComment(Base):
         Index("ix_cm_comments_inbox", "platform", "account_id", "status", "published_at"),
         Index("ix_cm_comments_unclassified", "platform", "account_id", "published_at",
               postgresql_where=text("classified_at IS NULL")),
+        Index("ix_cm_comments_agent_todo", "platform", "account_id", "published_at",
+              postgresql_where=text("agent_processed_at IS NULL")),
     )
 
     id = Column(Integer, primary_key=True)
@@ -548,6 +550,13 @@ class CmComment(Base):
     action_error = Column(Text, nullable=True)
     classified_at = Column(DateTime, nullable=True)
     classified_by = Column(String(48), nullable=True)
+    # « Traité MCP » (docs/CM.md, Boîte de réception) : posé par un client du jeton de service ou du MCP (réponse,
+    # masquage, réponse privée, étiquettes, « traité » sans action) ; ne touche jamais `status` (« Traité interface »,
+    # changé seulement par une personne ou par cm lui-même). NULL = pas encore traité par un agent.
+    agent_processed_at = Column(DateTime, nullable=True)
+    agent_processed_by = Column(String(48), nullable=True)      # nom du client (CM_SERVICE_CLIENT, client MCP) ou human
+    agent_action = Column(String(16), nullable=True)            # flagged | replied | private_replied | hidden | skipped
+    agent_note = Column(String(200), nullable=True)             # note libre du dernier « traité » (agent-done)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -652,9 +661,14 @@ class CmKeywordRule(Base):
     """Réponse automatique par mot-clé (onglet Commentaires → Mot-clé) : qui écrit l'un des mots en commentaire
     reçoit l'une des variantes de `messages` en réponse privée (Instagram, dans les 7 jours), puis l'une des variantes
     de `public_replies` sous son commentaire (tirées au hasard : les réponses ne se ressemblent pas toutes).
-    words : liste de mots (casse et accents ignorés, mot entier) ; accounts / groups : les comptes Instagram visés,
-    toujours choisis (jamais « tous les comptes » : un mot banal ne doit pas partir sur un compte qui n'a rien à voir) ;
-    auto : envoi dès l'arrivée du commentaire (sinon liste à contacter à la main)."""
+    words : liste de mots (casse et accents ignorés) ; match : « word » (le commentaire contient l'un des mots en mot
+    entier) ou « exact » (le commentaire, sans @mentions, émojis, ponctuation ni formules de politesse, EST l'un des
+    mots) ; flags : clés d'étiquettes qui déclenchent aussi la règle (mots OU étiquette posée) ; accounts / groups :
+    les comptes Instagram visés, toujours choisis (jamais « tous les comptes » : un mot banal ne doit pas partir sur un
+    compte qui n'a rien à voir) ; per_post : une fois par personne ET par publication (sinon une fois par personne) ;
+    auto : envoi dès l'arrivée du commentaire (sinon liste à contacter à la main). Les messages peuvent citer
+    {pseudo} et les références de la publication ({url_music}… : services/cm_references.py ; sans valeur, rien
+    n'est envoyé)."""
     __tablename__ = "cm_keyword_rules"
     __table_args__ = (_tenant_check("cm_keyword_rules"),)
 
@@ -662,6 +676,9 @@ class CmKeywordRule(Base):
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
     owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     words = Column(JSON, nullable=False)
+    match = Column(String(8), nullable=False, default="word", server_default="word")
+    flags = Column(JSON, nullable=False, default=list, server_default=text("'[]'"))
+    per_post = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     messages = Column(JSON, nullable=False)                 # variantes du message privé (une tirée au hasard)
     public_replies = Column(JSON, nullable=True)            # variantes de la réponse publique ([] ou None : aucune)
     # Premier contact (jamais écrit à cette personne) : le message privé arrive dans ses « demandes de messages ».
@@ -676,9 +693,12 @@ class CmKeywordRule(Base):
 
 class CmKeywordSend(Base):
     """Envoi d'une réponse automatique : une ligne par personne et par règle (jamais deux messages à la même
-    personne pour le même mot-clé). error : envoi refusé (la personne reste dans la liste à contacter à la main)."""
+    personne pour le même mot-clé) ; règle « par publication » (per_post) : une ligne par personne, règle ET
+    publication (scope_key = id du média ; '' sinon). error : envoi refusé (la personne reste dans la liste à
+    contacter à la main)."""
     __tablename__ = "cm_keyword_sends"
-    __table_args__ = (Index("uq_cm_keyword_sends_person", "rule_id", "platform", "account_id", "author_key", unique=True),)
+    __table_args__ = (Index("uq_cm_keyword_sends_person_scope", "rule_id", "platform", "account_id", "author_key",
+                            "scope_key", unique=True),)
 
     id = Column(Integer, primary_key=True)
     rule_id = Column(Integer, ForeignKey("cm_keyword_rules.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -687,9 +707,61 @@ class CmKeywordSend(Base):
     account_id = Column(Integer, nullable=False)
     author_key = Column(String(150), nullable=False)
     author = Column(String(150), nullable=True)
+    scope_key = Column(String(100), nullable=False, default="", server_default="")
     first_contact = Column(Boolean, nullable=True)          # None : inconnu (compte « routine », API indisponible)
     error = Column(Text, nullable=True)
     sent_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmRefKey(Base):
+    """Référence d'un tiroir (« url_music », « lien_produit »…) : une valeur par publication, citée dans les messages des
+    mots-clés ({url_music}) et lue par les routines (services/cm_references.py). key : [a-z][a-z0-9_]{1,39}, jamais
+    « pseudo », immuable (les modèles de messages restent valides) ; kind : url | text."""
+    __tablename__ = "cm_ref_keys"
+    __table_args__ = (
+        _tenant_check("cm_ref_keys"),
+        Index("uq_cm_ref_keys_org_key", "organization_id", "key", unique=True,
+              postgresql_where=text("organization_id IS NOT NULL")),
+        Index("uq_cm_ref_keys_owner_key", "owner_user_id", "key", unique=True,
+              postgresql_where=text("owner_user_id IS NOT NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    key = Column(String(40), nullable=False)
+    label = Column(String(80), nullable=False)
+    kind = Column(String(8), nullable=False, default="text")
+    description = Column(Text, nullable=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmRefValue(Base):
+    """Valeur d'une référence : sur une publication de cm (post_id ; une version d'essai hérite de celle de sa
+    publication principale), OU sur un média publié sans publication cm (platform, account_id, media_id : anciens
+    Reels). Une valeur vide n'est jamais gardée (= manquante). set_by : human | ai:<client>."""
+    __tablename__ = "cm_ref_values"
+    __table_args__ = (
+        CheckConstraint("(post_id IS NOT NULL) <> (media_id IS NOT NULL)", name="ck_cm_ref_values_target"),
+        Index("uq_cm_ref_values_post", "key_id", "post_id", unique=True, postgresql_where=text("post_id IS NOT NULL")),
+        Index("uq_cm_ref_values_media", "key_id", "platform", "account_id", "media_id", unique=True,
+              postgresql_where=text("media_id IS NOT NULL")),
+        Index("ix_cm_ref_values_post", "post_id"),
+        Index("ix_cm_ref_values_media", "platform", "account_id", "media_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    key_id = Column(Integer, ForeignKey("cm_ref_keys.id", ondelete="CASCADE"), nullable=False)
+    post_id = Column(Integer, ForeignKey("cm_posts.id", ondelete="CASCADE"), nullable=True)
+    platform = Column(String(20), nullable=True)
+    account_id = Column(Integer, nullable=True)
+    media_id = Column(String(100), nullable=True)
+    value = Column(Text, nullable=False)
+    set_by = Column(String(48), nullable=True)
+    updated_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class CmGoogleIdentity(Base):

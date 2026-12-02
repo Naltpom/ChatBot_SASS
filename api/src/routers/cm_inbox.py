@@ -10,9 +10,14 @@ contacter les gens à la main quand l'API ne le permet pas.
   POST /api/cm/inbox/sync                     relire maintenant (comptes par API)
   POST /api/cm/comments/{id}/reply|hide|private-reply|ignore|contacted|reopen
                                               (jeton de service : 409 reply_blocked_by_flag sur un commentaire en « never »,
-                                              tiroir aux étiquettes ouvertes)
+                                              tiroir aux étiquettes ouvertes ; reply|private-reply|hide|ignore avec le jeton
+                                              de service ne changent pas le statut : « Traité MCP », agent_*)
+  POST /api/cm/inbox/comments/{id}/agent-done {action?: "skipped", note?}   « Traité MCP » sans action
+  POST /api/cm/inbox/comments/agent-done      {items: [{id, note?}]} (≤ 200) : ok | not_found | forbidden | own_comment
+  Filtre agent=done|todo sur GET /inbox/comments, /inbox/videos et POST /inbox/comments/read.
   GET  /api/cm/inbox/keyword?word=SHEET       qui a écrit ce mot (une ligne par personne) ; ?rule_id= : les mots d'une règle
-  GET|POST /api/cm/inbox/keyword-rules        réponses automatiques par mot-clé ; PATCH|DELETE …/{id} ; GET …/{id}/sends
+  GET|POST /api/cm/inbox/keyword-rules        réponses automatiques par mot-clé ; PATCH|DELETE …/{id} ; GET …/{id}/sends ;
+                                              GET …/{id}/preview (ce qui partirait maintenant, et pourquoi pas le reste)
   GET  /api/cm/inbox/keyword-targets          comptes et groupes que je peux viser (permission « mots-clés » du partage)
   GET  /api/cm/inbox/conversations?platform=instagram|facebook&account_id=   messages privés (API, Messenger)
   GET  /api/cm/inbox/conversations/{id}?account_id=   ; POST …/send {text}
@@ -77,6 +82,27 @@ async def _with_flags(db: AsyncSession, items: list[dict]) -> list[dict]:
     return await cm_flags.with_flags(db, items)
 
 
+async def _with_keyword(db: AsyncSession, items: list[dict], comments: list[CmComment]) -> list[dict]:
+    """Références de la publication de chaque commentaire (video_refs) et état de la règle de mot-clé qui le concerne
+    (keyword : {rule_id, state} | null ; services/cm_keywords.states)."""
+    from src.services import cm_references as refs
+    values = await refs.resolve(db, comments)
+    states = await kw.states(db, comments)
+    for c in items:
+        c["video_refs"] = values.get(c["id"], {})
+        c["keyword"] = states.get(c["id"])
+    return items
+
+
+def _agent_filter(agent: Optional[str]):
+    """agent=todo : pas encore « Traité MCP » ; done : traité par un agent."""
+    if agent == "todo":
+        return CmComment.agent_processed_at.is_(None)
+    if agent == "done":
+        return CmComment.agent_processed_at.is_not(None)
+    return None
+
+
 def _media_filter(media: str, accounts):
     """« plateforme:id_du_compte:id_du_média » → condition SQL ; un compte hors du périmètre ne trouve rien."""
     from sqlalchemy import and_, false
@@ -129,8 +155,11 @@ async def list_comments(response: Response, org_id: Optional[int] = Query(None),
                         limit: int = Query(30, ge=1, le=100), cursor: Optional[str] = Query(None, max_length=300),
                         flags: Optional[str] = Query(None, max_length=500), no_flags: Optional[str] = Query(None, max_length=500),
                         unclassified: bool = False, unconfirmed: bool = False,
+                        agent: Optional[Literal["done", "todo"]] = Query(None),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """« todo » = nouveaux + réponses en attente (routine) ; le reste par statut. En SQL, pages keyset.
+    `agent` : todo = pas encore « Traité MCP » (agent_processed_at vide), done = traité par un agent ; indépendant du
+    statut (« Traité interface »). Chaque commentaire porte `agent`, `video_refs` et `keyword`.
     `videos` : ids de vidéos (fiche vidéo) séparés par des virgules. `media` : une vidéo de la boîte de réception,
     « plateforme:id_du_compte:id_du_média » (vue « Par vidéo », même relevée hors cm_videos).
     Étiquettes : `flags=a,b` (au moins une), `no_flags=c` (aucune), `unclassified=1` (« À classer » : pas classé, pas
@@ -153,6 +182,8 @@ async def list_comments(response: Response, org_id: Optional[int] = Query(None),
         conds.append(CmComment.status == "new")
     elif status_ != "all":
         conds.append(CmComment.status == status_)
+    if _agent_filter(agent) is not None:
+        conds.append(_agent_filter(agent))
     pattern = paging.like(q)
     if pattern:
         from sqlalchemy import or_
@@ -163,7 +194,9 @@ async def list_comments(response: Response, org_id: Optional[int] = Query(None),
     key = paging.nulls_last(col, kind, order).label("_k")
     stmt = paging.apply(select(CmComment, key).where(*conds), key, kind, CmComment.id, order, cursor, limit)
     rows = paging.page(response, list((await db.execute(stmt)).all()), limit, lambda r: r[1], lambda r: r[0].id, cursor)
-    return await _with_flags(db, await _with_videos(db, [inbox.comment_out(c, names) for c, _ in rows]))
+    comments = [c for c, _ in rows]
+    items = await _with_flags(db, await _with_videos(db, [inbox.comment_out(c, names) for c in comments]))
+    return await _with_keyword(db, items, comments)
 
 
 class ReadIn(BaseModel):
@@ -175,18 +208,21 @@ class ReadIn(BaseModel):
     no_flags: Optional[str] = Field(None, max_length=500)
     unclassified: bool = False
     unconfirmed: bool = False
+    agent: Optional[Literal["done", "todo"]] = None
 
 
 @router.post("/inbox/comments/read")
-async def read_comments(body: Optional[ReadIn] = None, org_id: Optional[int] = Query(None),
+async def read_comments(request: Request, body: Optional[ReadIn] = None, org_id: Optional[int] = Query(None),
                         group_id: Optional[int] = Query(None),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """« Lu » : les commentaires « à traiter » du périmètre (barre de comptes) passent en `ignored` (affiché « Lu »),
     sur les seuls comptes où je peux agir. `ids` : ceux-là seulement ; `media` : une vidéo ; `before` : heure du
     chargement de la liste, un commentaire arrivé depuis reste à traiter. Une réponse en file pour la routine
-    (`pending_action`) n'est jamais touchée."""
+    (`pending_action`) n'est jamais touchée. Jeton de service : le statut ne change pas, les commentaires pas encore
+    « Traité MCP » le deviennent (agent_action skipped)."""
     from sqlalchemy import update
     body = body or ReadIn()
+    service = _bearer(request) is not None
     tenant = await _tenant(db, user, org_id)
     accounts, _ = await _tenant_index(db, tenant, group_id)
     editable = _actionable(tenant, accounts)
@@ -206,8 +242,16 @@ async def read_comments(body: Optional[ReadIn] = None, org_id: Optional[int] = Q
         conds.append(CmComment.created_at <= b)
     conds += await cm_flags.filters(db, editable, flags=body.flags, no_flags=body.no_flags,
                                     unclassified_=body.unclassified, unconfirmed_=body.unconfirmed)
-    res = await db.execute(update(CmComment).where(*conds).values(status="ignored", updated_at=utcnow())
-                           .execution_options(synchronize_session=False))
+    if _agent_filter(body.agent) is not None:
+        conds.append(_agent_filter(body.agent))
+    now = utcnow()
+    if service:
+        values = dict(agent_processed_at=now, agent_processed_by=inbox.agent_client(), agent_action="skipped",
+                      agent_note=None, updated_at=now)
+        conds.append(CmComment.agent_processed_at.is_(None))
+    else:
+        values = dict(status="ignored", updated_at=now)
+    res = await db.execute(update(CmComment).where(*conds).values(**values).execution_options(synchronize_session=False))
     await db.commit()
     return {"count": res.rowcount or 0}
 
@@ -217,6 +261,7 @@ async def inbox_videos(org_id: Optional[int] = Query(None), group_id: Optional[i
                        limit: int = Query(50, ge=1, le=100),
                        flags: Optional[str] = Query(None, max_length=500), no_flags: Optional[str] = Query(None, max_length=500),
                        unclassified: bool = False, unconfirmed: bool = False,
+                       agent: Optional[Literal["done", "todo"]] = Query(None),
                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Vue « Par vidéo » et tri « Un par un » : les vidéos du périmètre qui ont des commentaires à traiter, celle au
     commentaire le plus récent d'abord. `media` = clé à repasser à /inbox/comments et /inbox/comments/read.
@@ -228,6 +273,8 @@ async def inbox_videos(org_id: Optional[int] = Query(None), group_id: Optional[i
     last = func.max(func.coalesce(CmComment.published_at, CmComment.created_at)).label("last")
     extra = await cm_flags.filters(db, accounts, flags=flags, no_flags=no_flags, unclassified_=unclassified,
                                    unconfirmed_=unconfirmed)
+    if _agent_filter(agent) is not None:
+        extra.append(_agent_filter(agent))
     rows = (await db.execute(
         select(CmComment.platform, CmComment.account_id, CmComment.media_id, func.count().label("n"), last,
                func.max(CmComment.video_title), func.max(CmComment.video_url))
@@ -312,6 +359,11 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
         # Tiroir fermé (porte) : la routine ne voit ni ne retire les étiquettes, la garde ne s'applique pas.
         raise cm_flags.http_error(cm_flags.FlagError("reply_blocked_by_flag"), status.HTTP_409_CONFLICT)
     names = (await _tenant_index(db, tenant))[1]
+    if action == "ignore" and service:
+        # Jeton de service : rien n'est envoyé, le statut ne change pas ; « Traité MCP » (passé).
+        inbox.mark_agent(c, "skipped")
+        await db.commit()
+        return (await _with_flags(db, [inbox.comment_out(c, names)]))[0]
     if action in ("ignore", "contacted", "reopen"):
         if action == "reopen":
             await inbox.unhide(db, c, acc)      # masqué : de nouveau visible sur la plateforme
@@ -335,6 +387,95 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
     return (await _with_flags(db, [inbox.comment_out(c, names)]))[0]
 
 
+# --------------------------------------------------------------------------
+# « Traité MCP » sans action (jeton de service, MCP, ou une personne)
+# --------------------------------------------------------------------------
+
+class AgentDoneIn(BaseModel):
+    action: Literal["skipped"] = "skipped"
+    note: Optional[str] = Field(None, max_length=200)
+
+
+class AgentDoneItem(BaseModel):
+    id: int
+    note: Optional[str] = Field(None, max_length=200)
+
+
+class AgentDoneBatch(BaseModel):
+    items: list[AgentDoneItem] = Field(min_length=1, max_length=200)
+
+
+def _agent_by(service: bool) -> str:
+    return inbox.agent_client() if service else "human"
+
+
+async def _home_tenant(db: AsyncSession, user: User, c: CmComment, cache: dict) -> Optional[Tenant]:
+    """Tiroir ACTUEL du compte du commentaire (sinon le commentaire), résolu pour cette personne ; None : invisible."""
+    from src.routers.tiktok import _tenant_of
+    acc = await inbox.account_of(db, c.platform, c.account_id)
+    home = c if acc is None else (acc if cm_flags.row_drawer(acc) == cm_flags.row_drawer(c) else None)
+    if home is None:
+        return None
+    d = cm_flags.row_drawer(home)
+    if d not in cache:
+        cache[d] = await _tenant_of(db, user, home)
+    t = cache[d]
+    return t if t is not None and cm_access.account_allowed(t, c.platform, c.account_id) else None
+
+
+@router.post("/inbox/comments/{comment_id}/agent-done")
+async def agent_done(comment_id: int, request: Request, body: Optional[AgentDoneIn] = None,
+                     db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """« Traité MCP » sans action (rien n'est envoyé ; le statut ne change pas) : agent_action skipped, note libre.
+    Jeton de service ou cookie (une personne qui dit à l'agent de ne pas y toucher). 409 own_comment."""
+    body = body or AgentDoneIn()
+    service = _bearer(request) is not None
+    c = await db.get(CmComment, comment_id, populate_existing=True)
+    tenant = await _home_tenant(db, user, c, {}) if c is not None else None
+    if tenant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Commentaire introuvable")
+    cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, c.platform, c.account_id, "edit")
+    if cm_flags.is_own(c.platform, c.author, c.author_id, await cm_flags.own_identities(db, cm_flags.row_drawer(c))):
+        raise cm_flags.http_error(cm_flags.FlagError("own_comment"), status.HTTP_409_CONFLICT)
+    inbox.mark_agent(c, body.action, _agent_by(service), note=body.note)
+    await db.commit()
+    names = {(p, a.id): cm.account_name(p, a) for p, a in await cm.tenant_accounts(db, tenant)}
+    return (await _with_flags(db, [inbox.comment_out(c, names)]))[0]
+
+
+@router.post("/inbox/comments/agent-done")
+async def agent_done_batch(body: AgentDoneBatch, request: Request, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(get_cm_user)):
+    """« Traité MCP » en lot : chaque commentaire est résolu dans son tiroir et jugé à part. Résultat par commentaire :
+    ok | not_found | forbidden | own_comment. Rejouable."""
+    service = _bearer(request) is not None
+    by = _agent_by(service)
+    tenants: dict = {}
+    idents: dict = {}
+    out = []
+    now = utcnow()
+    for it in body.items:
+        c = await db.get(CmComment, it.id, populate_existing=True)
+        tenant = await _home_tenant(db, user, c, tenants) if c is not None else None
+        if tenant is None:
+            out.append({"id": it.id, "ok": False, "error": "not_found"})
+            continue
+        if not (cm_access.LEVEL.get(tenant.cm_role, 0) >= 1 and cm_access.can_edit_account(tenant, c.platform, c.account_id)):
+            out.append({"id": it.id, "ok": False, "error": "forbidden"})
+            continue
+        d = cm_flags.row_drawer(c)
+        if d not in idents:
+            idents[d] = await cm_flags.own_identities(db, d)
+        if cm_flags.is_own(c.platform, c.author, c.author_id, idents[d]):
+            out.append({"id": it.id, "ok": False, "error": "own_comment"})
+            continue
+        inbox.mark_agent(c, "skipped", by, now, it.note)
+        out.append({"id": it.id, "ok": True})
+    await db.commit()
+    return out
+
+
 @router.get("/inbox/keyword")
 async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40), rule_id: Optional[int] = Query(None),
                   org_id: Optional[int] = Query(None),
@@ -346,25 +487,33 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
     Mot entier, sans tenir compte des majuscules ni des accents (BETA trouve « bêta »)."""
     tenant = await _tenant(db, user, org_id)
     accounts, names = await _tenant_index(db, tenant, group_id)
+    r = None
     if rule_id is not None:
         r = await _rule(db, tenant, rule_id)
         words = r.words or []
         aimed = {_kw_key(x) for x in await kw.rule_accounts(db, r)}
         accounts = [(p, a) for p, a in accounts if (p, a.id) in aimed]
+        trigger = kw.sql_trigger(r)
     else:
         words = kw.clean_words([word or "SHEET"])
-    if not words or not accounts:
+        trigger = kw.sql_prefilter(words)
+    if trigger is None or not accounts:
         return []
-    conds = [_account_filter(CmComment, accounts), kw.sql_prefilter(words), CmComment.parent_external_id.is_(None)]
+    conds = [_account_filter(CmComment, accounts), trigger, CmComment.parent_external_id.is_(None)]
     if not include_done:
         conds.append(CmComment.status.not_in(("contacted", "ignored", "hidden")))
         conds.append(CmComment.private_replied_at.is_(None))
     rows = (await db.execute(select(CmComment).where(*conds).order_by(CmComment.published_at.desc().nulls_last())
                              .limit(limit * 3))).scalars().all()
+    flagged = await cm_flags.flagged_with(db, [c.id for c in rows], r.flags or []) if r is not None else set()
+    keys = kw.rule_keys(r) if r is not None else []
+    from src.services import cm_references as refs
+    values = await refs.resolve(db, rows, keys) if keys else {}
     own = {(p, a.id): (getattr(a, "username", None) or "").lstrip("@").lower() for p, a in accounts}
     people: dict = {}
     for c in rows:
-        if not kw.matches(c.text, words) or (c.author or "").lstrip("@").lower() == own.get((c.platform, c.account_id)):
+        hit = (c.id in flagged or kw.matches_rule(c.text, r)) if r is not None else kw.matches(c.text, words)
+        if not hit or (c.author or "").lstrip("@").lower() == own.get((c.platform, c.account_id)):
             continue                                   # pas le mot (en mot entier), ou le compte lui-même
         k = (c.platform, c.author_id or c.author)
         if k in people:
@@ -374,6 +523,13 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
         within = c.published_at is not None and (utcnow() - c.published_at).days < inbox.PRIVATE_REPLY_DAYS
         people[k] = {**inbox.comment_out(c, names), "count": 1,
                      "can_private_reply": bool(caps.get("private_reply")) and within and not c.private_replied_at}
+        if r is not None:
+            # Message prêt à envoyer, rendu ici (pseudo sans @, références de la publication) ; missing_refs : rien
+            # ne peut partir tant que ces références n'ont pas de valeur.
+            vals = values.get(c.id, {})
+            msgs = kw.usable(r.messages, c.author, vals, kw.DM_MAX)
+            people[k]["message"] = msgs[0] if msgs else None
+            people[k]["missing_refs"] = [] if msgs else kw.missing_refs(r.messages, vals)
         if len(people) >= limit:
             break
     return await _with_flags(db, await _with_videos(db, list(people.values())))
@@ -384,7 +540,10 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
 # --------------------------------------------------------------------------
 
 class RuleIn(BaseModel):
-    words: list[str] = Field(min_length=1, max_length=kw.MAX_WORDS)
+    words: list[str] = Field(default_factory=list, max_length=kw.MAX_WORDS)   # mots et/ou étiquettes (au moins un)
+    match: Literal["word", "exact"] = "word"
+    flags: list[str] = Field(default_factory=list, max_length=20)          # étiquettes qui déclenchent aussi la règle
+    per_post: bool = False                                                  # une fois par personne ET par publication
     messages: list[str] = Field(min_length=1, max_length=kw.MAX_VARIANTS)      # variantes, une tirée au hasard
     public_replies: list[str] = Field(default_factory=list, max_length=kw.MAX_VARIANTS)
     public_replies_new: list[str] = Field(default_factory=list, max_length=kw.MAX_VARIANTS)   # premier contact
@@ -394,7 +553,10 @@ class RuleIn(BaseModel):
 
 
 class RulePatch(BaseModel):
-    words: Optional[list[str]] = Field(None, min_length=1, max_length=kw.MAX_WORDS)
+    words: Optional[list[str]] = Field(None, max_length=kw.MAX_WORDS)
+    match: Optional[Literal["word", "exact"]] = None
+    flags: Optional[list[str]] = Field(None, max_length=20)
+    per_post: Optional[bool] = None
     messages: Optional[list[str]] = Field(None, min_length=1, max_length=kw.MAX_VARIANTS)
     public_replies: Optional[list[str]] = Field(None, max_length=kw.MAX_VARIANTS)
     public_replies_new: Optional[list[str]] = Field(None, max_length=kw.MAX_VARIANTS)
@@ -513,10 +675,37 @@ def _check_messages(items: list[str]) -> list[str]:
 
 
 def _check_words(words: list[str]) -> list[str]:
-    out = kw.clean_words(words)
+    return kw.clean_words(words)
+
+
+def _check_trigger(r: CmKeywordRule) -> None:
+    if not (r.words or r.flags):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "Écrivez au moins un mot (2 lettres ou plus) ou choisissez une étiquette.")
+
+
+async def _check_flags(db: AsyncSession, tenant: Tenant, keys: list[str]) -> list[str]:
+    """Étiquettes qui déclenchent la règle : du catalogue de l'espace (système ou du tiroir, actives ou proposées)."""
+    out = [k for k in dict.fromkeys(str(x or "").strip().lower() for x in keys or []) if k]
     if not out:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Écrivez au moins un mot (2 lettres ou plus).")
+        return []
+    await cm_flags.ensure_system_flags(db)
+    known = {f.key for f, _t in await cm_flags.catalog(db, tenant, statuses=cm_flags.LIVE)}
+    for k in out:
+        if k not in known:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "unknown_flag", "key": k[:40],
+                                                              "message": f"Étiquette inconnue pour ce mot-clé : {k[:40]}."})
     return out
+
+
+async def _check_references(db: AsyncSession, tenant: Tenant, r: CmKeywordRule) -> None:
+    """Chaque {cle} des messages : « pseudo » ou une référence de l'espace (400 unknown_reference)."""
+    from src.services import cm_references as refs
+    try:
+        await refs.check_templates(db, refs.drawer_of(tenant),
+                                   [*(r.messages or []), *(r.public_replies or []), *(r.public_replies_new or [])])
+    except refs.RefError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": e.code, "key": e.key, "message": e.message})
 
 
 @router.get("/inbox/keyword-rules")
@@ -548,12 +737,15 @@ async def create_rule(body: RuleIn, org_id: Optional[int] = Query(None), db: Asy
     if n >= kw.MAX_RULES:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{kw.MAX_RULES} mots-clés au plus.")
     r = CmKeywordRule(organization_id=tenant.org_id, owner_user_id=None if tenant.org_id else tenant.owner_user_id,
-                      words=_check_words(body.words), messages=_check_messages(body.messages),
+                      words=_check_words(body.words), match=body.match, flags=await _check_flags(db, tenant, body.flags),
+                      per_post=body.per_post, messages=_check_messages(body.messages),
                       public_replies=kw.clean_variants(body.public_replies, 300),
                       public_replies_new=kw.clean_variants(body.public_replies_new, 300),
                       accounts=await _rule_accounts(db, tenant, body.accounts), groups=await _rule_groups(db, tenant, body.groups),
                       auto=body.auto, created_by_user_id=user.id)
+    _check_trigger(r)
     _check_target(r)
+    await _check_references(db, tenant, r)
     db.add(r)
     await db.commit()
     return await _out(db, tenant, r)
@@ -566,6 +758,12 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
     r = await _rule(db, tenant, rule_id, edit=True)
     if body.words is not None:
         r.words = _check_words(body.words)
+    if body.match is not None:
+        r.match = body.match
+    if body.flags is not None:
+        r.flags = await _check_flags(db, tenant, body.flags)
+    if body.per_post is not None:
+        r.per_post = body.per_post
     if body.messages is not None:
         r.messages = _check_messages(body.messages)
     if body.public_replies is not None:
@@ -576,7 +774,9 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
         r.accounts = await _rule_accounts(db, tenant, body.accounts)
     if body.groups is not None:
         r.groups = await _rule_groups(db, tenant, body.groups)
+    _check_trigger(r)
     _check_target(r)
+    await _check_references(db, tenant, r)
     if body.auto is not None:
         r.auto = body.auto
     r.created_by_user_id = r.created_by_user_id or user.id
@@ -604,7 +804,28 @@ async def rule_sends(rule_id: int, org_id: Optional[int] = Query(None), limit: i
     if tenant.allowed is not None:              # accès partagé : les envois de ses comptes seulement
         rows = [(x, text) for x, text in rows if (x.platform, x.account_id) in tenant.allowed]
     return [{"id": x.id, "author": x.author, "comment_id": x.comment_id, "comment": text, "account": f"{x.platform}:{x.account_id}",
-             "sent_at": cm.iso(x.sent_at), "error": x.error, "first_contact": x.first_contact} for x, text in rows]
+             "sent_at": cm.iso(x.sent_at), "error": x.error, "first_contact": x.first_contact, "scope": x.scope_key or None}
+            for x, text in rows]
+
+
+@router.get("/inbox/keyword-rules/{rule_id}/preview")
+async def rule_preview(rule_id: int, org_id: Optional[int] = Query(None), limit: int = Query(100, ge=1, le=500),
+                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Ce que la règle enverrait MAINTENANT (même calcul que l'envoi automatique, qu'elle soit « Auto » ou non) :
+    `will_send` [{commentaire, message rendu}], et `skipped` [{commentaire, reason}] : missing_reference:<clé> (la
+    publication n'a pas cette référence), reply_never (étiquette « personne ne répond »), already_sent (déjà envoyé à
+    cette personne, pour cette publication si per_post). Rien n'est envoyé."""
+    tenant = await _tenant(db, user, org_id)
+    r = await _rule(db, tenant, rule_id)
+    res = await kw.scan(db, r, limit)
+    names = (await _tenant_index(db, tenant))[1]
+    allowed = tenant.allowed
+
+    def keep(c) -> bool:
+        return allowed is None or (c.platform, c.account_id) in allowed
+    send = [{**inbox.comment_out(c, names), "message": msg} for c, _a, _v, msg in res.ok if keep(c)]
+    skipped = [{**inbox.comment_out(c, names), "reason": why} for c, why in res.skipped if keep(c)]
+    return {"rule_id": r.id, "auto": bool(r.auto), "will_send": send, "skipped": skipped}
 
 
 # --------------------------------------------------------------------------
@@ -843,13 +1064,14 @@ async def routine_actions(org_id: Optional[int] = Query(None), db: AsyncSession 
     for c, _a in rows:
         if cm_flags.service_reply(c) and await cm_flags.drawer_open(db, cm_flags.row_drawer(c), gates) \
                 and await cm_flags.reply_mode_of(db, c.id) == "never":
-            cm_flags.block_service_reply(c)
+            await cm_flags.block_queued_reply(db, c)
             blocked.add(c.id)
     if blocked:
         await db.commit()
         rows = [(c, a) for c, a in rows if c.id not in blocked]
     return [{"id": c.id, "username": a.username, "account": cm.account_slug("instagram", a), "comment_id": c.external_id, "media_id": c.media_id,
-             "author": c.author, "type": (c.pending_action or {}).get("type"), "text": (c.pending_action or {}).get("text")}
+             "author": c.author, "type": (c.pending_action or {}).get("type"), "text": (c.pending_action or {}).get("text"),
+             "via": (c.pending_action or {}).get("via")}
             for c, a in rows]
 
 
@@ -872,7 +1094,7 @@ async def routine_action_done(comment_id: int, body: ActionDone, org_id: Optiona
     if not act:
         return {"ok": True}
     if body.ok:
-        inbox.done(c, act.get("type"), act.get("text"), act.get("by"), utcnow())
+        inbox.done(c, act.get("type"), act.get("text"), act.get("by"), utcnow(), via=act.get("via"))
     else:
         c.action_error = (body.error or "Échec côté routine")[:500]
         c.pending_action = None

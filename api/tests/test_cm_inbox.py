@@ -35,6 +35,7 @@ async def test_routine_account_comments_actions_and_sheet(pg_session, cmenv):
         r = await s.post("/api/cm/routine/comments", json={"username": "@GhostHands.music", "items": items})
         assert r.status_code == 200 and r.json() == {"saved": 4}
         await s.post("/api/cm/routine/comments", json={"username": "ghosthands.music", "items": items[:1]})   # pas de doublon
+        c.http.headers.pop("Authorization", None)     # la personne (cookie), pas le jeton de service
         h = c.as_(u)
         rows = (await h.get("/api/cm/inbox/comments?sort=likes")).json()
         assert [x["external_id"] for x in rows][:2] == ["c2", "c1"] and rows[0]["video_title"] == "Clair de lune"
@@ -49,8 +50,9 @@ async def test_routine_account_comments_actions_and_sheet(pg_session, cmenv):
         s = _service(c.http)
         todo = (await s.get("/api/cm/routine/actions")).json()
         assert todo == [{"id": cid, "username": "ghosthands.music", "account": "instagram:@ghosthands.music", "comment_id": "c2", "media_id": "m1", "author": "tom",
-                         "type": "reply", "text": "Merci Tom !"}]
+                         "type": "reply", "text": "Merci Tom !", "via": None}]
         assert (await s.post(f"/api/cm/routine/actions/{cid}/done", json={"ok": True})).status_code == 200
+        c.http.headers.pop("Authorization", None)
         h = c.as_(u)
         got = (await h.get("/api/cm/inbox/comments?status=replied")).json()
         assert [x["external_id"] for x in got] == ["c2"] and got[0]["reply_text"] == "Merci Tom !"
@@ -104,6 +106,7 @@ async def test_official_instagram_waits_for_permission_then_works(pg_session, cm
         r = await h.post(f"/api/cm/comments/{cid}/reply", json={"text": "Merci"})
         assert r.status_code == 200 and r.json()["pending"] == "reply" and sent == []
         assert [a["comment_id"] for a in (await _service(c.http).get("/api/cm/routine/actions")).json()] == ["x1"]
+        c.http.headers.pop("Authorization", None)     # la personne (cookie), pas le jeton de service
         h = c.as_(u)
         # Permissions accordées (compte reconnecté avec les nouvelles autorisations).
         acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])

@@ -2,16 +2,19 @@
 // le texte ; actions visibles (Répondre, Réponse privée sur Instagram et Facebook, « Lu »), le reste dans « … ».
 // La réponse s'ouvre sous le commentaire ; envoyée, elle s'affiche en bulle « Vous ».
 // Étiquettes (docs/CM_FLAGS.md) : leurs puces sous le texte et « Étiquettes… » dans « … » (components/Flags.tsx).
+// Deux statuts : « Traité interface » (`status` : Lu, Répondu… changé par une personne ou par cm) et « Traité MCP »
+// (`agent` : un agent du jeton de service ou du MCP l'a traité), affiché en petite mention. État du mot-clé (`keyword`).
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
 import { can, cmPlatform } from '../platforms'
 import { PlatformLogo } from './PlatformLogo'
-import { fmtAgo } from '../format'
+import { fmtAgo, fmtDateTime } from '../format'
 import { useSession } from '../session'
 import { Icon, Msg } from './ui'
 import { confirmDialog } from './confirm'
 import { FlagChips, FlagDialog, useFlagsOn } from './Flags'
+import { agentText, keywordStateText } from './keyword-text'
 import { t } from '../i18n'
 
 const TINTS = [['#DBEAFE', '#1E3A8A'], ['#FFEDD5', '#9A3412'], ['#DCFCE7', '#166534'], ['#F3E8FF', '#6B21A8'], ['#FCE7F3', '#9D174D']]
@@ -95,8 +98,10 @@ function Thread({ c }: { c: Comment }) {
   )
 }
 
-export function CommentCard({ c, onChanged, canEdit, template, feed, noRead, openReply }:
+export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed, noRead, openReply }:
   { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string
+    /** Liste « À contacter » : références sans valeur pour cette publication (rien à copier ni à envoyer). */
+    missingRefs?: string[]
     /** Fil de la page Commentaires : affiche plateforme, compte et vidéo, et la conversation d'une réponse. */
     feed?: boolean
     /** Tri « Un par un » : « Lu » est un gros bouton à part, pas sur la carte. */
@@ -113,7 +118,8 @@ export function CommentCard({ c, onChanged, canEdit, template, feed, noRead, ope
   const [flagging, setFlagging] = useState(false)
   const flagsOn = useFlagsOn()
   const keyword = template !== undefined
-  const personal = (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
+  const blocked = !!missingRefs?.length
+  const personal = blocked ? '' : (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
   const canPrivate = c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)
   // Sans commentaires par l'API (TikTok) : ni masquer ni répondre ici, un lien pour répondre dans l'app. Plateforme
   // inconnue (absente du registre) : traitée comme lisible, comme l'ancien code (`platform !== 'tiktok'`).
@@ -151,6 +157,11 @@ export function CommentCard({ c, onChanged, canEdit, template, feed, noRead, ope
         {c.reply_text && <div className="ccard-reply"><b>{t('Vous')}</b><span>{c.reply_text}</span></div>}
         {c.status !== 'new' && STATUS_LABEL[c.status] && !c.pending && <span className="tiny" style={{ color: 'var(--ok, #166534)' }}>{t(STATUS_LABEL[c.status])}</span>}
         {c.pending && <span className="tiny muted">{t('Envoi en cours par la routine…')}</span>}
+        {c.agent && (
+          <span className="tiny muted ccard-agent" title={[fmtDateTime(c.agent.processed_at), c.agent.note].filter(Boolean).join(' · ')}>{agentText(c.agent)}</span>
+        )}
+        {c.keyword && !keyword && <span className="tiny muted">{t('Mot-clé : {state}', { state: keywordStateText(c.keyword.state) })}</span>}
+        {blocked && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : la publication n’a pas de valeur pour {keys}.', { keys: missingRefs!.map(k => `{${k}}`).join(', ') })}</span>}
         {c.error && <Msg kind="err">{c.error}</Msg>}
         {err && <Msg kind="err">{err}</Msg>}
         {canEdit && !c.pending && (
@@ -160,7 +171,7 @@ export function CommentCard({ c, onChanged, canEdit, template, feed, noRead, ope
             {canPrivate && c.status !== 'contacted' &&
               <button type="button" className={keyword ? 'linkbtn' : 'linkbtn muted'} aria-expanded={mode === 'private'} onClick={() => { setMode(mode === 'private' ? null : 'private'); setText(personal) }}>{t('Réponse privée')}</button>}
             {inApp && c.video_url && <a className="linkbtn muted" href={c.video_url} target="_blank" rel="noreferrer">{inApp()}</a>}
-            {keyword && <button type="button" className="linkbtn muted" onClick={copy}>{copied ? t('Copié ✓') : t('Copier le message')}</button>}
+            {keyword && <button type="button" className="linkbtn muted" onClick={copy} disabled={blocked || !personal}>{copied ? t('Copié ✓') : t('Copier le message')}</button>}
             {keyword && c.dm_url && <a className="linkbtn muted" href={c.dm_url} target="_blank" rel="noreferrer">{t('Écrire sur Instagram')}</a>}
             <span className="grow" />
             {c.status === 'new' && !keyword && !noRead &&
