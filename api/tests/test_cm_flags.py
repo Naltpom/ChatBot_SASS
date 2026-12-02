@@ -608,9 +608,16 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
         h = _as(c, b)
         got = (await h.get("/api/cm/inbox/comments")).json()[0]
         assert got["flags"] == [] and got["reply_mode"] is None and got["classified_at"] is None and got["own"] is False
+        # Garde de réponse : tiroir fermé, la routine ne voit ni ne retire les étiquettes → pas de 409.
+        s = _service(c.http)
+        r = await s.post(f"/api/cm/comments/{xb.id}/reply?org_id=-{b.id}", json={"text": "Merci"})
+        assert r.status_code == 200 and r.json()["pending"] == "reply"
         h = _as(c, staff)
         assert (await h.get("/api/cm/config")).json()["features"] == {"flags": True}
         monkeypatch.setattr(settings, "CM_FLAGS_EMAILS", "x@t.dev, B@t.dev")
+        s = _service(c.http)
+        r = await s.post(f"/api/cm/comments/{xb.id}/reply?org_id=-{b.id}", json={"text": "Merci"})
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "reply_blocked_by_flag"      # ouvert : garde
         h = _as(c, b)
         assert (await h.get("/api/cm/flags")).status_code == 200
         assert _keys((await h.get("/api/cm/inbox/comments")).json()[0]) == ["spam"]
@@ -618,3 +625,171 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
         monkeypatch.setattr(settings, "CM_FLAGS_EMAILS", "")
         monkeypatch.setattr(settings, "CM_FLAGS_OPEN", True)
         assert (await h.get("/api/cm/flags")).status_code == 200
+
+
+# --------------------------------------------------------------------------
+# Compte déplacé, groupe supprimé, propositions d'un accès partagé, réponses en file
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_moved_account_comments_follow_and_old_drawer_flags_go(pg_session, flagsenv):
+    from types import SimpleNamespace
+    from src.services import cm_access
+    old = await _user(pg_session, "o@t.dev")
+    new = await _user(pg_session, "n@t.dev")
+    acc = await _ig_routine(pg_session, owner=old)
+    other = await _ig_routine(pg_session, owner=old, username="reste.ici")
+    a, b, cc, d = await _add(pg_session, _c(old, acc, "a", author="p1"), _c(old, acc, "b", author="p2"),
+                             _c(old, acc, "c", author="p3"), _c(old, acc, "d", author="p4"))
+    async with Client(pg_session) as c:
+        h = _as(c, old)
+        assert (await h.post("/api/cm/flags", json={"label": "Morceau", "accounts": [f"instagram:{acc.id}"]})).status_code == 201
+        assert (await h.post("/api/cm/flags", json={"label": "Deux", "accounts": [f"instagram:{acc.id}", f"instagram:{other.id}"]})).status_code == 201
+        assert (await h.post("/api/cm/flags", json={"label": "Partout"})).status_code == 201
+        assert (await h.post(f"/api/cm/inbox/comments/{a.id}/flags", json={"flags": [{"key": "morceau"}, {"key": "question"}]})).status_code == 200
+        assert (await h.post(f"/api/cm/inbox/comments/{b.id}/flags", json={"flags": [{"key": "partout"}, {"key": "deux"}]})).status_code == 200
+        assert (await h.post(f"/api/cm/inbox/comments/{d.id}/flags", json={"none": True})).status_code == 200
+        await h.put("/api/cm/flags/settings", json={"account": f"instagram:{acc.id}", "classify_since": None})
+    await cm_access.move_account(pg_session, "instagram", acc, SimpleNamespace(owner_user_id=new.id), new.id)
+    for x in (a, b, cc, d):
+        await pg_session.refresh(x)
+        assert (x.owner_user_id, x.organization_id) == (new.id, None)
+    keys = (await pg_session.execute(select(CmFlag.key).join(CmCommentFlag, CmCommentFlag.flag_id == CmFlag.id)
+                                     .order_by(CmFlag.key))).scalars().all()
+    assert keys == ["question"]                               # poses des étiquettes de l'ancien tiroir supprimées
+    assert a.classified_at is not None and b.classified_at is None and b.classified_by is None
+    assert d.classified_at is not None                         # « rien à signaler » : rien n'a été retiré
+    flags = {f.key: f for f in (await pg_session.execute(select(CmFlag).where(CmFlag.owner_user_id == old.id))).scalars()}
+    for f in flags.values():
+        await pg_session.refresh(f)
+    assert flags["morceau"].status == "archived" and flags["morceau"].accounts == []
+    assert flags["deux"].status == "active" and flags["deux"].accounts == [f"instagram:{other.id}"]
+    assert flags["partout"].status == "active"
+    assert (await pg_session.execute(select(func.count()).select_from(CmFlagSettings))).scalar_one() == 0
+    async with Client(pg_session) as c:
+        h = _as(c, new)
+        got = {x["id"]: x for x in (await h.get("/api/cm/inbox/comments?status=all")).json()}
+        assert _keys(got[a.id]) == ["question"] and _keys(got[b.id]) == []
+        assert (await h.get("/api/cm/inbox/flags/summary")).json()["unclassified"] == 2
+        assert (await h.post(f"/api/cm/inbox/comments/{b.id}/flags", json={"flags": [{"key": "spam"}]})).status_code == 200
+        r = await h.post("/api/cm/inbox/comments/flags/batch", json={"items": [{"id": cc.id, "none": True}]})
+        assert r.json()[0]["ok"]
+        assert (await h.get("/api/cm/inbox/flags/summary")).json()["unclassified"] == 0
+        h = _as(c, old)
+        assert (await h.post(f"/api/cm/inbox/comments/{a.id}/flags", json={"flags": [{"key": "question"}]})).status_code == 404
+        r = await h.post("/api/cm/inbox/comments/flags/batch", json={"items": [{"id": a.id, "none": True}]})
+        assert r.json() == [{"id": a.id, "ok": False, "error": "not_found"}]
+    # Défense en profondeur : un commentaire resté dans l'ancien tiroir (déplacé avant ce lot) n'est plus modifiable
+    # par l'ancien propriétaire, et une pose d'une étiquette d'un autre tiroir ne s'affiche nulle part.
+    await pg_session.execute(update(CmComment).where(CmComment.id == d.id).values(owner_user_id=old.id))
+    pg_session.add(CmCommentFlag(comment_id=a.id, flag_id=flags["partout"].id, source="human", confirmed_at=utcnow()))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = _as(c, old)
+        assert (await h.post(f"/api/cm/inbox/comments/{d.id}/flags", json={"flags": [{"key": "question"}]})).status_code == 404
+        h = _as(c, new)
+        got = {x["id"]: x for x in (await h.get("/api/cm/inbox/comments?status=all")).json()}
+        assert _keys(got[a.id]) == ["question"]
+        assert [x["id"] for x in (await h.get("/api/cm/inbox/comments?status=all&flags=partout")).json()] == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_deleted_group_leaves_flags_and_patch_tolerates_stale_ids(pg_session, flagsenv):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    g1 = await _shared_group(pg_session, u, None, acc, name="Un")
+    g2 = await _shared_group(pg_session, u, None, acc, name="Deux")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = _as(c, u)
+        only = (await h.post("/api/cm/flags", json={"label": "Seul g1", "groups": [g1.id]})).json()
+        both = (await h.post("/api/cm/flags", json={"label": "Mixte", "groups": [g1.id, g2.id], "accounts": [f"instagram:{acc.id}"]})).json()
+        via2 = (await h.post("/api/cm/flags", json={"label": "Seul g2", "groups": [g2.id]})).json()
+        assert (await h.delete(f"/api/cm/groups/{g1.id}")).status_code == 200
+        r = {f["key"]: f for f in (await h.get("/api/cm/flags?status=all")).json()}
+        assert r["seul_g1"]["status"] == "archived" and r["seul_g1"]["groups"] == []
+        assert r["mixte"]["status"] == "active" and r["mixte"]["groups"] == [g2.id]
+        # Groupe vidé par l'effacement d'un compte (cm_account_data._drop_group) : même règle.
+        await cm_account_data._drop_group(pg_session, g2)
+        await pg_session.commit()
+        r = {f["key"]: f for f in (await h.get("/api/cm/flags?status=all")).json()}
+        assert r["seul_g2"]["status"] == "archived" and r["mixte"]["groups"] == [] and r["mixte"]["status"] == "active"
+        # Un id déjà sur l'étiquette mais supprimé (données d'avant) : retiré sans erreur ; un id nouveau inconnu : 400.
+        await pg_session.execute(update(CmFlag).where(CmFlag.id == both["id"]).values(groups=[987654]))
+        await pg_session.commit()
+        r = await h.patch(f"/api/cm/flags/{both['id']}", json={"groups": [987654], "label": "Mixte 2"})
+        assert r.status_code == 200 and r.json()["groups"] == [] and r.json()["label"] == "Mixte 2"
+        assert (await h.patch(f"/api/cm/flags/{both['id']}", json={"groups": [876543]})).status_code == 400
+        assert only["id"] and via2["id"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_shared_access_proposals_need_targets_and_never_leak_hidden_flags(pg_session, flagsenv):
+    svc = await _user(pg_session, "a@t.dev")                    # = CM_SERVICE_USER_EMAIL
+    b = await _user(pg_session, "b@t.dev")
+    shared = await _ig_routine(pg_session, owner=b, username="partage")
+    hidden = await _ig_routine(pg_session, owner=b, username="cache")
+    group = await _shared_group(pg_session, b, svc, shared, role="editor")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = _as(c, b)
+        assert (await h.post("/api/cm/flags", json={"label": "Secret", "accounts": [f"instagram:{hidden.id}"]})).status_code == 201
+        assert (await h.post("/api/cm/flags", json={"label": "Partout"})).status_code == 201
+        r = await h.post("/api/cm/flags", json={"label": "Refusee", "accounts": [f"instagram:{shared.id}"]})
+        await pg_session.execute(update(CmFlag).where(CmFlag.id == r.json()["id"]).values(status="rejected"))
+        await pg_session.commit()
+        s = _service(c.http)
+        q = f"?org_id=-{b.id}"
+        r = await s.post(f"/api/cm/flags{q}", json={"label": "Nouvelle"})
+        assert r.status_code == 400                               # vide = tout le tiroir : refusé à un accès partagé
+        r = await s.post(f"/api/cm/flags{q}", json={"label": "Nouvelle", "groups": [group.id]})
+        assert r.status_code == 201 and r.json()["status"] == "proposed" and r.json()["groups"] == [group.id]
+        for label, key in (("Secret", None), ("Refusée", None), ("Autre", "secret")):
+            r = await s.post(f"/api/cm/flags{q}", json={"label": label, "key": key, "groups": [group.id]})
+            assert r.status_code == 409 and r.json()["detail"]["code"] == "key_taken", (label, r.text)
+            assert "id" not in r.json() and "description" not in str(r.json())
+        r = await s.post(f"/api/cm/flags{q}", json={"label": "partout"})
+        assert r.status_code == 200 and r.json()["existing"] and r.json()["key"] == "partout"
+        r = await s.post(f"/api/cm/flags{q}", json={"label": "Spam"})
+        assert r.status_code == 200 and r.json()["existing"] and r.json()["system"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_never_flag_cancels_service_queued_reply_only(pg_session, flagsenv):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    x, y, z, w = await _add(pg_session, _c(u, acc, "x", author="p1"), _c(u, acc, "y", author="p2"),
+                            _c(u, acc, "z", author="p3"), _c(u, acc, "w", author="p4"))
+    async with Client(pg_session) as c:
+        s = _service(c.http)
+        for t in (x, z, w):
+            r = await s.post(f"/api/cm/comments/{t.id}/reply", json={"text": "Merci !"})
+            assert r.status_code == 200 and r.json()["pending"] == "reply"
+        await pg_session.refresh(x)
+        assert x.pending_action["via"] == "service"
+        h = _as(c, u)
+        r = await h.post(f"/api/cm/comments/{y.id}/private-reply", json={"text": "Bonjour"})
+        assert r.status_code == 200 and r.json()["pending"] == "private_reply"
+        assert {a["id"] for a in (await _service(c.http).get("/api/cm/routine/actions")).json()} == {x.id, y.id, z.id, w.id}
+        s = _service(c.http)
+        r = await s.post(f"/api/cm/inbox/comments/{x.id}/flags", json={"flags": [{"key": "insulte"}]})
+        assert r.status_code == 200 and r.json()["pending"] is None and r.json()["error"] == "reply_blocked_by_flag"
+        r = await s.post("/api/cm/inbox/comments/flags/batch", json={"items": [{"id": y.id, "flags": [{"key": "spam"}]},
+                                                                               {"id": z.id, "flags": [{"key": "spam"}]}]})
+        assert all(i["ok"] for i in r.json())
+        # Étiquette passée en « never » après coup : GET /routine/actions annule la réponse au lieu de la livrer.
+        h = _as(c, u)
+        fid = (await h.post("/api/cm/flags", json={"label": "Fan"})).json()["id"]
+        assert (await h.post(f"/api/cm/inbox/comments/{w.id}/flags", json={"flags": [{"key": "fan"}]})).status_code == 200
+        assert (await h.patch(f"/api/cm/flags/{fid}", json={"reply_mode": "never"})).status_code == 200
+        r = await _service(c.http).get("/api/cm/routine/actions")
+        assert [a["id"] for a in r.json()] == [y.id]           # la réponse demandée par une personne reste
+        for t in (x, z, w):
+            await pg_session.refresh(t)
+            assert t.pending_action is None and t.action_error == "reply_blocked_by_flag", t.id
+        await pg_session.refresh(y)
+        assert y.pending_action["type"] == "private_reply" and "via" not in y.pending_action

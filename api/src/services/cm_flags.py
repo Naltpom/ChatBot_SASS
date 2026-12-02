@@ -115,6 +115,7 @@ MESSAGES = {
     "flag_locked": "Étiquette posée ou confirmée par une personne : une routine ne peut pas la retirer.",
     "flag_absent": "Cette étiquette n'est pas sur ce commentaire.",
     "reply_blocked_by_flag": "Les étiquettes de ce commentaire interdisent d'y répondre automatiquement (mode « jamais »).",
+    "key_taken": "Cette clé ou ce libellé est déjà pris dans ce tiroir.",
 }
 
 
@@ -487,9 +488,13 @@ def clean_def(data: dict) -> dict:
     return out
 
 
-async def clean_targets(db: AsyncSession, tenant, accounts: Optional[list], groups: Optional[list]) -> dict:
-    """Comptes et groupes visés : du tiroir, et visibles (accès partagé : seulement les siens)."""
+async def clean_targets(db: AsyncSession, tenant, accounts: Optional[list], groups: Optional[list],
+                        current_groups: Iterable = ()) -> dict:
+    """Comptes et groupes visés : du tiroir, et visibles (accès partagé : seulement les siens). `current_groups` : groupes
+    déjà sur l'étiquette (modification) ; l'un d'eux supprimé depuis est retiré sans erreur, un id nouveau inconnu est
+    refusé."""
     out = {}
+    current = {int(x) for x in current_groups or [] if str(x).isdigit()}
     if accounts is not None:
         known = {f"{p}:{a.id}" for p, a in await cm.tenant_accounts(db, tenant)}
         keys = list(dict.fromkeys(str(x) for x in accounts))
@@ -500,6 +505,8 @@ async def clean_targets(db: AsyncSession, tenant, accounts: Optional[list], grou
         ids = []
         for gid in dict.fromkeys(int(x) for x in groups):
             g = await db.get(CmGroup, gid)
+            if g is None and gid in current:
+                continue                   # groupe supprimé depuis (drop_group l'aurait déjà retiré)
             if g is None or not cm_access._same_tenant(g, tenant):
                 raise _bad("Groupe inconnu pour cette étiquette.")
             if not cm_access.group_allowed(tenant, gid):
@@ -525,9 +532,14 @@ async def create_flag(db: AsyncSession, tenant, data: dict, *, is_service: bool,
         wanted = {key, slug(d["label"])}
         for f in list(system.values()) + [f for f in mine if f.status in ("active", "proposed", "rejected")]:
             if wanted & {f.key, slug(f.label)}:
-                return f, True
+                if await _may_see_existing(db, tenant, f):
+                    return f, True
+                raise key_taken()          # existante mais cachée à cet accès : jamais sa définition
     if key in SYSTEM_KEYS or any(f.key == key for f in mine):
-        raise _bad("Cette clé est déjà prise.", status.HTTP_409_CONFLICT)
+        raise key_taken() if is_service else _bad("Cette clé est déjà prise.", status.HTTP_409_CONFLICT)
+    if tenant.allowed is not None and not (data.get("accounts") or data.get("groups")):
+        # Accès partagé (groupes) : « tous les comptes » viserait tout le tiroir, y compris ce qui ne lui est pas partagé.
+        raise _bad("Choisissez les comptes ou les groupes de comptes où cette étiquette s'applique.")
     if sum(1 for f in mine if f.status != "rejected") >= MAX_FLAGS:
         raise _bad(f"{MAX_FLAGS} étiquettes au plus.")
     if is_service and sum(1 for f in mine if f.status == "proposed") >= MAX_PROPOSED:
@@ -547,10 +559,23 @@ async def create_flag(db: AsyncSession, tenant, data: dict, *, is_service: bool,
         # Même clé créée en même temps (deux routines qui rejouent, double clic) : l'index unique tranche.
         await db.rollback()
         same = (await db.execute(select(CmFlag).where(drawer_where(CmFlag, drawer), CmFlag.key == key))).scalar_one_or_none()
-        if is_service and same is not None:
+        if is_service and same is not None and await _may_see_existing(db, tenant, same):
             return same, True
-        raise _bad("Cette clé est déjà prise.", status.HTTP_409_CONFLICT)
+        raise key_taken() if is_service else _bad("Cette clé est déjà prise.", status.HTTP_409_CONFLICT)
     return f, False
+
+
+def key_taken() -> HTTPException:
+    """409 d'une proposition (Bearer) dont la clé ou le libellé correspond à une étiquette que cet accès ne voit pas."""
+    return HTTPException(status.HTTP_409_CONFLICT, {"code": "key_taken", "message": MESSAGES["key_taken"]})
+
+
+async def _may_see_existing(db: AsyncSession, tenant, f: CmFlag) -> bool:
+    """Proposition dédoublonnée : l'existante n'est rendue (avec sa définition) qu'à qui la voit ; une refusée, seulement
+    à un administrateur ou à un accès à tout le tiroir."""
+    if f.created_by != "system" and not await visible_to(db, tenant, f):
+        return False
+    return f.status != "rejected" or is_admin(tenant) or tenant.allowed is None
 
 
 async def update_flag(db: AsyncSession, tenant, f: CmFlag, data: dict) -> CmFlag:
@@ -558,7 +583,7 @@ async def update_flag(db: AsyncSession, tenant, f: CmFlag, data: dict) -> CmFlag
         raise _bad("Les étiquettes système ne se modifient pas.", status.HTTP_403_FORBIDDEN)
     for k, v in clean_def(data).items():
         setattr(f, k, v)
-    t = await clean_targets(db, tenant, data.get("accounts"), data.get("groups"))
+    t = await clean_targets(db, tenant, data.get("accounts"), data.get("groups"), current_groups=f.groups or [])
     for k, v in t.items():
         setattr(f, k, v)
     if data.get("position") is not None:
@@ -659,6 +684,23 @@ async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source
             .execution_options(synchronize_session=False))
     if items or none or (replace and human):
         await classify(db, c.id, source, client)
+    if service_reply(c) and any(flags[it["key"]].reply_mode == "never" for it in items) \
+            and await reply_mode_of(db, c.id) == "never":
+        block_service_reply(c)
+
+
+def service_reply(c: CmComment) -> bool:
+    """Réponse (publique ou privée) en file pour la routine, demandée avec le jeton de service."""
+    act = c.pending_action or {}
+    return act.get("via") == "service" and act.get("type") in ("reply", "private_reply")
+
+
+def block_service_reply(c: CmComment) -> None:
+    """Commentaire passé en « never » : la réponse demandée par le jeton de service n'est jamais livrée (GET
+    /routine/actions ne la rend plus ; erreur visible sur le commentaire). Celles d'une personne ne sont pas touchées.
+    Ne valide pas."""
+    c.pending_action = None
+    c.action_error = "reply_blocked_by_flag"
 
 
 async def remove_flag(db: AsyncSession, c: CmComment, key: str, *, source: str, user_id: Optional[int]) -> None:
@@ -703,8 +745,15 @@ async def confirm_flag(db: AsyncSession, c: CmComment, key: str, *, user_id: int
 # Lecture : poses d'une page de commentaires
 # --------------------------------------------------------------------------
 
+def _here():
+    """Étiquette système, ou du tiroir du commentaire : une pose d'une étiquette d'un autre tiroir (compte déplacé avant
+    move_account → on_account_moved) ne compte nulle part. Demande cm_comments dans la requête (jointe ou corrélée)."""
+    return or_(CmFlag.created_by == "system", CmFlag.owner_user_id == CmComment.owner_user_id,
+               CmFlag.organization_id == CmComment.organization_id)
+
+
 def _live():
-    return and_(CmCommentFlag.removed_at.is_(None), CmFlag.status.in_(LIVE))
+    return and_(CmCommentFlag.removed_at.is_(None), CmFlag.status.in_(LIVE), _here())
 
 
 async def comment_flags(db: AsyncSession, comment_ids: list[int]) -> dict[int, list[tuple]]:
@@ -713,6 +762,7 @@ async def comment_flags(db: AsyncSession, comment_ids: list[int]) -> dict[int, l
     if not comment_ids:
         return out
     rows = (await db.execute(select(CmCommentFlag, CmFlag).join(CmFlag, CmFlag.id == CmCommentFlag.flag_id)
+                             .join(CmComment, CmComment.id == CmCommentFlag.comment_id)
                              .where(CmCommentFlag.comment_id.in_(comment_ids), _live())
                              .order_by(CmFlag.position, CmFlag.id))).all()
     for cf, f in rows:
@@ -728,6 +778,7 @@ def pose_out(cf: CmCommentFlag, f: CmFlag) -> dict:
 
 async def reply_mode_of(db: AsyncSession, comment_id: int) -> Optional[str]:
     rows = (await db.execute(select(CmFlag.reply_mode).join(CmCommentFlag, CmCommentFlag.flag_id == CmFlag.id)
+                             .join(CmComment, CmComment.id == CmCommentFlag.comment_id)
                              .where(CmCommentFlag.comment_id == comment_id, _live()))).scalars().all()
     return strictest(rows)
 
@@ -773,7 +824,7 @@ def parse_keys(raw: Optional[str]) -> list[str]:
 
 def _exists(*conds):
     return select(CmCommentFlag.id).join(CmFlag, CmFlag.id == CmCommentFlag.flag_id).where(
-        CmCommentFlag.comment_id == CmComment.id, _live(), *conds).exists()
+        CmCommentFlag.comment_id == CmComment.id, _live(), *conds).correlate(CmComment).exists()
 
 
 def has_flags(keys: list[str]):
@@ -888,10 +939,55 @@ async def erase_for_account(db: AsyncSession, platform: str, acc) -> None:
     Contrairement aux règles de mots-clés, une étiquette sans compte ni groupe vise TOUS les comptes (flag_targets) :
     une étiquette qui ne visait que ce compte est archivée (elle ne doit pas s'élargir au tiroir entier)."""
     await db.execute(delete(CmFlagSettings).where(CmFlagSettings.platform == platform, CmFlagSettings.account_id == acc.id))
-    key = f"{platform}:{acc.id}"
-    for f in (await db.execute(select(CmFlag).where(drawer_where(CmFlag, row_drawer(acc))))).scalars().all():
-        if f.accounts and key in f.accounts:
-            f.accounts = [x for x in f.accounts if x != key]
-            if not f.accounts and not f.groups and f.status in ("active", "proposed"):
-                f.status = "archived"
-            f.updated_at = utcnow()
+    await _drop_target(db, row_drawer(acc), account=f"{platform}:{acc.id}")
+
+
+async def _drop_target(db: AsyncSession, drawer: tuple, *, account: Optional[str] = None, group: Optional[int] = None) -> None:
+    """Retire un compte (« instagram:9 ») ou un groupe des étiquettes du tiroir. Une étiquette active ou proposée qui ne
+    vise plus rien est archivée : vide = tous les comptes, elle ne doit pas s'élargir au tiroir entier. Ne valide pas."""
+    for f in (await db.execute(select(CmFlag).where(drawer_where(CmFlag, drawer)))).scalars().all():
+        accounts, groups = list(f.accounts or []), list(f.groups or [])
+        if account is not None and account in accounts:
+            accounts = [x for x in accounts if x != account]
+        elif group is not None and group in groups:
+            groups = [x for x in groups if x != group]
+        else:
+            continue
+        f.accounts, f.groups = accounts, groups
+        if not accounts and not groups and f.status in ("active", "proposed"):
+            f.status = "archived"
+        f.updated_at = utcnow()
+
+
+async def drop_group(db: AsyncSession, g: CmGroup) -> None:
+    """Groupe supprimé (routers/cm.delete_group, cm_account_data._drop_group) : il sort des étiquettes de son tiroir.
+    Ne valide pas."""
+    await _drop_target(db, row_drawer(g), group=g.id)
+
+
+# --------------------------------------------------------------------------
+# Compte déplacé vers un autre tiroir (cm_access.move_account)
+# --------------------------------------------------------------------------
+
+async def on_account_moved(db: AsyncSession, platform: str, account_id: int, old_drawer: tuple, new_drawer: tuple) -> None:
+    """Appelé par move_account une fois les commentaires du compte passés dans le nouveau tiroir (même transaction ; ne
+    valide pas). Les poses d'étiquettes d'un autre tiroir sur ces commentaires sont supprimées (les étiquettes système
+    restent, avec leurs pierres tombales) ; un commentaire qui n'a plus aucune pose active redevient « À classer » ; le
+    compte sort des étiquettes de l'ancien tiroir ; les réglages de classement de ce compte dans l'ancien tiroir partent
+    (le nouveau tiroir applique les siens)."""
+    if old_drawer == new_drawer:
+        return
+    comments = select(CmComment.id).where(CmComment.platform == platform, CmComment.account_id == account_id)
+    owner, org = new_drawer
+    elsewhere = (func.coalesce(CmFlag.owner_user_id, -1) != owner if owner is not None
+                 else func.coalesce(CmFlag.organization_id, -1) != org)
+    foreign = select(CmFlag.id).where(CmFlag.created_by != "system", elsewhere)
+    stale = (CmCommentFlag.comment_id.in_(comments), CmCommentFlag.flag_id.in_(foreign))
+    touched = list((await db.execute(select(CmCommentFlag.comment_id).where(*stale).distinct())).scalars().all())
+    if touched:
+        await db.execute(delete(CmCommentFlag).where(*stale).execution_options(synchronize_session=False))
+        await db.execute(update(CmComment).where(CmComment.id.in_(touched), not_(_exists()))
+                         .values(classified_at=None, classified_by=None).execution_options(synchronize_session=False))
+    await db.execute(delete(CmFlagSettings).where(drawer_where(CmFlagSettings, old_drawer), CmFlagSettings.platform == platform,
+                                                  CmFlagSettings.account_id == account_id))
+    await _drop_target(db, old_drawer, account=f"{platform}:{account_id}")

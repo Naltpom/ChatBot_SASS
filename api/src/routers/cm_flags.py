@@ -238,11 +238,22 @@ async def _write_scope_guard(db: AsyncSession, user) -> None:
         cm_access.require(await _tenant(db, user, None), "edit")
 
 
+async def _home(db: AsyncSession, c: CmComment):
+    """Ligne qui décide du tiroir d'un commentaire : son compte (tiroir ACTUEL), sinon le commentaire (compte disparu).
+    None : le commentaire est resté dans un autre tiroir que son compte (déplacé avant cm_flags.on_account_moved)."""
+    acc = await inbox.account_of(db, c.platform, c.account_id)
+    if acc is None:
+        return c
+    return acc if fl.row_drawer(acc) == fl.row_drawer(c) else None
+
+
 async def _comment(db: AsyncSession, user, comment_id: int) -> tuple[CmComment, Tenant]:
-    """Commentaire visible, résolu dans SON tiroir (pas besoin d'org_id) ; porte ; droit d'agir sur son compte."""
+    """Commentaire visible, résolu dans le tiroir de son compte (pas besoin d'org_id) ; porte ; droit d'agir sur son
+    compte."""
     await _write_scope_guard(db, user)
     c = await db.get(CmComment, comment_id)
-    tenant = await _tenant_of(db, user, c) if c is not None else None
+    home = await _home(db, c) if c is not None else None
+    tenant = await _tenant_of(db, user, home) if home is not None else None
     if tenant is None or not cm_access.account_allowed(tenant, c.platform, c.account_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Commentaire introuvable")
     await fl.require_feature(db, tenant)
@@ -278,12 +289,16 @@ async def flags_batch(body: BatchIn, db: AsyncSession = Depends(get_db), actor: 
     idents: dict = {}
     cats: dict = {}                       # catalogue par (tiroir, compte) : une lecture pour tout le lot
     out, done = [], []
+    homes: dict = {}                      # (plateforme, compte, tiroir du commentaire) → _home
     for it in body.items:
         c = await db.get(CmComment, it.id)
         d = fl.row_drawer(c) if c is not None else None
-        if c is not None and d not in tenants:
-            tenants[d] = await _tenant_of(db, user, c)
-        tenant = tenants.get(d) if c is not None else None
+        if c is not None and (c.platform, c.account_id, d) not in homes:
+            homes[(c.platform, c.account_id, d)] = await _home(db, c)
+        home = homes.get((c.platform, c.account_id, d)) if c is not None else None
+        if home is not None and d not in tenants:
+            tenants[d] = await _tenant_of(db, user, home)
+        tenant = tenants.get(d) if home is not None else None
         if tenant is None or not cm_access.account_allowed(tenant, c.platform, c.account_id):
             out.append({"id": it.id, "ok": False, "error": "not_found"})
             continue

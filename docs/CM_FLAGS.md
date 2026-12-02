@@ -159,6 +159,17 @@ plusieurs workers et des routines qui rejouent leurs appels) :
 (NULL/NULL = défaut du tiroir) ; `classify_since` DateTime NULL (NULL = tout l'historique) ; `updated_by_user_id` ; `updated_at`.
 Index uniques partiels par tiroir et par (tiroir, plateforme, compte). Effacé avec le compte (`cm_account_data`).
 
+### Compte déplacé, groupe supprimé
+
+- `cm_access.move_account` (transfert, reprise) passe aussi les commentaires du compte dans le nouveau tiroir, puis
+  `cm_flags.on_account_moved` (même transaction) : poses des étiquettes d'un autre tiroir supprimées (système gardées),
+  commentaire sans pose active de nouveau « À classer », compte retiré des étiquettes de l'ancien tiroir (archivée si elle
+  ne vise plus rien), réglages `classify_since` de ce compte dans l'ancien tiroir supprimés. Par sécurité, une pose ne
+  compte que si son étiquette est système ou du tiroir du commentaire (affichage, filtres, compteurs, mode de réponse).
+  La migration rattache les commentaires des comptes déjà déplacés au tiroir actuel de leur compte.
+- Groupe supprimé (`DELETE /groups/{id}`, effacement d'un compte) : il sort des `groups` des étiquettes ; une étiquette
+  active ou proposée qui ne vise plus rien est archivée. `PATCH` ignore un id de groupe déjà sur l'étiquette mais supprimé.
+
 ## 3. API du lot 1
 
 Toutes les routes : `cm_launch_gate`, `_capture_account_scope`, puis la porte de la fonction (§6). Erreurs en français, comme
@@ -176,7 +187,10 @@ le reste de cm. Cookie de session **ou** jeton de service (Bearer).
   - Bearer (routine) → `proposed` (`created_by = ai`). Avant de créer, cm replie le libellé (minuscules, sans accents,
     `_`) et le compare aux clés et libellés existants (actifs, proposés, refusés). S'il y a correspondance, il renvoie
     l'existante (`200`, `"existing": true`) au lieu d'en créer une. Une étiquette refusée n'est jamais reproposée.
-    Plafond : 10 propositions en attente par tiroir (`429`).
+    Plafond : 10 propositions en attente par tiroir (`429`). L'existante n'est rendue qu'à un accès qui la voit (accès
+    partagé : celles pour tous les comptes ou qui visent ses comptes / groupes), et une refusée seulement à un accès à tout
+    le tiroir ; sinon `409` `{"code": "key_taken"}`, sans la définition. Même `409 key_taken` pour une clé déjà prise.
+  - accès partagé (groupes, `allowed`) : `accounts` et `groups` vides (= tout le tiroir) refusés (`400`).
   - `key` absente = dérivée du libellé ; refus d'une clé système ou déjà prise (`409`) ; plafond `MAX_FLAGS = 60` par tiroir.
 - `PATCH /api/cm/flags/{id}` (admin, cookie seulement) : `label, color, kind, description, value_label, reply_mode, accounts,
   groups, position, status (active|archived)`. Les étiquettes système ne se modifient pas (`403`).
@@ -191,13 +205,13 @@ le reste de cm. Cookie de session **ou** jeton de service (Bearer).
   commentaire (`comment_out` + étiquettes). `none: true` = « rien à signaler » (classé sans étiquette). `replace: true`
   (humain seulement) retire les étiquettes actives absentes de la liste. Une clé inconnue, archivée ou refusée → `422`
   `unknown_flag` (une routine propose d'abord par `POST /api/cm/flags`). Une étiquette proposée peut être posée.
-  Commentaire d'un de mes comptes → `409` `own_comment`. Le tiroir du commentaire est résolu à partir du commentaire
-  (`_tenant_of`), donc pas besoin d'`org_id`. Il faut le droit d'agir sur ce compte (sinon `403`), et le commentaire doit
+  Commentaire d'un de mes comptes → `409` `own_comment`. Le tiroir est celui du **compte** du commentaire (tiroir actuel,
+  `_tenant_of`), donc pas besoin d'`org_id` ; un commentaire resté dans un autre tiroir que son compte → `404`. Il faut le droit d'agir sur ce compte (sinon `403`), et le commentaire doit
   être visible (sinon `404`).
 - `DELETE /api/cm/inbox/comments/{id}/flags/{key}` → le commentaire (routine : une pose humaine ou confirmée → `409`
   `flag_locked` ; pose absente : sans effet).
 - Erreurs d'une règle d'étiquette : `{"detail": {"code", "message"}}` (`own_comment`, `unknown_flag`, `flag_locked`,
-  `flag_absent`, `feature_off`, `reply_blocked_by_flag`).
+  `flag_absent`, `feature_off`, `reply_blocked_by_flag`, `key_taken`).
 - `POST /api/cm/inbox/comments/{id}/flags/{key}/confirm` (humain) → le commentaire.
 - `POST /api/cm/inbox/comments/flags/batch` `{items: [{id, flags: [...], none?}]}` (≤ 200) →
   `[{id, ok: true, flags: [...]} | {id, ok: false, error: "not_found"|"forbidden"|"own_comment"|"unknown_flag:<key>"|
@@ -216,7 +230,12 @@ le reste de cm. Cookie de session **ou** jeton de service (Bearer).
   IA à confirmer), en `EXISTS` / `NOT EXISTS`. Le keyset, la liste simple et `X-Next-Cursor` ne changent pas.
 - Mêmes filtres dans `POST /inbox/comments/read` (« Tout marquer comme lu » sur un filtre) et `GET /inbox/videos`.
 - **Garde** : `POST /comments/{id}/reply|private-reply` avec un Bearer sur un commentaire dont le `reply_mode` est `never`
-  → `409` `reply_blocked_by_flag`. Un humain peut toujours répondre.
+  → `409` `reply_blocked_by_flag`, seulement si le tiroir du commentaire a la fonction ouverte (§6 ; fermée, la routine ne
+  voit ni ne retire les étiquettes). Un humain peut toujours répondre.
+- Réponse **mise en file** pour la routine avec un Bearer (`pending_action.via = "service"`) : si le commentaire passe en
+  `never` (pose unique ou en lot, ou étiquette passée en `never`), elle est annulée (`pending_action` vidé, erreur
+  `reply_blocked_by_flag` dans `error` du commentaire) et `GET /routine/actions` ne la rend plus. Une réponse demandée par
+  une personne n'est pas touchée.
 - `GET /api/cm/config` gagne `features.flags` (bool, pour l'utilisateur connecté).
 
 ## 4. Front cm (lot 1)

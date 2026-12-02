@@ -1210,6 +1210,8 @@ async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: A
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "admin")
     group = await _get_group(db, tenant, group_id, lock=True)
+    from src.services import cm_flags
+    await cm_flags.drop_group(db, group)        # étiquettes qui visaient ce groupe
     await db.delete(group)
     await db.commit()
     _remove_avatar_file(group_id)

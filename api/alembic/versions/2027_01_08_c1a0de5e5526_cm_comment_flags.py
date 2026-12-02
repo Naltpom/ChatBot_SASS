@@ -24,7 +24,30 @@ def user_fk(name: str) -> sa.Column:
     return sa.Column(name, sa.Integer(), sa.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
 
 
+# Tables des comptes des plateformes à boîte de réception (cm_comments.platform → table ; services/platforms, inbox_rank).
+INBOX_ACCOUNT_TABLES = {
+    'instagram': 'instagram_accounts',
+    'youtube': 'youtube_accounts',
+    'threads': 'threads_accounts',
+    'facebook': 'facebook_pages',
+}
+
+
 def upgrade() -> None:
+    # Comptes déplacés avant ce lot (cm_access.move_account ne déplaçait pas leurs commentaires) : chaque commentaire
+    # rejoint le tiroir ACTUEL de son compte. SQL standard (sous-requêtes corrélées) ; un commentaire dont le compte a
+    # disparu ne bouge pas. La ligne du compte respecte déjà « un seul des deux » (ck_*_owner_xor_org).
+    for platform, table in INBOX_ACCOUNT_TABLES.items():
+        op.execute(sa.text(
+            f"UPDATE cm_comments SET "
+            f"owner_user_id = (SELECT a.owner_user_id FROM {table} a WHERE a.id = cm_comments.account_id), "
+            f"organization_id = (SELECT a.organization_id FROM {table} a WHERE a.id = cm_comments.account_id) "
+            f"WHERE cm_comments.platform = '{platform}' AND EXISTS (SELECT 1 FROM {table} a "
+            f"WHERE a.id = cm_comments.account_id AND NOT ("
+            f"COALESCE(a.owner_user_id, -1) = COALESCE(cm_comments.owner_user_id, -1) AND "
+            f"COALESCE(a.organization_id, -1) = COALESCE(cm_comments.organization_id, -1)))"
+        ))
+
     op.add_column('cm_comments', sa.Column('classified_at', sa.DateTime(), nullable=True))
     op.add_column('cm_comments', sa.Column('classified_by', sa.String(length=48), nullable=True))
     op.create_index('ix_cm_comments_unclassified', 'cm_comments', ['platform', 'account_id', 'published_at'],

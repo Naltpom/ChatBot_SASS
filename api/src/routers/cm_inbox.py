@@ -9,7 +9,8 @@ contacter les gens à la main quand l'API ne le permet pas.
   GET  /api/cm/inbox/videos                   vidéos qui ont des commentaires à traiter (vue « Par vidéo » ; mêmes filtres)
   POST /api/cm/inbox/sync                     relire maintenant (comptes par API)
   POST /api/cm/comments/{id}/reply|hide|private-reply|ignore|contacted|reopen
-                                              (jeton de service : 409 reply_blocked_by_flag sur un commentaire en « never »)
+                                              (jeton de service : 409 reply_blocked_by_flag sur un commentaire en « never »,
+                                              tiroir aux étiquettes ouvertes)
   GET  /api/cm/inbox/keyword?word=SHEET       qui a écrit ce mot (une ligne par personne) ; ?rule_id= : les mots d'une règle
   GET|POST /api/cm/inbox/keyword-rules        réponses automatiques par mot-clé ; PATCH|DELETE …/{id} ; GET …/{id}/sends
   GET  /api/cm/inbox/keyword-targets          comptes et groupes que je peux viser (permission « mots-clés » du partage)
@@ -27,7 +28,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services.cm_launch import gate as cm_launch_gate
@@ -303,9 +304,12 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
     c, tenant, acc = await _comment(db, user, comment_id, org_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, c.platform, c.account_id, "edit")      # rôle par groupe partagé
-    if action in ("reply", "private-reply") and _bearer(request) is not None \
+    service = _bearer(request) is not None
+    if action in ("reply", "private-reply") and service \
+            and await cm_flags.drawer_open(db, cm_flags.row_drawer(c)) \
             and await cm_flags.reply_mode_of(db, c.id) == "never":
         # Une routine ne répond jamais à un commentaire dont une étiquette dit « personne ne répond » ; un humain peut.
+        # Tiroir fermé (porte) : la routine ne voit ni ne retire les étiquettes, la garde ne s'applique pas.
         raise cm_flags.http_error(cm_flags.FlagError("reply_blocked_by_flag"), status.HTTP_409_CONFLICT)
     names = (await _tenant_index(db, tenant))[1]
     if action in ("ignore", "contacted", "reopen"):
@@ -327,7 +331,7 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
     if not await reply_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de réponses d'un coup : réessayez dans un moment.")
     kind = {"reply": "reply", "hide": "hide", "private-reply": "private_reply"}[action]
-    c = await inbox.act(db, c, acc, kind, body.text.strip() if body else None, user.id)
+    c = await inbox.act(db, c, acc, kind, body.text.strip() if body else None, user.id, via="service" if service else None)
     return (await _with_flags(db, [inbox.comment_out(c, names)]))[0]
 
 
@@ -827,11 +831,23 @@ async def routine_actions(org_id: Optional[int] = Query(None), db: AsyncSession 
     tenant = await _tenant(db, user, org_id)
     # Routine : Instagram seul.
     stmt = select(CmComment, InstagramAccount).join(InstagramAccount, InstagramAccount.id == CmComment.account_id).where(
-        CmComment.platform == "instagram", tenant.where(CmComment), CmComment.pending_action.is_not(None))
+        CmComment.platform == "instagram", tenant.where(CmComment), not_(_no_pending()))
     allowed = getattr(tenant, "allowed", None)
     if allowed is not None:            # tiroir partagé : seulement les comptes des groupes partagés
         stmt = stmt.where(CmComment.account_id.in_([a for p, a in allowed if p == "instagram"] or [-1]))
     rows = (await db.execute(stmt.order_by(CmComment.updated_at).limit(100))).all()
+    # Réponse demandée par le jeton de service sur un commentaire passé depuis en « never » (étiquette posée ou
+    # étiquette passée en « never ») : annulée, jamais livrée (services/cm_flags.block_service_reply).
+    gates: dict = {}
+    blocked = set()
+    for c, _a in rows:
+        if cm_flags.service_reply(c) and await cm_flags.drawer_open(db, cm_flags.row_drawer(c), gates) \
+                and await cm_flags.reply_mode_of(db, c.id) == "never":
+            cm_flags.block_service_reply(c)
+            blocked.add(c.id)
+    if blocked:
+        await db.commit()
+        rows = [(c, a) for c, a in rows if c.id not in blocked]
     return [{"id": c.id, "username": a.username, "account": cm.account_slug("instagram", a), "comment_id": c.external_id, "media_id": c.media_id,
              "author": c.author, "type": (c.pending_action or {}).get("type"), "text": (c.pending_action or {}).get("text")}
             for c, a in rows]

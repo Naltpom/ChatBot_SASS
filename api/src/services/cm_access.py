@@ -38,7 +38,7 @@ from typing import Optional
 
 from fastapi import HTTPException, status
 from jose import JWTError, jwt
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -46,6 +46,7 @@ from src.core.security import _encode
 from src.core.time import utcnow
 from src.models.cm import (
     T_FINAL,
+    CmComment,
     CmGroupAccount,
     CmGroup,
     CmGroupShare,
@@ -398,14 +399,22 @@ def _link_or_copy(src: str) -> Optional[str]:
 async def move_account(db: AsyncSession, platform: str, acc, dest, by_user_id: int) -> dict:
     """Déplace le compte vers le tiroir `dest` avec son planning À VENIR. L'historique (publications terminées)
     reste chez l'ancien propriétaire ; chiffres et vidéos suivent le compte. Un compte TikTok / YouTube d'une équipe
-    de l'Espace client chapote.fr (reprise acceptée par un de ses administrateurs) en sort de même."""
+    de l'Espace client chapote.fr (reprise acceptée par un de ses administrateurs) en sort de même. Ses commentaires
+    suivent le compte (boîte de réception, étiquettes : cm_flags.on_account_moved)."""
+    from src.services import cm_flags          # cm_flags importe ce module
     old_org, old_owner = acc.organization_id, acc.owner_user_id
+    old_drawer = (old_owner, None) if old_owner is not None else (None, old_org)
     acc.organization_id = None
     acc.owner_user_id = dest.owner_user_id
     if hasattr(acc, "connected_by_user_id"):
         acc.connected_by_user_id = by_user_id
     # Groupes de l'ancien espace : le compte en sort.
     await db.execute(delete(CmGroupAccount).where(CmGroupAccount.platform == platform, CmGroupAccount.account_id == acc.id))
+    # Commentaires reçus : dans le tiroir du compte, comme le compte ; étiquettes de l'ancien tiroir retirées.
+    await db.execute(update(CmComment).where(CmComment.platform == platform, CmComment.account_id == acc.id)
+                     .values(owner_user_id=acc.owner_user_id, organization_id=acc.organization_id)
+                     .execution_options(synchronize_session="fetch"))
+    await cm_flags.on_account_moved(db, platform, acc.id, old_drawer, cm_flags.row_drawer(acc))
 
     moved = 0
     pending = (await db.execute(select(CmTarget).where(

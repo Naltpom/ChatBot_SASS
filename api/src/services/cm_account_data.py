@@ -298,6 +298,8 @@ async def _drop_group(db: AsyncSession, g: CmGroup) -> None:
         if g.id in (asg.get("groups") or []):
             asg["groups"] = [x for x in asg["groups"] if x != g.id]
             link.assign = asg
+    from src.services import cm_flags
+    await cm_flags.drop_group(db, g)
     await db.execute(delete(CmGroupShare).where(CmGroupShare.group_id == g.id))
     await db.delete(g)
 
