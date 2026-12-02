@@ -16,11 +16,17 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
 - « Quoi de neuf » (services/cm_changelog.py) : `GET /api/cm/admin/changelog[?q=]` ; `POST` ;
   `PATCH /api/cm/admin/changelog/{id}` ; `DELETE /api/cm/admin/changelog/{id}`.
 - User stories (services/cm_user_stories.py) : `GET /api/cm/admin/user-stories[?q=]` ; `POST` ;
-  `PATCH /api/cm/admin/user-stories/{id}` ; `DELETE /api/cm/admin/user-stories/{id}`.
+  `PATCH /api/cm/admin/user-stories/{id}` ; `DELETE /api/cm/admin/user-stories/{id}` ; tickets :
+  `GET /api/cm/admin/user-stories/history[?since=&story_id=&after_id=&before_id=&limit=]` (fil des changements,
+  rendu le plus récent d'abord ; avec after_id/since : les `limit` premiers après le curseur) ; `GET /api/cm/admin/user-stories/{id}` (story + commentaires + fichiers + historique) ;
+  `POST /api/cm/admin/user-stories/{id}/comments {body}` ; `POST /api/cm/admin/user-stories/{id}/media` (multipart
+  `file`, `caption?`, `comment_id?`) ; `GET|DELETE /api/cm/admin/user-stories/{id}/media/{media_id}`. Chaque
+  changement est noté dans l'historique (auteur « human ») ; la routine a les mêmes routes sous
+  /api/cm/routine/user-stories (routers/cm.py, auteur « service »).
 """
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -269,25 +275,42 @@ async def list_stories(q: Optional[str] = None, db: AsyncSession = Depends(get_d
     return [cm_user_stories.out(s) for s in await cm_user_stories.all_stories(db, q)]
 
 
-@router.post("/user-stories", status_code=status.HTTP_201_CREATED)
-async def create_story(body: StoryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
-    now = utcnow()
-    s = CmUserStory(created_by=user.id, created_at=now, updated_at=now, status="idea", priority="medium")
+@router.get("/user-stories/history")
+async def stories_history(since: Optional[str] = None, story_id: Optional[int] = None, after_id: Optional[int] = None,
+                          before_id: Optional[int] = None, limit: int = Query(100, ge=1, le=cm_user_stories.HISTORY_LIMIT),
+                          db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    """Fil des changements de toutes les stories (ou d'une seule), le plus récent d'abord (onglet « Historique »)."""
     try:
-        cm_user_stories.apply(s, body.model_dump(exclude_unset=True))
+        return await cm_user_stories.history(db, since=cm_user_stories.parse_since(since), story_id=story_id,
+                                             after_id=after_id, before_id=before_id, limit=limit)
     except StoryError as err:
         raise HTTPException(err.status, str(err))
-    db.add(s)
+
+
+@router.post("/user-stories", status_code=status.HTTP_201_CREATED)
+async def create_story(body: StoryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    try:
+        s = await cm_user_stories.create_story(db, body.model_dump(exclude_unset=True), cm_user_stories.human(user))
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
     await db.commit()
     await db.refresh(s)
     return cm_user_stories.out(s)
 
 
 async def _story(db: AsyncSession, story_id: int) -> CmUserStory:
-    s = await db.get(CmUserStory, story_id)
-    if s is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "User story introuvable.")
-    return s
+    try:
+        return await cm_user_stories.get_story(db, story_id)
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+
+
+STORIES_BASE = "/api/cm/admin/user-stories"
+
+
+@router.get("/user-stories/{story_id}")
+async def story_detail(story_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    return await cm_user_stories.detail(db, await _story(db, story_id), STORIES_BASE)
 
 
 @router.patch("/user-stories/{story_id}")
@@ -295,7 +318,7 @@ async def update_story(story_id: int, body: StoryIn, db: AsyncSession = Depends(
                        user: User = Depends(require_superadmin)):
     s = await _story(db, story_id)
     try:
-        cm_user_stories.apply(s, body.model_dump(exclude_unset=True))
+        await cm_user_stories.update_story(db, s, body.model_dump(exclude_unset=True), cm_user_stories.human(user))
     except StoryError as err:
         raise HTTPException(err.status, str(err))
     await db.commit()
@@ -305,8 +328,65 @@ async def update_story(story_id: int, body: StoryIn, db: AsyncSession = Depends(
 
 @router.delete("/user-stories/{story_id}")
 async def delete_story(story_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
-    await db.delete(await _story(db, story_id))
+    keys = await cm_user_stories.delete_story(db, await _story(db, story_id), cm_user_stories.human(user))
     await db.commit()
+    cm_user_stories.remove_files(keys, story_id)
+    return {"ok": True}
+
+
+class StoryCommentIn(BaseModel):
+    body: str = Field(..., max_length=cm_user_stories.MAX_COMMENT)
+
+
+@router.post("/user-stories/{story_id}/comments", status_code=status.HTTP_201_CREATED)
+async def add_story_comment(story_id: int, body: StoryCommentIn, db: AsyncSession = Depends(get_db),
+                            user: User = Depends(require_superadmin)):
+    s = await _story(db, story_id)
+    try:
+        c = await cm_user_stories.add_comment(db, s, body.body, cm_user_stories.human(user))
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+    await db.commit()
+    return await cm_user_stories.comment_out(db, c)
+
+
+@router.post("/user-stories/{story_id}/media", status_code=status.HTTP_201_CREATED)
+async def add_story_media(story_id: int, file: UploadFile = File(...), caption: Optional[str] = Form(None),
+                          comment_id: Optional[int] = Form(None), db: AsyncSession = Depends(get_db),
+                          user: User = Depends(require_superadmin)):
+    s = await _story(db, story_id)
+    try:
+        data = await cm_user_stories.read_upload(file)
+        m = await cm_user_stories.add_media(db, s, file.filename, data, cm_user_stories.human(user),
+                                            caption=caption, comment_id=comment_id)
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+    await cm_user_stories.commit_media(db, m)
+    return await cm_user_stories.media_out(db, m, STORIES_BASE)
+
+
+@router.get("/user-stories/{story_id}/media/{media_id}")
+async def get_story_media(story_id: int, media_id: int, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(require_superadmin)):
+    s = await _story(db, story_id)
+    try:
+        m = await cm_user_stories.get_media(db, s, media_id)
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+    return cm_user_stories.media_response(m)
+
+
+@router.delete("/user-stories/{story_id}/media/{media_id}")
+async def delete_story_media(story_id: int, media_id: int, db: AsyncSession = Depends(get_db),
+                             user: User = Depends(require_superadmin)):
+    s = await _story(db, story_id)
+    try:
+        keys = await cm_user_stories.delete_media(db, s, await cm_user_stories.get_media(db, s, media_id),
+                                                  cm_user_stories.human(user))
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+    await db.commit()
+    cm_user_stories.remove_files(keys)
     return {"ok": True}
 
 

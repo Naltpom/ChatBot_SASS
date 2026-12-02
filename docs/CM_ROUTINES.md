@@ -208,8 +208,73 @@ l'heure : la routine la publie elle-même (`GET /routine/due`, `GET /routine/tar
 `GET /routine/user-stories[?q=]` : les stories de l'administration (`/admin/user-stories`), dans le même ordre (priorité
 haute d'abord, puis la plus récemment modifiée) → `[{id, title, story, details, area, status: idea|planned|in_progress|
 done|dropped, priority: high|medium|low, created_at, updated_at}]` ; `q` cherche dans le titre, le récit, le détail et
-le domaine. La routine ne peut ni créer, ni modifier, ni supprimer une story : cela reste à l'administration
-(superadmin, second facteur), ou passe par une migration de données (exemple : `c1a0de5e5524`).
+le domaine. Lisible avec le jeton de service quel que soit son compte. Pour écrire, voir « User stories (routine) »
+ci-dessous (compte du jeton superadmin).
+
+## User stories (routine)
+Le carnet `/admin/user-stories` est un tableau de tickets que la routine fait avancer pendant le développement :
+créer la story, la passer `planned` → `in_progress` → `done`, commenter ce qui est fait, joindre un schéma. Toutes ces
+routes demandent `Authorization: Bearer <CM_SERVICE_TOKEN>` (401 sans lui ou s'il est faux) **et** que le compte du
+jeton (`CM_SERVICE_USER_EMAIL`) soit superadmin : sinon 403 `Réservé aux administrateurs`. Chaque écriture est notée
+dans l'historique avec `actor.kind = "service"` et `actor.client` = `CM_SERVICE_CLIENT` (« claude-cloud » s'il est
+vide) ; le site l'affiche « Claude (jeton de service · <client>) ». Les erreurs sont en français
+(`X-Chapote-Lang: en` pour l'anglais). Une story ne se supprime pas par la routine (administration seulement).
+
+États : `idea | planned | in_progress | done | dropped` ; priorités : `high | medium | low` (pas d'état `review`).
+
+| Méthode et chemin | Corps | Réponse |
+|---|---|---|
+| `POST /routine/user-stories` | JSON `{title, story, details?, area?, status?, priority?}` (titre ≤ 200 et récit ≤ 2000 obligatoires, détails Markdown ≤ 20000, domaine ≤ 40 mis en minuscules ; défauts `idea`, `medium`) | 201, la story `{id, title, story, details, area, status, priority, created_at, updated_at}` |
+| `PATCH /routine/user-stories/{id}` | JSON, champs donnés seulement (mêmes règles ; `details`/`area` vides ou `null` = effacés) | 200, la story |
+| `GET /routine/user-stories/{id}` | — | 200, la story + `comments`, `media`, `history` (chacun du plus ancien au plus récent) |
+| `POST /routine/user-stories/{id}/comments` | JSON `{body}` (Markdown, 1 à 10000 caractères) | 201, `{id, story_id, body, author, created_at, edited_at}` |
+| `POST /routine/user-stories/{id}/media` | multipart : `file` (obligatoire), `caption` (≤ 500, facultatif), `comment_id` (facultatif : un commentaire de cette story) | 201, `{id, story_id, comment_id, filename, content_type, kind, size, caption, uploaded_by, url, created_at}` |
+| `GET /routine/user-stories/{id}/media/{media_id}` | — | 200, le fichier |
+| `DELETE /routine/user-stories/{id}/media/{media_id}` | — | 200, `{ok: true}` |
+| `GET /routine/user-stories/history` | requête : `since` (ISO 8601, strictement après), `story_id`, `after_id`, `before_id`, `limit` (1-500, 100 par défaut) | 200, liste d'événements rendue le plus récent d'abord (sans curseur ou avec `before_id` : les `limit` plus récents ; avec `after_id` ou `since` : les `limit` **premiers** après le curseur) |
+
+- Story, commentaire ou fichier inconnu (ou fichier d'une autre story) : 404. Champ invalide : 400 (texte vide ou trop
+  long) ou 422 (état ou priorité hors liste, corps trop long).
+- `author` / `uploaded_by` / `actor` : `{kind: human|service, client, user_id, name, label}`.
+- **Fichiers** : PNG, JPEG, WebP, GIF, SVG, PDF, source Mermaid (`.mmd` ou `.txt`, UTF-8) ; 10 Mo au plus (413
+  `Fichier trop lourd (10 Mo au plus).`). Le type est lu dans l'extension du nom ET vérifié dans le contenu
+  (signature PNG/JPEG/WebP/GIF/PDF, balise `<svg`, texte UTF-8 sans octet nul) : sinon 415. Fichier vide : 400.
+  `kind` = `image | svg | pdf | mermaid` (le site dessine le Mermaid). Le nom est nettoyé (sans chemin). Rangés dans le
+  volume privé de cm (`CM_MEDIA_DIR/user_stories/<story>/`), jamais publics : servis seulement aux superadmins (session)
+  et au jeton de service superadmin, `url` = la route de lecture du chemin qui a répondu (`/api/cm/routine/…` ici).
+  En-têtes : `X-Content-Type-Options: nosniff` ; images, PDF et texte en ligne (`text/plain; charset=utf-8` pour le
+  Mermaid) ; **SVG en pièce jointe** (`Content-Disposition: attachment`, CSP `sandbox`) : jamais exécuté dans cm.
+- **Historique** : un événement par changement, écrit dans la même transaction que lui, quel que soit le chemin (routine
+  ou administration) : `{id, story_id, story_ref, story_title, kind, field, old_value, new_value, actor, created_at}`.
+  `kind` : `created` (`new_value` = titre) ; `status` / `priority` (`old_value` → `new_value`) ; `edited` (un par champ
+  changé : `field` = `title | story | details | area`) ; `comment` (`new_value` = texte) ; `media` (`field` = `added`,
+  `new_value` = nom, ou `removed`, `old_value` = nom) ; `deleted`. Valeurs tronquées à 2000 caractères. Un PATCH qui ne
+  change rien n'écrit rien. Création avec un état ou une priorité autres que `idea` / `medium` : en plus du `created`,
+  un `status` et/ou un `priority` avec `old_value: null` et `new_value` = la valeur de départ.
+- **Story supprimée** (administration) : commentaires et fichiers partent avec elle ; ses événements restent avec
+  `story_id: null` et `story_ref` = son ancien numéro, plus un dernier `deleted` dont `old_value` est son titre
+  (`story_title` garde ce titre). `GET history?story_id=<n>` les retrouve.
+- **Suivre en direct** : garder le plus grand `id` reçu (`last`) et redemander `?after_id=<last − 20>&limit=100` :
+  la réponse contient les 100 **premiers** événements après ce numéro (jamais les 100 derniers) ; tant qu'une page est
+  pleine (100 éléments), redemander avec `after_id` = son plus grand `id`. Écarter les `id` déjà reçus. Le recouvrement
+  de 20 numéros rattrape un événement commité après un autre de numéro plus grand (deux écritures simultanées, par
+  exemple l'administration et la routine : numéros et dates sont pris avant le commit). `since` (une date) suit la même
+  règle de page ; prendre alors une marge de quelques secondes. Pages plus anciennes :
+  `?before_id=<id du plus ancien reçu>` (les `limit` plus récents sous ce numéro).
+- **Place des fichiers** : réserve propre aux fichiers des user stories (`CM_STORY_MEDIA_MAX_MB`, 1024 Mo par défaut,
+  somme des tailles en base, à part des vidéos programmées) : 507 `L'espace réservé aux fichiers des user stories est
+  plein : retirez des fichiers.` ; disque presque plein : 503. Un envoi dont le commit échoue n'en garde aucune trace
+  (fichier effacé).
+
+Exemple (curl) :
+```
+curl -sX POST -H "Authorization: Bearer $CM_SERVICE_TOKEN" -H 'Content-Type: application/json' \
+  https://cm.chapote.fr/api/cm/routine/user-stories -d '{"title":"…","story":"En tant que…","status":"planned"}'
+curl -sX PATCH -H "Authorization: Bearer $CM_SERVICE_TOKEN" -H 'Content-Type: application/json' \
+  https://cm.chapote.fr/api/cm/routine/user-stories/42 -d '{"status":"in_progress"}'
+curl -sX POST -H "Authorization: Bearer $CM_SERVICE_TOKEN" -F file=@flux.mmd -F caption='Flux des états' \
+  https://cm.chapote.fr/api/cm/routine/user-stories/42/media
+```
 
 ## 5 ter. Boîte de réception et étiquettes (docs/CM_FLAGS.md, lot 1)
 Commentaires relevés par cm (Instagram, YouTube, Facebook… ; Instagram « routine » : remontés par la routine, section 5),
