@@ -362,6 +362,11 @@ class Settings(BaseSettings):
     MUSIC_ADAPTIVE_PRICING: bool = True
     # Abonnement (test A/B) : part des liens « SHEET » qui le proposent, et PDF téléchargeables pendant l'essai.
     MUSIC_SUB_AB_SHARE: float = 0.5
+    # Mots-clés de cm (liens suivis par personne, cm_keywords.tracked_message) : la boutique n'a qu'un propriétaire.
+    # Seules les règles du tiroir personnel d'un super-admin (ceux qui gèrent la boutique) et des organisations
+    # listées ici (ids séparés par des virgules) déclarent leurs codes dans music_track_links ; les autres tiroirs
+    # envoient le lien tel quel.
+    MUSIC_CM_ORG_IDS: str = ""
     MUSIC_TRIAL_DOWNLOADS: int = 3
     # Expéditeur et adresse de réponse des e-mails de la boutique (alias de contact@).
     MUSIC_EMAIL_FROM: str = "Ghost Hands Sheets <music@chapote.fr>"

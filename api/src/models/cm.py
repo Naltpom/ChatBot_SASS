@@ -695,7 +695,7 @@ class CmKeywordSend(Base):
     """Envoi d'une réponse automatique : une ligne par personne et par règle (jamais deux messages à la même
     personne pour le même mot-clé) ; règle « par publication » (per_post) : une ligne par personne, règle ET
     publication (scope_key = id du média ; '' sinon). error : envoi refusé (la personne reste dans la liste à
-    contacter à la main)."""
+    contacter à la main). tracking_code : code ?b=… des liens music.chapote.fr envoyés à cette personne."""
     __tablename__ = "cm_keyword_sends"
     __table_args__ = (Index("uq_cm_keyword_sends_person_scope", "rule_id", "platform", "account_id", "author_key",
                             "scope_key", unique=True),)
@@ -710,6 +710,9 @@ class CmKeywordSend(Base):
     scope_key = Column(String(100), nullable=False, default="", server_default="")
     first_contact = Column(Boolean, nullable=True)          # None : inconnu (compte « routine », API indisponible)
     error = Column(Text, nullable=True)
+    # Code de suivi propre à cette personne (?b=… des liens music.chapote.fr du message, déclaré dans
+    # music_track_links) : posé une fois, réutilisé si l'envoi est repris (jamais deux codes pour un envoi).
+    tracking_code = Column(String(16), nullable=True)
     sent_at = Column(DateTime, default=utcnow, nullable=False)
 
 

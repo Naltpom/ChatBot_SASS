@@ -20,7 +20,9 @@ Depuis le 02/12/2026 :
   commentaire, la variante n'est pas utilisable ; aucune variante utilisable : rien n'est envoyé, aucun envoi noté
   (la règle enverra dès que la valeur sera posée, dans les 7 jours) ;
 - `per_post` : une fois par personne ET par publication ;
-- un commentaire dont les étiquettes disent « personne ne répond » (reply_mode never) n'est jamais envoyé.
+- un commentaire dont les étiquettes disent « personne ne répond » (reply_mode never) n'est jamais envoyé ;
+- liens music.chapote.fr du message privé : un code de suivi ?b=… propre à la personne, déclaré dans la boutique à
+  l'envoi (tracked_message ; l'aperçu et la liste à la main montrent le lien de la vidéo).
 """
 import logging
 import random
@@ -363,6 +365,155 @@ def public_for(r: CmKeywordRule, first: Optional[bool]) -> list[str]:
     return r.public_replies or []
 
 
+# --------------------------------------------------------------------------
+# Liens music.chapote.fr : un code de suivi par personne (?b=…), déclaré dans la boutique
+# --------------------------------------------------------------------------
+
+TRACK_SOURCE = "cm_rule"
+_URL_RE = re.compile(r"https?://[^\s<>\"']+")
+_URL_TRAIL = ".,;:!?)]}»…'\""
+
+
+def music_host() -> str:
+    """Hôte du site de partitions (settings.MUSIC_URL), en minuscules ; '' si non configuré."""
+    from urllib.parse import urlsplit
+    from src.core.config import settings
+    try:
+        return (urlsplit(settings.MUSIC_URL or "").netloc or "").lower()
+    except ValueError:
+        return ""
+
+
+def _music_urls(text: Optional[str]) -> list[tuple[int, int]]:
+    """Positions (début, fin) des liens du site de partitions dans le texte (ponctuation finale exclue)."""
+    from urllib.parse import urlsplit
+    host = music_host()
+    out = []
+    if not host or not text:
+        return out
+    for m in _URL_RE.finditer(text):
+        url = m.group(0).rstrip(_URL_TRAIL)
+        try:
+            if (urlsplit(url).netloc or "").lower() == host:
+                out.append((m.start(), m.start() + len(url)))
+        except ValueError:
+            continue
+    return out
+
+
+def with_track_code(url: str, code: str) -> str:
+    """Le lien avec ?b=<code> (le b= existant remplacé, sinon ajouté) ; les autres paramètres (code=…, i=…) et le
+    fragment restent tels quels."""
+    base, hash_, frag = url.partition("#")
+    path, q, query = base.partition("?")
+    parts = [x for x in query.split("&") if x] if q else []
+    done, out = False, []
+    for x in parts:
+        if x == "b" or x.startswith("b="):
+            if not done:
+                out.append(f"b={code}")
+                done = True
+            continue
+        out.append(x)
+    if not done:
+        out.append(f"b={code}")
+    return f"{path}?{'&'.join(out)}" + (hash_ + frag if hash_ else "")
+
+
+def track_music_links(text: Optional[str], code: str) -> Optional[str]:
+    """Le texte avec ce code de suivi dans chaque lien du site de partitions (les autres liens ne changent pas)."""
+    spans = _music_urls(text)
+    if not spans:
+        return text
+    out, last = [], 0
+    for a, b in spans:
+        out.append(text[last:a])
+        out.append(with_track_code(text[a:b], code))
+        last = b
+    out.append(text[last:])
+    return "".join(out)
+
+
+async def sheet_ref_of(db: AsyncSession, c: CmComment) -> Optional[str]:
+    """Référence (« compte/id ») de la publication cm du commentaire, celle de la publication principale pour une
+    version d'essai (= source_ref de la partition) ; None pour un média sans publication cm."""
+    if not c.media_id:
+        return None
+    from src.models.cm import CmPost
+    pid = (await refs_svc.posts_of_media(db, {(c.platform, c.account_id, c.media_id)})).get(
+        (c.platform, c.account_id, c.media_id))
+    if pid is None:
+        return None
+    ref, parent = (await db.execute(select(CmPost.ref, CmPost.variant_of).where(CmPost.id == pid))).one()
+    if parent is not None:
+        ref = (await db.execute(select(CmPost.ref).where(CmPost.id == parent))).scalar_one_or_none() or ref
+    return (ref or "")[:120] or None
+
+
+async def shop_drawer(db: AsyncSession, r: CmKeywordRule) -> bool:
+    """La règle est dans un tiroir de la boutique (music.chapote.fr n'a qu'un propriétaire) : tiroir personnel d'un
+    super-admin, ou organisation de settings.MUSIC_CM_ORG_IDS. Les autres tiroirs (autres clients de cm, accès
+    partagés) n'écrivent jamais dans music_track_links."""
+    from src.core.config import settings
+    from src.models.user import User
+    if r.owner_user_id is not None:
+        u = await db.get(User, r.owner_user_id)
+        return bool(u is not None and u.is_superadmin)
+    orgs = {x.strip() for x in (settings.MUSIC_CM_ORG_IDS or "").split(",") if x.strip()}
+    return r.organization_id is not None and str(r.organization_id) in orgs
+
+
+async def _reload(db: AsyncSession, *objs) -> None:
+    """Après un rollback (qui expire tout) : les objets relus, pour que l'appelant puisse encore envoyer."""
+    for o in objs:
+        await db.refresh(o)
+
+
+async def tracked_message(db: AsyncSession, r: CmKeywordRule, send: CmKeywordSend, c: CmComment,
+                          acc: InstagramAccount, message: str) -> str:
+    """Message privé dont les liens music.chapote.fr portent un code de suivi propre à la personne (?b=…), déclaré
+    dans la boutique comme POST /api/music/ingest/links (pseudo, source « cm_rule », référence de la publication) et
+    gardé sur la ligne d'envoi (un envoi repris réutilise son code). Message inchangé (lien de la vidéo) : sans lien
+    de la boutique, règle hors tiroir de la boutique (shop_drawer), message qui dépasserait DM_MAX avec le code, ou
+    déclaration impossible (le message n'est jamais bloqué). Après un échec en base, r, c et acc sont relus."""
+    if not _music_urls(message):
+        return message
+    rule_id = send.rule_id
+    from src.models.music import MusicTrackLink
+    from src.services import music_service as ms
+    try:
+        if not await shop_drawer(db, r):
+            return message
+        # Le code a toujours la même longueur : la limite d'Instagram se vérifie avant de déclarer quoi que ce soit.
+        if len(track_music_links(message, "0" * len(send.tracking_code or ms.new_track_code()))) > DM_MAX:
+            logger.info("cm : mot-clé %s, message trop long avec le code de suivi ; lien de la vidéo envoyé", rule_id)
+            return message
+        # SAVEPOINT : un échec n'annule que la déclaration, pas les objets déjà lus par l'appelant.
+        async with db.begin_nested():
+            code = send.tracking_code
+            if not code:
+                code = ms.new_track_code()
+                for _ in range(5):                   # déjà pris (très rare) : un autre
+                    if await db.get(MusicTrackLink, code) is None:
+                        break
+                    code = ms.new_track_code()
+            if await ms.register_track_link(db, code, (c.author or "").lstrip("@") or None, TRACK_SOURCE,
+                                            await sheet_ref_of(db, c)) is None:
+                raise ValueError("code de suivi invalide")
+            send.tracking_code = code
+        await db.commit()                            # déclaré avant d'envoyer
+    except Exception as e:
+        logger.warning("cm : code de suivi du mot-clé %s non déclaré (%s) ; lien de la vidéo envoyé",
+                       rule_id, type(e).__name__)
+        try:
+            await db.commit()                        # savepoint annulé : termine la transaction (rien d'écrit)
+        except Exception:
+            await db.rollback()
+            await _reload(db, r, c, acc)
+        return message
+    return track_music_links(message, code)
+
+
 async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: InstagramAccount,
                    refs: Optional[dict] = None) -> Optional[str]:
     """Réponse privée puis réponse publique ; l'envoi est noté (une fois par personne, et par publication si
@@ -382,6 +533,8 @@ async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: Instag
     except IntegrityError:                          # webhook et tâche planifiée en même temps : l'autre envoie
         await db.rollback()
         return None
+    send_id = send.id
+    message = await tracked_message(db, r, send, c, acc, message)   # lien music.chapote.fr : code propre à la personne
     err = None
     first = await first_contact(db, acc, c)          # avant l'envoi : après, la conversation existe
     try:
@@ -400,7 +553,7 @@ async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: Instag
             logger.info("cm : réponse publique du mot-clé %s non envoyée (%s)", r.id, type(e).__name__)
             await db.rollback()
     await db.rollback()
-    row = await db.get(CmKeywordSend, send.id)
+    row = await db.get(CmKeywordSend, send_id)
     if row is not None:
         row.error, row.first_contact = err, first
     await db.commit()

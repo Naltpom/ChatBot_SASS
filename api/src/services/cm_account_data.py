@@ -15,7 +15,8 @@ Supprimer les données (`preview` puis `erase`), propriétaire du compte seuleme
   - `posts="future"` : publications pas encore parties (légende, réglages, couverture, vidéo sur le serveur) ;
     `posts="all"` : en plus tout l'historique de ce compte (publiées, échouées, annulées) ;
   - toujours : chiffres, vidéos relevées, commentaires, réglages (mots-clés, assistant), le compte lui-même ;
-    il quitte ses groupes, et un groupe qui n'a plus aucun compte est supprimé avec ses partages ;
+    il quitte ses groupes, et un groupe qui n'a plus aucun compte est supprimé avec ses partages ; les liens suivis
+    de music.chapote.fr que ses mots-clés ont déclarés perdent le pseudo de la personne (code et groupe A/B gardés) ;
   - une publication commune à plusieurs comptes ne perd que la part de ce compte ;
   - le Drive n'est JAMAIS touché, sauf case cochée (`drive=True`) : alors les fichiers que Chapote y a rangés
     pour les publications supprimées (vidéo, légende, couverture, infos.json) vont à la corbeille du Drive ;
@@ -357,6 +358,14 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
     for p in whole:
         cm.remove_media(p)
         await db.delete(p)
+    # Liens suivis de la boutique déclarés par les mots-clés de ce compte (pseudo des personnes) : anonymisés avant que
+    # leurs envois (seul lien vers le compte) partent ; le code et son groupe A/B restent pour les statistiques.
+    from src.models.music import MusicTrackLink
+    from src.services.cm_keywords import TRACK_SOURCE
+    codes = select(CmKeywordSend.tracking_code).where(CmKeywordSend.platform == platform, CmKeywordSend.account_id == acc.id,
+                                                      CmKeywordSend.tracking_code.is_not(None))
+    await db.execute(update(MusicTrackLink).where(MusicTrackLink.code.in_(codes), MusicTrackLink.source == TRACK_SOURCE)
+                     .values(instagram_username=None))
     # Ce que Chapote a relevé ou réglé pour ce compte.
     for model in (CmAccountStat, CmVideo, CmComment, CmExportDay, CmKeywordSend):
         await db.execute(delete(model).where(model.platform == platform, model.account_id == acc.id))

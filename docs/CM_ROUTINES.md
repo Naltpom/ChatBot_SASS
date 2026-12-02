@@ -156,6 +156,23 @@ messages (`{url_music}`) et chaque commentaire la porte (`video_refs`). Sonde : 
 - Posts : `references: {clé: valeur}` dans `POST /posts` (clé inconnue → 400 `unknown_reference`, valeur refusée →
   400 `invalid`) et dans `PATCH /posts/{id}` (fusion ; `null` efface ; à tout statut) ; chaque post rendu porte
   `references` (les siennes).
+- **Code de suivi par personne** (02/12/2026) : quand une règle de mot-clé ENVOIE son message privé, chaque lien du
+  site de partitions (hôte de `MUSIC_URL`, music.chapote.fr) reçoit un `b=<8 hex>` propre à la personne (le `b=` de la
+  valeur posée, celui de la vidéo, est remplacé ; sinon ajouté ; `code=…`, `i=…` et le reste ne changent pas ; les
+  autres liens et la réponse publique sont intacts). Le code est déclaré dans la boutique juste avant l'envoi, comme
+  `POST /api/music/ingest/links` (même fonction, `music_service.register_track_link`, sans appel HTTP) : `instagram` =
+  pseudo sans @, `source` = `cm_rule`, `sheet_ref` = `ref` de la publication du commentaire (de la principale pour une
+  version d'essai ; aucune pour une valeur posée sur un média sans publication) ; même groupe A/B pour une personne
+  déjà tirée. Il est gardé sur la ligne d'envoi (`cm_keyword_sends.tracking_code`, `tracking_code` dans
+  `GET /inbox/keyword-rules/{id}/sends`) : un envoi repris réutilise son code. Déclaration impossible : le lien de la
+  vidéo part tel quel (le message n'est jamais bloqué), noté dans les journaux ; de même si le code ferait dépasser
+  1000 caractères au message privé (vérifié avant de déclarer). Seules les règles d'un tiroir de la boutique déclarent
+  des codes : tiroir personnel d'un super-admin, ou organisation listée dans `MUSIC_CM_ORG_IDS` ; les autres tiroirs de
+  cm envoient le lien tel quel et n'écrivent rien dans la boutique. « Supprimer les données » d'un compte efface le
+  pseudo des liens que ses règles ont déclarés (code et groupe A/B gardés pour les statistiques). L'aperçu (`…/preview`) et la liste à
+  contacter à la main montrent le lien de la vidéo : le code par personne n'existe qu'à l'envoi. La routine qui livre
+  une réponse privée en file (`pending_action`) reçoit le texte avec ce lien : elle l'envoie tel quel, sans déclarer
+  d'autre code.
 
 ### Renvoyer la vidéo d'un post : `PUT /posts/{id}/video`
 Pour un post prêt dont la vidéo n'est plus sur le serveur (l'archiver, relancer un brouillon TikTok…). Même découpage
