@@ -55,12 +55,14 @@ export interface Overview {
   series: SeriesPoint[]; accounts: Account[]; top_videos: Video[]
 }
 export type TargetStatus = 'DRAFT' | 'SCHEDULED' | 'DISPATCHING' | 'PUBLISHING' | 'AWAITING_ROUTINE' | 'ROUTINE_CLAIMED'
-  | 'PUBLISHED' | 'INBOX' | 'FAILED' | 'CANCELLED'
+  | 'PUBLISHED' | 'INBOX' | 'FAILED' | 'CANCELLED' | 'MANUAL'
 export interface Target {
   id: number; post_id: number; platform: Platform; account_id: number; account_name: string | null
   scheduled_at: string; options: Record<string, any>; status: TargetStatus; external_id: string | null
   url: string | null; fail_reason: string | null; error_message: string | null; notice: string | null
   published_at: string | null; can_edit: boolean; can_retry: boolean; can_cancel?: boolean; is_draft?: boolean
+  /** À publier à la main : publication programmée coupée pour la plateforme (Administration → Diffusion). */
+  is_manual?: boolean
 }
 export interface Post {
   id: number; org_id?: number | null; title: string; caption: string | null; file_name: string | null; video_size: number

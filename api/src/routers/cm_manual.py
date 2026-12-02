@@ -3,7 +3,7 @@
   POST /api/cm/targets/{id}/published-by-hand  {url?, published_at?}
   PUT  /api/cm/targets/{id}/link                {url?}   lien d'une publication publiée, corrigé (vide = retiré)
 
-Pour une cible prévue (SCHEDULED), ratée (FAILED) ou en brouillon TikTok (INBOX) : la personne a copié le texte et
+Pour une cible prévue (SCHEDULED), ratée (FAILED), en brouillon TikTok (INBOX) ou à publier à la main (MANUAL) : la personne a copié le texte et
 publié elle-même dans l'app du réseau. La cible passe « publiée » (lien facultatif, vérifié selon le réseau) et ne
 partira plus. La ligne est verrouillée pendant le changement : l'envoi programmé ne peut plus la prendre ensuite.
 Lien corrigé : l'identifiant de la vidéo suit le lien (TikTok, YouTube) ; la fiche vidéo de l'ancien identifiant est
@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
-from src.models.cm import CmVideo, T_FAILED, T_INBOX, T_PUBLISHED, T_SCHEDULED
+from src.models.cm import CmVideo, T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, T_SCHEDULED
 from src.models.user import User
 from src.routers.cm import (
     PublishedIn, _capture_account_scope, _get_target, _target_out, _tenant_index, get_cm_user,
@@ -32,7 +32,7 @@ from src.services import platforms
 
 router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
 
-BY_HAND = (T_SCHEDULED, T_FAILED, T_INBOX)
+BY_HAND = (T_SCHEDULED, T_FAILED, T_INBOX, T_MANUAL)   # MANUAL : à publier à la main (cm_diffusion)
 
 # Façades de compatibilité (lues par clé) : lien accepté et exemple par plateforme, depuis les adaptateurs
 # (manual_link_re / manual_link_example ; TikTok, YouTube, Instagram ; LINKS["tiktok"] est routers.cm.TIKTOK_VIDEO_RE).

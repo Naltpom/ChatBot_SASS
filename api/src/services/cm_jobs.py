@@ -51,6 +51,7 @@ from src.models.cm import (
     T_DISPATCHING,
     T_FAILED,
     T_FINAL,
+    T_MANUAL,
     T_PUBLISHED,
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
@@ -63,6 +64,7 @@ from src.models.cm import (
     IgDeletionRequest,
 )
 from src.services import cm_archive
+from src.services import cm_diffusion
 from src.services import cm_inbox
 from src.services import cm_keywords
 from src.services import cm_legal
@@ -174,6 +176,14 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
             err = cm.check_video_for(t.platform, None, post.mime_type, post.duration_sec or 0, post.video_size)
             if err:
                 raise _Fail("invalid_video", err)
+        if not await cm_diffusion.is_scheduled(db, t.platform):
+            # Publication programmée coupée pour cette plateforme (Administration → Diffusion) : rien n'est envoyé,
+            # la personne est prévenue (cm_push, type manual_due) et publie elle-même. Média gardé (cible non finale).
+            t.status = T_MANUAL
+            t.attempts = max(0, (t.attempts or 1) - 1)
+            t.notice = cm_diffusion.manual_notice(t.platform)
+            await db.commit()
+            return
         await _DISPATCH[t.platform](db, t, post)
     except _Later:
         await db.rollback()

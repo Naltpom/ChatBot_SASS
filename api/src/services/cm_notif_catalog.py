@@ -114,6 +114,10 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "La vidéo attend dans votre boîte TikTok : ouvrez TikTok pour la publier.",
               "The video is waiting in your TikTok inbox: open TikTok to post it.",
               "publications", "important", platforms=("tiktok",), bell_kind="draft", legacy="draft"),
+    NotifType("manual_due", "À publier à la main", "Post by hand",
+              "C'est l'heure d'une vidéo sur une plateforme sans publication programmée : publiez-la vous-même.",
+              "It's time for a video on a platform without scheduled posting: post it yourself.",
+              "publications", "important", quiet_when_on_site=False, bell_kind="manual"),
     NotifType("drafts_ready", "Nouvelles vidéos à valider", "New videos to review",
               "Vidéos préparées automatiquement depuis votre Drive.", "Videos prepared automatically from your Drive.",
               "publications", "info", account=False, bell_kind="drafts_ready"),
@@ -142,7 +146,7 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
 # Ancienne clé du réglage par appareil (app déjà installée, ancien site) → type du catalogue.
 LEGACY_KEYS: dict[str, str] = {t.legacy: t.key for t in TYPES.values() if t.legacy}
 # Ligne de la cloche (cm_notifications.kind) → type, pour les lignes écrites avant `data.pref`.
-BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "draft": "tiktok_inbox",
+BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "draft": "tiktok_inbox", "manual": "manual_due",
                               "comments": "comments", "messages": "messages", "storage": "storage",
                               "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
                               "invitation": "invitation", "beta_signup": "beta_signup"}

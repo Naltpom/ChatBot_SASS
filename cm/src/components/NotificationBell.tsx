@@ -20,11 +20,11 @@ import { Icon, type IconName } from './ui'
 
 const REFRESH_MS = 60_000
 const KIND_ICON: Record<NotifKind, IconName> = {
-  published: 'check', failed: 'info', draft: 'edit', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'link',
+  published: 'check', failed: 'info', draft: 'edit', manual: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'link',
   drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users',
 }
 const FALLBACK: Record<NotifKind, string> = {
-  published: '/planning', failed: '/planning', draft: '/planning', comments: '/commentaires',
+  published: '/planning', failed: '/planning', draft: '/planning', manual: '/planning', comments: '/commentaires',
   messages: '/commentaires?vue=messages', storage: '/reglages/stockage', reconnect: '/comptes',
   drafts_ready: '/a-valider', new_login: '/reglages/securite#appareils', invitation: '/partage', beta_signup: '/admin/beta',
 }
@@ -112,10 +112,15 @@ export function NotificationBell() {
   // TikTok, comptes à reconnecter ou à activer). Relu à chaque ouverture.
   const { accounts } = useSession()
   const [drafts, setDrafts] = useState(0)
+  const [byHand, setByHand] = useState(0)
   useEffect(() => {
     if (!open) return
-    getPosts(ALL, new Date(Date.now() - 30 * 864e5), new Date(Date.now() + 864e5), { status: 'inbox', limit: 200 })
-      .then(ps => setDrafts(ps.reduce((n, p) => n + p.targets.filter(x => x.status === 'INBOX').length, 0))).catch(() => {})
+    // « action » : échecs, brouillons TikTok et publications à faire à la main (Administration → Diffusion).
+    getPosts(ALL, new Date(Date.now() - 30 * 864e5), new Date(Date.now() + 864e5), { status: 'action', limit: 200 })
+      .then(ps => {
+        setDrafts(ps.reduce((n, p) => n + p.targets.filter(x => x.status === 'INBOX').length, 0))
+        setByHand(ps.reduce((n, p) => n + p.targets.filter(x => x.status === 'MANUAL').length, 0))
+      }).catch(() => {})
   }, [open])
   const todo: { key: string; icon: IconName; platform?: Platform; title: string; text: string; go: () => void }[] = []
   // Brouillons à terminer dans l'app de la plateforme (cibles INBOX, envoi en brouillon) : capacité `inboxDrafts` du
@@ -123,6 +128,8 @@ export function NotificationBell() {
   const draftsP = platformsWhere(d => d.inboxDrafts)[0], draftsText = draftsP ? CM_PLATFORMS[draftsP].drafts : undefined
   if (drafts && draftsP && draftsText) todo.push({ key: 'drafts', icon: 'clock', platform: draftsP, title: draftsText.title(drafts),
     text: draftsText.text(), go: () => { setOpen(false); nav('/planning') } })
+  if (byHand) todo.push({ key: 'manual', icon: 'clock', title: byHand > 1 ? t('{n} vidéos à publier à la main', { n: byHand }) : t('1 vidéo à publier à la main'),
+    text: t('Téléchargez la vidéo et sa miniature, copiez le texte, publiez, puis « Publié dans l’app ».'), go: () => { setOpen(false); nav('/planning') } })
   // Seulement les comptes que la personne peut reconnecter (même règle que la connexion côté serveur) : un compte
   // partagé avec elle se reconnecte chez son propriétaire, rien à faire ici.
   for (const a of accounts) {

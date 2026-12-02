@@ -1,11 +1,12 @@
 // Administration de la plateforme (/admin), réservée aux superadmins : réglages qui valent pour tous les
 // utilisateurs de Chapote CM. Coque = onglets des rubriques (shared.tsx) au-dessus de chaque page ; tableau de
-// bord = une tuile par rubrique avec son état : niveaux des notifications (/admin/notifications), textes légaux
+// bord = une tuile par rubrique avec son état : diffusion par plateforme (/admin/diffusion), niveaux des notifications (/admin/notifications), textes légaux
 // (/admin/legal), nouveautés de « Quoi de neuf » (/admin/nouveautes), bêta et lancement (/admin/beta), carnet des
 // user stories (/admin/user-stories). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
 // Le plan de lancement (/promo) n'est pas de l'administration : il n'est pas ici.
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import { PLATFORM_LABEL, type Platform } from '../../api'
 import { getAdminDashboard, type AdminDashboard, type StoryStatus } from '../../api/admin'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { locale, t } from '../../i18n'
@@ -112,6 +113,11 @@ export function AdminHome() {
                 </span>
               ))}
             </span>
+          </Tile>
+          <Tile to="/admin/diffusion">
+            {d.diffusion?.manual.length
+              ? <Pill tone="warn" dot>{t('À la main : {platforms}', { platforms: d.diffusion.manual.map(p => PLATFORM_LABEL[p as Platform] || p).join(', ') })}</Pill>
+              : <span className="small muted">{t('Publication programmée partout')}</span>}
           </Tile>
           <Tile to="/admin/notifications" metric={n.types} unit={t('types')}>
             {n.overridden
