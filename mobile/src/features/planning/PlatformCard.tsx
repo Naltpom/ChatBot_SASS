@@ -51,6 +51,9 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   const headers = useAuthHeaders()
   const st = stateOf(item)
   const inbox = item.kind === 'target' && item.status === 'INBOX'
+  // À publier à la main (publication programmée coupée pour la plateforme, Administration → Diffusion) : la fiche
+  // s'ouvre sur « Publier moi-même » (textes à copier, « Publié dans l'app »), comme un brouillon TikTok.
+  const byHand = item.kind === 'target' && item.status === 'MANUAL'
   const [editing, setEditing] = useState(false)
   const [manual, setManual] = useState(false)
   const [linkEdit, setLinkEdit] = useState(false)
@@ -67,11 +70,11 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   }
   const diffs = diffsOf(item, common)
   const when = item.kind === 'target' ? (item.published_at || item.scheduled_at) : item.at
-  const stateColor = inbox ? c.warn : st === 'failed' ? c.danger : st === 'done' ? c.ok : c.muted
+  const stateColor = inbox || byHand ? c.warn : st === 'failed' ? c.danger : st === 'done' ? c.ok : c.muted
   const name = PLATFORM_LABEL[item.platform]
-  const sub = t(inbox ? '{account} · brouillon envoyé {date}' : st === 'planned' ? '{account} · prévue {date}' : '{account} · publiée {date}',
+  const sub = t(inbox ? '{account} · brouillon envoyé {date}' : byHand ? '{account} · à publier depuis {date}' : st === 'planned' ? '{account} · prévue {date}' : '{account} · publiée {date}',
     { account: item.account_name || name, date: fmtDateTime(when) })
-  const stateText = inbox ? t('À publier dans l’app') : t(STATE_LABEL[st])
+  const stateText = inbox ? t('À publier dans l’app') : byHand ? t('À publier à la main') : t(STATE_LABEL[st])
   return (
     <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: st === 'failed' ? 1.5 : StyleSheet.hairlineWidth * 2,
       borderColor: st === 'failed' ? c.danger : c.border, overflow: 'hidden' }}>
@@ -130,7 +133,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
           ) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
           {item.kind === 'target' && editing ? <EditInline item={item} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} /> : null}
-          {item.kind === 'target' && !editing && (inbox || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual))
+          {item.kind === 'target' && !editing && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual))
             ? <ManualBox item={item as TargetItem} common={common} busy={busy} act={act} canEdit={canEdit} video={!kind || kind === 'video'}
                 onClose={item.status === 'SCHEDULED' ? () => setManual(false) : undefined} /> : null}
           {item.kind === 'target' && canEdit && !editing && !inbox ? (
@@ -143,6 +146,12 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
               {item.status === 'SCHEDULED' && !manual ? <Button small icon="copy" title={t('Publier moi-même')} disabled={busy} onPress={() => setManual(true)} /> : null}
               {item.can_retry ? <Button small kind="primary" icon="refresh" title={t('Réessayer')} disabled={busy} onPress={() => act(() => retryTarget(item.id))} /> : null}
             </Row>
+          ) : null}
+          {item.kind === 'target' && canEdit && !editing && byHand && item.can_cancel ? (
+            <View style={{ alignItems: 'flex-end', marginTop: space.sm }}>
+              <Button small kind="danger" title={t('Retirer du planning')} disabled={busy}
+                onPress={() => act(() => cancelTarget(item.id), { title: t('Retirer du planning ?'), message: t('Elle ne sera plus proposée à publier sur {name}.', { name }), ok: t('Retirer'), destructive: true })} />
+            </View>
           ) : null}
           {item.kind === 'target' && canEdit && !editing && !inbox && item.can_edit ? (
             // Action destructive à l'écart des actions principales (loi de Fitts) : plus petite, seule, en rouge.
@@ -177,7 +186,9 @@ function ManualBox({ item, common, busy, act, canEdit, onClose, video = true }: 
   const done = (url?: string) => inbox ? markPublished(item.id, url) : publishedByHand(item.id, url)
   return (
     <View style={{ gap: space.md }}>
-      {inbox
+      {item.status === 'MANUAL' && video
+        ? <Txt small>{t('C’est l’heure : téléchargez la vidéo et la miniature (en haut de la fiche), copiez le texte, publiez dans {name}, puis revenez ici.', { name })}</Txt>
+        : inbox
         ? <Txt small>{t('La vidéo est dans vos brouillons TikTok,')} <Txt small bold>{t('sans légende')}</Txt>{t(' : ouvrez l’app, collez la légende, publiez, puis revenez ici.')}</Txt>
         : <Txt small>{video ? t('Copiez le texte, publiez la vidéo vous-même dans {name}, puis revenez ici.', { name })
             : t('Copiez le texte, publiez vous-même dans {name}, puis revenez ici.', { name })}</Txt>}

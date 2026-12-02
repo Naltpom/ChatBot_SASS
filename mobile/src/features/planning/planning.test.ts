@@ -37,6 +37,10 @@ test('états et pastilles', () => {
   assert.equal(stateOf(target({ status: 'PUBLISHED' })), 'done')
   assert.equal(pillOf(target({ status: 'INBOX' })), 'draft')
   assert.equal(stateOf(target({ status: 'INBOX' })), 'planned')
+  // À publier à la main (Administration → Diffusion) : pastille orange, « à faire », note sous la ligne.
+  assert.equal(pillOf(target({ status: 'MANUAL' })), 'manual')
+  assert.equal(matchesStatus(target({ status: 'MANUAL' }), 'action'), true)
+  assert.equal(matchesStatus(target({ status: 'MANUAL' }), 'planned'), false)
 })
 
 test('titre court', () => {

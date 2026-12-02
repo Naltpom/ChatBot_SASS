@@ -4,7 +4,7 @@ import type { CalendarItem, Group, Platform } from '../../lib/api'
 
 export type State = 'done' | 'planned' | 'failed'
 /** Style de la pastille d'une plateforme : plein, pointillé, rouge, ou orange pointillé (brouillon TikTok). */
-export type Pill = State | 'draft'
+export type Pill = State | 'draft' | 'manual'
 export type Kind = 'all' | 'done' | 'planned'
 export type TargetItem = Extract<CalendarItem, { kind: 'target' }>
 export type VideoItem = Extract<CalendarItem, { kind: 'video' }>
@@ -38,9 +38,10 @@ export function searchRange(now = new Date()): [Date, Date] {
 // --- états ---
 export const isPlanned = (i: CalendarItem) => i.kind === 'target' && i.status !== 'PUBLISHED'   // brouillon TikTok : encore à publier
 export const stateOf = (i: CalendarItem): State => (i.kind === 'video' ? 'done' : i.status === 'FAILED' ? 'failed' : isPlanned(i) ? 'planned' : 'done')
-export const pillOf = (i: CalendarItem): Pill => (i.kind === 'target' && i.status === 'INBOX' ? 'draft' : stateOf(i))
+// MANUAL : à publier à la main (publication programmée coupée pour la plateforme, Administration → Diffusion).
+export const pillOf = (i: CalendarItem): Pill => (i.kind === 'target' && i.status === 'INBOX' ? 'draft' : i.kind === 'target' && i.status === 'MANUAL' ? 'manual' : stateOf(i))
 export const STATE_LABEL: Record<State, string> = { done: 'Publiée', planned: 'Programmée', failed: 'Échec' }
-export const PILL_LABEL: Record<Pill, string> = { done: 'publiée', planned: 'programmée', failed: 'échec', draft: 'brouillon TikTok' }
+export const PILL_LABEL: Record<Pill, string> = { done: 'publiée', planned: 'programmée', failed: 'échec', draft: 'brouillon TikTok', manual: 'à publier à la main' }
 export const itemKey = (i: CalendarItem) => `${i.kind}-${i.id}`
 
 /** Titre lisible : 1re ligne, sans les hashtags de fin, 80 caractères au plus. */
@@ -62,7 +63,7 @@ export function filterItems(list: CalendarItem[], platforms: Platform[] = [], ki
  *  action = échec ou brouillon TikTok à publier dans l'app (ce qui attend l'utilisateur) ;
  *  done = publiée (vidéo relevée ou cible PUBLISHED) ; planned = programmée ou en cours d'envoi (rien à faire). */
 export type StatusFilter = 'all' | 'action' | 'done' | 'planned'
-export const needsAction = (i: CalendarItem) => i.kind === 'target' && (i.status === 'FAILED' || i.status === 'INBOX')
+export const needsAction = (i: CalendarItem) => i.kind === 'target' && (i.status === 'FAILED' || i.status === 'INBOX' || i.status === 'MANUAL')
 export function matchesStatus(i: CalendarItem, f: StatusFilter): boolean {
   if (f === 'all') return true
   if (f === 'action') return needsAction(i)
@@ -128,7 +129,7 @@ export function rowSide(g: PlanGroup, fmt: (n: number) => string = String): { te
   const states = g.items.map(stateOf)
   const failed = states.filter(s => s === 'failed').length
   if (failed) return { text: `${failed} échec${failed > 1 ? 's' : ''}`, err: true }
-  if (states.every(s => s === 'planned')) return { text: g.items.some(i => pillOf(i) === 'draft') ? 'à publier' : 'programmée', err: false }
+  if (states.every(s => s === 'planned')) return { text: g.items.some(i => pillOf(i) === 'draft' || pillOf(i) === 'manual') ? 'à publier' : 'programmée', err: false }
   const views = g.items.reduce((s, i) => s + (i.kind === 'video' ? i.views || 0 : 0), 0)
   return { text: views ? `${fmt(views)} vues` : '', err: false }
 }
@@ -138,6 +139,7 @@ export function rowNote(g: PlanGroup, label: (p: Platform) => string): { text: s
   const failed = g.items.find(i => i.kind === 'target' && i.status === 'FAILED') as TargetItem | undefined
   if (failed) return { text: `${label(failed.platform)} : ${failed.error_message || 'échec de la publication'}`, tone: 'danger' }
   if (g.items.some(i => i.kind === 'target' && i.status === 'INBOX')) return { text: 'Brouillon dans l’app TikTok : à publier', tone: 'warn' }
+  if (g.items.some(i => i.kind === 'target' && i.status === 'MANUAL')) return { text: 'À publier à la main', tone: 'warn' }
   return null
 }
 
