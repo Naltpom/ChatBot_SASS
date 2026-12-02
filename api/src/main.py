@@ -42,6 +42,7 @@ from src.routers import cm_account_requests
 from src.routers import cm_passkey
 from src.routers import cm_biometric
 from src.routers import cm_manual
+from src.routers import cm_references as cm_references_router
 from src.routers import cm_exports as cm_exports_router
 from src.routers import cm_admin, cm_admin_public
 from src.routers import cm_launch as cm_launch_router
@@ -391,6 +392,7 @@ app.include_router(cm_library.router)
 # Avant cm_inbox : POST /api/cm/comments/{id}/{action} y capturerait des chemins d'étiquettes (docs/CM_FLAGS.md).
 app.include_router(cm_flags_router.router)
 app.include_router(cm_inbox.router)
+app.include_router(cm_references_router.router)
 app.include_router(cm_meta.router)
 app.include_router(cm_meta.public_router)
 app.include_router(cm_team.router)

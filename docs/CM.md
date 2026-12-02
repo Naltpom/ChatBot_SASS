@@ -793,6 +793,28 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   Admin sur le compte ; vue combinée : jugé dans l'espace du compte ; aucun : 403) ; `before` = heure du chargement de la
   liste (un commentaire relevé depuis, `created_at`, reste à traiter) ; une réponse en file pour la routine
   (`pending_action`) n'est jamais touchée. Rend `{count}`. Le front relit le compteur aussitôt (événement `cm-unread`).
+- **Deux statuts de traitement** (Nathan, 02/12/2026) :
+  - **Traité interface** = `status` (new / replied / hidden / ignored / contacted) : changé SEULEMENT par une personne
+    (site ou app, cookie de session) ou par cm lui-même (règle de mot-clé qui envoie → `contacted` ; commentaire écrit
+    par l'un de mes comptes → `ignored`). « À traiter », le compteur et « Lu » ne regardent que lui.
+  - **Traité MCP** = `agent_processed_at` / `agent_processed_by` (client : `CM_SERVICE_CLIENT`, client MCP, ou `human`)
+    / `agent_action` (flagged | replied | private_replied | hidden | skipped, la dernière) / `agent_note` : posé par
+    toute action d'un client du jeton de service ou du MCP. Avec le jeton, `POST /comments/{id}/reply|private-reply|hide`
+    font l'action sur la plateforme (ou la mettent en file pour la routine) **sans changer `status`** ; `/ignore` ne
+    fait rien d'autre que `agent_action = skipped` ; `POST /inbox/comments/read` aussi (statut inchangé) ; des
+    étiquettes posées par le jeton notent `flagged` si aucune action plus forte n'est déjà notée. « Traité » sans
+    action : `POST /api/cm/inbox/comments/{id}/agent-done` `{action?: "skipped", note?}` (jeton ou cookie) et en lot
+    `POST /api/cm/inbox/comments/agent-done` `{items: [{id, note?}]}` (≤ 200 ; ok | not_found | forbidden |
+    own_comment). Chaque commentaire porte `agent: {processed_at, by, action, note} | null` ; filtre `agent=done|todo`
+    (todo = `agent_processed_at` vide) sur `GET /inbox/comments`, `GET /inbox/videos` et `POST /inbox/comments/read`.
+    Les actions faites par cookie gardent exactement leur comportement. `GET /config` → `features.agent_status`.
+    Un `skipped` (ignore, agent-done) ou une étiquette n'écrase jamais une action plus forte déjà notée (replied,
+    private_replied, hidden). Action du jeton mise en file pour la routine puis jamais faite (routine `ok=false`,
+    étiquette « never », compte déplacé) : « Traité MCP » retiré, le commentaire revient dans `agent=todo`. « Remettre à
+    traiter » (cookie) un commentaire masqué par un agent le rend de nouveau visible et note `skipped` par `human`.
+    Une règle de mot-clé ne prend jamais un commentaire qu'un agent a masqué ou auquel il a répondu (`replied_at`,
+    `agent_action`), même s'il est resté « new ». Migration : les commentaires déjà traités avant le changement (statut
+    autre que « new ») sont notés « Traité MCP » (`by = migration`, action déduite du statut).
 - Vues de « À traiter » (components/InboxViews.tsx, choix gardé sur l'appareil) : **Fil** (+ « Tout marquer comme lu »),
   **Par vidéo** (`GET /api/cm/inbox/videos` : vidéos du périmètre ayant des commentaires à traiter, groupées par
   plateforme / compte / média, la plus récemment commentée d'abord, 50 au plus ; `media` = « plateforme:compte:média »,
@@ -857,7 +879,46 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   moins de 7 jours ; un envoi refusé est noté (historique) et pas retenté. Premier contact (la personne n'a jamais
   écrit au compte, lu par `GET /{ig}/conversations?user_id=` avant l'envoi) : le message arrive dans ses « demandes de
   messages » → réponse publique tirée de `public_replies_new` (si la règle en a) ; noté `first_contact` dans l'historique. Routes : `GET|POST /api/cm/inbox/keyword-rules`,
-  `PATCH|DELETE …/{id}`, `GET …/{id}/sends`, `GET /api/cm/inbox/keyword?rule_id=`.
+  `PATCH|DELETE …/{id}`, `GET …/{id}/sends`, `GET …/{id}/preview`, `GET /api/cm/inbox/keyword?rule_id=`.
+  Depuis le 02/12/2026 (migration `c1a0de5e5532`) :
+  - `match` : `word` (défaut, ci-dessus) ou `exact` : le commentaire, sans @mentions, émojis, ponctuation ni formules
+    de politesse (please, pls, plz, svp, stp, por favor, bitte, thanks ; casse et accents ignorés), EST l'un des mots
+    (« SHEET », « Sheet please », « @compte SHEET » ; jamais « what is this sheet music there are no bar lines »).
+  - `flags` : clés d'étiquettes (système ou du tiroir) qui déclenchent aussi la règle : mots OU étiquette posée ;
+    `words` peut alors être vide (au moins l'un des deux).
+  - Références dans les messages (`{url_music}`… : voir « Références ») : à l'enregistrement, chaque `{clé}` doit être
+    `pseudo` ou une référence du tiroir (`400 {code: "unknown_reference", key}`) ; à l'envoi, une variante dont une
+    référence n'a pas de valeur pour la publication du commentaire n'est pas utilisable ; aucune variante utilisable →
+    rien n'est envoyé ni noté (la règle enverra dès que la valeur sera posée, dans les 7 jours). Un message rendu de
+    plus de 1 000 caractères (privé) ou 300 (public) n'est pas utilisable non plus.
+  - `per_post` : une fois par personne ET par publication (`cm_keyword_sends.scope_key` = id du média). Changé sur
+    une règle existante, les envois déjà faits comptent dans la nouvelle portée (repassée à « une fois par personne » :
+    tout envoi passé compte ; passée à « par publication » : un ancien envoi compte pour le média de son commentaire).
+  - Envoi automatique : seulement si cm peut envoyer le message privé lui-même (permission « messages »), ou si une
+    routine remonte les commentaires du compte (compte « routine », Instagram officiel sans la lecture des
+    commentaires) ; sinon rien n'est tenté et la personne reste dans la liste à contacter à la main.
+  - Garde `never` : un commentaire dont les étiquettes disent « personne ne répond » n'est jamais envoyé ; une réponse
+    de règle déjà en file (`via: "rule:<id>"`) est annulée si une étiquette `never` arrive (envoi noté
+    `reply_blocked_by_flag`).
+  - Capacités : comme `inbox.act` (`effective_caps`) : un Instagram officiel sans la permission « messages » confie la
+    réponse privée à la routine (en file) au lieu de ne rien tenter.
+  - `GET …/{id}/preview` → `{will_send: [commentaire + message rendu], skipped: [commentaire + reason :
+    missing_reference:<clé> | reply_never | already_sent]}` : ce que la règle enverrait maintenant (rien n'est envoyé).
+  - `GET /inbox/keyword?rule_id=` : chaque personne porte `message` (rendu par le serveur, pseudo sans @) et
+    `missing_refs`.
+  - `GET /inbox/comments` : chaque commentaire porte `keyword: {rule_id, state} | null` (state : `will_send` (règle
+    Auto) | `manual` (règle sans Auto) | `missing_reference:<clé>` | `reply_never` | `already_sent` | `queued` | `sent`
+    | `failed:<erreur>`) et `video_refs: {clé: valeur}`.
+- **Références des publications** (`cm_ref_keys`, `cm_ref_values`, services/cm_references.py, routers/cm_references.py) :
+  une clé par tiroir (`url_music`, `[a-z][a-z0-9_]{1,39}`, jamais `pseudo`, immuable ; `kind` url | text) et une valeur
+  par publication cm (une version d'essai hérite de sa publication principale) ou par média en ligne sans publication
+  cm (anciens Reels : plateforme, compte, id du média). Un commentaire retrouve sa valeur par son média
+  (`CmTarget.external_id`, sinon `CmVideo.target_id`). Routes : `GET|POST /api/cm/references`, `PATCH|DELETE
+  /references/{id}` (propriétaire du tiroir ; 409 `reference_in_use` tant qu'un mot-clé la cite ; un commentaire ne lit
+  que les clés de son tiroir), `PUT /references/values` (lot ≤ 500 :
+  `post_id` | `ref` | `{account, media_id}`), `GET /references/missing?key=&ref_prefix=&status=` ; posts :
+  `references` dans `POST /posts`, `PATCH /posts/{id}` (fusion, null efface) et la sortie des posts.
+  `GET /config` → `features.references`. Contrat pour les routines : docs/CM_ROUTINES.md §3 bis.
 - Sans permission : message « permission en attente » (403 `permission_pending`), jamais d'échec silencieux.
 - Qui a aimé un commentaire : aucune API ne le donne. Relecture auto toutes les 15 min ; commentaires supprimés à la
   déconnexion et après 12 mois ; messages privés jamais stockés.

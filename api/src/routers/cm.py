@@ -303,7 +303,9 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "google_client_id": settings.GOOGLE_CLIENT_ID or None,
         "app_url": settings.APP_URL,
         # Fonctions ouvertes pour cette personne (étiquettes des commentaires : docs/CM_FLAGS.md §6).
-        "features": {"flags": await cm_flags.features_for(db, user)},
+        # references : références des publications (services/cm_references.py) ; agent_status : « Traité MCP »
+        # (agent_*, filtre agent=, POST /inbox/comments/{id}/agent-done), séparé du statut « Traité interface ».
+        "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
         "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),
@@ -1930,6 +1932,8 @@ class PostIn(BaseModel):
     # Version d'essai Instagram d'une publication de l'espace (Reels d'essai comparés) : une seule cible Instagram,
     # en Reel d'essai, sur un compte où la publication principale part aussi en essai.
     variant_of: Optional[int] = None
+    # Références de la publication ({clé: valeur} : clés du tiroir, GET /references), citées par les mots-clés.
+    references: Optional[dict[str, Optional[str]]] = Field(None, max_length=30)
     targets: list[TargetIn] = Field(min_length=1, max_length=MAX_TARGETS)
 
 
@@ -1958,8 +1962,30 @@ def _post_out(post: CmPost, targets: list[CmTarget], names: dict, uid: Optional[
         "asset_id": post.asset_id, "created_at": cm.iso(post.created_at), "variant_of": post.variant_of,
         "kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
         "archive": cm_archive.archive_out(post),
+        "references": {},          # rempli par _with_refs (une requête par page)
         "targets": [_target_out(t, names) for t in sorted(targets, key=lambda x: (x.scheduled_at, x.id))],
     }
+
+
+async def _with_refs(db: AsyncSession, outs: list[dict]) -> list[dict]:
+    """Références posées sur chaque publication rendue (les siennes ; une version d'essai les hérite à la lecture
+    des commentaires, pas ici)."""
+    from src.services import cm_references
+    vals = await cm_references.post_values(db, [o["id"] for o in outs if o.get("id")])
+    for o in outs:
+        o["references"] = vals.get(o.get("id"), {})
+    return outs
+
+
+def _ref_setter(request: Optional[Request]) -> str:
+    """Qui pose une valeur de référence : human (session) ou ai:<client> (jeton de service)."""
+    if request is not None and _bearer(request) is not None:
+        return f"ai:{settings.CM_SERVICE_CLIENT or 'routine'}"[:48]
+    return "human"
+
+
+def _ref_error(e) -> HTTPException:
+    return HTTPException(status.HTTP_400_BAD_REQUEST, {"code": e.code, "key": e.key, "message": e.message})
 
 
 async def _get_post(db: AsyncSession, user: User, post_id: int, *, lock: bool = False) -> tuple[CmPost, Tenant]:
@@ -2140,7 +2166,8 @@ async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: 
 
 
 @router.post("/posts")
-async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def create_post(body: PostIn, request: Request = None, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "edit")
     asset = None
@@ -2181,10 +2208,26 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
                                   [(t.platform, t.account_id) for t, _, _ in planned],
                                   owner_name=(owner.name or owner.email) if owner else None)
     rights = {"rights": body.rights, "rights_note": (body.rights_note or "").strip() or None}
+    from src.services import cm_references
+    drawer = cm_references.drawer_of(tenant)
+    try:
+        await cm_references.check_post_refs(db, drawer, body.references)
+    except cm_references.RefError as e:
+        raise _ref_error(e)
+
+    async def _refs_on(out: dict) -> dict:
+        if body.references:
+            await cm_references.set_post_refs(db, drawer, out["post_id"], body.references,
+                                              set_by=_ref_setter(request), user_id=user.id)
+            await db.commit()
+            if out.get("post"):
+                await _with_refs(db, [out["post"]])
+        return out
     if asset is not None:
-        return await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights, body.variant_of)
+        return await _refs_on(await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights,
+                                                       body.variant_of))
     if body.kind == POST_KIND_TEXT:
-        return await _create_text(db, tenant, user, title, body.caption, planned, ref, rights)
+        return await _refs_on(await _create_text(db, tenant, user, title, body.caption, planned, ref, rights))
     receiving = (await db.execute(select(func.count()).select_from(CmPost).where(
         tenant.where(CmPost), CmPost.status == POST_RECEIVING))).scalar() or 0
     if receiving >= MAX_RECEIVING:
@@ -2223,9 +2266,9 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
                         options=options, status=T_DRAFT))
     await db.commit()
     if items is not None:
-        return {"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": 0,
-                "items": [{"index": i, "part_count": -(-it["size"] // cm.PART_SIZE)} for i, it in enumerate(items)]}
-    return {"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": -(-body.video_size // cm.PART_SIZE)}
+        return await _refs_on({"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": 0,
+                               "items": [{"index": i, "part_count": -(-it["size"] // cm.PART_SIZE)} for i, it in enumerate(items)]})
+    return await _refs_on({"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": -(-body.video_size // cm.PART_SIZE)})
 
 
 async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str, caption: str, planned: list,
@@ -2333,16 +2376,30 @@ class PostPatch(BaseModel):
     archive: Optional[ArchiveIn] = None
     rights: Optional[Rights] = None
     rights_note: Optional[str] = Field(None, max_length=300)
+    # Références {clé: valeur} fusionnées (null efface une clé) ; à tout statut, comme rights.
+    references: Optional[dict[str, Optional[str]]] = Field(None, max_length=30)
 
 
 @router.patch("/posts/{post_id}")
-async def update_post(post_id: int, body: PostPatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def update_post(post_id: int, body: PostPatch, request: Request = None, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(get_cm_user)):
     """Pose une référence (« compte/id ») et, pour un conte, le bloc archive sur une publication déjà créée,
-    quel que soit son statut (même publiée). Elle est alors rangée dans le Drive comme les autres."""
+    quel que soit son statut (même publiée). Elle est alors rangée dans le Drive comme les autres.
+    `references` : valeurs des références de la publication (fusion ; null efface)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     targets = await _editable_post(db, tenant, post)
-    if body.ref is None and body.archive is None and body.rights is None and body.rights_note is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Rien à modifier : donnez « ref », « archive » ou « rights ».")
+    if body.ref is None and body.archive is None and body.rights is None and body.rights_note is None \
+            and body.references is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "Rien à modifier : donnez « ref », « archive », « rights » ou « references ».")
+    if body.references:
+        from src.services import cm_references
+        try:
+            await cm_references.set_post_refs(db, cm_references.row_drawer(post), post.id, body.references,
+                                              set_by=_ref_setter(request), user_id=user.id)
+        except cm_references.RefError as e:
+            await db.rollback()
+            raise _ref_error(e)
     if body.rights is not None:
         if body.rights != "public_domain":   # chaîne « domaine public seulement » déjà visée : refus
             for t in targets:
@@ -2360,7 +2417,8 @@ async def update_post(post_id: int, body: PostPatch, db: AsyncSession = Depends(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Référence attendue sous la forme « compte/id ».")
         await _check_ref_free(db, tenant, ref, post.id)
         post.ref = ref
-    if post.ref:
+    only_refs = body.ref is None and body.archive is None and body.rights is None and body.rights_note is None
+    if post.ref and not only_refs:          # références seules : rien à ranger de nouveau dans le Drive
         a = dict(post.archive or {})
         if body.archive is not None:
             a["conte"] = body.archive.model_dump(exclude_none=True)
@@ -2369,7 +2427,7 @@ async def update_post(post_id: int, body: PostPatch, db: AsyncSession = Depends(
             post.archive_state, post.archive_synced_at = "pending", None    # rangé au prochain passage
     await db.commit()
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names, user.id)
+    return (await _with_refs(db, [_post_out(post, targets, names, user.id)]))[0]
 
 
 @router.post("/posts/{post_id}/archive/retry")
@@ -2774,7 +2832,7 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
             if t_accs is not None and t_accs[0].allowed is not None:
                 keep = {(p, a.id) for p, a in t_accs[1]}
                 targets[pid] = [t for t in ts if (t.platform, t.account_id) in keep]
-    return [_post_out(posts[i], targets.get(i, []), names, user.id) for i in ids if i in posts]
+    return await _with_refs(db, [_post_out(posts[i], targets.get(i, []), names, user.id) for i in ids if i in posts])
 
 
 async def _visible_targets(db: AsyncSession, tenant: Tenant, post: CmPost) -> list[CmTarget]:
@@ -2975,7 +3033,7 @@ async def get_post(post_id: int, db: AsyncSession = Depends(get_db), user: User 
     total = (await db.execute(select(func.count()).select_from(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
     # `hidden_targets` : cibles sur des comptes que cette personne ne voit pas (tiroir partagé) ; le menu du planning
     # ne propose alors jamais de supprimer la publication (elle n'en connaît pas tout).
-    return {**_post_out(post, targets, names, user.id), "hidden_targets": total - len(targets)}
+    return {**(await _with_refs(db, [_post_out(post, targets, names, user.id)]))[0], "hidden_targets": total - len(targets)}
 
 
 def _only_targets(raw: Optional[str]) -> Optional[set[int]]:

@@ -7,10 +7,11 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import {
-  cancelTarget, fixLink, getAsset, getPost, markPublished, patchPost, patchTarget, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL,
+  ApiError, cancelTarget, fixLink, getAsset, getPost, getReferences, markPublished, patchPost, patchTarget, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL,
   RIGHTS_LABEL, RIGHTS_WARNING, type Rights,
-  type Asset, type CalendarItem, type Group, type Post, type Target,
+  type Asset, type CalendarItem, type Group, type Post, type RefKey, type Target,
 } from '../api'
+import { refChanges, refValueError } from '../core/references.ts'
 import { linkOk, LINK_EXAMPLE, manualTexts } from '../manual'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Icon, Msg, Sheet, type IconName } from '../components/ui'
@@ -352,6 +353,82 @@ function RightsBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }
   )
 }
 
+/** Références de la publication ({url_music}… des mots-clés : Commentaires → Mot-clé → Références) : une valeur par
+ *  clé du tiroir ; vide = pas de valeur (rien n'est envoyé par un mot-clé qui la cite). Rien sans fonction ni clé.
+ *  Version d'essai (`variant_of`) : sans valeur à elle, elle prend celle de sa publication principale (comme le serveur
+ *  pour les commentaires) ; affichée « héritée ». */
+function ReferencesBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }) {
+  const on = useSession().config?.features?.references === true
+  const [keys, setKeys] = useState<RefKey[] | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const org = post.org_id ?? null
+  useEffect(() => { if (on) getReferences(org).then(setKeys).catch(() => setKeys([])) }, [on, org])
+  const [parentRefs, setParentRefs] = useState<Record<string, string>>({})
+  useEffect(() => {
+    setParentRefs({})
+    if (on && post.variant_of) getPost(post.variant_of).then(p => setParentRefs(p.references || {})).catch(() => {})
+  }, [on, post.variant_of])
+  if (!on || !keys?.length) return null
+  const current = post.references || {}
+  // Valeur lue par un mot-clé : la sienne, sinon celle de la publication principale.
+  const shown = (k: string) => current[k] || parentRefs[k] || ''
+  const start = () => { setValues(Object.fromEntries(keys.map(k => [k.key, current[k.key] || '']))); setErr(''); setEditing(true) }
+  const bad = keys.map(k => [k, refValueError(k.kind, values[k.key] || '')] as const).find(([, e]) => e)
+  const save = async () => {
+    if (bad) return setErr(bad[1] === 'not_url' ? t('« {label} » : lien attendu (https://…).', { label: bad[0].label }) : t('« {label} » : valeur trop longue.', { label: bad[0].label }))
+    const changes = refChanges(current, values)
+    if (!Object.keys(changes).length) { setEditing(false); return }
+    setBusy(true); setErr('')
+    try { onSaved(await patchPost(post.id, { references: changes })); setEditing(false) }
+    catch (e) { setErr((e as ApiError)?.data?.message || (e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <section className="col" style={{ gap: 8 }} aria-label={t('Références')}>
+      {!editing ? (
+        <div className="col small" style={{ gap: 2 }}>
+          <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+            <span className="muted">{t('Références :')}</span>
+            {keys.every(k => !shown(k.key)) && <b>{t('aucune valeur')}</b>}
+            <button type="button" className="linkbtn" onClick={start}>{t('Modifier')}</button>
+          </div>
+          {keys.filter(k => shown(k.key)).map(k => (
+            <div key={k.key} className="row-nw" style={{ gap: 6, minWidth: 0 }}>
+              <span className="muted" style={{ flex: 'none' }}>{k.label}</span>
+              {k.kind === 'url'
+                ? <a className="ellipsis" style={{ minWidth: 0 }} href={shown(k.key)} target="_blank" rel="noreferrer">{shown(k.key)}</a>
+                : <span className="ellipsis" style={{ minWidth: 0 }}>{shown(k.key)}</span>}
+              {!current[k.key] && <span className="tiny muted" style={{ flex: 'none' }}>{t('héritée de la version principale')}</span>}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="col" style={{ gap: 8 }}>
+          {keys.map(k => (
+            <label key={k.key} className="field">
+              <span>{k.label} <code className="tiny muted">{`{${k.key}}`}</code></span>
+              <input className="input" value={values[k.key] || ''} maxLength={1000} onChange={e => setValues(v => ({ ...v, [k.key]: e.target.value }))}
+                     type={k.kind === 'url' ? 'url' : 'text'} inputMode={k.kind === 'url' ? 'url' : undefined}
+                     placeholder={parentRefs[k.key] || (k.kind === 'url' ? 'https://…' : '')}
+                     aria-invalid={!!refValueError(k.kind, values[k.key] || '')} />
+            </label>
+          ))}
+          <span className="tiny muted">{post.variant_of
+            ? t('Vide : la valeur de la version principale (si elle en a une) ; sinon un mot-clé qui la cite n’envoie rien pour cette publication.')
+            : t('Vide : pas de valeur, un mot-clé qui la cite n’envoie rien pour cette publication.')}</span>
+          {err && <Msg kind="err">{err}</Msg>}
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={save}>{busy ? t('Enregistrement…') : t('Enregistrer')}</button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditing(false)}>{t('Annuler')}</button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function EditInline({ item, onDone, onCancel }: { item: Extract<CalendarItem, { kind: 'target' }>; onDone: () => void; onCancel: () => void }) {
   const [when, setWhen] = useState(toLocalInput(new Date(item.scheduled_at)))
   // Texte modifiable (clé `editKey` du registre commun) ; libellé, champ et texte figé : registre du site.
@@ -515,6 +592,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
         ) : null}
 
         {post && <RightsBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
+        {post && <ReferencesBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
 
         {((body && shortTitle(body) !== title) || tags.length > 0) && (
           <section className="col" style={{ gap: 6 }} aria-labelledby="pub-common">

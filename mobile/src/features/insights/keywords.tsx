@@ -16,6 +16,7 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { Choice } from '../library/ui'
 import { errText } from './hooks'
 import { can } from '../../lib/platforms'
+import { ruleName, ruleWebOnly } from './logic'
 
 type G = Group & { org_id: number | null }
 
@@ -158,6 +159,15 @@ export function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, 
 }) {
   const { c } = useTheme()
   const canEdit = canEditPage && rule.can_edit !== false
+  // Réglée sur le site (étiquettes, une fois par publication, mot exact, sans mot) : pas de fiche « Modifier » ici.
+  const webOnly = ruleWebOnly(rule)
+  const words = rule.words || []
+  const settings = [
+    rule.match === 'exact' ? t('Le commentaire n’est que le mot (mot exact)') : '',
+    rule.per_post ? t('Une fois par personne et par publication') : '',
+    ...(rule.flags || []).map(f => t('Aussi sur l’étiquette « {f} »', { f })),
+    ...(rule.references || []).map(k => t('Cite la référence {k}', { k: `{${k}}` })),
+  ].filter(Boolean)
   const [edit, setEdit] = useState(false)
   const [hist, setHist] = useState(false)
   const [err, setErr] = useState('')
@@ -166,17 +176,21 @@ export function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, 
     ...rule.accounts.map(k => igAccounts.find(a => `${a.platform}:${a.id}` === k)).filter(Boolean).map(a => a!.name || a!.username || ''),
   ]
   const setAuto = async (v: boolean) => { setErr(''); try { onChanged(await updateKeywordRule(org, rule.id, { auto: v })) } catch (e) { setErr(errText(e)) } }
-  const remove = () => showDialog(t('Supprimer ce mot-clé ?'), rule.words.join(', '), [
+  const remove = () => showDialog(t('Supprimer ce mot-clé ?'), ruleName(rule), [
     { text: t('Annuler'), style: 'cancel' },
     { text: t('Supprimer'), style: 'destructive', onPress: async () => { try { await deleteKeywordRule(org, rule.id); onChanged(null) } catch (e) { setErr(errText(e)) } } },
   ])
   return (
     <Card style={{ gap: space.sm, borderColor: selected ? c.primary : undefined, borderWidth: selected ? 2 : undefined }}>
       <Row style={{ justifyContent: 'space-between' }} wrap>
-        <Row wrap style={{ flex: 1 }}>{rule.words.map(w => <Chip key={w} label={w} />)}</Row>
+        <Row wrap style={{ flex: 1 }}>
+          {words.map(w => <Chip key={w} label={w} />)}
+          {(rule.flags || []).map(f => <Chip key={`#${f}`} label={`#${f}`} />)}
+        </Row>
         <View style={{ minWidth: 90 }}><Choice label={t('Auto')} checked={rule.auto} disabled={!canEdit} onPress={() => setAuto(!rule.auto)} /></View>
       </Row>
       <Peek label={t('Où')} items={where} empty={t('aucun compte choisi')} />
+      <Peek label={t('Réglages du site')} items={settings} />
       <Peek label={t('Messages privés')} items={rule.messages} />
       <Peek label={t('Réponses publiques (conversation ouverte)')} items={rule.public_replies} empty={t('aucune')} />
       <Peek label={t('Réponses publiques (premier contact)')} items={rule.public_replies_new} empty={rule.public_replies.length ? t('les mêmes') : t('aucune')} />
@@ -185,16 +199,17 @@ export function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, 
         {rule.failed > 0 ? ` · ${rule.failed > 1 ? t('{n} envois refusés', { n: rule.failed }) : t('{n} envoi refusé', { n: rule.failed })}` : ''}
         {rule.last_sent_at ? ` · ${t('dernier envoi')} ${fmtDateTime(rule.last_sent_at)}` : ''}
       </Txt>
+      {canEdit && webOnly ? <Txt size={12} muted>{t('Réglages faits sur le site : à modifier sur le site.')}</Txt> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
       <Row wrap>
         <Button small kind={selected ? 'primary' : 'secondary'} icon="users" title={t('À contacter')} onPress={onSelect} />
         {rule.sent > 0 || rule.failed > 0 ? <Button small kind="ghost" icon="clock" title={t('Historique')} onPress={() => setHist(h => !h)} /> : null}
-        {canEdit ? <Button small kind="ghost" icon="edit" title={t('Modifier')} onPress={() => setEdit(true)} /> : null}
+        {canEdit && !webOnly ? <Button small kind="ghost" icon="edit" title={t('Modifier')} onPress={() => setEdit(true)} /> : null}
         {canEdit ? <Button small kind="ghost" icon="trash" title={t('Supprimer')} onPress={remove} /> : null}
       </Row>
       {hist ? <History org={org} rule={rule} /> : null}
-      <RuleSheet visible={edit} rule={rule} igAccounts={editAccounts} groups={editGroups} onClose={() => setEdit(false)}
-        onSave={async b => { onChanged(await updateKeywordRule(org, rule.id, b)); setEdit(false) }} />
+      {!webOnly ? <RuleSheet visible={edit} rule={rule} igAccounts={editAccounts} groups={editGroups} onClose={() => setEdit(false)}
+        onSave={async b => { onChanged(await updateKeywordRule(org, rule.id, b)); setEdit(false) }} /> : null}
     </Card>
   )
 }

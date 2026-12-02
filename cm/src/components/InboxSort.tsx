@@ -11,6 +11,7 @@ import { getFlagSummary, type Flag } from '../api/etiquettes'
 import { chipText, flagForKey, flagTone, keyedFlags, sortFlags, toggleFlag } from '../core/flags.ts'
 import { CommentCard } from './CommentCard'
 import { errText, flagLabel, flagValueLabel, loadCatalog, saveCommentFlags } from './Flags'
+import { keepListFields } from './comment-merge'
 import { Empty, Icon, Msg, Skeleton } from './ui'
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
@@ -114,7 +115,7 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
     const c = cur, o = org
     setFate(f => ({ ...f, [c.id]: 'sorted' })); next()
     saveCommentFlags(o, c, choice, known)
-      .then(n => { setQueue(q => q.map(x => (x.id === n.id ? n : x))); refreshUnread() })
+      .then(n => { setQueue(q => q.map(x => (x.id === n.id ? keepListFields(x, n) : x))); refreshUnread() })
       .catch(e => { setErr(errText(e)); setFate(f => { const { [c.id]: _, ...rest } = f; return rest }) })
   }
 

@@ -417,10 +417,15 @@ async def move_account(db: AsyncSession, platform: str, acc, dest, by_user_id: i
     # /routine/actions) ; erreur visible sur le commentaire. Un POST .../done tardif de l'ancienne routine reçoit 404.
     of_acc = (CmComment.platform == platform, CmComment.account_id == acc.id)
     if old_drawer != cm_flags.row_drawer(acc):
-        await db.execute(update(CmComment).where(
-            *of_acc, func.coalesce(cast(CmComment.pending_action, Text), "null") != "null")
-            .values(pending_action=null(), action_error=ACCOUNT_MOVED)
-            .execution_options(synchronize_session="fetch"))
+        # Une par une (peu nombreuses) : « Traité MCP » de l'agent retiré, envoi d'une règle de mot-clé noté en échec
+        # (services/cm_inbox.cancel_queued).
+        from src.services import cm_inbox
+        queued = (await db.execute(select(CmComment).where(
+            *of_acc, func.coalesce(cast(CmComment.pending_action, Text), "null") != "null"))).scalars().all()
+        for qc in queued:
+            await cm_inbox.cancel_queued(db, qc, ACCOUNT_MOVED)
+            qc.pending_action = null()
+        await db.flush()
     # Commentaires reçus : dans le tiroir du compte, comme le compte ; étiquettes de l'ancien tiroir retirées.
     await db.execute(update(CmComment).where(*of_acc)
                      .values(owner_user_id=acc.owner_user_id, organization_id=acc.organization_id)

@@ -1,8 +1,9 @@
 // Calculs sans interface des écrans Commentaires, Stats, Vidéos et Fiche vidéo (testés avec Node) :
 // regroupement des commentaires par vidéo, échelle et tracés de la courbe, carte des créneaux,
 // état d'un compte, totaux. Jamais d'import de react-native ici.
-import type { Account, Comment, CommentStatus, DetailedStats, Platform, SeriesPoint } from '../../lib/api'
+import type { Account, Comment, CommentStatus, DetailedStats, KeywordRule, Platform, SeriesPoint } from '../../lib/api'
 import { appPlatform, PLATFORM_IDS, can } from '../../lib/platforms.ts'
+import { agentActionLabel, agentBy } from '../../core/references.ts'
 
 // ——— Commentaires ———
 
@@ -49,6 +50,27 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 
 export const dmName = (who: string | null | undefined, platform?: string | null) =>
   !who ? '' : appPlatform(platform)?.dm?.handle === 'name' ? who : `@${who.replace(/^@/, '')}`
 
+// ——— « Traité MCP » et règles de mot-clé réglées sur le site ———
+
+/** Badge « Traité MCP » d'un commentaire (lecture seule) : null tant qu'aucun agent ne l'a traité. Indépendant du
+ *  statut de l'interface (« Traité », « Répondu »… : seulement une personne ou cm). `action` : libellé français (clé de
+ *  traduction) ; `by` : nom du client, null pour une personne (« human ») ou inconnu. */
+export function agentBadge(c: Pick<Comment, 'agent'>): { action: string | null; by: string | null; note: string | null; at: string } | null {
+  const a = c.agent
+  if (!a || !a.processed_at) return null
+  return { action: agentActionLabel(a.action), by: agentBy(a), note: a.note || null, at: a.processed_at }
+}
+
+/** Règle avec des réglages que l'app ne sait pas modifier (étiquettes qui déclenchent, une fois par publication, mot
+ *  exact) : en lecture seule ici (« à modifier sur le site »), pour que la fiche de l'app ne les perde ni ne bloque
+ *  (une règle déclenchée par étiquette peut n'avoir aucun mot). Auto et Supprimer restent permis. */
+export const ruleWebOnly = (r: Pick<KeywordRule, 'words' | 'flags' | 'per_post' | 'match'>) =>
+  !!(r.flags?.length || r.per_post || (r.match && r.match !== 'word') || !r.words?.length)
+
+/** Nom d'une règle (titre de la confirmation de suppression…) : ses mots, sinon ses étiquettes. */
+export const ruleName = (r: Pick<KeywordRule, 'words' | 'flags'>) =>
+  (r.words?.length ? r.words : (r.flags || []).map(f => `#${f}`)).join(', ')
+
 export type CommentActionId = 'reply' | 'private' | 'tiktok' | 'copy' | 'dm' | 'hide' | 'done' | 'reopen' | 'profile'
 export interface CommentAction { id: CommentActionId; label: string; danger?: boolean }
 
@@ -56,13 +78,17 @@ export interface CommentAction { id: CommentActionId; label: string; danger?: bo
 export function commentActions(c: Comment, keyword: boolean): { main: CommentAction | null; more: CommentAction[] } {
   // Capacités du registre partagé : réponse privée (repli), commentaires lisibles par l'API (sinon : répondre dans
   // l'app de la plateforme, action « tiktok » ; plateforme inconnue de l'app : réponse possible, comme avant).
-  const canPrivate = (c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)) && c.status !== 'contacted'
+  // Mode mot-clé : une référence du message sans valeur (missing_refs) bloque l'envoi et la copie ; `message: null`
+  // (serveur récent, champ présent) aussi : aucune variante utilisable, même sans référence manquante (message trop
+  // long une fois rempli). `message` absent (serveur plus ancien) : repli sur le modèle, comme avant.
+  const blocked = keyword && (!!c.missing_refs?.length || c.message === null)
+  const canPrivate = (c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)) && c.status !== 'contacted' && !blocked
   const api = can(c.platform, 'comments', true), inApp = appPlatform(c.platform)?.replyInApp
   const all: CommentAction[] = []
   if (api && c.status !== 'replied' && !keyword) all.push({ id: 'reply', label: 'Répondre' })
   if (canPrivate) all.push({ id: 'private', label: 'Réponse privée' })
   if (inApp && c.video_url) all.push({ id: 'tiktok', label: inApp })
-  if (keyword) all.push({ id: 'copy', label: 'Copier le message' })
+  if (keyword && !blocked) all.push({ id: 'copy', label: 'Copier le message' })
   if (keyword && c.dm_url) all.push({ id: 'dm', label: 'Écrire sur Instagram' })
   if (c.status === 'new' && api) all.push({ id: 'hide', label: 'Masquer le commentaire', danger: true })
   if (c.status === 'new') all.push({ id: 'done', label: keyword ? 'Marquer comme contacté' : 'Marquer comme traité' })

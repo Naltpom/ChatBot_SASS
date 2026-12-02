@@ -9,6 +9,7 @@ import { webClient } from './version'
 import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
 import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, platformsWhere, type PlatformWith, type PostKind } from './core/platforms.ts'
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
+import type { CommentAgent, RefKind } from './core/references.ts'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
@@ -72,11 +73,18 @@ export interface Post {
   kind?: PostKind; item_count?: number | null
   /** GET /posts/{id} : cibles sur des comptes que cette personne ne voit pas (tiroir partagé). */
   hidden_targets?: number
+  /** Valeurs des références de la publication ({clé: valeur}), citées par les mots-clés ({url_music}). */
+  references?: Record<string, string>
+  /** Version d'essai Instagram : la publication principale (ses références valent pour celle-ci tant qu'elle n'a pas
+   *  les siennes). */
+  variant_of?: number | null
 }
 export type Rights = 'public_domain' | 'protected' | 'unknown'
 export const RIGHTS_LABEL: Record<Rights, string> = { public_domain: 'Domaine public', protected: 'Œuvre protégée', unknown: 'Droits inconnus' }
 export const RIGHTS_WARNING = '⚠️ Œuvre protégée : risque de réclamation de droits d’auteur (Content ID, son coupé, vidéo bloquée).'
-export const patchPost = (id: number, body: { rights?: Rights; rights_note?: string }) => send<Post>('PATCH', `/api/cm/posts/${id}`, body)
+/** `references` : fusion (null efface une clé), à tout statut comme les droits. */
+export const patchPost = (id: number, body: { rights?: Rights; rights_note?: string; references?: Record<string, string | null> }) =>
+  send<Post>('PATCH', `/api/cm/posts/${id}`, body)
 export const setYoutubeAccount = (org: number | null, id: number, body: { public_domain_only: boolean }) =>
   send<Account>('PATCH', `/api/cm/accounts/youtube/${id}${q(org)}`, body)
 export type CmRole = 'admin' | 'editor' | 'viewer'
@@ -145,7 +153,13 @@ export interface Config {
   stats_metrics?: Partial<Record<Platform, Metric[]>>
   /** Fonctions ouvertes à la personne connectée ; `flags` : étiquettes des commentaires (docs/CM_FLAGS.md). Absent :
    *  fermé. */
-  features?: { flags?: boolean }
+  features?: {
+    flags?: boolean
+    /** Références des publications ({url_music}… dans les mots-clés : GET /references, PATCH /posts references). */
+    references?: boolean
+    /** « Traité MCP » (agent_*) séparé du statut « Traité interface » : champ `agent`, filtre `agent=done|todo`. */
+    agent_status?: boolean
+  }
 }
 export interface Creator {
   nickname: string | null; username: string | null; avatar_url: string | null; privacy_level_options: string[]
@@ -605,7 +619,19 @@ export interface Comment {
   classified_at?: string | null
   /** Écrit par l'un de mes comptes connectés : jamais d'étiquette. */
   own?: boolean
+  /** « Traité MCP » : dernière action d'un agent (jeton de service, MCP) ; null : pas encore. Indépendant de `status`
+   *  (« Traité interface », changé seulement par une personne ou par cm). */
+  agent?: CommentAgent | null
+  /** Références de la publication du commentaire ({url_music: …}). */
+  video_refs?: Record<string, string>
+  /** Règle de mot-clé qui le concerne et son état (core/references.ts → keywordState). */
+  keyword?: { rule_id: number; state: string } | null
+  /** Liste « À contacter » d'une règle : message prêt à envoyer (rendu par le serveur), ou null si des références
+   *  manquent (`missing_refs`). */
+  message?: string | null
+  missing_refs?: string[]
 }
+export type { AgentAction, CommentAgent, RefKind } from './core/references.ts'
 export interface Conversation { id: string; with: string | null; with_id: string | null; updated_at: string | null; last: string | null; last_from_me: boolean }
 export interface DmMessage { id: string; text: string | null; at: string | null; from_me: boolean; from: string | null }
 /** Compteur de l'onglet Commentaires ; `off` = réglages de notifications coupés (« messages », « instagram:9:comments »…). */
@@ -618,7 +644,9 @@ export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/i
 /** Filtres d'étiquettes : `flags` (au moins une de ces clés, séparées par des virgules), `no_flags` (aucune de
  *  celles-ci), `unclassified=1` (à classer), `unconfirmed=1` (une pose d'IA à confirmer). */
 export interface FlagFilter { flags?: string; no_flags?: string; unclassified?: '1'; unconfirmed?: '1' }
-export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string } & FlagFilter) =>
+/** `todo` : pas encore « Traité MCP » (case « Masquer les traités MCP ») ; `done` : traités par un agent. */
+export type AgentFilter = 'todo' | 'done'
+export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string; agent?: AgentFilter } & FlagFilter) =>
   callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)
 /** Vidéo qui a des commentaires à traiter (vue « Par vidéo », tri « Un par un ») ; `media` = clé de filtre
  *  (« plateforme:compte:média ») pour getCommentsPage et markCommentsRead. */
@@ -626,11 +654,11 @@ export interface InboxVideo {
   media: string; platform: Platform; account_id: number; account_name: string | null; media_id: string; new: number
   last_at: string | null; video_id: number | null; title: string | null; thumbnail_url: string | null; url: string | null; published_at: string | null
 }
-export const getInboxVideos = (s: ScopeArg) => call<InboxVideo[]>(`/api/cm/inbox/videos${q(s)}`)
+export const getInboxVideos = (s: ScopeArg, agent?: AgentFilter) => call<InboxVideo[]>(`/api/cm/inbox/videos${q(s, { agent })}`)
 /** « Lu » en lot sur le périmètre affiché (comptes où je peux agir) : `ids`, une vidéo (`media`), et `before` = heure du
  *  chargement de la liste (un commentaire arrivé depuis reste à traiter). `filter` : le filtre d'étiquettes du fil
  *  (« Tout marquer comme lu » sur un filtre), envoyé dans le corps et, à l'identique, dans l'adresse. */
-export const markCommentsRead = (s: ScopeArg, body: { ids?: number[]; media?: string; before?: string } = {}, filter: FlagFilter = {}) =>
+export const markCommentsRead = (s: ScopeArg, body: { ids?: number[]; media?: string; before?: string; agent?: AgentFilter } = {}, filter: FlagFilter = {}) =>
   send<{ count: number }>('POST', `/api/cm/inbox/comments/read${q(s, { ...filter })}`, {
     ...body,
     ...(filter.flags ? { flags: filter.flags } : {}), ...(filter.no_flags ? { no_flags: filter.no_flags } : {}),
@@ -645,16 +673,38 @@ export const commentAction = (org: number | null, id: number, action: 'reply' | 
 export const getKeyword = (s: ScopeArg, word: string) => call<Comment[]>(`/api/cm/inbox/keyword${q(s, { word })}`)
 export const getRulePeople = (org: number | null, rule_id: number) => call<Comment[]>(`/api/cm/inbox/keyword${q(org, { rule_id })}`)
 // Réponses automatiques par mot-clé : variantes tirées au hasard, une fois par personne ; comptes et groupes visés toujours choisis.
+/** `word` : le mot n'importe où dans le commentaire (mot entier) ; `exact` : le commentaire n'est que ce mot (sans
+ *  @mentions, émojis, ponctuation ni « please, svp, merci… »). */
+export type KeywordMatch = 'word' | 'exact'
 export interface KeywordRule {
   id: number; words: string[]; messages: string[]; public_replies: string[]; public_replies_new: string[]; accounts: string[]; groups: number[]; auto: boolean
   sent: number; failed: number; last_sent_at: string | null; created_at: string | null
   /** Permission « mots-clés » sur tout ce qu'elle vise (sinon lecture seule) */
   can_edit: boolean
+  /** Absents d'un serveur plus ancien : word, [], false. */
+  match?: KeywordMatch
+  /** Étiquettes qui déclenchent aussi la règle (mots OU étiquette posée). */
+  flags?: string[]
+  /** Une fois par personne ET par publication (sinon une fois par personne). */
+  per_post?: boolean
+  /** Références citées par ses messages ({url_music}…). */
+  references?: string[]
 }
 export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'messages' | 'public_replies' | 'public_replies_new' | 'auto' | 'accounts' | 'groups'>
+  & { match?: KeywordMatch; flags?: string[]; per_post?: boolean }
 export interface KeywordSend { id: number; author: string | null; comment_id: number | null; comment: string | null; account: string; sent_at: string; error: string | null
   /** true : jamais écrit avant (message dans ses « demandes de messages ») ; null : inconnu */
-  first_contact: boolean | null }
+  first_contact: boolean | null
+  /** Règle « par publication » : le média concerné. */
+  scope?: string | null }
+/** Ce que la règle enverrait maintenant (rien n'est envoyé) : messages rendus, et les commentaires écartés avec leur
+ *  raison (missing_reference:<clé> | reply_never | already_sent…, core/references.ts → skipReason). */
+export interface KeywordPreview {
+  rule_id: number; auto: boolean
+  will_send: (Comment & { message: string })[]
+  skipped: (Comment & { reason: string })[]
+}
+export const getKeywordPreview = (org: number | null, id: number) => call<KeywordPreview>(`/api/cm/inbox/keyword-rules/${id}/preview${q(org)}`)
 export const getKeywordRules = (org: number | null) => call<KeywordRule[]>(`/api/cm/inbox/keyword-rules${q(org)}`)
 export const createKeywordRule = (org: number | null, body: KeywordRuleIn) => send<KeywordRule>('POST', `/api/cm/inbox/keyword-rules${q(org)}`, body)
 export const updateKeywordRule = (org: number | null, id: number, body: Partial<KeywordRuleIn>) =>
@@ -663,6 +713,23 @@ export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: 
 /** Comptes et groupes que je peux viser (permission « mots-clés » du partage). */
 export const getKeywordTargets = (org: number | null) => call<{ accounts: string[]; groups: number[] }>(`/api/cm/inbox/keyword-targets${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
+
+// Références des publications (docs/CM.md « Références ») : une clé du tiroir, une valeur par publication.
+export interface RefKey {
+  id: number; key: string; label: string; kind: RefKind; description: string | null
+  /** Mots-clés dont un message cite {key} (suppression refusée tant qu'il y en a). */
+  used_by_rules: number[]
+  /** Publications du tiroir sans valeur. */
+  missing_count: number; created_at?: string | null
+}
+export const getReferences = (org: number | null) => call<RefKey[]>(`/api/cm/references${q(org)}`)
+export const createReference = (org: number | null, body: { key: string; label?: string; kind: RefKind; description?: string | null }) =>
+  send<RefKey>('POST', `/api/cm/references${q(org)}`, body)
+/** Libellé et description seulement : la clé ne change jamais (les messages qui la citent restent valables). */
+export const updateReference = (org: number | null, id: number, body: { label?: string; description?: string | null }) =>
+  send<RefKey>('PATCH', `/api/cm/references/${id}${q(org)}`, body)
+/** 409 reference_in_use {rules} tant qu'un mot-clé la cite. */
+export const deleteReference = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/references/${id}${q(org)}`)
 /** Messages privés : Instagram (défaut) ou Messenger d'une Page Facebook. */
 /** Plateformes à messages privés (capacité `dm` du registre commun : Instagram, Pages Facebook). */
 export type DmPlatform = PlatformWith<'dm'>

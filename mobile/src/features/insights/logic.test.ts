@@ -4,6 +4,7 @@ import type { Comment, SeriesPoint } from '../../lib/api'
 import {
   absoluteUrl, accountState, applyChanges, byVideo, chartModel, chartSummary, commentActions, engagement, heatmap,
   isOwnUrl, nearestIndex, niceStep, personalize, share, sortLabel, sumField, dmName, CHART_PLATFORMS,
+  agentBadge, ruleName, ruleWebOnly,
 } from './logic.ts'
 
 const cm = (o: Partial<Comment>): Comment => ({
@@ -147,4 +148,42 @@ test('URL de l’API', () => {
   assert.equal(isOwnUrl('https://cm.chapote.fr', 'https://cm.chapote.fr.evil/api'), false)
   assert.equal(sortLabel('Vues', true, 'desc'), 'Vues ↓')
   assert.equal(sortLabel('Vues', false, 'desc'), 'Vues')
+})
+
+test('agentBadge : « Traité MCP » lu dans agent, indépendant du statut', () => {
+  assert.equal(agentBadge(cm({})), null)
+  assert.equal(agentBadge(cm({ agent: null })), null)
+  assert.deepEqual(agentBadge(cm({ status: 'new', agent: { processed_at: '2026-12-02T10:00:00Z', by: 'claude-cloud', action: 'skipped', note: 'déjà vu' } })),
+    { action: 'rien à faire', by: 'claude-cloud', note: 'déjà vu', at: '2026-12-02T10:00:00Z' })
+  assert.equal(agentBadge(cm({ agent: { processed_at: 'x', by: null, action: 'private_replied' } }))!.action, 'réponse privée')
+  assert.equal(agentBadge(cm({ agent: { processed_at: 'x', by: null, action: 'nouvelle' } }))!.action, null)
+  // Agent-done posé depuis le site ou l'app (cookie) : by = « human », pas de nom de client affiché.
+  assert.equal(agentBadge(cm({ agent: { processed_at: 'x', by: 'human', action: 'skipped' } }))!.by, null)
+})
+
+test('ruleWebOnly : étiquettes, une fois par publication, mot exact ou sans mot = lecture seule', () => {
+  assert.equal(ruleWebOnly({ words: ['BETA'] }), false)
+  assert.equal(ruleWebOnly({ words: ['BETA'], match: 'word', flags: [], per_post: false }), false)
+  assert.equal(ruleWebOnly({ words: [], flags: ['demande_partition'] }), true)
+  assert.equal(ruleWebOnly({ words: ['SHEET'], per_post: true }), true)
+  assert.equal(ruleWebOnly({ words: ['SHEET'], match: 'exact' }), true)
+  assert.equal(ruleWebOnly({ words: [] }), true)
+  assert.equal(ruleName({ words: [], flags: ['demande_partition'] }), '#demande_partition')
+  assert.equal(ruleName({ words: ['SHEET', 'PDF'], flags: ['x'] }), 'SHEET, PDF')
+})
+
+test('commentActions : une référence sans valeur bloque réponse privée et copie (mot-clé)', () => {
+  const ok = commentActions(cm({ can_private_reply: true }), true)
+  assert.equal(ok.main?.id, 'private')
+  const blocked = commentActions(cm({ can_private_reply: true, missing_refs: ['url_music'] }), true)
+  assert.notEqual(blocked.main?.id, 'private')
+  assert.ok(![blocked.main, ...blocked.more].some(a => a && (a.id === 'private' || a.id === 'copy')))
+  // Hors mode mot-clé, missing_refs n'a pas d'effet.
+  assert.equal(commentActions(cm({ can_private_reply: true, missing_refs: ['url_music'] }), false).more.some(a => a.id === 'private'), true)
+  // message: null sans référence manquante (trop long une fois rempli, serveur récent) : bloqué aussi.
+  const tooLong = commentActions(cm({ can_private_reply: true, message: null, missing_refs: [] }), true)
+  assert.ok(![tooLong.main, ...tooLong.more].some(a => a && (a.id === 'private' || a.id === 'copy')))
+  // message absent (serveur plus ancien) : repli sur le modèle, rien n'est bloqué.
+  assert.equal(commentActions(cm({ can_private_reply: true }), true).more.some(a => a.id === 'copy'), true)
+  assert.equal(commentActions(cm({ can_private_reply: true, message: 'Bonjour' }), true).main?.id, 'private')
 })

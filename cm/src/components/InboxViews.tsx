@@ -8,11 +8,13 @@
 // Étiquettes (docs/CM_FLAGS.md) : filtre du fil (Toutes · À classer · À confirmer · avec une étiquette · sans une
 // étiquette, gardé dans l'adresse : ?cetiq=), suivi par « Tout marquer comme lu » ; la 4e vue « Trier » est dans
 // components/InboxSort.tsx.
+// « Masquer les traités MCP » (fonction `agent_status`, case de l'onglet : pages/Comments.tsx) : `agent = 'todo'` passé
+// aux trois vues (commentaires pas encore traités par un agent) et suivi par « Tout marquer comme lu ».
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ApiError, commentAction, getCommentsPage, getInboxVideos, markCommentsRead, PLATFORM_LABEL, refreshUnread,
-  type Comment, type FlagFilter, type InboxVideo,
+  type AgentFilter, type Comment, type FlagFilter, type InboxVideo,
 } from '../api'
 import { getFlags, type Flag } from '../api/etiquettes'
 import { CommentCard } from './CommentCard'
@@ -43,8 +45,8 @@ function flagQuery(filter: string): FlagFilter {
 
 /** Le fil (toute la boîte, ou une vidéo avec `video`). `total` : nombre de commentaires à traiter du périmètre, pour le
  *  bouton « Tout marquer comme lu (N) ». */
-export function InboxFeed({ canEdit, total, video, onBack, onRead }:
-  { canEdit: boolean; total?: number | null; video?: InboxVideo; onBack?: () => void; onRead?: () => void }) {
+export function InboxFeed({ canEdit, total, video, onBack, onRead, agent }:
+  { canEdit: boolean; total?: number | null; video?: InboxVideo; onBack?: () => void; onRead?: () => void; agent?: AgentFilter }) {
   const { scope } = useSession()
   const [st, setSt] = useState('todo')
   const list = useListState<'recent' | 'likes'>('recent', () => 'desc', 'c')
@@ -56,8 +58,8 @@ export function InboxFeed({ canEdit, total, video, onBack, onRead }:
   const setFlagFilter = (v: string) => setParams(prev => { const p = new URLSearchParams(prev); if (v) p.set(FLAG_PARAM, v); else p.delete(FLAG_PARAM); return p }, { replace: true })
   const fq = flagQuery(flagFilter)
   const usable = (catalog.data || []).filter(f => f.status === 'active' || f.status === 'proposed')
-  const opts = { status: st, q: list.q || undefined, sort: list.sort, order: list.order, media: video?.media, ...fq }
-  const fkey = JSON.stringify(fq)
+  const opts = { status: st, q: list.q || undefined, sort: list.sort, order: list.order, media: video?.media, agent, ...fq }
+  const fkey = JSON.stringify(fq) + (agent || '')
   const first = useLoad(s => getCommentsPage(s, opts), [st, list.q, list.sort, list.order, video?.media, fkey])
   const pages = useMorePages(first.data, cursor => getCommentsPage(scope, { ...opts, cursor }), [scope, st, list.q, list.sort, list.order, video?.media, fkey])
   const [changed, setChanged] = useState<Record<number, Comment | null>>({})
@@ -68,12 +70,12 @@ export function InboxFeed({ canEdit, total, video, onBack, onRead }:
   const [msg, setMsg] = useState('')
   const items = (pages.items || []).map(c => (c.id in changed ? changed[c.id] : c)).filter(Boolean) as Comment[]
   const shown = st === 'todo' ? items.filter(c => c.status === 'new' || c.pending) : items
-  // Avec un filtre d'étiquettes, le total du périmètre ne vaut plus : pas de nombre.
-  const left = flagFilter ? null : video ? video.new : total
+  // Avec un filtre (étiquettes, traités MCP masqués), le total du périmètre ne vaut plus : pas de nombre.
+  const left = flagFilter || agent ? null : video ? video.new : total
   const readAll = async () => {
     const n = left ?? shown.length
     const ok = await confirmDialog({
-      message: flagFilter
+      message: flagFilter || agent
         ? t('Marquer comme lus les commentaires à traiter de ce filtre ?')
         : video
         ? t('Marquer comme lus les commentaires à traiter de « {title} » ?', { title: video.title || t('Sans titre') })
@@ -83,7 +85,7 @@ export function InboxFeed({ canEdit, total, video, onBack, onRead }:
     if (!ok) return
     setBusy(true); setMsg('')
     try {
-      const r = await markCommentsRead(scope, { media: video?.media, before: loadedAt.current }, fq)
+      const r = await markCommentsRead(scope, { media: video?.media, before: loadedAt.current, ...(agent ? { agent } : {}) }, fq)
       setMsg(r.count > 1 ? t('{n} commentaires marqués comme lus.', { n: r.count }) : t('{n} commentaire marqué comme lu.', { n: r.count }))
       setChanged({}); first.reload(); refreshUnread(); onRead?.()
     } catch (e) { setMsg(errText(e)) } finally { setBusy(false) }
@@ -169,10 +171,10 @@ function VideoLine({ v }: { v: InboxVideo }) {
 }
 
 /** Les vidéos qui ont des commentaires à traiter ; un clic ouvre leur fil. */
-export function InboxByVideo({ canEdit, onRead }: { canEdit: boolean; onRead?: () => void }) {
-  const videos = useLoad(s => getInboxVideos(s))
+export function InboxByVideo({ canEdit, onRead, agent }: { canEdit: boolean; onRead?: () => void; agent?: AgentFilter }) {
+  const videos = useLoad(s => getInboxVideos(s, agent), [agent])
   const [open, setOpen] = useState<InboxVideo | null>(null)
-  if (open) return <InboxFeed canEdit={canEdit} video={open} onBack={() => { setOpen(null); videos.reload() }} onRead={() => { onRead?.(); setOpen(null); videos.reload() }} />
+  if (open) return <InboxFeed canEdit={canEdit} video={open} agent={agent} onBack={() => { setOpen(null); videos.reload() }} onRead={() => { onRead?.(); setOpen(null); videos.reload() }} />
   return (
     <>
       {videos.error && <Msg kind="err">{videos.error}</Msg>}
@@ -206,9 +208,9 @@ type Fate = 'read' | 'replied' | 'skipped'
 
 /** Tri rapide : un commentaire à la fois, vidéo par vidéo (la plus récemment commentée d'abord), les plus récents
  *  d'abord dans chaque vidéo. Les commentaires sont chargés au fil de l'eau (une page de 30, vidéo après vidéo). */
-export function InboxOneByOne({ canEdit, onRead }: { canEdit: boolean; onRead?: () => void }) {
+export function InboxOneByOne({ canEdit, onRead, agent }: { canEdit: boolean; onRead?: () => void; agent?: AgentFilter }) {
   const { scope, orgOf } = useSession()
-  const videos = useLoad(s => getInboxVideos(s))
+  const videos = useLoad(s => getInboxVideos(s, agent), [agent])
   const [queue, setQueue] = useState<Comment[]>([])
   const [pos, setPos] = useState(0)
   const [fate, setFate] = useState<Record<number, Fate>>({})
@@ -237,13 +239,13 @@ export function InboxOneByOne({ canEdit, onRead }: { canEdit: boolean; onRead?: 
         const v = list[s.vi]
         if (!v) { s.done = true; setEnded(true); break }
         if (s.started && !s.cursor) { s.vi++; s.started = false; continue }
-        const page = await getCommentsPage(scope, { status: 'todo', media: v.media, sort: 'recent', order: 'desc', cursor: s.cursor })
+        const page = await getCommentsPage(scope, { status: 'todo', media: v.media, sort: 'recent', order: 'desc', cursor: s.cursor, agent })
         s.started = true; s.cursor = page.next
         const fresh = page.items.filter(c => c.status === 'new' && !c.pending)
         if (fresh.length) { setQueue(q => [...q, ...fresh.filter(c => !q.some(x => x.id === c.id))]); break }
       }
     } catch (e) { setErr(errText(e)) } finally { s.loading = false }
-  }, [list, scope])
+  }, [list, scope, agent])
 
   // Toujours quelques commentaires d'avance.
   useEffect(() => { if (videos.data && queue.length - pos < 4) loadMore() }, [pos, queue.length, videos.data, loadMore])

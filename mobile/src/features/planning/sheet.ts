@@ -106,3 +106,10 @@ export function manualTexts(t: Pick<Target, 'platform' | 'options'>, common: str
   const own = String((o.title || o.caption) || common || '').trim()
   return own ? [['Légende', withTags(own)]] : []
 }
+
+/** Références d'une publication avec une valeur ({clé: valeur} → [clé, valeur] triés par clé) ; absentes : aucune. */
+export function postReferences(p: Pick<Post, 'references'>): [string, string][] {
+  return Object.entries(p.references || {})
+    .filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1].trim())
+    .sort(([a], [b]) => a.localeCompare(b))
+}

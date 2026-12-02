@@ -6,12 +6,12 @@ import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { commentAction, PLATFORM_LABEL, type Comment } from '../../lib/api'
-import { fmtAgo } from '../../lib/format'
+import { fmtAgo, fmtDateTime } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { Avatar, Button, Field, Icon, IconButton, Msg, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { errText, openApp } from './hooks'
-import { commentActions, personalize, STATUS_DONE, type CommentActionId } from './logic'
+import { agentBadge, commentActions, personalize, STATUS_DONE, type CommentActionId } from './logic'
 import { ActionMenu, Thumb, type MenuItem } from './parts'
 import { showDialog } from '../../ui/dialog'
 import { t } from '../../lib/i18n'
@@ -28,7 +28,13 @@ export function CommentCard({ c, onChanged, canEdit, template }:
   const [menu, setMenu] = useState(false)
   const [copied, setCopied] = useState(false)
   const keyword = template !== undefined
-  const personal = personalize(template || '', c.author)
+  // Message rendu par le serveur (références de la publication comprises). `message: null` (serveur récent) : rien à
+  // envoyer, jamais le modèle brut ({url_music} non rempli). `message` absent (serveur plus ancien) : le modèle avec {pseudo}.
+  const personal = c.message === null ? '' : c.message ?? personalize(template || '', c.author)
+  const missing = keyword ? c.missing_refs || [] : []
+  // Aucune variante utilisable sans référence manquante : message trop long une fois rempli.
+  const tooLong = keyword && c.message === null && !missing.length
+  const agent = agentBadge(c)
   const { main, more } = commentActions(c, keyword)
 
   const run = async (fn: () => Promise<Comment>) => {
@@ -84,7 +90,23 @@ export function CommentCard({ c, onChanged, canEdit, template }:
             <Txt small selectable>{c.reply_text}</Txt>
           </View>
         ) : null}
-        {done ? <Txt small color={col.ok}>{done}</Txt> : null}
+        {done || agent ? (
+          <Row gap={6} wrap>
+            {done ? <Txt small color={col.ok}>{done}</Txt> : null}
+            {agent ? (
+              <View accessible accessibilityLabel={`${t('Traité MCP')}${agent.action ? ` : ${t(agent.action)}` : ''}${agent.by ? `, ${agent.by}` : ''}`}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: col.surface2 }}>
+                <Icon name="check" size={12} color={col.muted} />
+                <Txt size={12} muted numberOfLines={1}>
+                  {t('Traité MCP')}{agent.action ? ` · ${t(agent.action)}` : ''}{agent.by ? ` · ${agent.by}` : ''}
+                </Txt>
+              </View>
+            ) : null}
+          </Row>
+        ) : null}
+        {agent?.note ? <Txt size={12} muted numberOfLines={2}>{agent.note} · {fmtDateTime(agent.at)}</Txt> : null}
+        {missing.length ? <Msg kind="warn">{t('Message impossible : la publication n’a pas de valeur pour {k}. Ajoutez-la sur le site.', { k: missing.map(k => `{${k}}`).join(', ') })}</Msg> : null}
+        {tooLong ? <Msg kind="warn">{t('Rien à envoyer : message trop long une fois rempli.')}</Msg> : null}
         {c.pending ? <Txt small muted>{t('Envoi en cours par la routine…')}</Txt> : null}
         {c.error ? <Msg kind="err">{c.error}</Msg> : null}
         {err ? <Msg kind="err">{err}</Msg> : null}
