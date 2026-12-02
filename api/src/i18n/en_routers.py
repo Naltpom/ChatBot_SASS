@@ -234,6 +234,8 @@ EN = {
     "Pièce jointe : Instagram seulement.": "Attachments: Instagram only.",
     "Compte Instagram introuvable.": "Instagram account not found.",
     "external_id : 200 identifiants au plus.": "external_id: 200 ids max.",
+    "Trop de contrôles des droits pour ce compte : réessayez dans quelques minutes.":
+        "Too many rights checks for this account: try again in a few minutes.",
     "Instagram seulement.": "Instagram only.",
     "Écrivez le commentaire.": "Write the comment.",
     "Instagram n'a pas rendu l'identifiant du commentaire.": "Instagram did not return the comment id.",

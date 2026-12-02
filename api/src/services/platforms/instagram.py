@@ -469,10 +469,13 @@ class Adapter(PlatformAdapter):
             insights = {}
             if m["id"] in pick:
                 try:
-                    insights = await ig.media_insights(token, m["id"])
+                    insights = await ig.media_insights(token, m["id"], account=str(acc.ig_user_id or acc.id),
+                                                       product_type=m.get("media_product_type"))
                 except ig.InstagramError as e:
                     if e.code == "invalid_token":
                         raise
+                    if e.code == "rate_limited":     # Instagram limite déjà : plus de chiffres demandés cette fois
+                        pick = set()
             v = cm._num(insights.get("views"))
             views_total.append(v if v is not None else (known[str(m["id"])].views if str(m["id"]) in known else None))
             await cm.upsert_video(db, "instagram", acc.id, str(m["id"]), title=m.get("caption"), url=m.get("permalink"),

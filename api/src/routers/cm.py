@@ -539,6 +539,15 @@ _IG_AUDIENCE_TTL = timedelta(hours=24)
 _IG_AUDIENCE_REFRESH_MIN = timedelta(minutes=15)
 _IG_COPYRIGHT_CACHE: dict[tuple, tuple[datetime, dict]] = {}
 _IG_COPYRIGHT_TTL = timedelta(minutes=10)
+# Lectures chez Instagram (réponses pas gardées) par compte : au plus _IG_COPYRIGHT_READS par _IG_COPYRIGHT_WINDOW,
+# quels que soient days et media_id (le quota Graph du compte sert aussi aux publications, réponses et messages).
+_IG_COPYRIGHT_READS = 6
+_IG_COPYRIGHT_WINDOW = timedelta(minutes=10)
+_IG_COPYRIGHT_HITS: dict[int, list[datetime]] = {}
+# Champ copyright_check_information refusé pour la liste ET pour chaque vidéo d'un compte : plus redemandé pour ce
+# compte pendant 24 h (liste lue sans le champ seulement, aucune lecture une à une).
+_IG_COPYRIGHT_FIELD_OFF: dict[int, datetime] = {}
+_IG_COPYRIGHT_FIELD_OFF_FOR = timedelta(hours=24)
 
 
 async def _visible_ig_account(db: AsyncSession, user: User, org_id: Optional[int], account_id: int) -> InstagramAccount:
@@ -614,9 +623,14 @@ async def instagram_copyright(account_id: int, org_id: Optional[int] = Query(Non
     publiées ces `days` derniers jours (100 au plus), ou la seule vidéo `media_id` du compte. Par vidéo : `check_status`
     (statut du contrôle chez Instagram, null si le champ n'est pas rendu : `field_present: false`, pas une alerte),
     `matches_found`, `matches` [{title, author, actions}], `titles`, `actions` (MUTE, BLOCK…), `muted` (son coupé par
-    un ayant droit), `blocked` (vidéo bloquée). `field_refused: true` : Instagram a refusé la liste avec ce champ, les
-    vidéos ont été relues une à une. Archiver une vidéo reste impossible par l'API. Gardé 10 min.
-    `available: false` + `reason: "routine"` pour un compte sans jeton ; 409 reconnect_required ; 502 platform_error."""
+    un ayant droit), `blocked` (vidéo bloquée), `field_refused` (champ refusé par Instagram pour cette vidéo : inconnu,
+    pas « propre »). `field_refused: true` au niveau de la réponse : Instagram a refusé le champ (liste relue sans lui,
+    vidéos relues une à une ; refusé partout : plus redemandé pendant 24 h pour ce compte, `field_off_until`).
+    `truncated: true` : plus de 100 vidéos dans la fenêtre, les plus récentes seulement. Archiver une vidéo reste
+    impossible par l'API. Gardé 10 min ; au plus 6 lectures chez Instagram par compte et par 10 min (sinon 429
+    too_many_requests + Retry-After). `available: false` + `reason: "routine"` pour un compte sans jeton ;
+    409 reconnect_required ; 403 permission_pending (permission absente) ; 404 media_not_found (vidéo introuvable) ;
+    502 platform_error (trop de requêtes, panne : rien n'est présenté comme « sans le champ »)."""
     acc = await _visible_ig_account(db, user, org_id, account_id)
     if acc.mode != IG_MODE_API:
         return {"available": False, "reason": "routine", "account_id": acc.id, "items": []}
@@ -625,23 +639,45 @@ async def instagram_copyright(account_id: int, org_id: Optional[int] = Query(Non
     hit = _IG_COPYRIGHT_CACHE.get(key)
     if hit and now - hit[0] < _IG_COPYRIGHT_TTL:
         return hit[1]
+    recent = [t for t in _IG_COPYRIGHT_HITS.get(acc.id, []) if now - t < _IG_COPYRIGHT_WINDOW]
+    if len(recent) >= _IG_COPYRIGHT_READS:
+        wait = max(1, int((_IG_COPYRIGHT_WINDOW - (now - recent[0])).total_seconds()) + 1)
+        _IG_COPYRIGHT_HITS[acc.id] = recent
+        msg = "Trop de contrôles des droits pour ce compte : réessayez dans quelques minutes."
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            {"code": "too_many_requests", "retry_after": wait, "message": msg},
+                            headers={"Retry-After": str(wait)})
+    _IG_COPYRIGHT_HITS[acc.id] = recent + [now]
+    if len(_IG_COPYRIGHT_HITS) > 500:
+        _IG_COPYRIGHT_HITS.pop(next(iter(_IG_COPYRIGHT_HITS)))
+    off_until = _IG_COPYRIGHT_FIELD_OFF.get(acc.id)
+    field_off = off_until is not None and off_until > now
     token = await platforms.get("instagram").routine_token(db, acc)
-    refused = False
+    refused, truncated = False, False
     try:
         if media_id:
-            raw = [await ig.copyright_one(token, media_id)]
+            raw = [await ig.copyright_media(token, media_id)]
+            refused = bool(raw[0].get("_field_refused"))
         else:
-            raw, refused = await ig.copyright_recent(token, str(acc.ig_user_id), now - timedelta(days=days))
+            got = await ig.copyright_recent(token, str(acc.ig_user_id), now - timedelta(days=days), field_off=field_off)
+            raw, refused, truncated = got["media"], got["field_refused"], got["truncated"]
+            if got["field_refused_everywhere"] and not field_off:
+                _IG_COPYRIGHT_FIELD_OFF[acc.id] = now + _IG_COPYRIGHT_FIELD_OFF_FOR
     except ig.InstagramError as e:
         err = await _ig_read_error(db, acc, e)
         if err is not None:
             raise err
-        if media_id:
+        if e.code == "scope_missing":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "permission_pending", "message": e.describe()})
+        if media_id and e.code in ("no_access", "ig_100"):
             raise HTTPException(status.HTTP_404_NOT_FOUND, {"code": "media_not_found", "message": e.describe()})
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, {"code": "platform_error", "message": e.describe()})
     out = {"available": True, "account_id": acc.id, "days": None if media_id else days, "field_refused": refused,
+           "truncated": truncated,
            "items": [ig.copyright_view(m) for m in raw if isinstance(m, dict) and m.get("id")],
            "checked_at": cm.iso(now)}
+    if field_off:
+        out["field_off_until"] = cm.iso(off_until)
     _cache_put(_IG_COPYRIGHT_CACHE, key, out)
     return out
 
@@ -850,7 +886,9 @@ async def video_sheet(video_id: int, org_id: Optional[int] = Query(None),
                         if (x.platform, x.account_id) in allowed] or [v]
     counts = dict((await db.execute(select(CmComment.media_id, func.count()).where(
         CmComment.media_id.in_([x.external_id for x in siblings])).group_by(CmComment.media_id))).all())
-    rows = [{**_video_out(x, names), "embed": _embed(x), "comments_stored": counts.get(x.external_id, 0)} for x in siblings]
+    refs = await _video_refs(db, tenant, siblings)
+    rows = [{**_video_out(x, names), "ref": refs.get(x.target_id), "embed": _embed(x),
+             "comments_stored": counts.get(x.external_id, 0)} for x in siblings]
     total = {f: (sum(getattr(x, f) or 0 for x in siblings) if any(getattr(x, f) is not None for x in siblings) else None)
              for f in ("views", "likes", "comments", "shares", "saves", "reach", "interactions")}
     asset = None

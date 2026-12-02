@@ -260,7 +260,7 @@ async def test_instagram_all_reels_get_views_in_rounds(pg_session, cmenv, monkey
     async def all_media(token, uid, max_items=500):
         return reels
 
-    async def insights(token, mid):
+    async def insights(token, mid, **_):
         asked.append(mid)
         return {"views": 1000 + int(mid[1:])}
     monkeypatch.setattr(ig, "profile", profile)
@@ -307,10 +307,13 @@ async def test_instagram_insights_fall_back_metric_by_metric(monkeypatch):
         asked.append(params["metric"])
         if "," in params["metric"] or params["metric"] in ("views", "ig_reels_avg_watch_time", "total_interactions"):
             raise ig.InstagramError("ig_100", "metric not supported", 400)
-        return {"data": [{"name": params["metric"], "values": [{"value": {"shares": 7, "saved": 3, "plays": 4200}[params["metric"]]}]}]}
+        vals = {"shares": 7, "saved": 3, "reach": 880, "plays": 4200}
+        return {"data": [{"name": params["metric"], "values": [{"value": vals[params["metric"]]}]}]}
     monkeypatch.setattr(ig, "_request", fake)
+    monkeypatch.setattr(ig, "_extra_fails", {})
+    monkeypatch.setattr(ig, "_extra_off_until", {})
     got = await ig.media_insights("tok", "m1")
-    assert got["views"] == 4200 and got["shares"] == 7 and got["saved"] == 3
+    assert got["views"] == 4200 and got["shares"] == 7 and got["saved"] == 3 and got["reach"] == 880
     assert asked[0] == "views,shares,saved,reach"
     # Chiffres des bilans demandés à part (jamais dans la requête principale), puis chacun seul.
     assert asked[-3:] == ["ig_reels_avg_watch_time,total_interactions", "ig_reels_avg_watch_time", "total_interactions"]

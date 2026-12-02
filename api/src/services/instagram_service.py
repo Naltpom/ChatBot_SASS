@@ -401,58 +401,71 @@ def _insight_values(body: dict) -> dict:
     return out
 
 
-async def media_insights(token: str, media_id: str) -> dict:
+async def media_insights(token: str, media_id: str, *, account: str = "", product_type: Optional[str] = None) -> dict:
     """{views, shares, saved, reach, ig_reels_avg_watch_time, total_interactions} d'une publication (valeurs à vie).
     Instagram refuse toute la requête si UN des chiffres n'existe pas pour ce média (anciens Reels, certaines
-    musiques) : on redemande alors chaque chiffre seul, avec « plays » (ancien compteur) en secours des vues. Les
-    chiffres des bilans (_extra_insights) partent toujours dans une requête à part."""
+    musiques) : on redemande alors chaque chiffre seul (portée comprise), avec « plays » (ancien compteur) en secours
+    des vues. Trop de requêtes, permission absente, jeton refusé : l'erreur remonte (rien n'est redemandé). Les
+    chiffres des bilans (_extra_insights) partent toujours dans une requête à part ; `account` (id Instagram du
+    compte) et `product_type` (media_product_type) servent à ne demander que ce qui a un sens pour ce compte et ce
+    média."""
     try:
         out = _insight_values(await _request("GET", _graph(f"/{media_id}/insights"), token=token,
                                              params={"metric": "views,shares,saved,reach"}))
     except InstagramError as e:
-        if e.code == "invalid_token":
+        if e.code in ("invalid_token", "rate_limited", "scope_missing"):
             raise
         out = {}
-        for metric in ("views", "shares", "saved", "plays"):
+        for metric in ("views", "shares", "saved", "reach", "plays"):
             if metric == "plays" and out.get("views") is not None:
                 continue
             try:
                 out.update(_insight_values(await _request("GET", _graph(f"/{media_id}/insights"), token=token,
                                                           params={"metric": metric})))
             except InstagramError as e2:
-                if e2.code == "invalid_token":
+                if e2.code in ("invalid_token", "rate_limited"):
                     raise
         if out.get("views") is None and out.get("plays") is not None:
             out["views"] = out["plays"]
-    out.update(await _extra_insights(token, media_id))
+    out.update(await _extra_insights(token, media_id, account, product_type))
     return out
 
 
 # Chiffres en plus pour les bilans des routines (docs/CM_ROUTINES.md §11), demandés à part pour qu'un refus ne
 # change jamais la requête principale (views,shares,saved,reach) : temps moyen regardé d'un Reel (ms) et total des
-# interactions. Instagram refuse toute la requête si un chiffre n'existe pas pour ce média : chacun est alors
-# redemandé seul. Un chiffre refusé seul EXTRA_OFF_AFTER fois de suite (jamais accepté entre-temps : retiré de
-# l'API, ou inconnu de cette version) n'est plus demandé pendant EXTRA_OFF_FOR, pour ne pas doubler les appels.
+# interactions. ig_reels_avg_watch_time n'est demandé que pour un Reel (refusé pour une vidéo du fil). Instagram
+# refuse toute la requête si un chiffre n'existe pas pour ce média : chacun est alors redemandé seul. Seul un refus
+# du chiffre lui-même (erreur #100, définitive) compte ; trop de requêtes, panne, réseau ou permission absente ne
+# comptent jamais et arrêtent la lecture des chiffres en plus de ce média. Un chiffre refusé EXTRA_OFF_AFTER fois de
+# suite POUR UN COMPTE (jamais accepté entre-temps) n'est plus demandé pour ce compte pendant EXTRA_OFF_FOR, pour ne
+# pas doubler ses appels ; les autres comptes ne sont pas touchés.
 EXTRA_METRICS = ("ig_reels_avg_watch_time", "total_interactions")
+REELS_ONLY_METRICS = ("ig_reels_avg_watch_time",)
 EXTRA_OFF_AFTER = 20
 EXTRA_OFF_FOR = timedelta(hours=24)
-_extra_fails: dict[str, int] = {}
-_extra_off_until: dict[str, datetime] = {}
+_extra_fails: dict[tuple[str, str], int] = {}
+_extra_off_until: dict[tuple[str, str], datetime] = {}
 
 
-def _extra_on(metric: str) -> bool:
-    until = _extra_off_until.get(metric)
+def _extra_on(key: tuple[str, str]) -> bool:
+    until = _extra_off_until.get(key)
     if until is None:
         return True
     if until <= utcnow():
-        _extra_off_until.pop(metric, None)
-        _extra_fails[metric] = 0
+        _extra_off_until.pop(key, None)
+        _extra_fails[key] = 0
         return True
     return False
 
 
-async def _extra_insights(token: str, media_id: str) -> dict:
-    metrics = [m for m in EXTRA_METRICS if _extra_on(m)]
+def _metric_refused(e: "InstagramError") -> bool:
+    """Refus définitif du chiffre demandé (« (#100) metric[0] must be one of… », « not supported… »)."""
+    return e.code == "ig_100" and not e.transient
+
+
+async def _extra_insights(token: str, media_id: str, account: str = "", product_type: Optional[str] = None) -> dict:
+    metrics = [m for m in EXTRA_METRICS
+               if _extra_on((account, m)) and not (m in REELS_ONLY_METRICS and product_type not in (None, "REELS"))]
     if not metrics:
         return {}
 
@@ -460,21 +473,24 @@ async def _extra_insights(token: str, media_id: str) -> dict:
         got = _insight_values(await _request("GET", _graph(f"/{media_id}/insights"), token=token,
                                              params={"metric": ",".join(names)}))
         for m in names:
-            _extra_fails[m] = 0
+            _extra_fails[(account, m)] = 0
         return {k: v for k, v in got.items() if k in names}
 
     def refused(metric: str, e: "InstagramError") -> None:
-        _extra_fails[metric] = _extra_fails.get(metric, 0) + 1
-        if _extra_fails[metric] >= EXTRA_OFF_AFTER:
-            _extra_off_until[metric] = utcnow() + EXTRA_OFF_FOR
-            logger.info("instagram : chiffre %s refusé %s fois de suite, plus demandé pendant 24 h (%s)",
-                        metric, _extra_fails[metric], e.code)
+        key = (account, metric)
+        _extra_fails[key] = _extra_fails.get(key, 0) + 1
+        if _extra_fails[key] >= EXTRA_OFF_AFTER:
+            _extra_off_until[key] = utcnow() + EXTRA_OFF_FOR
+            logger.info("instagram : chiffre %s refusé %s fois de suite pour le compte %s, plus demandé pendant "
+                        "24 h (%s)", metric, _extra_fails[key], account or "?", e.code)
 
     try:
         return await ask(metrics)
     except InstagramError as e:
         if e.code == "invalid_token":
             raise
+        if not _metric_refused(e):          # trop de requêtes, panne, permission : rien compté, rien redemandé
+            return {}
         if len(metrics) == 1:
             refused(metrics[0], e)
             return {}
@@ -485,6 +501,8 @@ async def _extra_insights(token: str, media_id: str) -> dict:
         except InstagramError as e:
             if e.code == "invalid_token":
                 raise
+            if not _metric_refused(e):
+                break
             refused(metric, e)
     return out
 
@@ -528,8 +546,9 @@ COPYRIGHT_LIST_FIELDS = "id,timestamp,permalink,media_type,media_product_type"
 
 def copyright_view(m: dict) -> dict:
     """Une vidéo -> {media_id, permalink, published_at, media_type, field_present, check_status, matches_found,
-    matches[{title, author, actions}], titles, actions, muted, blocked}. Champ absent (pas rendu par Instagram pour
-    ce média) : field_present False, check_status None : pas une alerte."""
+    matches[{title, author, actions}], titles, actions, muted, blocked, field_refused}. Champ absent (pas rendu par
+    Instagram pour ce média) : field_present False, check_status None : pas une alerte ; field_refused True : Instagram
+    a refusé le champ pour ce média (inconnu, pas « propre »)."""
     c = m.get("copyright_check_information")
     present = isinstance(c, dict)
     st = (c.get("status") or {}) if present and isinstance(c.get("status"), dict) else {}
@@ -544,7 +563,8 @@ def copyright_view(m: dict) -> dict:
         actions.update(acts)
     return {"media_id": str(m.get("id") or ""), "permalink": m.get("permalink"), "published_at": m.get("timestamp"),
             "media_type": m.get("media_type"), "media_product_type": m.get("media_product_type"),
-            "field_present": present, "check_status": st.get("status") if present else None,
+            "field_present": present, "field_refused": bool(m.get("_field_refused")),
+            "check_status": st.get("status") if present else None,
             "matches_found": st.get("matches_found") if present else None, "matches": matches, "titles": titles,
             "actions": sorted(actions), "muted": "MUTE" in actions, "blocked": "BLOCK" in actions}
 
@@ -553,16 +573,40 @@ async def copyright_one(token: str, media_id: str) -> dict:
     return await _request("GET", _graph(f"/{media_id}"), token=token, params={"fields": COPYRIGHT_FIELDS})
 
 
-async def copyright_recent(token: str, ig_user_id: str, since: datetime, max_items: int = 100) -> tuple[list[dict], bool]:
-    """Vidéos publiées depuis `since` (UTC naïf) avec leur contrôle des droits. Liste lue avec le champ ; si
-    Instagram refuse la liste à cause de lui, liste relue sans le champ puis chaque vidéo lue seule (champ refusé
-    pour une vidéo : rendue sans, `field_present` False). -> (médias bruts, liste_refusee)."""
+def _field_refused(e: "InstagramError") -> bool:
+    """Instagram refuse le champ lui-même (« (#100) Tried accessing nonexisting field… ») : erreur #100 définitive,
+    hors « Unsupported get request » (no_access : objet introuvable ou inaccessible)."""
+    return e.code == "ig_100" and not e.transient
+
+
+async def copyright_media(token: str, media_id: str) -> dict:
+    """Une vidéo avec son contrôle des droits. Champ refusé pour elle : relue sans le champ, rendue avec
+    `_field_refused` True (field_present False). Vidéo introuvable : InstagramError no_access (ou ig_100 à la
+    relecture) ; permission absente : scope_missing ; le reste remonte tel quel."""
+    try:
+        return await copyright_one(token, media_id)
+    except InstagramError as e:
+        if not _field_refused(e):
+            raise
+    m = await _request("GET", _graph(f"/{media_id}"), token=token, params={"fields": COPYRIGHT_LIST_FIELDS})
+    return {**m, "_field_refused": True}
+
+
+async def copyright_recent(token: str, ig_user_id: str, since: datetime, max_items: int = 100,
+                           field_off: bool = False) -> dict:
+    """Vidéos publiées depuis `since` (UTC naïf) avec leur contrôle des droits (`max_items` VIDÉOS au plus : photos
+    et carrousels ne comptent pas). Liste lue avec le champ ; si Instagram refuse la liste à cause de lui, liste
+    relue sans le champ puis chaque vidéo lue seule (champ refusé pour une vidéo : rendue sans, `_field_refused`
+    True). `field_off` (champ déjà refusé partout pour ce compte) : liste sans le champ seulement, aucune lecture une à
+    une. Une erreur qui n'est pas un refus du champ (trop de requêtes, panne, réseau, permission) remonte : jamais une
+    vidéo présentée « sans le champ » à cause d'une panne.
+    -> {"media": [...], "field_refused": bool, "field_refused_everywhere": bool, "truncated": bool}."""
     def _is_video(m):
         return m.get("media_type") == "VIDEO" or m.get("media_product_type") == "REELS"
 
     async def _list(fields):
-        out, params = [], {"fields": fields, "limit": "50"}
-        while len(out) < max_items:
+        out, params, truncated = [], {"fields": fields, "limit": "50"}, False
+        while True:
             body = await _request("GET", _graph(f"/{ig_user_id}/media"), token=token, params=params)
             page = [m for m in (body.get("data") or []) if isinstance(m, dict)]
             stop = False
@@ -571,28 +615,40 @@ async def copyright_recent(token: str, ig_user_id: str, since: datetime, max_ite
                 if ts is not None and ts < since:
                     stop = True           # liste du plus récent au plus ancien
                     break
+                if not _is_video(m):
+                    continue
+                if len(out) >= max_items:
+                    stop = truncated = True
+                    break
                 out.append(m)
             after = ((body.get("paging") or {}).get("cursors") or {}).get("after")
             if stop or not page or not after or not (body.get("paging") or {}).get("next"):
                 break
             params = {**params, "after": after}
-        return [m for m in out if _is_video(m)][:max_items]
+        return out, truncated
 
-    try:
-        return await _list(COPYRIGHT_FIELDS), False
-    except InstagramError as e:
-        if e.code in ("invalid_token", "rate_limited") or e.transient:
-            raise
-    media = await _list(COPYRIGHT_LIST_FIELDS)
-    out = []
+    if not field_off:
+        try:
+            media, truncated = await _list(COPYRIGHT_FIELDS)
+            return {"media": media, "field_refused": False, "field_refused_everywhere": False, "truncated": truncated}
+        except InstagramError as e:
+            if not _field_refused(e):
+                raise
+    media, truncated = await _list(COPYRIGHT_LIST_FIELDS)
+    if field_off:
+        return {"media": [{**m, "_field_refused": True} for m in media], "field_refused": True,
+                "field_refused_everywhere": True, "truncated": truncated}
+    out, accepted = [], 0
     for m in media:
         try:
             out.append(await copyright_one(token, str(m["id"])))
+            accepted += 1
         except InstagramError as e:
-            if e.code in ("invalid_token", "rate_limited"):
+            if not _field_refused(e):
                 raise
-            out.append(m)
-    return out, True
+            out.append({**m, "_field_refused": True})
+    return {"media": out, "field_refused": True, "field_refused_everywhere": bool(media) and accepted == 0,
+            "truncated": truncated}
 
 
 def _parse_ts(value) -> Optional[datetime]:

@@ -738,10 +738,15 @@ cm d'avant, garder l'ancien chemin.
 
 Filtre `external_id` : un ou plusieurs ids de médias (répété `?external_id=a&external_id=b` ou séparés par des
 virgules), 200 au plus (`400` au-delà) : les chiffres d'un Reel précis sans tout parcourir (remplace `instagram.py
-media --media-id`). `GET /videos/{id}/sheet` rend les mêmes champs, et `totals.reach` / `totals.interactions`.
+media --media-id`). `GET /videos/{id}/sheet` rend les mêmes champs par plateforme (`ref` compris, même règle du
+tiroir), et `totals.reach` / `totals.interactions`.
 
 Les chiffres en plus partent dans une requête Instagram à part (la requête principale `views,shares,saved,reach` ne
-change pas) ; un chiffre refusé seul 20 fois de suite n'est plus demandé pendant 24 h (retiré de l'API).
+change pas ; refusée, chaque chiffre est redemandé seul, portée comprise). `avg_watch_ms` n'est demandé que pour un
+Reel (`media_product_type` REELS) : `null` pour une vidéo du fil. Seul un refus du chiffre lui-même (erreur #100)
+compte : un chiffre refusé 20 fois de suite **pour un compte** n'est plus demandé pour ce compte pendant 24 h (les
+autres comptes ne sont pas touchés) ; trop de requêtes, panne, réseau ou permission absente ne comptent jamais (et
+pendant une limite de requêtes d'Instagram, le relevé s'arrête de demander des chiffres jusqu'au suivant).
 
 **B. Abonnés** : `GET /accounts` → compte `instagram` (et `tiktok`, `youtube`) : `stats.followers`, `stats.views`,
 `stats.likes`, `stats.videos`, `stats.updated_at`, `stats.error`, `stats.delta_followers` ; état de la connexion :
@@ -764,11 +769,13 @@ renouvelle lui-même les jetons : plus de date d'expiration à suivre côté rou
   {code: "platform_error"}` : trop de requêtes ou panne d'Instagram.
 
 **D. Droits musicaux** : `GET /accounts/instagram/{id}/copyright?days=7` (1 à 30 ; vidéos publiées pendant ces jours,
-100 au plus) ou `?media_id=<id du média>` (une vidéo du compte, quel que soit son âge) →
+100 vidéos au plus, photos et carrousels non comptés ; plus que ça : les plus récentes et `truncated: true`)
+ou `?media_id=<id du média>` (une vidéo du compte, quel que soit son âge) →
 ```json
-{"available": true, "account_id": 3, "days": 7, "field_refused": false, "checked_at": "2026-12-02T10:00:00Z",
+{"available": true, "account_id": 3, "days": 7, "field_refused": false, "truncated": false,
+ "checked_at": "2026-12-02T10:00:00Z",
  "items": [{"media_id": "1801…", "permalink": "https://www.instagram.com/reel/…/", "published_at": "2026-12-01T…+0000",
-            "media_type": "VIDEO", "media_product_type": "REELS", "field_present": true,
+            "media_type": "VIDEO", "media_product_type": "REELS", "field_present": true, "field_refused": false,
             "check_status": "completed", "matches_found": true,
             "matches": [{"title": "Song", "author": "Label", "actions": ["MUTE"]}],
             "titles": ["Song"], "actions": ["MUTE"], "muted": true, "blocked": false}]}
@@ -777,10 +784,16 @@ renouvelle lui-même les jetons : plus de date d'expiration à suivre côté rou
   trouvés, politique de chaque ayant droit : `MUTE` = son coupé, `BLOCK` = vidéo bloquée). `titles` = `content_title`,
   sinon `author`, sinon « ? ».
 - `field_present: false` / `check_status: null` : Instagram ne rend pas le champ pour ce média : **pas une alerte**.
-- `field_refused: true` : Instagram a refusé la liste avec ce champ ; cm l'a relue sans, puis chaque vidéo seule.
-- Gardé 10 min. `media_id` : chiffres seulement (`422` sinon) ; média introuvable pour ce compte : `404
-  {code: "media_not_found"}`. Compte sans jeton : `available: false`, `reason: "routine"`. `409 reconnect_required`,
-  `502 platform_error` comme en C.
+- `field_refused: true` sur une vidéo : Instagram a refusé le champ pour elle (rendue sans : **inconnu**, ni alerte
+  ni « propre »). Sur la réponse : Instagram a refusé la liste avec ce champ ; cm l'a relue sans, puis chaque vidéo
+  seule ; refusé pour la liste ET pour chaque vidéo : plus redemandé pour ce compte pendant 24 h (liste sans le champ
+  seulement, `field_off_until`). Une panne, une limite de requêtes ou une permission absente n'est jamais présentée
+  comme « champ absent » : la route répond en erreur.
+- Gardé 10 min ; au plus 6 lectures chez Instagram par compte et par 10 min, toutes requêtes confondues (au-delà :
+  `429 {code: "too_many_requests", retry_after}` + en-tête `Retry-After`). `media_id` : chiffres seulement (`422`
+  sinon) ; média introuvable pour ce compte : `404 {code: "media_not_found"}` ; permission absente : `403
+  {code: "permission_pending"}`. Compte sans jeton : `available: false`, `reason: "routine"`. `409
+  reconnect_required`, `502 platform_error` comme en C.
 - Archiver ou supprimer la musique d'une vidéo reste impossible par l'API : à faire à la main dans l'app.
 - Correspondance avec `instagram.py droits` : `controle` ← `check_status` (`"inconnu (champ absent)"` si
   `field_present` est faux), `correspondances` ← `matches_found`, `titres` ← `titles`, `actions`, `sourdine` ← `muted`,
