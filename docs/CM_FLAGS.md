@@ -167,6 +167,13 @@ Index uniques partiels par tiroir et par (tiroir, plateforme, compte). Effacé a
   ne vise plus rien), réglages `classify_since` de ce compte dans l'ancien tiroir supprimés. Par sécurité, une pose ne
   compte que si son étiquette est système ou du tiroir du commentaire (affichage, filtres, compteurs, mode de réponse).
   La migration rattache les commentaires des comptes déjà déplacés au tiroir actuel de leur compte.
+- Même transaction : les réponses / masquages / réponses privées en file pour la routine (`pending_action`) sur les
+  commentaires du compte sont annulés (`pending_action` NULL, `action_error` = `"account_moved"` ; un commentaire sans
+  action en file garde son `action_error`). Écrits par l'ancien tiroir, ils ne sont jamais livrés par
+  `GET /routine/actions` du nouveau ; un `POST /routine/actions/{id}/done` tardif de l'ancienne routine reçoit 404 et rien
+  n'est republié. Déplacement vers le même tiroir : la file n'est pas touchée.
+- Choix assumé : un commentaire classé « rien à signaler » (`none`) ou qui garde une pose système reste classé ; les
+  étiquettes personnalisées du nouveau tiroir ne s'appliquent qu'aux commentaires « À classer ».
 - Groupe supprimé (`DELETE /groups/{id}`, effacement d'un compte) : il sort des `groups` des étiquettes ; une étiquette
   active ou proposée qui ne vise plus rien est archivée. `PATCH` ignore un id de groupe déjà sur l'étiquette mais supprimé.
 

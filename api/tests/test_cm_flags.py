@@ -698,6 +698,55 @@ async def test_moved_account_comments_follow_and_old_drawer_flags_go(pg_session,
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_moved_account_cancels_queued_routine_actions(pg_session, flagsenv):
+    """Réponse / masquage en file de l'ancien tiroir : jamais livrés par la routine du nouveau ; erreur « account_moved »."""
+    from types import SimpleNamespace
+    from src.services import cm_access
+    old = await _user(pg_session, "o@t.dev")
+    svc = await _user(pg_session, "a@t.dev")                   # = CM_SERVICE_USER_EMAIL
+    acc = await _ig_routine(pg_session, owner=old)
+    x, y, z = await _add(pg_session, _c(old, acc, "x", author="p1"), _c(old, acc, "y", author="p2"),
+                         _c(old, acc, "z", author="p3", action_error="Échec côté routine"))
+    async with Client(pg_session) as c:
+        h = _as(c, old)
+        r = await h.post(f"/api/cm/comments/{x.id}/reply", json={"text": "Écrit par l'ancien propriétaire"})
+        assert r.status_code == 200 and r.json()["pending"] == "reply"
+        assert (await h.post(f"/api/cm/comments/{y.id}/hide")).json()["pending"] == "hide"
+    await cm_access.move_account(pg_session, "instagram", acc, SimpleNamespace(owner_user_id=svc.id), svc.id)
+    for t in (x, y, z):
+        await pg_session.refresh(t)
+        assert (t.owner_user_id, t.organization_id) == (svc.id, None)
+    assert x.pending_action is None and x.action_error == cm_access.ACCOUNT_MOVED
+    assert y.pending_action is None and y.action_error == cm_access.ACCOUNT_MOVED
+    assert z.pending_action is None and z.action_error == "Échec côté routine"     # rien en file : erreur gardée
+    async with Client(pg_session) as c:
+        assert (await _service(c.http).get("/api/cm/routine/actions")).json() == []
+        h = _as(c, svc)
+        got = {i["id"]: i for i in (await h.get("/api/cm/inbox/comments?status=all")).json()}
+        assert got[x.id]["pending"] is None and got[x.id]["error"] == "account_moved"
+        # En course : la routine de l'ancien tiroir a lu l'action, le compte part, puis elle la publie. Son « done »
+        # reçoit 404, et la routine du nouveau tiroir ne la publie pas une seconde fois (plus rien en file).
+        s = _service(c.http)
+        r = await s.post(f"/api/cm/comments/{z.id}/reply", json={"text": "Merci !"})
+        assert r.status_code == 200 and r.json()["pending"] == "reply"
+        assert [a["id"] for a in (await _service(c.http).get("/api/cm/routine/actions")).json()] == [z.id]
+    await cm_access.move_account(pg_session, "instagram", acc, SimpleNamespace(owner_user_id=old.id), old.id)
+    async with Client(pg_session) as c:
+        r = await _service(c.http).post(f"/api/cm/routine/actions/{z.id}/done", json={"ok": True})
+        assert r.status_code == 404
+    await pg_session.refresh(z)
+    assert z.pending_action is None and z.action_error == cm_access.ACCOUNT_MOVED and z.replied_at is None
+    # Même tiroir (déplacement sans effet) : la file n'est pas touchée.
+    await pg_session.execute(update(CmComment).where(CmComment.id == y.id)
+                             .values(pending_action={"type": "hide", "by": old.id}, action_error=None))
+    await pg_session.commit()
+    await cm_access.move_account(pg_session, "instagram", acc, SimpleNamespace(owner_user_id=old.id), old.id)
+    await pg_session.refresh(y)
+    assert y.pending_action == {"type": "hide", "by": old.id} and y.action_error is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_deleted_group_leaves_flags_and_patch_tolerates_stale_ids(pg_session, flagsenv):
     u = await _user(pg_session, "a@t.dev")
     acc = await _ig_routine(pg_session, owner=u)
