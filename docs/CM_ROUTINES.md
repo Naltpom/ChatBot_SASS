@@ -197,6 +197,133 @@ done|dropped, priority: high|medium|low, created_at, updated_at}]` ; `q` cherche
 le domaine. La routine ne peut ni créer, ni modifier, ni supprimer une story : cela reste à l'administration
 (superadmin, second facteur), ou passe par une migration de données (exemple : `c1a0de5e5524`).
 
+## 5 ter. Boîte de réception et étiquettes (docs/CM_FLAGS.md, lot 1)
+Commentaires relevés par cm (Instagram, YouTube, Facebook… ; Instagram « routine » : remontés par la routine, section 5),
+lus et traités par la routine dans la boîte de réception de cm (claude-cloud : `chapote_cm.py commentaires-cm`,
+`cm-repond`, `cm-ignore`, `cm-masque`). Un commentaire est désigné par son id cm. Le jeton agit au nom de
+`CM_SERVICE_USER_EMAIL`, sous sa responsabilité : cm n'envoie aucun commentaire à une IA.
+
+**Lire** (routes existantes ; seuls les ajouts marqués sont nouveaux) :
+- `GET /inbox/accounts[?scope=]` → `[{platform, id, name, new, read, reply, hide, private_reply, messages, source,
+  notice, reconnect?}]` : capacités de la boîte par compte (`read` faux : rien à lire, `notice` dit pourquoi ; TikTok :
+  pas d'API de commentaires) ; `new` = nombre de commentaires à traiter.
+- `GET /inbox/comments?scope=acc:instagram:3,acc:youtube:2&status=todo&sort=recent&limit=100[&cursor=]` → une page ;
+  la suivante est annoncée par l'en-tête `X-Next-Cursor` (pages keyset : le repasser en `cursor`). `status` : `todo`
+  (défaut, à traiter) | `new` | `replied` | `hidden` | `ignored` (affiché « Lu ») | `contacted` | `all` ; `sort` :
+  `recent` (défaut) | `likes` ; `order` : `desc` (défaut) | `asc` ; `limit` 1 à 100 (30) ; aussi `q`, `media`
+  (« plateforme:compte:média »), `videos`, `org_id`, `group_id`, `account`.
+  **Nouveau**, filtres d'étiquettes (cumulables) : `flags=a,b` (au moins une de ces étiquettes), `no_flags=c` (aucune
+  de celles-ci), `unclassified=1` (« À classer » : pas classé, pas écrit par l'un de mes comptes, publié après le
+  `classify_since` du compte ou du tiroir), `unconfirmed=1` (au moins une pose IA à confirmer). Keyset, liste simple et
+  `X-Next-Cursor` inchangés. Mêmes filtres sur `GET /inbox/videos` et dans le corps de `POST /inbox/comments/read`.
+  `flags` / `no_flags` : 20 clés au plus, clés invalides ignorées sans erreur (`flags=` sans aucune clé valide → liste
+  vide, pas d'erreur).
+- `GET /inbox/comments/{id}/thread` → le commentaire de départ puis toutes ses réponses, dans l'ordre (404 hors de
+  mon périmètre).
+- Chaque commentaire (`{id, platform, account_id, account_name, media_id, video_title, video_url, external_id,
+  parent_id, author, text, like_count, published_at, status, reply_text, replied_at, private_replied_at, pending,
+  error, profile_url, dm_url}`) gagne (**nouveau**) `flags: [{key, label, color, kind, source, client, confidence,
+  value, confirmed, proposed}]` (poses actives), `reply_mode` (le plus strict de ses étiquettes, `never` > `suggest` >
+  `auto` ; `null` sans étiquette), `classified_at` et `own` (écrit par l'un des comptes connectés du tiroir, toutes
+  plateformes). Fonction fermée pour le tiroir : champs présents mais vides.
+
+**Agir** : `POST /comments/{id}/reply` `{text}` (≤ 2 200 caractères), `/private-reply` `{text}`, `/hide`, `/ignore`
+(« Lu ») ; aussi `/contacted`, `/reopen` → le commentaire. Commentaire de mon tiroir : sans `org_id` (`org_id=-N` pour
+celui d'une personne qui m'a partagé un groupe, section 0). Il faut « Peut publier » ou Admin sur le compte (403
+sinon) ; `429` au-delà de 300 réponses, masquages ou réponses privées par heure et par tiroir (`/ignore`,
+`/contacted`, `/reopen` ne sont pas limités). Instagram « routine » : l'action est mise en file et
+revient par `GET /routine/actions` (section 5). **Garde (nouveau)** : avec le jeton de service, `reply` et
+`private-reply` sur un commentaire dont le `reply_mode` est `never` → `409 {"code": "reply_blocked_by_flag",
+"message"}`. Une personne peut toujours répondre depuis le site.
+
+**Catalogue des étiquettes** (nouveau) :
+- `GET /flags?account=instagram:3&status=active|proposed|archived|all` → `[{id, key, label, color, kind, description,
+  value_label, reply_mode, accounts, groups, position, status, created_by, client, system, can_edit}]`. Avec
+  `account` : les étiquettes qui s'appliquent à ce compte (système + tiroir, pour tous les comptes ou visant ce compte
+  ou l'un de ses groupes) ; sans : tout le catalogue du tiroir. Défaut `active` (une étiquette proposée y figure
+  aussi pour un administrateur du tiroir, jeton compris : elle peut être posée ; `all` n'inclut les refusées que pour
+  lui). `description` = consigne pour classer ;
+  `value_label` non nul = l'étiquette prend une valeur (« Morceau », « Sujet ») ; `can_edit` toujours faux avec le jeton.
+  Étiquettes système (pour tous) : `remerciement`, `question`, `demande_contenu` (Sujet), `retour_constructif` (Sur
+  quoi), `correction` (Sur quoi), `tag_ami`, `vide_emoji`, `hors_sujet`, `moquerie`, `question_ia`, `partenariat`,
+  `spam`, `arnaque`, `insulte`, `haine`, `harcelement`, `menace`, `contenu_sexuel`, `a_signaler` (Raison) ; modes de
+  réponse : docs/CM_FLAGS.md §2.
+- Proposer : `POST /flags` `{label, key?, color?, kind?: intent|tone|moderation|other, description?, value_label?,
+  reply_mode?: never|suggest|auto, accounts?: ["instagram:3"], groups?: [ids]}`. Avec le jeton, l'étiquette est
+  **proposée** (`201`, `status: "proposed"`, `created_by: "ai"`, `client: "routine"`), à valider par une personne sur
+  le site. cm replie d'abord le libellé (minuscules, sans accents, `_`) et le compare aux clés et libellés existants
+  (système, actifs, proposés, refusés) : s'il correspond, ou si la clé demandée en est une, il renvoie l'existante
+  (`200`, `"existing": true`). Réponse `existing: true` : lire `status` et `system` ; `active` ou `proposed` (ou
+  `system: true`) = posable (si elle s'applique au compte du commentaire) ; `rejected` = ne pas la poser (`422
+  unknown_flag`) ni la reproposer (une étiquette refusée n'est jamais reproposée). `key` absente = dérivée du libellé.
+  Erreurs avec le jeton : `409` clé d'une étiquette archivée du tiroir ; `429` au-delà de 10 propositions en attente
+  par tiroir ; `400` 60 étiquettes au plus par tiroir ; `422` clé invalide (`[a-z0-9_]`, 40 caractères au plus) ; `403`
+  sans « Peut publier » sur le tiroir. Corps de ces erreurs : `{"detail": "message"}` (texte simple, pas de `code`).
+  Comme `GET /flags` et `GET /flags/settings`, cette route prend `org_id` (section 0) : sans lui, c'est mon tiroir ;
+  pour un commentaire du tiroir d'une personne qui m'a partagé un groupe, passer son `org_id=-N` (sinon
+  `GET /flags?account=` répond 404 « Compte introuvable » et `POST /flags` propose dans mon tiroir).
+- Modifier, archiver, valider, refuser, régler (`PATCH /flags/{id}`, `POST /flags/{id}/approve|reject`,
+  `PUT /flags/settings`) : site seulement (403 avec le jeton). `GET /flags/settings` → `{default: {classify_since},
+  accounts: [{account: "instagram:3", classify_since}]}`.
+
+**Étiqueter** (nouveau ; pas d'`org_id` : le tiroir est résolu à partir du commentaire). L'origine est décidée par le
+serveur : avec le jeton, toute pose est `source: "ai"`, `client: "routine"`, quoi que dise le corps.
+- `POST /inbox/comments/{id}/flags` `{flags: [{key, value?, confidence?}], none?: bool}` → le commentaire.
+  `none: true` = « rien à signaler » (classé sans étiquette : il sort de `unclassified`). Limites : 30 étiquettes au
+  plus par commentaire (et par élément du lot) ; `confidence` de 0 à 1 (`422` au-delà) ; `value` (1 000 caractères
+  acceptés) coupée à 200, ignorée sans erreur si l'étiquette n'a pas de `value_label`. Une pose de la routine est
+  active tout de suite (tri, filtres, compteurs, `reply_mode`) et s'affiche « à confirmer » jusqu'à ce qu'une personne
+  la confirme ou la retire. Une étiquette retirée par une personne n'est **jamais reposée** (elle reste retirée).
+  Rejouer l'appel ne fait rien de plus (seuls `value` / `confidence` d'une pose de la routine encore non confirmée sont
+  mis à jour). `replace` : personnes seulement (403 avec le jeton). Erreurs : `422 unknown_flag` (clé inconnue,
+  archivée, refusée ou hors du compte : la proposer d'abord par `POST /flags` ; une étiquette proposée peut être
+  posée), `409 own_comment` (écrit par l'un de mes comptes), `403` (pas le droit d'agir sur ce compte, ou
+  `feature_off`), `404` (commentaire introuvable ou invisible). Corps : `{"detail": {"code", "message"}}`.
+- `DELETE /inbox/comments/{id}/flags/{key}` → le commentaire. La routine ne retire que ses propres poses non
+  confirmées (ligne supprimée, sans pierre tombale) ; une pose humaine ou confirmée → `409 flag_locked` ; clé
+  inconnue → `422 unknown_flag` ; pose absente → `200` sans effet.
+- `POST /inbox/comments/flags/batch` `{items: [{id, flags: [{key, value?, confidence?}], none?}]}` (≤ 200) →
+  `[{id, ok: true, flags: [...]} | {id, ok: false, error: "not_found"|"forbidden"|"own_comment"|"unknown_flag:<clé>"|
+  "feature_off"|"rate_limited"}]` : chaque commentaire est jugé à part, dans son tiroir. Rejouable sans effet de bord.
+  Limite : 600 commentaires / 10 min par tiroir (`rl:cmflags:`).
+- `POST /inbox/comments/{id}/flags/{key}/confirm` : personnes seulement (403 avec le jeton).
+- `GET /inbox/flags/summary?days=30[&account=&scope=]` → `{unclassified, proposed, by_flag: [{key, label, color,
+  count}], top_values: [{key, value, count}]}` (`top_values` : valeurs les plus fréquentes, ex. morceaux ou sujets
+  demandés).
+
+**Déroulé d'un passage** (un compte) :
+1. `GET /flags?account=instagram:3` : le catalogue qui s'applique au compte (clés, `description` = consigne,
+   `value_label`, `reply_mode`) ;
+2. `GET /inbox/comments?scope=acc:instagram:3&unclassified=1&limit=100` (pages par `X-Next-Cursor`) : les
+   commentaires à classer ;
+3. si une notion manque au catalogue : `POST /flags` (proposée, ou l'existante : voir plus haut), puis
+   `POST /inbox/comments/flags/batch` ; exemple :
+   ```json
+   {"items": [
+     {"id": 81234, "flags": [{"key": "demande_contenu", "value": "Clair de lune", "confidence": 0.92}]},
+     {"id": 81235, "flags": [], "none": true},
+     {"id": 81236, "flags": [{"key": "spam", "confidence": 0.99}]}
+   ]}
+   ```
+   →
+   ```json
+   [
+     {"id": 81234, "ok": true, "flags": [{"key": "demande_contenu", "label": "Demande de contenu", "color": "violet",
+       "kind": "intent", "source": "ai", "client": "routine", "confidence": 0.92, "value": "Clair de lune",
+       "confirmed": false, "proposed": false}]},
+     {"id": 81235, "ok": true, "flags": []},
+     {"id": 81236, "ok": false, "error": "own_comment"}
+   ]
+   ```
+4. répondre seulement si le `reply_mode` du commentaire n'est pas `never` (sinon `409 reply_blocked_by_flag`) : le
+   lot ne le renvoie pas, le relire par `GET /inbox/comments` (ou dans la réponse de
+   `POST /inbox/comments/{id}/flags`, qui renvoie le commentaire).
+
+Porte : `CM_FLAGS_OPEN` faux et propriétaire du tiroir ni « staff » ni dans `CM_FLAGS_EMAILS` → `403 {"code":
+"feature_off"}` sur les routes d'étiquettes (la porte teste le propriétaire du tiroir, jamais la personne du jeton) ;
+le reste de la boîte marche comme avant. Un périmètre combiné (`?scope=`) est en lecture seule : étiqueter avec
+`scope` → 403.
+
 ## 6. Vidéos rangées dans le Drive (`infos.json`)
 Un dossier de vidéo peut contenir `infos.json` (`compte`, `id`, `titre`, `heure`, `statut`, `reserve`, `publie_le`,
 `plateformes: {instagram|tiktok|youtube: {lien|permalink|url|media_id|video_id, …}}`). À chaque relecture du dossier :
@@ -226,7 +353,8 @@ On ne montre plus d'« espaces » : seulement **mes comptes** et des **groupes d
 Les équipes (organisations) ne servent plus qu'à chapote.fr (facturation, membres, chatbots) ; mon tiroir « existe »
 dès le premier compte connecté et peut être renommé.
 - **Lecture sur un périmètre combiné** : `?scope=` sur `accounts`, `calendar`, `posts`, `overview`, `stats`, `videos`,
-  `inbox/accounts`, `inbox/comments`, `assets`, `proposals`, `proposals/count` (sans `org_id`). Valeurs, séparées par
+  `inbox/accounts`, `inbox/comments` (filtres d'étiquettes compris, section 5 ter), `inbox/flags/summary`, `assets`,
+  `proposals`, `proposals/count` (sans `org_id`). Valeurs, séparées par
   des virgules : `all` (mes comptes + groupes partagés avec moi) | `perso` | `-N` | `user:N` | `org:12` (traduit
   comme un `org_id`) | `org:12/group:3`
   (ou `group:3`) | `acc:tiktok:7`. Chaque élément est vérifié (404 s'il n'est pas visible, 400 s'il est mal écrit).

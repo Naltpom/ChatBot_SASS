@@ -159,6 +159,13 @@ class Settings(BaseSettings):
     # publications, planning, publications Instagram « gérées par la routine », statistiques.
     CM_SERVICE_TOKEN: str | None = None
     CM_SERVICE_USER_EMAIL: str | None = None
+    # Nom du client noté sur ce que le jeton de service écrit (étiquettes des commentaires : source « ai »).
+    CM_SERVICE_CLIENT: str = "routine"
+    # Étiquettes des commentaires (docs/CM_FLAGS.md, lot 1). Faux = ouvertes seulement aux tiroirs dont le
+    # propriétaire est « staff » (superadmin, CM_ACCESS_EMAILS, compte de service) ou figure dans CM_FLAGS_EMAILS
+    # (adresses séparées par des virgules). Vrai = ouvertes à tous.
+    CM_FLAGS_OPEN: bool = False
+    CM_FLAGS_EMAILS: str = ""
     # Clé partagée nginx de cm <-> API : vraie IP du visiteur (X-Cm-Client-IP).
     CM_PROXY_KEY: str | None = None
     # Lancement de cm (site et app mobile), lu à chaque requête : changer le .env + redémarrer l'API suffit,

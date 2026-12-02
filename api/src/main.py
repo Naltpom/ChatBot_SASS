@@ -31,6 +31,7 @@ from src.routers.external import oauth as ext_oauth
 from src.routers.external import onboarding as ext_onboarding
 from src.services import cm_jobs, tiktok_jobs, youtube_jobs
 from src.routers import cm_mobile
+from src.routers import cm_flags as cm_flags_router
 from src.routers import cm_journeys as cm_journeys_router
 from src.routers import cm_journeys_discussion as cm_journeys_discussion_router
 from src.routers import cm_notifications
@@ -385,6 +386,8 @@ app.include_router(admin_tiktok.router)
 app.include_router(youtube.router)
 app.include_router(cm.router)
 app.include_router(cm_library.router)
+# Avant cm_inbox : POST /api/cm/comments/{id}/{action} y capturerait des chemins d'étiquettes (docs/CM_FLAGS.md).
+app.include_router(cm_flags_router.router)
 app.include_router(cm_inbox.router)
 app.include_router(cm_meta.router)
 app.include_router(cm_meta.public_router)

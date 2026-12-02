@@ -1,6 +1,7 @@
 // Commentaires et messages de tous les comptes, au même endroit. Filtrés par la barre de comptes.
 // - À traiter : répondre, réponse privée (Instagram, Facebook), masquer, « Lu » ; en fil, par vidéo ou un par un
-//   (components/InboxViews.tsx) ; recherche et tri par l'API.
+//   (components/InboxViews.tsx) ; recherche et tri par l'API. Étiquettes ouvertes (docs/CM_FLAGS.md) : 4e vue
+//   « Trier » (components/InboxSort.tsx) et lien vers /commentaires/etiquettes.
 // - Mot-clé : réponses automatiques (components/KeywordRules.tsx) : qui écrit BETA, SHEET… reçoit le message
 //   en privé puis une réponse publique ; sinon la liste des personnes à contacter, une ligne par personne.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (fenêtre de 24 h imposée par Meta).
@@ -8,6 +9,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { InboxByVideo, InboxFeed, InboxOneByOne } from '../components/InboxViews'
+import { InboxSort } from '../components/InboxSort'
+import { useFlagsOn } from '../components/Flags'
 import { KeywordRules } from '../components/KeywordRules'
 import {
   ApiError, DM_DEFAULT, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
@@ -38,22 +41,26 @@ function Notices({ accounts }: { accounts: InboxAccount[] }) {
   )
 }
 
-type View = 'feed' | 'videos' | 'one'
+type View = 'feed' | 'videos' | 'one' | 'sort'
 const VIEW_KEY = 'cm-comments-view'
 
-/** À traiter : le fil, par vidéo, ou un par un (components/InboxViews.tsx). La vue choisie est gardée sur l'appareil. */
+/** À traiter : le fil, par vidéo, un par un (components/InboxViews.tsx) ou « Trier » (étiquettes, fonction ouverte
+ *  seulement : components/InboxSort.tsx). La vue choisie est gardée sur l'appareil. */
 function Todo({ canEdit, total, onRead }: { canEdit: boolean; total: number | null; onRead: () => void }) {
-  const [view, setViewState] = useState<View>(() => {
-    try { const v = localStorage.getItem(VIEW_KEY); return v === 'videos' || v === 'one' ? v : 'feed' } catch { return 'feed' }
+  const flagsOn = useFlagsOn()
+  const [saved, setViewState] = useState<View>(() => {
+    try { const v = localStorage.getItem(VIEW_KEY); return v === 'videos' || v === 'one' || v === 'sort' ? v : 'feed' } catch { return 'feed' }
   })
+  const view: View = saved === 'sort' && !flagsOn ? 'feed' : saved
   const setView = (v: View) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* stockage indisponible */ } }
   return (
     <>
       <Seg<View> value={view} onChange={setView} label={t('Affichage')}
-           options={[['feed', t('Fil')], ['videos', t('Par vidéo')], ['one', t('Un par un')]]} />
+           options={[['feed', t('Fil')], ['videos', t('Par vidéo')], ['one', t('Un par un')], ...(flagsOn ? [['sort', t('Trier')] as [View, string]] : [])]} />
       {view === 'feed' && <InboxFeed canEdit={canEdit} total={total} onRead={onRead} />}
       {view === 'videos' && <InboxByVideo canEdit={canEdit} onRead={onRead} />}
       {view === 'one' && <InboxOneByOne canEdit={canEdit} onRead={onRead} />}
+      {view === 'sort' && <InboxSort canEdit={canEdit} />}
     </>
   )
 }
@@ -177,6 +184,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
 export default function Comments() {
   const { accounts: mine, accountsReady } = useSession()
   const { canEdit } = useRole()
+  const flagsOn = useFlagsOn()
   // ?vue=messages (notification d'un message privé) ouvre directement l'onglet Messages.
   const [params] = useSearchParams()
   const vue = params.get('vue')
@@ -216,7 +224,10 @@ export default function Comments() {
     <>
       <div className="page-head">
         <div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer un lien par mot-clé.')}</p></div>
-        <button type="button" className="btn btn-sm" onClick={sync}><Icon name="refresh" size={16} />{t('Relire')}</button>
+        <div className="row-nw" style={{ gap: 8 }}>
+          {flagsOn && <Link className="btn btn-sm btn-ghost" to="/commentaires/etiquettes"><Icon name="tag" size={16} />{t('Étiquettes')}</Link>}
+          <button type="button" className="btn btn-sm" onClick={sync}><Icon name="refresh" size={16} />{t('Relire')}</button>
+        </div>
       </div>
       {syncMsg && <Msg>{syncMsg}</Msg>}
       {accounts.data && <Notices accounts={accounts.data} />}

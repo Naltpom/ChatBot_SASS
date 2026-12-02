@@ -8,6 +8,7 @@ import { webClient } from './version'
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
 import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
 import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, platformsWhere, type PlatformWith, type PostKind } from './core/platforms.ts'
+import type { CommentFlag, ReplyMode } from './core/flags.ts'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
@@ -140,6 +141,9 @@ export interface Config {
   post_kinds?: Partial<Record<PostKind, Platform[]>>
   /** Chiffres relevés par plateforme (miroir de GET /stats → metrics), s'il est donné ; sinon le registre commun. */
   stats_metrics?: Partial<Record<Platform, Metric[]>>
+  /** Fonctions ouvertes à la personne connectée ; `flags` : étiquettes des commentaires (docs/CM_FLAGS.md). Absent :
+   *  fermé. */
+  features?: { flags?: boolean }
 }
 export interface Creator {
   nickname: string | null; username: string | null; avatar_url: string | null; privacy_level_options: string[]
@@ -201,7 +205,7 @@ export async function callPage<T>(path: string): Promise<Page<T>> {
   return { items: body, next: res.headers.get('X-Next-Cursor') }
 }
 
-type ScopeArg = Scope | number | null
+export type ScopeArg = Scope | number | null
 const q = (scope: ScopeArg, extra: Record<string, string | number | undefined> = {}) => {
   const p = new URLSearchParams()
   const org = typeof scope === 'object' && scope !== null ? scope.org : scope
@@ -219,6 +223,8 @@ const q = (scope: ScopeArg, extra: Record<string, string | number | undefined> =
 }
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+/** Paramètres du périmètre (espace, groupe, compte ou vue combinée) et autres, pour les modules de ./api/. */
+export const scopeQuery = q
 
 // Compte
 export const getMe = () => call<Me>('/api/auth/me')
@@ -586,6 +592,13 @@ export interface Comment {
   status: CommentStatus; reply_text: string | null; replied_at: string | null; private_replied_at: string | null
   pending: 'reply' | 'hide' | 'private_reply' | null; error: string | null; profile_url: string | null; dm_url: string | null
   count?: number; can_private_reply?: boolean; video_id?: number | null; video_thumb?: string | null
+  /** Étiquettes posées (actives seulement ; vide si la fonction est fermée) : docs/CM_FLAGS.md, ./api/etiquettes.ts. */
+  flags?: CommentFlag[]
+  /** Mode de réponse le plus strict de ses étiquettes (null sans étiquette). */
+  reply_mode?: ReplyMode | null
+  classified_at?: string | null
+  /** Écrit par l'un de mes comptes connectés : jamais d'étiquette. */
+  own?: boolean
 }
 export interface Conversation { id: string; with: string | null; with_id: string | null; updated_at: string | null; last: string | null; last_from_me: boolean }
 export interface DmMessage { id: string; text: string | null; at: string | null; from_me: boolean; from: string | null }
@@ -596,7 +609,10 @@ export const markMessagesSeen = (accountId?: number) =>
   send<{ ok: boolean }>('POST', `/api/cm/inbox/messages/seen${accountId != null ? `?account_id=${accountId}` : ''}`)
 export const getCommentThread = (org: number | null, id: number) => call<Comment[]>(`/api/cm/inbox/comments/${id}/thread${q(org)}`)
 export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/inbox/accounts${q(s)}`)
-export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string }) =>
+/** Filtres d'étiquettes : `flags` (au moins une de ces clés, séparées par des virgules), `no_flags` (aucune de
+ *  celles-ci), `unclassified=1` (à classer), `unconfirmed=1` (une pose d'IA à confirmer). */
+export interface FlagFilter { flags?: string; no_flags?: string; unclassified?: '1'; unconfirmed?: '1' }
+export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string } & FlagFilter) =>
   callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)
 /** Vidéo qui a des commentaires à traiter (vue « Par vidéo », tri « Un par un ») ; `media` = clé de filtre
  *  (« plateforme:compte:média ») pour getCommentsPage et markCommentsRead. */
@@ -606,9 +622,14 @@ export interface InboxVideo {
 }
 export const getInboxVideos = (s: ScopeArg) => call<InboxVideo[]>(`/api/cm/inbox/videos${q(s)}`)
 /** « Lu » en lot sur le périmètre affiché (comptes où je peux agir) : `ids`, une vidéo (`media`), et `before` = heure du
- *  chargement de la liste (un commentaire arrivé depuis reste à traiter). */
-export const markCommentsRead = (s: ScopeArg, body: { ids?: number[]; media?: string; before?: string } = {}) =>
-  send<{ count: number }>('POST', `/api/cm/inbox/comments/read${q(s)}`, body)
+ *  chargement de la liste (un commentaire arrivé depuis reste à traiter). `filter` : le filtre d'étiquettes du fil
+ *  (« Tout marquer comme lu » sur un filtre), envoyé dans le corps et, à l'identique, dans l'adresse. */
+export const markCommentsRead = (s: ScopeArg, body: { ids?: number[]; media?: string; before?: string } = {}, filter: FlagFilter = {}) =>
+  send<{ count: number }>('POST', `/api/cm/inbox/comments/read${q(s, { ...filter })}`, {
+    ...body,
+    ...(filter.flags ? { flags: filter.flags } : {}), ...(filter.no_flags ? { no_flags: filter.no_flags } : {}),
+    ...(filter.unclassified ? { unclassified: true } : {}), ...(filter.unconfirmed ? { unconfirmed: true } : {}),
+  })
 /** Le compteur de l'onglet Commentaires (Layout) se relit tout de suite : après « Lu », une réponse… */
 export const UNREAD_EVENT = 'cm-unread'
 export const refreshUnread = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(UNREAD_EVENT)) }

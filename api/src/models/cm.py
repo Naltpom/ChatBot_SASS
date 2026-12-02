@@ -34,6 +34,7 @@ from sqlalchemy import (
     Index,
     Integer,
     JSON,
+    SmallInteger,
     String,
     Text,
     text,
@@ -489,12 +490,16 @@ class CmComment(Base):
     Rempli par l'API officielle (Instagram avec la permission « commentaires », YouTube) ou remonté par
     la routine (comptes Instagram gérés par la routine). `pending_action` : réponse / masquage / réponse
     privée demandés dans cm et exécutés par la routine pour ses comptes.
-    status : new | replied | hidden | ignored | contacted."""
+    status : new | replied | hidden | ignored | contacted.
+    classified_at / classified_by : classé (étiquettes ou « rien à signaler », services/cm_flags.py) ; classified_by =
+    human | ai:<client>. NULL = encore « À classer »."""
     __tablename__ = "cm_comments"
     __table_args__ = (
         _tenant_check("cm_comments"),
         Index("uq_cm_comments_ext", "platform", "account_id", "external_id", unique=True),
         Index("ix_cm_comments_inbox", "platform", "account_id", "status", "published_at"),
+        Index("ix_cm_comments_unclassified", "platform", "account_id", "published_at",
+              postgresql_where=text("classified_at IS NULL")),
     )
 
     id = Column(Integer, primary_key=True)
@@ -519,7 +524,105 @@ class CmComment(Base):
     private_replied_at = Column(DateTime, nullable=True)
     pending_action = Column(JSON, nullable=True)
     action_error = Column(Text, nullable=True)
+    classified_at = Column(DateTime, nullable=True)
+    classified_by = Column(String(48), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmFlag(Base):
+    """Étiquette de commentaire (docs/CM_FLAGS.md, services/cm_flags.py). Système (fournie par Chapote : sans tiroir,
+    `created_by = system`, posée par cm_flags.ensure_system_flags) ou de tiroir (créée par l'utilisateur, ou proposée
+    par une routine : `status = proposed` jusqu'à validation). accounts / groups : comptes (« instagram:9 ») et groupes
+    visés, vides = tous les comptes du tiroir (comme CmKeywordRule, groupes suivis en direct).
+    status : active | proposed | rejected | archived ; reply_mode : never | suggest | auto ;
+    kind : intent | tone | moderation | other."""
+    __tablename__ = "cm_flags"
+    __table_args__ = (
+        CheckConstraint("(created_by = 'system' AND owner_user_id IS NULL AND organization_id IS NULL) OR "
+                        "(created_by <> 'system' AND (owner_user_id IS NULL) <> (organization_id IS NULL))",
+                        name="ck_cm_flags_owner"),
+        Index("uq_cm_flags_system_key", "key", unique=True,
+              postgresql_where=text("owner_user_id IS NULL AND organization_id IS NULL")),
+        Index("uq_cm_flags_owner_key", "owner_user_id", "key", unique=True, postgresql_where=text("owner_user_id IS NOT NULL")),
+        Index("uq_cm_flags_org_key", "organization_id", "key", unique=True, postgresql_where=text("organization_id IS NOT NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    key = Column(String(40), nullable=False)                 # slug [a-z0-9_], stable
+    label = Column(String(60), nullable=False)
+    color = Column(String(20), nullable=False, default="slate")
+    kind = Column(String(12), nullable=False, default="other")
+    description = Column(Text, nullable=True)                # consigne pour classer (≤ 500 car.)
+    value_label = Column(String(40), nullable=True)          # nom de la valeur (« Morceau ») ; NULL = sans valeur
+    reply_mode = Column(String(10), nullable=False, default="suggest")
+    moderation_weight = Column(SmallInteger, nullable=False, default=0, server_default=text("0"))   # lot 2
+    accounts = Column(JSON, nullable=True)
+    groups = Column(JSON, nullable=True)
+    position = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    status = Column(String(10), nullable=False, default="active")
+    created_by = Column(String(10), nullable=False, default="user")     # system | user | ai
+    client = Column(String(40), nullable=True)               # client qui l'a proposée (routine)
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmCommentFlag(Base):
+    """Une étiquette posée sur un commentaire (le tiroir est celui du commentaire). source : human | ai | rule.
+    Pose IA non confirmée : `confirmed_at` NULL (affichée « à confirmer »). Retrait humain : `removed_at` posé, la
+    ligne reste (pierre tombale : une IA ne la repose jamais). Supprimée avec le commentaire (ON DELETE CASCADE : les
+    purges de commentaires sont des delete() SQL en lot)."""
+    __tablename__ = "cm_comment_flags"
+    __table_args__ = (
+        Index("uq_cm_comment_flags_pair", "comment_id", "flag_id", unique=True),
+        Index("ix_cm_comment_flags_flag", "flag_id", "comment_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    comment_id = Column(Integer, ForeignKey("cm_comments.id", ondelete="CASCADE"), nullable=False)
+    flag_id = Column(Integer, ForeignKey("cm_flags.id", ondelete="CASCADE"), nullable=False)
+    source = Column(String(10), nullable=False)
+    client = Column(String(40), nullable=True)
+    confidence = Column(Float, nullable=True)
+    value = Column(String(200), nullable=True)
+    value_norm = Column(String(200), nullable=True)          # valeur repliée (minuscules, sans accents) : comptages
+    by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    confirmed_at = Column(DateTime, nullable=True)
+    confirmed_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    removed_at = Column(DateTime, nullable=True)
+    removed_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    removed_source = Column(String(10), nullable=True)
+
+
+class CmFlagSettings(Base):
+    """Réglages de classement d'un tiroir : défaut (platform / account_id NULL) ou par compte. classify_since : les
+    commentaires publiés avant ne sont pas « À classer » (NULL = tout l'historique). Effacé avec le compte
+    (services/cm_account_data.erase)."""
+    __tablename__ = "cm_flag_settings"
+    __table_args__ = (
+        _tenant_check("cm_flag_settings"),
+        CheckConstraint("(platform IS NULL) = (account_id IS NULL)", name="ck_cm_flag_settings_target"),
+        Index("uq_cm_flag_settings_owner_default", "owner_user_id", unique=True,
+              postgresql_where=text("owner_user_id IS NOT NULL AND platform IS NULL")),
+        Index("uq_cm_flag_settings_org_default", "organization_id", unique=True,
+              postgresql_where=text("organization_id IS NOT NULL AND platform IS NULL")),
+        Index("uq_cm_flag_settings_owner_account", "owner_user_id", "platform", "account_id", unique=True,
+              postgresql_where=text("owner_user_id IS NOT NULL AND platform IS NOT NULL")),
+        Index("uq_cm_flag_settings_org_account", "organization_id", "platform", "account_id", unique=True,
+              postgresql_where=text("organization_id IS NOT NULL AND platform IS NOT NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    platform = Column(String(20), nullable=True)
+    account_id = Column(Integer, nullable=True)
+    classify_since = Column(DateTime, nullable=True)
+    updated_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 

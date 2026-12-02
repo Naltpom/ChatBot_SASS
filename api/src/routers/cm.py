@@ -189,6 +189,12 @@ async def get_cm_user(request: Request, db: AsyncSession = Depends(get_db)) -> U
     return user
 
 
+async def get_cm_actor(request: Request, db: AsyncSession = Depends(get_db)) -> tuple[User, bool]:
+    """(personne, jeton de service ?) : comme get_cm_user, et dit si l'appel vient d'une routine (Bearer). Sert aux
+    routes qui notent l'origine d'une écriture (étiquettes des commentaires : source « ai » avec un Bearer)."""
+    return await get_cm_user(request, db), _bearer(request) is not None
+
+
 async def get_routine_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
     given = _bearer(request)
     if given is None:
@@ -259,9 +265,10 @@ async def public_config():
 
 
 @router.get("/config")
-async def config(user: User = Depends(get_cm_user)):
+async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     # Dictionnaire explicite gardé (contrat du registre, routers/cm:256) : clés par plateforme entrelacées avec
     # leurs limites (ordre JSON lu par le site et l'app), pas une boucle sur le registre.
+    from src.services import cm_flags
     return {
         "tiktok": tt.is_enabled(),
         "youtube": yt.is_enabled(),
@@ -290,6 +297,8 @@ async def config(user: User = Depends(get_cm_user)):
         "tiktok_stats": bool({tt.SCOPE_STATS, tt.SCOPE_VIDEO_LIST} & set(tt.scopes().split(","))),
         "google_client_id": settings.GOOGLE_CLIENT_ID or None,
         "app_url": settings.APP_URL,
+        # Fonctions ouvertes pour cette personne (étiquettes des commentaires : docs/CM_FLAGS.md §6).
+        "features": {"flags": await cm_flags.features_for(db, user)},
     }
 
 

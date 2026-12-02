@@ -234,6 +234,8 @@ Un compte « routine » connecté ensuite officiellement garde sa ligne (histori
 | `CM_URL` | `https://cm.chapote.fr` (retours OAuth `…/tiktok/callback`, `…/youtube/callback`, `…/instagram/callback`, lien signé Instagram) |
 | `CM_PORT`, `CM_PROXY_KEY` | port du conteneur, clé partagée nginx ↔ API |
 | `CM_SERVICE_TOKEN`, `CM_SERVICE_USER_EMAIL` | routine Claude |
+| `CM_SERVICE_CLIENT` | nom du client noté sur ce qu'écrit le jeton de service (étiquettes des commentaires : `routine` par défaut) |
+| `CM_FLAGS_OPEN`, `CM_FLAGS_EMAILS` | étiquettes des commentaires (lot 1) : `CM_FLAGS_OPEN` faux par défaut = ouvertes seulement aux tiroirs dont le propriétaire est « staff » ou figure dans `CM_FLAGS_EMAILS` (adresses séparées par des virgules) ; vrai = ouvertes à tous (voir « Commentaires et messages ») |
 | `CM_MEDIA_MAX_GB`, `CM_MAX_UPLOAD_MB`, `CM_STATS_EVERY_HOURS` | plafonds et fréquence des relevés |
 | `TIKTOK_EXTRA_SCOPES` | vide tant que TikTok n'a pas validé les statistiques |
 | `TIKTOK_CM_REDIRECT_URI`, `YOUTUBE_CM_REDIRECT_URI` | vides par défaut (voir ci-dessous) |
@@ -758,7 +760,45 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   plateforme / compte / média, la plus récemment commentée d'abord, 50 au plus ; `media` = « plateforme:compte:média »,
   filtre de `GET /inbox/comments?media=` et du « Lu » en lot), **Un par un** (tri rapide : vidéo par vidéo dans le même
   ordre, les plus récents d'abord ; Répondre, « Lu → suivant », Passer ; clavier L ou →, S, R, ← ; glisser à gauche = lu,
-  à droite = passer).
+  à droite = passer), **Trier** (étiquettes, seulement si la fonction est ouverte : voir ci-dessous).
+- **Étiquettes des commentaires** (lot 1 ; contrat complet, règles et lots suivants : docs/CM_FLAGS.md ; routes pour les
+  routines : docs/CM_ROUTINES.md §5 ter). Code : `services/cm_flags.py` (règles), `routers/cm_flags.py` (inclus avant
+  `cm_inbox` dans `main.py` : `POST /comments/{id}/{action}` capturerait sinon les chemins), tables `cm_flags`,
+  `cm_comment_flags`, `cm_flag_settings` + `cm_comments.classified_at` / `classified_by` (migration `c1a0de5e5526`).
+  - Un commentaire porte une ou plusieurs étiquettes, chacune avec une valeur facultative (« Vivaldi – Les Quatre
+    Saisons » pour `demande_morceau`). Catalogue : étiquettes **système** (fournies par Chapote, lecture seule, posées
+    par `ensure_system_flags`), du **tiroir** (tous mes comptes), ou pour des **comptes / groupes** (même portée que les
+    mots-clés). Chaque étiquette a un mode de réponse `never` · `suggest` · `auto` ; celui d'un commentaire est le plus
+    strict de ses étiquettes (`reply_mode`), et le serveur refuse à une routine de répondre en `never`
+    (`409 reply_blocked_by_flag` ; une personne peut toujours répondre).
+  - Qui pose : une personne (puces des cartes, menu « … » → « Étiquettes… », vue Trier) → pose confirmée ; une routine
+    par le jeton de service → pose active tout de suite, en pointillés « à confirmer » (✓ confirmer, × retirer). Une
+    routine qui invente une étiquette la **propose** (`POST /api/cm/flags`) : section « Proposées » de la page
+    Étiquettes (Valider, Refuser). Une étiquette retirée par une personne n'est jamais reposée par une routine. Origine
+    décidée par le serveur : Bearer = `source ai`, client `CM_SERVICE_CLIENT` ; cookie = `human`.
+  - Jamais d'étiquette sur un commentaire écrit par l'un des comptes connectés du tiroir, toutes plateformes (`409
+    own_comment`, champ `own`, exclu de « À classer ») ; un compte perso non connecté est un auteur comme un autre.
+  - Filtre de la liste (gardé dans l'adresse, `?cetiq=`) : Toutes · À classer · À confirmer · une étiquette · sans
+    étiquette (`GET /inbox/comments?flags=&no_flags=&unclassified=1&unconfirmed=1`, mêmes filtres pour « Tout marquer
+    comme lu » et la vue Par vidéo). Chaque commentaire porte `flags`, `reply_mode`, `classified_at`, `own`.
+  - Vue **Trier** (components/InboxSort.tsx) : la file « À classer » (`unclassified=1` : pas classé, publié après la date
+    « Classer à partir du »), du plus récent au plus ancien, toutes vidéos confondues, avec un compteur ; un commentaire
+    à la fois avec sa vidéo et son fil. Touches **1-9** = les 9 premières étiquettes du compte (une étiquette avec
+    valeur ouvre un champ, Entrée valide), **0** = « Rien à signaler », **Entrée** = classer et suivant, **S** = passer,
+    **←** = précédent, **R** = répondre. Boutons et clavier seulement, pas de glissement. Lecture seule : consultable
+    sans boutons. Liste vide : « Tout est classé ».
+  - Page **`/commentaires/etiquettes`** (pages/Etiquettes.tsx) : Système (lecture seule), Tous mes comptes, Comptes et
+    groupes (création, modification, ordre, archivage) ; Proposées (Valider, Refuser) ; « Classer à partir du » par
+    défaut et par compte (tout l'historique, ou une date : `PUT /api/cm/flags/settings`).
+  - Droits : voir une étiquette = voir le commentaire ; poser, retirer, confirmer = « Peut publier » ou Admin sur le
+    compte ; catalogue et réglages = administrateur du tiroir, site seulement (sauf la proposition par une routine).
+    Pas de nouvelle case de partage au lot 1. Un périmètre combiné (`?scope=`) reste en lecture seule.
+  - **Porte** : `CM_FLAGS_OPEN` (faux par défaut) ouvre à tous ; sinon ouvert aux tiroirs dont le **propriétaire** est
+    « staff » (`cm_launch.is_staff` : superadmin, `CM_ACCESS_EMAILS`, compte de service) ou figure dans
+    `CM_FLAGS_EMAILS` (jamais jugé sur la personne du jeton de service). Fermée : `403 feature_off` sur les routes
+    d'étiquettes, champs ajoutés aux commentaires présents mais vides, vue Trier et lien Étiquettes cachés
+    (`GET /api/cm/config` → `features.flags`). Logique pure partagée : `shared/cm-core/flags.ts` (`node shared/sync.mjs`).
+    App mobile : rien au lot 1 (champ `flags` ignoré).
 - Sources : Instagram officiel (`instagram_business_manage_comments` / `_messages`, demandées seulement si
   `INSTAGRAM_EXTRA_SCOPES` les liste, après la revue Meta) ; Instagram « routine » : la routine remonte les commentaires
   (`POST /routine/comments`) et exécute les réponses demandées dans cm (`GET /routine/actions`, `POST …/done`) ;

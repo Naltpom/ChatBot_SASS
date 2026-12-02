@@ -39,6 +39,16 @@ test('bandeau et fenêtre Google Drive : seulement sur les pages où le Drive co
   for (const p of ['/reglages', '/reglages/aide', '/reglages/preferences', '/partage', '/admin', '/admin/beta', '/quoi-de-neuf', '/stats', '/commentaires', '/planningx']) assert.equal(driveMatters(p), false, p)
 })
 
+test('étiquettes des commentaires : titre propre, retour à la page Commentaires', () => {
+  assert.equal(pageTitle('/commentaires/etiquettes'), 'Étiquettes')
+  assert.equal(pageTitle('/commentaires'), 'Commentaires')
+  assert.equal(pageTitle('/commentaires/etiquettesx'), 'Commentaires')
+  assert.equal(backTo('/commentaires/etiquettes'), '/commentaires')
+  assert.equal(backTo('/commentaires/etiquettes/'), '/commentaires')
+  assert.equal(backTo('/commentaires'), null)
+  assert.equal(driveMatters('/commentaires/etiquettes'), false)
+})
+
 test('administration : titre de chaque rubrique, retour au tableau de bord ; nouveautés en point de l’avatar', () => {
   assert.equal(pageTitle('/admin'), 'Administration')
   assert.equal(pageTitle('/admin/legal'), 'Textes légaux')
