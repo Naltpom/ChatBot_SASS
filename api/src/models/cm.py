@@ -72,14 +72,16 @@ KIND_PLATFORMS = {
 # Cible : DRAFT (vidéo pas encore reçue), SCHEDULED (attend son heure),
 # DISPATCHING (envoi en préparation), PUBLISHING (chez la plateforme),
 # AWAITING_ROUTINE (Instagram géré par la routine : à publier), ROUTINE_CLAIMED
-# (pris en charge par la routine). Fins : PUBLISHED, INBOX (brouillon TikTok
-# envoyé dans l'app), FAILED, CANCELLED.
+# (pris en charge par la routine), MANUAL (à publier à la main : la publication programmée de la plateforme est
+# coupée dans Administration → Diffusion, services/cm_diffusion.py ; la personne est prévenue à l'heure et publie
+# elle-même). Fins : PUBLISHED, INBOX (brouillon TikTok envoyé dans l'app), FAILED, CANCELLED.
 T_DRAFT = "DRAFT"
 T_SCHEDULED = "SCHEDULED"
 T_DISPATCHING = "DISPATCHING"
 T_PUBLISHING = "PUBLISHING"
 T_AWAITING_ROUTINE = "AWAITING_ROUTINE"
 T_ROUTINE_CLAIMED = "ROUTINE_CLAIMED"
+T_MANUAL = "MANUAL"
 T_PUBLISHED = "PUBLISHED"
 T_INBOX = "INBOX"
 T_FAILED = "FAILED"

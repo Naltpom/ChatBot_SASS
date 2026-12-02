@@ -135,6 +135,8 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
   const { config } = useSession()
   const st = stateOf(item)
   const inbox = item.kind === 'target' && item.status === 'INBOX'
+  // À publier à la main (publication programmée coupée pour la plateforme) : la fiche s'ouvre sur « Publier moi-même ».
+  const byHand = item.kind === 'target' && item.status === 'MANUAL'
   // Cible publiée derrière la carte (vidéo relevée : retrouvée dans la publication) : son lien se corrige.
   const published = item.kind === 'target' ? (item.status === 'PUBLISHED' ? item : null)
     : targets.find(x => x.status === 'PUBLISHED' && x.platform === item.platform && x.account_id === item.account_id && x.external_id === item.external_id) || null
@@ -171,9 +173,9 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
           : <PlatformLogo platform={item.platform} size={22} />}
         <span className="grow col" style={{ minWidth: 0, gap: 0, textAlign: 'left' }}>
           <span className="strong">{PLATFORM_LABEL[item.platform]}{trial && <span className="chip chip-sm trial-chip">{t('Reel d’essai · version {n}/{total}', trial)}</span>}</span>
-          <span className="small muted ellipsis">{item.account_name} · {inbox ? t('brouillon envoyé {date}', { date: fmtDateTime(when) }) : st === 'planned' ? t('prévue {date}', { date: fmtDateTime(when) }) : t('publiée {date}', { date: fmtDateTime(when) })}</span>
+          <span className="small muted ellipsis">{item.account_name} · {inbox ? t('brouillon envoyé {date}', { date: fmtDateTime(when) }) : byHand ? t('à publier depuis le {date}', { date: fmtDateTime(when) }) : st === 'planned' ? t('prévue {date}', { date: fmtDateTime(when) }) : t('publiée {date}', { date: fmtDateTime(when) })}</span>
         </span>
-        <span className={`small strong pstate ${st}`}>{inbox ? t('À publier dans l’app') : t(STATE_LABEL[st])}</span>
+        <span className={`small strong pstate ${st}`}>{inbox ? t('À publier dans l’app') : byHand ? t('À publier à la main') : t(STATE_LABEL[st])}</span>
         <Icon name="down" size={16} />
       </button>
       {item.kind === 'target' && item.status === 'FAILED' && item.error_message && <p className="pcard-err">{item.error_message}</p>}
@@ -196,7 +198,7 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
           )}
           {err && <Msg kind="err">{err}</Msg>}
           {item.kind === 'target' && editing && <EditInline item={item} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />}
-          {item.kind === 'target' && !editing && (inbox || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual)) && (
+          {item.kind === 'target' && !editing && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual)) && (
             <ManualBox item={item} common={common} busy={busy} act={act} kind={kind} onClose={item.status === 'SCHEDULED' ? () => setManual(false) : undefined} />
           )}
           {published && (linkEdit
@@ -211,7 +213,7 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
               {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(() => publishNow(item.id), publishNowAsk(item, kind))}>{t('Publier maintenant')}</button>}
               {item.can_retry && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => act(() => retryTarget(item.id))}>{t('Réessayer')}</button>}
               {item.can_edit && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), { message: t('Annuler la publication sur {platform} ?', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Annuler la publication'), cancelLabel: t('Garder'), danger: true })}>{t('Annuler')}</button>}
-              {!item.can_edit && item.can_cancel && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), { message: t('Retirer cette publication en échec sur {platform} du planning ? Vous pourrez rajouter la plateforme ensuite.', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Retirer'), danger: true })}>{t('Retirer')}</button>}
+              {!item.can_edit && item.can_cancel && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), { message: byHand ? t('Retirer cette publication à faire à la main sur {platform} du planning ?', { platform: PLATFORM_LABEL[item.platform] }) : t('Retirer cette publication en échec sur {platform} du planning ? Vous pourrez rajouter la plateforme ensuite.', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Retirer'), danger: true })}>{t('Retirer')}</button>}
             </div>
           )}
         </div>
@@ -244,6 +246,8 @@ function ManualBox({ item, common, busy, act, onClose, kind }: {
     <div className="col" style={{ gap: 10 }}>
       {inbox
         ? <p className="small" style={{ margin: 0 }}>{t('La vidéo est dans vos brouillons TikTok,')} <b>{t('sans légende')}</b>{t(' : ouvrez l’app, collez la légende, publiez, puis revenez ici.')}</p>
+        : item.status === 'MANUAL' && !notVideo
+        ? <p className="small" style={{ margin: 0 }}>{t('C’est l’heure : téléchargez la vidéo et la miniature (en haut de la fiche), copiez le texte, publiez dans {name}, puis revenez ici.', { name })}</p>
         : <p className="small" style={{ margin: 0 }}>{notVideo ? t('Copiez le texte, publiez vous-même dans {name}, puis revenez ici.', { name }) : t('Copiez le texte, publiez la vidéo vous-même dans {name}, puis revenez ici.', { name })}</p>}
       {texts.map(([k, v]) => (
         <div key={k} className="col" style={{ gap: 6 }}>

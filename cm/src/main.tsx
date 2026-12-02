@@ -77,6 +77,7 @@ const WhatsNew = lazyPage(() => import('./pages/WhatsNew'))
 const Admin = lazyPage(() => import('./pages/admin/Admin'))
 const AdminHome = lazyPage(() => import('./pages/admin/Admin').then(m => ({ default: m.AdminHome })))
 const AdminNotifications = lazyPage(() => import('./pages/admin/Notifications'))
+const AdminDiffusion = lazyPage(() => import('./pages/admin/Diffusion'))
 const AdminLegal = lazyPage(() => import('./pages/admin/Legal'))
 const AdminNews = lazyPage(() => import('./pages/admin/News'))
 const AdminStories = lazyPage(() => import('./pages/admin/Stories'))
@@ -289,6 +290,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/quoi-de-neuf" element={<WhatsNew />} />
         <Route path="/admin" element={<Admin />}>
           <Route index element={<AdminHome />} />
+          <Route path="diffusion" element={<AdminDiffusion />} />
           <Route path="notifications" element={<AdminNotifications />} />
           <Route path="legal/:kind?" element={<AdminLegal />} />
           <Route path="nouveautes/:id?" element={<AdminNews />} />

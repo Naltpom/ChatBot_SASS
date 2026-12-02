@@ -260,6 +260,38 @@ const EN: Record<string, string> = {
   'Toutes priorités': 'All priorities',
   'Effacer les filtres': 'Clear filters',
   'Glissez une carte dans une autre colonne pour changer son état.': 'Drag a card to another column to change its status.',
+
+  // ---- Administration → Diffusion (publication programmée par plateforme) et « À publier à la main »
+  'Pour chaque plateforme : les vidéos programmées partent toutes seules, ou chaque personne est prévenue à l’heure pour les publier elle-même. Vaut pour tous les utilisateurs.':
+    'For each platform: scheduled videos go out on their own, or each person is told when it is time to post them. Applies to every user.',
+  'Diffusion par plateforme': 'Posting by platform',
+  '@votre.compte': '@your.account',
+  'Ma vidéo': 'My video',
+  'Aperçu de la notification': 'Notification preview',
+  'maintenant': 'now',
+  'C’est l’heure pour {platform}': 'Time to post on {platform}',
+  '« {video} » · {platform}': '“{video}” · {platform}',
+  '« {video} » : à publier sur {account}': '“{video}”: to post on {account}',
+  'Envoyée par cm à l’heure prévue, sans rien faire.': 'Sent by cm at the scheduled time, nothing to do.',
+  'Rien n’est envoyé à {platform} : la notification ouvre la fiche, avec la vidéo, la miniature et le texte à copier, puis « Publié dans l’app ».':
+    'Nothing is sent to {platform}: the notification opens the post, with the video, thumbnail and text to copy, then “Posted in the app”.',
+  'Couper la publication programmée sur {platform} ? À l’heure prévue, rien ne partira : chaque personne sera prévenue et publiera elle-même.':
+    'Turn off scheduled posting on {platform}? At the scheduled time nothing will go out: each person will be notified and post it themselves.',
+  'Couper': 'Turn off',
+  'À la main': 'By hand',
+  'Modifié le {date}': 'Changed on {date}',
+  'À publier à la main': 'To post by hand',
+  'Publication programmée sur {platform}': 'Scheduled posting on {platform}',
+  'À la main : {platforms}': 'By hand: {platforms}',
+  'Publication programmée partout': 'Scheduled posting everywhere',
+  '{n} vidéos à publier à la main': '{n} videos to post by hand',
+  '1 vidéo à publier à la main': '1 video to post by hand',
+  'Téléchargez la vidéo et sa miniature, copiez le texte, publiez, puis « Publié dans l’app ».':
+    'Download the video and its thumbnail, copy the text, post it, then “Posted in the app”.',
+  'à publier depuis le {date}': 'to post since {date}',
+  'Retirer cette publication à faire à la main sur {platform} du planning ?': 'Remove this by-hand post on {platform} from the schedule?',
+  'C’est l’heure : téléchargez la vidéo et la miniature (en haut de la fiche), copiez le texte, publiez dans {name}, puis revenez ici.':
+    'It’s time: download the video and the thumbnail (top of the post), copy the text, post it in {name}, then come back here.',
 }
 
 export default EN

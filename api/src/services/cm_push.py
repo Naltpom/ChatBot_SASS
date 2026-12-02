@@ -35,7 +35,7 @@ from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.i18n import tr
-from src.models.cm import T_FAILED, T_INBOX, T_PUBLISHED, CmComment, CmDriveLink, CmPost, CmTarget
+from src.models.cm import T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, CmComment, CmDriveLink, CmPost, CmTarget
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.services import cm_notif_catalog as catalog
@@ -58,12 +58,27 @@ def _label(platform: str) -> str:
     a = platforms.find(platform)
     return a.label if a is not None else platform
 # Statut de la cible → type du catalogue.
-KIND_OF_STATUS = {T_PUBLISHED: "published", T_FAILED: "failed", T_INBOX: "tiktok_inbox"}
+# MANUAL : publication programmée coupée pour la plateforme (services/cm_diffusion.py) : « C'est l'heure pour … ».
+KIND_OF_STATUS = {T_PUBLISHED: "published", T_FAILED: "failed", T_INBOX: "tiktok_inbox", T_MANUAL: "manual_due"}
 
 _tick_lock = SingleUseTokens("rl:cmpushtick:", TICK_SECONDS - 5)
 _task: Optional[asyncio.Task] = None
 # Transport httpx injectable (tests : httpx.MockTransport).
 _transport: Optional[httpx.AsyncBaseTransport] = None
+
+
+async def _account_name(db: AsyncSession, platform: str, account_id: Optional[int]) -> str:
+    """Nom lisible du compte (« @kiwi.signal »), vide si introuvable."""
+    a = platforms.find(platform)
+    if a is None or not account_id:
+        return ""
+    acc = await db.get(a.model, account_id)
+    if acc is None:
+        return ""
+    user = getattr(acc, "username", None)
+    if user:
+        return user if user.startswith("@") else f"@{user}"
+    return getattr(acc, "display_name", None) or getattr(acc, "title", None) or getattr(acc, "name", None) or ""
 
 
 def _short(text: Optional[str], n: int) -> str:
@@ -456,6 +471,11 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
             fan.add(uids, title=f"Échec sur {label}",
                     body=lambda lang, err=err, title=title: _colon(
                         title, _short(_t(err or "", lang), 120) or _t("voir le planning", lang), lang),
+                    data=data, bell_data=bell_data, **common)
+        elif key == "manual_due":
+            name = await _account_name(db, t.platform, t.account_id)
+            fan.add(uids, title=f"C'est l'heure pour {label}",
+                    body=lambda lang, title=title, where=name or label: _colon(title, _t(f"à publier sur {where}", lang), lang),
                     data=data, bell_data=bell_data, **common)
         else:
             fan.add(uids, title="À terminer dans TikTok",

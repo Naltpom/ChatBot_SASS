@@ -16,6 +16,9 @@ légaux et acceptations, « Quoi de neuf ».
 - `CmUserStory` : une fonctionnalité imaginée mais pas encore faite (carnet d'idées de /admin/user-stories) :
   titre, récit « En tant que…, je veux…, afin de… », détails en Markdown (contexte, solution, limites), domaine
   (tiktok, planning…), état (idée → prévue → en cours → faite, ou abandonnée) et priorité.
+- `CmPlatformSetting` : diffusion d'une plateforme (Administration → Diffusion) : `scheduled` faux = cm n'envoie
+  plus rien à cette plateforme à l'heure prévue, la cible passe « à publier à la main » (services/cm_diffusion.py).
+  Sans ligne : publication programmée active.
 """
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, text
 
@@ -119,4 +122,13 @@ class CmUserStory(Base):
     priority = Column(String(8), nullable=False, default="medium")     # low | medium | high
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmPlatformSetting(Base):
+    __tablename__ = "cm_platform_settings"
+
+    platform = Column(String(20), primary_key=True)     # services/platforms (tiktok, instagram…)
+    scheduled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    updated_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, nullable=False)

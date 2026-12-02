@@ -62,6 +62,7 @@ from src.models.cm import (
     T_FAILED,
     T_INBOX,
     T_FINAL,
+    T_MANUAL,
     T_PUBLISHED,
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
@@ -83,6 +84,7 @@ from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_account_data
 from src.services import cm_debug
+from src.services import cm_diffusion
 from src.services import cm_archive
 from src.services import cm_storage
 from src.services import cm_paging as paging
@@ -259,7 +261,7 @@ async def public_config():
 
 
 @router.get("/config")
-async def config(user: User = Depends(get_cm_user)):
+async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     # Dictionnaire explicite gardé (contrat du registre, routers/cm:256) : clés par plateforme entrelacées avec
     # leurs limites (ordre JSON lu par le site et l'app), pas une boucle sur le registre.
     return {
@@ -290,6 +292,9 @@ async def config(user: User = Depends(get_cm_user)):
         "tiktok_stats": bool({tt.SCOPE_STATS, tt.SCOPE_VIDEO_LIST} & set(tt.scopes().split(","))),
         "google_client_id": settings.GOOGLE_CLIENT_ID or None,
         "app_url": settings.APP_URL,
+        # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
+        # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
+        "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),
     }
 
 
@@ -1813,7 +1818,7 @@ class TargetIn(BaseModel):
     options: dict[str, Any] = Field(default_factory=dict)
 
 
-CANCELLABLE = (*T_EDITABLE, T_INBOX, T_FAILED)   # pas encore partie, brouillon TikTok, échec
+CANCELLABLE = (*T_EDITABLE, T_INBOX, T_FAILED, T_MANUAL)   # pas encore partie, brouillon TikTok, échec, à la main
 
 Rights = Literal["public_domain", "protected", "unknown"]
 RIGHTS_WARNING = ("⚠️ Œuvre protégée : risque de réclamation de droits d'auteur (Content ID, son coupé, "
@@ -1875,6 +1880,7 @@ def _target_out(t: CmTarget, names: dict) -> dict:
         "published_at": cm.iso(t.published_at), "updated_at": cm.iso(t.updated_at),
         "can_edit": t.status in T_EDITABLE, "can_retry": t.status == T_FAILED, "can_cancel": t.status in CANCELLABLE,
         "is_draft": t.status == T_INBOX,      # brouillon TikTok : à publier dans l'app (légende à copier)
+        "is_manual": t.status == T_MANUAL,    # à publier à la main : publication programmée coupée (cm_diffusion)
     }
 
 
@@ -2674,7 +2680,7 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     elif status_ == "inbox":
         conds.append(CmTarget.status == T_INBOX)
     elif status_ == "action":
-        conds.append(CmTarget.status.in_((T_FAILED, T_INBOX)))
+        conds.append(CmTarget.status.in_((T_FAILED, T_INBOX, T_MANUAL)))
     pattern = paging.like(q)
     if pattern:
         conds.append(or_(CmPost.title.ilike(pattern, escape="\\"), CmPost.caption.ilike(pattern, escape="\\")))

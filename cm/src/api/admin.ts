@@ -38,6 +38,8 @@ export interface AdminDashboard {
   legal: { kind: LegalKind; title: string; current: number | null; upcoming: number | null; draft: boolean }[]
   changelog: { published: number; drafts: number; last: string | null }
   stories: Record<StoryStatus, number>
+  /** Plateformes sans publication programmée (Administration → Diffusion). Absent : API plus ancienne. */
+  diffusion?: { manual: string[] }
 }
 export const getAdminDashboard = () => call<AdminDashboard>('/api/cm/admin')
 
@@ -50,6 +52,12 @@ export interface AdminLevels { types: AdminNotifType[]; levels: { key: Level; la
 export const getAdminLevels = () => call<AdminLevels>('/api/cm/admin/notifications')
 export const setAdminLevel = (key: string, level: Level) => send<AdminLevels>('PUT', `/api/cm/admin/notifications/${key}`, { level })
 export const resetAdminLevel = (key: string) => send<AdminLevels>('DELETE', `/api/cm/admin/notifications/${key}`)
+
+/** Diffusion d'une plateforme : publication programmée (true) ou à publier à la main (false). */
+export interface AdminDiffusion { platform: string; label: string; scheduled: boolean; updated_at: string | null }
+export const getAdminDiffusion = () => call<AdminDiffusion[]>('/api/cm/admin/diffusion')
+export const setAdminDiffusion = (platform: string, scheduled: boolean) =>
+  send<AdminDiffusion[]>('PUT', `/api/cm/admin/diffusion/${platform}`, { scheduled })
 
 export interface LegalDraft {
   id: number; content: string; content_en: string | null; summary: string | null; summary_en: string | null
