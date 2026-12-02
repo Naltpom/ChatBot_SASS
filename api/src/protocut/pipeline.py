@@ -20,14 +20,14 @@ import time
 import traceback
 from pathlib import Path
 
-from . import analyze, config, costs, render, source as src_mod, store, transcribe
+from . import analyze, config, costs, notify, render, source as src_mod, store, transcribe
 
 
 def launch(job_id: str, mode: str = "full", message: str = "Démarrage…") -> None:
     """Démarre le travail dans un processus détaché (survit à la requête, n'occupe pas un worker de l'API)."""
     d = store.job_dir(job_id)
     store.update_job(job_id, lambda j: j.update(status="queued", error=None, heartbeat=store.now(),
-                                                message=message, mode=mode))
+                                                message=message, mode=mode, runs=j.get("runs", 0) + 1))
     api_root = Path(__file__).resolve().parents[2]
     log = open(d / "log.txt", "a")
     subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.protocut.worker", job_id, mode],
@@ -71,6 +71,7 @@ def resume_stale() -> list[str]:
         store.update_job(d.name, claim)
         if decision:
             launch(d.name, decision["mode"], "Reprise automatique après un redémarrage du serveur")
+            notify.send(store.raw_job(d.name) or {}, "resumed")
             resumed.append(d.name)
             log.info("Proto Cut : projet %s repris (%s)", d.name, decision["mode"])
     return resumed
@@ -172,7 +173,9 @@ def run(job_id: str, mode: str = "full") -> None:
                 step_transcribe(job)
                 step_analyze(job)
                 step_render(job)
-        job.update(lambda j: j.update(status="done", message="Terminé", finished_at=store.now()))
+        done = job.update(lambda j: j.update(status="done", message="Terminé", finished_at=store.now()))
+        if not mode.startswith("render:"):
+            notify.send(done, "done", wait=True)
     except Exception as e:  # erreur lisible sur la page, détail dans log.txt
         traceback.print_exc()
         known = (src_mod.SourceError, analyze.AnalyzeError, render.RenderError)
@@ -183,7 +186,7 @@ def run(job_id: str, mode: str = "full") -> None:
             st = j["steps"].get(j.get("step") or "source")
             if st and st["status"] == "running":
                 st["status"] = "error"
-        job.update(fail)
+        notify.send(job.update(fail), "blocked", msg, wait=True)
     finally:
         stop.set()
 
@@ -221,7 +224,7 @@ def step_download(job: Job) -> None:
         return
     s = j["source"]
     job.step("download", "running", 0.0, "Téléchargement")
-    if s.get("kind") == "upload":
+    if s.get("upload_id"):   # fichier importé (seul, ou avec le lien YouTube dont on garde la fiche)
         up = config.UPLOADS / s["upload_id"]
         data = up / "data"
         if not data.exists():

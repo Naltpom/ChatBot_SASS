@@ -38,6 +38,17 @@ projets « en cours » sans signe de vie depuis 2 min et les relance à leur ét
 sélection déjà remise à zéro continue sans rappeler Claude) ; 3 reprises au plus, puis erreur. L'import depuis le téléphone
 patiente pendant la coupure (jusqu'à ~5 min) et reprend à l'octet reçu (`GET /uploads/{id}`).
 
+## Notifications
+
+Type « Proto Cut : projets » du catalogue (superadmins, Réglages → Notifications) : projet lancé, bloqué (avec la raison),
+repris après un redémarrage, clips prêts ; cloche, téléphone et navigateur de la personne qui a lancé le projet
+(`api/src/protocut/notify.py`). Lien direct vers la page du projet.
+
+## Lien + fichier
+
+Sur la fiche d'une vidéo, « J'ai déjà le fichier de cette vidéo » : la vidéo téléchargée ailleurs sert de source, la fiche
+YouTube (vues, courbe d'audience, idées) est gardée.
+
 ## Données
 
 Volume `proto_cut` monté sur `PROTO_CUT_DIR=/app/proto_cut` : `settings.json`, `jobs/<id>/` (source, transcript.json,

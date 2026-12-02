@@ -141,6 +141,10 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "Quelqu’un rejoint la bêta (où il s’est arrêté dans le questionnaire), ou revient le finir.",
               "Someone joins the beta (and where they stopped in the questions), or comes back to finish.",
               "admin", "info", account=False, quiet_when_on_site=False, staff_only=True, bell_kind="beta_signup"),
+    NotifType("protocut", "Proto Cut : projets", "Proto Cut: projects",
+              "Un projet de découpage est lancé, bloqué, repris après un redémarrage, ou ses clips sont prêts.",
+              "A clipping project starts, gets stuck, resumes after a restart, or its clips are ready.",
+              "admin", "info", account=False, quiet_when_on_site=False, staff_only=True, bell_kind="protocut"),
 )}
 
 # Ancienne clé du réglage par appareil (app déjà installée, ancien site) → type du catalogue.
@@ -149,7 +153,7 @@ LEGACY_KEYS: dict[str, str] = {t.legacy: t.key for t in TYPES.values() if t.lega
 BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "draft": "tiktok_inbox", "manual": "manual_due",
                               "comments": "comments", "messages": "messages", "storage": "storage",
                               "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
-                              "invitation": "invitation", "beta_signup": "beta_signup"}
+                              "invitation": "invitation", "beta_signup": "beta_signup", "protocut": "protocut"}
 
 
 def email_offered(t: NotifType, level: str) -> bool:

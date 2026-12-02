@@ -175,7 +175,10 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
   const [sending, setSending] = useState<number | null>(null)
   const [waiting, setWaiting] = useState(false)
   const [costIds, setCostIds] = useState<string[]>([])
+  const [ownFile, setOwnFile] = useState<File | null>(null)   // lien YouTube + vidéo déjà téléchargée ailleurs
+  const ownInput = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
+  const file = pick.kind === 'file' ? pick.file : ownFile
 
   useEffect(() => { if (settings && !opts) setOpts(optionsOf(settings)) }, [settings, opts])
   useEffect(() => {
@@ -192,15 +195,15 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
     setErr('')
     try {
       let job
-      if (pick.kind === 'file') {
+      let uploadId: string | undefined
+      if (file) {
         abort.current = new AbortController()
         setSending(0)
-        const id = await run(() => api.upload(pick.file, (d, t) => setSending(d / t), abort.current!.signal, setWaiting))
-        job = await run(() => api.createJob({ ...opts, upload_id: id }))
-      } else {
-        setSending(1)
-        job = await run(() => api.createJob({ ...opts, url: source?.url || pick.url, source: source || undefined, cost_ids: costIds }))
-      }
+        uploadId = await run(() => api.upload(file, (d, t) => setSending(d / t), abort.current!.signal, setWaiting))
+      } else setSending(1)
+      job = pick.kind === 'file'
+        ? await run(() => api.createJob({ ...opts, upload_id: uploadId }))
+        : await run(() => api.createJob({ ...opts, url: source?.url || pick.url, source: source || undefined, cost_ids: costIds, upload_id: uploadId }))
       nav(`/admin/proto-cut/${job.id}`)
     } catch (e) { setErr(errorText(e)); setSending(null) }
   }
@@ -226,10 +229,22 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
             </select>
           </label>
         )}
-        {sending != null && pick.kind === 'file' && (
+        {pick.kind === 'url' && source && (
+          <div className="col" style={{ gap: 6 }}>
+            {ownFile
+              ? <span className="row" style={{ gap: 8 }}><Pill tone="info" dot>Fichier : {ownFile.name} ({fmtSize(ownFile.size)})</Pill>
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOwnFile(null)} disabled={sending != null}>Retirer</button></span>
+              : <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => ownInput.current?.click()}>
+                  <Icon name="upload" size={16} />J’ai déjà le fichier de cette vidéo
+                </button>}
+            <span className="tiny muted">{ownFile ? 'Ton fichier sert de vidéo ; la fiche YouTube (vues, courbe d’audience) est gardée.' : 'Téléchargée ailleurs ? Envoie-la : pas de téléchargement par le serveur, la fiche YouTube est gardée.'}</span>
+            <input ref={ownInput} type="file" accept="video/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) setOwnFile(f); e.target.value = '' }} />
+          </div>
+        )}
+        {sending != null && file && (
           <div className="col" style={{ gap: 6 }}>
             <Progress value={Math.round(sending * 100)} max={100} label="Import du fichier" />
-            <span className="tiny muted">{waiting ? 'Serveur momentanément injoignable (mise à jour ?) : l’import reprend tout seul dès son retour.' : `Import : ${Math.round(sending * 100)} % de ${fmtSize(pick.file.size)}. Gardez la page ouverte.`}</span>
+            <span className="tiny muted">{waiting ? 'Serveur momentanément injoignable (mise à jour ?) : l’import reprend tout seul dès son retour.' : `Import : ${Math.round(sending * 100)} % de ${fmtSize(file.size)}. Gardez la page ouverte.`}</span>
           </div>
         )}
         <div className="pc-sheet-actions">
