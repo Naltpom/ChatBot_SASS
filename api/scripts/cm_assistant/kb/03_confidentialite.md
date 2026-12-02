@@ -8,7 +8,8 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des r
 
 ## 1. Responsable du traitement
 
-- **Nathan Provost**, personne physique, éditeur du service sous la marque Chapote (pas encore de société).
+- **Nathan Provost**, personne physique (particulier, non immatriculé au registre national des entreprises), éditeur du service sous la marque Chapote.
+- Adresse : 1 rue du Danube, 78990 Élancourt, France.
 - Contact : l'adresse indiquée sur https://cm.chapote.fr/privacy.
 
 ## 2. Données collectées

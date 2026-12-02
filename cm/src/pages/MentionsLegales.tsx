@@ -13,16 +13,18 @@ export const EDITOR = {
   email: 'contact@chapote.fr',
   // TODO(Nathan) : numéro de téléphone, à afficher seulement s'il le confirme.
   phone: '',
-  // TODO(Nathan) : SIREN de la micro-entreprise quand elle existe (sinon la ligne reste retirée).
+  // Particulier, pas d'immatriculation (l'ancienne EI de 2020 est cessée : ne pas l'afficher). Le jour où une
+  // entreprise existe : son SIREN ici (la ligne apparaît) et `status` à adapter.
+  status: 'personne physique (particulier, non immatriculé au registre national des entreprises)',
   siren: '',
 }
 
-// TODO(Nathan) : hébergeur (le site est auto-hébergé : fournisseur de la machine ou du datacenter) —
-// nom ou raison sociale, adresse, téléphone. Tant que ces champs sont vides, la section le dit.
+// Hébergeur : cm.chapote.fr tourne sur le même serveur que chapote.fr (docker-compose.prod.yml), chez OVH
+// (mêmes coordonnées que app/src/legal/MENTIONS_LEGALES.md). Champ vide = ligne retirée.
 export const HOST = {
-  name: '',
-  address: '',
-  phone: '',
+  name: 'OVH SAS, serveurs situés en France (Gravelines)',
+  address: '2 rue Kellermann, 59100 Roubaix, France',
+  phone: '+33 9 72 10 10 07',
 }
 
 export default function MentionsLegales() {
@@ -39,7 +41,7 @@ export default function MentionsLegales() {
 
         <h2 id="editeur">Éditeur</h2>
         <ul>
-          <li><strong>Éditeur :</strong> {`${EDITOR.name}, personne physique`}</li>
+          <li><strong>Éditeur :</strong> {`${EDITOR.name}, ${EDITOR.status}`}</li>
           <li><strong>Adresse :</strong> {EDITOR.address}</li>
           <li><strong>Contact :</strong> <a href={`mailto:${EDITOR.email}`}>{EDITOR.email}</a></li>
           {EDITOR.phone && <li><strong>Téléphone :</strong> {EDITOR.phone}</li>}

@@ -11,7 +11,7 @@ import { useSession } from '../../session'
 import { t } from '../../i18n'
 import { SetHead } from './shared'
 
-const PRIVACY_EMAIL = 'nathan.provost78990@gmail.com'
+const PRIVACY_EMAIL = 'contact@chapote.fr'
 type Note = { kind: 'ok' | 'err'; text: string } | null
 
 export default function Account() {

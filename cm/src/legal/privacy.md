@@ -1,13 +1,14 @@
 # Politique de confidentialité – Chapote CM (cm.chapote.fr)
 
-Dernière mise à jour : 24 novembre 2026.
+Dernière mise à jour : 2 décembre 2026.
 
 Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des réseaux sociaux de Chapote : programmer et publier ses vidéos (et, sur Threads et les Pages Facebook, ses images et textes) sur TikTok, YouTube, Instagram, Threads et Facebook, suivre leurs statistiques et leurs commentaires, et archiver ses contenus dans son propre Google Drive. Il partage le compte et l'infrastructure de [chapote.fr](https://chapote.fr). Cette politique décrit les données traitées par Chapote CM, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés.
 
 ## 1. Responsable du traitement
 
-- **Nathan Provost**, personne physique, éditeur du service sous la marque Chapote (pas encore de société).
-- Contact : [nathan.provost78990@gmail.com](mailto:nathan.provost78990@gmail.com).
+- **Nathan Provost**, personne physique (particulier, non immatriculé au registre national des entreprises), éditeur du service sous la marque Chapote.
+- Adresse : 1 rue du Danube, 78990 Élancourt, France.
+- Contact : [contact@chapote.fr](mailto:contact@chapote.fr).
 
 ## 2. Données collectées
 
@@ -69,7 +70,7 @@ Les données obtenues via les API Google ne sont **jamais vendues**, ni utilisé
 
 - **Google Drive** : dans Chapote CM, Bibliothèque → « Stockage » → **« Retirer »** : le jeton est supprimé, et l'autorisation est révoquée auprès de Google dès qu'aucun autre stockage de votre espace n'utilise ce compte Google. Vous pouvez aussi retirer l'accès depuis votre compte Google : [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Les fichiers déjà archivés restent dans votre Drive.
 - **Réseaux sociaux** : page Comptes → « Déconnecter », ou depuis les réglages de la plateforme.
-- **Suppression de toutes vos données** : écrivez à [nathan.provost78990@gmail.com](mailto:nathan.provost78990@gmail.com). La suppression est faite **sous 7 jours**.
+- **Suppression de toutes vos données** : écrivez à [contact@chapote.fr](mailto:contact@chapote.fr). La suppression est faite **sous 7 jours**.
 
 ### Instagram
 
@@ -93,6 +94,6 @@ Les messages Messenger ne sont pas conservés par Chapote CM : ils sont relus ch
 
 ## 9. Vos droits
 
-Vous disposez d'un droit d'**accès**, de **rectification**, d'**effacement**, de **limitation**, de **portabilité** et d'**opposition** sur vos données. Pour les exercer : [nathan.provost78990@gmail.com](mailto:nathan.provost78990@gmail.com). Vous pouvez aussi adresser une réclamation à la **CNIL** ([www.cnil.fr](https://www.cnil.fr)).
+Vous disposez d'un droit d'**accès**, de **rectification**, d'**effacement**, de **limitation**, de **portabilité** et d'**opposition** sur vos données. Pour les exercer : [contact@chapote.fr](mailto:contact@chapote.fr). Vous pouvez aussi adresser une réclamation à la **CNIL** ([www.cnil.fr](https://www.cnil.fr)).
 
 Voir aussi les [Conditions d'utilisation](/terms).
