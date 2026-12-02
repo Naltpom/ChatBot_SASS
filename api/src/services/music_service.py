@@ -706,3 +706,43 @@ def load_cursor(sheet_id: int) -> Optional[list]:
     import json as _json
     p = cursor_path(sheet_id)
     return _json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+# --------------------------------------------------------------------------
+# Liens suivis (?b=<code>) : un code par lien envoyé à quelqu'un, et son groupe du test A/B
+# --------------------------------------------------------------------------
+
+TRACK_CODE = re.compile(r"^[a-z0-9]{6,16}$")
+
+
+def new_track_code() -> str:
+    """Code d'un lien suivi : 8 caractères hexadécimaux (comme ceux de la production)."""
+    import secrets
+    return secrets.token_hex(4)
+
+
+async def register_track_link(db: AsyncSession, code: str, instagram: Optional[str] = None,
+                              source: Optional[str] = None, sheet_ref: Optional[str] = None) -> Optional[str]:
+    """Déclare un lien suivi (code -> pseudo Instagram, source, partition). Un nouveau lien est tiré au sort dans le test
+    A/B (« sub » : abonnement ; « sheet » : prix par partition), sauf pour une personne déjà tirée (même groupe : une
+    seule expérience par personne). Renvoie le groupe du lien (None : code invalide). Ne valide pas (le routeur
+    POST /api/music/ingest/links et les mots-clés de cm valident eux-mêmes)."""
+    import secrets
+    from sqlalchemy import func
+    from src.models.music import MusicTrackLink
+    if not TRACK_CODE.match(code or ""):
+        return None
+    row = await db.get(MusicTrackLink, code)
+    if row is None:
+        who = (instagram or "").lstrip("@").lower()[:60]
+        prev = (await db.execute(select(MusicTrackLink.variant).where(
+            func.lower(MusicTrackLink.instagram_username) == who, MusicTrackLink.variant.is_not(None))
+            .order_by(MusicTrackLink.created_at).limit(1))).scalar_one_or_none() if who else None
+        variant = prev or ("sub" if secrets.randbelow(10_000) < int(settings.MUSIC_SUB_AB_SHARE * 10_000) else "sheet")
+        row = MusicTrackLink(code=code, created_at=utcnow(), variant=variant)
+        db.add(row)
+        await db.flush()
+    row.instagram_username = (instagram or "").lstrip("@")[:60] or row.instagram_username
+    row.source = (source or "")[:40] or row.source
+    row.sheet_ref = (sheet_ref or "")[:120] or row.sheet_ref
+    return row.variant or "sheet"

@@ -14,6 +14,33 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
+
+
+# Dates relatives (les heures figées « 2026-12-02T17:30Z » / « 2026-12-03 » étaient passées dès le soir du 02/12/2026 :
+# check_schedule refusait alors la publication). J1 = après-demain 17 h 30 UTC, J2 = le lendemain ; les noms de dossier du
+# Drive sont à l'heure de Paris, comme cm_archive les écrit.
+from datetime import timezone as _tz
+from zoneinfo import ZoneInfo as _Zone
+
+_J1 = (utcnow() + timedelta(days=2)).replace(hour=17, minute=30, second=0, microsecond=0)
+_J2 = _J1 + timedelta(days=1)
+
+
+def _z(d, hour=None):
+    """Heure ISO UTC (« …Z ») de d, à `hour` heures si donné."""
+    if hour is not None:
+        d = d.replace(hour=hour)
+    return d.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _paris(d):
+    return d.replace(tzinfo=_tz.utc).astimezone(_Zone("Europe/Paris"))
+
+
+J1_ISO, J2_ISO = _z(_J1), _z(_J2)
+MOIS1, MOIS2 = _paris(_J1).strftime("%Y-%m"), _paris(_J2).strftime("%Y-%m")
+JOUR1, JOUR2 = _paris(_J1).strftime("%Y-%m-%d %Hh%M"), _paris(_J2).strftime("%Y-%m-%d %Hh%M")
+HEURE1 = _paris(_J1).strftime("%Y-%m-%dT%H:%M")
 from src.models.cm import CmDriveLink, CmPost, CmSource, CmTarget
 from src.services import cm_archive
 from src.services import cm_jobs
@@ -195,7 +222,7 @@ async def _post(h, ig, data, ref, title="Clair de lune", when=None, **extra):
     r = await h.post("/api/cm/posts", json={
         "title": title, "caption": "Debussy au piano #piano", "file_name": "a.mp4", "video_size": len(data), "ref": ref,
         "targets": [{"platform": "instagram", "account_id": ig.id, "options": {},
-                     "scheduled_at": when or "2026-12-02T17:30:00Z"}], **extra})
+                     "scheduled_at": when or J1_ISO}], **extra})
     assert r.status_code == 200, r.text
     pid = r.json()["post_id"]
     await _send(h, pid, data)
@@ -227,14 +254,14 @@ async def test_archive_in_connected_drive_and_infos_follow_status(pg_session, cm
         post = await pg_session.get(CmPost, pid)
         assert post.archive_state == "pending" and cm_archive.keep_media(post)
         await cm_archive.sync_due(pg_session)
-        base = f"{settings.GDRIVE_ARCHIVE_ROOT_NAME}/kiwi/2026-12/2026-12-02 18h30 — Le phare épisode 2"
+        base = f"{settings.GDRIVE_ARCHIVE_ROOT_NAME}/kiwi/{MOIS1}/{JOUR1} — Le phare épisode 2"
         tree = wdrive.tree()
         for f in ("Le phare épisode 2.mp4", "Le phare épisode 2.txt", "infos.json"):
             assert f"{base}/{f}" in tree, tree
         assert wdrive.items[wdrive.find(f"{base}/Le phare épisode 2.mp4")]["content"] == data
         infos = wdrive.json_at(f"{base}/infos.json")
         assert infos["compte"] == "kiwi" and infos["id"] == "k1" and infos["statut"] == "prete"
-        assert infos["heure"].startswith("2026-12-02T18:30") and infos["plateformes"]["instagram"]["statut"] == "prete"
+        assert infos["heure"].startswith(HEURE1) and infos["plateformes"]["instagram"]["statut"] == "prete"
         await pg_session.refresh(post)
         assert post.archive_state == "ok" and not cm_archive.keep_media(post)
         out = (await h.get(f"/api/cm/posts/{pid}")).json()["archive"]
@@ -273,7 +300,7 @@ async def test_contes_parts_share_one_infos(pg_session, cmenv, wdrive, tiktok):
         h = c.as_(u)
         conte = {"dossier": "KHM-040 — Le Voleur", "id": "khm-040", "titre": "Le Voleur"}
         await _post(h, ig, data, "contes/khm-040-p1", archive={**conte, "partie": "1"})
-        await _post(h, ig, data, "contes/khm-040-p2", archive={**conte, "partie": "2"}, when="2026-12-03T11:30:00Z")
+        await _post(h, ig, data, "contes/khm-040-p2", archive={**conte, "partie": "2"}, when=_z(_J2, 11))
         await cm_archive.sync_due(pg_session)
         base = f"{settings.GDRIVE_ARCHIVE_ROOT_NAME}/contes/KHM-040 — Le Voleur"
         tree = wdrive.tree()
@@ -325,7 +352,7 @@ async def test_robot_probe_and_direct_archive(pg_session, cmenv, wdrive, tiktok)
         await cm_archive.sync_due(pg_session)
         await pg_session.refresh(post)
         assert post.archive_state == "ok" and post.archive["via"] == "robot"
-        assert "kiwi/2026-12/2026-12-02 18h30 — Clair de lune/Clair de lune.mp4" in wdrive.tree()
+        assert f"kiwi/{MOIS1}/{JOUR1} — Clair de lune/Clair de lune.mp4" in wdrive.tree()
 
 
 @pytest.mark.real_db
@@ -397,9 +424,9 @@ async def test_existing_account_folders_are_used(pg_session, cmenv, wdrive, tikt
     kiwi = wdrive._id()
     wdrive.items[kiwi] = {"name": "kiwi", "parent": link.root_folder_id, "folder": True}
     month = wdrive._id()
-    wdrive.items[month] = {"name": "2026-12", "parent": kiwi, "folder": True}
+    wdrive.items[month] = {"name": MOIS2, "parent": kiwi, "folder": True}
     day = wdrive._id()
-    wdrive.items[day] = {"name": "2026-12-03 18h30 — Ancienne", "parent": month, "folder": True}
+    wdrive.items[day] = {"name": f"{JOUR2} — Ancienne", "parent": month, "folder": True}
     old_video = wdrive._id()
     wdrive.items[old_video] = {"name": "Ancienne.mp4", "parent": day, "content": b"pc"}
     old_infos = wdrive._id()
@@ -410,17 +437,17 @@ async def test_existing_account_folders_are_used(pg_session, cmenv, wdrive, tikt
     async with Client(pg_session) as c:
         h = c.as_(u)
         await _post(h, ig, data, "kiwi/k1")
-        await _post(h, ig, data, "kiwi/k2", title="Ancienne", when="2026-12-03T17:30:00Z")
+        await _post(h, ig, data, "kiwi/k2", title="Ancienne", when=J2_ISO)
         await cm_archive.sync_due(pg_session)
     root = settings.GDRIVE_ARCHIVE_ROOT_NAME
     tree = wdrive.tree()
     assert [x for x in tree if x.endswith("kiwi/")] == [f"{root}/kiwi/"]
-    new = f"{root}/kiwi/2026-12/2026-12-02 18h30 — Clair de lune"
+    new = f"{root}/kiwi/{MOIS1}/{JOUR1} — Clair de lune"
     assert f"{new}/Clair de lune.mp4" in tree and f"{new}/infos.json" in tree
     assert wdrive.items[wdrive.find(f"{new}/Clair de lune.mp4")]["by"] == "ya29.user"
     assert not [x for x in tree if "envoi en cours" in x and not x.endswith("/")]   # tout a été rangé
     # Vidéo déjà rangée par le PC : ni renvoyée ni doublée ; son infos.json est mis à jour par le robot.
-    old = f"{root}/kiwi/2026-12/2026-12-03 18h30 — Ancienne"
+    old = f"{root}/kiwi/{MOIS2}/{JOUR2} — Ancienne"
     files = sorted(x for x in tree if x.startswith(old + "/") and not x.endswith("/"))
     assert files == sorted([f"{old}/Ancienne.mp4", f"{old}/infos.json", f"{old}/Ancienne.txt"])
     assert wdrive.items[old_video]["content"] == b"pc"

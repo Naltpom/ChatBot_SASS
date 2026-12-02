@@ -813,7 +813,8 @@ async def rule_sends(rule_id: int, org_id: Optional[int] = Query(None), limit: i
     if tenant.allowed is not None:              # accès partagé : les envois de ses comptes seulement
         rows = [(x, text) for x, text in rows if (x.platform, x.account_id) in tenant.allowed]
     return [{"id": x.id, "author": x.author, "comment_id": x.comment_id, "comment": text, "account": f"{x.platform}:{x.account_id}",
-             "sent_at": cm.iso(x.sent_at), "error": x.error, "first_contact": x.first_contact, "scope": x.scope_key or None}
+             "sent_at": cm.iso(x.sent_at), "error": x.error, "first_contact": x.first_contact, "scope": x.scope_key or None,
+             "tracking_code": x.tracking_code}
             for x, text in rows]
 
 

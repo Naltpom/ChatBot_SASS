@@ -651,3 +651,187 @@ async def test_rule_dm_failed_by_routine_reads_failed(pg_session, cmenv):
     row = (await pg_session.execute(select(CmKeywordSend))).scalar_one()
     await pg_session.refresh(row)
     assert row.error == "DM refusé"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_music_link_gets_a_tracking_code_per_person(pg_session, cmenv, monkeypatch):
+    """Un lien music.chapote.fr du message privé part avec un ?b=… propre à la personne, déclaré dans la boutique
+    (pseudo, source cm_rule, référence de la publication — la principale pour une version d'essai —, aucune pour un
+    média sans publication) ; code=… et les autres liens restent tels quels ; la réponse publique garde le lien de la
+    vidéo ; un envoi repris ne déclare pas un 2ᵉ code ; déclaration impossible : le lien de la vidéo part."""
+    import re as _re
+    from types import SimpleNamespace as NS
+    from urllib.parse import parse_qs, urlsplit
+    from src.core.config import settings
+    from src.models.music import MusicTrackLink
+    from src.services import music_service as ms
+    monkeypatch.setattr(settings, "MUSIC_URL", "https://music.chapote.fr")
+    URL = "https://music.chapote.fr/s/clair-de-lune?i=piano&b=vid12345&code=INSTA20"
+    u = await _user(pg_session, "a@t.dev", is_superadmin=True)       # tiroir de la boutique (shop_drawer)
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])
+    main = await _ref_post(pg_session, u, acc, "ghost-hands/a", "111")
+    await _ref_post(pg_session, u, acc, "ghost-hands/a~b", "222", variant_of=main)
+    pg_session.add_all([_rc(u, acc, "c1", "111", "SHEET", "lea", 30), _rc(u, acc, "c2", "222", "SHEET", "tom", 20),
+                        _rc(u, acc, "c3", "555", "SHEET", "ana", 10)])
+    await pg_session.commit()
+    sent = []
+
+    async def private(token, uid, cid, text):
+        sent.append(("private", cid, text))
+        return "dm"
+
+    async def reply(token, cid, text):
+        sent.append(("reply", cid, text))
+        return "r"
+
+    async def conv_with(token, ig_user_id, user_id):
+        return []
+    monkeypatch.setattr(ig, "private_reply", private)
+    monkeypatch.setattr(ig, "reply_comment", reply)
+    monkeypatch.setattr(ig, "conversation_with", conv_with)
+    uid, acc_id = u.id, acc.id
+    other = "https://example.com/x?b=keep and https://music.chapote.fr.evil.com/s?b=x"
+    async with Client(pg_session) as c:
+        h = c.as_(NS(id=uid))
+        assert (await h.post("/api/cm/references", json={"key": "url_music", "kind": "url"})).status_code == 201
+        r = await h.put("/api/cm/references/values", json={"items": [
+            {"key": "url_music", "post_id": main, "value": URL},
+            {"key": "url_music", "account": f"instagram:{acc_id}", "media_id": "555", "value": URL}]})
+        assert all(x["ok"] for x in r.json())
+        r = await h.post("/api/cm/inbox/keyword-rules", json={
+            "words": ["SHEET"], "match": "exact", "messages": ["Hi {pseudo}! {url_music}. Also " + other],
+            "public_replies": ["@{pseudo} {url_music}"], "accounts": [f"instagram:{acc_id}"], "auto": True})
+        assert r.status_code == 201, r.text
+        rule_id = r.json()["id"]
+        # Aperçu : le lien de la vidéo (le code par personne n'est posé qu'à l'envoi).
+        prev = (await h.get(f"/api/cm/inbox/keyword-rules/{rule_id}/preview")).json()
+        assert {x["message"] for x in prev["will_send"]} >= {f"Hi lea! {URL}. Also {other}"}
+    await kw.auto_due(pg_session)
+    dms = {cid: text for kind, cid, text in sent if kind == "private"}
+    assert set(dms) == {"c1", "c2", "c3"}
+    codes = {}
+    for cid, text in dms.items():
+        assert text.endswith(". Also " + other)                                     # autres liens : intacts
+        link = _re.search(r"https://music\.chapote\.fr/\S+?(?=\. Also)", text).group(0)
+        q = parse_qs(urlsplit(link).query)
+        assert q["code"] == ["INSTA20"] and q["i"] == ["piano"] and len(q["b"]) == 1
+        assert q["b"][0] != "vid12345" and _re.fullmatch(r"[0-9a-f]{8}", q["b"][0])
+        codes[cid] = q["b"][0]
+    assert len(set(codes.values())) == 3                                            # un code par personne
+    publics = [text for kind, cid, text in sent if kind == "reply"]
+    assert publics and all("b=vid12345" in t for t in publics)                      # réponse publique : inchangée
+    links = {x.code: x for x in (await pg_session.execute(select(MusicTrackLink))).scalars().all()}
+    assert {(links[codes[c_]].instagram_username, links[codes[c_]].source, links[codes[c_]].sheet_ref) for c_ in codes} == {
+        ("lea", "cm_rule", "ghost-hands/a"), ("tom", "cm_rule", "ghost-hands/a"), ("ana", "cm_rule", None)}
+    assert all(links[x].variant in ("sub", "sheet") for x in codes.values())
+    sends = {x.author: x for x in (await pg_session.execute(select(CmKeywordSend))).scalars().all()}
+    assert sends["lea"].tracking_code == codes["c1"] and sends["ana"].tracking_code == codes["c3"]
+    # Envoi repris : même code, aucun nouveau lien déclaré.
+    c1 = (await pg_session.execute(select(CmComment).where(CmComment.external_id == "c1"))).scalar_one()
+    rule = await pg_session.get(CmKeywordRule, rule_id)
+    again = await kw.tracked_message(pg_session, rule, sends["lea"], c1, acc, f"Hi lea! {URL}")
+    assert again == f"Hi lea! {URL.replace('b=vid12345', 'b=' + codes['c1'])}"
+    assert len((await pg_session.execute(select(MusicTrackLink))).scalars().all()) == 3
+    # Déclaration impossible : le lien de la vidéo part, rien n'est bloqué.
+    async def boom(*a, **k):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(ms, "register_track_link", boom)
+    pg_session.add_all([_rc(u, acc, "c4", "111", "SHEET", "max", 2), _rc(u, acc, "c5", "222", "SHEET", "zoe", 1)])
+    await pg_session.commit()
+    sent.clear()
+    await kw.auto_due(pg_session)
+    assert sorted((cid, t) for k_, cid, t in sent if k_ == "private") == [
+        ("c4", f"Hi max! {URL}. Also {other}"), ("c5", f"Hi zoe! {URL}. Also {other}")]
+    row = (await pg_session.execute(select(CmKeywordSend).where(CmKeywordSend.author == "max"))).scalar_one()
+    await pg_session.refresh(row)
+    assert row.error is None and row.tracking_code is None
+    assert len((await pg_session.execute(select(MusicTrackLink))).scalars().all()) == 3
+    monkeypatch.undo()
+    monkeypatch.setattr(settings, "MUSIC_URL", "https://music.chapote.fr")
+    monkeypatch.setattr(ig, "private_reply", private)
+    monkeypatch.setattr(ig, "reply_comment", reply)
+    monkeypatch.setattr(ig, "conversation_with", conv_with)
+    # Déclaration faite mais commit final impossible : le lien de la vidéo part quand même (objets relus), l'envoi
+    # est noté sans code et sans erreur.
+    real_register, real_commit, fail = ms.register_track_link, pg_session.commit, {"n": 0}
+
+    async def register_then_break(*a, **k):
+        out = await real_register(*a, **k)
+        fail["n"] = 2                                   # les deux commits suivants échouent (base perdue)
+        return out
+
+    async def commit():
+        if fail["n"]:
+            fail["n"] -= 1
+            await pg_session.rollback()
+            raise RuntimeError("commit perdu")
+        await real_commit()
+    monkeypatch.setattr(ms, "register_track_link", register_then_break)
+    monkeypatch.setattr(pg_session, "commit", commit)
+    pg_session.add(_rc(u, acc, "c6", "111", "SHEET", "liv", 1))
+    await real_commit()
+    sent.clear()
+    await kw.auto_due(pg_session)
+    assert [(cid, t) for k_, cid, t in sent if k_ == "private"] == [("c6", f"Hi liv! {URL}. Also {other}")]
+    row = (await pg_session.execute(select(CmKeywordSend).where(CmKeywordSend.author == "liv"))).scalar_one()
+    await pg_session.refresh(row)
+    assert row.error is None and row.tracking_code is None
+    assert len((await pg_session.execute(select(MusicTrackLink))).scalars().all()) == 3
+    monkeypatch.setattr(pg_session, "commit", real_commit)
+    # Données du compte supprimées : les liens déclarés par ses mots-clés perdent le pseudo (code et groupe gardés).
+    from src.services import cm_account_data
+    acc = await pg_session.get(type(acc), acc_id)
+    acc.revoked_at = utcnow()
+    await pg_session.commit()
+    await cm_account_data.erase(pg_session, "instagram", acc, "future", False, keep=False)
+    for x in (await pg_session.execute(select(MusicTrackLink))).scalars().all():
+        await pg_session.refresh(x)
+        assert x.instagram_username is None and x.variant in ("sub", "sheet") and x.code in codes.values()
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_music_tracking_only_for_shop_drawers_and_within_dm_limit(pg_session, cmenv, monkeypatch):
+    """Seuls les tiroirs de la boutique (super-admin, organisations de MUSIC_CM_ORG_IDS) déclarent des codes ; un
+    message que le code ferait dépasser DM_MAX part tel quel, sans rien déclarer."""
+    from src.core.config import settings
+    from src.models.music import MusicTrackLink
+    from test_tiktok import _org
+    monkeypatch.setattr(settings, "MUSIC_URL", "https://music.chapote.fr")
+    monkeypatch.setattr(settings, "MUSIC_CM_ORG_IDS", "")
+    URL = "https://music.chapote.fr/s/x?code=INSTA20"
+    boss = await _user(pg_session, "boss@t.dev", is_superadmin=True)
+    other = await _user(pg_session, "other@t.dev")
+    org = await _org(pg_session, other)
+    acc = await _ig_api(pg_session, boss)
+    c = _rc(boss, acc, "c1", "111", "SHEET", "lea", 5)
+    mine = CmKeywordRule(owner_user_id=boss.id, words=["sheet"], messages=["x"], accounts=[f"instagram:{acc.id}"])
+    theirs = CmKeywordRule(owner_user_id=other.id, words=["sheet"], messages=["x"], accounts=[])
+    orgs = CmKeywordRule(organization_id=org.id, words=["sheet"], messages=["x"], accounts=[])
+    pg_session.add_all([c, mine, theirs, orgs])
+    await pg_session.commit()
+
+    def send(r):
+        return CmKeywordSend(rule_id=r.id, comment_id=c.id, platform="instagram", account_id=acc.id, author_key="lea",
+                             author="lea", scope_key="", sent_at=utcnow())
+    for r in (theirs, orgs):                                     # autre client de cm : lien tel quel
+        assert await kw.tracked_message(pg_session, r, send(r), c, acc, f"Hi {URL}") == f"Hi {URL}"
+    long_msg = "x" * (kw.DM_MAX - len(URL) - 5) + " " + URL     # tient, mais plus avec « &b=xxxxxxxx »
+    assert len(long_msg) <= kw.DM_MAX
+    assert await kw.tracked_message(pg_session, mine, send(mine), c, acc, long_msg) == long_msg
+    assert (await pg_session.execute(select(MusicTrackLink))).scalars().all() == []
+    monkeypatch.setattr(settings, "MUSIC_CM_ORG_IDS", f" 999, {org.id} ")
+    out = await kw.tracked_message(pg_session, orgs, send(orgs), c, acc, f"Hi {URL}")
+    assert out.startswith(f"Hi {URL}&b=") and len(out) == len(f"Hi {URL}") + 11
+    out = await kw.tracked_message(pg_session, mine, send(mine), c, acc, f"Hi {URL}")
+    assert out.startswith(f"Hi {URL}&b=")
+    assert len((await pg_session.execute(select(MusicTrackLink))).scalars().all()) == 2
+
+
+def test_with_track_code_keeps_other_params():
+    assert kw.with_track_code("https://m.x/s/a?i=piano&b=old&code=INSTA20", "abcd1234") == \
+        "https://m.x/s/a?i=piano&b=abcd1234&code=INSTA20"
+    assert kw.with_track_code("https://m.x/s/a", "abcd1234") == "https://m.x/s/a?b=abcd1234"
+    assert kw.with_track_code("https://m.x/s/a?code=X#p2", "abcd1234") == "https://m.x/s/a?code=X&b=abcd1234#p2"
