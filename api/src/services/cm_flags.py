@@ -711,22 +711,18 @@ def service_reply(c: CmComment) -> bool:
 def block_service_reply(c: CmComment) -> None:
     """Commentaire passé en « never » : la réponse demandée par le jeton de service ou par une règle de mot-clé n'est
     jamais livrée (GET /routine/actions ne la rend plus ; erreur visible sur le commentaire). Celles d'une personne ne
-    sont pas touchées. Ne valide pas."""
+    sont pas touchées. Le « Traité MCP » posé à la demande de l'agent est retiré (rien n'est parti). Ne valide pas."""
+    from src.services import cm_inbox
+    cm_inbox.unmark_queued_agent(c)
     c.pending_action = None
     c.action_error = "reply_blocked_by_flag"
 
 
 async def block_queued_reply(db: AsyncSession, c: CmComment) -> None:
-    """block_service_reply, et pour une règle de mot-clé, l'envoi noté en échec (historique, état « failed »). Ne
-    valide pas."""
-    via = str((c.pending_action or {}).get("via") or "")
-    block_service_reply(c)
-    rid = via.partition(":")[2]
-    if via.startswith("rule:") and rid.isdigit():
-        from src.models.cm import CmKeywordSend
-        await db.execute(update(CmKeywordSend).where(CmKeywordSend.rule_id == int(rid), CmKeywordSend.comment_id == c.id,
-                                                     CmKeywordSend.error.is_(None))
-                         .values(error="reply_blocked_by_flag").execution_options(synchronize_session=False))
+    """block_service_reply, et pour une règle de mot-clé, l'envoi noté en échec (historique, état « failed ») :
+    services/cm_inbox.cancel_queued. Ne valide pas."""
+    from src.services import cm_inbox
+    await cm_inbox.cancel_queued(db, c, "reply_blocked_by_flag")
 
 
 async def remove_flag(db: AsyncSession, c: CmComment, key: str, *, source: str, user_id: Optional[int]) -> None:

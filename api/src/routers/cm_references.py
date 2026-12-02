@@ -88,7 +88,9 @@ async def list_keys(org_id: Optional[int] = Query(None), db: AsyncSession = Depe
 async def create_key(body: KeyIn, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                      user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "edit")
+    # Une clé vaut pour tout le tiroir (et sa suppression efface ses valeurs sur toutes les publications) : le
+    # propriétaire seulement, comme le catalogue des étiquettes ; « Peut publier » pose les valeurs (PUT /values).
+    cm_access.require(tenant, "admin")
     try:
         key = refs.clean_key(body.key)
     except refs.RefError as e:
@@ -113,7 +115,7 @@ async def create_key(body: KeyIn, org_id: Optional[int] = Query(None), db: Async
 async def update_key(key_id: int, body: KeyPatch, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                      user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "edit")
+    cm_access.require(tenant, "admin")          # clés du tiroir entier : propriétaire seulement (comme les étiquettes)
     k = await _key(db, tenant, key_id)
     if body.label is not None:
         k.label = body.label.strip() or k.key
@@ -128,7 +130,7 @@ async def delete_key(key_id: int, org_id: Optional[int] = Query(None), db: Async
                      user: User = Depends(get_cm_user)):
     """Supprime la clé et toutes ses valeurs ; refusé (409 reference_in_use) tant qu'un mot-clé la cite."""
     tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "edit")
+    cm_access.require(tenant, "admin")          # clés du tiroir entier : propriétaire seulement (comme les étiquettes)
     k = await _key(db, tenant, key_id)
     used = await refs.rules_using(db, refs.drawer_of(tenant), k.key)
     if used:
@@ -181,6 +183,7 @@ async def put_values(body: ValuesIn, request: Request, org_id: Optional[int] = Q
     drawer = refs.drawer_of(tenant)
     keys = {k.key: k for k in await refs.drawer_keys(db, drawer)}
     setter = _ref_setter(request)
+    user_id = user.id                     # lu avant la boucle : un rollback expire les objets chargés
     out = []
     for i, it in enumerate(body.items):
         res: dict = {"index": i, "key": it.key, "ok": False, "changed": False}
@@ -207,7 +210,7 @@ async def put_values(body: ValuesIn, request: Request, org_id: Optional[int] = Q
                 if not cm_access.can_edit_account(tenant, platform, acc_id) or cm_access.LEVEL.get(tenant.cm_role, 0) < 1:
                     out.append({**res, "error": "forbidden"})
                     continue
-                changed = await refs.set_value(db, k, value, set_by=setter, user_id=user.id, platform=platform,
+                changed = await refs.set_value(db, k, value, set_by=setter, user_id=user_id, platform=platform,
                                                account_id=acc_id, media_id=it.media_id.strip())
                 await db.commit()
                 out.append({**res, "ok": True, "changed": changed})
@@ -229,12 +232,14 @@ async def put_values(body: ValuesIn, request: Request, org_id: Optional[int] = Q
                 continue
             changed = False
             for p in posts:
-                changed = await refs.set_value(db, k, value, set_by=setter, user_id=user.id, post_id=p.id) or changed
+                changed = await refs.set_value(db, k, value, set_by=setter, user_id=user_id, post_id=p.id) or changed
             await db.commit()
             out.append({**res, "ok": True, "changed": changed, "posts": [p.id for p in posts]})
         except IntegrityError:
             await db.rollback()
             out.append({**res, "error": "invalid", "message": "Écriture concurrente : réessayez."})
+            # Le rollback expire les clés chargées (kind, id relus paresseusement : impossible en asynchrone) : relues.
+            keys = {k.key: k for k in await refs.drawer_keys(db, drawer)}
     return out
 
 

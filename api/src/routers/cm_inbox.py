@@ -33,7 +33,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, not_, select
+from sqlalchemy import func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services.cm_launch import gate as cm_launch_gate
@@ -367,6 +367,10 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
     if action in ("ignore", "contacted", "reopen"):
         if action == "reopen":
             await inbox.unhide(db, c, acc)      # masqué : de nouveau visible sur la plateforme
+            if c.agent_action == "hidden":
+                # Masqué par un agent (jeton de service) puis remis à traiter par une personne : plus « masqué » ; noté
+                # « passé » par une personne pour que l'agent ne le masque pas de nouveau.
+                inbox.mark_agent(c, "skipped", "human", note="unhidden", force=True)
         c.status = {"ignore": "ignored", "contacted": "contacted", "reopen": "new"}[action]
         if action == "contacted" and (c.author_id or c.author):
             # La personne est contactée : ses autres commentaires sur ce compte aussi.
@@ -503,6 +507,8 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
     if not include_done:
         conds.append(CmComment.status.not_in(("contacted", "ignored", "hidden")))
         conds.append(CmComment.private_replied_at.is_(None))
+        # Masqué par un agent (jeton de service : le statut reste « new ») : comme un masqué.
+        conds.append(or_(CmComment.agent_action.is_(None), CmComment.agent_action != "hidden"))
     rows = (await db.execute(select(CmComment).where(*conds).order_by(CmComment.published_at.desc().nulls_last())
                              .limit(limit * 3))).scalars().all()
     flagged = await cm_flags.flagged_with(db, [c.id for c in rows], r.flags or []) if r is not None else set()
@@ -776,7 +782,10 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
         r.groups = await _rule_groups(db, tenant, body.groups)
     _check_trigger(r)
     _check_target(r)
-    await _check_references(db, tenant, r)
+    if body.messages is not None or body.public_replies is not None or body.public_replies_new is not None:
+        # Seulement quand les messages changent : une règle d'avant les références dont un message cite un {mot}
+        # inconnu se coupe (« Auto ») ou change de mots sans qu'on doive d'abord corriger ce message.
+        await _check_references(db, tenant, r)
     if body.auto is not None:
         r.auto = body.auto
     r.created_by_user_id = r.created_by_user_id or user.id
@@ -1096,8 +1105,9 @@ async def routine_action_done(comment_id: int, body: ActionDone, org_id: Optiona
     if body.ok:
         inbox.done(c, act.get("type"), act.get("text"), act.get("by"), utcnow(), via=act.get("via"))
     else:
-        c.action_error = (body.error or "Échec côté routine")[:500]
-        c.pending_action = None
+        # Rien n'est parti : « Traité MCP » de l'agent retiré (le commentaire revient dans agent=todo), envoi d'une
+        # règle de mot-clé noté en échec (état « failed », pas « sent »).
+        await inbox.cancel_queued(db, c, body.error or "Échec côté routine")
     await db.commit()
     return {"ok": True}
 

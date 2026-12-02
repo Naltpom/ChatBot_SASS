@@ -30,7 +30,7 @@ def test_matching_ignores_case_and_accents_whole_word():
 def _c(u, acc, ext, text, author, minutes=5, **kw_):
     return CmComment(owner_user_id=u.id, platform="instagram", account_id=acc.id, external_id=ext, text=text, author=author,
                      author_id=kw_.pop("author_id", author), status="new", published_at=utcnow() - timedelta(minutes=minutes),
-                     media_id="m1", **kw_)
+                     media_id=kw_.pop("media_id", "m1"), **kw_)
 
 
 @pytest.mark.real_db
@@ -503,3 +503,151 @@ async def test_rule_reply_cancelled_when_flag_turns_never(pg_session, cmenv, mon
     row = (await pg_session.execute(select(CmKeywordSend))).scalar_one()
     await pg_session.refresh(row)
     assert row.error == "reply_blocked_by_flag"
+
+
+# --------------------------------------------------------------------------
+# Relecture (02/12/2026) : traité par un agent, per_post changé, envoi automatique possible, échec de la routine
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_rule_skips_comments_the_agent_hid_or_answered(pg_session, cmenv, monkeypatch):
+    """Avec le jeton, masquer ou répondre laisse le statut « new » : la règle ne les prend pas pour autant (ni message
+    privé à un spam masqué, ni seconde réponse publique)."""
+    from types import SimpleNamespace as NS
+    from test_cm import _service
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])
+    pg_session.add_all([_c(u, acc, "g1", "SHEET", "spammer", 30), _c(u, acc, "g2", "SHEET", "lea", 20),
+                        _c(u, acc, "g3", "SHEET", "tom", 10)])
+    await pg_session.commit()
+    ids = {x.external_id: x.id for x in (await pg_session.execute(select(CmComment))).scalars().all()}
+    sent = []
+
+    async def private(token, uid_, cid, text):
+        sent.append(("private", cid))
+
+    async def reply(token, cid, text):
+        sent.append(("reply", cid))
+        return "r"
+
+    async def hide(token, cid, hidden):
+        sent.append(("hide", cid))
+
+    async def conv_with(*a):
+        return []
+    monkeypatch.setattr(ig, "private_reply", private)
+    monkeypatch.setattr(ig, "reply_comment", reply)
+    monkeypatch.setattr(ig, "hide_comment", hide)
+    monkeypatch.setattr(ig, "conversation_with", conv_with)
+    uid, acc_id = u.id, acc.id
+    async with Client(pg_session) as c:
+        s = _service(c.http)
+        assert (await s.post(f"/api/cm/comments/{ids['g1']}/hide")).json()["status"] == "new"
+        assert (await s.post(f"/api/cm/comments/{ids['g2']}/reply", json={"text": "Lien en DM"})).json()["status"] == "new"
+        c.http.headers.pop("Authorization", None)
+        h = c.as_(NS(id=uid))
+        rid = (await h.post("/api/cm/inbox/keyword-rules", json={"words": ["sheet"], "match": "exact", "messages": ["lien"],
+                                                                 "public_replies": ["@{pseudo} DM"], "auto": True,
+                                                                 "accounts": [f"instagram:{acc_id}"]})).json()["id"]
+        prev = (await h.get(f"/api/cm/inbox/keyword-rules/{rid}/preview")).json()
+        assert [x["external_id"] for x in prev["will_send"]] == ["g3"]
+        people = {p["author"] for p in (await h.get(f"/api/cm/inbox/keyword?rule_id={rid}")).json()}
+        assert people == {"lea", "tom"}                                   # masqué : comme un masqué ; répondu : listé
+    sent.clear()
+    await kw.auto_due(pg_session)
+    assert sent == [("private", "g3"), ("reply", "g3")]
+    assert [x.author for x in (await pg_session.execute(select(CmKeywordSend))).scalars().all()] == ["tom"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_per_post_switch_counts_earlier_sends(pg_session, cmenv):
+    """per_post changé sur une règle existante : les envois déjà faits comptent dans la nouvelle portée."""
+    from types import SimpleNamespace as NS
+    from test_cm import _ig_routine
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    old1 = _c(u, acc, "o1", "SHEET", "lea", 300, media_id="P1")
+    old2 = _c(u, acc, "o2", "SHEET", "lea", 200, media_id="P2")
+    pg_session.add_all([old1, old2])
+    await pg_session.commit()
+    uid, acc_id = u.id, acc.id
+    async with Client(pg_session) as c:
+        h = c.as_(NS(id=uid))
+        rid = (await h.post("/api/cm/inbox/keyword-rules", json={"words": ["sheet"], "messages": ["lien"], "per_post": True,
+                                                                 "accounts": [f"instagram:{acc_id}"]})).json()["id"]
+    pg_session.add_all([CmKeywordSend(rule_id=rid, comment_id=old1.id, platform="instagram", account_id=acc_id,
+                                      author_key="lea", author="lea", scope_key="P1", sent_at=utcnow()),
+                        CmKeywordSend(rule_id=rid, comment_id=old2.id, platform="instagram", account_id=acc_id,
+                                      author_key="lea", author="lea", scope_key="P2", sent_at=utcnow()),
+                        _c(u, acc, "n3", "SHEET", "lea", 10, media_id="P3")])
+    old1.status = old2.status = "contacted"
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(NS(id=uid))
+        prev = (await h.get(f"/api/cm/inbox/keyword-rules/{rid}/preview")).json()
+        assert [x["external_id"] for x in prev["will_send"]] == ["n3"]                 # par publication : P3 est neuve
+        assert (await h.patch(f"/api/cm/inbox/keyword-rules/{rid}", json={"per_post": False})).status_code == 200
+        prev = (await h.get(f"/api/cm/inbox/keyword-rules/{rid}/preview")).json()
+        assert prev["will_send"] == [] and [(x["external_id"], x["reason"]) for x in prev["skipped"]] == [("n3", "already_sent")]
+    # Dans l'autre sens : un envoi « une fois par personne » (scope '') compte pour le média de son commentaire.
+    r2 = CmKeywordRule(owner_user_id=uid, words=["sheet"], messages=["lien"], accounts=[f"instagram:{acc_id}"], per_post=True)
+    pg_session.add(r2)
+    await pg_session.flush()
+    pg_session.add_all([CmKeywordSend(rule_id=r2.id, comment_id=old1.id, platform="instagram", account_id=acc_id,
+                                      author_key="lea", author="lea", scope_key="", sent_at=utcnow()),
+                        _c(u, acc, "n1", "SHEET", "lea", 5, media_id="P1")])
+    await pg_session.commit()
+    res = await kw.scan(pg_session, r2)
+    assert sorted(c.external_id for c, *_ in res.ok) == ["n3"]
+    assert [(c.external_id, why) for c, why in res.skipped] == [("n1", "already_sent")]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_auto_does_not_queue_for_api_account_that_reads_without_messages(pg_session, cmenv, monkeypatch):
+    """Instagram officiel qui lit les commentaires (cm les relève lui-même) sans la permission « messages » : pas de
+    routine garantie, rien n'est tenté (l'envoi unique n'est pas consommé)."""
+    from types import SimpleNamespace as NS
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS])
+    pg_session.add(_c(u, acc, "c1", "BETA", "lea"))
+    await pg_session.commit()
+    uid, acc_id = u.id, acc.id
+    async with Client(pg_session) as c:
+        assert (await c.as_(NS(id=uid)).post("/api/cm/inbox/keyword-rules", json={
+            "words": ["beta"], "messages": ["lien"], "auto": True, "accounts": [f"instagram:{acc_id}"]})).status_code == 201
+    await kw.auto_due(pg_session)
+    assert (await pg_session.execute(select(CmKeywordSend))).scalars().all() == []
+    c1 = (await pg_session.execute(select(CmComment).where(CmComment.external_id == "c1"))).scalar_one()
+    await pg_session.refresh(c1)
+    assert c1.pending_action is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_rule_dm_failed_by_routine_reads_failed(pg_session, cmenv):
+    from types import SimpleNamespace as NS
+    from test_cm import _ig_routine, _service
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    pg_session.add(_c(u, acc, "c1", "SHEET", "lea"))
+    await pg_session.commit()
+    uid, acc_id = u.id, acc.id
+    async with Client(pg_session) as c:
+        rid = (await c.as_(NS(id=uid)).post("/api/cm/inbox/keyword-rules", json={
+            "words": ["sheet"], "messages": ["lien"], "auto": True, "accounts": [f"instagram:{acc_id}"]})).json()["id"]
+    await kw.auto_due(pg_session)
+    cid = (await pg_session.execute(select(CmComment.id).where(CmComment.external_id == "c1"))).scalar_one()
+    async with Client(pg_session) as c:
+        s = _service(c.http)
+        assert (await s.post(f"/api/cm/routine/actions/{cid}/done", json={"ok": False, "error": "DM refusé"})).status_code == 200
+        c.http.headers.pop("Authorization", None)
+        got = (await c.as_(NS(id=uid)).get("/api/cm/inbox/comments?limit=10")).json()
+    assert got[0]["keyword"] == {"rule_id": rid, "state": "failed:DM refusé"}
+    row = (await pg_session.execute(select(CmKeywordSend))).scalar_one()
+    await pg_session.refresh(row)
+    assert row.error == "DM refusé"

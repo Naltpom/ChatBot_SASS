@@ -126,13 +126,48 @@ def agent_client() -> str:
     return (settings.CM_SERVICE_CLIENT or "routine")[:48]
 
 
+# Actions qui ont réellement agi sur la plateforme : un « passé » (skipped) ou une étiquette (flagged) posés ensuite
+# ne les effacent pas (rejeu, second passage) ; la règle de mot-clé les exclut (cm_keywords.scan).
+AGENT_STRONG = ("replied", "private_replied", "hidden")
+
+
 def mark_agent(c: CmComment, action: str, by: Optional[str] = None, when: Optional[datetime] = None,
-               note: Optional[str] = None) -> None:
-    """« Traité MCP » : dernière action d'un agent sur ce commentaire. Ne touche jamais `status`. Ne valide pas."""
+               note: Optional[str] = None, *, force: bool = False) -> None:
+    """« Traité MCP » : dernière action d'un agent sur ce commentaire. Ne touche jamais `status`. Ne valide pas.
+    Un skipped / flagged n'écrase pas une action plus forte déjà notée (AGENT_STRONG), sauf `force`."""
+    if not force and action in ("skipped", "flagged") and c.agent_action in AGENT_STRONG:
+        return
     c.agent_processed_at = when or utcnow()
     c.agent_processed_by = (by or agent_client())[:48]
     c.agent_action = action
     c.agent_note = (note or "").strip()[:200] or None
+
+
+def unmark_queued_agent(c: CmComment) -> None:
+    """Action du jeton de service en file pour la routine, annulée ou en échec (routine ok=false, étiquette « never »,
+    compte déplacé) : le « Traité MCP » posé à la demande est retiré, le commentaire revient dans agent=todo (rien
+    n'a été fait sur la plateforme). À appeler AVANT de vider pending_action. Ne valide pas."""
+    act = c.pending_action or {}
+    if act.get("via") == "service" and c.agent_action == AGENT_OF_KIND.get(act.get("type")):
+        c.agent_processed_at = c.agent_processed_by = c.agent_action = c.agent_note = None
+
+
+async def cancel_queued(db: AsyncSession, c: CmComment, error: str) -> None:
+    """Action en file pour la routine qui ne sera jamais faite (`error` visible sur le commentaire) : « Traité MCP »
+    retiré si c'était l'agent (unmark_queued_agent), envoi de la règle de mot-clé noté en échec si c'était une règle
+    (état « failed », historique). Ne valide pas."""
+    act = c.pending_action or {}
+    via = str(act.get("via") or "")
+    unmark_queued_agent(c)
+    rid = via.partition(":")[2]
+    if via.startswith("rule:") and rid.isdigit():
+        from sqlalchemy import update
+        from src.models.cm import CmKeywordSend
+        await db.execute(update(CmKeywordSend).where(CmKeywordSend.rule_id == int(rid), CmKeywordSend.comment_id == c.id,
+                                                     CmKeywordSend.error.is_(None))
+                         .values(error=(error or "failed")[:500]).execution_options(synchronize_session=False))
+    c.pending_action = None
+    c.action_error = (error or "failed")[:500]
 
 
 def agent_out(c: CmComment) -> Optional[dict]:
@@ -372,8 +407,10 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
 
 
 async def unhide(db: AsyncSession, c: CmComment, acc) -> None:
-    """« Remettre à traiter » un commentaire masqué : il redevient visible sur la plateforme."""
-    if c.status != "hidden" or acc is None or capabilities(c.platform, acc)["source"] != "api":
+    """« Remettre à traiter » un commentaire masqué (par une personne, ou par un agent avec le jeton de service : le
+    statut est resté « new », agent_action « hidden ») : il redevient visible sur la plateforme."""
+    if (c.status != "hidden" and c.agent_action != "hidden") or acc is None \
+            or capabilities(c.platform, acc)["source"] != "api":
         return
     a = platforms.find(c.platform)
     try:
@@ -420,4 +457,4 @@ def dm_window_open(messages: list[dict], me: str) -> bool:
     return False
 
 
-__all__ = ["capabilities", "effective_caps", "mark_agent", "agent_out", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]
+__all__ = ["capabilities", "effective_caps", "mark_agent", "unmark_queued_agent", "cancel_queued", "agent_out", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]

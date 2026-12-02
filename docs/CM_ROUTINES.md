@@ -138,7 +138,9 @@ messages (`{url_music}`) et chaque commentaire la porte (`video_refs`). Sonde : 
   `POST /references` `{key, label?, kind?, description?}` (201 ; `key` : une lettre puis 1 à 39 lettres, chiffres ou
   `_`, jamais `pseudo` → 400 `invalid_key` | `reserved_key` ; 409 `key_taken`) ; `PATCH /references/{id}` `{label?,
   description?}` (la clé ne change jamais) ; `DELETE /references/{id}` (409 `reference_in_use {rules}` tant qu'un
-  mot-clé la cite).
+  mot-clé la cite). Créer, modifier ou supprimer une clé : propriétaire du tiroir seulement (403 sinon ; une clé vaut
+  pour tout le tiroir). Un commentaire ne lit que les clés de SON tiroir (compte transféré : les valeurs de l'ancien
+  tiroir ne sont jamais lues).
 - Valeurs en lot : `PUT /references/values` `{org_id?, items: [{key, value|null, post_id | ref | account + media_id}]}`
   (≤ 500). `ref` : toutes les publications actives (reçues, pas annulées) qui portent exactement cette référence de
   l'outil ; `account` : « instagram:@pseudo » ou « instagram:9 », avec `media_id` = id du média en ligne (anciens Reels
@@ -278,7 +280,10 @@ cm lui-même (règle de mot-clé → `contacted`) ; `agent` = « Traité MCP » 
 private_replied | hidden | skipped, note} | null`), posé par toute action faite avec le jeton de service ou par un client
 MCP. Sonde : `GET /config` → `features.agent_status`. Une routine choisit ses commentaires par **`agent=todo`**
 (`GET /inbox/comments?status=all&agent=todo`, pas encore traités par un agent ; `agent=done` : déjà traités ; aussi sur
-`GET /inbox/videos` et dans le corps de `POST /inbox/comments/read`), plus par `status`.
+`GET /inbox/videos` et dans le corps de `POST /inbox/comments/read`), plus par `status`. Les commentaires traités
+avant le changement (statut autre que « new ») ont été notés « Traité MCP » par la migration (`by: "migration"`).
+Une action du jeton mise en file pour la routine puis jamais faite (`POST /routine/actions/{id}/done` avec `ok=false`,
+étiquette « never », compte déplacé) retire le « Traité MCP » : le commentaire revient dans `agent=todo`.
 
 **Agir** : `POST /comments/{id}/reply` `{text}` (≤ 2 200 caractères), `/private-reply` `{text}`, `/hide`, `/ignore`
 (« Lu ») ; aussi `/contacted`, `/reopen` → le commentaire. **Avec le jeton de service, `reply`, `private-reply`, `hide`

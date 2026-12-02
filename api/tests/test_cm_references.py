@@ -213,3 +213,108 @@ async def test_rule_templates_need_known_references(pg_session, cmenv):
         rid = r.json()["id"]
         r = await h.patch(f"/api/cm/inbox/keyword-rules/{rid}", json={"messages": ["{autre}"]})
         assert r.status_code == 400 and r.json()["detail"]["code"] == "unknown_reference"
+        # Règle d'avant les références dont un message cite un {mot} inconnu (envoyé tel quel autrefois) : « Auto » se
+        # coupe et ses mots changent sans toucher au message ; seul un message modifié est contrôlé.
+        from src.models.cm import CmKeywordRule
+        rule = await pg_session.get(CmKeywordRule, rid)
+        rule.messages = ["Voici le lien {lien}"]
+        await pg_session.commit()
+        r = await h.patch(f"/api/cm/inbox/keyword-rules/{rid}", json={"auto": False})
+        assert r.status_code == 200 and r.json()["auto"] is False
+        r = await h.patch(f"/api/cm/inbox/keyword-rules/{rid}", json={"words": ["sheet", "partition"]})
+        assert r.status_code == 200
+        r = await h.patch(f"/api/cm/inbox/keyword-rules/{rid}", json={"messages": ["Voici le lien {lien}"]})
+        assert r.status_code == 400 and r.json()["detail"]["key"] == "lien"
+
+
+# --------------------------------------------------------------------------
+# Relecture (02/12/2026) : tiroirs, droits des clés, écriture concurrente
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_values_are_read_only_in_their_drawer(pg_session, cmenv):
+    """Compte transféré de A vers B : ses commentaires (chez B) ne lisent jamais les valeurs de A (publications
+    restées chez A, médias, publication déplacée avec les lignes des clés de A) ; B pose les siennes."""
+    from src.models.cm import CmRefKey
+    a = await _user(pg_session, "a@t.dev")
+    b = await _user(pg_session, "b@t.dev")
+    acc = await _ig_routine(pg_session, owner=a)
+    p = await _post(pg_session, a, acc, "ghost-hands/a", "111")
+    moved = await _post(pg_session, a, acc, "ghost-hands/m", "222")
+    ka = CmRefKey(owner_user_id=a.id, key="url_music", label="url_music", kind="url")
+    kb = CmRefKey(owner_user_id=b.id, key="url_music", label="url_music", kind="url")
+    pg_session.add_all([ka, kb])
+    await pg_session.flush()
+    pg_session.add_all([CmRefValue(key_id=ka.id, post_id=p.id, value=URL + "&a=1", updated_at=utcnow()),
+                        CmRefValue(key_id=ka.id, post_id=moved.id, value=URL + "&a=2", updated_at=utcnow()),
+                        CmRefValue(key_id=ka.id, platform="instagram", account_id=acc.id, media_id="333",
+                                   value=URL + "&a=3", updated_at=utcnow())])
+    mine = [_c(a, acc, "x1", "111"), _c(a, acc, "x3", "333")]
+    theirs = [_c(b, acc, "y1", "111"), _c(b, acc, "y2", "222"), _c(b, acc, "y3", "333")]
+    pg_session.add_all(mine + theirs)
+    await pg_session.commit()
+    got = await refs.resolve(pg_session, mine + theirs)
+    assert got[mine[0].id] == {"url_music": URL + "&a=1"} and got[mine[1].id] == {"url_music": URL + "&a=3"}
+    assert all(got[x.id] == {} for x in theirs)
+    moved.owner_user_id = b.id                                   # publication passée chez B avec la ligne de la clé de A
+    pg_session.add_all([CmRefValue(key_id=kb.id, platform="instagram", account_id=acc.id, media_id="111",
+                                   value=URL + "&b=1", updated_at=utcnow())])
+    await pg_session.commit()
+    got = await refs.resolve(pg_session, theirs)
+    assert got[theirs[0].id] == {"url_music": URL + "&b=1"} and got[theirs[1].id] == {} and got[theirs[2].id] == {}
+    assert (await refs.post_values(pg_session, [moved.id]))[moved.id] == {}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_keys_need_drawer_owner_values_need_edit(pg_session, cmenv):
+    """Une clé vaut pour tout le tiroir : créer, renommer, supprimer = propriétaire ; « Peut publier » pose les valeurs."""
+    from test_tiktok import _shared_group
+    owner = await _user(pg_session, "a@t.dev")
+    guest = await _user(pg_session, "g@t.dev")
+    acc = await _ig_routine(pg_session, owner=owner)
+    p = await _post(pg_session, owner, acc, "ghost-hands/a", "111")
+    await _shared_group(pg_session, owner, guest, acc, role="editor")
+    await pg_session.commit()
+    oid, gid, pid = owner.id, guest.id, p.id
+    async with Client(pg_session) as c:
+        k = (await _as(c, oid).post("/api/cm/references", json={"key": "url_music", "kind": "url"})).json()
+        g = _as(c, gid)
+        q = f"?org_id=-{oid}"
+        assert (await g.post(f"/api/cm/references{q}", json={"key": "autre"})).status_code == 403
+        assert (await g.patch(f"/api/cm/references/{k['id']}{q}", json={"label": "x"})).status_code == 403
+        assert (await g.delete(f"/api/cm/references/{k['id']}{q}")).status_code == 403
+        assert [x["key"] for x in (await g.get(f"/api/cm/references{q}")).json()] == ["url_music"]
+        r = await g.put(f"/api/cm/references/values{q}", json={"items": [{"key": "url_music", "post_id": pid, "value": URL}]})
+        assert r.status_code == 200 and r.json()[0]["ok"], r.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_put_values_continues_after_concurrent_write(pg_session, cmenv, monkeypatch):
+    """Un élément en conflit (écriture concurrente) : rollback, puis les éléments suivants passent (pas de 500)."""
+    from sqlalchemy.exc import IntegrityError
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    p1 = await _post(pg_session, u, acc, "ghost-hands/a", "111")
+    p2 = await _post(pg_session, u, acc, "ghost-hands/b", "222")
+    await pg_session.commit()
+    uid, id1, id2 = u.id, p1.id, p2.id
+    real = refs.set_value
+    calls = {"n": 0}
+
+    async def flaky(db, key, value, **kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise IntegrityError("INSERT", {}, Exception("duplicate key"))
+        return await real(db, key, value, **kw)
+    async with Client(pg_session) as c:
+        h = _as(c, uid)
+        assert (await h.post("/api/cm/references", json={"key": "url_music", "kind": "url"})).status_code == 201
+        monkeypatch.setattr(refs, "set_value", flaky)
+        r = await h.put("/api/cm/references/values", json={"items": [
+            {"key": "url_music", "post_id": id1, "value": URL}, {"key": "url_music", "post_id": id2, "value": URL + "&b=1"}]})
+        assert r.status_code == 200, r.text
+        assert [(x["ok"], x.get("error")) for x in r.json()] == [(False, "invalid"), (True, None)]
+    assert (await refs.post_values(pg_session, [id2]))[id2] == {"url_music": URL + "&b=1"}

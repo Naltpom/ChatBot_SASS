@@ -15,6 +15,7 @@ import { Icon, Msg } from './ui'
 import { confirmDialog } from './confirm'
 import { FlagChips, FlagDialog, useFlagsOn } from './Flags'
 import { agentText, keywordStateText } from './keyword-text'
+import { keepListFields } from './comment-merge'
 import { t } from '../i18n'
 
 const TINTS = [['#DBEAFE', '#1E3A8A'], ['#FFEDD5', '#9A3412'], ['#DCFCE7', '#166534'], ['#F3E8FF', '#6B21A8'], ['#FCE7F3', '#9D174D']]
@@ -110,6 +111,8 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
     openReply?: number }) {
   const { orgOf } = useSession()
   const org = orgOf(c.platform, c.account_id)
+  // Réponse d'une action : sans état du mot-clé, références ni message de « À contacter » (repris de la carte).
+  const changed = (n: Comment | null) => onChanged(n && keepListFields(c, n))
   const [mode, setMode] = useState<'reply' | 'private' | null>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -119,6 +122,8 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
   const flagsOn = useFlagsOn()
   const keyword = template !== undefined
   const blocked = !!missingRefs?.length
+  // « À contacter » : le serveur n'a pas de message à envoyer sans référence manquante → trop long une fois rempli.
+  const tooLong = keyword && c.message === null && !blocked
   const personal = blocked ? '' : (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
   const canPrivate = c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)
   // Sans commentaires par l'API (TikTok) : ni masquer ni répondre ici, un lien pour répondre dans l'app. Plateforme
@@ -127,7 +132,7 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
   const [bg, fg] = tint(c.author)
   const run = async (fn: () => Promise<Comment>) => {
     setBusy(true); setErr('')
-    try { onChanged(await fn()); setMode(null); setText(''); refreshUnread() } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
+    try { changed(await fn()); setMode(null); setText(''); refreshUnread() } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
   useEffect(() => { if (openReply && readable && canEdit && c.status !== 'replied') { setMode('reply'); setText('') } }, [openReply]) // eslint-disable-line react-hooks/exhaustive-deps
   const copy = async () => {
@@ -152,7 +157,7 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
         </div>
         {feed && c.parent_id && <span className="tiny muted">{t('Réponse à un commentaire')}</span>}
         <p className="ccard-text">{c.text}</p>
-        {flagsOn && <FlagChips c={c} org={org} canEdit={canEdit} onChanged={onChanged} />}
+        {flagsOn && <FlagChips c={c} org={org} canEdit={canEdit} onChanged={changed} />}
         {feed && c.parent_id && <Thread c={c} />}
         {c.reply_text && <div className="ccard-reply"><b>{t('Vous')}</b><span>{c.reply_text}</span></div>}
         {c.status !== 'new' && STATUS_LABEL[c.status] && !c.pending && <span className="tiny" style={{ color: 'var(--ok, #166534)' }}>{t(STATUS_LABEL[c.status])}</span>}
@@ -162,6 +167,7 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
         )}
         {c.keyword && !keyword && <span className="tiny muted">{t('Mot-clé : {state}', { state: keywordStateText(c.keyword.state) })}</span>}
         {blocked && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : la publication n’a pas de valeur pour {keys}.', { keys: missingRefs!.map(k => `{${k}}`).join(', ') })}</span>}
+        {tooLong && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : message trop long une fois rempli.')}</span>}
         {c.error && <Msg kind="err">{c.error}</Msg>}
         {err && <Msg kind="err">{err}</Msg>}
         {canEdit && !c.pending && (
@@ -191,7 +197,7 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
             </div>
           </form>
         )}
-        {flagging && <FlagDialog c={c} org={org} onClose={() => setFlagging(false)} onChanged={onChanged} />}
+        {flagging && <FlagDialog c={c} org={org} onClose={() => setFlagging(false)} onChanged={changed} />}
       </div>
     </article>
   )

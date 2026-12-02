@@ -97,10 +97,12 @@ function Variants({ label, hint, items, onChange, max, rows, optional, onFocusAr
 
 type Field = 'messages' | 'publics' | 'publicsNew'
 
-function RuleForm({ org, rule, igAccounts, groups, refKeys, flagCatalog, onSave, onCancel }: {
+function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatalog, onSave, onCancel }: {
   org: number | null; rule: Partial<KeywordRule>; igAccounts: Account[]; groups: Group[]
   /** Références du tiroir (null : fonction fermée). */
   refKeys: RefKey[] | null
+  /** Clés lues sans erreur : sinon (en cours de lecture, lecture en échec) pas de contrôle ici, le serveur décide. */
+  refsReady: boolean
   /** Catalogue des étiquettes (null : fonction fermée). */
   flagCatalog: Flag[] | null
   onSave: (body: KeywordRuleIn) => Promise<void>; onCancel: () => void
@@ -132,6 +134,15 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, flagCatalog, onSave,
   const perPost = perPostChoice ?? ((rule.id ? !!rule.per_post : false) || (!hadRefs && usesRefs))
   const usableFlags = (flagCatalog || []).filter(f => f.status === 'active' || f.status === 'proposed')
   const strayFlags = flags.filter(k => !usableFlags.some(f => f.key === k))
+  // Étiquette cochée mais plus utilisable (archivée, refusée, hors catalogue) : son libellé et son état, pour la décocher.
+  const strayLabel = (k: string) => {
+    const f = flagCatalog?.find(x => x.key === k)
+    return f ? `${flagLabel(f)} (${f.status === 'archived' ? t('archivée') : t('plus utilisable')})` : k
+  }
+  // Étiquettes envoyées seulement si elles changent (ou à la création) : une règle dont l'étiquette a été archivée, ou
+  // vue sans la fonction « étiquettes », s'enregistre quand même (le serveur n'accepte que des étiquettes utilisables).
+  const sameFlags = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every(k => b.includes(k))
+  const flagsChanged = !rule.id || !sameFlags(flags, rule.flags || [])
   // Dernier champ de message qui a eu le curseur : les boutons « Insérer » y écrivent (par défaut, le 1er message privé).
   const last = useRef<{ field: Field; index: number; el: HTMLTextAreaElement | null }>({ field: 'messages', index: 0, el: null })
   const fields: Record<Field, [string[], (v: string[]) => void]> = {
@@ -155,12 +166,12 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, flagCatalog, onSave,
       e.preventDefault()
       if (!list.length && !flags.length) return setErr(flagCatalog ? t('Écrivez au moins un mot ou choisissez une étiquette.') : t('Écrivez au moins un mot.'))
       if (!msgs.length) return setErr(t('Écrivez le message privé.'))
-      const unknown = refsOn ? unknownRefs(texts, refKeys.map(k => k.key)) : []
+      const unknown = refsOn && refsReady ? unknownRefs(texts, refKeys.map(k => k.key)) : []
       if (unknown.length) return setErr(t('Référence inconnue : {key}. Créez-la dans « Références » ou corrigez le message.', { key: `{${unknown[0]}}` }))
       if (!picked.length && !pickedGroups.length) return setErr(t('Choisissez les comptes ou les groupes où ce mot-clé s’applique.'))
       setErr(''); setBusy(true)
       try {
-        await onSave({ words: list, match, flags, per_post: perPost, messages: msgs, public_replies: pubs, public_replies_new: pubsNew, auto,
+        await onSave({ words: list, match, ...(flagsChanged ? { flags } : {}), per_post: perPost, messages: msgs, public_replies: pubs, public_replies_new: pubsNew, auto,
                        accounts: picked, groups: pickedGroups })
       } catch (ex) { setErr(refErrText(ex)) } finally { setBusy(false) }
     }}>
@@ -185,7 +196,7 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, flagCatalog, onSave,
           <p className="tiny muted" style={{ margin: '0 0 4px' }}>{t('Le message part aussi pour un commentaire qui porte l’une de ces étiquettes, même sans le mot (par exemple une demande posée par la routine).')}</p>
           {usableFlags.length === 0 && strayFlags.length === 0 && <span className="tiny muted">{t('Aucune étiquette pour l’instant.')}</span>}
           <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-            {[...usableFlags.map(f => ({ key: f.key, label: flagLabel(f) })), ...strayFlags.map(k => ({ key: k, label: k }))].map(f => (
+            {[...usableFlags.map(f => ({ key: f.key, label: flagLabel(f) })), ...strayFlags.map(k => ({ key: k, label: strayLabel(k) }))].map(f => (
               <label key={f.key} className="check small" style={{ minHeight: 0 }}>
                 <input type="checkbox" checked={flags.includes(f.key)} onChange={e => setFlags(p => (e.target.checked ? [...p, f.key] : p.filter(x => x !== f.key)))} />
                 <span>{f.label}</span>
@@ -339,9 +350,9 @@ function Peek({ label, items, empty }: { label: string; items: string[]; empty?:
 const ruleName = (rule: KeywordRule, catalog: Flag[] | null) =>
   (rule.words.length ? rule.words : (rule.flags || []).map(k => flagName(k, catalog))).join(', ')
 
-function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAccounts, editGroups, refKeys, flagCatalog, selected, onSelect, onChanged }: {
+function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAccounts, editGroups, refKeys, refsReady, flagCatalog, selected, onSelect, onChanged }: {
   org: number | null; rule: KeywordRule; canEdit: boolean; igAccounts: Account[]; groups: Group[]
-  editAccounts: Account[]; editGroups: Group[]; refKeys: RefKey[] | null; flagCatalog: Flag[] | null; selected: boolean
+  editAccounts: Account[]; editGroups: Group[]; refKeys: RefKey[] | null; refsReady: boolean; flagCatalog: Flag[] | null; selected: boolean
   onSelect: () => void; onChanged: (r: KeywordRule | null) => void
 }) {
   // Permission « mots-clés » sur tout ce que la règle vise (accès partagé sans elle : lecture seule).
@@ -351,7 +362,7 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
   const [preview, setPreview] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [err, setErr] = useState('')
-  if (edit) return <RuleForm org={org} rule={rule} igAccounts={editAccounts} groups={editGroups} refKeys={refKeys} flagCatalog={flagCatalog}
+  if (edit) return <RuleForm org={org} rule={rule} igAccounts={editAccounts} groups={editGroups} refKeys={refKeys} refsReady={refsReady} flagCatalog={flagCatalog}
                              onCancel={() => setEdit(false)}
                              onSave={async b => { onChanged(await updateKeywordRule(org, rule.id, b)); setEdit(false) }} />
   const where = [
@@ -440,6 +451,8 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   const [flagCatalog, setFlagCatalog] = useState<Flag[] | null>(null)
   useEffect(() => { setFlagCatalog(null); if (flagsOn) getFlags(org, { status: 'all' }).then(setFlagCatalog).catch(() => setFlagCatalog([])) }, [org, flagsOn])
   const formRefs = refsOn ? refKeys || [] : null
+  // Clés lues sans erreur : seulement alors le formulaire signale une référence inconnue (sinon le serveur répond).
+  const refsReady = refsOn && refKeys !== null && !refsErr
   const formFlags = flagsOn ? flagCatalog || [] : null
   const rule = rules?.find(r => r.id === sel) || null
   if (!ig.length) return <Empty title={t('Aucun compte Instagram')} icon="comment">{t('Les réponses par mot-clé concernent Instagram.')}</Empty>
@@ -460,11 +473,11 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
       {!rules && !err && <Skeleton h={90} n={2} />}
       {rules?.map(r => (
         <RuleCard key={r.id} org={org} rule={r} canEdit={canEdit} igAccounts={igHere} groups={groupsHere} editAccounts={editAccounts} editGroups={editGroups}
-                  refKeys={formRefs} flagCatalog={formFlags} selected={r.id === sel}
+                  refKeys={formRefs} refsReady={refsReady} flagCatalog={formFlags} selected={r.id === sel}
                   onSelect={() => setSel(r.id)} onChanged={n => { change(r.id, n); if (!n && sel === r.id) setSel(null); loadRefs() }} />
       ))}
       {rules && canCreate && (adding ? (
-        <RuleForm org={org} igAccounts={editAccounts} groups={editGroups} refKeys={formRefs} flagCatalog={formFlags} onCancel={() => setAdding(false)}
+        <RuleForm org={org} igAccounts={editAccounts} groups={editGroups} refKeys={formRefs} refsReady={refsReady} flagCatalog={formFlags} onCancel={() => setAdding(false)}
                   rule={rules.length ? {} : { words: [legacy('cm.kw', '')].filter(Boolean), messages: [legacy('cm.kw.msg', '')].filter(Boolean) }}
                   onSave={async b => { const r = await createKeywordRule(org, b); setRules(rs => [...(rs || []), r]); setSel(r.id); setAdding(false); loadRefs() }} />
       ) : (

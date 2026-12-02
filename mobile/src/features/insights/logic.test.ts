@@ -180,4 +180,10 @@ test('commentActions : une référence sans valeur bloque réponse privée et co
   assert.ok(![blocked.main, ...blocked.more].some(a => a && (a.id === 'private' || a.id === 'copy')))
   // Hors mode mot-clé, missing_refs n'a pas d'effet.
   assert.equal(commentActions(cm({ can_private_reply: true, missing_refs: ['url_music'] }), false).more.some(a => a.id === 'private'), true)
+  // message: null sans référence manquante (trop long une fois rempli, serveur récent) : bloqué aussi.
+  const tooLong = commentActions(cm({ can_private_reply: true, message: null, missing_refs: [] }), true)
+  assert.ok(![tooLong.main, ...tooLong.more].some(a => a && (a.id === 'private' || a.id === 'copy')))
+  // message absent (serveur plus ancien) : repli sur le modèle, rien n'est bloqué.
+  assert.equal(commentActions(cm({ can_private_reply: true }), true).more.some(a => a.id === 'copy'), true)
+  assert.equal(commentActions(cm({ can_private_reply: true, message: 'Bonjour' }), true).main?.id, 'private')
 })

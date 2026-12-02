@@ -89,5 +89,12 @@ const EN: Record<string, string> = {
   // Étiquettes système neutres (core/flags.ts → SYSTEM_FLAGS)
   'Avis ou remarque': 'Opinion or remark',
   'Répond à la vidéo': 'Answers the video',
+  // Relecture du site (02/12/2026)
+  'Rien à envoyer : message trop long une fois rempli.': 'Nothing to send: message too long once filled in.',
+  'archivée': 'archived',
+  'plus utilisable': 'no longer usable',
+  'héritée de la version principale': 'inherited from the main version',
+  'Vide : la valeur de la version principale (si elle en a une) ; sinon un mot-clé qui la cite n’envoie rien pour cette publication.':
+    'Empty: the main version’s value (if it has one); otherwise a keyword that cites it sends nothing for this post.',
 }
 export default EN

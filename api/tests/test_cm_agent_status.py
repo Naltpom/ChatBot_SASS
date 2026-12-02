@@ -169,3 +169,101 @@ async def test_agent_done_single_batch_and_read(pg_session, flagsopen):
     assert got["d3"]["agent"]["action"] == "skipped" and got["d3"]["status"] == "new"
     assert got["d4"]["status"] == "ignored"
     assert (await pg_session.execute(select(CmComment.agent_processed_at).where(CmComment.id == ids["x1"]))).scalar_one() is None
+
+
+# --------------------------------------------------------------------------
+# Relecture (02/12/2026) : action en file jamais faite, actions fortes gardées, « Remettre à traiter »
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_queued_agent_action_never_done_returns_to_todo(pg_session, flagsopen):
+    """Réponse du jeton mise en file pour la routine : « Traité MCP » à la demande ; la routine échoue (ok=false), une
+    étiquette « never » l'annule ou le compte change de tiroir → « Traité MCP » retiré, le commentaire revient dans
+    agent=todo (rien n'est parti)."""
+    from src.services import cm_access, cm_flags
+    u = await _user(pg_session, "a@t.dev")
+    other = await _user(pg_session, "b@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    rows = [_c(u, acc, "q1"), _c(u, acc, "q2", author="tom"), _c(u, acc, "q3", author="ana"), _c(u, acc, "q4", author="bo")]
+    pg_session.add_all(rows)
+    await pg_session.commit()
+    ids = {x.external_id: x.id for x in rows}
+    async with Client(pg_session) as c:
+        s = _service(c.http)
+        for ext in ("q1", "q2", "q3"):
+            x = (await s.post(f"/api/cm/comments/{ids[ext]}/reply", json={"text": "Merci"})).json()
+            assert x["pending"] == "reply" and x["agent"]["action"] == "replied"
+        x = (await s.post(f"/api/cm/comments/{ids['q4']}/hide")).json()
+        assert x["agent"]["action"] == "hidden"
+        r = await s.post(f"/api/cm/routine/actions/{ids['q1']}/done", json={"ok": False, "error": "Instagram a refusé"})
+        assert r.status_code == 200
+        x = {y["external_id"]: y for y in (await s.get("/api/cm/inbox/comments?status=all&agent=todo")).json()}
+        assert "q1" in x and x["q1"]["agent"] is None and x["q1"]["error"] == "Instagram a refusé" and x["q1"]["pending"] is None
+    q2 = await pg_session.get(CmComment, ids["q2"])
+    await pg_session.refresh(q2)
+    await cm_flags.block_queued_reply(pg_session, q2)
+    await pg_session.commit()
+    await pg_session.refresh(q2)
+    assert q2.agent_processed_at is None and q2.action_error == "reply_blocked_by_flag" and q2.pending_action is None
+    acc = await pg_session.get(type(acc), acc.id)
+    await cm_access.move_account(pg_session, "instagram", acc, NS(owner_user_id=other.id), other.id)
+    await pg_session.commit()
+    q3, q4 = await pg_session.get(CmComment, ids["q3"]), await pg_session.get(CmComment, ids["q4"])
+    await pg_session.refresh(q3)
+    await pg_session.refresh(q4)
+    assert q3.pending_action is None and q3.action_error == cm_access.ACCOUNT_MOVED and q3.agent_processed_at is None
+    assert q4.pending_action is None and q4.agent_processed_at is None and q4.status == "new"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_skip_does_not_overwrite_stronger_agent_action(pg_session, flagsopen, monkeypatch):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])
+    a = _c(u, acc, "s1")
+    pg_session.add(a)
+    await pg_session.commit()
+    aid = a.id
+
+    async def reply(token, cid, text):
+        return "r"
+    monkeypatch.setattr(ig, "reply_comment", reply)
+    async with Client(pg_session) as c:
+        s = _service(c.http)
+        assert (await s.post(f"/api/cm/comments/{aid}/reply", json={"text": "Merci"})).json()["agent"]["action"] == "replied"
+        assert (await s.post(f"/api/cm/comments/{aid}/ignore")).json()["agent"]["action"] == "replied"
+        r = await s.post(f"/api/cm/inbox/comments/{aid}/agent-done", json={"note": "rejeu"})
+        assert r.status_code == 200 and r.json()["agent"]["action"] == "replied"
+        r = await s.post("/api/cm/inbox/comments/agent-done", json={"items": [{"id": aid}]})
+        assert r.json() == [{"id": aid, "ok": True}]
+        got = (await s.get("/api/cm/inbox/comments?status=all&agent=done")).json()
+    assert [(x["external_id"], x["agent"]["action"]) for x in got] == [("s1", "replied")]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_reopen_unhides_comment_hidden_by_agent(pg_session, flagsopen, monkeypatch):
+    """Masqué avec le jeton (statut resté « new ») puis « Remettre à traiter » par une personne : de nouveau visible
+    sur Instagram, plus « masqué » pour l'agent (passé, par une personne)."""
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])
+    a = _c(u, acc, "h1")
+    pg_session.add(a)
+    await pg_session.commit()
+    aid, uid = a.id, u.id
+    calls = []
+
+    async def hide(token, cid, hidden):
+        calls.append((cid, hidden))
+    monkeypatch.setattr(ig, "hide_comment", hide)
+    async with Client(pg_session) as c:
+        s = _service(c.http)
+        x = (await s.post(f"/api/cm/comments/{aid}/hide")).json()
+        assert x["status"] == "new" and x["agent"]["action"] == "hidden"
+        h = _as(c, uid)
+        x = (await h.post(f"/api/cm/comments/{aid}/reopen")).json()
+    assert calls == [("h1", True), ("h1", False)]
+    assert x["status"] == "new" and x["agent"]["action"] == "skipped" and x["agent"]["by"] == "human"

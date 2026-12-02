@@ -6,7 +6,8 @@ Revises: c1a0de5e5529
 Create Date: 2027-01-12 10:00:00.000000
 
 - cm_comments : agent_processed_at / agent_processed_by / agent_action / agent_note (« Traité MCP », séparé du statut
-  « Traité interface ») + index partiel des commentaires pas encore traités par un agent.
+  « Traité interface ») + index partiel des commentaires pas encore traités par un agent ; reprise : les commentaires
+  déjà traités (statut autre que « new ») sont notés « Traité MCP » (by = migration, action déduite du statut).
 - cm_keyword_rules : match (word | exact), flags (étiquettes qui déclenchent la règle), per_post.
 - cm_keyword_sends : scope_key ('' = une fois par personne ; id du média pour une règle par publication) ; l'index
   unique « une fois par personne » devient « une fois par personne et par portée » (les lignes existantes gardent '').
@@ -29,6 +30,13 @@ def upgrade() -> None:
     op.add_column('cm_comments', sa.Column('agent_processed_by', sa.String(length=48), nullable=True))
     op.add_column('cm_comments', sa.Column('agent_action', sa.String(length=16), nullable=True))
     op.add_column('cm_comments', sa.Column('agent_note', sa.String(length=200), nullable=True))
+    # Reprise : un commentaire déjà traité avant ce changement (statut autre que « new » : réponse, masquage, « Lu »,
+    # contacté, par la routine avec le jeton ou par une personne) ne revient pas dans agent=todo au premier passage.
+    op.execute(sa.text(
+        "UPDATE cm_comments SET agent_processed_at = updated_at, agent_processed_by = 'migration', agent_action = "
+        "CASE WHEN status = 'replied' THEN 'replied' WHEN status = 'hidden' THEN 'hidden' "
+        "WHEN private_replied_at IS NOT NULL THEN 'private_replied' ELSE 'skipped' END "
+        "WHERE status <> 'new'"))
     op.create_index('ix_cm_comments_agent_todo', 'cm_comments', ['platform', 'account_id', 'published_at'],
                     postgresql_where=sa.text('agent_processed_at IS NULL'))
 

@@ -78,8 +78,10 @@ export interface CommentAction { id: CommentActionId; label: string; danger?: bo
 export function commentActions(c: Comment, keyword: boolean): { main: CommentAction | null; more: CommentAction[] } {
   // Capacités du registre partagé : réponse privée (repli), commentaires lisibles par l'API (sinon : répondre dans
   // l'app de la plateforme, action « tiktok » ; plateforme inconnue de l'app : réponse possible, comme avant).
-  // Mode mot-clé : une référence du message sans valeur (missing_refs) bloque l'envoi et la copie.
-  const blocked = keyword && !!c.missing_refs?.length
+  // Mode mot-clé : une référence du message sans valeur (missing_refs) bloque l'envoi et la copie ; `message: null`
+  // (serveur récent, champ présent) aussi : aucune variante utilisable, même sans référence manquante (message trop
+  // long une fois rempli). `message` absent (serveur plus ancien) : repli sur le modèle, comme avant.
+  const blocked = keyword && (!!c.missing_refs?.length || c.message === null)
   const canPrivate = (c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)) && c.status !== 'contacted' && !blocked
   const api = can(c.platform, 'comments', true), inApp = appPlatform(c.platform)?.replyInApp
   const all: CommentAction[] = []

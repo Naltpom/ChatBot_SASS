@@ -775,6 +775,13 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
     own_comment). Chaque commentaire porte `agent: {processed_at, by, action, note} | null` ; filtre `agent=done|todo`
     (todo = `agent_processed_at` vide) sur `GET /inbox/comments`, `GET /inbox/videos` et `POST /inbox/comments/read`.
     Les actions faites par cookie gardent exactement leur comportement. `GET /config` → `features.agent_status`.
+    Un `skipped` (ignore, agent-done) ou une étiquette n'écrase jamais une action plus forte déjà notée (replied,
+    private_replied, hidden). Action du jeton mise en file pour la routine puis jamais faite (routine `ok=false`,
+    étiquette « never », compte déplacé) : « Traité MCP » retiré, le commentaire revient dans `agent=todo`. « Remettre à
+    traiter » (cookie) un commentaire masqué par un agent le rend de nouveau visible et note `skipped` par `human`.
+    Une règle de mot-clé ne prend jamais un commentaire qu'un agent a masqué ou auquel il a répondu (`replied_at`,
+    `agent_action`), même s'il est resté « new ». Migration : les commentaires déjà traités avant le changement (statut
+    autre que « new ») sont notés « Traité MCP » (`by = migration`, action déduite du statut).
 - Vues de « À traiter » (components/InboxViews.tsx, choix gardé sur l'appareil) : **Fil** (+ « Tout marquer comme lu »),
   **Par vidéo** (`GET /api/cm/inbox/videos` : vidéos du périmètre ayant des commentaires à traiter, groupées par
   plateforme / compte / média, la plus récemment commentée d'abord, 50 au plus ; `media` = « plateforme:compte:média »,
@@ -851,7 +858,12 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
     référence n'a pas de valeur pour la publication du commentaire n'est pas utilisable ; aucune variante utilisable →
     rien n'est envoyé ni noté (la règle enverra dès que la valeur sera posée, dans les 7 jours). Un message rendu de
     plus de 1 000 caractères (privé) ou 300 (public) n'est pas utilisable non plus.
-  - `per_post` : une fois par personne ET par publication (`cm_keyword_sends.scope_key` = id du média).
+  - `per_post` : une fois par personne ET par publication (`cm_keyword_sends.scope_key` = id du média). Changé sur
+    une règle existante, les envois déjà faits comptent dans la nouvelle portée (repassée à « une fois par personne » :
+    tout envoi passé compte ; passée à « par publication » : un ancien envoi compte pour le média de son commentaire).
+  - Envoi automatique : seulement si cm peut envoyer le message privé lui-même (permission « messages »), ou si une
+    routine remonte les commentaires du compte (compte « routine », Instagram officiel sans la lecture des
+    commentaires) ; sinon rien n'est tenté et la personne reste dans la liste à contacter à la main.
   - Garde `never` : un commentaire dont les étiquettes disent « personne ne répond » n'est jamais envoyé ; une réponse
     de règle déjà en file (`via: "rule:<id>"`) est annulée si une étiquette `never` arrive (envoi noté
     `reply_blocked_by_flag`).
@@ -869,7 +881,8 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   par publication cm (une version d'essai hérite de sa publication principale) ou par média en ligne sans publication
   cm (anciens Reels : plateforme, compte, id du média). Un commentaire retrouve sa valeur par son média
   (`CmTarget.external_id`, sinon `CmVideo.target_id`). Routes : `GET|POST /api/cm/references`, `PATCH|DELETE
-  /references/{id}` (409 `reference_in_use` tant qu'un mot-clé la cite), `PUT /references/values` (lot ≤ 500 :
+  /references/{id}` (propriétaire du tiroir ; 409 `reference_in_use` tant qu'un mot-clé la cite ; un commentaire ne lit
+  que les clés de son tiroir), `PUT /references/values` (lot ≤ 500 :
   `post_id` | `ref` | `{account, media_id}`), `GET /references/missing?key=&ref_prefix=&status=` ; posts :
   `references` dans `POST /posts`, `PATCH /posts/{id}` (fusion, null efface) et la sortie des posts.
   `GET /config` → `features.references`. Contrat pour les routines : docs/CM_ROUTINES.md §3 bis.

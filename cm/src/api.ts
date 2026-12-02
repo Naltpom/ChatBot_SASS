@@ -75,6 +75,9 @@ export interface Post {
   hidden_targets?: number
   /** Valeurs des références de la publication ({clé: valeur}), citées par les mots-clés ({url_music}). */
   references?: Record<string, string>
+  /** Version d'essai Instagram : la publication principale (ses références valent pour celle-ci tant qu'elle n'a pas
+   *  les siennes). */
+  variant_of?: number | null
 }
 export type Rights = 'public_domain' | 'protected' | 'unknown'
 export const RIGHTS_LABEL: Record<Rights, string> = { public_domain: 'Domaine public', protected: 'Œuvre protégée', unknown: 'Droits inconnus' }

@@ -170,9 +170,18 @@ async def check_templates(db: AsyncSession, drawer: tuple, texts: Iterable[Optio
 # Valeurs
 # --------------------------------------------------------------------------
 
-async def post_values(db: AsyncSession, post_ids: Iterable[int], *, inherit: bool = False) -> dict[int, dict[str, str]]:
-    """{publication: {clé: valeur}} posées sur ces publications ; `inherit` : une version d'essai sans valeur prend
-    celle de sa publication principale."""
+def _key_of_post_drawer():
+    """La clé appartient au tiroir de la publication (une publication déplacée garde les lignes des clés de son ancien
+    tiroir : jamais lues)."""
+    return or_(and_(CmPost.owner_user_id.is_not(None), CmRefKey.owner_user_id == CmPost.owner_user_id),
+               and_(CmPost.owner_user_id.is_(None), CmRefKey.organization_id == CmPost.organization_id))
+
+
+async def post_values(db: AsyncSession, post_ids: Iterable[int], *, inherit: bool = False,
+                      drawer: Optional[tuple] = None) -> dict[int, dict[str, str]]:
+    """{publication: {clé: valeur}} posées sur ces publications, clés du tiroir de chaque publication (et de `drawer`
+    s'il est donné : celui du commentaire qui les lit) ; `inherit` : une version d'essai sans valeur prend celle de sa
+    publication principale."""
     ids = [int(i) for i in set(post_ids or []) if i]
     out: dict[int, dict[str, str]] = {i: {} for i in ids}
     if not ids:
@@ -182,9 +191,13 @@ async def post_values(db: AsyncSession, post_ids: Iterable[int], *, inherit: boo
         parents = {pid: par for pid, par in (await db.execute(select(CmPost.id, CmPost.variant_of).where(
             CmPost.id.in_(ids), CmPost.variant_of.is_not(None)))).all()}
     wanted = set(ids) | set(parents.values())
+    conds = [CmRefValue.post_id.in_(list(wanted)), _key_of_post_drawer()]
+    if drawer is not None:
+        conds.append(drawer_where(CmRefKey, drawer))
     rows = (await db.execute(select(CmRefValue.post_id, CmRefKey.key, CmRefValue.value)
                              .join(CmRefKey, CmRefKey.id == CmRefValue.key_id)
-                             .where(CmRefValue.post_id.in_(list(wanted))))).all()
+                             .join(CmPost, CmPost.id == CmRefValue.post_id)
+                             .where(*conds))).all()
     own: dict[int, dict[str, str]] = {}
     for pid, k, v in rows:
         if (v or "").strip():
@@ -224,13 +237,14 @@ async def posts_of_media(db: AsyncSession, keys: set[tuple]) -> dict[tuple, int]
     return {k: v[0] for k, v in found.items()}
 
 
-async def media_values(db: AsyncSession, keys: set[tuple]) -> dict[tuple, dict[str, str]]:
+async def media_values(db: AsyncSession, keys: set[tuple], drawer: Optional[tuple] = None) -> dict[tuple, dict[str, str]]:
+    """{(plateforme, compte, média): {clé: valeur}} posées sur ces médias ; `drawer` : clés de ce tiroir seulement."""
     keys = {k for k in keys if k[2]}
     if not keys:
         return {}
     rows = (await db.execute(select(CmRefValue.platform, CmRefValue.account_id, CmRefValue.media_id, CmRefKey.key,
                                     CmRefValue.value).join(CmRefKey, CmRefKey.id == CmRefValue.key_id).where(
-        CmRefValue.media_id.is_not(None),
+        CmRefValue.media_id.is_not(None), *([drawer_where(CmRefKey, drawer)] if drawer is not None else []),
         or_(*[and_(CmRefValue.platform == p, CmRefValue.account_id == a, CmRefValue.media_id == m) for p, a, m in keys])))).all()
     out: dict[tuple, dict[str, str]] = {}
     for p, a, m, k, v in rows:
@@ -241,24 +255,29 @@ async def media_values(db: AsyncSession, keys: set[tuple]) -> dict[tuple, dict[s
 
 async def resolve(db: AsyncSession, comments: Iterable[CmComment], keys: Optional[Iterable[str]] = None) -> dict[int, dict[str, str]]:
     """{commentaire: {clé: valeur}} : valeur de la publication du média, sinon de sa publication principale (version
-    d'essai), sinon du média lui-même. `keys` : seulement ces clés (None : toutes). Une requête par étape."""
+    d'essai), sinon du média lui-même. `keys` : seulement ces clés (None : toutes). Seulement les clés du tiroir du
+    commentaire (un compte transféré : les valeurs de l'ancien tiroir ne sont jamais lues). Une requête par étape et
+    par tiroir."""
     comments = [c for c in comments or [] if c is not None]
     out: dict[int, dict[str, str]] = {c.id: {} for c in comments}
-    media = {(c.platform, c.account_id, c.media_id) for c in comments if c.media_id}
-    if not media:
-        return out
     wanted = set(keys) if keys is not None else None
     if wanted is not None and not wanted:
         return out
-    by_media = await posts_of_media(db, media)
-    per_post = await post_values(db, set(by_media.values()), inherit=True)
-    loose = await media_values(db, media)
+    by_drawer: dict[tuple, list[CmComment]] = {}
     for c in comments:
-        k = (c.platform, c.account_id, c.media_id)
-        vals = dict(loose.get(k, {}))
-        if k in by_media:
-            vals.update(per_post.get(by_media[k], {}))
-        out[c.id] = {kk: v for kk, v in vals.items() if wanted is None or kk in wanted}
+        if c.media_id:
+            by_drawer.setdefault(row_drawer(c), []).append(c)
+    for drawer, group in by_drawer.items():
+        media = {(c.platform, c.account_id, c.media_id) for c in group}
+        by_media = await posts_of_media(db, media)
+        per_post = await post_values(db, set(by_media.values()), inherit=True, drawer=drawer)
+        loose = await media_values(db, media, drawer)
+        for c in group:
+            k = (c.platform, c.account_id, c.media_id)
+            vals = dict(loose.get(k, {}))
+            if k in by_media:
+                vals.update(per_post.get(by_media[k], {}))
+            out[c.id] = {kk: v for kk, v in vals.items() if wanted is None or kk in wanted}
     return out
 
 

@@ -344,6 +344,7 @@ const EN: Record<string, string> = {
   'masqué': 'hidden',
   'rien à faire': 'nothing to do',
   'Message impossible : la publication n’a pas de valeur pour {k}. Ajoutez-la sur le site.': 'Message unavailable: the post has no value for {k}. Add it on the website.',
+  'Rien à envoyer : message trop long une fois rempli.': 'Nothing to send: message too long once filled in.',
   'Le commentaire n’est que le mot (mot exact)': 'The comment is only the word (exact word)',
   'Une fois par personne et par publication': 'Once per person and per post',
   'Aussi sur l’étiquette « {f} »': 'Also on the “{f}” flag',

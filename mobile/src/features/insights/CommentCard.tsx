@@ -28,9 +28,12 @@ export function CommentCard({ c, onChanged, canEdit, template }:
   const [menu, setMenu] = useState(false)
   const [copied, setCopied] = useState(false)
   const keyword = template !== undefined
-  // Message rendu par le serveur (références de la publication comprises) ; sinon le modèle avec {pseudo}.
-  const personal = c.message ?? personalize(template || '', c.author)
+  // Message rendu par le serveur (références de la publication comprises). `message: null` (serveur récent) : rien à
+  // envoyer, jamais le modèle brut ({url_music} non rempli). `message` absent (serveur plus ancien) : le modèle avec {pseudo}.
+  const personal = c.message === null ? '' : c.message ?? personalize(template || '', c.author)
   const missing = keyword ? c.missing_refs || [] : []
+  // Aucune variante utilisable sans référence manquante : message trop long une fois rempli.
+  const tooLong = keyword && c.message === null && !missing.length
   const agent = agentBadge(c)
   const { main, more } = commentActions(c, keyword)
 
@@ -103,6 +106,7 @@ export function CommentCard({ c, onChanged, canEdit, template }:
         ) : null}
         {agent?.note ? <Txt size={12} muted numberOfLines={2}>{agent.note} · {fmtDateTime(agent.at)}</Txt> : null}
         {missing.length ? <Msg kind="warn">{t('Message impossible : la publication n’a pas de valeur pour {k}. Ajoutez-la sur le site.', { k: missing.map(k => `{${k}}`).join(', ') })}</Msg> : null}
+        {tooLong ? <Msg kind="warn">{t('Rien à envoyer : message trop long une fois rempli.')}</Msg> : null}
         {c.pending ? <Txt small muted>{t('Envoi en cours par la routine…')}</Txt> : null}
         {c.error ? <Msg kind="err">{c.error}</Msg> : null}
         {err ? <Msg kind="err">{err}</Msg> : null}

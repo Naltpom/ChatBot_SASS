@@ -259,12 +259,13 @@ async def scan(db: AsyncSession, r: CmKeywordRule, limit: int = 100, *,
     base = select(CmComment).where(
         CmComment.platform == "instagram", CmComment.account_id.in_(list(accs)), CmComment.parent_external_id.is_(None),
         CmComment.status == "new", CmComment.private_replied_at.is_(None), _no_pending(),
+        # Déjà traité sur la plateforme par un agent (jeton de service : le statut reste « new ») : masqué, répondu.
+        CmComment.replied_at.is_(None),
+        or_(CmComment.agent_action.is_(None), CmComment.agent_action.not_in(inbox.AGENT_STRONG)),
         CmComment.published_at >= since, trigger)
     if comment_ids is not None:
         base = base.where(CmComment.id.in_(comment_ids or [-1]))
-    done = {(a, k, sk) for a, k, sk in (await db.execute(
-        select(CmKeywordSend.account_id, CmKeywordSend.author_key, CmKeywordSend.scope_key)
-        .where(CmKeywordSend.rule_id == r.id))).all()}
+    done = await _done_keys(db, r)
     keys = rule_keys(r)
     seen: set = set()
     after = None
@@ -310,6 +311,19 @@ async def scan(db: AsyncSession, r: CmKeywordRule, limit: int = 100, *,
                 return out
         if comment_ids is not None or len(rows) < SCAN_CHUNK:
             return out
+
+
+async def _done_keys(db: AsyncSession, r: CmKeywordRule) -> set[tuple]:
+    """Envois déjà notés pour cette règle, dans la portée ACTUELLE de la règle (per_post a pu changer depuis) :
+    une fois par personne → (compte, personne, '') pour tout envoi, quelle que soit sa portée ; par publication →
+    (compte, personne, média), le média d'un ancien envoi « une fois par personne » étant celui de son commentaire."""
+    from src.models.cm import CmComment as C
+    rows = (await db.execute(
+        select(CmKeywordSend.account_id, CmKeywordSend.author_key, CmKeywordSend.scope_key, C.media_id)
+        .outerjoin(C, C.id == CmKeywordSend.comment_id).where(CmKeywordSend.rule_id == r.id))).all()
+    if not r.per_post:
+        return {(a, k, "") for a, k, _sk, _m in rows}
+    return {(a, k, sk or (m or "")[:100]) for a, k, sk, m in rows}
 
 
 def _no_pending():
@@ -404,12 +418,22 @@ async def auto_due(db: AsyncSession, account_ids: Optional[set[int]] = None) -> 
         for c, acc, vals, _msg in (await scan(db, r, limit=budget)).ok:
             if account_ids is not None and acc.id not in account_ids:
                 continue
-            # Mêmes capacités que l'action elle-même (inbox.act) : Instagram officiel sans la permission « messages »
-            # → la réponse privée est confiée à la routine, qui a les accès.
-            if not inbox.effective_caps("instagram", acc, "private_reply").get("private_reply"):
+            if not can_auto_send(acc):
                 continue
             await send_one(db, r, c, acc, vals)
             budget -= 1
+
+
+def can_auto_send(acc: InstagramAccount) -> bool:
+    """La règle peut envoyer elle-même la réponse privée : par l'API (permission « messages »), ou par la routine quand
+    c'est elle qui remonte les commentaires de ce compte (compte « routine », ou Instagram officiel sans la permission
+    de lire les commentaires : inbox.effective_caps le confie alors à la routine, comme inbox.act). Un compte dont cm lit
+    lui-même les commentaires sans pouvoir écrire en privé n'a pas forcément de routine : rien n'est tenté (l'envoi
+    unique n'est pas consommé), la personne reste dans la liste à contacter à la main."""
+    caps = inbox.capabilities("instagram", acc)
+    if caps.get("private_reply"):
+        return True
+    return not caps.get("read") and bool(inbox.effective_caps("instagram", acc, "private_reply").get("private_reply"))
 
 
 async def auto_accounts(db: AsyncSession) -> set[int]:
