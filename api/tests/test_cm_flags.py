@@ -650,7 +650,9 @@ async def test_moved_account_comments_follow_and_old_drawer_flags_go(pg_session,
         assert (await h.post(f"/api/cm/inbox/comments/{a.id}/flags", json={"flags": [{"key": "morceau"}, {"key": "question"}]})).status_code == 200
         assert (await h.post(f"/api/cm/inbox/comments/{b.id}/flags", json={"flags": [{"key": "partout"}, {"key": "deux"}]})).status_code == 200
         assert (await h.post(f"/api/cm/inbox/comments/{d.id}/flags", json={"none": True})).status_code == 200
-        await h.put("/api/cm/flags/settings", json={"account": f"instagram:{acc.id}", "classify_since": None})
+        r = await h.put("/api/cm/flags/settings", json={"account": f"instagram:{acc.id}", "classify_since": None})
+        assert r.status_code == 200
+    assert (await pg_session.execute(select(func.count()).select_from(CmFlagSettings))).scalar_one() == 1
     await cm_access.move_account(pg_session, "instagram", acc, SimpleNamespace(owner_user_id=new.id), new.id)
     for x in (a, b, cc, d):
         await pg_session.refresh(x)
