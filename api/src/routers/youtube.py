@@ -250,7 +250,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
                                               teams=lambda c: c.get("app") != "cm")
 
     try:
-        tok = await yt.exchange_code(body.code, "cm" if claims.get("app") == "cm" else "chapote")
+        tok = await yt.exchange_code(body.code, "cm" if claims.get("app") == "cm" else "chapote", state=body.state)
     except yt.YouTubeError as e:
         logger.info("YouTube : échange du code refusé (%s)", e.code)
         raise _http_error(e)

@@ -43,6 +43,7 @@ from src.models.cm import (
     CmSource,
     CmTarget,
 )
+from src.services import google_pkce
 from src.services import gdrive_service as gd
 from src.services.cm_library import INFOS_NAME
 from src.services.crypto import decrypt_secret, encrypt_secret
@@ -94,7 +95,8 @@ def redirect_uri() -> str:
 def authorize_url(state: str) -> str:
     return f"{AUTHORIZE_URL}?" + urlencode({
         "client_id": _client_id(), "redirect_uri": redirect_uri(), "response_type": "code",
-        "scope": OAUTH_SCOPE, "access_type": "offline", "prompt": "select_account consent", "state": state})
+        "scope": OAUTH_SCOPE, "access_type": "offline", "prompt": "select_account consent", "state": state,
+        **google_pkce.authorize_params(state)})     # PKCE S256 (bilan Google « flux sécurisés »)
 
 
 async def _token_post(data: dict) -> dict:
@@ -110,8 +112,9 @@ async def _token_post(data: dict) -> dict:
     return body
 
 
-async def exchange_code(code: str) -> dict:
-    return await _token_post({"code": code, "grant_type": "authorization_code", "redirect_uri": redirect_uri()})
+async def exchange_code(code: str, state: Optional[str] = None) -> dict:
+    return await _token_post({"code": code, "grant_type": "authorization_code", "redirect_uri": redirect_uri(),
+                              **google_pkce.token_params(state)})
 
 
 async def user_token(link: CmDriveLink) -> str:

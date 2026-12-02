@@ -765,7 +765,7 @@ async def drive_oauth_exchange(body: DriveExchangeIn, request: Request, response
     if not await drive_state_store.claim(claims["jti"]):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_DRIVE_STATE)
     try:
-        tok = await cm_archive.exchange_code(body.code)
+        tok = await cm_archive.exchange_code(body.code, state=body.state)
         link = await cm_archive.connect(db, tenant, user, tok, claims.get("name"))
     except cm_archive.ArchiveError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST if e.code != "drive_error" else status.HTTP_502_BAD_GATEWAY, e.message)
