@@ -7,7 +7,7 @@ main » (T_MANUAL, services/cm_jobs.dispatch_target), la personne reçoit la not
 puis « Publié dans l'app » (POST /targets/{id}/published-by-hand).
 
 Cas d'origine (02/12/2026) : tant que l'application TikTok de Chapote n'a pas passé l'audit de TikTok, un compte
-public ne reçoit qu'un brouillon sans légende ; TikTok est donc décoché (migration c1a0de5e5526).
+public ne reçoit qu'un brouillon sans légende ; TikTok est donc décoché (migration c1a0de5e5528).
 
 Vaut pour tous les utilisateurs (réglage de la plateforme, pas d'un compte). Changer la case ne touche pas les
 cibles déjà passées « à la main » : elles attendent la personne. Les cibles encore programmées suivent la case au

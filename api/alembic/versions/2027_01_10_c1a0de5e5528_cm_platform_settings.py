@@ -1,8 +1,8 @@
 """Administration → Diffusion : publication programmée par plateforme (TikTok coupé) + user story
 
-Revision ID: c1a0de5e5526
-Revises: c1a0de5e5525
-Create Date: 2027-01-08 10:00:00.000000
+Revision ID: c1a0de5e5528
+Revises: c1a0de5e5527
+Create Date: 2027-01-10 10:00:00.000000
 
 Table `cm_platform_settings` (services/cm_diffusion.py) : une ligne par plateforme dont la case a été touchée ;
 sans ligne, la publication programmée reste active. TikTok est décoché d'office (02/12/2026) : tant que l'app n'a
@@ -17,8 +17,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = 'c1a0de5e5526'
-down_revision: Union[str, None] = 'c1a0de5e5525'
+revision: str = 'c1a0de5e5528'
+down_revision: Union[str, None] = 'c1a0de5e5527'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
