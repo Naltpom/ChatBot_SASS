@@ -2,14 +2,15 @@
 
 *This is a translation; the French version prevails.*
 
-Last updated: November 24, 2026.
+Last updated: December 2, 2026.
 
 Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media management tool: scheduling and publishing your videos (and, on Threads and Facebook Pages, your images and text posts) on TikTok, YouTube, Instagram, Threads and Facebook, tracking their statistics and comments, and archiving your content in your own Google Drive. It shares the account and infrastructure of [chapote.fr](https://chapote.fr). This policy describes the data processed by Chapote CM, in accordance with the **GDPR** (Regulation (EU) 2016/679) and the French Data Protection Act (loi Informatique et Libertés).
 
 ## 1. Data controller
 
-- **Nathan Provost**, an individual, publisher of the service under the Chapote brand (not yet a company).
-- Contact: [nathan.provost78990@gmail.com](mailto:nathan.provost78990@gmail.com).
+- **Nathan Provost**, an individual (private person, not registered in the French national business register), publisher of the service under the Chapote brand.
+- Address: 1 rue du Danube, 78990 Élancourt, France.
+- Contact: [rgpd@chapote.fr](mailto:rgpd@chapote.fr).
 
 ## 2. Data collected
 
@@ -71,7 +72,7 @@ Data obtained through Google APIs is **never sold**, nor used for advertising or
 
 - **Google Drive**: in Chapote CM, Library → "Storage" → **"Remove"**: the token is deleted, and the authorization is revoked with Google as soon as no other storage in your space uses that Google account. You can also remove access from your Google account: [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Files already archived remain in your Drive.
 - **Social media**: Accounts page → "Disconnect", or from the platform's settings.
-- **Deletion of all your data**: write to [nathan.provost78990@gmail.com](mailto:nathan.provost78990@gmail.com). Deletion is carried out **within 7 days**.
+- **Deletion of all your data**: write to [rgpd@chapote.fr](mailto:rgpd@chapote.fr). Deletion is carried out **within 7 days**.
 
 ### Instagram
 
@@ -95,6 +96,6 @@ Messenger messages are not stored by Chapote CM: they are read from Meta when th
 
 ## 9. Your rights
 
-You have the right of **access**, **rectification**, **erasure**, **restriction**, **portability** and **objection** regarding your data. To exercise them: [nathan.provost78990@gmail.com](mailto:nathan.provost78990@gmail.com). You may also lodge a complaint with the **CNIL** ([www.cnil.fr](https://www.cnil.fr)).
+You have the right of **access**, **rectification**, **erasure**, **restriction**, **portability** and **objection** regarding your data. To exercise them: [rgpd@chapote.fr](mailto:rgpd@chapote.fr). You may also lodge a complaint with the **CNIL** ([www.cnil.fr](https://www.cnil.fr)).
 
 See also the [Terms of Use](/terms).

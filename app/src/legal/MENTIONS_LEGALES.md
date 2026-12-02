@@ -1,14 +1,14 @@
 # Mentions légales
 
-Dernière mise à jour : 21 octobre 2026.
+Dernière mise à jour : 2 décembre 2026.
 
 ## Éditeur du site et du service
 
 Le site **chapote.fr** et le service **Chapote** (ci-après « le Service ») sont édités par :
 
-- **Éditeur :** Nathan Provost, personne physique
-- **N° TVA intracommunautaire :** TVA non applicable, art. 293 B du CGI (franchise en base)
-- **Adresse e‑mail de contact :** contact@chapote.fr
+- **Éditeur :** Nathan Provost, personne physique (particulier, non immatriculé au registre national des entreprises)
+- **Adresse :** 1 rue du Danube, 78990 Élancourt, France
+- **Adresse e‑mail de contact :** legal@chapote.fr
 
 ## Directeur de la publication
 

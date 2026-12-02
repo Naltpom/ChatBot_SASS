@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.youtube import YouTubeAccount
+from src.services import google_pkce
 from src.services.crypto import decrypt_secret, encrypt_secret
 
 logger = logging.getLogger(__name__)
@@ -203,6 +204,7 @@ def authorize_url(state: str, app: str = "chapote", force_ssl: bool = False) -> 
         # de test (en attente de validation Google) verrait sinon « application non validée » à chaque connexion.
         "include_granted_scopes": "true" if force_ssl else "false",
         "state": state,
+        **google_pkce.authorize_params(state),   # PKCE S256 (bilan Google « flux sécurisés »)
     }
     return f"{AUTHORIZE_URL}?{urlencode(params)}"
 
@@ -262,11 +264,12 @@ async def _api(method: str, path: str, access_token: str, *,
     return body
 
 
-async def exchange_code(code: str, app: str = "chapote") -> dict:
+async def exchange_code(code: str, app: str = "chapote", state: Optional[str] = None) -> dict:
     return await _oauth_post("/token", {
         "code": code,
         "grant_type": "authorization_code",
         "redirect_uri": redirect_uri(app),
+        **google_pkce.token_params(state),
     })
 
 
