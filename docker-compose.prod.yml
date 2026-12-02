@@ -126,6 +126,7 @@ services:
       - CM_PLAY_TEST_URL=${CM_PLAY_TEST_URL:-}
       - CM_MEDIA_DIR=/app/cm_media
       - CM_MEDIA_MAX_GB=${CM_MEDIA_MAX_GB:-50}
+      - CM_STORY_MEDIA_MAX_MB=${CM_STORY_MEDIA_MAX_MB:-1024}
       - CM_MAX_UPLOAD_MB=${CM_MAX_UPLOAD_MB:-1024}
       - CM_STATS_EVERY_HOURS=${CM_STATS_EVERY_HOURS:-1}
       # Statistiques TikTok : vide tant que TikTok n'a pas validé user.info.stats,video.list.

@@ -195,6 +195,9 @@ class Settings(BaseSettings):
     # servi seulement à Instagram par un lien signé et temporaire.
     CM_MEDIA_DIR: str = "/app/cm_media"
     CM_MEDIA_MAX_GB: int = 50
+    # Fichiers joints des user stories (/admin/user-stories, CM_MEDIA_DIR/user_stories) : leur propre réserve (Mo),
+    # séparée de celle des vidéos programmées.
+    CM_STORY_MEDIA_MAX_MB: int = 1024
     CM_MAX_UPLOAD_MB: int = 1024
     # Parcours d'inscription cachés (docs/CM.md « Parcours d'inscription ») : temps laissé pour finaliser
     # l'inscription une fois la vidéo programmée (minutes), et place totale de la zone temporaire des comptes

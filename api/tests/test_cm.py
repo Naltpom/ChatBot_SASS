@@ -1002,7 +1002,7 @@ async def test_thumbnail_and_download_links(pg_session, cmenv, tmp_path):
 @pytest.mark.asyncio
 async def test_routine_reads_user_stories_but_cannot_write(pg_session, cmenv):
     """Carnet des user stories de l'administration : lisible par le jeton de service (même ordre que l'admin,
-    recherche ?q=), jamais sans lui ; l'écriture reste à l'administration (session superadmin)."""
+    recherche ?q=), jamais sans lui ; l'écriture demande en plus un compte de service superadmin."""
     from src.models.cm_admin import CmUserStory
     from src.services import cm_user_stories
     await _user(pg_session, "a@t.dev")
@@ -1021,7 +1021,8 @@ async def test_routine_reads_user_stories_but_cannot_write(pg_session, cmenv):
         assert [(s["title"], s["priority"], s["area"], s["status"]) for s in rows] == [
             ("Haute", "high", "planning", "idea"), ("Basse", "low", "planning", "idea")]
         assert [s["title"] for s in (await r.get("/api/cm/routine/user-stories?q=détail basse")).json()] == ["Basse"]
-        assert (await r.post("/api/cm/routine/user-stories", json={"title": "x", "story": "y"})).status_code == 405
+        # Écrire demande un compte de service superadmin (tests/test_cm_user_stories_v2.py) : ici, refusé.
+        assert (await r.post("/api/cm/routine/user-stories", json={"title": "x", "story": "y"})).status_code == 403
         assert (await r.post("/api/cm/admin/user-stories", json={"title": "x", "story": "y"})).status_code == 401
         del c.http.headers["Authorization"]
 
