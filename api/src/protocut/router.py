@@ -7,6 +7,7 @@
 - `GET  /search?q=&sort=&cc=&duration=&upload=` : recherche YouTube (Creative Commons par défaut, triée par vues).
 - `GET  /trending?region=FR&category=0&long_only=` : vidéos populaires du moment (API YouTube, chaîne connectée dans cm).
 - `POST /probe {url}`                   : fiche d'une vidéo (vues, licence, moments les plus revus) sans la télécharger.
+- `POST /suggestions {source}`          : idées de consignes pour Claude (titre, description, chapitres, miniature).
 - `POST /uploads {name,size}` → `PUT /uploads/{id}?offset=` (morceaux de 9 Mo au plus) : import d'un fichier.
 - `POST /jobs {url | upload_id, …options}` : nouveau projet, lancé tout de suite.
 - `GET  /jobs` · `GET /jobs/{id}` · `GET /jobs/{id}/transcript` · `DELETE /jobs/{id}`.
@@ -200,6 +201,25 @@ async def probe(body: ProbeIn, user: User = Admin):
         return await asyncio.to_thread(source.probe, body.url.strip())
     except source.SourceError as e:
         raise _err(422, str(e))
+
+
+class SuggestIn(BaseModel):
+    source: dict
+
+
+@router.post("/suggestions")
+async def suggestions(body: SuggestIn, user: User = Admin):
+    """Idées de consignes pour Claude, d'après le titre, la description, les chapitres et la miniature de la vidéo."""
+    from . import analyze
+    key = store.secret("anthropic_key")
+    if not key:
+        raise _err(409, "Ajoutez une clé Anthropic dans les réglages pour avoir des idées de consignes.")
+    src = {k: body.source.get(k) for k in ("title", "channel", "duration", "views", "tags", "chapters", "description", "thumbnail")}
+    try:
+        items = await asyncio.to_thread(analyze.suggest_instructions, key, store.raw_settings().get("model") or "claude-opus-5-5", src)
+    except analyze.AnalyzeError as e:
+        raise _err(502, str(e))
+    return {"items": items}
 
 
 # --------------------------------------------------------------------------- import de fichier

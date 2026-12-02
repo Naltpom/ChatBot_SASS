@@ -160,6 +160,84 @@ def with_claude(api_key: str, model: str, effort: str, source: dict, segments: l
     return data, usage
 
 
+SUGGEST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "suggestions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "label": {"type": "string", "description": "3 à 5 mots, affichés sur le bouton."},
+                    "instruction": {"type": "string", "description": "La consigne complète pour le monteur (1 à 2 phrases)."},
+                },
+                "required": ["label", "instruction"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["suggestions"],
+    "additionalProperties": False,
+}
+
+SUGGEST_SYSTEM = """Tu aides à découper une vidéo longue en clips verticaux (TikTok, Reels, Shorts). À partir de la fiche
+de la vidéo (titre, chaîne, description, chapitres, mots-clés, miniature), propose 5 consignes de découpage différentes et
+concrètes pour ce contenu précis : un angle (les moments drôles, les conseils actionnables, les révélations, les chiffres
+choc, les désaccords, une personne en particulier, une émotion…) et un public. Pas de consigne générique qui marcherait pour
+n'importe quelle vidéo. Écris en français."""
+
+
+def suggest_instructions(api_key: str, model: str, source: dict) -> list[dict]:
+    """Idées de consignes pour Claude, tirées de la fiche de la vidéo et de sa miniature."""
+    import anthropic
+
+    client = anthropic.Anthropic(api_key=api_key, max_retries=1, timeout=120)
+    fiche = [f"Titre : {source.get('title') or '?'}", f"Chaîne : {source.get('channel') or '?'}",
+             f"Durée : {fmt_t(source.get('duration') or 0)}"]
+    if source.get("views"):
+        fiche.append(f"Vues : {source['views']}")
+    if source.get("tags"):
+        fiche.append("Mots-clés : " + ", ".join(source["tags"][:20]))
+    if source.get("chapters"):
+        fiche.append("Chapitres : " + " ; ".join(f"{c.get('start') or 0:.0f} s {c.get('title')}" for c in source["chapters"][:30]))
+    if source.get("description"):
+        fiche.append("Description :\n" + source["description"][:1500])
+    content: list = []
+    thumb = source.get("thumbnail") or ""
+    if thumb.startswith("https://"):
+        content.append({"type": "image", "source": {"type": "url", "url": thumb}})
+    content.append({"type": "text", "text": "\n".join(fiche)})
+    kwargs: dict = dict(model=model, max_tokens=4000, system=SUGGEST_SYSTEM, messages=[{"role": "user", "content": content}],
+                        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SUGGEST_SCHEMA}})
+    if model != "claude-haiku-5-5":
+        kwargs.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+    try:
+        try:
+            resp = client.beta.messages.create(**kwargs)
+        except anthropic.BadRequestError:
+            if content[0].get("type") != "image":
+                raise
+            kwargs["messages"] = [{"role": "user", "content": content[1:]}]   # miniature illisible : sans elle
+            resp = client.beta.messages.create(**kwargs)
+    except anthropic.AuthenticationError as e:
+        raise AnalyzeError("Clé Anthropic refusée : vérifiez-la dans les réglages.") from e
+    except anthropic.RateLimitError as e:
+        raise AnalyzeError("Limite de l'API Anthropic atteinte : réessayez dans une minute.") from e
+    except anthropic.APIStatusError as e:
+        raise AnalyzeError(f"API Anthropic : erreur {e.status_code}.") from e
+    except anthropic.APIConnectionError as e:
+        raise AnalyzeError("API Anthropic injoignable depuis le serveur.") from e
+    if resp.stop_reason == "refusal":
+        raise AnalyzeError("Claude a refusé de proposer des consignes pour cette vidéo.")
+    text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+    try:
+        items = json.loads(text).get("suggestions") or []
+    except json.JSONDecodeError as e:
+        raise AnalyzeError("Réponse de Claude illisible : réessayez.") from e
+    return [{"label": str(i.get("label") or "")[:60], "instruction": str(i.get("instruction") or "")[:1000]}
+            for i in items if i.get("instruction")][:6]
+
+
 def test_key(api_key: str, model: str) -> dict:
     """Vérifie la clé avec un appel minuscule."""
     import anthropic
