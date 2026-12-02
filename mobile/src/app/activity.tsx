@@ -21,16 +21,16 @@ import { t, locale } from '../lib/i18n'
 import { appPathFor } from '../lib/web-route'
 import { upgradeOf } from '../lib/platforms'
 
-type Kind = 'published' | 'failed' | 'draft'
+type Kind = 'published' | 'failed' | 'draft' | 'manual'
 type Ev = { key: string; post: Post; t: Target; at: string; kind: Kind }
 /** Filtre : tout, à regarder (échecs + brouillons), ou un seul type. Valeur `status` de GET /posts. */
 type Filter = 'all' | 'todo' | Kind
-const FILTERS: Filter[] = ['all', 'todo', 'failed', 'draft', 'published']
-const SERVER: Record<Filter, 'action' | 'failed' | 'inbox' | 'published' | undefined> = { all: undefined, todo: 'action', failed: 'failed', draft: 'inbox', published: 'published' }
-const KEEP: Record<Filter, Kind[]> = { all: ['published', 'failed', 'draft'], todo: ['failed', 'draft'], failed: ['failed'], draft: ['draft'], published: ['published'] }
+const FILTERS: Filter[] = ['all', 'todo', 'failed', 'draft', 'published']   // « manual » : dans Tout et À regarder
+const SERVER: Record<Filter, 'action' | 'failed' | 'inbox' | 'published' | undefined> = { all: undefined, todo: 'action', failed: 'failed', draft: 'inbox', published: 'published', manual: 'action' }
+const KEEP: Record<Filter, Kind[]> = { all: ['published', 'failed', 'draft', 'manual'], todo: ['failed', 'draft', 'manual'], failed: ['failed'], draft: ['draft'], published: ['published'], manual: ['manual'] }
 const FILTER_KEY = 'activity-filter'
 const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users'>> = {
-  published: 'check', failed: 'close', draft: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh',
+  published: 'check', failed: 'close', draft: 'clock', manual: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh',
   drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users' }
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
@@ -92,6 +92,7 @@ export default function Activity() {
         if (t.status === 'PUBLISHED') ev.push({ key: `p${t.id}`, post, t, at: t.published_at || t.scheduled_at, kind: 'published' })
         else if (t.status === 'FAILED') ev.push({ key: `f${t.id}`, post, t, at: t.scheduled_at, kind: 'failed' })
         else if (t.status === 'INBOX') ev.push({ key: `d${t.id}`, post, t, at: t.scheduled_at, kind: 'draft' })
+        else if (t.status === 'MANUAL') ev.push({ key: `m${t.id}`, post, t, at: t.scheduled_at, kind: 'manual' })
       }
       const shown = ev.filter(e => keep.includes(e.kind))
       shown.sort((a, b) => b.at.localeCompare(a.at))
@@ -107,9 +108,10 @@ export default function Activity() {
     failed: { icon: 'close', color: c.danger, title: t('Échec de publication') },
     // Brouillons à terminer dans l'app de la plateforme (cibles INBOX) : libellé du registre (capacité `inboxDrafts`).
     draft: { icon: 'clock', color: c.warn, title: t(draftsLabel()) },
+    manual: { icon: 'clock', color: c.warn, title: t('À publier à la main') },
   } as const
   const todo = todoCount ?? 0
-  const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t(draftsLabel()), published: t('Vidéos publiées') }
+  const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t(draftsLabel()), published: t('Vidéos publiées'), manual: t('À publier à la main') }
   // Mon Drive seulement (une personne = un tiroir ; les comptes partagés utilisent le Drive de leur propriétaire).
   const st = driveAlert(myDrawer(spaces))
   if (st) system.push({ key: 'storage', icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,

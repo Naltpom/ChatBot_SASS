@@ -65,7 +65,7 @@ export interface Target {
   id: number; post_id: number; platform: Platform; account_id: number; account_name: string | null
   scheduled_at: string; options: Record<string, any>; status: TargetStatus; external_id: string | null
   url: string | null; fail_reason: string | null; error_message: string | null; notice: string | null
-  published_at: string | null; can_edit: boolean; can_retry: boolean; is_draft?: boolean
+  published_at: string | null; can_edit: boolean; can_retry: boolean; can_cancel?: boolean; is_draft?: boolean; is_manual?: boolean
 }
 export interface Post {
   id: number; title: string; caption: string | null; file_name: string | null; video_size: number
@@ -490,7 +490,7 @@ export function seenId(messages: DmMessage[], seenAt?: number | null): string | 
   return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
 }
 /** Notifications (même liste que la cloche du site) : 50 dernières, lues ou non. */
-export type NotifKind = 'published' | 'failed' | 'draft' | 'comments' | 'messages' | 'storage' | 'reconnect' | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup'
+export type NotifKind = 'published' | 'failed' | 'draft' | 'manual' | 'comments' | 'messages' | 'storage' | 'reconnect' | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup'
 export interface Notif {
   id: number; kind: NotifKind; title: string; body: string | null; read: boolean; created_at: string
   data: { link?: string; platform?: Platform; post_id?: number; comment_id?: number; account_id?: number; video_id?: number; type?: string }

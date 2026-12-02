@@ -94,6 +94,15 @@ const EN: Record<string, string> = {
   'Publiée': 'Posted',
   'Brouillon TikTok': 'TikTok draft',
   'À publier à la main': 'To post by hand',
+  'à publier à la main': 'to post by hand',
+  '{account} · à publier depuis {date}': '{account} · to post since {date}',
+  '{n} vidéos à publier à la main': '{n} videos to post by hand',
+  '1 vidéo à publier à la main': '1 video to post by hand',
+  'Retirer du planning': 'Remove from schedule',
+  'Retirer du planning ?': 'Remove from schedule?',
+  'Elle ne sera plus proposée à publier sur {name}.': 'It will no longer be offered for posting on {name}.',
+  'C’est l’heure : téléchargez la vidéo et la miniature (en haut de la fiche), copiez le texte, publiez dans {name}, puis revenez ici.':
+    'It’s time: download the video and the thumbnail (top of the post), copy the text, post it in {name}, then come back here.',
   'Échec': 'Failed',
   'Annulée': 'Cancelled',
   // TIKTOK_PRIVACY

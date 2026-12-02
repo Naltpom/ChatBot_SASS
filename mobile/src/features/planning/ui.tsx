@@ -19,10 +19,10 @@ const label = (p: CalendarItem['platform']) => PLATFORM_LABEL[p]
 export function PlatformPill({ item, pill, withLabel = true }: { item: CalendarItem; pill?: Pill; withLabel?: boolean }) {
   const { c } = useTheme()
   const p = pill || pillOf(item)
-  const color = p === 'failed' ? c.danger : p === 'draft' ? c.warn : p === 'planned' ? c.muted : c.text
+  const color = p === 'failed' ? c.danger : p === 'draft' || p === 'manual' ? c.warn : p === 'planned' ? c.muted : c.text
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: withLabel ? 8 : 4, height: 26, borderRadius: 999,
-      borderWidth: 1.5, borderStyle: p === 'planned' || p === 'draft' ? 'dashed' : 'solid', borderColor: color, backgroundColor: c.surface }}>
+      borderWidth: 1.5, borderStyle: p === 'planned' || p === 'draft' || p === 'manual' ? 'dashed' : 'solid', borderColor: color, backgroundColor: c.surface }}>
       <PlatformLogo platform={item.platform} size={14} />
       {withLabel ? <Txt size={12} bold color={color} numberOfLines={1}>{label(item.platform)}</Txt> : null}
     </View>
