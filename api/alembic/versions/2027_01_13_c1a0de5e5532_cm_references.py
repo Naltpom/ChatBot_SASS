@@ -1,9 +1,9 @@
 """cm : références des publications (cm_ref_keys, cm_ref_values), mots-clés (match, flags, per_post, scope_key),
 « Traité MCP » des commentaires (cm_comments.agent_*)
 
-Revision ID: c1a0de5e5530
-Revises: c1a0de5e5529
-Create Date: 2027-01-12 10:00:00.000000
+Revision ID: c1a0de5e5532
+Revises: c1a0de5e5531
+Create Date: 2027-01-13 10:00:00.000000
 
 - cm_comments : agent_processed_at / agent_processed_by / agent_action / agent_note (« Traité MCP », séparé du statut
   « Traité interface ») + index partiel des commentaires pas encore traités par un agent ; reprise : les commentaires
@@ -19,8 +19,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = 'c1a0de5e5530'
-down_revision: Union[str, None] = 'c1a0de5e5529'
+revision: str = 'c1a0de5e5532'
+down_revision: Union[str, None] = 'c1a0de5e5531'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

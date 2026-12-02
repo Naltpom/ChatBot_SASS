@@ -880,7 +880,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   écrit au compte, lu par `GET /{ig}/conversations?user_id=` avant l'envoi) : le message arrive dans ses « demandes de
   messages » → réponse publique tirée de `public_replies_new` (si la règle en a) ; noté `first_contact` dans l'historique. Routes : `GET|POST /api/cm/inbox/keyword-rules`,
   `PATCH|DELETE …/{id}`, `GET …/{id}/sends`, `GET …/{id}/preview`, `GET /api/cm/inbox/keyword?rule_id=`.
-  Depuis le 02/12/2026 (migration `c1a0de5e5530`) :
+  Depuis le 02/12/2026 (migration `c1a0de5e5532`) :
   - `match` : `word` (défaut, ci-dessus) ou `exact` : le commentaire, sans @mentions, émojis, ponctuation ni formules
     de politesse (please, pls, plz, svp, stp, por favor, bitte, thanks ; casse et accents ignorés), EST l'un des mots
     (« SHEET », « Sheet please », « @compte SHEET » ; jamais « what is this sheet music there are no bar lines »).
