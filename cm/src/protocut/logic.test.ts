@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { THEMES, ago, fmtUsd, modelOption, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, postText, scoreTone } from './logic.ts'
+import { THEMES, ago, captionAt, captionHits, cropFrac, snapTime, fmtUsd, modelOption, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, postText, scoreTone } from './logic.ts'
 
 test('fmtTime', () => {
   assert.equal(fmtTime(75), '1:15')
@@ -67,4 +67,18 @@ test('fmtUsd et modèles', () => {
   assert.equal(fmtUsd(0.0004), '< 0,001 $')
   assert.equal(fmtUsd(0), '0 $')
   assert.equal(modelOption('claude-haiku-5-5'), 'Haiku 5.5 · 0.1 $ / 0.5 $ par M de jetons')
+})
+
+test('éditeur : calage, sous-titres, zones, cadre', () => {
+  const w: [string, number, number][] = [['Salut', 1, 1.4], ['à', 1.5, 1.6], ['tous', 1.7, 2.1], ['ça', 3, 3.3]]
+  assert.equal(snapTime(1.54, w, 'start'), 1.5)
+  assert.equal(snapTime(2.3, w, 'end'), 2.1)
+  assert.equal(snapTime(10, w, 'start'), 10)
+  assert.deepEqual(captionAt(w, 1.55), { text: ['Salut', 'à', 'tous'], active: 1 })
+  assert.deepEqual(captionAt(w, 3.1), { text: ['ça'], active: 0 })
+  assert.equal(captionAt(w, 2.6), null)
+  assert.equal(captionHits(0.71, 0.14, 'tiktok'), false)
+  assert.equal(captionHits(0.95, 0.14, 'tiktok'), true)
+  assert.equal(captionHits(0.71, 0.065, 'tiktok'), true)
+  assert.equal(Math.round(cropFrac(16 / 9) * 1000), 316)
 })

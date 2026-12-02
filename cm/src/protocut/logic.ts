@@ -5,7 +5,7 @@ export const STEPS = [
 ] as const
 
 export const STYLE_LABEL = { karaoke: 'Karaoké', pop: 'Pop', sobre: 'Sobre' } as const
-export const LAYOUT_LABEL = { auto: 'Suit le visage', center: 'Centre', left: 'Gauche', right: 'Droite', blur: 'Fond flou' } as const
+export const LAYOUT_LABEL = { auto: 'Suit le visage', center: 'Centre', left: 'Gauche', right: 'Droite', blur: 'Fond flou', fixed: 'Cadre fixe', track: 'Suit une cible' } as const
 export const DURATIONS: [string, number, number][] = [['15–30 s', 15, 30], ['20–60 s', 20, 60], ['30–90 s', 30, 90]]
 
 /** 75 → « 1:15 », 3725 → « 1:02:05 ». */
@@ -123,3 +123,41 @@ export const MODEL_LABEL: Record<string, string> = { 'claude-opus-5-5': 'Opus 5.
 /** Prix publics ($ par million de jetons, entrée / sortie), même table que api/src/protocut/costs.py. */
 export const MODEL_PRICE: Record<string, [number, number]> = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] }
 export const modelOption = (m: string) => `${MODEL_LABEL[m] || m}${MODEL_PRICE[m] ? ` · ${MODEL_PRICE[m][0]} $ / ${MODEL_PRICE[m][1]} $ par M de jetons` : ''}`
+
+/** Zones recouvertes par l'interface de chaque appli sur une vidéo 9:16 (parts de la largeur / hauteur ; approximations :
+ *  en-tête, boutons à droite, légende et pseudo en bas). Les applis les changent de temps en temps. */
+export type Platform9x16 = 'tiktok' | 'reels' | 'shorts'
+export const SAFE_ZONES: Record<Platform9x16, { label: string; zones: { x: number; y: number; w: number; h: number }[] }> = {
+  tiktok: { label: 'TikTok', zones: [{ x: 0, y: 0, w: 1, h: 0.09 }, { x: 0.86, y: 0.36, w: 0.14, h: 0.5 }, { x: 0, y: 0.8, w: 1, h: 0.2 }] },
+  reels: { label: 'Reels', zones: [{ x: 0, y: 0, w: 1, h: 0.08 }, { x: 0.86, y: 0.48, w: 0.14, h: 0.4 }, { x: 0, y: 0.82, w: 1, h: 0.18 }] },
+  shorts: { label: 'Shorts', zones: [{ x: 0, y: 0, w: 1, h: 0.08 }, { x: 0.87, y: 0.42, w: 0.13, h: 0.45 }, { x: 0, y: 0.83, w: 1, h: 0.17 }] },
+}
+
+/** La zone des sous-titres (bas à `bottom`, ~12 % de haut, marges `side`) touche-t-elle une zone de l'appli ? */
+export function captionHits(bottom: number, side: number, p: Platform9x16): boolean {
+  const cap = { x: side, y: bottom - 0.12, w: 1 - 2 * side, h: 0.12 }
+  return SAFE_ZONES[p].zones.some(z => cap.x < z.x + z.w && cap.x + cap.w > z.x && cap.y < z.y + z.h && cap.y + cap.h > z.y)
+}
+
+export type Word = [string, number, number]
+/** Instant calé sur un mot : le début du mot le plus proche (début d'un moment) ou sa fin (fin d'un moment). */
+export function snapTime(t: number, words: Word[], edge: 'start' | 'end', within = 1.5): number {
+  let best = t, dist = within
+  for (const [, s, e] of words) {
+    const v = edge === 'start' ? s : e
+    const d = Math.abs(v - t)
+    if (d < dist) { dist = d; best = v }
+  }
+  return Math.round(best * 100) / 100
+}
+
+/** Mots affichés à l'instant `t` dans l'aperçu : le groupe de `n` mots qui contient le mot prononcé. */
+export function captionAt(words: Word[], t: number, n = 3): { text: string[]; active: number } | null {
+  const i = words.findIndex(([, s, e]) => t >= s - 0.05 && t < e + 0.15)
+  if (i < 0) return null
+  const g = Math.floor(i / n) * n
+  return { text: words.slice(g, g + n).map(w => w[0]), active: i - g }
+}
+
+/** Largeur d'un cadre 9:16 dans une image de rapport `ratio` (largeur / hauteur), en part de la largeur. */
+export const cropFrac = (ratio: number) => Math.min(1, (9 / 16) / ratio)

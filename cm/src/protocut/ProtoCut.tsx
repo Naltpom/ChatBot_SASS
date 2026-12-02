@@ -9,7 +9,7 @@ import { AdminHead, Pill, Progress, errorText, useAdmin } from '../pages/admin/s
 import * as api from './api'
 import type { Costs, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status } from './api'
 import { MODEL_LABEL, STEPS, THEMES, ago, fmtUsd, modelOption, themeQuery, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl } from './logic'
-import { CostCard, Heatmap, OptionsForm, SourceCard, usePoll } from './parts'
+import { CostCard, Heatmap, OptionsForm, PlacementFrame, SourceCard, usePoll } from './parts'
 import './protocut.css'
 import '../pages/settings/notifications.css'   // interrupteur .nt-switch
 
@@ -162,7 +162,7 @@ function useSettings() {
   return [s, setS] as const
 }
 
-const optionsOf = (s: Settings): Options => ({ clips: s.clips, min_sec: s.min_sec, max_sec: s.max_sec, style: s.style, layout: s.layout, instructions: s.instructions, model: s.model })
+const optionsOf = (s: Settings): Options => ({ review: s.review, clips: s.clips, min_sec: s.min_sec, max_sec: s.max_sec, style: s.style, layout: s.layout, instructions: s.instructions, model: s.model })
 
 function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
   const run = useAdmin()
@@ -261,7 +261,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
 // --------------------------------------------------------------------------- Projets
 
 export const STATUS_PILL: Record<string, [string, 'ok' | 'warn' | 'danger' | 'info' | 'muted']> = {
-  queued: ['En attente', 'muted'], running: ['En cours', 'info'], done: ['Terminé', 'ok'], error: ['Erreur', 'danger'], interrupted: ['Reprise…', 'warn'],
+  queued: ['En attente', 'muted'], running: ['En cours', 'info'], done: ['Terminé', 'ok'], error: ['Erreur', 'danger'], interrupted: ['Reprise…', 'warn'], review: ['À valider', 'info'],
 }
 
 function JobsTab() {
@@ -367,7 +367,12 @@ function SettingsTab() {
 
       <section className="card col" aria-labelledby="pc-def">
         <h2 id="pc-def" className="pc-h2">Découpage par défaut</h2>
-        <OptionsForm value={optionsOf(s)} withInstructions={false} onChange={o => save({ clips: o.clips, min_sec: o.min_sec, max_sec: o.max_sec, style: o.style, layout: o.layout })} />
+        <OptionsForm value={optionsOf(s)} withInstructions={false} onChange={o => save({ review: o.review, clips: o.clips, min_sec: o.min_sec, max_sec: o.max_sec, style: o.style, layout: o.layout })} />
+      </section>
+
+      <section className="card col" aria-labelledby="pc-place">
+        <h2 id="pc-place" className="pc-h2">Emplacement des sous-titres</h2>
+        <PlacementFrame value={{ sub_bottom: s.sub_bottom, sub_side: s.sub_side, hook_top: s.hook_top }} onChange={p => save(p)} />
       </section>
 
       <section className="card col" aria-labelledby="pc-whisper">

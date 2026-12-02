@@ -7,13 +7,14 @@ const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(`${BASE}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
 export type Style = 'karaoke' | 'pop' | 'sobre'
-export type Layout = 'auto' | 'center' | 'left' | 'right' | 'blur'
+export type Layout = 'auto' | 'center' | 'left' | 'right' | 'blur' | 'fixed' | 'track'
 export type StepName = 'source' | 'download' | 'transcribe' | 'analyze' | 'render'
-export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'interrupted'
+export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'interrupted' | 'review'
 
 export interface Settings {
   model: string; model_suggest: string; effort: string; whisper_model: string; language: string; max_source_min: number
   clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout; instructions: string
+  review: boolean; sub_bottom: number; sub_side: number; hook_top: number
   has_key: boolean; key_hint: string | null; has_cookies: boolean; has_proxy: boolean
   pc_url: string; pc_always: boolean; has_pc_token: boolean
   models: string[]; whisper_models: string[]
@@ -29,12 +30,14 @@ export interface Source {
   description?: string; tags?: string[]; file_name?: string
 }
 export interface Options {
+  review?: boolean
   clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout
   language?: string; whisper_model?: string; model?: string; instructions?: string
 }
 export interface Clip {
   id: string; start: number; end: number; title: string; hook: string; reason: string; score: number | null
-  caption: string; hashtags: string[]; status: 'todo' | 'running' | 'done' | 'error'; error?: string | null
+  caption: string; hashtags: string[]; status: 'draft' | 'todo' | 'running' | 'done' | 'error'; error?: string | null
+  crop_x?: number; target?: { t: number; x: number; y: number; w?: number; h?: number }; sub_bottom?: number; hook_top?: number
   style?: Style; layout?: Layout; size?: number; shots?: number | null; manual?: boolean; rendered_at?: number
 }
 export interface Step { status: 'todo' | 'running' | 'done' | 'error'; progress: number; detail?: string; started_at?: number; ended_at?: number }
@@ -90,6 +93,11 @@ export const addClip = (id: string, c: Partial<Clip>) => send<Job>('POST', `/job
 export const editClip = (id: string, cid: string, c: Partial<Clip>) => send<Job>('PATCH', `/jobs/${id}/clips/${cid}`, c)
 export const deleteClip = (id: string, cid: string) => send<Job>('DELETE', `/jobs/${id}/clips/${cid}`)
 
+export const saveDraft = (id: string, clips: Partial<Clip>[]) => send<Job>('PUT', `/jobs/${id}/draft`, { clips })
+export const finalize = (id: string, clips: Partial<Clip>[]) => send<Job>('POST', `/jobs/${id}/finalize`, { clips })
+export const reopenReview = (id: string) => send<Job>('POST', `/jobs/${id}/review`)
+export const getWords = (id: string) => call<{ words: [string, number, number][] }>(`${BASE}/jobs/${id}/words`)
+export const proxyUrl = (id: string) => `${BASE}/jobs/${id}/proxy.mp4`
 export const fileUrl = (id: string, cid: string, name: 'clip.mp4' | 'poster.jpg' | 'hyperframes.zip', v?: number) =>
   `${BASE}/jobs/${id}/clips/${cid}/${name}${v ? `?v=${Math.round(v)}` : ''}`
 export const thumbUrl = (id: string) => `${BASE}/jobs/${id}/thumb.jpg`

@@ -55,9 +55,25 @@ def run_ffmpeg(args: list[str], duration: float, progress: Optional[Callable[[fl
         raise RenderError("ffmpeg : " + (err.strip().splitlines() or ["erreur inconnue"])[-1][:300])
 
 
-def video_filter(layout: str, src: Path, start: float, end: float, w: int, h: int) -> tuple[str, list]:
-    """Graphe ffmpeg de [0:v] vers [v0] (1080×1920) ; rend aussi les plans de cadrage retenus."""
+def make_proxy(src: Path, dest: Path, media: dict) -> None:
+    """Copie légère de la vidéo pour l'éditeur (640 px de large, une image clé par seconde : on s'y déplace vite)."""
+    if dest.exists():
+        return
+    tmp = dest.with_suffix(".tmp.mp4")
+    aud = ["-map", "0:a:0", "-c:a", "aac", "-b:a", "64k", "-ac", "1"] if media.get("has_audio") else []
+    subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-i", str(src), "-map", "0:v:0", "-vf", "scale=640:-2",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-g", "30", "-pix_fmt", "yuv420p", *aud,
+                    "-movflags", "+faststart", str(tmp)], check=False)
+    if tmp.exists() and tmp.stat().st_size > 0:
+        tmp.replace(dest)
+
+
+def video_filter(layout: str, src: Path, start: float, end: float, w: int, h: int, clip: Optional[dict] = None) -> tuple[str, list]:
+    """Graphe ffmpeg de [0:v] vers [v0] (1080×1920) ; rend aussi les plans de cadrage retenus.
+    Cadrages : auto (suit le visage), center/left/right, fixed (`crop_x` 0-1 choisi dans l'éditeur), track (suit la cible
+    `target` {t, x, y, w, h} touchée dans l'éditeur), blur (vidéo entière sur fond flou)."""
     W, H = config.OUT_W, config.OUT_H
+    clip = clip or {}
     if layout == "blur" or w / h < 0.75:   # source déjà verticale ou presque : fond flou
         return (f"[0:v]split=2[bg][fg];[bg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
                 f"boxblur=28:2,eq=brightness=-0.07[bgb];[fg]scale={W}:-2:flags=lanczos[fgs];"
@@ -65,10 +81,22 @@ def video_filter(layout: str, src: Path, start: float, end: float, w: int, h: in
     crop_frac = min(1.0, (h * W / H) / w)
     if layout == "auto":
         shots = reframe.plan(reframe.face_centers(src, start, end), crop_frac)
+    elif layout == "track" and clip.get("target"):
+        shots = reframe.plan(reframe.track_centers(src, start, end, clip["target"]), crop_frac, hold=0.8)
+    elif layout == "fixed":
+        half = crop_frac / 2
+        shots = [(0.0, min(max(float(clip.get("crop_x", 0.5)), half), 1 - half))]
     else:
         half, x = crop_frac / 2, {"left": 0.3, "right": 0.7}.get(layout, 0.5)
         shots = [(0.0, min(max(x, half), 1 - half))]
     return f"[0:v]{reframe.crop_filter(shots, w, h, W, H)}[v0]", shots
+
+
+def placement(clip: dict) -> dict:
+    """Emplacement des sous-titres et de l'accroche : celui du clip (éditeur), sinon celui des réglages."""
+    from . import store
+    s = store.raw_settings()
+    return {k: float(clip.get(k) if clip.get(k) is not None else s.get(k)) for k in ("sub_bottom", "sub_side", "hook_top")}
 
 
 ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p"]
@@ -88,9 +116,9 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
     start, end = float(clip["start"]), float(clip["end"])
     dur = end - start
     cw = words_between(words, start, end)
-    (out_dir / "sub.ass").write_text(subtitles.build_ass(cw, start, end, style, clip.get("hook") or ""), "utf-8")
+    (out_dir / "sub.ass").write_text(subtitles.build_ass(cw, start, end, style, clip.get("hook") or "", placement(clip)), "utf-8")
     progress(0.05, "Cadrage")
-    vf, shots = video_filter(layout, src, start, end, media["width"], media["height"])
+    vf, shots = video_filter(layout, src, start, end, media["width"], media["height"], clip)
     (out_dir / "frame.txt").write_text(vf, "utf-8")
     graph = f"{vf};[v0]subtitles=filename=sub.ass:fontsdir={config.FONTS_DIR}[vs]"
     # -ss et -t avant -i : lecture rapide jusqu'au début, et seulement la durée du clip.
@@ -118,7 +146,7 @@ def hyperframes_project(src: Path, out_dir: Path, clip: dict, words: list[dict],
     run_ffmpeg(["-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", str(src), "-filter_complex", vf_file.read_text("utf-8"),
                 "-map", "[v0]", *_audio(media), *ENC, "-movflags", "+faststart", base.name], end - start, cwd=out_dir)
     tmp = out_dir / f"hyperframes-{tag}.zip.tmp"
-    hyperframes.export_zip(tmp, base, words_between(words, start, end), clip, clip.get("style") or "karaoke", source)
+    hyperframes.export_zip(tmp, base, words_between(words, start, end), clip, clip.get("style") or "karaoke", source, placement(clip))
     tmp.replace(zpath)
     base.unlink(missing_ok=True)
     return zpath

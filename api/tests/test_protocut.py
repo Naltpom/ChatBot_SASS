@@ -26,7 +26,7 @@ def pc(tmp_path, monkeypatch):
     class Calls(list):
         pass
     launched = Calls()
-    monkeypatch.setattr(pipeline, "launch", lambda job_id, mode="full": launched.append((job_id, mode)))
+    monkeypatch.setattr(pipeline, "launch", lambda job_id, mode="full", message="": launched.append((job_id, mode)))
     notices = []
     monkeypatch.setattr(notify, "send", lambda job, event, detail="", wait=False: notices.append((job.get("id"), event, job.get("owner_user_id"))))
     launched.notices = notices
@@ -418,3 +418,59 @@ def test_tiktok_caps_hashtags_at_five():
     assert _cap_hashtags(t, 5) == "Le piano #fantome joue\n\n#piano #clair #lune #ghost"
     assert _cap_hashtags("Texte\n\n#a #b\n#c #d #e #f", 5) == "Texte\n\n#a #b\n#c #d #e"
     assert _cap_hashtags("Rien à couper #a", 5) == "Rien à couper #a"
+
+
+@pytest.mark.asyncio
+async def test_review_editor_draft_and_finalize(pc):
+    """Mode « Je valide avant » : moments ajustés (bornes, cadrage, cible, sous-titres), ajoutés, retirés, puis validés."""
+    from src.protocut import store
+    job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 300, "title": "V"},
+                        {"clips": 3, "min_sec": 20, "max_sec": 60, "style": "karaoke", "layout": "auto", "review": True})
+    jid = job["id"]
+    store.update_job(jid, lambda j: j.update(status="review", clips=[
+        {"id": "c1", "start": 10, "end": 40, "title": "Un", "hook": "H", "status": "draft"},
+        {"id": "c2", "start": 100, "end": 130, "title": "Deux", "status": "draft"}]))
+    async with _client() as c:
+        body = {"clips": [{"id": "c1", "start": 12, "end": 45, "layout": "fixed", "crop_x": 0.3, "sub_bottom": 0.6},
+                          {"start": 200, "end": 230, "title": "Nouveau", "layout": "track",
+                           "target": {"t": 210, "x": 0.4, "y": 0.5}}]}
+        r = await c.put(f"{BASE}/jobs/{jid}/draft", json=body)
+        assert r.status_code == 200, r.text
+        clips = r.json()["clips"]
+        assert [x["id"] for x in clips] == ["c1", "c3"]                     # c2 retiré, nouveau numéroté après les anciens
+        assert clips[0]["title"] == "Un" and clips[0]["crop_x"] == 0.3 and clips[0]["sub_bottom"] == 0.6
+        assert clips[1]["target"]["x"] == 0.4 and all(x["status"] == "draft" for x in clips)
+        bad = {"clips": [{"start": 200, "end": 230, "layout": "track"}]}
+        assert (await c.put(f"{BASE}/jobs/{jid}/draft", json=bad)).status_code == 422
+        assert (await c.put(f"{BASE}/jobs/{jid}/draft", json={"clips": [{"start": 290, "end": 400}]})).status_code == 422
+        r = await c.post(f"{BASE}/jobs/{jid}/finalize", json=body)
+        assert r.status_code == 200 and pc[-1] == (jid, "finalize")
+        store.patch_job(jid, status="queued", heartbeat=store.now())         # ce que fait le vrai lancement
+        assert (await c.put(f"{BASE}/jobs/{jid}/draft", json=body)).status_code == 409   # plus en validation
+        store.update_job(jid, lambda j: j.update(status="done", steps={**j["steps"], "transcribe": {"status": "done", "progress": 1}}))
+        assert (await c.post(f"{BASE}/jobs/{jid}/review")).json()["status"] == "review"
+
+
+def test_pipeline_stops_on_review(pc, monkeypatch):
+    from src.protocut import pipeline, store
+    sent = []
+    monkeypatch.setattr(pipeline.notify, "send", lambda job, event, detail="", wait=False: sent.append(event))
+    for name in ("step_source", "step_download", "step_transcribe"):
+        monkeypatch.setattr(pipeline, name, lambda job: None)
+    monkeypatch.setattr(pipeline, "step_analyze", lambda job: job.update(lambda j: j.update(clips=[{"id": "c1", "status": "todo"}])))
+    rendered = []
+    monkeypatch.setattr(pipeline, "step_render", lambda job, only=None: rendered.append(only))
+    jid = store.new_job({"kind": "url", "url": "https://x.test/v"}, {"review": True})["id"]
+    pipeline.run(jid, "full")
+    j = store.raw_job(jid)
+    assert j["status"] == "review" and j["clips"][0]["status"] == "draft" and rendered == [] and sent == ["review"]
+    pipeline.run(jid, "finalize")
+    assert rendered == [None] and store.raw_job(jid)["status"] == "done" and sent[-1] == "done"
+
+
+def test_subtitle_placement_margins():
+    from src.protocut.subtitles import build_ass, margins
+    assert margins(None, {}) == (557, 151, 250)
+    assert margins({"sub_bottom": 0.5, "sub_side": 0.1, "hook_top": 0.2}, {}) == (960, 108, 384)
+    ass = build_ass([{"w": "Salut", "s": 1, "e": 1.4}], 0, 5, "karaoke", "Hook", {"sub_bottom": 0.5})
+    assert "Style: Cap," in ass and ",2,151,151,960,1" in ass

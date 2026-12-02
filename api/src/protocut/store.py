@@ -32,6 +32,10 @@ DEFAULTS: dict[str, Any] = {
     "style": "karaoke",
     "layout": "auto",
     "instructions": "",
+    "review": True,      # « Je valide avant » : s'arrêter sur l'éditeur avant le rendu (sinon tout automatique)
+    "sub_bottom": 0.71,  # bas des sous-titres, en part de la hauteur depuis le haut (au-dessus des boutons des applis)
+    "sub_side": 0.14,    # marge gauche et droite des sous-titres, en part de la largeur (hors des boutons à droite)
+    "hook_top": 0.13,    # haut de l'accroche, en part de la hauteur
     "pc_url": "",        # relais par le PC (scripts/relais_video.py de claude-cloud), ex. https://msi.tail99f7c7.ts.net
     "pc_always": False,  # vrai : toujours télécharger par le PC ; faux : seulement quand YouTube refuse le serveur
 }

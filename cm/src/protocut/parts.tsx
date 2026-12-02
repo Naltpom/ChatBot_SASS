@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Seg } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import { suggest, type Clip, type CostSummary, type Layout, type Options, type Source, type Style, type SuggestCost } from './api'
-import { DURATIONS, LAYOUT_LABEL, MODEL_LABEL, STYLE_LABEL, autoClips, fmtUsd, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel } from './logic'
+import { DURATIONS, LAYOUT_LABEL, MODEL_LABEL, SAFE_ZONES, STYLE_LABEL, autoClips, captionHits, fmtUsd, type Platform9x16, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel } from './logic'
 
 /** Rappelle `fn` toutes les `ms` tant que `active` (et l'onglet visible). */
 export function usePoll(fn: () => void, active: boolean, ms = 2000) {
@@ -83,6 +83,12 @@ export function OptionsForm({ value, onChange, withInstructions = true, duration
   const di = durationIndex(value.min_sec, value.max_sec)
   return (
     <div className="col" style={{ gap: 14 }}>
+      <label className="row-nw" style={{ gap: 10 }}>
+        <input type="checkbox" role="switch" className="nt-switch" checked={value.review ?? true} onChange={e => set({ review: e.target.checked })} />
+        <span className="small"><b>Je valide les moments avant le rendu</b><br /><span className="muted">{value.review ?? true
+          ? 'Arrêt sur l’éditeur : frise, durées, cadrage, sous-titres ; rendu seulement après validation.'
+          : 'Tout automatique : les clips sont rendus directement.'}</span></span>
+      </label>
       <div className="field">Nombre de clips
         <Seg label="Nombre de clips" value={value.clips} options={[[0, 'Auto'], [3, '3'], [5, '5'], [8, '8'], [12, '12']]} onChange={clips => set({ clips })} />
         {value.clips === 0 && (
@@ -175,6 +181,53 @@ export function CostCard({ costs, tools, title = 'Coût IA de ce projet' }: { co
         {Object.entries(costs.by_tool).map(([k, v]) => (
           <span key={k} className="pc-cost-row muted"><span>{TOOL[k] || k}</span><span className="tiny">{v.calls} appel{v.calls > 1 ? 's' : ''}</span><span>{fmtUsd(v.usd)}</span></span>
         ))}
+      </div>
+    </div>
+  )
+}
+
+/** Emplacement des sous-titres et de l'accroche sur une image 9:16, avec les zones recouvertes par TikTok, Reels, Shorts. */
+export function PlacementFrame({ value, onChange }: {
+  value: { sub_bottom: number; sub_side: number; hook_top: number }
+  onChange: (v: { sub_bottom: number; sub_side: number; hook_top: number }) => void
+}) {
+  const [safe, setSafe] = useState<Platform9x16[]>(['tiktok', 'reels', 'shorts'])
+  const [v, setV] = useState(value)
+  useEffect(() => setV(value), [value.sub_bottom, value.sub_side, value.hook_top]) // eslint-disable-line react-hooks/exhaustive-deps
+  const hits = safe.filter(p => captionHits(v.sub_bottom, v.sub_side, p))
+  const commit = (next: typeof v) => { setV(next); onChange(next) }
+  return (
+    <div className="pc-place">
+      <div className="pc-ed-preview pc-place-frame">
+        <span className="pc-place-bg" aria-hidden="true" />
+        <span className="pc-ed-hook" style={{ top: `${v.hook_top * 100}%` }}>Accroche du clip</span>
+        <span className="pc-ed-cap pc-style-karaoke" style={{ bottom: `${(1 - v.sub_bottom) * 100}%`, left: `${v.sub_side * 100}%`, right: `${v.sub_side * 100}%` }}>
+          <span>ON </span><span className="on">VA </span><span>VOIR ÇA</span>
+        </span>
+        {safe.map(p => SAFE_ZONES[p].zones.map((z, i) => (
+          <span key={`${p}${i}`} className={`pc-safe pc-safe-${p}`} style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%` }} />
+        )))}
+      </div>
+      <div className="col" style={{ gap: 10, minWidth: 0 }}>
+        <div className="row" style={{ gap: 6 }}>
+          {(Object.keys(SAFE_ZONES) as Platform9x16[]).map(p => (
+            <button key={p} type="button" className="chip" aria-pressed={safe.includes(p)}
+                    onClick={() => setSafe(s => s.includes(p) ? s.filter(x => x !== p) : [...s, p])}>Zones {SAFE_ZONES[p].label}</button>
+          ))}
+        </div>
+        {hits.length > 0
+          ? <Pill tone="warn" dot>Les sous-titres passent sous l’interface de {hits.map(p => SAFE_ZONES[p].label).join(', ')}</Pill>
+          : <Pill tone="ok" dot>Sous-titres hors des zones cochées</Pill>}
+        <label className="field">Bas des sous-titres <span className="field-hint">{Math.round(v.sub_bottom * 100)} % depuis le haut</span>
+          <input type="range" min={0.4} max={0.95} step={0.01} value={v.sub_bottom} onChange={e => setV({ ...v, sub_bottom: Number(e.target.value) })} onPointerUp={() => commit(v)} onKeyUp={() => commit(v)} />
+        </label>
+        <label className="field">Marges gauche et droite <span className="field-hint">{Math.round(v.sub_side * 100)} % de chaque côté</span>
+          <input type="range" min={0} max={0.3} step={0.01} value={v.sub_side} onChange={e => setV({ ...v, sub_side: Number(e.target.value) })} onPointerUp={() => commit(v)} onKeyUp={() => commit(v)} />
+        </label>
+        <label className="field">Haut de l’accroche <span className="field-hint">{Math.round(v.hook_top * 100)} % depuis le haut</span>
+          <input type="range" min={0} max={0.6} step={0.01} value={v.hook_top} onChange={e => setV({ ...v, hook_top: Number(e.target.value) })} onPointerUp={() => commit(v)} onKeyUp={() => commit(v)} />
+        </label>
+        <span className="tiny muted">Zones approximatives (les applis les changent de temps en temps). Réglable aussi clip par clip dans l’éditeur.</span>
       </div>
     </div>
   )
