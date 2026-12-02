@@ -360,6 +360,17 @@ function SettingsTab() {
             {s.models.map(m => <option key={m} value={m}>{modelOption(m)}</option>)}
           </select>
         </label>
+        <label className="field">Modèle : montage par calques <span className="field-hint">Regarde 5 images de chaque moment et place les calques (tête, jeu, objet suivi) : Sonnet par défaut.</span>
+          <select className="select" value={s.model_montage} onChange={e => save({ model_montage: e.target.value })}>
+            {s.models.map(m => <option key={m} value={m}>{modelOption(m)}</option>)}
+          </select>
+        </label>
+        <label className="row-nw" style={{ gap: 10 }}>
+          <input type="checkbox" role="switch" className="nt-switch" checked={s.montage_auto} onChange={e => save({ montage_auto: e.target.checked })} />
+          <span className="small"><b>Montage par l’IA pour chaque moment</b><br /><span className="muted">{s.montage_auto
+            ? 'Les moments arrivent déjà montés en calques (modifiables dans l’éditeur). Un appel par moment.'
+            : 'Cadrage simple par défaut ; le bouton « Proposer un montage » de l’éditeur reste là.'}</span></span>
+        </label>
         <div className="field">Réflexion (sélection)
           <Seg label="Effort de Claude" value={s.effort} options={[['low', 'Rapide'], ['medium', 'Normale'], ['high', 'Poussée']]} onChange={effort => save({ effort })} />
         </div>
