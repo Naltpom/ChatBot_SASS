@@ -24,10 +24,12 @@ test('textes du menu (logique commune et interface du site) : tous traduits en a
 test('execWith : chaque étape appelle la fonction d\'API existante', async () => {
   const calls: string[] = []
   const rec = (name: string) => async (id: number) => { calls.push(`${name}:${id}`) }
-  const exec = execWith({ cancelTarget: rec('cancel'), publishNow: rec('publishNow'), publishedByHand: rec('byHand'), deletePost: rec('delete') })
-  const steps: Step[] = [{ op: 'cancel', id: 1 }, { op: 'publishNow', id: 2 }, { op: 'publishedByHand', id: 3 }, { op: 'deletePost', id: 7 }]
+  const exec = execWith({ cancelTarget: rec('cancel'), publishNow: rec('publishNow'), publishedByHand: rec('byHand'), deletePost: rec('delete'),
+    removePublished: rec('removePublished'), removeVideo: rec('removeVideo') })
+  const steps: Step[] = [{ op: 'cancel', id: 1 }, { op: 'publishNow', id: 2 }, { op: 'publishedByHand', id: 3 },
+    { op: 'removePublished', id: 4 }, { op: 'removeVideo', id: 5 }, { op: 'deletePost', id: 7 }]
   for (const s of steps) await exec(s)
-  assert.deepEqual(calls, ['cancel:1', 'publishNow:2', 'byHand:3', 'delete:7'])
+  assert.deepEqual(calls, ['cancel:1', 'publishNow:2', 'byHand:3', 'removePublished:4', 'removeVideo:5', 'delete:7'])
 })
 
 test('rightsOf : un compte « viewer » ne donne aucune action ; rôle sans édition : seulement Ouvrir', () => {
@@ -42,14 +44,14 @@ test('rightsOf : un compte « viewer » ne donne aucune action ; rôle sans édi
   assert.equal(hasMenu(acts), true)
 })
 
-test('menuItemsOf : libellés traduits, plateformes nommées (sauf Ouvrir), Retirer en rouge', () => {
+test('menuItemsOf : libellés traduits, plateformes nommées (sauf Ouvrir), Supprimer en rouge', () => {
   const subject = { postId: 7, kind: 'image', targets: [tg(1, 'threads', 'SCHEDULED'), tg(2, 'facebook', 'FAILED')], published: [], complete: true }
   const items = menuItemsOf(planningActions(subject, { canEdit: true }), t)
   assert.deepEqual(items.map(i => [i.id, i.label, i.detail ?? null, i.danger]), [
     ['open', 'Ouvrir', null, false],
     ['publishNow', 'Publier maintenant', 'Threads', false],
     ['markPublished', 'Marquer comme publiée', 'Threads et Facebook', false],
-    ['remove', 'Retirer du planning', 'Threads et Facebook', true],
+    ['remove', 'Supprimer', 'Threads et Facebook', true],
   ])
 })
 

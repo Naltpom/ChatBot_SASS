@@ -18,6 +18,7 @@ perso, CHECK ; accès toujours scopé dans routers/cm.py).
   une cible TikTok/YouTube crée une publication du module correspondant
   (tiktok_posts / youtube_posts), qui fait l'envoi ; Instagram est publié ici.
 - CmVideo : vidéos récentes de chaque compte et leurs chiffres (vues, j'aime…).
+- CmRemovedVideo : publication en ligne supprimée du planning par une personne (le relevé ne la recrée plus).
 - CmAccountStat : relevé quotidien d'un compte (abonnés, vues, j'aime, vidéos).
 - CmExportDay : chiffres jour par jour importés d'un export TikTok Studio (vues, visites du profil,
   abonnés, spectateurs) ; ils remplissent CmAccountStat tant que l'API ne donne pas ces chiffres.
@@ -246,6 +247,9 @@ class CmTarget(Base):
     attempts = Column(Integer, nullable=False, default=0)
     claimed_at = Column(DateTime, nullable=True)
     published_at = Column(DateTime, nullable=True)
+    # Retirée par une personne (« Supprimer » du planning, session et pas jeton de service) : définitif. La routine ne
+    # la recrée pas (POST /posts/{id}/targets saute la plateforme) et sa référence reste prise (_check_ref_free).
+    removed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -278,6 +282,22 @@ class CmVideo(Base):
     # NULL : chiffres de l'API (jamais écrasés par un export).
     stats_source = Column(String(10), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmRemovedVideo(Base):
+    """Publication en ligne supprimée du planning par une personne : sa carte (CmVideo) est effacée et le relevé
+    des plateformes ne la recrée plus (cm_service.upsert_video). Rien n'est supprimé chez la plateforme."""
+    __tablename__ = "cm_removed_videos"
+    __table_args__ = (
+        Index("uq_cm_removed_videos", "platform", "account_id", "external_id", unique=True),
+    )
+
+    id = Column(Integer, primary_key=True)
+    platform = Column(String(20), nullable=False)
+    account_id = Column(Integer, nullable=False)
+    external_id = Column(String, nullable=False)
+    removed_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    removed_at = Column(DateTime, default=utcnow, nullable=False)
 
 
 class CmAccountStat(Base):

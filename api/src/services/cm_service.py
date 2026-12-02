@@ -34,6 +34,7 @@ from src.models.cm import (
     CmAccountStat,
     CmPost,
     CmTarget,
+    CmRemovedVideo,
     CmVideo,
     InstagramAccount,
 )
@@ -443,7 +444,14 @@ def _num(v) -> Optional[int]:
         return None
 
 
-async def upsert_video(db: AsyncSession, platform: str, account_id: int, external_id: str, **fields) -> CmVideo:
+async def upsert_video(db: AsyncSession, platform: str, account_id: int, external_id: str,
+                       **fields) -> Optional[CmVideo]:
+    """Carte d'une publication en ligne, créée ou mise à jour. Supprimée du planning par une personne
+    (CmRemovedVideo) : rien, elle ne revient pas (None)."""
+    if (await db.execute(select(CmRemovedVideo.id).where(
+            CmRemovedVideo.platform == platform, CmRemovedVideo.account_id == account_id,
+            CmRemovedVideo.external_id == external_id).limit(1))).scalar_one_or_none() is not None:
+        return None
     row = (await db.execute(select(CmVideo).where(
         CmVideo.platform == platform, CmVideo.account_id == account_id, CmVideo.external_id == external_id)
     )).scalar_one_or_none()
