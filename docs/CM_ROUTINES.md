@@ -479,6 +479,92 @@ Porte : `CM_FLAGS_OPEN` faux et propriétaire du tiroir ni « staff » ni dans `
 le reste de la boîte marche comme avant. Un périmètre combiné (`?scope=`) est en lecture seule : étiqueter avec
 `scope` → 403.
 
+## 5 quater. Messages privés et commentaire d'appel (routine)
+Pour la routine des partitions (commentaire « SHEET » → message privé), sans jeton Instagram côté claude-cloud : tout
+passe par la connexion officielle du compte dans cm (mode api, permissions `instagram_business_manage_messages` et
+`instagram_business_manage_comments`). Instagram seulement. Routes sous `https://cm.chapote.fr/api/cm`, même
+authentification que le reste (cookie, ou `Authorization: Bearer <CM_SERVICE_TOKEN>` au nom de
+`CM_SERVICE_USER_EMAIL`) ; `org_id` facultatif comme ailleurs (section 0). Droits : lire = voir le compte ; écrire
+(B et C en envoi, D) = « Peut publier » ou Admin sur le compte (`require_account(edit)`), sinon 403 (partage en Lecture
+seule). Compte inconnu, déconnecté ou hors de mon périmètre : 404. Code : `routers/cm_inbox.py` (routes),
+`services/platforms/instagram.py` (`dm_lookup`, `dm_send_to`, `comment_own_media`), `services/instagram_service.py`
+(appels Graph) ; tests `api/tests/test_cm_dm_routine.py`.
+
+**Sonde de déploiement (E)** : `GET /config` → `features.dm_routine: true` (toujours vrai une fois déployé ; absent =
+version d'avant, ne pas appeler les routes ci-dessous).
+
+**A. Auteur d'un commentaire** : chaque commentaire rendu par `GET /inbox/comments` et `GET /inbox/comments/{id}/thread`
+gagne `author_id` : l'id Instagram de la personne qui a écrit (IGSID, `from.id` de l'API ou `user_id` remonté par la
+routine), `null` s'il est inconnu. C'est l'id à passer en `user_id` / `recipient_id` ci-dessous.
+
+**B. Lire la conversation avec une personne** :
+`GET /inbox/dm/lookup?platform=instagram&account_id=<id cm du compte>&user_id=<id Instagram>` →
+```json
+{"conversation_id": "aWdfZA…", "messages": [
+   {"id": "m_1", "text": "SHEET please", "at": "2026-12-02T09:14:00Z", "from_id": "1784…555", "mine": false,
+    "attachments": []},
+   {"id": "m_2", "text": "", "at": "2026-12-02T09:20:00Z", "from_id": "1784…001", "mine": true,
+    "attachments": [{"type": "file", "url": "https://…"}]}],
+ "can_write": true, "follows": true}
+```
+- `user_id` : chiffres seulement (IGSID), sans espace → `422` sinon. Seule une conversation dont `user_id` est
+  participant est rendue (jamais le fil d'une autre personne).
+- `messages` : du plus ancien au plus récent, 50 au plus ; `at` en ISO 8601 UTC (« Z », comme les autres dates de cm) ;
+  `mine` = écrit par le compte ; `attachments` :
+  `[{type: image|video|file|<type Instagram>, url|null}]`. Personne qui n'a jamais écrit au compte :
+  `{"conversation_id": null, "messages": [], "can_write": false, …}`.
+- `can_write` : fenêtre de 24 h ouverte (dernier message de la personne il y a moins de 24 h ; les messages du compte,
+  sous son id ou son id app-scoped, ne comptent jamais).
+- `follows` : `is_user_follow_business` de l'API Instagram (la personne suit-elle le compte ?) ; `null` quand Instagram
+  refuse de le dire (pas encore de consentement : la personne n'a pas écrit au compte, erreur 230 ; ou toute autre
+  erreur de l'API) — jamais une erreur de la route.
+- Erreurs : `platform` autre qu'`instagram` → `400 {"detail": {"code": "platform_unsupported", "message"}}` ; compte
+  géré par la routine ou sans la permission « messages » → `403 {"detail": {"code": "permission_pending", "message"}}` ;
+  compte à reconnecter → `409 {"detail": {"code": "reconnect_required", "message"}}` (jeton absent ou expiré, **ou
+  refusé par Meta** : code 190, mot de passe changé, « session invalidée » ; cm marque alors le compte « à
+  reconnecter » et efface le jeton, comme au relevé : ne pas réessayer avant la reconnexion) ; Instagram en échec →
+  `502 {"detail": {"code": "platform_error", "message"}}` (transitoire : réessayer plus tard).
+
+**C. Envoyer un message privé par l'id de la personne** :
+`POST /inbox/dm/send?platform=instagram&account_id=<id>` `{"recipient_id": "<id Instagram>", "text": "…"}` (≤ 1000
+caractères) **ou** `{"recipient_id": "…", "attachment": {"type": "image"|"file", "url": "https://…"}}` (`file` = PDF ;
+Instagram télécharge le fichier au lien donné, qui doit être public) → `200 {"message_id": "…"}`.
+- Exactement l'un des deux, `text` (non vide) ou `attachment` : sinon `422` (aussi : lien non `https://`, autre type,
+  `recipient_id` autre que des chiffres).
+- Pas besoin d'id de conversation : cm lit la conversation du compte avec la personne pour la fenêtre de 24 h. Fenêtre
+  fermée (dernier message de la personne il y a plus de 24 h, ou elle n'a jamais écrit) →
+  `409 {"detail": {"code": "dm_window_closed", "message": "Instagram n'autorise une réponse que dans les 24 h …"}}`.
+- Même limite de débit que les réponses de la boîte (300 envois par heure et par tiroir, `rl:cmreply:`) → `429`.
+- Instagram refuse l'envoi (demande de message pas acceptée, personne indisponible, quota…) →
+  `502 {"detail": {"code": "platform_error", "message"}}` ; mêmes `400` / `403` / `404` / `409 reconnect_required` que B.
+- `POST /inbox/conversations/{conversation_id}/send?account_id=` (envoi depuis une conversation, site et app) accepte le
+  même `attachment` : `text` devient facultatif, exactement l'un des deux (`422` sinon) ; pièce jointe sur Messenger
+  (`platform=facebook`) → `400 attachment_unsupported`. Sur cette route Instagram aussi, la fenêtre fermée est
+  désormais `409 {"detail": {"code": "dm_window_closed", "message"}}` et un refus d'Instagram
+  `502 {"detail": {"code": "platform_error", "message"}}` (avant : `detail` en simple texte, même message ; le site et
+  l'app lisent les deux formes) ; « Compte à reconnecter » reste un `409` en texte sur cette route.
+
+**D. Commentaire d'appel sous sa propre publication** :
+`POST /inbox/media/comment?platform=instagram&account_id=<id>` `{"media_id": "<id Instagram du Reel>", "text": "…"
+(≤ 2200), "pin": true}` → `200 {"id": "<id Instagram du commentaire>", "pinned": false}`. `media_id` : lettres,
+chiffres et `_` seulement (les ids Instagram sont numériques) → `422` sinon.
+- Commentaire de premier niveau écrit par le compte sous l'une de ses publications (Instagram refuse une publication
+  d'un autre compte → `502 platform_error`).
+- `pin: true` : cm essaie de l'épingler ; l'API Instagram ne documente pas l'épinglage, Instagram le refuse le plus
+  souvent → `pinned: false`, ce n'est pas une erreur (épingler à la main dans l'app si besoin).
+- Le commentaire est enregistré aussitôt dans la boîte comme écrit par le compte (statut `ignored`, `own: true`, auteur
+  = le compte) : jamais « à traiter », jamais « À classer », jamais d'étiquette (`own_comment`), jamais de réponse ; il
+  le reste quand cm le relit sous la publication.
+- Compte géré par la routine (pas d'accès API) ou sans la permission « commentaires » → `403 permission_pending` ;
+  jeton absent, expiré ou refusé par Meta → `409 reconnect_required` (comme B) ; texte vide → `422` ; même limite de
+  débit que C (`429`).
+
+**Déroulé type (partitions)** : `GET /inbox/comments?…` → commentaire « SHEET » avec `author_id` ;
+`GET /inbox/dm/lookup?…&user_id=<author_id>` → `can_write` et `follows` ; si `can_write` : `POST /inbox/dm/send` (texte,
+puis `attachment` `file` du PDF) ; sinon réponse privée au commentaire (`POST /comments/{id}/private-reply`, 7 jours,
+une seule fois) ou réponse publique. Après publication d'un Reel : `POST /inbox/media/comment` avec l'appel « Comment
+SHEET… ».
+
 ## 6. Vidéos rangées dans le Drive (`infos.json`)
 Un dossier de vidéo peut contenir `infos.json` (`compte`, `id`, `titre`, `heure`, `statut`, `reserve`, `publie_le`,
 `plateformes: {instagram|tiktok|youtube: {lien|permalink|url|media_id|video_id, …}}`). À chaque relecture du dossier :

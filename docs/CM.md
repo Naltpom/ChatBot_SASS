@@ -919,6 +919,12 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   `post_id` | `ref` | `{account, media_id}`), `GET /references/missing?key=&ref_prefix=&status=` ; posts :
   `references` dans `POST /posts`, `PATCH /posts/{id}` (fusion, null efface) et la sortie des posts.
   `GET /config` → `features.references`. Contrat pour les routines : docs/CM_ROUTINES.md §3 bis.
+- Routine (claude-cloud) : messages privés par id de la personne et commentaire d'appel, Instagram seulement, par la
+  connexion officielle du compte (`GET /inbox/dm/lookup` : conversation, fenêtre de 24 h, `follows` ;
+  `POST /inbox/dm/send` : texte ou pièce jointe image / PDF par lien ; `POST /inbox/media/comment` : commentaire du
+  compte sous son Reel, épinglé si Instagram l'accepte, enregistré comme écrit par le compte) ; `author_id` sur chaque
+  commentaire ; `POST /inbox/conversations/{id}/send` accepte aussi `attachment` ; sonde `features.dm_routine` de
+  `GET /config`. Contrat : docs/CM_ROUTINES.md §5 quater.
 - Sans permission : message « permission en attente » (403 `permission_pending`), jamais d'échec silencieux.
 - Qui a aimé un commentaire : aucune API ne le donne. Relecture auto toutes les 15 min ; commentaires supprimés à la
   déconnexion et après 12 mois ; messages privés jamais stockés.

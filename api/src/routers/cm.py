@@ -305,7 +305,10 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         # Fonctions ouvertes pour cette personne (étiquettes des commentaires : docs/CM_FLAGS.md §6).
         # references : références des publications (services/cm_references.py) ; agent_status : « Traité MCP »
         # (agent_*, filtre agent=, POST /inbox/comments/{id}/agent-done), séparé du statut « Traité interface ».
-        "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True},
+        # dm_routine : messages privés par id de la personne et commentaire d'appel (docs/CM_ROUTINES.md §5 quater) ; toujours
+        # vrai une fois déployé (sonde de déploiement de claude-cloud).
+        "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True,
+                     "dm_routine": True},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
         "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),
