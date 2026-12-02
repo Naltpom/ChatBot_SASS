@@ -4,25 +4,27 @@
 //   on déplace, on calé sur les mots ; « Ajouter ici » crée un moment à l'instant courant.
 // - Aperçu 9:16 dessiné en direct (canvas) avec l'accroche, les sous-titres mot à mot et les zones des applis.
 // - Cadrage : visage (auto, au rendu), cadre fixe (on fait glisser le cadre sur l'image), cible (on touche la personne ou
-//   l'objet : suivi au rendu), fond flou.
+//   l'objet : suivi au rendu), fond flou, ou calques (Compose.tsx : modèles, zones prises et posées, suivi, effets, IA).
 // Enregistré tout seul (PUT /draft) ; « Créer les clips » valide et lance le rendu.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { BoxEditor, ComposePanel, TEMPLATES_FALLBACK, drawComposition, newLayer, srcAt } from './Compose'
 import { Icon, Msg, Seg } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
-import type { Clip, Job, Layout, Style } from './api'
+import type { Clip, Composition, Job, Layout, Style } from './api'
 import {
   SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, cropFrac, fmtTime, heatmapPath, snapTime, type Platform9x16, type Word,
 } from './logic'
 
 type Draft = Clip
-const EDIT_LAYOUTS: [Layout, string][] = [['auto', 'Visage'], ['fixed', 'Cadre fixe'], ['track', 'Cible'], ['blur', 'Fond flou']]
+const EDIT_LAYOUTS: [Layout, string][] = [['auto', 'Visage'], ['fixed', 'Cadre fixe'], ['track', 'Cible'], ['blur', 'Fond flou'], ['compose', 'Calques']]
 const MIN_LEN = 3, MAX_LEN = 180
 const SAFE_KEY = 'pc.safe'
 
 const payload = (c: Draft) => ({
   id: c.id, start: c.start, end: c.end, title: c.title, hook: c.hook, caption: c.caption, hashtags: c.hashtags,
   style: c.style, layout: c.layout, crop_x: c.crop_x, target: c.target, sub_bottom: c.sub_bottom, hook_top: c.hook_top,
+  composition: c.composition ?? undefined,
   reason: c.reason, score: c.score ?? undefined,
 })
 
@@ -48,6 +50,16 @@ export default function Editor({ job, onJob, defaults }: {
 
   useEffect(() => { run(() => api.getWords(job.id)).then(r => setWords(r.words)).catch(() => {}) }, [run, job.id])
   const clip = clips.find(c => c.id === sel) || null
+  const [templates, setTemplates] = useState(TEMPLATES_FALLBACK)
+  useEffect(() => { run(() => api.templates()).then(r => r.items.length && setTemplates(r.items)).catch(() => {}) }, [run])
+  const [layerSel, setLayerSel] = useState<string | null>(null)
+  const [drawing, setDrawing] = useState(false)
+  const composing = clip?.layout === 'compose'
+  useEffect(() => { setDrawing(false); { const ls = clip?.composition?.layers || []; setLayerSel(ls[ls.length - 1]?.id || null) } }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
+  const setComposition = (c: Composition) => clip && update(clip.id, { composition: c, layout: 'compose' })
+  const clipsRef = useRef(clips)
+  clipsRef.current = clips
+  const flush = useCallback(async () => { await run(() => api.saveDraft(job.id, clipsRef.current.map(payload))) }, [run, job.id])
 
   // ---- enregistrement automatique
   const first = useRef(true)
@@ -101,7 +113,9 @@ export default function Editor({ job, onJob, defaults }: {
         const ctx = cv.getContext('2d')!
         const vw = v.videoWidth, vh = v.videoHeight
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height)
-        if (clip?.layout === 'blur' || ratio < 0.75) {
+        if (clip?.layout === 'compose' && clip.composition) {
+          drawComposition(ctx, v, clip.composition, v.currentTime, clip.start, clip.end - clip.start, cv.width, cv.height)
+        } else if (clip?.layout === 'blur' || ratio < 0.75) {
           const h = cv.width / (vw / vh)
           ctx.filter = 'blur(12px) brightness(0.8)'; ctx.drawImage(v, 0, 0, vw, vh, -cv.height * 0.4, 0, cv.height * (vw / vh), cv.height); ctx.filter = 'none'
           ctx.drawImage(v, 0, 0, vw, vh, 0, (cv.height - h) / 2, cv.width, h)
@@ -131,7 +145,7 @@ export default function Editor({ job, onJob, defaults }: {
     return { x: Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), y: Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1) }
   }
   const onFramePointer = (e: RPointerEvent, kind: 'down' | 'move') => {
-    if (!clip || (kind === 'move' && e.buttons === 0)) return
+    if (!clip || composing || (kind === 'move' && e.buttons === 0)) return
     const p = pointOnFrame(e)
     if (clip.layout === 'fixed') { if (kind === 'down') (e.target as HTMLElement).setPointerCapture?.(e.pointerId); update(clip.id, { crop_x: Math.round(p.x * 1000) / 1000 }) }
     else if (clip.layout === 'track' && kind === 'down') update(clip.id, { target: { t: Math.round(t * 100) / 100, x: p.x, y: p.y, w: 0.18, h: 0.3 } })
@@ -164,7 +178,7 @@ export default function Editor({ job, onJob, defaults }: {
         <div className="pc-ed-frame" ref={frame}
              onPointerDown={e => onFramePointer(e, 'down')} onPointerMove={e => onFramePointer(e, 'move')}>
           <video ref={video} src={api.proxyUrl(job.id)} playsInline preload="auto" />
-          {clip && clip.layout !== 'blur' && ratio >= 0.75 && (
+          {clip && !composing && clip.layout !== 'blur' && ratio >= 0.75 && (
             <span className={`pc-ed-crop${clip.layout === 'fixed' ? ' drag' : ''}`}
                   style={{ left: `${(Math.min(Math.max(centerX(clip), frac / 2), 1 - frac / 2) - frac / 2) * 100}%`, width: `${frac * 100}%` }} />
           )}
@@ -173,6 +187,19 @@ export default function Editor({ job, onJob, defaults }: {
           )}
           {clip?.layout === 'track' && !clip.target && <span className="pc-ed-hint">Touchez la personne ou l’objet à suivre</span>}
           {clip?.layout === 'fixed' && <span className="pc-ed-hint">Faites glisser le cadre</span>}
+          {composing && clip!.composition && (
+            <BoxEditor tone="src" selected={layerSel} onSelect={setLayerSel}
+                       boxes={clip!.composition.layers.map(l => ({ id: l.id, box: srcAt(l, t), label: l.name, shape: l.shape }))}
+                       onChange={(id, box) => setComposition({ ...clip!.composition!, layers: clip!.composition!.layers.map(l => l.id === id
+                         ? { ...l, src: box, track: l.track ? { ...l.track, points: l.track.points.map(([pt, px, py]) => [pt, px + (box.x - srcAt(l, t).x) + (box.w - l.src.w) / 2, py + (box.y - srcAt(l, t).y) + (box.h - l.src.h) / 2] as [number, number, number]) } : null }
+                         : l) })}
+                       onDraw={drawing ? box => {
+                         const comp = clip!.composition!
+                         const l = newLayer(box, ratio, comp.layers.length + 1)
+                         setComposition({ ...comp, layers: [...comp.layers, l] }); setLayerSel(l.id); setDrawing(false)
+                       } : undefined} />
+          )}
+          {composing && drawing && <span className="pc-ed-hint">Tracez la zone à prendre</span>}
         </div>
         <div className="pc-ed-preview">
           <canvas ref={canvas} width={270} height={480} aria-label="Aperçu 9:16" />
@@ -181,6 +208,11 @@ export default function Editor({ job, onJob, defaults }: {
             <span className={`pc-ed-cap pc-style-${clip!.style || 'karaoke'}`} style={{ bottom: `${(1 - subBottom) * 100}%`, left: `${defaults.sub_side * 100}%`, right: `${defaults.sub_side * 100}%` }}>
               {cap.text.map((w, i) => <span key={i} className={i === cap.active ? 'on' : ''}>{clip!.style === 'sobre' ? w : w.toUpperCase()} </span>)}
             </span>
+          )}
+          {composing && clip!.composition && layerSel && (
+            <BoxEditor tone="dst" selected={layerSel} onSelect={setLayerSel}
+                       boxes={clip!.composition.layers.filter(l => l.id === layerSel).map(l => ({ id: l.id, box: l.dst, label: 'Place', shape: l.shape }))}
+                       onChange={(id, box) => setComposition({ ...clip!.composition!, layers: clip!.composition!.layers.map(l => l.id === id ? { ...l, dst: box } : l) })} />
           )}
           {safe.map(p => SAFE_ZONES[p].zones.map((z, i) => (
             <span key={`${p}${i}`} className={`pc-safe pc-safe-${p}`} style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%` }} />
@@ -224,11 +256,16 @@ export default function Editor({ job, onJob, defaults }: {
             <input className="input" maxLength={120} value={clip.title} onChange={e => update(clip.id, { title: e.target.value })} />
           </label>
           <div className="field">Cadrage 9:16
-            <Seg<Layout> label="Cadrage" value={(['auto', 'fixed', 'track', 'blur'].includes(clip.layout || '') ? clip.layout : 'auto') as Layout}
+            <Seg<Layout> label="Cadrage" value={(['auto', 'fixed', 'track', 'blur', 'compose'].includes(clip.layout || '') ? clip.layout : 'auto') as Layout}
                          options={EDIT_LAYOUTS} onChange={layout => update(clip.id, { layout, ...(layout === 'fixed' && clip.crop_x == null ? { crop_x: 0.5 } : {}) })} />
             <span className="field-hint">{clip.layout === 'track' ? 'Touchez la cible sur l’image : elle est suivie sur tout le moment, au rendu.'
-              : clip.layout === 'fixed' ? 'Faites glisser le cadre sur l’image.' : clip.layout === 'blur' ? 'Vidéo entière sur un fond flou.' : 'Le cadre suit le visage, au rendu.'}</span>
+              : clip.layout === 'fixed' ? 'Faites glisser le cadre sur l’image.' : clip.layout === 'blur' ? 'Vidéo entière sur un fond flou.'
+              : clip.layout === 'compose' ? 'Zones de la vidéo empilées : déplacez la zone prise sur l’image de gauche et sa place sur l’aperçu.' : 'Le cadre suit le visage, au rendu.'}</span>
           </div>
+          {composing && (
+            <ComposePanel jobId={job.id} clip={clip} ratio={ratio} t={t} templates={templates} layerSel={layerSel} onLayerSel={setLayerSel}
+                          onChange={setComposition} flush={flush} drawing={drawing} onDrawing={setDrawing} />
+          )}
           <div className="field">Sous-titres
             <Seg<Style> label="Style des sous-titres" value={(clip.style || 'karaoke') as Style} options={Object.entries(STYLE_LABEL) as [Style, string][]} onChange={style => update(clip.id, { style })} />
           </div>
@@ -236,7 +273,10 @@ export default function Editor({ job, onJob, defaults }: {
             <input type="range" min={0.4} max={0.95} step={0.01} value={subBottom} onChange={e => update(clip.id, { sub_bottom: Number(e.target.value) })} />
           </label>
           <div className="row" style={{ gap: 8 }}>
-            <button type="button" className="btn btn-sm" onClick={() => setClips(cs => cs.map(c => ({ ...c, sub_bottom: clip.sub_bottom, style: clip.style, layout: clip.layout === 'track' ? c.layout : clip.layout, crop_x: clip.layout === 'fixed' ? clip.crop_x : c.crop_x })))}>
+            <button type="button" className="btn btn-sm" onClick={() => setClips(cs => cs.map(c => ({ ...c, sub_bottom: clip.sub_bottom, style: clip.style, layout: clip.layout === 'track' ? c.layout : clip.layout, crop_x: clip.layout === 'fixed' ? clip.crop_x : c.crop_x,
+              // Calques : même mise en page, sans les suivis ni les fenêtres (propres à ce moment).
+              composition: clip.layout === 'compose' && clip.composition && c.id !== clip.id
+                ? { ...clip.composition, layers: clip.composition.layers.map(l => ({ ...l, track: null, start: null, end: null })) } : c.composition })))}>
               Même style, cadrage et sous-titres pour tous
             </button>
           </div>

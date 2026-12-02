@@ -176,6 +176,7 @@ def run(job_id: str, mode: str = "full") -> None:
                 step_download(job)
                 step_transcribe(job)
                 step_analyze(job)
+                step_montage(job)
                 review = bool(job.get()["options"].get("review"))
                 if not review:
                     step_render(job)
@@ -349,3 +350,36 @@ def step_render(job: Job, only: str | None = None) -> None:
     if errors and len(errors) == len(job.get()["clips"]):
         raise render.RenderError(errors[0].get("error") or "Rendu impossible.")
     job.step("render", "done", 1.0, "Clips prêts" if not errors else f"{len(errors)} clip(s) en erreur")
+
+
+def step_montage(job: Job) -> None:
+    """Montage par calques proposé par l'IA pour chaque moment (réglage « montage_auto », avec une clé Anthropic). Un
+    moment dont le montage rate garde son cadrage simple : le projet continue."""
+    from . import montage
+    key = store.secret("anthropic_key")
+    settings = store.raw_settings()
+    j = job.get()
+    if not key or not settings.get("montage_auto") or not j.get("clips") or all(c.get("composition") for c in j["clips"]):
+        return
+    video = job.dir / "proxy.mp4" if (job.dir / "proxy.mp4").exists() else source_file(job.dir)
+    if not video:
+        return
+    words = (store.read_json(job.id, "transcript.json", {}) or {}).get("words") or []
+    model = settings.get("model_montage") or "claude-sonnet-5-5"
+    clips = [c for c in j["clips"] if not c.get("composition")]
+    for n, clip in enumerate(clips):
+        job.step("analyze", "running", 0.6 + 0.4 * n / len(clips), f"Montage IA : moment {n + 1}/{len(clips)}")
+        try:
+            comp, usage = montage.for_clip(key, model, "medium", j, clip, video, words, montage.template_list())
+        except Exception as e:  # noqa: BLE001
+            print(f"[montage] {clip['id']} : {e}", flush=True)
+            continue
+        costs.record("montage", usage, job.id)
+
+        def put(jj: dict, cid: str = clip["id"], comp: dict = comp) -> None:
+            for c in jj["clips"]:
+                if c["id"] == cid:
+                    c["composition"] = comp
+                    c["layout"] = "compose"
+        job.update(put)
+    job.step("analyze", "done", 1.0, f"{len(j['clips'])} moments montés")

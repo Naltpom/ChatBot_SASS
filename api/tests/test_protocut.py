@@ -441,7 +441,8 @@ async def test_review_editor_draft_and_finalize(pc):
         assert clips[0]["title"] == "Un" and clips[0]["crop_x"] == 0.3 and clips[0]["sub_bottom"] == 0.6
         assert clips[1]["target"]["x"] == 0.4 and all(x["status"] == "draft" for x in clips)
         bad = {"clips": [{"start": 200, "end": 230, "layout": "track"}]}
-        assert (await c.put(f"{BASE}/jobs/{jid}/draft", json=bad)).status_code == 422
+        assert (await c.put(f"{BASE}/jobs/{jid}/draft", json=bad)).status_code == 200    # brouillon : on n'a pas encore touché la cible
+        assert (await c.post(f"{BASE}/jobs/{jid}/finalize", json=bad)).status_code == 422  # validation : il la faut
         assert (await c.put(f"{BASE}/jobs/{jid}/draft", json={"clips": [{"start": 290, "end": 400}]})).status_code == 422
         r = await c.post(f"{BASE}/jobs/{jid}/finalize", json=body)
         assert r.status_code == 200 and pc[-1] == (jid, "finalize")
@@ -474,3 +475,82 @@ def test_subtitle_placement_margins():
     assert margins({"sub_bottom": 0.5, "sub_side": 0.1, "hook_top": 0.2}, {}) == (960, 108, 384)
     ass = build_ass([{"w": "Salut", "s": 1, "e": 1.4}], 0, 5, "karaoke", "Hook", {"sub_bottom": 0.5})
     assert "Style: Cap," in ass and ",2,151,151,960,1" in ass
+
+
+LAYERED = {"template": "incrustation", "background": {"type": "fill", "color": "#000000"}, "layers": [
+    {"id": "l1", "name": "Jeu", "src": {"x": 0, "y": 0, "w": 1, "h": 1}, "dst": {"x": 0, "y": 0, "w": 1, "h": 1}},
+    {"id": "l2", "name": "Moto", "src": {"x": 0.9, "y": 0.2, "w": 0.5, "h": 0.3}, "dst": {"x": 0.1, "y": 0.6, "w": 0.5, "h": 0.2},
+     "shape": "triangle", "enter": "pop", "exit": "boing", "start": 4, "end": 12,
+     "track": {"t": 105, "points": [[104, 0.5, 0.4], [106, 1.7, 0.5]]}}]}
+
+
+@pytest.mark.asyncio
+async def test_composition_saved_checked_and_ai_montage(pc, monkeypatch):
+    """Calques : composition vérifiée et bornée à l'enregistrement, modèle avec visage, suivi, montage par l'IA (coût compté)."""
+    from src.protocut import costs, montage, reframe, store
+    job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 300, "title": "V"}, {"review": True})
+    jid = job["id"]
+    store.update_job(jid, lambda j: j.update(status="review", media={"width": 1920, "height": 1080, "duration": 300},
+                                             clips=[{"id": "c1", "start": 100, "end": 130, "title": "Un", "status": "draft"}]))
+    (store.job_dir(jid) / "proxy.mp4").write_bytes(b"x")
+    async with _client() as c:
+        r = await c.put(f"{BASE}/jobs/{jid}/draft", json={"clips": [{"id": "c1", "start": 100, "end": 130, "layout": "compose", "composition": LAYERED}]})
+        assert r.status_code == 200, r.text
+        comp = r.json()["clips"][0]["composition"]
+        moto = comp["layers"][1]
+        assert moto["shape"] == "rect" and moto["enter"] == "pop" and moto["exit"] == "cut"       # valeurs inconnues remplacées
+        assert moto["src"]["x"] == 0.9 and moto["src"]["w"] <= 0.1 + 1e-9                           # zone gardée dans l'image
+        assert moto["track"]["points"][1][1] == 1.0 and moto["start"] == 4                          # centres bornés
+        # Modèle : la tête va sur le visage trouvé dans le moment.
+        monkeypatch.setattr(montage, "frames", lambda v, a, b, n=5: [(a, b"jpg")])
+        monkeypatch.setattr(montage, "faces", lambda imgs: [(imgs[0][0], [[0.1, 0.1, 0.1, 0.2]])])
+        r = await c.post(f"{BASE}/jobs/{jid}/clips/c1/template", json={"name": "facecam_haut"})
+        head = r.json()["composition"]["layers"][1]
+        assert r.status_code == 200 and head["name"] == "Tête" and head["src"]["x"] < 0.2
+        # Suivi d'une zone (sur la copie légère).
+        seen = {}
+        def fake_track(video, start, end, t0, box, fps=5.0):
+            seen.update(video=video.name, t0=t0, box=box)
+            return {"points": [[t0, 0.5, 0.5]], "window": [t0, t0 + 3]}
+        monkeypatch.setattr(reframe, "track_object", fake_track)
+        r = await c.post(f"{BASE}/jobs/{jid}/track", json={"t": 110, "box": {"x": 0.4, "y": 0.4, "w": 0.2, "h": 0.2}, "start": 100, "end": 130})
+        assert r.json()["window"] == [110, 113] and seen["video"] == "proxy.mp4"
+        # Montage par l'IA : sans clé → 409 ; avec clé → composition + coût relevé (outil « montage »).
+        assert (await c.post(f"{BASE}/jobs/{jid}/clips/c1/montage")).status_code == 409
+        await c.put(f"{BASE}/settings", json={"anthropic_key": "sk-ant-test-0123456789"})
+        calls = []
+        def fake_for_clip(key, model, effort, job, clip, video, words, templates):
+            calls.append((key, model, clip["id"]))
+            return LAYERED, {"model": model, "input_tokens": 1000, "output_tokens": 100, "cache_read": 0, "cache_write": 0, "usd": 0.003}
+        monkeypatch.setattr(montage, "for_clip", fake_for_clip)
+        r = await c.post(f"{BASE}/jobs/{jid}/clips/c1/montage")
+        assert r.status_code == 200 and r.json()["composition"]["template"] == "incrustation"
+        assert calls == [("sk-ant-test-0123456789", "claude-sonnet-5-5", "c1")]
+        assert costs.of_job(jid)["by_tool"]["montage"]["calls"] == 1
+        # Validation : cadrage « compose » sans calque refusé.
+        empty = {"clips": [{"id": "c1", "start": 100, "end": 130, "layout": "compose", "composition": {"layers": []}}]}
+        assert (await c.post(f"{BASE}/jobs/{jid}/finalize", json=empty)).status_code == 422
+
+
+def test_pipeline_montage_per_clip(pc, monkeypatch):
+    """Montage automatique après la sélection : chaque moment passe en calques ; un échec garde le cadrage simple."""
+    from src.protocut import montage, pipeline, store
+    store.save_settings({"anthropic_key": "sk-ant-test-0123456789"})
+    jid = store.new_job({"kind": "url", "url": "https://x.test/v"}, {"review": True})["id"]
+    store.update_job(jid, lambda j: j.update(media={"width": 1920, "height": 1080}, clips=[
+        {"id": "c1", "start": 0, "end": 30, "layout": "auto"}, {"id": "c2", "start": 40, "end": 70, "layout": "auto"}]))
+    (store.job_dir(jid) / "proxy.mp4").write_bytes(b"x")
+
+    def fake(key, model, effort, job, clip, video, words, templates):
+        if clip["id"] == "c2":
+            raise RuntimeError("raté")
+        return LAYERED, {"model": model, "input_tokens": 10, "output_tokens": 10, "cache_read": 0, "cache_write": 0, "usd": 0.0}
+    monkeypatch.setattr(montage, "for_clip", fake)
+    pipeline.step_montage(pipeline.Job(jid))
+    c1, c2 = store.raw_job(jid)["clips"]
+    assert c1["layout"] == "compose" and c1["composition"]["template"] == "incrustation"
+    assert c2["layout"] == "auto" and not c2.get("composition")
+    store.save_settings({"montage_auto": False})
+    store.update_job(jid, lambda j: j["clips"][0].pop("composition"))
+    pipeline.step_montage(pipeline.Job(jid))
+    assert not store.raw_job(jid)["clips"][0].get("composition")

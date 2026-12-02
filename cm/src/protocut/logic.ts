@@ -5,7 +5,7 @@ export const STEPS = [
 ] as const
 
 export const STYLE_LABEL = { karaoke: 'Karaoké', pop: 'Pop', sobre: 'Sobre' } as const
-export const LAYOUT_LABEL = { auto: 'Suit le visage', center: 'Centre', left: 'Gauche', right: 'Droite', blur: 'Fond flou', fixed: 'Cadre fixe', track: 'Suit une cible' } as const
+export const LAYOUT_LABEL = { auto: 'Suit le visage', center: 'Centre', left: 'Gauche', right: 'Droite', blur: 'Fond flou', fixed: 'Cadre fixe', track: 'Suit une cible', compose: 'Calques' } as const
 export const DURATIONS: [string, number, number][] = [['15–30 s', 15, 30], ['20–60 s', 20, 60], ['30–90 s', 30, 90]]
 
 /** 75 → « 1:15 », 3725 → « 1:02:05 ». */
