@@ -478,7 +478,10 @@ class Adapter(PlatformAdapter):
             await cm.upsert_video(db, "instagram", acc.id, str(m["id"]), title=m.get("caption"), url=m.get("permalink"),
                                   thumbnail_url=m.get("thumbnail_url"), published_at=cm._parse_time(m.get("timestamp")),
                                   views=v, likes=cm._num(m.get("like_count")), comments=cm._num(m.get("comments_count")),
-                                  shares=cm._num(insights.get("shares")), saves=cm._num(insights.get("saved")))
+                                  shares=cm._num(insights.get("shares")), saves=cm._num(insights.get("saved")),
+                                  reach=cm._num(insights.get("reach")),
+                                  avg_watch_ms=cm._num(insights.get("ig_reels_avg_watch_time")),
+                                  interactions=cm._num(insights.get("total_interactions")))
         acc.username = prof.get("username") or acc.username
         acc.name = prof.get("name") or acc.name
         acc.profile_picture_url = prof.get("profile_picture_url") or acc.profile_picture_url

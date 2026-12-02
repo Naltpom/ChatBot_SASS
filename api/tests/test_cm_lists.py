@@ -305,13 +305,16 @@ async def test_instagram_insights_fall_back_metric_by_metric(monkeypatch):
 
     async def fake(method, url, token=None, params=None, data=None):
         asked.append(params["metric"])
-        if "," in params["metric"] or params["metric"] == "views":
+        if "," in params["metric"] or params["metric"] in ("views", "ig_reels_avg_watch_time", "total_interactions"):
             raise ig.InstagramError("ig_100", "metric not supported", 400)
         return {"data": [{"name": params["metric"], "values": [{"value": {"shares": 7, "saved": 3, "plays": 4200}[params["metric"]]}]}]}
     monkeypatch.setattr(ig, "_request", fake)
     got = await ig.media_insights("tok", "m1")
     assert got["views"] == 4200 and got["shares"] == 7 and got["saved"] == 3
     assert asked[0] == "views,shares,saved,reach"
+    # Chiffres des bilans demandés à part (jamais dans la requête principale), puis chacun seul.
+    assert asked[-3:] == ["ig_reels_avg_watch_time,total_interactions", "ig_reels_avg_watch_time", "total_interactions"]
+    assert "ig_reels_avg_watch_time" not in got
 
 
 @pytest.mark.real_db

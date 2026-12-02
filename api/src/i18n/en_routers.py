@@ -232,6 +232,8 @@ EN = {
     "Compte à reconnecter (page Comptes).": "Account needs to be reconnected (Accounts page).",
     "Échec côté routine": "Failed on the routine side",
     "Pièce jointe : Instagram seulement.": "Attachments: Instagram only.",
+    "Compte Instagram introuvable.": "Instagram account not found.",
+    "external_id : 200 identifiants au plus.": "external_id: 200 ids max.",
     "Instagram seulement.": "Instagram only.",
     "Écrivez le commentaire.": "Write the comment.",
     "Instagram n'a pas rendu l'identifiant du commentaire.": "Instagram did not return the comment id.",

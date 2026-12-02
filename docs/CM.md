@@ -925,6 +925,13 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   compte sous son Reel, épinglé si Instagram l'accepte, enregistré comme écrit par le compte) ; `author_id` sur chaque
   commentaire ; `POST /inbox/conversations/{id}/send` accepte aussi `attachment` ; sonde `features.dm_routine` de
   `GET /config`. Contrat : docs/CM_ROUTINES.md §5 quater.
+- Bilans des routines (02/12/2026, migration `c1a0de5e5534`) : `cm_videos.reach`, `avg_watch_ms`
+  (`ig_reels_avg_watch_time`), `interactions` (`total_interactions`) relevés pour les Reels (requête Instagram à part,
+  coupée 24 h après 20 refus de suite) et rendus par `GET /videos` (+ `ref` du post, filtre `external_id=`) et la
+  fiche ; `GET /accounts/instagram/{id}/audience` (`online_followers`, fuseau du Pacifique, gardé 24 h) ;
+  `GET /accounts/instagram/{id}/copyright?days=|media_id=` (`copyright_check_information` : son coupé, vidéo bloquée ;
+  appel séparé du relevé, liste relue sans le champ s'il est refusé, gardé 10 min) ; sondes `features.stats_v2` et
+  `features.copyright_check`. Contrat : docs/CM_ROUTINES.md §11.
 - Sans permission : message « permission en attente » (403 `permission_pending`), jamais d'échec silencieux.
 - Qui a aimé un commentaire : aucune API ne le donne. Relecture auto toutes les 15 min ; commentaires supprimés à la
   déconnexion et après 12 mois ; messages privés jamais stockés.
