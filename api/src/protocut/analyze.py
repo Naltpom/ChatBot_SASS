@@ -49,6 +49,7 @@ Règles :
 - start et end sont des secondes prises dans la transcription : start = début d'une ligne, end = fin d'une ligne ;
 - chaque clip dure entre la durée minimale et la durée maximale demandées ; les clips ne se chevauchent pas ;
 - titre, accroche, légende et hashtags sont dans la langue de la vidéo ; l'accroche ne répète pas mot pour mot la première phrase ;
+- 3 à 5 hashtags précis par clip, jamais plus de 5 (TikTok refuse au-delà), aucun dans la légende ;
 - note honnêtement : un moment moyen a un score moyen. Classe les clips du meilleur au moins bon."""
 
 
@@ -314,7 +315,7 @@ def finalize(raw: dict, segments: list[dict], opts: dict, duration: float) -> li
         s, e = r
         if any(s < o["end"] - 1 and e > o["start"] + 1 for o in out):
             continue
-        tags = [t if t.startswith("#") else f"#{t}" for t in (c.get("hashtags") or []) if t.strip()][:8]
+        tags = [t if t.startswith("#") else f"#{t}" for t in (c.get("hashtags") or []) if t.strip()][:5]   # TikTok : 5 au plus
         out.append({"id": f"c{len(out) + 1}", "start": s, "end": e, "title": (c.get("title") or "")[:80],
                     "hook": (c.get("hook") or "")[:70], "reason": c.get("reason") or "", "score": int(c.get("score") or 0),
                     "caption": c.get("caption") or "", "hashtags": [t.replace(" ", "") for t in tags],
