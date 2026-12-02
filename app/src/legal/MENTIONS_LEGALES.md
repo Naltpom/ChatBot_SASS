@@ -8,7 +8,7 @@ Le site **chapote.fr** et le service **Chapote** (ci-après « le Service ») so
 
 - **Éditeur :** Nathan Provost, personne physique (particulier, non immatriculé au registre national des entreprises)
 - **Adresse :** 1 rue du Danube, 78990 Élancourt, France
-- **Adresse e‑mail de contact :** contact@chapote.fr
+- **Adresse e‑mail de contact :** legal@chapote.fr
 
 ## Directeur de la publication
 

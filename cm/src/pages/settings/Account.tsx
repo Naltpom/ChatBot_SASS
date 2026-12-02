@@ -11,7 +11,7 @@ import { useSession } from '../../session'
 import { t } from '../../i18n'
 import { SetHead } from './shared'
 
-const PRIVACY_EMAIL = 'contact@chapote.fr'
+const PRIVACY_EMAIL = 'rgpd@chapote.fr'
 type Note = { kind: 'ok' | 'err'; text: string } | null
 
 export default function Account() {
