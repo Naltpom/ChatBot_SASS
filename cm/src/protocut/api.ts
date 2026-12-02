@@ -15,6 +15,7 @@ export interface Settings {
   model: string; effort: string; whisper_model: string; language: string; max_source_min: number
   clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout; instructions: string
   has_key: boolean; key_hint: string | null; has_cookies: boolean; has_proxy: boolean
+  pc_url: string; pc_always: boolean; has_pc_token: boolean
   models: string[]; whisper_models: string[]
 }
 export interface Status { tools: Record<string, boolean>; ready: boolean; disk: { free_gb: number; total_gb: number } | null; dir: string }
@@ -52,8 +53,9 @@ export interface Segment { s: number; e: number; t: string }
 
 export const getStatus = () => call<Status>(`${BASE}/status`)
 export const getSettings = () => call<Settings>(`${BASE}/settings`)
-export const saveSettings = (patch: Partial<Settings> & { anthropic_key?: string; cookies?: string; proxy?: string }) =>
+export const saveSettings = (patch: Partial<Settings> & { anthropic_key?: string; cookies?: string; proxy?: string; pc_token?: string }) =>
   send<Settings>('PUT', '/settings', patch)
+export const testPc = () => send<{ ok: boolean; error?: string; yt_dlp?: string; missing?: string[] }>('POST', '/settings/test-pc')
 export const testKey = () => send<{ ok: boolean; error?: string; model?: string; name?: string }>('POST', '/settings/test-key')
 
 export interface SearchQuery { q: string; sort: 'views' | 'relevance' | 'date'; cc: boolean; duration: 'any' | 'short' | 'medium' | 'long'; upload: 'any' | 'today' | 'week' | 'month' | 'year' }

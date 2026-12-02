@@ -30,7 +30,16 @@ Volume `proto_cut` monté sur `PROTO_CUT_DIR=/app/proto_cut` : `settings.json`, 
 analysis.json, clips/<cid>/clip.mp4, poster.jpg, hyperframes.zip, log.txt), `models/` (Whisper). Les 40 projets les
 plus récents sont gardés (`PROTO_CUT_KEEP_JOBS`). Autres variables : `PROTO_CUT_MAX_MIN` (90), `PROTO_CUT_MAX_UPLOAD_MB` (2048).
 
-## YouTube depuis le serveur
+## YouTube depuis le serveur : relais par le PC
+
+YouTube refuse souvent les IP de serveurs (« confirmez que vous n'êtes pas un robot »), pas une connexion de particulier.
+**Relais par mon PC** (Réglages) : le serveur de voix du PC de Nathan (dépôt claude-cloud, `scripts/relais_video.py`, routes
+`/relais/…` derrière son tunnel) télécharge avec yt-dlp, Proto Cut récupère le fichier puis le fait effacer. Adresse du PC +
+jeton dédié (`python3 scripts/relais_video.py jeton` sur le PC), chiffré ici. Par défaut le PC ne sert que quand YouTube refuse
+le serveur (fiche et téléchargement) ; « Toujours télécharger par le PC » le force. Sur le PC, une fois :
+`.venv-qwen\Scripts\pip install -U "yt-dlp[default]" deno`, puis relancer le serveur de voix.
+
+## Autres solutions
 
 YouTube demande souvent aux IP de serveurs de « confirmer qu'on n'est pas un robot ». Réglages → Accès à YouTube :
 cookies.txt d'un compte dédié et/ou proxy (chiffrés). Sinon : lien d'un autre site ou import du fichier.

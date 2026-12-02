@@ -256,3 +256,47 @@ async def test_trending_needs_a_connected_channel(pc):
         r = await c.get(f"{BASE}/trending?region=FR")
         assert r.status_code == 409 and "Connectez une chaîne YouTube" in r.json()["detail"]
         assert (await c.get(f"{BASE}/trending?region=france")).status_code == 422
+
+
+def test_download_falls_back_to_pc_when_youtube_blocks(pc, monkeypatch, tmp_path):
+    """YouTube refuse le serveur → le PC télécharge, cm rapatrie le fichier puis le fait effacer ; sans relais : l'erreur."""
+    from src.protocut import source, store
+    calls = []
+
+    def blocked(url, dest, progress):
+        raise source.SourceError(source.BLOCKED_HINT)
+    monkeypatch.setattr(source, "_download_local", blocked)
+    with pytest.raises(source.SourceError):
+        source.download("https://youtu.be/x", tmp_path / "source.mp4", lambda *a: None)
+
+    store.save_settings({"pc_url": "https://pc.test", "pc_token": "SECRETPC"})
+    states = iter([{"etat": "en_cours", "progres": 0.5}, {"etat": "fini", "taille": 6}])
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append((req.method, req.url.path, req.headers.get("authorization")))
+        if req.method == "POST":
+            return httpx.Response(202, json={"id": "a" * 32, "etat": "attente"})
+        if req.url.path.endswith("/video"):
+            return httpx.Response(200, content="vidéo".encode())
+        if req.method == "DELETE":
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(200, json=next(states))
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(httpx, "request", lambda *a, **k: httpx.Client(transport=transport).request(*a, **{x: y for x, y in k.items() if x != "timeout"}))
+    monkeypatch.setattr(httpx, "stream", lambda *a, **k: httpx.Client(transport=transport).stream(*a, **{x: y for x, y in k.items() if x != "timeout"}))
+    monkeypatch.setattr(source.time, "sleep", lambda s: None)
+    out = source.download("https://youtu.be/x", tmp_path / "source.mp4", lambda *a: None)
+    assert out.read_bytes() == "vidéo".encode()
+    assert [c[:2] for c in calls] == [("POST", "/relais/telechargements"), ("GET", f"/relais/telechargements/{'a' * 32}"),
+                                      ("GET", f"/relais/telechargements/{'a' * 32}"), ("GET", f"/relais/telechargements/{'a' * 32}/video"),
+                                      ("DELETE", f"/relais/telechargements/{'a' * 32}")]
+    assert all(c[2] == "Bearer SECRETPC" for c in calls)
+    assert store.public_settings()["has_pc_token"] and "SECRETPC" not in json.dumps(store.public_settings())
+
+
+@pytest.mark.asyncio
+async def test_pc_url_must_be_https(pc):
+    async with _client() as c:
+        assert (await c.put(f"{BASE}/settings", json={"pc_url": "http://pc.test"})).status_code == 422
+        r = await c.put(f"{BASE}/settings", json={"pc_url": "https://pc.test/", "pc_always": True})
+        assert r.json()["pc_url"] == "https://pc.test" and r.json()["pc_always"] is True

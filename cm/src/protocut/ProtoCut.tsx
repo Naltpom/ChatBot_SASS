@@ -11,6 +11,7 @@ import type { JobSummary, Options, SearchItem, SearchQuery, Settings, Source, St
 import { STEPS, THEMES, ago, themeQuery, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl } from './logic'
 import { Heatmap, OptionsForm, SourceCard, usePoll } from './parts'
 import './protocut.css'
+import '../pages/settings/notifications.css'   // interrupteur .nt-switch
 
 type Tab = 'nouveau' | 'projets' | 'reglages'
 
@@ -359,6 +360,8 @@ function SettingsTab() {
         </label>
       </section>
 
+      <PcRelay s={s} save={save} />
+
       <section className="card col" aria-labelledby="pc-yt">
         <h2 id="pc-yt" className="pc-h2">Accès à YouTube</h2>
         <p className="small muted">Depuis un serveur, YouTube demande souvent de « confirmer que vous n'êtes pas un robot ». Deux options : les cookies
@@ -395,5 +398,53 @@ function SettingsTab() {
         </section>
       )}
     </div>
+  )
+}
+
+/** Relais par le PC de Nathan : YouTube refuse les serveurs, pas sa connexion (claude-cloud, scripts/relais_video.py). */
+function PcRelay({ s, save }: { s: Settings; save: (p: Parameters<typeof api.saveSettings>[0], ok?: string) => Promise<boolean> }) {
+  const run = useAdmin()
+  const [url, setUrl] = useState(s.pc_url || '')
+  const [token, setToken] = useState('')
+  const [test, setTest] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [busyTest, setBusyTest] = useState(false)
+  const ready = !!s.pc_url && s.has_pc_token
+  const check = async () => {
+    setBusyTest(true); setTest(null)
+    try {
+      const r = await run(api.testPc)
+      setTest(r.ok ? { kind: 'ok', text: `Le PC répond (yt-dlp ${r.yt_dlp}).${r.missing?.length ? ` Manque : ${r.missing.join(', ')}.` : ''}` }
+        : { kind: 'err', text: r.error || `Manque sur le PC : ${(r.missing || []).join(', ')}.` })
+    } catch (e) { setTest({ kind: 'err', text: errorText(e) }) } finally { setBusyTest(false) }
+  }
+  return (
+    <section className="card col" aria-labelledby="pc-relay">
+      <h2 id="pc-relay" className="pc-h2">Relais par mon PC</h2>
+      <p className="small muted">YouTube refuse ce serveur mais pas la connexion de ton PC : quand il bloque, le PC (serveur de voix allumé)
+        télécharge la vidéo, puis Proto Cut la récupère. Jeton : <code>python3 scripts/relais_video.py jeton</code> sur le PC.</p>
+      <span className="row" style={{ gap: 8 }}>
+        {ready ? <Pill tone="ok" dot>Relais configuré</Pill> : <Pill tone="muted">Relais non configuré</Pill>}
+      </span>
+      <label className="field">Adresse du PC
+        <input className="input" type="url" inputMode="url" placeholder="https://msi.tail99f7c7.ts.net" value={url} onChange={e => setUrl(e.target.value)} />
+      </label>
+      <label className="field">Jeton du relais
+        <input className="input" type="password" autoComplete="off" placeholder={s.has_pc_token ? 'Remplacer le jeton' : 'Jeton affiché par le PC'}
+               value={token} onChange={e => setToken(e.target.value)} />
+      </label>
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn btn-sm btn-primary" type="button" disabled={!url.trim() || (!token.trim() && !s.has_pc_token)}
+                onClick={async () => { if (await save({ pc_url: url.trim(), ...(token.trim() ? { pc_token: token.trim() } : {}) }, 'Relais enregistré.')) setToken('') }}>Enregistrer</button>
+        {ready && <button className="btn btn-sm" type="button" onClick={check} disabled={busyTest}>{busyTest ? 'Test…' : 'Tester le PC'}</button>}
+        {ready && <button className="btn btn-sm btn-ghost btn-danger" type="button" onClick={() => save({ pc_url: '', pc_token: '', pc_always: false }, 'Relais retiré.')}>Retirer</button>}
+      </div>
+      {test && <Msg kind={test.kind}>{test.text}</Msg>}
+      {ready && (
+        <label className="row-nw" style={{ gap: 10 }}>
+          <input type="checkbox" role="switch" className="nt-switch" checked={s.pc_always} onChange={e => save({ pc_always: e.target.checked })} />
+          <span className="small">Toujours télécharger par le PC <span className="muted">(sinon : seulement quand YouTube refuse le serveur)</span></span>
+        </label>
+      )}
+    </section>
   )
 }

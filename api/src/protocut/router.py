@@ -3,6 +3,7 @@
 - `GET  /status`                        : outils présents (ffmpeg, yt-dlp, Whisper, OpenCV, SDK Anthropic).
 - `GET  /settings` · `PUT /settings`    : réglages ; la clé Anthropic, les cookies et le proxy ne ressortent jamais.
 - `POST /settings/test-key`             : vérifie la clé Anthropic enregistrée.
+- `POST /settings/test-pc`              : le relais du PC répond-il (claude-cloud scripts/relais_video.py) ?
 - `GET  /search?q=&sort=&cc=&duration=&upload=` : recherche YouTube (Creative Commons par défaut, triée par vues).
 - `GET  /trending?region=FR&category=0&long_only=` : vidéos populaires du moment (API YouTube, chaîne connectée dans cm).
 - `POST /probe {url}`                   : fiche d'une vidéo (vues, licence, moments les plus revus) sans la télécharger.
@@ -91,6 +92,9 @@ class SettingsIn(BaseModel):
     max_sec: Optional[int] = Field(None, ge=10, le=180)
     style: Optional[Style] = None
     layout: Optional[Layout] = None
+    pc_url: Optional[str] = Field(None, max_length=300)
+    pc_token: Optional[str] = Field(None, max_length=200)
+    pc_always: Optional[bool] = None
 
 
 @router.get("/settings")
@@ -105,6 +109,10 @@ async def put_settings(body: SettingsIn, user: User = Admin):
         raise _err(422, "Modèle Claude inconnu.")
     if "whisper_model" in patch and patch["whisper_model"] not in config.MODELS_WHISPER:
         raise _err(422, "Modèle Whisper inconnu.")
+    if patch.get("pc_url"):
+        patch["pc_url"] = patch["pc_url"].strip().rstrip("/")
+        if not patch["pc_url"].startswith("https://"):
+            raise _err(422, "L'adresse du PC commence par https:// (tunnel du serveur de voix).")
     key = (patch.get("anthropic_key") or "").strip()
     if key and not key.startswith("sk-ant-"):
         raise _err(422, "Une clé Anthropic commence par « sk-ant- ».")
@@ -118,6 +126,18 @@ async def test_key(user: User = Admin):
         return {"ok": False, "error": "Aucune clé enregistrée."}
     from . import analyze
     return await asyncio.to_thread(analyze.test_key, key, store.raw_settings().get("model") or "claude-opus-5-5")
+
+
+@router.post("/settings/test-pc")
+async def test_pc(user: User = Admin):
+    """Le PC répond-il, avec yt-dlp, ffmpeg et Deno ?"""
+    from . import source
+    try:
+        r = await asyncio.to_thread(source.pc_ping)
+    except source.SourceError as e:
+        return {"ok": False, "error": str(e)}
+    missing = [n for n, k in (("yt-dlp", "yt_dlp"), ("ffmpeg", "ffmpeg"), ("Deno", "deno")) if not r.get(k)]
+    return {"ok": not missing or missing == ["Deno"], "yt_dlp": r.get("yt_dlp"), "missing": missing}
 
 
 # --------------------------------------------------------------------------- recherche et fiche

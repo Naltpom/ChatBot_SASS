@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import os
 import tempfile
+import time
 import urllib.parse
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,8 +22,8 @@ class SourceError(Exception):
     """Erreur lisible par une personne (affichée telle quelle sur la page)."""
 
 
-BLOCKED_HINT = ("YouTube refuse ce serveur (« confirmez que vous n'êtes pas un robot »). Ajoutez des cookies YouTube "
-                "ou un proxy dans les réglages de Proto Cut, ou importez le fichier vidéo depuis votre téléphone.")
+BLOCKED_HINT = ("YouTube refuse ce serveur (« confirmez que vous n'êtes pas un robot »). Branchez le relais par votre PC, "
+                "ou ajoutez des cookies YouTube ou un proxy dans les réglages de Proto Cut, ou importez le fichier depuis le téléphone.")
 
 SORTS = {"relevance": 0, "date": 2, "views": 3}
 DURATIONS = {"any": 0, "short": 1, "long": 2, "medium": 3}
@@ -143,34 +144,36 @@ def _license(info: dict) -> Optional[str]:
     return None
 
 
-def probe(url: str) -> dict:
-    """Fiche d'une vidéo, sans la télécharger."""
-    if not url.startswith(("http://", "https://")):
-        raise SourceError("Collez une adresse qui commence par https://")
+def _probe_local(url: str) -> dict:
     with _ydl({"skip_download": True, "noplaylist": True}) as ydl:
         info = ydl.extract_info(url, download=False)
     if not info:
         raise SourceError("Vidéo introuvable.")
     if info.get("_type") == "playlist":
         raise SourceError("C'est une liste de lecture : collez le lien d'une seule vidéo.")
-    hm = heatmap_of(info)
+    return normalize(info, url)
+
+
+def normalize(info: dict, url: str) -> dict:
+    """Fiche commune (yt-dlp local ou relais du PC, qui rend déjà ces champs)."""
+    hm = heatmap_of(info) if info.get("heatmap") and isinstance(info["heatmap"][0], dict) else (info.get("heatmap") or [])
     return {
-        "kind": "url", "url": info.get("webpage_url") or url, "id": info.get("id"),
+        "kind": "url", "url": info.get("webpage_url") or info.get("url") or url, "id": info.get("id"),
         "extractor": info.get("extractor_key") or info.get("extractor"),
         "title": info.get("title"), "channel": info.get("channel") or info.get("uploader"),
-        "duration": info.get("duration"), "views": info.get("view_count"), "likes": info.get("like_count"),
-        "comments": info.get("comment_count"), "upload_date": info.get("upload_date"),
+        "duration": info.get("duration"), "views": info.get("view_count", info.get("views")),
+        "likes": info.get("like_count", info.get("likes")), "comments": info.get("comment_count", info.get("comments")),
+        "upload_date": info.get("upload_date"),
         "license": _license(info), "language": info.get("language"), "thumbnail": _thumb(info),
         "heatmap": hm, "peaks": peaks(hm),
-        "chapters": [{"start": c.get("start_time"), "end": c.get("end_time"), "title": c.get("title")}
+        "chapters": [{"start": c.get("start_time", c.get("start")), "end": c.get("end_time", c.get("end")), "title": c.get("title")}
                      for c in (info.get("chapters") or [])][:60],
         "description": (info.get("description") or "")[:1500],
         "tags": (info.get("tags") or [])[:20],
     }
 
 
-def download(url: str, dest: Path, progress: Callable[[float, str], None]) -> Path:
-    """Télécharge la vidéo (1080p au plus, mp4) en `dest` ; progress(0-1, texte)."""
+def _download_local(url: str, dest: Path, progress: Callable[[float, str], None]) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     def hook(d: dict) -> None:
@@ -196,3 +199,110 @@ def download(url: str, dest: Path, progress: Callable[[float, str], None]) -> Pa
         if p.suffix in (".mp4", ".mkv", ".webm", ".mov") and not p.name.endswith(".part"):
             return p
     raise SourceError("Téléchargement terminé mais fichier introuvable.")
+
+
+# --------------------------------------------------------------------------- relais par le PC
+
+def pc_config() -> Optional[tuple[str, str]]:
+    url = (store.raw_settings().get("pc_url") or "").rstrip("/")
+    token = store.secret("pc_token")
+    return (url, token) if url and token else None
+
+
+def _pc(method: str, path: str, *, json_body: Optional[dict] = None, timeout: float = 60):
+    import httpx
+    cfg = pc_config()
+    if not cfg:
+        raise SourceError("Relais par le PC non configuré (Réglages de Proto Cut).")
+    url, token = cfg
+    try:
+        r = httpx.request(method, f"{url}{path}", headers={"Authorization": f"Bearer {token}"}, json=json_body, timeout=timeout)
+    except httpx.HTTPError as e:
+        raise SourceError("PC injoignable : vérifiez qu'il est allumé et que le serveur de voix tourne.") from e
+    if r.status_code == 401:
+        raise SourceError("Jeton du relais refusé par le PC (Réglages de Proto Cut).")
+    if r.status_code == 404 and path == "/relais/ping":
+        raise SourceError("Le serveur du PC n'a pas encore le relais : relancez le serveur de voix (mise à jour du dépôt).")
+    if r.status_code >= 400:
+        try:
+            detail = r.json().get("detail")
+        except ValueError:
+            detail = None
+        raise SourceError(f"PC : {detail or f'erreur {r.status_code}'}")
+    return r
+
+
+def pc_ping() -> dict:
+    return _pc("GET", "/relais/ping", timeout=20).json()
+
+
+def _probe_pc(url: str) -> dict:
+    return normalize(_pc("POST", "/relais/fiche", json_body={"url": url}, timeout=120).json(), url)
+
+
+def _download_pc(url: str, dest: Path, progress: Callable[[float, str], None]) -> Path:
+    """Le PC télécharge (sa connexion n'est pas bloquée), puis on rapatrie le fichier."""
+    import httpx
+    job = _pc("POST", "/relais/telechargements", json_body={"url": url}).json()
+    jid = job["id"]
+    while True:
+        st = _pc("GET", f"/relais/telechargements/{jid}").json()
+        if st["etat"] == "fini":
+            break
+        if st["etat"] == "erreur":
+            raise SourceError(f"PC : {st.get('erreur') or 'téléchargement raté'}")
+        progress(0.6 * (st.get("progres") or 0), "Téléchargement par le PC" + (" (en attente)" if st["etat"] == "attente" else ""))
+        time.sleep(2)
+    total = st.get("taille") or 0
+    base, token = pc_config()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    got = 0
+    with httpx.stream("GET", f"{base}/relais/telechargements/{jid}/video", headers={"Authorization": f"Bearer {token}"},
+                      timeout=httpx.Timeout(60, read=300)) as r:
+        if r.status_code != 200:
+            raise SourceError(f"PC : fichier indisponible (erreur {r.status_code}).")
+        with open(dest, "wb") as fh:
+            for chunk in r.iter_bytes(1024 * 1024):
+                fh.write(chunk)
+                got += len(chunk)
+                if total:
+                    progress(0.6 + 0.39 * got / total, f"Rapatriement depuis le PC : {got / 1e6:.0f} / {total / 1e6:.0f} Mo")
+    try:
+        _pc("DELETE", f"/relais/telechargements/{jid}", timeout=20)
+    except SourceError:
+        pass
+    return dest
+
+
+def _blocked(e: SourceError) -> bool:
+    return str(e) == BLOCKED_HINT
+
+
+def probe(url: str) -> dict:
+    """Fiche d'une vidéo, sans la télécharger : depuis le serveur, sinon par le PC quand YouTube refuse le serveur."""
+    if not url.startswith(("http://", "https://")):
+        raise SourceError("Collez une adresse qui commence par https://")
+    if pc_config() and store.raw_settings().get("pc_always"):
+        return _probe_pc(url)
+    try:
+        return _probe_local(url)
+    except SourceError as e:
+        if _blocked(e) and pc_config():
+            return _probe_pc(url)
+        raise
+
+
+def download(url: str, dest: Path, progress: Callable[[float, str], None]) -> Path:
+    """Télécharge la vidéo (1080p au plus, mp4) en `dest` ; progress(0-1, texte). Par le PC si c'est réglé ainsi, ou si
+    YouTube refuse le serveur et que le relais est configuré."""
+    if pc_config() and store.raw_settings().get("pc_always"):
+        return _download_pc(url, dest, progress)
+    try:
+        return _download_local(url, dest, progress)
+    except SourceError as e:
+        if _blocked(e) and pc_config():
+            for p in dest.parent.glob(dest.stem + ".*"):   # restes du premier essai
+                p.unlink(missing_ok=True)
+            progress(0.0, "YouTube refuse le serveur : téléchargement par le PC")
+            return _download_pc(url, dest, progress)
+        raise

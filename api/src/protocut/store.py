@@ -31,8 +31,10 @@ DEFAULTS: dict[str, Any] = {
     "style": "karaoke",
     "layout": "auto",
     "instructions": "",
+    "pc_url": "",        # relais par le PC (scripts/relais_video.py de claude-cloud), ex. https://msi.tail99f7c7.ts.net
+    "pc_always": False,  # vrai : toujours télécharger par le PC ; faux : seulement quand YouTube refuse le serveur
 }
-SECRET_FIELDS = ("anthropic_key", "cookies", "proxy")
+SECRET_FIELDS = ("anthropic_key", "cookies", "proxy", "pc_token")
 STALE_AFTER = 120   # s sans signe de vie : projet « interrompu »
 
 
@@ -99,7 +101,7 @@ def public_settings() -> dict:
     key = _dec(s.get("anthropic_key"))
     out.update({
         "has_key": bool(key), "key_hint": hint(key),
-        "has_cookies": bool(s.get("cookies")), "has_proxy": bool(s.get("proxy")),
+        "has_cookies": bool(s.get("cookies")), "has_proxy": bool(s.get("proxy")), "has_pc_token": bool(s.get("pc_token")),
         "models": config.MODELS_CLAUDE, "whisper_models": config.MODELS_WHISPER,
     })
     return out
