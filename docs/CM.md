@@ -825,6 +825,12 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   écrit au compte, lu par `GET /{ig}/conversations?user_id=` avant l'envoi) : le message arrive dans ses « demandes de
   messages » → réponse publique tirée de `public_replies_new` (si la règle en a) ; noté `first_contact` dans l'historique. Routes : `GET|POST /api/cm/inbox/keyword-rules`,
   `PATCH|DELETE …/{id}`, `GET …/{id}/sends`, `GET /api/cm/inbox/keyword?rule_id=`.
+- Routine (claude-cloud) : messages privés par id de la personne et commentaire d'appel, Instagram seulement, par la
+  connexion officielle du compte (`GET /inbox/dm/lookup` : conversation, fenêtre de 24 h, `follows` ;
+  `POST /inbox/dm/send` : texte ou pièce jointe image / PDF par lien ; `POST /inbox/media/comment` : commentaire du
+  compte sous son Reel, épinglé si Instagram l'accepte, enregistré comme écrit par le compte) ; `author_id` sur chaque
+  commentaire ; `POST /inbox/conversations/{id}/send` accepte aussi `attachment` ; sonde `features.dm_routine` de
+  `GET /config`. Contrat : docs/CM_ROUTINES.md §5 quater.
 - Sans permission : message « permission en attente » (403 `permission_pending`), jamais d'échec silencieux.
 - Qui a aimé un commentaire : aucune API ne le donne. Relecture auto toutes les 15 min ; commentaires supprimés à la
   déconnexion et après 12 mois ; messages privés jamais stockés.

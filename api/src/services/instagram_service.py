@@ -26,6 +26,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 from urllib.parse import urlencode
@@ -568,3 +569,72 @@ async def send_message(token: str, ig_user_id: str, recipient_id: str, text: str
     body = await _request("POST", _graph(f"/{ig_user_id}/messages"), token=token,
                           data={"recipient": json.dumps({"id": recipient_id}), "message": json.dumps({"text": text})})
     return str(body.get("message_id") or "")
+
+
+# --------------------------------------------------------------------------
+# Routine : messages privés par id de la personne, pièces jointes, commentaire d'appel sous ses propres Reels
+# (docs/CM_ROUTINES.md, « Messages privés et commentaire d'appel »)
+# --------------------------------------------------------------------------
+
+DM_LOOKUP_MAX = 50
+_NODE_ID = re.compile(r"[0-9A-Za-z_-]+")
+
+
+def _node(node_id) -> str:
+    """Id placé dans le CHEMIN d'un appel Graph : lettres, chiffres, « _ » et « - » seulement. Sinon un « / », « ? » ou
+    « # » choisirait un autre nœud ou d'autres paramètres avec le jeton du compte (les routeurs valident déjà ;
+    garde-fou du client)."""
+    s = str(node_id or "")
+    if not _NODE_ID.fullmatch(s):
+        raise InstagramError("invalid_id", "Identifiant Instagram invalide.", 400)
+    return s
+
+
+def _participant_ids(cv: dict) -> set[str]:
+    return {str(p.get("id")) for p in ((cv.get("participants") or {}).get("data") or [])
+            if isinstance(p, dict) and p.get("id")}
+
+
+async def conversation_with_messages(token: str, ig_user_id: str, user_id: str,
+                                     limit: int = DM_LOOKUP_MAX) -> tuple[Optional[str], list[dict]]:
+    """Conversation du compte avec une personne (son id Instagram, celui du commentaire) : (id, messages du plus
+    récent au plus ancien, pièces jointes comprises) ; (None, []) si elle n'a jamais écrit au compte. Seule une
+    conversation dont `user_id` est PARTICIPANT est retenue : jamais le fil d'une autre personne (filtre ignoré par
+    Graph, id d'un autre espace…), qui donnerait ses messages et sa fenêtre de 24 h."""
+    body = await _request("GET", _graph(f"/{_node(ig_user_id)}/conversations"), token=token, params={
+        "platform": "instagram", "user_id": str(user_id),
+        "fields": f"id,participants,messages.limit({int(limit)}){{id,message,from,created_time,attachments}}"})
+    who = str(user_id)
+    cv = next((c for c in (body.get("data") or []) if isinstance(c, dict) and who in _participant_ids(c)), None)
+    if cv is None:
+        return None, []
+    msgs = [m for m in ((cv.get("messages") or {}).get("data") or []) if isinstance(m, dict)]
+    return (str(cv.get("id")) if cv.get("id") else None), msgs
+
+
+async def user_follows_business(token: str, user_id: str) -> Optional[bool]:
+    """La personne suit-elle le compte ? (`is_user_follow_business` de l'API des profils : Instagram ne répond
+    qu'après son consentement, c.-à-d. après qu'elle a écrit au compte ; sinon erreur 230, levée ici.)"""
+    body = await _request("GET", _graph(f"/{_node(user_id)}"), token=token, params={"fields": "is_user_follow_business"})
+    v = body.get("is_user_follow_business")
+    return v if isinstance(v, bool) else None
+
+
+async def send_attachment(token: str, ig_user_id: str, recipient_id: str, kind: str, url: str) -> str:
+    """Message privé avec une pièce jointe par lien (`image`, `file` = PDF) : Instagram télécharge le fichier."""
+    body = await _request("POST", _graph(f"/{ig_user_id}/messages"), token=token, data={
+        "recipient": json.dumps({"id": recipient_id}),
+        "message": json.dumps({"attachment": {"type": kind, "payload": {"url": url}}})})
+    return str(body.get("message_id") or "")
+
+
+async def comment_media(token: str, media_id: str, text: str) -> str:
+    """Commentaire de premier niveau du compte sous l'une de ses publications → id du commentaire."""
+    body = await _request("POST", _graph(f"/{_node(media_id)}/comments"), token=token, data={"message": text})
+    return str(body.get("id") or "")
+
+
+async def pin_comment(token: str, comment_id: str) -> bool:
+    """Épingler un commentaire : non documenté par l'API Instagram (essai ; souvent refusé). Vrai si accepté."""
+    body = await _request("POST", _graph(f"/{_node(comment_id)}"), token=token, data={"is_pinned": "true"})
+    return bool(body.get("success"))

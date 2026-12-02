@@ -72,6 +72,7 @@ PENDING = {
     "messages_fb": "Permission Messenger (pages_messaging) pas encore accordée pour cette Page : reconnectez-la en "
                    "l'acceptant.",
     "dm_platform": "Messages privés : Instagram et Pages Facebook seulement.",
+    "routine_api": "Ce compte est géré par la routine : cm n'a pas d'accès à l'API Instagram pour cette action.",
 }
 
 
@@ -107,7 +108,7 @@ def comment_out(c: CmComment, names: dict) -> dict:
     return {"id": c.id, "platform": c.platform, "account_id": c.account_id,
             "account_name": names.get((c.platform, c.account_id)), "media_id": c.media_id,
             "video_title": c.video_title, "video_url": c.video_url, "external_id": c.external_id,
-            "parent_id": c.parent_external_id, "author": c.author, "text": c.text, "like_count": c.like_count,
+            "parent_id": c.parent_external_id, "author": c.author, "author_id": c.author_id, "text": c.text, "like_count": c.like_count,
             "published_at": cm.iso(c.published_at), "status": c.status, "reply_text": c.reply_text,
             "replied_at": cm.iso(c.replied_at), "private_replied_at": cm.iso(c.private_replied_at),
             "pending": (c.pending_action or {}).get("type"), "error": c.action_error,
@@ -360,10 +361,12 @@ async def account_of(db: AsyncSession, platform: str, account_id: int):
     return await db.get(model, account_id) if model else None
 
 
-def dm_window_open(messages: list[dict], me: str) -> bool:
-    """Instagram : on ne peut écrire que dans les 24 h qui suivent le dernier message de la personne."""
+def dm_window_open(messages: list[dict], me) -> bool:
+    """Instagram : on ne peut écrire que dans les 24 h qui suivent le dernier message de la personne. `me` : id du
+    compte, ou ses ids (Instagram : ig_user_id ET ig_app_user_id, ses messages pouvant porter l'un ou l'autre)."""
+    own = {str(me)} if isinstance(me, (str, int)) or me is None else {str(i) for i in me if i}
     for m in messages:
-        if str((m.get("from") or {}).get("id")) != str(me):
+        if str((m.get("from") or {}).get("id")) not in own:
             t = cm._parse_time(m.get("created_time"))
             return bool(t and utcnow() - t < DM_WINDOW)
     return False

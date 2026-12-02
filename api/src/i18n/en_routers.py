@@ -231,6 +231,12 @@ EN = {
     "Compte Instagram inconnu parmi vos comptes.": "Unknown Instagram account among your accounts.",
     "Compte à reconnecter (page Comptes).": "Account needs to be reconnected (Accounts page).",
     "Échec côté routine": "Failed on the routine side",
+    "Pièce jointe : Instagram seulement.": "Attachments: Instagram only.",
+    "Instagram seulement.": "Instagram only.",
+    "Écrivez le commentaire.": "Write the comment.",
+    "Instagram n'a pas rendu l'identifiant du commentaire.": "Instagram did not return the comment id.",
+    "Ce compte est géré par la routine : cm n'a pas d'accès à l'API Instagram pour cette action.":
+        "This account is managed by the routine: cm has no Instagram API access for this action.",
 
     # ---- routers/cm_invite_links.py
     "Trop de liens créés : réessayez dans une heure.": "Too many links created. Try again in an hour.",
