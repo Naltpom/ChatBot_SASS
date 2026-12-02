@@ -80,27 +80,28 @@ export function autoClips(duration: number | null | undefined, minSec: number): 
 }
 
 /** Thèmes de l'onglet « Nouveau » : un clic = les vidéos les plus vues du moment sur ce thème (recherche YouTube
- *  triée par vues ; « français » dans la requête, la recherche depuis le serveur ne suit pas le pays), sauf
- *  « Tendances » (classement des vidéos populaires de YouTube). */
-export const THEMES: { id: string; label: string; query?: string }[] = [
+ *  triée par vues), sauf « Tendances » (classement des vidéos populaires de YouTube, par pays). La recherche depuis le
+ *  serveur ne suit pas le pays : la langue passe par les mots de la requête (`fr` / `world`). */
+export type Lang = 'fr' | 'world'
+export const THEMES: { id: string; label: string; fr?: string; world?: string }[] = [
   { id: 'trend', label: '🔥 Tendances' },
-  { id: 'podcast', label: '🎙️ Podcasts', query: 'podcast français' },
-  { id: 'interview', label: '🎤 Interviews', query: 'interview français' },
-  { id: 'business', label: '💼 Business', query: 'entrepreneur business français' },
-  { id: 'ia', label: '🤖 IA et tech', query: 'intelligence artificielle' },
-  { id: 'argent', label: '💸 Argent', query: 'argent investissement' },
-  { id: 'motivation', label: '⚡ Motivation', query: 'motivation développement personnel' },
-  { id: 'humour', label: '😂 Humour', query: 'humour français stand up' },
-  { id: 'science', label: '🔬 Science', query: 'science vulgarisation' },
-  { id: 'histoire', label: '🏛️ Histoire', query: 'histoire documentaire' },
-  { id: 'debat', label: '🗣️ Débats', query: 'débat français' },
-  { id: 'sport', label: '⚽ Sport', query: 'sport français' },
-  { id: 'gaming', label: '🎮 Gaming', query: 'gaming français' },
-  { id: 'cuisine', label: '🍳 Cuisine', query: 'recette cuisine' },
-  { id: 'sante', label: '🧠 Santé', query: 'santé nutrition' },
-  { id: 'voyage', label: '✈️ Voyage', query: 'voyage vlog français' },
-  { id: 'en', label: '🌍 Monde (anglais)', query: 'podcast' },
+  { id: 'podcast', label: '🎙️ Podcasts', fr: 'podcast français', world: 'podcast' },
+  { id: 'interview', label: '🎤 Interviews', fr: 'interview français', world: 'interview' },
+  { id: 'business', label: '💼 Business', fr: 'entrepreneur business français', world: 'entrepreneur business' },
+  { id: 'ia', label: '🤖 IA et tech', fr: 'intelligence artificielle', world: 'artificial intelligence' },
+  { id: 'argent', label: '💸 Argent', fr: 'argent investissement', world: 'money investing' },
+  { id: 'motivation', label: '⚡ Motivation', fr: 'motivation développement personnel', world: 'motivation self improvement' },
+  { id: 'humour', label: '😂 Humour', fr: 'humour français stand up', world: 'stand up comedy' },
+  { id: 'science', label: '🔬 Science', fr: 'science vulgarisation', world: 'science explained' },
+  { id: 'histoire', label: '🏛️ Histoire', fr: 'histoire documentaire', world: 'history documentary' },
+  { id: 'debat', label: '🗣️ Débats', fr: 'débat français', world: 'debate' },
+  { id: 'sport', label: '⚽ Sport', fr: 'sport français', world: 'sports' },
+  { id: 'gaming', label: '🎮 Gaming', fr: 'gaming français', world: 'gaming' },
+  { id: 'cuisine', label: '🍳 Cuisine', fr: 'recette cuisine', world: 'cooking recipe' },
+  { id: 'sante', label: '🧠 Santé', fr: 'santé nutrition', world: 'health nutrition' },
+  { id: 'voyage', label: '✈️ Voyage', fr: 'voyage vlog français', world: 'travel vlog' },
 ]
+export const themeQuery = (id: string, lang: Lang) => { const t = THEMES.find(x => x.id === id); return t ? (t[lang] || null) : null }
 
 /** « il y a 3 h », « il y a 2 j » (date ISO), vide sans date. */
 export function ago(iso: string | null | undefined, now = Date.now()): string {

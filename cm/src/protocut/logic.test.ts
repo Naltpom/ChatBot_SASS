@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { THEMES, ago, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, postText, scoreTone } from './logic.ts'
+import { THEMES, ago, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, postText, scoreTone } from './logic.ts'
 
 test('fmtTime', () => {
   assert.equal(fmtTime(75), '1:15')
@@ -51,6 +51,9 @@ test('autoClips suit la durée', () => {
 test('thèmes et ancienneté', () => {
   assert.equal(THEMES[0].id, 'trend')
   assert.equal(new Set(THEMES.map(t => t.id)).size, THEMES.length)
+  assert.ok(THEMES.slice(1).every(t => t.fr && t.world))
+  assert.equal(themeQuery('humour', 'world'), 'stand up comedy')
+  assert.equal(themeQuery('trend', 'fr'), null)
   const now = Date.parse('2026-12-02T12:00:00Z')
   assert.equal(ago('2026-12-02T09:00:00Z', now), 'il y a 3 h')
   assert.equal(ago('2026-11-28T12:00:00Z', now), 'il y a 4 j')

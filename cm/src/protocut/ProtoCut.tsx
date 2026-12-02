@@ -8,7 +8,7 @@ import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { AdminHead, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status } from './api'
-import { STEPS, THEMES, ago, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl } from './logic'
+import { STEPS, THEMES, ago, themeQuery, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl } from './logic'
 import { Heatmap, OptionsForm, SourceCard, usePoll } from './parts'
 import './protocut.css'
 
@@ -33,9 +33,11 @@ export default function ProtoCut() {
 // --------------------------------------------------------------------------- Nouveau
 
 const FILTERS_KEY = 'pc.filters'
-function loadFilters(): Omit<SearchQuery, 'q'> {
-  try { return { sort: 'views', cc: true, duration: 'any', upload: 'any', ...JSON.parse(localStorage.getItem(FILTERS_KEY) || '{}') } }
-  catch { return { sort: 'views', cc: true, duration: 'any', upload: 'any' } }
+type Filters = Omit<SearchQuery, 'q'> & { lang: Lang; region: 'FR' | 'US' | 'GB' }
+const DEFAULT_FILTERS: Filters = { sort: 'views', cc: true, duration: 'any', upload: 'any', lang: 'fr', region: 'FR' }
+function loadFilters(): Filters {
+  try { return { ...DEFAULT_FILTERS, ...JSON.parse(localStorage.getItem(FILTERS_KEY) || '{}') } }
+  catch { return DEFAULT_FILTERS }
 }
 
 type Pick = { kind: 'url'; url: string; item?: SearchItem } | { kind: 'file'; file: File }
@@ -46,7 +48,6 @@ function NewTab() {
   const run = useAdmin()
   const [q, setQ] = useState('')
   const [f, setF] = useState(loadFilters)
-  const [region, setRegion] = useState<'FR' | 'US'>('FR')
   const [current, setCurrent] = useState<Current>({ kind: 'theme', id: 'trend' })
   const [items, setItems] = useState<SearchItem[] | null>(null)
   const [loading, setLoading] = useState(false)
@@ -59,14 +60,15 @@ function NewTab() {
   useEffect(() => {
     let off = false
     setLoading(true); setErr(''); setItems(null)
-    const theme = current.kind === 'theme' ? THEMES.find(x => x.id === current.id) : null
+    const { lang: _l, region, ...sf } = f
+    const tq = current.kind === 'theme' ? themeQuery(current.id, f.lang) : null
     // Thèmes : « du moment » = cette semaine si aucune date n'est choisie.
-    const fetch = current.kind === 'search' ? () => api.search({ q: current.q, ...f })
-      : theme?.query ? () => api.search({ q: theme.query!, ...f, sort: 'views', upload: f.upload === 'any' ? 'week' : f.upload })
+    const fetch = current.kind === 'search' ? () => api.search({ q: current.q, ...sf })
+      : tq ? () => api.search({ q: tq, ...sf, sort: 'views', upload: f.upload === 'any' ? 'week' : f.upload })
       : () => api.trending(region, '0', f.duration !== 'short')
     run(fetch).then(r => { if (!off) setItems(r.items) }).catch(e => { if (!off) setErr(errorText(e)) }).finally(() => { if (!off) setLoading(false) })
     return () => { off = true }
-  }, [current, f, region, run])
+  }, [current, f, run])
 
   const go = (e?: React.FormEvent) => {
     e?.preventDefault()
@@ -95,12 +97,19 @@ function NewTab() {
       </div>
       <div className="pc-filters" role="group" aria-label="Filtres">
         {isTrend
-          ? <select className="chip" aria-label="Pays" value={region} onChange={e => setRegion(e.target.value as 'FR' | 'US')}>
-              <option value="FR">France</option><option value="US">États-Unis</option>
+          ? <select className="chip" aria-label="Pays" value={f.region} onChange={e => setFilter('region', e.target.value as Filters['region'])}>
+              <option value="FR">France</option><option value="US">États-Unis</option><option value="GB">Royaume-Uni</option>
             </select>
-          : <button type="button" className="chip" aria-pressed={f.cc} onClick={() => setFilter('cc', !f.cc)}>
-              {f.cc && <Icon name="check" size={15} />}Creative Commons
-            </button>}
+          : <>
+              {current.kind === 'theme' && (
+                <select className="chip" aria-label="Langue" value={f.lang} onChange={e => setFilter('lang', e.target.value as Lang)}>
+                  <option value="fr">Français</option><option value="world">Monde (anglais)</option>
+                </select>
+              )}
+              <button type="button" className="chip" aria-pressed={f.cc} onClick={() => setFilter('cc', !f.cc)}>
+                {f.cc && <Icon name="check" size={15} />}Creative Commons
+              </button>
+            </>}
         {!isTrend && current.kind === 'search' && (
           <select className="chip" aria-label="Tri" value={f.sort} onChange={e => setFilter('sort', e.target.value as SearchQuery['sort'])}>
             <option value="views">Plus vues</option><option value="relevance">Pertinence</option><option value="date">Plus récentes</option>
@@ -120,7 +129,7 @@ function NewTab() {
         <Icon name="upload" />Importer une vidéo du téléphone
       </button>
       <input ref={fileInput} type="file" accept="video/*" hidden onChange={e => { const file = e.target.files?.[0]; if (file) setPick({ kind: 'file', file }); e.target.value = '' }} />
-      <span className="small muted">{themeLabel}{isTrend ? ` · vidéos populaires du moment (${region === 'FR' ? 'France' : 'États-Unis'}), toutes licences : vérifiez-la avant de publier` : ' · les plus vues'}</span>
+      <span className="small muted">{themeLabel}{isTrend ? ` · vidéos populaires du moment (${({ FR: 'France', US: 'États-Unis', GB: 'Royaume-Uni' })[f.region]}), toutes licences : vérifiez-la avant de publier` : ' · les plus vues'}</span>
       {err && <Msg kind="err">{err}</Msg>}
       {loading && <div className="pc-results"><Skeleton h={92} n={5} /></div>}
       {!loading && items && (items.length
