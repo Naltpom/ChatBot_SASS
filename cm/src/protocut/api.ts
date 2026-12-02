@@ -18,7 +18,7 @@ export interface Settings {
   models: string[]; whisper_models: string[]
 }
 export interface Status { tools: Record<string, boolean>; ready: boolean; disk: { free_gb: number; total_gb: number } | null; dir: string }
-export interface SearchItem { id: string; url: string; title: string | null; channel: string | null; duration: number | null; views: number | null; thumbnail: string; license: string | null }
+export interface SearchItem { id: string; url: string; title: string | null; channel: string | null; duration: number | null; views: number | null; thumbnail: string; license: string | null; published_at?: string | null }
 export interface Peak { t: number; value: number }
 export interface Source {
   kind: 'url' | 'upload'; url?: string; id?: string; extractor?: string; title?: string | null; channel?: string | null
@@ -40,7 +40,7 @@ export interface Step { status: 'todo' | 'running' | 'done' | 'error'; progress:
 export interface Job {
   id: string; created_at: number; updated_at: number; status: JobStatus; step: StepName; message: string | null; error: string | null
   steps: Record<StepName, Step>; source: Source; options: Options; clips: Clip[]; progress: number; has_thumb: boolean
-  analysis: { by: 'claude' | 'auto'; summary: string | null; model: string | null } | null
+  analysis: { by: 'claude' | 'auto'; summary: string | null; model: string | null; auto?: boolean; max_clips?: number } | null
   usage: { model: string; input_tokens: number; output_tokens: number; cache_read: number } | null
   media?: { width: number; height: number; duration: number; has_audio: boolean }; language?: string; words?: number
 }
@@ -56,9 +56,12 @@ export const saveSettings = (patch: Partial<Settings> & { anthropic_key?: string
   send<Settings>('PUT', '/settings', patch)
 export const testKey = () => send<{ ok: boolean; error?: string; model?: string; name?: string }>('POST', '/settings/test-key')
 
-export interface SearchQuery { q: string; sort: 'views' | 'relevance' | 'date'; cc: boolean; duration: 'any' | 'short' | 'medium' | 'long'; upload: 'any' | 'week' | 'month' | 'year' }
+export interface SearchQuery { q: string; sort: 'views' | 'relevance' | 'date'; cc: boolean; duration: 'any' | 'short' | 'medium' | 'long'; upload: 'any' | 'today' | 'week' | 'month' | 'year' }
 export const search = (s: SearchQuery) =>
   call<{ items: SearchItem[] }>(`${BASE}/search?${new URLSearchParams({ q: s.q, sort: s.sort, cc: String(s.cc), duration: s.duration, upload: s.upload })}`)
+/** Vidéos populaires du moment (API YouTube, avec la chaîne connectée dans cm). */
+export const trending = (region: string, category = '0', longOnly = true) =>
+  call<{ items: SearchItem[] }>(`${BASE}/trending?${new URLSearchParams({ region, category, long_only: String(longOnly) })}`)
 export const probe = (url: string) => send<Source>('POST', '/probe', { url })
 
 export const listJobs = () => call<{ items: JobSummary[] }>(`${BASE}/jobs`)

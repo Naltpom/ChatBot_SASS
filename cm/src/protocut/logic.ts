@@ -69,3 +69,43 @@ export const looksLikeUrl = (s: string) => /^https?:\/\/\S+\.\S+/i.test(s.trim()
 
 /** Texte prêt à coller pour publier : légende + hashtags. */
 export const postText = (caption: string, hashtags: string[]) => [caption.trim(), hashtags.join(' ')].filter(Boolean).join('\n\n')
+
+/** Nombre de clips « Auto » (même règle que api/src/protocut/analyze.py `auto_count`) : 2 min → 3, 10 min → 6,
+ *  30 min → 11, 1 h et plus → 15, sans dépasser ce que la vidéo peut contenir. */
+export function autoClips(duration: number | null | undefined, minSec: number): number {
+  const d = duration || 0
+  const n = Math.round(2 * Math.sqrt(Math.max(d, 1) / 60))
+  const fit = Math.floor(d / Math.max(minSec * 1.5, 1)) || 1
+  return Math.max(1, Math.min(n, fit, 15))
+}
+
+/** Thèmes de l'onglet « Nouveau » : un clic = les vidéos les plus vues du moment sur ce thème (recherche YouTube
+ *  triée par vues), sauf « Tendances » (classement des vidéos populaires de YouTube, par pays). La recherche depuis le
+ *  serveur ne suit pas le pays : la langue passe par les mots de la requête (`fr` / `world`). */
+export type Lang = 'fr' | 'world'
+export const THEMES: { id: string; label: string; fr?: string; world?: string }[] = [
+  { id: 'trend', label: '🔥 Tendances' },
+  { id: 'podcast', label: '🎙️ Podcasts', fr: 'podcast français', world: 'podcast' },
+  { id: 'interview', label: '🎤 Interviews', fr: 'interview français', world: 'interview' },
+  { id: 'business', label: '💼 Business', fr: 'entrepreneur business français', world: 'entrepreneur business' },
+  { id: 'ia', label: '🤖 IA et tech', fr: 'intelligence artificielle', world: 'artificial intelligence' },
+  { id: 'argent', label: '💸 Argent', fr: 'argent investissement', world: 'money investing' },
+  { id: 'motivation', label: '⚡ Motivation', fr: 'motivation développement personnel', world: 'motivation self improvement' },
+  { id: 'humour', label: '😂 Humour', fr: 'humour français stand up', world: 'stand up comedy' },
+  { id: 'science', label: '🔬 Science', fr: 'science vulgarisation', world: 'science explained' },
+  { id: 'histoire', label: '🏛️ Histoire', fr: 'histoire documentaire', world: 'history documentary' },
+  { id: 'debat', label: '🗣️ Débats', fr: 'débat français', world: 'debate' },
+  { id: 'sport', label: '⚽ Sport', fr: 'sport français', world: 'sports' },
+  { id: 'gaming', label: '🎮 Gaming', fr: 'gaming français', world: 'gaming' },
+  { id: 'cuisine', label: '🍳 Cuisine', fr: 'recette cuisine', world: 'cooking recipe' },
+  { id: 'sante', label: '🧠 Santé', fr: 'santé nutrition', world: 'health nutrition' },
+  { id: 'voyage', label: '✈️ Voyage', fr: 'voyage vlog français', world: 'travel vlog' },
+]
+export const themeQuery = (id: string, lang: Lang) => { const t = THEMES.find(x => x.id === id); return t ? (t[lang] || null) : null }
+
+/** « il y a 3 h », « il y a 2 j » (date ISO), vide sans date. */
+export function ago(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return ''
+  const h = Math.max(0, (now - new Date(iso).getTime()) / 3.6e6)
+  return h < 1 ? 'il y a moins d’1 h' : h < 48 ? `il y a ${Math.round(h)} h` : `il y a ${Math.round(h / 24)} j`
+}

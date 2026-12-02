@@ -4,6 +4,7 @@
 - `GET  /settings` · `PUT /settings`    : réglages ; la clé Anthropic, les cookies et le proxy ne ressortent jamais.
 - `POST /settings/test-key`             : vérifie la clé Anthropic enregistrée.
 - `GET  /search?q=&sort=&cc=&duration=&upload=` : recherche YouTube (Creative Commons par défaut, triée par vues).
+- `GET  /trending?region=FR&category=0&long_only=` : vidéos populaires du moment (API YouTube, chaîne connectée dans cm).
 - `POST /probe {url}`                   : fiche d'une vidéo (vues, licence, moments les plus revus) sans la télécharger.
 - `POST /uploads {name,size}` → `PUT /uploads/{id}?offset=` (morceaux de 9 Mo au plus) : import d'un fichier.
 - `POST /jobs {url | upload_id, …options}` : nouveau projet, lancé tout de suite.
@@ -27,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from src.core.database import get_db
 from src.core.security import require_superadmin
 from src.models.user import User
 
@@ -84,7 +86,7 @@ class SettingsIn(BaseModel):
     whisper_model: Optional[str] = None
     language: Optional[str] = Field(None, max_length=8)
     max_source_min: Optional[int] = Field(None, ge=1, le=240)
-    clips: Optional[int] = Field(None, ge=1, le=12)
+    clips: Optional[int] = Field(None, ge=0, le=15)   # 0 = Auto
     min_sec: Optional[int] = Field(None, ge=5, le=170)
     max_sec: Optional[int] = Field(None, ge=10, le=180)
     style: Optional[Style] = None
@@ -131,6 +133,40 @@ async def search(q: str = Query(..., min_length=1, max_length=200),
         return {"items": await asyncio.to_thread(source.search, q, sort, cc, duration, upload)}
     except source.SourceError as e:
         raise _err(502, str(e))
+
+
+_TRENDING_CACHE: dict[tuple, tuple[float, list]] = {}
+
+
+@router.get("/trending")
+async def trending(region: str = Query("FR", pattern="^[A-Z]{2}$"), category: str = Query("0", pattern="^[0-9]{1,3}$"),
+                   long_only: bool = True, user: User = Admin, db=Depends(get_db)):
+    """Vidéos populaires du moment sur YouTube (classement « mostPopular » de l'API YouTube Data, 1 unité de quota),
+    lues avec la connexion d'une chaîne YouTube de la personne dans cm. Gardées 30 min."""
+    import time as _time
+    from sqlalchemy import select
+    from src.models.youtube import YouTubeAccount
+    from src.services import youtube_service as yt
+    key = (region, category, long_only)
+    hit = _TRENDING_CACHE.get(key)
+    if hit and _time.time() - hit[0] < 1800:
+        return {"items": hit[1]}
+    accs = (await db.execute(select(YouTubeAccount).where(
+        YouTubeAccount.owner_user_id == user.id, YouTubeAccount.revoked_at.is_(None),
+        YouTubeAccount.needs_reconnect.is_(False)))).scalars().all()
+    if not accs:
+        raise _err(409, "Connectez une chaîne YouTube dans cm (Comptes) pour voir les tendances.")
+    try:
+        token = await yt.valid_access_token(db, accs[0])
+        items = await yt.most_popular(token, region, category)
+    except yt.ReconnectRequired:
+        raise _err(409, "La connexion de votre chaîne YouTube a expiré : reconnectez-la dans Comptes.")
+    except yt.YouTubeError as e:
+        raise _err(502, e.describe())
+    if long_only:
+        items = [i for i in items if (i.get("duration") or 0) >= 240]
+    _TRENDING_CACHE[key] = (_time.time(), items)
+    return {"items": items}
 
 
 class ProbeIn(BaseModel):
@@ -194,7 +230,7 @@ async def put_chunk(uid: str, request: Request, offset: int = Query(..., ge=0), 
 # --------------------------------------------------------------------------- projets
 
 class Options(BaseModel):
-    clips: Optional[int] = Field(None, ge=1, le=12)
+    clips: Optional[int] = Field(None, ge=0, le=15)   # 0 = Auto
     min_sec: Optional[int] = Field(None, ge=5, le=170)
     max_sec: Optional[int] = Field(None, ge=10, le=180)
     style: Optional[Style] = None

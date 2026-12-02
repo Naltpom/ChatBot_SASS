@@ -64,6 +64,7 @@ export default function ProtoCutJob() {
           {job.analysis.summary && <p className="small">{job.analysis.summary}</p>}
           {job.usage && <span className="tiny muted">{job.usage.model} · {job.usage.input_tokens.toLocaleString('fr-FR')} jetons lus{job.usage.cache_read ? ` (${job.usage.cache_read.toLocaleString('fr-FR')} en cache)` : ''}, {job.usage.output_tokens.toLocaleString('fr-FR')} écrits</span>}
           {job.options.instructions && <span className="tiny muted">Consigne : « {job.options.instructions} »</span>}
+          {job.analysis.auto && <span className="tiny muted">Nombre de clips automatique : {job.analysis.max_clips} au plus pour cette durée, {job.clips.length} retenu{job.clips.length > 1 ? 's' : ''}.</span>}
         </div>
       )}
 
@@ -234,7 +235,7 @@ function AnalyzeSheet({ job, onClose, onRun }: { job: Job; onClose: () => void; 
     <Sheet title="Nouvelle sélection" onClose={onClose} className="pc-sheet">
       <div className="col" style={{ gap: 14 }}>
         <p className="small muted">Les clips actuels sont remplacés. La transcription est gardée : seule la sélection et le rendu recommencent.</p>
-        <OptionsForm value={o} onChange={setO} />
+        <OptionsForm value={o} onChange={setO} duration={job.source.duration || job.media?.duration} />
         <div className="pc-sheet-actions">
           <button type="button" className="btn btn-primary btn-block btn-lg" disabled={sending}
                   onClick={async () => { setSending(true); if (!await onRun(o)) setSending(false) }}><Icon name="bolt" />{sending ? 'Envoi…' : 'Relancer la sélection'}</button>

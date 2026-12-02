@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Seg } from '../components/ui'
 import { Pill } from '../pages/admin/shared'
 import type { Clip, Layout, Options, Source, Style } from './api'
-import { DURATIONS, LAYOUT_LABEL, STYLE_LABEL, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel } from './logic'
+import { DURATIONS, LAYOUT_LABEL, STYLE_LABEL, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel } from './logic'
 
 /** Rappelle `fn` toutes les `ms` tant que `active` (et l'onglet visible). */
 export function usePoll(fn: () => void, active: boolean, ms = 2000) {
@@ -71,13 +71,20 @@ export function SourceCard({ source, thumb, children }: { source: Source; thumb?
 }
 
 /** Réglages d'un découpage : nombre de clips, durées, style des sous-titres, cadrage, consigne pour Claude. */
-export function OptionsForm({ value, onChange, withInstructions = true }: { value: Options; onChange: (o: Options) => void; withInstructions?: boolean }) {
+export function OptionsForm({ value, onChange, withInstructions = true, duration }: {
+  value: Options; onChange: (o: Options) => void; withInstructions?: boolean; duration?: number | null
+}) {
   const set = (p: Partial<Options>) => onChange({ ...value, ...p })
   const di = durationIndex(value.min_sec, value.max_sec)
   return (
     <div className="col" style={{ gap: 14 }}>
       <div className="field">Nombre de clips
-        <Seg label="Nombre de clips" value={value.clips} options={[[3, '3'], [5, '5'], [8, '8'], [12, '12']]} onChange={clips => set({ clips })} />
+        <Seg label="Nombre de clips" value={value.clips} options={[[0, 'Auto'], [3, '3'], [5, '5'], [8, '8'], [12, '12']]} onChange={clips => set({ clips })} />
+        {value.clips === 0 && (
+          <span className="field-hint">{duration
+            ? `Selon la durée : ${autoClips(duration, value.min_sec)} clip${autoClips(duration, value.min_sec) > 1 ? 's' : ''} au plus pour cette vidéo (${fmtTime(duration)}). Claude ne garde que les moments qui le méritent.`
+            : 'Selon la durée de la vidéo : 3 clips pour 2 min, 6 pour 10 min, 11 pour 30 min, 15 au-delà d’une heure. Claude ne garde que les moments qui le méritent.'}</span>
+        )}
       </div>
       <div className="field">Durée de chaque clip
         <Seg label="Durée de chaque clip" value={di < 0 ? 'autre' : String(di)}

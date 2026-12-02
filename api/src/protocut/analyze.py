@@ -52,6 +52,25 @@ Règles :
 - note honnêtement : un moment moyen a un score moyen. Classe les clips du meilleur au moins bon."""
 
 
+AUTO_MAX = 15
+
+
+def auto_count(duration: float, min_sec: float) -> int:
+    """Nombre de clips « Auto » : grandit comme la racine de la durée (2 min → 3, 10 min → 6, 30 min → 11,
+    1 h et plus → 15), sans dépasser ce que la vidéo peut contenir de clips distincts."""
+    minutes = max(duration or 0, 1) / 60
+    n = round(2 * minutes ** 0.5)
+    fit = int((duration or 0) // max(min_sec * 1.5, 1)) or 1
+    return max(1, min(n, fit, AUTO_MAX))
+
+
+def with_count(opts: dict, duration: float) -> dict:
+    """Options avec `clips` effectif ; `auto` vrai quand la personne a choisi « Auto » (clips = 0)."""
+    if opts.get("clips"):
+        return {**opts, "auto": False}
+    return {**opts, "clips": auto_count(duration, opts["min_sec"]), "auto": True}
+
+
 def fmt_t(t: float) -> str:
     t = max(0.0, float(t))
     return f"{int(t // 60)}:{t % 60:04.1f}"
@@ -77,7 +96,10 @@ def build_user(source: dict, opts: dict) -> str:
         lines.append("Chapitres : " + " ; ".join(f"{c['start']:.0f} s {c['title']}" for c in source["chapters"][:30]))
     lines += [
         "",
-        f"Trouve les {opts['clips']} meilleurs clips, chacun entre {opts['min_sec']} et {opts['max_sec']} secondes.",
+        (f"Trouve les meilleurs clips, chacun entre {opts['min_sec']} et {opts['max_sec']} secondes : autant que la vidéo "
+         f"en mérite vraiment, {opts['clips']} au plus. Qualité avant quantité : un moment moyen n'est pas un clip."
+         if opts.get("auto") else
+         f"Trouve les {opts['clips']} meilleurs clips, chacun entre {opts['min_sec']} et {opts['max_sec']} secondes."),
     ]
     if (opts.get("instructions") or "").strip():
         lines.append(f"Consigne de la personne : {opts['instructions'].strip()}")
@@ -162,7 +184,8 @@ def heuristic(source: dict, segments: list[dict], opts: dict) -> dict:
     duration = source.get("duration") or (segments[-1]["e"] if segments else 0)
     target = (opts["min_sec"] + opts["max_sec"]) / 2
     centers = [p["t"] for p in source.get("peaks") or []][: opts["clips"]]
-    if len(centers) < opts["clips"] and duration:
+    # « Auto » avec une courbe d'audience : seulement ses pics (pas de passages ajoutés au hasard).
+    if len(centers) < opts["clips"] and duration and not (opts.get("auto") and centers):
         step = duration / (opts["clips"] + 1)
         centers += [step * (i + 1) for i in range(opts["clips"] - len(centers))]
     clips = []

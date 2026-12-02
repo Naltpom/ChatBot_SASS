@@ -196,3 +196,63 @@ async def test_clip_files_served_by_range_and_edit(pc):
         r = await c.patch(f"{BASE}/jobs/{jid}/clips/c1", json={"end": 45, "style": "pop"})
         assert r.json()["clips"][0]["status"] == "todo" and pc == [(jid, "render:c1")]
         assert (await c.patch(f"{BASE}/jobs/{jid}/clips/c1", json={"end": 500})).status_code in (409, 422)
+
+
+def test_auto_clip_count_grows_with_duration():
+    from src.protocut.analyze import auto_count, build_user, heuristic, with_count
+    assert auto_count(120, 20) == 3 and auto_count(600, 20) == 6 and auto_count(1800, 20) == 11
+    assert auto_count(9000, 20) == 15 and auto_count(40, 20) == 1          # jamais plus que la vidéo ne contient
+    o = with_count({"clips": 0, "min_sec": 20, "max_sec": 60}, 600)
+    assert o["auto"] and o["clips"] == 6
+    assert with_count({"clips": 4, "min_sec": 20, "max_sec": 60}, 600) == {"clips": 4, "min_sec": 20, "max_sec": 60, "auto": False}
+    assert "6 au plus" in build_user({"title": "T", "duration": 600}, o)
+    segs = [{"s": i * 5.0, "e": i * 5.0 + 4.8, "t": "Phrase."} for i in range(120)]
+    raw = heuristic({"duration": 600, "peaks": [{"t": 300, "value": 1}]}, segs, o)
+    assert len(raw["clips"]) == 1                                          # Auto + pics : seulement les pics
+
+
+@pytest.mark.asyncio
+async def test_most_popular_parses_videos(monkeypatch):
+    from src.services import youtube_service as yt
+    seen = {}
+
+    def handler(req):
+        seen.update(dict(req.url.params))
+        return httpx.Response(200, json={"items": [
+            {"id": "a1", "snippet": {"title": "Long", "channelTitle": "C", "publishedAt": "2026-12-02T08:00:00Z",
+                                     "thumbnails": {"high": {"url": "https://i.ytimg.com/a1.jpg"}}},
+             "statistics": {"viewCount": "123456"}, "contentDetails": {"duration": "PT12M3S"}, "status": {"license": "creativeCommon"}},
+            {"id": "b2", "snippet": {"title": "Court"}, "statistics": {}, "contentDetails": {"duration": "PT45S"}, "status": {"license": "youtube"}}]})
+    monkeypatch.setattr(yt, "_transport", httpx.MockTransport(handler))
+    items = await yt.most_popular("tok", "FR", "27")
+    assert seen["chart"] == "mostPopular" and seen["regionCode"] == "FR" and seen["videoCategoryId"] == "27"
+    assert items[0]["duration"] == 723 and items[0]["views"] == 123456 and items[0]["license"] == "Creative Commons"
+    assert items[1]["license"] is None
+
+
+@pytest.mark.asyncio
+async def test_trending_needs_a_connected_channel(pc):
+    from src.protocut.router import router
+
+    class _Res:
+        def scalars(self):
+            return self
+
+        def all(self):
+            return []
+
+    class _Db:
+        async def execute(self, *_a, **_k):
+            return _Res()
+
+    app = FastAPI()
+    app.include_router(router)
+
+    async def _db():
+        yield _Db()
+    app.dependency_overrides[get_current_user] = lambda: _User()
+    app.dependency_overrides[get_db] = _db
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        r = await c.get(f"{BASE}/trending?region=FR")
+        assert r.status_code == 409 and "Connectez une chaîne YouTube" in r.json()["detail"]
+        assert (await c.get(f"{BASE}/trending?region=france")).status_code == 422

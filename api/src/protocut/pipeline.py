@@ -207,10 +207,10 @@ def step_analyze(job: Job) -> None:
     tr = store.read_json(job.id, "transcript.json", {})
     if not tr.get("words"):
         raise analyze.AnalyzeError("Aucune parole détectée dans la vidéo.")
-    opts = j["options"]
     settings = store.raw_settings()
     key = store.secret("anthropic_key")
     duration = j["source"].get("duration") or tr.get("duration") or 0
+    opts = analyze.with_count(j["options"], duration)   # « Auto » : nombre de clips selon la durée
     if key:
         model = opts.get("model") or settings.get("model") or "claude-opus-5-5"
         job.step("analyze", "running", 0.2, f"Claude ({model}) cherche les meilleurs moments")
@@ -227,7 +227,8 @@ def step_analyze(job: Job) -> None:
         c["style"] = opts.get("style") or "karaoke"
         c["layout"] = opts.get("layout") or "auto"
     job.update(lambda jj: jj.update(clips=clips, usage=usage,
-                                    analysis={"by": by, "summary": raw.get("summary"), "model": (usage or {}).get("model")}))
+                                    analysis={"by": by, "summary": raw.get("summary"), "model": (usage or {}).get("model"),
+                                              "auto": opts["auto"], "max_clips": opts["clips"]}))
     job.step("analyze", "done", 1.0, f"{len(clips)} clips choisis")
 
 

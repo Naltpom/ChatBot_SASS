@@ -25,7 +25,7 @@ DEFAULTS: dict[str, Any] = {
     "whisper_model": "base",
     "language": "auto",
     "max_source_min": config.MAX_SOURCE_MIN_DEFAULT,
-    "clips": 5,
+    "clips": 0,          # 0 = Auto (selon la durée de la vidéo)
     "min_sec": 20,
     "max_sec": 60,
     "style": "karaoke",
