@@ -22,6 +22,7 @@ import { confirmDialog } from '../components/confirm'
 import { AssetGrid } from './Library'
 import { NoAccount } from '../components/NoAccount'
 import { fmtDuration, fmtSize, toLocalInput } from '../format'
+import { takeFromHandoff } from '../composer/handoff'
 import { useLoad, useRole, useSession } from '../session'
 import { parseDrawer } from '../core/spaces.ts'
 import { DateParts } from '../components/DateParts'
@@ -129,6 +130,15 @@ export default function Composer() {
     const id = Number(params.get('video'))
     if (!id || asset) return
     getAsset(baseOrg, id).then(a => { if (accounts.data) useAsset(a); else setPendingAsset(a) }).catch(e => setErr((e as Error).message))
+  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Vidéo passée par une autre page (Proto Cut, « Programmer » : ?depuis=proto-cut) : fichier, titre et légende pré-remplis.
+  useEffect(() => {
+    if (!params.get('depuis')) return
+    const h = takeFromHandoff()
+    if (!h) return
+    onFile(h.file)
+    setTitle(h.title.slice(0, 200))
+    setCaption(h.caption)
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
   // Brouillon automatique (« À valider ») : vidéo, comptes, heure, titre et légende pré-remplis.
   const [draft, setDraft] = useState<Proposal | null>(null)

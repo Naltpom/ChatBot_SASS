@@ -24,6 +24,22 @@ Chaque projet tourne dans un **processus à part** (`python -m src.protocut.work
 (verrou de fichier) ; « Relancer » reprend à l'étape ratée. Retouche d'un clip (bornes, accroche, style, cadrage) =
 nouveau rendu de ce clip seul ; « Clip à la main » se choisit phrase par phrase dans la transcription.
 
+## Éditeur avant rendu (« Je valide les moments avant le rendu », par défaut)
+
+Après la sélection, le projet s'arrête « À valider » (notification « Moments à valider ») : rien n'est rendu. L'éditeur montre
+une copie légère de la vidéo (`proxy.mp4`, 640 px, faite au téléchargement), la frise de toute la vidéo (courbe d'audience,
+moments en bandes : étirer, déplacer, « Ajouter ici »), une frise de détail (±20 s, mots de la transcription, bornes calées sur
+les mots), et un aperçu 9:16 dessiné en direct avec l'accroche, les sous-titres mot à mot et les zones des applis.
+Cadrage par moment : visage (au rendu), cadre fixe (glisser le cadre), cible (toucher la personne : suivie au rendu par le
+traqueur MIL d'OpenCV), fond flou. Enregistré tout seul (`PUT /jobs/{id}/draft`) ; « Créer les clips » (`POST /finalize`)
+lance le rendu. Sur un projet fini, « Ajuster les moments » (`POST /review`) rouvre l'éditeur : seuls les moments changés
+sont rendus à nouveau. « Programmer » sur un clip ouvre « Nouvelle publication » avec la vidéo, le titre et la légende.
+
+## Emplacement des sous-titres
+
+Réglages : bas des sous-titres, marges, haut de l'accroche, sur une image 9:16 avec les zones recouvertes par TikTok,
+Reels et Shorts (approximations) ; réglable aussi par moment dans l'éditeur.
+
 ## Modèles et coûts
 
 Un modèle par outil (Réglages) : **sélection des moments** (Opus 5.5 par défaut : lit toute la transcription) et **idées

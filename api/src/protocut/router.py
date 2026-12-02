@@ -49,7 +49,7 @@ _start_resumer()
 Admin = Depends(require_superadmin)
 
 Style = Literal["karaoke", "pop", "sobre"]
-Layout = Literal["auto", "center", "left", "right", "blur"]
+Layout = Literal["auto", "center", "left", "right", "blur", "fixed", "track"]
 
 
 def _err(status: int, msg: str) -> HTTPException:
@@ -103,6 +103,10 @@ class SettingsIn(BaseModel):
     max_sec: Optional[int] = Field(None, ge=10, le=180)
     style: Optional[Style] = None
     layout: Optional[Layout] = None
+    review: Optional[bool] = None
+    sub_bottom: Optional[float] = Field(None, ge=0.2, le=0.98)
+    sub_side: Optional[float] = Field(None, ge=0, le=0.3)
+    hook_top: Optional[float] = Field(None, ge=0, le=0.6)
     pc_url: Optional[str] = Field(None, max_length=300)
     pc_token: Optional[str] = Field(None, max_length=200)
     pc_always: Optional[bool] = None
@@ -317,6 +321,7 @@ async def put_chunk(uid: str, request: Request, offset: int = Query(..., ge=0), 
 # --------------------------------------------------------------------------- projets
 
 class Options(BaseModel):
+    review: Optional[bool] = None                    # s'arrêter sur l'éditeur avant le rendu
     clips: Optional[int] = Field(None, ge=0, le=15)   # 0 = Auto
     min_sec: Optional[int] = Field(None, ge=5, le=170)
     max_sec: Optional[int] = Field(None, ge=10, le=180)
@@ -337,7 +342,7 @@ class JobIn(Options):
 
 def _options(o: Options) -> dict:
     s = store.raw_settings()
-    out = {k: s.get(k) for k in ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "instructions")}
+    out = {k: s.get(k) for k in ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "instructions", "review")}
     out["model"] = s.get("model")
     out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids"}))
     if out["min_sec"] >= out["max_sec"]:
@@ -460,14 +465,27 @@ async def reanalyze(job_id: str, body: Options, user: User = Admin):
     return store.read_job(job_id)
 
 
+class Target(BaseModel):
+    t: float = Field(..., ge=0)
+    x: float = Field(..., ge=0, le=1)
+    y: float = Field(..., ge=0, le=1)
+    w: float = Field(0.18, gt=0, le=1)
+    h: float = Field(0.3, gt=0, le=1)
+
+
 class ClipIn(BaseModel):
     start: Optional[float] = Field(None, ge=0)
     end: Optional[float] = Field(None, gt=0)
     title: Optional[str] = Field(None, max_length=120)
     hook: Optional[str] = Field(None, max_length=90)
     caption: Optional[str] = Field(None, max_length=2200)
+    hashtags: Optional[list[str]] = Field(None, max_length=10)
     style: Optional[Style] = None
     layout: Optional[Layout] = None
+    crop_x: Optional[float] = Field(None, ge=0, le=1)        # cadrage « fixed »
+    target: Optional[Target] = None                           # cadrage « track »
+    sub_bottom: Optional[float] = Field(None, ge=0.2, le=0.98)
+    hook_top: Optional[float] = Field(None, ge=0, le=0.6)
 
 
 def _check_bounds(j: dict, start: float, end: float) -> None:
@@ -512,7 +530,8 @@ async def edit_clip(job_id: str, cid: str, body: ClipIn, user: User = Admin):
     patch = body.model_dump(exclude_none=True)
     start, end = patch.get("start", clip["start"]), patch.get("end", clip["end"])
     _check_bounds(j, start, end)
-    visual = any(k in patch and patch[k] != clip.get(k) for k in ("start", "end", "hook", "style", "layout"))
+    visual = any(k in patch and patch[k] != clip.get(k) for k in ("start", "end", "hook", "style", "layout", "crop_x", "target",
+                                                                 "sub_bottom", "hook_top"))
 
     def fn(jj: dict) -> None:
         for c in jj["clips"]:
@@ -534,6 +553,106 @@ async def delete_clip(job_id: str, cid: str, user: User = Admin):
     store.update_job(job_id, lambda jj: jj.update(clips=[c for c in jj["clips"] if c["id"] != cid]))
     shutil.rmtree(store.job_dir(job_id) / "clips" / cid, ignore_errors=True)
     return store.read_job(job_id)
+
+
+# --------------------------------------------------------------------------- éditeur (mode « Je valide avant »)
+
+class DraftClip(ClipIn):
+    id: Optional[str] = Field(None, max_length=10)
+    reason: Optional[str] = Field(None, max_length=500)
+    score: Optional[int] = None
+
+
+class DraftIn(BaseModel):
+    clips: list[DraftClip] = Field(..., max_length=30)
+
+
+def _save_draft(job_id: str, j: dict, clips: list[DraftClip]) -> dict:
+    """Remplace les moments du projet par ceux de l'éditeur (bornes vérifiées) ; ids gardés, nouveaux numérotés."""
+    old = {c["id"]: c for c in j.get("clips") or []}
+    used = {int(c["id"][1:]) for c in old.values() if c["id"][1:].isdigit()}
+    out = []
+    for c in clips:
+        if c.start is None or c.end is None:
+            raise _err(422, "Chaque moment a un début et une fin.")
+        _check_bounds(j, c.start, c.end)
+        data = c.model_dump(exclude_none=True)
+        cid = data.pop("id", None)
+        if cid not in old:
+            n = max(used, default=0) + 1
+            used.add(n)
+            cid = f"c{n}"
+        base = {k: v for k, v in old.get(cid, {}).items() if k not in ("crop_x", "target", "sub_bottom", "hook_top")}
+        clip = {"title": "Clip", "hook": "", "reason": "Choisi à la main", "score": None, "caption": "", "hashtags": [],
+                "style": j["options"].get("style") or "karaoke", "layout": j["options"].get("layout") or "auto",
+                **base, **data, "id": cid, "start": round(c.start, 2), "end": round(c.end, 2), "status": "draft"}
+        if clip.get("layout") == "track" and not clip.get("target"):
+            raise _err(422, "Cadrage « suivre une cible » : touchez la cible sur l'image.")
+        out.append(clip)
+    out.sort(key=lambda c: c["start"])
+    for c in out:
+        if c["id"] in old and old[c["id"]].get("status") == "done":
+            # Moment déjà rendu et inchangé : on garde son rendu.
+            if all(old[c["id"]].get(k) == c.get(k) for k in ("start", "end", "hook", "style", "layout", "crop_x", "target",
+                                                                "sub_bottom", "hook_top")):
+                c["status"] = "done"
+                c.update({k: old[c["id"]][k] for k in ("file", "size", "rendered_at") if k in old[c["id"]]})
+    store.update_job(job_id, lambda jj: jj.update(clips=out))
+    for cid in set(old) - {c["id"] for c in out}:
+        shutil.rmtree(store.job_dir(job_id) / "clips" / cid, ignore_errors=True)
+    return store.read_job(job_id)
+
+
+@router.put("/jobs/{job_id}/draft")
+async def save_draft(job_id: str, body: DraftIn, user: User = Admin):
+    """Enregistre les moments ajustés dans l'éditeur, sans rien rendre."""
+    j = _job_or_404(job_id)
+    if j["status"] != "review":
+        raise _err(409, "Ce projet n'attend pas de validation.")
+    return _save_draft(job_id, j, body.clips)
+
+
+@router.post("/jobs/{job_id}/finalize")
+async def finalize(job_id: str, body: DraftIn, user: User = Admin):
+    """Valide les moments de l'éditeur et lance le rendu des clips."""
+    from . import pipeline
+    j = _job_or_404(job_id)
+    if j["status"] != "review":
+        raise _err(409, "Ce projet n'attend pas de validation.")
+    if not body.clips:
+        raise _err(422, "Gardez au moins un moment.")
+    _save_draft(job_id, j, body.clips)
+    pipeline.launch(job_id, "finalize", "Rendu des clips validés")
+    return store.read_job(job_id)
+
+
+@router.post("/jobs/{job_id}/review")
+async def reopen_review(job_id: str, user: User = Admin):
+    """Rouvre l'éditeur sur un projet fini (ajouter, retirer, ajuster des moments) : seuls les clips changés seront rendus."""
+    j = _job_or_404(job_id)
+    if _busy(j):
+        raise _err(409, "Projet en cours.")
+    if j["steps"]["transcribe"]["status"] != "done":
+        raise _err(409, "La transcription n'est pas finie.")
+    store.update_job(job_id, lambda jj: jj.update(status="review", message="Moments à valider"))
+    return store.read_job(job_id)
+
+
+@router.get("/jobs/{job_id}/words")
+async def get_words(job_id: str, user: User = Admin):
+    """Mots horodatés de la transcription [[mot, début, fin], …] (aperçu des sous-titres dans l'éditeur)."""
+    _job_or_404(job_id)
+    tr = store.read_json(job_id, "transcript.json", None)
+    if not tr:
+        raise _err(404, "Pas encore de transcription.")
+    return {"words": [[w["w"], w["s"], w["e"]] for w in tr.get("words") or []]}
+
+
+@router.get("/jobs/{job_id}/proxy.mp4")
+async def proxy_video(job_id: str, request: Request, user: User = Admin):
+    """Copie légère de la vidéo (éditeur)."""
+    _job_or_404(job_id)
+    return serve(store.job_dir(job_id) / "proxy.mp4", request, "video/mp4")
 
 
 # --------------------------------------------------------------------------- fichiers (lecture par plages)

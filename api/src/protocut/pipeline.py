@@ -158,8 +158,12 @@ def run(job_id: str, mode: str = "full") -> None:
                 job.update(lambda j: j.update(status="queued", message="En attente : un autre projet est en cours"))
                 fcntl.flock(lock, fcntl.LOCK_EX)
             job.update(lambda j: j.update(status="running", message="En cours"))
+            review = False
             if mode.startswith("render:"):
                 step_render(job, only=mode.split(":", 1)[1])
+            elif mode == "finalize":   # moments validés dans l'éditeur : rendu de tous les clips
+                job.update(lambda j: j.update(mode="finalize"))
+                step_render(job)
             else:
                 if mode == "analyze":
                     job.update(lambda j: j.update(clips=[], analysis=None))
@@ -172,7 +176,18 @@ def run(job_id: str, mode: str = "full") -> None:
                 step_download(job)
                 step_transcribe(job)
                 step_analyze(job)
-                step_render(job)
+                review = bool(job.get()["options"].get("review"))
+                if not review:
+                    step_render(job)
+        if review:
+            # Mode « Je valide avant » : on s'arrête sur l'éditeur (frise, cadrage, sous-titres), rien n'est rendu.
+            def to_review(j: dict) -> None:
+                j.update(status="review", message="Moments à valider", mode="finalize")
+                for c in j["clips"]:
+                    if c.get("status") != "done":
+                        c["status"] = "draft"
+            notify.send(job.update(to_review), "review", wait=True)
+            return
         done = job.update(lambda j: j.update(status="done", message="Terminé", finished_at=store.now()))
         if not mode.startswith("render:"):
             notify.send(done, "done", wait=True)
@@ -235,6 +250,8 @@ def step_download(job: Job) -> None:
     else:
         dest = src_mod.download(s["url"], job.dir / "source.mp4", job.progress("download"))
     media = render.probe_media(dest)
+    job.step("download", "running", 0.99, "Préparation de l'aperçu")
+    render.make_proxy(dest, job.dir / "proxy.mp4", media)
     subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{media['duration'] * 0.1:.1f}", "-i", str(dest),
                     "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "5", str(job.dir / "thumb.jpg")], check=False)
     max_min = int(store.raw_settings().get("max_source_min") or config.MAX_SOURCE_MIN_DEFAULT)
@@ -307,7 +324,7 @@ def step_render(job: Job, only: str | None = None) -> None:
         raise render.RenderError("Vidéo source absente : relancez le projet.")
     tr = store.read_json(job.id, "transcript.json", {})
     media = j.get("media") or render.probe_media(src)
-    todo = [c for c in j["clips"] if (c["id"] == only if only else c.get("status") != "done")]
+    todo = [c for c in j["clips"] if (c["id"] == only if only else c.get("status") != "done")]   # « draft » compris
     total = max(len(todo), 1)
     job.step("render", "running", 0.0, "Rendu des clips")
     for n, clip in enumerate(todo):

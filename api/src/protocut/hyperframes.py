@@ -13,13 +13,14 @@ import zipfile
 from pathlib import Path
 
 from . import config
-from .subtitles import STYLES, groups
+from .subtitles import STYLES, groups, margins
 
 COLORS = {"karaoke": "#FFD400", "pop": "#7CFF6B", "sobre": "#FFFFFF"}
 
 
-def composition(words: list[dict], clip: dict, style: str) -> str:
+def composition(words: list[dict], clip: dict, style: str, place: dict | None = None) -> str:
     st = STYLES.get(style, STYLES["karaoke"])
+    bottom, side, top = margins(place, st)
     W, H = config.OUT_W, config.OUT_H
     start, end = clip["start"], clip["end"]
     dur = round(end - start, 3)
@@ -60,10 +61,10 @@ def composition(words: list[dict], clip: dict, style: str) -> str:
       html, body {{ margin: 0; width: {W}px; height: {H}px; background: #000; overflow: hidden; }}
       #root {{ position: relative; width: {W}px; height: {H}px; font-family: Montserrat, sans-serif; font-weight: 900; }}
       #clip-video {{ position: absolute; left: 0; top: 0; width: {W}px; height: {H}px; object-fit: cover; z-index: 1; }}
-      #hook {{ position: absolute; left: 0; right: 0; top: 250px; z-index: 3; text-align: center; }}
+      #hook {{ position: absolute; left: 0; right: 0; top: {top}px; z-index: 3; text-align: center; }}
       #hook-in {{ display: inline-block; max-width: 900px; background: #fff; color: #111; font-size: 60px; line-height: 1.15;
                  padding: 18px 28px; border-radius: 18px; }}
-      .cap {{ position: absolute; left: 0; right: 0; bottom: {st['margin']}px; z-index: 2; text-align: center; overflow: visible; }}
+      .cap {{ position: absolute; left: {side}px; right: {side}px; bottom: {bottom}px; z-index: 2; text-align: center; overflow: visible; }}
       .cap-in {{ display: inline-block; max-width: 940px; color: #fff; font-size: {st['size']}px; line-height: 1.1; {box} {shadow} }}
       .w {{ display: inline-block; }}
     </style>
@@ -97,8 +98,9 @@ Aperçu : `npx hyperframes preview` — rendu MP4 : `npx hyperframes render` (No
 """
 
 
-def export_zip(dest: Path, base_video: Path, words: list[dict], clip: dict, style: str, source: dict) -> Path:
-    html_doc = composition(words, clip, style)
+def export_zip(dest: Path, base_video: Path, words: list[dict], clip: dict, style: str, source: dict,
+               place: dict | None = None) -> Path:
+    html_doc = composition(words, clip, style, place)
     meta = {"source": {k: source.get(k) for k in ("url", "title", "channel", "license")},
             "clip": {k: clip.get(k) for k in ("start", "end", "title", "hook", "caption", "hashtags")},
             "style": style, "words": [{"text": w["w"], "start": round(w["s"] - clip["start"], 3),

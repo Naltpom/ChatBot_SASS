@@ -17,6 +17,7 @@ EVENTS = {
     "started": "Projet lancé",
     "blocked": "Projet bloqué",
     "resumed": "Projet repris",
+    "review": "Moments à valider",
     "done": "Clips prêts",
 }
 
@@ -29,6 +30,9 @@ def _body(job: dict, event: str, detail: str = "") -> str:
         return f"« {title} » : {n} clip{'s' if n > 1 else ''} prêt{'s' if n > 1 else ''}"
     if event == "blocked":
         return f"« {title} » : {detail or job.get('error') or 'erreur'}"[:180]
+    if event == "review":
+        n = len(job.get("clips") or [])
+        return f"« {title} » : {n} moment{'s' if n > 1 else ''} proposé{'s' if n > 1 else ''}, à ajuster puis valider"
     if event == "resumed":
         return f"« {title} » reprend après un redémarrage du serveur"
     return f"« {title} » : téléchargement, transcription, sélection, rendu"

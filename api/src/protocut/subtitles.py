@@ -49,9 +49,24 @@ def esc(text: str) -> str:
     return text.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
-def build_ass(words: list[dict], clip_start: float, clip_end: float, style: str = "karaoke", hook: str = "") -> str:
+DEFAULT_PLACE = {"sub_bottom": 0.71, "sub_side": 0.14, "hook_top": 0.13}
+
+
+def margins(place: dict | None, style: dict) -> tuple[int, int, int]:
+    """(marge basse des sous-titres, marge gauche/droite, marge haute de l'accroche) en pixels de la vidéo 1080×1920."""
+    p = {**DEFAULT_PLACE, **{k: v for k, v in (place or {}).items() if v is not None}}
+    W, H = config.OUT_W, config.OUT_H
+    bottom = round((1 - min(max(p["sub_bottom"], 0.2), 0.98)) * H)
+    side = round(min(max(p["sub_side"], 0.0), 0.3) * W)
+    top = round(min(max(p["hook_top"], 0.0), 0.6) * H)
+    return bottom, side, top
+
+
+def build_ass(words: list[dict], clip_start: float, clip_end: float, style: str = "karaoke", hook: str = "",
+              place: dict | None = None) -> str:
     st = STYLES.get(style, STYLES["karaoke"])
     W, H = config.OUT_W, config.OUT_H
+    mv, ml, ht = margins(place, st)
     font = config.FONT_NAME
     border = "3" if st["box"] else "1"
     back = "&H64000000" if st["box"] else "&H00000000"
@@ -64,8 +79,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Cap,{font},{st['size']},&H00FFFFFF,&H00FFFFFF,&H00000000,{back},0,0,0,0,100,100,0,0,{border},{7 if not st['box'] else 14},{3 if not st['box'] else 0},2,70,70,{st['margin']},1
-Style: Hook,{font},64,&H00111111,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,0,0,0,0,100,100,0,0,3,18,0,8,80,80,250,1
+Style: Cap,{font},{st['size']},&H00FFFFFF,&H00FFFFFF,&H00000000,{back},0,0,0,0,100,100,0,0,{border},{7 if not st['box'] else 14},{3 if not st['box'] else 0},2,{ml},{ml},{mv},1
+Style: Hook,{font},64,&H00111111,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,0,0,0,0,100,100,0,0,3,18,0,8,{max(ml, 80)},{max(ml, 80)},{ht},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

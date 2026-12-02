@@ -4,6 +4,7 @@
 // la transcription, nouvelle sélection avec une autre consigne.
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { giveToComposer } from '../composer/handoff'
 import { confirmDialog } from '../components/confirm'
 import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { BackTo, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
@@ -12,6 +13,7 @@ import type { Clip, Job, Layout, Options, Segment, Style } from './api'
 import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, postText, scoreTone } from './logic'
 import { CostCard, Heatmap, OptionsForm, SourceCard, StylePreview, usePoll } from './parts'
 import { STATUS_PILL } from './ProtoCut'
+import Editor from './Editor'
 import './protocut.css'
 
 export default function ProtoCutJob() {
@@ -22,6 +24,8 @@ export default function ProtoCutJob() {
   const [err, setErr] = useState('')
   const [actionErr, setActionErr] = useState('')
   const [sheet, setSheet] = useState<null | 'analyze' | 'manual' | { edit: Clip }>(null)
+  const [place, setPlace] = useState({ sub_bottom: 0.71, sub_side: 0.14, hook_top: 0.13 })
+  useEffect(() => { run(api.getSettings).then(s => setPlace({ sub_bottom: s.sub_bottom, sub_side: s.sub_side, hook_top: s.hook_top })).catch(() => {}) }, [run])
   const load = useCallback(() => run(() => api.getJob(id)).then(j => { setJob(j); setErr('') }).catch(e => setErr(errorText(e))), [run, id])
   useEffect(() => { load() }, [load])
   usePoll(load, !!job && (busy(job.status) || job.clips.some(c => c.status === 'running')), 2000)
@@ -70,7 +74,9 @@ export default function ProtoCutJob() {
 
       <CostCard costs={job.costs} />
 
-      {job.clips.length > 0 && (
+      {job.status === 'review' && <Editor key={job.id + (job.updated_at || '')} job={job} onJob={setJob} defaults={place} />}
+
+      {job.status !== 'review' && job.clips.length > 0 && (
         <section className="col" style={{ gap: 10 }} aria-labelledby="pc-clips">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h2 id="pc-clips" className="pc-h2">{job.clips.length} clip{job.clips.length > 1 ? 's' : ''}</h2>
@@ -84,8 +90,11 @@ export default function ProtoCutJob() {
       )}
 
       <div className="pc-actions">
+        {job.status === 'done' && job.clips.length > 0 && (
+          <button type="button" className="btn btn-primary" onClick={() => act(() => api.reopenReview(id))}><Icon name="edit" />Ajuster les moments</button>
+        )}
         <button type="button" className="btn" disabled={!canEdit} onClick={() => setSheet('analyze')}><Icon name="refresh" />Nouvelle sélection</button>
-        <button type="button" className="btn" disabled={!canEdit} onClick={() => setSheet('manual')}><Icon name="plus" />Clip à la main</button>
+        {job.status !== 'review' && <button type="button" className="btn" disabled={!canEdit} onClick={() => setSheet('manual')}><Icon name="plus" />Clip à la main</button>}
         <button type="button" className="btn btn-ghost btn-danger" disabled={working} onClick={remove}><Icon name="trash" />Supprimer le projet</button>
       </div>
 
@@ -166,6 +175,7 @@ function ClipCard({ job, clip, rank, locked, onEdit, onDelete }: { job: Job; cli
              title="Projet HyperFrames (HTML + GSAP) à retoucher puis re-rendre avec npx hyperframes render">
             <Icon name="layers" size={16} />HyperFrames
           </a>
+          <ScheduleButton job={job} clip={clip} disabled={!done} />
           <button type="button" className="btn btn-sm" disabled={locked} onClick={onEdit}><Icon name="edit" size={16} />Retoucher</button>
           <button type="button" className="btn btn-sm btn-ghost icon-btn" disabled={locked} onClick={onDelete} aria-label="Supprimer le clip"><Icon name="trash" size={16} /></button>
         </div>
@@ -298,5 +308,32 @@ function ManualSheet({ job, onClose, onRun }: { job: Job; onClose: () => void; o
         </div>
       </div>
     </Sheet>
+  )
+}
+
+/** « Programmer » : le clip part dans le formulaire de publication de cm (vidéo, titre, légende + hashtags pré-remplis) ;
+ *  on y choisit les comptes et l'heure comme pour toute publication. */
+function ScheduleButton({ job, clip, disabled }: { job: Job; clip: Clip; disabled: boolean }) {
+  const nav = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const go = async () => {
+    setBusy(true); setErr('')
+    try {
+      const r = await fetch(api.fileUrl(job.id, clip.id, 'clip.mp4', clip.rendered_at), { credentials: 'same-origin' })
+      if (!r.ok) throw new Error(`Clip indisponible (${r.status})`)
+      const name = `${(clip.title || 'clip').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'clip'}.mp4`
+      giveToComposer({ file: new File([await r.blob()], name, { type: 'video/mp4' }), title: clip.title || 'Clip',
+                       caption: postText(clip.caption || '', clip.hashtags || []) })
+      nav('/nouvelle?depuis=proto-cut')
+    } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-sm" disabled={disabled || busy} onClick={go} title="Ouvrir dans « Nouvelle publication » pour choisir les comptes et l’heure">
+        <Icon name="calendar" size={16} />{busy ? 'Préparation…' : 'Programmer'}
+      </button>
+      {err && <span className="tiny field-err">{err}</span>}
+    </>
   )
 }
