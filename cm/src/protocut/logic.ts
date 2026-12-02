@@ -1,0 +1,71 @@
+// Proto Cut : règles d'affichage sans React (testées : logic.test.ts).
+
+export const STEPS = [
+  ['source', 'Vidéo'], ['download', 'Téléchargement'], ['transcribe', 'Transcription'], ['analyze', 'Meilleurs moments'], ['render', 'Rendu'],
+] as const
+
+export const STYLE_LABEL = { karaoke: 'Karaoké', pop: 'Pop', sobre: 'Sobre' } as const
+export const LAYOUT_LABEL = { auto: 'Suit le visage', center: 'Centre', left: 'Gauche', right: 'Droite', blur: 'Fond flou' } as const
+export const DURATIONS: [string, number, number][] = [['15–30 s', 15, 30], ['20–60 s', 20, 60], ['30–90 s', 30, 90]]
+
+/** 75 → « 1:15 », 3725 → « 1:02:05 ». */
+export function fmtTime(sec: number | null | undefined, tenths = false): string {
+  if (sec == null || !isFinite(sec)) return '–'
+  const s = Math.max(0, sec)
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60)
+  const rest = s % 60
+  const ss = tenths ? rest.toFixed(1).padStart(4, '0') : String(Math.floor(rest)).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
+}
+
+/** 1234567 → « 1,2 M », 15300 → « 15 k ». */
+export function fmtCount(n: number | null | undefined): string {
+  if (n == null) return '–'
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace('.', ',').replace(',0', '')} Md`
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace('.', ',').replace(',0', '')} M`
+  if (n >= 1e4) return `${Math.round(n / 1e3)} k`
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace('.', ',').replace(',0', '')} k`
+  return String(n)
+}
+
+export function fmtSize(bytes: number | null | undefined): string {
+  if (!bytes) return ''
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1).replace('.', ',')} Go` : `${Math.max(1, Math.round(bytes / 1e6))} Mo`
+}
+
+/** Licence lisible : « Creative Commons BY » pour une URL creativecommons.org, sinon le texte donné. */
+export function licenseLabel(lic: string | null | undefined): string | null {
+  if (!lic) return null
+  const m = lic.match(/creativecommons\.org\/licenses\/([a-z-]+)/i)
+  if (m) return `Creative Commons ${m[1].toUpperCase()}`
+  if (/creative commons/i.test(lic)) return 'Creative Commons'
+  return lic
+}
+export const isFreeLicense = (lic: string | null | undefined) => !!lic && /creative ?commons|domaine public|public domain|cc0/i.test(lic)
+
+/** Courbe d'audience en chemin SVG (aire), dans une boîte w×h ; heatmap = [[début, fin, valeur 0-1], …]. */
+export function heatmapPath(heatmap: [number, number, number][], duration: number, w: number, h: number): string {
+  if (!heatmap.length || !duration) return ''
+  const x = (t: number) => +(t / duration * w).toFixed(1)
+  const y = (v: number) => +(h - v * (h - 2)).toFixed(1)
+  const pts = heatmap.map(([s, e, v]) => `L${x((s + e) / 2)},${y(v)}`)
+  return `M0,${h} L0,${y(heatmap[0][2])} ${pts.join(' ')} L${w},${y(heatmap[heatmap.length - 1][2])} L${w},${h} Z`
+}
+
+/** Score d'un clip en ton de pastille. */
+export function scoreTone(score: number | null | undefined): 'ok' | 'warn' | 'muted' {
+  if (score == null) return 'muted'
+  return score >= 75 ? 'ok' : score >= 50 ? 'warn' : 'muted'
+}
+
+/** Préréglage de durée qui correspond à min/max, sinon -1. */
+export const durationIndex = (min: number, max: number) => DURATIONS.findIndex(([, a, b]) => a === min && b === max)
+
+/** Un projet travaille encore (rafraîchir la page). */
+export const busy = (status: string) => status === 'queued' || status === 'running'
+
+/** Lien YouTube ou autre adresse de vidéo collée dans le champ de recherche. */
+export const looksLikeUrl = (s: string) => /^https?:\/\/\S+\.\S+/i.test(s.trim())
+
+/** Texte prêt à coller pour publier : légende + hashtags. */
+export const postText = (caption: string, hashtags: string[]) => [caption.trim(), hashtags.join(' ')].filter(Boolean).join('\n\n')

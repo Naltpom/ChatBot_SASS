@@ -86,6 +86,9 @@ const Waitlist = lazyPage(() => import('./pages/Waitlist'))
 const Maintenance = lazyPage(() => import('./pages/Maintenance'))
 const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
 const AdminRgpd = lazyPage(() => import('./pages/admin/Rgpd'))
+// Proto Cut : prototype à part (src/protocut/), superadmins seulement.
+const AdminProtoCut = lazyPage(() => import('./protocut/ProtoCut'))
+const AdminProtoCutJob = lazyPage(() => import('./protocut/ProtoCutJob'))
 const JourneyClassique = lazyPage(() => import('./pages/parcours/Classique'))
 const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
@@ -299,6 +302,8 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="beta" element={<AdminBeta />} />
           <Route path="user-stories/:id?" element={<AdminStories />} />
           <Route path="rgpd" element={<AdminRgpd />} />
+          <Route path="proto-cut" element={<AdminProtoCut />} />
+          <Route path="proto-cut/:id" element={<AdminProtoCutJob />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
         <Route path="/videos/:id" element={<VideoSheet />} />

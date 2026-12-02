@@ -124,6 +124,9 @@ export function AdminHome() {
               ? <Pill tone="warn" dot>{n.overridden > 1 ? t('{n} niveaux modifiés', { n: n.overridden }) : t('1 niveau modifié')}</Pill>
               : <span className="small muted">{t('Tous au niveau du catalogue')}</span>}
           </Tile>
+          <Tile to="/admin/proto-cut">
+            <span className="small muted">{t('Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).')}</span>
+          </Tile>
           <Tile to="/admin/beta">
             <span className="small muted">{t('Liste d’attente, accès bêta donnés un par un, ouverture au public et maintenance.')}</span>
           </Tile>

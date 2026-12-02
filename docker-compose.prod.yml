@@ -218,6 +218,8 @@ services:
       - music_files:/app/music_files
       # Vidéos programmées de cm.chapote.fr : PRIVÉ (lien signé pour Instagram seulement).
       - cm_media:/app/cm_media
+      # Proto Cut (admin) : projets, vidéos et modèles Whisper. PRIVÉ (servi aux superadmins seulement).
+      - proto_cut:/app/proto_cut
       - ./widget:/app/widget:ro
       # Cache du modele d'embeddings (download au premier usage, ~100-400 Mo)
       - fastembed_cache:/var/cache/fastembed
@@ -345,3 +347,4 @@ volumes:
   fastembed_cache:
   music_files:
   cm_media:
+  proto_cut:
