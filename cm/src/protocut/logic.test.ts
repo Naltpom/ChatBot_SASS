@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, postText, scoreTone } from './logic.ts'
+import { autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, postText, scoreTone } from './logic.ts'
 
 test('fmtTime', () => {
   assert.equal(fmtTime(75), '1:15')
@@ -41,4 +41,9 @@ test('divers', () => {
   assert.ok(looksLikeUrl('https://www.youtube.com/watch?v=abc'))
   assert.ok(!looksLikeUrl('podcast entrepreneur'))
   assert.equal(postText(' Une légende ', ['#a', '#b']), 'Une légende\n\n#a #b')
+})
+
+test('autoClips suit la durée', () => {
+  assert.deepEqual([120, 600, 1800, 9000].map(d => autoClips(d, 20)), [3, 6, 11, 15])
+  assert.equal(autoClips(40, 20), 1)
 })

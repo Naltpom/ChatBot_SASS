@@ -196,3 +196,16 @@ async def test_clip_files_served_by_range_and_edit(pc):
         r = await c.patch(f"{BASE}/jobs/{jid}/clips/c1", json={"end": 45, "style": "pop"})
         assert r.json()["clips"][0]["status"] == "todo" and pc == [(jid, "render:c1")]
         assert (await c.patch(f"{BASE}/jobs/{jid}/clips/c1", json={"end": 500})).status_code in (409, 422)
+
+
+def test_auto_clip_count_grows_with_duration():
+    from src.protocut.analyze import auto_count, build_user, heuristic, with_count
+    assert auto_count(120, 20) == 3 and auto_count(600, 20) == 6 and auto_count(1800, 20) == 11
+    assert auto_count(9000, 20) == 15 and auto_count(40, 20) == 1          # jamais plus que la vidéo ne contient
+    o = with_count({"clips": 0, "min_sec": 20, "max_sec": 60}, 600)
+    assert o["auto"] and o["clips"] == 6
+    assert with_count({"clips": 4, "min_sec": 20, "max_sec": 60}, 600) == {"clips": 4, "min_sec": 20, "max_sec": 60, "auto": False}
+    assert "6 au plus" in build_user({"title": "T", "duration": 600}, o)
+    segs = [{"s": i * 5.0, "e": i * 5.0 + 4.8, "t": "Phrase."} for i in range(120)]
+    raw = heuristic({"duration": 600, "peaks": [{"t": 300, "value": 1}]}, segs, o)
+    assert len(raw["clips"]) == 1                                          # Auto + pics : seulement les pics

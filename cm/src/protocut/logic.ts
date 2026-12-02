@@ -69,3 +69,12 @@ export const looksLikeUrl = (s: string) => /^https?:\/\/\S+\.\S+/i.test(s.trim()
 
 /** Texte prêt à coller pour publier : légende + hashtags. */
 export const postText = (caption: string, hashtags: string[]) => [caption.trim(), hashtags.join(' ')].filter(Boolean).join('\n\n')
+
+/** Nombre de clips « Auto » (même règle que api/src/protocut/analyze.py `auto_count`) : 2 min → 3, 10 min → 6,
+ *  30 min → 11, 1 h et plus → 15, sans dépasser ce que la vidéo peut contenir. */
+export function autoClips(duration: number | null | undefined, minSec: number): number {
+  const d = duration || 0
+  const n = Math.round(2 * Math.sqrt(Math.max(d, 1) / 60))
+  const fit = Math.floor(d / Math.max(minSec * 1.5, 1)) || 1
+  return Math.max(1, Math.min(n, fit, 15))
+}

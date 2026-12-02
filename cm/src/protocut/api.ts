@@ -40,7 +40,7 @@ export interface Step { status: 'todo' | 'running' | 'done' | 'error'; progress:
 export interface Job {
   id: string; created_at: number; updated_at: number; status: JobStatus; step: StepName; message: string | null; error: string | null
   steps: Record<StepName, Step>; source: Source; options: Options; clips: Clip[]; progress: number; has_thumb: boolean
-  analysis: { by: 'claude' | 'auto'; summary: string | null; model: string | null } | null
+  analysis: { by: 'claude' | 'auto'; summary: string | null; model: string | null; auto?: boolean; max_clips?: number } | null
   usage: { model: string; input_tokens: number; output_tokens: number; cache_read: number } | null
   media?: { width: number; height: number; duration: number; has_audio: boolean }; language?: string; words?: number
 }

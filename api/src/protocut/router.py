@@ -84,7 +84,7 @@ class SettingsIn(BaseModel):
     whisper_model: Optional[str] = None
     language: Optional[str] = Field(None, max_length=8)
     max_source_min: Optional[int] = Field(None, ge=1, le=240)
-    clips: Optional[int] = Field(None, ge=1, le=12)
+    clips: Optional[int] = Field(None, ge=0, le=15)   # 0 = Auto
     min_sec: Optional[int] = Field(None, ge=5, le=170)
     max_sec: Optional[int] = Field(None, ge=10, le=180)
     style: Optional[Style] = None
@@ -194,7 +194,7 @@ async def put_chunk(uid: str, request: Request, offset: int = Query(..., ge=0), 
 # --------------------------------------------------------------------------- projets
 
 class Options(BaseModel):
-    clips: Optional[int] = Field(None, ge=1, le=12)
+    clips: Optional[int] = Field(None, ge=0, le=15)   # 0 = Auto
     min_sec: Optional[int] = Field(None, ge=5, le=170)
     max_sec: Optional[int] = Field(None, ge=10, le=180)
     style: Optional[Style] = None

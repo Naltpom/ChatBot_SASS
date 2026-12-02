@@ -180,7 +180,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
         {err && <Msg kind="err">{err}</Msg>}
         {tooLong && <Msg kind="err">Vidéo plus longue que la limite ({settings!.max_source_min} min, onglet Réglages).</Msg>}
         {settings && !settings.has_key && <Msg>Sans clé Anthropic (onglet Réglages), les clips sont choisis aux pics d'audience, sans IA.</Msg>}
-        {opts && <OptionsForm value={opts} onChange={setOpts} withInstructions={!!settings?.has_key} />}
+        {opts && <OptionsForm value={opts} onChange={setOpts} withInstructions={!!settings?.has_key} duration={source?.duration} />}
         {sending != null && pick.kind === 'file' && (
           <div className="col" style={{ gap: 6 }}>
             <Progress value={Math.round(sending * 100)} max={100} label="Import du fichier" />
