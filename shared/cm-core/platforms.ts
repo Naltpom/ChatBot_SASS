@@ -161,3 +161,13 @@ export function configEnabled(config: Partial<Record<ConfigFlag, boolean | null 
  *  ('own' ajoute app:'cm'). */
 export const oauthPath = (p: Platform, step: 'start' | 'exchange'): string =>
   platformDef(p).oauth === 'meta' ? `/api/cm/${p}/oauth/${step}` : `/api/${p}/oauth/${step}`
+
+/** Lien d'un commentaire chez sa plateforme (ouvre l'app si elle est installée : liens universels). YouTube : la
+ *  vidéo avec le commentaire en tête (`lc=`) ; ailleurs (Instagram, Threads, Facebook, TikTok), pas de lien public
+ *  vers un commentaire : celui de la publication. null sans lien connu. */
+export function commentUrl(c: { platform: string; media_id?: string | null; external_id?: string | null; video_url?: string | null }): string | null {
+  if (c.platform === 'youtube' && c.media_id && c.external_id) {
+    return `https://www.youtube.com/watch?v=${encodeURIComponent(c.media_id)}&lc=${encodeURIComponent(c.external_id)}`
+  }
+  return c.video_url || null
+}

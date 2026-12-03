@@ -176,8 +176,7 @@ export default function Accounts() {
     <>
       <div className="page-head">
         <div>
-          <h1>{t('Comptes')}</h1>
-          <p>{t('Les comptes où Chapote publie et lit vos commentaires.')}</p>
+          <h1>{t('Mes réseaux')}</h1>
         </div>
         {loaded && all.length > 0 && (
           <div className="row-nw" style={{ gap: 4 }}>

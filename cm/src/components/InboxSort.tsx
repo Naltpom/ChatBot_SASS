@@ -1,12 +1,15 @@
 // Vue « Trier » de la page Commentaires (docs/CM_FLAGS.md §4) : classer les commentaires à la main, sans IA, un à la
 // fois. Source : les commentaires « à classer » (unclassified=1), du plus récent au plus ancien, toutes vidéos
 // confondues, avec le compteur du résumé. Les 9 premières étiquettes du compte sont en boutons (touches 1-9, qui les
-// basculent) ; une étiquette avec valeur ouvre un champ (Entrée valide) ; 0 = « Rien à signaler » ; Entrée = classer et
-// passer au suivant ; S = passer sans classer ; ← = revenir au précédent ; R = répondre. Pas de glissement : boutons et
-// clavier seulement. En lecture seule, la vue se consulte sans boutons.
+// basculent) ; une étiquette avec valeur ouvre un champ (Entrée valide). Un seul bouton principal : « Rien à signaler »
+// tant qu'aucune étiquette n'est choisie, « Classer (n) » ensuite ; Entrée = ce bouton ; 0 = « Rien à signaler » ;
+// S = passer sans classer ; ← = revenir au précédent ; R = répondre. Barre d'actions collée en bas. Filtres gardés sur
+// l'appareil : commentaires déjà « Traités MCP » (montrés par défaut) et comptes dont les étiquettes ne sont pas
+// ouvertes (masqués par défaut : flags_open=1 ; on ne peut pas les classer). Pas de glissement : boutons et clavier
+// seulement. En lecture seule, la vue se consulte sans boutons.
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { getCommentsPage, refreshUnread, type Comment } from '../api'
+import { ApiError, getCommentsPage, getInboxAccounts, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
 import { getFlagSummary, type Flag } from '../api/etiquettes'
 import { chipText, flagForKey, flagTone, keyedFlags, sortFlags, toggleFlag } from '../core/flags.ts'
 import { CommentCard } from './CommentCard'
@@ -18,9 +21,48 @@ import { t } from '../i18n'
 
 type Fate = 'sorted' | 'skipped'
 
+const HIDE_AGENT_KEY = 'cm-sort-hide-agent'
+const CLOSED_KEY = 'cm-sort-show-closed'
+const stored = (k: string) => { try { return localStorage.getItem(k) === '1' } catch { return false } }
+const store = (k: string, v: boolean) => { try { localStorage.setItem(k, v ? '1' : '0') } catch { /* stockage indisponible */ } }
+const isFeatureOff = (e: unknown) => {
+  const d = (e as ApiError)?.data
+  return d?.code === 'feature_off' || d?.detail?.code === 'feature_off'
+}
+
+/** Pourquoi un compte n'a pas d'étiquettes, en clair, avec ce qu'il faut pour les ouvrir. */
+export function ClosedFlagsNote({ names }: { names: string[] }) {
+  if (!names.length) return null
+  return (
+    <details className="flags-closed">
+      <summary>
+        <span className="flags-closed-i" aria-hidden="true"><Icon name="info" size={16} /></span>
+        <span>{names.length > 1
+          ? t('Étiquettes pas encore ouvertes pour {n} comptes', { n: names.length })
+          : t('Étiquettes pas encore ouvertes pour {name}', { name: names[0] })}</span>
+      </summary>
+      <div className="small">
+        <p>{t('Les étiquettes sont en bêta : elles s’ouvrent espace par espace, d’après la personne à qui appartient le compte (pas d’après la personne qui trie).')}</p>
+        {names.length > 1 && <p><b>{names.join(', ')}</b></p>}
+        <p>{t('Ce qui manque : l’accès bêta pour l’espace de ce propriétaire. Rien à régler de votre côté.')}</p>
+        <p style={{ marginBottom: 0 }}><Link to="/reglages/aide">{t('Demander l’accès (Aide et avis)')}</Link></p>
+      </div>
+    </details>
+  )
+}
+
 export function InboxSort({ canEdit }: { canEdit: boolean }) {
-  const { scope, orgOf } = useSession()
+  const { scope, orgOf, config } = useSession()
   const summary = useLoad(s => getFlagSummary(s))
+  const accounts = useLoad(s => getInboxAccounts(s))
+  const agentOn = config?.features?.agent_status === true
+  const [hideAgent, setHideAgentState] = useState(() => stored(HIDE_AGENT_KEY))
+  const [showClosed, setShowClosedState] = useState(() => stored(CLOSED_KEY))
+  const setHideAgent = (v: boolean) => { setHideAgentState(v); store(HIDE_AGENT_KEY, v) }
+  const setShowClosed = (v: boolean) => { setShowClosedState(v); store(CLOSED_KEY, v) }
+  const closedNames = (accounts.data || []).filter(a => a.flags_open === false).map(a => a.name || PLATFORM_LABEL[a.platform])
+  // Compte du commentaire affiché dont les étiquettes ne sont pas ouvertes (catalogue refusé : feature_off).
+  const [closedCur, setClosedCur] = useState(false)
   const [queue, setQueue] = useState<Comment[]>([])
   const [pos, setPos] = useState(0)
   const [fate, setFate] = useState<Record<number, Fate>>({})
@@ -35,7 +77,7 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
   const [valueFor, setValueFor] = useState<string | null>(null)
   const [catalog, setCatalog] = useState<Flag[] | null>(null)
   const src = useRef<{ cursor: string | null; started: boolean; loading: boolean; done: boolean }>({ cursor: null, started: false, loading: false, done: false })
-  const scopeKey = JSON.stringify(scope)
+  const scopeKey = JSON.stringify(scope) + (hideAgent && agentOn ? '|a' : '') + (showClosed ? '|c' : '')
 
   // Périmètre changé (ou « Recommencer ») : on repart de zéro.
   useEffect(() => {
@@ -50,14 +92,15 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
     try {
       while (!s.done) {
         if (s.started && !s.cursor) { s.done = true; setEnded(true); break }
-        const page = await getCommentsPage(scope, { status: 'all', unclassified: '1', sort: 'recent', order: 'desc', cursor: s.cursor })
+        const page = await getCommentsPage(scope, { status: 'all', unclassified: '1', sort: 'recent', order: 'desc', cursor: s.cursor,
+          agent: hideAgent && agentOn ? 'todo' : undefined, flags_open: showClosed ? undefined : '1' })
         if (src.current !== s) return          // repartie de zéro entre-temps
         s.started = true; s.cursor = page.next
         const fresh = page.items.filter(c => !c.own)
         if (fresh.length) { setQueue(q => [...q, ...fresh.filter(c => !q.some(x => x.id === c.id))]); break }
       }
     } catch (e) { setErr(errText(e)); s.done = true; setEnded(true) } finally { s.loading = false }
-  }, [scope])
+  }, [scope, hideAgent, agentOn, showClosed])
 
   // Toujours quelques commentaires d'avance.
   useEffect(() => { if (queue.length - pos < 4) loadMore() }, [pos, queue.length, loadMore, round, scopeKey])
@@ -66,10 +109,11 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
   const org = cur ? orgOf(cur.platform, cur.account_id) : null
   const account = cur ? `${cur.platform}:${cur.account_id}` : null
   useEffect(() => {
-    setCatalog(null)
+    setCatalog(null); setClosedCur(false)
     if (!account) return
     let alive = true
-    loadCatalog(org, account).then(c => { if (alive) setCatalog(c) }).catch(e => { if (alive) { setErr(errText(e)); setCatalog([]) } })
+    loadCatalog(org, account).then(c => { if (alive) setCatalog(c) })
+      .catch(e => { if (!alive) return; if (isFeatureOff(e)) setClosedCur(true); else setErr(errText(e)); setCatalog([]) })
     return () => { alive = false }
   }, [org, account])
   // Nouveau commentaire affiché : sa sélection part de ses étiquettes (un commentaire déjà classé, après ←). Ses
@@ -95,7 +139,7 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
   const flags = catalog || []
   const keyed = keyedFlags(flags)
   const others = sortFlags(flags).slice(9)
-  const editable = canEdit && !!cur && !cur.own
+  const editable = canEdit && !!cur && !cur.own && !closedCur
   const next = () => setPos(p => p + 1)
   const back = () => setPos(p => Math.max(0, p - 1))
   const skip = () => { if (cur) { setFate(f => ({ ...f, [cur.id]: f[cur.id] || 'skipped' })); next() } }
@@ -110,8 +154,9 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
     // Une étiquette posée absente du catalogue (proposée par une routine, sortie de la portée du compte) n'a pas de
     // bouton ici : jamais retirée par « Classer » ni par 0 (× sur la carte ou fenêtre « Étiquettes… » pour ça).
     const known = flags.map(f => f.key)
+    // Aucune étiquette choisie : le bouton principal est « Rien à signaler ».
+    if (!none && !flags.some(f => f.key in sel)) none = true
     const choice = none ? Object.fromEntries(Object.entries(sel).filter(([k]) => !known.includes(k))) : sel
-    if (!none && !Object.keys(choice).length) { setHint(t('Choisissez au moins une étiquette, ou 0 pour « Rien à signaler ».')); return }
     const c = cur, o = org
     setFate(f => ({ ...f, [c.id]: 'sorted' })); next()
     saveCommentFlags(o, c, choice, known)
@@ -149,10 +194,28 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
 
   const total = summary.data?.unclassified ?? null
   const sorted = Object.values(fate).filter(f => f === 'sorted').length
+  const filters = (
+    <div className="sort-filters" role="group" aria-label={t('Afficher')}>
+      {agentOn && (
+        <label className="check small" title={t('« Traité MCP » : un agent (routine, assistant) a déjà traité le commentaire, sans changer son statut.')}>
+          <input type="checkbox" checked={!hideAgent} onChange={e => setHideAgent(!e.target.checked)} />
+          <span>{t('Traités MCP')}</span>
+        </label>
+      )}
+      {closedNames.length > 0 && (
+        <label className="check small" title={t('Comptes dont les étiquettes ne sont pas encore ouvertes : on peut lire leurs commentaires, pas les classer.')}>
+          <input type="checkbox" checked={showClosed} onChange={e => setShowClosed(e.target.checked)} />
+          <span>{t('Comptes sans étiquettes')}</span>
+        </label>
+      )}
+    </div>
+  )
   if (!cur) {
     if (!ended) return <Skeleton h={220} />
     return (
       <>
+        {filters}
+        <ClosedFlagsNote names={closedNames} />
         {err && <Msg kind="err">{err}</Msg>}
         <Empty title={t('Tout est classé')} icon="tag">
           {queue.length ? t('{n} commentaire(s) classé(s) dans cette session.', { n: sorted }) : t('Aucun commentaire à classer sur les comptes affichés.')}
@@ -162,6 +225,7 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
     )
   }
   const n = Math.max(total ?? 0, queue.length)
+  const chosen = flags.filter(f => f.key in sel).length
   const vf = valueFor ? flags.find(f => f.key === valueFor) : undefined
   // Un clic garde le focus où il était : Entrée reste « Classer » après un clic sur une étiquette.
   const noFocus = (e: ReactMouseEvent) => e.preventDefault()
@@ -172,6 +236,8 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
         <div className="one-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.round(100 * pos / Math.max(1, n)))}%` }} /></div>
         {total != null && <span className="tiny muted" style={{ flex: 'none' }}>{t('{n} à classer', { n: Math.max(0, total - sorted) })}</span>}
       </div>
+      {filters}
+      {(closedCur || showClosed) && <ClosedFlagsNote names={closedCur && cur ? [cur.account_name || PLATFORM_LABEL[cur.platform]] : closedNames} />}
       {err && <Msg kind="err">{err}</Msg>}
       <div className="one-card card card-flush">
         <CommentCard key={cur.id} c={cur} feed canEdit={canEdit} noRead openReply={reply.id === cur.id ? reply.n : 0}
@@ -216,12 +282,13 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
       <div className="one-actions">
         <button type="button" className="btn" disabled={pos === 0} onMouseDown={noFocus} onClick={back} aria-label={t('Précédent')} title={t('Précédent (←)')}><Icon name="left" /></button>
         <button type="button" className="btn grow" onMouseDown={noFocus} onClick={skip} title={t('Passer (S)')}>{editable ? t('Passer') : t('Suivant')}</button>
-        {editable && <button type="button" className="btn grow" onMouseDown={noFocus} onClick={() => classify(true)} title={t('Rien à signaler (0)')}>{t('Rien à signaler')}</button>}
-        {editable && <button type="button" className="btn btn-primary grow" onMouseDown={noFocus} onClick={() => classify()} title={t('Classer (Entrée)')}><Icon name="check" />{t('Classer → suivant')}</button>}
+        {editable && (chosen
+          ? <button type="button" className="btn btn-primary grow" onMouseDown={noFocus} onClick={() => classify()} title={t('Classer (Entrée)')}><Icon name="check" />{t('Classer ({n})', { n: chosen })}</button>
+          : <button type="button" className="btn btn-primary grow" onMouseDown={noFocus} onClick={() => classify(true)} title={t('Rien à signaler (Entrée ou 0)')}><Icon name="check" />{t('Rien à signaler')}</button>)}
       </div>
       <p className="tiny muted one-help">
         {editable
-          ? t('Clavier : 1 à 9 étiquettes, 0 rien à signaler, Entrée classer et passer, S passer, ← précédent, R répondre.')
+          ? t('Clavier : 1 à 9 étiquettes, Entrée classer (ou rien à signaler), 0 rien à signaler, S passer, ← précédent, R répondre.')
           : t('Lecture seule : vous voyez les commentaires à classer sans pouvoir les classer. S suivant, ← précédent.')}
       </p>
     </div>

@@ -1,20 +1,104 @@
-// Brouillons à valider (comme cm/src/pages/Drafts.tsx) : publications préparées depuis les dossiers Drive.
-// « Vérifier et programmer » ouvre le composeur pré-rempli ; « Écarter » : la vidéo ne sera plus proposée.
+// Brouillons (comme cm/src/pages/Drafts.tsx) :
+// - « Mes brouillons » : publications mises en brouillon (« Enregistrer en brouillon » dans Nouvelle publication,
+//   « Mettre en brouillon » dans le planning) ; rien ne part : « Programmer » (date et heure) ou « Supprimer ».
+// - « Proposés depuis le Drive » : publications préparées depuis les dossiers Drive. « Vérifier et programmer » ouvre
+//   le composeur pré-rempli ; « Écarter » : la vidéo ne sera plus proposée.
 // En bas : la préparation automatique de chaque dossier (cm/src/components/RecipeSheet.tsx).
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { FlatList, RefreshControl, View } from 'react-native'
-import { archiveProposals, dismissProposal, getProposalCount, getProposalsPage, getSources, type Proposal, type Source } from '../lib/api'
+import { archiveProposals, deletePost, dismissProposal, getDrafts, getProposalCount, getProposalsPage, getSources, scheduleDraft, type Post, type Proposal, type Source } from '../lib/api'
 import { fmtDateTime, fmtDuration } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useLoad, useRole, useSession } from '../lib/session'
-import { Button, Card, Empty, Icon, Label, Msg, PlatformTag, Row, Skeleton, Txt } from '../ui/kit'
+import { Button, Card, Empty, Icon, Label, Msg, PlatformLogo, PlatformTag, Row, Sheet, Skeleton, Txt } from '../ui/kit'
+import { DateParts } from '../features/planning/DateParts'
+import { useCounters } from '../lib/counters'
 import { space, useTheme } from '../ui/theme'
 import { useAuthHeaders, usePaged } from '../features/library/hooks'
 import { archivedNote, proposalWhen, recipeSavedNote } from '../features/library/logic'
 import { RecipeSheet } from '../features/library/RecipeSheet'
 import { AuthImage } from '../features/library/ui'
 import { showDialog } from '../ui/dialog'
+
+/** Heure prévue d'un brouillon (la plus proche de ses cibles), ou null. */
+function draftWhen(p: Post): Date | null {
+  const ts = p.targets.filter(x => x.status === 'DRAFT').map(x => new Date(x.scheduled_at).getTime()).filter(n => !Number.isNaN(n))
+  return ts.length ? new Date(Math.min(...ts)) : null
+}
+/** Prochaine heure pleine (au moins 10 min d'avance). */
+function nextSlot(): Date {
+  const d = new Date(Date.now() + 10 * 60e3)
+  d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1)
+  return d
+}
+
+/** Un brouillon à moi : miniature, titre, comptes en logos, heure prévue ; Programmer / Supprimer. */
+function DraftCard({ p, canEdit, headers, onSchedule, onDelete }:
+  { p: Post; canEdit: boolean; headers: Record<string, string> | null; onSchedule: () => void; onDelete: () => void }) {
+  const { c } = useTheme()
+  const router = useRouter()
+  const when = draftWhen(p)
+  const past = !!when && when.getTime() < Date.now()
+  const title = p.title || t('Sans titre')
+  const live = p.targets.filter(x => x.status === 'DRAFT')
+  return (
+    <Card onPress={() => router.push({ pathname: '/post/[id]', params: { id: String(p.id) } })} accessibilityLabel={`${title}. ${t('Ouvrir')}`}>
+      <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
+        <AuthImage path={p.kind === 'text' ? null : `/api/cm/posts/${p.id}/thumbnail`} headers={headers} style={{ width: 56, height: 100, borderRadius: 10 }} />
+        <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
+          <Txt bold size={16} numberOfLines={2}>{title}</Txt>
+          <Row gap={6} wrap>
+            {live.map(x => <PlatformLogo key={x.id} platform={x.platform} size={18} />)}
+          </Row>
+          <Row gap={4}>
+            <Icon name="clock" size={14} color={past || !when ? c.warn : c.muted} />
+            <Txt small color={past || !when ? c.warn : c.muted}>
+              {when ? (past ? t('Prévue le {date} (passée)', { date: fmtDateTime(when.toISOString()) }) : t('Prévue le {date}', { date: fmtDateTime(when.toISOString()) })) : t('Heure à choisir')}
+            </Txt>
+          </Row>
+        </View>
+      </Row>
+      {canEdit ? (
+        <Row gap={space.sm}>
+          <Button kind="primary" small icon="calendar" title={t('Programmer')} flex onPress={onSchedule} />
+          <Button kind="ghost" small icon="trash" title={t('Supprimer')} onPress={onDelete} accessibilityLabel={t('Supprimer {title}', { title })} />
+        </Row>
+      ) : null}
+    </Card>
+  )
+}
+
+/** Programmer un brouillon : date et heure (par défaut celle prévue si elle est à venir, sinon la prochaine heure). */
+function ScheduleSheet({ p, onClose, onDone }: { p: Post; onClose: () => void; onDone: (msg: string) => void }) {
+  const initial = (() => { const w = draftWhen(p); return w && w.getTime() > Date.now() + 60e3 ? w : nextSlot() })()
+  const [at, setAt] = useState<Date>(initial)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const go = async (now: boolean) => {
+    if (!now && at.getTime() <= Date.now()) { setErr(t('Choisissez une heure à venir.')); return }
+    setBusy(true); setErr('')
+    try {
+      await scheduleDraft(p.id, now ? { now: true } : { scheduled_at: at.toISOString() })
+      onDone(now ? t('Envoi lancé.') : t('Programmée le {date}.', { date: fmtDateTime(at.toISOString()) }))
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <Sheet visible title={t('Programmer')} onClose={onClose}
+      footer={(
+        <Row gap={space.sm}>
+          <Button kind="ghost" title={t('Publier maintenant')} disabled={busy} onPress={() => go(true)} />
+          <Button kind="primary" title={t('Programmer')} flex loading={busy} onPress={() => go(false)} />
+        </Row>
+      )}>
+      <View style={{ gap: space.md }}>
+        <Txt bold numberOfLines={2}>{p.title || t('Sans titre')}</Txt>
+        <DateParts value={at} onChange={setAt} label={t('Date et heure')} />
+        {err ? <Msg kind="err">{err}</Msg> : null}
+      </View>
+    </Sheet>
+  )
+}
 
 function ProposalCard({ p, canEdit, headers, onDismiss }: { p: Proposal; canEdit: boolean; headers: Record<string, string> | null; onDismiss: () => void }) {
   const { c } = useTheme()
@@ -96,8 +180,24 @@ export default function Drafts() {
   const [note, setNote] = useState('')
   const items = pages.items || []
   const open = count.data?.open ?? 0
+  // Mes brouillons (GET /drafts ; serveur plus ancien : aucun).
+  const mine = useLoad(s => getDrafts(s).then(r => r.items).catch(() => [] as Post[]), [], 'drafts.mine')
+  const counters = useCounters()
+  const [scheduling, setScheduling] = useState<Post | null>(null)
+  const removeDraft = (p: Post) => {
+    showDialog(t('Supprimer ce brouillon ?'), t('Il ne partira sur aucun compte. Rien n’est encore publié.'), [
+      { text: t('Annuler'), style: 'cancel' },
+      { text: t('Supprimer'), style: 'destructive', onPress: async () => {
+        setErr('')
+        try {
+          await deletePost(p.id, p.targets.filter(x => x.status === 'DRAFT').map(x => x.id))
+          mine.setData(l => (l || []).filter(x => x.id !== p.id)); setNote(t('Brouillon supprimé.')); counters.refresh()
+        } catch (e) { setErr((e as Error).message) }
+      } },
+    ])
+  }
 
-  const refresh = () => { pages.refresh(); count.reload(); sources.reload() }
+  const refresh = () => { pages.refresh(); count.reload(); sources.reload(); mine.reload() }
   const archiveAll = () => {
     const n = open || items.length
     showDialog(n > 1 ? t('Ranger les {n} brouillons en archive ?', { n }) : t('Ranger le brouillon en archive ?'), t('Rien n’est publié ; les vidéos restent dans la bibliothèque et ne seront plus proposées.'), [
@@ -120,10 +220,16 @@ export default function Drafts() {
 
   const header = (
     <View style={{ gap: space.md, paddingBottom: space.md }}>
-      <Txt muted>{t('Brouillons préparés depuis vos dossiers Drive. Rien ne part sans vous.')}</Txt>
-      {canEdit && open > 0 ? <Button small title={t('Tout ranger en archive ({n})', { n: open })} style={{ alignSelf: 'flex-start' }} onPress={archiveAll} /> : null}
       {note ? <Msg kind="ok">{t(note)}</Msg> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
+      {mine.data && mine.data.length ? (
+        <View style={{ gap: space.md }}>
+          <Label>{mine.data.length > 1 ? t('Mes brouillons · {n}', { n: mine.data.length }) : t('Mes brouillons')}</Label>
+          {mine.data.map(p => <DraftCard key={p.id} p={p} canEdit={canEdit} headers={headers} onSchedule={() => setScheduling(p)} onDelete={() => removeDraft(p)} />)}
+        </View>
+      ) : !mine.data ? <Skeleton h={120} /> : null}
+      {items.length ? <Label>{t('Proposés depuis le Drive')}</Label> : null}
+      {canEdit && open > 0 ? <Button small title={t('Tout ranger en archive ({n})', { n: open })} style={{ alignSelf: 'flex-start' }} onPress={archiveAll} /> : null}
       {pages.error ? <Msg kind="err">{pages.error}</Msg> : null}
       {items.length ? <Txt small muted>{items.length > 1 ? t('{n} brouillons', { n: items.length }) : t('{n} brouillon', { n: items.length })}{pages.next ? ` ${t('(et plus)')}` : ''}</Txt> : null}
     </View>
@@ -137,12 +243,12 @@ export default function Drafts() {
         contentContainerStyle={{ padding: space.lg, paddingBottom: 48, gap: space.md, width: '100%', maxWidth: 820, alignSelf: 'center' }}
         contentInsetAdjustmentBehavior="automatic"
         ListHeaderComponent={header}
-        ListEmptyComponent={pages.items ? (
-          <Empty title={t('Rien à valider')} icon="check"
-            action={<Button kind="primary" title={t('Ouvrir la Bibliothèque')} onPress={() => router.navigate('/library')} />}>
-            {t('Ici arrivent les publications préparées automatiquement à partir des vidéos déposées dans vos dossiers Google Drive : légende, comptes et heure sont déjà remplis, il ne reste qu’à vérifier. Rien ne part sans vous. Pour en recevoir, activez les brouillons automatiques sur un dossier de la Bibliothèque.')}
+        ListEmptyComponent={pages.items ? (mine.data && mine.data.length ? undefined : (
+          <Empty title={t('Aucun brouillon')} icon="clock"
+            action={canEdit ? <Button kind="primary" icon="plus" title={t('Nouvelle publication')} onPress={() => router.push('/new')} /> : undefined}>
+            {t('« Enregistrer en brouillon » dans Nouvelle publication, ou « Mettre en brouillon » dans le planning : la publication attend ici, à programmer plus tard ou à supprimer. Les brouillons préparés depuis vos dossiers Drive arrivent ici aussi.')}
           </Empty>
-        ) : <View style={{ gap: space.md }}><Skeleton h={150} n={3} /></View>}
+        )) : <View style={{ gap: space.md }}><Skeleton h={150} n={3} /></View>}
         renderItem={({ item }) => <ProposalCard p={item} canEdit={canEdit} headers={headers} onDismiss={() => dismiss(item)} />}
         ListFooterComponent={(
           <View style={{ gap: space.md }}>
@@ -158,6 +264,8 @@ export default function Drafts() {
         onEndReachedThreshold={0.5}
         refreshControl={<RefreshControl refreshing={pages.refreshing} onRefresh={refresh} tintColor={c.muted} />}
       />
+      {scheduling ? <ScheduleSheet p={scheduling} onClose={() => setScheduling(null)}
+        onDone={msg => { setScheduling(null); setNote(msg); mine.setData(l => (l || []).filter(x => x.id !== scheduling.id)); counters.refresh() }} /> : null}
     </View>
   )
 }

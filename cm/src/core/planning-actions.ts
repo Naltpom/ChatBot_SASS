@@ -6,11 +6,12 @@
 // Pur : pas de React, pas d'appel réseau. Chaque projet :
 //   1. construit le sujet (subjectFromItems : les éléments de la carte ; puis withPost, au choix d'une action : la
 //      publication relue par GET /api/cm/posts/{id}, qui met à jour les cibles DE LA CARTE) ;
-//   2. affiche planningActions(sujet, droits) : Ouvrir, Publier maintenant, Marquer comme publiée, Supprimer (à venir
-//      comme déjà publié, sur toute carte) ;
+//   2. affiche planningActions(sujet, droits) : Ouvrir, Publier maintenant, Marquer comme publiée, Mettre en
+//      brouillon (programmée → page Brouillons, plus rien ne part), Supprimer (à venir comme déjà publié) ;
 //   3. demande confirmationOf(action, sujet, t) (null : pas de confirmation), puis runSteps(stepsOf(action), exec)
 //      où `exec` appelle ses propres fonctions d'API (cancelTarget, publishNow, publishedByHand, deletePost avec les
-//      cibles confirmées : DELETE /posts/{id}?only_targets=…, removePublished : DELETE /targets/{id}/published,
+//      cibles confirmées : DELETE /posts/{id}?only_targets=…, hold : POST /posts/{id}/hold?only_targets=…,
+//      removePublished : DELETE /targets/{id}/published,
 //      removeVideo : DELETE /videos/{id}) ;
 //   4. affiche resultMessage(action, résultat, t) et relit le planning.
 // Les textes sont des clés FRANÇAISES passées à `t` (celui du projet) : leur anglais est dans cm/src/i18n/en/*.ts
@@ -30,6 +31,8 @@ export const CANCELLABLE: readonly string[] = ['DRAFT', 'SCHEDULED', 'AWAITING_R
 export const PUBLISHABLE_NOW: readonly string[] = ['SCHEDULED']
 /** Notables « publiée à la main » par POST /targets/{id}/published-by-hand. */
 export const BY_HAND: readonly string[] = ['SCHEDULED', 'FAILED', 'INBOX', 'MANUAL']
+/** Remises en brouillon par POST /posts/{id}/hold (elles quittent le planning, rien ne part). */
+export const HOLDABLE: readonly string[] = ['SCHEDULED']
 /** Envoi commencé : ni annulable, ni publiable, ni notable. */
 export const IN_FLIGHT: readonly string[] = ['DISPATCHING', 'PUBLISHING', 'ROUTINE_CLAIMED']
 
@@ -112,7 +115,7 @@ export function withPost(s: PlanningSubject, post: PostLike): PlanningSubject {
 }
 
 // --- actions ---
-export type PlanningActionId = 'open' | 'publishNow' | 'markPublished' | 'remove'
+export type PlanningActionId = 'open' | 'publishNow' | 'markPublished' | 'hold' | 'remove'
 export interface PlanningAction {
   id: PlanningActionId
   /** Libellé (clé française). */
@@ -130,7 +133,7 @@ export interface PlanningAction {
 }
 
 const LABEL: Record<PlanningActionId, string> = {
-  open: 'Ouvrir', publishNow: 'Publier maintenant', markPublished: 'Marquer comme publiée', remove: 'Supprimer',
+  open: 'Ouvrir', publishNow: 'Publier maintenant', markPublished: 'Marquer comme publiée', hold: 'Mettre en brouillon', remove: 'Supprimer',
 }
 const rank = (p: string) => { const i = PLATFORM_IDS.indexOf(p as never); return i < 0 ? PLATFORM_IDS.length : i }
 const sortTargets = (l: ActionTarget[]) => [...l].sort((a, b) => rank(a.platform) - rank(b.platform) || a.platform.localeCompare(b.platform) || a.account_id - b.account_id || a.id - b.id)
@@ -164,6 +167,8 @@ export function planningActions(s: PlanningSubject, rights: ActionRights, opts: 
   if (now.length) out.push(make('publishNow', now))
   const hand = mine.filter(x => BY_HAND.includes(x.status))
   if (hand.length) out.push(make('markPublished', hand))
+  const hold = mine.filter(x => HOLDABLE.includes(x.status))
+  if (hold.length) out.push(make('hold', hold))
   // Supprimer : ce qui n'est pas parti (annulé) et ce qui est en ligne (retiré du calendrier seulement : rien n'est
   // supprimé chez la plateforme), sur toute carte, passée ou à venir.
   const cancel = mine.filter(x => CANCELLABLE.includes(x.status))
@@ -238,6 +243,12 @@ export function confirmationOf(a: PlanningAction, s: PlanningSubject, t: Transla
     parts.push(t('Vous pourrez ajouter le lien dans la fiche.'))
     return { title: t('Marquer comme publiée ?'), message: parts.join(' '), confirmLabel: t('Marquer publiée'), cancelLabel: t('Annuler'), danger: false }
   }
+  if (a.id === 'hold') {
+    parts.push(t('Plus rien ne part sur {platforms} : la publication attend dans Brouillons, à programmer plus tard ou à supprimer.', { platforms: by(a.targets) }))
+    const later = (s.elsewhere || []).filter(x => !['PUBLISHED', 'CANCELLED'].includes(x.status))
+    if (later.length) parts.push(t('Le reste de la publication, sur {platforms}, ne change pas.', { platforms: by(later) }))
+    return { title: t('Mettre en brouillon ?'), message: parts.join(' '), confirmLabel: t('Mettre en brouillon'), cancelLabel: t('Annuler'), danger: false }
+  }
   if (a.id === 'remove') {
     const pending = a.targets.filter(x => x.status !== 'PUBLISHED')
     const online: { platform: string; account_name?: string | null }[] = [...a.targets.filter(x => x.status === 'PUBLISHED'), ...a.videos]
@@ -274,10 +285,10 @@ export function confirmationOf(a: PlanningAction, s: PlanningSubject, t: Transla
  *  removePublished → removePublished(id) : DELETE /targets/{id}/published (cible en ligne),
  *  removeVideo → removeVideo(id) : DELETE /videos/{id} (vidéo relevée). Ces deux-là retirent du calendrier
  *  seulement : la publication reste en ligne chez la plateforme. */
-export type StepOp = 'cancel' | 'publishNow' | 'publishedByHand' | 'deletePost' | 'removePublished' | 'removeVideo'
+export type StepOp = 'cancel' | 'publishNow' | 'publishedByHand' | 'hold' | 'deletePost' | 'removePublished' | 'removeVideo'
 export interface Step {
   op: StepOp; id: number; platform?: string; account_name?: string | null
-  /** deletePost : cibles confirmées ; une cible ajoutée depuis la confirmation n'est jamais annulée. */
+  /** deletePost, hold : cibles confirmées ; une cible ajoutée depuis la confirmation n'est jamais touchée. */
   targets?: number[]
 }
 
@@ -290,6 +301,11 @@ export function stepsOf(a: PlanningAction, postId: number | null): Step[] {
   const per = (op: StepOp) => a.targets.map(x => ({ op, id: x.id, platform: x.platform, account_name: x.account_name ?? null }))
   if (a.id === 'publishNow') return per('publishNow')
   if (a.id === 'markPublished') return per('publishedByHand')
+  // Mettre en brouillon : un seul appel, POST /posts/{id}/hold?only_targets=… (hold(id, targets)).
+  if (a.id === 'hold') {
+    const first = a.targets[0]
+    return postId == null || !first ? [] : [{ op: 'hold', id: postId, platform: first.platform, account_name: first.account_name ?? null, targets: a.targets.map(x => x.id) }]
+  }
   if (a.id === 'remove') {
     const pending = a.targets.filter(x => x.status !== 'PUBLISHED')
     const one = (op: StepOp) => (x: { id?: number; platform: string; account_name?: string | null }) => ({ op, id: x.id!, platform: x.platform, account_name: x.account_name ?? null })
@@ -352,6 +368,7 @@ export function resultMessage(a: PlanningAction, r: StepsResult, t: Translate): 
   else if (own.length) {
     if (a.id === 'publishNow') parts.push(t('Envoi lancé sur {platforms}.', { platforms: names(own) }))
     if (a.id === 'markPublished') parts.push(t('C’est noté : publié sur {platforms}.', { platforms: names(own) }))
+    if (a.id === 'hold') parts.push(t('Mise en brouillon : retrouvez-la dans Brouillons.'))
     const cancelled = own.filter(s => s.op === 'cancel')
     if (a.id === 'remove' && cancelled.length) parts.push(t('Plus rien ne partira sur {platforms}.', { platforms: names(cancelled) }))
     if (online.length) parts.push(t('Retirée du planning (toujours en ligne sur {platforms}).', { platforms: listNames(namesOf(online), t) }))
@@ -444,4 +461,6 @@ export const PLANNING_TEXTS: readonly string[] = [
   'Action interrompue : {message}', 'Image', 'Carrousel', 'Carrousel · {n} éléments', 'Texte',
   'Le reste de la publication, sur {platforms}, ne change pas.',
   'Elle vise aussi des comptes que vous ne gérez pas : rien n’y change.',
+  'Plus rien ne part sur {platforms} : la publication attend dans Brouillons, à programmer plus tard ou à supprimer.',
+  'Mettre en brouillon ?', 'Mise en brouillon : retrouvez-la dans Brouillons.',
 ]

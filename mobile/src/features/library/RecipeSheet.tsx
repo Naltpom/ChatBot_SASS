@@ -107,7 +107,7 @@ export function RecipeSheet({ s, visible, onClose, onSaved }: { s: Source; visib
         <View style={{ gap: space.sm }}>
           <Button kind="primary" title={s.auto_drafts ? t('Enregistrer') : t('Activer')} disabled={busy} onPress={() => save(true)} />
           {s.auto_drafts ? <Button kind="ghost" title={t('Désactiver')} disabled={busy} onPress={() => save(false)} /> : null}
-          <Txt small muted center>{t('Rien ne part sans votre validation, dans « À valider ».')}</Txt>
+          <Txt small muted center>{t('Rien ne part sans votre validation, dans « Brouillons ».')}</Txt>
         </View>
       ) : undefined}>
       <Txt small muted>{t('Quand votre équipe dépose une vidéo dans « {name} », Chapote prépare la publication. Vous la vérifiez avant qu’elle parte.', { name: s.name })}</Txt>

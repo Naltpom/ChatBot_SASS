@@ -33,6 +33,7 @@ test('exec : chaque étape appelle la bonne fonction d’API', async () => {
     deletePost: async (id: number) => { calls.push(`delete ${id}`) },
     removePublished: async (id: number) => { calls.push(`removePublished ${id}`) },
     removeVideo: async (id: number) => { calls.push(`removeVideo ${id}`) },
+    holdPost: async (id: number, only?: readonly number[]) => { calls.push(`hold ${id} ${(only || []).join(',')}`) },
   }
   const exec = execWith(api)
   await exec({ op: 'cancel', id: 1 })
@@ -41,7 +42,8 @@ test('exec : chaque étape appelle la bonne fonction d’API', async () => {
   await exec({ op: 'deletePost', id: 4 })
   await exec({ op: 'removePublished', id: 5 })
   await exec({ op: 'removeVideo', id: 6 })
-  assert.deepEqual(calls, ['cancel 1', 'now 2', 'hand 3', 'delete 4', 'removePublished 5', 'removeVideo 6'])
+  await exec({ op: 'hold', id: 7, targets: [8, 9] })
+  assert.deepEqual(calls, ['cancel 1', 'now 2', 'hand 3', 'delete 4', 'removePublished 5', 'removeVideo 6', 'hold 7 8,9'])
 
   // Retirer une publication relue, rien de publié : annule chaque cible puis supprime la publication.
   calls.length = 0
@@ -58,7 +60,7 @@ test('droits : compte en lecture seule exclu, rôle « viewer » → seulement O
   const g = { key: 'p7', items: [target(11, 'tiktok', 'SCHEDULED'), target(12, 'threads', 'SCHEDULED', { account_id: 2 })] }
   const accounts = [{ platform: 'threads' as const, id: 2, role: 'viewer' as const }]
   const { actions } = rowMenu(g, rightsOf(true, accounts))
-  assert.deepEqual(actions.map(a => a.id), ['open', 'publishNow', 'markPublished', 'remove'])
+  assert.deepEqual(actions.map(a => a.id), ['open', 'publishNow', 'markPublished', 'hold', 'remove'])
   assert.deepEqual(actions.find(a => a.id === 'publishNow')!.platforms, ['tiktok'])
   assert.equal(hasMore(actions), true)
 

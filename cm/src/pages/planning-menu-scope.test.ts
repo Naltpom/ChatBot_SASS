@@ -9,6 +9,7 @@ test('exec : DELETE /posts reçoit les cibles confirmées (aucune si l’étape 
   const exec = execWith({
     cancelTarget: async () => {}, publishNow: async () => {}, publishedByHand: async () => {},
     deletePost: async (id, only) => { calls.push(`${id}:${only?.join(',') ?? 'tout'}`) },
+    holdPost: async () => {},
   })
   await exec({ op: 'deletePost', id: 7, targets: [1, 2] })
   await exec({ op: 'deletePost', id: 8 })

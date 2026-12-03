@@ -276,6 +276,14 @@ export interface RemovedOnline { platform: string }
 export const removePublished = (targetId: number) => send<RemovedOnline>('DELETE', `/api/cm/targets/${targetId}/published`)
 export const removeVideo = (videoId: number) => send<RemovedOnline>('DELETE', `/api/cm/videos/${videoId}`)
 export const getPost = (id: number) => call<Post>(`/api/cm/posts/${id}`)
+// Brouillons : publication prête dont les cibles restent DRAFT (rien ne part tant qu'on ne la programme pas).
+/** Programmée → brouillon (`onlyTargets` : seulement ces cibles). */
+export const holdPost = (id: number, onlyTargets?: readonly number[]) =>
+  send<Post>('POST', `/api/cm/posts/${id}/hold${onlyTargets ? `?only_targets=${onlyTargets.join(',')}` : ''}`)
+/** Brouillon → programmée : à `scheduled_at`, ou tout de suite (`now`), sinon chaque cible garde son heure future. */
+export const scheduleDraft = (id: number, body: { scheduled_at?: string; now?: boolean }) => send<Post>('POST', `/api/cm/posts/${id}/schedule`, body)
+export const getDrafts = (s: ScopeArg) => call<{ items: Post[] }>(`/api/cm/drafts${q(s)}`)
+export const getDraftCount = (s: ScopeArg) => call<{ n: number }>(`/api/cm/drafts/count${q(s)}`)
 /** Lien signé (10 min) pour télécharger la vidéo ou la miniature d'une publication dans le navigateur. */
 export const downloadLink = (id: number, kind: 'video' | 'thumbnail') => send<{ url: string }>('POST', `/api/cm/posts/${id}/download-link?kind=${kind}`)
 export const patchPost = (id: number, body: { rights?: Rights; rights_note?: string }) => send<Post>('PATCH', `/api/cm/posts/${id}`, body)

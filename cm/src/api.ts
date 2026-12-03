@@ -71,6 +71,8 @@ export interface Post {
   duration_sec: number | null; status: string; has_media: boolean; created_at: string; targets: Target[]
   rights?: Rights | null; rights_note?: string | null; rights_warning?: string | null
   kind?: PostKind; item_count?: number | null
+  /** Brouillon : mis de côté le … (null : publication ordinaire). */
+  draft_at?: string | null
   /** GET /posts/{id} : cibles sur des comptes que cette personne ne voit pas (tiroir partagé). */
   hidden_targets?: number
   /** Valeurs des références de la publication ({clé: valeur}), citées par les mots-clés ({url_music}). */
@@ -418,6 +420,15 @@ export interface RemovedOnline { platform: string }
 export const removePublished = (targetId: number) => send<RemovedOnline>('DELETE', `/api/cm/targets/${targetId}/published`)
 export const removeVideo = (videoId: number) => send<RemovedOnline>('DELETE', `/api/cm/videos/${videoId}`)
 export const getPost = (id: number) => call<Post>(`/api/cm/posts/${id}`)
+// Brouillons (page Brouillons) : publication prête, rien ne part (cibles DRAFT) jusqu'à « Programmer ».
+export const getDrafts = (s: ScopeArg) => call<{ items: Post[] }>(`/api/cm/drafts${q(s)}`)
+export const getDraftCount = (s: ScopeArg) => call<{ n: number }>(`/api/cm/drafts/count${q(s)}`)
+/** Mettre en brouillon (planning) : les cibles programmées (`onlyTargets` : seulement celles-ci) ne partent plus. */
+export const holdPost = (id: number, onlyTargets?: readonly number[]) =>
+  send<Post>('POST', `/api/cm/posts/${id}/hold${onlyTargets ? `?only_targets=${onlyTargets.join(',')}` : ''}`)
+/** Programmer un brouillon : à `scheduled_at`, tout de suite (`now`), ou à l'heure prévue si elle est à venir. */
+export const scheduleDraft = (id: number, body: { scheduled_at?: string; now?: boolean } = {}) =>
+  send<Post>('POST', `/api/cm/posts/${id}/schedule`, body)
 export const retryTarget = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/retry`, {})
 /** Brouillon TikTok publié à la main dans l'app (lien facultatif). */
 export const markPublished = (id: number, url?: string) => send<Target>('POST', `/api/cm/targets/${id}/published`, url ? { url } : {})
@@ -603,6 +614,8 @@ export const cancelTransfer = (id: number) => send<{ ok: boolean }>('DELETE', `/
 export interface InboxAccount {
   platform: Platform; id: number; name: string | null; new: number; read: boolean; reply: boolean; hide: boolean
   private_reply: boolean; messages: boolean; source: 'api' | 'routine' | null; notice: string | null
+  /** Étiquettes ouvertes pour l'espace de ce compte (fonction en bêta ; absent : serveur plus ancien). */
+  flags_open?: boolean
 }
 export type CommentStatus = 'new' | 'replied' | 'hidden' | 'ignored' | 'contacted'
 export interface Comment {
@@ -646,7 +659,9 @@ export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/i
 export interface FlagFilter { flags?: string; no_flags?: string; unclassified?: '1'; unconfirmed?: '1' }
 /** `todo` : pas encore « Traité MCP » (case « Masquer les traités MCP ») ; `done` : traités par un agent. */
 export type AgentFilter = 'todo' | 'done'
-export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string; agent?: AgentFilter } & FlagFilter) =>
+export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string; agent?: AgentFilter
+  /** '1' : seulement les comptes aux étiquettes ouvertes ; '0' : seulement les autres. */
+  flags_open?: '1' | '0' } & FlagFilter) =>
   callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)
 /** Vidéo qui a des commentaires à traiter (vue « Par vidéo », tri « Un par un ») ; `media` = clé de filtre
  *  (« plateforme:compte:média ») pour getCommentsPage et markCommentsRead. */

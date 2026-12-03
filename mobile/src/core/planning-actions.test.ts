@@ -16,7 +16,7 @@ const editor = { canEdit: true }
 const ids = (s: PlanningSubject, r = editor) => planningActions(s, r).map(a => a.id)
 
 test('menu : ordre fixe, actions selon l\'état des cibles', () => {
-  assert.deepEqual(ids(subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'instagram', 'SCHEDULED')])), ['open', 'publishNow', 'markPublished', 'remove'])
+  assert.deepEqual(ids(subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'instagram', 'SCHEDULED')])), ['open', 'publishNow', 'markPublished', 'hold', 'remove'])
   // Échec : pas de « Publier maintenant » (c'est « Réessayer » dans la fiche), mais notable et retirable.
   assert.deepEqual(ids(subject([tg(1, 'tiktok', 'FAILED')])), ['open', 'markPublished', 'remove'])
   // Brouillon TikTok : notable à la main (published-by-hand accepte INBOX) et retirable.
@@ -30,7 +30,7 @@ test('menu : ordre fixe, actions selon l\'état des cibles', () => {
   assert.deepEqual(ids({ postId: null, targets: [], published: [{ platform: 'tiktok', account_id: 1 }] }), ['open'])
   assert.deepEqual(ids({ postId: null, targets: [], published: [{ platform: 'tiktok', account_id: 1, id: 40 }] }), ['open', 'remove'])
   assert.deepEqual(ids({ postId: null, targets: [], published: [{ platform: 'tiktok', account_id: 1, id: 40 }] }, { canEdit: false }), ['open'])
-  assert.deepEqual(planningActions(subject([tg(1, 'tiktok', 'SCHEDULED')]), editor, { openable: false }).map(a => a.id), ['publishNow', 'markPublished', 'remove'])
+  assert.deepEqual(planningActions(subject([tg(1, 'tiktok', 'SCHEDULED')]), editor, { openable: false }).map(a => a.id), ['publishNow', 'markPublished', 'hold', 'remove'])
   // Annulées ignorées.
   assert.deepEqual(ids(subject([tg(1, 'tiktok', 'CANCELLED')])), ['open'])
 })
@@ -60,7 +60,7 @@ test('supprimer : supprime la publication seulement si plus rien n\'en reste (ri
 
 test('confirmations : phrases et plateformes nommées (exemple du propriétaire)', () => {
   const s = subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'instagram', 'SCHEDULED'), tg(3, 'youtube', 'PUBLISHED')])
-  const [, now, hand, rm] = planningActions(s, editor)
+  const [, now, hand, , rm] = planningActions(s, editor)
   assert.deepEqual(confirmationOf(rm, s, t), {
     title: 'Supprimer du planning ?',
     message: 'La vidéo ne partira pas sur TikTok et Instagram. Elle disparaît du planning et des statistiques, pour de bon. '
@@ -216,4 +216,14 @@ test('textes : clés françaises sans doublon, paramètres attendus', () => {
   for (const k of PLANNING_TEXTS) assert.ok(!k.includes('${'), k)
   assert.ok(PLANNING_TEXTS.includes('Supprimer du planning ?') && PLANNING_TEXTS.includes('Supprimer'))
   assert.ok(PLANNING_TEXTS.includes('La vidéo ne partira pas sur {platforms}.'))
+})
+
+test('Mettre en brouillon : cibles programmées seulement, un seul appel avec les cibles confirmées', () => {
+  const s = subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'instagram', 'FAILED')])
+  const hold = planningActions(s, editor).find(a => a.id === 'hold')!
+  assert.deepEqual(hold.targets.map(x => x.id), [1])
+  assert.deepEqual(stepsOf(hold, 9), [{ op: 'hold', id: 9, platform: 'tiktok', account_name: 'Compte 1', targets: [1] }])
+  assert.equal(stepsOf(hold, null).length, 0)
+  assert.ok(!planningActions(subject([tg(3, 'tiktok', 'FAILED')]), editor).some(a => a.id === 'hold'))
+  assert.equal(confirmationOf(hold, s, (k, p) => k.replace('{platforms}', String(p?.platforms ?? '')))!.danger, false)
 })

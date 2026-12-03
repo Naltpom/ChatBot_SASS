@@ -1,6 +1,6 @@
 // En-tête des pages (même rangement que le site) : le titre de la page, avec sous lui la puce « Afficher : … »
 // (Tous, un ou plusieurs groupes, un seul compte) seulement sur Planning, Stats, Commentaires et À valider ; à
-// droite la cloche (Activité) et l'avatar, qui ouvre la feuille « Moi » (Comptes, Partage, À valider,
+// droite la cloche (Activité) et l'avatar, qui ouvre la feuille « Moi » (Mes réseaux, Partage, Brouillons,
 // Réglages, Aide et avis ; Bibliothèque seulement si elle n'est pas dans la barre du bas). Plus d'« espaces » (docs/CM_ROUTINES.md §10).
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
@@ -58,10 +58,10 @@ export function PageTitle({ title, scoped }: { title: string; scoped?: boolean }
 /** Feuille « Moi » : ce qui n'est pas dans la barre du bas (Bibliothèque y est quand l'assistant n'est pas
  *  proposé : elle n'est alors pas répétée ici). Mêmes libellés que le site. */
 const ME: { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }[] = [
-  { to: '/accounts', label: 'Comptes', icon: 'users', wait: 'reconnect' },
+  { to: '/accounts', label: 'Mes réseaux', icon: 'users', wait: 'reconnect' },
   { to: '/people', label: 'Partage', icon: 'share', wait: 'invitations' },
   ...(assistantAvailable ? [{ to: '/library', label: 'Bibliothèque', icon: 'folder' as IconName }] : []),
-  { to: '/drafts', label: 'À valider', icon: 'check', wait: 'drafts', hint: 'Vidéos préparées automatiquement depuis votre Drive' },
+  { to: '/drafts', label: 'Brouillons', icon: 'clock', wait: 'drafts' },
   { to: '/settings', label: 'Réglages', icon: 'settings' },
   ...(FEATURES.whatsNew ? [{ to: '/whats-new', label: 'Quoi de neuf', icon: 'star' as IconName, wait: 'news' as const }] : []),
   { to: '/settings/help', label: 'Aide et avis', icon: 'info' },
@@ -69,7 +69,7 @@ const ME: { to: string; label: string; icon: IconName; wait?: keyof Waiting; hin
 const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))
   : k === 'reconnect' ? (n > 1 ? t('{n} comptes à reconnecter', { n }) : t('{n} compte à reconnecter', { n }))
   : k === 'news' ? (n > 1 ? t('{n} nouveautés', { n }) : t('{n} nouveauté', { n }))
-  : t('{n} à valider', { n })
+  : (n > 1 ? t('{n} brouillons', { n }) : t('{n} brouillon', { n }))
 
 export function HeaderActions() {
   const router = useRouter()

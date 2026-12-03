@@ -216,6 +216,10 @@ class CmPost(Base):
     archive = Column(JSON, nullable=True)                 # ids Drive (dossier, vidéo, légende, couverture, infos), conte
     archive_synced_at = Column(DateTime, nullable=True)
     status = Column(String, nullable=False, default=POST_RECEIVING, index=True)
+    # Brouillon (page Brouillons) : mise de côté le … ; ses cibles restent DRAFT, rien ne part. Fixé par
+    # POST /posts {draft: true} (les cibles restent DRAFT à la fin de l'envoi) ou POST /posts/{id}/hold ; effacé par
+    # POST /posts/{id}/schedule. NULL : publication ordinaire.
+    draft_at = Column(DateTime, nullable=True)
     # Nature de la publication : video (Reel, Short, TikTok, vidéo Threads / Facebook), image (Threads, Facebook),
     # text (Threads, Facebook : texte, lien éventuel dans les options), carousel (Threads : 2 à 20 images / vidéos).
     kind = Column(String(12), nullable=False, default=POST_KIND_VIDEO, server_default=POST_KIND_VIDEO)

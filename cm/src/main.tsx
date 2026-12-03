@@ -107,7 +107,7 @@ function PageLoading() {
 }
 
 const TITLES: Record<string, string> = {
-  '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Comptes', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'À valider', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
+  '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Mes réseaux', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'Brouillons', '/brouillons': 'Brouillons', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/beta': 'Bêta et lancement',
@@ -289,7 +289,8 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/partage" element={<People />} />
         <Route path="/invitations" element={<Navigate to="/partage" replace />} />
         <Route path="/personnes" element={<Navigate to="/partage" replace />} />
-        <Route path="/a-valider" element={<Drafts />} />
+        <Route path="/brouillons" element={<Drafts />} />
+        <Route path="/a-valider" element={<Navigate to="/brouillons" replace />} />
         <Route path="/commentaires" element={<Comments />} />
         <Route path="/commentaires/etiquettes" element={<Etiquettes />} />
         <Route path="/quoi-de-neuf" element={<WhatsNew />} />

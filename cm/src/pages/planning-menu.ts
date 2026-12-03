@@ -13,6 +13,7 @@ export interface PlanningApi {
   publishNow: (id: number) => Promise<unknown>
   publishedByHand: (id: number) => Promise<unknown>
   deletePost: (id: number, onlyTargets?: readonly number[]) => Promise<unknown>
+  holdPost: (id: number, onlyTargets?: readonly number[]) => Promise<unknown>
   removePublished: (targetId: number) => Promise<unknown>
   removeVideo: (videoId: number) => Promise<unknown>
 }
@@ -24,17 +25,19 @@ export const execWith = (api: PlanningApi) => (s: Step): Promise<unknown> =>
       : s.op === 'publishedByHand' ? api.publishedByHand(s.id)
         : s.op === 'removePublished' ? api.removePublished(s.id)
           : s.op === 'removeVideo' ? api.removeVideo(s.id)
-            : api.deletePost(s.id, s.targets ?? [])
+            : s.op === 'hold' ? api.holdPost(s.id, s.targets ?? [])
+              : api.deletePost(s.id, s.targets ?? [])
 
 /** Droits du menu : `canEdit` (useRole) et le rôle de chaque compte (useSession().roleOf, « viewer » = lecture). */
 export function rightsOf(canEdit: boolean, roleOf: (platform: string, id: number) => string): ActionRights {
   return { canEdit, canEditAccount: (p, id) => roleOf(p, id) !== 'viewer' }
 }
 
-const ICON: Record<PlanningActionId, 'external' | 'bolt' | 'check' | 'trash'> = {
-  open: 'external', publishNow: 'bolt', markPublished: 'check', remove: 'trash',
+type MenuIcon = 'external' | 'bolt' | 'check' | 'clock' | 'trash'
+const ICON: Record<PlanningActionId, MenuIcon> = {
+  open: 'external', publishNow: 'bolt', markPublished: 'check', hold: 'clock', remove: 'trash',
 }
-export interface PlanningMenuItem { id: PlanningActionId; label: string; detail?: string; icon: 'external' | 'bolt' | 'check' | 'trash'; danger: boolean }
+export interface PlanningMenuItem { id: PlanningActionId; label: string; detail?: string; icon: MenuIcon; danger: boolean }
 
 /** Éléments du menu, dans l'ordre des actions ; sous-ligne : les plateformes concernées (sauf « Ouvrir »). */
 export function menuItemsOf(actions: readonly PlanningAction[], t: Translate): PlanningMenuItem[] {

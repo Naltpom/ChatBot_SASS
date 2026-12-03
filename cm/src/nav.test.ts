@@ -10,7 +10,8 @@ test('titre de la page dans la barre du haut, rubriques des Réglages comprises'
   assert.equal(pageTitle('/reglages/preferences'), 'Préférences')
   assert.equal(pageTitle('/reglages/securite'), 'Sécurité')
   assert.equal(pageTitle('/reglages/stockage'), 'Stockage')
-  assert.equal(pageTitle('/a-valider'), 'À valider')
+  assert.equal(pageTitle('/a-valider'), 'Brouillons')
+  assert.equal(pageTitle('/brouillons'), 'Brouillons')
   assert.equal(pageTitle('/partage'), 'Partage')
   // Un préfixe ne vaut que pour un segment entier.
   assert.equal(pageTitle('/planningx'), null)

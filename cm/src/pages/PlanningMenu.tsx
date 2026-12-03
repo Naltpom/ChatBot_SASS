@@ -7,7 +7,7 @@
 // routes existantes ; DELETE /posts n'annule que les cibles confirmées) → message (resultMessage) → planning relu. Droits : canEdit (useRole) et rôle du compte (roleOf) ; une action non
 // permise n'apparaît pas, le serveur revérifie (un 403 s'affiche comme erreur).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { cancelTarget, deletePost, getPost, publishNow, publishedByHand, removePublished, removeVideo, type Post } from '../api'
+import { cancelTarget, deletePost, getPost, holdPost, publishNow, publishedByHand, removePublished, removeVideo, type Post } from '../api'
 import { ActionMenu, type MenuCloseReason, type MenuPlace } from '../components/ActionMenu'
 import { confirmDialog } from '../components/confirm'
 import { Msg } from '../components/ui'
@@ -20,7 +20,7 @@ import {
 import { cardKey, execWith, menuItemsOf, rightsOf } from './planning-menu.ts'
 import { shortTitle, type Group_ } from './PlanningParts'
 
-const exec = execWith({ cancelTarget, publishNow, publishedByHand, deletePost, removePublished, removeVideo })
+const exec = execWith({ cancelTarget, publishNow, publishedByHand, deletePost, holdPost, removePublished, removeVideo })
 
 /** Ce que reçoit chaque carte. */
 export interface PlanMenu {

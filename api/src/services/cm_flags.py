@@ -913,6 +913,17 @@ async def unclassified(db: AsyncSession, accounts) -> object:
     return and_(CmComment.classified_at.is_(None), or_(*out)) if out else false()
 
 
+async def open_accounts(db: AsyncSession, accounts, cache: Optional[dict] = None) -> list:
+    """Comptes du périmètre dont le tiroir a les étiquettes ouvertes (porte : drawer_open)."""
+    gates = {} if cache is None else cache
+    return [(p, a) for p, a in accounts if await drawer_open(db, row_drawer(a), gates)]
+
+
+def accounts_sql(accounts):
+    """Condition SQL « commentaire d'un de ces comptes » (faux pour une liste vide)."""
+    return _accounts_sql(accounts)
+
+
 async def filters(db: AsyncSession, accounts, *, flags: Optional[str] = None, no_flags: Optional[str] = None,
                   unclassified_: bool = False, unconfirmed_: bool = False) -> list:
     """Conditions SQL des filtres flags / no_flags / unclassified / unconfirmed (liste vide : aucun filtre)."""

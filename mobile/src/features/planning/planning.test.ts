@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  byDay, dayKey, filterByStatus, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
+  byDay, dayKey, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
 import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences } from './sheet.ts'
@@ -277,6 +277,18 @@ test('filtre d’état : action requise, publié, non publié (par publication)'
   assert.deepEqual(filterByStatus(all, 'action').map(i => i.id), [2, 3, 5])
   assert.deepEqual(filterByStatus(all, 'done').map(i => i.id), [2, 3, 9])
   assert.deepEqual(filterByStatus(all, 'planned').map(i => i.id), [4, 6])
+  // Choix multiple : non publié + échec ; aucun choix = tout.
+  assert.deepEqual(filterByStatus(all, ['planned', 'failed']).map(i => i.id), [2, 3, 4, 6])
+  assert.deepEqual(filterByStatus(all, ['inapp']).map(i => i.id), [5])
+  assert.equal(filterByStatus(all, []), all)
+  assert.deepEqual(parseStatusFilter('action'), ['failed', 'inapp'])
+  assert.deepEqual(parseStatusFilter('planned,failed,x'), ['failed', 'planned'])
+  assert.deepEqual(parseStatusFilter(null), [])
+})
+
+test('ligne simplement programmée : pas de texte « programmée » à droite', () => {
+  const [g] = groupItems([target({ status: 'SCHEDULED' })])
+  assert.equal(rowSide(g).text, '')
 })
 
 test('publier soi-même : lien par réseau et textes à copier', () => {

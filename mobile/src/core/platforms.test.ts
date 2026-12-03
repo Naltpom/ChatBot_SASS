@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
   ACCOUNT_KEY_RE, PLATFORMS, PLATFORM_IDS, can, configEnabled, isPlatform, isPlatformWith, oauthPath, platformDef, platformOfKey,
   platformsWhere, type PlatformWith,
+  commentUrl,
 } from './platforms.ts'
 import { PLATFORM_ORDER, parseAccountKey, profileUrl } from './accounts.ts'
 
@@ -100,4 +101,10 @@ test('capacités : lecture tolérante, types dérivés, plateforme d\'une clé',
   assert.equal(platformOfKey('threads:abc'), 'threads')
   assert.equal(platformOfKey('drive:1'), null)
   assert.equal(platformOfKey('tiktok'), null)
+})
+
+test('commentUrl : YouTube avec lc=, sinon le lien de la publication', () => {
+  assert.equal(commentUrl({ platform: 'youtube', media_id: 'abc', external_id: 'Ug1', video_url: 'https://youtu.be/abc' }), 'https://www.youtube.com/watch?v=abc&lc=Ug1')
+  assert.equal(commentUrl({ platform: 'instagram', media_id: '1', external_id: '2', video_url: 'https://www.instagram.com/reel/x/' }), 'https://www.instagram.com/reel/x/')
+  assert.equal(commentUrl({ platform: 'tiktok' }), null)
 })

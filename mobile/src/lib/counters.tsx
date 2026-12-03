@@ -4,7 +4,7 @@
 // Relu toutes les 60 s quand l'app est au premier plan, au retour dedans, à chaque notification reçue ou lue.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
-import { getNotifications, getProposalCount } from './api'
+import { getNotifications, getDraftCount, getProposalCount } from './api'
 import { loadNews, useNewsUnseen } from './news'
 import { onNotificationsRead } from './notifBus'
 import { onNotification } from './push'
@@ -12,6 +12,12 @@ import { useSession } from './session'
 
 type Counters = { unread: number; drafts: number; news: number; refresh: () => void }
 const Ctx = createContext<Counters>({ unread: 0, drafts: 0, news: 0, refresh: () => {} })
+
+/** Badge « Brouillons » : mes brouillons + propositions du Drive (un serveur sans GET /drafts/count : 0 brouillon). */
+async function draftsTotal(scope: Parameters<typeof getProposalCount>[0]): Promise<number> {
+  const [p, d] = await Promise.all([getProposalCount(scope).then(r => r.open).catch(() => 0), getDraftCount(scope).then(r => r.n).catch(() => 0)])
+  return p + d
+}
 
 export function CountersProvider({ children }: { children: ReactNode }) {
   const { me, scope, reloadInvitations } = useSession()
@@ -23,7 +29,7 @@ export function CountersProvider({ children }: { children: ReactNode }) {
   const load = useCallback(() => {
     if (!me || AppState.currentState !== 'active') return
     getNotifications().then(r => setUnread(r.unread)).catch(() => {})
-    getProposalCount(live.current.scope).then(r => setDrafts(r.open)).catch(() => {})
+    draftsTotal(live.current.scope).then(setDrafts).catch(() => {})
     live.current.reloadInvitations().catch(() => {})
     loadNews()
   }, [me])
@@ -37,7 +43,7 @@ export function CountersProvider({ children }: { children: ReactNode }) {
     return () => { clearInterval(timer); app.remove(); notif.remove(); seen() }
   }, [me, load])
   // Autre sélection (« Afficher ») : le nombre de vidéos à valider change.
-  useEffect(() => { if (me) getProposalCount(scope).then(r => setDrafts(r.open)).catch(() => {}) }, [me, scope])
+  useEffect(() => { if (me) draftsTotal(scope).then(setDrafts).catch(() => {}) }, [me, scope])
   return <Ctx.Provider value={{ unread, drafts, news, refresh: load }}>{children}</Ctx.Provider>
 }
 

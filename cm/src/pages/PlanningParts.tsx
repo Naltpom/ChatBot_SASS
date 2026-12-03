@@ -101,7 +101,7 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
           </span>
         </span>
         <span className={`prow-side${failed ? ' err' : ''}`}>
-          {failed ? (failed > 1 ? t('{n} échecs', { n: failed }) : t('{n} échec', { n: failed })) : planned ? t('programmée') : views ? t('{n} vues', { n: short(views) }) : ''}
+          {failed ? (failed > 1 ? t('{n} échecs', { n: failed }) : t('{n} échec', { n: failed })) : !planned && views ? t('{n} vues', { n: short(views) }) : ''}
         </span>
       </button>
       {withMenu && (

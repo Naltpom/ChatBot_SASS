@@ -142,8 +142,11 @@ async def inbox_accounts(org_id: Optional[int] = Query(None), group_id: Optional
     tenant = await _tenant(db, user, org_id)
     accounts, names = await _tenant_index(db, tenant, group_id)
     out = []
+    gates: dict = {}
     for p, a in accounts:
         caps = inbox.capabilities(p, a)
+        # Étiquettes ouvertes pour le tiroir de ce compte (fonction en bêta, docs/CM_FLAGS.md) : le tri s'en sert.
+        caps["flags_open"] = await cm_flags.drawer_open(db, cm_flags.row_drawer(a), gates)
         n = (await db.execute(select(func.count()).select_from(CmComment).where(
             CmComment.platform == p, CmComment.account_id == a.id, CmComment.status == "new"))).scalar() or 0
         out.append({"platform": p, "id": a.id, "name": names.get((p, a.id)), "new": n, **caps})
@@ -161,6 +164,7 @@ async def list_comments(response: Response, org_id: Optional[int] = Query(None),
                         flags: Optional[str] = Query(None, max_length=500), no_flags: Optional[str] = Query(None, max_length=500),
                         unclassified: bool = False, unconfirmed: bool = False,
                         agent: Optional[Literal["done", "todo"]] = Query(None),
+                        flags_open: Optional[bool] = Query(None),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """« todo » = nouveaux + réponses en attente (routine) ; le reste par statut. En SQL, pages keyset.
     `agent` : todo = pas encore « Traité MCP » (agent_processed_at vide), done = traité par un agent ; indépendant du
@@ -168,10 +172,17 @@ async def list_comments(response: Response, org_id: Optional[int] = Query(None),
     `videos` : ids de vidéos (fiche vidéo) séparés par des virgules. `media` : une vidéo de la boîte de réception,
     « plateforme:id_du_compte:id_du_média » (vue « Par vidéo », même relevée hors cm_videos).
     Étiquettes : `flags=a,b` (au moins une), `no_flags=c` (aucune), `unclassified=1` (« À classer » : pas classé, pas
-    écrit par l'un de mes comptes, après classify_since), `unconfirmed=1` (une pose IA à confirmer)."""
+    écrit par l'un de mes comptes, après classify_since), `unconfirmed=1` (une pose IA à confirmer).
+    `flags_open` : 1 = seulement les comptes dont les étiquettes sont ouvertes (tri « Trier »), 0 = seulement les autres."""
     tenant = await _tenant(db, user, org_id)
     accounts, names = await _tenant_index(db, tenant, group_id)
     conds = [_account_filter(CmComment, accounts)]
+    if flags_open is not None:
+        opened = await cm_flags.open_accounts(db, accounts)
+        if flags_open:
+            conds.append(cm_flags.accounts_sql(opened))
+        else:
+            conds.append(not_(cm_flags.accounts_sql(opened)))
     conds += await cm_flags.filters(db, accounts, flags=flags, no_flags=no_flags, unclassified_=unclassified,
                                     unconfirmed_=unconfirmed)
     if media:

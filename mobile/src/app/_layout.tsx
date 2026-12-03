@@ -136,9 +136,9 @@ function Gate() {
         <Stack.Screen name="post/[id]" options={{ presentation: 'modal', title: t('Publication') }} />
         <Stack.Screen name="video/[id]" options={{ title: t('Fiche vidéo') }} />
         <Stack.Screen name="asset/[id]" options={{ title: t('Vidéo de la bibliothèque') }} />
-        <Stack.Screen name="accounts" options={{ title: t('Comptes') }} />
+        <Stack.Screen name="accounts" options={{ title: t('Mes réseaux') }} />
         <Stack.Screen name="people" options={{ title: t('Partage') }} />
-        <Stack.Screen name="drafts" options={{ title: t('À valider'), headerTitle: ({ children }) => <PageTitle title={children} scoped /> }} />
+        <Stack.Screen name="drafts" options={{ title: t('Brouillons'), headerTitle: ({ children }) => <PageTitle title={children} scoped /> }} />
         <Stack.Screen name="videos" options={{ title: t('Vidéos') }} />
         <Stack.Screen name="settings/index" options={{ title: t('Réglages') }} />
         <Stack.Screen name="settings/preferences" options={{ title: t('Préférences') }} />

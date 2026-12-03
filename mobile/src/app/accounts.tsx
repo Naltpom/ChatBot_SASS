@@ -163,7 +163,6 @@ export default function Accounts() {
   const choices = <PlatformChoices config={config} busy={busy} first={loaded && all.length === 0} onPick={p => connect(p)} />
   return (
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reloadAll(); setTimeout(() => setRefreshing(false), 600) }}>
-      <Txt muted>{t('Les comptes où Chapote publie et lit vos commentaires.')}</Txt>
       {loaded && all.length > 0 ? <Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => setAdding(true)} /> : null}
       {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
       {browserHint ? <Msg>{t(BROWSER_HINT)}</Msg> : null}

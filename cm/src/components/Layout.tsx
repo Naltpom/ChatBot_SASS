@@ -1,9 +1,9 @@
 // Coque de l'application, alignée sur l'app mobile (docs/CM.md).
-// Ordinateur : barre latérale [+ Nouvelle publication] Planning · Stats · Commentaires · À valider
-// (toujours là) · « Gérer » : Comptes · Partage · Bibliothèque ; en haut, le titre de la page, la cloche et
-// l'avatar (Réglages, Aide et avis, Se déconnecter…). Téléphone : onglets en bas comme l'app ; en haut le titre,
-// la cloche et l'avatar, qui ouvre la feuille « Moi » (Comptes, Partage, À valider, Réglages…).
-// Pages de suivi (Planning, Stats, Vidéos, Commentaires, À valider) : barre de filtres (Tous, groupes, comptes) ;
+// Ordinateur : barre latérale [+ Nouvelle publication] Planning · Stats · Commentaires · « Gérer » : Brouillons ·
+// Mes réseaux · Partage · Bibliothèque ; en haut, le titre de la page, la cloche et l'avatar (Réglages, Aide et avis,
+// Se déconnecter…). Téléphone : onglets en bas comme l'app ; en haut le titre, la cloche et l'avatar, qui ouvre la
+// feuille « Moi » (Mes réseaux, Partage, Brouillons, Réglages…).
+// Pages de suivi (Planning, Stats, Vidéos, Commentaires, Brouillons) : barre de filtres (Tous, groupes, comptes) ;
 // sur téléphone, une puce « Afficher : … ».
 // L'assistant n'est pas dans la navigation : c'est la bulle en bas à droite (ChapoteAssistant, monté dans main.tsx).
 // Pas d'« espaces » visibles.
@@ -11,7 +11,7 @@ import { StorageGate } from './Storage'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useSession } from '../session'
-import { getProposalCount, getUnread, PLATFORM_LABEL, UNREAD_EVENT, type Account, type Group } from '../api'
+import { getDraftCount, getProposalCount, getUnread, PLATFORM_LABEL, UNREAD_EVENT, type Account, type Group } from '../api'
 import { PlatformLogo } from './PlatformLogo'
 import { useDesktop } from '../hooks'
 import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
@@ -36,7 +36,7 @@ const NAV: { to: string; label: string; icon: IconName; also?: string[] }[] = [
 ]
 type NavItem = { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }
 const MANAGE: NavItem[] = [
-  { to: '/comptes', label: 'Comptes', icon: 'users', wait: 'reconnect' },
+  { to: '/comptes', label: 'Mes réseaux', icon: 'users', wait: 'reconnect' },
   { to: '/partage', label: 'Partage', icon: 'share', wait: 'invitations' },
   { to: '/bibliotheque', label: 'Bibliothèque', icon: 'folder' },
 ]
@@ -51,17 +51,17 @@ const ME_MENU = (superadmin: boolean): NavItem[] => [
  *  pas répétée ici). Mêmes libellés que l'app. */
 const ME_SHEET = (superadmin: boolean): NavItem[] => [
   ...MANAGE.filter(n => n.to !== '/bibliotheque'),
-  { to: '/a-valider', label: 'À valider', icon: 'check', wait: 'drafts', hint: 'Vidéos préparées automatiquement depuis votre Drive' },
+  { to: '/brouillons', label: 'Brouillons', icon: 'clock', wait: 'drafts', hint: 'À programmer plus tard ou à supprimer' },
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
-const FILTERED = (path: string) => ['/planning', '/a-valider', '/stats', '/videos', '/commentaires'].some(p => path.startsWith(p))
+const FILTERED = (path: string) => ['/planning', '/brouillons', '/stats', '/videos', '/commentaires'].some(p => path.startsWith(p))
 const isOn = (path: string, n: { to: string; also?: string[] }) => [n.to, ...(n.also || [])].some(p => path.startsWith(p))
 /** Ce qui attend, en clair (sous-titres de la feuille « Moi » et lecteurs d'écran). */
 const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))
   : k === 'reconnect' ? (n > 1 ? t('{n} comptes à reconnecter', { n }) : t('{n} compte à reconnecter', { n }))
   : k === 'news' ? (n > 1 ? t('{n} nouveautés', { n }) : t('{n} nouveauté', { n }))
-  : t('{n} à valider', { n })
+  : n > 1 ? t('{n} brouillons', { n }) : t('{n} brouillon', { n })
 const badgeText = (n: number) => (n > 99 ? '99+' : String(n))
 
 /** Barre de filtres des pages de suivi (ordinateur) : « Tous » (mes comptes + les groupes partagés avec moi), vos
@@ -289,7 +289,10 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   // Vidéos à valider (pastille) : relu à chaque changement de page. Le lien reste toujours visible (la page
   // explique ce qui y arrive quand elle est vide).
   const [drafts, setDrafts] = useState(0)
-  useEffect(() => { getProposalCount(scope).then(r => setDrafts(r.open)).catch(() => setDrafts(0)) }, [scope, pathname])
+  useEffect(() => {
+    Promise.all([getProposalCount(scope).then(r => r.open).catch(() => 0), getDraftCount(scope).then(r => r.n).catch(() => 0)])
+      .then(([a, b]) => setDrafts(a + b))
+  }, [scope, pathname])
   // Comptes à reconnecter : seulement les miens (reconnecter est le geste du propriétaire).
   const reconnect = accounts.filter(a => a.needs_reconnect && a.mine !== false).length
   const news = useNewsUnseen()
@@ -314,10 +317,10 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
               {n.to === '/commentaires' && unread > 0 && <span className="nav-badge" aria-label={unreadLabel}>{badgeText(unread)}</span>}
             </NavLink>
           ))}
-          <NavLink to="/a-valider"><Icon name="check" />{t('À valider')}
+          <div className="side-label">{t('Gérer')}</div>
+          <NavLink to="/brouillons"><Icon name="clock" />{t('Brouillons')}
             {drafts > 0 && <span className="nav-badge" aria-label={waitLabel('drafts', drafts)}>{badgeText(drafts)}</span>}
           </NavLink>
-          <div className="side-label">{t('Gérer')}</div>
           {MANAGE.map(n => {
             const w = n.wait ? waiting[n.wait] : 0
             return (

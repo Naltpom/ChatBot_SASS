@@ -850,3 +850,28 @@ async def test_never_flag_cancels_service_queued_reply_only(pg_session, flagsenv
             assert t.pending_action is None and t.action_error == "reply_blocked_by_flag", t.id
         await pg_session.refresh(y)
         assert y.pending_action["type"] == "private_reply" and "via" not in y.pending_action
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_flags_open_per_account_and_filter(pg_session, flagsenv, monkeypatch):
+    """Tri « Trier » : chaque compte dit si ses étiquettes sont ouvertes (`flags_open`), et flags_open=1|0 filtre les
+    commentaires (vue combinée : mon tiroir ouvert, celui de b, partagé avec moi, fermé)."""
+    monkeypatch.setattr(settings, "CM_FLAGS_OPEN", False)
+    staff = await _user(pg_session, "a@t.dev")                 # staff : son tiroir est ouvert
+    b = await _user(pg_session, "b@t.dev")
+    acc_b = await _ig_routine(pg_session, owner=b, username="b.account")
+    acc_s = await _ig_routine(pg_session, owner=staff)
+    await _shared_group(pg_session, b, staff, acc_b, role="editor")
+    await _add(pg_session, _c(b, acc_b, "b1"), _c(staff, acc_s, "s1"))
+    async with Client(pg_session) as c:
+        h = _as(c, staff)
+        accs = {a["id"]: a["flags_open"] for a in (await h.get("/api/cm/inbox/accounts")).json()}
+        assert accs.get(acc_s.id) is True
+        ext = lambda r: sorted(x["external_id"] for x in r.json())  # noqa: E731
+        assert ext(await h.get("/api/cm/inbox/comments?flags_open=1")) == ["s1"]
+        assert "s1" not in ext(await h.get("/api/cm/inbox/comments?flags_open=0"))
+        h = _as(c, b)
+        assert [a["flags_open"] for a in (await h.get("/api/cm/inbox/accounts")).json()] == [False]
+        assert ext(await h.get("/api/cm/inbox/comments?flags_open=1")) == []
+        assert ext(await h.get("/api/cm/inbox/comments?flags_open=0")) == ["b1"]
