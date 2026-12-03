@@ -218,9 +218,10 @@ def _score100(v) -> Optional[int]:
         return None
 
 
-def fill_tracks(composition: dict, video: Path, clip: dict) -> dict:
-    """Calcule le suivi des calques qui en demandent un (points vides) et, sans fenêtre donnée, la règle sur le passage
-    de l'élément."""
+def fill_tracks(composition: dict, video: Path, clip: dict, min_quality: float = 0.3) -> dict:
+    """Calcule le suivi des calques qui en demandent un (points vides : reframe.track_object, points [t, cx, cy, w, h])
+    et, sans fenêtre donnée, la règle sur le passage de l'élément. Suivi trop incertain (`quality` < min_quality) ou
+    sans fenêtre : le calque reste fixe (track = None)."""
     from . import reframe
     for l in composition.get("layers") or []:
         tr = l.get("track")
@@ -231,9 +232,12 @@ def fill_tracks(composition: dict, video: Path, clip: dict) -> dict:
         except Exception:
             l["track"] = None
             continue
-        tr["points"] = res.get("points") or []
         win = res.get("window")
-        if win and l.get("start") is None and l.get("end") is None and (win[1] - win[0]) < (clip["end"] - clip["start"]) - 0.5:
+        if not res.get("points") or not win or float(res.get("quality") or 0.0) < min_quality:
+            l["track"] = None
+            continue
+        tr["points"] = res["points"]
+        if l.get("start") is None and l.get("end") is None and (win[1] - win[0]) < (clip["end"] - clip["start"]) - 0.5:
             l["start"], l["end"] = round(win[0] - clip["start"], 2), round(win[1] - clip["start"], 2)
             l["enter"] = l["enter"] if l["enter"] != "cut" else "pop"
             l["exit"] = l["exit"] if l["exit"] != "cut" else "fade"
