@@ -130,6 +130,9 @@ envoyé** : la cible passe `MANUAL` (`notice` explique), la personne reçoit « 
 - `ref` déjà portée par une autre publication active → `409 {"code": "duplicate_ref", "post_id": …}` ; format sans `/` → 400.
 - Le post est ensuite rangé dans le Drive comme les autres (section 8), `infos.json` compris (statut et liens actuels).
 - Si sa vidéo n'est plus sur le serveur, l'archivage s'arrête en erreur (`archive.error` le dit) : renvoyer la vidéo.
+- Depuis le 03/12/2026, une vidéo publiée **sans** `ref` est archivée elle aussi (si l'espace a un Drive d'archivage) :
+  gardée sur le serveur jusqu'à l'archivage, rangée dans le dossier du compte de ses publications à référence (sinon
+  au nom du compte), `infos.json` → `id` = `post-<id>`. Sa `ref` reste vide (toujours posable ensuite).
 
 ### 3 bis. Références des publications (`url_music`…, 02/12/2026)
 Une **référence** est une clé du tiroir qui prend une valeur par publication ; les mots-clés la citent dans leurs
