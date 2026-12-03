@@ -313,6 +313,9 @@ async def _totp_user(db, email: str, superadmin: bool = False) -> tuple[User, st
     secret = tf.new_totp_secret()
     user = await _seed_user(db, email=email, totp_secret=secret, totp_enabled=True)
     user.is_superadmin = superadmin
+    if superadmin:                              # ancien superadmin = admin de chaque app (tests/app_admins.py)
+        from app_admins import make_admin
+        await make_admin(db, user)
     await db.commit()
     return user, secret
 

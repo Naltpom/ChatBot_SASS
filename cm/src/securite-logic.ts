@@ -3,7 +3,7 @@
 
 /** Étapes de connexion : un 401 y veut dire « mauvais identifiants / code », pas « session perdue ».
  *  /api/auth/me : relu au chargement de la page (personne n'est encore connecté, rien à interrompre). */
-const AUTH_FLOW = /^\/api\/auth\/(?:(?:login|register|google|logout|me|dev-login|password\/forgot|password\/reset)(?:\?|$)|2fa\/(?:login|passkey)\/)/
+const AUTH_FLOW = /^\/api\/auth\/(?:(?:login|register|google|logout|logout-all|me|dev-login|password\/forgot|password\/reset)(?:\?|$)|2fa\/(?:login|passkey)\/)/
 
 export const isAuthFlow = (path: string) => AUTH_FLOW.test(path)
 

@@ -39,6 +39,8 @@ async def test_feedback_carries_versions(pg_session, cmenv, monkeypatch):
     a = await _user(pg_session, "a@t.dev")
     admin = await _user(pg_session, "root@t.dev")
     admin.is_superadmin = True
+    from app_admins import make_admin
+    await make_admin(pg_session, admin)
     await pg_session.commit()
     chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
     async with Client(pg_session) as c:

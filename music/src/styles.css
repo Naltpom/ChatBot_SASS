@@ -467,3 +467,41 @@ img.avatar { object-fit: cover; padding: 0; }
 .studio-actions { display: flex; flex-direction: column; gap: 10px; }
 .err-text { color: #d70015; font-weight: 600; font-size: 14px; }
 @media print { body * { visibility: hidden; } .studio-score, .studio-score * { visibility: visible; } .studio-score { position: absolute; left: 0; top: 0; width: 100%; } }
+
+/* menu du compte : « Se déconnecter de partout » et son rappel */
+.user-list button.user-all { flex-direction: column; align-items: flex-start; gap: 1px; }
+.user-list button.user-all small { color: var(--mut); font-size: 12px; }
+.user-list button:disabled { opacity: 0.6; cursor: default; }
+.user-list .user-err { margin: 4px 6px 2px; }
+
+/* administration de la boutique (/admin) : membres de music.chapote.fr */
+.admin { max-width: 980px; margin: 0 auto; padding: 32px 16px 60px; }
+.admin h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; margin: 8px 0 4px; }
+.admin > .muted { margin: 0 0 18px; }
+.admin > .msg { margin-bottom: 12px; }
+.adm-tools { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.adm-count { color: var(--mut); font-size: 13.5px; margin: 0 0 10px; }
+.adm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.adm-row { background: var(--tile); border-radius: 16px; padding: 14px 16px; display: grid; gap: 10px; grid-template-columns: 1fr; min-width: 0; }
+.adm-row.blocked { opacity: 0.78; }
+.adm-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.adm-who > div { min-width: 0; display: flex; flex-direction: column; }
+.adm-who b { overflow-wrap: anywhere; }
+.adm-who small { color: var(--mut); font-size: 13px; overflow-wrap: anywhere; }
+.adm-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; background: var(--line2); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--mut); }
+.adm-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.adm-tag { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 3px 9px; background: var(--bg); color: var(--ink2); border: 1px solid var(--line2); }
+.adm-tag.admin { background: var(--blue); color: #fff; border-color: transparent; }
+.adm-tag.owner { background: #5e5ce6; color: #fff; border-color: transparent; }
+.adm-tag.ok { color: var(--ok); }
+.adm-tag.danger { color: var(--danger); }
+.adm-facts { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; color: var(--ink2); }
+.adm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn.ghost.danger { color: var(--danger); border-color: var(--danger); }
+.btn.danger:not(.ghost) { background: var(--danger); }
+@media (min-width: 820px) {
+  .adm-row { grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1.3fr) auto; align-items: center; }
+  .adm-row > .msg { grid-column: 1 / -1; }
+  .adm-tags { flex-direction: column; align-items: flex-start; }
+  .adm-actions { justify-content: flex-end; }
+}

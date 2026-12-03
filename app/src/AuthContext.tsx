@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
 import { api } from './api'
-import type { LoginChallenge, Org, RegisterPayload, User } from './types/auth'
+import type { AppMembership, LoginChallenge, Org, RegisterPayload, User } from './types/auth'
 
 // Source de vérité des formes auth = types/auth (fidèles à l'API). On les
 // re-exporte pour les consommateurs historiques (Layout/MyOrgs : `Org` ;
 // permissions/Header : `User`). Une organisation = une ÉQUIPE ; un compte solo
 // a organizations: [].
-export type { LoginChallenge, Org, RegisterPayload, User }
+export type { AppMembership, LoginChallenge, Org, RegisterPayload, User }
 
 interface AuthState {
   user: User | null
@@ -22,6 +22,10 @@ interface AuthState {
   finish2fa: (user: User) => void
   register: (payload: RegisterPayload) => Promise<void>
   logout: () => void
+  // « Se déconnecter de partout » : ferme la session de chapote.fr et celles de ce
+  // navigateur sur cm et music (POST /api/auth/logout-all). Rejette en cas d'échec
+  // (la session reste ouverte) ; en cas de succès, comme logout().
+  logoutEverywhere: () => Promise<void>
   refreshUser: () => Promise<void>
 }
 
@@ -55,6 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Défaut vérifié si une réponse historique/SSR l'omet : évite d'afficher la
       // bannière à tort (la vraie valeur vient de l'API).
       email_verified: u.email_verified ?? true,
+      is_platform_owner: u.is_platform_owner ?? false,
+      memberships: u.memberships ?? [],
     }
   }
 
@@ -148,8 +154,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setActive(null)
   }
 
+  async function logoutEverywhere() {
+    await api<{ ok: boolean; closed: number }>('/api/auth/logout-all', { method: 'POST' })
+    setUser(null)
+    setActive(null)
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, activeOrg, setActiveOrg, login, loginWithGoogle, finish2fa, register, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, activeOrg, setActiveOrg, login, loginWithGoogle, finish2fa, register, logout, logoutEverywhere, refreshUser }}>
       {children}
     </AuthContext.Provider>
   )

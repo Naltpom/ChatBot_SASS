@@ -8,7 +8,7 @@ import { cleanCode, codeReady } from '../stepup-logic'
 import { passkeysSupported } from '../webauthn'
 import { Modal } from './ui'
 
-export function StepUpDialog({ open, onDone, onClose }: { open: boolean; onDone: () => void; onClose: () => void }) {
+export function StepUpDialog({ open, onDone, onClose, text }: { open: boolean; onDone: () => void; onClose: () => void; text?: string }) {
   const { t } = useI18n()
   const [challenge, setChallenge] = useState<StepUpChallenge | null>(null)
   const [code, setCode] = useState('')
@@ -46,7 +46,7 @@ export function StepUpDialog({ open, onDone, onClose }: { open: boolean; onDone:
 
   return (
     <Modal open={open} title={t.stepUpTitle} onClose={onClose}>
-      <p>{t.stepUpText}</p>
+      <p>{text || t.stepUpText}</p>
       {!challenge && !err && <p>{t.loading}</p>}
       {challenge && (
         <>

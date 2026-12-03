@@ -2,7 +2,7 @@
 // changement de mot de passe (comptes LOCAUX uniquement, les comptes Google
 // n'ont pas de mot de passe local).
 import { useState } from 'react'
-import { Check, ShieldCheck } from 'lucide-react'
+import { Check, LogOut, MonitorX, ShieldCheck } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../AuthContext'
 import { Btn, Card, Chip, Field, InfoBox, SectionTitle } from '../ui'
@@ -25,7 +25,7 @@ function InfoRow({ label, children }: { label: string; children: React.ReactNode
 }
 
 export default function Profile() {
-  const { user, refreshUser } = useAuth()
+  const { user, refreshUser, logout, logoutEverywhere } = useAuth()
   const [name, setName] = useState(user?.name || '')
   const [savingName, setSavingName] = useState(false)
   const [nameSaved, setNameSaved] = useState(false)
@@ -37,6 +37,9 @@ export default function Profile() {
   const [savingPw, setSavingPw] = useState(false)
   const [pwDone, setPwDone] = useState(false)
   const [pwError, setPwError] = useState('')
+
+  const [leavingAll, setLeavingAll] = useState(false)
+  const [leaveError, setLeaveError] = useState('')
 
   if (!user) return null
   const local = user.auth_source === 'local'
@@ -72,6 +75,18 @@ export default function Profile() {
       setPwError(errMsg(err, 'Échec du changement de mot de passe.'))
     } finally {
       setSavingPw(false)
+    }
+  }
+
+  // Succès : l'utilisateur est purgé du contexte, la route protégée renvoie au login.
+  async function leaveEverywhere() {
+    setLeaveError('')
+    setLeavingAll(true)
+    try {
+      await logoutEverywhere()
+    } catch (err: unknown) {
+      setLeaveError(errMsg(err, 'La déconnexion de partout a échoué. Réessayez.'))
+      setLeavingAll(false)
     }
   }
 
@@ -143,6 +158,18 @@ export default function Profile() {
       </div>
 
       <TwoFASection />
+
+      <Card>
+        <div className="card-title">Déconnexion</div>
+        <div className="row g8" style={{ flexWrap: 'wrap' }}>
+          <Btn kind="ghost" onClick={logout}><LogOut size={13} /> Se déconnecter</Btn>
+          <Btn kind="danger" onClick={leaveEverywhere} disabled={leavingAll}>
+            <MonitorX size={13} /> {leavingAll ? 'Déconnexion…' : 'Se déconnecter de partout'}
+          </Btn>
+        </div>
+        <div className="field-hint">« De partout » : chapote.fr, cm et music sur cet appareil.</div>
+        {leaveError && <div className="error" style={{ marginTop: 8 }}>{leaveError}</div>}
+      </Card>
     </div>
   )
 }

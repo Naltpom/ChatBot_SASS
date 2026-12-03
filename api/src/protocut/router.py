@@ -32,7 +32,7 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from src.core.database import get_db
-from src.core.security import require_superadmin
+from src.services import memberships
 from src.models.user import User
 
 from . import config, store
@@ -46,7 +46,7 @@ def _start_resumer() -> None:
 
 
 _start_resumer()
-Admin = Depends(require_superadmin)
+Admin = Depends(memberships.require_admin("cm"))
 
 Style = Literal["karaoke", "pop", "sobre"]
 Layout = Literal["auto", "center", "left", "right", "blur", "fixed", "track", "compose"]

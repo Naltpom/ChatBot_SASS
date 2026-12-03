@@ -39,7 +39,7 @@ from src.models.user import (
 from src.core.time import utcnow
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmMobileDevice
-from src.services import auth_sessions, cm_journeys, cm_provisional
+from src.services import auth_sessions, cm_journeys, cm_provisional, memberships
 from src.services.auth_service import AuthenticationError, authenticate
 from src.services.avatar import fetch_and_store_avatar
 from src.services.email_service import (
@@ -100,7 +100,7 @@ async def _check_auth_rate(request: Request) -> None:
                             "Trop de tentatives, réessayez dans quelques minutes")
 
 
-async def _user_out(db: AsyncSession, user: User) -> UserOut:
+async def _user_out(db: AsyncSession, user: User, request: Optional[Request] = None) -> UserOut:
     """UserOut avec organisations + role + permissions par bot du user.
 
     Pose aussi les champs facturation (spec §1.3) :
@@ -108,6 +108,12 @@ async def _user_out(db: AsyncSession, user: User) -> UserOut:
     - `owned_org_ids` (orgs possedees, derivees des `is_owner`) ;
     - `billing_enabled` (calcule serveur, pilote l'affichage front)."""
     out = UserOut.model_validate(user)
+    app = app_from_request(request)
+    await memberships.load(db, user)
+    out.app = app
+    out.is_superadmin = memberships.is_admin(user, app)       # admin de l'app de la requête
+    out.is_platform_owner = memberships.is_owner(user)
+    out.memberships = memberships.out(user)
     if user.is_superadmin:
         orgs = (await db.execute(select(Organization).order_by(Organization.name))).scalars().all()
         out.organizations = [
@@ -130,8 +136,8 @@ async def _user_out(db: AsyncSession, user: User) -> UserOut:
         ]
     out.owned_org_ids = [o.id for o in out.organizations if o.is_owner]
     out.billing_enabled = billing_enabled()
-    # 2FA : obligatoire pour le staff ; `enabled` si TOTP OU au moins une passkey.
-    out.twofa_required = user.is_superadmin
+    # 2FA : obligatoire pour l'admin de n'importe quelle app ; `enabled` si TOTP OU au moins une passkey.
+    out.twofa_required = await memberships.is_any_admin(db, user)
     out.twofa_enabled = await user_has_2fa(db, user)
     return out
 
@@ -178,7 +184,7 @@ async def _issue_session(db: AsyncSession, user: User, response: Response,
         await db.commit()
     await auth_sessions.open_session(db, user, request, response, method="signup" if signup else method,
                                      trusted_device=trusted_device)
-    return await _user_out(db, user)
+    return await _user_out(db, user, request)
 
 
 @router.post("/register", response_model=UserOut)
@@ -358,9 +364,19 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
     return {"ok": True}
 
 
+@router.post("/logout-all")
+async def logout_all(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    """« Se déconnecter de partout » : ferme la session de ce site ET celles de ce navigateur sur les autres apps
+    Chapote (chapote.fr, cm, music, emails : une connexion par app). Les autres appareils restent connectés
+    (Sécurité → « Déconnecter les autres appareils »). Idempotent."""
+    n = await auth_sessions.revoke_browser(db, request)
+    clear_auth_cookie(response)
+    return {"ok": True, "closed": n}
+
+
 @router.get("/me", response_model=UserOut)
-async def me(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await _user_out(db, user)
+async def me(request: Request, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await _user_out(db, user, request)
 
 
 # ---------- Profil ----------
@@ -375,7 +391,7 @@ class PasswordChange(BaseModel):
 
 
 @router.patch("/me", response_model=UserOut)
-async def patch_me(body: MePatch, user: User = Depends(get_current_user),
+async def patch_me(body: MePatch, request: Request, user: User = Depends(get_current_user),
                    db: AsyncSession = Depends(get_db)):
     """Mise a jour du profil. L'email n'est PAS editable : c'est la cle
     d'identite (login, invitations en attente)."""
@@ -385,7 +401,7 @@ async def patch_me(body: MePatch, user: User = Depends(get_current_user),
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Nom requis")
         user.name = name[:120]
         await db.commit()
-    return await _user_out(db, user)
+    return await _user_out(db, user, request)
 
 
 @router.post("/password")

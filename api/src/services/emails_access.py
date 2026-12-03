@@ -1,4 +1,4 @@
-"""Contrôle d'accès d'emails.chapote.fr : superadmin, 2FA obligatoire.
+"""Contrôle d'accès d'emails.chapote.fr : admins de l'app emails (services/memberships.py), 2FA obligatoire.
 
 Réutilise TWOFA_ENFORCE_ADMIN (même règle que /api/admin/*, appliquée en production), en
 plus strict : pour l'interface et le consentement OAuth, avoir une 2FA configurée ne
@@ -30,7 +30,8 @@ async def access_problem(db: AsyncSession, user: Optional[User], request: Option
     navigateur à contrôler (jetons OAuth : la session a été contrôlée au consentement)."""
     if user is None or not user.is_active:
         return "auth_required"
-    if not user.is_superadmin:
+    from src.services import memberships
+    if not await memberships.is_admin_db(db, user, "emails"):
         return "superadmin_required"
     if twofa_enforced():
         if not await user_has_2fa(db, user):
@@ -42,7 +43,7 @@ async def access_problem(db: AsyncSession, user: Optional[User], request: Option
 
 MESSAGES = {
     "auth_required": "Connexion requise.",
-    "superadmin_required": "Réservé au superadmin.",
+    "superadmin_required": "Réservé aux administrateurs d'emails.chapote.fr.",
     "twofa_setup_required": "Activez la double authentification sur chapote.fr (Profil → Sécurité).",
     "twofa_session_required": "Reconnectez-vous en validant la double authentification.",
 }

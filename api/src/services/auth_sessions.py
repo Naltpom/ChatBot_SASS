@@ -118,9 +118,13 @@ def ip_hash(ip: str) -> str:
 
 
 def request_app(request: Optional[Request]) -> str:
-    """Service d'où vient la connexion : en-tête X-Chapote-App (« cm-mobile » gardé tel quel pour le libellé)."""
+    """App d'où vient la connexion : le site (hôte) d'abord, sinon l'en-tête X-Chapote-App (« cm-mobile » gardé tel
+    quel pour le libellé). La session ne vaut que sur ce site (une connexion par app, `check_session`)."""
+    from src.services.user_apps import host_app
     raw = ((request.headers.get("x-chapote-app") if request is not None else None) or "").strip().lower()
-    return "cm-mobile" if raw == "cm-mobile" else app_from_request(request)
+    if raw == "cm-mobile":
+        return "cm-mobile"
+    return host_app(request) or app_from_request(request)
 
 
 def _iso(dt: Optional[datetime]) -> Optional[str]:
@@ -139,6 +143,7 @@ class _State:
     active: bool
     expires_at: Optional[datetime] = None
     last_seen_at: Optional[datetime] = None
+    app: Optional[str] = None
 
 
 _cache: dict[str, tuple[float, _State]] = {}
@@ -327,11 +332,17 @@ async def check_session(db: AsyncSession, request: Request, payload: dict) -> No
         state = _cache_get(f"s:{sid}")
         if state is None:
             row = await _by_sid(db, sid)
-            state = (_State(row.user_id, row.revoked_at is None, row.expires_at, row.last_seen_at)
+            state = (_State(row.user_id, row.revoked_at is None, row.expires_at, row.last_seen_at, row.app)
                      if row is not None else _State(user_id, False))
             _cache_put(f"s:{sid}", state)
         if (not state.active or state.user_id != user_id or state.expires_at <= now
                 or now - state.last_seen_at > SESSION_IDLE):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, SESSION_GONE)
+        # Une connexion par app : la session ouverte sur un site ne vaut pas sur un autre (ancien cookie commun aux
+        # sous-domaines compris). Hôte non reconnu (développement, tests) : pas de contrôle.
+        from src.services.user_apps import host_app, session_app
+        here = host_app(request)
+        if here is not None and session_app(state.app) not in (None, here):
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, SESSION_GONE)
         issued = datetime.fromtimestamp(payload.get("iat") or 0, timezone.utc).replace(tzinfo=None)
         renew = now - issued > SESSION_RENEW_AFTER
@@ -343,7 +354,7 @@ async def check_session(db: AsyncSession, request: Request, payload: dict) -> No
             if now - row.last_seen_at > TOUCH_EVERY:
                 row.last_seen_at = now
                 await db.commit()
-            _cache_put(f"s:{sid}", _State(row.user_id, True, row.expires_at, row.last_seen_at))
+            _cache_put(f"s:{sid}", _State(row.user_id, True, row.expires_at, row.last_seen_at, row.app))
             if renew:
                 request.state.renewed_session = _token_for(row)
     elif did:
@@ -402,6 +413,31 @@ async def revoke_current(db: AsyncSession, request: Request) -> None:
     if row is not None and row.revoked_at is None:
         await revoke_session(db, row)
         await db.commit()
+
+
+async def revoke_browser(db: AsyncSession, request: Request) -> int:
+    """« Se déconnecter de partout » : ferme la session du cookie et toutes celles de ce navigateur sur les autres
+    apps Chapote (même cookie `chapote_device`, commun aux sous-domaines), de la même personne. Les autres appareils
+    ne bougent pas. Rend le nombre de sessions fermées. Committe."""
+    claims = session_claims(request) or {}
+    user_id = claims.get("sub")
+    rows: list[UserSession] = []
+    if claims.get("sid"):
+        row = await _by_sid(db, claims["sid"])
+        if row is not None:
+            rows.append(row)
+    device = (request.cookies.get(DEVICE_COOKIE) or "") if request is not None else ""
+    if user_id and device and _DEVICE_RE.match(device):
+        rows += list((await db.execute(select(UserSession).where(
+            UserSession.user_id == int(user_id), UserSession.device_hash == _sha(device),
+            UserSession.revoked_at.is_(None)))).scalars())
+    n = 0
+    for row in {r.id: r for r in rows}.values():
+        if row.revoked_at is None:
+            await revoke_session(db, row)
+            n += 1
+    await db.commit()
+    return n
 
 
 async def revoke_others(db: AsyncSession, user_id: int, request: Optional[Request]) -> int:

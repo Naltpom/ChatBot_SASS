@@ -24,3 +24,19 @@ export function waitlistFirstName(me: { name?: string | null; email?: string | n
   const name = (me?.name || '').trim().replace(/\s+/g, ' ')
   return name && !nameFromEmail(name, me?.email) ? name : ''
 }
+
+// Un compte Chapote, une adhésion par app : quelqu'un qui n'a qu'un compte chapote.fr ou music arrive connecté sur cm,
+// sur la liste d'attente (adhésion « waitlist »), comme une nouvelle personne. L'accueil lui dit pourquoi.
+const APP_LABEL: Record<string, string> = { chapote: 'chapote.fr', music: 'music.chapote.fr', emails: 'emails.chapote.fr' }
+
+/** Autres apps Chapote où la personne a déjà accès (adhésion active, hors cm), en clair ; [] sinon. */
+export function otherChapoteApps(me: { memberships?: { app: string; status: string }[] } | null | undefined): string[] {
+  const out: string[] = []
+  for (const m of me?.memberships || []) {
+    if (m.status !== 'active' || m.app === 'cm' || m.app.startsWith('cm-')) continue
+    const label = APP_LABEL[m.app] || m.app
+    if (!out.includes(label)) out.push(label)
+  }
+  return out
+}
+

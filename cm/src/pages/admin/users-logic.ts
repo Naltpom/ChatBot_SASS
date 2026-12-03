@@ -1,6 +1,6 @@
 // Règles d'affichage de la page Utilisateurs (sans React, testées : users-logic.test.ts). Libellés en français,
 // traduits avec t() à l'affichage.
-import type { AdminFeature, AdminUser, FeatureSource, FeatureState } from '../../api/admin'
+import type { AdminFeature, AdminUser, FeatureSource, FeatureState, MemberRole, MemberStatus } from '../../api/admin'
 
 /** Choix d'une personne pour une fonctionnalité : suivre le défaut, ou une exception. */
 export type Choice = 'default' | 'on' | 'off'
@@ -34,14 +34,56 @@ export function withChoice(u: AdminUser, key: string, c: Choice, f?: AdminFeatur
   return { ...u, features: { ...u.features, [key]: next } }
 }
 
+type Tone = 'purple' | 'info' | 'ok' | 'warn' | 'danger' | 'muted'
+
+/** Rôle dans cm : le propriétaire de la plateforme et les admins de CM sont « admin ». */
+export const roleOf = (u: Pick<AdminUser, 'owner' | 'is_superadmin' | 'role'>): MemberRole =>
+  u.owner || u.is_superadmin ? 'admin' : u.role || 'member'
+/** Adhésion à cm ; API sans `status` : déduite de l'accès (liste d'attente, accès donné), sinon null. */
+export const statusOf = (u: Pick<AdminUser, 'status' | 'access' | 'cm_access'>): MemberStatus | null =>
+  u.status !== undefined ? u.status : u.access === 'waitlist' ? 'waitlist' : u.cm_access ? 'active' : null
+
+export const ROLE_LABEL: Record<MemberRole, string> = { member: 'Membre', admin: 'Admin de CM', service: 'Service' }
+export const STATUS_LABEL: Record<MemberStatus, string> = { active: 'Accès donné', waitlist: 'Liste d’attente', blocked: 'Refusé' }
+export const STATUS_TONE: Record<MemberStatus, Tone> = { active: 'ok', waitlist: 'warn', blocked: 'danger' }
+
+/** « Membre · Accès donné » : rôle et adhésion, en deux libellés (traduits à l'affichage). */
+export function memberLine(u: AdminUser): string[] {
+  const st = statusOf(u)
+  return [u.owner ? 'Propriétaire' : ROLE_LABEL[roleOf(u)], st ? STATUS_LABEL[st] : 'Sans adhésion']
+}
+
 /** Badges d'une personne, dans l'ordre d'affichage. */
-export function badgesOf(u: AdminUser): { label: string; tone: 'purple' | 'info' | 'ok' | 'warn' | 'muted' }[] {
-  const out: { label: string; tone: 'purple' | 'info' | 'ok' | 'warn' | 'muted' }[] = []
-  if (u.is_superadmin) out.push({ label: 'Superadmin', tone: 'purple' })
+export function badgesOf(u: AdminUser): { label: string; tone: Tone }[] {
+  const out: { label: string; tone: Tone }[] = []
+  const st = statusOf(u)
+  if (u.owner) out.push({ label: 'Propriétaire', tone: 'purple' })
+  else if (u.is_superadmin) out.push({ label: 'Admin de CM', tone: 'purple' })
+  else if (u.role === 'service') out.push({ label: 'Service', tone: 'info' })
   else if (u.is_staff) out.push({ label: 'Équipe', tone: 'info' })
-  if (u.cm_access === 'beta') out.push({ label: 'Bêta', tone: 'ok' })
-  if (u.access === 'waitlist') out.push({ label: 'Liste d’attente', tone: 'warn' })
+  if (st === 'blocked') out.push({ label: 'Refusé', tone: 'danger' })
+  else {
+    if (u.cm_access === 'beta') out.push({ label: 'Bêta', tone: 'ok' })
+    if (st === 'waitlist' || u.access === 'waitlist') out.push({ label: 'Liste d’attente', tone: 'warn' })
+  }
   if (!u.is_active) out.push({ label: 'Désactivé', tone: 'muted' })
+  return out
+}
+
+/** Actions de la fiche : accès (donner, liste d'attente, refuser) et rôle (nommer admin, retirer). Aucune sur le
+ *  propriétaire de la plateforme ; sur soi-même, rien qui retire son accès ou son rôle d'admin (l'API refuse : 409). */
+export type MemberAction = 'give' | 'waitlist' | 'block' | 'admin' | 'unadmin'
+export function memberActions(u: AdminUser, selfId: number | null | undefined): MemberAction[] {
+  if (u.owner) return []
+  const self = selfId != null && u.id === selfId
+  const st = statusOf(u)
+  const role = roleOf(u)
+  const out: MemberAction[] = []
+  if (st !== 'active') out.push('give')
+  if (!self && st !== 'waitlist') out.push('waitlist')
+  if (!self && st !== 'blocked') out.push('block')
+  if (role === 'member') out.push('admin')
+  else if (role === 'admin' && !self) out.push('unadmin')
   return out
 }
 

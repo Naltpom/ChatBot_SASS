@@ -126,6 +126,8 @@ async def test_trial_variants_superadmin_sans_plafond(pg_session, cmenv, meta, m
     monkeypatch.setattr(settings, "CM_IG_TRIAL_MAX", 2)
     u = await _user(pg_session, "staff@t.dev")
     u.is_superadmin = True
+    from app_admins import make_admin
+    await make_admin(pg_session, u)
     acc = await _ig_api(pg_session, u)
     await pg_session.commit()
     data = mp4_bytes(30_000)

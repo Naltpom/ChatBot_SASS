@@ -100,13 +100,12 @@ def clear_marker(response: Response) -> None:
 
 # ---------------------------------------------------------------- accès bêta ---
 
-def grant_beta(user, journey: str) -> None:
+async def grant_beta(db: AsyncSession, user, journey: str) -> None:
     """Accès bêta donné par un parcours (sans e-mail « vous faites partie de la bêta » : la personne est déjà
-    dedans). Un accès plus large (« actif ») n'est jamais réduit. Pas de commit."""
-    from src.services.cm_launch import GRANTED
+    dedans) : membre de cm. Un accès plus large (« actif ») n'est jamais réduit. Pas de commit."""
+    from src.services import cm_launch
 
-    if user.cm_access not in GRANTED:
-        user.cm_access = "beta"
+    await cm_launch.grant(db, user, user.cm_access if user.cm_access in cm_launch.GRANTED else "beta")
     if not user.cm_signup_journey:
         user.cm_signup_journey = journey
 
@@ -118,7 +117,7 @@ async def apply_signup_marker(db: AsyncSession, user, request: Optional[Request]
     if marker is None:
         return False
     journey, visitor = marker
-    grant_beta(user, journey)
+    await grant_beta(db, user, journey)
     await db.commit()
     await milestone(db, user, ACCOUNT_CREATED, visitor=visitor)
     if response is not None:

@@ -207,6 +207,14 @@ function SecurityTab({ data }: { data: AccountView }) {
   const [nw, setNw] = useState('')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const { signOut, signOutAll } = useAuth()
+  const [allBusy, setAllBusy] = useState(false)
+  const [allErr, setAllErr] = useState(false)
+  // après la déconnexion, la page du compte montre le formulaire de connexion (comme « Se déconnecter »)
+  const everywhere = async () => {
+    setAllBusy(true); setAllErr(false)
+    try { await signOutAll() } catch { setAllErr(true); setAllBusy(false) }
+  }
   const change = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setMsg(null)
     try { await changePassword(cur, nw); setMsg({ ok: true, text: t.passwordChanged }); setCur(''); setNw('') }
@@ -238,6 +246,16 @@ function SecurityTab({ data }: { data: AccountView }) {
         <h3>{t.twofa}</h3>
         <span>{u.twofa_enabled ? <span className="ok-text">{t.twofaOn}</span> : t.twofaOff}</span>
         {u.security_url && <a href={u.security_url} target="_blank" rel="noreferrer">{t.twofaManage}</a>}
+      </div>
+      <div className="acc-card">
+        <h3>{t.sessionsTitle}</h3>
+        <span>{t.signOutAllText}</span>
+        {allErr && <div className="msg err" role="alert">{t.errGeneric}</div>}
+        <div className="acc-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <button type="button" className="btn ghost small" onClick={() => signOut()}>{t.signOut}</button>
+          <button type="button" className="btn small" disabled={allBusy} onClick={everywhere}>{allBusy ? '…' : t.signOutAll}</button>
+        </div>
+        <small style={{ color: 'var(--mut)' }}>{t.signOutAllHint}</small>
       </div>
     </section>
   )
