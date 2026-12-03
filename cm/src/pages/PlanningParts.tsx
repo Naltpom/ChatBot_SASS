@@ -101,8 +101,13 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
           </span>
         </span>
         <span className={`prow-side${failed ? ' err' : ''}`}>
-          {failed ? (failed > 1 ? t('{n} échecs', { n: failed }) : t('{n} échec', { n: failed })) : !planned && views ? t('{n} vues', { n: short(views) }) : ''}
+          {failed ? (failed > 1 ? t('{n} échecs', { n: failed }) : t('{n} échec', { n: failed })) : ''}
         </span>
+        {!failed && !planned && views > 0 && (
+          <span className="prow-views" title={t('{n} vues', { n: short(views) })}>
+            <Icon name="eye" size={12} /><span>{short(views)}</span>
+          </span>
+        )}
       </button>
       {withMenu && (
         <button ref={more} id={moreId} type="button" className="prow-more" aria-haspopup="menu" aria-expanded={expanded}

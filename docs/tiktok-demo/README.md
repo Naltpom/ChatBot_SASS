@@ -90,3 +90,14 @@ cd docs/tiktok-demo/guide && npm install && npx remotion render src/index.ts Gui
 Même pile Remotion que claude-cloud (4.0.534, police Bricolage Grotesque). Sur un conteneur sans Chrome de
 Remotion : `--browser-executable=/opt/pw-browsers/chromium_headless_shell` ; pour `record.mjs` :
 `CHROMIUM=/chemin/vers/chrome`.
+
+## Webhooks TikTok
+
+`POST /api/tiktok/webhook` (`api/src/routers/tiktok_webhook.py`), public, signature `TikTok-Signature` vérifiée
+(HMAC-SHA256 de `{t}.{corps}` avec le client_secret de l'app qui envoie, production ou Sandbox ; 401 sinon).
+- `post.publish.*` : statut de la publication relu tout de suite chez TikTok (la cible cm qui en dépend suit).
+- `authorization.removed` : rafraîchissement forcé ; refusé par TikTok = compte « à reconnecter », jetons effacés.
+
+À déclarer dans le portail TikTok (app > Webhooks > Callback URL) : `https://chapote.fr/api/tiktok/webhook`,
+**après** les réponses aux demandes en cours (modifier l'app peut créer une révision). Sans URL déclarée, rien ne
+change : le relevé régulier des statuts continue comme avant.

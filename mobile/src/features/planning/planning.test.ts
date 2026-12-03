@@ -91,7 +91,7 @@ test('résumés, notes et groupe', () => {
   assert.equal(rowNote(draft, label as any)?.tone, 'warn')
   assert.equal(rowSide(draft).text, 'à publier')
   const [v] = groupItems([video()])
-  assert.equal(rowSide(v, n => `${n}`).text, '1200 vues')
+  assert.deepEqual(rowSide(v, n => `${n}`), { text: '', err: false, views: '1200' })
   assert.deepEqual(periodSummary([video(), target()]), { done: 1, planned: 1, views: 1200 })
   const groups: any[] = [{ id: 1, name: 'A', color: 'blue', accounts: [{ platform: 'youtube', id: 2 }] }]
   assert.equal(groupOf([video()], groups)?.name, 'A')
