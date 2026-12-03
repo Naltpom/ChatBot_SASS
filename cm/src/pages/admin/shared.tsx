@@ -36,12 +36,14 @@ export function AdminGate({ children }: { children: ReactNode }) {
 
 /** Rubriques de l'administration, dans l'ordre des onglets et du tableau de bord. */
 export const SECTIONS: { to: string; label: string; short: string; icon: IconName; tone: string }[] = [
+  { to: '/admin/diffusion', label: 'Diffusion par plateforme', short: 'Diffusion par plateforme', icon: 'calendar', tone: 'var(--g-blue)' },
   { to: '/admin/notifications', label: 'Niveaux des notifications', short: 'Notifications', icon: 'bell', tone: 'var(--g-orange)' },
   { to: '/admin/legal', label: 'Textes légaux', short: 'Textes légaux', icon: 'shield', tone: 'var(--g-indigo)' },
   { to: '/admin/nouveautes', label: 'Nouveautés', short: 'Nouveautés', icon: 'star', tone: 'var(--g-amber)' },
-  { to: '/admin/beta', label: 'Bêta et lancement', short: 'Bêta', icon: 'users', tone: 'var(--g-teal)' },
+  { to: '/admin/utilisateurs', label: 'Utilisateurs', short: 'Utilisateurs', icon: 'users', tone: 'var(--g-teal)' },
   { to: '/admin/user-stories', label: 'User stories', short: 'User stories', icon: 'list', tone: 'var(--g-purple)' },
   { to: '/admin/rgpd', label: 'RGPD : effacer un compte', short: 'RGPD', icon: 'shield', tone: 'var(--g-red, var(--danger))' },
+  { to: '/admin/proto-cut', label: 'Proto Cut', short: 'Proto Cut', icon: 'video', tone: 'var(--g-pink, var(--g-purple))' },
 ]
 
 /** Onglets des rubriques, en haut de chaque page de l'administration (défilent sur téléphone). */

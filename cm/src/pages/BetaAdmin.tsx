@@ -1,4 +1,4 @@
-// Bêta et lancement (réservé au superadmin, /admin/beta) : la liste d'attente, l'accès bêta donné un par un
+// Bêta et lancement (réservé au superadmin, onglet « Liste d'attente » de /admin/utilisateurs ; `embedded` : sans son en-tête) : la liste d'attente, l'accès bêta donné un par un
 // (e-mail de bienvenue, lien du test Android), la liste des adresses à coller dans la Play Console, et
 // l'e-mail d'ouverture. Les interrupteurs eux-mêmes sont dans le .env de l'API (CM_APP_AVAILABLE…) : la page
 // les dit en clair, les noms des variables restent sous « Pour le développeur ».
@@ -25,6 +25,9 @@ const SCREENS: [string, string][] = [['intro', 'Accueil'], ['role', 'Profil'], [
   ['price', 'Budget'], ['tests', 'Tests des apps'], ['message', 'Message']]
 const secs = (ms: number | null | undefined) => ms == null ? '—' : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}`
 const stepPct = (n: number) => Math.round((Math.min(LAST, Math.max(0, n)) / LAST) * 100)
+// Réseaux du formulaire de la bêta (contrat de l'API waitlist, BetaNetwork : champs fixes instagram / tiktok / youtube)
+// et non plateformes connectées : ils ne suivent pas le registre. Les pseudos y sont saisis tels quels (YouTube : @chaîne
+// ou lien complet), d'où ce lien à part plutôt que profileUrl du registre (qui encode un compte connecté).
 const netUrl = (p: string, h: string) => p === 'instagram' ? `https://www.instagram.com/${h}/` : p === 'tiktok' ? `https://www.tiktok.com/@${h}`
   : h.startsWith('@') ? `https://www.youtube.com/${h}` : h.startsWith('http') ? h : `https://${h}`
 
@@ -33,7 +36,7 @@ const day = (iso: string | null) => {
   try { return new Intl.DateTimeFormat(getLang() === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) } catch { return '' }
 }
 
-export default function BetaAdmin() {
+export default function BetaAdmin({ embedded = false }: { embedded?: boolean } = {}) {
   const { me } = useSession()
   const [data, setData] = useState<Data | null>(null)
   const [only, setOnly] = useState<Only>('')
@@ -68,12 +71,14 @@ export default function BetaAdmin() {
   const s = data?.stats
   return (
     <div className="col adm-beta" style={{ gap: 18 }}>
-      <div className="page-head adm-head">
-        <div className="adm-head-text">
-          <h1>{t('Bêta et lancement')}</h1>
-          <p>{t('Liste d’attente, accès bêta donnés un par un, ouverture au public et maintenance.')}</p>
+      {!embedded && (
+        <div className="page-head adm-head">
+          <div className="adm-head-text">
+            <h1>{t('Bêta et lancement')}</h1>
+            <p>{t('Liste d’attente, accès bêta donnés un par un, ouverture au public et maintenance.')}</p>
+          </div>
         </div>
-      </div>
+      )}
       {data && (
         <div className="col" style={{ gap: 8 }}>
           {/* L'état en clair ; les réglages eux-mêmes sont sur le serveur (nommés plus bas pour le développeur). */}
@@ -216,6 +221,7 @@ export default function BetaAdmin() {
           {data.rows.map(r => {
             const granted = r.cm_access === 'beta' || r.cm_access === 'actif'
             const step = Math.min(LAST, r.step ?? (r.filled_at ? LAST : 0))
+            // Anciennes réponses : champs fixes du formulaire de la bêta (BetaNetwork), pas la liste des plateformes.
             const nets = r.networks?.length ? r.networks
               : (['instagram', 'tiktok', 'youtube'] as const).filter(p => r[p]).map(p => ({ p, h: r[p] as string }))
             return (

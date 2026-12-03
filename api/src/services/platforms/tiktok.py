@@ -1,0 +1,328 @@
+"""Adaptateur TikTok.
+
+Code repris tel quel (Phase 2) de cm_service (comptes, options, vidéo, relevé), cm_jobs (envoi, suivi), cm_inbox
+(capacités), routers/tiktok + cm_provisional (révocation), routers/cm (_embed), cm_discussion (limites),
+cm_assistant_drafts (_clean_options) et routers/cm_manual (liens).
+
+Client appelé par attribut de module (`tt.user_info(...)`), jamais importé par nom de fonction (monkeypatch des
+tests : tt.publish_status, tt.revoke, tt._transport…). `tiktok_jobs.launch`, `cm_jobs.MAX_ACTIVE_POSTS` et
+`src.routers.tiktok.post_limiter` sont relus par attribut au moment de l'appel (import paresseux des routeurs et de
+cm_jobs).
+"""
+import re
+from typing import Any, Optional
+
+from src.models import tiktok as tk_models
+from src.models.cm import T_INBOX, T_PUBLISHING, T_SCHEDULED
+from src.models.tiktok import TikTokAccount, TikTokPost
+from src.services import tiktok_jobs
+from src.services import tiktok_service as tt
+from src.services.platforms.base import (
+    Fail,
+    Later,
+    PlatformAdapter,
+    _bool,
+    active_count,
+    _cover_ms,
+    _slugify,
+    _utf16_len,
+    _cap_hashtags,
+    _with_hashtags,
+    bad,
+)
+
+# Repli TikTok (option fallback_draft) : visibilité refusée tant que l'app n'est pas auditée -> brouillon.
+# (ré-exportés par cm_jobs sous les mêmes noms)
+DRAFT_FALLBACK_REASONS = ("unaudited_client_can_only_post_to_private_accounts", "privacy_level_option_mismatch")
+DRAFT_FALLBACK_NOTICE = ("TikTok n'a pas accepté la publication directe (application pas encore validée) : "
+                         "la vidéo est partie en brouillon dans l'app TikTok, à publier depuis le téléphone.")
+
+# Identifiant de la vidéo dans un lien complet (routers/cm_manual.video_id, routers/cm.mark_published).
+_VIDEO_ID = re.compile(r"/video/(\d+)")
+# Lien TikTok accepté par la saisie manuelle (= routers/cm.TIKTOK_VIDEO_RE, même motif ; Phase 2 : le routeur
+# ré-exporte cet objet, `TIKTOK_VIDEO_RE = platforms.tiktok.MANUAL_LINK_RE`). Gardé ici pour que le paquet
+# platforms n'importe pas les routeurs.
+MANUAL_LINK_RE = re.compile(r"^https://(?:www\.|m\.|vm\.|vt\.)?tiktok\.com/[^\s]*$")
+
+
+def _cover_in_video(ms, duration_sec) -> Optional[int]:
+    """Instant de la miniature ramené dans la vidéo (TikTok refuse un instant après la fin)."""
+    if ms is None:
+        return None
+    ms = max(0, int(ms))
+    if duration_sec:
+        ms = min(ms, max(0, int(duration_sec * 1000) - 50))
+    return ms
+
+
+def _tiktok_url(t, video_id: str) -> Optional[str]:
+    user = (t.options or {}).get("username")
+    return f"https://www.tiktok.com/@{user}/video/{video_id}" if user else None
+
+
+TIKTOK_MAX_HASHTAGS = 5
+
+
+class Adapter(PlatformAdapter):
+    name = "tiktok"
+    label = "TikTok"
+    account_label = "Compte TikTok"
+    access_label = "Ce compte TikTok"
+    ext_key = "open_id"
+    name_cols = ("display_name", "username", "open_id")
+    model = TikTokAccount
+    service = tt
+    kinds = ("video",)
+    error_name = "TikTokError"
+
+    oauth_state_scope = "tiktok_oauth"
+    connect_explicit_only = True
+    stats_metrics = ("followers", "views", "likes", "comments", "shares")
+    thumbnail_option = "cover_timestamp_ms"
+    oauth_unavailable_message = "Le module TikTok n'est pas disponible pour le moment."
+    oauth_too_many_message = "Trop de tentatives de connexion TikTok. Réessayez dans une heure."
+    oauth_bad_state_message = ("Lien de connexion TikTok invalide ou expiré : relancez « Se connecter avec TikTok » "
+                               "depuis l'Espace client.")
+    oauth_incomplete_message = "Réponse TikTok incomplète : réessayez."
+    manual_link_example = "https://www.tiktok.com/@compte/video/…"
+
+    # ---- Affichage (cm_service.account_name / account_slug / account_avatar) ------------------------------
+    def account_name(self, acc) -> Optional[str]:
+        return acc.display_name
+
+    def slug_handle(self, acc) -> str:
+        return acc.username or _slugify(acc.display_name or "")
+
+    def avatar(self, acc) -> Optional[str]:
+        return acc.avatar_url
+
+    def embed_url(self, video) -> Optional[str]:
+        # routers/cm._embed
+        return f"https://www.tiktok.com/embed/v2/{video.external_id}"
+
+    # ---- État du compte (cm_service.stats_available / can_publish / account_view) -------------------------
+    def stats_available(self, acc) -> bool:
+        return tt.has_scope(acc, tt.SCOPE_STATS) or tt.has_scope(acc, tt.SCOPE_VIDEO_LIST)
+
+    def can_publish(self, acc) -> bool:
+        # Après le garde générique (compte absent, déconnecté, à reconnecter) de cm_service.can_publish.
+        return tt.is_enabled() and ("video.publish" in (acc.scopes or "").split(",")
+                                    or "video.upload" in (acc.scopes or "").split(","))
+
+    def view_extras(self, acc) -> dict[str, Any]:
+        return {"can_direct": "video.publish" in (acc.scopes or "").split(","),
+                "can_draft": "video.upload" in (acc.scopes or "").split(",")}
+
+    # ---- Publication -------------------------------------------------------------------------------------
+    def normalize_options(self, acc, options: dict, post_title: str, post_caption: str) -> dict:
+        o = options or {}
+        mode = o.get("mode") or "direct"
+        if mode not in ("direct", "draft"):
+            raise bad("TikTok : mode de publication inconnu.")
+        scopes = (acc.scopes or "").split(",")
+        if (mode == "direct" and "video.publish" not in scopes) or (mode == "draft" and "video.upload" not in scopes):
+            raise bad(tt.ERROR_MESSAGES["scope_not_authorized"])
+        title = o.get("title") if o.get("title") is not None else o.get("caption")
+        title = (post_caption or post_title or "") if title is None else str(title)
+        # 5 hashtags au plus en tout (légende comprise) : TikTok refuse au-delà ; aussi pour le texte à copier (brouillon).
+        title = _cap_hashtags(_with_hashtags(title, o.get("hashtags")), TIKTOK_MAX_HASHTAGS)
+        # Brouillon : TikTok n'accepte pas de légende, elle est gardée pour être copiée dans l'app.
+        out = {"mode": mode, "title": title,
+               "privacy_level": o.get("privacy_level") if mode == "direct" else None,
+               "allow_comment": _bool(o.get("allow_comment")), "allow_duet": _bool(o.get("allow_duet")),
+               "allow_stitch": _bool(o.get("allow_stitch")),
+               "brand_organic": mode == "direct" and _bool(o.get("brand_organic")),
+               "brand_content": mode == "direct" and _bool(o.get("brand_content")),
+               "fallback_draft": mode == "direct" and _bool(o.get("fallback_draft")),
+               # Miniature : instant de la vidéo (ms) dont l'image sert de couverture (publication directe seulement).
+               "cover_timestamp_ms": _cover_ms(o.get("cover_timestamp_ms"), "TikTok") if mode == "direct" else None,
+               # Contenu généré par IA (étiquette TikTok « Généré par IA »), publication directe seulement.
+               "is_aigc": mode == "direct" and _bool(o.get("is_aigc"))}
+        if mode == "direct":
+            if not out["privacy_level"]:
+                raise bad("TikTok : choisissez qui peut voir cette vidéo.")
+            if out["brand_content"] and out["privacy_level"] == "SELF_ONLY":
+                raise bad("TikTok : la visibilité d'un contenu de marque ne peut pas être privée.")
+            if _utf16_len(title) > tt.TITLE_MAX:
+                raise bad(f"TikTok : légende trop longue ({tt.TITLE_MAX} caractères maximum).")
+        return out
+
+    def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
+        if mime not in tt.ALLOWED_MIME:
+            return "TikTok : format non pris en charge (MP4, MOV ou WebM)."
+        if duration > tt.MAX_DURATION_SEC:
+            return f"TikTok : vidéo trop longue ({int(duration)} s pour {tt.MAX_DURATION_SEC} s maximum)."
+        if size > tt.max_upload_bytes():
+            return "TikTok : vidéo trop volumineuse."
+        return None
+
+    async def dispatch(self, db, t, post) -> None:
+        """Ancien cm_jobs._dispatch_tiktok : `is_enabled` testé AVANT le compte ; TikTokError -> Fail sans reconnect."""
+        from src.routers import tiktok as tiktok_router
+        from src.services import cm_jobs
+        if not tt.is_enabled():
+            raise Fail("disabled", "Le module TikTok n'est pas disponible pour le moment.")
+        acc = await db.get(TikTokAccount, t.account_id)
+        if acc is None or acc.revoked_at is not None:
+            raise Fail("account_removed", "Ce compte TikTok a été déconnecté.")
+        tenant = cm_jobs._tenant_of_post(post)
+        if await active_count(db, TikTokPost, tk_models.POST_ACTIVE, tenant) >= cm_jobs.MAX_ACTIVE_POSTS:
+            raise Later()
+        o = t.options or {}
+        try:
+            token = await tt.valid_access_token(db, acc)
+            info = await tt.creator_info(token)
+        except tt.ReconnectRequired:
+            raise Fail("reconnect_required", tt.ERROR_MESSAGES["access_token_invalid"])
+        except tt.TikTokError as e:
+            raise Fail(e.code, e.describe())
+        if info.get("creator_username") and acc.username != info["creator_username"]:
+            acc.username = info["creator_username"]
+        max_dur = min(info.get("max_video_post_duration_sec") or tt.MAX_DURATION_SEC, tt.MAX_DURATION_SEC)
+        if (post.duration_sec or 0) > max_dur:
+            raise Fail("duration_check_failed",
+                       f"Vidéo trop longue : {int(post.duration_sec)} s pour {max_dur} s maximum sur ce compte.")
+        direct = o.get("mode") == "direct"
+        if direct and o.get("privacy_level") not in (info.get("privacy_level_options") or []):
+            if not o.get("fallback_draft"):
+                raise Fail("privacy_level_option_mismatch", tt.ERROR_MESSAGES["privacy_level_option_mismatch"])
+            # Repli demandé : TikTok ne propose pas cette visibilité (app pas encore auditée) -> brouillon.
+            direct = False
+            t.notice = DRAFT_FALLBACK_NOTICE
+        if not await tiktok_router.post_limiter.check(tenant.key):
+            raise Fail("daily_limit", "Limite quotidienne de publications TikTok atteinte pour vos comptes.")
+        path = await cm_jobs._copy_media(post, tiktok_jobs.tmp_dir())
+        tp = TikTokPost(
+            organization_id=post.organization_id, owner_user_id=post.owner_user_id,
+            tiktok_account_id=acc.id, user_id=post.user_id, mode="direct" if direct else "draft",
+            title=o.get("title") if direct else None, privacy_level=o.get("privacy_level") if direct else None,
+            disable_comment=not o.get("allow_comment") or bool(info.get("comment_disabled")),
+            disable_duet=not o.get("allow_duet") or bool(info.get("duet_disabled")),
+            disable_stitch=not o.get("allow_stitch") or bool(info.get("stitch_disabled")),
+            brand_organic=direct and bool(o.get("brand_organic")), brand_content=direct and bool(o.get("brand_content")),
+            cover_timestamp_ms=_cover_in_video(o.get("cover_timestamp_ms"), post.duration_sec) if direct else None,
+            is_aigc=direct and bool(o.get("is_aigc")),
+            file_name=post.file_name, mime_type=post.mime_type, video_size=post.video_size,
+            received_bytes=post.video_size, duration_sec=post.duration_sec, tmp_path=path,
+            status=tk_models.POST_QUEUED,
+        )
+        db.add(tp)
+        await db.flush()
+        t.tiktok_post_id = tp.id
+        t.options = {**o, "username": info.get("creator_username")}
+        t.status = T_PUBLISHING
+        await db.commit()
+        tiktok_jobs.launch(tp.id)
+
+    async def follow(self, db, t, post, now) -> None:
+        """Branche tiktok de cm_jobs.follow_target (sans commit : follow_target commite après)."""
+        from src.services import cm_jobs
+        if t.tiktok_post_id:
+            tp = await db.get(TikTokPost, t.tiktok_post_id)
+            if tp is None:
+                cm_jobs.fail_target(t, "lost", "Publication TikTok introuvable.")
+            elif tp.status == tk_models.POST_COMPLETE:
+                ids = tp.post_ids or []
+                t.external_id = str(ids[0]) if ids else None
+                t.url = _tiktok_url(t, t.external_id) if t.external_id else None
+                await cm_jobs._record_published(db, t, post)
+            elif tp.status == tk_models.POST_INBOX:
+                t.status = T_INBOX
+                t.notice = "Vidéo envoyée dans la boîte de réception TikTok : terminez la publication dans l'app."
+            elif tp.status == tk_models.POST_FAILED and tp.mode == "direct" and (t.options or {}).get("fallback_draft") \
+                    and tp.fail_reason in DRAFT_FALLBACK_REASONS:
+                # Publication directe refusée : nouvel envoi en brouillon (boîte de réception TikTok).
+                t.options = {**(t.options or {}), "mode": "draft"}
+                t.tiktok_post_id = None
+                t.status = T_SCHEDULED
+                t.scheduled_at = now
+                t.notice = DRAFT_FALLBACK_NOTICE
+            elif tp.status == tk_models.POST_FAILED:
+                cm_jobs.fail_target(t, tp.fail_reason or "failed", tp.error_message or "Publication refusée par TikTok.")
+        else:
+            cm_jobs.fail_target(t, "lost", "Publication TikTok introuvable.")
+
+    # ---- Statistiques ------------------------------------------------------------------------------------
+    async def sync_stats(self, db, acc, full: bool = False):
+        """Ancien cm_service._sync_tiktok (`full` sans effet)."""
+        from src.services import cm_service as cm
+        # Nom et photo relus à chaque relevé (le lien de la photo TikTok expire, et le compte a pu changer).
+        token = await tt.valid_access_token(db, acc)
+        info = await tt.user_info(token)
+        acc.display_name = info.get("display_name") or acc.display_name
+        acc.avatar_url = info.get("avatar_url") or acc.avatar_url
+        if not self.stats_available(acc):
+            row = await cm.save_snapshot(db, "tiktok", acc.id, error=(
+                "Statistiques TikTok pas encore autorisées : elles arriveront quand TikTok aura validé "
+                "l'accès aux chiffres et que le compte aura été reconnecté."))
+            await db.commit()
+            return row
+        followers = likes = count = views = None
+        if tt.has_scope(acc, tt.SCOPE_STATS):
+            u = await tt.user_stats(token)
+            followers, likes, count = (cm._num(u.get("follower_count")), cm._num(u.get("likes_count")),
+                                       cm._num(u.get("video_count")))
+        if tt.has_scope(acc, tt.SCOPE_VIDEO_LIST):
+            videos = await tt.list_videos(token)
+            for v in videos:
+                if v.get("id"):
+                    await cm.upsert_video(db, "tiktok", acc.id, str(v["id"]),
+                                          title=v.get("title") or v.get("video_description"), url=v.get("share_url"),
+                                          thumbnail_url=v.get("cover_image_url"),
+                                          published_at=cm._parse_time(v.get("create_time")),
+                                          duration_sec=v.get("duration"), views=cm._num(v.get("view_count")),
+                                          likes=cm._num(v.get("like_count")), comments=cm._num(v.get("comment_count")),
+                                          shares=cm._num(v.get("share_count")))
+            views = cm._sum(cm._num(v.get("view_count")) for v in videos)
+        row = await cm.save_snapshot(db, "tiktok", acc.id, followers=followers, views=views, likes=likes, videos=count)
+        await db.commit()
+        return row
+
+    def stats_sync_eligible(self, acc) -> bool:
+        # cm_jobs.sync_due : `platform == "tiktok" and not cm.stats_available("tiktok", acc)` -> ignoré.
+        return self.stats_available(acc)
+
+    # ---- Jetons ------------------------------------------------------------------------------------------
+    async def valid_token(self, db, acc) -> str:
+        return await tt.valid_access_token(db, acc)
+
+    async def revoke_remote(self, db, acc) -> bool:
+        """routers/tiktok.disconnect_account et cm_provisional._revoke_accounts : révocation tentée seulement si
+        le module est actif et qu'un jeton de rafraîchissement existe. Les erreurs passent à l'appelant."""
+        if tt.is_enabled() and acc.refresh_token_enc:
+            await tt.revoke(await tt.valid_access_token(db, acc))
+            return True
+        return False
+
+    # ---- Boîte de réception ------------------------------------------------------------------------------
+    def inbox_capabilities(self, acc) -> dict[str, Any]:
+        from src.services import cm_inbox
+        return {"read": False, "reply": False, "hide": False, "private_reply": False, "messages": False,
+                "source": None, "notice": cm_inbox.PENDING["tiktok"]}
+
+    # ---- Divers ------------------------------------------------------------------------------------------
+    def discussion_limits(self, upload_max: int) -> Optional[dict]:
+        # cm_discussion.platform_limits
+        return {"max_bytes": min(tt.max_upload_bytes(), upload_max), "max_duration_sec": tt.MAX_DURATION_SEC,
+                "min_duration_sec": 0}
+
+    def assistant_draft_options(self, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
+        # cm_assistant_drafts._clean_options (`o` déjà filtré des None par le wrapper)
+        out = {"mode": "direct"}
+        for k in ("privacy_level", "allow_comment", "allow_duet", "allow_stitch", "caption", "title", "cover_timestamp_ms"):
+            if k in o:
+                out[k] = o[k]
+        if ai is not None:
+            out["is_aigc"] = bool(ai)
+        return out
+
+    def manual_link_re(self) -> Optional[re.Pattern]:
+        # routers/cm_manual.LINKS["tiktok"] (= routers/cm.TIKTOK_VIDEO_RE, même motif).
+        return MANUAL_LINK_RE
+
+    def video_id_from_url(self, url: str) -> Optional[str]:
+        # routers/cm_manual.video_id (le test `if not url` reste dans le wrapper ; repris ici par prudence).
+        if not url:
+            return None
+        m = _VIDEO_ID.search(url)
+        return m.group(1) if m else None

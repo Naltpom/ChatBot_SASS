@@ -1,0 +1,65 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { PLANNING_TEXTS, planningActions, type ActionTarget, type Step, type Translate } from '../core/planning-actions.ts'
+import { execWith, hasMenu, kindMarkOf, menuItemsOf, PLANNING_MENU_UI_TEXTS, rightsOf } from './planning-menu.ts'
+
+// Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.
+const dictDir = new URL('../i18n/en/', import.meta.url).pathname
+const keys = new Set<string>()
+for (const f of readdirSync(dictDir)) {
+  const s = readFileSync(join(dictDir, f), 'utf8')
+  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+}
+const t: Translate = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
+const tg = (id: number, platform: string, status: string, account_id = id): ActionTarget =>
+  ({ id, platform, account_id, account_name: `Compte ${id}`, status, post_id: 7 })
+
+test('textes du menu (logique commune et interface du site) : tous traduits en anglais', () => {
+  const missing = [...PLANNING_TEXTS, ...PLANNING_MENU_UI_TEXTS].filter(k => !keys.has(k))
+  assert.deepEqual(missing, [])
+})
+
+test('execWith : chaque étape appelle la fonction d\'API existante', async () => {
+  const calls: string[] = []
+  const rec = (name: string) => async (id: number) => { calls.push(`${name}:${id}`) }
+  const exec = execWith({ cancelTarget: rec('cancel'), publishNow: rec('publishNow'), publishedByHand: rec('byHand'), deletePost: rec('delete'),
+    holdPost: rec('hold'), removePublished: rec('removePublished'), removeVideo: rec('removeVideo') })
+  const steps: Step[] = [{ op: 'cancel', id: 1 }, { op: 'publishNow', id: 2 }, { op: 'publishedByHand', id: 3 },
+    { op: 'removePublished', id: 4 }, { op: 'removeVideo', id: 5 }, { op: 'hold', id: 6, targets: [1] }, { op: 'deletePost', id: 7 }]
+  for (const s of steps) await exec(s)
+  assert.deepEqual(calls, ['cancel:1', 'publishNow:2', 'byHand:3', 'removePublished:4', 'removeVideo:5', 'hold:6', 'delete:7'])
+})
+
+test('rightsOf : un compte « viewer » ne donne aucune action ; rôle sans édition : seulement Ouvrir', () => {
+  const subject = { postId: 7, kind: 'video', targets: [tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'threads', 'SCHEDULED')], published: [], complete: true }
+  const roleOf = (p: string) => (p === 'threads' ? 'viewer' : 'editor')
+  const acts = planningActions(subject, rightsOf(true, roleOf))
+  assert.deepEqual(acts.map(a => a.id), ['open', 'publishNow', 'markPublished', 'hold', 'remove'])
+  assert.ok(acts.every(a => a.targets.every(x => x.platform === 'tiktok')))
+  const none = planningActions(subject, rightsOf(false, () => 'admin'))
+  assert.deepEqual(none.map(a => a.id), ['open'])
+  assert.equal(hasMenu(none), false)
+  assert.equal(hasMenu(acts), true)
+})
+
+test('menuItemsOf : libellés traduits, plateformes nommées (sauf Ouvrir), Supprimer en rouge', () => {
+  const subject = { postId: 7, kind: 'image', targets: [tg(1, 'threads', 'SCHEDULED'), tg(2, 'facebook', 'FAILED')], published: [], complete: true }
+  const items = menuItemsOf(planningActions(subject, { canEdit: true }), t)
+  assert.deepEqual(items.map(i => [i.id, i.label, i.detail ?? null, i.danger]), [
+    ['open', 'Ouvrir', null, false],
+    ['publishNow', 'Publier maintenant', 'Threads', false],
+    ['markPublished', 'Marquer comme publiée', 'Threads et Facebook', false],
+    ['hold', 'Mettre en brouillon', 'Threads', false],
+    ['remove', 'Supprimer', 'Threads et Facebook', true],
+  ])
+})
+
+test('kindMarkOf : marque image / texte / carrousel, jamais pour une vidéo ni sans nature connue', () => {
+  assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'image' }]), { kind: 'image', badge: 'Image', n: null })
+  assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'carousel', item_count: 4 }]), { kind: 'carousel', badge: 'Carrousel · {n} éléments', n: 4 })
+  assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'text' }]), { kind: 'text', badge: 'Texte', n: null })
+  assert.equal(kindMarkOf([{ kind: 'target', post_kind: 'video' }]), null)
+  assert.equal(kindMarkOf([{ kind: 'target' }, { kind: 'video' }]), null)
+})

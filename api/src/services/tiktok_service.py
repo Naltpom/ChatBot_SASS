@@ -13,6 +13,8 @@ Contrats TikTok (https://developers.tiktok.com/doc/) :
 - Direct Post : POST /v2/post/publish/video/init/ (video.publish), post_info +
   source_info. Brouillon : POST /v2/post/publish/inbox/video/init/
   (video.upload), source_info seul. upload_url valable 1 h. 6 init / min / jeton.
+- PULL_FROM_URL (si TIKTOK_PULL_BASE_URL est posé) : TikTok télécharge la vidéo
+  sur une URL signée de notre domaine vérifié (routers/tiktok_media.py) ; sinon :
 - FILE_UPLOAD (media transfer guide) : chunks de 5 à 64 MB, le dernier absorbe
   le reste (jusqu'à 128 MB) ; total_chunk_count = floor(video_size / chunk_size),
   1 à 1000 ; < 5 MB => envoi en un bloc ; > 64 MB => plusieurs chunks ; envoi
@@ -38,6 +40,9 @@ logger = logging.getLogger(__name__)
 AUTHORIZE_URL = "https://www.tiktok.com/v2/auth/authorize/"
 SCOPES = "user.info.basic,video.upload,video.publish"
 USER_INFO_FIELDS = "open_id,avatar_url,display_name"
+# Champs de user/info par autorisation (Display API).
+SCOPE_PROFILE = "user.info.profile"
+PROFILE_FIELDS = "username,bio_description,is_verified,profile_deep_link"
 
 # Limites FILE_UPLOAD de la doc TikTok (unités « MB » décimales : les bornes
 # retenues tiennent aussi en lecture MiB — chunk unique <= 64e6 < 64 Mio,
@@ -127,6 +132,21 @@ def is_enabled() -> bool:
     return bool(settings.TIKTOK_CLIENT_KEY and settings.TIKTOK_CLIENT_SECRET)
 
 
+def sandbox_enabled() -> bool:
+    return bool(settings.TIKTOK_SANDBOX_CLIENT_KEY and settings.TIKTOK_SANDBOX_CLIENT_SECRET)
+
+
+def _creds(sandbox: bool = False) -> tuple[str, str]:
+    """(client_key, client_secret) de l'app de production, ou du Sandbox pour un compte connecté par lui."""
+    if sandbox:
+        return settings.TIKTOK_SANDBOX_CLIENT_KEY or "", settings.TIKTOK_SANDBOX_CLIENT_SECRET or ""
+    return settings.TIKTOK_CLIENT_KEY or "", settings.TIKTOK_CLIENT_SECRET or ""
+
+
+def pull_enabled() -> bool:
+    return bool((settings.TIKTOK_PULL_BASE_URL or "").strip())
+
+
 def max_upload_bytes() -> int:
     return min(settings.TIKTOK_MAX_UPLOAD_MB * 1024 * 1024, MAX_VIDEO_SIZE)
 
@@ -135,11 +155,15 @@ def _client(**kw) -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=kw.pop("timeout", 30), transport=_transport, **kw)
 
 
-def scopes() -> str:
+def scopes(sandbox: bool = False) -> str:
     """Autorisations demandées : celles de publication + TIKTOK_EXTRA_SCOPES
-    (statistiques, à poser seulement une fois validées par TikTok)."""
+    (statistiques, à poser seulement une fois validées par TikTok) ; Sandbox :
+    + TIKTOK_SANDBOX_SCOPES."""
     out = SCOPES.split(",")
-    for extra in (settings.TIKTOK_EXTRA_SCOPES or "").split(","):
+    extras = (settings.TIKTOK_EXTRA_SCOPES or "").split(",")
+    if sandbox:
+        extras += (settings.TIKTOK_SANDBOX_SCOPES or "").split(",")
+    for extra in extras:
         extra = extra.strip()
         if extra and extra not in out:
             out.append(extra)
@@ -154,10 +178,10 @@ def redirect_uri(app: str = "chapote") -> str:
     return settings.TIKTOK_REDIRECT_URI
 
 
-def authorize_url(state: str, app: str = "chapote") -> str:
+def authorize_url(state: str, app: str = "chapote", sandbox: bool = False) -> str:
     params = {
-        "client_key": settings.TIKTOK_CLIENT_KEY,
-        "scope": scopes(),
+        "client_key": _creds(sandbox)[0],
+        "scope": scopes(sandbox),
         "response_type": "code",
         "redirect_uri": redirect_uri(app),
         "state": state,
@@ -183,9 +207,9 @@ def _json(resp: httpx.Response) -> dict:
     return body if isinstance(body, dict) else {}
 
 
-async def _oauth_post(path: str, form: dict) -> dict:
-    form = {"client_key": settings.TIKTOK_CLIENT_KEY,
-            "client_secret": settings.TIKTOK_CLIENT_SECRET, **form}
+async def _oauth_post(path: str, form: dict, sandbox: bool = False) -> dict:
+    key, secret = _creds(sandbox)
+    form = {"client_key": key, "client_secret": secret, **form}
     async with _client() as c:
         resp = await c.post(f"{settings.TIKTOK_API_BASE}{path}", data=form,
                             headers={"Content-Type": "application/x-www-form-urlencoded"})
@@ -222,23 +246,23 @@ async def _api(method: str, path: str, access_token: str, *,
     return body.get("data") or {}
 
 
-async def exchange_code(code: str, app: str = "chapote") -> dict:
+async def exchange_code(code: str, app: str = "chapote", sandbox: bool = False) -> dict:
     return await _oauth_post("/v2/oauth/token/", {
         "code": code,
         "grant_type": "authorization_code",
         "redirect_uri": redirect_uri(app),
-    })
+    }, sandbox)
 
 
-async def refresh_tokens(refresh_token: str) -> dict:
+async def refresh_tokens(refresh_token: str, sandbox: bool = False) -> dict:
     return await _oauth_post("/v2/oauth/token/", {
         "grant_type": "refresh_token",
         "refresh_token": refresh_token,
-    })
+    }, sandbox)
 
 
-async def revoke(access_token: str) -> None:
-    await _oauth_post("/v2/oauth/revoke/", {"token": access_token})
+async def revoke(access_token: str, sandbox: bool = False) -> None:
+    await _oauth_post("/v2/oauth/revoke/", {"token": access_token}, sandbox)
 
 
 async def user_info(access_token: str) -> dict:
@@ -250,31 +274,35 @@ async def creator_info(access_token: str) -> dict:
     return await _api("POST", "/v2/post/publish/creator_info/query/", access_token, json={})
 
 
-def _source_info(video_size: int) -> dict:
+def _source_info(video_size: int, pull_url: Optional[str] = None) -> dict:
+    if pull_url:
+        return {"source": "PULL_FROM_URL", "video_url": pull_url}
     chunk_size, total = chunk_plan(video_size)
     return {"source": "FILE_UPLOAD", "video_size": video_size,
             "chunk_size": chunk_size, "total_chunk_count": total}
 
 
-def _check_init(data: dict) -> dict:
-    if not data.get("publish_id") or not data.get("upload_url"):
+def _check_init(data: dict, pull: bool = False) -> dict:
+    if not data.get("publish_id") or (not pull and not data.get("upload_url")):
         raise TikTokError("invalid_response", "publish_id/upload_url absents de la réponse init")
     return data
 
 
-async def init_direct_post(access_token: str, post_info: dict, video_size: int) -> dict:
-    """Direct Post (video.publish) : publie sur le profil après traitement."""
+async def init_direct_post(access_token: str, post_info: dict, video_size: int,
+                           pull_url: Optional[str] = None) -> dict:
+    """Direct Post (video.publish) : publie sur le profil après traitement.
+    `pull_url` : TikTok télécharge la vidéo (PULL_FROM_URL), pas d'upload_url."""
     return _check_init(await _api("POST", "/v2/post/publish/video/init/", access_token, json={
-        "post_info": post_info, "source_info": _source_info(video_size),
-    }))
+        "post_info": post_info, "source_info": _source_info(video_size, pull_url),
+    }), bool(pull_url))
 
 
-async def init_inbox_upload(access_token: str, video_size: int) -> dict:
+async def init_inbox_upload(access_token: str, video_size: int, pull_url: Optional[str] = None) -> dict:
     """Brouillon (video.upload) : la vidéo arrive dans la boîte de réception
     TikTok du créateur, qui termine l'édition et publie depuis l'app."""
     return _check_init(await _api("POST", "/v2/post/publish/inbox/video/init/", access_token, json={
-        "source_info": _source_info(video_size),
-    }))
+        "source_info": _source_info(video_size, pull_url),
+    }), bool(pull_url))
 
 
 async def put_chunk(upload_url: str, content: bytes, start: int, end: int,
@@ -425,7 +453,7 @@ async def valid_access_token(db: AsyncSession, account: TikTokAccount, *,
     if not refresh:
         await _dead("refresh token absent ou illisible")
     try:
-        tok = await refresh_tokens(refresh)
+        tok = await refresh_tokens(refresh, bool(getattr(locked, "sandbox", False)))
     except TikTokError as e:
         if e.code in _DEAD_REFRESH:
             logger.info("TikTok : refresh refusé pour le compte %s (%s)", locked.id, e.code)
@@ -451,6 +479,17 @@ VIDEO_LIST_PAGES = 3      # 3 x 20 vidéos les plus récentes
 
 def has_scope(account: TikTokAccount, scope: str) -> bool:
     return scope in set((account.scopes or "").split(","))
+
+
+async def user_details(access_token: str, scopes: set[str]) -> dict:
+    """user/info avec les champs permis par les autorisations du compte (profil, statistiques)."""
+    fields = [USER_INFO_FIELDS]
+    if SCOPE_PROFILE in scopes:
+        fields.append(PROFILE_FIELDS)
+    if SCOPE_STATS in scopes:
+        fields.append("follower_count,following_count,likes_count,video_count")
+    data = await _api("GET", "/v2/user/info/", access_token, params={"fields": ",".join(fields)})
+    return data.get("user") or {}
 
 
 async def user_stats(access_token: str) -> dict:

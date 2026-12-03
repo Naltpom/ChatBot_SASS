@@ -19,6 +19,7 @@ import struct
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+from typing import Optional
 
 import httpx
 import pytest
@@ -97,8 +98,21 @@ class FakeTikTok:
         if path == "/v2/oauth/revoke/":
             return httpx.Response(200, content=b"")  # corps vide, comme TikTok
         if path == "/v2/user/info/":
-            return self.ok({"user": {"open_id": self.open_id, "display_name": "studio.demo",
-                                     "avatar_url": "https://p16.tiktok/a.jpg"}})
+            user = {"open_id": self.open_id, "display_name": "studio.demo", "avatar_url": "https://p16.tiktok/a.jpg"}
+            fields = req.url.params.get("fields", "")
+            if "bio_description" in fields:
+                user.update(username="studio.demo", bio_description="Bio démo", is_verified=False,
+                            profile_deep_link="https://vm.tiktok.com/demo")
+            if "follower_count" in fields:
+                user.update(follower_count=1200, following_count=80, likes_count=45000, video_count=37)
+            return self.ok({"user": user})
+        if path == "/v2/video/list/":
+            return self.ok({"videos": [{"id": 7311, "title": "Clip", "create_time": 1764590000,
+                                        "cover_image_url": "https://p16.tiktok/c.jpg",
+                                        "share_url": "https://www.tiktok.com/@studio.demo/video/7311",
+                                        "duration": 21, "view_count": 5400, "like_count": 410,
+                                        "comment_count": 12, "share_count": 9}],
+                            "has_more": False, "cursor": 0})
         if path == "/v2/post/publish/creator_info/query/":
             if self.creator_error:
                 return self.err(403, self.creator_error)
@@ -291,6 +305,25 @@ async def _org(db, owner: User, *members: tuple[User, str]) -> Organization:
         db.add(Membership(user_id=u.id, organization_id=org.id, role=role, permissions={}))
     await db.flush()
     return org
+
+
+async def _shared_group(db, owner: User, guest: Optional[User], *accounts, role: str = "editor", name: str = "Groupe",
+                        keywords: bool = False, status: str = "accepted"):
+    """Groupe du tiroir de `owner` avec ces comptes, partagé avec `guest` (partage accepté par défaut ; sans `guest` :
+    groupe seul). Rend le groupe."""
+    from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
+    from src.services.cm_access import MODELS
+    g = CmGroup(owner_user_id=owner.id, name=name)
+    db.add(g)
+    await db.flush()
+    for acc in accounts:
+        platform = next(p for p, m in MODELS.items() if isinstance(acc, m))
+        db.add(CmGroupAccount(group_id=g.id, platform=platform, account_id=acc.id))
+    if guest is not None:
+        db.add(CmGroupShare(group_id=g.id, email=guest.email.lower(), user_id=guest.id if status == "accepted" else None,
+                            role=role, keywords=keywords, status=status, invited_by_user_id=owner.id))
+    await db.flush()
+    return g
 
 
 async def _account(db, *, org=None, owner=None, by=None, open_id="oid-1", **kw) -> TikTokAccount:
@@ -1036,3 +1069,243 @@ async def test_unreadable_token_kept(pg_session, tiktok):
     await pg_session.refresh(acc)
     assert acc.needs_reconnect is True
     assert acc.refresh_token_enc == "pas-un-jeton-fernet" and acc.access_token_enc is not None
+
+
+# --------------------------------------------------------------------------
+# PULL_FROM_URL, Sandbox, profil / statistiques / vidéos (Display API)
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_pull_from_url_keeps_file_until_tiktok_downloaded(pg_session, tiktok, monkeypatch):
+    monkeypatch.setattr(settings, "TIKTOK_PULL_BASE_URL", "https://chapote.fr/api/tiktok/media/")
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _account(pg_session, owner=u)
+    await pg_session.commit()
+    data = mp4_bytes(42_000)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        plan = (await h.post("/api/tiktok/posts", json=_direct(acc.id, len(data), privacy_level="SELF_ONLY"))).json()
+        await _send(h, plan["post_id"], data)
+        assert (await h.post(f"/api/tiktok/posts/{plan['post_id']}/submit")).status_code == 200
+        post = await pg_session.get(TikTokPost, plan["post_id"])
+        tmp = post.tmp_path
+        await tiktok_jobs.process_post(pg_session, post)
+
+        init = json.loads(tiktok.last("/v2/post/publish/video/init/").content)
+        src = init["source_info"]
+        assert src["source"] == "PULL_FROM_URL" and set(src) == {"source", "video_url"}
+        url = src["video_url"]
+        assert url.startswith(f"https://chapote.fr/api/tiktok/media/{post.id}/") and url.endswith(".mp4")
+        assert not any(c.url.host == "upload.tiktok.test" for c in tiktok.calls)   # aucun FILE_UPLOAD
+        assert post.status == "PROCESSING_UPLOAD" and post.tmp_path == tmp and os.path.exists(tmp)
+
+        # TikTok télécharge : URL publique (sans session), signée ; mauvaise signature = 404.
+        anon = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        path = urlparse(url).path
+        r = await anon.get(path)
+        assert r.status_code == 200 and r.content == data and r.headers["content-type"] == "video/mp4"
+        assert (await anon.get(path.replace(".mp4", ".mov"))).status_code == 404
+        assert (await anon.get(f"/api/tiktok/media/{post.id}/{'0' * 40}.mp4")).status_code == 404
+
+        tiktok.status = {"status": "PROCESSING_DOWNLOAD"}
+        await tiktok_jobs.poll_post(pg_session, post)
+        assert post.status == "PROCESSING_UPLOAD" and os.path.exists(tmp)
+
+        tiktok.status = {"status": "PUBLISH_COMPLETE"}
+        await tiktok_jobs.poll_post(pg_session, post)
+        assert post.status == "PUBLISH_COMPLETE" and post.tmp_path is None and not os.path.exists(tmp)
+        assert (await anon.get(path)).status_code == 404          # plus rien à télécharger
+        await anon.aclose()
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_sandbox_connect_uses_sandbox_keys_everywhere(pg_session, tiktok, monkeypatch):
+    monkeypatch.setattr(settings, "TIKTOK_SANDBOX_CLIENT_KEY", "sbx_key")
+    monkeypatch.setattr(settings, "TIKTOK_SANDBOX_CLIENT_SECRET", "sbx_secret")
+    admin = await _user(pg_session, "admin@t.dev", is_superadmin=True)
+    member = await _user(pg_session, "m@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        assert (await c.as_(member).get("/api/tiktok/config")).json()["sandbox"] is False
+        assert (await c.as_(member).post("/api/tiktok/oauth/start", json={"sandbox": True})).status_code == 403
+        h = c.as_(admin)
+        assert (await h.get("/api/tiktok/config")).json()["sandbox"] is True
+        r = await h.post("/api/tiktok/oauth/start", json={"sandbox": True})
+        assert r.status_code == 200, r.text
+        q = parse_qs(urlparse(r.json()["authorize_url"]).query)
+        assert q["client_key"] == ["sbx_key"]
+        assert q["scope"] == [SCOPES + ",user.info.profile,user.info.stats,video.list"]
+        r = await h.post("/api/tiktok/oauth/exchange", json={"code": "c0de", "state": q["state"][0]})
+        assert r.status_code == 200, r.text
+        assert r.json()["account"]["sandbox"] is True
+        form = parse_qs(tiktok.last("/v2/oauth/token/").content.decode())
+        assert form["client_key"] == ["sbx_key"] and form["client_secret"] == ["sbx_secret"]
+
+        [acc] = (await pg_session.execute(select(TikTokAccount))).scalars().all()
+        assert acc.sandbox is True
+        # Rafraîchissement et révocation : clés du Sandbox aussi.
+        await tt.valid_access_token(pg_session, acc, force_refresh=True)
+        form = parse_qs(tiktok.last("/v2/oauth/token/").content.decode())
+        assert form["grant_type"] == ["refresh_token"] and form["client_key"] == ["sbx_key"]
+        assert (await h.delete(f"/api/tiktok/accounts/{acc.id}")).status_code == 200
+        form = parse_qs(tiktok.last("/v2/oauth/revoke/").content.decode())
+        assert form["client_key"] == ["sbx_key"]
+
+        # Connexion normale : clés de production, inchangées.
+        r = await h.post("/api/tiktok/oauth/start", json={})
+        assert parse_qs(urlparse(r.json()["authorize_url"]).query)["client_key"] == ["ck_test"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_insights_follow_granted_scopes(pg_session, tiktok):
+    u = await _user(pg_session, "a@t.dev")
+    plain = await _account(pg_session, owner=u)
+    full = await _account(pg_session, owner=u, open_id="oid-2",
+                          scopes=SCOPES + ",user.info.profile,user.info.stats,video.list")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        r = (await h.get(f"/api/tiktok/accounts/{plain.id}/insights")).json()
+        assert r["granted"] == [] and r["profile"] is None and r["stats"] is None and r["videos"] is None
+        assert not any(p in ("/v2/video/list/",) for p in tiktok.paths())
+
+        r = await h.get(f"/api/tiktok/accounts/{full.id}/insights")
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["missing"] == []
+        assert body["profile"]["username"] == "studio.demo" and body["profile"]["bio"] == "Bio démo"
+        assert body["stats"] == {"follower_count": 1200, "following_count": 80, "likes_count": 45000, "video_count": 37}
+        assert body["videos"][0]["id"] == "7311" and body["videos"][0]["view_count"] == 5400
+        accounts = (await h.get("/api/tiktok/accounts")).json()
+        assert next(a for a in accounts if a["id"] == full.id)["insights"] == [
+            "user.info.profile", "user.info.stats", "video.list"]
+        await pg_session.refresh(full)
+        assert full.username == "studio.demo"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_pull_from_url_never_used_for_cm_posts(pg_session, tiktok, monkeypatch):
+    """chapote.fr seulement : une publication venue de cm reste en FILE_UPLOAD, même avec TIKTOK_PULL_BASE_URL."""
+    from src.models.cm import CmPost, CmTarget
+    monkeypatch.setattr(settings, "TIKTOK_PULL_BASE_URL", "https://chapote.fr/api/tiktok/media")
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _account(pg_session, owner=u)
+    path = tiktok_jobs.tmp_dir() / "cm.part"
+    data = mp4_bytes(10_000)
+    path.write_bytes(data)
+    post = TikTokPost(owner_user_id=u.id, tiktok_account_id=acc.id, mode="direct", privacy_level="SELF_ONLY",
+                      disable_comment=True, disable_duet=True, disable_stitch=True, brand_organic=False,
+                      brand_content=False, video_size=len(data), received_bytes=len(data), mime_type="video/mp4",
+                      tmp_path=str(path), status="QUEUED")
+    pg_session.add(post)
+    await pg_session.flush()
+    cm_post = CmPost(owner_user_id=u.id, user_id=u.id, title="cm", video_size=len(data), status="READY")
+    pg_session.add(cm_post)
+    await pg_session.flush()
+    pg_session.add(CmTarget(post_id=cm_post.id, platform="tiktok", account_id=acc.id, scheduled_at=utcnow(),
+                            options={}, tiktok_post_id=post.id))
+    await pg_session.commit()
+    await tiktok_jobs.process_post(pg_session, post)
+    init = json.loads(tiktok.last("/v2/post/publish/video/init/").content)
+    assert init["source_info"]["source"] == "FILE_UPLOAD"
+    assert post.status == "PROCESSING_UPLOAD" and post.tmp_path is None and not path.exists()
+
+
+# --------------------------------------------------------------------------
+# Webhooks TikTok (routers/tiktok_webhook.py)
+# --------------------------------------------------------------------------
+
+def _signed(body: dict, secret: str = "cs_test", ts: Optional[int] = None):
+    import hashlib, hmac, time as _t
+    raw = json.dumps(body).encode()
+    t = str(ts if ts is not None else int(_t.time()))
+    sig = hmac.new(secret.encode(), f"{t}.".encode() + raw, hashlib.sha256).hexdigest()
+    return raw, {"TikTok-Signature": f"t={t},s={sig}", "Content-Type": "application/json"}
+
+
+@pytest.fixture
+def webhook(monkeypatch, pg_session):
+    """Tâches de fond capturées et exécutées par le test, sur la session de test."""
+    from contextlib import asynccontextmanager
+    from src.routers import tiktok_webhook as wh
+    pending = []
+    monkeypatch.setattr(wh, "spawn_background", lambda coro, **kw: pending.append(coro))
+
+    @asynccontextmanager
+    async def _factory():
+        yield pg_session
+    monkeypatch.setattr(wh, "_session_factory", _factory)
+    return pending
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_rejects_bad_or_unknown_signature(pg_session, tiktok, webhook):
+    event = {"client_key": "ck_test", "event": "post.publish.complete", "create_time": 1, "user_openid": "oid-1",
+             "content": json.dumps({"publish_id": "v_pub_file~1"})}
+    async with Client(pg_session) as c:
+        raw, headers = _signed(event, secret="wrong")
+        assert (await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)).status_code == 401
+        raw, headers = _signed({**event, "client_key": "other_app"})
+        assert (await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)).status_code == 401
+        raw, headers = _signed(event, ts=1)          # trop vieux (au-delà des 72 h de rejeux)
+        assert (await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)).status_code == 401
+        raw = json.dumps(event).encode()
+        assert (await c.http.post("/api/tiktok/webhook", content=raw,
+                                  headers={"Content-Type": "application/json"})).status_code == 401
+    assert webhook == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_publish_event_refreshes_status_from_tiktok(pg_session, tiktok, webhook):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _account(pg_session, owner=u)
+    post = TikTokPost(owner_user_id=u.id, tiktok_account_id=acc.id, mode="direct", privacy_level="SELF_ONLY",
+                      disable_comment=True, disable_duet=True, disable_stitch=True, brand_organic=False,
+                      brand_content=False, video_size=10, received_bytes=10, mime_type="video/mp4",
+                      publish_id="v_pub_file~1", status="PROCESSING_UPLOAD")
+    pg_session.add(post)
+    await pg_session.commit()
+    tiktok.status = {"status": "PUBLISH_COMPLETE"}
+    # Le contenu du webhook n'est qu'un signal : c'est le statut relu chez TikTok qui compte.
+    event = {"client_key": "ck_test", "event": "post.publish.failed", "create_time": 1, "user_openid": "oid-1",
+             "content": json.dumps({"publish_id": "v_pub_file~1", "reason": "spam_risk", "publish_type": "DIRECT_PUBLISH"})}
+    async with Client(pg_session) as c:
+        raw, headers = _signed(event)
+        r = await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)
+        assert r.status_code == 200 and r.json() == {"ok": True}
+    assert len(webhook) == 1
+    await webhook.pop()
+    await pg_session.refresh(post)
+    assert post.status == "PUBLISH_COMPLETE"
+    assert "/v2/post/publish/status/fetch/" in tiktok.paths()
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_authorization_removed_checks_with_tiktok(pg_session, tiktok, webhook):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _account(pg_session, owner=u)
+    await pg_session.commit()
+    event = {"client_key": "ck_test", "event": "authorization.removed", "create_time": 1, "user_openid": "oid-1",
+             "content": json.dumps({"reason": 1})}
+    # Rejeu d'un vieil évènement alors que l'accès est toujours valide : le compte reste connecté.
+    async with Client(pg_session) as c:
+        raw, headers = _signed(event)
+        assert (await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)).status_code == 200
+    await webhook.pop()
+    await pg_session.refresh(acc)
+    assert acc.needs_reconnect is False
+    # Accès réellement retiré : TikTok refuse le rafraîchissement, le compte passe « à reconnecter ».
+    tiktok.refresh_error = "invalid_grant"
+    async with Client(pg_session) as c:
+        raw, headers = _signed(event)
+        assert (await c.http.post("/api/tiktok/webhook", content=raw, headers=headers)).status_code == 200
+    await webhook.pop()
+    await pg_session.refresh(acc)
+    assert acc.needs_reconnect is True and acc.access_token_enc is None

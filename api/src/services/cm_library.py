@@ -1,8 +1,9 @@
 """Bibliothèque de cm.chapote.fr : vidéos des dossiers Google Drive partagés avec le robot.
 
 - Relier un dossier : l'utilisateur colle son lien. Le robot doit y avoir accès (partage
-  Lecteur ou Éditeur). Un dossier n'est relié qu'à un seul espace. `verified` : la personne
-  qui a partagé (ou le propriétaire) est l'utilisateur, ou un membre de son équipe.
+  Lecteur ou Éditeur). Un dossier n'est relié qu'à un seul tiroir. `verified` : la personne
+  qui a partagé (ou le propriétaire) est l'utilisateur, le propriétaire du tiroir ou une personne qui en a
+  accepté un groupe partagé.
 - Relecture (toutes les GDRIVE_SCAN_MINUTES) : vidéos du dossier et de ses sous-dossiers ;
   un fichier .txt du même nom que la vidéo (clip.txt pour clip.mp4) donne sa légende, tant
   qu'elle n'a pas été modifiée dans cm. Une vidéo qui disparaît du dossier est marquée retirée.
@@ -38,7 +39,7 @@ from src.models.cm import (
     CmSource,
     CmTarget,
 )
-from src.models.user import Membership, User
+from src.models.user import User
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
 from src.services.video_probe import ProbeError, probe
@@ -131,6 +132,7 @@ def _links(a: CmAsset) -> dict:
     for p, v in (inf.get("plateformes") or {}).items():
         if isinstance(v, dict):
             url = v.get("lien") or v.get("permalink") or v.get("url")
+            # Littéral gardé (contrat du registre, cm_library:131) : vieux infos.json YouTube sans lien, rebâti en Short.
             if not url and p == "youtube" and v.get("video_id"):
                 url = f"https://youtube.com/shorts/{v['video_id']}"
             if url and str(url).startswith("https://"):
@@ -201,10 +203,15 @@ async def source_counts(db: AsyncSession, source_ids: list[int]) -> dict[int, di
 # --------------------------------------------------------------------------
 
 async def _tenant_emails(db: AsyncSession, tenant, user: User) -> set[str]:
+    """Adresses de confiance pour un dossier relié : celles du propriétaire du tiroir et des personnes qui ont accepté
+    un partage de l'un de ses groupes, avec leurs adresses Google."""
     user_ids = [user.id]
-    if tenant.org_id:
-        user_ids = list((await db.execute(select(Membership.user_id).where(
-            Membership.organization_id == tenant.org_id))).scalars())
+    if tenant.owner_user_id:
+        from src.models.cm import CmGroup, CmGroupShare
+        user_ids = [user.id, tenant.owner_user_id] + list((await db.execute(
+            select(CmGroupShare.user_id).join(CmGroup, CmGroup.id == CmGroupShare.group_id).where(
+                CmGroup.owner_user_id == tenant.owner_user_id, CmGroup.organization_id.is_(None),
+                CmGroupShare.status == "accepted", CmGroupShare.user_id.is_not(None)))).scalars())
     emails = {e.lower() for e in (await db.execute(select(User.email).where(User.id.in_(user_ids)))).scalars() if e}
     emails |= set((await db.execute(select(CmGoogleIdentity.email).where(CmGoogleIdentity.user_id.in_(user_ids)))).scalars())
     return emails | {user.email.lower()}
@@ -255,8 +262,8 @@ async def link_source(db: AsyncSession, tenant, user: User, link: str, group_id:
 # Détection automatique : dossiers partagés avec le robot
 # --------------------------------------------------------------------------
 
-async def owner_of_email(db: AsyncSession, email: str):
-    """(utilisateur, org_id cible) pour une adresse : adresse Google associée (prouvée par
+async def owner_of_email(db: AsyncSession, email: str) -> Optional[User]:
+    """Personne dont le tiroir reçoit un dossier partagé depuis cette adresse : adresse Google associée (prouvée par
     Google) en priorité, sinon adresse du compte Chapote. None si inconnue."""
     email = (email or "").strip().lower()
     if not email:
@@ -264,22 +271,13 @@ async def owner_of_email(db: AsyncSession, email: str):
     ident = (await db.execute(select(CmGoogleIdentity).where(CmGoogleIdentity.email == email))).scalar_one_or_none()
     if ident is not None:
         user = await db.get(User, ident.user_id)
-        if user is None or not user.is_active:
-            return None
-        org_id = ident.organization_id
-        if org_id is not None:
-            member = (await db.execute(select(Membership.id).where(
-                Membership.user_id == user.id, Membership.organization_id == org_id))).first()
-            org_id = org_id if member else None
-        return user, org_id
-    user = (await db.execute(select(User).where(func.lower(User.email) == email))).scalar_one_or_none()
-    if user is None or not user.is_active:
-        return None
-    return user, None
+    else:
+        user = (await db.execute(select(User).where(func.lower(User.email) == email))).scalar_one_or_none()
+    return user if user is not None and user.is_active else None
 
 
 async def detect_shared(db: AsyncSession, batch: int = 10) -> int:
-    """Relie tout seul les dossiers nouvellement partagés avec le robot, à l'espace de la
+    """Relie tout seul les dossiers nouvellement partagés avec le robot, au tiroir de la
     personne qui les a partagés (adresse prouvée). Un dossier déjà relié une fois (même retiré
     depuis) n'est jamais relié de nouveau automatiquement. Renvoie le nombre de dossiers reliés."""
     if not gd.is_enabled():
@@ -299,16 +297,15 @@ async def detect_shared(db: AsyncSession, batch: int = 10) -> int:
             continue
         sharer = ((f.get("sharingUser") or {}).get("emailAddress") or "").lower()
         owners = [(o.get("emailAddress") or "").lower() for o in f.get("owners") or []]
-        found = None
+        user = None
         for email in [sharer] + owners:
-            found = await owner_of_email(db, email)
-            if found:
+            user = await owner_of_email(db, email)
+            if user:
                 break
-        if not found:
+        if not user:
             continue
-        user, org_id = found
         caps = f.get("capabilities") or {}
-        src = CmSource(organization_id=org_id, owner_user_id=None if org_id else user.id, created_by_user_id=user.id,
+        src = CmSource(owner_user_id=user.id, created_by_user_id=user.id,
                        provider="gdrive", folder_id=f["id"], name=f.get("name"), drive_id=f.get("driveId"),
                        role="writer" if caps.get("canEdit") else "reader", shared_by=sharer or (owners[0] if owners else None),
                        verified=True)

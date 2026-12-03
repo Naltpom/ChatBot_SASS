@@ -16,6 +16,18 @@ légaux et acceptations, « Quoi de neuf ».
 - `CmUserStory` : une fonctionnalité imaginée mais pas encore faite (carnet d'idées de /admin/user-stories) :
   titre, récit « En tant que…, je veux…, afin de… », détails en Markdown (contexte, solution, limites), domaine
   (tiktok, planning…), état (idée → prévue → en cours → faite, ou abandonnée) et priorité.
+- `CmUserStoryEvent` : historique des tickets (création, état, priorité, champ modifié, commentaire, média,
+  suppression), écrit par services/cm_user_stories.py dans la même transaction que le changement, que l'auteur
+  soit une personne (session superadmin) ou la routine (jeton de service). `story_id` est vidé (SET NULL) quand la
+  story est supprimée, `story_ref` garde son numéro : l'historique d'une story supprimée reste lisible, avec un
+  dernier événement « deleted » dont `old_value` est son titre.
+- `CmUserStoryComment` : un commentaire Markdown sur un ticket (personne ou jeton de service).
+- `CmUserStoryMedia` : un fichier joint à un ticket (image, SVG, PDF, source Mermaid), rangé sous
+  `<CM_MEDIA_DIR>/user_stories/<story>/` (volume privé, jamais servi publiquement), éventuellement lié à un
+  commentaire.
+- `CmPlatformSetting` : diffusion d'une plateforme (Administration → Diffusion) : `scheduled` faux = cm n'envoie
+  plus rien à cette plateforme à l'heure prévue, la cible passe « à publier à la main » (services/cm_diffusion.py).
+  Sans ligne : publication programmée active.
 """
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, text
 
@@ -120,3 +132,90 @@ class CmUserStory(Base):
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmUserStoryEvent(Base):
+    __tablename__ = "cm_user_story_events"
+    __table_args__ = (
+        Index("ix_cm_user_story_events_created_at", "created_at"),
+        Index("ix_cm_user_story_events_story", "story_id", "created_at"),
+        Index("ix_cm_user_story_events_ref", "story_ref", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    # Vidé quand la story est supprimée ; story_ref garde son numéro (filtre ?story_id= de l'historique).
+    story_id = Column(Integer, ForeignKey("cm_user_stories.id", ondelete="SET NULL"), nullable=True)
+    story_ref = Column(Integer, nullable=False)
+    kind = Column(String(12), nullable=False)          # created | status | edited | priority | comment | media | deleted
+    field = Column(String(40), nullable=True)          # champ modifié (edited) ; added | removed (media)
+    old_value = Column(Text, nullable=True)            # tronqués (services/cm_user_stories.MAX_EVENT_VALUE)
+    new_value = Column(Text, nullable=True)
+    actor_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    actor_kind = Column(String(10), nullable=False)    # human | service
+    actor_client = Column(String(48), nullable=True)   # jeton de service : CM_SERVICE_CLIENT (sinon « claude-cloud »)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmUserStoryComment(Base):
+    __tablename__ = "cm_user_story_comments"
+    __table_args__ = (Index("ix_cm_user_story_comments_story", "story_id", "created_at"),)
+
+    id = Column(Integer, primary_key=True)
+    story_id = Column(Integer, ForeignKey("cm_user_stories.id", ondelete="CASCADE"), nullable=False)
+    body = Column(Text, nullable=False)                # Markdown
+    author_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    author_kind = Column(String(10), nullable=False)   # human | service
+    author_client = Column(String(48), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    edited_at = Column(DateTime, nullable=True)
+
+
+class CmUserStoryMedia(Base):
+    __tablename__ = "cm_user_story_media"
+    __table_args__ = (Index("ix_cm_user_story_media_story", "story_id", "created_at"),)
+
+    id = Column(Integer, primary_key=True)
+    story_id = Column(Integer, ForeignKey("cm_user_stories.id", ondelete="CASCADE"), nullable=False)
+    comment_id = Column(Integer, ForeignKey("cm_user_story_comments.id", ondelete="SET NULL"), nullable=True)
+    filename = Column(String(255), nullable=False)     # nom d'origine, nettoyé
+    content_type = Column(String(100), nullable=False)
+    size = Column(Integer, nullable=False)
+    storage_key = Column(String(255), nullable=False)  # chemin relatif à CM_MEDIA_DIR : user_stories/<story>/<hex>.<ext>
+    caption = Column(String(500), nullable=True)
+    uploaded_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    uploaded_kind = Column(String(10), nullable=False)    # human | service
+    uploaded_client = Column(String(48), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmPlatformSetting(Base):
+    __tablename__ = "cm_platform_settings"
+
+    platform = Column(String(20), primary_key=True)     # services/platforms (tiktok, instagram…)
+    scheduled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    updated_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmFeatureDefault(Base):
+    """Réglage global d'une fonctionnalité (Administration → Utilisateurs) : activée ou désactivée pour tous.
+    Sans ligne : règle automatique du registre (services/cm_features.py)."""
+    __tablename__ = "cm_feature_defaults"
+
+    key = Column(String(40), primary_key=True)
+    enabled = Column(Boolean, nullable=False)
+    set_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmUserFeature(Base):
+    """Exception d'une personne pour une fonctionnalité (Administration → Utilisateurs) : activée ou désactivée
+    pour elle, quel que soit le réglage global. Plus tard, un abonnement s'intercalera entre les deux."""
+    __tablename__ = "cm_user_features"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    key = Column(String(40), primary_key=True)
+    enabled = Column(Boolean, nullable=False)
+    note = Column(String(300), nullable=True)
+    set_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

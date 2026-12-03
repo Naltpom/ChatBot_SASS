@@ -7,11 +7,14 @@ import { webClient } from './version'
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
 import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
-export type { AccountStatus, GroupColor, Platform }
-export const PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
-export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram', threads: 'Threads', facebook: 'Facebook' }
-/** Nature d'une publication : vidéo (toutes les plateformes), image ou texte (Threads, Facebook), carrousel (Threads). */
-export type PostKind = 'video' | 'image' | 'text' | 'carousel'
+import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, platformsWhere, type PlatformWith, type PostKind } from './core/platforms.ts'
+import type { CommentFlag, ReplyMode } from './core/flags.ts'
+import type { CommentAgent, RefKind } from './core/references.ts'
+export type { AccountStatus, GroupColor, Platform, PostKind }
+/** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
+export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
+/** Noms affichés (« TikTok »), non traduits : registre commun. */
+export const PLATFORM_LABEL = Object.fromEntries(PLATFORM_DEFS.map(d => [d.id, d.label])) as Record<Platform, string>
 
 export interface Me { id: number; email: string; name: string; avatar_url?: string | null; auth_source?: 'local' | 'google'; is_superadmin?: boolean; email_verified?: boolean }
 export interface TwoFAChallenge { twofa_required: true; challenge: string; methods: { totp: boolean; passkey: boolean; recovery: boolean } }
@@ -33,7 +36,8 @@ export interface Account {
   /** État (serveur à jour) : connecté, droits à mettre à jour, expiré, ou déconnecté (gardé jusqu'à « Supprimer les données »). */
   status?: AccountStatus; disconnected_at?: string | null
   stats: Stats | null
-  /** Vue « Tous » (?scope=) : espace du compte, son propriétaire, mes droits dessus. */
+  /** Vue « Tous » (?scope=) : tiroir du compte (null = le mien, -N = celui de la personne N), son propriétaire, mes
+   *  droits dessus. */
   org_id?: number | null; owner?: string | null; mine?: boolean; groups?: number[]; role?: CmRole
 }
 export interface Video {
@@ -53,23 +57,36 @@ export interface Overview {
   series: SeriesPoint[]; accounts: Account[]; top_videos: Video[]
 }
 export type TargetStatus = 'DRAFT' | 'SCHEDULED' | 'DISPATCHING' | 'PUBLISHING' | 'AWAITING_ROUTINE' | 'ROUTINE_CLAIMED'
-  | 'PUBLISHED' | 'INBOX' | 'FAILED' | 'CANCELLED'
+  | 'PUBLISHED' | 'INBOX' | 'FAILED' | 'CANCELLED' | 'MANUAL'
 export interface Target {
   id: number; post_id: number; platform: Platform; account_id: number; account_name: string | null
   scheduled_at: string; options: Record<string, any>; status: TargetStatus; external_id: string | null
   url: string | null; fail_reason: string | null; error_message: string | null; notice: string | null
   published_at: string | null; can_edit: boolean; can_retry: boolean; can_cancel?: boolean; is_draft?: boolean
+  /** À publier à la main : publication programmée coupée pour la plateforme (Administration → Diffusion). */
+  is_manual?: boolean
 }
 export interface Post {
   id: number; org_id?: number | null; title: string; caption: string | null; file_name: string | null; video_size: number
   duration_sec: number | null; status: string; has_media: boolean; created_at: string; targets: Target[]
   rights?: Rights | null; rights_note?: string | null; rights_warning?: string | null
   kind?: PostKind; item_count?: number | null
+  /** Brouillon : mis de côté le … (null : publication ordinaire). */
+  draft_at?: string | null
+  /** GET /posts/{id} : cibles sur des comptes que cette personne ne voit pas (tiroir partagé). */
+  hidden_targets?: number
+  /** Valeurs des références de la publication ({clé: valeur}), citées par les mots-clés ({url_music}). */
+  references?: Record<string, string>
+  /** Version d'essai Instagram : la publication principale (ses références valent pour celle-ci tant qu'elle n'a pas
+   *  les siennes). */
+  variant_of?: number | null
 }
 export type Rights = 'public_domain' | 'protected' | 'unknown'
 export const RIGHTS_LABEL: Record<Rights, string> = { public_domain: 'Domaine public', protected: 'Œuvre protégée', unknown: 'Droits inconnus' }
 export const RIGHTS_WARNING = '⚠️ Œuvre protégée : risque de réclamation de droits d’auteur (Content ID, son coupé, vidéo bloquée).'
-export const patchPost = (id: number, body: { rights?: Rights; rights_note?: string }) => send<Post>('PATCH', `/api/cm/posts/${id}`, body)
+/** `references` : fusion (null efface une clé), à tout statut comme les droits. */
+export const patchPost = (id: number, body: { rights?: Rights; rights_note?: string; references?: Record<string, string | null> }) =>
+  send<Post>('PATCH', `/api/cm/posts/${id}`, body)
 export const setYoutubeAccount = (org: number | null, id: number, body: { public_domain_only: boolean }) =>
   send<Account>('PATCH', `/api/cm/accounts/youtube/${id}${q(org)}`, body)
 export type CmRole = 'admin' | 'editor' | 'viewer'
@@ -78,18 +95,32 @@ export type StorageState = 'ok' | 'almost_full' | 'full' | 'missing'
 export interface Storage {
   connected: boolean; email: string | null; folder_url?: string | null; quota_gb: number | null; used_bytes: number; drive_free_bytes: number | null
   retention: Retention | null; delete_after_days: number | null; state: StorageState; max_quota_gb?: number | null
+  /** Pas de Drive à relier (aucun compte à moi) : lu comme « ok ». */
+  not_needed?: boolean
 }
+/** Tiroir de comptes (GET /api/cm/spaces) : le mien (`org_id: null`), puis un par personne qui m'a partagé un groupe
+ *  (`org_id: -N`, nom « Comptes de <nom> »). Règles communes : ./core/spaces.ts. */
 export interface Space { org_id: number | null; name: string | null; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage }
 export const GROUP_COLORS: GroupColor[] = ['blue', 'sky', 'cyan', 'teal', 'emerald', 'green', 'lime', 'amber', 'orange', 'brown', 'red', 'rose', 'pink', 'purple', 'indigo', 'slate']
-export interface Group { id: number; org_id?: number | null; name: string; color: GroupColor | null; accounts: { platform: Platform; id: number }[] }
+/** Groupe de comptes : appartient à une personne (`org_id` : null = à moi, -N = à la personne N), photo
+ *  (`avatar_url`, par défaut celle du premier compte), titre et description. Règles communes : ./core/groups.ts. */
+export interface Group {
+  id: number; org_id?: number | null; name: string; color: GroupColor | null; accounts: { platform: Platform; id: number }[]
+  avatar_url?: string | null; description?: string | null
+  /** À moi ; sinon le nom de sa propriétaire. */
+  mine?: boolean; owner_name?: string | null
+}
 /** Périmètre affiché : un espace et, éventuellement, un groupe de comptes OU un seul compte ("tiktok:12").
  *  `scope` (« all », « group:3,group:5 »…) : vue combinée de plusieurs espaces, en lecture seule ; prime sur le reste. */
 export interface Scope { org: number | null; group: number | null; account?: string | null; scope?: string | null }
 export const ALL: Scope = { org: null, group: null, scope: 'all' }
 
+/** `post_kind` / `item_count` : nature de la publication Chapote (image, texte, carrousel…) et nombre d'éléments,
+ *  quand l'API les donne (absent : inconnue ; vidéo relevée hors Chapote : absent). */
 export type CalendarItem =
-  | (Video & { kind: 'video'; at: string; group?: string })
-  | (Target & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null })
+  | (Video & { kind: 'video'; at: string; group?: string; post_kind?: PostKind | null; item_count?: number | null })
+  | (Target & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null
+      post_kind?: PostKind | null; item_count?: number | null })
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
 export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[] }
 
@@ -101,8 +132,13 @@ export interface StatRow {
 }
 export interface PlatformStats extends StatRow { platform: Platform; accounts: number; metrics: Metric[] }
 export interface AccountStats extends StatRow { platform: Platform; id: number; name: string | null; avatar_url: string | null; stats_available: boolean }
+/** Tableau « Par groupe » : chiffres des comptes du périmètre additionnés par groupe (un compte de deux groupes compte
+ *  dans les deux). */
+export interface GroupStats extends StatRow { id: number; name: string; color: GroupColor | null; avatar_url: string | null; accounts: number; platforms: Platform[] }
 export interface DetailedStats {
   days: number; totals: StatRow & { accounts: number }; platforms: PlatformStats[]; accounts: AccountStats[]
+  /** Absent sur une API plus ancienne. */
+  groups?: GroupStats[]
   posts: { platform: Platform; published_at: string; views: number | null; interactions: number }[]
   metrics: Record<Platform, Metric[]>
 }
@@ -115,6 +151,19 @@ export interface Config {
   facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
   /** Nature de publication → plateformes qui l'acceptent. */
   post_kinds?: Partial<Record<PostKind, Platform[]>>
+  /** Chiffres relevés par plateforme (miroir de GET /stats → metrics), s'il est donné ; sinon le registre commun. */
+  stats_metrics?: Partial<Record<Platform, Metric[]>>
+  /** Fonctions ouvertes à la personne connectée ; `flags` : étiquettes des commentaires (docs/CM_FLAGS.md). Absent :
+   *  fermé. */
+  features?: {
+    flags?: boolean
+    /** Références des publications ({url_music}… dans les mots-clés : GET /references, PATCH /posts references). */
+    references?: boolean
+    /** « Traité MCP » (agent_*) séparé du statut « Traité interface » : champ `agent`, filtre `agent=done|todo`. */
+    agent_status?: boolean
+    /** Essais Instagram sans limite (Administration → Utilisateurs) : pas de plafond de versions d'essai. */
+    ig_trials_unlimited?: boolean
+  }
 }
 export interface Creator {
   nickname: string | null; username: string | null; avatar_url: string | null; privacy_level_options: string[]
@@ -176,7 +225,7 @@ export async function callPage<T>(path: string): Promise<Page<T>> {
   return { items: body, next: res.headers.get('X-Next-Cursor') }
 }
 
-type ScopeArg = Scope | number | null
+export type ScopeArg = Scope | number | null
 const q = (scope: ScopeArg, extra: Record<string, string | number | undefined> = {}) => {
   const p = new URLSearchParams()
   const org = typeof scope === 'object' && scope !== null ? scope.org : scope
@@ -194,6 +243,8 @@ const q = (scope: ScopeArg, extra: Record<string, string | number | undefined> =
 }
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+/** Paramètres du périmètre (espace, groupe, compte ou vue combinée) et autres, pour les modules de ./api/. */
+export const scopeQuery = q
 
 // Compte
 export const getMe = () => call<Me>('/api/auth/me')
@@ -334,11 +385,19 @@ export function importTikTokExport(org: number | null, accountId: number, files:
 }
 
 // Groupes de comptes
-type GroupBody = { name?: string; color?: GroupColor; accounts?: { platform: Platform; account_id: number }[] }
+type GroupBody = {
+  name?: string; color?: GroupColor; description?: string; accounts?: { platform: Platform; account_id: number }[]
+  /** Adresse https d'une image, ou null pour revenir à la photo du premier compte. */
+  avatar_url?: string | null
+}
 export const getGroups = (s: ScopeArg) => call<Group[]>(`/api/cm/groups${q(s)}`)
 export const createGroup = (org: number | null, body: GroupBody) => send<Group>('POST', '/api/cm/groups', { org_id: org, ...body })
 export const updateGroup = (org: number | null, id: number, body: GroupBody) => send<Group>('PATCH', `/api/cm/groups/${id}${q(org)}`, body)
 export const deleteGroup = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${id}${q(org)}`)
+/** Envoie la photo d'un groupe (corps = l'image : PNG, JPEG ou WebP, 2 Mo au plus) ; le groupe revient avec sa
+ *  nouvelle `avatar_url` (GET /api/cm/groups/{id}/avatar, même contrôle d'accès que le groupe). */
+export const uploadGroupAvatar = (id: number, file: File) =>
+  call<Group>(`/api/cm/groups/${id}/avatar`, { method: 'PUT', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' } })
 /** « Ajouter à un groupe » en lot (page Comptes) : groupe existant ou nouveau (par son nom), un résultat par compte. */
 export type GroupAddStatus = 'added' | 'already' | 'not_yours' | 'not_found' | 'full'
 export interface GroupAddResult {
@@ -350,12 +409,28 @@ export const addAccountsToGroup = (org: number | null, target: { group_id: numbe
 export const createPost = (body: unknown) =>
   send<{ post_id: number; part_size?: number; part_count?: number; ready?: boolean; items?: { index: number; part_count: number }[] }>('POST', '/api/cm/posts', body)
 export const submitPost = (id: number) => send<Post>('POST', `/api/cm/posts/${id}/submit`)
-export const deletePost = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/posts/${id}`)
+/** Annule ce qui n'est pas encore parti. `onlyTargets` : seulement ces cibles (celles que la personne a confirmées) ;
+ *  `deleted` : plus rien n'est à venir, le fichier est effacé. */
+export const deletePost = (id: number, onlyTargets?: readonly number[]) =>
+  send<{ ok: boolean; deleted?: boolean }>('DELETE', `/api/cm/posts/${id}${onlyTargets ? `?only_targets=${onlyTargets.join(',')}` : ''}`)
 export const patchTarget = (id: number, body: { scheduled_at?: string; options?: Record<string, unknown> }) =>
   send<Target>('PATCH', `/api/cm/targets/${id}`, body)
 export const publishNow = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/publish-now`)
 export const cancelTarget = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/cancel`)
+/** Supprimer une publication en ligne : retirée du calendrier seulement (elle reste en ligne chez la plateforme). */
+export interface RemovedOnline { platform: string }
+export const removePublished = (targetId: number) => send<RemovedOnline>('DELETE', `/api/cm/targets/${targetId}/published`)
+export const removeVideo = (videoId: number) => send<RemovedOnline>('DELETE', `/api/cm/videos/${videoId}`)
 export const getPost = (id: number) => call<Post>(`/api/cm/posts/${id}`)
+// Brouillons (page Brouillons) : publication prête, rien ne part (cibles DRAFT) jusqu'à « Programmer ».
+export const getDrafts = (s: ScopeArg) => call<{ items: Post[] }>(`/api/cm/drafts${q(s)}`)
+export const getDraftCount = (s: ScopeArg) => call<{ n: number }>(`/api/cm/drafts/count${q(s)}`)
+/** Mettre en brouillon (planning) : les cibles programmées (`onlyTargets` : seulement celles-ci) ne partent plus. */
+export const holdPost = (id: number, onlyTargets?: readonly number[]) =>
+  send<Post>('POST', `/api/cm/posts/${id}/hold${onlyTargets ? `?only_targets=${onlyTargets.join(',')}` : ''}`)
+/** Programmer un brouillon : à `scheduled_at`, tout de suite (`now`), ou à l'heure prévue si elle est à venir. */
+export const scheduleDraft = (id: number, body: { scheduled_at?: string; now?: boolean } = {}) =>
+  send<Post>('POST', `/api/cm/posts/${id}/schedule`, body)
 export const retryTarget = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/retry`, {})
 /** Brouillon TikTok publié à la main dans l'app (lien facultatif). */
 export const markPublished = (id: number, url?: string) => send<Target>('POST', `/api/cm/targets/${id}/published`, url ? { url } : {})
@@ -402,16 +477,15 @@ export async function putPart(postId: number, index: number, bytes: Blob, item?:
 }
 
 // Connexion des comptes
-/** Plateformes de Meta connectées par /api/cm/{plateforme}/... (les autres : /api/{plateforme}/...). */
-export const META_PLATFORMS: Platform[] = ['instagram', 'threads', 'facebook']
-export const startOAuth = (platform: Platform, org: number | null, opts: { commentsTest?: boolean } = {}) => {
-  if (META_PLATFORMS.includes(platform)) return send<{ authorize_url: string }>('POST', `/api/cm/${platform}/oauth/start`, { org_id: org })
-  return send<{ authorize_url: string }>('POST', `/api/${platform}/oauth/start`, { org_id: org, app: 'cm', ...(opts.commentsTest ? { comments_test: true } : {}) })
-}
-/** Facebook : l'échange ne connecte rien, il rend les Pages à choisir (`selection` valable 15 min, une fois). */
-export const exchangeOAuth = (platform: Exclude<Platform, 'facebook'>, code: string, state: string) =>
-  send<{ account: unknown; org_id: number | null }>('POST',
-    META_PLATFORMS.includes(platform) ? `/api/cm/${platform}/oauth/exchange` : `/api/${platform}/oauth/exchange`, { code, state })
+/** Plateformes de Meta connectées par /api/cm/{plateforme}/... (les autres : /api/{plateforme}/...) : registre commun. */
+export const META_PLATFORMS: Platform[] = platformsWhere(d => d.oauth === 'meta')
+export const startOAuth = (platform: Platform, org: number | null, opts: { commentsTest?: boolean } = {}) =>
+  send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'), platformDef(platform).oauth === 'meta' ? { org_id: org }
+    : { org_id: org, app: 'cm', ...(opts.commentsTest ? { comments_test: true } : {}) })
+/** Pas pour une plateforme à choix de Pages (`pagePicker`, Facebook) : son échange ne connecte rien, il rend les Pages
+ *  à choisir (exchangeFacebook, `selection` valable 15 min, une fois). */
+export const exchangeOAuth = (platform: Platform, code: string, state: string) =>
+  send<{ account: unknown; org_id: number | null }>('POST', oauthPath(platform, 'exchange'), { code, state })
 export interface FacebookPageChoice {
   id: string; name: string; username: string | null; category: string | null; picture_url: string | null
   tasks: string[]; can_publish: boolean; connected: boolean; account_id: number | null
@@ -424,9 +498,8 @@ export const connectFacebookPages = (selection: string, page_ids: string[]) =>
 export const addRoutineAccount = (org: number | null, username: string) =>
   send<Account>('POST', '/api/cm/instagram/routine-accounts', { org_id: org, username })
 export const disconnect = (org: number | null, a: Account) => {
-  if (a.platform === 'instagram' || a.platform === 'threads') return send<{ ok: boolean; warning: string | null }>('DELETE', `/api/cm/${a.platform}/accounts/${a.id}${q(org)}`)
-  if (a.platform === 'facebook') return send<{ ok: boolean; warning: string | null }>('DELETE', `/api/cm/facebook/pages/${a.id}${q(org)}`)
-  return send<{ ok: boolean; warning: string | null }>('DELETE', `/api/${a.platform}/accounts/${a.id}`)
+  const d = platformDef(a.platform).disconnect
+  return send<{ ok: boolean; warning: string | null }>('DELETE', `${d.path(a.id)}${d.withOrg ? q(org) : ''}`)
 }
 export const creatorInfo = (accountId: number) => call<CreatorInfo>(`/api/tiktok/accounts/${accountId}/creator-info`)
 
@@ -518,36 +591,21 @@ export const removeSource = (org: number | null, id: number) => send<{ ok: boole
 export interface FolderView { source_id: number; name: string | null; path: string; videos: number; folders: { name: string; path: string; videos: number }[] }
 export const getFolders = (org: number | null, sourceId: number, path: string) =>
   call<FolderView>(`/api/cm/sources/${sourceId}/folders${q(org, { path: path || undefined })}`)
-/** Espaces de la personne qui ont des vidéos (bibliothèque vide dans l'espace affiché). */
-export const getLibraryElsewhere = (org: number | null) =>
-  call<{ org_id: number | null; folders: number; videos: number }[]>(`/api/cm/library/elsewhere${q(org)}`)
 /** `folder` : vidéos posées directement dans ce sous-dossier (« / » = à la racine du dossier relié). */
 export const getAssetsPage = (org: number | null, opts: { source_id?: number; state?: AssetState; q?: string; sort?: string; order?: Order; limit?: number; cursor?: string | null; folder?: string }) =>
   callPage<Asset>(`/api/cm/assets${q(org, { ...opts, cursor: opts.cursor || undefined })}`)
 export const getAsset = (org: number | null, id: number) => call<Asset>(`/api/cm/assets/${id}${q(org)}`)
 export const patchAsset = (org: number | null, id: number, body: { title?: string; caption?: string }) =>
   send<Asset>('PATCH', `/api/cm/assets/${id}${q(org)}`, body)
-export interface Identities { account_email: string; identities: { id: number; email: string; org_id: number | null; created_at: string }[] }
+export interface Identities { account_email: string; identities: { id: number; email: string; created_at: string }[] }
 export const getIdentities = () => call<Identities>('/api/cm/google-identities')
-export const addIdentity = (credential: string, org_id: number | null) => send<Identities>('POST', '/api/cm/google-identities', { credential, org_id })
-export const patchIdentity = (id: number, org_id: number | null) => send<Identities>('PATCH', `/api/cm/google-identities/${id}`, { org_id })
+export const addIdentity = (credential: string) => send<Identities>('POST', '/api/cm/google-identities', { credential })
 export const removeIdentity = (id: number) => send<Identities>('DELETE', `/api/cm/google-identities/${id}`)
 
-// Équipe et transferts
-export interface TeamMember { user_id: number; name: string; email: string; org_role: string; cm_role: CmRole; group_ids: number[] | null; is_owner: boolean; you: boolean }
-export interface TeamInvite { id: number; email: string; org_role: string; cm_role: CmRole; group_ids: number[] | null }
-export interface Team { org_id: number; name: string; my_role: CmRole; my_group_ids: number[] | null; can_manage_members: boolean; can_manage_roles: boolean; members: TeamMember[]; invitations: TeamInvite[] }
+// Transferts de comptes
 export interface Transfer { id: number; platform: Platform; account_id: number; account_name: string | null; to_email: string; from: string | null; status: string; expires_at: string; created_at: string }
-export const getTeam = (org: number) => call<Team>(`/api/cm/team?org_id=${org}`)
-export const createTeam = (name: string) => send<{ org_id: number; name: string }>('POST', '/api/cm/team', { name })
-export const inviteMember = (org: number, email: string, role: CmRole, group_ids: number[] | null) =>
-  send<{ joined: boolean }>('POST', `/api/cm/team/${org}/members`, { email, role, group_ids })
-export const setMemberRole = (org: number, email: string, role: CmRole, group_ids: number[] | null) =>
-  send<{ ok: boolean }>('PATCH', `/api/cm/team/${org}/members/${encodeURIComponent(email)}`, { role, group_ids })
-export const removeMember = (org: number, userId: number) => send<{ ok: boolean }>('DELETE', `/api/cm/team/${org}/members/${userId}`)
-export const cancelInvite = (org: number, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/team/${org}/invitations/${id}`)
-export const transferAccount = (org: number | null, a: Account, body: { to_org_id?: number; to_perso?: boolean; to_email?: string }) =>
-  send<{ moved?: boolean; pending?: boolean; message?: string; moved_targets?: number }>('POST', `/api/cm/accounts/${a.platform}/${a.id}/transfer`, { org_id: org, ...body })
+export const transferAccount = (org: number | null, a: Account, body: { to_email: string }) =>
+  send<{ pending: boolean; message: string }>('POST', `/api/cm/accounts/${a.platform}/${a.id}/transfer`, { org_id: org, ...body })
 export const getTransfers = () => call<{ incoming: Transfer[]; outgoing: Transfer[] }>('/api/cm/transfers')
 export const acceptTransfer = (id: number, org_id: number | null) => send<{ moved: boolean; moved_targets: number }>('POST', `/api/cm/transfers/${id}/accept`, { org_id })
 export const declineTransfer = (id: number) => send<{ ok: boolean }>('POST', `/api/cm/transfers/${id}/decline`)
@@ -558,6 +616,8 @@ export const cancelTransfer = (id: number) => send<{ ok: boolean }>('DELETE', `/
 export interface InboxAccount {
   platform: Platform; id: number; name: string | null; new: number; read: boolean; reply: boolean; hide: boolean
   private_reply: boolean; messages: boolean; source: 'api' | 'routine' | null; notice: string | null
+  /** Étiquettes ouvertes pour l'espace de ce compte (fonction en bêta ; absent : serveur plus ancien). */
+  flags_open?: boolean
 }
 export type CommentStatus = 'new' | 'replied' | 'hidden' | 'ignored' | 'contacted'
 export interface Comment {
@@ -567,7 +627,26 @@ export interface Comment {
   status: CommentStatus; reply_text: string | null; replied_at: string | null; private_replied_at: string | null
   pending: 'reply' | 'hide' | 'private_reply' | null; error: string | null; profile_url: string | null; dm_url: string | null
   count?: number; can_private_reply?: boolean; video_id?: number | null; video_thumb?: string | null
+  /** Étiquettes posées (actives seulement ; vide si la fonction est fermée) : docs/CM_FLAGS.md, ./api/etiquettes.ts. */
+  flags?: CommentFlag[]
+  /** Mode de réponse le plus strict de ses étiquettes (null sans étiquette). */
+  reply_mode?: ReplyMode | null
+  classified_at?: string | null
+  /** Écrit par l'un de mes comptes connectés : jamais d'étiquette. */
+  own?: boolean
+  /** « Traité MCP » : dernière action d'un agent (jeton de service, MCP) ; null : pas encore. Indépendant de `status`
+   *  (« Traité interface », changé seulement par une personne ou par cm). */
+  agent?: CommentAgent | null
+  /** Références de la publication du commentaire ({url_music: …}). */
+  video_refs?: Record<string, string>
+  /** Règle de mot-clé qui le concerne et son état (core/references.ts → keywordState). */
+  keyword?: { rule_id: number; state: string } | null
+  /** Liste « À contacter » d'une règle : message prêt à envoyer (rendu par le serveur), ou null si des références
+   *  manquent (`missing_refs`). */
+  message?: string | null
+  missing_refs?: string[]
 }
+export type { AgentAction, CommentAgent, RefKind } from './core/references.ts'
 export interface Conversation { id: string; with: string | null; with_id: string | null; updated_at: string | null; last: string | null; last_from_me: boolean }
 export interface DmMessage { id: string; text: string | null; at: string | null; from_me: boolean; from: string | null }
 /** Compteur de l'onglet Commentaires ; `off` = réglages de notifications coupés (« messages », « instagram:9:comments »…). */
@@ -577,24 +656,72 @@ export const markMessagesSeen = (accountId?: number) =>
   send<{ ok: boolean }>('POST', `/api/cm/inbox/messages/seen${accountId != null ? `?account_id=${accountId}` : ''}`)
 export const getCommentThread = (org: number | null, id: number) => call<Comment[]>(`/api/cm/inbox/comments/${id}/thread${q(org)}`)
 export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/inbox/accounts${q(s)}`)
-export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string }) =>
+/** Filtres d'étiquettes : `flags` (au moins une de ces clés, séparées par des virgules), `no_flags` (aucune de
+ *  celles-ci), `unclassified=1` (à classer), `unconfirmed=1` (une pose d'IA à confirmer). */
+export interface FlagFilter { flags?: string; no_flags?: string; unclassified?: '1'; unconfirmed?: '1' }
+/** `todo` : pas encore « Traité MCP » (case « Masquer les traités MCP ») ; `done` : traités par un agent. */
+export type AgentFilter = 'todo' | 'done'
+export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string; agent?: AgentFilter
+  /** '1' : seulement les comptes aux étiquettes ouvertes ; '0' : seulement les autres. */
+  flags_open?: '1' | '0' } & FlagFilter) =>
   callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)
+/** Vidéo qui a des commentaires à traiter (vue « Par vidéo », tri « Un par un ») ; `media` = clé de filtre
+ *  (« plateforme:compte:média ») pour getCommentsPage et markCommentsRead. */
+export interface InboxVideo {
+  media: string; platform: Platform; account_id: number; account_name: string | null; media_id: string; new: number
+  last_at: string | null; video_id: number | null; title: string | null; thumbnail_url: string | null; url: string | null; published_at: string | null
+}
+export const getInboxVideos = (s: ScopeArg, agent?: AgentFilter) => call<InboxVideo[]>(`/api/cm/inbox/videos${q(s, { agent })}`)
+/** « Lu » en lot sur le périmètre affiché (comptes où je peux agir) : `ids`, une vidéo (`media`), et `before` = heure du
+ *  chargement de la liste (un commentaire arrivé depuis reste à traiter). `filter` : le filtre d'étiquettes du fil
+ *  (« Tout marquer comme lu » sur un filtre), envoyé dans le corps et, à l'identique, dans l'adresse. */
+export const markCommentsRead = (s: ScopeArg, body: { ids?: number[]; media?: string; before?: string; agent?: AgentFilter } = {}, filter: FlagFilter = {}) =>
+  send<{ count: number }>('POST', `/api/cm/inbox/comments/read${q(s, { ...filter })}`, {
+    ...body,
+    ...(filter.flags ? { flags: filter.flags } : {}), ...(filter.no_flags ? { no_flags: filter.no_flags } : {}),
+    ...(filter.unclassified ? { unclassified: true } : {}), ...(filter.unconfirmed ? { unconfirmed: true } : {}),
+  })
+/** Le compteur de l'onglet Commentaires (Layout) se relit tout de suite : après « Lu », une réponse… */
+export const UNREAD_EVENT = 'cm-unread'
+export const refreshUnread = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(UNREAD_EVENT)) }
 export const syncInbox = (org: number | null) => send<{ comments: number; notices: string[] }>('POST', `/api/cm/inbox/sync${q(org)}`)
 export const commentAction = (org: number | null, id: number, action: 'reply' | 'hide' | 'private-reply' | 'ignore' | 'contacted' | 'reopen', text?: string) =>
   send<Comment>('POST', `/api/cm/comments/${id}/${action}${q(org)}`, text ? { text } : undefined)
 export const getKeyword = (s: ScopeArg, word: string) => call<Comment[]>(`/api/cm/inbox/keyword${q(s, { word })}`)
 export const getRulePeople = (org: number | null, rule_id: number) => call<Comment[]>(`/api/cm/inbox/keyword${q(org, { rule_id })}`)
 // Réponses automatiques par mot-clé : variantes tirées au hasard, une fois par personne ; comptes et groupes visés toujours choisis.
+/** `word` : le mot n'importe où dans le commentaire (mot entier) ; `exact` : le commentaire n'est que ce mot (sans
+ *  @mentions, émojis, ponctuation ni « please, svp, merci… »). */
+export type KeywordMatch = 'word' | 'exact'
 export interface KeywordRule {
   id: number; words: string[]; messages: string[]; public_replies: string[]; public_replies_new: string[]; accounts: string[]; groups: number[]; auto: boolean
   sent: number; failed: number; last_sent_at: string | null; created_at: string | null
   /** Permission « mots-clés » sur tout ce qu'elle vise (sinon lecture seule) */
   can_edit: boolean
+  /** Absents d'un serveur plus ancien : word, [], false. */
+  match?: KeywordMatch
+  /** Étiquettes qui déclenchent aussi la règle (mots OU étiquette posée). */
+  flags?: string[]
+  /** Une fois par personne ET par publication (sinon une fois par personne). */
+  per_post?: boolean
+  /** Références citées par ses messages ({url_music}…). */
+  references?: string[]
 }
 export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'messages' | 'public_replies' | 'public_replies_new' | 'auto' | 'accounts' | 'groups'>
+  & { match?: KeywordMatch; flags?: string[]; per_post?: boolean }
 export interface KeywordSend { id: number; author: string | null; comment_id: number | null; comment: string | null; account: string; sent_at: string; error: string | null
   /** true : jamais écrit avant (message dans ses « demandes de messages ») ; null : inconnu */
-  first_contact: boolean | null }
+  first_contact: boolean | null
+  /** Règle « par publication » : le média concerné. */
+  scope?: string | null }
+/** Ce que la règle enverrait maintenant (rien n'est envoyé) : messages rendus, et les commentaires écartés avec leur
+ *  raison (missing_reference:<clé> | reply_never | already_sent…, core/references.ts → skipReason). */
+export interface KeywordPreview {
+  rule_id: number; auto: boolean
+  will_send: (Comment & { message: string })[]
+  skipped: (Comment & { reason: string })[]
+}
+export const getKeywordPreview = (org: number | null, id: number) => call<KeywordPreview>(`/api/cm/inbox/keyword-rules/${id}/preview${q(org)}`)
 export const getKeywordRules = (org: number | null) => call<KeywordRule[]>(`/api/cm/inbox/keyword-rules${q(org)}`)
 export const createKeywordRule = (org: number | null, body: KeywordRuleIn) => send<KeywordRule>('POST', `/api/cm/inbox/keyword-rules${q(org)}`, body)
 export const updateKeywordRule = (org: number | null, id: number, body: Partial<KeywordRuleIn>) =>
@@ -603,12 +730,33 @@ export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: 
 /** Comptes et groupes que je peux viser (permission « mots-clés » du partage). */
 export const getKeywordTargets = (org: number | null) => call<{ accounts: string[]; groups: number[] }>(`/api/cm/inbox/keyword-targets${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
+
+// Références des publications (docs/CM.md « Références ») : une clé du tiroir, une valeur par publication.
+export interface RefKey {
+  id: number; key: string; label: string; kind: RefKind; description: string | null
+  /** Mots-clés dont un message cite {key} (suppression refusée tant qu'il y en a). */
+  used_by_rules: number[]
+  /** Publications du tiroir sans valeur. */
+  missing_count: number; created_at?: string | null
+}
+export const getReferences = (org: number | null) => call<RefKey[]>(`/api/cm/references${q(org)}`)
+export const createReference = (org: number | null, body: { key: string; label?: string; kind: RefKind; description?: string | null }) =>
+  send<RefKey>('POST', `/api/cm/references${q(org)}`, body)
+/** Libellé et description seulement : la clé ne change jamais (les messages qui la citent restent valables). */
+export const updateReference = (org: number | null, id: number, body: { label?: string; description?: string | null }) =>
+  send<RefKey>('PATCH', `/api/cm/references/${id}${q(org)}`, body)
+/** 409 reference_in_use {rules} tant qu'un mot-clé la cite. */
+export const deleteReference = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/references/${id}${q(org)}`)
 /** Messages privés : Instagram (défaut) ou Messenger d'une Page Facebook. */
-export type DmPlatform = 'instagram' | 'facebook'
-const dmq = (platform: DmPlatform) => (platform === 'facebook' ? { platform } : {})
-export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = 'instagram') =>
+/** Plateformes à messages privés (capacité `dm` du registre commun : Instagram, Pages Facebook). */
+export type DmPlatform = PlatformWith<'dm'>
+/** Messages d'Instagram par défaut (l'API n'attend ?platform= que pour les autres) : valeur par défaut du paramètre
+ *  `platform` de l'API des messages, pas une règle d'affichage (même valeur dans mobile/src/lib/api.ts). */
+export const DM_DEFAULT: DmPlatform = 'instagram'
+const dmq = (platform: DmPlatform) => (platform === DM_DEFAULT ? {} : { platform })
+export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = DM_DEFAULT) =>
   call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { ...dmq(platform), account_id: accountId })}`)
-export const getConversation = (org: number | null, accountId: number, id: string, platform: DmPlatform = 'instagram') =>
+export const getConversation = (org: number | null, accountId: number, id: string, platform: DmPlatform = DM_DEFAULT) =>
   call<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null }>(`/api/cm/inbox/conversations/${encodeURIComponent(id)}${q(org, { ...dmq(platform), account_id: accountId })}`)
 /** Le dernier message envoyé (le plus récent « à moi ») a-t-il été lu ? (accusé de lecture Instagram) */
 export function seenId(messages: DmMessage[], seenAt?: number | null): string | null {
@@ -617,9 +765,9 @@ export function seenId(messages: DmMessage[], seenAt?: number | null): string | 
   return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
 }
 /** Attente longue (25 s) : rend dès qu'un message privé arrive sur le compte (webhook Meta). */
-export const waitDm = (org: number | null, accountId: number, since: number, platform: DmPlatform = 'instagram') =>
+export const waitDm = (org: number | null, accountId: number, since: number, platform: DmPlatform = DM_DEFAULT) =>
   call<{ at: number; changed: boolean }>(`/api/cm/inbox/wait${q(org, { ...dmq(platform), account_id: accountId, since })}`)
-export const sendDm = (org: number | null, accountId: number, id: string, recipient_id: string, text: string, platform: DmPlatform = 'instagram') =>
+export const sendDm = (org: number | null, accountId: number, id: string, recipient_id: string, text: string, platform: DmPlatform = DM_DEFAULT) =>
   send<{ ok: boolean }>('POST', `/api/cm/inbox/conversations/${encodeURIComponent(id)}/send${q(org, { ...dmq(platform), account_id: accountId })}`, { recipient_id, text })
 
 // Fiche vidéo (la même vidéo sur chaque plateforme)
@@ -630,6 +778,9 @@ export interface VideoSheet {
   asset: Asset | null
 }
 export const getVideoSheet = (org: ScopeArg, id: number) => call<VideoSheet>(`/api/cm/videos/${id}/sheet${q(org)}`)
+/** Analytics YouTube d'une vidéo de nos chaînes (rétention, durée moyenne regardée, sources) : youtube-analytics.ts. */
+export const getVideoAnalytics = (id: number, refresh = false) =>
+  call<import('./youtube-analytics.ts').VideoAnalytics>(`/api/cm/videos/${id}/analytics${refresh ? '?refresh=true' : ''}`)
 
 // Partage par groupe, invitations reçues, capacités (docs/CM_ROUTINES.md §10 ; page Partage : ./api/partage.ts)
 export interface GroupShare { id: number; email: string; name?: string | null; role: CmRole; role_label?: string; status: 'pending' | 'accepted' | 'declined'; created_at?: string
@@ -641,13 +792,14 @@ export const addGroupShare = (id: number, email: string, role: CmRole, keywords?
 export const removeGroupShare = (id: number, shareId: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${id}/shares/${shareId}`)
 export interface Invitation {
   id: number; group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string
+  group_avatar_url?: string | null; group_description?: string | null
   owner: string | null; invited_by: string | null; accounts: number; created_at: string
   /** Adresse pas encore confirmée : accepter est refusé (on propose de renvoyer l'e-mail de confirmation). */
   needs_verification?: boolean
 }
 export const requestEmailVerification = () => send<{ ok?: boolean }>('POST', '/api/auth/verify-email/request')
 export const getInvitations = () => call<Invitation[]>('/api/cm/invitations')
-export const acceptInvitation = (id: number) => send<{ org_id: number }>('POST', `/api/cm/invitations/${id}/accept`)
+export const acceptInvitation = (id: number) => send<{ org_id?: number | null }>('POST', `/api/cm/invitations/${id}/accept`)
 export const declineInvitation = (id: number) => send<{ status: string }>('POST', `/api/cm/invitations/${id}/decline`)
 export interface Capabilities { can_publish_any: boolean; accounts: { key: string; platform: Platform; id: number; org_id: number | null; role: CmRole; owner: string | null; mine: boolean }[] }
 export const getCapabilities = () => call<Capabilities>('/api/cm/me/capabilities')

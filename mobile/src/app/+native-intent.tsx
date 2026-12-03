@@ -3,7 +3,11 @@
 // - retour d'une connexion TikTok / YouTube / Instagram / Drive (lien Android sur
 //   cm.chapote.fr/<plateforme>/callback ou chapote.fr/<plateforme>/callback) → écran de l'app qui
 //   termine la connexion avec la session de l'app.
-const CALLBACK = /^(?:https:\/\/(?:cm\.)?chapote\.fr)?\/(tiktok|youtube|instagram|drive)\/callback\/?(\?.*)?$/
+// Plateformes : celles du registre dont le retour s'ouvre dans l'app (appCallback : TikTok, YouTube, Instagram), plus
+// Drive. À garder cohérent avec les intent filters de mobile/app.json (pathPrefix /<plateforme>/callback, non générés).
+import { appCallbackPlatforms } from '../lib/platforms'
+
+const CALLBACK = new RegExp(`^(?:https:\\/\\/(?:cm\\.)?chapote\\.fr)?\\/(${[...appCallbackPlatforms(), 'drive'].join('|')})\\/callback\\/?(\\?.*)?$`)
 
 export function redirectSystemPath({ path }: { path: string; initial: boolean }) {
   try {

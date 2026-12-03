@@ -108,7 +108,10 @@ async def test_prepare_then_launch_from_chat(pg_session, assistant, tiktok):
     async with Client(pg_session) as c:
         launch_url = f"/api/cm/proposals/{prop.id}/launch"
         # Lien abîmé ou utilisé par une autre personne : rien ne part.
-        assert (await c.as_(a).post(launch_url, json={"s": sig[:-2] + "00"})).status_code == 409
+        # Toujours différente de la vraie (une signature qui finit déjà par « 00 » restait intacte : test au hasard).
+        damaged = sig[:-2] + ("11" if sig.endswith("00") else "00")
+        assert damaged != sig
+        assert (await c.as_(a).post(launch_url, json={"s": damaged})).status_code == 409
         assert (await c.as_(b).post(launch_url, json={"s": sig})).status_code == 404
         # Le bon lien programme le brouillon tel qu'il a été montré, une seule fois.
         r = await c.as_(a).post(launch_url, json={"s": sig})

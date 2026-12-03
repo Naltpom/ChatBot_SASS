@@ -1,17 +1,18 @@
 // Fiche d'un compte (comme cm/src/pages/AccountSheet.tsx), key = « <platform>:<id> » : état et reconnexion,
 // chiffres, raccourcis, réglages de publication, groupes (gérés dans Partage), lien vers ses notifications,
-// puis, pour le propriétaire du compte seulement (spec §1.7 : l'administrateur de l'espace ou la personne qui
-// l'a connecté), « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
+// puis, pour le propriétaire du compte seulement (la personne à qui il appartient ; le serveur le dit par
+// `can_manage`), « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
 // Compte déconnecté (gardé, statut « disconnected ») : « Reconnecter » et, pour le propriétaire, « Supprimer les données ».
-// Chaque action vise l'espace du compte (a.org_id), jamais l'espace courant de la session.
+// Chaque action vise le tiroir du compte (a.org_id : null = le mien, -N = celui de la personne N), jamais celui
+// de la sélection.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { AppState, Linking, Pressable, StyleSheet, Switch, View } from 'react-native'
-import { disconnect, openAuthorize, setYoutubeAccount, startOAuth, syncAccount, PLATFORM_LABEL, type Platform } from '../../lib/api'
+import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native'
+import { disconnect, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, type Platform } from '../../lib/api'
 import { canManage, canReconnect, getAllAccounts, isSuperadmin } from '../../lib/api-comptes'
 import { fmtDateTime, short } from '../../lib/format'
 import { useLoad, useSession } from '../../lib/session'
-import { Avatar, Button, Card, Delta, Empty, GroupDot, Icon, Label, Msg, Row, Screen, Skeleton, Stat, Txt } from '../../ui/kit'
+import { Avatar, Button, Card, Delta, Empty, Icon, Label, Msg, Row, Screen, Skeleton, Stat, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { ChangeOwnerSheet } from '../../features/accounts/components'
@@ -20,6 +21,10 @@ import { BROWSER_HINT, accountKind, akey, groupsOf, isDisconnected, parseAccount
 import { accountAccess, type AccountAccessPerson } from '../../lib/api-partage'
 import { FEATURES } from '../../lib/features'
 import { t } from '../../lib/i18n'
+import { appPlatform, can, upgradeOf } from '../../lib/platforms'
+import { PLATFORM_UI } from '../../lib/platforms-ui'
+import { GroupAvatar } from '../../ui/GroupAvatar'
+import { GroupEditor } from '../../features/people/components'
 
 const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
@@ -33,6 +38,7 @@ export default function AccountSheet() {
   const [msg, setMsg] = useState<Flash>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [owner, setOwner] = useState(false)
+  const [newGroup, setNewGroup] = useState(false)
   const [erasing, setErasing] = useState(false)
   const [browserHint, setBrowserHint] = useState(false)
   const ref = parseAccountKey(key)
@@ -58,6 +64,7 @@ export default function AccountSheet() {
   }
 
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
+  const P = appPlatform(a.platform), Publication = PLATFORM_UI[a.platform]?.SheetPublication
   const st = stateOf(a)
   const tone = { ok: c.ok, warn: c.warn, danger: c.danger, muted: c.muted }[st.tone]
   const manage = canManage(a)
@@ -113,7 +120,7 @@ export default function AccountSheet() {
         <View style={{ flex: 1 }}>
           <Txt bold size={18} numberOfLines={1}>{name}</Txt>
           <Txt small muted numberOfLines={1}>
-            {accountKind(a) ? t(accountKind(a)!) : PLATFORM_LABEL[a.platform]}{a.platform === 'facebook' && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
+            {accountKind(a) ? t(accountKind(a)!) : PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
           </Txt>
         </View>
       </Row>
@@ -131,11 +138,7 @@ export default function AccountSheet() {
         </Row>
         {gone ? <Txt small>{t('Déconnecté le {date}. Ses publications à venir sont en attente : elles reprendront si vous le reconnectez. « Supprimer les données » l’efface de Chapote.', { date: a.disconnected_at ? fmtDateTime(a.disconnected_at) : '—' })}</Txt>
           : a.needs_reconnect ? <Txt small>{t('La connexion a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.')}</Txt>
-          : upgrade ? <Txt small>{a.platform === 'youtube'
-            ? t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.')
-            : a.platform === 'instagram' ? t('Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.')
-            : a.platform === 'facebook' ? t('Facebook demande de nouvelles permissions pour cette Page (publications, commentaires ou messages). Reconnectez-la et acceptez-les : rien d’autre ne change.')
-            : t('Threads demande de nouvelles permissions pour ce profil (publications ou réponses). Reconnectez-le et acceptez-les : rien d’autre ne change.')}</Txt> : null}
+          : upgrade ? <Txt small>{t(upgradeOf(a.platform).text)}</Txt> : null}
         {/* Une seule ligne d'état : l'erreur du relevé (« Compte à reconnecter. ») redirait le titre. */}
         {a.stats?.error && !gone && !a.needs_reconnect && !upgrade ? <Txt small color={c.warn}>{a.stats.error}</Txt> : null}
         {gone || a.needs_reconnect || upgrade ? (canReconnect(a)
@@ -147,8 +150,7 @@ export default function AccountSheet() {
             style={{ alignSelf: 'flex-start' }}
             onPress={() => run('sync', () => syncAccount(org, a), a.stats_available ? t('Chiffres actualisés.') : t('Nom et photo du compte actualisés.'))} />
         ) : null}
-        {a.platform === 'tiktok' && config && !config.tiktok_stats
-          ? <Txt small muted>{t('Statistiques TikTok : elles s’afficheront après la validation de l’accès aux chiffres par TikTok, puis une reconnexion des comptes.')}</Txt> : null}
+        {config && P?.statsPending?.(config) ? <Txt small muted>{t(P.statsPending(config)!)}</Txt> : null}
       </Card>
 
       {kpis.length && !gone ? (
@@ -164,27 +166,14 @@ export default function AccountSheet() {
       {gone ? null : <Card style={{ paddingVertical: space.xs }}>
         {row('calendar', t('Planning de ce compte'), () => goTo('/'), true)}
         {row('chart', t('Statistiques de ce compte'), () => goTo('/stats'))}
-        {FEATURES.comments && a.platform !== 'tiktok' ? row('comment', t('Commentaires de ce compte'), () => goTo('/comments')) : null}
+        {FEATURES.comments && can(a.platform, 'comments', true) ? row('comment', t('Commentaires de ce compte'), () => goTo('/comments')) : null}
         {row('bell', t('Notifications de ce compte'), () => router.push({ pathname: '/settings/notifications', params: { account: akey(a.platform, a.id) } }))}
       </Card>}
 
-      {!gone && (a.platform === 'tiktok' || a.platform === 'youtube') ? (
+      {!gone && Publication ? (
         <Card>
           <Label>{t('Publication')}</Label>
-          {a.platform === 'tiktok' ? (
-            <Txt small>{t('Publication directe : {v}', { v: a.can_direct ? t('oui') : t('non') })} · {t('Brouillons : {v}', { v: a.can_draft ? t('oui') : t('non') })}</Txt>
-          ) : (
-            <Row style={{ justifyContent: 'space-between' }}>
-              <View style={{ flex: 1 }}>
-                <Txt small bold>{t('N’accepter que le domaine public')}</Txt>
-                <Txt small muted>{t('Refuse les vidéos marquées « Œuvre protégée » ou « Droits inconnus », pour éviter les réclamations de droits d’auteur.')}</Txt>
-              </View>
-              <Switch value={!!a.public_domain_only} disabled={!manage || busy === 'pd'} trackColor={{ true: c.primary }}
-                accessibilityLabel={t('N’accepter que le domaine public')}
-                onValueChange={v => run('pd', () => setYoutubeAccount(org, a.id, { public_domain_only: v }),
-                  v ? t('Cette chaîne n’accepte plus que des œuvres du domaine public.') : t('Réglage « domaine public seulement » retiré.'))} />
-            </Row>
-          )}
+          <Publication a={a} org={org} manage={manage} busy={busy} run={run} />
         </Card>
       ) : null}
 
@@ -195,13 +184,18 @@ export default function AccountSheet() {
             {mine.map(g => (
               <Pressable key={g.id} onPress={() => router.push({ pathname: '/people', params: { group: String(g.id) } })} accessibilityRole="link"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 999, backgroundColor: c.surface2 }}>
-                <GroupDot color={g.color} size={8} /><Txt small>{g.name}</Txt>
+                <GroupAvatar group={g} /><Txt small>{g.name}</Txt>
               </Pressable>
             ))}
           </Row>
         ) : <Txt small muted>{t('Dans aucun groupe.')}</Txt>}
+        {/* Partager = ajouter quelqu'un à un groupe : un compte seul se partage en créant un groupe avec lui (titre et
+            photo du compte proposés). Seulement pour mes comptes : un groupe ne contient que ceux de sa propriétaire. */}
+        {a.mine !== false && !gone ? <Button small icon="plus" title={t('Nouveau groupe avec ce compte')} style={{ alignSelf: 'flex-start' }} onPress={() => setNewGroup(true)} /> : null}
         <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Organiser en groupes et partager : Partage')}</Txt>
       </Card>
+      {newGroup ? <GroupEditor group={null} initialAccounts={[`${a.platform}:${a.id}`]} onClose={() => setNewGroup(false)}
+        onSaved={async g => { setNewGroup(false); await reloadGroups(); router.push({ pathname: '/people', params: { group: String(g.id) } }) }} /> : null}
 
       {gone ? null : <WhoHasAccess platform={a.platform} id={a.id} org={a.org_id ?? null} />}
 
@@ -225,10 +219,17 @@ export default function AccountSheet() {
   )
 }
 
-/** « Qui a accès » à ce compte (lu sur le serveur) ; masqué si la liste n'est pas lisible. Gestion dans Partage. */
+/** « Qui a accès » à ce compte : son propriétaire et les membres de ses groupes (avec le nom du groupe), lus sur le
+ *  serveur ; masqué si la liste n'est pas lisible. Gestion dans Partage. */
 function WhoHasAccess({ platform, id, org }: { platform: Platform; id: number; org: number | null }) {
   const router = useRouter()
   const { c } = useTheme()
+  const { groups } = useSession()
+  const via = (p: AccountAccessPerson) => {
+    if (p.owner) return t('Propriétaire')
+    const names = p.scope.groups.map(gid => groups.find(g => g.id === gid)?.name).filter(Boolean) as string[]
+    return names.length ? names.join(', ') : p.scope.groups.length ? t('Par un groupe') : null
+  }
   const [list, setList] = useState<AccountAccessPerson[] | null>(null)
   useEffect(() => {
     let alive = true
@@ -244,7 +245,7 @@ function WhoHasAccess({ platform, id, org }: { platform: Platform; id: number; o
           <Avatar src={null} name={p.name || p.email} size={32} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Txt numberOfLines={1} bold>{p.you ? t('Vous') : p.name || p.email}</Txt>
-            <Txt small muted numberOfLines={1}>{[t(ROLE_LABEL[p.role] || 'Lecture seule'), p.scope.all ? t('Tous les comptes') : t('Par partage'), p.pending ? t('En attente') : null].filter(Boolean).join(' · ')}</Txt>
+            <Txt small muted numberOfLines={1}>{[t(ROLE_LABEL[p.role] || 'Lecture seule'), via(p), p.pending ? t('En attente') : null].filter(Boolean).join(' · ')}</Txt>
           </View>
         </Row>
       ))}

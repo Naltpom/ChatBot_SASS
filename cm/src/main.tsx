@@ -12,6 +12,7 @@ import { t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
 import { isNewAccount } from './onboarding'
 import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
+import { PLATFORM_IDS } from './core/platforms.ts'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
@@ -55,6 +56,7 @@ const Library = lazyPage(() => import('./pages/Library'))
 const People = lazyPage(() => import('./pages/People'))
 const Drafts = lazyPage(() => import('./pages/Drafts'))
 const Comments = lazyPage(() => import('./pages/Comments'))
+const Etiquettes = lazyPage(() => import('./pages/Etiquettes'))
 const VideoSheet = lazyPage(() => import('./pages/VideoSheet'))
 const Callback = lazyPage(() => import('./pages/Callback'))
 const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
@@ -76,13 +78,18 @@ const WhatsNew = lazyPage(() => import('./pages/WhatsNew'))
 const Admin = lazyPage(() => import('./pages/admin/Admin'))
 const AdminHome = lazyPage(() => import('./pages/admin/Admin').then(m => ({ default: m.AdminHome })))
 const AdminNotifications = lazyPage(() => import('./pages/admin/Notifications'))
+const AdminDiffusion = lazyPage(() => import('./pages/admin/Diffusion'))
 const AdminLegal = lazyPage(() => import('./pages/admin/Legal'))
 const AdminNews = lazyPage(() => import('./pages/admin/News'))
 const AdminStories = lazyPage(() => import('./pages/admin/Stories'))
 const Waitlist = lazyPage(() => import('./pages/Waitlist'))
 const Maintenance = lazyPage(() => import('./pages/Maintenance'))
 const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
+const AdminUsers = lazyPage(() => import('./pages/admin/Users'))
 const AdminRgpd = lazyPage(() => import('./pages/admin/Rgpd'))
+// Proto Cut : prototype à part (src/protocut/), superadmins seulement.
+const AdminProtoCut = lazyPage(() => import('./protocut/ProtoCut'))
+const AdminProtoCutJob = lazyPage(() => import('./protocut/ProtoCutJob'))
 const JourneyClassique = lazyPage(() => import('./pages/parcours/Classique'))
 const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
@@ -101,10 +108,10 @@ function PageLoading() {
 }
 
 const TITLES: Record<string, string> = {
-  '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Comptes', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'À valider', '/commentaires': 'Commentaires',
+  '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Mes réseaux', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'Brouillons', '/brouillons': 'Brouillons', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
-  '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/beta': 'Bêta et lancement',
+  '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
 }
 
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
@@ -195,11 +202,7 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
-        <Route path="/tiktok/callback" element={<JourneyCallback platform="tiktok" journey={journey} />} />
-        <Route path="/youtube/callback" element={<JourneyCallback platform="youtube" journey={journey} />} />
-        <Route path="/instagram/callback" element={<JourneyCallback platform="instagram" journey={journey} />} />
-        <Route path="/threads/callback" element={<JourneyCallback platform="threads" journey={journey} />} />
-        <Route path="/facebook/callback" element={<JourneyCallback platform="facebook" journey={journey} />} />
+        {PLATFORM_IDS.map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
         <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
         <Route path="*" element={<Navigate to={JOURNEY_PATHS[journey]} replace />} />
       </Routes>
@@ -287,17 +290,24 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/partage" element={<People />} />
         <Route path="/invitations" element={<Navigate to="/partage" replace />} />
         <Route path="/personnes" element={<Navigate to="/partage" replace />} />
-        <Route path="/a-valider" element={<Drafts />} />
+        <Route path="/brouillons" element={<Drafts />} />
+        <Route path="/a-valider" element={<Navigate to="/brouillons" replace />} />
         <Route path="/commentaires" element={<Comments />} />
+        <Route path="/commentaires/etiquettes" element={<Etiquettes />} />
         <Route path="/quoi-de-neuf" element={<WhatsNew />} />
         <Route path="/admin" element={<Admin />}>
           <Route index element={<AdminHome />} />
+          <Route path="diffusion" element={<AdminDiffusion />} />
           <Route path="notifications" element={<AdminNotifications />} />
           <Route path="legal/:kind?" element={<AdminLegal />} />
           <Route path="nouveautes/:id?" element={<AdminNews />} />
-          <Route path="beta" element={<AdminBeta />} />
+          <Route path="utilisateurs" element={<AdminUsers />} />
+          <Route path="utilisateurs/attente" element={<AdminBeta />} />
+          <Route path="beta" element={<Navigate to="/admin/utilisateurs/attente" replace />} />
           <Route path="user-stories/:id?" element={<AdminStories />} />
           <Route path="rgpd" element={<AdminRgpd />} />
+          <Route path="proto-cut" element={<AdminProtoCut />} />
+          <Route path="proto-cut/:id" element={<AdminProtoCutJob />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
         <Route path="/videos/:id" element={<VideoSheet />} />
@@ -305,11 +315,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/app" element={<Navigate to="/partage" replace />} />
         <Route path="/register" element={<Navigate to="/partage" replace />} />
         <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
-        <Route path="/tiktok/callback" element={<Callback platform="tiktok" />} />
-        <Route path="/youtube/callback" element={<Callback platform="youtube" />} />
-        <Route path="/instagram/callback" element={<Callback platform="instagram" />} />
-        <Route path="/threads/callback" element={<Callback platform="threads" />} />
-        <Route path="/facebook/callback" element={<Callback platform="facebook" />} />
+        {PLATFORM_IDS.map(p => <Route key={p} path={`/${p}/callback`} element={<Callback platform={p} />} />)}
         <Route path="/drive/callback" element={<DriveCallback />} />
         <Route path="*" element={<div className="col"><h1>{t('Page introuvable')}</h1><Link to="/">{t('Retour à l’accueil')}</Link></div>} />
       </Route>

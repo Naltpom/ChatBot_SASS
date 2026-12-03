@@ -7,7 +7,7 @@ import { openAuthorize, PLATFORM_LABEL, startOAuth, type Platform } from '../lib
 import { STEPS } from '../lib/onboarding'
 import { setExplored } from '../lib/explore'
 import { useSession } from '../lib/session'
-import { StepHeader, StickyFooter, useOwnAccounts, useSetupOrg, useSharedAccounts } from '../features/steps'
+import { StepHeader, StickyFooter, useOwnAccounts, useSharedAccounts } from '../features/steps'
 import { InvitationCard } from '../ui/ScopeBar'
 import { JoinByLink } from '../features/people/JoinByLink'
 import { Missing, StepProgress } from '../ui/Progress'
@@ -16,20 +16,19 @@ import { space, useTheme } from '../ui/theme'
 import { showDialog } from '../ui/dialog'
 import { offeredPlatforms } from '../features/accounts/logic'
 import { t } from '../lib/i18n'
+import { platformDef } from '../lib/platforms'
 
-const HINT: Record<Platform, string> = { tiktok: 'Compte TikTok', youtube: 'Chaîne YouTube (Shorts)', instagram: 'Compte pro ou créateur', threads: 'Profil Threads', facebook: 'Page Facebook' }
 
 export default function Welcome() {
   const router = useRouter()
   const { c } = useTheme()
   const { me, signOut, refresh, invitations, config } = useSession()
-  const org = useSetupOrg()
   const own = useOwnAccounts()
   const shared = useSharedAccounts()
   const [err, setErr] = useState<string | null>(null)
-  const connect = async (p: Platform) => {
+  const connect = async (p: Platform) => {     // un nouveau compte va toujours dans mon tiroir (null)
     setErr(null)
-    try { const { authorize_url } = await startOAuth(p, org); await openAuthorize(authorize_url); await refresh() }
+    try { const { authorize_url } = await startOAuth(p, null); await openAuthorize(authorize_url); await refresh() }
     catch (e: any) { setErr(e?.message || t('Connexion impossible')) }
   }
   const done = (p: Platform) => own.filter(a => a.platform === p)
@@ -53,7 +52,7 @@ export default function Welcome() {
       </View>
       {invitations.length ? (
         <View style={{ gap: space.sm }}>
-          <Txt bold>{t('Une équipe vous attend')}</Txt>
+          <Txt bold>{t('Un groupe vous attend')}</Txt>
           {invitations.map(i => <InvitationCard key={i.id} inv={i} />)}
         </View>
       ) : null}
@@ -68,7 +67,7 @@ export default function Welcome() {
                 <PlatformLogo platform={p} size={36} />
                 <View style={{ flex: 1 }}>
                   <Txt bold size={17}>{PLATFORM_LABEL[p]}</Txt>
-                  <Txt small muted numberOfLines={1}>{list.length ? list.map(a => a.name || a.handle).join(', ') : t(HINT[p])}</Txt>
+                  <Txt small muted numberOfLines={1}>{list.length ? list.map(a => a.name || a.handle).join(', ') : t(platformDef(p).signupHint)}</Txt>
                 </View>
                 {list.length
                   ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name="check" size={18} color={c.ok} /><Txt small bold color={c.ok}>{t('Connecté')}</Txt></View>

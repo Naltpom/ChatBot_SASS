@@ -13,13 +13,13 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import CmComment, CmMemberRole, CmPost, CmTarget, CmVideo
+from src.models.cm import CmComment, CmPost, CmTarget, CmVideo
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.services import cm_push, web_push
 
 from test_cm import _ig_api, _ig_routine, cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _org, _user
+from test_tiktok import Client, _shared_group, _user
 from test_tiktok import _account as _tt_account
 
 FCM = "https://fcm.googleapis.com/fcm/send/"
@@ -91,19 +91,19 @@ async def test_bell_rows_for_everyone_who_sees_the_account(pg_session, cmenv):
     b = await _user(db, "b@t.dev")
     viewer = await _user(db, "v@t.dev")
     outsider = await _user(db, "o@t.dev")
-    org = await _org(db, a, (b, "member"), (viewer, "member"))
-    acc = await _tt_account(db, org=org, by=a, open_id="oid-1")
-    db.add(CmMemberRole(organization_id=org.id, email="v@t.dev", role="viewer", group_ids=[]))   # ne voit pas ce compte
+    acc = await _tt_account(db, owner=a, open_id="oid-1")
+    ig = await _ig_routine(db, owner=a)
+    await _shared_group(db, a, b, acc, ig)
+    await _shared_group(db, a, viewer, role="viewer", name="Vide")                     # ne voit pas ces comptes
     db.add(CmMobileDevice(user_id=a.id, token_hash=secrets.token_hex(32), push_token="ExponentPushToken[aaaaaaaaaaaa]"))
-    post = CmPost(organization_id=org.id, user_id=a.id, title="Clair de lune", video_size=1, status="READY")
+    post = CmPost(owner_user_id=a.id, user_id=a.id, title="Clair de lune", video_size=1, status="READY")
     db.add(post)
     await db.flush()
     pub = await _target(db, post, acc, "PUBLISHED", url="https://www.tiktok.com/@x/video/1")
     db.add(CmVideo(platform="tiktok", account_id=acc.id, external_id="v1", target_id=pub.id))
     await _target(db, post, acc, "FAILED", error_message="Publication refusée par TikTok.")
-    ig = await _ig_routine(db, org=org)
     for i in range(3):
-        db.add(CmComment(organization_id=org.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
+        db.add(CmComment(owner_user_id=a.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
                          author=f"fan{i}", text=f"Bravo {i}", status="new"))
     await db.commit()
 

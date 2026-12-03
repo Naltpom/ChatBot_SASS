@@ -5,6 +5,8 @@ ouverte par un appareil de confiance seul répond 403 `twofa_session_required` (
 re-vérification POST /api/auth/2fa/step-up puis réessaie).
 
 - `GET /api/cm/admin` : le tableau de bord (un état par rubrique).
+- Diffusion (services/cm_diffusion.py) : `GET /api/cm/admin/diffusion` ; `PUT /api/cm/admin/diffusion/{platform}
+  {scheduled}` (publication programmée active ou non pour cette plateforme, tous les utilisateurs). Rend la liste.
 - Niveaux des notifications (services/cm_admin_levels.py) :
   `GET /api/cm/admin/notifications` ; `PUT /api/cm/admin/notifications/{key} {level}` ;
   `DELETE /api/cm/admin/notifications/{key}` (retour au niveau du catalogue). Rendent la liste à jour.
@@ -14,13 +16,24 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
 - « Quoi de neuf » (services/cm_changelog.py) : `GET /api/cm/admin/changelog[?q=]` ; `POST` ;
   `PATCH /api/cm/admin/changelog/{id}` ; `DELETE /api/cm/admin/changelog/{id}`.
 - User stories (services/cm_user_stories.py) : `GET /api/cm/admin/user-stories[?q=]` ; `POST` ;
-  `PATCH /api/cm/admin/user-stories/{id}` ; `DELETE /api/cm/admin/user-stories/{id}`.
+  `PATCH /api/cm/admin/user-stories/{id}` ; `DELETE /api/cm/admin/user-stories/{id}` ; tickets :
+  `GET /api/cm/admin/user-stories/history[?since=&story_id=&after_id=&before_id=&limit=]` (fil des changements,
+  rendu le plus récent d'abord ; avec after_id/since : les `limit` premiers après le curseur) ; `GET /api/cm/admin/user-stories/{id}` (story + commentaires + fichiers + historique) ;
+  `POST /api/cm/admin/user-stories/{id}/comments {body}` ; `POST /api/cm/admin/user-stories/{id}/media` (multipart
+  `file`, `caption?`, `comment_id?`) ; `GET|DELETE /api/cm/admin/user-stories/{id}/media/{media_id}`. Chaque
+  changement est noté dans l'historique (auteur « human ») ; la routine a les mêmes routes sous
+  /api/cm/routine/user-stories (routers/cm.py, auteur « service »).
+- Utilisateurs et fonctionnalités (services/cm_features.py) : `GET /api/cm/admin/features` (registre, réglage
+  global, nombre d'exceptions) ; `PUT /api/cm/admin/features/{key} {default}` (vrai, faux, ou null = règle
+  automatique) ; `GET /api/cm/admin/users[?q=&filter=all|superadmin|waitlist|beta|override&offset=]` (50 par page,
+  état de chaque fonctionnalité et sa source) ; `PUT /api/cm/admin/users/{id}/features/{key} {enabled, note}`
+  (exception de la personne ; null = retour au défaut). L'accès bêta reste `POST /api/cm/launch/admin/{id}/access`.
 """
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -28,9 +41,10 @@ from src.core.database import get_db
 from src.core.security import require_superadmin
 from src.core.time import utcnow
 from src.i18n import lang_of
-from src.models.cm_admin import CmChangelogEntry, CmUserStory
+from src.models.cm_admin import CmChangelogEntry, CmUserFeature, CmUserStory
 from src.models.user import User
-from src.services import cm_admin_levels, cm_changelog, cm_legal, cm_user_stories
+from src.services import cm_admin_levels, cm_changelog, cm_diffusion, cm_features, cm_launch, cm_legal, cm_user_stories, platforms
+from src.services.platforms import PlatformName
 from src.services.cm_changelog import ChangelogError
 from src.services.cm_legal import LegalError
 from src.services.cm_user_stories import StoryError
@@ -65,7 +79,33 @@ async def dashboard(request: Request, db: AsyncSession = Depends(get_db), user: 
     return {"notifications": {"types": len(lv["types"]), "overridden": sum(1 for t in lv["types"] if t["overridden"])},
             "legal": legal,
             "changelog": {"published": counts.get(True, 0), "drafts": counts.get(False, 0), "last": cm_changelog.iso(last)},
-            "stories": await cm_user_stories.counts(db)}
+            "stories": await cm_user_stories.counts(db),
+            "diffusion": {"manual": sorted(await cm_diffusion.manual_platforms(db))},
+            "users": await _users_counts(db)}
+
+
+# --------------------------------------------------------------------------
+# Diffusion : publication programmée par plateforme (services/cm_diffusion.py)
+# --------------------------------------------------------------------------
+
+class DiffusionIn(BaseModel):
+    scheduled: bool
+
+
+@router.get("/diffusion")
+async def list_diffusion(db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    return await cm_diffusion.overview(db)
+
+
+@router.put("/diffusion/{platform}")
+async def set_diffusion(platform: str, body: DiffusionIn, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(require_superadmin)):
+    try:
+        await cm_diffusion.set_scheduled(db, platform, body.scheduled, user.id)
+    except cm_diffusion.UnknownPlatform:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Plateforme inconnue.")
+    await db.commit()
+    return await cm_diffusion.overview(db)
 
 
 # --------------------------------------------------------------------------
@@ -241,25 +281,42 @@ async def list_stories(q: Optional[str] = None, db: AsyncSession = Depends(get_d
     return [cm_user_stories.out(s) for s in await cm_user_stories.all_stories(db, q)]
 
 
-@router.post("/user-stories", status_code=status.HTTP_201_CREATED)
-async def create_story(body: StoryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
-    now = utcnow()
-    s = CmUserStory(created_by=user.id, created_at=now, updated_at=now, status="idea", priority="medium")
+@router.get("/user-stories/history")
+async def stories_history(since: Optional[str] = None, story_id: Optional[int] = None, after_id: Optional[int] = None,
+                          before_id: Optional[int] = None, limit: int = Query(100, ge=1, le=cm_user_stories.HISTORY_LIMIT),
+                          db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    """Fil des changements de toutes les stories (ou d'une seule), le plus récent d'abord (onglet « Historique »)."""
     try:
-        cm_user_stories.apply(s, body.model_dump(exclude_unset=True))
+        return await cm_user_stories.history(db, since=cm_user_stories.parse_since(since), story_id=story_id,
+                                             after_id=after_id, before_id=before_id, limit=limit)
     except StoryError as err:
         raise HTTPException(err.status, str(err))
-    db.add(s)
+
+
+@router.post("/user-stories", status_code=status.HTTP_201_CREATED)
+async def create_story(body: StoryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    try:
+        s = await cm_user_stories.create_story(db, body.model_dump(exclude_unset=True), cm_user_stories.human(user))
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
     await db.commit()
     await db.refresh(s)
     return cm_user_stories.out(s)
 
 
 async def _story(db: AsyncSession, story_id: int) -> CmUserStory:
-    s = await db.get(CmUserStory, story_id)
-    if s is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "User story introuvable.")
-    return s
+    try:
+        return await cm_user_stories.get_story(db, story_id)
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+
+
+STORIES_BASE = "/api/cm/admin/user-stories"
+
+
+@router.get("/user-stories/{story_id}")
+async def story_detail(story_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    return await cm_user_stories.detail(db, await _story(db, story_id), STORIES_BASE)
 
 
 @router.patch("/user-stories/{story_id}")
@@ -267,7 +324,7 @@ async def update_story(story_id: int, body: StoryIn, db: AsyncSession = Depends(
                        user: User = Depends(require_superadmin)):
     s = await _story(db, story_id)
     try:
-        cm_user_stories.apply(s, body.model_dump(exclude_unset=True))
+        await cm_user_stories.update_story(db, s, body.model_dump(exclude_unset=True), cm_user_stories.human(user))
     except StoryError as err:
         raise HTTPException(err.status, str(err))
     await db.commit()
@@ -277,8 +334,65 @@ async def update_story(story_id: int, body: StoryIn, db: AsyncSession = Depends(
 
 @router.delete("/user-stories/{story_id}")
 async def delete_story(story_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
-    await db.delete(await _story(db, story_id))
+    keys = await cm_user_stories.delete_story(db, await _story(db, story_id), cm_user_stories.human(user))
     await db.commit()
+    cm_user_stories.remove_files(keys, story_id)
+    return {"ok": True}
+
+
+class StoryCommentIn(BaseModel):
+    body: str = Field(..., max_length=cm_user_stories.MAX_COMMENT)
+
+
+@router.post("/user-stories/{story_id}/comments", status_code=status.HTTP_201_CREATED)
+async def add_story_comment(story_id: int, body: StoryCommentIn, db: AsyncSession = Depends(get_db),
+                            user: User = Depends(require_superadmin)):
+    s = await _story(db, story_id)
+    try:
+        c = await cm_user_stories.add_comment(db, s, body.body, cm_user_stories.human(user))
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+    await db.commit()
+    return await cm_user_stories.comment_out(db, c)
+
+
+@router.post("/user-stories/{story_id}/media", status_code=status.HTTP_201_CREATED)
+async def add_story_media(story_id: int, file: UploadFile = File(...), caption: Optional[str] = Form(None),
+                          comment_id: Optional[int] = Form(None), db: AsyncSession = Depends(get_db),
+                          user: User = Depends(require_superadmin)):
+    s = await _story(db, story_id)
+    try:
+        data = await cm_user_stories.read_upload(file)
+        m = await cm_user_stories.add_media(db, s, file.filename, data, cm_user_stories.human(user),
+                                            caption=caption, comment_id=comment_id)
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+    await cm_user_stories.commit_media(db, m)
+    return await cm_user_stories.media_out(db, m, STORIES_BASE)
+
+
+@router.get("/user-stories/{story_id}/media/{media_id}")
+async def get_story_media(story_id: int, media_id: int, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(require_superadmin)):
+    s = await _story(db, story_id)
+    try:
+        m = await cm_user_stories.get_media(db, s, media_id)
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+    return cm_user_stories.media_response(m)
+
+
+@router.delete("/user-stories/{story_id}/media/{media_id}")
+async def delete_story_media(story_id: int, media_id: int, db: AsyncSession = Depends(get_db),
+                             user: User = Depends(require_superadmin)):
+    s = await _story(db, story_id)
+    try:
+        keys = await cm_user_stories.delete_media(db, s, await cm_user_stories.get_media(db, s, media_id),
+                                                  cm_user_stories.human(user))
+    except StoryError as err:
+        raise HTTPException(err.status, str(err))
+    await db.commit()
+    cm_user_stories.remove_files(keys)
     return {"ok": True}
 
 
@@ -290,9 +404,8 @@ async def delete_story(story_id: int, db: AsyncSession = Depends(get_db), user: 
 # masquées, et l'historique laissé derrière par un « Supprimer les données » qui l'avait gardé. Jamais le Drive ni
 # le compte chez la plateforme.
 
-NAME_COLS = {"tiktok": ("display_name", "username", "open_id"), "youtube": ("title", "handle", "channel_id"),
-             "instagram": ("username", "name", "ig_user_id"), "threads": ("username", "name", "threads_user_id"),
-             "facebook": ("name", "username", "page_id")}
+# Façade de compatibilité : colonnes cherchées par plateforme (adaptateur : name_cols), ordre du registre.
+NAME_COLS = platforms.mapping("name_cols")
 
 
 @router.get("/rgpd")
@@ -305,8 +418,9 @@ async def rgpd_search(q: str = Query(..., min_length=2, max_length=100), db: Asy
     from src.services import cm_service as cm
     needle = f"%{q.strip().lstrip('@').lower()}%"
     accounts = []
-    for platform, model in cm.MODELS.items():
-        cond = or_(*[func.lower(getattr(model, c)).like(needle) for c in NAME_COLS[platform]])
+    for adapter in platforms.ALL:
+        platform, model = adapter.name, adapter.model
+        cond = or_(*[func.lower(getattr(model, c)).like(needle) for c in adapter.name_cols])
         for a in (await db.execute(select(model).where(cond).order_by(model.id).limit(50))).scalars():
             posts = (await db.execute(select(func.count()).select_from(CmTarget).where(
                 CmTarget.platform == platform, CmTarget.account_id == a.id))).scalar() or 0
@@ -334,12 +448,11 @@ def _confirm(body: RgpdEraseIn) -> None:
 
 
 @router.post("/rgpd/accounts/{platform}/{account_id}/erase")
-async def rgpd_erase_account(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, body: RgpdEraseIn,
+async def rgpd_erase_account(platform: PlatformName, account_id: int, body: RgpdEraseIn,
                              db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
     _confirm(body)
     from src.services import cm_account_data, cm_debug
-    from src.services import cm_service as cm
-    acc = await db.get(cm.MODELS[platform], account_id)
+    acc = await db.get(platforms.get(platform).model, account_id)
     if acc is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
     await cm_debug.record("account.rgpd_erase", user_id=user.id, platform=platform, account_id=acc.id,
@@ -361,3 +474,103 @@ async def rgpd_erase_archive(archive_id: int, body: RgpdEraseIn, db: AsyncSessio
     await cm_debug.record("account.rgpd_erase_archive", user_id=user.id, archive=row.id, platform=row.platform,
                           account_id=row.account_id)
     return await cm_account_data.rgpd_erase_archive(db, row)
+
+
+# --------------------------------------------------------------------------
+# Utilisateurs et fonctionnalités (services/cm_features.py)
+# --------------------------------------------------------------------------
+
+USERS_PAGE = 50
+
+
+async def _users_counts(db: AsyncSession) -> dict:
+    from src.models.cm_launch import CmWaitlist
+    total = await db.scalar(select(func.count()).select_from(User)) or 0
+    waiting = await db.scalar(select(func.count()).select_from(CmWaitlist).join(User, User.id == CmWaitlist.user_id).where(
+        or_(User.cm_access.is_(None), User.cm_access.notin_(cm_launch.GRANTED)))) or 0
+    overrides = await db.scalar(select(func.count(func.distinct(CmUserFeature.user_id)))) or 0
+    return {"total": int(total), "waitlist": int(waiting), "overrides": int(overrides)}
+
+
+def _feature_or_404(key: str):
+    try:
+        return cm_features.get(key)
+    except cm_features.UnknownFeature:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Fonctionnalité inconnue.")
+
+
+async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
+    from src.models.cm_launch import CmWaitlist
+    ids = [u.id for u in users]
+    listed = set((await db.execute(select(CmWaitlist.user_id).where(CmWaitlist.user_id.in_(ids)))).scalars()) if ids else set()
+    states = await cm_features.states_for(db, users)
+    out = []
+    for u in users:
+        out.append({"id": u.id, "email": u.email, "name": u.name, "avatar_url": u.avatar_url,
+                    "created_at": cm_changelog.iso(u.created_at), "last_login": cm_changelog.iso(u.last_login),
+                    "is_active": bool(u.is_active), "is_superadmin": bool(u.is_superadmin),
+                    "is_staff": cm_launch.is_staff(u), "cm_access": u.cm_access,
+                    "access": await cm_launch.access_for(db, u), "waitlist": u.id in listed,
+                    "features": states.get(u.id, {})})
+    return out
+
+
+@router.get("/features")
+async def list_features(db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    return {"features": await cm_features.feature_out(db)}
+
+
+class FeatureDefaultIn(BaseModel):
+    default: Optional[bool] = None
+
+
+@router.put("/features/{key}")
+async def set_feature_default(key: str, body: FeatureDefaultIn, db: AsyncSession = Depends(get_db),
+                              user: User = Depends(require_superadmin)):
+    _feature_or_404(key)
+    await cm_features.set_default(db, key, body.default, user.id)
+    return (await cm_features.feature_out(db, key))[0]
+
+
+@router.get("/users")
+async def list_users(q: Optional[str] = Query(None, max_length=100),
+                     filter: Literal["all", "superadmin", "waitlist", "beta", "override"] = "all",
+                     offset: int = Query(0, ge=0),
+                     db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    from src.models.cm_launch import CmWaitlist
+    conds = []
+    if q and q.strip():
+        like = f"%{q.strip().lower()}%"
+        conds.append(or_(func.lower(User.email).like(like), func.lower(User.name).like(like)))
+    if filter == "superadmin":
+        conds.append(User.is_superadmin.is_(True))
+    elif filter == "waitlist":
+        conds.append(exists().where(CmWaitlist.user_id == User.id))
+        conds.append(or_(User.cm_access.is_(None), User.cm_access.notin_(cm_launch.GRANTED)))
+    elif filter == "beta":
+        conds.append(User.cm_access == "beta")
+    elif filter == "override":
+        conds.append(exists().where(CmUserFeature.user_id == User.id))
+    total = await db.scalar(select(func.count()).select_from(User).where(*conds)) or 0
+    users = list((await db.execute(select(User).where(*conds).order_by(User.created_at.desc(), User.id.desc())
+                                   .offset(offset).limit(USERS_PAGE))).scalars())
+    return {"total": int(total), "offset": offset, "limit": USERS_PAGE, "items": await _user_rows(db, users),
+            "features": await cm_features.feature_out(db)}
+
+
+class UserFeatureIn(BaseModel):
+    enabled: Optional[bool] = None
+    note: Optional[str] = Field(None, max_length=300)
+
+
+@router.put("/users/{user_id}/features/{key}")
+async def set_user_feature(user_id: int, key: str, body: UserFeatureIn, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(require_superadmin)):
+    _feature_or_404(key)
+    target = await db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+    note = body.note if "note" in body.model_fields_set else cm_features._KEEP   # absente : note gardée
+    await cm_features.set_user(db, user_id, key, body.enabled, note, user.id)
+    await db.refresh(target)
+    return (await _user_rows(db, [target]))[0]

@@ -11,7 +11,7 @@ import { useSession } from '../../session'
 import { t } from '../../i18n'
 import { SetHead } from './shared'
 
-const PRIVACY_EMAIL = 'nathan.provost78990@gmail.com'
+const PRIVACY_EMAIL = 'rgpd@chapote.fr'
 type Note = { kind: 'ok' | 'err'; text: string } | null
 
 export default function Account() {
@@ -48,7 +48,7 @@ export default function Account() {
 
   return (
     <>
-      <SetHead title={t('Mon compte')}>{t('Même compte que chapote.fr : un changement ici vaut aussi là-bas.')}</SetHead>
+      <SetHead title={t('Mon compte')} />
       {note && <Msg kind={note.kind}>{note.text}</Msg>}
 
       <form className="card col set-card" onSubmit={onName} aria-labelledby="t-prof">

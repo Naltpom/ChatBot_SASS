@@ -9,13 +9,13 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import CmGroup, CmGroupAccount, CmPost, CmSource, CmTarget
+from src.models.cm import CmPost, CmSource, CmTarget
 from src.services import cm_archive
 from src.services import cm_jobs
 
 from test_cm import _ig_routine, _send, _tt_target, cmenv  # noqa: F401  (fixture)
 from test_cm_archive import _linked, _post, wdrive  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _org, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from test_tiktok import Client, _account, _shared_group, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
 from test_youtube import google  # noqa: F401  (fixture)
 
 
@@ -34,22 +34,17 @@ async def _ready(h, targets, **kw):
 async def test_restricted_member_cannot_reach_other_groups_post(pg_session, cmenv, tiktok):
     boss = await _user(pg_session, "boss@t.dev")
     editor = await _user(pg_session, "edit@t.dev")
-    org = await _org(pg_session, boss, (editor, "member"))
-    a1 = await _account(pg_session, org=org, by=boss, open_id="o1")
-    a2 = await _account(pg_session, org=org, by=boss, open_id="o2")
-    g = CmGroup(organization_id=org.id, name="Musique")
-    pg_session.add(g)
-    await pg_session.flush()
-    pg_session.add(CmGroupAccount(group_id=g.id, platform="tiktok", account_id=a1.id))
+    a1 = await _account(pg_session, owner=boss, open_id="o1")
+    a2 = await _account(pg_session, owner=boss, open_id="o2")
+    await _shared_group(pg_session, boss, editor, a1, name="Musique")
     await pg_session.commit()
     later = (utcnow() + timedelta(days=1)).isoformat() + "Z"
     async with Client(pg_session) as c:
         hb = c.as_(boss)
-        await hb.patch(f"/api/cm/team/{org.id}/members/edit@t.dev", json={"role": "editor", "group_ids": [g.id]})
-        other = await _ready(hb, [_tt_target(a2.id, scheduled_at=later)], org_id=org.id)
-        both = await _ready(hb, [_tt_target(a1.id, scheduled_at=later), _tt_target(a2.id, scheduled_at=later)], org_id=org.id)
+        other = await _ready(hb, [_tt_target(a2.id, scheduled_at=later)])
+        both = await _ready(hb, [_tt_target(a1.id, scheduled_at=later), _tt_target(a2.id, scheduled_at=later)])
         he = c.as_(editor)
-        q = f"?org_id={org.id}"
+        q = f"?org_id={-boss.id}"
         assert (await he.get(f"/api/cm/posts/{other}/video{q}")).status_code == 404
         assert (await he.get(f"/api/cm/posts/{other}/cover{q}")).status_code == 404
         r = await he.post(f"/api/cm/posts/{other}/targets{q}", json={"targets": [_tt_target(a1.id)]})
@@ -346,21 +341,22 @@ async def test_daily_post_limit_counts_created_posts(pg_session, cmenv, tiktok, 
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_service_token_lists_posts_of_every_space(pg_session, cmenv, tiktok):
-    """Jeton de service sans org_id : GET /posts trouve les publications des espaces d'équipe (comme GET /posts/{id})."""
+    """Jeton de service sans org_id : GET /posts trouve aussi les publications des tiroirs partagés avec lui (comme
+    GET /posts/{id})."""
     from test_cm import _service
-    u = await _user(pg_session, "a@t.dev")
-    org = await _org(pg_session, u)
-    ig = await _ig_routine(pg_session, org=org)
+    u = await _user(pg_session, "a@t.dev")                 # porteur du jeton de service (cmenv)
+    o = await _user(pg_session, "o@t.dev")
+    ig = await _ig_routine(pg_session, owner=o)
+    await _shared_group(pg_session, o, u, ig)
     await pg_session.commit()
     later = (utcnow() + timedelta(days=1)).isoformat() + "Z"
     async with Client(pg_session) as c:
-        h = c.as_(u)
-        pid = await _ready(h, [{"platform": "instagram", "account_id": ig.id, "options": {}, "scheduled_at": later}],
-                           org_id=org.id, ref="ghost-hands/g77")
+        pid = await _ready(c.as_(o), [{"platform": "instagram", "account_id": ig.id, "options": {}, "scheduled_at": later}],
+                           ref="ghost-hands/g77")
         s = _service(c.http)
         for q in ("?ref_prefix=ghost-hands/", "?ref=ghost-hands/g77", ""):
             rows = (await s.get(f"/api/cm/posts{q}")).json()
-            assert [p["id"] for p in rows] == [pid] and rows[0]["org_id"] == org.id, q
+            assert [p["id"] for p in rows] == [pid] and rows[0]["org_id"] == -o.id, q
         # Session web sans org_id : espace perso seulement (inchangé).
         s.headers.pop("Authorization")
         assert (await c.as_(u).get("/api/cm/posts")).json() == []

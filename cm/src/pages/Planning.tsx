@@ -8,6 +8,7 @@ import { NoAccount, useNoAccount } from '../components/NoAccount'
 import { ExampleWeek, PlanningNudge } from '../components/StartChecklist'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { PlanRow, PublicationSheet, useGroupOf, type Group_ } from './PlanningParts'
+import { usePlanningMenu } from './PlanningMenu'
 import { Link, useLocation } from 'react-router-dom'
 import {
   cancelTarget, getCalendar, patchTarget, publishNow, retryTarget, PLATFORM_LABEL,
@@ -21,26 +22,69 @@ import { useLoad, useRole, useSession } from '../session'
 import { t, locale } from '../i18n'
 
 type View = 'agenda' | 'day' | 'week' | 'month'
-/** Filtre d'état : action = échec ou brouillon TikTok à publier dans l'app (ce qui vous attend) ; done = publiée ;
- *  planned = programmée ou en cours d'envoi (rien à faire). Même règles que mobile/src/features/planning/calendar.ts. */
-type Kind = 'all' | 'action' | 'done' | 'planned'
-const KINDS: Kind[] = ['all', 'action', 'done', 'planned']
-const KIND_KEY = 'cm.planning.status.v2'   // .v2 : filtre remis à « Tout » une fois (01/12/2026)
+/** Filtre d'état, à choix multiple (aucun coché = tout) : failed = échec ; app = brouillon TikTok ou publication à
+ *  finir à la main (dans l'app de la plateforme) ; done = publiée ; planned = non publiée (programmée ou en cours
+ *  d'envoi, rien à faire). Mêmes règles que mobile/src/features/planning/calendar.ts. */
+type Kind = 'failed' | 'app' | 'done' | 'planned'
+const KINDS: Kind[] = ['failed', 'app', 'done', 'planned']
+const KIND_LABEL: Record<Kind, string> = { failed: 'Échec', app: 'À finir dans l’app', done: 'Publié', planned: 'Non publié' }
+const KIND_KEY = 'cm.planning.status.v3'   // .v3 : liste JSON (choix multiple, 03/12/2026) ; .v2 relu une fois
 
 const isPlanned = (i: CalendarItem) => i.kind === 'target' && i.status !== 'PUBLISHED'   // brouillon TikTok : encore à publier
 const itemKey = (i: CalendarItem) => `${i.kind}-${i.id}`
-const needsAction = (i: CalendarItem) => i.kind === 'target' && (i.status === 'FAILED' || i.status === 'INBOX')
+const needsAction = (i: CalendarItem) => i.kind === 'target' && (i.status === 'FAILED' || i.status === 'INBOX' || i.status === 'MANUAL')
 const matchesKind = (i: CalendarItem, k: Kind) =>
-  k === 'all' || (k === 'action' ? needsAction(i) : k === 'done' ? !isPlanned(i) : isPlanned(i) && !needsAction(i))
-/** Garde les publications dont au moins une plateforme correspond (toutes ses plateformes restent affichées). */
-function byKind(list: CalendarItem[], k: Kind): CalendarItem[] {
-  if (k === 'all') return list
+  k === 'failed' ? i.kind === 'target' && i.status === 'FAILED'
+    : k === 'app' ? i.kind === 'target' && (i.status === 'INBOX' || i.status === 'MANUAL')
+    : k === 'done' ? !isPlanned(i) : isPlanned(i) && !needsAction(i)
+/** Garde les publications dont au moins une plateforme correspond à l'un des états cochés (toutes ses plateformes
+ *  restent affichées). Aucun coché : tout. */
+function byKind(list: CalendarItem[], ks: Kind[]): CalendarItem[] {
+  if (!ks.length) return list
   const keyOf = (i: CalendarItem) => i.group || itemKey(i)
-  const hit = new Set(list.filter(i => matchesKind(i, k)).map(keyOf))
+  const hit = new Set(list.filter(i => ks.some(k => matchesKind(i, k))).map(keyOf))
   return list.filter(i => hit.has(keyOf(i)))
 }
-function storedKind(): Kind {
-  try { const v = localStorage.getItem(KIND_KEY) as Kind | null; return v && KINDS.includes(v) ? v : 'all' } catch { return 'all' }
+function storedKinds(): Kind[] {
+  try {
+    const raw = localStorage.getItem(KIND_KEY)
+    if (raw) { const v = JSON.parse(raw); return Array.isArray(v) ? KINDS.filter(k => v.includes(k)) : [] }
+    const old = localStorage.getItem('cm.planning.status.v2')
+    return old === 'action' ? ['failed', 'app'] : old === 'done' ? ['done'] : old === 'planned' ? ['planned'] : []
+  } catch { return [] }
+}
+
+/** Choix multiple des états (bouton + liste de cases). */
+function StatusFilter({ value, onChange }: { value: Kind[]; onChange: (v: Kind[]) => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
+  }, [open])
+  const label = value.length ? value.map(k => t(KIND_LABEL[k])).join(', ') : t('Tout')
+  const toggle = (k: Kind) => onChange(value.includes(k) ? value.filter(x => x !== k) : KINDS.filter(x => x === k || value.includes(x)))
+  return (
+    <div ref={box} className="status-filter">
+      <button type="button" className={`btn btn-sm${value.length ? ' is-on' : ''}`} aria-haspopup="true" aria-expanded={open}
+              aria-label={t('État : {label}', { label })} onClick={() => setOpen(o => !o)}>
+        <span className="ellipsis">{label}</span><Icon name="down" size={14} />
+      </button>
+      {open && (
+        <div className="menu-pop status-pop" role="group" aria-label={t('États affichés')}>
+          {KINDS.map(k => (
+            <label key={k} className="menu-item check-item">
+              <input type="checkbox" checked={value.includes(k)} onChange={() => toggle(k)} />{t(KIND_LABEL[k])}
+            </label>
+          ))}
+          <button type="button" className="menu-item" disabled={!value.length} onClick={() => { onChange([]); setOpen(false) }}>{t('Tout afficher')}</button>
+        </div>
+      )}
+    </div>
+  )
 }
 
 function range(view: View, anchor: Date): [Date, Date] {
@@ -90,8 +134,8 @@ export default function Planning() {
   const [anchor, setAnchor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => dayKey(new Date()))
   const [platforms, setPlatforms] = useState<Platform[]>([])
-  const [kind, setKindState] = useState<Kind>(storedKind)
-  const setKind = (k: Kind) => { setKindState(k); try { localStorage.setItem(KIND_KEY, k) } catch { /* stockage refusé */ } }
+  const [kind, setKindState] = useState<Kind[]>(storedKinds)
+  const setKind = (k: Kind[]) => { setKindState(k); try { localStorage.setItem(KIND_KEY, JSON.stringify(k)) } catch { /* stockage refusé */ } }
   const [openGroup, setOpenGroup] = useState<Group | null>(null)
   const groupOf = useGroupOf()
   useEffect(() => { setView(v => (desktop && v === 'agenda' ? 'week' : !desktop && (v === 'week' || v === 'day') ? 'agenda' : v)) }, [desktop])
@@ -103,6 +147,8 @@ export default function Planning() {
   const [search, setSearch] = useState('')
   useEffect(() => { const t = setTimeout(() => setSearch(input.trim()), 300); return () => clearTimeout(t) }, [input])
   const found = useLoad(s => (search ? getCalendar(s, addDays(new Date(), -365), addDays(new Date(), 180), search) : Promise.resolve(null)), [search])
+  // Menu d'actions des cartes (« ⋯ », clic droit, clavier) : un seul ouvert à la fois ; planning relu après chaque action.
+  const plan = usePlanningMenu({ onOpen: g => setOpenGroup(g as Group), onChanged: () => { cal.reload(); if (search) found.reload() } })
   const filters = (list: CalendarItem[]) => byKind(list
     .filter(i => !(i.kind === 'target' && i.status === 'CANCELLED'))
     .filter(i => !platforms.length || platforms.includes(i.platform)), kind)
@@ -177,14 +223,14 @@ export default function Planning() {
         </div>
         {list.length === 0
           ? <p className="tiny muted" style={{ padding: '2px 2px 4px' }}>{date < today && !sameDay(date, today) ? t('Aucune publication') : t('Rien de prévu')}</p>
-          : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} />)}
+          : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />)}
       </section>
     )
   }
 
   if (noAccount) return (
     <>
-      <div className="page-head"><div><h1>{t('Planning')}</h1><p>{t('Ce qui est parti, avec ses chiffres, et ce qui va partir.')}</p></div></div>
+      <div className="page-head"><div><h1>{t('Planning')}</h1></div></div>
       <NoAccount title={t('Connectez votre premier compte')} icon="calendar">
         {t('Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube, Instagram, Threads et Facebook, et ce qui va partir. Connectez un compte pour le remplir.')}
       </NoAccount>
@@ -196,13 +242,13 @@ export default function Planning() {
       <div className="page-head">
         <div>
           <h1>{t('Planning')}</h1>
-          <p>{t('Ce qui est parti, avec ses chiffres, et ce qui va partir.')}</p>
         </div>
         <Seg label={t('Affichage')} value={view} onChange={setView}
              options={desktop ? [['day', t('Jour')], ['week', t('Semaine')], ['month', t('Mois')]] : [['agenda', t('Agenda')], ['month', t('Mois')]]} />
       </div>
 
       {flash && <Msg kind="ok">{flash}</Msg>}
+      {plan.notice}
       {!search && <PlanningNudge />}
 
       <div className="cal-toolbar">
@@ -214,12 +260,7 @@ export default function Planning() {
         </div>
         <div className="cal-search"><SearchBox value={input} onChange={setInput} label={t('Rechercher une vidéo')} placeholder={t('Rechercher (titre, légende)')} /></div>
         <div className="row" style={{ gap: 8 }}>
-          <select className="select select-sm" aria-label={t('Afficher')} value={kind} onChange={e => setKind(e.target.value as Kind)}>
-            <option value="all">{t('Tout')}</option>
-            <option value="action">{t('Action requise')}</option>
-            <option value="done">{t('Publié')}</option>
-            <option value="planned">{t('Non publié')}</option>
-          </select>
+          <StatusFilter value={kind} onChange={setKind} />
           <button type="button" className="btn icon-btn btn-sm only-desktop" aria-label={t('Actualiser')} onClick={cal.reload}><Icon name="refresh" /></button>
         </div>
       </div>
@@ -242,7 +283,7 @@ export default function Planning() {
           {results.map(([k, list]) => (
             <section key={k} className="agenda-day" aria-label={new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}>
               <div className="agenda-day-head"><h2>{cap(new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }))}</h2></div>
-              {groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} />)}
+              {groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />)}
             </section>
           ))}
         </section>
@@ -305,7 +346,7 @@ export default function Planning() {
                   <DayStats d={stats.get(k)} />
                 </div>
                 {list.length === 0 ? <p className="tiny faint">{past ? t('Aucune publication') : t('Rien de prévu')}</p>
-                  : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} />)}
+                  : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />)}
                 {!past && <Link to="/nouvelle" className="btn btn-sm btn-ghost" style={{ marginTop: 'auto', color: 'var(--muted)' }}><Icon name="plus" size={16} />{t('Programmer')}</Link>}
               </section>
             )
@@ -344,19 +385,19 @@ export default function Planning() {
         </div>
       )}
 
-      {!search && cal.data && items.length === 0 && view !== 'month' && kind !== 'all' && (
+      {!search && cal.data && items.length === 0 && view !== 'month' && kind.length > 0 && (
         <Empty title={t('Rien pour ce filtre sur cette période')} icon="calendar">
-          <button type="button" className="btn btn-sm" onClick={() => setKind('all')}>{t('Tout afficher')}</button>
+          <button type="button" className="btn btn-sm" onClick={() => setKind([])}>{t('Tout afficher')}</button>
         </Empty>
       )}
-      {!search && cal.data && items.length === 0 && view !== 'month' && kind === 'all' && (
+      {!search && cal.data && items.length === 0 && view !== 'month' && kind.length === 0 && (
         <Empty title={t('Rien sur cette période')} icon="calendar">
           <p style={{ marginBottom: 14 }}>{t('Les vidéos publiées sur vos comptes apparaissent ici après le relevé des chiffres ; programmez la suite depuis Chapote.')}</p>
           <Link className="btn btn-primary" to="/nouvelle"><Icon name="plus" size={16} />{t('Nouvelle publication')}</Link>
         </Empty>
       )}
 
-      <p className="tiny muted">{t('Heures dans votre fuseau ({zone}). Une ligne par vidéo : ses plateformes sont en logos ; touchez-la pour le détail de chaque compte.', { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}</p>
+      {plan.view}
       {openGroup && <PublicationSheet g={openGroup} group={groupOf(openGroup.items)} onClose={() => setOpenGroup(null)}
                                       onChanged={() => { setOpenGroup(null); cal.reload() }} />}
     </>

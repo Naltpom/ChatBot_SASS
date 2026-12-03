@@ -10,33 +10,50 @@ import {
 } from '../../lib/api'
 import { fmtDateTime, num } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
+import { useSession } from '../../lib/session'
+import { confirmationOf, planningActions, shownMetrics, type PlanningSubject } from '../../core/planning-actions.ts'
 import { Button, Field, Icon, Msg, PlatformLogo, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { STATE_LABEL, stateOf, type TargetItem } from './calendar'
 import { apiUrl, openLink, useAuthHeaders } from './media'
 import { Image } from 'expo-image'
-import { diffsOf, editableText, linkOk, LINK_EXAMPLE, manualTexts } from './sheet'
+import { diffsOf, editableText, editMultiline, linkOk, LINK_EXAMPLE, manualTexts } from './sheet'
 import { DateTimeField } from './ui'
 import { showDialog } from '../../ui/dialog'
 
-/** Demande une confirmation (Oui / Non). */
-export const confirm = (title: string, message: string, ok: string, destructive = false) =>
+/** Demande une confirmation (bouton `ok` / « Non », ou `cancel` s'il est donné, déjà traduit). */
+export const confirm = (title: string, message: string, ok: string, destructive = false, cancel?: string) =>
   new Promise<boolean>(resolve => showDialog(title, message, [
-    { text: t('Non'), style: 'cancel', onPress: () => resolve(false) },
+    { text: cancel ?? t('Non'), style: 'cancel', onPress: () => resolve(false) },
     { text: ok, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
   ], { cancelable: true, onDismiss: () => resolve(false) }))
 
 type Act = (fn: () => Promise<unknown>, ask?: { title: string; message: string; ok: string; destructive?: boolean }) => Promise<void>
 
-export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit, targets = [], trial }: {
+/** Confirmation de « Publier maintenant » pour une seule cible : la même phrase par nature que le menu du planning
+ *  (« L’image part tout de suite sur Threads. Impossible de l’annuler ensuite. »). */
+function publishNowAsk(item: TargetItem, kind: string | null | undefined) {
+  const subject: PlanningSubject = { postId: item.post_id, kind: kind ?? 'video', targets: [item] }
+  const a = planningActions(subject, { canEdit: true }).find(x => x.id === 'publishNow')
+  const c = a ? confirmationOf(a, subject, t) : null
+  return c ? { title: c.title, message: c.message, ok: c.confirmLabel } : { title: t('Publier maintenant ?'), message: '', ok: t('Publier') }
+}
+
+export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit, targets = [], trial, kind }: {
   item: CalendarItem; common: string; open: boolean; onToggle: () => void; onChanged: () => void; canEdit: boolean; targets?: Target[]
   /** Reel d'essai Instagram : numéro de la version parmi celles du post. */
   trial?: { n: number; total: number }
+  /** Nature de la publication (Post.kind ; absente : vidéo) : phrases de confirmation et de « publier soi-même ». */
+  kind?: string | null
 }) {
   const { c } = useTheme()
+  const { config } = useSession()
   const headers = useAuthHeaders()
   const st = stateOf(item)
   const inbox = item.kind === 'target' && item.status === 'INBOX'
+  // À publier à la main (publication programmée coupée pour la plateforme, Administration → Diffusion) : la fiche
+  // s'ouvre sur « Publier moi-même » (textes à copier, « Publié dans l'app »), comme un brouillon TikTok.
+  const byHand = item.kind === 'target' && item.status === 'MANUAL'
   const [editing, setEditing] = useState(false)
   const [manual, setManual] = useState(false)
   const [linkEdit, setLinkEdit] = useState(false)
@@ -53,11 +70,11 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   }
   const diffs = diffsOf(item, common)
   const when = item.kind === 'target' ? (item.published_at || item.scheduled_at) : item.at
-  const stateColor = inbox ? c.warn : st === 'failed' ? c.danger : st === 'done' ? c.ok : c.muted
+  const stateColor = inbox || byHand ? c.warn : st === 'failed' ? c.danger : st === 'done' ? c.ok : c.muted
   const name = PLATFORM_LABEL[item.platform]
-  const sub = t(inbox ? '{account} · brouillon envoyé {date}' : st === 'planned' ? '{account} · prévue {date}' : '{account} · publiée {date}',
+  const sub = t(inbox ? '{account} · brouillon envoyé {date}' : byHand ? '{account} · à publier depuis {date}' : st === 'planned' ? '{account} · prévue {date}' : '{account} · publiée {date}',
     { account: item.account_name || name, date: fmtDateTime(when) })
-  const stateText = inbox ? t('À publier dans l’app') : t(STATE_LABEL[st])
+  const stateText = inbox ? t('À publier dans l’app') : byHand ? t('À publier à la main') : t(STATE_LABEL[st])
   return (
     <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: st === 'failed' ? 1.5 : StyleSheet.hairlineWidth * 2,
       borderColor: st === 'failed' ? c.danger : c.border, overflow: 'hidden' }}>
@@ -90,7 +107,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
             </Pressable>
           ) : null}
           {published && canEdit ? (linkEdit
-            ? <LinkEdit target={published} busy={busy} act={act} onDone={() => setLinkEdit(false)} />
+            ? <LinkEdit target={published} busy={busy} act={act} onDone={() => setLinkEdit(false)} video={!kind || kind === 'video'} />
             : <Pressable onPress={() => setLinkEdit(true)} disabled={busy} accessibilityRole="button"
                 style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
                 <Icon name="edit" size={16} color={c.accent} /><Txt bold color={c.accent}>{published.url ? t('Modifier le lien') : t('Ajouter le lien')}</Txt>
@@ -106,29 +123,35 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
             </View>
           ) : item.kind === 'target' && !inbox ? <Txt small muted>{t('Rien de propre à {name} : texte commun.', { name })}</Txt> : null}
           {item.kind === 'video' ? (
+            // Chiffres que l'API relève pour cette plateforme (Facebook : ni partages ni enregistrements) ; vues et
+            // j'aime pas encore connus : « — » ; commentaires, partages, enregistrements pas encore relevés : masqués.
             <Row gap={14} wrap>
-              <Txt small><Txt small bold>{num(item.views)}</Txt> {t('vues')}</Txt>
-              <Txt small><Txt small bold>{num(item.likes)}</Txt> {t('j’aime')}</Txt>
-              {item.comments != null ? <Txt small><Txt small bold>{num(item.comments)}</Txt> {t('comm.')}</Txt> : null}
-              {item.shares != null ? <Txt small><Txt small bold>{num(item.shares)}</Txt> {t('partages')}</Txt> : null}
-              {item.saves != null ? <Txt small><Txt small bold>{num(item.saves)}</Txt> {t('enreg.')}</Txt> : null}
+              {shownMetrics(item.platform, item, config?.stats_metrics?.[item.platform]).map(m => (
+                <Txt key={m.metric} small><Txt small bold>{num(m.value)}</Txt> {t(m.label)}</Txt>
+              ))}
             </Row>
           ) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
           {item.kind === 'target' && editing ? <EditInline item={item} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} /> : null}
-          {item.kind === 'target' && !editing && (inbox || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual))
-            ? <ManualBox item={item as TargetItem} common={common} busy={busy} act={act} canEdit={canEdit}
+          {item.kind === 'target' && !editing && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual))
+            ? <ManualBox item={item as TargetItem} common={common} busy={busy} act={act} canEdit={canEdit} video={!kind || kind === 'video'}
                 onClose={item.status === 'SCHEDULED' ? () => setManual(false) : undefined} /> : null}
           {item.kind === 'target' && canEdit && !editing && !inbox ? (
             <Row gap={8} wrap>
               {item.status === 'SCHEDULED' ? <Button small icon="clock" title={t('Changer l’heure ou le texte')} disabled={busy} onPress={() => setEditing(true)} /> : null}
               {item.status === 'SCHEDULED' ? (
                 <Button small icon="bolt" title={t('Publier maintenant')} disabled={busy}
-                  onPress={() => act(() => publishNow(item.id), { title: t('Publier maintenant ?'), message: t('La vidéo part tout de suite sur {name}.', { name }), ok: t('Publier') })} />
+                  onPress={() => act(() => publishNow(item.id), publishNowAsk(item, kind))} />
               ) : null}
               {item.status === 'SCHEDULED' && !manual ? <Button small icon="copy" title={t('Publier moi-même')} disabled={busy} onPress={() => setManual(true)} /> : null}
               {item.can_retry ? <Button small kind="primary" icon="refresh" title={t('Réessayer')} disabled={busy} onPress={() => act(() => retryTarget(item.id))} /> : null}
             </Row>
+          ) : null}
+          {item.kind === 'target' && canEdit && !editing && byHand && item.can_cancel ? (
+            <View style={{ alignItems: 'flex-end', marginTop: space.sm }}>
+              <Button small kind="danger" title={t('Retirer du planning')} disabled={busy}
+                onPress={() => act(() => cancelTarget(item.id), { title: t('Retirer du planning ?'), message: t('Elle ne sera plus proposée à publier sur {name}.', { name }), ok: t('Retirer'), destructive: true })} />
+            </View>
           ) : null}
           {item.kind === 'target' && canEdit && !editing && !inbox && item.can_edit ? (
             // Action destructive à l'écart des actions principales (loi de Fitts) : plus petite, seule, en rouge.
@@ -145,7 +168,9 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
 
 /** Publier soi-même : textes à copier, « Publié » (lien facultatif). Brouillon TikTok : aussi « Renvoyer le brouillon ».
  *  Pour une publication ratée (ouverte d'office) ou prévue (repliée derrière « Publier moi-même »). */
-function ManualBox({ item, common, busy, act, canEdit, onClose }: { item: TargetItem; common: string; busy: boolean; act: Act; canEdit: boolean; onClose?: () => void }) {
+function ManualBox({ item, common, busy, act, canEdit, onClose, video = true }: { item: TargetItem; common: string; busy: boolean; act: Act; canEdit: boolean; onClose?: () => void
+  /** Publication vidéo (sinon image, texte, carrousel : textes neutres). */
+  video?: boolean }) {
   const { c } = useTheme()
   const inbox = item.status === 'INBOX'
   const name = PLATFORM_LABEL[item.platform]
@@ -161,9 +186,12 @@ function ManualBox({ item, common, busy, act, canEdit, onClose }: { item: Target
   const done = (url?: string) => inbox ? markPublished(item.id, url) : publishedByHand(item.id, url)
   return (
     <View style={{ gap: space.md }}>
-      {inbox
+      {item.status === 'MANUAL' && video
+        ? <Txt small>{t('C’est l’heure : téléchargez la vidéo et la miniature (en haut de la fiche), copiez le texte, publiez dans {name}, puis revenez ici.', { name })}</Txt>
+        : inbox
         ? <Txt small>{t('La vidéo est dans vos brouillons TikTok,')} <Txt small bold>{t('sans légende')}</Txt>{t(' : ouvrez l’app, collez la légende, publiez, puis revenez ici.')}</Txt>
-        : <Txt small>{t('Copiez le texte, publiez la vidéo vous-même dans {name}, puis revenez ici.', { name })}</Txt>}
+        : <Txt small>{video ? t('Copiez le texte, publiez la vidéo vous-même dans {name}, puis revenez ici.', { name })
+            : t('Copiez le texte, publiez vous-même dans {name}, puis revenez ici.', { name })}</Txt>}
       {texts.map(([k, v]) => (
         <View key={k} style={{ gap: 6 }}>
           <Txt small muted>{t(k)}</Txt>
@@ -174,7 +202,7 @@ function ManualBox({ item, common, busy, act, canEdit, onClose }: { item: Target
       ))}
       {!canEdit ? null : asking ? (
         <View style={{ gap: space.sm }}>
-          <Field label={t('Lien de la vidéo {name} (facultatif)', { name })} value={link} onChangeText={setLink} keyboardType="url" autoCapitalize="none" autoCorrect={false}
+          <Field label={video ? t('Lien de la vidéo {name} (facultatif)', { name }) : t('Lien de la publication {name} (facultatif)', { name })} value={link} onChangeText={setLink} keyboardType="url" autoCapitalize="none" autoCorrect={false}
             placeholder={LINK_EXAMPLE[item.platform] ?? 'https://…'} error={ok ? null : t('Collez un lien {name} (ou laissez vide).', { name })} />
           <Row gap={8}>
             <Button small kind="primary" icon="check" title={t('Marquer publiée')} disabled={busy || !ok} onPress={() => act(() => done(link.trim() || undefined))} />
@@ -193,7 +221,8 @@ function ManualBox({ item, common, busy, act, canEdit, onClose }: { item: Target
             ? t('« Publié dans l’app » : collez le lien de la vidéo si vous l’avez. « Renvoyer » : si le brouillon a été supprimé dans TikTok.')
             : item.status === 'SCHEDULED'
               ? t('« Publié dans l’app » : collez le lien si vous l’avez. La publication prévue est alors retirée, rien ne partira en double.')
-              : t('« Publié dans l’app » : collez le lien de la vidéo si vous l’avez.')}</Txt>
+              : video ? t('« Publié dans l’app » : collez le lien de la vidéo si vous l’avez.')
+                : t('« Publié dans l’app » : collez le lien de la publication si vous l’avez.')}</Txt>
         </View>
       )}
     </View>
@@ -201,14 +230,14 @@ function ManualBox({ item, common, busy, act, canEdit, onClose }: { item: Target
 }
 
 /** Lien d'une publication publiée, corrigé ou retiré (vide). */
-function LinkEdit({ target, busy, act, onDone }: { target: Target; busy: boolean; act: Act; onDone: () => void }) {
+function LinkEdit({ target, busy, act, onDone, video = true }: { target: Target; busy: boolean; act: Act; onDone: () => void; video?: boolean }) {
   const name = PLATFORM_LABEL[target.platform]
   const [link, setLink] = useState(target.url || '')
   const ok = linkOk(target.platform, link)
   const save = () => act(async () => { await fixLink(target.id, link.trim()); onDone() })   // erreur : le champ reste ouvert
   return (
     <View style={{ gap: space.sm }}>
-      <Field label={t('Lien de la vidéo {name} (vide pour le retirer)', { name })} value={link} onChangeText={setLink} keyboardType="url" autoCapitalize="none" autoCorrect={false}
+      <Field label={video ? t('Lien de la vidéo {name} (vide pour le retirer)', { name }) : t('Lien de la publication {name} (vide pour le retirer)', { name })} value={link} onChangeText={setLink} keyboardType="url" autoCapitalize="none" autoCorrect={false}
         placeholder={LINK_EXAMPLE[target.platform] ?? 'https://…'} error={ok ? null : t('Collez un lien {name} (ou laissez vide).', { name })} autoFocus />
       <Row gap={8}>
         <Button small kind="primary" icon="check" title={t('Enregistrer le lien')} disabled={busy || !ok}
@@ -235,7 +264,7 @@ function EditInline({ item, onDone, onCancel }: { item: TargetItem; onDone: () =
     <View style={{ gap: space.md }}>
       <DateTimeField label={t('Nouvelle heure')} value={when} onChange={setWhen} minimumDate={new Date()} />
       {edit ? (
-        <Field label={t(edit.label)} value={text} onChangeText={setText} maxLength={edit.max} multiline={edit.label !== 'Titre YouTube'}
+        <Field label={t(edit.label)} value={text} onChangeText={setText} maxLength={edit.max} multiline={editMultiline(item.platform)}
           hint={`${text.length.toLocaleString(locale())} / ${edit.max.toLocaleString(locale())}`} />
       ) : null}
       {err ? <Msg kind="err">{err}</Msg> : null}

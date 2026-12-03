@@ -1,14 +1,21 @@
 // Un commentaire (page Commentaires, fiche vidéo). Sobre : avatar, @pseudo, plateforme et heure,
-// le texte ; une action visible (Répondre, et Réponse privée sur Instagram et Facebook), le reste dans « … ».
+// le texte ; actions visibles (Répondre, Réponse privée sur Instagram et Facebook, « Lu »), le reste dans « … ».
 // La réponse s'ouvre sous le commentaire ; envoyée, elle s'affiche en bulle « Vous ».
+// Étiquettes (docs/CM_FLAGS.md) : leurs puces sous le texte et « Étiquettes… » dans « … » (components/Flags.tsx).
+// Deux statuts : « Traité interface » (`status` : Lu, Répondu… changé par une personne ou par cm) et « Traité MCP »
+// (`agent` : un agent du jeton de service ou du MCP l'a traité), affiché en petite mention. État du mot-clé (`keyword`).
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, type Comment } from '../api'
+import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
+import { can, cmPlatform, commentUrl } from '../platforms'
 import { PlatformLogo } from './PlatformLogo'
-import { fmtAgo } from '../format'
+import { fmtAgo, fmtDateTime, fmtDayTime } from '../format'
 import { useSession } from '../session'
 import { Icon, Msg } from './ui'
 import { confirmDialog } from './confirm'
+import { FlagChips, FlagDialog, useFlagsOn } from './Flags'
+import { agentText, keywordStateText } from './keyword-text'
+import { keepListFields } from './comment-merge'
 import { t } from '../i18n'
 
 const TINTS = [['#DBEAFE', '#1E3A8A'], ['#FFEDD5', '#9A3412'], ['#DCFCE7', '#166534'], ['#F3E8FF', '#6B21A8'], ['#FCE7F3', '#9D174D']]
@@ -18,7 +25,7 @@ function tint(name: string | null) {
   return TINTS[h % TINTS.length]
 }
 const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')
-const STATUS_LABEL: Record<string, string> = { replied: 'Répondu', contacted: 'Contacté', hidden: 'Masqué', ignored: 'Traité' }
+const STATUS_LABEL: Record<string, string> = { replied: 'Répondu', contacted: 'Contacté', hidden: 'Masqué', ignored: 'Lu' }
 
 export function MoreMenu({ items }: { items: { label: string; onClick?: () => void; href?: string; danger?: boolean }[] }) {
   const [open, setOpen] = useState(false)
@@ -50,8 +57,10 @@ export function MoreMenu({ items }: { items: { label: string; onClick?: () => vo
   )
 }
 
-/** Contexte d'un commentaire dans le fil : plateforme, compte, vidéo (lien vers sa fiche). */
+/** Contexte d'un commentaire dans le fil : le compte (en entier) et le lien vers le commentaire chez la plateforme
+ *  (son app si elle est installée), puis la vidéo dessous (lien vers sa fiche). */
 function Context({ c }: { c: Comment }) {
+  const url = commentUrl(c)
   const video = (
     <>
       {c.video_thumb ? <img className="cctx-thumb" src={c.video_thumb} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}
@@ -60,9 +69,12 @@ function Context({ c }: { c: Comment }) {
   )
   return (
     <div className="cctx">
-      <PlatformLogo platform={c.platform} size={14} />
-      <span className="strong ellipsis" style={{ maxWidth: '40%' }}>{c.account_name || PLATFORM_LABEL[c.platform]}</span>
-      <span aria-hidden="true">·</span>
+      <div className="cctx-acc">
+        <PlatformLogo platform={c.platform} size={14} />
+        <span className="strong cctx-name">{c.account_name || PLATFORM_LABEL[c.platform]}</span>
+        {url && <a className="cctx-open" href={url} target="_blank" rel="noreferrer"
+                   title={t('Voir le commentaire sur {platform}', { platform: PLATFORM_LABEL[c.platform] })}>{t('Voir')}<Icon name="external" size={13} /></a>}
+      </div>
       {c.video_id ? <Link className="cctx-video" to={`/videos/${c.video_id}`}>{video}</Link> : <span className="cctx-video">{video}</span>}
     </div>
   )
@@ -92,32 +104,50 @@ function Thread({ c }: { c: Comment }) {
   )
 }
 
-export function CommentCard({ c, onChanged, canEdit, template, feed }:
+export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed, noRead, openReply }:
   { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string
+    /** Liste « À contacter » : références sans valeur pour cette publication (rien à copier ni à envoyer). */
+    missingRefs?: string[]
     /** Fil de la page Commentaires : affiche plateforme, compte et vidéo, et la conversation d'une réponse. */
-    feed?: boolean }) {
+    feed?: boolean
+    /** Tri « Un par un » : « Lu » est un gros bouton à part, pas sur la carte. */
+    noRead?: boolean
+    /** Change de valeur → ouvre la zone de réponse (raccourci R du tri « Un par un »). */
+    openReply?: number }) {
   const { orgOf } = useSession()
   const org = orgOf(c.platform, c.account_id)
+  // Réponse d'une action : sans état du mot-clé, références ni message de « À contacter » (repris de la carte).
+  const changed = (n: Comment | null) => onChanged(n && keepListFields(c, n))
   const [mode, setMode] = useState<'reply' | 'private' | null>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
+  const [flagging, setFlagging] = useState(false)
+  const flagsOn = useFlagsOn()
   const keyword = template !== undefined
-  const personal = (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
-  const canPrivate = c.can_private_reply ?? ((c.platform === 'instagram' || c.platform === 'facebook') && !c.private_replied_at)
+  const blocked = !!missingRefs?.length
+  // « À contacter » : le serveur n'a pas de message à envoyer sans référence manquante → trop long une fois rempli.
+  const tooLong = keyword && c.message === null && !blocked
+  const personal = blocked ? '' : (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
+  const canPrivate = c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)
+  // Sans commentaires par l'API (TikTok) : ni masquer ni répondre ici, un lien pour répondre dans l'app. Plateforme
+  // inconnue (absente du registre) : traitée comme lisible, comme l'ancien code (`platform !== 'tiktok'`).
+  const readable = can(c.platform, 'comments', true), inApp = cmPlatform(c.platform)?.replyInApp
   const [bg, fg] = tint(c.author)
   const run = async (fn: () => Promise<Comment>) => {
     setBusy(true); setErr('')
-    try { onChanged(await fn()); setMode(null); setText('') } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
+    try { changed(await fn()); setMode(null); setText(''); refreshUnread() } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
+  useEffect(() => { if (openReply && readable && canEdit && c.status !== 'replied') { setMode('reply'); setText('') } }, [openReply]) // eslint-disable-line react-hooks/exhaustive-deps
   const copy = async () => {
     try { await navigator.clipboard.writeText(personal); setCopied(true); window.setTimeout(() => setCopied(false), 1500) }
     catch { setErr(t('Copie impossible : sélectionnez le message à la main.')) }
   }
   const more = [
-    ...(c.status === 'new' && c.platform !== 'tiktok' ? [{ label: t('Masquer le commentaire'), danger: true, onClick: async () => { if (await confirmDialog({ message: t('Masquer ce commentaire pour tout le monde ?'), confirmLabel: t('Masquer'), danger: true })) run(() => commentAction(org, c.id, 'hide')) } }] : []),
-    ...(c.status === 'new' ? [{ label: keyword ? t('Marquer comme contacté') : t('Marquer comme traité'), onClick: () => run(() => commentAction(org, c.id, keyword ? 'contacted' : 'ignore')) }] : []),
+    ...(flagsOn && !c.own && readable ? [{ label: t('Étiquettes…'), onClick: () => setFlagging(true) }] : []),
+    ...(c.status === 'new' && readable ? [{ label: t('Masquer le commentaire'), danger: true, onClick: async () => { if (await confirmDialog({ message: t('Masquer ce commentaire pour tout le monde ?'), confirmLabel: t('Masquer'), danger: true })) run(() => commentAction(org, c.id, 'hide')) } }] : []),
+    ...(c.status === 'new' && keyword ? [{ label: t('Marquer comme contacté'), onClick: () => run(() => commentAction(org, c.id, 'contacted')) }] : []),
     ...(c.status !== 'new' ? [{ label: t('Remettre à traiter'), onClick: () => run(() => commentAction(org, c.id, 'reopen')) }] : []),
     ...(c.profile_url ? [{ label: t('Ouvrir le profil'), href: c.profile_url }] : []),
   ]
@@ -128,26 +158,36 @@ export function CommentCard({ c, onChanged, canEdit, template, feed }:
         {feed && <Context c={c} />}
         <div className="ccard-head">
           {c.profile_url ? <a className="strong" href={c.profile_url} target="_blank" rel="noreferrer">@{c.author}</a> : <span className="strong">{c.author || t('Anonyme')}</span>}
-          <span className="muted">{PLATFORM_LABEL[c.platform]} · {fmtAgo(c.published_at)}{c.count && c.count > 1 ? ` · ${t('{n} commentaires', { n: c.count })}` : ''}</span>
+          <span className="muted">{feed ? '' : `${PLATFORM_LABEL[c.platform]} · `}<time dateTime={c.published_at || undefined} title={c.published_at ? fmtAgo(c.published_at) : undefined}>{fmtDayTime(c.published_at)}</time>{c.count && c.count > 1 ? ` · ${t('{n} commentaires', { n: c.count })}` : ''}</span>
         </div>
         {feed && c.parent_id && <span className="tiny muted">{t('Réponse à un commentaire')}</span>}
         <p className="ccard-text">{c.text}</p>
+        {flagsOn && <FlagChips c={c} org={org} canEdit={canEdit} onChanged={changed} />}
         {feed && c.parent_id && <Thread c={c} />}
         {c.reply_text && <div className="ccard-reply"><b>{t('Vous')}</b><span>{c.reply_text}</span></div>}
         {c.status !== 'new' && STATUS_LABEL[c.status] && !c.pending && <span className="tiny" style={{ color: 'var(--ok, #166534)' }}>{t(STATUS_LABEL[c.status])}</span>}
         {c.pending && <span className="tiny muted">{t('Envoi en cours par la routine…')}</span>}
+        {c.agent && (
+          <span className="tiny muted ccard-agent" title={[fmtDateTime(c.agent.processed_at), c.agent.note].filter(Boolean).join(' · ')}>{agentText(c.agent)}</span>
+        )}
+        {c.keyword && !keyword && <span className="tiny muted">{t('Mot-clé : {state}', { state: keywordStateText(c.keyword.state) })}</span>}
+        {blocked && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : la publication n’a pas de valeur pour {keys}.', { keys: missingRefs!.map(k => `{${k}}`).join(', ') })}</span>}
+        {tooLong && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : message trop long une fois rempli.')}</span>}
         {c.error && <Msg kind="err">{c.error}</Msg>}
         {err && <Msg kind="err">{err}</Msg>}
         {canEdit && !c.pending && (
           <div className="ccard-actions">
-            {c.platform !== 'tiktok' && c.status !== 'replied' && !keyword &&
+            {readable && c.status !== 'replied' && !keyword &&
               <button type="button" className="linkbtn" aria-expanded={mode === 'reply'} onClick={() => { setMode(mode === 'reply' ? null : 'reply'); setText('') }}>{t('Répondre')}</button>}
             {canPrivate && c.status !== 'contacted' &&
               <button type="button" className={keyword ? 'linkbtn' : 'linkbtn muted'} aria-expanded={mode === 'private'} onClick={() => { setMode(mode === 'private' ? null : 'private'); setText(personal) }}>{t('Réponse privée')}</button>}
-            {c.platform === 'tiktok' && c.video_url && <a className="linkbtn muted" href={c.video_url} target="_blank" rel="noreferrer">{t('Répondre dans TikTok')}</a>}
-            {keyword && <button type="button" className="linkbtn muted" onClick={copy}>{copied ? t('Copié ✓') : t('Copier le message')}</button>}
+            {inApp && c.video_url && <a className="linkbtn muted" href={c.video_url} target="_blank" rel="noreferrer">{inApp()}</a>}
+            {keyword && <button type="button" className="linkbtn muted" onClick={copy} disabled={blocked || !personal}>{copied ? t('Copié ✓') : t('Copier le message')}</button>}
             {keyword && c.dm_url && <a className="linkbtn muted" href={c.dm_url} target="_blank" rel="noreferrer">{t('Écrire sur Instagram')}</a>}
             <span className="grow" />
+            {c.status === 'new' && !keyword && !noRead &&
+              <button type="button" className="linkbtn ccard-read" disabled={busy} onClick={() => run(() => commentAction(org, c.id, 'ignore'))}
+                      aria-label={t('Marquer comme lu')} title={t('Marquer comme lu')}><Icon name="check" size={15} />{t('Lu')}</button>}
             <MoreMenu items={more} />
           </div>
         )}
@@ -162,6 +202,7 @@ export function CommentCard({ c, onChanged, canEdit, template, feed }:
             </div>
           </form>
         )}
+        {flagging && <FlagDialog c={c} org={org} onClose={() => setFlagging(false)} onChanged={changed} />}
       </div>
     </article>
   )

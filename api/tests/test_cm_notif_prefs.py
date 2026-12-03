@@ -255,7 +255,7 @@ async def test_settings_page_filtered_by_accounts(pg_session, cmenv, vapid):
         s = (await h.get("/api/cm/notifications/settings", params={"endpoint": FCM + "me"})).json()
         keys_ = [t["key"] for t in s["types"]]
         # TikTok + Instagram (routine) : ni messages ni permissions ; commentaires grâce à Instagram.
-        assert keys_ == ["failed", "reconnect", "storage", "published", "tiktok_inbox", "drafts_ready", "comments",
+        assert keys_ == ["failed", "reconnect", "storage", "published", "tiktok_inbox", "manual_due", "drafts_ready", "comments",
                          "invitation", "new_login"]
         comments = next(t for t in s["types"] if t["key"] == "comments")
         assert set(comments["channels"]) == {"phone", "web"} and comments["category"] == "communaute"

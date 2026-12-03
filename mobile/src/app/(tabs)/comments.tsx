@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
   getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeywordRules, getKeywordTargets, getRulePeople, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
-  isDmPlatform, PLATFORM_LABEL, type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount, type KeywordRule,
+  DM_DEFAULT, isDmPlatform, PLATFORM_LABEL, type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount, type KeywordRule,
 } from '../../lib/api'
 import { fmtAgo } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -23,10 +23,12 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { useNoAccount } from '../../features/steps'
 import { CommentCard, GroupHead } from '../../features/insights/CommentCard'
 import { errText, openApp, useDebounced, useListState, usePages, useStored } from '../../features/insights/hooks'
-import { applyChanges, byVideo, dmName, type CommentGroup } from '../../features/insights/logic'
-import { ChipRow, SortChips } from '../../features/insights/parts'
+import { applyChanges, byVideo, dmName, ruleName, type CommentGroup } from '../../features/insights/logic'
+import { ChipRow, SortChips, Thumb } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
+import { APP_PLATFORMS, can } from '../../lib/platforms'
 import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
+import { drawerChoices } from '../../core/accounts.ts'
 
 type Tab = 'todo' | 'keyword' | 'messages'
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
@@ -78,21 +80,25 @@ function VideoGroup({ g, canEdit, template, onChanged }: { g: CommentGroup; canE
   )
 }
 
-/** Une carte du fil « À traiter » : plateforme, compte et vidéo au-dessus du commentaire. */
+/** Une carte du fil « À traiter » : le compte (en entier), puis la vidéo, au-dessus du commentaire. */
 function FeedItem({ cm, canEdit, onChanged }: { cm: Comment; canEdit: boolean; onChanged: (c: Comment | null) => void }) {
   const { c } = useTheme()
   const router = useRouter()
   return (
     <Card style={{ paddingVertical: space.md, gap: space.xs }}>
-      <Pressable disabled={!cm.video_id} onPress={() => router.push(`/video/${cm.video_id}`)} accessibilityRole={cm.video_id ? 'link' : undefined}
-        accessibilityLabel={`${PLATFORM_NAME[cm.platform]}, ${cm.account_name || ''}, ${cm.video_title || t('Vidéo')}`}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: space.md }}>
-        <PlatformLogo platform={cm.platform} size={14} />
-        <Txt size={12} bold color={c.muted} numberOfLines={1} style={{ maxWidth: '40%' }}>{cm.account_name || PLATFORM_NAME[cm.platform]}</Txt>
-        <Txt size={12} color={c.muted}>·</Txt>
-        <Txt size={12} color={c.muted} numberOfLines={1} style={{ flex: 1 }}>{cm.video_title || t('Vidéo')}</Txt>
-        {cm.video_id ? <Icon name="right" size={14} color={c.faint} /> : null}
-      </Pressable>
+      <View style={{ paddingHorizontal: space.md, gap: 4 }}>
+        <Row gap={6}>
+          <PlatformLogo platform={cm.platform} size={16} />
+          <Txt small bold numberOfLines={1} style={{ flex: 1 }}>{cm.account_name || PLATFORM_NAME[cm.platform]}</Txt>
+        </Row>
+        <Pressable disabled={!cm.video_id} onPress={() => router.push(`/video/${cm.video_id}`)} accessibilityRole={cm.video_id ? 'link' : undefined}
+          accessibilityLabel={`${cm.video_title || t('Vidéo')}${cm.video_id ? `. ${t('Ouvrir la fiche vidéo')}` : ''}`}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, opacity: pressed ? 0.6 : 1 })}>
+          {cm.video_thumb ? <Thumb uri={cm.video_thumb} w={20} h={28} /> : null}
+          <Txt size={12} color={c.muted} numberOfLines={1} style={{ flex: 1 }}>{cm.video_title || t('Vidéo')}</Txt>
+          {cm.video_id ? <Icon name="right" size={14} color={c.faint} /> : null}
+        </Pressable>
+      </View>
       {cm.parent_id ? <Txt size={12} muted style={{ paddingHorizontal: space.md }}>{t('Réponse à un commentaire')}</Txt> : null}
       <CommentCard c={cm} canEdit={canEdit} onChanged={onChanged} />
     </Card>
@@ -142,8 +148,9 @@ function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean
               {t('Cette page rassemble les commentaires et les messages de vos publications YouTube, Instagram, Threads et Facebook, pour y répondre au même endroit.')}
             </Empty>
           )
-          // TikTok ne propose aucune API de commentaires : sans autre réseau, la page restera vide, et on le dit.
-          : accounts.length > 0 && accounts.every(a => a.platform === 'tiktok') ? (
+          // TikTok ne propose aucune API de commentaires (capacité `comments` du registre) : sans autre réseau, la page
+          // restera vide, et on le dit.
+          : accounts.length > 0 && accounts.every(a => !can(a.platform, 'comments', true)) ? (
             <Empty title={t('TikTok ne permet pas de lire les commentaires')} icon="comment"
               action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
               {t('TikTok ne donne pas accès aux commentaires aux outils comme Chapote : répondez-y depuis l’application TikTok. Connectez un compte YouTube, Instagram, Threads ou une Page Facebook pour les retrouver ici.')}
@@ -161,13 +168,16 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const listStyle = useListStyle()
   const { c } = useTheme()
   const { accounts: mine, groups: allGroups } = useSession()
-  const ig = mine.filter(a => a.platform === 'instagram')
-  // Les mots-clés appartiennent à un espace : celui des comptes Instagram (choix s'il y en a plusieurs).
-  const spaces = [...new Map(ig.map(a => [a.org_id ?? null, a.owner || null])).entries()]
-  const [org, setOrg] = useState<number | null>(spaces[0]?.[0] ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(([o]) => o === org)) setOrg(spaces[0][0]) }, [spaces.map(x => x[0]).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Réponses par mot-clé : plateformes `keywordReplies` du registre partagé (Instagram).
+  // Littéral gardé : le libellé « Comptes Instagram de » plus bas (message traduit tel quel, comme sur le site).
+  const ig = mine.filter(a => can(a.platform, 'keywordReplies'))
+  // Les mots-clés appartiennent à une personne : celle des comptes Instagram (null = moi, -N = la personne N qui me
+  // partage un groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
+  const spaces = drawerChoices(ig)
+  const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
+  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
-  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => a.platform === 'instagram'))
+  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
   const [targets, setTargets] = useState<{ accounts: string[]; groups: number[] } | null>(null)
   const [err, setErr] = useState('')
@@ -178,7 +188,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
     getKeywordRules(org).then(r => { setRules(r); setSel(x => (r.some(y => y.id === x) ? x : r[0]?.id ?? null)) }).catch(e => setErr(errText(e)))
     getKeywordTargets(org).then(setTargets).catch(() => setTargets({ accounts: [], groups: [] }))
   }, [org, tick])
-  const editAccounts = igHere.filter(a => targets?.accounts.includes(`instagram:${a.id}`))
+  const editAccounts = igHere.filter(a => targets?.accounts.includes(`${a.platform}:${a.id}`))
   const editGroups = groupsHere.filter(g => targets?.groups.includes(g.id))
   const canCreate = canEdit && (editAccounts.length > 0 || editGroups.length > 0)
   const add = useAddRule(org, r => { setRules(rs => [...(rs || []), r]); setSel(r.id) })
@@ -204,7 +214,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
           {top}
           <Txt small muted>{t('Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé, puis une réponse publique sous son commentaire. Une seule fois par personne.')}</Txt>
           {spaces.length > 1 ? (
-            <ChipRow label={t('Espace')}>{spaces.map(([o, owner]) => <Chip key={o ?? 'perso'} label={owner || t('Mon espace')} selected={o === org} onPress={() => setOrg(o)} />)}</ChipRow>
+            <ChipRow label={t('Comptes Instagram de')}>{spaces.map(d => <Chip key={d.org ?? 'perso'} label={d.mine ? t('Mes comptes') : t('Comptes de {name}', { name: d.owner || t('quelqu’un') })} selected={d.org === org} onPress={() => setOrg(d.org)} />)}</ChipRow>
           ) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
           {!rules && !err ? <Skeleton h={120} n={2} /> : null}
@@ -217,7 +227,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
           {rules && !rules.length ? <Empty title={t('Aucun mot-clé')} icon="comment">{canCreate ? t('Ajoutez un mot (par exemple BETA) et le message à envoyer à ceux qui l’écrivent.') : t('Aucun mot-clé sur les comptes que vous voyez.')}</Empty> : null}
           {rule ? (
             <View style={{ gap: space.xs, marginTop: space.sm }}>
-              <Txt bold>{t('À contacter pour « {w} »', { w: rule.words.join(', ') })}</Txt>
+              <Txt bold>{t('À contacter pour « {w} »', { w: ruleName(rule) })}</Txt>
               <Txt small muted>{t('Ceux qui ont écrit le mot et n’ont pas encore reçu de message. Réponse privée possible 7 jours après le commentaire ; sinon copiez le message et ouvrez la conversation Instagram.')}</Txt>
               {people ? <Txt small muted>{rows.length > 1 ? t('{n} personnes', { n: rows.length }) : t('{n} personne', { n: rows.length })}</Txt> : null}
             </View>
@@ -234,7 +244,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
 }
 
 /** En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; attente longue tant que l'app est au premier plan. */
-function useLiveDm(org: number | null, accountId: number | null, onChange: () => void, platform: DmPlatform = 'instagram') {
+function useLiveDm(org: number | null, accountId: number | null, onChange: () => void, platform: DmPlatform = DM_DEFAULT) {
   const cb = useRef(onChange)
   cb.current = onChange
   useEffect(() => {
@@ -261,6 +271,7 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
   const platform = acc.platform
   const org = orgOf(platform, acc.id)
   const who = dmName(conv.with, platform)
+  const dm = APP_PLATFORMS[platform].dm!     // DmPlatform : plateforme `dm` du registre, qui a ses textes de messages
   const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null } | null>(null)
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
@@ -310,9 +321,8 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
             </Row>
           ) : (
             <View style={{ gap: space.sm }}>
-              <Txt small muted>{platform === 'facebook' ? t('Messenger n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')
-                : t('Instagram n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')}</Txt>
-              {conv.with && platform === 'instagram' ? <Button small title={t('Écrire depuis Instagram')} icon="external" onPress={() => openApp(`https://ig.me/m/${conv.with}`)} /> : null}
+              <Txt small muted>{t(dm.windowText)}</Txt>
+              {conv.with && dm.app ? <Button small title={t(dm.app.label)} icon="external" onPress={() => openApp(dm.app!.url(conv.with!))} /> : null}
             </View>
           )}
         </View>
@@ -370,7 +380,7 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
         <View style={{ gap: space.md }}>
           {top}
           {dm.length > 1 ? (
-            <ChipRow label={dm.every(a => a.platform === 'instagram') ? t('Compte Instagram') : t('Compte')}>
+            <ChipRow label={t((dm.every(a => a.platform === dm[0].platform) && APP_PLATFORMS[dm[0].platform].dm?.accountsLabel) || 'Compte')}>
               {dm.map(a => <Chip key={keyOf(a)} label={a.name || PLATFORM_LABEL[a.platform]} left={<PlatformLogo platform={a.platform} size={14} />}
                 selected={keyOf(a) === acc} onPress={() => { setAcc(keyOf(a)); setOpen(null) }} />)}
             </ChipRow>
@@ -415,7 +425,7 @@ export default function Comments() {
       <Row style={{ justifyContent: 'space-between' }}>
         <View style={{ flex: 1 }}>
           <Txt size={26} bold accessibilityRole="header">{t('Commentaires')}</Txt>
-          <Txt small muted>{fresh ? `${fresh > 1 ? t('{n} nouveaux', { n: fresh }) : t('{n} nouveau', { n: fresh })} · ` : ''}{t('Tous vos comptes au même endroit.')}</Txt>
+          {fresh ? <Txt small muted>{fresh > 1 ? t('{n} nouveaux', { n: fresh }) : t('{n} nouveau', { n: fresh })}</Txt> : null}
         </View>
         <Button small icon="refresh" title={t('Relire')} onPress={sync} accessibilityLabel={t('Relire les commentaires')} />
       </Row>

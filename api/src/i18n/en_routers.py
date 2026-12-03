@@ -38,6 +38,8 @@ EN = {
     "Jetons supprimés de Chapote. Pour retirer aussi l'accès côté Instagram : Paramètres > Applications et sites web, dans l'app Instagram.":
         "Tokens deleted from Chapote. To also remove access on Instagram: Settings > Apps and websites, in the Instagram app.",
     "signed_request invalide": "Invalid signed_request",
+    "signed_request sans user_id": "signed_request without user_id",
+    "only_targets : identifiants de cibles séparés par des virgules.": "only_targets: comma-separated target ids.",
     "⚠️ Œuvre protégée : risque de réclamation de droits d'auteur (Content ID, son coupé, vidéo bloquée).":
         "⚠️ Protected work: risk of a copyright claim (Content ID, muted audio, blocked video).",
     "La chaîne YouTube « {} » n'accepte que des œuvres du domaine public : cette publication est protégée ou ses droits sont inconnus.":
@@ -129,27 +131,20 @@ EN = {
     "Stockage introuvable": "Storage not found",
 
     # ---- routers/cm_team.py
-    "Équipe introuvable": "Team not found",
-    "Seul un administrateur de l'équipe peut gérer ses membres.": "Only a team admin can manage its members.",
-    "Groupe inconnu dans cette équipe.": "Unknown group in this team.",
     "Donnez un nom à l'équipe.": "Give the team a name.",
     "10 équipes au plus par compte.": "Up to 10 teams per account.",
     "Trop d'invitations : réessayez dans une heure.": "Too many invitations. Try again in an hour.",
     "Cette personne fait déjà partie de l'équipe.": "This person is already on the team.",
     "Une invitation est déjà en attente pour cette adresse.": "An invitation is already pending for this address.",
     "Membre introuvable": "Member not found",
-    "Un administrateur de l'équipe est toujours administrateur dans cm : changez son rôle d'équipe d'abord.":
-        "A team admin is always an admin in cm: change their team role first.",
-    "Vous ne pouvez pas changer votre propre rôle.": "You can't change your own role.",
-    "Impossible de retirer le dernier administrateur de l'équipe.": "Can't remove the team's last admin.",
     "Invitation introuvable": "Invitation not found",
     "Trop de transferts : réessayez dans une heure.": "Too many transfers. Try again in an hour.",
     "Choisissez la destination dans la liste.":
         "Pick the destination from the list.",
     "Transfert proposé à {} : il sera fait quand cette personne l'acceptera dans cm.":
         "Transfer offered to {}: it will happen when they accept it in cm.",
-    "Choisissez la destination du compte.": "Choose where the account goes.",
     "Ce compte est déjà chez vous.": "This account is already yours.",
+    "Ce compte est déjà chez vous : indiquez à qui le transférer.": "This account is already yours: say who to transfer it to.",
     "Transfert introuvable": "Transfer not found",
     "Ce transfert n'est plus en attente.": "This transfer is no longer pending.",
     "Ce compte n'est plus chez la personne qui l'a proposé : transfert annulé.":
@@ -166,7 +161,6 @@ EN = {
     "{} a déjà accès à tout (administrateur).": "{} already has full access (admin).",
     "Personne introuvable": "Person not found",
     "Le rôle du propriétaire et le vôtre ne se changent pas ici.": "The owner's role and yours can't be changed here.",
-    "Il faut au moins un administrateur.": "There must be at least one admin.",
     "La personne qui a créé ces comptes ne peut pas être retirée.": "The person who owns these accounts can't be removed.",
     "Peut publier": "Can post",
     "Lecture seule": "Read-only",
@@ -235,7 +229,18 @@ EN = {
     "Instagram n'autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.":
         "Instagram only allows a reply within 24 h of the person's last message.",
     "Compte Instagram inconnu parmi vos comptes.": "Unknown Instagram account among your accounts.",
+    "Compte à reconnecter (page Comptes).": "Account needs to be reconnected (Accounts page).",
     "Échec côté routine": "Failed on the routine side",
+    "Pièce jointe : Instagram seulement.": "Attachments: Instagram only.",
+    "Compte Instagram introuvable.": "Instagram account not found.",
+    "external_id : 200 identifiants au plus.": "external_id: 200 ids max.",
+    "Trop de contrôles des droits pour ce compte : réessayez dans quelques minutes.":
+        "Too many rights checks for this account: try again in a few minutes.",
+    "Instagram seulement.": "Instagram only.",
+    "Écrivez le commentaire.": "Write the comment.",
+    "Instagram n'a pas rendu l'identifiant du commentaire.": "Instagram did not return the comment id.",
+    "Ce compte est géré par la routine : cm n'a pas d'accès à l'API Instagram pour cette action.":
+        "This account is managed by the routine: cm has no Instagram API access for this action.",
 
     # ---- routers/cm_invite_links.py
     "Trop de liens créés : réessayez dans une heure.": "Too many links created. Try again in an hour.",

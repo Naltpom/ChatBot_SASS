@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, getPosts, PLATFORM_LABEL, PLATFORMS, type Platform } from '../api'
+import { CM_PLATFORMS, platformsWhere, upgradeOf } from '../platforms'
 import { getNotifications, readNotifications, type Notif, type NotifKind } from '../api/notifications'
 import { canReconnect, type ManagedAccount } from '../api/comptes'
 import { useSession } from '../session'
@@ -19,13 +20,13 @@ import { Icon, type IconName } from './ui'
 
 const REFRESH_MS = 60_000
 const KIND_ICON: Record<NotifKind, IconName> = {
-  published: 'check', failed: 'info', draft: 'edit', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'link',
-  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users',
+  published: 'check', failed: 'info', draft: 'edit', manual: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'link',
+  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', protocut: 'video',
 }
 const FALLBACK: Record<NotifKind, string> = {
-  published: '/planning', failed: '/planning', draft: '/planning', comments: '/commentaires',
+  published: '/planning', failed: '/planning', draft: '/planning', manual: '/planning', comments: '/commentaires',
   messages: '/commentaires?vue=messages', storage: '/reglages/stockage', reconnect: '/comptes',
-  drafts_ready: '/a-valider', new_login: '/reglages/securite#appareils', invitation: '/partage', beta_signup: '/admin/beta',
+  drafts_ready: '/brouillons', new_login: '/reglages/securite#appareils', invitation: '/partage', beta_signup: '/admin/utilisateurs/attente', protocut: '/admin/proto-cut',
 }
 const linkOf = (n: Notif) => (n.data?.link && n.data.link.startsWith('/') && !n.data.link.startsWith('//') ? n.data.link : FALLBACK[n.kind] || '/planning')
 
@@ -111,14 +112,24 @@ export function NotificationBell() {
   // TikTok, comptes à reconnecter ou à activer). Relu à chaque ouverture.
   const { accounts } = useSession()
   const [drafts, setDrafts] = useState(0)
+  const [byHand, setByHand] = useState(0)
   useEffect(() => {
     if (!open) return
-    getPosts(ALL, new Date(Date.now() - 30 * 864e5), new Date(Date.now() + 864e5), { status: 'inbox', limit: 200 })
-      .then(ps => setDrafts(ps.reduce((n, p) => n + p.targets.filter(x => x.status === 'INBOX').length, 0))).catch(() => {})
+    // « action » : échecs, brouillons TikTok et publications à faire à la main (Administration → Diffusion).
+    getPosts(ALL, new Date(Date.now() - 30 * 864e5), new Date(Date.now() + 864e5), { status: 'action', limit: 200 })
+      .then(ps => {
+        setDrafts(ps.reduce((n, p) => n + p.targets.filter(x => x.status === 'INBOX').length, 0))
+        setByHand(ps.reduce((n, p) => n + p.targets.filter(x => x.status === 'MANUAL').length, 0))
+      }).catch(() => {})
   }, [open])
   const todo: { key: string; icon: IconName; platform?: Platform; title: string; text: string; go: () => void }[] = []
-  if (drafts) todo.push({ key: 'drafts', icon: 'clock', platform: 'tiktok', title: drafts > 1 ? t('{n} vidéos à terminer dans TikTok', { n: drafts }) : t('1 vidéo à terminer dans TikTok'),
-    text: t('Elles attendent dans votre boîte TikTok : ouvrez TikTok pour les publier.'), go: () => { setOpen(false); nav('/planning') } })
+  // Brouillons à terminer dans l'app de la plateforme (cibles INBOX, envoi en brouillon) : capacité `inboxDrafts` du
+  // registre commun (TikTok seul ; avec une deuxième plateforme, compter les cibles INBOX par plateforme).
+  const draftsP = platformsWhere(d => d.inboxDrafts)[0], draftsText = draftsP ? CM_PLATFORMS[draftsP].drafts : undefined
+  if (drafts && draftsP && draftsText) todo.push({ key: 'drafts', icon: 'clock', platform: draftsP, title: draftsText.title(drafts),
+    text: draftsText.text(), go: () => { setOpen(false); nav('/planning') } })
+  if (byHand) todo.push({ key: 'manual', icon: 'clock', title: byHand > 1 ? t('{n} vidéos à publier à la main', { n: byHand }) : t('1 vidéo à publier à la main'),
+    text: t('Téléchargez la vidéo et sa miniature, copiez le texte, publiez, puis « Publié dans l’app ».'), go: () => { setOpen(false); nav('/planning') } })
   // Seulement les comptes que la personne peut reconnecter (même règle que la connexion côté serveur) : un compte
   // partagé avec elle se reconnecte chez son propriétaire, rien à faire ici.
   for (const a of accounts) {
@@ -126,9 +137,8 @@ export function NotificationBell() {
     if (a.needs_reconnect) todo.push({ key: `r${a.platform}${a.id}`, icon: 'link', platform: a.platform, title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }),
       text: `${a.name || ''} · ${t('les publications sur ce compte sont en pause')}`, go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
     else if ((a.missing_scopes?.length ?? 0) > 0) todo.push({ key: `u${a.platform}${a.id}`, icon: 'link', platform: a.platform,
-      title: a.platform === 'youtube' ? t('YouTube : nouvelle permission') : a.platform === 'instagram' ? t('Instagram : nouvelles permissions')
-        : t('{platform} : nouvelles permissions', { platform: PLATFORM_LABEL[a.platform] }),
-      text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`,
+      title: upgradeOf(a.platform).title(),
+      text: `${a.name || ''} · ${upgradeOf(a.platform).short()}`,
       go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
   }
 

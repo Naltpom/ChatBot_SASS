@@ -9,7 +9,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { canReconnect, type ManagedAccount } from '../lib/api-comptes'
 import { storageHref } from '../features/storage'
-import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, spaceLabel, type Notif, type Post, type Target } from '../lib/api'
+import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, type Notif, type Post, type Target } from '../lib/api'
+import { driveAlert, myDrawer } from '../core/spaces.ts'
+import { draftsLabel } from '../lib/platforms'
 import { Select } from '../features/library/ui'
 import { useSession } from '../lib/session'
 import { notificationsRead } from '../lib/notifBus'
@@ -17,18 +19,19 @@ import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../u
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
 import { appPathFor } from '../lib/web-route'
+import { upgradeOf } from '../lib/platforms'
 
-type Kind = 'published' | 'failed' | 'draft'
+type Kind = 'published' | 'failed' | 'draft' | 'manual'
 type Ev = { key: string; post: Post; t: Target; at: string; kind: Kind }
 /** Filtre : tout, à regarder (échecs + brouillons), ou un seul type. Valeur `status` de GET /posts. */
 type Filter = 'all' | 'todo' | Kind
-const FILTERS: Filter[] = ['all', 'todo', 'failed', 'draft', 'published']
-const SERVER: Record<Filter, 'action' | 'failed' | 'inbox' | 'published' | undefined> = { all: undefined, todo: 'action', failed: 'failed', draft: 'inbox', published: 'published' }
-const KEEP: Record<Filter, Kind[]> = { all: ['published', 'failed', 'draft'], todo: ['failed', 'draft'], failed: ['failed'], draft: ['draft'], published: ['published'] }
+const FILTERS: Filter[] = ['all', 'todo', 'failed', 'draft', 'published']   // « manual » : dans Tout et À regarder
+const SERVER: Record<Filter, 'action' | 'failed' | 'inbox' | 'published' | undefined> = { all: undefined, todo: 'action', failed: 'failed', draft: 'inbox', published: 'published', manual: 'action' }
+const KEEP: Record<Filter, Kind[]> = { all: ['published', 'failed', 'draft', 'manual'], todo: ['failed', 'draft', 'manual'], failed: ['failed'], draft: ['draft'], published: ['published'], manual: ['manual'] }
 const FILTER_KEY = 'activity-filter'
 const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users'>> = {
-  published: 'check', failed: 'close', draft: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh',
-  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users' }
+  published: 'check', failed: 'close', draft: 'clock', manual: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh',
+  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', protocut: 'video' }
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   if (m < 60) return t('il y a {n} min', { n: Math.max(m, 1) })
@@ -89,6 +92,7 @@ export default function Activity() {
         if (t.status === 'PUBLISHED') ev.push({ key: `p${t.id}`, post, t, at: t.published_at || t.scheduled_at, kind: 'published' })
         else if (t.status === 'FAILED') ev.push({ key: `f${t.id}`, post, t, at: t.scheduled_at, kind: 'failed' })
         else if (t.status === 'INBOX') ev.push({ key: `d${t.id}`, post, t, at: t.scheduled_at, kind: 'draft' })
+        else if (t.status === 'MANUAL') ev.push({ key: `m${t.id}`, post, t, at: t.scheduled_at, kind: 'manual' })
       }
       const shown = ev.filter(e => keep.includes(e.kind))
       shown.sort((a, b) => b.at.localeCompare(a.at))
@@ -102,26 +106,28 @@ export default function Activity() {
   const look = {
     published: { icon: 'check', color: c.ok, title: t('Vidéo publiée') },
     failed: { icon: 'close', color: c.danger, title: t('Échec de publication') },
-    draft: { icon: 'clock', color: c.warn, title: t('À terminer dans TikTok') },
+    // Brouillons à terminer dans l'app de la plateforme (cibles INBOX) : libellé du registre (capacité `inboxDrafts`).
+    draft: { icon: 'clock', color: c.warn, title: t(draftsLabel()) },
+    manual: { icon: 'clock', color: c.warn, title: t('À publier à la main') },
   } as const
   const todo = todoCount ?? 0
-  const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t('À terminer dans TikTok'), published: t('Vidéos publiées') }
-  for (const sp of spaces) {
-    const st = sp.storage?.state
-    if (st === 'full' || st === 'almost_full' || (st === 'missing' && sp.accounts)) system.push({ key: `s${sp.org_id}`, icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,
-      title: st === 'missing' ? t('Google Drive à relier') : st === 'full' ? t('Stockage Drive plein') : t('Stockage Drive presque plein'),
-      text: `${spaceLabel(sp, t)} · ${st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées')}`, cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push(storageHref(sp.org_id ?? null)) })
-  }
+  const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t(draftsLabel()), published: t('Vidéos publiées'), manual: t('À publier à la main') }
+  // Mon Drive seulement (une personne = un tiroir ; les comptes partagés utilisent le Drive de leur propriétaire).
+  const st = driveAlert(myDrawer(spaces))
+  if (st) system.push({ key: 'storage', icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,
+    title: st === 'missing' ? t('Google Drive à relier') : st === 'full' ? t('Stockage Drive plein') : t('Stockage Drive presque plein'),
+    text: st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées'), cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push(storageHref()) })
   // Seulement les comptes que la personne peut reconnecter (un compte partagé se reconnecte chez son propriétaire).
   const mineToFix = accounts.filter(x => canReconnect(x as ManagedAccount))
   for (const a of mineToFix.filter(x => x.needs_reconnect)) system.push({ key: `a${a.platform}${a.id}`, icon: 'refresh', tone: c.danger,
     title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }), text: `${a.name || a.handle || ''} · ${t('les publications sur ce compte sont en pause')}`, cta: t('Reconnecter'), go: () => router.push('/accounts') })
+  // Nouvelles permissions : titre et texte court de la plateforme (registre lib/platforms.ts, upgrade).
   for (const a of mineToFix.filter(x => !x.needs_reconnect && (x.missing_scopes?.length ?? 0) > 0)) system.push({ key: `u${a.platform}${a.id}`, icon: 'refresh', tone: c.warn,
-    title: a.platform === 'youtube' ? t('YouTube : nouvelle permission') : t('{platform} : nouvelles permissions', { platform: PLATFORM_LABEL[a.platform] }),
-    text: `${a.name || ''} · ${a.platform === 'youtube' ? t('commentaires depuis Chapote') : t('commentaires et messages depuis Chapote')}`, cta: t('Activer'),
+    title: t(upgradeOf(a.platform).title, { platform: PLATFORM_LABEL[a.platform] }),
+    text: `${a.name || ''} · ${t(upgradeOf(a.platform).short)}`, cta: t('Activer'),
     go: () => router.push({ pathname: '/accounts', params: { reconnect: `${a.platform}:${a.id}` } }) })
   for (const i of invitations) system.push({ key: `i${i.id}`, icon: 'users', tone: c.primary,
-    title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Une équipe') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push(`/people?invitation=${i.id}`) })
+    title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Quelqu’un') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push(`/people?invitation=${i.id}`) })
 
   return (
     <FlatList

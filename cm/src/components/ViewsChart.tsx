@@ -1,15 +1,14 @@
-// Évolution jour par jour, une courbe par plateforme (couleurs fixes : TikTok, YouTube, Instagram, Threads, Facebook), NON empilées : chaque
+// Évolution jour par jour, une courbe par plateforme (couleurs fixes du registre, platforms.ts), NON empilées : chaque
 // courbe se lit sur l'axe, on compare les plateformes d'un coup d'œil. Deux lectures :
 //   « Par jour » (gain du jour : vues faites, abonnés gagnés ou perdus) et « Cumul » (total depuis la création des comptes).
 // Survol : repère vertical + infobulle (chaque plateforme et le total). Légende toujours visible, vue en tableau à côté.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PLATFORM_LABEL, PLATFORMS, type Platform, type SeriesPoint, type SeriesValues } from '../api'
 import { num, short, signed } from '../format'
+import { CM_PLATFORMS } from '../platforms'
 import { locale, t } from '../i18n'
 
-const COLORS: Record<Platform, string> = {
-  tiktok: 'var(--tiktok)', youtube: 'var(--youtube)', instagram: 'var(--instagram)', threads: 'var(--threads)', facebook: 'var(--facebook)',
-}
+const color = (p: Platform) => CM_PLATFORMS[p].color
 const PAD_L = 48, PAD_R = 8, PAD_T = 12, PAD_B = 26
 
 export type ChartMode = 'daily' | 'total'
@@ -89,7 +88,7 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
     <div className="col" style={{ gap: 10 }}>
       <div className="row between">
         <div className="legend">
-          {platforms.map(p => <span key={p}><span className="swatch" style={{ background: COLORS[p] }} />{PLATFORM_LABEL[p]}</span>)}
+          {platforms.map(p => <span key={p}><span className="swatch" style={{ background: color(p) }} />{PLATFORM_LABEL[p]}</span>)}
         </div>
         <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAsTable(v => !v)}>{asTable ? t('Courbe') : t('Tableau')}</button>
       </div>
@@ -114,10 +113,10 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
                 <text x={PAD_L - 8} y={y(tk) + 4} textAnchor="end" fontSize={11} fill="var(--muted)">{short(tk)}</text>
               </g>
             ))}
-            {lines.map(l => <path key={l.p} d={l.d} fill="none" stroke={COLORS[l.p]} strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round" />)}
+            {lines.map(l => <path key={l.p} d={l.d} fill="none" stroke={color(l.p)} strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round" />)}
             {series.length <= 14 && lines.map(l => series.map((pt, i) => {
               const v = get(pt, l.p)
-              return v == null ? null : <circle key={l.p + i} cx={x(i)} cy={y(v)} r={2.5} fill={COLORS[l.p]} />
+              return v == null ? null : <circle key={l.p + i} cx={x(i)} cy={y(v)} r={2.5} fill={color(l.p)} />
             }))}
             <text x={PAD_L} y={H - 6} fontSize={11} fill="var(--muted)">{fmtDay(series[0].day)}</text>
             <text x={w - PAD_R} y={H - 6} fontSize={11} fill="var(--muted)" textAnchor="end">{fmtDay(series[series.length - 1].day)}</text>
@@ -126,7 +125,7 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
                 <line x1={x(hover)} x2={x(hover)} y1={PAD_T} y2={PAD_T + ih} stroke="var(--border-strong)" strokeWidth={1} />
                 {platforms.map(p => {
                   const v = get(series[hover], p)
-                  return v == null ? null : <circle key={p} cx={x(hover)} cy={y(v)} r={4.5} fill={COLORS[p]} stroke="var(--surface)" strokeWidth={2} />
+                  return v == null ? null : <circle key={p} cx={x(hover)} cy={y(v)} r={4.5} fill={color(p)} stroke="var(--surface)" strokeWidth={2} />
                 })}
               </g>
             )}
@@ -136,7 +135,7 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{fmtDay(series[hover].day)}</div>
               {platforms.map(p => (
                 <div key={p} className="row between" style={{ gap: 12 }}>
-                  <span className="row" style={{ gap: 6 }}><span className="swatch" style={{ background: COLORS[p] }} />{PLATFORM_LABEL[p]}</span>
+                  <span className="row" style={{ gap: 6 }}><span className="swatch" style={{ background: color(p) }} />{PLATFORM_LABEL[p]}</span>
                   <span className="num">{fmt(get(series[hover], p))}</span>
                 </div>
               ))}

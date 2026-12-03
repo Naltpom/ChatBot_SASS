@@ -1,7 +1,9 @@
 // Calculs sans interface des écrans Commentaires, Stats, Vidéos et Fiche vidéo (testés avec Node) :
 // regroupement des commentaires par vidéo, échelle et tracés de la courbe, carte des créneaux,
 // état d'un compte, totaux. Jamais d'import de react-native ici.
-import type { Account, Comment, CommentStatus, DetailedStats, Platform, SeriesPoint } from '../../lib/api'
+import type { Account, Comment, CommentStatus, DetailedStats, KeywordRule, Platform, SeriesPoint } from '../../lib/api'
+import { appPlatform, PLATFORM_IDS, can } from '../../lib/platforms.ts'
+import { agentActionLabel, agentBy } from '../../core/references.ts'
 
 // ——— Commentaires ———
 
@@ -46,21 +48,49 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 
 
 /** Interlocuteur d'une conversation privée : @pseudo sur Instagram, nom affiché sur Messenger (Page Facebook). */
 export const dmName = (who: string | null | undefined, platform?: string | null) =>
-  !who ? '' : platform === 'facebook' ? who : `@${who.replace(/^@/, '')}`
+  !who ? '' : appPlatform(platform)?.dm?.handle === 'name' ? who : `@${who.replace(/^@/, '')}`
+
+// ——— « Traité MCP » et règles de mot-clé réglées sur le site ———
+
+/** Badge « Traité MCP » d'un commentaire (lecture seule) : null tant qu'aucun agent ne l'a traité. Indépendant du
+ *  statut de l'interface (« Traité », « Répondu »… : seulement une personne ou cm). `action` : libellé français (clé de
+ *  traduction) ; `by` : nom du client, null pour une personne (« human ») ou inconnu. */
+export function agentBadge(c: Pick<Comment, 'agent'>): { action: string | null; by: string | null; note: string | null; at: string } | null {
+  const a = c.agent
+  if (!a || !a.processed_at) return null
+  return { action: agentActionLabel(a.action), by: agentBy(a), note: a.note || null, at: a.processed_at }
+}
+
+/** Règle avec des réglages que l'app ne sait pas modifier (étiquettes qui déclenchent, une fois par publication, mot
+ *  exact) : en lecture seule ici (« à modifier sur le site »), pour que la fiche de l'app ne les perde ni ne bloque
+ *  (une règle déclenchée par étiquette peut n'avoir aucun mot). Auto et Supprimer restent permis. */
+export const ruleWebOnly = (r: Pick<KeywordRule, 'words' | 'flags' | 'per_post' | 'match'>) =>
+  !!(r.flags?.length || r.per_post || (r.match && r.match !== 'word') || !r.words?.length)
+
+/** Nom d'une règle (titre de la confirmation de suppression…) : ses mots, sinon ses étiquettes. */
+export const ruleName = (r: Pick<KeywordRule, 'words' | 'flags'>) =>
+  (r.words?.length ? r.words : (r.flags || []).map(f => `#${f}`)).join(', ')
 
 export type CommentActionId = 'reply' | 'private' | 'tiktok' | 'copy' | 'dm' | 'hide' | 'done' | 'reopen' | 'profile'
 export interface CommentAction { id: CommentActionId; label: string; danger?: boolean }
 
 /** Action principale (un seul bouton visible) et actions du menu « … » d'un commentaire. */
 export function commentActions(c: Comment, keyword: boolean): { main: CommentAction | null; more: CommentAction[] } {
-  const canPrivate = (c.can_private_reply ?? ((c.platform === 'instagram' || c.platform === 'facebook') && !c.private_replied_at)) && c.status !== 'contacted'
+  // Capacités du registre partagé : réponse privée (repli), commentaires lisibles par l'API (sinon : répondre dans
+  // l'app de la plateforme, action « tiktok » ; plateforme inconnue de l'app : réponse possible, comme avant).
+  // Mode mot-clé : une référence du message sans valeur (missing_refs) bloque l'envoi et la copie ; `message: null`
+  // (serveur récent, champ présent) aussi : aucune variante utilisable, même sans référence manquante (message trop
+  // long une fois rempli). `message` absent (serveur plus ancien) : repli sur le modèle, comme avant.
+  const blocked = keyword && (!!c.missing_refs?.length || c.message === null)
+  const canPrivate = (c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)) && c.status !== 'contacted' && !blocked
+  const api = can(c.platform, 'comments', true), inApp = appPlatform(c.platform)?.replyInApp
   const all: CommentAction[] = []
-  if (c.platform !== 'tiktok' && c.status !== 'replied' && !keyword) all.push({ id: 'reply', label: 'Répondre' })
+  if (api && c.status !== 'replied' && !keyword) all.push({ id: 'reply', label: 'Répondre' })
   if (canPrivate) all.push({ id: 'private', label: 'Réponse privée' })
-  if (c.platform === 'tiktok' && c.video_url) all.push({ id: 'tiktok', label: 'Répondre dans TikTok' })
-  if (keyword) all.push({ id: 'copy', label: 'Copier le message' })
+  if (inApp && c.video_url) all.push({ id: 'tiktok', label: inApp })
+  if (keyword && !blocked) all.push({ id: 'copy', label: 'Copier le message' })
   if (keyword && c.dm_url) all.push({ id: 'dm', label: 'Écrire sur Instagram' })
-  if (c.status === 'new' && c.platform !== 'tiktok') all.push({ id: 'hide', label: 'Masquer le commentaire', danger: true })
+  if (c.status === 'new' && api) all.push({ id: 'hide', label: 'Masquer le commentaire', danger: true })
   if (c.status === 'new') all.push({ id: 'done', label: keyword ? 'Marquer comme contacté' : 'Marquer comme traité' })
   if (c.status !== 'new') all.push({ id: 'reopen', label: 'Remettre à traiter' })
   if (c.profile_url) all.push({ id: 'profile', label: 'Ouvrir le profil' })
@@ -71,7 +101,8 @@ export function commentActions(c: Comment, keyword: boolean): { main: CommentAct
 
 // ——— Courbe (vues / abonnés empilés par plateforme) ———
 
-export const CHART_PLATFORMS: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
+/** Ordre des courbes : celui du registre partagé. */
+export const CHART_PLATFORMS: Platform[] = [...PLATFORM_IDS]
 
 /** Pas « rond » (1, 2, 5 × 10ⁿ) pour les graduations. */
 export function niceStep(raw: number): number {
@@ -131,33 +162,9 @@ export function chartSummary(m: Pick<ChartModel, 'series' | 'totals'>, label: st
   return `${label} du ${fmtDay(m.series[0].day)} au ${fmtDay(m.series[n - 1].day)} : de ${fmt(a)} à ${fmt(b)}, ${diff >= 0 ? 'soit +' : 'soit '}${fmt(diff)}.`
 }
 
-// ——— Meilleurs moments (jour × tranche de 3 h, heure locale) ———
+// ——— Meilleurs moments : règles communes avec le site (core/stats.ts, copie de shared/cm-core) ———
 
-export const DOW = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim']
-export const DOW_LONG = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
-export const SLOTS = ['0h', '3h', '6h', '9h', '12h', '15h', '18h', '21h']
-
-export interface HeatCell { n: number; views: number; avg: number; level: number }
-export function heatmap(posts: DetailedStats['posts']) {
-  const grid: HeatCell[][] = Array.from({ length: 7 }, () => Array.from({ length: 8 }, () => ({ n: 0, views: 0, avg: 0, level: 0 })))
-  for (const p of posts) {
-    if (p.views == null) continue
-    const d = new Date(p.published_at)
-    const c = grid[(d.getDay() + 6) % 7][Math.floor(d.getHours() / 3)]
-    c.n++
-    c.views += p.views
-  }
-  let best: { d: number; s: number; avg: number } | null = null
-  let max = 1
-  grid.forEach(row => row.forEach(c => { if (c.n) { c.avg = c.views / c.n; max = Math.max(max, c.avg) } }))
-  grid.forEach((row, d) => row.forEach((c, s) => {
-    if (c.n) {
-      c.level = 0.18 + 0.82 * (c.avg / max)
-      if (!best || c.avg > best.avg) best = { d, s, avg: c.avg }
-    }
-  }))
-  return { grid, best: best as { d: number; s: number; avg: number } | null, empty: !grid.some(r => r.some(c => c.n)) }
-}
+export { DOW, DOW_LONG, SLOTS, slotGrid as heatmap, type HeatCell } from '../../core/stats.ts'
 
 // ——— Comptes, vidéos ———
 
@@ -189,14 +196,4 @@ export const isOwnUrl = (base: string, url: string) => url.startsWith(base.repla
 
 /** Tri : libellé avec flèche du sens. */
 export const sortLabel = (label: string, active: boolean, order: 'asc' | 'desc') => (active ? `${label} ${order === 'asc' ? '↑' : '↓'}` : label)
-
-/** Phrase de résumé de la période (ce que l'app a apporté, en clair) : « 30 derniers jours : 12 vidéos sur 3 réseaux, 45 k vues, +230 abonnés. » */
-export function periodSentence(days: number, t: { posts: number; views: number | null; followers_delta: number | null }, networks: number,
-  fmt: (n: number | null) => string): string {
-  const head = days === 365 ? 'Cette année' : `Ces ${days} derniers jours`
-  if (!t.posts) return `${head} : aucune vidéo publiée pour l’instant.`
-  const parts = [`${plural(t.posts, 'vidéo')} publiée${t.posts > 1 ? 's' : ''}${networks > 1 ? ` sur ${networks} réseaux` : ''}`]
-  if (t.views != null) parts.push(`${fmt(t.views)} vues`)
-  if (t.followers_delta) parts.push(`${t.followers_delta > 0 ? '+' : '−'}${fmt(Math.abs(t.followers_delta))} abonnés`)
-  return `${head} : ${parts.join(', ')}.`
-}
+// Phrase de résumé de la période : periodText de core/stats.ts (commune avec le site).

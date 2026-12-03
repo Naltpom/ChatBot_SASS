@@ -10,7 +10,7 @@ import { Avatar, Button, Msg, Row, Sheet, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { longDate } from './compose'
 
-export function ReviewSheet({ visible, onClose, accounts, when, recap, problems, renderEdit, onRemove, onDone, busy, finalLabel }: {
+export function ReviewSheet({ visible, onClose, accounts, when, recap, problems, renderEdit, onRemove, onDone, onDraft, busy, finalLabel }: {
   visible: boolean
   onClose: () => void
   accounts: Account[]
@@ -21,6 +21,8 @@ export function ReviewSheet({ visible, onClose, accounts, when, recap, problems,
   renderEdit: (a: Account) => ReactNode
   onRemove: (a: Account) => void
   onDone: () => void
+  /** « Enregistrer en brouillon » (dernier compte) : rien ne part, la publication attend dans Brouillons. */
+  onDraft?: () => void
   busy?: boolean
   finalLabel: string
 }) {
@@ -48,6 +50,8 @@ export function ReviewSheet({ visible, onClose, accounts, when, recap, problems,
         <Button kind="primary" icon={last ? 'clock' : 'check'} title={last ? finalLabel : t('Valider')} loading={busy && last}
           disabled={busy || errs.length > 0} onPress={validate} style={{ flex: 1.4 }} />
       </Row>
+      {last && onDraft ? <Button kind="ghost" icon="clock" title={t('Enregistrer en brouillon')} disabled={busy || errs.length > 0}
+        onPress={() => { Haptics.selectionAsync().catch(() => {}); onDraft() }} /> : null}
       <Button kind="danger" icon="close" title={t('Retirer ce compte')} disabled={busy || accounts.length < 2}
         onPress={() => { onRemove(a); setEditing(false) }} />
     </View>

@@ -1,4 +1,5 @@
-// Un commentaire (onglet Commentaires, fiche vidéo) : avatar, @pseudo, plateforme et heure, texte ;
+// Un commentaire (onglet Commentaires, fiche vidéo) : avatar, « @pseudo · date heure », lien « Voir » vers le
+// commentaire chez sa plateforme (son app si elle est installée), texte ;
 // une action visible (Répondre, ou Réponse privée en mode mot-clé), le reste dans « … ».
 // La réponse s'écrit sous le commentaire ; envoyée, elle s'affiche en bulle « Vous ».
 import * as Clipboard from 'expo-clipboard'
@@ -6,12 +7,13 @@ import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { commentAction, PLATFORM_LABEL, type Comment } from '../../lib/api'
-import { fmtAgo } from '../../lib/format'
+import { commentUrl } from '../../lib/platforms'
+import { fmtDateTime } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { Avatar, Button, Field, Icon, IconButton, Msg, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { errText, openApp } from './hooks'
-import { commentActions, personalize, STATUS_DONE, type CommentActionId } from './logic'
+import { agentBadge, commentActions, personalize, STATUS_DONE, type CommentActionId } from './logic'
 import { ActionMenu, Thumb, type MenuItem } from './parts'
 import { showDialog } from '../../ui/dialog'
 import { t } from '../../lib/i18n'
@@ -28,7 +30,13 @@ export function CommentCard({ c, onChanged, canEdit, template }:
   const [menu, setMenu] = useState(false)
   const [copied, setCopied] = useState(false)
   const keyword = template !== undefined
-  const personal = personalize(template || '', c.author)
+  // Message rendu par le serveur (références de la publication comprises). `message: null` (serveur récent) : rien à
+  // envoyer, jamais le modèle brut ({url_music} non rempli). `message` absent (serveur plus ancien) : le modèle avec {pseudo}.
+  const personal = c.message === null ? '' : c.message ?? personalize(template || '', c.author)
+  const missing = keyword ? c.missing_refs || [] : []
+  // Aucune variante utilisable sans référence manquante : message trop long une fois rempli.
+  const tooLong = keyword && c.message === null && !missing.length
+  const agent = agentBadge(c)
   const { main, more } = commentActions(c, keyword)
 
   const run = async (fn: () => Promise<Comment>) => {
@@ -63,7 +71,9 @@ export function CommentCard({ c, onChanged, canEdit, template }:
   }
   const items: MenuItem[] = more.map(a => ({ label: a.id === 'copy' && copied ? t('Copié ✓') : t(a.label), danger: a.danger, onPress: () => act(a.id) }))
   const who = c.author ? `@${c.author.replace(/^@/, '')}` : t('Anonyme')
-  const meta = `${PLATFORM_LABEL[c.platform]} · ${fmtAgo(c.published_at)}${c.count && c.count > 1 ? ` · ${t('{n} commentaires', { n: c.count })}` : ''}`
+  // Date ET heure (pas « il y a ») ; la plateforme est déjà dite par la ligne du compte (fil) ou par la vidéo.
+  const meta = `${c.published_at ? fmtDateTime(c.published_at) : ''}${c.count && c.count > 1 ? ` · ${t('{n} commentaires', { n: c.count })}` : ''}`
+  const link = commentUrl(c)
   const doneFr = c.status !== 'new' && !c.pending ? STATUS_DONE[c.status] : undefined
   const done = doneFr ? t(doneFr) : undefined
 
@@ -71,20 +81,43 @@ export function CommentCard({ c, onChanged, canEdit, template }:
     <View style={{ flexDirection: 'row', gap: space.md, paddingVertical: space.md }}>
       <Avatar src={null} name={c.author} size={36} />
       <View style={{ flex: 1, gap: 6 }}>
-        <View accessible accessibilityLabel={`${who}, ${meta}. ${c.text || ''}`}>
-          <Row gap={6} wrap>
-            <Txt bold numberOfLines={1}>{who}</Txt>
-            <Txt small muted>{meta}</Txt>
-          </Row>
-          <Txt selectable style={{ marginTop: 2 }}>{c.text}</Txt>
-        </View>
+        <Row gap={6} style={{ alignItems: 'flex-start' }}>
+          <View accessible accessibilityLabel={`${who}, ${PLATFORM_LABEL[c.platform]}, ${meta}`} style={{ flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', columnGap: 6 }}>
+            <Txt bold numberOfLines={1} style={{ flexShrink: 1 }}>{who}</Txt>
+            {meta ? <Txt small muted>· {meta}</Txt> : null}
+          </View>
+          {link ? (
+            <Pressable onPress={() => openApp(link)} accessibilityRole="link" accessibilityLabel={t('Voir le commentaire sur {platform}', { platform: PLATFORM_LABEL[c.platform] })}
+              hitSlop={8} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 3, opacity: pressed ? 0.6 : 1 })}>
+              <Txt small color={col.primary}>{t('Voir')}</Txt>
+              <Icon name="external" size={13} color={col.primary} />
+            </Pressable>
+          ) : null}
+        </Row>
+        <Txt selectable>{c.text}</Txt>
         {c.reply_text ? (
           <View style={{ backgroundColor: col.surface2, borderRadius: radius.md, padding: space.sm, paddingHorizontal: space.md, gap: 2 }}>
             <Txt small bold>{t('Vous')}</Txt>
             <Txt small selectable>{c.reply_text}</Txt>
           </View>
         ) : null}
-        {done ? <Txt small color={col.ok}>{done}</Txt> : null}
+        {done || agent ? (
+          <Row gap={6} wrap>
+            {done ? <Txt small color={col.ok}>{done}</Txt> : null}
+            {agent ? (
+              <View accessible accessibilityLabel={`${t('Traité MCP')}${agent.action ? ` : ${t(agent.action)}` : ''}${agent.by ? `, ${agent.by}` : ''}`}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: col.surface2 }}>
+                <Icon name="check" size={12} color={col.muted} />
+                <Txt size={12} muted numberOfLines={1}>
+                  {t('Traité MCP')}{agent.action ? ` · ${t(agent.action)}` : ''}{agent.by ? ` · ${agent.by}` : ''}
+                </Txt>
+              </View>
+            ) : null}
+          </Row>
+        ) : null}
+        {agent?.note ? <Txt size={12} muted numberOfLines={2}>{agent.note} · {fmtDateTime(agent.at)}</Txt> : null}
+        {missing.length ? <Msg kind="warn">{t('Message impossible : la publication n’a pas de valeur pour {k}. Ajoutez-la sur le site.', { k: missing.map(k => `{${k}}`).join(', ') })}</Msg> : null}
+        {tooLong ? <Msg kind="warn">{t('Rien à envoyer : message trop long une fois rempli.')}</Msg> : null}
         {c.pending ? <Txt small muted>{t('Envoi en cours par la routine…')}</Txt> : null}
         {c.error ? <Msg kind="err">{c.error}</Msg> : null}
         {err ? <Msg kind="err">{err}</Msg> : null}

@@ -1,6 +1,8 @@
 // Version web de démonstration, pour les captures d'écran : l'API est simulée avec de fausses données.
 // État choisi par l'adresse : ?demo=out | new | young | welcome | drive | groups | popup | full (défaut)
 // | waitlist | waitlist-saved (bêta privée) | maintenance.
+// Fausses données figées (comptes TikTok, YouTube, Instagram) : les tests de plateforme ci-dessous imitent les
+// réponses du serveur pour ces comptes-là, ils ne suivent pas le registre des plateformes (lib/platforms.ts).
 type S = 'out' | 'new' | 'young' | 'welcome' | 'drive' | 'groups' | 'popup' | 'full' | 'empty' | 'waitlist' | 'waitlist-saved' | 'maintenance'
 const qs = new URLSearchParams(globalThis.location?.search || '')
 let state = (qs.get('demo') || globalThis.sessionStorage?.getItem('cm.demo') || 'full') as S
@@ -21,7 +23,9 @@ const own = ['new', 'young', 'welcome'].includes(state) ? [] : [
 ].map(a => ({ avatar_url: null, needs_reconnect: false, can_publish: true, stats_available: true, connected_at: iso(now - 40 * D),
   mode: 'api', can_direct: true, can_draft: true, org_id: null, owner: 'Nathan', mine: true, groups: state === 'full' || state === 'popup' ? [1] : [], role: 'admin', ...a }))
 const storage = state === 'drive' ? null : { connected: true, email: 'nathan@gmail.com', quota_gb: null, used_bytes: 3.2e9, drive_free_bytes: 11.8e9, retention: 'delete_after_publish', delete_after_days: null, state: 'ok', count: 1, folder_url: 'https://drive.google.com' }
-const groups = state === 'full' || state === 'popup' ? [{ id: 1, name: 'Contes', color: 'purple', org_id: null, accounts: own.map(a => ({ platform: a.platform, id: a.id })) }] : []
+// Groupe de démonstration : photo du premier compte par défaut (avatar_url null), titre et description.
+const groups = state === 'full' || state === 'popup' ? [{ id: 1, name: 'Contes', color: 'purple', org_id: null, avatar_url: null, description: 'Les contes du soir, publiés chaque jour.',
+  mine: true, owner_name: 'Nathan', can_share: true, can_rename: true, my_role: 'admin', accounts: own.map(a => ({ platform: a.platform, id: a.id })) }] : []
 const tgt = (id: number, post: number, acc: any, when: string, status: string, extra: any = {}) => ({
   id, post_id: post, platform: acc.platform, account_id: acc.id, account_name: acc.name, scheduled_at: when, options: {}, status,
   external_id: null, url: status === 'PUBLISHED' ? 'https://example.com' : null, fail_reason: null, error_message: null, notice: null,

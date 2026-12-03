@@ -3,14 +3,13 @@
   POST /api/cm/targets/{id}/published-by-hand  {url?, published_at?}
   PUT  /api/cm/targets/{id}/link                {url?}   lien d'une publication publiée, corrigé (vide = retiré)
 
-Pour une cible prévue (SCHEDULED), ratée (FAILED) ou en brouillon TikTok (INBOX) : la personne a copié le texte et
+Pour une cible prévue (SCHEDULED), ratée (FAILED), en brouillon TikTok (INBOX) ou à publier à la main (MANUAL) : la personne a copié le texte et
 publié elle-même dans l'app du réseau. La cible passe « publiée » (lien facultatif, vérifié selon le réseau) et ne
 partira plus. La ligne est verrouillée pendant le changement : l'envoi programmé ne peut plus la prendre ensuite.
 Lien corrigé : l'identifiant de la vidéo suit le lien (TikTok, YouTube) ; la fiche vidéo de l'ancien identifiant est
 détachée (effacée si le réseau ne l'a jamais confirmée : aucun chiffre relevé).
 Routes ajoutées : POST /targets/{id}/published (brouillon TikTok seulement) ne change pas.
 """
-import re
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -20,39 +19,34 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
-from src.models.cm import CmVideo, T_FAILED, T_INBOX, T_PUBLISHED, T_SCHEDULED
+from src.models.cm import CmVideo, T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, T_SCHEDULED
 from src.models.user import User
 from src.routers.cm import (
-    PublishedIn, TIKTOK_VIDEO_RE, _capture_account_scope, _get_target, _target_out, _tenant_index, get_cm_user,
+    PublishedIn, _capture_account_scope, _get_target, _target_out, _tenant_index, get_cm_user,
     resolve_tiktok_link,
 )
 from src.services import cm_access
 from src.services import cm_jobs
 from src.services import cm_service as cm
+from src.services import platforms
 
 router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
 
-BY_HAND = (T_SCHEDULED, T_FAILED, T_INBOX)
+BY_HAND = (T_SCHEDULED, T_FAILED, T_INBOX, T_MANUAL)   # MANUAL : à publier à la main (cm_diffusion)
 
-LINKS = {
-    "tiktok": TIKTOK_VIDEO_RE,
-    "instagram": re.compile(r"^https://(?:www\.)?instagram\.com/(?:[\w.]+/)?(?:reels?|p|tv)/[\w-]+/?(?:[?#]\S*)?$"),
-    "youtube": re.compile(r"^https://(?:(?:www\.|m\.)?youtube\.com/(?:shorts/|watch\?v=|live/)|youtu\.be/)[\w-]{6,}\S*$"),
-}
-EXAMPLE = {
-    "tiktok": "https://www.tiktok.com/@compte/video/…",
-    "instagram": "https://www.instagram.com/reel/…",
-    "youtube": "https://youtube.com/shorts/…",
-}
-YT_ID = re.compile(r"(?:shorts/|watch\?v=|live/|youtu\.be/)([\w-]{6,})")
+# Façades de compatibilité (lues par clé) : lien accepté et exemple par plateforme, depuis les adaptateurs
+# (manual_link_re / manual_link_example ; TikTok, YouTube, Instagram ; LINKS["tiktok"] est routers.cm.TIKTOK_VIDEO_RE).
+LINKS = {a.name: a.manual_link_re() for a in platforms.ALL if a.manual_link_re() is not None}
+EXAMPLE = {a.name: a.manual_link_example for a in platforms.ALL if a.manual_link_example}
+YT_ID = platforms.youtube.YT_ID
 
 
 def video_id(platform: str, url: Optional[str]) -> Optional[str]:
     """Identifiant de la vidéo lu dans le lien (TikTok, YouTube). Instagram : le lien ne le donne pas."""
     if not url:
         return None
-    m = re.search(r"/video/(\d+)", url) if platform == "tiktok" else YT_ID.search(url) if platform == "youtube" else None
-    return m.group(1) if m else None
+    adapter = platforms.find(platform)
+    return adapter.video_id_from_url(url) if adapter is not None else None
 
 
 @router.post("/targets/{target_id}/published-by-hand")
@@ -84,6 +78,8 @@ async def _checked_url(platform: str, raw: Optional[str]) -> Optional[str]:
     rule = LINKS.get(platform)
     if url and rule is not None and not rule.match(url):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Lien non reconnu ({EXAMPLE.get(platform, 'https://…')}).")
+    # Littéral gardé (contrat du registre, cm_manual:50) : seul TikTok a des liens courts (vm.tiktok.com/…) à
+    # résoudre, par routers.cm.resolve_tiktok_link.
     if url and platform == "tiktok" and "/video/" not in url:
         url = await resolve_tiktok_link(url) or url
     return url

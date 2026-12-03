@@ -1,6 +1,11 @@
-// Fiche de publication : logique pure (comme PublicationSheet / PlatformCard du site).
+// Fiche de publication : logique pure (comme PublicationSheet / PlatformCard du site). Ce qui est propre à chaque
+// plateforme (lignes, texte modifiable, lien, textes à copier) est dans son entrée du registre (lib/platforms.ts, sheet).
 import type { CalendarItem, Post, Target } from '../../lib/api'
+import { appPlatform, platformDef, PLATFORM_IDS, publishedLinkOf, type TextKey } from '../../lib/platforms.ts'
+import { mediaPreview } from '../../core/planning-actions.ts'
 import type { TargetItem } from './calendar'
+
+export { FACEBOOK_FORMAT } from '../../lib/platforms.ts'
 
 const HASHTAG = /#[^\s#.,;!?]+/g
 
@@ -11,52 +16,30 @@ export function splitCommon(common: string): { body: string; tags: string[] } {
   return { body, tags }
 }
 
-const PRIVACY: Record<string, string> = { public: 'Publique', unlisted: 'Non répertoriée', private: 'Privée' }
-/** Threads : qui peut répondre (reply_control) ; mêmes libellés que compose.ts (fichiers purs, sans import croisé). */
-const THREADS_REPLY_LABEL: Record<string, string> = {
-  everyone: 'Tout le monde', accounts_you_follow: 'Les profils que vous suivez', mentioned_only: 'Les profils mentionnés',
-  parent_post_author_only: 'Vous seulement', followers_only: 'Vos abonnés',
-}
-/** Facebook : format d'une vidéo (auto = Reel de 3 à 90 s, sinon vidéo classique). */
-export const FACEBOOK_FORMAT: Record<string, string> = { auto: 'Automatique', reel: 'Reel', video: 'Vidéo classique' }
-
-/** Texte propre d'une cible, selon le réseau : légende, titre TikTok, texte Threads, description YouTube ou Facebook. */
-const ownTextOf = (platform: string, o: Record<string, any>) =>
-  platform === 'instagram' ? o.caption : platform === 'tiktok' ? o.title : platform === 'threads' ? o.text : o.description
-
 /** Seulement ce qui diffère du texte commun, pour une plateforme. */
 export function diffsOf(item: CalendarItem, common: string): [string, string][] {
   const out: [string, string][] = []
   if (item.kind !== 'target') return out
   const o = item.options || {}
-  const own = ownTextOf(item.platform, o)
-  if (own && item.status !== 'INBOX' && String(own).trim() !== common.trim())
-    out.push([item.platform === 'youtube' || item.platform === 'facebook' ? 'Description' : item.platform === 'threads' ? 'Texte' : 'Légende', String(own)])
-  if (item.platform === 'youtube' && o.title) out.push(['Titre YouTube', String(o.title)])
-  if (item.platform === 'youtube' && Array.isArray(o.tags) && o.tags.length) out.push(['Mots-clés', o.tags.join(', ')])
-  if (item.platform === 'youtube' && o.privacy_status) out.push(['Visibilité', `${PRIVACY[o.privacy_status] || 'Privée'}${o.made_for_kids ? ' · pour enfants' : ''}`])
-  if (item.platform === 'tiktok' && o.mode === 'draft' && item.status !== 'INBOX') out.push(['Envoi', 'Brouillon dans l’app TikTok'])
-  if (item.platform === 'instagram' && Array.isArray(o.collaborators) && o.collaborators.length) out.push(['Collaborateurs', o.collaborators.map((c: string) => `@${c}`).join(', ')])
-  if (item.platform === 'instagram' && o.trial) out.push(['Reel d’essai', o.trial === 'manual'
-    ? 'Montré d’abord à des non-abonnés ; vous choisissez la version à garder dans Instagram.'
-    : 'Montré d’abord à des non-abonnés ; Instagram garde automatiquement la version qui marche le mieux.'])
-  if (item.platform === 'instagram' && o.share_to_feed === false) out.push(['Fil', 'Reel seulement (pas dans le fil)'])
-  if (item.platform === 'threads' && o.reply_control && o.reply_control !== 'everyone') out.push(['Qui peut répondre', THREADS_REPLY_LABEL[o.reply_control] || String(o.reply_control)])
-  if (item.platform === 'threads' && o.topic_tag) out.push(['Sujet', String(o.topic_tag)])
-  if (item.platform === 'threads' && o.crossreshare_to_ig) out.push(['Story Instagram', o.crossreshare_to_ig_status === 'FAILED' ? 'Échec' : 'Oui'])
-  if (item.platform === 'facebook' && o.title) out.push(['Titre Facebook', String(o.title)])
-  if (item.platform === 'facebook' && o.format && o.format !== 'auto') out.push(['Format', FACEBOOK_FORMAT[o.format] || String(o.format)])
-  if ((item.platform === 'threads' || item.platform === 'facebook') && o.link) out.push(['Lien', String(o.link)])
+  const P = appPlatform(item.platform)
+  // Texte propre (textKey du registre partagé) ; plateforme inconnue de l'app : description, « Légende » (repli d'avant).
+  const own = o[P ? platformDef(item.platform).textKey : 'description']
+  if (own && item.status !== 'INBOX' && String(own).trim() !== common.trim()) out.push([P ? P.sheet.ownLabel : 'Légende', String(own)])
+  if (P) out.push(...P.sheet.diffs(o, item))
   return out
 }
 
+/** Remplit {n} sans traduire (français, la langue source). */
+const fillFr = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m))
+
 /** Nature d'une publication à afficher (rien pour une vidéo, la nature habituelle) : « Texte », « Image »,
- *  « Carrousel · 3 éléments ». Absent (serveur plus ancien) : vidéo. */
-export function kindLabel(p: { kind?: string | null; item_count?: number | null }): string | null {
-  if (p.kind === 'text') return 'Texte'
-  if (p.kind === 'image') return 'Image'
-  if (p.kind === 'carousel') return p.item_count ? `Carrousel · ${p.item_count} éléments` : 'Carrousel'
-  return null
+ *  « Carrousel · 3 éléments ». Absent (serveur plus ancien) : vidéo. Libellé de mediaPreview, traduit par `tr` (t()
+ *  de l'app dans la fiche : la clé « Carrousel · {n} éléments » est traduite AVANT d'y mettre le nombre). */
+export function kindLabel(p: { kind?: string | null; item_count?: number | null },
+  tr: (key: string, params?: Record<string, string | number>) => string = fillFr): string | null {
+  if (!p.kind || p.kind === 'video') return null
+  const badge = mediaPreview({ kind: p.kind, itemCount: p.item_count }).badge
+  return badge ? tr(badge, { n: p.item_count ?? '' }) : null
 }
 /** Publication vidéo (lecture, durée, téléchargement de la vidéo et de la miniature). */
 export const isVideoPost = (p: { kind?: string | null }) => !p.kind || p.kind === 'video'
@@ -93,50 +76,40 @@ export function initialOpen(items: CalendarItem[]): string | null {
 }
 
 /** Le texte modifiable d'une cible (légende ; titre pour YouTube), ou null s'il ne se modifie pas (brouillon TikTok). */
-export function editableText(t: Pick<Target, 'platform' | 'options'>): { key: 'caption' | 'title' | 'text' | 'description'; label: string; max: number } | null {
-  if (t.platform === 'tiktok' && t.options?.mode === 'draft') return null
-  if (t.platform === 'instagram') return { key: 'caption', label: 'Légende', max: 2200 }
-  if (t.platform === 'threads') return { key: 'text', label: 'Texte Threads', max: 500 }
-  if (t.platform === 'facebook') return { key: 'description', label: 'Description Facebook', max: 5000 }
-  if (t.platform === 'youtube') return { key: 'title', label: 'Titre YouTube', max: 100 }
-  return { key: 'title', label: 'Légende', max: 2200 }
+export function editableText(t: Pick<Target, 'platform' | 'options'>): { key: TextKey; label: string; max: number } | null {
+  const P = appPlatform(t.platform)
+  if (!P) return { key: 'title', label: 'Légende', max: 2200 }          // plateforme inconnue de l'app : repli d'avant
+  const e = P.sheet.edit
+  if (e.locked?.(t.options || {})) return null
+  return { key: platformDef(t.platform).editKey, label: e.label, max: e.max }
 }
+/** Le texte modifiable s'écrit-il sur plusieurs lignes ? (non pour un titre YouTube) */
+export const editMultiline = (platform: string) => appPlatform(platform)?.sheet.edit.multiline ?? true
 
-/** Le lien TikTok saisi à la main est-il plausible ? (vide = accepté : facultatif) */
+/** Le lien TikTok saisi à la main est-il plausible ? Ancienne règle (sans vt.tiktok.com), gardée pour ses tests ;
+ *  l'app utilise linkOk. (vide = accepté : facultatif) */
 export const tiktokLinkOk = (s: string) => !s.trim() || /^https:\/\/(www\.|vm\.|m\.)?tiktok\.com\//i.test(s.trim())
 
-const LINK: Record<string, RegExp> = {
-  tiktok: /^https:\/\/(www\.|vm\.|vt\.|m\.)?tiktok\.com\//i,
-  instagram: /^https:\/\/(www\.)?instagram\.com\/([\w.]+\/)?(reels?|p|tv)\/[\w-]+/i,
-  youtube: /^https:\/\/((www\.|m\.)?youtube\.com\/(shorts\/|watch\?v=|live\/)|youtu\.be\/)[\w-]{6,}/i,
-  threads: /^https:\/\/(www\.)?threads\.(com|net)\/@[\w.]+\/post\/[\w-]+/i,
-  facebook: /^https:\/\/((www\.|m\.|web\.)?facebook\.com|fb\.watch)\/\S+/i,
-}
-export const LINK_EXAMPLE: Record<string, string> = {
-  tiktok: 'https://www.tiktok.com/@compte/video/…', instagram: 'https://www.instagram.com/reel/…', youtube: 'https://youtube.com/shorts/…',
-  threads: 'https://www.threads.com/@compte/post/…', facebook: 'https://www.facebook.com/reel/…',
-}
+/** Exemple de lien affiché pour chaque plateforme (lien d'une publication faite à la main). */
+export const LINK_EXAMPLE: Record<string, string> = Object.fromEntries(PLATFORM_IDS.map(p => [p, publishedLinkOf(p)!.example]))
 /** Le lien collé à la main est-il plausible pour ce réseau ? (vide = accepté : facultatif) */
-export const linkOk = (platform: string, s: string) => !s.trim() || (LINK[platform] ?? /^https:\/\//i).test(s.trim())
+export const linkOk = (platform: string, s: string) => !s.trim() || (publishedLinkOf(platform)?.pattern ?? /^https:\/\//i).test(s.trim())
 
 /** Textes à copier pour publier soi-même : légende (ou titre + description pour YouTube). */
 export function manualTexts(t: Pick<Target, 'platform' | 'options'>, common: string): [string, string][] {
   const o = t.options || {}
   const tags = Array.isArray(o.hashtags) && o.hashtags.length ? o.hashtags.map((h: string) => `#${String(h).replace(/^#/, '')}`).join(' ') : ''
   const withTags = (s: string) => (tags && !s.includes(tags) ? `${s}\n\n${tags}` : s).trim()
-  if (t.platform === 'youtube') {
-    const out: [string, string][] = []
-    if (o.title) out.push(['Titre YouTube', String(o.title)])
-    const d = String(o.description || common || '').trim()
-    if (d) out.push(['Description', d])
-    return out
-  }
-  if (t.platform === 'threads' || t.platform === 'facebook') {
-    const own = String(ownTextOf(t.platform, o) || common || '').trim()
-    const out: [string, string][] = own ? [[t.platform === 'threads' ? 'Texte' : 'Description', withTags(own)]] : []
-    if (o.link) out.push(['Lien', String(o.link)])
-    return out
-  }
-  const own = String((t.platform === 'instagram' ? o.caption : o.title || o.caption) || common || '').trim()
+  const P = appPlatform(t.platform)
+  if (P) return P.sheet.manualTexts(o, common, withTags)
+  // Plateforme inconnue de l'app : légende (titre, sinon légende), comme avant le registre.
+  const own = String((o.title || o.caption) || common || '').trim()
   return own ? [['Légende', withTags(own)]] : []
+}
+
+/** Références d'une publication avec une valeur ({clé: valeur} → [clé, valeur] triés par clé) ; absentes : aucune. */
+export function postReferences(p: Pick<Post, 'references'>): [string, string][] {
+  return Object.entries(p.references || {})
+    .filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1].trim())
+    .sort(([a], [b]) => a.localeCompare(b))
 }

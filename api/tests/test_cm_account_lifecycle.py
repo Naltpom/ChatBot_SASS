@@ -1,15 +1,17 @@
 """cm.chapote.fr : déconnecter garde le compte, « Supprimer les données » l'efface (services/cm_account_data.py).
 
 - Déconnecter : jetons supprimés, le compte reste (statut « disconnected », dans ses groupes), son planning à venir
-  passe en attente et reprend à la reconnexion dans le même espace.
-- Reconnexion depuis un autre espace de la personne alors que le compte y est gardé déconnecté : refus 409
-  `account_disconnected_elsewhere` (plus de deuxième ligne, plus de groupe « fantôme »).
+  passe en attente et reprend à la reconnexion dans le même tiroir.
+- Reconnexion par une personne qui voit le compte gardé déconnecté dans le tiroir d'une autre (groupe partagé) sans
+  en être propriétaire : refus 409 `account_disconnected_elsewhere` (plus de deuxième ligne, plus de groupe « fantôme »).
 - Supprimer les données : publications à venir ou toutes, groupe vidé supprimé, Drive seulement sur case cochée
   avec un code reçu par e-mail.
 """
 from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
 
 import pytest
+from jose import jwt
 from sqlalchemy import select
 
 from src.core.time import utcnow
@@ -17,11 +19,11 @@ from src.models.cm import T_CANCELLED, T_PUBLISHED, T_SCHEDULED, CmGroup, CmGrou
 from src.models.tiktok import TikTokAccount
 from src.services import cm_account_data
 from test_cm import cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _org, _state, _user, tiktok  # noqa: F401  (fixture)
+from test_tiktok import Client, _account, _shared_group, _state, _user, tiktok  # noqa: F401  (fixture)
 
 
-async def _post(db, org, acc, *, when, status=T_SCHEDULED, other=None, archive=None):
-    post = CmPost(organization_id=org.id, title=f"Vidéo {when.isoformat()}", caption="Légende", video_size=10,
+async def _post(db, owner, acc, *, when, status=T_SCHEDULED, other=None, archive=None):
+    post = CmPost(owner_user_id=owner.id, title=f"Vidéo {when.isoformat()}", caption="Légende", video_size=10,
                   status="READY", archive=archive, archive_state="ok" if archive else None)
     db.add(post)
     await db.flush()
@@ -33,8 +35,9 @@ async def _post(db, org, acc, *, when, status=T_SCHEDULED, other=None, archive=N
     return post
 
 
-async def _status(c, user, org, acc_id):
-    rows = (await c.as_(user).get(f"/api/cm/accounts?org_id={org.id}&disconnected=1")).json()
+async def _status(c, user, acc_id, org_id=None):
+    q = f"org_id={org_id}&" if org_id is not None else ""
+    rows = (await c.as_(user).get(f"/api/cm/accounts?{q}disconnected=1")).json()
     return next((a["status"] for a in rows if a["id"] == acc_id), None)
 
 
@@ -42,62 +45,59 @@ async def _status(c, user, org, acc_id):
 @pytest.mark.asyncio
 async def test_disconnect_keeps_account_groups_and_planning(pg_session, cmenv, tiktok):
     boss = await _user(pg_session, "boss@t.dev")
-    org = await _org(pg_session, boss)
-    acc = await _account(pg_session, org=org, by=boss)
-    group = CmGroup(organization_id=org.id, name="Musique")
-    pg_session.add(group)
-    await pg_session.flush()
-    pg_session.add(CmGroupAccount(group_id=group.id, platform="tiktok", account_id=acc.id))
-    post = await _post(pg_session, org, acc, when=utcnow() + timedelta(days=1))
+    acc = await _account(pg_session, owner=boss)
+    group = await _shared_group(pg_session, boss, None, acc, name="Musique")
+    post = await _post(pg_session, boss, acc, when=utcnow() + timedelta(days=1))
     await pg_session.commit()
     async with Client(pg_session) as c:
-        assert await _status(c, boss, org, acc.id) == "connected"
+        assert await _status(c, boss, acc.id) == "connected"
         assert (await c.as_(boss).delete(f"/api/tiktok/accounts/{acc.id}")).status_code == 200
         # Anciens clients (sans disconnected=1) : le compte n'apparaît plus, comme avant.
-        old = (await c.as_(boss).get(f"/api/cm/accounts?org_id={org.id}")).json()
+        old = (await c.as_(boss).get("/api/cm/accounts")).json()
         assert all(a["id"] != acc.id for a in old)
-        assert await _status(c, boss, org, acc.id) == "disconnected"
-        groups = (await c.as_(boss).get(f"/api/cm/groups?org_id={org.id}")).json()
+        assert await _status(c, boss, acc.id) == "disconnected"
+        groups = (await c.as_(boss).get("/api/cm/groups")).json()
         assert groups[0]["accounts"] == []          # rien ne publie dessus
         assert groups[0]["disconnected_accounts"] == [{"platform": "tiktok", "id": acc.id}]
         # Modifier le groupe sans lui (il n'est pas proposé) ne l'en retire pas.
-        r = await c.as_(boss).patch(f"/api/cm/groups/{group.id}?org_id={org.id}", json={"accounts": []})
+        r = await c.as_(boss).patch(f"/api/cm/groups/{group.id}", json={"accounts": []})
         assert r.status_code == 200, r.text
         assert (await pg_session.execute(select(CmGroupAccount).where(CmGroupAccount.group_id == group.id))).scalar_one()
         target = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
         await pg_session.refresh(target)
         assert target.status == T_CANCELLED and target.fail_reason == cm_account_data.DISCONNECTED
-        # Reconnexion dans le même espace : même ligne, planning repris.
-        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, org.id)})
+        # Reconnexion dans le même tiroir : même ligne, planning repris.
+        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, app="cm")})
         assert r.status_code == 200, r.text
         assert r.json()["account"]["id"] == acc.id
         await pg_session.refresh(target)
         assert target.status == T_SCHEDULED and target.fail_reason is None
-        assert await _status(c, boss, org, acc.id) == "connected"
+        assert await _status(c, boss, acc.id) == "connected"
 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_status_expired_and_reconnect_elsewhere_goes_home(pg_session, cmenv, tiktok):
     boss = await _user(pg_session, "boss@t.dev")
-    org = await _org(pg_session, boss)
-    acc = await _account(pg_session, org=org, by=boss, needs_reconnect=True)
-    group = CmGroup(organization_id=org.id, name="Musique")
-    pg_session.add(group)
-    await pg_session.flush()
-    pg_session.add(CmGroupAccount(group_id=group.id, platform="tiktok", account_id=acc.id))
-    post = await _post(pg_session, org, acc, when=utcnow() + timedelta(days=1))
+    guest = await _user(pg_session, "guest@t.dev")
+    acc = await _account(pg_session, owner=boss, needs_reconnect=True)
+    await _shared_group(pg_session, boss, guest, acc, name="Musique", role="admin")
+    post = await _post(pg_session, boss, acc, when=utcnow() + timedelta(days=1))
     await pg_session.commit()
     async with Client(pg_session) as c:
-        assert await _status(c, boss, org, acc.id) == "expired"
+        assert await _status(c, boss, acc.id) == "expired"
         assert (await c.as_(boss).delete(f"/api/tiktok/accounts/{acc.id}")).status_code == 200
-        # Reconnecté depuis ses comptes perso (vue « Tous ») : il retourne chez son propriétaire, même ligne,
-        # mêmes groupes, planning repris ; plus de deuxième ligne (groupes « fantômes »).
-        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id)})
+        # L'admin du groupe le voit déconnecté chez son propriétaire : il ne le reprend pas en le reconnectant chez lui
+        # (409, pas de deuxième ligne).
+        r = await c.as_(guest).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(guest.id, app="cm")})
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "account_disconnected_elsewhere", r.text
+        assert r.json()["detail"]["org_id"] == -boss.id
+        # Le propriétaire le reconnecte, même depuis un ancien lien d'équipe : même ligne, mêmes groupes, planning repris.
+        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, app="cm")})
         assert r.status_code == 200, r.text
-        assert r.json()["account"]["id"] == acc.id and r.json()["org_id"] == org.id
-        assert await _status(c, boss, org, acc.id) == "connected"
-        groups = (await c.as_(boss).get(f"/api/cm/groups?org_id={org.id}")).json()
+        assert r.json()["account"]["id"] == acc.id and r.json()["org_id"] is None
+        assert await _status(c, boss, acc.id) == "connected"
+        groups = (await c.as_(boss).get("/api/cm/groups")).json()
         assert groups[0]["accounts"] == [{"platform": "tiktok", "id": acc.id}]
     rows = (await pg_session.execute(select(TikTokAccount))).scalars().all()
     assert [r.id for r in rows] == [acc.id]
@@ -108,74 +108,36 @@ async def test_status_expired_and_reconnect_elsewhere_goes_home(pg_session, cmen
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_drive_follows_the_accounts(pg_session, cmenv, tiktok):
-    """Le Drive suit les comptes : resté sur des comptes perso vides (équipe créée au premier partage, ou relié
-    depuis la vue « Tous »), il passe dans l'équipe ; et le premier partage le déménage avec le reste."""
-    from src.services.crypto import encrypt_secret
-    from src.models.cm import CmDriveLink
-    from src.routers import cm_team
-    from src.routers.tiktok import Tenant
-    from src.services import cm_access, cm_archive
-    boss = await _user(pg_session, "boss@t.dev")
-    org = await _org(pg_session, boss)
-    await _account(pg_session, org=org, by=boss)
-    link = CmDriveLink(owner_user_id=boss.id, refresh_token_enc=encrypt_secret("r"), root_folder_id="ROOT", name="Drive")
-    pg_session.add(link)
-    await pg_session.commit()
-    async with Client(pg_session) as c:
-        spaces = {s["org_id"]: s for s in (await c.as_(boss).get("/api/cm/spaces")).json()}
-        assert spaces[org.id]["storage"]["state"] == "missing" and spaces[None]["storage"]["state"] != "missing"
-        assert await cm_archive.adopt_orphan_links(pg_session, boss.id) == org.id
-        await pg_session.commit()
-        spaces = {s["org_id"]: s for s in (await c.as_(boss).get("/api/cm/spaces")).json()}
-        assert spaces[org.id]["storage"]["state"] != "missing"
-    # Personne qui a encore des comptes perso : son Drive perso ne bouge pas.
-    solo = await _user(pg_session, "solo@t.dev")
-    await _account(pg_session, owner=solo, open_id="oid-solo")
-    solo_link = CmDriveLink(owner_user_id=solo.id, refresh_token_enc=encrypt_secret("r"), root_folder_id="R2", name="Drive")
-    pg_session.add(solo_link)
-    await pg_session.commit()
-    assert await cm_archive.adopt_orphan_links(pg_session, solo.id) is None
-    # Premier partage depuis les comptes perso : comptes ET Drive passent dans l'équipe créée en coulisse.
-    t = await cm_access.enrich(pg_session, Tenant(None, solo.id, None), solo, None)
-    team = await cm_team.ensure_shareable(pg_session, solo, t)
-    await pg_session.refresh(solo_link)
-    assert team.org_id and solo_link.organization_id == team.org_id and solo_link.owner_user_id is None
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
 async def test_erase_future_only_keeps_history_and_drops_empty_group(pg_session, cmenv, tiktok, monkeypatch):
     sent = []
     monkeypatch.setattr("src.services.email_service.send_account_email", lambda to, subject, text, **kw: sent.append(subject))
     boss = await _user(pg_session, "boss@t.dev")
-    org = await _org(pg_session, boss)
-    acc = await _account(pg_session, org=org, by=boss)
-    other = await _account(pg_session, org=org, by=boss, open_id="oid-other")
-    solo, shared = CmGroup(organization_id=org.id, name="Solo"), CmGroup(organization_id=org.id, name="Deux")
+    acc = await _account(pg_session, owner=boss)
+    other = await _account(pg_session, owner=boss, open_id="oid-other")
+    solo, shared = CmGroup(owner_user_id=boss.id, name="Solo"), CmGroup(owner_user_id=boss.id, name="Deux")
     pg_session.add_all([solo, shared])
     await pg_session.flush()
     pg_session.add_all([CmGroupAccount(group_id=solo.id, platform="tiktok", account_id=acc.id),
                         CmGroupAccount(group_id=shared.id, platform="tiktok", account_id=acc.id),
                         CmGroupAccount(group_id=shared.id, platform="tiktok", account_id=other.id)])
-    future = await _post(pg_session, org, acc, when=utcnow() + timedelta(days=2))
-    common = await _post(pg_session, org, acc, when=utcnow() + timedelta(days=3), other=other)
-    past = await _post(pg_session, org, acc, when=utcnow() - timedelta(days=3), status=T_PUBLISHED)
+    future = await _post(pg_session, boss, acc, when=utcnow() + timedelta(days=2))
+    common = await _post(pg_session, boss, acc, when=utcnow() + timedelta(days=3), other=other)
+    past = await _post(pg_session, boss, acc, when=utcnow() - timedelta(days=3), status=T_PUBLISHED)
     await pg_session.commit()
     ids = (acc.id, future.id, common.id, past.id, solo.id, shared.id)
     other_id = other.id
     async with Client(pg_session) as c:
         # Compte encore connecté : refusé.
-        r = await c.as_(boss).post(f"/api/cm/accounts/tiktok/{ids[0]}/erase?org_id={org.id}", json={"posts": "future"})
+        r = await c.as_(boss).post(f"/api/cm/accounts/tiktok/{ids[0]}/erase", json={"posts": "future"})
         assert r.status_code == 409
         assert (await c.as_(boss).delete(f"/api/tiktok/accounts/{ids[0]}")).status_code == 200
-        r = await c.as_(boss).get(f"/api/cm/accounts/tiktok/{ids[0]}/erase?org_id={org.id}&posts=future")
+        r = await c.as_(boss).get(f"/api/cm/accounts/tiktok/{ids[0]}/erase?posts=future")
         assert r.status_code == 200, r.text
         p = r.json()
         assert p["counts"]["future"] == 2 and p["counts"]["all"] == 3
         assert p["counts"]["posts_deleted"] == 1 and p["counts"]["posts_kept_for_others"] == 1
         assert {g["name"]: g["deleted"] for g in p["groups"]} == {"Solo": True, "Deux": False}
-        url = f"/api/cm/accounts/tiktok/{ids[0]}/erase?org_id={org.id}"
+        url = f"/api/cm/accounts/tiktok/{ids[0]}/erase?"
         # Irréversible : jamais sans le code reçu par e-mail.
         r = await c.as_(boss).post(url, json={"posts": "future"})
         assert r.status_code == 400 and r.json()["detail"]["code"] == "verification_required"
@@ -208,16 +170,15 @@ async def test_erase_drive_needs_email_code(pg_session, cmenv, tiktok, monkeypat
     monkeypatch.setattr("src.services.gdrive_service.trash", fake_trash)
     boss = await _user(pg_session, "boss@t.dev")
     intruder = await _user(pg_session, "intruder@t.dev")
-    org = await _org(pg_session, boss)
-    acc = await _account(pg_session, org=org, by=boss)
+    acc = await _account(pg_session, owner=boss)
     archive = {"via": "robot", "folder_id": "F", "video_id": "V", "video_ours": True, "cover_id": "C",
                "cover_ours": True, "caption_id": "T", "caption_ours": False}
-    await _post(pg_session, org, acc, when=utcnow() - timedelta(days=1), status=T_PUBLISHED, archive=archive)
+    await _post(pg_session, boss, acc, when=utcnow() - timedelta(days=1), status=T_PUBLISHED, archive=archive)
     await pg_session.commit()
     acc_id = acc.id
     async with Client(pg_session) as c:
         assert (await c.as_(boss).delete(f"/api/tiktok/accounts/{acc_id}")).status_code == 200
-        base = f"/api/cm/accounts/tiktok/{acc_id}/erase?org_id={org.id}"
+        base = f"/api/cm/accounts/tiktok/{acc_id}/erase?org_id={-boss.id}"
         p = (await c.as_(boss).get(base.replace("?", "?posts=all&"))).json()
         # Seuls les fichiers rangés par Chapote (la légende ne l'est pas ici).
         assert p["drive"][0]["files"] == [{"kind": "video", "label": "Vidéo"}, {"kind": "cover", "label": "Couverture"}]
@@ -246,16 +207,15 @@ async def test_erased_data_kept_masked_then_rgpd_erases_everything(pg_session, c
     monkeypatch.setattr("src.services.email_service.send_account_email", lambda to, subject, text, **kw: sent.append(subject))
     boss = await _user(pg_session, "boss@t.dev")
     staff = await _user(pg_session, "staff@t.dev", is_superadmin=True)
-    org = await _org(pg_session, boss)
-    acc = await _account(pg_session, org=org, by=boss)
-    gone_post = await _post(pg_session, org, acc, when=utcnow() + timedelta(days=1))
-    past = await _post(pg_session, org, acc, when=utcnow() - timedelta(days=5), status=T_PUBLISHED)
-    other = await _account(pg_session, org=org, by=boss, open_id="oid-other")
+    acc = await _account(pg_session, owner=boss)
+    gone_post = await _post(pg_session, boss, acc, when=utcnow() + timedelta(days=1))
+    past = await _post(pg_session, boss, acc, when=utcnow() - timedelta(days=5), status=T_PUBLISHED)
+    other = await _account(pg_session, owner=boss, open_id="oid-other")
     await pg_session.commit()
     acc_id, past_id, gone_id, other_id = acc.id, past.id, gone_post.id, other.id
     async with Client(pg_session) as c:
         assert (await c.as_(boss).delete(f"/api/tiktok/accounts/{acc_id}")).status_code == 200
-        url = f"/api/cm/accounts/tiktok/{acc_id}/erase?org_id={org.id}"
+        url = f"/api/cm/accounts/tiktok/{acc_id}/erase?"
         ticket = (await c.as_(boss).post(url.replace("/erase?", "/erase/code?"))).json()["ticket"]
         r = await c.as_(boss).post(url, json={"posts": "future", "ticket": ticket, "code": sent[-1].rsplit(" ", 1)[-1]})
         assert r.status_code == 200 and r.json()["kept_days"] == 365, r.text
@@ -297,16 +257,19 @@ async def test_masked_copies_purged_after_legal_delay(pg_session):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_empty_perso_space_does_not_ask_for_a_drive(pg_session, cmenv, tiktok):
-    """Comptes perso vides, comptes dans l'équipe : l'app ne doit plus réclamer un Drive pour les comptes perso."""
+async def test_shared_drawer_does_not_ask_for_a_drive(pg_session, cmenv, tiktok):
+    """Mon tiroir sans Drive : à relier ; le tiroir d'une autre personne partagé avec moi : jamais réclamé."""
     boss = await _user(pg_session, "boss@t.dev")
-    org = await _org(pg_session, boss)
-    await _account(pg_session, org=org, by=boss)
+    guest = await _user(pg_session, "guest@t.dev")
+    acc = await _account(pg_session, owner=boss)
+    await _shared_group(pg_session, boss, guest, acc)
     await pg_session.commit()
     async with Client(pg_session) as c:
-        spaces = {s["org_id"]: s["storage"] for s in (await c.as_(boss).get("/api/cm/spaces")).json()}
-    assert spaces[None]["state"] == "ok" and spaces[None]["not_needed"] is True
-    assert spaces[org.id]["state"] == "missing"
+        mine = {s["org_id"]: s["storage"] for s in (await c.as_(boss).get("/api/cm/spaces")).json()}
+        theirs = {s["org_id"]: s["storage"] for s in (await c.as_(guest).get("/api/cm/spaces")).json()}
+    assert mine[None]["state"] == "missing"
+    assert theirs[-boss.id]["state"] == "ok" and theirs[-boss.id]["not_needed"] is True
+    assert theirs[None]["state"] == "missing" and not theirs[None].get("not_needed")
     # Nouvelle personne sans aucun compte : rien ne change (le parcours d'accueil gère).
     fresh = await _user(pg_session, "fresh@t.dev")
     await pg_session.commit()
@@ -317,125 +280,63 @@ async def test_empty_perso_space_does_not_ask_for_a_drive(pg_session, cmenv, tik
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_storage_folder_not_removable_and_restore_source(pg_session, cmenv, tiktok):
+async def test_storage_folder_not_removable(pg_session, cmenv, tiktok):
     """Le dossier d'archives du stockage ne se retire plus de la bibliothèque (le retirer annulait les publications
-    dont la vidéo n'est plus que là) ; et la maintenance remet un dossier retiré par erreur avec ses publications."""
+    dont la vidéo n'est plus que là) ; un dossier ordinaire se retire toujours."""
     from src.models.cm import CmAsset, CmDriveLink, CmSource
     from src.services.crypto import encrypt_secret
-    from test_cm import _service
-    boss = await _user(pg_session, "a@t.dev")          # CM_SERVICE_USER_EMAIL des tests
-    org = await _org(pg_session, boss)
-    acc = await _account(pg_session, org=org, by=boss)
-    src = CmSource(organization_id=org.id, folder_id="ARCH", name="cm.chapote.fr", role="reader", verified=True)
-    other = CmSource(organization_id=org.id, folder_id="LIB", name="kiwi", role="reader", verified=True)
+    boss = await _user(pg_session, "a@t.dev")
+    acc = await _account(pg_session, owner=boss)
+    src = CmSource(owner_user_id=boss.id, folder_id="ARCH", name="cm.chapote.fr", role="reader", verified=True)
+    other = CmSource(owner_user_id=boss.id, folder_id="LIB", name="kiwi", role="reader", verified=True)
     pg_session.add_all([src, other])
     await pg_session.flush()
-    pg_session.add(CmDriveLink(organization_id=org.id, refresh_token_enc=encrypt_secret("r"), root_folder_id="ARCH",
+    pg_session.add(CmDriveLink(owner_user_id=boss.id, refresh_token_enc=encrypt_secret("r"), root_folder_id="ARCH",
                                name="Drive", source_id=src.id))
     asset = CmAsset(source_id=other.id, file_id="F1", name="v.mp4")
     pg_session.add(asset)
     await pg_session.flush()
-    post = await _post(pg_session, org, acc, when=utcnow() + timedelta(days=1))
+    post = await _post(pg_session, boss, acc, when=utcnow() + timedelta(days=1))
     post.asset_id = asset.id
     await pg_session.commit()
     async with Client(pg_session) as c:
-        r = await c.as_(boss).delete(f"/api/cm/sources/{src.id}?org_id={org.id}")
+        r = await c.as_(boss).delete(f"/api/cm/sources/{src.id}")
         assert r.status_code == 409 and r.json()["detail"]["code"] == "storage_folder", r.text
         # Un dossier ordinaire se retire toujours (et annule ses publications pas encore parties sans vidéo).
-        assert (await c.as_(boss).delete(f"/api/cm/sources/{other.id}?org_id={org.id}")).status_code == 200
+        assert (await c.as_(boss).delete(f"/api/cm/sources/{other.id}")).status_code == 200
         t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
         await pg_session.refresh(t)
         assert t.status == T_CANCELLED
-        h = _service(c.as_(boss))
-        listed = (await h.get(f"/api/cm/debug/sources?org_id={org.id}")).json()
-        assert {s["id"]: (s["storage_folder"], bool(s["revoked_at"])) for s in listed} == {src.id: (True, False), other.id: (False, True)}
-        dry = (await h.post("/api/cm/debug/restore-source", json={"source_id": other.id})).json()
-        assert dry["targets"] == 1 and dry["dry_run"] is True
-        await pg_session.refresh(t)
-        assert t.status == T_CANCELLED
-        r = await h.post("/api/cm/debug/restore-source", json={"source_id": other.id, "dry_run": False})
-        assert r.status_code == 200 and r.json()["targets"] == 1, r.text
-    await pg_session.refresh(t)
-    await pg_session.refresh(other)
-    assert t.status == T_SCHEDULED and other.revoked_at is None
 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_new_account_joins_the_other_accounts_and_move_from_perso(pg_session, cmenv, tiktok):
-    """Pas d'« espace » à choisir : comptes perso vides et comptes dans l'équipe de la personne → un nouveau compte
-    connecté depuis la vue perso les y rejoint ; un compte resté en perso y est déplacé (maintenance)."""
-    from test_cm import _service
-    boss = await _user(pg_session, "a@t.dev")           # CM_SERVICE_USER_EMAIL des tests
-    org = await _org(pg_session, boss)
-    await _account(pg_session, org=org, by=boss, open_id="oid-team")
-    await pg_session.commit()
-    async with Client(pg_session) as c:
-        r = await c.as_(boss).post("/api/tiktok/oauth/start", json={"app": "cm"})
-        assert r.status_code == 200, r.text
-        tiktok.open_id = "oid-new"
-        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, org.id)})
-        assert r.status_code == 200 and r.json()["org_id"] == org.id, r.text
-        from src.services import cm_access
-        assert await cm_access.home_org(pg_session, boss, None) == org.id
-        assert await cm_access.home_org(pg_session, boss, None, group_id=5) is None      # groupe visé : inchangé
-        # Compte resté en perso : il rejoint l'équipe (simulation d'abord, puis pour de bon).
-        solo = await _account(pg_session, owner=boss, open_id="oid-perso")
-        await pg_session.commit()
-        assert await cm_access.home_org(pg_session, boss, None) is None                # perso plus vide : inchangé
-        h = _service(c.as_(boss))
-        body = {"platform": "tiktok", "account_id": solo.id, "org_id": org.id}
-        assert (await h.post("/api/cm/debug/move-account", json=body)).json()["dry_run"] is True
-        r = await h.post("/api/cm/debug/move-account", json={**body, "dry_run": False})
-        assert r.status_code == 200, r.text
-    await pg_session.refresh(solo)
-    assert solo.organization_id == org.id and solo.owner_user_id is None
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_delete_empty_team_only_when_really_empty(pg_session, cmenv, tiktok):
-    from src.models.user import Organization
-    from test_cm import _service
-    boss = await _user(pg_session, "a@t.dev")           # CM_SERVICE_USER_EMAIL des tests
-    other = await _user(pg_session, "b@t.dev")
-    empty = await _org(pg_session, boss)
-    full = await _org(pg_session, boss)
-    await _account(pg_session, org=full, by=boss, revoked_at=utcnow())     # même déconnecté, il bloque
-    shared = await _org(pg_session, boss, (other, "member"))
-    foreign = await _org(pg_session, other)
-    await pg_session.commit()
-    ids = (empty.id, full.id, shared.id, foreign.id)
-    async with Client(pg_session) as c:
-        h = _service(c.as_(boss))
-        r = await h.post("/api/cm/debug/delete-empty-team", json={"org_id": ids[1]})
-        assert r.status_code == 409 and "tiktok_accounts.organization_id" in r.json()["detail"]["blockers"], r.text
-        r = await h.post("/api/cm/debug/delete-empty-team", json={"org_id": ids[2]})
-        assert r.status_code == 409 and "memberships.organization_id" in r.json()["detail"]["blockers"]
-        assert (await h.post("/api/cm/debug/delete-empty-team", json={"org_id": ids[3]})).status_code == 403
-        r = await h.post("/api/cm/debug/delete-empty-team", json={"org_id": ids[0]})
-        assert r.status_code == 200 and r.json()["empty"] is True and r.json()["dry_run"] is True
-        r = await h.post("/api/cm/debug/delete-empty-team", json={"org_id": ids[0], "dry_run": False})
-        assert r.status_code == 200 and r.json()["deleted"] is True, r.text
-    pg_session.expire_all()
-    assert await pg_session.get(Organization, ids[0]) is None
-    assert await pg_session.get(Organization, ids[1]) is not None
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_fusion_inventory_counts_only(pg_session, cmenv, tiktok):
-    from test_cm import _service
+async def test_new_account_joins_the_other_accounts(pg_session, cmenv, tiktok):
+    """Un nouveau compte va toujours dans le tiroir de la personne, même par un ancien lien de connexion émis pour son
+    équipe (`org_id` > 0 traduit en son tiroir) ; dans le groupe d'une autre personne : chez elle."""
+    from test_tiktok import _org
+    from src.services import cm_access
     boss = await _user(pg_session, "a@t.dev")
+    other = await _user(pg_session, "b@t.dev")
     org = await _org(pg_session, boss)
-    await _account(pg_session, org=org, by=boss)
-    await _account(pg_session, owner=boss, open_id="oid-perso")
+    await _account(pg_session, owner=boss, open_id="oid-mine")
+    theirs = await _shared_group(pg_session, other, boss, role="admin")
     await pg_session.commit()
     async with Client(pg_session) as c:
-        r = await _service(c.as_(boss)).get("/api/cm/debug/fusion-inventory")
+        r = await c.as_(boss).post("/api/tiktok/oauth/start", json={"app": "cm", "org_id": org.id})
         assert r.status_code == 200, r.text
-        d = r.json()
-    team = next(o for o in d["equipes"] if o["org_id"] == org.id)
-    assert team["comptes"] == {"tiktok": {"actifs": 1, "deconnectes": 0}} and team["membres"] == 1
-    assert d["personnes_avec_comptes_perso_ET_equipe"][0]["user_id"] == boss.id
-    assert "@" not in r.text
+        claims = jwt.get_unverified_claims(parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0])
+        assert claims["org"] is None                                                  # mon tiroir
+        tiktok.open_id = "oid-new"
+        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, None, app="cm")})
+        assert r.status_code == 200 and r.json()["org_id"] is None, r.text
+        new = (await pg_session.execute(select(TikTokAccount).where(TikTokAccount.open_id == "oid-new"))).scalar_one()
+        assert new.owner_user_id == boss.id and new.organization_id is None
+        tiktok.open_id = "oid-old-link"
+        r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, org.id, app="cm")})
+        assert r.status_code == 200 and r.json()["org_id"] is None, r.text           # ancien lien d'équipe : traduit
+        old = (await pg_session.execute(select(TikTokAccount).where(TikTokAccount.open_id == "oid-old-link"))).scalar_one()
+        assert old.owner_user_id == boss.id and old.organization_id is None
+    assert await cm_access.home_org(pg_session, boss) is None
+    assert await cm_access.home_org(pg_session, boss, group_id=theirs.id) == -other.id   # groupe d'une autre personne
+    assert await cm_access.home_org(pg_session, boss, group_id=999999) is None           # groupe inconnu

@@ -14,13 +14,7 @@ export function useOwnAccounts() {
   return accounts.filter(a => a.mine !== false)
 }
 
-/** Espace de mes comptes (où connecter le Drive et créer les groupes) : perso pour un nouveau compte. */
-export function useSetupOrg(): number | null {
-  const own = useOwnAccounts()
-  return own[0]?.org_id ?? null
-}
-
-/** Aucun réseau connecté dans aucun espace (liste lue) : les pages principales proposent alors « Connecter un compte ». */
+/** Aucun compte, ni à moi ni partagé avec moi (liste lue) : les pages principales proposent alors « Connecter un compte ». */
 export function useNoAccount(): boolean {
   const { me, ready, spaces } = useSession()
   return !!me && ready && spaces.length > 0 && spaces.every(s => !(s.accounts || 0))

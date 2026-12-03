@@ -45,7 +45,15 @@ CATEGORY_LABEL = {
     "admin": ("Administration", "Administration"),
 }
 LEVEL_LABEL = {"critique": ("Critique", "Critical"), "important": ("Important", "Important"), "info": ("Info", "Info")}
-PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook")
+
+
+def __getattr__(name: str):
+    """`PLATFORMS` (façade de compatibilité) = `platforms.NAMES` du registre, lu à la demande : ce catalogue reste
+    sans import lourd au chargement (contrat du registre, règle d'import 6)."""
+    if name == "PLATFORMS":
+        from src.services import platforms
+        return platforms.NAMES
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 @dataclass(frozen=True)
@@ -76,9 +84,13 @@ class NotifType:
             return True
         if platform not in self.platforms:
             return False
+        # Littéral gardé (contrat du registre, cm_notif_catalog:73) : le drapeau `instagram_api_only` ne concerne que
+        # les comptes Instagram (mode API officielle ou routine).
         return not (self.instagram_api_only and platform == "instagram" and ig_mode not in (None, "api"))
 
 
+# Les tuples `platforms=(…)` restent littéraux (contrat du registre, cm_notif_catalog:89) : quelles plateformes
+# produisent chaque type, dans un ordre propre au catalogue (différent de celui du registre).
 TYPES: dict[str, NotifType] = {t.key: t for t in (
     NotifType("failed", "Une publication a échoué", "A post failed",
               "Vous pouvez la relancer depuis le planning.", "You can retry it from the schedule.",
@@ -102,6 +114,10 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "La vidéo attend dans votre boîte TikTok : ouvrez TikTok pour la publier.",
               "The video is waiting in your TikTok inbox: open TikTok to post it.",
               "publications", "important", platforms=("tiktok",), bell_kind="draft", legacy="draft"),
+    NotifType("manual_due", "À publier à la main", "Post by hand",
+              "C'est l'heure d'une vidéo sur une plateforme sans publication programmée : publiez-la vous-même.",
+              "It's time for a video on a platform without scheduled posting: post it yourself.",
+              "publications", "important", quiet_when_on_site=False, bell_kind="manual"),
     NotifType("drafts_ready", "Nouvelles vidéos à valider", "New videos to review",
               "Vidéos préparées automatiquement depuis votre Drive.", "Videos prepared automatically from your Drive.",
               "publications", "info", account=False, bell_kind="drafts_ready"),
@@ -125,15 +141,19 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "Quelqu’un rejoint la bêta (où il s’est arrêté dans le questionnaire), ou revient le finir.",
               "Someone joins the beta (and where they stopped in the questions), or comes back to finish.",
               "admin", "info", account=False, quiet_when_on_site=False, staff_only=True, bell_kind="beta_signup"),
+    NotifType("protocut", "Proto Cut : projets", "Proto Cut: projects",
+              "Un projet de découpage est lancé, bloqué, repris après un redémarrage, ou ses clips sont prêts.",
+              "A clipping project starts, gets stuck, resumes after a restart, or its clips are ready.",
+              "admin", "info", account=False, quiet_when_on_site=False, staff_only=True, bell_kind="protocut"),
 )}
 
 # Ancienne clé du réglage par appareil (app déjà installée, ancien site) → type du catalogue.
 LEGACY_KEYS: dict[str, str] = {t.legacy: t.key for t in TYPES.values() if t.legacy}
 # Ligne de la cloche (cm_notifications.kind) → type, pour les lignes écrites avant `data.pref`.
-BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "draft": "tiktok_inbox",
+BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "draft": "tiktok_inbox", "manual": "manual_due",
                               "comments": "comments", "messages": "messages", "storage": "storage",
                               "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
-                              "invitation": "invitation", "beta_signup": "beta_signup"}
+                              "invitation": "invitation", "beta_signup": "beta_signup", "protocut": "protocut"}
 
 
 def email_offered(t: NotifType, level: str) -> bool:

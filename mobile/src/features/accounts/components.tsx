@@ -9,10 +9,12 @@ import {
 } from '../../lib/api'
 import { short } from '../../lib/format'
 import { canReconnect, type ManagedAccount } from '../../lib/api-comptes'
-import { Avatar, Button, Card, Chip, Field, GroupDot, Icon, Msg, PlatformLogo, Row, Sheet, Txt } from '../../ui/kit'
+import { Avatar, Button, Card, Chip, Field, Icon, Msg, PlatformLogo, Row, Sheet, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { t } from '../../lib/i18n'
+import { upgradeOf } from '../../lib/platforms'
+import { GroupAvatar } from '../../ui/GroupAvatar'
 import {
   akey, filterChips, initiallyOpen, isEmail, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Filter, type Section,
 } from './logic'
@@ -131,7 +133,7 @@ export function Sections({ list, groups, onOpen, forceOpen, selection }: { list:
 }
 
 function SectionTitle({ s }: { s: Section<ManagedAccount> }) {
-  if (s.kind === 'group') return <><GroupDot color={s.group.color} /><Txt bold numberOfLines={1} style={{ flexShrink: 1 }}>{s.group.name}</Txt></>
+  if (s.kind === 'group') return <><GroupAvatar group={s.group} /><Txt bold numberOfLines={1} style={{ flexShrink: 1 }}>{s.group.name}</Txt></>
   if (s.kind === 'platform') return <><PlatformLogo platform={s.platform} size={18} /><Txt bold>{PLATFORM_LABEL[s.platform]}</Txt></>
   return <Txt bold>{t('Sans groupe')}</Txt>
 }
@@ -154,8 +156,7 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
           <Txt small bold onPress={() => onOpen(a)}>{accName(a)}</Txt>{' '}
           {compact ? <Txt small muted>{PLATFORM_LABEL[a.platform]}</Txt>
             : p === 'reconnect' ? t('Connexion expirée : les publications sur ce compte sont en pause.')
-            : a.platform === 'youtube' ? t('Nouvelle permission : lire et répondre aux commentaires YouTube depuis Chapote.')
-            : t('Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.')}
+            : t(upgradeOf(a.platform).line)}
           {!can ? ` ${a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}` : ''}
         </Txt>
       </Row>
@@ -167,9 +168,9 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
 
 /** « À traiter » : seulement s'il y a quelque chose à faire, chaque ligne avec son bouton. En dessous, ce que
  *  j'attends des autres (proposition envoyée, demande de reprise envoyée). */
-export function TodoBlock({ accounts, transfers, requests, home, busy, onOpen, onReconnect, onChanged }: {
+export function TodoBlock({ accounts, transfers, requests, busy, onOpen, onReconnect, onChanged }: {
   accounts: ManagedAccount[]; transfers: { incoming: Transfer[]; outgoing: Transfer[] } | null
-  requests: { incoming: AccountRequest[]; outgoing: AccountRequest[] } | null; home: number | null; busy: string | null
+  requests: { incoming: AccountRequest[]; outgoing: AccountRequest[] } | null; busy: string | null
   onOpen: (a: ManagedAccount) => void; onReconnect: (a: ManagedAccount) => void
   onChanged: (text: string | null, err?: string) => void
 }) {
@@ -223,7 +224,7 @@ export function TodoBlock({ accounts, transfers, requests, home, busy, onOpen, o
           <Txt small>{t('{from} vous propose de devenir propriétaire de {account}.', { from: tr.from || t('Quelqu’un'), account: nameOf(tr) })}</Txt>
           <Row gap={space.sm}>
             <Button small kind="primary" title={t('Accepter')} flex disabled={working}
-              onPress={() => act(() => acceptTransfer(tr.id, home), t('{account} est maintenant dans vos comptes.', { account: tr.account_name || PLATFORM_LABEL[tr.platform] }))} />
+              onPress={() => act(() => acceptTransfer(tr.id, null), t('{account} est maintenant dans vos comptes.', { account: tr.account_name || PLATFORM_LABEL[tr.platform] }))} />
             <Button small title={t('Refuser')} flex disabled={working} onPress={() => act(() => declineTransfer(tr.id), t('Proposition refusée.'))} />
           </Row>
         </View>

@@ -16,6 +16,7 @@ import {
   type CreatorState, type FacebookOpts, type InstaOpts, type ThreadsOpts, type TikTokOpts, type TrialVersion, type YouTubeOpts,
 } from './compose'
 import { Check, Choice } from './ui'
+import { useSession } from '../../lib/session'
 import { FramePicker } from './FramePicker'
 
 /** Vidéo de la publication, pour choisir la miniature dans ses images. */
@@ -131,6 +132,8 @@ export function YouTubePanel({ o, busy, set, common }: { o: YouTubeOpts; busy: b
 /** Reel d'essai : montré d'abord aux non-abonnés ; versions en plus (vidéo, couverture, légende ; vides = étape 1). */
 function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void; mainCaption: string }) {
   const versions = o.versions || []
+  // « Essais Instagram sans limite » : le serveur n'a plus de plafond ; on en garde un raisonnable à l'écran.
+  const max = useSession().config?.features?.ig_trials_unlimited === true ? 10 : TRIAL_MAX
   const put = (i: number, p: Partial<TrialVersion>) => set({ versions: versions.map((v, j) => (j === i ? { ...v, ...p } : v)) })
   const pick = async (i: number, kind: 'videos' | 'images') => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: [kind], allowsEditing: false, quality: kind === 'images' ? 0.9 : 1 }).catch(() => null)
@@ -163,10 +166,10 @@ function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; 
             <Field label={t('Légende')} value={v.text} onChangeText={x => put(i, { text: x })} maxLength={2200} editable={!busy} multiline />
           </View>
         ))}
-        {1 + versions.length < TRIAL_MAX
+        {1 + versions.length < max
           ? <Button small icon="plus" title={t('Ajouter une version d’essai')} disabled={busy} style={{ alignSelf: 'flex-start' }}
               onPress={() => set({ versions: [...versions, { video: null, cover: null, text: o.text || mainCaption }] })} /> : null}
-        <Txt size={12} muted>{t('{max} versions au plus. Comparez leurs vues dans les statistiques, puis gardez la meilleure.', { max: TRIAL_MAX })}</Txt>
+        <Txt size={12} muted>{t('{max} versions au plus. Comparez leurs vues dans les statistiques, puis gardez la meilleure.', { max })}</Txt>
       </> : null}
     </View>
   )

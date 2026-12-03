@@ -7,7 +7,9 @@ tenant répond 404.
 
 Jeton de service : toutes les routes de lecture et de publication acceptent
 `Authorization: Bearer <CM_SERVICE_TOKEN>` (routine Claude), au nom de
-CM_SERVICE_USER_EMAIL. Les routes /routine/* l'exigent. La connexion et la
+CM_SERVICE_USER_EMAIL. Les routes /routine/* l'exigent (dont GET /routine/user-stories :
+carnet des user stories de l'administration ; les tickets — création, modification, commentaires, fichiers,
+historique — sous /routine/user-stories/… demandent en plus que ce compte soit superadmin). La connexion et la
 déconnexion d'un compte restent réservées à la session.
 
 Publication d'une vidéo sur plusieurs comptes :
@@ -31,26 +33,23 @@ from datetime import datetime, timedelta
 from typing import Any, Literal, Optional
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Request, Response, status
+from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile,
+                     status)
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
-from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy import update as sa_update
-from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services.cm_launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import _encode, get_current_user
+from src.core.security import get_current_user
 from src.core.time import utcnow
 from src.models.cm import (
     STATS_EXPORT,
     IG_MODE_API,
     IG_MODE_ROUTINE,
-    KIND_PLATFORMS,
-    PLATFORMS,
     POST_CANCELLED,
     POST_KIND_CAROUSEL,
     POST_KIND_IMAGE,
@@ -65,6 +64,7 @@ from src.models.cm import (
     T_FAILED,
     T_INBOX,
     T_FINAL,
+    T_MANUAL,
     T_PUBLISHED,
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
@@ -73,6 +73,7 @@ from src.models.cm import (
     CmAsset,
     CmGroup,
     CmGroupAccount,
+    CmGroupShare,
     CmPost,
     CmSource,
     CmTarget,
@@ -80,19 +81,26 @@ from src.models.cm import (
     IgDeletionRequest,
     InstagramAccount,
 )
-from src.models.user import Membership, Organization, User
+from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_account_data
+from src.services import cm_features
 from src.services import cm_debug
+from src.services import cm_diffusion
 from src.services import cm_archive
 from src.services import cm_storage
 from src.services import cm_paging as paging
 from src.services import cm_jobs
 from src.services import cm_journeys
 from src.services import cm_library
+from src.services import cm_user_stories
+from src.services import cm_remove
+from src.services import cm_oauth
 from src.services import gdrive_service as gd
 from src.services import cm_service as cm
+from src.services import platforms
+from src.services.platforms import PlatformName
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services import threads_service as th
@@ -116,7 +124,7 @@ async def _capture_account_scope(account: Optional[str] = Query(None, max_length
     scope = None
     if account:
         platform, _, raw = account.partition(":")
-        if platform not in PLATFORMS or not raw.isdigit():
+        if platform not in platforms.NAMES or not raw.isdigit():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte invalide.")
         scope = (platform, int(raw))
     _ACCOUNT_SCOPE.set(scope)
@@ -134,7 +142,9 @@ def _only_account(accounts):
 
 router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
 
-STATE_SCOPE = "instagram_oauth"
+# Instagram : connexion officielle, routine, rappels Meta et vidéo par lien signé sont servis par ce routeur.
+_IG = platforms.get("instagram")
+STATE_SCOPE = _IG.oauth_state_scope      # "instagram_oauth"
 STATE_TTL_SECONDS = 600
 MAX_TARGETS = 12
 MAX_RECEIVING = 3
@@ -183,6 +193,12 @@ async def get_cm_user(request: Request, db: AsyncSession = Depends(get_db)) -> U
     if cm_identity.blocked_until(await db.get(CmUserIdentity, user.id)) is not None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "age_blocked")
     return user
+
+
+async def get_cm_actor(request: Request, db: AsyncSession = Depends(get_db)) -> tuple[User, bool]:
+    """(personne, jeton de service ?) : comme get_cm_user, et dit si l'appel vient d'une routine (Bearer). Sert aux
+    routes qui notent l'origine d'une écriture (étiquettes des commentaires : source « ai » avec un Bearer)."""
+    return await get_cm_user(request, db), _bearer(request) is not None
 
 
 async def get_routine_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
@@ -244,8 +260,8 @@ def _page(response: Response, rows: list, offset: int, limit: int) -> list:
 
 @router.get("/health")
 async def health():
-    return {"ok": True, "tiktok": tt.is_enabled(), "youtube": yt.is_enabled(), "instagram_api": ig.is_enabled(),
-            "threads": th.is_enabled(), "facebook": fb.is_enabled()}
+    # Ordre du registre : tiktok, youtube, instagram_api, threads, facebook.
+    return {"ok": True, **{(a.health_key or a.name): a.is_enabled() for a in platforms.ALL}}
 
 
 @router.get("/public-config")
@@ -255,7 +271,10 @@ async def public_config():
 
 
 @router.get("/config")
-async def config(user: User = Depends(get_cm_user)):
+async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    # Dictionnaire explicite gardé (contrat du registre, routers/cm:256) : clés par plateforme entrelacées avec
+    # leurs limites (ordre JSON lu par le site et l'app), pas une boucle sur le registre.
+    from src.services import cm_features, cm_flags
     return {
         "tiktok": tt.is_enabled(),
         "youtube": yt.is_enabled(),
@@ -278,57 +297,74 @@ async def config(user: User = Depends(get_cm_user)):
         "facebook_reel_max_sec": fb.REEL_MAX_SEC,
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
         # Nature de publication -> plateformes qui l'acceptent (video, image, text, carousel).
-        "post_kinds": {k: list(v) for k, v in KIND_PLATFORMS.items()},
+        "post_kinds": {k: list(v) for k, v in platforms.kind_platforms().items()},
+        # Chiffres relevés par plateforme (les mêmes que GET /stats → metrics) : cartes du planning du site et de l'app.
+        "stats_metrics": METRICS,
         "tiktok_stats": bool({tt.SCOPE_STATS, tt.SCOPE_VIDEO_LIST} & set(tt.scopes().split(","))),
         "google_client_id": settings.GOOGLE_CLIENT_ID or None,
         "app_url": settings.APP_URL,
+        # Fonctions ouvertes pour cette personne (étiquettes des commentaires : docs/CM_FLAGS.md §6).
+        # references : références des publications (services/cm_references.py) ; agent_status : « Traité MCP »
+        # (agent_*, filtre agent=, POST /inbox/comments/{id}/agent-done), séparé du statut « Traité interface ».
+        # dm_routine : messages privés par id de la personne et commentaire d'appel (docs/CM_ROUTINES.md §5 quater) ; toujours
+        # vrai une fois déployé (sonde de déploiement de claude-cloud).
+        # stats_v2 : reach / avg_watch_ms / interactions et filtre external_id de GET /videos, GET
+        # /accounts/instagram/{id}/audience ; copyright_check : GET /accounts/instagram/{id}/copyright
+        # (docs/CM_ROUTINES.md §11).
+        # ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs, services/cm_features.py).
+        "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True,
+                     "dm_routine": True, "stats_v2": True, "copyright_check": True,
+                     "ig_trials_unlimited": await cm_features.has(db, user, "ig_trials_unlimited")},
+        # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
+        # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
+        "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),
     }
 
 
 @router.get("/spaces")
 async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Espace perso + organisations dont l'utilisateur est membre. `accounts` : nombre de comptes
-    connectés (l'interface n'affiche que les espaces utiles : un seul, la plupart du temps)."""
-    from src.services.cm_access import MODELS
+    """Tiroirs que je vois : le mien (`org_id: null`), puis un élément par personne qui m'a partagé des groupes
+    (`org_id: -N`, « Comptes de <nom> », comptes partagés seulement, son stockage en lecture). `accounts` : nombre de
+    comptes connectés."""
+    from src.models.cm import CmProfile
 
-    async def count(org_id, owner_id) -> int:
+    async def count(owner_id) -> int:
         n = 0
-        for model in MODELS.values():
-            cond = model.organization_id == org_id if org_id else (
-                (model.owner_user_id == owner_id) & model.organization_id.is_(None))
-            n += (await db.execute(select(func.count()).select_from(model).where(cond, model.revoked_at.is_(None)))).scalar() or 0
+        for model in (a.model for a in platforms.ALL):
+            n += (await db.execute(select(func.count()).select_from(model).where(
+                model.owner_user_id == owner_id, model.revoked_at.is_(None)))).scalar() or 0
         return n
 
-    rows = (await db.execute(
-        select(Organization, Membership).join(Membership, Membership.organization_id == Organization.id)
-        .where(Membership.user_id == user.id, Organization.is_active.is_(True)).order_by(Organization.name)
-    )).all()
-    from src.models.cm import CmProfile
     prof = await db.get(CmProfile, user.id)
-    # Nom de l'espace perso : celui choisi par la personne, sinon null (les clients affichent « Mes comptes »).
+    # Nom de mon tiroir : celui choisi par la personne, sinon null (les clients affichent « Mes comptes »).
     out = [{"org_id": None, "name": (prof.perso_name if prof else None) or None, "role": None, "cm_role": "admin", "group_ids": None,
-            "owner": True, "owner_name": None, "accounts": await count(None, user.id)}]
-    for o, m in rows:
-        t = await cm_access.enrich(db, Tenant(o.id, None, m.role), user, m.role)
-        owner = await db.get(User, o.owner_user_id) if o.owner_user_id != user.id else None
-        out.append({"org_id": o.id, "name": o.name, "role": m.role, "cm_role": t.cm_role, "group_ids": t.group_ids,
-                    "owner": o.owner_user_id == user.id,
-                    "owner_name": (owner.name or owner.email) if owner else None,
-                    "accounts": await count(o.id, None)})
-    # Stockage Drive de chaque espace (valeurs connues, sans appel à Google ici).
-    elsewhere = any((sp["accounts"] or 0) > 0 for sp in out if sp["org_id"] is not None)
+            "owner": True, "owner_name": None, "accounts": await count(user.id)}]
+    for t in await cm_access._all_tenants(db, user):
+        if t.owner_user_id == user.id:
+            continue
+        owner = await db.get(User, t.owner_user_id)
+        name = cm_share_display_name(owner)
+        out.append({"org_id": t.space_id, "name": f"Comptes de {name}", "role": None, "cm_role": t.cm_role,
+                    "group_ids": t.group_ids, "owner": False, "owner_name": name,
+                    "accounts": len(await cm.tenant_accounts(db, t))})
+    # Stockage Drive de chaque tiroir (valeurs connues, sans appel à Google ici) : celui de son propriétaire.
     for sp in out:
-        st = await cm_storage.status_of(db, sp["org_id"], None if sp["org_id"] else user.id)
+        st = await cm_storage.status_of(db, None, -sp["org_id"] if sp["org_id"] else user.id)
         sp["storage"] = {**{k: st[k] for k in ("connected", "email", "folder_url", "quota_gb", "used_bytes",
                                                "drive_free_bytes", "retention", "delete_after_days", "state")},
                          "count": len(st["storages"])}
-        # Comptes perso vides alors que les comptes de la personne sont ailleurs (équipe créée au premier partage) :
-        # rien à y publier, donc pas de Drive à réclamer (« not_needed » ; les apps le lisent comme « ok » et ne
-        # demandent plus de le relier). Le Drive est celui de l'espace des comptes.
-        if sp["org_id"] is None and not sp["accounts"] and elsewhere and sp["storage"]["state"] == "missing":
+        if sp["org_id"] is not None and sp["storage"]["state"] == "missing":
+            # Tiroir partagé avec moi : son Drive est l'affaire de son propriétaire, rien à me réclamer.
             sp["storage"]["state"] = "ok"
             sp["storage"]["not_needed"] = True
     return out
+
+
+def cm_share_display_name(u: Optional[User]) -> Optional[str]:
+    """Nom que les autres voient d'une personne (même règle que services/cm_share.display_name)."""
+    if u is None:
+        return None
+    return (u.name or "").strip() or u.email
 
 
 # --------------------------------------------------------------------------
@@ -375,6 +411,7 @@ async def _latest_stats_bulk(db: AsyncSession, accounts, days: int) -> dict:
 
 async def _fill_tiktok_usernames(db: AsyncSession, accounts, limit: int = 5) -> None:
     """Pseudo TikTok (pour « tiktok:@pseudo ») : lu une fois auprès de TikTok, sans permission en plus."""
+    # Propre à TikTok (pseudo absent de l'autorisation, lu par creator_info) : seul cas, gardé tel quel.
     todo = [a for p, a in accounts if p == "tiktok" and not a.username and not a.needs_reconnect][:limit]
     for a in todo:
         try:
@@ -391,7 +428,8 @@ ACCOUNT_SORTS = ("name", "followers", "views", "connected", "platform")
 
 
 async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) -> None:
-    """Chaque compte porte son espace (org_id), son propriétaire, ses groupes et le rôle de la personne qui demande."""
+    """Chaque compte porte son tiroir (org_id : null = le mien, -N = celui de la personne N), son propriétaire, ses
+    groupes et le rôle de la personne qui demande."""
     from src.models.cm import CmGroupAccount
     owners: dict = {}
     keys = {(p, a.id) for p, a in accounts}
@@ -403,25 +441,20 @@ async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) 
                 groups.setdefault((p, aid), []).append(gid)
     tenants: dict = {}
     for (p, a), v in zip(accounts, out):
-        k = (a.organization_id, a.owner_user_id)
+        k = a.owner_user_id
         if k not in owners:
-            uid = a.owner_user_id
-            if a.organization_id:
-                org = await db.get(Organization, a.organization_id)
-                uid = org.owner_user_id if org else None
-            u = await db.get(User, uid) if uid else None
-            owners[k] = {"name": (u.name or u.email) if u else None, "you": uid == user.id}
+            u = await db.get(User, k) if k else None
+            owners[k] = {"name": (u.name or u.email) if u else None, "you": k == user.id}
             tenants[k] = await _tenant_of(db, user, a)
         t = tenants[k]
         # can_manage : droits réservés au propriétaire du compte (déconnecter, changer de propriétaire, réglages).
-        # can_reconnect : même règle que POST …/oauth/start (connect_group sans groupe) dans l'espace du compte :
-        # l'administrateur ; pour TikTok et YouTube, aussi un membre sans rôle cm explicite (explicit_only).
-        role = getattr(t, "cm_role", "admin")
-        v.update({"org_id": a.organization_id, "owner": owners[k]["name"], "mine": owners[k]["you"],
-                  "groups": sorted(groups.get((p, a.id), [])),
+        # can_reconnect : même règle que POST …/oauth/start (connect_group sans groupe) dans le tiroir du compte :
+        # son administrateur.
+        v.update({"org_id": cm_access.space_of(a, user.id), "owner": owners[k]["name"], "mine": owners[k]["you"],
+                  "groups": sorted(g for g in groups.get((p, a.id), []) if t is not None and cm_access.group_allowed(t, g)),
                   "role": cm_access.role_for(t, p, a.id) if t is not None else "viewer",
                   "can_manage": t is not None and cm_access.owns_account(t, p, a, user),
-                  "can_reconnect": t is not None and (role == "admin" or (p != "instagram" and not getattr(t, "cm_explicit", False)))})
+                  "can_reconnect": t is not None and getattr(t, "cm_role", "admin") == "admin"})
 
 
 def _sort_rows(rows: list, sort: str, order: str, value) -> list:
@@ -486,7 +519,7 @@ async def update_youtube_account(account_id: int, body: AccountSettingsIn, org_i
 
 
 @router.post("/accounts/{platform}/{account_id}/sync")
-async def sync_account(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int,
+async def sync_account(platform: PlatformName, account_id: int,
                        org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
@@ -495,9 +528,161 @@ async def sync_account(platform: Literal["tiktok", "youtube", "instagram", "thre
     cm_access.require_account(tenant, platform, acc.id, "edit")
     if not await sync_limiter.check(f"{platform}:{acc.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Chiffres déjà actualisés récemment : réessayez plus tard.")
-    full = platform == "instagram" and await full_sync_limiter.check(f"{platform}:{acc.id}")
+    full = platforms.get(platform).supports_full_sync and await full_sync_limiter.check(f"{platform}:{acc.id}")
     stat = await cm.sync_account(db, platform, acc, full=full)
     return cm.account_view(platform, acc, stat)
+
+
+# Bilans des routines (docs/CM_ROUTINES.md §11) : audience et droits musicaux d'un compte Instagram, lus par cm avec
+# son propre jeton (claude-cloud n'a plus de jeton Instagram direct). Lecture seule, rôle « Lecture seule » suffisant
+# (comme GET /videos) ; compte hors du périmètre : 404. Réponses gardées en mémoire (une par processus) pour ne pas
+# rappeler Instagram à chaque passage d'une routine.
+_IG_AUDIENCE_CACHE: dict[int, tuple[datetime, dict]] = {}
+_IG_AUDIENCE_TTL = timedelta(hours=24)
+_IG_AUDIENCE_REFRESH_MIN = timedelta(minutes=15)
+_IG_COPYRIGHT_CACHE: dict[tuple, tuple[datetime, dict]] = {}
+_IG_COPYRIGHT_TTL = timedelta(minutes=10)
+# Lectures chez Instagram (réponses pas gardées) par compte : au plus _IG_COPYRIGHT_READS par _IG_COPYRIGHT_WINDOW,
+# quels que soient days et media_id (le quota Graph du compte sert aussi aux publications, réponses et messages).
+_IG_COPYRIGHT_READS = 6
+_IG_COPYRIGHT_WINDOW = timedelta(minutes=10)
+_IG_COPYRIGHT_HITS: dict[int, list[datetime]] = {}
+# Champ copyright_check_information refusé pour la liste ET pour chaque vidéo d'un compte : plus redemandé pour ce
+# compte pendant 24 h (liste lue sans le champ seulement, aucune lecture une à une).
+_IG_COPYRIGHT_FIELD_OFF: dict[int, datetime] = {}
+_IG_COPYRIGHT_FIELD_OFF_FOR = timedelta(hours=24)
+
+
+async def _visible_ig_account(db: AsyncSession, user: User, org_id: Optional[int], account_id: int) -> InstagramAccount:
+    tenant = await _tenant(db, user, org_id)
+    accounts, _ = await _tenant_index(db, tenant)
+    acc = next((a for p, a in accounts if p == "instagram" and a.id == account_id), None)
+    if acc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram introuvable.")
+    return acc
+
+
+async def _ig_read_error(db: AsyncSession, acc: InstagramAccount, e: "ig.InstagramError") -> Optional[HTTPException]:
+    """Jeton refusé -> 409 reconnect_required ; trop de requêtes / panne -> 502 platform_error ; le reste (chiffre
+    refusé pour ce compte) -> None : réponse `available: false`."""
+    adapter = platforms.get("instagram")
+    if e.code == "invalid_token":
+        return await adapter.routine_error(db, acc, e, "comments_ig")
+    if e.code == "rate_limited" or e.transient:
+        return HTTPException(status.HTTP_502_BAD_GATEWAY, {"code": "platform_error", "message": e.describe()})
+    return None
+
+
+def _cache_put(cache: dict, key, value, cap: int = 500) -> None:
+    cache[key] = (utcnow(), value)
+    if len(cache) > cap:
+        cache.pop(next(iter(cache)))
+
+
+@router.get("/accounts/instagram/{account_id}/audience")
+async def instagram_audience(account_id: int, org_id: Optional[int] = Query(None), refresh: bool = False,
+                             db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Abonnés en ligne par heure (Instagram `online_followers`, période « lifetime ») : `hours` = {"0".."23": n}
+    du dernier jour rendu, heures dans le fuseau `timezone` (America/Los_Angeles, celui d'Instagram) ; `days` = tous
+    les jours rendus. Gardé 24 h (`refresh=1` : relu, pas plus d'une fois par 15 min). `available: false` + `reason` :
+    `routine` (compte sans jeton), `scope` (permission des statistiques pas donnée : reconnecter), `no_data` (rien
+    rendu : moins de 100 abonnés, ou compte trop récent), `unavailable` (+ `message` : refusé par Instagram)."""
+    acc = await _visible_ig_account(db, user, org_id, account_id)
+    if acc.mode != IG_MODE_API:
+        return {"available": False, "reason": "routine", "account_id": acc.id}
+    if not ig.has_scope(acc, ig.SCOPE_INSIGHTS):
+        return {"available": False, "reason": "scope", "account_id": acc.id}
+    now = utcnow()
+    hit = _IG_AUDIENCE_CACHE.get(acc.id)
+    if hit and now - hit[0] < (_IG_AUDIENCE_REFRESH_MIN if refresh else _IG_AUDIENCE_TTL):
+        return hit[1]
+    token = await platforms.get("instagram").routine_token(db, acc)
+    try:
+        data = await ig.online_followers(token, str(acc.ig_user_id))
+    except ig.InstagramError as e:
+        err = await _ig_read_error(db, acc, e)
+        if err is not None:
+            raise err
+        out = {"available": False, "reason": "unavailable", "message": e.describe(), "account_id": acc.id,
+               "updated_at": cm.iso(now)}
+        _cache_put(_IG_AUDIENCE_CACHE, acc.id, out)
+        return out
+    if not data["hours"]:
+        out = {"available": False, "reason": "no_data", "account_id": acc.id, "updated_at": cm.iso(now)}
+    else:
+        out = {"available": True, "account_id": acc.id, "metric": "online_followers",
+               "timezone": ig.ONLINE_FOLLOWERS_TZ, "hours": data["hours"], "end_time": data["end_time"],
+               "days": data["days"], "updated_at": cm.iso(now)}
+    _cache_put(_IG_AUDIENCE_CACHE, acc.id, out)
+    return out
+
+
+@router.get("/accounts/instagram/{account_id}/copyright")
+async def instagram_copyright(account_id: int, org_id: Optional[int] = Query(None),
+                              days: int = Query(7, ge=1, le=30),
+                              media_id: Optional[str] = Query(None, pattern=r"^[0-9]{1,40}$"),
+                              db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Contrôle des droits musicaux fait par Instagram (champ `copyright_check_information` de chaque vidéo) : vidéos
+    publiées ces `days` derniers jours (100 au plus), ou la seule vidéo `media_id` du compte. Par vidéo : `check_status`
+    (statut du contrôle chez Instagram, null si le champ n'est pas rendu : `field_present: false`, pas une alerte),
+    `matches_found`, `matches` [{title, author, actions}], `titles`, `actions` (MUTE, BLOCK…), `muted` (son coupé par
+    un ayant droit), `blocked` (vidéo bloquée), `field_refused` (champ refusé par Instagram pour cette vidéo : inconnu,
+    pas « propre »). `field_refused: true` au niveau de la réponse : Instagram a refusé le champ (liste relue sans lui,
+    vidéos relues une à une ; refusé partout : plus redemandé pendant 24 h pour ce compte, `field_off_until`).
+    `truncated: true` : plus de 100 vidéos dans la fenêtre, les plus récentes seulement. Archiver une vidéo reste
+    impossible par l'API. Gardé 10 min ; au plus 6 lectures chez Instagram par compte et par 10 min (sinon 429
+    too_many_requests + Retry-After). `available: false` + `reason: "routine"` pour un compte sans jeton ;
+    409 reconnect_required ; 403 permission_pending (permission absente) ; 404 media_not_found (vidéo introuvable) ;
+    502 platform_error (trop de requêtes, panne : rien n'est présenté comme « sans le champ »)."""
+    acc = await _visible_ig_account(db, user, org_id, account_id)
+    if acc.mode != IG_MODE_API:
+        return {"available": False, "reason": "routine", "account_id": acc.id, "items": []}
+    key = (acc.id, days, media_id)
+    now = utcnow()
+    hit = _IG_COPYRIGHT_CACHE.get(key)
+    if hit and now - hit[0] < _IG_COPYRIGHT_TTL:
+        return hit[1]
+    recent = [t for t in _IG_COPYRIGHT_HITS.get(acc.id, []) if now - t < _IG_COPYRIGHT_WINDOW]
+    if len(recent) >= _IG_COPYRIGHT_READS:
+        wait = max(1, int((_IG_COPYRIGHT_WINDOW - (now - recent[0])).total_seconds()) + 1)
+        _IG_COPYRIGHT_HITS[acc.id] = recent
+        msg = "Trop de contrôles des droits pour ce compte : réessayez dans quelques minutes."
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            {"code": "too_many_requests", "retry_after": wait, "message": msg},
+                            headers={"Retry-After": str(wait)})
+    _IG_COPYRIGHT_HITS[acc.id] = recent + [now]
+    if len(_IG_COPYRIGHT_HITS) > 500:
+        _IG_COPYRIGHT_HITS.pop(next(iter(_IG_COPYRIGHT_HITS)))
+    off_until = _IG_COPYRIGHT_FIELD_OFF.get(acc.id)
+    field_off = off_until is not None and off_until > now
+    token = await platforms.get("instagram").routine_token(db, acc)
+    refused, truncated = False, False
+    try:
+        if media_id:
+            raw = [await ig.copyright_media(token, media_id)]
+            refused = bool(raw[0].get("_field_refused"))
+        else:
+            got = await ig.copyright_recent(token, str(acc.ig_user_id), now - timedelta(days=days), field_off=field_off)
+            raw, refused, truncated = got["media"], got["field_refused"], got["truncated"]
+            if got["field_refused_everywhere"] and not field_off:
+                _IG_COPYRIGHT_FIELD_OFF[acc.id] = now + _IG_COPYRIGHT_FIELD_OFF_FOR
+    except ig.InstagramError as e:
+        err = await _ig_read_error(db, acc, e)
+        if err is not None:
+            raise err
+        if e.code == "scope_missing":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "permission_pending", "message": e.describe()})
+        if media_id and e.code in ("no_access", "ig_100"):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, {"code": "media_not_found", "message": e.describe()})
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, {"code": "platform_error", "message": e.describe()})
+    out = {"available": True, "account_id": acc.id, "days": None if media_id else days, "field_refused": refused,
+           "truncated": truncated,
+           "items": [ig.copyright_view(m) for m in raw if isinstance(m, dict) and m.get("id")],
+           "checked_at": cm.iso(now)}
+    if field_off:
+        out["field_off_until"] = cm.iso(off_until)
+    _cache_put(_IG_COPYRIGHT_CACHE, key, out)
+    return out
 
 
 # Supprimer les données d'un compte déconnecté (services/cm_account_data.py) : aperçu, code, suppression.
@@ -519,7 +704,7 @@ async def _erasable(db: AsyncSession, user: User, platform: str, account_id: int
 
 
 @router.get("/accounts/{platform}/{account_id}/erase")
-async def erase_preview(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int,
+async def erase_preview(platform: PlatformName, account_id: int,
                         posts: Literal["future", "all"] = "future", org_id: Optional[int] = Query(None),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Ce que « Supprimer les données » ferait (rien n'est supprimé ici) : publications, groupes, fichiers du Drive."""
@@ -528,7 +713,7 @@ async def erase_preview(platform: Literal["tiktok", "youtube", "instagram", "thr
 
 
 @router.post("/accounts/{platform}/{account_id}/erase/code")
-async def erase_code(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int,
+async def erase_code(platform: PlatformName, account_id: int,
                      org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                      user: User = Depends(get_cm_user)):
     """Code à 6 chiffres par e-mail, exigé pour toute suppression des données (action irréversible)."""
@@ -537,7 +722,7 @@ async def erase_code(platform: Literal["tiktok", "youtube", "instagram", "thread
 
 
 @router.post("/accounts/{platform}/{account_id}/erase")
-async def erase_account(platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"], account_id: int, body: EraseIn,
+async def erase_account(platform: PlatformName, account_id: int, body: EraseIn,
                         org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user)):
     acc = await _erasable(db, user, platform, account_id, org_id)
@@ -555,8 +740,21 @@ def _video_out(v: CmVideo, names: dict) -> dict:
         "title": v.title, "url": v.url, "thumbnail_url": v.thumbnail_url,
         "published_at": cm.iso(v.published_at), "duration_sec": v.duration_sec,
         "views": v.views, "likes": v.likes, "comments": v.comments, "shares": v.shares, "saves": v.saves,
+        # Instagram (Reels) : portée, temps moyen regardé en ms, total des interactions ; null ailleurs ou pas relevé.
+        "reach": v.reach, "avg_watch_ms": v.avg_watch_ms, "interactions": v.interactions,
         "via_chapote": v.target_id is not None, "stats_updated_at": cm.iso(v.stats_updated_at),
     }
+
+
+async def _video_refs(db: AsyncSession, tenant: Tenant, videos) -> dict:
+    """{id de la cible: ref du post} des vidéos publiées par cm, seulement pour les posts du périmètre (`ref` d'un post
+    d'un autre tiroir jamais montré)."""
+    tids = {v.target_id for v in videos if v.target_id}
+    if not tids:
+        return {}
+    rows = (await db.execute(select(CmTarget.id, CmPost.ref).join(CmPost, CmPost.id == CmTarget.post_id)
+                             .where(CmTarget.id.in_(tids), tenant.where(CmPost), CmPost.ref.is_not(None)))).all()
+    return {tid: ref for tid, ref in rows}
 
 
 async def _tenant_index(db: AsyncSession, tenant: Tenant, group_id: Optional[int] = None):
@@ -579,7 +777,12 @@ async def _get_group(db: AsyncSession, tenant: Tenant, group_id: int, *, lock: b
 
 
 async def _in_group(db: AsyncSession, tenant: Tenant, group_id: int, accounts):
-    await _get_group(db, tenant, group_id)
+    """Comptes de ce groupe parmi `accounts` ; un groupe du tiroir qui ne m'est pas partagé est introuvable (comme
+    GET /groups, qui ne le montre pas)."""
+    group = await _get_group(db, tenant, group_id)
+    subs = tenant.tenants if getattr(tenant, "multi", False) else [tenant]
+    if not any(cm_access._same_tenant(group, t) and cm_access.group_allowed(t, group.id) for t in subs):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Groupe introuvable")
     members = set((await db.execute(
         select(CmGroupAccount.platform, CmGroupAccount.account_id).where(CmGroupAccount.group_id == group_id)
     )).all())
@@ -595,7 +798,7 @@ async def _scoped(db: AsyncSession, tenant: Tenant, group_id: Optional[int]):
 def _account_filter(model, accounts, platform: Optional[str] = None, account_id: Optional[int] = None):
     from sqlalchemy import and_, false, or_
     conds = []
-    for p in PLATFORMS:
+    for p in platforms.NAMES:
         if platform and p != platform:
             continue
         ids = [a.id for pl, a in accounts if pl == p and (account_id is None or a.id == account_id)]
@@ -618,22 +821,32 @@ def _video_sort_key(sort: str, order: str):
 
 
 @router.get("/videos")
-async def list_videos(org_id: Optional[int] = Query(None), platform: Optional[Literal["tiktok", "youtube", "instagram", "threads", "facebook"]] = None,
+async def list_videos(org_id: Optional[int] = Query(None), platform: Optional[PlatformName] = None,
                       account_id: Optional[int] = None,
                       sort: Literal["recent", "views", "likes", "comments", "shares", "engagement", "title"] = "recent",
                       order: Literal["asc", "desc"] = Query(None),
                       q: Optional[str] = Query(None, max_length=100),
                       group_id: Optional[int] = Query(None), days: Optional[int] = Query(None, ge=1, le=365),
+                      external_id: Optional[list[str]] = Query(None),
                       limit: int = Query(50, ge=1, le=200), cursor: Optional[str] = Query(None, max_length=300),
                       response: Response = None, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     """Vidéos relevées : recherche (titre), tri dans les deux sens, pages par curseur (X-Next-Cursor).
-    Tout est fait en SQL (index d'expression par tri) : tient sur des millions de vidéos."""
+    Tout est fait en SQL (index d'expression par tri) : tient sur des millions de vidéos.
+    `external_id` : id(s) de la vidéo chez la plateforme (répété ou séparé par des virgules, 200 au plus), pour relire
+    les chiffres de vidéos précises sans tout parcourir. Chaque vidéo porte `ref` (référence du post cm qui l'a
+    publiée, null sinon)."""
     order = order or ("asc" if sort == "title" else "desc")
     tenant = await _tenant(db, user, org_id)
     accounts, names = await _tenant_index(db, tenant, group_id)
     key = _video_sort_key(sort, order).label("_k")
     conds = [_account_filter(CmVideo, accounts, platform, account_id)]
+    if external_id:
+        ids = list(dict.fromkeys(x.strip() for raw in external_id for x in raw.split(",") if x.strip()))
+        if len(ids) > 200 or any(len(x) > 200 for x in ids):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "external_id : 200 identifiants au plus.")
+        if ids:
+            conds.append(CmVideo.external_id.in_(ids))
     if days:
         conds.append(CmVideo.published_at >= utcnow() - timedelta(days=days))
     pattern = paging.like(q)
@@ -642,18 +855,14 @@ async def list_videos(org_id: Optional[int] = Query(None), platform: Optional[Li
     stmt = paging.apply(select(CmVideo, key).where(*conds), key, VIDEO_SORTS[sort], CmVideo.id, order, cursor, limit)
     rows = list((await db.execute(stmt)).all())
     rows = paging.page(response, rows, limit, lambda r: r[1], lambda r: r[0].id, cursor)
-    return [_video_out(v, names) for v, _ in rows]
+    refs = await _video_refs(db, tenant, [v for v, _ in rows])
+    return [{**_video_out(v, names), "ref": refs.get(v.target_id)} for v, _ in rows]
 
 
 def _embed(v: CmVideo) -> Optional[str]:
-    """Lecteur officiel de la plateforme (aucune API, aucune donnée envoyée par cm)."""
-    import re as _re
-    if v.platform == "youtube":
-        return f"https://www.youtube-nocookie.com/embed/{v.external_id}?rel=0"
-    if v.platform == "tiktok":
-        return f"https://www.tiktok.com/embed/v2/{v.external_id}"
-    m = _re.search(r"instagram\.com/(?:reel|reels|p)/([A-Za-z0-9_-]+)", v.url or "")
-    return f"https://www.instagram.com/reel/{m.group(1)}/embed" if m else None
+    """Lecteur officiel de la plateforme (aucune API, aucune donnée envoyée par cm). Plateforme inconnue : lien
+    Instagram reconnu dans l'URL (défaut de l'interface, comme Threads et Facebook)."""
+    return (platforms.find(v.platform) or _IG).embed_url(v)
 
 
 @router.get("/videos/{video_id}/sheet")
@@ -680,9 +889,11 @@ async def video_sheet(video_id: int, org_id: Optional[int] = Query(None),
                         if (x.platform, x.account_id) in allowed] or [v]
     counts = dict((await db.execute(select(CmComment.media_id, func.count()).where(
         CmComment.media_id.in_([x.external_id for x in siblings])).group_by(CmComment.media_id))).all())
-    rows = [{**_video_out(x, names), "embed": _embed(x), "comments_stored": counts.get(x.external_id, 0)} for x in siblings]
+    refs = await _video_refs(db, tenant, siblings)
+    rows = [{**_video_out(x, names), "ref": refs.get(x.target_id), "embed": _embed(x),
+             "comments_stored": counts.get(x.external_id, 0)} for x in siblings]
     total = {f: (sum(getattr(x, f) or 0 for x in siblings) if any(getattr(x, f) is not None for x in siblings) else None)
-             for f in ("views", "likes", "comments", "shares", "saves")}
+             for f in ("views", "likes", "comments", "shares", "saves", "reach", "interactions")}
     asset = None
     if post and post.asset_id:
         a = await db.get(CmAsset, post.asset_id)
@@ -691,6 +902,55 @@ async def video_sheet(video_id: int, org_id: Optional[int] = Query(None),
             asset = lib.asset_out(a, src)
     return {"id": v.id, "title": (post.title if post else None) or v.title, "caption": post.caption if post else None,
             "post_id": post.id if post else None, "videos": rows, "totals": total, "asset": asset}
+
+
+# Analytics YouTube d'une vidéo (yt-analytics.readonly) : gardés 30 min en mémoire (chiffres consolidés avec
+# ~2 jours de retard, inutile de les relire à chaque ouverture de la fiche).
+_YT_ANALYTICS_CACHE: dict[int, tuple[datetime, dict]] = {}
+_YT_ANALYTICS_TTL = timedelta(minutes=30)
+
+
+@router.get("/videos/{video_id}/analytics")
+async def video_analytics(video_id: int, org_id: Optional[int] = Query(None), refresh: bool = False,
+                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Chiffres privés d'une vidéo YouTube de nos chaînes : durée moyenne regardée, part regardée, minutes vues,
+    abonnés gagnés, courbe de rétention (et comparée aux vidéos de même durée), sources de trafic.
+    `available: false` + `reason` : `not_youtube`, `disabled` (permission pas encore demandée par cm), `scope`
+    (chaîne à reconnecter pour donner la permission), `reconnect`, `error`."""
+    from src.models.youtube import YouTubeAccount
+    tenant = await _tenant(db, user, org_id)
+    accounts, _ = await _tenant_index(db, tenant)
+    v = await db.get(CmVideo, video_id)
+    if v is None or (v.platform, v.account_id) not in {(p, a.id) for p, a in accounts}:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo introuvable")
+    if v.platform != "youtube":
+        return {"available": False, "reason": "not_youtube"}
+    acc = await db.get(YouTubeAccount, v.account_id)
+    if acc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Chaîne introuvable")
+    if not yt.has_scope(acc, yt.SCOPE_ANALYTICS):
+        return {"available": False, "reason": "scope" if yt.analytics_requested() else "disabled"}
+    now = utcnow()
+    hit = _YT_ANALYTICS_CACHE.get(v.id)
+    if hit and not refresh and now - hit[0] < _YT_ANALYTICS_TTL:
+        return hit[1]
+    start = (v.published_at or now - timedelta(days=365)).date().isoformat()
+    try:
+        token = await yt.valid_access_token(db, acc)
+        data = await yt.video_analytics(token, v.external_id, start, now.date().isoformat())
+    except yt.ReconnectRequired:
+        return {"available": False, "reason": "reconnect"}
+    except yt.YouTubeError as e:
+        if e.code in ("insufficientPermissions", "forbidden", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"):
+            return {"available": False, "reason": "scope"}
+        logger.info("Analytics YouTube indisponibles pour la vidéo %s : %s %s", v.id, e.code, e)
+        return {"available": False, "reason": "error", "message": e.describe()}
+    out = {"available": True, "video_id": v.external_id, "period": {"start": start, "end": now.date().isoformat()},
+           "duration_sec": v.duration_sec, "updated_at": cm.iso(now), **data}
+    _YT_ANALYTICS_CACHE[v.id] = (now, out)
+    if len(_YT_ANALYTICS_CACHE) > 500:
+        _YT_ANALYTICS_CACHE.pop(next(iter(_YT_ANALYTICS_CACHE)))
+    return out
 
 
 async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
@@ -821,21 +1081,34 @@ GROUP_COLORS = ("blue", "orange", "green", "purple", "pink", "teal", "amber", "s
 
 
 class GroupAccountIn(BaseModel):
-    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
+    platform: PlatformName
     account_id: int
+
+
+GROUP_DESCRIPTION_MAX = 500
+GROUP_AVATAR_MAX_BYTES = 2 * 1024 * 1024
+GROUP_AVATAR_TYPES = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}
 
 
 class GroupIn(BaseModel):
     org_id: Optional[int] = None
-    name: str = Field(min_length=1, max_length=60)
+    # Sans nom, un groupe créé depuis un seul compte prend le nom de ce compte.
+    name: Optional[str] = Field(default=None, max_length=60)
     color: Optional[Literal["blue", "orange", "green", "purple", "pink", "teal", "amber", "slate", "red", "indigo", "cyan", "lime", "rose", "sky", "emerald", "brown"]] = None
     accounts: list[GroupAccountIn] = Field(default_factory=list, max_length=MAX_GROUP_ACCOUNTS)
+    # Ancien champ : une photo se donne en envoyant une image (PUT /groups/{id}/avatar) ; une adresse est refusée.
+    avatar_url: Optional[str] = Field(default=None, max_length=2000)
+    description: Optional[str] = Field(default=None, max_length=GROUP_DESCRIPTION_MAX)
 
 
 class GroupPatch(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=60)
     color: Optional[Literal["blue", "orange", "green", "purple", "pink", "teal", "amber", "slate", "red", "indigo", "cyan", "lime", "rose", "sky", "emerald", "brown"]] = None
     accounts: Optional[list[GroupAccountIn]] = Field(default=None, max_length=MAX_GROUP_ACCOUNTS)
+    # Photo : null efface l'image envoyée (les interfaces montrent alors celle du premier compte) ; une adresse est
+    # refusée (envoyer une image : PUT /groups/{id}/avatar). Description : 500 caractères au plus (vide ou null : aucune).
+    avatar_url: Optional[str] = Field(default=None, max_length=2000)
+    description: Optional[str] = Field(default=None, max_length=GROUP_DESCRIPTION_MAX)
 
 
 async def _groups_out(db: AsyncSession, tenant: Tenant, groups: list[CmGroup]) -> list[dict]:
@@ -855,7 +1128,15 @@ async def _groups_out(db: AsyncSession, tenant: Tenant, groups: list[CmGroup]) -
                 # Déconnecté mais gardé : toujours membre (il revient tel quel s'il est reconnecté), à part pour que
                 # rien ne publie dessus ; « Supprimer les données » l'en retire.
                 asleep.setdefault(m.group_id, []).append({"platform": m.platform, "id": m.account_id})
-    return [{"id": g.id, "org_id": g.organization_id, "name": g.name, "color": g.color, "accounts": members.get(g.id, []),
+    owners: dict = {}
+    for g in groups:
+        if g.owner_user_id and g.owner_user_id not in owners:
+            owners[g.owner_user_id] = cm_share_display_name(await db.get(User, g.owner_user_id))
+    uid = getattr(tenant, "user_id", None)
+    return [{"id": g.id, "org_id": cm_access.space_of(g, uid), "name": g.name, "color": g.color,
+             "avatar_url": g.avatar_url, "description": g.description,
+             "mine": g.owner_user_id is not None and g.owner_user_id == uid,
+             "owner_name": owners.get(g.owner_user_id), "accounts": members.get(g.id, []),
              "disconnected_accounts": asleep.get(g.id, []),
              "created_at": cm.iso(g.created_at), **_group_rights(tenant, g)} for g in groups]
 
@@ -874,7 +1155,7 @@ async def _validate_members(db: AsyncSession, tenant: Tenant, accounts: list[Gro
     for a in accounts:
         key = (a.platform, a.account_id)
         if key not in active:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, f"{cm.ACCOUNT_LABEL[a.platform]} introuvable.")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"{platforms.get(a.platform).account_label} introuvable.")
         if key not in wanted:
             wanted.append(key)
     return wanted
@@ -883,7 +1164,7 @@ async def _validate_members(db: AsyncSession, tenant: Tenant, accounts: list[Gro
 async def _set_members(db: AsyncSession, group: CmGroup, wanted: list[tuple[str, int]]) -> None:
     current = (await db.execute(select(CmGroupAccount).where(CmGroupAccount.group_id == group.id))).scalars().all()
     gone = set()
-    for p, model in cm.MODELS.items():
+    for p, model in ((a.name, a.model) for a in platforms.ALL):
         ids = [m.account_id for m in current if m.platform == p]
         if ids:
             gone |= {(p, i) for i in (await db.execute(select(model.id).where(
@@ -906,32 +1187,83 @@ def _group_name(name: str) -> str:
     return name
 
 
+def _group_description(text: Optional[str]) -> Optional[str]:
+    text = (text or "").strip()
+    return text or None
+
+
+AVATAR_BY_URL = "Photo du groupe : envoyez une image. Sans image, le groupe montre la photo de son premier compte."
+
+
+def _refuse_avatar_url(url: Optional[str]) -> None:
+    """La photo d'un groupe n'est jamais une adresse : seulement une image envoyée (PUT …/avatar), sinon aucune (les
+    interfaces montrent alors la photo ACTUELLE du premier compte). Une adresse recopiée d'une plateforme (photos
+    signées Instagram, TikTok) expire, et une adresse quelconque serait chargée par l'app de chaque invité, et par
+    quiconque ouvre un lien d'invitation : son serveur apprendrait leur adresse IP et l'heure d'ouverture."""
+    if url:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, AVATAR_BY_URL)
+
+
+def _avatar_dir():
+    """Photos envoyées pour les groupes : sous-dossier du volume média (le ménage des fichiers orphelins ne regarde
+    que les fichiers posés directement dans le volume)."""
+    d = cm.media_dir() / "groupes"
+    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return d
+
+
+def _avatar_files(group_id: int) -> list:
+    return [_avatar_dir() / f"{group_id}.{ext}" for ext in GROUP_AVATAR_TYPES]
+
+
+def _remove_avatar_file(group_id: int) -> None:
+    for f in _avatar_files(group_id):
+        cm.unlink_quiet(str(f))
+
+
+def _image_type(data: bytes) -> Optional[str]:
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return cm.image_kind(data)
+
+
 @router.get("/groups")
 async def list_groups(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
+    return await _groups_out(db, tenant, await _visible_groups(db, tenant))
+
+
+async def _visible_groups(db: AsyncSession, tenant: Tenant) -> list[CmGroup]:
+    """Groupes que cette personne voit (GET /groups, tableau « Par groupe » de /stats)."""
     groups = (await db.execute(
         select(CmGroup).where(tenant.where(CmGroup)).order_by(func.lower(CmGroup.name), CmGroup.id)
     )).scalars().all()
     if getattr(tenant, "multi", False):      # périmètre combiné : les groupes permis dans chaque espace
-        groups = [g for g in groups if any(cm_access._same_tenant(g, t) and cm_access.group_allowed(t, g.id)
-                                           for t in tenant.tenants)]
-    else:
-        groups = [g for g in groups if cm_access.group_allowed(tenant, g.id)]
-    return await _groups_out(db, tenant, list(groups))
+        return [g for g in groups if any(cm_access._same_tenant(g, t) and cm_access.group_allowed(t, g.id)
+                                         for t in tenant.tenants)]
+    return [g for g in groups if cm_access.group_allowed(tenant, g.id)]
 
 
 @router.post("/groups")
 async def create_group(body: GroupIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Nouveau groupe dans mon tiroir. Sans nom, créé depuis un seul compte : le nom de ce compte. Pas de photo ici
+    (PUT …/avatar ensuite) : sans photo envoyée, les interfaces montrent celle du premier compte."""
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "admin")
     count = (await db.execute(select(func.count()).select_from(CmGroup).where(tenant.where(CmGroup)))).scalar() or 0
     if count >= MAX_GROUPS:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_GROUPS} groupes au plus.")
-    name = _group_name(body.name)
     wanted = await _validate_members(db, tenant, body.accounts)
+    raw = body.name or ""
+    if not raw.strip() and len(wanted) == 1:
+        p, aid = wanted[0]
+        raw = cm.account_name(p, await db.get(platforms.get(p).model, aid)) or ""
+    name = _group_name(raw)[:60]
+    _refuse_avatar_url(body.avatar_url)
     group = CmGroup(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id,
-                    name=name, color=body.color or GROUP_COLORS[count % len(GROUP_COLORS)])
+                    name=name, color=body.color or GROUP_COLORS[count % len(GROUP_COLORS)],
+                    description=_group_description(body.description))
     db.add(group)
     await db.flush()
     await _set_members(db, group, wanted)
@@ -949,14 +1281,17 @@ async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = 
     if not creator and not (cm_access.group_allowed(tenant, group_id) and cm_access.role_for_group(tenant, group_id) == "admin"):
         cm_access.require(tenant, "admin")
     group = await _get_group(db, tenant, group_id, lock=True)
+    sent = body.model_fields_set
     if not creator and (body.name is not None or body.color is not None):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul le créateur du groupe peut le renommer ou changer sa couleur.")
+    if not creator and ({"avatar_url", "description"} & sent):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul le créateur du groupe peut changer sa photo ou sa description.")
     name = _group_name(body.name) if body.name is not None else None
     wanted = await _validate_members(db, tenant, body.accounts) if body.accounts is not None else None
     if wanted is not None and not creator:
         current = await cm_access._group_accounts(db, group.id)
         for p, aid in wanted:
-            acc = await db.get(cm_access.MODELS[p], aid)
+            acc = await db.get(platforms.get(p).model, aid)
             if (p, aid) not in current and getattr(acc, "connected_by_user_id", None) != user.id:
                 raise HTTPException(status.HTTP_403_FORBIDDEN, "Vous ne pouvez ajouter au groupe que vos propres comptes.")
     if name is not None:
@@ -965,9 +1300,83 @@ async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = 
         group.color = body.color
     if wanted is not None:
         await _set_members(db, group, wanted)
+    if "description" in sent:
+        group.description = _group_description(body.description)
+    if "avatar_url" in sent and body.avatar_url != group.avatar_url:
+        # null : retour à la photo du premier compte (rien de gardé ici) ; l'image envoyée avant est effacée. Renvoyer
+        # l'adresse actuelle ne change rien ; toute autre adresse est refusée.
+        _refuse_avatar_url(body.avatar_url)
+        _remove_avatar_file(group.id)
+        group.avatar_url = None
     group.updated_at = utcnow()
     await db.commit()
     return (await _groups_out(db, tenant, [group]))[0]
+
+
+async def _group_for_avatar(db: AsyncSession, user: User, group_id: int) -> tuple[CmGroup, Tenant]:
+    """Même contrôle d'accès que le groupe : mon groupe, ou un groupe qu'on m'a partagé ; sinon 404."""
+    g = await db.get(CmGroup, group_id)
+    tenant = await cm_access._tenant_for_group(db, user, g) if g is not None else None
+    if tenant is None or not cm_access.group_allowed(tenant, g.id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Groupe introuvable")
+    return g, tenant
+
+
+@router.put("/groups/{group_id}/avatar")
+async def upload_group_avatar(group_id: int, request: Request, db: AsyncSession = Depends(get_db),
+                              user: User = Depends(get_cm_user)):
+    """Photo du groupe envoyée par son créateur (corps = l'image : PNG, JPEG ou WebP, 2 Mo au plus)."""
+    g, tenant = await _group_for_avatar(db, user, group_id)
+    if not _group_rights(tenant, g)["can_rename"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul le créateur du groupe peut changer sa photo ou sa description.")
+    data = await request.body()
+    if not data or len(data) > GROUP_AVATAR_MAX_BYTES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Photo du groupe : image PNG, JPEG ou WebP de 2 Mo au plus.")
+    kind = _image_type(data)
+    if kind is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Photo du groupe : seules les images PNG, JPEG ou WebP sont acceptées.")
+    _remove_avatar_file(g.id)
+    path = _avatar_dir() / f"{g.id}.{kind}"
+    with open(path, "wb") as f:
+        f.write(data)
+    os.chmod(path, 0o600)
+    g.avatar_url = f"/api/cm/groups/{g.id}/avatar?v={uuid.uuid4().hex[:12]}"
+    g.updated_at = utcnow()
+    await db.commit()
+    return (await _groups_out(db, tenant, [g]))[0]
+
+
+async def _invited_to(db: AsyncSession, user: User, group_id: int, token: Optional[str]) -> Optional[CmGroup]:
+    """Groupe que je ne vois pas encore mais auquel on m'invite : invitation en attente à mon adresse, ou lien
+    d'invitation valide de ce groupe (`token`). Sinon None."""
+    from src.routers.cm_invite_links import link_allows
+    g = await db.get(CmGroup, group_id)
+    if g is None:
+        return None
+    if await link_allows(db, token, g.id):
+        return g
+    pending = (await db.execute(select(CmGroupShare.id).where(
+        CmGroupShare.group_id == g.id, CmGroupShare.status == "pending",
+        CmGroupShare.email == (user.email or "").lower()).limit(1))).scalar_one_or_none()
+    return g if pending is not None else None
+
+
+@router.get("/groups/{group_id}/avatar")
+async def group_avatar(group_id: int, t: Optional[str] = Query(None, max_length=100), db: AsyncSession = Depends(get_db),
+                       user: User = Depends(get_cm_user)):
+    """Image envoyée pour la photo du groupe (404 si le groupe n'en a pas). Même contrôle d'accès que le groupe ; une
+    personne invitée la voit aussi (invitation en attente à son adresse, ou `t` : jeton d'un lien d'invitation)."""
+    try:
+        g, _ = await _group_for_avatar(db, user, group_id)
+    except HTTPException:
+        g = await _invited_to(db, user, group_id, t)
+        if g is None:
+            raise
+    for ext, mime in GROUP_AVATAR_TYPES.items():
+        path = _avatar_dir() / f"{g.id}.{ext}"
+        if (g.avatar_url or "").startswith(f"/api/cm/groups/{g.id}/avatar") and path.exists():
+            return FileResponse(str(path), media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
+    raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de photo envoyée pour ce groupe.")
 
 
 class GroupAddIn(BaseModel):
@@ -1047,8 +1456,11 @@ async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: A
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "admin")
     group = await _get_group(db, tenant, group_id, lock=True)
+    from src.services import cm_flags
+    await cm_flags.drop_group(db, group)        # étiquettes qui visaient ce groupe
     await db.delete(group)
     await db.commit()
+    _remove_avatar_file(group_id)
     return {"ok": True}
 
 
@@ -1058,12 +1470,9 @@ async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: A
 
 CALENDAR_MAX_DAYS = 120
 CALENDAR_SEARCH_DAYS = 550             # recherche : environ un an en arrière et quelques mois devant
-# Chiffres que chaque plateforme fournit réellement par vidéo (API officielles).
-METRICS = {
-    "tiktok": ["followers", "views", "likes", "comments", "shares"],
-    "youtube": ["followers", "views", "likes", "comments"],
-    "instagram": ["followers", "views", "likes", "comments", "shares", "saves"],
-}
+# Chiffres que chaque plateforme fournit réellement par vidéo (API officielles) : {"tiktok": [...], ...}, ordre du
+# registre. Les 5 plateformes déclarent stats_metrics : GET /stats lit METRICS[p] pour chaque compte du périmètre.
+METRICS = {a.name: list(a.stats_metrics) for a in platforms.ALL if a.stats_metrics}
 
 
 @router.get("/calendar")
@@ -1100,6 +1509,10 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
     # Versions d'essai Instagram : sur la ligne de leur publication principale.
     main_of = dict((await db.execute(select(CmPost.id, CmPost.variant_of).where(
         CmPost.id.in_(set(post_of.values())), CmPost.variant_of.is_not(None)))).all()) if post_of else {}
+    # Nature de la publication Chapote d'une vidéo relevée (image, texte, carrousel : jamais d'icône vidéo).
+    kind_of = {pid: (kind or POST_KIND_VIDEO, len(items or []) or None) for pid, kind, items in (await db.execute(
+        select(CmPost.id, CmPost.kind, CmPost.items).where(CmPost.id.in_(set(post_of.values()))))).all()} if post_of else {}
+    kind_by_target = {tid: kind_of[pid] for tid, pid in post_of.items() if pid in kind_of}
     post_of = {tid: main_of.get(pid, pid) for tid, pid in post_of.items()}
 
     def video_group(v: CmVideo) -> str:
@@ -1107,13 +1520,17 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
             return f"p{post_of[v.target_id]}"
         title = re.sub(r"\s+", " ", re.split(r"[#\n]", (v.title or ""))[0]).strip().lower()[:80]
         return f"t{title}|{v.published_at.date() if v.published_at else ''}" if title else f"v{v.id}"
-    items: list[dict] = [{"kind": "video", "at": cm.iso(v.published_at), "group": video_group(v), **_video_out(v, names)}
+    def video_kind(v: CmVideo) -> dict:
+        k = kind_by_target.get(v.target_id) if v.target_id else None
+        return {"post_kind": k[0], "item_count": k[1]} if k else {}
+    items: list[dict] = [{"kind": "video", "at": cm.iso(v.published_at), "group": video_group(v), **_video_out(v, names),
+                          **video_kind(v)}
                          for v in videos]
 
     rows = (await db.execute(
         select(CmTarget, CmPost).join(CmPost, CmPost.id == CmTarget.post_id)
         .where(tenant.where(CmPost), _account_filter(CmTarget, accounts), CmPost.status != POST_RECEIVING,
-               CmTarget.status != T_CANCELLED,
+               CmTarget.status != T_CANCELLED, CmTarget.status != T_DRAFT,     # brouillons : page Brouillons
                func.coalesce(CmTarget.published_at, CmTarget.scheduled_at) >= start,
                func.coalesce(CmTarget.published_at, CmTarget.scheduled_at) < end,
                *([or_(CmPost.title.ilike(pattern, escape="\\"), CmPost.caption.ilike(pattern, escape="\\"))]
@@ -1125,7 +1542,9 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
             continue      # déjà là avec ses chiffres (vidéo relevée)
         items.append({"kind": "target", "at": cm.iso(t.published_at or t.scheduled_at), "title": post.title,
                       "rights": post.rights,
-                      "group": f"p{post.variant_of or post.id}", "variant_of": post.variant_of, **_target_out(t, names)})
+                      "group": f"p{post.variant_of or post.id}", "variant_of": post.variant_of,
+                      "post_kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
+                      **_target_out(t, names)})
     items.sort(key=lambda i: i["at"] or "")
 
     first, last = start.date(), min(end, now).date()
@@ -1161,6 +1580,37 @@ def _rates(row: dict) -> dict:
     return row
 
 
+async def _group_stats(db: AsyncSession, tenant: Tenant, account_rows: list[dict]) -> list[dict]:
+    """Une ligne par groupe visible qui a au moins un compte dans `account_rows`."""
+    groups = await _visible_groups(db, tenant)
+    if not groups:
+        return []
+    by_key = {(r["platform"], r["id"]): r for r in account_rows}
+    members = (await db.execute(select(CmGroupAccount.group_id, CmGroupAccount.platform, CmGroupAccount.account_id)
+                                .where(CmGroupAccount.group_id.in_([g.id for g in groups])))).all()
+    rows: dict[int, dict] = {}
+    for gid, p, aid in members:
+        r = by_key.get((p, aid))
+        if r is None:
+            continue
+        g = rows.setdefault(gid, {**_blank(), "accounts": 0, "followers": None, "followers_delta": None,
+                                  "platforms": []})
+        g["accounts"] += 1
+        g["posts"] += r["posts"]
+        if p not in g["platforms"]:
+            g["platforms"].append(p)
+        for f in ("views", "likes", "comments", "shares", "saves", "followers", "followers_delta"):
+            if r[f] is not None:
+                g[f] = (g[f] or 0) + r[f]
+    out = []
+    for g in groups:
+        if g.id in rows:
+            row = rows[g.id]
+            row["platforms"] = [p for p in platforms.NAMES if p in row["platforms"]]
+            out.append(_rates({**row, "id": g.id, "name": g.name, "color": g.color, "avatar_url": g.avatar_url}))
+    return out
+
+
 STAT_SORTS = ("views", "posts", "engagement_rate", "followers", "followers_delta", "likes", "name")
 
 
@@ -1193,7 +1643,7 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
     )).all()
 
     stats = await _latest_stats_bulk(db, accounts, days)
-    account_rows, platforms = [], {}
+    account_rows, by_platform = [], {}
     total = {**_blank(), "accounts": 0, "followers": None, "followers_delta": None}
     for p, a in accounts:
         stat, previous = stats.get((p, a.id), (None, None))
@@ -1204,7 +1654,7 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
                "followers": (view["stats"] or {}).get("followers"),
                "followers_delta": (view["stats"] or {}).get("delta_followers")}
         account_rows.append(_rates(row))
-        plat = platforms.setdefault(p, {**_blank(), "platform": p, "accounts": 0, "followers": None,
+        plat = by_platform.setdefault(p, {**_blank(), "platform": p, "accounts": 0, "followers": None,
                                         "followers_delta": None, "metrics": METRICS[p]})
         for agg_row in (plat, total):
             agg_row["accounts"] += 1
@@ -1215,11 +1665,16 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
     needle = (q or "").strip().lower().lstrip("@")
     shown = [r for r in account_rows if not needle or needle in (r["name"] or "").lower()]
     value = (lambda r: (r["name"] or "").lower().lstrip("@")) if sort == "name" else (lambda r: r[sort])
+    group_rows = await _group_stats(db, tenant, account_rows)
+    groups_shown = [r for r in group_rows if not needle or needle in (r["name"] or "").lower()]
     return {
         "days": days,
         "totals": _rates(total),
-        "platforms": [_rates(platforms[p]) for p in PLATFORMS if p in platforms],
+        "platforms": [_rates(by_platform[p]) for p in platforms.NAMES if p in by_platform],
         "accounts": _sort_rows(shown, sort, order, value),
+        # Tableau « Par groupe » : mêmes chiffres additionnés par groupe (comptes du périmètre seulement), mêmes
+        # recherche et tri que les comptes. Un compte dans deux groupes compte dans les deux.
+        "groups": _sort_rows(groups_shown, sort, order, value),
         # Une ligne par vidéo pour la carte « meilleurs moments » (heure locale côté navigateur).
         "posts": [{"platform": r[0], "published_at": cm.iso(r[1]), "views": r[2],
                    "interactions": sum(x or 0 for x in r[3:7])} for r in reversed(recent)],
@@ -1232,9 +1687,7 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
 # --------------------------------------------------------------------------
 
 def _require_ig() -> None:
-    if not ig.is_enabled():
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            "La connexion Instagram n'est pas encore disponible (validation Meta en cours).")
+    cm_oauth.require_enabled(_IG)     # 503 « La connexion Instagram n'est pas encore disponible (validation Meta en cours). »
 
 
 # Publications à venir annulées par la déconnexion d'un compte (remises en programmation s'il est reconnecté).
@@ -1250,16 +1703,8 @@ class StartIn(BaseModel):
 @router.post("/instagram/oauth/start")
 async def instagram_start(body: StartIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     _require_ig()
-    body.org_id = await cm_access.home_org(db, user, body.org_id, body.group_id)   # avec les autres comptes
-    tenant = await _tenant(db, user, body.org_id)
-    grp = await cm_access.connect_group(db, tenant, body.group_id)
-    if not await oauth_limiter.check(f"{user.id}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Trop de tentatives de connexion Instagram. Réessayez dans une heure.")
-    jti = uuid.uuid4().hex
-    state = _encode({"sub": str(user.id), "scope": STATE_SCOPE, "org": tenant.org_id, "jti": jti, "grp": grp},
-                    timedelta(seconds=STATE_TTL_SECONDS))
-    await cm_debug.record("instagram.start", user_id=user.id, org=tenant.org_id, grp=grp, jti=jti[:8])
+    state = await cm_oauth.start(_IG, db, user, body, limiter=oauth_limiter, limiter_key=f"{user.id}",
+                                 ttl=STATE_TTL_SECONDS, debug=True)
     return {"authorize_url": ig.authorize_url(state)}
 
 
@@ -1268,13 +1713,8 @@ class ExchangeIn(BaseModel):
     state: str = Field(min_length=1, max_length=2048)
 
 
-_BAD_STATE = "Lien de connexion Instagram invalide ou expiré : relancez « Connecter Instagram »."
-
-
-def _ig_http(e: ig.InstagramError) -> HTTPException:
-    code = 429 if e.code == "rate_limited" else 502 if e.code == "network" else (
-        400 if 400 <= e.http_status < 500 or e.http_status == 0 else 502)
-    return HTTPException(code, e.describe())
+_BAD_STATE = _IG.oauth_bad_state_message
+_ig_http = cm_oauth.meta_http     # façade (même fonction que routers/cm_meta._meta_http)
 
 
 def _ig_out(acc: InstagramAccount) -> dict:
@@ -1299,32 +1739,13 @@ async def instagram_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db
 
 
 async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, claims: dict):
-    # Instagram ajoute « #_ » à la fin du lien de retour : l'app Android le gardait dans le dernier paramètre.
-    body.code, body.state = body.code.split("#")[0], body.state.split("#")[0]
-    try:
-        claims.update(jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]))
-    except JWTError as e:
-        claims["_why"] = f"state illisible ou expiré ({type(e).__name__}: {e})"
-        try:
-            claims.update({k: v for k, v in jwt.get_unverified_claims(body.state).items() if k in ("sub", "org", "grp", "jti", "exp")})
-        except Exception:  # noqa: BLE001
-            pass
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    if claims.get("scope") != STATE_SCOPE or not claims.get("jti"):
-        claims["_why"] = "state d'un autre usage"
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    if claims.get("sub") != str(user.id):
-        claims["_why"] = f"connexion lancée par l'utilisateur {claims.get('sub')}, terminée par {user.id}"
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
-    tenant = await _tenant(db, user, claims.get("org"))
-    grp = await cm_access.connect_group(db, tenant, claims.get("grp"))
-    if not await state_store.claim(claims["jti"]):
-        claims["_why"] = "lien déjà utilisé (retour traité deux fois : page du site et app ?)"
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_STATE)
+    # Instagram ajoute « #_ » à la fin du lien de retour : l'app Android le gardait dans le dernier paramètre
+    # (coupé par verify_state). Raison détaillée d'un state illisible pour le journal de diagnostic.
+    tenant, grp = await cm_oauth.verify_state(_IG, body, db, user, claims, store=state_store, why_detail=True)
     try:
         short = await ig.exchange_code(body.code)
         if not short.get("access_token"):
-            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Réponse Instagram incomplète : réessayez.")
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, _IG.oauth_incomplete_message)
         long = await ig.long_lived_token(short["access_token"])
         prof = await ig.profile(long["access_token"])
     except ig.InstagramError as e:
@@ -1340,7 +1761,7 @@ async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, cl
     ig_id = str(prof.get("user_id") or short.get("user_id") or prof.get("id") or "")
     app_id = str(short.get("user_id") or prof.get("id") or "") or None
     if not ig_id:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Réponse Instagram incomplète : réessayez.")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, _IG.oauth_incomplete_message)
     username = prof.get("username") or ""
     model = InstagramAccount
     taken = (await cm_access.taken_elsewhere(db, "instagram", ig_id, tenant)
@@ -1406,7 +1827,7 @@ async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, cl
         except Exception as e:  # noqa: BLE001 - réessayé à l'ouverture des messages
             logger.info("Instagram : abonnement webhook à la connexion impossible (%s)", getattr(e, "code", type(e).__name__))
     await cm_journeys.milestone(db, user, cm_journeys.ACCOUNT_CONNECTED)
-    return {"account": _ig_out(acc), "org_id": tenant.org_id}
+    return {"account": _ig_out(acc), "org_id": tenant.space_id}
 
 
 class RoutineAccountIn(BaseModel):
@@ -1445,26 +1866,11 @@ async def add_routine_account(body: RoutineAccountIn, db: AsyncSession = Depends
 @router.delete("/instagram/accounts/{account_id}")
 async def remove_instagram(account_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                            user: User = Depends(get_current_user)):
-    tenant = await _tenant(db, user, org_id)
-    acc = await cm.get_account(db, tenant, "instagram", account_id)
-    cm_access.require_owner(tenant, "instagram", acc, user)
-    await cm_debug.record("instagram.disconnect", user_id=user.id, account_id=acc.id, username=acc.username,
-                          org=acc.organization_id, owner=acc.owner_user_id)
-    ig.clear_tokens(acc)
-    acc.revoked_at = utcnow()
-    acc.needs_reconnect = False
-    # Publications à venir sur ce compte : annulées (remises en programmation si le compte est reconnecté).
-    # Le compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les données ».
-    await cm_account_data.on_disconnect(db, "instagram", acc)
-    # Assistant Chapote CM : conversations « mes données » de l'espace supprimées tout de suite.
-    from src.services import cm_assistant
-    await cm_assistant.erase_for_account(db, acc)
-    await db.commit()
-    warning = None
-    if acc.mode == IG_MODE_API:
-        warning = ("Jetons supprimés de Chapote. Pour retirer aussi l'accès côté Instagram : Paramètres > "
-                   "Applications et sites web, dans l'app Instagram.")
-    return {"ok": True, "warning": warning}
+    # Jetons effacés ; publications à venir annulées (remises en programmation si le compte est reconnecté) ; le
+    # compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les données » ; assistant :
+    # conversations « mes données » supprimées. Avertissement : connexion officielle (mode API) seulement.
+    acc = await cm_oauth.disconnect(db, _IG, account_id, org_id, user, debug_username=True)
+    return {"ok": True, "warning": _IG.disconnect_warning(acc)}
 
 
 async def _revoke_ig_user(db: AsyncSession, ig_user_id: str, erase_profile: bool = False) -> int:
@@ -1476,30 +1882,28 @@ async def _revoke_ig_user(db: AsyncSession, ig_user_id: str, erase_profile: bool
     for acc in accounts:
         await cm_debug.record("instagram.meta_revoke", ig_id=ig_user_id, account_id=acc.id, username=acc.username,
                               org=acc.organization_id, erase=erase_profile)
+        # Publications à venir annulées (reprises à la reconnexion), comme Threads / Facebook et la déconnexion.
+        await cm_account_data.on_disconnect(db, _IG.name, acc)
         ig.clear_tokens(acc)
         acc.revoked_at = utcnow()
         acc.needs_reconnect = False
         if erase_profile:
-            acc.name = None
-            acc.profile_picture_url = None
+            _IG.erase_profile(acc)
     await db.commit()
     return len(accounts)
 
 
 def _meta_user_id(signed_request: str, kind: str) -> str:
-    data = ig.parse_signed_request(signed_request)
-    if not data or not data.get("user_id"):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "signed_request invalide")
-    # Seul l'identifiant est loggé (jamais le signed_request) : sert à vérifier quel ID Meta envoie.
-    logger.info("Instagram : rappel Meta %s reçu pour l'utilisateur %s", kind, data["user_id"])
-    return str(data["user_id"])
+    # Vérifié avec la clé de l'app Instagram ; chemin commun des rappels Meta (services/cm_oauth.signed_user) :
+    # 403 sur signature invalide (avertissement journalisé), 400 sans user_id. Seul l'identifiant est loggé.
+    return cm_oauth.signed_user(_IG, signed_request, kind, log=logger)
 
 
 @router.get("/instagram/webhook")
 async def instagram_webhook_verify(request: Request):
     """Vérification de l'URL de rappel par Meta (hub.challenge renvoyé si le jeton correspond)."""
     q = request.query_params
-    token = settings.INSTAGRAM_WEBHOOK_VERIFY_TOKEN
+    token = _IG.webhook_verify_token()
     if (q.get("hub.mode") == "subscribe" and token and q.get("hub.verify_token")
             and hmac.compare_digest(q["hub.verify_token"].encode(), token.encode())):
         return Response(q.get("hub.challenge") or "", media_type="text/plain")
@@ -1546,209 +1950,13 @@ async def debug_instagram_accounts(username: str = Query(..., min_length=2, max_
                              .order_by(InstagramAccount.id))).scalars().all()
     out = []
     for a in rows:
-        groups = (await db.execute(select(CmGroupAccount.group_id).where(
+        groups = (await db.execute(select(CmGroupAccount.group_id).where(     # diagnostic Instagram seul
             CmGroupAccount.platform == "instagram", CmGroupAccount.account_id == a.id))).scalars().all()
         out.append({"id": a.id, "username": a.username, "mode": a.mode, "org": a.organization_id, "owner": a.owner_user_id,
                     "connected_by": a.connected_by_user_id, "ig_user_id": a.ig_user_id, "ig_app_user_id": a.ig_app_user_id,
                     "account_type": getattr(a, "account_type", None), "scopes": a.scopes, "needs_reconnect": a.needs_reconnect,
                     "revoked_at": cm.iso(a.revoked_at), "token_expires_at": cm.iso(a.access_token_expires_at),
                     "has_token": bool(a.access_token_enc), "groups": list(groups)})
-    return out
-
-
-@router.get("/debug/sources")
-async def debug_sources(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
-                        _: User = Depends(get_routine_user)):
-    """Dossiers de la bibliothèque d'un espace, retirés compris (maintenance, jeton de service)."""
-    from src.models.cm import CmDriveLink, CmSource
-    cond = CmSource.organization_id == org_id if org_id else CmSource.organization_id.is_(None)
-    rows = (await db.execute(select(CmSource).where(cond).order_by(CmSource.id))).scalars().all()
-    archive = set((await db.execute(select(CmDriveLink.source_id).where(CmDriveLink.source_id.is_not(None)))).scalars())
-    return [{"id": s.id, "name": s.name, "folder_id": s.folder_id, "group_id": s.group_id, "owner_user_id": s.owner_user_id,
-             "revoked_at": cm.iso(s.revoked_at), "storage_folder": s.id in archive} for s in rows]
-
-
-class MoveAccountIn(BaseModel):
-    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
-    account_id: int
-    org_id: int
-    dry_run: bool = True
-
-
-@router.post("/debug/move-account")
-async def debug_move_account(body: MoveAccountIn, db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
-    """Maintenance : compte connecté dans les comptes perso de quelqu'un alors que ses autres comptes sont dans son
-    équipe ; il les rejoint (planning à venir, chiffres, vidéos ; mêmes règles qu'un changement de propriétaire).
-    Refusé sauf si l'équipe appartient à la même personne."""
-    from src.models.user import Organization
-    from src.routers.tiktok import Tenant as _T
-    acc = await db.get(cm.MODELS[body.platform], body.account_id)
-    org = await db.get(Organization, body.org_id)
-    if acc is None or org is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte ou équipe introuvable")
-    if acc.organization_id is not None or acc.owner_user_id != org.owner_user_id:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Seulement un compte perso vers l'équipe de la même personne.")
-    out = {"platform": body.platform, "account_id": acc.id, "name": cm.account_name(body.platform, acc),
-           "from_owner": acc.owner_user_id, "to_org": org.id, "dry_run": body.dry_run}
-    if not body.dry_run:
-        moved = await cm_access.move_account(db, body.platform, acc, _T(org.id, None, "admin"), org.owner_user_id)
-        await db.commit()
-        await cm_debug.record("account.move", platform=body.platform, account_id=acc.id, to_org=org.id)
-        out["moved"] = moved
-    return out
-
-
-@router.get("/debug/fusion-inventory")
-async def debug_fusion_inventory(db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
-    """Lecture seule, chiffres seulement (aucun e-mail ni contenu) : ce que la fusion « une personne = un seul
-    tiroir » toucherait. Par équipe ayant des données cm ou plusieurs membres : propriétaire, membres, rôles cm,
-    partages de groupes, groupes, comptes (actifs / déconnectés), publications, Drive, chatbots chapote.fr, et
-    publications TikTok / YouTube faites depuis chapote.fr (hors cm). Plus les comptes perso ayant des données cm."""
-    from src.models.bot import Bot
-    from src.models.cm import CmDriveLink, CmGroup, CmGroupShare, CmMemberRole, CmSource
-    from src.models.tiktok import TikTokPost
-    from src.models.user import Membership, Organization
-    from src.models.youtube import YouTubePost
-
-    async def count(stmt) -> int:
-        return (await db.execute(stmt)).scalar() or 0
-
-    async def accounts(cond_of) -> dict:
-        out = {}
-        for p_, m in cm.MODELS.items():
-            act = await count(select(func.count()).select_from(m).where(cond_of(m), m.revoked_at.is_(None)))
-            off = await count(select(func.count()).select_from(m).where(cond_of(m), m.revoked_at.is_not(None)))
-            if act or off:
-                out[p_] = {"actifs": act, "deconnectes": off}
-        return out
-
-    orgs = []
-    for o in (await db.execute(select(Organization).order_by(Organization.id))).scalars():
-        acc = await accounts(lambda m: m.organization_id == o.id)
-        members = await count(select(func.count()).select_from(Membership).where(Membership.organization_id == o.id))
-        groups = await count(select(func.count()).select_from(CmGroup).where(CmGroup.organization_id == o.id))
-        posts = await count(select(func.count()).select_from(CmPost).where(CmPost.organization_id == o.id))
-        if not (acc or groups or posts or members > 1):
-            continue
-        roles = (await db.execute(select(CmMemberRole).where(CmMemberRole.organization_id == o.id))).scalars().all()
-        shares = (await db.execute(select(CmGroupShare.status, func.count()).join(CmGroup, CmGroup.id == CmGroupShare.group_id)
-                                   .where(CmGroup.organization_id == o.id).group_by(CmGroupShare.status))).all()
-        tt_cm = select(CmTarget.tiktok_post_id).where(CmTarget.tiktok_post_id.is_not(None))
-        yt_cm = select(CmTarget.youtube_post_id).where(CmTarget.youtube_post_id.is_not(None))
-        orgs.append({
-            "org_id": o.id, "active": o.is_active, "owner_user_id": o.owner_user_id, "membres": members,
-            "roles_cm": {"total": len(roles), "limites_groupes": sum(1 for r in roles if r.group_ids),
-                         "limites_comptes": sum(1 for r in roles if r.account_keys)},
-            "partages_groupes": {st: n for st, n in shares}, "groupes": groups, "comptes": acc, "publications_cm": posts,
-            "drive": await count(select(func.count()).select_from(CmDriveLink).where(CmDriveLink.organization_id == o.id,
-                                                                                      CmDriveLink.revoked_at.is_(None))),
-            "dossiers": await count(select(func.count()).select_from(CmSource).where(CmSource.organization_id == o.id,
-                                                                                    CmSource.revoked_at.is_(None))),
-            "chatbots_chapote": await count(select(func.count()).select_from(Bot).where(Bot.organization_id == o.id)),
-            "tiktok_hors_cm": await count(select(func.count()).select_from(TikTokPost).where(
-                TikTokPost.organization_id == o.id, TikTokPost.id.not_in(tt_cm))),
-            "youtube_hors_cm": await count(select(func.count()).select_from(YouTubePost).where(
-                YouTubePost.organization_id == o.id, YouTubePost.id.not_in(yt_cm))),
-        })
-    perso_users = set()
-    for m in list(cm.MODELS.values()) + [CmGroup, CmPost]:
-        perso_users |= set((await db.execute(select(m.owner_user_id).where(m.owner_user_id.is_not(None),
-                                                                            m.organization_id.is_(None)).distinct())).scalars())
-    both = []
-    org_owners = {o["owner_user_id"] for o in orgs if o["comptes"] or o["groupes"]}
-    for uid in sorted(perso_users):
-        acc = await accounts(lambda m, uid=uid: (m.owner_user_id == uid) & m.organization_id.is_(None))
-        if uid in org_owners and acc:
-            both.append({"user_id": uid, "comptes_perso": acc})
-    return {"equipes": orgs, "personnes_avec_donnees_perso": len(perso_users),
-            "personnes_avec_comptes_perso_ET_equipe": both}
-
-
-class DeleteTeamIn(BaseModel):
-    org_id: int
-    dry_run: bool = True
-
-
-# Lignes rattachées à une équipe qui ne l'empêchent pas d'être « vide » : son propriétaire et ses réglages d'accès
-# (supprimés avec elle), et ce qui garde seulement une trace (mis à NULL par la base).
-_TEAM_OWN = {"memberships", "cm_member_roles"}
-_TEAM_TRACE = {"cm_erased_data", "cm_google_identities"}
-
-
-@router.post("/debug/delete-empty-team")
-async def debug_delete_empty_team(body: DeleteTeamIn, db: AsyncSession = Depends(get_db),
-                                  user: User = Depends(get_routine_user)):
-    """Maintenance : supprimer une équipe VIDE de la personne du jeton de service (créée en trop). Refusé dès qu'il
-    reste quoi que ce soit : compte (même déconnecté), publication, groupe, Drive, dossier, mot-clé, chatbot
-    chapote.fr, abonnement, invitation, ou un autre membre que son propriétaire. `dry_run` par défaut."""
-    from src.core.database import Base
-    from src.models.user import Membership, Organization
-    org = await db.get(Organization, body.org_id)
-    if org is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Équipe introuvable")
-    if org.owner_user_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seulement une équipe dont vous êtes propriétaire.")
-    blockers: dict[str, int] = {}
-    for table in Base.metadata.tables.values():
-        if table.name in _TEAM_TRACE:
-            continue
-        for fk in table.foreign_keys:
-            if fk.column.table.name != "organizations":
-                continue
-            cond = table.c[fk.parent.name] == org.id
-            if table.name == "memberships":
-                cond = cond & (table.c["user_id"] != org.owner_user_id)
-            if table.name == "cm_member_roles":
-                continue
-            n = (await db.execute(select(func.count()).select_from(table).where(cond))).scalar() or 0
-            if n:
-                blockers[f"{table.name}.{fk.parent.name}"] = n
-    out = {"org_id": org.id, "name": org.name, "empty": not blockers, "blockers": blockers, "dry_run": body.dry_run}
-    if blockers:
-        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "team_not_empty", **out,
-                            "message": "Cette équipe n'est pas vide : rien n'a été supprimé."})
-    if not body.dry_run:
-        from src.models.cm import CmMemberRole
-        await db.execute(sa_delete(CmMemberRole).where(CmMemberRole.organization_id == org.id))
-        await db.execute(sa_delete(Membership).where(Membership.organization_id == org.id))
-        await db.delete(org)
-        await db.commit()
-        await cm_debug.record("team.delete_empty", org=body.org_id, by=user.id)
-        out["deleted"] = True
-    return out
-
-
-class RestoreSourceIn(BaseModel):
-    source_id: int
-    dry_run: bool = True
-
-
-@router.post("/debug/restore-source")
-async def debug_restore_source(body: RestoreSourceIn, db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
-    """Maintenance : dossier retiré de la bibliothèque par erreur. Il est remis, et les publications à venir que son
-    retrait avait annulées (même instant, à la minute près, vidéo venant de ce dossier) sont reprogrammées."""
-    from datetime import timedelta as _td
-    from src.models.cm import CmAsset, CmSource
-    src = await db.get(CmSource, body.source_id)
-    if src is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dossier introuvable")
-    if src.revoked_at is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ce dossier n'est pas retiré.")
-    at = src.revoked_at
-    post_ids = select(CmPost.id).where(CmPost.asset_id.in_(select(CmAsset.id).where(CmAsset.source_id == src.id)))
-    targets = (await db.execute(select(CmTarget).where(
-        CmTarget.post_id.in_(post_ids), CmTarget.status == T_CANCELLED, CmTarget.fail_reason.is_(None),
-        CmTarget.updated_at >= at - _td(seconds=5), CmTarget.updated_at <= at + _td(seconds=60),
-        CmTarget.scheduled_at > utcnow()))).scalars().all()
-    out = {"source": src.id, "name": src.name, "revoked_at": cm.iso(at), "targets": len(targets),
-           "items": [{"id": t.id, "post_id": t.post_id, "platform": t.platform, "scheduled_at": cm.iso(t.scheduled_at)}
-                     for t in sorted(targets, key=lambda x: x.scheduled_at)], "dry_run": body.dry_run}
-    if not body.dry_run:
-        for t in targets:
-            t.status = T_SCHEDULED
-        src.revoked_at = None
-        await db.commit()
-        await cm_debug.record("library.restore_source", source=src.id, targets=len(targets))
     return out
 
 
@@ -1759,12 +1967,11 @@ class ReattachIn(BaseModel):
 
 @router.post("/debug/instagram-reattach")
 async def debug_instagram_reattach(body: ReattachIn, db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
-    """Maintenance (jeton de service) : un compte reconnecté par erreur dans l'espace perso de son propriétaire
-    (nouvelle ligne `from_id`) reprend sa ligne d'origine déconnectée (`into_id`) dans son équipe : jetons et
-    permissions copiés, ligne d'origine réactivée (groupes, mots-clés, historique), publications à venir annulées
-    par la déconnexion remises en programmation ; la nouvelle ligne est déconnectée.
-    Refusé sauf : même compte Instagram, ligne d'origine déconnectée, et même propriétaire des deux espaces."""
-    from src.models.user import Organization
+    """Maintenance (jeton de service) : un compte reconnecté par erreur en double chez son propriétaire (nouvelle
+    ligne `from_id`) reprend sa ligne d'origine déconnectée (`into_id`) : jetons et permissions copiés, ligne
+    d'origine réactivée (groupes, mots-clés, historique), publications à venir annulées par la déconnexion remises
+    en programmation ; la nouvelle ligne est déconnectée.
+    Refusé sauf : même compte Instagram, ligne d'origine déconnectée, et même propriétaire des deux lignes."""
     src_acc = await db.get(InstagramAccount, body.from_id)
     dst = await db.get(InstagramAccount, body.into_id)
     if src_acc is None or dst is None or src_acc.id == dst.id:
@@ -1775,12 +1982,8 @@ async def debug_instagram_reattach(body: ReattachIn, db: AsyncSession = Depends(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le compte à reprendre n'est pas connecté.")
     if dst.revoked_at is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "La ligne d'origine est encore connectée.")
-    def owner_of(a):
-        return a.owner_user_id
-    src_owner = owner_of(src_acc) or (await db.get(Organization, src_acc.organization_id)).owner_user_id
-    dst_owner = owner_of(dst) or (await db.get(Organization, dst.organization_id)).owner_user_id
-    if src_owner != dst_owner:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Les deux espaces n'ont pas le même propriétaire.")
+    if src_acc.owner_user_id is None or src_acc.owner_user_id != dst.owner_user_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Les deux lignes n'ont pas le même propriétaire.")
     for f in ("access_token_enc", "access_token_expires_at", "scopes", "ig_app_user_id", "name", "profile_picture_url",
               "account_type", "connected_by_user_id", "mode"):
         setattr(dst, f, getattr(src_acc, f))
@@ -1789,14 +1992,14 @@ async def debug_instagram_reattach(body: ReattachIn, db: AsyncSession = Depends(
     dst.revoked_at = None
     ig.clear_tokens(src_acc)
     src_acc.revoked_at = utcnow()
-    restored = (await db.execute(sa_update(CmTarget).where(
+    restored = (await db.execute(sa_update(CmTarget).where(     # route de maintenance Instagram seule
         CmTarget.platform == "instagram", CmTarget.account_id == dst.id, CmTarget.status == T_CANCELLED,
         CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
         .values(status=T_SCHEDULED, fail_reason=None))).rowcount
     await db.commit()
     await cm_debug.record("instagram.reattach", from_id=src_acc.id, into_id=dst.id, username=dst.username,
-                          org=dst.organization_id, restored_targets=restored)
-    return {"ok": True, "account_id": dst.id, "org": dst.organization_id, "restored_targets": restored}
+                          owner=dst.owner_user_id, restored_targets=restored)
+    return {"ok": True, "account_id": dst.id, "owner": dst.owner_user_id, "restored_targets": restored}
 
 
 @router.post("/instagram/deauthorize")
@@ -1860,14 +2063,14 @@ async def instagram_data_deletion_status(code: str, db: AsyncSession = Depends(g
 # --------------------------------------------------------------------------
 
 class TargetIn(BaseModel):
-    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
+    platform: PlatformName
     account_id: Optional[int] = None
     account: Optional[str] = Field(None, max_length=120)   # nom lisible : « tiktok:@pseudo » (au lieu de l'id)
     scheduled_at: Optional[datetime] = None      # vide = dès que la vidéo est reçue
     options: dict[str, Any] = Field(default_factory=dict)
 
 
-CANCELLABLE = (*T_EDITABLE, T_INBOX, T_FAILED)   # pas encore partie, brouillon TikTok, échec
+CANCELLABLE = (*T_EDITABLE, T_INBOX, T_FAILED, T_MANUAL)   # pas encore partie, brouillon TikTok, échec, à la main
 
 Rights = Literal["public_domain", "protected", "unknown"]
 RIGHTS_WARNING = ("⚠️ Œuvre protégée : risque de réclamation de droits d'auteur (Content ID, son coupé, "
@@ -1875,6 +2078,7 @@ RIGHTS_WARNING = ("⚠️ Œuvre protégée : risque de réclamation de droits d
 
 
 def _rights_refused(acc) -> HTTPException:
+    # Seule plateforme concernée : YouTube (chaîne « domaine public seulement »), d'où le texte.
     return HTTPException(422, {"code": "rights_protected", "message":
                                f"La chaîne YouTube « {cm.account_name('youtube', acc)} » n'accepte que des œuvres du "
                                "domaine public : cette publication est protégée ou ses droits sont inconnus."})
@@ -1915,6 +2119,10 @@ class PostIn(BaseModel):
     # Version d'essai Instagram d'une publication de l'espace (Reels d'essai comparés) : une seule cible Instagram,
     # en Reel d'essai, sur un compte où la publication principale part aussi en essai.
     variant_of: Optional[int] = None
+    # Références de la publication ({clé: valeur} : clés du tiroir, GET /references), citées par les mots-clés.
+    references: Optional[dict[str, Optional[str]]] = Field(None, max_length=30)
+    # Brouillon (page Brouillons) : rien ne part ; les cibles restent DRAFT jusqu'à POST /posts/{id}/schedule.
+    draft: bool = False
     targets: list[TargetIn] = Field(min_length=1, max_length=MAX_TARGETS)
 
 
@@ -1928,21 +2136,46 @@ def _target_out(t: CmTarget, names: dict) -> dict:
         "published_at": cm.iso(t.published_at), "updated_at": cm.iso(t.updated_at),
         "can_edit": t.status in T_EDITABLE, "can_retry": t.status == T_FAILED, "can_cancel": t.status in CANCELLABLE,
         "is_draft": t.status == T_INBOX,      # brouillon TikTok : à publier dans l'app (légende à copier)
+        "is_manual": t.status == T_MANUAL,    # à publier à la main : publication programmée coupée (cm_diffusion)
     }
 
 
-def _post_out(post: CmPost, targets: list[CmTarget], names: dict) -> dict:
+def _post_out(post: CmPost, targets: list[CmTarget], names: dict, uid: Optional[int] = None) -> dict:
+    """`uid` : la personne qui lit (org_id = tiroir de la publication relatif à elle : null = le sien, -N sinon)."""
     return {
-        "id": post.id, "ref": post.ref, "org_id": post.organization_id, "title": post.title,
+        "id": post.id, "ref": post.ref, "org_id": cm_access.space_of(post, uid), "title": post.title,
         "rights": post.rights, "rights_note": post.rights_note,
         "rights_warning": RIGHTS_WARNING if post.rights in ("protected", "unknown") else None, "caption": post.caption, "file_name": post.file_name,
         "video_size": post.video_size, "duration_sec": post.duration_sec, "status": post.status,
         "has_media": bool(post.media_path), "has_cover": bool(post.cover_path and os.path.exists(post.cover_path)),
         "asset_id": post.asset_id, "created_at": cm.iso(post.created_at), "variant_of": post.variant_of,
         "kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
+        "draft_at": cm.iso(post.draft_at) if post.draft_at else None,
         "archive": cm_archive.archive_out(post),
+        "references": {},          # rempli par _with_refs (une requête par page)
         "targets": [_target_out(t, names) for t in sorted(targets, key=lambda x: (x.scheduled_at, x.id))],
     }
+
+
+async def _with_refs(db: AsyncSession, outs: list[dict]) -> list[dict]:
+    """Références posées sur chaque publication rendue (les siennes ; une version d'essai les hérite à la lecture
+    des commentaires, pas ici)."""
+    from src.services import cm_references
+    vals = await cm_references.post_values(db, [o["id"] for o in outs if o.get("id")])
+    for o in outs:
+        o["references"] = vals.get(o.get("id"), {})
+    return outs
+
+
+def _ref_setter(request: Optional[Request]) -> str:
+    """Qui pose une valeur de référence : human (session) ou ai:<client> (jeton de service)."""
+    if request is not None and _bearer(request) is not None:
+        return f"ai:{settings.CM_SERVICE_CLIENT or 'routine'}"[:48]
+    return "human"
+
+
+def _ref_error(e) -> HTTPException:
+    return HTTPException(status.HTTP_400_BAD_REQUEST, {"code": e.code, "key": e.key, "message": e.message})
 
 
 async def _get_post(db: AsyncSession, user: User, post_id: int, *, lock: bool = False) -> tuple[CmPost, Tenant]:
@@ -2003,6 +2236,7 @@ async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned
     main = await db.get(CmPost, main_id)
     if main is None or not _same(main, tenant) or main.variant_of is not None or main.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication principale introuvable.")
+    # Reel d'essai : fonction d'Instagram seule (option `trial` de ses cibles), littéral gardé.
     if len(planned) != 1 or planned[0][0].platform != "instagram" or not planned[0][1].get("trial"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             "Une version d'essai part sur un seul compte Instagram, en Reel d'essai.")
@@ -2021,7 +2255,7 @@ async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned
 
 async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset: CmAsset, title: str,
                              caption: str, planned: list, ref: Optional[str] = None, rights: Optional[dict] = None,
-                             variant_of: Optional[int] = None) -> dict:
+                             variant_of: Optional[int] = None, draft: bool = False) -> dict:
     """Publication d'une vidéo de la bibliothèque : rien à envoyer, prête tout de suite. Le
     fichier sera téléchargé depuis le Drive à l'heure de la 1re publication."""
     await _check_daily_posts(db, tenant)
@@ -2029,13 +2263,15 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
                   title=title, caption=caption or None, file_name=asset.name[:255], video_size=asset.size or 0,
                   received_bytes=asset.size or 0, mime_type=asset.mime_type, duration_sec=asset.duration_sec,
                   media_path=None, asset_id=asset.id, status=POST_READY, ref=ref, variant_of=variant_of, **(rights or {}))
+    now = utcnow()
+    if draft:
+        post.draft_at = now
     db.add(post)
     await db.flush()
-    now = utcnow()
     targets, due = [], []
     for t, options, when in planned:
         row = CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id, scheduled_at=max(when, now),
-                       options=options, status=T_SCHEDULED)
+                       options=options, status=T_DRAFT if draft else T_SCHEDULED)
         db.add(row)
         targets.append(row)
     # Brouillon automatique de cette vidéo : utilisé.
@@ -2044,14 +2280,15 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
     await db.execute(sa_update(CmProposal).where(CmProposal.asset_id == asset.id, CmProposal.status == "open")
                      .values(status="used"))
     await db.commit()
-    await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
+    if not draft:
+        await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
     for row in targets:
-        if row.scheduled_at <= now:
+        if row.scheduled_at <= now and not draft:
             due.append(row.id)
     for target_id in due:
         cm_jobs.launch(target_id)
     _, names = await _tenant_index(db, tenant)
-    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names)}
+    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names, user.id)}
 
 
 async def _asset_by_ref(db: AsyncSession, tenant: Tenant, ref: Optional[str]) -> Optional[int]:
@@ -2069,9 +2306,12 @@ async def _account_by_slug(db: AsyncSession, tenant: Tenant, platform: str, slug
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cible sans compte : donnez « account » (ex. tiktok:@pseudo) ou « account_id ».")
     if not slug.lower().startswith(f"{platform}:"):
         slug = f"{platform}:{slug}"
-    for p, a in await cm.tenant_accounts(db, tenant):
-        if p == platform and cm.same_slug(slug, p, a):
-            return a.id
+    found = [a.id for p, a in await cm.tenant_accounts(db, tenant) if p == platform and cm.same_slug(slug, p, a)]
+    if len(found) > 1:
+        # Deux comptes de même pseudo visibles (le mien et celui d'une personne qui me l'a partagé) : jamais au hasard.
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Plusieurs comptes « {slug} » parmi vos comptes : donnez « account_id ».")
+    if found:
+        return found[0]
     raise HTTPException(status.HTTP_404_NOT_FOUND, f"Compte « {slug} » introuvable parmi vos comptes (voir GET /api/cm/accounts → slug).")
 
 
@@ -2092,22 +2332,23 @@ async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: 
         if err:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
         seen.add(key)
+        adapter = platforms.get(t.platform)
         acc = await cm.get_account(db, tenant, t.platform, t.account_id)
         cm_access.require_account(tenant, t.platform, acc.id, "edit")     # rôle par groupe partagé
         if not cm.can_publish(t.platform, acc):
             raise HTTPException(status.HTTP_409_CONFLICT,
-                                f"{cm.ACCOUNT_LABEL[t.platform]} « {cm.account_name(t.platform, acc)} » : publication "
+                                f"{adapter.account_label} « {cm.account_name(t.platform, acc)} » : publication "
                                 "impossible pour le moment (compte à reconnecter ou module indisponible).")
-        if t.platform == "youtube" and getattr(acc, "public_domain_only", False) and rights != "public_domain":
+        if adapter.rights_refused(acc, rights):          # chaîne YouTube « domaine public seulement »
             raise _rights_refused(acc)
         options = cm.normalize_options(t.platform, acc, t.options, title, caption or "")
-        if kind == POST_KIND_TEXT and t.platform == "threads" and not options.get("text"):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Threads : écrivez le texte de la publication.")
-        if kind == POST_KIND_TEXT and t.platform == "facebook" and not (options.get("description") or options.get("link")):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Facebook : écrivez un texte ou donnez un lien.")
-        if kind == POST_KIND_IMAGE and size:
-            limit = th.MAX_IMAGE_SIZE if t.platform == "threads" else fb.MAX_IMAGE_SIZE
-            if size > limit:
+        if kind == POST_KIND_TEXT:                       # texte vide (Threads, Facebook)
+            err = adapter.check_text_post(options)
+            if err:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
+        if kind == POST_KIND_IMAGE and size:             # check_kind a déjà refusé les plateformes sans image
+            limit = adapter.image_max_bytes()
+            if limit is not None and size > limit:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, cm.check_image_for(t.platform, "image/jpeg", size))
         if kind == POST_KIND_VIDEO and duration and mime:
             err = cm.check_video_for(t.platform, acc, mime, duration, size)
@@ -2118,7 +2359,8 @@ async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: 
 
 
 @router.post("/posts")
-async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def create_post(body: PostIn, request: Request = None, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "edit")
     asset = None
@@ -2151,18 +2393,35 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
                                   asset.mime_type if asset else None, asset.duration_sec if asset else None, size,
                                   body.rights, body.kind)
     if body.variant_of is not None:
-        await _check_variant(db, tenant, body.variant_of, planned, illimite=bool(getattr(user, "is_superadmin", False)))
+        await _check_variant(db, tenant, body.variant_of, planned, illimite=await cm_features.has(db, user, "ig_trials_unlimited"))
     # Stockage : un Drive relié obligatoire ; la vidéo envoyée doit tenir dans le stockage choisi pour ses comptes.
-    org = await db.get(Organization, tenant.org_id) if tenant.org_id else None
-    owner = await db.get(User, org.owner_user_id) if org and org.owner_user_id != user.id else None
+    owner_id = tenant.owner_user_id                                    # le Drive est celui du propriétaire du tiroir
+    owner = await db.get(User, owner_id) if owner_id and owner_id != user.id else None
     await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, 0 if asset else size,
                                   [(t.platform, t.account_id) for t, _, _ in planned],
                                   owner_name=(owner.name or owner.email) if owner else None)
     rights = {"rights": body.rights, "rights_note": (body.rights_note or "").strip() or None}
+    from src.services import cm_references
+    drawer = cm_references.drawer_of(tenant)
+    try:
+        await cm_references.check_post_refs(db, drawer, body.references)
+    except cm_references.RefError as e:
+        raise _ref_error(e)
+
+    async def _refs_on(out: dict) -> dict:
+        if body.references:
+            await cm_references.set_post_refs(db, drawer, out["post_id"], body.references,
+                                              set_by=_ref_setter(request), user_id=user.id)
+            await db.commit()
+            if out.get("post"):
+                await _with_refs(db, [out["post"]])
+        return out
     if asset is not None:
-        return await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights, body.variant_of)
+        return await _refs_on(await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights,
+                                                       body.variant_of, draft=body.draft))
     if body.kind == POST_KIND_TEXT:
-        return await _create_text(db, tenant, user, title, body.caption, planned, ref, rights)
+        return await _refs_on(await _create_text(db, tenant, user, title, body.caption, planned, ref, rights,
+                                                 draft=body.draft))
     receiving = (await db.execute(select(func.count()).select_from(CmPost).where(
         tenant.where(CmPost), CmPost.status == POST_RECEIVING))).scalar() or 0
     if receiving >= MAX_RECEIVING:
@@ -2188,7 +2447,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
                   title=title, caption=body.caption or None, kind=body.kind, items=items,
                   file_name=os.path.basename(body.file_name)[:255] or None, video_size=body.video_size,
                   received_bytes=0, media_path=path, status=POST_RECEIVING, ref=ref, **rights,
-                  variant_of=body.variant_of,
+                  variant_of=body.variant_of, draft_at=utcnow() if body.draft else None,
                   asset_id=await _asset_by_ref(db, tenant, ref),
                   # Publication de l'outil : archivée dans le Drive de l'espace (cm_archive).
                   archive_state="pending" if ref and body.kind == POST_KIND_VIDEO else None,
@@ -2201,34 +2460,37 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db), user: Us
                         options=options, status=T_DRAFT))
     await db.commit()
     if items is not None:
-        return {"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": 0,
-                "items": [{"index": i, "part_count": -(-it["size"] // cm.PART_SIZE)} for i, it in enumerate(items)]}
-    return {"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": -(-body.video_size // cm.PART_SIZE)}
+        return await _refs_on({"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": 0,
+                               "items": [{"index": i, "part_count": -(-it["size"] // cm.PART_SIZE)} for i, it in enumerate(items)]})
+    return await _refs_on({"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": -(-body.video_size // cm.PART_SIZE)})
 
 
 async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str, caption: str, planned: list,
-                       ref: Optional[str], rights: dict) -> dict:
+                       ref: Optional[str], rights: dict, draft: bool = False) -> dict:
     """Publication texte (Threads, Facebook) : rien à envoyer, prête tout de suite (comme une vidéo de la bibliothèque)."""
     await _check_daily_posts(db, tenant)
     post = CmPost(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id, user_id=user.id,
                   title=title, caption=caption or None, kind=POST_KIND_TEXT, video_size=0, received_bytes=0,
                   media_path=None, status=POST_READY, ref=ref, **rights)
+    now = utcnow()
+    if draft:
+        post.draft_at = now
     db.add(post)
     await db.flush()
-    now = utcnow()
     targets = []
     for t, options, when in planned:
         row = CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id, scheduled_at=max(when, now),
-                       options=options, status=T_SCHEDULED)
+                       options=options, status=T_DRAFT if draft else T_SCHEDULED)
         db.add(row)
         targets.append(row)
     await db.commit()
-    await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
-    for row in targets:
-        if row.scheduled_at <= now:
-            cm_jobs.launch(row.id)
+    if not draft:
+        await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
+        for row in targets:
+            if row.scheduled_at <= now:
+                cm_jobs.launch(row.id)
     _, names = await _tenant_index(db, tenant)
-    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names)}
+    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names, user.id)}
 
 
 @router.put("/posts/{post_id}/items/{item}/parts/{index}")
@@ -2236,7 +2498,7 @@ async def upload_item_part(post_id: int, item: int, index: int, request: Request
                            user: User = Depends(get_cm_user)):
     """Carrousel : un morceau (8 Mio) de l'élément `item`, dans l'ordre, comme PUT /posts/{id}/parts/{n}."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    await _editable_post(db, tenant, post)
     items = list(post.items or [])
     if post.status != POST_RECEIVING or post.kind != POST_KIND_CAROUSEL or not (0 <= item < len(items)) \
             or not items[item].get("path"):
@@ -2269,7 +2531,7 @@ async def upload_item_part(post_id: int, item: int, index: int, request: Request
 async def upload_part(post_id: int, index: int, request: Request, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    await _editable_post(db, tenant, post)
     if post.status != POST_RECEIVING or not post.media_path:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'attend plus de vidéo.")
     start = index * cm.PART_SIZE
@@ -2294,8 +2556,10 @@ async def upload_part(post_id: int, index: int, request: Request, db: AsyncSessi
 
 async def _check_ref_free(db: AsyncSession, tenant: Tenant, ref: str, post_id: Optional[int] = None) -> None:
     """409 duplicate_ref si une autre publication active (non annulée) porte déjà cette référence."""
+    # Une publication retirée par une personne (cible `removed_at`) garde sa référence : la routine ne la recrée pas.
     stmt = (select(CmPost.id).join(CmTarget, CmTarget.post_id == CmPost.id).where(
-        tenant.where(CmPost), CmPost.ref == ref, CmPost.status != POST_CANCELLED, CmTarget.status != T_CANCELLED))
+        tenant.where(CmPost), CmPost.ref == ref, CmPost.status != POST_CANCELLED,
+        or_(CmTarget.status != T_CANCELLED, CmTarget.removed_at.is_not(None))))
     if post_id is not None:
         stmt = stmt.where(CmPost.id != post_id)
     dup = (await db.execute(stmt.limit(1))).scalar_one_or_none()
@@ -2309,23 +2573,37 @@ class PostPatch(BaseModel):
     archive: Optional[ArchiveIn] = None
     rights: Optional[Rights] = None
     rights_note: Optional[str] = Field(None, max_length=300)
+    # Références {clé: valeur} fusionnées (null efface une clé) ; à tout statut, comme rights.
+    references: Optional[dict[str, Optional[str]]] = Field(None, max_length=30)
 
 
 @router.patch("/posts/{post_id}")
-async def update_post(post_id: int, body: PostPatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def update_post(post_id: int, body: PostPatch, request: Request = None, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(get_cm_user)):
     """Pose une référence (« compte/id ») et, pour un conte, le bloc archive sur une publication déjà créée,
-    quel que soit son statut (même publiée). Elle est alors rangée dans le Drive comme les autres."""
+    quel que soit son statut (même publiée). Elle est alors rangée dans le Drive comme les autres.
+    `references` : valeurs des références de la publication (fusion ; null efface)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
-    targets = await _visible_targets(db, tenant, post)
-    if body.ref is None and body.archive is None and body.rights is None and body.rights_note is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Rien à modifier : donnez « ref », « archive » ou « rights ».")
+    targets = await _editable_post(db, tenant, post)
+    if body.ref is None and body.archive is None and body.rights is None and body.rights_note is None \
+            and body.references is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "Rien à modifier : donnez « ref », « archive », « rights » ou « references ».")
+    if body.references:
+        from src.services import cm_references
+        try:
+            await cm_references.set_post_refs(db, cm_references.row_drawer(post), post.id, body.references,
+                                              set_by=_ref_setter(request), user_id=user.id)
+        except cm_references.RefError as e:
+            await db.rollback()
+            raise _ref_error(e)
     if body.rights is not None:
         if body.rights != "public_domain":   # chaîne « domaine public seulement » déjà visée : refus
             for t in targets:
-                if t.platform == "youtube" and t.status not in T_FINAL:
-                    acc = await cm.get_account(db, tenant, "youtube", t.account_id)
-                    if getattr(acc, "public_domain_only", False):
+                adapter = platforms.find(t.platform)
+                if adapter is not None and adapter.has_rights_policy and t.status not in T_FINAL:
+                    acc = await cm.get_account(db, tenant, t.platform, t.account_id)
+                    if adapter.rights_refused(acc, body.rights):
                         raise _rights_refused(acc)
         post.rights = body.rights
     if body.rights_note is not None:
@@ -2336,7 +2614,8 @@ async def update_post(post_id: int, body: PostPatch, db: AsyncSession = Depends(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Référence attendue sous la forme « compte/id ».")
         await _check_ref_free(db, tenant, ref, post.id)
         post.ref = ref
-    if post.ref:
+    only_refs = body.ref is None and body.archive is None and body.rights is None and body.rights_note is None
+    if post.ref and not only_refs:          # références seules : rien à ranger de nouveau dans le Drive
         a = dict(post.archive or {})
         if body.archive is not None:
             a["conte"] = body.archive.model_dump(exclude_none=True)
@@ -2345,21 +2624,20 @@ async def update_post(post_id: int, body: PostPatch, db: AsyncSession = Depends(
             post.archive_state, post.archive_synced_at = "pending", None    # rangé au prochain passage
     await db.commit()
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names)
+    return (await _with_refs(db, [_post_out(post, targets, names, user.id)]))[0]
 
 
 @router.post("/posts/{post_id}/archive/retry")
 async def archive_retry(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Relance l'archivage Drive d'une publication (en erreur ou en attente) : repris dans la minute."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
-    targets = await _visible_targets(db, tenant, post)
+    targets = await _editable_post(db, tenant, post)
     if not post.ref:
         raise HTTPException(status.HTTP_409_CONFLICT, "Publication sans référence : posez-la d'abord (PATCH /posts/{id}).")
     cm_archive.retry_now(post)
     await db.commit()
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names)
+    return _post_out(post, targets, names, user.id)
 
 
 class ArchiveRetryIn(BaseModel):
@@ -2373,10 +2651,18 @@ async def archive_retry_all(body: ArchiveRetryIn = ArchiveRetryIn(), db: AsyncSe
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "edit")
     posts = (await db.execute(select(CmPost).where(tenant.where(CmPost), CmPost.archive_state == "error"))).scalars().all()
+    relaunched = 0
     for post in posts:
+        # Tiroir partagé : seulement les publications dont je peux modifier chaque compte (comme POST /posts/{id}/archive/retry).
+        if getattr(tenant, "allowed", None) is not None:
+            try:
+                await _editable_post(db, tenant, post)
+            except HTTPException:
+                continue
         cm_archive.retry_now(post)
+        relaunched += 1
     await db.commit()
-    return {"relaunched": len(posts)}
+    return {"relaunched": relaunched}
 
 
 class VideoIn(BaseModel):
@@ -2388,8 +2674,7 @@ async def reupload_start(post_id: int, body: VideoIn, db: AsyncSession = Depends
     """Renvoyer la vidéo d'une publication qui n'est plus sur le serveur (pour l'archiver, relancer un brouillon
     TikTok…). Même découpage que la création : PUT …/video/parts/{n}, puis POST …/video/complete."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
-    await _visible_targets(db, tenant, post)
+    await _editable_post(db, tenant, post)
     if post.status != POST_READY:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas prête : envoyez la vidéo par la création.")
     if post.media_path and os.path.exists(post.media_path):
@@ -2424,7 +2709,7 @@ def _upload_of(post: CmPost) -> dict:
 async def reupload_part(post_id: int, index: int, request: Request, db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user)):
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    await _editable_post(db, tenant, post)
     up = _upload_of(post)
     start, size = index * cm.PART_SIZE, up["size"]
     if index < 0 or start >= size:
@@ -2450,7 +2735,7 @@ async def reupload_part(post_id: int, index: int, request: Request, db: AsyncSes
 async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Vidéo renvoyée complète : vérifiée, remise à la publication ; archivée au prochain passage si elle a une ref."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    await _editable_post(db, tenant, post)
     up = _upload_of(post)
     a = {k: v for k, v in post.archive.items() if k != "upload"}
     if up["received"] != up["size"] or os.path.getsize(up["path"]) != up["size"]:
@@ -2474,7 +2759,7 @@ async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), us
     await db.commit()
     targets = await _visible_targets(db, tenant, post)
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names)
+    return _post_out(post, targets, names, user.id)
 
 
 @router.put("/posts/{post_id}/cover")
@@ -2482,7 +2767,7 @@ async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depend
                        user: User = Depends(get_cm_user)):
     """Couverture personnalisée (JPEG ou PNG, 8 Mo max), utilisée par Instagram (`cover_url`)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    await _editable_post(db, tenant, post)
     if post.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Publication annulée.")
     data = await request.body()
@@ -2562,10 +2847,9 @@ async def _check_carousel(db: AsyncSession, tenant, post: CmPost, targets) -> No
 async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Vidéo reçue : format et durée vérifiés pour chaque compte, puis programmation."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
+    targets = await _editable_post(db, tenant, post)
     if post.status != POST_RECEIVING:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication a déjà été validée.")
-    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
     if post.kind == POST_KIND_CAROUSEL:
         await _check_carousel(db, tenant, post, targets)
     else:
@@ -2583,16 +2867,19 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
     now = utcnow()
     due = []
     for t in targets:
+        if post.draft_at is not None:         # brouillon : rien ne part (page Brouillons)
+            continue
         t.status = T_SCHEDULED
         if t.scheduled_at <= now:
             t.scheduled_at = now
             due.append(t.id)
     await db.commit()
-    await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
+    if post.draft_at is None:
+        await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
     for target_id in due:
         cm_jobs.launch(target_id)
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names)
+    return _post_out(post, targets, names, user.id)
 
 
 class TargetsAddIn(BaseModel):
@@ -2600,10 +2887,12 @@ class TargetsAddIn(BaseModel):
 
 
 @router.post("/posts/{post_id}/targets")
-async def add_targets(post_id: int, body: TargetsAddIn, db: AsyncSession = Depends(get_db),
+async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     """Complète un post déjà créé (ex. TikTok / YouTube ajoutés à un Reel programmé). Mêmes règles que les cibles
-    de POST /posts ; une plateforme déjà présente (cible non annulée) est ignorée et listée dans `skipped`."""
+    de POST /posts ; une plateforme déjà présente (cible non annulée) est ignorée et listée dans `skipped`.
+    Jeton de service (routine) : une plateforme qu'une personne a retirée du planning (`removed_at`) est aussi
+    ignorée (`status: "REMOVED"`) : ce qu'une personne supprime ne revient pas."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     cm_access.require(tenant, "edit")
     if post.status == POST_CANCELLED:
@@ -2615,12 +2904,23 @@ async def add_targets(post_id: int, body: TargetsAddIn, db: AsyncSession = Depen
     visible = [t for t in existing if cm_access.account_allowed(tenant, t.platform, t.account_id)]
     if not visible:                    # publication d'un groupe auquel ce membre n'a pas accès
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
+    # Compléter une publication : il faut pouvoir publier sur au moins un de ses comptes (pas seulement la voir).
+    if not any(cm_access.can_edit_account(tenant, t.platform, t.account_id) for t in visible):
+        cm_access.require_account(tenant, visible[0].platform, visible[0].account_id, "edit")
     active = {t.platform: t for t in existing if t.status != T_CANCELLED}
+    removed = {t.platform: t for t in existing if t.removed_at is not None} if _bearer(request) is not None else {}
     wanted, skipped = [], []
     for t in body.targets:
-        if t.platform in active:
+        if t.platform not in active and t.platform in removed:
+            had = removed[t.platform]
+            seen = cm_access.account_allowed(tenant, had.platform, had.account_id)
+            skipped.append({"platform": t.platform, "target_id": had.id if seen else None, "status": "REMOVED"})
+        elif t.platform in active:
             had = active[t.platform]
-            skipped.append({"platform": t.platform, "target_id": had.id, "status": had.status})
+            # Une cible d'un compte que je ne vois pas : ni son id ni son état.
+            seen = cm_access.account_allowed(tenant, had.platform, had.account_id)
+            skipped.append({"platform": t.platform, "target_id": had.id if seen else None,
+                            "status": had.status if seen else "PRESENT"})
         elif any(w.platform == t.platform for w in wanted):
             skipped.append({"platform": t.platform, "target_id": None, "status": "DUPLICATE"})
         else:
@@ -2633,11 +2933,11 @@ async def add_targets(post_id: int, body: TargetsAddIn, db: AsyncSession = Depen
                                   post.duration_sec or (asset.duration_sec if asset else None), post.video_size or 0,
                                   post.rights, post.kind or POST_KIND_VIDEO)
     now = utcnow()
-    ready = post.status == POST_READY
+    ready = post.status == POST_READY and post.draft_at is None      # brouillon : la cible ajoutée attend aussi
     added = []
     for t, options, when in planned:
         row = CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id,
-                       scheduled_at=max(when, now) if ready else when, options=options,
+                       scheduled_at=max(when, now) if post.status == POST_READY else when, options=options,
                        status=T_SCHEDULED if ready else T_DRAFT)
         db.add(row)
         added.append(row)
@@ -2648,7 +2948,7 @@ async def add_targets(post_id: int, body: TargetsAddIn, db: AsyncSession = Depen
                 cm_jobs.launch(row.id)
     _, names = await _tenant_index(db, tenant)
     return {"added": [_target_out(r, names) for r in added], "skipped": skipped,
-            "post": _post_out(post, visible + added, names)}
+            "post": _post_out(post, visible + added, names, user.id)}
 
 
 @router.get("/posts")
@@ -2671,15 +2971,15 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     now = utcnow()
     by_ref = bool(ref or ref_prefix)
     if org_id is None and request is not None and _bearer(request) is not None:
-        # Jeton de service sans org_id : tous les espaces auxquels il a accès (perso + équipes), pour retrouver une
-        # publication par sa référence où qu'elle soit (comme GET /posts/{id}).
-        tenants = [await _tenant(db, user, None)] + [
-            await _tenant(db, user, oid) for oid in (await db.execute(
-                select(Membership.organization_id).where(Membership.user_id == user.id))).scalars()]
+        # Jeton de service sans org_id : tous les tiroirs qu'il voit (le sien, ceux partagés avec lui), pour retrouver
+        # une publication par sa référence où qu'elle soit (comme GET /posts/{id}).
+        tenants = await cm_access._all_tenants(db, user)
     else:
         tenants = [await _tenant(db, user, org_id)]
     tenant = tenants[0]
     conds = [or_(*[t.where(CmPost) for t in tenants]), CmPost.status != POST_RECEIVING]
+    if not by_ref:
+        conds.append(CmPost.draft_at.is_(None))     # brouillons : GET /drafts (une référence les retrouve toujours)
     # Par référence de l'outil (« compte/ » : toutes les publications d'un compte) : sans fenêtre de dates par défaut.
     if ref:
         conds.append(CmPost.ref == ref.strip())
@@ -2690,12 +2990,19 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     if end or not by_ref:
         conds.append(CmTarget.scheduled_at <= (cm.to_utc_naive(end) or now + timedelta(days=90)))
     accounts, names = await _tenant_index(db, tenant, group_id)
+    per = [(tenant, accounts)]
     for other in tenants[1:]:
         more, more_names = await _tenant_index(db, other, None)
+        per.append((other, more))
         accounts, names = accounts + more, {**names, **more_names}
     narrowed = len(tenants) == 1 and (group_id is not None or tenant.allowed is not None or _ACCOUNT_SCOPE.get() is not None)
     if narrowed:
         conds.append(_account_filter(CmTarget, accounts))
+    elif len(tenants) > 1:
+        # Plusieurs tiroirs : dans un tiroir partagé avec moi, seulement les cibles de ses comptes que je vois.
+        from sqlalchemy import and_
+        conds[0] = or_(*[t.where(CmPost) if t.allowed is None else and_(t.where(CmPost), _account_filter(CmTarget, accs))
+                         for t, accs in per])
     if status_ == "upcoming":
         conds.append(CmTarget.status.not_in(T_FINAL))
     elif status_ == "published":
@@ -2705,7 +3012,7 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     elif status_ == "inbox":
         conds.append(CmTarget.status == T_INBOX)
     elif status_ == "action":
-        conds.append(CmTarget.status.in_((T_FAILED, T_INBOX)))
+        conds.append(CmTarget.status.in_((T_FAILED, T_INBOX, T_MANUAL)))
     pattern = paging.like(q)
     if pattern:
         conds.append(or_(CmPost.title.ilike(pattern, escape="\\"), CmPost.caption.ilike(pattern, escape="\\")))
@@ -2720,7 +3027,14 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     if narrowed:
         keep = {(p, a.id) for p, a in accounts}
         targets = {pid: [t for t in ts if (t.platform, t.account_id) in keep] for pid, ts in targets.items()}
-    return [_post_out(posts[i], targets.get(i, []), names) for i in ids if i in posts]
+    elif len(tenants) > 1:
+        for pid, ts in list(targets.items()):
+            post = posts.get(pid)
+            t_accs = next(((t, accs) for t, accs in per if post is not None and _same(post, t)), None)
+            if t_accs is not None and t_accs[0].allowed is not None:
+                keep = {(p, a.id) for p, a in t_accs[1]}
+                targets[pid] = [t for t in ts if (t.platform, t.account_id) in keep]
+    return await _with_refs(db, [_post_out(posts[i], targets.get(i, []), names, user.id) for i in ids if i in posts])
 
 
 async def _visible_targets(db: AsyncSession, tenant: Tenant, post: CmPost) -> list[CmTarget]:
@@ -2730,6 +3044,25 @@ async def _visible_targets(db: AsyncSession, tenant: Tenant, post: CmPost) -> li
     if not targets:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
     return targets
+
+
+async def _editable_post(db: AsyncSession, tenant: Tenant, post: CmPost) -> list[CmTarget]:
+    """Écriture qui touche toute la publication (vidéo, couverture, référence, archive) : il faut pouvoir publier sur
+    CHACUN de ses comptes. Dans un tiroir partagé, « Peut publier » sur un groupe ne donne rien sur la publication
+    d'un compte d'un autre groupe (Lecture seule, ou pas partagé). Rend les cibles visibles."""
+    cm_access.require(tenant, "edit")
+    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
+    if getattr(tenant, "allowed", None) is None:
+        return list(targets)          # tout l'espace : le rôle d'espace (vérifié ci-dessus) vaut sur chaque compte
+    visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
+    if not visible:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
+    if len(visible) < len(targets):
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "Cette publication vise aussi des comptes que vous ne gérez pas : demandez à son propriétaire.")
+    for t in visible:
+        cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    return visible
 
 
 @router.get("/posts/{post_id}/video")
@@ -2749,8 +3082,9 @@ async def post_video(post_id: int, db: AsyncSession = Depends(get_db), user: Use
 
 
 def _chosen_ms(targets: list[CmTarget]) -> Optional[int]:
-    """Instant de la miniature choisi dans la vidéo (TikTok cover_timestamp_ms, sinon Instagram thumb_offset_ms)."""
-    for key in ("cover_timestamp_ms", "thumb_offset_ms"):
+    """Instant de la miniature choisi dans la vidéo (TikTok cover_timestamp_ms, sinon Instagram thumb_offset_ms :
+    options `thumbnail_option` des plateformes, ordre du registre)."""
+    for key in [a.thumbnail_option for a in platforms.ALL if a.thumbnail_option]:
         for t in targets:
             v = (t.options or {}).get(key)
             if v is not None:
@@ -2898,24 +3232,162 @@ async def get_post(post_id: int, db: AsyncSession = Depends(get_db), user: User 
     post, tenant = await _get_post(db, user, post_id)
     targets = await _visible_targets(db, tenant, post)
     _, names = await _tenant_index(db, tenant)
-    return _post_out(post, targets, names)
+    total = (await db.execute(select(func.count()).select_from(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
+    # `hidden_targets` : cibles sur des comptes que cette personne ne voit pas (tiroir partagé) ; le menu du planning
+    # ne propose alors jamais de supprimer la publication (elle n'en connaît pas tout).
+    return {**(await _with_refs(db, [_post_out(post, targets, names, user.id)]))[0], "hidden_targets": total - len(targets)}
+
+
+def _only_targets(raw: Optional[str]) -> Optional[set[int]]:
+    """`only_targets=1,2` → {1, 2} ; vide → rien ; absent → None (toutes les cibles)."""
+    if raw is None:
+        return None
+    try:
+        return {int(x) for x in raw.split(",") if x.strip()}
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "only_targets : identifiants de cibles séparés par des virgules.")
 
 
 @router.delete("/posts/{post_id}")
-async def delete_post(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Annule toutes les publications pas encore parties de cette vidéo."""
+async def delete_post(post_id: int, request: Request, only_targets: Optional[str] = Query(None, max_length=2000),
+                      db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Annule les publications pas encore parties de cette vidéo. `only_targets` (« 1,2 ») : seulement ces cibles
+    (celles que la personne a confirmées) ; une cible ajoutée entre-temps, ou sur un compte qu'elle ne voit pas, reste.
+    Le fichier n'est effacé que si plus rien n'est à venir (`deleted`). Fait par une personne (session) : définitif,
+    la routine ne recrée ni ces cibles ni la publication (`removed_at`)."""
+    only = _only_targets(only_targets)
+    person = _bearer(request) is None
     post, tenant = await _get_post(db, user, post_id, lock=True)
     cm_access.require(tenant, "edit")
     targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
     for t in targets:
-        if t.status in T_EDITABLE and cm_access.can_edit_account(tenant, t.platform, t.account_id):
+        if t.status in T_EDITABLE and cm_access.can_edit_account(tenant, t.platform, t.account_id) \
+                and (only is None or t.id in only):
             t.status = T_CANCELLED
-    if all(t.status in T_FINAL for t in targets):
+            if person:
+                t.removed_at = t.removed_at or utcnow()
+    deleted = all(t.status in T_FINAL for t in targets)
+    if deleted:
         cm.remove_media(post)
         if post.status == POST_RECEIVING:
             post.status = POST_CANCELLED
     await db.commit()
-    return {"ok": True}
+    return {"ok": True, "deleted": deleted}
+
+
+# --------------------------------------------------------------------------
+# Brouillons (page Brouillons) : publication prête dont les cibles restent DRAFT (le répartiteur ne prend que les
+# SCHEDULED : rien ne part) ; CmPost.draft_at = mise de côté le …
+# --------------------------------------------------------------------------
+
+async def _draft_scope(db: AsyncSession, user: User, org_id: Optional[int], group_id: Optional[int]):
+    tenant = await _tenant(db, user, org_id)
+    accounts, names = await _tenant_index(db, tenant, group_id)
+    return tenant, accounts, names
+
+
+def _draft_conds(tenant: Tenant, accounts) -> list:
+    return [tenant.where(CmPost), CmPost.draft_at.is_not(None), CmPost.status == POST_READY,
+            CmTarget.status == T_DRAFT, _account_filter(CmTarget, accounts)]
+
+
+@router.get("/drafts")
+async def list_drafts(org_id: Optional[int] = Query(None), group_id: Optional[int] = Query(None),
+                      limit: int = Query(100, ge=1, le=200),
+                      db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Brouillons du périmètre (le plus récent d'abord) : publications mises de côté, avec leurs cibles DRAFT visibles."""
+    tenant, accounts, names = await _draft_scope(db, user, org_id, group_id)
+    if not accounts:
+        return {"items": []}
+    ids = [r[0] for r in (await db.execute(
+        select(CmPost.id).join(CmTarget, CmTarget.post_id == CmPost.id).where(*_draft_conds(tenant, accounts))
+        .group_by(CmPost.id, CmPost.draft_at).order_by(CmPost.draft_at.desc(), CmPost.id.desc()).limit(limit))).all()]
+    if not ids:
+        return {"items": []}
+    posts = {p.id: p for p in (await db.execute(select(CmPost).where(CmPost.id.in_(ids)))).scalars()}
+    targets = await _targets_of(db, ids)
+    keep = {(p, a.id) for p, a in accounts}
+    out = [_post_out(posts[i], [t for t in targets.get(i, []) if (t.platform, t.account_id) in keep and t.status == T_DRAFT],
+                     names, user.id) for i in ids if i in posts]
+    return {"items": await _with_refs(db, out)}
+
+
+@router.get("/drafts/count")
+async def count_drafts(org_id: Optional[int] = Query(None), group_id: Optional[int] = Query(None),
+                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    tenant, accounts, _ = await _draft_scope(db, user, org_id, group_id)
+    if not accounts:
+        return {"n": 0}
+    n = (await db.execute(select(func.count(func.distinct(CmPost.id))).select_from(CmPost)
+                          .join(CmTarget, CmTarget.post_id == CmPost.id).where(*_draft_conds(tenant, accounts)))).scalar() or 0
+    return {"n": n}
+
+
+@router.post("/posts/{post_id}/hold")
+async def hold_post(post_id: int, only_targets: Optional[str] = Query(None, max_length=2000),
+                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Met une publication programmée en brouillon : ses cibles SCHEDULED (que la personne peut modifier ;
+    `only_targets` : seulement celles-ci) repassent DRAFT, rien ne part. 409 : plus rien à mettre de côté (déjà
+    parti, en cours d'envoi) ou vidéo pas encore reçue."""
+    only = _only_targets(only_targets)
+    post, tenant = await _get_post(db, user, post_id, lock=True)
+    cm_access.require(tenant, "edit")
+    if post.status != POST_READY:
+        raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est pas encore prête : réessayez dans un instant.")
+    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
+    held = 0
+    for t in targets:
+        if t.status == T_SCHEDULED and cm_access.can_edit_account(tenant, t.platform, t.account_id) \
+                and (only is None or t.id in only):
+            t.status = T_DRAFT
+            held += 1
+    if not held:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie ou en cours d'envoi : rien à mettre en brouillon.")
+    post.draft_at = utcnow()
+    await db.commit()
+    _, names = await _tenant_index(db, tenant)
+    visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
+    return (await _with_refs(db, [_post_out(post, visible, names, user.id)]))[0]
+
+
+class ScheduleIn(BaseModel):
+    scheduled_at: Optional[datetime] = None
+    now: bool = False
+
+
+@router.post("/posts/{post_id}/schedule")
+async def schedule_draft(post_id: int, body: ScheduleIn, db: AsyncSession = Depends(get_db),
+                         user: User = Depends(get_cm_user)):
+    """Programme un brouillon : ses cibles DRAFT (que la personne peut modifier) passent SCHEDULED, à `scheduled_at`,
+    tout de suite (`now`), ou sinon chacune à son heure si elle est encore à venir (400 sinon : choisir une heure)."""
+    post, tenant = await _get_post(db, user, post_id, lock=True)
+    cm_access.require(tenant, "edit")
+    if post.status != POST_READY or post.draft_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas un brouillon.")
+    now = utcnow()
+    when = now if body.now else (cm.check_schedule(body.scheduled_at) if body.scheduled_at is not None else None)
+    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
+    mine = [t for t in targets if t.status == T_DRAFT and cm_access.can_edit_account(tenant, t.platform, t.account_id)]
+    if not mine:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Rien à programmer dans ce brouillon.")
+    if when is None and any(t.scheduled_at <= now for t in mine):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "L'heure prévue est passée : choisissez une nouvelle heure.")
+    due = []
+    for t in mine:
+        t.status = T_SCHEDULED
+        if when is not None:
+            t.scheduled_at = max(when, now)
+        if t.scheduled_at <= now:
+            due.append(t.id)
+    if not any(t.status == T_DRAFT for t in targets):
+        post.draft_at = None
+    await db.commit()
+    await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
+    for target_id in due:
+        cm_jobs.launch(target_id)
+    _, names = await _tenant_index(db, tenant)
+    visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
+    return (await _with_refs(db, [_post_out(post, visible, names, user.id)]))[0]
 
 
 class TargetPatch(BaseModel):
@@ -2961,19 +3433,60 @@ async def publish_now(target_id: int, db: AsyncSession = Depends(get_db), user: 
 
 
 @router.post("/targets/{target_id}/cancel")
-async def cancel_target(target_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def cancel_target(target_id: int, request: Request, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(get_cm_user)):
     """Annule une cible pas encore partie, ou retire une cible en échec ou un brouillon TikTok (INBOX) : elle sort du
-    planning et la plateforme peut être rajoutée (POST /posts/{id}/targets). Brouillon : rien n'est supprimé dans
-    l'app TikTok (l'API ne le permet pas)."""
+    planning. Brouillon : rien n'est supprimé dans l'app TikTok (l'API ne le permet pas).
+    Par une personne (session) : définitif (`removed_at`), la routine (jeton de service) ne peut pas la rajouter par
+    POST /posts/{id}/targets ; une personne le peut. Par le jeton : la plateforme peut être rajoutée."""
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status not in CANCELLABLE:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie : elle ne peut plus être annulée.")
     t.status = T_CANCELLED
+    if _bearer(request) is None:
+        t.removed_at = t.removed_at or utcnow()
     await db.commit()
     _, names = await _tenant_index(db, tenant)
     return _target_out(t, names)
+
+
+@router.delete("/targets/{target_id}/published")
+async def remove_published_target(target_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """« Supprimer » une publication déjà en ligne (cible PUBLISHED) : retirée du calendrier seulement, définitivement
+    (services/cm_remove.py) ; elle reste en ligne chez la plateforme (rien n'y est supprimé). → {platform}"""
+    t, post, tenant = await _get_target(db, user, target_id)
+    cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    if t.status != T_PUBLISHED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas en ligne.")
+    out = await cm_remove.remove_online(db, user.id, t.platform, t.account_id, t.external_id, target=t)
+    await db.commit()
+    return out
+
+
+@router.delete("/videos/{video_id}")
+async def remove_video(video_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """« Supprimer » une vidéo relevée sur un compte (publiée depuis Chapote ou ailleurs) : retirée du calendrier
+    seulement, comme DELETE /targets/{id}/published. Le tiroir est celui, parmi ceux que je vois, qui contient le
+    compte."""
+    v = await db.get(CmVideo, video_id)
+    tenant = None
+    if v is not None:
+        for tn in await cm_access._all_tenants(db, user):
+            accounts, _ = await _tenant_index(db, tn)
+            if (v.platform, v.account_id) in {(p, a.id) for p, a in accounts}:
+                tenant = tn
+                break
+    if v is None or tenant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo introuvable")
+    cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, v.platform, v.account_id, "edit")
+    target = await db.get(CmTarget, v.target_id) if v.target_id else None
+    out = await cm_remove.remove_online(db, user.id, v.platform, v.account_id, v.external_id, target=target)
+    await db.commit()
+    return out
 
 
 class RetryIn(BaseModel):
@@ -3011,7 +3524,7 @@ class PublishedIn(BaseModel):
     published_at: Optional[datetime] = None
 
 
-TIKTOK_VIDEO_RE = re.compile(r"^https://(?:www\.|m\.|vm\.|vt\.)?tiktok\.com/[^\s]*$")
+TIKTOK_VIDEO_RE = platforms.tiktok.MANUAL_LINK_RE   # même objet (^https://(www.|m.|vm.|vt.)?tiktok.com/…)
 
 
 TIKTOK_FULL_RE = re.compile(r"^https://(?:www\.)?tiktok\.com/@[\w.]+/video/\d+")
@@ -3082,8 +3595,14 @@ async def resend_draft(target_id: int, db: AsyncSession = Depends(get_db), user:
 # Vidéo pour Instagram (lien signé, temporaire)
 # --------------------------------------------------------------------------
 
-# Plateformes qui téléchargent elles-mêmes le fichier par un lien signé (Meta).
-PULL_PLATFORMS = ("instagram", "threads", "facebook")
+# Plateformes qui téléchargent elles-mêmes le fichier par un lien signé (Meta) : ("instagram", "threads", "facebook").
+# Façade (tuple figé à l'import) ; les routes lisent le registre à l'appel (`_pulls_media`).
+PULL_PLATFORMS = tuple(a.name for a in platforms.ALL if a.pulls_media)
+
+
+def _pulls_media(platform: str) -> bool:
+    a = platforms.find(platform)
+    return a is not None and a.pulls_media
 
 
 @router.get("/media/{target_id}/{exp}/{sig}")
@@ -3093,7 +3612,7 @@ async def media(target_id: int, exp: int, sig: str, db: AsyncSession = Depends(g
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     t = await db.get(CmTarget, target_id)
     post = await db.get(CmPost, t.post_id) if t is not None else None
-    if t is None or t.platform not in PULL_PLATFORMS or t.status != T_PUBLISHING or post is None \
+    if t is None or not _pulls_media(t.platform) or t.status != T_PUBLISHING or post is None \
             or not post.media_path or not os.path.exists(post.media_path):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     return FileResponse(post.media_path, media_type=post.mime_type or "video/mp4",
@@ -3110,10 +3629,16 @@ async def media_item(target_id: int, item: int, exp: int, sig: str, db: AsyncSes
     post = await db.get(CmPost, t.post_id) if t is not None else None
     items = (post.items or []) if post is not None else []
     it = items[item] if 0 <= item < len(items) else None
-    if t is None or t.platform not in PULL_PLATFORMS or t.status != T_PUBLISHING or not it \
+    if t is None or not _pulls_media(t.platform) or t.status != T_PUBLISHING or not it \
             or not it.get("path") or not os.path.exists(it["path"]):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     return FileResponse(it["path"], media_type=it.get("mime") or "video/mp4", headers={"Cache-Control": "private, no-store"})
+
+
+def _serves_cover(platform: str) -> bool:
+    """Couverture téléchargée par la plateforme par lien signé (Instagram)."""
+    a = platforms.find(platform)
+    return a is not None and a.serves_cover
 
 
 @router.get("/cover/{target_id}/{exp}/{sig}")
@@ -3123,7 +3648,7 @@ async def cover(target_id: int, exp: int, sig: str, db: AsyncSession = Depends(g
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     t = await db.get(CmTarget, target_id)
     post = await db.get(CmPost, t.post_id) if t is not None else None
-    if t is None or t.platform != "instagram" or t.status != T_PUBLISHING or post is None \
+    if t is None or not _serves_cover(t.platform) or t.status != T_PUBLISHING or post is None \
             or not post.cover_path or not os.path.exists(post.cover_path):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     return FileResponse(post.cover_path, media_type="image/png" if post.cover_path.endswith(".png") else "image/jpeg",
@@ -3138,6 +3663,7 @@ async def _routine_target(db: AsyncSession, user: User, target_id: int) -> tuple
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    # Routine Claude : mode propre aux comptes Instagram (InstagramAccount.mode), littéral gardé.
     acc = await db.get(InstagramAccount, t.account_id) if t.platform == "instagram" else None
     if acc is None or acc.mode != IG_MODE_ROUTINE:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
@@ -3164,10 +3690,11 @@ async def routine_due(org_id: Optional[int] = Query(None), ahead_minutes: int = 
     tenant = await _tenant(db, user, org_id)
     accounts = {a.id: a for a in (await db.execute(select(InstagramAccount).where(
         tenant.where(InstagramAccount), InstagramAccount.mode == IG_MODE_ROUTINE,
-        InstagramAccount.revoked_at.is_(None)))).scalars().all()}
+        InstagramAccount.revoked_at.is_(None)))).scalars().all()
+        if cm_access.account_allowed(tenant, "instagram", a.id)}
     if not accounts:
         return []
-    # Les cibles arrivées à leur heure passent d'abord en AWAITING_ROUTINE.
+    # Les cibles arrivées à leur heure passent d'abord en AWAITING_ROUTINE (routine : Instagram seul).
     now = utcnow()
     due = (await db.execute(select(CmTarget.id).where(
         CmTarget.platform == "instagram", CmTarget.account_id.in_(list(accounts)),
@@ -3185,6 +3712,146 @@ async def routine_due(org_id: Optional[int] = Query(None), ahead_minutes: int = 
         if post is not None and post.status == POST_READY:
             out.append(_routine_out(t, post, accounts[t.account_id]))
     return out
+
+
+@router.get("/routine/user-stories")
+async def routine_user_stories(q: Optional[str] = None, db: AsyncSession = Depends(get_db),
+                               user: User = Depends(get_routine_user)):
+    """Carnet des user stories (/admin/user-stories) en lecture seule pour la routine Claude : mêmes données et même
+    ordre que GET /admin/user-stories (priorité, puis modification la plus récente). Écrire reste réservé à
+    l'administration (superadmin, second facteur)."""
+    return [cm_user_stories.out(s) for s in await cm_user_stories.all_stories(db, q)]
+
+
+# Tickets des user stories pour la routine Claude (docs/CM_ROUTINES.md « User stories (routine) ») : mêmes
+# règles que l'administration (services/cm_user_stories.py), auteur « service » dans l'historique. Le compte du
+# jeton doit être superadmin (sinon 403), comme une session de l'administration.
+ROUTINE_STORIES_BASE = "/api/cm/routine/user-stories"
+
+
+async def get_routine_superadmin(user: User = Depends(get_routine_user)) -> User:
+    if not user.is_superadmin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
+    return user
+
+
+class RoutineStoryIn(BaseModel):
+    title: Optional[str] = Field(None, max_length=cm_user_stories.MAX_TITLE)
+    story: Optional[str] = Field(None, max_length=cm_user_stories.MAX_STORY)
+    details: Optional[str] = Field(None, max_length=cm_user_stories.MAX_DETAILS)
+    area: Optional[str] = Field(None, max_length=cm_user_stories.MAX_AREA)
+    status: Optional[Literal["idea", "planned", "in_progress", "done", "dropped"]] = None
+    priority: Optional[Literal["high", "medium", "low"]] = None
+
+
+class RoutineStoryCommentIn(BaseModel):
+    body: str = Field(..., max_length=cm_user_stories.MAX_COMMENT)
+
+
+def _story_error(err: "cm_user_stories.StoryError") -> HTTPException:
+    return HTTPException(err.status, str(err))
+
+
+async def _routine_story(db: AsyncSession, story_id: int):
+    try:
+        return await cm_user_stories.get_story(db, story_id)
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+
+
+@router.get("/routine/user-stories/history")
+async def routine_stories_history(since: Optional[str] = None, story_id: Optional[int] = None,
+                                  after_id: Optional[int] = None, before_id: Optional[int] = None,
+                                  limit: int = Query(100, ge=1, le=cm_user_stories.HISTORY_LIMIT),
+                                  db: AsyncSession = Depends(get_db), user: User = Depends(get_routine_superadmin)):
+    try:
+        return await cm_user_stories.history(db, since=cm_user_stories.parse_since(since), story_id=story_id,
+                                             after_id=after_id, before_id=before_id, limit=limit)
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+
+
+@router.post("/routine/user-stories", status_code=status.HTTP_201_CREATED)
+async def routine_create_story(body: RoutineStoryIn, db: AsyncSession = Depends(get_db),
+                               user: User = Depends(get_routine_superadmin)):
+    try:
+        s = await cm_user_stories.create_story(db, body.model_dump(exclude_unset=True), cm_user_stories.service(user))
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    await db.commit()
+    await db.refresh(s)
+    return cm_user_stories.out(s)
+
+
+@router.get("/routine/user-stories/{story_id}")
+async def routine_story_detail(story_id: int, db: AsyncSession = Depends(get_db),
+                               user: User = Depends(get_routine_superadmin)):
+    return await cm_user_stories.detail(db, await _routine_story(db, story_id), ROUTINE_STORIES_BASE)
+
+
+@router.patch("/routine/user-stories/{story_id}")
+async def routine_update_story(story_id: int, body: RoutineStoryIn, db: AsyncSession = Depends(get_db),
+                               user: User = Depends(get_routine_superadmin)):
+    s = await _routine_story(db, story_id)
+    try:
+        await cm_user_stories.update_story(db, s, body.model_dump(exclude_unset=True), cm_user_stories.service(user))
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    await db.commit()
+    await db.refresh(s)
+    return cm_user_stories.out(s)
+
+
+@router.post("/routine/user-stories/{story_id}/comments", status_code=status.HTTP_201_CREATED)
+async def routine_story_comment(story_id: int, body: RoutineStoryCommentIn, db: AsyncSession = Depends(get_db),
+                                user: User = Depends(get_routine_superadmin)):
+    s = await _routine_story(db, story_id)
+    try:
+        c = await cm_user_stories.add_comment(db, s, body.body, cm_user_stories.service(user))
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    await db.commit()
+    return await cm_user_stories.comment_out(db, c)
+
+
+@router.post("/routine/user-stories/{story_id}/media", status_code=status.HTTP_201_CREATED)
+async def routine_story_media(story_id: int, file: UploadFile = File(...), caption: Optional[str] = Form(None),
+                              comment_id: Optional[int] = Form(None), db: AsyncSession = Depends(get_db),
+                              user: User = Depends(get_routine_superadmin)):
+    s = await _routine_story(db, story_id)
+    try:
+        data = await cm_user_stories.read_upload(file)
+        m = await cm_user_stories.add_media(db, s, file.filename, data, cm_user_stories.service(user),
+                                            caption=caption, comment_id=comment_id)
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    await cm_user_stories.commit_media(db, m)
+    return await cm_user_stories.media_out(db, m, ROUTINE_STORIES_BASE)
+
+
+@router.get("/routine/user-stories/{story_id}/media/{media_id}")
+async def routine_story_media_file(story_id: int, media_id: int, db: AsyncSession = Depends(get_db),
+                                   user: User = Depends(get_routine_superadmin)):
+    s = await _routine_story(db, story_id)
+    try:
+        m = await cm_user_stories.get_media(db, s, media_id)
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    return cm_user_stories.media_response(m)
+
+
+@router.delete("/routine/user-stories/{story_id}/media/{media_id}")
+async def routine_story_media_delete(story_id: int, media_id: int, db: AsyncSession = Depends(get_db),
+                                     user: User = Depends(get_routine_superadmin)):
+    s = await _routine_story(db, story_id)
+    try:
+        keys = await cm_user_stories.delete_media(db, s, await cm_user_stories.get_media(db, s, media_id),
+                                                  cm_user_stories.service(user))
+    except cm_user_stories.StoryError as err:
+        raise _story_error(err)
+    await db.commit()
+    cm_user_stories.remove_files(keys)
+    return {"ok": True}
 
 
 @router.get("/routine/targets/{target_id}/video")
@@ -3308,8 +3975,9 @@ async def routine_stats_history(body: RoutineHistoryIn, db: AsyncSession = Depen
         tenant.where(InstagramAccount), InstagramAccount.revoked_at.is_(None),
         func.lower(InstagramAccount.username) == username.lower(), InstagramAccount.mode == IG_MODE_ROUTINE)
     )).scalars().first()
-    if acc is None:
+    if acc is None or not cm_access.account_allowed(tenant, "instagram", acc.id):    # tiroir partagé : ses groupes
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram introuvable")
+    cm_access.require_account(tenant, "instagram", acc.id, "edit")
     added = await cm.backfill_history(db, "instagram", acc.id, [d.model_dump() for d in body.days])
     return {"added": added}
 
@@ -3326,6 +3994,13 @@ async def routine_stats(body: RoutineStatsIn, db: AsyncSession = Depends(get_db)
         tenant.where(InstagramAccount), InstagramAccount.revoked_at.is_(None),
         func.lower(InstagramAccount.username) == username.lower()).order_by(InstagramAccount.mode)
     )).scalars().first()
+    if acc is not None and not cm_access.account_allowed(tenant, "instagram", acc.id):
+        # Tiroir partagé : un compte hors des groupes partagés n'existe pas pour cette personne (ni créé en double).
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram introuvable")
+    if acc is not None:
+        cm_access.require_account(tenant, "instagram", acc.id, "edit")
+    else:
+        cm_access.require(tenant, "admin")      # créer un compte « routine » : administrateur du tiroir seulement
     if acc is not None and acc.mode == IG_MODE_API:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Ce compte est connecté à l'API Instagram : ses chiffres sont relevés directement.")

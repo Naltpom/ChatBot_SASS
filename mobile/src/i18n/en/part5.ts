@@ -93,6 +93,16 @@ const EN: Record<string, string> = {
   'Routine en cours': 'Routine running',
   'Publiée': 'Posted',
   'Brouillon TikTok': 'TikTok draft',
+  'À publier à la main': 'To post by hand',
+  'à publier à la main': 'to post by hand',
+  '{account} · à publier depuis {date}': '{account} · to post since {date}',
+  '{n} vidéos à publier à la main': '{n} videos to post by hand',
+  '1 vidéo à publier à la main': '1 video to post by hand',
+  'Retirer du planning': 'Remove from schedule',
+  'Retirer du planning ?': 'Remove from schedule?',
+  'Elle ne sera plus proposée à publier sur {name}.': 'It will no longer be offered for posting on {name}.',
+  'C’est l’heure : téléchargez la vidéo et la miniature (en haut de la fiche), copiez le texte, publiez dans {name}, puis revenez ici.':
+    'It’s time: download the video and the thumbnail (top of the post), copy the text, post it in {name}, then come back here.',
   'Échec': 'Failed',
   'Annulée': 'Cancelled',
   // TIKTOK_PRIVACY
@@ -147,6 +157,16 @@ const EN: Record<string, string> = {
   'Nouvelle version prête': 'New version ready',
   'Redémarrer': 'Restart',
 
+  // lib/store-update.tsx
+  'Une mise à jour est disponible': 'An update is available',
+  'Mise à jour nécessaire': 'Update required',
+  'Elle se télécharge sans quitter l’app, puis l’app redémarre toute seule.': 'It downloads without leaving the app, then the app restarts on its own.',
+  'Mettez à jour depuis l’App Store, sans la chercher.': 'Update from the App Store, no searching needed.',
+  'Ouvrez l’App Store, cherchez « Chapote CM » et touchez « Mettre à jour ».': 'Open the App Store, search for “Chapote CM” and tap “Update”.',
+  'Téléchargement en cours… Vous pouvez continuer à utiliser l’app.': 'Downloading… You can keep using the app.',
+  'Installation : l’app va redémarrer toute seule.': 'Installing: the app will restart on its own.',
+  'Télécharger': 'Download',
+
   // lib/app-icon.ts, lib/appearance-sync.tsx
   'Icône {color} ?': 'Use the {color} icon?',
   'Sur certains téléphones, l’app redémarre pour changer d’icône : vous reviendrez ici. L’icône peut mettre quelques secondes à changer sur l’écran d’accueil.': 'On some phones, the app restarts to change its icon: you’ll come back here. The icon may take a few seconds to update on the home screen.',
@@ -172,7 +192,6 @@ const EN: Record<string, string> = {
   'Ouvrir le dossier {name}': 'Open folder {name}',
   'Aucune vidéo posée directement dans ce dossier : ouvrez un sous-dossier.': 'No video directly in this folder: open a subfolder.',
   'Aucune vidéo dans cet espace. Vos dossiers Drive sont reliés à un autre espace :': 'No videos in this space. Your Drive folders are linked to another space:',
-  'Ouvrir « {space} » ({n} vidéos)': 'Open “{space}” ({n} videos)',
   'Seuls les dossiers partagés avec l’adresse du robot de Chapote apparaissent ici : le reste de votre Drive reste privé.': 'Only folders shared with the Chapote robot’s address show up here: the rest of your Drive stays private.',
   // Planning et activité : filtres par état
   'Tout': 'All',
@@ -261,7 +280,6 @@ const EN: Record<string, string> = {
   // Commentaires → Mot-clé (réponses automatiques) et permission « mots-clés » du partage
   "Les réponses par mot-clé concernent Instagram.": "Keyword replies are for Instagram.",
   "Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé, puis une réponse publique sous son commentaire. Une seule fois par personne.": "When someone writes one of the words in a comment, they get your message privately, then a public reply under their comment. Once per person.",
-  "Espace": "Space",
   "Ajouter un mot-clé": "Add a keyword",
   "Ces comptes vous sont partagés sans la permission « Peut modifier les mots-clés » : vous voyez leurs mots-clés sans pouvoir les changer. Demandez-la à leur propriétaire.": "These accounts are shared with you without the “Can edit keywords” permission: you see their keywords but cannot change them. Ask their owner.",
   "Aucun mot-clé": "No keyword",
@@ -318,6 +336,22 @@ const EN: Record<string, string> = {
   "Peut modifier les mots-clés de « {group} ».": "Can edit the keywords of “{group}”.",
   "Ne peut plus modifier les mots-clés de « {group} ».": "Can no longer edit the keywords of “{group}”.",
   "Ou connectez un nouveau compte directement dans ce groupe :": "Or connect a new account directly into this group:",
-  "Aucun autre compte dans cet espace : connectez-en un directement dans ce groupe, il y entre tout de suite.": "No other account in this space: connect one directly into this group, it joins right away.",
+  // Références des publications, règles de mot-clé réglées sur le site, « Traité MCP » (docs/CM.md)
+  'Traité MCP': 'Done by MCP',
+  'étiqueté': 'flagged',
+  'répondu': 'replied',
+  'réponse privée': 'private reply',
+  'masqué': 'hidden',
+  'rien à faire': 'nothing to do',
+  'Message impossible : la publication n’a pas de valeur pour {k}. Ajoutez-la sur le site.': 'Message unavailable: the post has no value for {k}. Add it on the website.',
+  'Rien à envoyer : message trop long une fois rempli.': 'Nothing to send: message too long once filled in.',
+  'Le commentaire n’est que le mot (mot exact)': 'The comment is only the word (exact word)',
+  'Une fois par personne et par publication': 'Once per person and per post',
+  'Aussi sur l’étiquette « {f} »': 'Also on the “{f}” flag',
+  'Cite la référence {k}': 'Uses the reference {k}',
+  'Réglages du site': 'Website settings',
+  'Réglages faits sur le site : à modifier sur le site.': 'Set up on the website: edit it on the website.',
+  'Références': 'References',
+  'Citées par les mots-clés ; à modifier sur le site.': 'Used by keywords; edit them on the website.',
 }
 export default EN

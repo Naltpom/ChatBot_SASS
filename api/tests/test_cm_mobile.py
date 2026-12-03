@@ -16,12 +16,12 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.security import AUTH_COOKIE_NAME
 from src.core.time import utcnow
-from src.models.cm import CmComment, CmMemberRole, CmPost, CmProfile, CmTarget
+from src.models.cm import CmComment, CmPost, CmProfile, CmTarget
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.services import cm_push
 
 from test_cm import _ig_routine, cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _org, _user  # noqa: F401
+from test_tiktok import Client, _shared_group, _user  # noqa: F401
 from test_tiktok import _account as _tt_account
 
 PUSH = "ExponentPushToken[abcdefghijklmnop]"
@@ -209,16 +209,17 @@ async def test_push_collect_and_send(pg_session, cmenv):
     b = await _user(db, "b@t.dev")
     viewer = await _user(db, "v@t.dev")
     outsider = await _user(db, "o@t.dev")
-    org = await _org(db, a, (b, "member"), (viewer, "member"))
-    acc = await _tt_account(db, org=org, by=a, open_id="oid-1")
-    # Le lecteur est limité à un groupe vide : il ne voit pas ce compte.
-    db.add(CmMemberRole(organization_id=org.id, email="v@t.dev", role="viewer", group_ids=[]))
+    acc = await _tt_account(db, owner=a, open_id="oid-1")
+    ig = await _ig_routine(db, owner=a)
+    await _shared_group(db, a, b, acc, ig)
+    # Le lecteur n'a qu'un groupe vide : il ne voit pas ces comptes.
+    await _shared_group(db, a, viewer, role="viewer", name="Vide")
     da = await _device(db, a, "ExponentPushToken[aaaaaaaaaaaa]")
     db_ = await _device(db, b, "ExponentPushToken[bbbbbbbbbbbb]")
     db.add(CmProfile(user_id=b.id, notif_prefs={"published": {"phone": False}}))
     await _device(db, viewer, "ExponentPushToken[vvvvvvvvvvvv]")
     await _device(db, outsider, "ExponentPushToken[oooooooooooo]")
-    post = CmPost(organization_id=org.id, user_id=a.id, title="Clair de lune", video_size=1, status="READY")
+    post = CmPost(owner_user_id=a.id, user_id=a.id, title="Clair de lune", video_size=1, status="READY")
     db.add(post)
     await db.flush()
     pub = await _target(db, post, acc, "PUBLISHED", url="https://www.tiktok.com/@x/video/1")
@@ -226,9 +227,8 @@ async def test_push_collect_and_send(pg_session, cmenv):
     old = await _target(db, post, acc, "PUBLISHED")
     old.updated_at = utcnow() - timedelta(hours=2)
     await _target(db, post, acc, "SCHEDULED")
-    ig = await _ig_routine(db, org=org)
     for i in range(3):
-        db.add(CmComment(organization_id=org.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
+        db.add(CmComment(owner_user_id=a.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
                          author=f"fan{i}", text=f"Bravo {i}", status="new"))
     await db.commit()
 
@@ -279,20 +279,20 @@ async def test_push_in_recipient_language(pg_session, cmenv):
     db = pg_session
     a = await _user(db, "a@t.dev")
     b = await _user(db, "b@t.dev")
-    org = await _org(db, a, (b, "member"))
-    acc = await _tt_account(db, org=org, by=a, open_id="oid-1")
+    acc = await _tt_account(db, owner=a, open_id="oid-1")
+    ig = await _ig_routine(db, owner=a)
+    await _shared_group(db, a, b, acc, ig)
     db.add(CmProfile(user_id=a.id, language="en"))
     db.add(CmProfile(user_id=b.id, language="system"))
     da = await _device(db, a, "ExponentPushToken[aaaaaaaaaaaa]")
     dbb = await _device(db, b, "ExponentPushToken[bbbbbbbbbbbb]")
-    post = CmPost(organization_id=org.id, user_id=a.id, title="Clair de lune", video_size=1, status="READY")
+    post = CmPost(owner_user_id=a.id, user_id=a.id, title="Clair de lune", video_size=1, status="READY")
     db.add(post)
     await db.flush()
     await _target(db, post, acc, "PUBLISHED", url="https://www.tiktok.com/@x/video/1")
     await _target(db, post, acc, "FAILED", error_message="Publication refusée par TikTok.")
-    ig = await _ig_routine(db, org=org)
     for i in range(2):
-        db.add(CmComment(organization_id=org.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
+        db.add(CmComment(owner_user_id=a.id, platform="instagram", account_id=ig.id, external_id=f"c{i}",
                          author=None, text=f"Bravo {i}", status="new"))
     await db.commit()
 

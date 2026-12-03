@@ -37,7 +37,9 @@ from src.services import cm_journeys as journeys
 from src.services import cm_provisional as provisional
 from src.services import cm_service as cm
 from src.services import cm_temp_storage as temp
+from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
+from src.services.platforms import PlatformName
 from src.services.rate_limit import RateLimiter, auth_limiter
 from src.services.user_apps import client_ip
 
@@ -69,11 +71,6 @@ async def _prov(db: AsyncSession, user: User, *, live: bool = True, lock: bool =
 
 async def _state(db: AsyncSession, user: User, prov: CmProvisional) -> dict:
     from src.routers.tiktok import _tenant
-    from src.services import facebook_service as fb
-    from src.services import instagram_service as ig
-    from src.services import threads_service as th
-    from src.services import tiktok_service as tt
-    from src.services import youtube_service as yt
 
     tenant = await _tenant(db, user, None)
     accounts = await cm.tenant_accounts(db, tenant)
@@ -99,8 +96,7 @@ async def _state(db: AsyncSession, user: User, prov: CmProvisional) -> dict:
         "missing": await provisional.missing_steps(db, user),
         "limits": {"max_upload_bytes": cm.max_upload_bytes(), "part_size": cm.PART_SIZE,
                    "min_lead_minutes": int(lead.total_seconds() // 60) if lead else 0},
-        "platforms": {"tiktok": tt.is_enabled(), "youtube": yt.is_enabled(), "instagram": ig.is_enabled(),
-                      "threads": th.is_enabled(), "facebook": fb.is_enabled()},
+        "platforms": {a.name: a.is_enabled() for a in platforms.ALL},
         "video": video,
         "accounts": [cm.account_view(p, a) for p, a in accounts],
     }
@@ -230,7 +226,7 @@ async def update_video(body: VideoPatch, db: AsyncSession = Depends(get_db), use
 # ---------------------------------------------------------- programmation ---
 
 class JourneyTargetIn(BaseModel):
-    platform: Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
+    platform: PlatformName
     account_id: int
     options: dict[str, Any] = Field(default_factory=dict)
 

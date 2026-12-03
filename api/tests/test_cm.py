@@ -39,7 +39,7 @@ from src.services import youtube_jobs
 from src.services import youtube_service as yt
 from src.services.crypto import decrypt_secret, encrypt_secret
 
-from test_tiktok import Client, _org, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from test_tiktok import Client, _org, _shared_group, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
 from test_tiktok import _account as _tt_account
 from test_youtube import _account as _yt_account
 from test_youtube import google  # noqa: F401  (fixture)
@@ -485,9 +485,10 @@ async def test_tenant_isolation(pg_session, cmenv, tiktok):
     a = await _user(pg_session, "a@t.dev")
     b = await _user(pg_session, "b@t.dev")
     member = await _user(pg_session, "m@t.dev")
-    org = await _org(pg_session, a, (member, "member"))
+    org = await _org(pg_session, a, (member, "member"))     # équipe chapote.fr : n'ouvre rien dans cm
     a_acc = await _tt_account(pg_session, owner=a)
-    org_acc = await _tt_account(pg_session, org=org, by=a, open_id="oid-org")
+    shared_acc = await _tt_account(pg_session, owner=a, open_id="oid-shared")
+    await _shared_group(pg_session, a, member, shared_acc)
     await pg_session.commit()
     async with Client(pg_session) as c:
         post_id, r = await _publish(c.as_(a), [_tt_target(a_acc.id)], mp4_bytes(5_000))
@@ -500,16 +501,19 @@ async def test_tenant_isolation(pg_session, cmenv, tiktok):
         assert (await hb.post(f"/api/cm/targets/{target_id}/cancel")).status_code == 404
         assert (await hb.get("/api/cm/posts")).json() == []
         assert (await hb.get("/api/cm/accounts")).json() == []
-        assert (await hb.get(f"/api/cm/accounts?org_id={org.id}")).status_code == 404
-        # Membre de l'équipe : comptes de l'équipe seulement, pas ceux de l'espace perso du propriétaire.
+        assert (await hb.get(f"/api/cm/accounts?org_id={-a.id}")).status_code == 404
+        assert (await hb.get(f"/api/cm/accounts?org_id={org.id}")).status_code == 404    # équipe traduite : rien de partagé
+        # Personne à qui un groupe est partagé : ses comptes seulement, pas les autres comptes du propriétaire ; l'id de
+        # l'équipe chapote.fr dont elle est membre désigne le même tiroir (jamais toute l'équipe).
         hm = c.as_(member)
-        accs = (await hm.get(f"/api/cm/accounts?org_id={org.id}")).json()
-        assert [x["id"] for x in accs] == [org_acc.id]
-        r = await hm.post("/api/cm/posts", json={"org_id": org.id, "title": "x", "video_size": 10,
-                                                 "targets": [_tt_target(a_acc.id)]})
-        assert r.status_code == 404
+        for org_id in (-a.id, org.id):
+            accs = (await hm.get(f"/api/cm/accounts?org_id={org_id}")).json()
+            assert [x["id"] for x in accs] == [shared_acc.id]
+            r = await hm.post("/api/cm/posts", json={"org_id": org_id, "title": "x", "video_size": 10,
+                                                     "targets": [_tt_target(a_acc.id)]})
+            assert r.status_code == 404
         spaces = (await hm.get("/api/cm/spaces")).json()
-        assert [s["org_id"] for s in spaces] == [None, org.id]
+        assert [s["org_id"] for s in spaces] == [None, -a.id]
 
 
 # --------------------------------------------------------------------------
@@ -638,7 +642,7 @@ async def test_meta_deauthorize_and_data_deletion_callbacks(pg_session, cmenv, m
     async with Client(pg_session) as c:
         r = await c.http.post("/api/cm/instagram/deauthorize",
                               data={"signed_request": _signed({"user_id": IG_APP_ID}, "faux-secret")})
-        assert r.status_code == 400
+        assert r.status_code == 403
         await pg_session.refresh(acc)
         assert acc.revoked_at is None
         r = await c.http.post("/api/cm/instagram/data-deletion",
@@ -992,6 +996,53 @@ async def test_thumbnail_and_download_links(pg_session, cmenv, tmp_path):
         async with Client(pg_session) as c:
             r = await c.as_(u).get(f"/api/cm/posts/{post_id}/thumbnail")
             assert r.status_code == 200 and r.content.startswith(b"\xff\xd8")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_routine_reads_user_stories_but_cannot_write(pg_session, cmenv):
+    """Carnet des user stories de l'administration : lisible par le jeton de service (même ordre que l'admin,
+    recherche ?q=), jamais sans lui ; l'écriture demande en plus un compte de service superadmin."""
+    from src.models.cm_admin import CmUserStory
+    from src.services import cm_user_stories
+    await _user(pg_session, "a@t.dev")
+    for title, priority in (("Basse", "low"), ("Haute", "high")):
+        s = CmUserStory()
+        cm_user_stories.apply(s, {"title": title, "story": "En tant que…", "details": f"Détail {title}",
+                                  "area": "Planning", "priority": priority})
+        pg_session.add(s)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        assert (await c.http.get("/api/cm/routine/user-stories")).status_code == 401
+        c.http.headers["Authorization"] = "Bearer faux"
+        assert (await c.http.get("/api/cm/routine/user-stories")).status_code == 401
+        r = _service(c.http)
+        rows = (await r.get("/api/cm/routine/user-stories")).json()
+        assert [(s["title"], s["priority"], s["area"], s["status"]) for s in rows] == [
+            ("Haute", "high", "planning", "idea"), ("Basse", "low", "planning", "idea")]
+        assert [s["title"] for s in (await r.get("/api/cm/routine/user-stories?q=détail basse")).json()] == ["Basse"]
+        # Écrire demande un compte de service superadmin (tests/test_cm_user_stories_v2.py) : ici, refusé.
+        assert (await r.post("/api/cm/routine/user-stories", json={"title": "x", "story": "y"})).status_code == 403
+        assert (await r.post("/api/cm/admin/user-stories", json={"title": "x", "story": "y"})).status_code == 401
+        del c.http.headers["Authorization"]
+
+
+def test_user_stories_migration_dec_2026_passes_the_admin_checks():
+    """Les stories posées par la migration c1a0de5e5524 respectent les règles de la saisie de l'administration."""
+    import importlib.util
+    import pathlib
+    from src.models.cm_admin import CmUserStory
+    from src.services import cm_user_stories
+    path = next(pathlib.Path(__file__).parent.parent.glob("alembic/versions/*_c1a0de5e5524_*.py"))
+    spec = importlib.util.spec_from_file_location("m5524", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert len({s["title"] for s in mod.STORIES}) == len(mod.STORIES) == 3
+    for story in mod.STORIES:
+        s = CmUserStory()
+        cm_user_stories.apply(s, story)
+        assert (s.title, s.story, s.details, s.area, s.status, s.priority) == (
+            story["title"], story["story"], story["details"], story["area"], story["status"], story["priority"])
 
 
 @pytest.mark.real_db

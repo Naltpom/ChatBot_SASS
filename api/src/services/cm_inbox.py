@@ -14,40 +14,76 @@ D'où viennent les commentaires :
 
 Sans la permission, rien n'est inventé : l'action renvoie « permission en attente ».
 Qui a aimé un commentaire : aucune API ne le donne (seulement le nombre).
+
+Lecture, réponse, masquage, réponse privée et capacités de chaque plateforme : son adaptateur (services/platforms) ;
+ce module garde l'enregistrement, la planification et l'ordre des contrôles des actions.
 """
 import logging
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import IG_MODE_API, IG_MODE_ROUTINE, CmComment, CmVideo, FacebookPage, InstagramAccount, ThreadsAccount
-from src.models.youtube import YouTubeAccount
+from src.models.cm import IG_MODE_API, CmComment, CmVideo, InstagramAccount
 from src.services import cm_service as cm
-from src.services import facebook_service as fb
-from src.services import instagram_service as ig
-from src.services import threads_service as th
-from src.services import youtube_service as yt
+from src.services import platforms
 from src.services.rate_limit import SingleUseTokens
 
 logger = logging.getLogger(__name__)
 
 SYNC_EVERY = timedelta(minutes=15)
-# YouTube n'a pas de webhook pour les commentaires (Instagram, si) : relu plus souvent, mais seulement les
-# vidéos dont le nombre de commentaires a changé (1 unité de quota pour toutes, au lieu d'une par vidéo).
-SYNC_EVERY_BY = {"instagram": SYNC_EVERY, "youtube": timedelta(minutes=5), "threads": timedelta(minutes=10),
-                 "facebook": SYNC_EVERY}
+# Fréquence de relecture par plateforme (`inbox_sync_every` de l'adaptateur) : YouTube n'a pas de webhook pour les
+# commentaires (Instagram, si) : relu plus souvent, mais seulement les vidéos dont le nombre de commentaires a changé
+# (1 unité de quota pour toutes, au lieu d'une par vidéo). Construits depuis le registre (ordre de la boîte :
+# instagram, youtube, threads, facebook), gardés pour les appelants qui les lisent encore.
+SYNC_EVERY_BY = {a.name: a.inbox_sync_every for a in platforms.INBOX}
 # Comptes dont la boîte de réception se lit par l'API.
-INBOX_MODELS = (("instagram", InstagramAccount), ("youtube", YouTubeAccount), ("threads", ThreadsAccount),
-                ("facebook", FacebookPage))
+INBOX_MODELS = tuple((a.name, a.model) for a in platforms.INBOX)
 _yt_counts: dict[str, int] = {}
 VIDEO_WINDOW = timedelta(days=30)
 VIDEOS_PER_ACCOUNT = 15
+# Vidéos « en retard » (nombre de commentaires du relevé des chiffres > commentaires gardés par cm), quel que soit leur
+# âge : relues par la tâche planifiée et le bouton « Relire », GAP_VIDEOS_PER_PASS au plus par compte et par passage
+# (le plus grand écart d'abord) : le retard se rattrape en quelques passages sans rafale vers la plateforme.
+GAP_VIDEOS_PER_PASS = 10
+# Relecture complète (POST /inbox/sync?full=1) : vidéos relues au plus par appel (tous comptes), et durée au-delà de
+# laquelle l'appel s'arrête (la suite au prochain appel : `remaining`).
+FULL_VIDEOS_PER_CALL = 25
+FULL_TIME_BUDGET = 40.0
 PRIVATE_REPLY_DAYS = 7
+# Un commentaire plus vieux que ça, arrivé par un rattrapage, ne déclenche ni notification ni réponse automatique par
+# mot-clé (cm_keywords.scan : commentaires de moins de PRIVATE_REPLY_DAYS jours ; cm_push : même borne).
+FRESH_DAYS = PRIVATE_REPLY_DAYS
+# Commentaires gardés 12 mois (cm_jobs : lignes créées il y a plus de 365 jours supprimées). Une relecture des vidéos
+# en retard ou complète n'ajoute pas un commentaire publié avant : il reviendrait « à traiter » pour un an.
+COMMENT_RETENTION = timedelta(days=365)
+# Codes d'erreur des plateformes (_error_kind) :
+# - limite de requêtes : le passage du compte s'arrête aussitôt, repris au suivant (Instagram 4, 17, 32, 613 =
+#   rate_limited ; limites par cas d'usage 80001-80006 ; 368 : blocage temporaire) ;
+# - accès du compte : l'erreur remonte (rien ne sert de lire ses autres vidéos) ;
+# - vidéo disparue (média supprimé, commentaires fermés) : la vidéo est laissée jusqu'au prochain changement de son
+#   nombre de commentaires, si d'autres vidéos du compte se lisent au même passage (sinon c'est le compte) ;
+# - toute autre erreur (passagère, 5xx, réseau, code inconnu) : la vidéo est retentée au passage suivant ; laissée
+#   après MAX_VIDEO_FAILURES passages en échec où les autres vidéos se lisent ; MAX_FAILURES_IN_ROW échecs de suite
+#   arrêtent le passage du compte.
+RATE_LIMIT_CODES = frozenset({"rate_limited", "quotaExceeded", "rateLimitExceeded", "userRateLimitExceeded",
+                              "dailyLimitExceeded", "ig_80001", "ig_80002", "ig_80005", "ig_80006", "ig_368",
+                              "meta_368"})
+ACCOUNT_ERROR_CODES = frozenset({"invalid_token", "scope_missing", "insufficientPermissions", "forbidden", "authError",
+                                 "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "PERMISSION_DENIED", "UNAUTHENTICATED"})
+GONE_CODES = frozenset({"no_access", "commentsDisabled", "videoNotFound"})
+MAX_VIDEO_FAILURES = 3
+MAX_FAILURES_IN_ROW = 2
+# Relecture complète, YouTube : seulement les vidéos où il manque des commentaires (quota partagé par tout chapote,
+# presque entièrement pris par les envois : 1 600 unités chacun).
+FULL_GAP_ONLY = frozenset({"youtube"})
+# Relecture des vidéos en retard ou complète en cours (_read_videos) : upsert n'ajoute pas les commentaires publiés
+# avant COMMENT_RETENTION.
+_late_read: ContextVar[bool] = ContextVar("cm_inbox_late_read", default=False)
 DM_WINDOW = timedelta(hours=24)
 sync_lock = SingleUseTokens("rl:cminbox:", int(SYNC_EVERY.total_seconds()))
 
@@ -60,6 +96,7 @@ PENDING = {
                 "Vous pouvez répondre depuis YouTube Studio en attendant.",
     "read_yt": "Commentaires YouTube : en attente de validation par Google (permission « commentaires », puis "
                "reconnexion de la chaîne). Répondez depuis YouTube Studio en attendant.",
+    # Clé = code PENDING renvoyé au site (pending("tiktok")), pas un dictionnaire par plateforme.
     "tiktok": "TikTok ne donne pas accès aux commentaires aux applications comme Chapote : répondez dans l'appli TikTok.",
     "reconnect_ig": "Reconnectez ce compte (page Comptes, « Activer ») pour lire et répondre aux commentaires et messages "
                     "depuis Chapote : la permission est disponible, il suffit de l'accepter.",
@@ -73,6 +110,7 @@ PENDING = {
     "messages_fb": "Permission Messenger (pages_messaging) pas encore accordée pour cette Page : reconnectez-la en "
                    "l'acceptant.",
     "dm_platform": "Messages privés : Instagram et Pages Facebook seulement.",
+    "routine_api": "Ce compte est géré par la routine : cm n'a pas d'accès à l'API Instagram pour cette action.",
 }
 
 
@@ -80,47 +118,116 @@ def pending(code: str) -> HTTPException:
     return HTTPException(status.HTTP_403_FORBIDDEN, {"code": "permission_pending", "message": PENDING[code]})
 
 
+def _adapter(platform: str, default: str):
+    """Adaptateur de `platform` ; plateforme inconnue : celui de `default`, qui reproduit l'ancienne branche
+    « sinon » de la fonction appelante (Instagram ou YouTube selon la fonction : voir chaque appel)."""
+    return platforms.find(platform) or platforms.get(default)
+
+
+def _reconnect_conflicts() -> tuple:
+    """`ReconnectRequired` qui donnent 409 « Compte à reconnecter » dans act (Threads, Facebook)."""
+    return tuple(a.reconnect_class for a in platforms.INBOX if a.inbox_reconnect_conflict)
+
+
+def _inbox_errors() -> tuple:
+    """Exception de base des clients des plateformes à boîte de réception (ordre : instagram, youtube, threads,
+    facebook)."""
+    return tuple(a.error_class for a in platforms.INBOX)
+
+
 def capabilities(platform: str, acc) -> dict:
     """Ce que cm peut faire pour ce compte, et pourquoi pas sinon."""
-    if platform == "tiktok":
-        return {"read": False, "reply": False, "hide": False, "private_reply": False, "messages": False,
-                "source": None, "notice": PENDING["tiktok"]}
-    if platform == "youtube":
-        # Lire comme répondre demande youtube.force-ssl (en attente de validation Google).
-        ok = bool(settings.YOUTUBE_COMMENTS_ENABLED) and yt.has_scope(acc, yt.SCOPE_FORCE_SSL)
-        upgrade = not ok and bool(yt.missing_scopes(acc))      # permission validée : il suffit de reconnecter
-        return {"read": ok, "reply": ok, "hide": ok, "private_reply": False, "messages": False, "reconnect": upgrade,
-                "source": "api", "notice": None if ok else PENDING["reconnect_yt" if upgrade else "read_yt"]}
-    if platform == "threads":
-        r, m = th.has_scope(acc, th.SCOPE_READ_REPLIES), th.has_scope(acc, th.SCOPE_MANAGE_REPLIES)
-        return {"read": r, "reply": m, "hide": m, "private_reply": False, "messages": False, "source": "api",
-                "reconnect": not (r and m), "notice": None if r and m else PENDING["reconnect_th"]}
-    if platform == "facebook":
-        r, m = fb.has_scope(acc, fb.SCOPE_ENGAGEMENT), fb.has_scope(acc, fb.SCOPE_MANAGE_ENGAGEMENT)
-        dm = fb.has_scope(acc, fb.SCOPE_MESSAGING)
-        return {"read": r, "reply": m, "hide": m, "private_reply": dm, "messages": dm, "source": "api",
-                "reconnect": not (r and m and dm), "notice": None if r and m and dm else PENDING["reconnect_fb"]}
-    if acc.mode == IG_MODE_ROUTINE:
-        return {"read": True, "reply": True, "hide": True, "private_reply": True, "messages": False,
-                "source": "routine", "notice": None}
-    c, m = ig.has_scope(acc, ig.SCOPE_COMMENTS), ig.has_scope(acc, ig.SCOPE_MESSAGES)
-    # Permission déjà demandée par l'app (testeurs, ou après validation Meta) : il suffit de reconnecter le compte.
-    upgrade = bool(ig.missing_scopes(acc)) and not (c and m)
-    return {"read": c, "reply": c, "hide": c, "private_reply": m, "messages": m, "source": "api", "reconnect": upgrade,
-            "notice": None if c and m else PENDING["reconnect_ig" if upgrade else "comments_ig" if not c else "messages_ig"]}
+    # Plateforme inconnue : ancienne branche « sinon » (règles Instagram).
+    return _adapter(platform, "instagram").inbox_capabilities(acc)
+
+
+def effective_caps(platform: str, acc, kind: Optional[str]) -> dict:
+    """Capacités d'une ACTION (reply | hide | private_reply) : Instagram officiel sans la permission de cette action →
+    confiée à la routine (un commentaire présent ici a été remonté par elle, qui a les accès), comme un compte
+    « routine ». Sert à act et aux réponses automatiques par mot-clé (cm_keywords.auto_due)."""
+    caps = capabilities(platform, acc)
+    known = platforms.find(platform)
+    if known is not None and known.inbox_routine_fallback and caps["source"] == "api" \
+            and not caps["reply" if kind != "private_reply" else "private_reply"]:
+        caps = {**caps, "source": "routine", "reply": True, "hide": True, "private_reply": True}
+    return caps
+
+
+# « Traité MCP » (agent_*) : posé par un client du jeton de service ou du MCP ; `status` (« Traité interface ») n'est
+# changé que par une personne (cookie) ou par cm lui-même (règle de mot-clé, commentaire de l'un de mes comptes).
+AGENT_ACTIONS = ("flagged", "replied", "private_replied", "hidden", "skipped")
+AGENT_OF_KIND = {"reply": "replied", "hide": "hidden", "private_reply": "private_replied"}
+
+
+def agent_client() -> str:
+    """Nom du client du jeton de service (CM_SERVICE_CLIENT, « routine » par défaut)."""
+    from src.core.config import settings
+    return (settings.CM_SERVICE_CLIENT or "routine")[:48]
+
+
+# Actions qui ont réellement agi sur la plateforme : un « passé » (skipped) ou une étiquette (flagged) posés ensuite
+# ne les effacent pas (rejeu, second passage) ; la règle de mot-clé les exclut (cm_keywords.scan).
+AGENT_STRONG = ("replied", "private_replied", "hidden")
+
+
+def mark_agent(c: CmComment, action: str, by: Optional[str] = None, when: Optional[datetime] = None,
+               note: Optional[str] = None, *, force: bool = False) -> None:
+    """« Traité MCP » : dernière action d'un agent sur ce commentaire. Ne touche jamais `status`. Ne valide pas.
+    Un skipped / flagged n'écrase pas une action plus forte déjà notée (AGENT_STRONG), sauf `force`."""
+    if not force and action in ("skipped", "flagged") and c.agent_action in AGENT_STRONG:
+        return
+    c.agent_processed_at = when or utcnow()
+    c.agent_processed_by = (by or agent_client())[:48]
+    c.agent_action = action
+    c.agent_note = (note or "").strip()[:200] or None
+
+
+def unmark_queued_agent(c: CmComment) -> None:
+    """Action du jeton de service en file pour la routine, annulée ou en échec (routine ok=false, étiquette « never »,
+    compte déplacé) : le « Traité MCP » posé à la demande est retiré, le commentaire revient dans agent=todo (rien
+    n'a été fait sur la plateforme). À appeler AVANT de vider pending_action. Ne valide pas."""
+    act = c.pending_action or {}
+    if act.get("via") == "service" and c.agent_action == AGENT_OF_KIND.get(act.get("type")):
+        c.agent_processed_at = c.agent_processed_by = c.agent_action = c.agent_note = None
+
+
+async def cancel_queued(db: AsyncSession, c: CmComment, error: str) -> None:
+    """Action en file pour la routine qui ne sera jamais faite (`error` visible sur le commentaire) : « Traité MCP »
+    retiré si c'était l'agent (unmark_queued_agent), envoi de la règle de mot-clé noté en échec si c'était une règle
+    (état « failed », historique). Ne valide pas."""
+    act = c.pending_action or {}
+    via = str(act.get("via") or "")
+    unmark_queued_agent(c)
+    rid = via.partition(":")[2]
+    if via.startswith("rule:") and rid.isdigit():
+        from sqlalchemy import update
+        from src.models.cm import CmKeywordSend
+        await db.execute(update(CmKeywordSend).where(CmKeywordSend.rule_id == int(rid), CmKeywordSend.comment_id == c.id,
+                                                     CmKeywordSend.error.is_(None))
+                         .values(error=(error or "failed")[:500]).execution_options(synchronize_session=False))
+    c.pending_action = None
+    c.action_error = (error or "failed")[:500]
+
+
+def agent_out(c: CmComment) -> Optional[dict]:
+    if c.agent_processed_at is None:
+        return None
+    return {"processed_at": cm.iso(c.agent_processed_at), "by": c.agent_processed_by, "action": c.agent_action,
+            "note": c.agent_note}
 
 
 def comment_out(c: CmComment, names: dict) -> dict:
+    a = platforms.find(c.platform)
     return {"id": c.id, "platform": c.platform, "account_id": c.account_id,
             "account_name": names.get((c.platform, c.account_id)), "media_id": c.media_id,
             "video_title": c.video_title, "video_url": c.video_url, "external_id": c.external_id,
-            "parent_id": c.parent_external_id, "author": c.author, "text": c.text, "like_count": c.like_count,
+            "parent_id": c.parent_external_id, "author": c.author, "author_id": c.author_id, "text": c.text, "like_count": c.like_count,
             "published_at": cm.iso(c.published_at), "status": c.status, "reply_text": c.reply_text,
             "replied_at": cm.iso(c.replied_at), "private_replied_at": cm.iso(c.private_replied_at),
             "pending": (c.pending_action or {}).get("type"), "error": c.action_error,
-            "profile_url": (f"https://www.instagram.com/{c.author}/" if c.platform == "instagram" and c.author
-                            else f"https://www.threads.com/@{c.author}" if c.platform == "threads" and c.author else None),
-            "dm_url": (f"https://ig.me/m/{c.author}" if c.platform == "instagram" and c.author else None)}
+            "agent": agent_out(c),
+            "profile_url": a.profile_url(c.author) if a is not None else None,
+            "dm_url": a.dm_url(c.author) if a is not None else None}
 
 
 # --------------------------------------------------------------------------
@@ -135,6 +242,10 @@ async def upsert(db: AsyncSession, acc, platform: str, item: dict, *, media_id: 
     row = (await db.execute(select(CmComment).where(CmComment.platform == platform, CmComment.account_id == acc.id,
                                                     CmComment.external_id == ext))).scalar_one_or_none()
     if row is None:
+        if _late_read.get():
+            when = cm._parse_time(item.get("timestamp"))
+            if when is not None and utcnow() - when > COMMENT_RETENTION:
+                return None              # plus vieux que la durée de conservation : ni « à traiter », ni gardé
         row = CmComment(organization_id=acc.organization_id, owner_user_id=acc.owner_user_id, platform=platform,
                         account_id=acc.id, external_id=ext, status="new")
         db.add(row)
@@ -155,28 +266,8 @@ async def upsert(db: AsyncSession, acc, platform: str, item: dict, *, media_id: 
 
 
 def _is_own(acc, platform: str, row: CmComment) -> bool:
-    if platform == "instagram":
-        mine = (getattr(acc, "username", None) or "").lstrip("@").lower()
-        return bool(mine) and (row.author or "").lstrip("@").lower() == mine \
-            or bool(row.author_id) and row.author_id in {str(getattr(acc, "ig_user_id", "") or ""), str(getattr(acc, "ig_app_user_id", "") or "")}
-    if platform == "youtube":
-        return bool(row.author_id) and row.author_id == (getattr(acc, "channel_id", None) or "")
-    if platform == "threads":
-        mine = (getattr(acc, "username", None) or "").lower()
-        return bool(mine) and (row.author or "").lstrip("@").lower() == mine
-    if platform == "facebook":
-        return bool(row.author_id) and row.author_id == str(getattr(acc, "page_id", "") or "")
-    return False
-
-
-def _fb_item(c: dict) -> dict:
-    frm = c.get("from") or {}
-    return {"id": c.get("id"), "text": c.get("message"), "username": frm.get("name"), "user_id": frm.get("id"),
-            "like_count": c.get("like_count"), "timestamp": c.get("created_time")}
-
-
-def _th_item(c: dict) -> dict:
-    return {"id": c.get("id"), "text": c.get("text"), "username": c.get("username"), "timestamp": c.get("timestamp")}
+    a = platforms.find(platform)
+    return a.is_own_comment(acc, row) if a is not None else False
 
 
 async def _video_title(db: AsyncSession, platform: str, acc_id: int, media_id: str) -> tuple[Optional[str], Optional[str]]:
@@ -186,6 +277,7 @@ async def _video_title(db: AsyncSession, platform: str, acc_id: int, media_id: s
 
 
 async def ingest_routine(db: AsyncSession, acc: InstagramAccount, items: list[dict]) -> int:
+    # « instagram » littéral gardé : la routine (outil de bureau) ne gère que des comptes Instagram.
     n = 0
     for it in items[:1000]:
         media = str(it.get("media_id") or "")
@@ -218,85 +310,297 @@ async def _seen_count(key: str, value: Optional[int] = None) -> Optional[int]:
     return value
 
 
-def _yt_item(c: dict) -> dict:
-    sn = c.get("snippet") or {}
-    return {"id": c.get("id"), "text": sn.get("textDisplay") or sn.get("textOriginal"),
-            "username": sn.get("authorDisplayName"), "user_id": (sn.get("authorChannelId") or {}).get("value"),
-            "like_count": sn.get("likeCount"), "timestamp": sn.get("publishedAt")}
+def _have_counts(platform: str, acc_id: int):
+    """Sous-requête : nombre de commentaires gardés par cm pour chaque média du compte (réponses comprises, comme
+    le nombre des plateformes), sans ceux qu'il a masqués (YouTube les retire de son nombre : rejetés)."""
+    hidden = or_(CmComment.status == "hidden", func.coalesce(CmComment.agent_action, "") == "hidden")
+    return (select(CmComment.media_id.label("media_id"), func.count().label("n"))
+            .where(CmComment.platform == platform, CmComment.account_id == acc_id, CmComment.media_id.is_not(None),
+                   ~hidden)
+            .group_by(CmComment.media_id).subquery())
 
 
-async def _sync_video(db: AsyncSession, platform: str, acc, v: CmVideo, token: str) -> int:
-    """Commentaires (et réponses) d'UNE vidéo, par l'API. Pas de commit."""
-    n = 0
-    if platform == "threads":
-        for c in await th.conversation(token, v.external_id):
-            parent = str((c.get("replied_to") or {}).get("id") or "")
-            row = await upsert(db, acc, platform, _th_item(c), media_id=v.external_id, title=v.title, url=v.url,
-                               parent=parent if parent and parent != v.external_id else None)
-            if row is not None:
-                if c.get("hide_status") == "HIDDEN" and row.status == "new":
-                    row.status = "hidden"
-                n += 1
-        return n
-    if platform == "facebook":
-        for c in await fb.object_comments(token, v.external_id):
-            if await upsert(db, acc, platform, _fb_item(c), media_id=v.external_id, title=v.title, url=v.url):
-                n += 1
-            for r in ((c.get("comments") or {}).get("data") or []):
-                if await upsert(db, acc, platform, _fb_item(r), media_id=v.external_id, title=v.title, url=v.url,
-                                parent=c.get("id")):
-                    n += 1
-        return n
-    if platform == "instagram":
-        for c in await ig.media_comments(token, v.external_id):
-            if await upsert(db, acc, platform, c, media_id=v.external_id, title=v.title, url=v.url):
-                n += 1
-            for r in ((c.get("replies") or {}).get("data") or []):
-                if await upsert(db, acc, platform, r, media_id=v.external_id, title=v.title, url=v.url, parent=c.get("id")):
-                    n += 1
-        return n
-    for thread in await yt.comment_threads(token, v.external_id):
-        top = (thread.get("snippet") or {}).get("topLevelComment") or {}
-        if await upsert(db, acc, platform, _yt_item(top), media_id=v.external_id, title=v.title, url=v.url):
-            n += 1
-        for r in ((thread.get("replies") or {}).get("comments") or []):    # réponses du fil
-            if await upsert(db, acc, platform, _yt_item(r), media_id=v.external_id, title=v.title, url=v.url, parent=top.get("id")):
-                n += 1
-    return n
+def _gap_query(platform: str, acc_id: int):
+    """Vidéos du compte à relire entièrement : jamais relues entièrement et dont le nombre de commentaires de la
+    plateforme (relevé des chiffres, CmVideo.comments) dépasse ceux de cm ; ou relues entièrement mais dont ce nombre a
+    changé depuis, même sans écart visible (un commentaire supprimé par son auteur, ou masqué, peut cacher un
+    commentaire manquant). Plus grand écart d'abord, puis les plus récentes. Rend (requête, expression de l'écart)."""
+    have = _have_counts(platform, acc_id)
+    gap = CmVideo.comments - func.coalesce(have.c.n, 0)
+    stmt = (select(CmVideo).outerjoin(have, have.c.media_id == CmVideo.external_id)
+            .where(CmVideo.platform == platform, CmVideo.account_id == acc_id, CmVideo.comments > 0,
+                   or_(and_(CmVideo.inbox_synced_count.is_(None), gap > 0),
+                       and_(CmVideo.inbox_synced_count.is_not(None),
+                            CmVideo.inbox_synced_count != CmVideo.comments))))
+    return stmt, gap
 
 
-async def _token(db: AsyncSession, platform: str, acc) -> str:
-    if platform in ("instagram", "threads", "facebook"):
-        return await cm.service(platform).valid_token(db, acc)
-    return await yt.valid_access_token(db, acc)
+async def gap_videos(db: AsyncSession, platform: str, acc_id: int, limit: Optional[int] = None) -> tuple[list, int]:
+    """Vidéos en retard à relire à ce passage (`limit` au plus, GAP_VIDEOS_PER_PASS par défaut) et nombre de celles
+    reportées au passage suivant."""
+    limit = GAP_VIDEOS_PER_PASS if limit is None else limit
+    stmt, gap = _gap_query(platform, acc_id)
+    rows = (await db.execute(stmt.order_by(gap.desc(), CmVideo.published_at.desc().nulls_last(), CmVideo.id.desc())
+                             .limit(limit))).scalars().all()
+    total = len(rows)
+    if total >= limit:
+        total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+    return list(rows), total - len(rows)
 
 
-async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False) -> int:
-    """Commentaires des vidéos récentes, par l'API (si la permission le permet). `force` : toutes les vidéos
-    (bouton « Relire ») ; sinon, sur YouTube, seulement celles dont le nombre de commentaires a changé."""
+def _full_query(platform: str, acc_id: int):
+    """Relecture complète : vidéos du compte jamais relues entièrement (sauf celles qui n'ont aucun commentaire selon le
+    relevé des chiffres) ; YouTube (FULL_GAP_ONLY, quota) : seulement celles où il en manque."""
+    stmt = select(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id == acc_id,
+                                 CmVideo.inbox_synced_at.is_(None))
+    if platform in FULL_GAP_ONLY:
+        have = _have_counts(platform, acc_id)
+        return (stmt.outerjoin(have, have.c.media_id == CmVideo.external_id)
+                .where(CmVideo.comments > func.coalesce(have.c.n, 0)))
+    return stmt.where(or_(CmVideo.comments.is_(None), CmVideo.comments > 0))
+
+
+def mark_synced(v: CmVideo, when: Optional[datetime] = None) -> None:
+    """Vidéo relue entièrement (ou laissée après trop d'échecs) : son nombre de commentaires du moment est retenu
+    (relue de nouveau s'il change), compteur d'échecs remis à zéro."""
+    v.inbox_synced_count = v.comments
+    v.inbox_synced_at = when or utcnow()
+    v.inbox_sync_failures = 0
+
+
+def _transient(e: Exception) -> bool:
+    return str(getattr(e, "code", "") or "") == "network" or bool(getattr(e, "transient", False)) \
+        or int(getattr(e, "http_status", 0) or 0) >= 500
+
+
+def _error_kind(e: Exception) -> str:
+    """« limit » (limite de requêtes : arrêter le passage du compte), « account » (accès du compte : laisser remonter),
+    « gone » (vidéo supprimée, commentaires fermés) ou « retry » (passagère ou inconnue : retenter au passage suivant).
+    Voir RATE_LIMIT_CODES."""
+    code = str(getattr(e, "code", "") or "")
+    if code in RATE_LIMIT_CODES:
+        return "limit"
+    if code in ACCOUNT_ERROR_CODES or isinstance(e, _reconnect_errors()):
+        return "account"
+    if code in GONE_CODES and not _transient(e):
+        return "gone"
+    return "retry"
+
+
+async def all_replies(platform: str, fetch, embedded: list, comment_id: str) -> list:
+    """Relecture complète (adaptateurs, `deep`) : toutes les réponses d'un commentaire (`fetch`, coroutine du client),
+    ou celles incluses quand la plateforme refuse pour ce seul commentaire (supprimé entre la liste et la lecture de ses
+    réponses : Instagram 100, YouTube commentNotFound…) : le reste de la vidéo est lu quand même. Limite de requêtes,
+    accès du compte et erreurs passagères remontent (la vidéo est retentée au passage suivant)."""
+    try:
+        return await fetch
+    except _inbox_errors() as e:
+        if _error_kind(e) in ("limit", "account") or _transient(e):
+            raise
+        logger.info("cm : réponses du commentaire %s %s illisibles (%s), réponses incluses gardées", platform,
+                    comment_id, getattr(e, "code", type(e).__name__))
+        return embedded
+
+
+def _reconnect_errors() -> tuple:
+    return tuple(c for c in (a.reconnect_class for a in platforms.INBOX) if isinstance(c, type))
+
+
+async def _read_videos(db: AsyncSession, a, acc, videos: list, token: str, *, deadline: Optional[float] = None,
+                       account_ok: bool = False) -> tuple[int, int, Optional[str]]:
+    """Relit entièrement chaque vidéo (commentaires et réponses, toutes les pages) et la note relue ; une validation par
+    vidéo. Rend (éléments vus, vidéos relues ou laissées, arrêt : None, « limit » (limite de la plateforme, ou
+    MAX_FAILURES_IN_ROW échecs de suite) ou « deadline » (`deadline`, time.monotonic, dépassée)).
+    Une erreur de la plateforme ne perd jamais ce qui a été lu de la vidéo avant elle (lignes valides : validées).
+    Vidéo disparue ou en échec : laissée (notée relue) ou comptée en échec seulement si le compte se lit à ce passage
+    (`account_ok` : vidéos récentes lues, ou une autre vidéo de la liste lue), sinon c'est le compte qui ne se lit pas
+    et rien n'est noté. Les erreurs d'accès du compte remontent."""
+    import time
+    n = done = 0
+    stop: Optional[str] = None
+    gone: list[int] = []
+    failed: list[int] = []
+    in_row = 0
+    # Une erreur d'accès fait un rollback, qui expire les objets de la session : vidéos relues par leur id.
+    acc_id = acc.id
+    token_reset = _late_read.set(True)
+    try:
+        for vid, ext in [(v.id, v.external_id) for v in videos]:
+            if deadline is not None and time.monotonic() > deadline:
+                stop = "deadline"
+                break
+            v = await db.get(CmVideo, vid)
+            if v is None:
+                continue
+            try:
+                n += await a.sync_video_comments(db, acc, v, token, deep=True)
+            except Exception as e:  # noqa: BLE001
+                if not isinstance(e, _inbox_errors()):
+                    raise
+                kind = _error_kind(e)
+                if kind == "account":
+                    await db.rollback()
+                    raise
+                await db.commit()              # ce qui a été lu de la vidéo avant l'erreur est gardé
+                code = getattr(e, "code", type(e).__name__)
+                if kind == "limit":
+                    logger.info("cm : commentaires %s %s : limite de la plateforme (%s), suite au prochain passage",
+                                a.name, acc_id, code)
+                    stop = "limit"
+                    break
+                (gone if kind == "gone" else failed).append(vid)
+                logger.info("cm : commentaires %s %s, vidéo %s non relue (%s)", a.name, acc_id, ext, code)
+                in_row += 1
+                if in_row >= MAX_FAILURES_IN_ROW:
+                    logger.info("cm : commentaires %s %s : %d échecs de suite, suite au prochain passage", a.name,
+                                acc_id, in_row)
+                    stop = "limit"
+                    break
+                continue
+            mark_synced(v)
+            await db.commit()
+            done += 1
+            in_row = 0
+            account_ok = True
+    finally:
+        _late_read.reset(token_reset)
+    if account_ok and (gone or failed):
+        # Le compte se lit : ces erreurs sont bien celles des vidéos.
+        for vid in gone + failed:
+            v = await db.get(CmVideo, vid)
+            if v is None:
+                continue
+            if vid in gone:
+                mark_synced(v)                 # disparue : laissée jusqu'au prochain changement de son nombre
+                done += 1
+                continue
+            v.inbox_sync_failures = (v.inbox_sync_failures or 0) + 1
+            if v.inbox_sync_failures >= MAX_VIDEO_FAILURES:
+                logger.warning("cm : commentaires %s %s, vidéo %s en échec %d fois : laissée jusqu'au prochain "
+                               "changement de son nombre de commentaires", a.name, acc_id, v.external_id,
+                               v.inbox_sync_failures)
+                mark_synced(v)
+                done += 1
+        await db.commit()
+    return n, done, stop
+
+
+async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False, *, gaps: bool = False,
+                       deadline: Optional[float] = None) -> int:
+    """Commentaires des vidéos récentes, par l'API (si la permission le permet) : première page de chaque vidéo (1 appel ;
+    webhook Instagram, tâche planifiée). `force` : toutes les vidéos (bouton « Relire ») ; sinon, sur YouTube,
+    seulement celles dont le nombre de commentaires a changé.
+    `gaps` (tâche planifiée, bouton « Relire ») : aussi les vidéos en retard, quel que soit leur âge (gap_videos),
+    relues entièrement, GAP_VIDEOS_PER_PASS au plus et jusqu'à `deadline` (time.monotonic) ; le reste au passage
+    suivant (journalisé). Une erreur sur une vidéo récente n'empêche pas les vidéos en retard (sauf limite de la
+    plateforme ou accès du compte)."""
     caps = capabilities(platform, acc)
     if not caps["read"] or caps["source"] != "api":
         return 0
+    acc_id = acc.id
     since = utcnow() - VIDEO_WINDOW
-    videos = (await db.execute(select(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id == acc.id,
+    videos = (await db.execute(select(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id == acc_id,
                                                      CmVideo.published_at >= since)
                                .order_by(CmVideo.published_at.desc()).limit(VIDEOS_PER_ACCOUNT))).scalars().all()
+    a = platforms.find(platform)
+    if a is None:
+        # Plateforme inconnue : anciens défauts « sinon » — jeton YouTube (_token), toutes les vidéos sans filtre
+        # (ancienne branche hors YouTube), lecture YouTube (_sync_video) écrite sous le nom reçu.
+        n = await _sync_unknown(db, platform, acc, videos)
+        await db.commit()
+        return n
+    late, deferred = (await gap_videos(db, platform, acc_id)) if gaps else ([], 0)
+    late_ids = {v.id for v in late}
+    token = await a.valid_token(db, acc)
+    # Toutes les vidéos ; YouTube sans `force` : seulement celles dont le nombre de commentaires a changé. Une vidéo
+    # récente en retard est relue avec les autres en retard (lecture forcée, notée relue).
+    recent = [v for v in videos if v.id not in late_ids]
+    recent_ok = False
     n = 0
-    token = await _token(db, platform, acc)
-    if platform != "youtube":
-        for v in videos:
-            n += await _sync_video(db, platform, acc, v, token)
-    else:
-        counts = await yt.comment_counts(token, [v.external_id for v in videos])
-        for v in videos:
-            key = f"{acc.id}:{v.external_id}"
-            count = counts.get(v.external_id)
-            if not force and count is not None and await _seen_count(key) == count:
-                continue                                   # rien de nouveau sur cette vidéo
-            n += await _sync_video(db, platform, acc, v, token)
-            if count is not None:
-                await _seen_count(key, count)
+    try:
+        n = await a.sync_inbox_videos(db, acc, recent, token, force)
+        recent_ok = bool(recent)
+    except Exception as e:  # noqa: BLE001
+        if not late or not isinstance(e, _inbox_errors()) or _error_kind(e) in ("limit", "account"):
+            raise
+        await db.commit()                      # ce qui a été lu est gardé ; les vidéos en retard quand même
+        logger.info("cm : commentaires récents %s %s non relus (%s)", platform, acc_id,
+                    getattr(e, "code", type(e).__name__))
     await db.commit()
+    if late:
+        recent_ids = {v.id for v in videos}
+        late.sort(key=lambda v: v.id not in recent_ids)          # les récentes d'abord, puis le plus grand écart
+        got, read, stop = await _read_videos(db, a, acc, late, token, deadline=deadline, account_ok=recent_ok)
+        n += got
+        if stop or deferred:
+            logger.info("cm : commentaires %s %s : %d vidéo(s) en retard relue(s), %d reportée(s) au passage suivant",
+                        platform, acc_id, read, deferred + len(late) - read)
+    return n
+
+
+async def backfill(db: AsyncSession, accounts: list[tuple[str, object, int]], *, limit: Optional[int] = None,
+                   budget: Optional[float] = None) -> dict:
+    """Relecture complète (POST /inbox/sync?full=1) : relit entièrement les vidéos jamais relues de ces comptes
+    ((plateforme, modèle, id)), `limit` vidéos (FULL_VIDEOS_PER_CALL) et `budget` secondes (FULL_TIME_BUDGET) au plus
+    pour l'appel. Les commentaires anciens ainsi retrouvés arrivent « à traiter » (status new, agent todo) sans
+    notification ni réponse automatique par mot-clé (FRESH_DAYS). L'échec d'un compte n'arrête pas les autres.
+    Rend `remaining` (vidéos encore à relire des comptes lisibles : rappeler tant que > 0), `blocked` (celles des
+    comptes en erreur d'accès, `errors` : rappeler n'y change rien), `stopped` (comptes arrêtés par la limite de la
+    plateforme ou des échecs de suite : rappeler plus tard) et `partial` (comptes interrompus par la durée de l'appel :
+    rappeler tout de suite)."""
+    import time
+    limit = FULL_VIDEOS_PER_CALL if limit is None else limit
+    deadline = time.monotonic() + (FULL_TIME_BUDGET if budget is None else budget)
+    out = {"comments": 0, "videos": 0, "remaining": 0, "blocked": 0, "stopped": [], "partial": [], "errors": []}
+    left = limit
+    for platform, model, acc_id in accounts:
+        a = platforms.find(platform)
+        failed = False
+        try:
+            acc = await db.get(model, acc_id)
+            if a is None or acc is None or acc.revoked_at is not None:
+                continue
+            caps = capabilities(platform, acc)
+            if not caps["read"] or caps["source"] != "api":
+                continue
+            todo = []
+            if left > 0 and time.monotonic() < deadline:
+                todo = list((await db.execute(_full_query(platform, acc_id)
+                                              .order_by(CmVideo.published_at.desc().nulls_last(), CmVideo.id.desc())
+                                              .limit(left))).scalars().all())
+            if todo:
+                token = await a.valid_token(db, acc)
+                got, read, stop = await _read_videos(db, a, acc, todo, token, deadline=deadline)
+                out["comments"] += got
+                out["videos"] += read
+                left -= read
+                if stop == "limit":
+                    out["stopped"].append(f"{platform}:{acc_id}")
+                elif stop == "deadline":
+                    out["partial"].append(f"{platform}:{acc_id}")
+                    left = 0
+        except Exception as e:  # noqa: BLE001  (un compte en échec n'arrête pas les autres)
+            await db.rollback()
+            logger.info("cm : relecture complète %s %s impossible (%s)", platform, acc_id, type(e).__name__)
+            out["errors"].append(f"{platform}:{acc_id}")
+            failed = True
+        try:
+            left_here = (await db.execute(select(func.count()).select_from(
+                _full_query(platform, acc_id).subquery()))).scalar_one()
+            out["blocked" if failed else "remaining"] += left_here
+        except Exception:  # noqa: BLE001
+            await db.rollback()
+    return out
+
+
+async def _sync_unknown(db: AsyncSession, platform: str, acc, videos: list) -> int:
+    """Ancienne branche « sinon » de _token / _sync_video pour un nom hors registre : jeton et lecture YouTube,
+    chaque vidéo relue (pas de filtre par nombre de commentaires), lignes écrites sous `platform`. Pas de commit."""
+    yt_a = platforms.get("youtube")      # ancien défaut (YouTube) : voir _adapter
+    token = await yt_a.valid_token(db, acc)
+    n = 0
+    for v in videos:
+        n += await yt_a.sync_video_comments(db, acc, v, token, as_platform=platform)
     return n
 
 
@@ -306,7 +610,11 @@ async def sync_one_video(db: AsyncSession, platform: str, acc, v: CmVideo) -> in
     caps = capabilities(platform, acc)
     if not caps["read"] or caps["source"] != "api":
         return 0
-    n = await _sync_video(db, platform, acc, v, await _token(db, platform, acc))
+    a = platforms.find(platform)
+    if a is None:                             # inconnue : anciens défauts de _token / _sync_video (voir _sync_unknown)
+        n = await _sync_unknown(db, platform, acc, [v])
+    else:
+        n = await a.sync_video_comments(db, acc, v, await a.valid_token(db, acc))
     await db.commit()
     return n
 
@@ -317,7 +625,8 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
     done = 0
     from src.services import cm_keywords          # comptes avec une réponse automatique : relus toutes les 5 min
     fast = await cm_keywords.auto_accounts(db)
-    for platform, model in INBOX_MODELS:
+    for a in platforms.INBOX:
+        platform, model = a.name, a.model
         ids = (await db.execute(select(model.id).where(model.revoked_at.is_(None)))).scalars().all()
         for acc_id in ids:
             if done >= batch:
@@ -328,13 +637,13 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
                 continue
             if not capabilities(platform, acc)["read"] or capabilities(platform, acc)["source"] != "api":
                 continue
-            every = SYNC_EVERY_BY.get(platform, SYNC_EVERY)
-            if platform == "instagram" and acc.id in fast:
+            every = a.inbox_sync_every
+            if a.supports_keywords and acc.id in fast:
                 every = min(every, cm_keywords.AUTO_SYNC_EVERY)
             if not await sync_lock.claim(f"{platform}:{acc.id}:{int(utcnow().timestamp() // every.total_seconds())}"):
                 continue
             try:
-                await sync_account(db, platform, acc)
+                await sync_account(db, platform, acc, gaps=True)
             except Exception as e:                 # une erreur de compte n'arrête pas les autres
                 logger.info("cm : commentaires %s %s non relus (%s)", platform, acc_id, type(e).__name__)
                 await db.rollback()
@@ -345,117 +654,112 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
 # Actions
 # --------------------------------------------------------------------------
 
-async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str], user_id: int) -> CmComment:
-    """kind : reply | hide | private_reply. Par l'API, ou mis en file pour la routine."""
-    caps = capabilities(c.platform, acc)
-    if c.platform == "tiktok":
-        raise pending("tiktok")
-    if kind == "private_reply" and c.platform not in ("instagram", "facebook"):
+async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str], user_id: int,
+              via: Optional[str] = None) -> CmComment:
+    """kind : reply | hide | private_reply. Par l'API, ou mis en file pour la routine. `via = "service"` : demandé avec
+    le jeton de service (noté dans la file : une étiquette « never » posée ensuite l'annule, services/cm_flags) ; le
+    statut ne change pas, l'action est notée « Traité MCP » (agent_*). `via = "rule:<id>"` : règle de mot-clé (cm
+    lui-même : statut comme pour une personne)."""
+    known = platforms.find(c.platform)
+    if known is not None and not known.has_inbox:
+        raise pending("tiktok")         # seule plateforme sans boîte de réception (code PENDING « tiktok »)
+    if kind == "private_reply" and not (known is not None and known.supports_private_reply):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Réponse privée : Instagram et Pages Facebook seulement.")
     # Instagram officiel sans la permission : un commentaire présent ici a été remonté par la
     # routine, qui a les accès -> l'action lui est confiée (comme pour un compte « routine »).
-    if c.platform == "instagram" and caps["source"] == "api" and not caps["reply" if kind != "private_reply" else "private_reply"]:
-        caps = {**caps, "source": "routine", "reply": True, "hide": True, "private_reply": True}
+    caps = effective_caps(c.platform, acc, kind)
+    # Code PENDING de la permission manquante ; plateforme inconnue : ancienne branche « sinon » (Instagram).
+    codes = _adapter(c.platform, "instagram")
     if not caps["reply" if kind == "reply" else "hide" if kind == "hide" else "private_reply"]:
-        raise pending({"youtube": "reply_yt", "threads": "reconnect_th", "facebook": "reconnect_fb"}.get(
-            c.platform, "messages_ig" if kind == "private_reply" else "comments_ig"))
+        raise pending(codes.inbox_pending_code(kind))
     if kind == "private_reply" and c.published_at and utcnow() - c.published_at > timedelta(days=PRIVATE_REPLY_DAYS):
-        where = "Facebook" if c.platform == "facebook" else "Instagram"
+        where = known.label             # réponse privée : Instagram ou Facebook seulement (contrôlé plus haut)
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             f"{where} n'autorise la réponse privée que 7 jours après le commentaire : écrivez-lui depuis {where}.")
     if kind == "private_reply" and c.private_replied_at:
         raise HTTPException(status.HTTP_409_CONFLICT, "Une réponse privée a déjà été envoyée pour ce commentaire.")
     now = utcnow()
     if caps["source"] == "routine":
-        c.pending_action = {"type": kind, "text": text, "by": user_id, "at": now.isoformat()}
+        c.pending_action = {"type": kind, "text": text, "by": user_id, "at": now.isoformat(), **({"via": via} if via else {})}
         c.action_error = None
+        if via == "service":
+            mark_agent(c, AGENT_OF_KIND[kind], when=now)     # l'agent a décidé : « Traité MCP » dès la demande
         await db.commit()
         return c
+    # Par l'API de la plateforme (jeton lu par l'adaptateur) ; plateforme inconnue : ancienne branche « sinon »
+    # (YouTube).
+    a = _adapter(c.platform, "youtube")
     try:
-        if c.platform == "threads":
-            token = await th.valid_token(db, acc)
-            if kind == "reply":
-                await th.reply(token, acc.threads_user_id, c.external_id, text or "")
-            else:
-                await th.hide_reply(token, c.external_id, True)
-        elif c.platform == "facebook":
-            token = await fb.valid_token(db, acc)
-            if kind == "reply":
-                await fb.reply_comment(token, c.external_id, text or "")
-            elif kind == "hide":
-                await fb.hide_comment(token, c.external_id, True)
-            else:
-                await fb.private_reply(token, acc.page_id, c.external_id, text or "")
-        elif c.platform == "instagram":
-            token = await ig.valid_token(db, acc)
-            if kind == "reply":
-                await ig.reply_comment(token, c.external_id, text or "")
-            elif kind == "hide":
-                await ig.hide_comment(token, c.external_id, True)
-            else:
-                await ig.private_reply(token, acc.ig_user_id, c.external_id, text or "")
+        if kind == "reply":
+            await a.reply_comment(db, acc, c, text)
+        elif kind == "hide":
+            await a.hide_comment(db, acc, c, True)
         else:
-            token = await yt.valid_access_token(db, acc)
-            if kind == "reply":
-                await yt.reply_comment(token, c.parent_external_id or c.external_id, text or "")
-            else:
-                await yt.hold_comment(token, c.external_id)
-    except (th.ReconnectRequired, fb.ReconnectRequired):
+            await a.private_reply(db, acc, c, text)
+    except _reconnect_conflicts():
         raise HTTPException(status.HTTP_409_CONFLICT, "Compte à reconnecter (page Comptes).")
-    except (ig.InstagramError, yt.YouTubeError, th.ThreadsError, fb.FacebookError) as e:
+    except _inbox_errors() as e:
         code = getattr(e, "code", "")
         if code in ("scope_missing", "insufficientPermissions", "forbidden", "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
                     "PERMISSION_DENIED"):
-            raise pending({"youtube": "reply_yt", "threads": "reconnect_th", "facebook": "reconnect_fb"}.get(
-                c.platform, "comments_ig"))
+            raise pending(codes.inbox_pending_code(None))
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe() if hasattr(e, "describe") else str(e))
-    done(c, kind, text, user_id, now)
+    done(c, kind, text, user_id, now, via=via)
     await db.commit()
     return c
 
 
 async def unhide(db: AsyncSession, c: CmComment, acc) -> None:
-    """« Remettre à traiter » un commentaire masqué : il redevient visible sur la plateforme."""
-    if c.status != "hidden" or acc is None or capabilities(c.platform, acc)["source"] != "api":
+    """« Remettre à traiter » un commentaire masqué (par une personne, ou par un agent avec le jeton de service : le
+    statut est resté « new », agent_action « hidden ») : il redevient visible sur la plateforme."""
+    if (c.status != "hidden" and c.agent_action != "hidden") or acc is None \
+            or capabilities(c.platform, acc)["source"] != "api":
         return
+    a = platforms.find(c.platform)
     try:
-        if c.platform == "instagram":
-            await ig.hide_comment(await ig.valid_token(db, acc), c.external_id, False)
-        elif c.platform == "youtube":
-            await yt.hold_comment(await yt.valid_access_token(db, acc), c.external_id, hidden=False)
-        elif c.platform == "threads":
-            await th.hide_reply(await th.valid_token(db, acc), c.external_id, False)
-        elif c.platform == "facebook":
-            await fb.hide_comment(await fb.valid_token(db, acc), c.external_id, False)
-    except (ig.InstagramError, yt.YouTubeError, th.ThreadsError, fb.FacebookError) as e:
+        if a is not None and a.has_inbox:
+            await a.hide_comment(db, acc, c, False)
+    except _inbox_errors() as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe() if hasattr(e, "describe") else str(e))
 
 
-def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], when: datetime) -> None:
+def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], when: datetime,
+         via: Optional[str] = None) -> None:
+    """Action faite (par l'API ou par la routine). Demandée par le jeton de service (`via = "service"`) : la réponse
+    est notée (texte, heure) mais le statut ne change pas ; « Traité MCP » à la place (agent_*)."""
+    agent = via == "service"
     if kind == "reply":
-        c.status, c.reply_text, c.replied_at, c.replied_by_user_id = "replied", text, when, user_id
+        c.reply_text, c.replied_at, c.replied_by_user_id = text, when, user_id
+        if not agent:
+            c.status = "replied"
     elif kind == "hide":
-        c.status = "hidden"
+        if not agent:
+            c.status = "hidden"
     else:
         c.private_replied_at = when
-        if c.status == "new":
+        if not agent and c.status == "new":
             c.status = "contacted"
+    if agent and kind in AGENT_OF_KIND:
+        mark_agent(c, AGENT_OF_KIND[kind], when=when)
     c.pending_action = None
     c.action_error = None
 
 
 async def account_of(db: AsyncSession, platform: str, account_id: int):
-    model = dict(INBOX_MODELS).get(platform)
+    a = platforms.find(platform)
+    model = a.model if a is not None and a.has_inbox else None
     return await db.get(model, account_id) if model else None
 
 
-def dm_window_open(messages: list[dict], me: str) -> bool:
-    """Instagram : on ne peut écrire que dans les 24 h qui suivent le dernier message de la personne."""
+def dm_window_open(messages: list[dict], me) -> bool:
+    """Instagram : on ne peut écrire que dans les 24 h qui suivent le dernier message de la personne. `me` : id du
+    compte, ou ses ids (Instagram : ig_user_id ET ig_app_user_id, ses messages pouvant porter l'un ou l'autre)."""
+    own = {str(me)} if isinstance(me, (str, int)) or me is None else {str(i) for i in me if i}
     for m in messages:
-        if str((m.get("from") or {}).get("id")) != str(me):
+        if str((m.get("from") or {}).get("id")) not in own:
             t = cm._parse_time(m.get("created_time"))
             return bool(t and utcnow() - t < DM_WINDOW)
     return False
 
 
-__all__ = ["capabilities", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]
+__all__ = ["capabilities", "effective_caps", "gap_videos", "backfill", "mark_synced", "mark_agent", "unmark_queued_agent", "cancel_queued", "agent_out", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]

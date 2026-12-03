@@ -5,16 +5,17 @@
 // (account-sheet/[key]) où se font ses actions ; les groupes et le partage se gèrent dans Partage.
 // La connexion d'un compte passe par la page web de cm.chapote.fr, ouverte dans le navigateur : la liste est
 // relue au retour dans l'app. Threads et Pages Facebook : la page web de retour termine la connexion (choix des
-// Pages Facebook à connecter compris). Chaque action sur un compte vise l'espace du compte (a.org_id).
+// Pages Facebook à connecter compris). Chaque action sur un compte vise le tiroir du compte (a.org_id : null = le
+// mien, -N = celui de la personne N) ; un nouveau compte va toujours dans mon tiroir.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
 import {
-  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, META_PLATFORMS, PLATFORM_LABEL, PLATFORMS, type Platform,
+  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, PLATFORMS, type Platform,
 } from '../lib/api'
 import { canReconnect, getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
 import type { ManagedGroup } from '../lib/api-partage'
-import { useLoad, useRole, useSession } from '../lib/session'
+import { useLoad, useSession } from '../lib/session'
 import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { AccountLine, FilterBar, Sections, TodoBlock } from '../features/accounts/components'
@@ -29,14 +30,14 @@ import {
 } from '../features/accounts/logic'
 import { useDebounced } from '../features/library/hooks'
 import { t } from '../lib/i18n'
+import { APP_PLATFORMS } from '../lib/platforms'
 
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
 export default function Accounts() {
   const router = useRouter()
   const { c } = useTheme()
-  const { org, config, groups, reloadGroups, me, spaces } = useSession()
-  const { canAdmin } = useRole()
+  const { config, groups, reloadGroups, me, spaces } = useSession()
   const accounts = useLoad(() => getAllAccounts(), [], 'accounts.all')
   const transfers = useLoad(() => getTransfers().catch(() => null), [], 'accounts.transfers')
   const requests = useLoad(() => getAccountRequests().catch(() => null), [], 'accounts.requests')
@@ -50,8 +51,6 @@ export default function Accounts() {
   const [routineName, setRoutineName] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
-  // Où connecter un nouveau compte : l'espace où j'agis si je l'administre, sinon le mien.
-  const home = canAdmin ? org : null
   // Déconnectés (gardés jusqu'à « Supprimer les données ») : à part, en bas, hors des outils de la liste.
   const all = useMemo(() => sortAccounts((accounts.data || []).filter(a => !isDisconnected(a))), [accounts.data])
   const gone = useMemo(() => sortAccounts((accounts.data || []).filter(isDisconnected)), [accounts.data])
@@ -143,7 +142,8 @@ export default function Accounts() {
     return () => sub.remove()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const connect = async (p: Platform, where: number | null = home) => {
+  // Un nouveau compte se connecte dans mon tiroir (null) ; dans le groupe d'une autre personne : depuis la fiche du groupe.
+  const connect = async (p: Platform, where: number | null = null) => {
     setBusy(p); setMsg(null); setBrowserHint(true); setAdding(false)
     try { await openAuthorize((await startOAuth(p, where)).authorize_url) }
     catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) }
@@ -154,7 +154,7 @@ export default function Accounts() {
     if (!routineName.trim()) return
     setBusy('routine'); setMsg(null)
     try {
-      await addRoutineAccount(home, routineName.trim())
+      await addRoutineAccount(null, routineName.trim())
       setRoutineName(''); setMsg({ kind: 'ok', text: t('Compte ajouté : la routine publiera les Reels programmés et enverra les chiffres.') }); reloadAll()
     } catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) } finally { setBusy(null) }
   }
@@ -163,15 +163,14 @@ export default function Accounts() {
   const choices = <PlatformChoices config={config} busy={busy} first={loaded && all.length === 0} onPick={p => connect(p)} />
   return (
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reloadAll(); setTimeout(() => setRefreshing(false), 600) }}>
-      <Txt muted>{t('Les comptes où Chapote publie et lit vos commentaires.')}</Txt>
       {loaded && all.length > 0 ? <Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => setAdding(true)} /> : null}
       {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
       {browserHint ? <Msg>{t(BROWSER_HINT)}</Msg> : null}
       {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
 
-      {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (p === 'tiktok' ? t(CONNECT_HINT.tiktok) : null)} onChange={setQueue} onStop={stopReconnect} focused={onTop} /> : null}
+      {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (APP_PLATFORMS[p]?.reconnectHint ? t(CONNECT_HINT[p]) : null)} onChange={setQueue} onStop={stopReconnect} focused={onTop} /> : null}
 
-      <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} home={home} busy={busy}
+      <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy}
         onOpen={open} onReconnect={a => connect(a.platform, a.org_id ?? null)}
         onChanged={(text, err) => { setMsg(err ? { kind: 'err', text: err } : { kind: 'ok', text: text || '' }); reloadAll() }} />
 
@@ -252,7 +251,7 @@ function PlatformChoices({ config, busy, onPick, first }: { config: Parameters<t
   return (
     <View style={{ gap: space.sm }}>
       {PLATFORMS.map(p => {
-        const on = connectEnabled(config, p)
+        const on = connectEnabled(config, p), P = APP_PLATFORMS[p]
         return (
           <Pressable key={p} disabled={!on || busy === p} onPress={() => onPick(p)} accessibilityRole="button"
             accessibilityLabel={t('Connecter un compte {plateforme}', { plateforme: PLATFORM_LABEL[p] })} accessibilityState={{ disabled: !on }}
@@ -261,7 +260,7 @@ function PlatformChoices({ config, busy, onPick, first }: { config: Parameters<t
             <PlatformLogo platform={p} size={28} />
             <View style={{ flex: 1 }}>
               <Txt bold>{PLATFORM_LABEL[p]}</Txt>
-              {first && on && p === 'tiktok' ? null : <Txt small muted>{on ? t(CONNECT_HINT[p]) : META_PLATFORMS.includes(p) ? t('Connexion officielle bientôt (validation Meta)') : t('Module indisponible')}</Txt>}
+              {first && on && P.hideHintWhenFirst ? null : <Txt small muted>{on ? t(CONNECT_HINT[p]) : t(P.unavailable)}</Txt>}
             </View>
             {on ? <Icon name="right" size={18} color={c.muted} /> : null}
           </Pressable>

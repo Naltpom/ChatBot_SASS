@@ -260,7 +260,7 @@ async def test_instagram_all_reels_get_views_in_rounds(pg_session, cmenv, monkey
     async def all_media(token, uid, max_items=500):
         return reels
 
-    async def insights(token, mid):
+    async def insights(token, mid, **_):
         asked.append(mid)
         return {"views": 1000 + int(mid[1:])}
     monkeypatch.setattr(ig, "profile", profile)
@@ -305,10 +305,54 @@ async def test_instagram_insights_fall_back_metric_by_metric(monkeypatch):
 
     async def fake(method, url, token=None, params=None, data=None):
         asked.append(params["metric"])
-        if "," in params["metric"] or params["metric"] == "views":
+        if "," in params["metric"] or params["metric"] in ("views", "ig_reels_avg_watch_time", "total_interactions"):
             raise ig.InstagramError("ig_100", "metric not supported", 400)
-        return {"data": [{"name": params["metric"], "values": [{"value": {"shares": 7, "saved": 3, "plays": 4200}[params["metric"]]}]}]}
+        vals = {"shares": 7, "saved": 3, "reach": 880, "plays": 4200}
+        return {"data": [{"name": params["metric"], "values": [{"value": vals[params["metric"]]}]}]}
     monkeypatch.setattr(ig, "_request", fake)
+    monkeypatch.setattr(ig, "_extra_fails", {})
+    monkeypatch.setattr(ig, "_extra_off_until", {})
     got = await ig.media_insights("tok", "m1")
-    assert got["views"] == 4200 and got["shares"] == 7 and got["saved"] == 3
+    assert got["views"] == 4200 and got["shares"] == 7 and got["saved"] == 3 and got["reach"] == 880
     assert asked[0] == "views,shares,saved,reach"
+    # Chiffres des bilans demandés à part (jamais dans la requête principale), puis chacun seul.
+    assert asked[-3:] == ["ig_reels_avg_watch_time,total_interactions", "ig_reels_avg_watch_time", "total_interactions"]
+    assert "ig_reels_avg_watch_time" not in got
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_stats_by_group(pg_session, cmenv, tiktok):
+    """Tableau « Par groupe » de /stats : chiffres des comptes additionnés par groupe, mêmes q / tri ; un compte de
+    deux groupes compte dans les deux ; un groupe sans compte dans le périmètre n'apparaît pas."""
+    from src.models.cm import CmGroup, CmGroupAccount
+    me = await _user(pg_session, "groupes@t.dev")
+    a = await _account(pg_session, owner=me, open_id="g1", display_name="alpha.music")
+    b = await _account(pg_session, owner=me, open_id="g2", display_name="beta.contes")
+    ig = await _ig_routine(pg_session, owner=me, username="gamma.piano")
+    for acc, plat, v in ((a, "tiktok", 100), (b, "tiktok", 300), (ig, "instagram", 50)):
+        pg_session.add(CmVideo(platform=plat, account_id=acc.id, external_id=f"g{acc.id}", views=v, likes=10,
+                               published_at=utcnow() - timedelta(days=1)))
+    music = CmGroup(owner_user_id=me.id, name="Musique")
+    contes = CmGroup(owner_user_id=me.id, name="Contes")
+    empty = CmGroup(owner_user_id=me.id, name="Vide")
+    pg_session.add_all([music, contes, empty])
+    await pg_session.flush()
+    pg_session.add_all([CmGroupAccount(group_id=music.id, platform="tiktok", account_id=a.id),
+                        CmGroupAccount(group_id=music.id, platform="instagram", account_id=ig.id),
+                        CmGroupAccount(group_id=contes.id, platform="tiktok", account_id=b.id),
+                        CmGroupAccount(group_id=contes.id, platform="tiktok", account_id=a.id)])
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(me)
+        st = (await h.get("/api/cm/stats?days=7&sort=views&order=desc")).json()
+        rows = {r["name"]: r for r in st["groups"]}
+        assert [r["name"] for r in st["groups"]] == ["Contes", "Musique"]          # « Vide » absent
+        assert rows["Contes"]["views"] == 400 and rows["Contes"]["accounts"] == 2 and rows["Contes"]["posts"] == 2
+        assert rows["Musique"]["views"] == 150 and rows["Musique"]["platforms"] == ["tiktok", "instagram"]
+        assert rows["Musique"]["engagement_rate"] == round(20 / 150, 4)
+        st = (await h.get("/api/cm/stats?days=7&q=musi")).json()
+        assert [r["name"] for r in st["groups"]] == ["Musique"]
+        # Périmètre d'un groupe : seuls ses comptes comptent dans les autres groupes.
+        st = (await h.get(f"/api/cm/stats?days=7&group_id={contes.id}")).json()
+        assert {r["name"]: r["views"] for r in st["groups"]} == {"Contes": 400, "Musique": 100}

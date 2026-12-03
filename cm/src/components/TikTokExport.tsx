@@ -14,7 +14,8 @@ const perThousand = (a: number | null, b: number | null) => {
   return r == null ? '—' : (r * 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })
 }
 
-/** Comptes TikTok où je peux importer (rôle « modifier » ou plus). */
+/** Comptes TikTok où je peux importer (rôle « modifier » ou plus). Les exports de TikTok Studio sont propres à
+ *  TikTok (son API ne donne pas ces chiffres ; route /accounts/tiktok/{id}/export) : pas une liste de plateformes. */
 export function useImportableTikTok() {
   const { accounts, roleOf } = useSession()
   return useMemo(() => accounts.filter(a => a.platform === 'tiktok' && roleOf('tiktok', a.id) !== 'viewer'), [accounts, roleOf])

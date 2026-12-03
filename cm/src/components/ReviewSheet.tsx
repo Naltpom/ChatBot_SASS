@@ -6,10 +6,12 @@ import { longDate } from '../compose'
 import { Avatar, Icon, Msg, Sheet } from './ui'
 import { t } from '../i18n'
 
-export function ReviewSheet({ onClose, accounts, when, recap, problems, renderEdit, onRemove, onDone, busy, finalLabel }: {
+export function ReviewSheet({ onClose, accounts, when, recap, problems, renderEdit, onRemove, onDone, onDraft, busy, finalLabel }: {
   onClose: () => void; accounts: Account[]; when: (a: Account) => Date | null
   recap: (a: Account) => [string, string][]; problems: (a: Account) => string[]; renderEdit: (a: Account) => ReactNode
   onRemove: (a: Account) => void; onDone: () => void; busy?: boolean; finalLabel: string
+  /** « Enregistrer en brouillon » (dernier compte) : rien ne part, la publication attend dans Brouillons. */
+  onDraft?: () => void
 }) {
   const [i, setI] = useState(0)
   const [editing, setEditing] = useState(false)
@@ -54,6 +56,9 @@ export function ReviewSheet({ onClose, accounts, when, recap, problems, renderEd
                 <Icon name={last ? 'clock' : 'check'} />{last ? finalLabel : t('Valider')}
               </button>
             </div>
+            {last && onDraft && (
+              <button type="button" className="btn" disabled={busy || errs.length > 0} onClick={onDraft}><Icon name="clock" />{t('Enregistrer en brouillon')}</button>
+            )}
             <button type="button" className="btn btn-ghost btn-danger" disabled={busy || accounts.length < 2} onClick={() => { onRemove(a); setEditing(false) }}>
               <Icon name="close" />{t('Retirer ce compte')}
             </button>

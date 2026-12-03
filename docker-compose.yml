@@ -109,6 +109,12 @@ services:
       - TIKTOK_REDIRECT_URI=${TIKTOK_REDIRECT_URI:-https://chapote.fr/tiktok/callback}
       - TIKTOK_SERVICE_TOKEN=${TIKTOK_SERVICE_TOKEN:-}
       - TIKTOK_SERVICE_USER_EMAIL=${TIKTOK_SERVICE_USER_EMAIL:-}
+      # Démo TikTok (chapote.fr) : app Sandbox (bouton « Connect a Sandbox account », superadmins) et envoi
+      # PULL_FROM_URL (vide = FILE_UPLOAD). Voir docs/tiktok-demo/README.md.
+      - TIKTOK_SANDBOX_CLIENT_KEY=${TIKTOK_SANDBOX_CLIENT_KEY:-}
+      - TIKTOK_SANDBOX_CLIENT_SECRET=${TIKTOK_SANDBOX_CLIENT_SECRET:-}
+      - TIKTOK_SANDBOX_SCOPES=${TIKTOK_SANDBOX_SCOPES:-user.info.profile,user.info.stats,video.list}
+      - TIKTOK_PULL_BASE_URL=${TIKTOK_PULL_BASE_URL:-}
       - YOUTUBE_CLIENT_ID=${YOUTUBE_CLIENT_ID:-}
       - YOUTUBE_CLIENT_SECRET=${YOUTUBE_CLIENT_SECRET:-}
       - YOUTUBE_REDIRECT_URI=${YOUTUBE_REDIRECT_URI:-https://chapote.fr/youtube/callback}
@@ -160,6 +166,8 @@ services:
       - CM_SERVICE_TOKEN=${CM_SERVICE_TOKEN:-}
       - CM_SERVICE_USER_EMAIL=${CM_SERVICE_USER_EMAIL:-}
       - CM_MEDIA_DIR=/tmp/cm_media
+      # Proto Cut (/admin/proto-cut) : projets et modèles Whisper, gardés entre deux redémarrages.
+      - PROTO_CUT_DIR=/app/proto_cut
       - INSTAGRAM_CLIENT_ID=${INSTAGRAM_CLIENT_ID:-}
       - INSTAGRAM_CLIENT_SECRET=${INSTAGRAM_CLIENT_SECRET:-}
       - INSTAGRAM_REDIRECT_URI=${INSTAGRAM_REDIRECT_URI:-http://localhost:3003/instagram/callback}
@@ -202,6 +210,7 @@ services:
       # Tests montés en dev : `docker compose exec api python -m pytest` direct,
       # sans docker cp (pytest est dans requirements.txt). NON copiés dans l'image.
       - ./api/tests:/app/tests
+      - proto_cut:/app/proto_cut
       - ./api/pytest.ini:/app/pytest.ini
       - upload_files:/app/uploads
       # Cache du modele d'embeddings (download ~100-400 Mo au premier usage) :
@@ -270,6 +279,7 @@ services:
         condition: service_healthy
 
 volumes:
+  proto_cut:
   postgres_data:
   redis_data:
   upload_files:

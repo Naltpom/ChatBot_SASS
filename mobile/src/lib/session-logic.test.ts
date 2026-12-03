@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { base64url, errorMessage, isChallenge, parseReturn, sessionIsFresh } from './session-logic.ts'
+import { base64url, errorMessage, isChallenge, normalizeSel, parseReturn, selectionDrawer, sessionIsFresh } from './session-logic.ts'
 
 test('base64url matches Node for every padding length', () => {
   for (let n = 0; n < 70; n++) {
@@ -42,4 +42,26 @@ test('2FA challenge vs signed-in user (twofa_required: false)', () => {
   assert.equal(isChallenge({ id: 1, email: 'a@t.dev', twofa_required: false }), false)
   assert.equal(isChallenge({ twofa_required: true, challenge: 'c', methods: { totp: true, passkey: false, recovery: true } }), true)
   assert.equal(isChallenge(null), false)
+})
+
+test('sélection gardée avant la fusion : le groupe reste, les anciens espaces redeviennent « Tous »', () => {
+  assert.deepEqual(normalizeSel(['org:3/group:7']), ['group:7'])
+  assert.deepEqual(normalizeSel(['org:3/group:7', 'group:7', 'group:9']), ['group:7', 'group:9'])
+  assert.deepEqual(normalizeSel(['perso']), ['all'])
+  assert.deepEqual(normalizeSel(['org:-16']), ['all'])
+  assert.deepEqual(normalizeSel(['org:3', 'group:2']), ['group:2'])
+  assert.deepEqual(normalizeSel(['acc:tiktok:7']), ['acc:tiktok:7'])
+  assert.deepEqual(normalizeSel([42, null]), ['all'])
+})
+
+test('tiroir des écritures : celui de la sélection, sinon le mien', () => {
+  const accounts = [{ platform: 'tiktok', id: 7, org_id: -3 }, { platform: 'instagram', id: 9, org_id: -16 }, { platform: 'threads', id: 1, org_id: null }]
+  const groups = [{ id: 2, org_id: -3 }, { id: 5, org_id: -16 }]
+  assert.equal(selectionDrawer(['all'], accounts, groups), null)
+  assert.equal(selectionDrawer(['acc:instagram:9'], accounts, groups), -16)
+  assert.equal(selectionDrawer(['group:2', 'acc:tiktok:7'], accounts, groups), -3)
+  assert.equal(selectionDrawer(['acc:threads:1'], accounts, groups), null)
+  // Plusieurs tiroirs mélangés, ou un groupe inconnu : le mien.
+  assert.equal(selectionDrawer(['group:2', 'group:5'], accounts, groups), null)
+  assert.equal(selectionDrawer(['group:99'], accounts, groups), null)
 })

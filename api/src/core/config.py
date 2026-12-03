@@ -159,6 +159,8 @@ class Settings(BaseSettings):
     # publications, planning, publications Instagram « gérées par la routine », statistiques.
     CM_SERVICE_TOKEN: str | None = None
     CM_SERVICE_USER_EMAIL: str | None = None
+    # Nom du client noté sur ce que le jeton de service écrit (étiquettes des commentaires : source « ai »).
+    CM_SERVICE_CLIENT: str = "routine"
     # Clé partagée nginx de cm <-> API : vraie IP du visiteur (X-Cm-Client-IP).
     CM_PROXY_KEY: str | None = None
     # Lancement de cm (site et app mobile), lu à chaque requête : changer le .env + redémarrer l'API suffit,
@@ -188,6 +190,9 @@ class Settings(BaseSettings):
     # servi seulement à Instagram par un lien signé et temporaire.
     CM_MEDIA_DIR: str = "/app/cm_media"
     CM_MEDIA_MAX_GB: int = 50
+    # Fichiers joints des user stories (/admin/user-stories, CM_MEDIA_DIR/user_stories) : leur propre réserve (Mo),
+    # séparée de celle des vidéos programmées.
+    CM_STORY_MEDIA_MAX_MB: int = 1024
     CM_MAX_UPLOAD_MB: int = 1024
     # Parcours d'inscription cachés (docs/CM.md « Parcours d'inscription ») : temps laissé pour finaliser
     # l'inscription une fois la vidéo programmée (minutes), et place totale de la zone temporaire des comptes
@@ -199,6 +204,17 @@ class Settings(BaseSettings):
     # Autorisations TikTok supplémentaires, à poser SEULEMENT une fois validées par
     # TikTok (sinon la connexion échoue) : « user.info.stats,video.list ».
     TIKTOK_EXTRA_SCOPES: str = ""
+    # App Sandbox TikTok (portail développeur > Sandbox) : clés DISTINCTES de l'app de production. Sert à
+    # tester et filmer, avec les comptes « target users » du Sandbox, les autorisations pas encore validées
+    # (TIKTOK_SANDBOX_SCOPES en plus de celles de publication). Vide = bouton Sandbox masqué. Un compte
+    # connecté par le Sandbox garde ses clés (rafraîchissement, révocation) : les autres comptes ne changent pas.
+    TIKTOK_SANDBOX_CLIENT_KEY: str | None = None
+    TIKTOK_SANDBOX_CLIENT_SECRET: str | None = None
+    TIKTOK_SANDBOX_SCOPES: str = "user.info.profile,user.info.stats,video.list"
+    # Envoi PULL_FROM_URL (Content Sharing Guidelines : une vidéo déjà sur nos serveurs ne part pas en
+    # FILE_UPLOAD) : préfixe public des vidéos, ex. https://chapote.fr/api/tiktok/media. Le domaine (ou ce
+    # préfixe) doit être vérifié chez TikTok (Manage apps > URL properties). Vide = FILE_UPLOAD, comme avant.
+    TIKTOK_PULL_BASE_URL: str = ""
     # Retour OAuth DIRECT sur cm.chapote.fr (ex. https://cm.chapote.fr/tiktok/callback), à poser
     # seulement si l'URI est déclarée chez TikTok / Google. Vide = la connexion lancée depuis cm
     # revient par l'URI déjà déclarée (chapote.fr/…/callback), dont la page renvoie vers cm.
@@ -341,6 +357,11 @@ class Settings(BaseSettings):
     MUSIC_ADAPTIVE_PRICING: bool = True
     # Abonnement (test A/B) : part des liens « SHEET » qui le proposent, et PDF téléchargeables pendant l'essai.
     MUSIC_SUB_AB_SHARE: float = 0.5
+    # Mots-clés de cm (liens suivis par personne, cm_keywords.tracked_message) : la boutique n'a qu'un propriétaire.
+    # Seules les règles du tiroir personnel d'un super-admin (ceux qui gèrent la boutique) et des organisations
+    # listées ici (ids séparés par des virgules) déclarent leurs codes dans music_track_links ; les autres tiroirs
+    # envoient le lien tel quel.
+    MUSIC_CM_ORG_IDS: str = ""
     MUSIC_TRIAL_DOWNLOADS: int = 3
     # Expéditeur et adresse de réponse des e-mails de la boutique (alias de contact@).
     MUSIC_EMAIL_FROM: str = "Ghost Hands Sheets <music@chapote.fr>"

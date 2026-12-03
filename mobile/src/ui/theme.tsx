@@ -3,6 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { getLocales } from 'expo-localization'
 import { resolve, setDeviceTag, setLang, type Lang, type LangPref } from '../lib/i18n'
+import { platformColors } from '../lib/platforms'
 
 try { setDeviceTag(getLocales()[0]?.languageTag) } catch { /* langue du téléphone inconnue : français */ }
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -15,7 +16,7 @@ const light = {
   text: '#1C1917', muted: '#6B635C', faint: '#8A817A', primary: '#C93F17', primaryPressed: '#B23612', onPrimary: '#FFFFFF',
   ink: '#1C1917', onInk: '#FFFFFF', accent: '#B23612', ok: '#1d8a3a', warn: '#b25000', danger: '#d70015',
   dangerBg: '#fff2f3', dangerBorder: '#ffc2c7', infoBg: '#FFF1EA', okBg: '#eaf7ee', warnBg: '#fff6e8',
-  tiktok: '#1d1d1f', youtube: '#ff0033', instagram: '#c13584', threads: '#000000', facebook: '#0866ff', overlay: 'rgba(0,0,0,0.35)', logo: '#F05A28',
+  ...platformColors('light'), overlay: 'rgba(0,0,0,0.35)', logo: '#F05A28',   // réseaux (c.tiktok…) : registre lib/platforms.ts
 }
 export type Colors = typeof light
 const dark: Colors = {
@@ -23,7 +24,7 @@ const dark: Colors = {
   text: '#F5F3F0', muted: '#A8A29E', faint: '#8F8882', primary: '#FF6A3D', primaryPressed: '#FF825C', onPrimary: '#1A0E08',
   ink: '#F5F3F0', onInk: '#0B0A09', accent: '#FF8A63', ok: '#30d158', warn: '#ffb340', danger: '#ff6961',
   dangerBg: '#2a1211', dangerBorder: '#5c1d1a', infoBg: '#2A160E', okBg: '#0e2a17', warnBg: '#2a1e0a',
-  tiktok: '#f5f5f7', youtube: '#ff4d6a', instagram: '#e1306c', threads: '#e5e5ea', facebook: '#4599ff', overlay: 'rgba(0,0,0,0.6)', logo: '#F05A28',
+  ...platformColors('dark'), overlay: 'rgba(0,0,0,0.6)', logo: '#F05A28',
 }
 
 // « Bleu océan » (au choix dans Réglages) : l'ancien bleu de l'app, contrastes vérifiés (au moins 4,5:1).

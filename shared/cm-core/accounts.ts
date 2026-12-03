@@ -4,6 +4,7 @@
 // Ordre : ce qui demande une action d'abord, puis par plateforme et par nom. Les outils de liste apparaissent selon
 // le NOMBRE de comptes : ≤ 5 la liste seule ; ≥ 6 pastilles de filtre ; ≥ 15 recherche ; ≥ 50 sections.
 import type { AccountStatus, GroupColor, Platform } from './types'
+import { ACCOUNT_KEY_RE, PLATFORM_IDS, isPlatform, platformDef } from './platforms.ts'
 
 /** Ce que ces règles lisent d'un compte (le type Account de chaque projet convient). */
 export interface AccountLike {
@@ -13,9 +14,10 @@ export interface AccountLike {
 }
 type Acc = AccountLike
 /** Groupe (le type Group de chaque projet convient). */
-export interface GroupLike { id: number; name: string; color: GroupColor | null; accounts: { platform: Platform; id: number }[] }
+export interface GroupLike { id: number; name: string; color: GroupColor | null; avatar_url?: string | null; accounts: { platform: Platform; id: number }[] }
 
-export const PLATFORM_ORDER: Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
+/** Ordre des plateformes : celui du registre (platforms.ts). */
+export const PLATFORM_ORDER: Platform[] = [...PLATFORM_IDS]
 export const accountKey = (a: { platform: Platform; id: number }) => `${a.platform}:${a.id}`
 
 /** Déconnecté depuis Chapote : jetons supprimés, le compte reste listé jusqu'à « Supprimer les données ». */
@@ -23,7 +25,7 @@ export const isDisconnected = (a: { status?: AccountStatus }) => a.status === 'd
 
 /** « tiktok:12 » → { platform, id } (null si l'adresse est mal formée). */
 export function parseAccountKey(k: string | null | undefined): { platform: Platform; id: number } | null {
-  const m = /^(tiktok|youtube|instagram|threads|facebook):(\d{1,10})$/.exec(k || '')
+  const m = ACCOUNT_KEY_RE.exec(k || '')
   return m ? { platform: m[1] as Platform, id: Number(m[2]) } : null
 }
 
@@ -91,7 +93,7 @@ export function applyFilter<A extends Acc>(list: A[], filter: Filter, q: string)
 }
 
 export type Section<A> =
-  | { key: string; kind: 'group'; group: { id: number; name: string; color: GroupColor | null }; accounts: A[] }
+  | { key: string; kind: 'group'; group: { id: number; name: string; color: GroupColor | null; avatar_url?: string | null; accounts: { platform: Platform; id: number }[] }; accounts: A[] }
   | { key: string; kind: 'platform'; platform: Platform; accounts: A[] }
   | { key: string; kind: 'none'; accounts: A[] }
 
@@ -106,7 +108,7 @@ export function sectionsOf<A extends Acc>(list: A[], groups: GroupLike[]): Secti
     const members = new Set(g.accounts.map(accountKey).filter(k => keys.has(k)))
     if (!members.size) continue
     members.forEach(k => inGroup.add(k))
-    out.push({ key: `g${g.id}`, kind: 'group', group: { id: g.id, name: g.name, color: g.color }, accounts: list.filter(a => members.has(accountKey(a))) })
+    out.push({ key: `g${g.id}`, kind: 'group', group: { id: g.id, name: g.name, color: g.color, avatar_url: g.avatar_url ?? null, accounts: g.accounts }, accounts: list.filter(a => members.has(accountKey(a))) })
   }
   if (!out.length) {
     return PLATFORM_ORDER.map(p => ({ key: p, kind: 'platform' as const, platform: p, accounts: list.filter(a => a.platform === p) }))
@@ -128,12 +130,7 @@ export function initiallyOpen<A extends Acc>(sections: Section<A>[]): Set<string
 
 /** Profil du compte chez la plateforme (lien « Voir sur … ») ; null sans identifiant public connu. */
 export function profileUrl(a: { platform: string; username?: string | null; handle?: string | null; page_id?: string | null }): string | null {
-  if (a.platform === 'tiktok' && a.username) return `https://www.tiktok.com/@${encodeURIComponent(a.username)}`
-  if (a.platform === 'instagram' && a.username) return `https://www.instagram.com/${encodeURIComponent(a.username)}/`
-  if (a.platform === 'threads' && a.username) return `https://www.threads.com/@${encodeURIComponent(a.username)}`
-  if (a.platform === 'facebook' && (a.username || a.page_id)) return `https://www.facebook.com/${encodeURIComponent((a.username || a.page_id)!)}`
-  if (a.platform === 'youtube' && a.handle) return `https://www.youtube.com/${a.handle.startsWith('@') ? encodeURI(a.handle) : '@' + encodeURIComponent(a.handle)}`
-  return null
+  return isPlatform(a.platform) ? platformDef(a.platform).profileUrl(a) : null
 }
 
 // ---- Sélection en lot (≥ 50 comptes, spec §1.1) : cases par compte et « Tout le groupe » par section.
@@ -171,9 +168,10 @@ export function bulkTargets<A extends { platform: Platform; id: number; role?: s
   }
 }
 
-// ---- « Ajouter à un groupe » en lot. Un groupe vit chez UN propriétaire (l'espace de ses comptes) : les comptes
-// d'un autre propriétaire n'y entrent pas (signalés, pas envoyés). Créer un groupe : chez un propriétaire dont je
-// suis administrateur (mon espace perso compris).
+// ---- « Ajouter à un groupe » en lot. Un groupe appartient à UNE personne et ne contient que ses comptes (même
+// tiroir `org_id` : null = le mien, -N = celui de la personne N) : les comptes d'un autre propriétaire n'y entrent
+// pas (signalés, pas envoyés). Créer un groupe : dans un tiroir que j'administre, c'est-à-dire le mien (un tiroir
+// partagé avec moi est plafonné à « Peut publier » par le serveur).
 
 type SpaceRole = { org_id: number | null; cm_role?: string }
 const admins = (spaces: SpaceRole[], org: number | null) => (spaces.find(s => s.org_id === org)?.cm_role || 'admin') === 'admin'
@@ -181,8 +179,8 @@ const admins = (spaces: SpaceRole[], org: number | null) => (spaces.find(s => s.
 /** Groupes où je peux ajouter des comptes : ceux dont je suis admin (créateur compris). */
 export const groupChoices = <G extends { can_share?: boolean }>(groups: G[]): G[] => groups.filter(g => g.can_share)
 
-/** Où créer le nouveau groupe : le propriétaire (que j'administre) qui a le plus de comptes choisis ;
- *  undefined si je n'administre aucun d'eux. */
+/** Où créer le nouveau groupe : le tiroir (que j'administre) qui a le plus de comptes choisis ; undefined si je
+ *  n'administre aucun d'eux. Les identifiants négatifs sont des tiroirs comme les autres. */
 export function newGroupOrg(picked: { org_id?: number | null }[], spaces: SpaceRole[]): number | null | undefined {
   const count = new Map<number | null, number>()
   for (const a of picked) {
@@ -205,4 +203,19 @@ export function groupAddReport(counts: Partial<Record<'added' | 'already' | 'not
   const c = (k: keyof typeof counts) => counts[k] || 0
   return { added: c('added'), already: c('already'), notYours: c('not_yours'), elsewhere: c('not_found') + otherOwner, full: c('full'),
     complete: c('not_yours') + c('not_found') + c('full') + otherOwner === 0 }
+}
+
+/** Un tiroir de comptes proposé au choix (mots-clés Instagram…) : `org` à envoyer à l'API, `mine` (à moi), `owner`
+ *  (nom de l'autre personne, sinon null). */
+export interface DrawerChoice { org: number | null; mine: boolean; owner: string | null }
+
+/** Tiroirs des comptes donnés, un par propriétaire, les miens d'abord (puis dans l'ordre des comptes). « À moi » se lit
+ *  sur le compte (`mine`), jamais sur l'identifiant. */
+export function drawerChoices(accounts: readonly { org_id?: number | null; mine?: boolean; owner?: string | null }[]): DrawerChoice[] {
+  const byOrg = new Map<number | null, DrawerChoice>()
+  for (const a of accounts) {
+    const org = a.org_id ?? null
+    if (!byOrg.has(org)) byOrg.set(org, { org, mine: a.mine !== false, owner: a.mine === false ? a.owner || null : null })
+  }
+  return [...byOrg.values()].sort((x, y) => Number(!x.mine) - Number(!y.mine))
 }

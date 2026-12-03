@@ -5,19 +5,20 @@ import { StorageCard } from '../components/Storage'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  addIdentity, addSource, getAssetsPage, getFolders, getIdentities, getLibraryElsewhere, getRobot, getSources, patchAsset, patchIdentity, patchSource,
+  addIdentity, addSource, getAssetsPage, getFolders, getIdentities, getRobot, getSources, patchAsset, patchSource,
   removeIdentity, removeSource, scanSource, type Asset, type AssetState, type Identities, type Source,
 } from '../api'
 import GoogleButton from '../components/GoogleButton'
 import { RecipeSheet } from '../components/RecipeSheet'
 import { PlatformLogo } from '../components/PlatformLogo'
-import { Empty, GroupDot, Icon, Msg, Sheet, Skeleton } from '../components/ui'
+import { Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { fmtDate, fmtDateTime, fmtDuration, fmtSize } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
 import { PLATFORM_LABEL, type Order, type Platform } from '../api'
 import { t } from '../i18n'
+import { GroupAvatar } from '../components/GroupAvatar'
 
 function CopyField({ value }: { value: string }) {
   const [done, setDone] = useState(false)
@@ -32,13 +33,13 @@ function CopyField({ value }: { value: string }) {
   )
 }
 
-/** Adresses Google d'où les dossiers partagés au robot sont reliés automatiquement. */
+/** Adresses Google d'où les dossiers partagés au robot sont reliés automatiquement (toujours à ma bibliothèque :
+ *  une personne n'a qu'un tiroir). */
 function GoogleAddresses({ compact = false }: { compact?: boolean }) {
-  const { googleClientId, spaces, org } = useSession()
+  const { googleClientId } = useSession()
   const ids = useLoad(() => getIdentities(), [])
   const [err, setErr] = useState('')
   const [adding, setAdding] = useState(false)
-  const spaceName = (o: number | null) => spaces.find(x => x.org_id === o)?.name || t('Mes comptes')
   const run = async (fn: () => Promise<Identities>) => {
     setErr('')
     try { ids.setData(await fn()); setAdding(false) } catch (e) { setErr((e as Error).message) }
@@ -52,12 +53,6 @@ function GoogleAddresses({ compact = false }: { compact?: boolean }) {
           {d.identities.map(i => (
             <li key={i.id} className="row-nw" style={{ gap: 8 }}>
               <Icon name="check" size={16} /><span className="ellipsis grow">{i.email}</span>
-              {spaces.length > 1 && !compact ? (
-                <select className="input select-sm" style={{ width: 'auto' }} aria-label={t('Comptes reliés aux dossiers de {email}', { email: i.email })} value={i.org_id ?? ''}
-                        onChange={e => run(() => patchIdentity(i.id, e.target.value ? Number(e.target.value) : null))}>
-                  {spaces.map(sp => <option key={sp.org_id ?? 'perso'} value={sp.org_id ?? ''}>{sp.name || t('Mes comptes')}</option>)}
-                </select>
-              ) : <span className="tiny muted">→ {spaceName(i.org_id)}</span>}
               {!compact && <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Retirer {email}', { email: i.email })} onClick={() => run(() => removeIdentity(i.id))}><Icon name="close" /></button>}
             </li>
           ))}
@@ -65,8 +60,8 @@ function GoogleAddresses({ compact = false }: { compact?: boolean }) {
       )}
       {googleClientId && (adding ? (
         <div className="col" style={{ gap: 6 }}>
-          <span className="tiny muted">{t("Connectez-vous avec le compte Google qui partage les dossiers (pour prouver que l'adresse est à vous). Ses dossiers iront dans « {space} ».", { space: spaceName(org) })}</span>
-          <GoogleButton clientId={googleClientId} text="continue_with" onCredential={cred => run(() => addIdentity(cred, org))} />
+          <span className="tiny muted">{t("Connectez-vous avec le compte Google qui partage les dossiers (pour prouver que l'adresse est à vous). Ses dossiers iront dans votre bibliothèque.")}</span>
+          <GoogleButton clientId={googleClientId} text="continue_with" onCredential={cred => run(() => addIdentity(cred))} />
         </div>
       ) : (
         <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAdding(true)}>
@@ -80,7 +75,8 @@ function GoogleAddresses({ compact = false }: { compact?: boolean }) {
 
 /** Assistant « Ajouter un dossier Drive » : partager au robot, et le dossier apparaît tout seul. */
 function AddFolder({ robot, known, onClose, onAdded }: { robot: string; known: number[]; onClose: () => void; onAdded: (s: Source) => void }) {
-  const { org, groups } = useSession()
+  const { org, groups: all } = useSession()
+  const groups = all.filter(g => (g.org_id ?? null) === org)      // groupes de cette bibliothèque seulement
   const [url, setUrl] = useState('')
   const [group, setGroup] = useState<number | ''>('')
   const [err, setErr] = useState('')
@@ -148,7 +144,8 @@ function AddFolder({ robot, known, onClose, onAdded }: { robot: string; known: n
 }
 
 function SourceCard({ s, onChanged, onRemoved }: { s: Source; onChanged: (s: Source) => void; onRemoved: () => void }) {
-  const { org, groups } = useSession()
+  const { org, groups: all } = useSession()
+  const groups = all.filter(g => (g.org_id ?? null) === org)      // groupes de cette bibliothèque seulement
   const [open, setOpen] = useState(false)
   const [recipe, setRecipe] = useState(false)
   const [note, setNote] = useState('')
@@ -172,7 +169,7 @@ function SourceCard({ s, onChanged, onRemoved }: { s: Source; onChanged: (s: Sou
             {s.can_upload === true && ` · ${t('archivage direct')}`}
             {s.last_scan_at && ` · ${t('relu {date}', { date: fmtDateTime(s.last_scan_at) })}`}
           </div>
-          {group && <div className="tiny muted row-nw" style={{ gap: 6, marginTop: 2 }}><GroupDot color={group.color} />{group.name}</div>}
+          {group && <div className="tiny muted row-nw" style={{ gap: 6, marginTop: 2 }}><GroupAvatar group={group} />{group.name}</div>}
           {s.auto_drafts && <div className="tiny row-nw" style={{ gap: 6, marginTop: 2, color: 'var(--primary)' }}><Icon name="bolt" size={14} />{t('Publications préparées toutes seules')}</div>}
         </div>
         <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Réglages du dossier')} aria-expanded={open} onClick={() => setOpen(o => !o)}><Icon name="menu" /></button>
@@ -357,28 +354,6 @@ function FolderBrowser({ sources, source, path, onOpen, refreshKey }: {
   )
 }
 
-/** Espace affiché vide : où sont les vidéos de la personne (souvent l'espace d'équipe). */
-function Elsewhere() {
-  const { org, spaces, setOrg } = useSession()
-  const other = useLoad(() => getLibraryElsewhere(org), [org])
-  if (!other.data?.length) return null
-  return (
-    <Msg>
-      <span className="col" style={{ gap: 8 }}>
-        <span>{t('Aucune vidéo parmi les comptes affichés. Vos dossiers Drive sont reliés à d’autres comptes :')}</span>
-        <span className="row" style={{ gap: 8 }}>
-          {other.data.map(o => (
-            <button key={o.org_id ?? 'perso'} type="button" className="btn btn-sm btn-primary" onClick={() => setOrg(o.org_id)}>
-              <Icon name="layers" size={14} />{t('Ouvrir « {space} » ({n} vidéos)', { space: spaces.find(x => x.org_id === o.org_id)?.name || t('Mes comptes'), n: o.videos })}
-            </button>
-          ))}
-        </span>
-        <span className="tiny muted">{t('Seuls les dossiers partagés avec l’adresse du robot de Chapote apparaissent ici : le reste de votre Drive reste privé.')}</span>
-      </span>
-    </Msg>
-  )
-}
-
 export type AssetSort = 'recent' | 'name' | 'duration' | 'size'
 const ASSET_SORTS: [AssetSort, string][] = [['recent', 'Date d’ajout'], ['name', 'Nom'], ['duration', 'Durée'], ['size', 'Taille']]
 
@@ -404,14 +379,13 @@ export default function Library() {
   const list = sources.data || []
   const { canAdmin } = useRole()
   const enabled = robot.data?.enabled && canAdmin
-  const { spaces, org: where } = useSession()
-  const sp = spaces.find(x => x.org_id === where)
-  const owner = sp && sp.org_id != null ? (sp.owner ? sp.name : sp.owner_name || sp.name) : null
+  const { ownerOf } = useSession()
+  const owner = ownerOf({ org_id: org })        // bibliothèque d'une personne qui me partage un groupe
 
   return (
     <>
       <div className="page-head">
-        <div><h1>{t('Bibliothèque')}</h1><p>{t('Les vidéos de vos dossiers Google Drive, prêtes à programmer.')}{owner ? <> {t('Comptes de')} <b>{owner}</b> {t('(choisissez un groupe ou un compte en haut des pages pour changer).')}</> : null}</p></div>
+        <div><h1>{t('Bibliothèque')}</h1><p>{t('Les vidéos de vos dossiers Google Drive, prêtes à programmer.')}{owner ? <> <b>{t('Comptes de {name}', { name: owner })}</b> {t('(choisissez un groupe ou un compte en haut des pages pour changer).')}</> : null}</p></div>
         {enabled && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" />{t('Ajouter un dossier Drive')}</button>}
       </div>
       {flash && <Msg kind="ok">{flash}</Msg>}
@@ -421,7 +395,6 @@ export default function Library() {
       {!sources.data && sources.loading && <Skeleton h={90} n={2} />}
 
       <StorageCard />
-      {sources.data && (list.length === 0 || list.every(x => !x.videos)) && <Elsewhere />}
       {sources.data && list.length === 0 && enabled && (
         <Empty title={t('Reliez le dossier de vos monteurs')} icon="layers">
           <p style={{ margin: '0 0 14px' }}>{t("Partagez un dossier Google Drive avec le robot de Chapote : chaque vidéo déposée apparaît ici, avec sa légende si un fichier .txt du même nom l'accompagne. Vous n'avez plus qu'à programmer.")}</p>

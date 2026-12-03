@@ -4,14 +4,37 @@ Une seule API pour Instagram, TikTok et YouTube : `https://cm.chapote.fr/api/cm`
 `Authorization: Bearer <CM_SERVICE_TOKEN>` (agit au nom de `CM_SERVICE_USER_EMAIL`). Le jeton ne s'écrit
 jamais dans un fichier commité, un log ou un message.
 
+## 0. `org_id` : un tiroir, plus une équipe (fusion du 01/12/2026, docs/CM_FUSION_SPEC.md)
+Dans cm, tout ce qui est à une personne (comptes, groupes, publications, Drive) est dans SON tiroir. Le paramètre
+`org_id` (requêtes et réponses) désigne un tiroir, relatif à la personne du jeton :
+- absent ou `null` : mon tiroir (celui de `CM_SERVICE_USER_EMAIL`) ; **c'est le cas normal des routines** ;
+- `-N` (négatif) : le tiroir de la personne N, qui m'a partagé un groupe (seulement les comptes de ce groupe, au rôle
+  du partage) ;
+- un `org_id` > 0 (ancienne équipe, ex. `3` dans les `cm.json` déjà commités) est **accepté et toujours traduit**, sur
+  toutes les routes cm : équipe migrée → le tiroir de la personne qui a reçu ses données (`cm_migrated_teams`), sinon le
+  tiroir du propriétaire de l'équipe (moi : `null` ; une autre personne : `-N`, 404 sans partage), même si l'équipe
+  change ensuite de propriétaire sur chapote.fr. Il n'y a plus de chemin d'équipe dans cm (migration appliquée et
+  ménage fait le 01/12/2026 : docs/CM_FUSION.md) ; seuls les modules TikTok / YouTube de l'Espace client chapote.fr
+  gardent leurs équipes.
+- Les réponses (`GET /accounts`, `GET /posts`, `POST /posts`, `/spaces`…) donnent ce même identifiant relatif : `null`
+  pour les comptes et publications de Nathan (jamais plus `3`).
+- `GET /spaces` → `[{org_id: null, …}]` (mon tiroir) puis un élément par personne qui m'a partagé un groupe
+  (`org_id: -N`, `name` « Comptes de <nom> », `owner: false`, `cm_role` = mon rôle le plus haut, `accounts` = nombre de
+  comptes partagés).
+- Un `slug` désigne un compte parmi TOUS ceux que le jeton voit : si deux comptes visibles ont le même (le mien et
+  celui d'une personne qui me l'a partagé), `POST /posts` et `POST /posts/{id}/targets` répondent **409** « Plusieurs
+  comptes « … » parmi vos comptes : donnez « account_id » » (jamais un choix au hasard) ; donner alors `account_id`
+  (ou l'`org_id` du bon tiroir).
+
 ## 1. Comptes : des noms lisibles, pas des numéros
-`GET /accounts?org_id=<espace>` → `[{platform, id, slug, name, can_publish, mode, …}]`. `slug` est le nom lisible
-et stable du compte : `instagram:@ghosthands.music`, `tiktok:@ghosthands.music`, `youtube:@ghosthandsmusic`
-(pseudo de la plateforme ; TikTok : lu auprès de TikTok au premier affichage). C'est lui qu'on écrit dans
-`compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Espaces : `GET /spaces`.
+`GET /accounts` (ou `?org_id=<tiroir>`, voir section 0) → `[{platform, id, slug, name, can_publish, mode, org_id, …}]`.
+`slug` est le nom lisible et stable du compte : `instagram:@ghosthands.music`, `tiktok:@ghosthands.music`,
+`youtube:@ghosthandsmusic` (pseudo de la plateforme ; TikTok : lu auprès de TikTok au premier affichage). C'est lui
+qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs visibles : `GET /spaces`.
 
 ## 2. Programmer une vidéo (au dépôt, pas à l'heure)
-1. `POST /posts` `{org_id, title, caption, file_name, video_size, ref, targets: [...]}` → `{post_id, part_count, part_size}`
+1. `POST /posts` `{org_id?, title, caption, file_name, video_size, ref, targets: [...]}` → `{post_id, part_count, part_size}`
+   - `org_id` : à omettre (mon tiroir) ; un ancien `3` est encore traduit (section 0).
    - `ref` (recommandé) : « compte/id » de la vidéo (le même que `infos.json` → `compte` + `id`). Relie la publication à
      sa vidéo du Drive (bibliothèque : « Programmée », fiche vidéo : lien Drive) et **refuse un doublon** : tant qu'une
      publication non annulée porte cette référence, `409 {"code": "duplicate_ref", "post_id": …}` (réutiliser ce post).
@@ -60,7 +83,7 @@ et stable du compte : `instagram:@ghosthands.music`, `tiktok:@ghosthands.music`,
 
 ## 3. Suivre
 `GET /posts/{id}` → `targets[]` : `status` (`SCHEDULED`, `DISPATCHING`, `PUBLISHING`, `AWAITING_ROUTINE`,
-`PUBLISHED`, `INBOX`, `FAILED`, `CANCELLED`), `url`, `external_id`, `error_message`. Après une erreur Instagram,
+`MANUAL`, `PUBLISHED`, `INBOX`, `FAILED`, `CANCELLED`), `url`, `external_id`, `error_message`. Après une erreur Instagram,
 cm vérifie lui-même si le Reel est en ligne quand même (même légende) avant de conclure à l'échec.
 Annuler : `POST /targets/{id}/cancel` (cible pas encore partie, en échec `FAILED` ou brouillon TikTok `INBOX` ; sinon 409 ;
 la cible passe `CANCELLED`, sort du planning, et la même plateforme peut être rajoutée par `POST /posts/{id}/targets`) ; relancer un échec : `POST /targets/{id}/retry` (la vidéo est relue depuis
@@ -81,14 +104,24 @@ Le brouillon arrive **sans légende** : `targets[].options.title` contient la l�
 - `POST /targets/{id}/cancel` sur une cible `INBOX` : elle passe `CANCELLED` et sort du planning. Le brouillon déjà dans
   l'app TikTok **n'est pas supprimé** (l'API ne le permet pas) : le supprimer à la main.
 
+### À publier à la main (`MANUAL`, 02/12/2026)
+Administration → Diffusion par plateforme (superadmin) : une case « publication programmée » par plateforme, pour tous
+les utilisateurs. Décochée (TikTok depuis le 02/12/2026, tant que l'app n'est pas auditée), à l'heure prévue **rien n'est
+envoyé** : la cible passe `MANUAL` (`notice` explique), la personne reçoit « C'est l'heure pour TikTok » (type
+`manual_due`), et publie elle-même depuis la fiche (vidéo et miniature à télécharger, textes à copier).
+- `GET /config` → `manual_platforms` : la liste des plateformes décochées (ex. `["tiktok"]`). Une cible TikTok n'a alors
+  pas besoin de la couverture collée en fin de vidéo (`cover_timestamp_ms`).
+- `POST /targets/{id}/published-by-hand {url?}` : faite à la main → `PUBLISHED` (lien facultatif, stats suivies).
+- `POST /targets/{id}/cancel` : retirée du planning. Jamais d'échec, jamais de `retry` : `MANUAL` n'est pas final.
+
 ### Retrouver ses publications : `GET /posts?ref_prefix=<compte>/`
-- Avec le jeton de service et sans `org_id` : recherche dans tous les espaces du jeton (perso + équipes) ;
-  avec `org_id` : cet espace seulement.
+- Avec le jeton de service et sans `org_id` : recherche dans tous les tiroirs que voit le jeton (le mien et ceux
+  partagés avec moi) ; avec `org_id` : ce tiroir seulement (section 0).
 - `ref_prefix=kiwi/` : toutes les publications du compte kiwi ; `ref=kiwi/k12` : une seule. Sans `start`/`end`, **pas de
   fenêtre de dates** (avec : filtre sur l'heure des cibles).
 - `status=upcoming|published|failed` (cibles pas encore parties / publiées / en échec), `q`, `order=asc|desc`,
   `limit` (≤ 500) et pages par curseur (en-tête `X-Next-Cursor`, paramètre `cursor`), comme le planning.
-- Chaque post : `ref`, `org_id`, `rights`, `rights_note`, `rights_warning`, `status`, `archive {state: pending|ok|error, folder_url, error}`, `targets[]` avec `status`, `url`
+- Chaque post : `ref`, `org_id` (tiroir relatif au jeton : `null` = le mien), `rights`, `rights_note`, `rights_warning`, `status`, `archive {state: pending|ok|error, folder_url, error}`, `targets[]` avec `status`, `url`
   (lien de la publication), `external_id`, `published_at`, `error_message`.
 
 ### Poser une référence sur un post déjà créé : `PATCH /posts/{id}`
@@ -97,6 +130,49 @@ Le brouillon arrive **sans légende** : `targets[].options.title` contient la l�
 - `ref` déjà portée par une autre publication active → `409 {"code": "duplicate_ref", "post_id": …}` ; format sans `/` → 400.
 - Le post est ensuite rangé dans le Drive comme les autres (section 8), `infos.json` compris (statut et liens actuels).
 - Si sa vidéo n'est plus sur le serveur, l'archivage s'arrête en erreur (`archive.error` le dit) : renvoyer la vidéo.
+
+### 3 bis. Références des publications (`url_music`…, 02/12/2026)
+Une **référence** est une clé du tiroir qui prend une valeur par publication ; les mots-clés la citent dans leurs
+messages (`{url_music}`) et chaque commentaire la porte (`video_refs`). Sonde : `GET /config` → `features.references`.
+- Clés : `GET /references` → `[{id, key, label, kind: url|text, description, used_by_rules: [ids], missing_count}]` ;
+  `POST /references` `{key, label?, kind?, description?}` (201 ; `key` : une lettre puis 1 à 39 lettres, chiffres ou
+  `_`, jamais `pseudo` → 400 `invalid_key` | `reserved_key` ; 409 `key_taken`) ; `PATCH /references/{id}` `{label?,
+  description?}` (la clé ne change jamais) ; `DELETE /references/{id}` (409 `reference_in_use {rules}` tant qu'un
+  mot-clé la cite). Créer, modifier ou supprimer une clé : propriétaire du tiroir seulement (403 sinon ; une clé vaut
+  pour tout le tiroir). Un commentaire ne lit que les clés de SON tiroir (compte transféré : les valeurs de l'ancien
+  tiroir ne sont jamais lues).
+- Valeurs en lot : `PUT /references/values` `{org_id?, items: [{key, value|null, post_id | ref | account + media_id}]}`
+  (≤ 500). `ref` : toutes les publications actives (reçues, pas annulées) qui portent exactement cette référence de
+  l'outil ; `account` : « instagram:@pseudo » ou « instagram:9 », avec `media_id` = id du média en ligne (anciens Reels
+  sans publication cm). `value` null ou vide : effacée ; `url` : `https://` obligatoire, 1 000 caractères au plus. Une
+  version d'essai (`variant_of`) hérite de la valeur de sa publication principale : inutile de la poser (ôter
+  `~version` de la référence). Résultat par élément, dans l'ordre : `{index, key, ok, changed, posts?: [ids], error?:
+  not_found | forbidden | invalid, message?}` (`changed: false` = valeur déjà là, rien de réécrit). Droits : « Peut
+  publier » sur chaque compte de la publication (ou du média).
+- Publications sans valeur : `GET /references/missing?key=url_music&ref_prefix=ghost-hands/&status=published|upcoming
+  &limit=200[&cursor=]` → `[{post_id, ref, title, variant_of, targets: [{platform, account_id, external_id, url,
+  status, published_at}]}]`, les plus récentes d'abord, pages par `X-Next-Cursor` (une version d'essai dont la
+  principale a une valeur n'y figure pas).
+- Posts : `references: {clé: valeur}` dans `POST /posts` (clé inconnue → 400 `unknown_reference`, valeur refusée →
+  400 `invalid`) et dans `PATCH /posts/{id}` (fusion ; `null` efface ; à tout statut) ; chaque post rendu porte
+  `references` (les siennes).
+- **Code de suivi par personne** (02/12/2026) : quand une règle de mot-clé ENVOIE son message privé, chaque lien du
+  site de partitions (hôte de `MUSIC_URL`, music.chapote.fr) reçoit un `b=<8 hex>` propre à la personne (le `b=` de la
+  valeur posée, celui de la vidéo, est remplacé ; sinon ajouté ; `code=…`, `i=…` et le reste ne changent pas ; les
+  autres liens et la réponse publique sont intacts). Le code est déclaré dans la boutique juste avant l'envoi, comme
+  `POST /api/music/ingest/links` (même fonction, `music_service.register_track_link`, sans appel HTTP) : `instagram` =
+  pseudo sans @, `source` = `cm_rule`, `sheet_ref` = `ref` de la publication du commentaire (de la principale pour une
+  version d'essai ; aucune pour une valeur posée sur un média sans publication) ; même groupe A/B pour une personne
+  déjà tirée. Il est gardé sur la ligne d'envoi (`cm_keyword_sends.tracking_code`, `tracking_code` dans
+  `GET /inbox/keyword-rules/{id}/sends`) : un envoi repris réutilise son code. Déclaration impossible : le lien de la
+  vidéo part tel quel (le message n'est jamais bloqué), noté dans les journaux ; de même si le code ferait dépasser
+  1000 caractères au message privé (vérifié avant de déclarer). Seules les règles d'un tiroir de la boutique déclarent
+  des codes : tiroir personnel d'un super-admin, ou organisation listée dans `MUSIC_CM_ORG_IDS` ; les autres tiroirs de
+  cm envoient le lien tel quel et n'écrivent rien dans la boutique. « Supprimer les données » d'un compte efface le
+  pseudo des liens que ses règles ont déclarés (code et groupe A/B gardés pour les statistiques). L'aperçu (`…/preview`) et la liste à
+  contacter à la main montrent le lien de la vidéo : le code par personne n'existe qu'à l'envoi. La routine qui livre
+  une réponse privée en file (`pending_action`) reçoit le texte avec ce lien : elle l'envoie tel quel, sans déclarer
+  d'autre code.
 
 ### Renvoyer la vidéo d'un post : `PUT /posts/{id}/video`
 Pour un post prêt dont la vidéo n'est plus sur le serveur (l'archiver, relancer un brouillon TikTok…). Même découpage
@@ -132,7 +208,11 @@ POST /api/cm/posts/412/targets
   tableau de la section 2, textes par défaut tirés du titre et de la légende commune du post, vidéo vérifiée pour le
   compte, heure vide = tout de suite. Une seule cible invalide → erreur (400 / 404 / 409) et rien n'est ajouté.
 - Une plateforme déjà présente sur le post (cible non annulée) est **ignorée** et listée dans `skipped`, sans erreur :
-  l'appel peut être rejoué. Une plateforme annulée peut être rajoutée.
+  l'appel peut être rejoué. Une plateforme annulée par la routine (jeton) peut être rajoutée.
+- Une plateforme **retirée par une personne** dans le planning (« Supprimer », cible `removed_at`) n'est **jamais**
+  rajoutée par le jeton : `skipped` avec `"status": "REMOVED"`. Ne pas insister ni recréer la publication : ce
+  qu'une personne supprime ne revient pas. De même, une publication qu'une personne a entièrement retirée garde sa
+  référence (`POST /posts` → 409 `duplicate_ref`).
 - Post encore en envoi (avant `submit`) : les cibles ajoutées attendent le `submit` (`DRAFT`), comme les autres.
 - Post annulé, ou vidéo plus disponible : 409, recréer la publication.
 
@@ -158,13 +238,358 @@ l'heure : la routine la publie elle-même (`GET /routine/due`, `GET /routine/tar
 `POST /routine/targets/{id}/claim`, puis `/done {url, external_id, published_at}` ou `/failed {message}`).
 
 ## 5. Commentaires (comptes Instagram)
-- Remonter : `POST /routine/comments` `{org_id, username, items: [{id, media_id, parent_id?, username, user_id?, text,
-  like_count, timestamp, video_title?, video_url?}]}` (n'importe quel compte Instagram de l'espace ; sans doublon).
-- Actions demandées dans cm (répondre, masquer, réponse privée) : `GET /routine/actions?org_id=` →
-  `[{id, account: "instagram:@…", username, comment_id, media_id, author, type: reply|hide|private_reply, text}]`,
-  puis `POST /routine/actions/{id}/done?org_id=` `{ok: true}` ou `{ok: false, error}`.
+- Remonter : `POST /routine/comments` `{org_id?, username, items: [{id, media_id, parent_id?, username, user_id?, text,
+  like_count, timestamp, video_title?, video_url?}]}` (n'importe quel compte Instagram du tiroir ; sans doublon ;
+  `org_id` à omettre pour mon tiroir, section 0).
+- Actions demandées dans cm (répondre, masquer, réponse privée) : `GET /routine/actions?org_id=` (même sens) →
+  `[{id, account: "instagram:@…", username, comment_id, media_id, author, type: reply|hide|private_reply, text, via}]`,
+  puis `POST /routine/actions/{id}/done?org_id=` `{ok: true}` ou `{ok: false, error}`. `via` : `null` (une personne
+  dans cm), `"service"` (le jeton de service : statut inchangé une fois faite, « Traité MCP ») ou `"rule:<id>"` (une
+  règle de mot-clé : faite, le commentaire passe « contacté » comme pour une personne).
 - Tant que la permission « commentaires » n'est pas accordée à cm par Meta, les actions sur les commentaires
   remontés par la routine lui reviennent, même pour un compte connecté officiellement (mode api).
+
+## 5 bis. Carnet des user stories (lecture seule)
+`GET /routine/user-stories[?q=]` : les stories de l'administration (`/admin/user-stories`), dans le même ordre (priorité
+haute d'abord, puis la plus récemment modifiée) → `[{id, title, story, details, area, status: idea|planned|in_progress|
+done|dropped, priority: high|medium|low, created_at, updated_at}]` ; `q` cherche dans le titre, le récit, le détail et
+le domaine. Lisible avec le jeton de service quel que soit son compte. Pour écrire, voir « User stories (routine) »
+ci-dessous (compte du jeton superadmin).
+
+## User stories (routine)
+Le carnet `/admin/user-stories` est un tableau de tickets que la routine fait avancer pendant le développement :
+créer la story, la passer `planned` → `in_progress` → `done`, commenter ce qui est fait, joindre un schéma. Toutes ces
+routes demandent `Authorization: Bearer <CM_SERVICE_TOKEN>` (401 sans lui ou s'il est faux) **et** que le compte du
+jeton (`CM_SERVICE_USER_EMAIL`) soit superadmin : sinon 403 `Réservé aux administrateurs`. Chaque écriture est notée
+dans l'historique avec `actor.kind = "service"` et `actor.client` = `CM_SERVICE_CLIENT` (« claude-cloud » s'il est
+vide) ; le site l'affiche « Claude (jeton de service · <client>) ». Les erreurs sont en français
+(`X-Chapote-Lang: en` pour l'anglais). Une story ne se supprime pas par la routine (administration seulement).
+
+États : `idea | planned | in_progress | done | dropped` ; priorités : `high | medium | low` (pas d'état `review`).
+
+| Méthode et chemin | Corps | Réponse |
+|---|---|---|
+| `POST /routine/user-stories` | JSON `{title, story, details?, area?, status?, priority?}` (titre ≤ 200 et récit ≤ 2000 obligatoires, détails Markdown ≤ 20000, domaine ≤ 40 mis en minuscules ; défauts `idea`, `medium`) | 201, la story `{id, title, story, details, area, status, priority, created_at, updated_at}` |
+| `PATCH /routine/user-stories/{id}` | JSON, champs donnés seulement (mêmes règles ; `details`/`area` vides ou `null` = effacés) | 200, la story |
+| `GET /routine/user-stories/{id}` | — | 200, la story + `comments`, `media`, `history` (chacun du plus ancien au plus récent) |
+| `POST /routine/user-stories/{id}/comments` | JSON `{body}` (Markdown, 1 à 10000 caractères) | 201, `{id, story_id, body, author, created_at, edited_at}` |
+| `POST /routine/user-stories/{id}/media` | multipart : `file` (obligatoire), `caption` (≤ 500, facultatif), `comment_id` (facultatif : un commentaire de cette story) | 201, `{id, story_id, comment_id, filename, content_type, kind, size, caption, uploaded_by, url, created_at}` |
+| `GET /routine/user-stories/{id}/media/{media_id}` | — | 200, le fichier |
+| `DELETE /routine/user-stories/{id}/media/{media_id}` | — | 200, `{ok: true}` |
+| `GET /routine/user-stories/history` | requête : `since` (ISO 8601, strictement après), `story_id`, `after_id`, `before_id`, `limit` (1-500, 100 par défaut) | 200, liste d'événements rendue le plus récent d'abord (sans curseur ou avec `before_id` : les `limit` plus récents ; avec `after_id` ou `since` : les `limit` **premiers** après le curseur) |
+
+- Story, commentaire ou fichier inconnu (ou fichier d'une autre story) : 404. Champ invalide : 400 (texte vide ou trop
+  long) ou 422 (état ou priorité hors liste, corps trop long).
+- `author` / `uploaded_by` / `actor` : `{kind: human|service, client, user_id, name, label}`.
+- **Fichiers** : PNG, JPEG, WebP, GIF, SVG, PDF, source Mermaid (`.mmd` ou `.txt`, UTF-8) ; 10 Mo au plus (413
+  `Fichier trop lourd (10 Mo au plus).`). Le type est lu dans l'extension du nom ET vérifié dans le contenu
+  (signature PNG/JPEG/WebP/GIF/PDF, balise `<svg`, texte UTF-8 sans octet nul) : sinon 415. Fichier vide : 400.
+  `kind` = `image | svg | pdf | mermaid` (le site dessine le Mermaid). Le nom est nettoyé (sans chemin). Rangés dans le
+  volume privé de cm (`CM_MEDIA_DIR/user_stories/<story>/`), jamais publics : servis seulement aux superadmins (session)
+  et au jeton de service superadmin, `url` = la route de lecture du chemin qui a répondu (`/api/cm/routine/…` ici).
+  En-têtes : `X-Content-Type-Options: nosniff` ; images, PDF et texte en ligne (`text/plain; charset=utf-8` pour le
+  Mermaid) ; **SVG en pièce jointe** (`Content-Disposition: attachment`, CSP `sandbox`) : jamais exécuté dans cm.
+- **Historique** : un événement par changement, écrit dans la même transaction que lui, quel que soit le chemin (routine
+  ou administration) : `{id, story_id, story_ref, story_title, kind, field, old_value, new_value, actor, created_at}`.
+  `kind` : `created` (`new_value` = titre) ; `status` / `priority` (`old_value` → `new_value`) ; `edited` (un par champ
+  changé : `field` = `title | story | details | area`) ; `comment` (`new_value` = texte) ; `media` (`field` = `added`,
+  `new_value` = nom, ou `removed`, `old_value` = nom) ; `deleted`. Valeurs tronquées à 2000 caractères. Un PATCH qui ne
+  change rien n'écrit rien. Création avec un état ou une priorité autres que `idea` / `medium` : en plus du `created`,
+  un `status` et/ou un `priority` avec `old_value: null` et `new_value` = la valeur de départ.
+- **Story supprimée** (administration) : commentaires et fichiers partent avec elle ; ses événements restent avec
+  `story_id: null` et `story_ref` = son ancien numéro, plus un dernier `deleted` dont `old_value` est son titre
+  (`story_title` garde ce titre). `GET history?story_id=<n>` les retrouve.
+- **Suivre en direct** : garder le plus grand `id` reçu (`last`) et redemander `?after_id=<last − 20>&limit=100` :
+  la réponse contient les 100 **premiers** événements après ce numéro (jamais les 100 derniers) ; tant qu'une page est
+  pleine (100 éléments), redemander avec `after_id` = son plus grand `id`. Écarter les `id` déjà reçus. Le recouvrement
+  de 20 numéros rattrape un événement commité après un autre de numéro plus grand (deux écritures simultanées, par
+  exemple l'administration et la routine : numéros et dates sont pris avant le commit). `since` (une date) suit la même
+  règle de page ; prendre alors une marge de quelques secondes. Pages plus anciennes :
+  `?before_id=<id du plus ancien reçu>` (les `limit` plus récents sous ce numéro).
+- **Place des fichiers** : réserve propre aux fichiers des user stories (`CM_STORY_MEDIA_MAX_MB`, 1024 Mo par défaut,
+  somme des tailles en base, à part des vidéos programmées) : 507 `L'espace réservé aux fichiers des user stories est
+  plein : retirez des fichiers.` ; disque presque plein : 503. Un envoi dont le commit échoue n'en garde aucune trace
+  (fichier effacé).
+
+Exemple (curl) :
+```
+curl -sX POST -H "Authorization: Bearer $CM_SERVICE_TOKEN" -H 'Content-Type: application/json' \
+  https://cm.chapote.fr/api/cm/routine/user-stories -d '{"title":"…","story":"En tant que…","status":"planned"}'
+curl -sX PATCH -H "Authorization: Bearer $CM_SERVICE_TOKEN" -H 'Content-Type: application/json' \
+  https://cm.chapote.fr/api/cm/routine/user-stories/42 -d '{"status":"in_progress"}'
+curl -sX POST -H "Authorization: Bearer $CM_SERVICE_TOKEN" -F file=@flux.mmd -F caption='Flux des états' \
+  https://cm.chapote.fr/api/cm/routine/user-stories/42/media
+```
+
+## 5 ter. Boîte de réception et étiquettes (docs/CM_FLAGS.md, lot 1)
+Commentaires relevés par cm (Instagram, YouTube, Facebook… ; Instagram « routine » : remontés par la routine, section 5),
+lus et traités par la routine dans la boîte de réception de cm (claude-cloud : `chapote_cm.py commentaires-cm`,
+`cm-repond`, `cm-ignore`, `cm-masque`). Un commentaire est désigné par son id cm. Le jeton agit au nom de
+`CM_SERVICE_USER_EMAIL`, sous sa responsabilité : cm n'envoie aucun commentaire à une IA.
+
+**Relevé et rattrapage des commentaires** (02/12/2026 : des commentaires de vidéos anciennes, dont un « SHEET », ne
+sont jamais arrivés dans la boîte : cm ne relisait que les 15 vidéos des 30 derniers jours) :
+- la tâche planifiée de cm (15 min, 5 min pour un compte visé par une règle de mot-clé Auto) relit aussi, quel que
+  soit leur âge, les vidéos dont le nombre de commentaires de la plateforme (`comments` du relevé des chiffres) dépasse
+  les commentaires de cm pour ce média, ou a changé depuis leur dernière relecture complète ; 10 vidéos au plus par
+  compte et par passage, toutes les pages de commentaires et de réponses. Rien à faire côté routine : les commentaires
+  retrouvés arrivent dans `GET /inbox/comments` comme les autres (`status=new`, `agent` vide → file
+  `status=todo&agent=todo`) ; leur `published_at` est la vraie date (ancienne). Ceux de plus de 7 jours ne déclenchent
+  ni la règle de mot-clé (`keyword.state` ≠ `will_send` ; Instagram refuse la réponse privée après 7 jours) ni
+  notification : à traiter par la routine (réponse publique, ou « traité »). Ceux de plus de 12 mois ne sont pas
+  ajoutés. Les lignes déjà traitées (statut, « Traité MCP ») ne sont jamais modifiées par une relecture.
+- **Relecture complète, une fois** : `POST /inbox/sync?full=1[&org_id=]` (jeton de service en `Authorization: Bearer`,
+  corps vide ; 30 appels/h) relit entièrement les vidéos jamais relues de tous les comptes du tiroir (25 vidéos et
+  ~40 s au plus par appel ; YouTube : seulement les vidéos où il manque des commentaires) →
+  `{comments, videos, remaining, blocked, stopped: ["instagram:3"…], partial: [...], errors: [...]}`. Boucle :
+  - `remaining` > 0 et `partial` non vide (durée de l'appel atteinte) : rappeler tout de suite ;
+  - `remaining` > 0 et `stopped` non vide (limite de la plateforme, ou plusieurs vidéos en échec de suite) : rappeler
+    au prochain passage de la routine ;
+  - `remaining` = 0 : fini (une vidéo relue n'y repasse plus ; ensuite seules les nouvelles vidéos jamais relues) ;
+  - `errors` (comptes en erreur d'accès : à reconnecter) : leurs vidéos sont dans `blocked`, pas dans `remaining` ;
+    rappeler n'y change rien, prévenir Nathan ;
+  - `remaining` qui ne baisse pas entre deux appels, ou réponse 429 : arrêter et reprendre au prochain passage.
+- `POST /inbox/sync` (sans `full`, 12 appels/h) : relecture immédiate des vidéos récentes et en retard (~40 s au plus
+  pour celles en retard) ; `{comments, notices, errors}` — un compte en échec est listé dans `errors`
+  (« plateforme:id ») sans arrêter les autres (plus de HTTP 500).
+
+**Lire** (routes existantes ; seuls les ajouts marqués sont nouveaux) :
+- `GET /inbox/accounts[?scope=]` → `[{platform, id, name, new, read, reply, hide, private_reply, messages, source,
+  notice, reconnect?}]` : capacités de la boîte par compte (`read` faux : rien à lire, `notice` dit pourquoi ; TikTok :
+  pas d'API de commentaires) ; `new` = nombre de commentaires à traiter.
+- `GET /inbox/comments?scope=acc:instagram:3,acc:youtube:2&status=todo&sort=recent&limit=100[&cursor=]` → une page ;
+  la suivante est annoncée par l'en-tête `X-Next-Cursor` (pages keyset : le repasser en `cursor`). `status` : `todo`
+  (défaut, à traiter) | `new` | `replied` | `hidden` | `ignored` (affiché « Lu ») | `contacted` | `all` ; `sort` :
+  `recent` (défaut) | `likes` ; `order` : `desc` (défaut) | `asc` ; `limit` 1 à 100 (30) ; aussi `q`, `media`
+  (« plateforme:compte:média »), `videos`, `org_id`, `group_id`, `account`.
+  **Nouveau**, filtres d'étiquettes (cumulables) : `flags=a,b` (au moins une de ces étiquettes), `no_flags=c` (aucune
+  de celles-ci), `unclassified=1` (« À classer » : pas classé, pas écrit par l'un de mes comptes, publié après le
+  `classify_since` du compte ou du tiroir), `unconfirmed=1` (au moins une pose IA à confirmer). Keyset, liste simple et
+  `X-Next-Cursor` inchangés. Mêmes filtres sur `GET /inbox/videos` et dans le corps de `POST /inbox/comments/read`.
+  `flags` / `no_flags` : 20 clés au plus, clés invalides ignorées sans erreur (`flags=` sans aucune clé valide → liste
+  vide, pas d'erreur).
+- `GET /inbox/comments/{id}/thread` → le commentaire de départ puis toutes ses réponses, dans l'ordre (404 hors de
+  mon périmètre).
+- Chaque commentaire (`{id, platform, account_id, account_name, media_id, video_title, video_url, external_id,
+  parent_id, author, text, like_count, published_at, status, reply_text, replied_at, private_replied_at, pending,
+  error, profile_url, dm_url}`) gagne (**nouveau**) `flags: [{key, label, color, kind, source, client, confidence,
+  value, confirmed, proposed}]` (poses actives), `reply_mode` (le plus strict de ses étiquettes, `never` > `suggest` >
+  `auto` ; `null` sans étiquette), `classified_at` et `own` (écrit par l'un des comptes connectés du tiroir, toutes
+  plateformes). Fonction fermée pour le tiroir : champs présents mais vides.
+  Depuis le 02/12/2026, aussi : `agent` (« Traité MCP », voir **Agir**), `video_refs: {clé: valeur}` (références de la
+  publication du commentaire, §3 bis) et `keyword: {rule_id, state} | null` : état de la règle de mot-clé qui le
+  concerne. `state` : `will_send` (règle Auto : le message partira au prochain tour — ne pas répondre à sa place) |
+  `queued` (en file pour la routine) | `sent` | `failed:<erreur>` | `missing_reference:<clé>` (la publication n'a pas
+  encore cette référence : la règle enverra dès qu'elle sera posée, dans les 7 jours) | `reply_never` | `already_sent`
+  (déjà envoyé à cette personne, pour cette publication si la règle est par publication) | `manual` (règle sans Auto).
+
+**Deux statuts (02/12/2026)** : `status` = « Traité interface », changé SEULEMENT par une personne (site, app) ou par
+cm lui-même (règle de mot-clé → `contacted`) ; `agent` = « Traité MCP » (`{processed_at, by, action: flagged | replied |
+private_replied | hidden | skipped, note} | null`), posé par toute action faite avec le jeton de service ou par un client
+MCP. Sonde : `GET /config` → `features.agent_status`. Une routine choisit ses commentaires par **`agent=todo`**
+(`GET /inbox/comments?status=all&agent=todo`, pas encore traités par un agent ; `agent=done` : déjà traités ; aussi sur
+`GET /inbox/videos` et dans le corps de `POST /inbox/comments/read`), plus par `status`. Les commentaires traités
+avant le changement (statut autre que « new ») ont été notés « Traité MCP » par la migration (`by: "migration"`).
+Une action du jeton mise en file pour la routine puis jamais faite (`POST /routine/actions/{id}/done` avec `ok=false`,
+étiquette « never », compte déplacé) retire le « Traité MCP » : le commentaire revient dans `agent=todo`.
+
+**Agir** : `POST /comments/{id}/reply` `{text}` (≤ 2 200 caractères), `/private-reply` `{text}`, `/hide`, `/ignore`
+(« Lu ») ; aussi `/contacted`, `/reopen` → le commentaire. **Avec le jeton de service, `reply`, `private-reply`, `hide`
+et `ignore` ne changent plus `status`** : l'action est faite sur la plateforme (ou mise en file pour la routine) et notée
+dans `agent` (`replied`, `private_replied`, `hidden` ; `ignore` = `skipped`, rien n'est envoyé ; « Lu » en lot avec le
+jeton : `skipped` aussi). Étiqueter avec le jeton note `flagged` si aucune action plus forte n'est déjà notée.
+« Traité » sans action : `POST /inbox/comments/{id}/agent-done` `{action?: "skipped", note?: ≤ 200}` → le commentaire
+(409 `own_comment` ; jeton ou cookie) ; en lot : `POST /inbox/comments/agent-done` `{items: [{id, note?}]}` (≤ 200) →
+`[{id, ok, error?: not_found | forbidden | own_comment}]`. Commentaire de mon tiroir : sans `org_id` (`org_id=-N` pour
+celui d'une personne qui m'a partagé un groupe, section 0). Il faut « Peut publier » ou Admin sur le compte (403
+sinon) ; `429` au-delà de 300 réponses, masquages ou réponses privées par heure et par tiroir (`/ignore`,
+`/contacted`, `/reopen` ne sont pas limités). Instagram « routine » : l'action est mise en file et
+revient par `GET /routine/actions` (section 5). **Garde (nouveau)** : avec le jeton de service, `reply` et
+`private-reply` sur un commentaire dont le `reply_mode` est `never` → `409 {"code": "reply_blocked_by_flag",
+"message"}`. Une personne peut toujours répondre depuis le site.
+
+**Catalogue des étiquettes** (nouveau) :
+- `GET /flags?account=instagram:3&status=active|proposed|archived|all` → `[{id, key, label, color, kind, description,
+  value_label, reply_mode, accounts, groups, position, status, created_by, client, system, can_edit}]`. Avec
+  `account` : les étiquettes qui s'appliquent à ce compte (système + tiroir, pour tous les comptes ou visant ce compte
+  ou l'un de ses groupes) ; sans : tout le catalogue du tiroir. Défaut `active` (une étiquette proposée y figure
+  aussi pour un administrateur du tiroir, jeton compris : elle peut être posée ; `all` n'inclut les refusées que pour
+  lui). `description` = consigne pour classer ;
+  `value_label` non nul = l'étiquette prend une valeur (« Morceau », « Sujet ») ; `can_edit` toujours faux avec le jeton.
+  Étiquettes système (pour tous) : `remerciement`, `question`, `demande_contenu` (Sujet), `retour_constructif` (Sur
+  quoi), `correction` (Sur quoi), `tag_ami`, `vide_emoji`, `hors_sujet`, `moquerie`, `question_ia`, `partenariat`,
+  `spam`, `arnaque`, `insulte`, `haine`, `harcelement`, `menace`, `contenu_sexuel`, `a_signaler` (Raison), et, neutres
+  (02/12/2026), `avis` (avis ou remarque sans compliment, question ni demande) et `reponse_video` (répond à la question
+  posée dans la vidéo) ; modes de réponse : docs/CM_FLAGS.md §2.
+- Proposer : `POST /flags` `{label, key?, color?, kind?: intent|tone|moderation|other, description?, value_label?,
+  reply_mode?: never|suggest|auto, accounts?: ["instagram:3"], groups?: [ids]}`. Avec le jeton, l'étiquette est
+  **proposée** (`201`, `status: "proposed"`, `created_by: "ai"`, `client: "routine"`), à valider par une personne sur
+  le site. cm replie d'abord le libellé (minuscules, sans accents, `_`) et le compare aux clés et libellés existants
+  (système, actifs, proposés, refusés) : s'il correspond, ou si la clé demandée en est une, il renvoie l'existante
+  (`200`, `"existing": true`). Réponse `existing: true` : lire `status` et `system` ; `active` ou `proposed` (ou
+  `system: true`) = posable (si elle s'applique au compte du commentaire) ; `rejected` = ne pas la poser (`422
+  unknown_flag`) ni la reproposer (une étiquette refusée n'est jamais reproposée). `key` absente = dérivée du libellé.
+  Erreurs avec le jeton : `409` clé d'une étiquette archivée du tiroir ; `429` au-delà de 10 propositions en attente
+  par tiroir ; `400` 60 étiquettes au plus par tiroir ; `422` clé invalide (`[a-z0-9_]`, 40 caractères au plus) ; `403`
+  sans « Peut publier » sur le tiroir. Corps de ces erreurs : `{"detail": "message"}` (texte simple, pas de `code`).
+  Comme `GET /flags` et `GET /flags/settings`, cette route prend `org_id` (section 0) : sans lui, c'est mon tiroir ;
+  pour un commentaire du tiroir d'une personne qui m'a partagé un groupe, passer son `org_id=-N` (sinon
+  `GET /flags?account=` répond 404 « Compte introuvable » et `POST /flags` propose dans mon tiroir).
+- Modifier, archiver, valider, refuser, régler (`PATCH /flags/{id}`, `POST /flags/{id}/approve|reject`,
+  `PUT /flags/settings`) : site seulement (403 avec le jeton). `GET /flags/settings` → `{default: {classify_since},
+  accounts: [{account: "instagram:3", classify_since}]}`.
+
+**Étiqueter** (nouveau ; pas d'`org_id` : le tiroir est résolu à partir du commentaire). L'origine est décidée par le
+serveur : avec le jeton, toute pose est `source: "ai"`, `client: "routine"`, quoi que dise le corps.
+- `POST /inbox/comments/{id}/flags` `{flags: [{key, value?, confidence?}], none?: bool}` → le commentaire.
+  `none: true` = « rien à signaler » (classé sans étiquette : il sort de `unclassified`). Limites : 30 étiquettes au
+  plus par commentaire (et par élément du lot) ; `confidence` de 0 à 1 (`422` au-delà) ; `value` (1 000 caractères
+  acceptés) coupée à 200, ignorée sans erreur si l'étiquette n'a pas de `value_label`. Une pose de la routine est
+  active tout de suite (tri, filtres, compteurs, `reply_mode`) et s'affiche « à confirmer » jusqu'à ce qu'une personne
+  la confirme ou la retire. Une étiquette retirée par une personne n'est **jamais reposée** (elle reste retirée).
+  Rejouer l'appel ne fait rien de plus (seuls `value` / `confidence` d'une pose de la routine encore non confirmée sont
+  mis à jour). `replace` : personnes seulement (403 avec le jeton). Erreurs : `422 unknown_flag` (clé inconnue,
+  archivée, refusée ou hors du compte : la proposer d'abord par `POST /flags` ; une étiquette proposée peut être
+  posée), `409 own_comment` (écrit par l'un de mes comptes), `403` (pas le droit d'agir sur ce compte, ou
+  `feature_off`), `404` (commentaire introuvable ou invisible). Corps : `{"detail": {"code", "message"}}`.
+- `DELETE /inbox/comments/{id}/flags/{key}` → le commentaire. La routine ne retire que ses propres poses non
+  confirmées (ligne supprimée, sans pierre tombale) ; une pose humaine ou confirmée → `409 flag_locked` ; clé
+  inconnue → `422 unknown_flag` ; pose absente → `200` sans effet.
+- `POST /inbox/comments/flags/batch` `{items: [{id, flags: [{key, value?, confidence?}], none?}]}` (≤ 200) →
+  `[{id, ok: true, flags: [...]} | {id, ok: false, error: "not_found"|"forbidden"|"own_comment"|"unknown_flag:<clé>"|
+  "feature_off"|"rate_limited"}]` : chaque commentaire est jugé à part, dans son tiroir. Rejouable sans effet de bord.
+  Limite : 600 commentaires / 10 min par tiroir (`rl:cmflags:`).
+- `POST /inbox/comments/{id}/flags/{key}/confirm` : personnes seulement (403 avec le jeton).
+- `GET /inbox/flags/summary?days=30[&account=&scope=]` → `{unclassified, proposed, by_flag: [{key, label, color,
+  count}], top_values: [{key, value, count}]}` (`top_values` : valeurs les plus fréquentes, ex. morceaux ou sujets
+  demandés).
+
+**Déroulé d'un passage** (un compte) :
+1. `GET /flags?account=instagram:3` : le catalogue qui s'applique au compte (clés, `description` = consigne,
+   `value_label`, `reply_mode`) ;
+2. `GET /inbox/comments?scope=acc:instagram:3&unclassified=1&limit=100` (pages par `X-Next-Cursor`) : les
+   commentaires à classer ;
+3. si une notion manque au catalogue : `POST /flags` (proposée, ou l'existante : voir plus haut), puis
+   `POST /inbox/comments/flags/batch` ; exemple :
+   ```json
+   {"items": [
+     {"id": 81234, "flags": [{"key": "demande_contenu", "value": "Clair de lune", "confidence": 0.92}]},
+     {"id": 81235, "flags": [], "none": true},
+     {"id": 81236, "flags": [{"key": "spam", "confidence": 0.99}]}
+   ]}
+   ```
+   →
+   ```json
+   [
+     {"id": 81234, "ok": true, "flags": [{"key": "demande_contenu", "label": "Demande de contenu", "color": "violet",
+       "kind": "intent", "source": "ai", "client": "routine", "confidence": 0.92, "value": "Clair de lune",
+       "confirmed": false, "proposed": false}]},
+     {"id": 81235, "ok": true, "flags": []},
+     {"id": 81236, "ok": false, "error": "own_comment"}
+   ]
+   ```
+4. répondre seulement si le `reply_mode` du commentaire n'est pas `never` (sinon `409 reply_blocked_by_flag`) : le
+   lot ne le renvoie pas, le relire par `GET /inbox/comments` (ou dans la réponse de
+   `POST /inbox/comments/{id}/flags`, qui renvoie le commentaire) ;
+5. finir chaque commentaire « Traité MCP » : réponse (`reply`), masquage (`hide`) ou `agent-done` ; un commentaire dont
+   `keyword.state` est `will_send` ou `queued` (ou `missing_reference` récent) : étiquette + `agent-done` seulement, la
+   règle envoie elle-même.
+
+**Mots-clés pour une routine** (`/inbox/keyword-rules`, jeton accepté, mêmes droits qu'une personne) : `{words, match:
+word|exact, flags: [clés d'étiquettes], per_post, messages, public_replies?, public_replies_new?, accounts, groups,
+auto}` ; messages avec `{pseudo}` et les références (§3 bis ; référence inconnue → `400 unknown_reference`) ;
+`GET /inbox/keyword-rules/{id}/preview` → `{will_send, skipped}` avant d'activer `auto`.
+
+Porte : fonctionnalité « flags » fermée pour le propriétaire du tiroir (Administration → Utilisateurs) → `403 {"code":
+"feature_off"}` sur les routes d'étiquettes (la porte teste le propriétaire du tiroir, jamais la personne du jeton) ;
+le reste de la boîte marche comme avant. Un périmètre combiné (`?scope=`) est en lecture seule : étiqueter avec
+`scope` → 403.
+
+## 5 quater. Messages privés et commentaire d'appel (routine)
+Pour la routine des partitions (commentaire « SHEET » → message privé), sans jeton Instagram côté claude-cloud : tout
+passe par la connexion officielle du compte dans cm (mode api, permissions `instagram_business_manage_messages` et
+`instagram_business_manage_comments`). Instagram seulement. Routes sous `https://cm.chapote.fr/api/cm`, même
+authentification que le reste (cookie, ou `Authorization: Bearer <CM_SERVICE_TOKEN>` au nom de
+`CM_SERVICE_USER_EMAIL`) ; `org_id` facultatif comme ailleurs (section 0). Droits : lire = voir le compte ; écrire
+(B et C en envoi, D) = « Peut publier » ou Admin sur le compte (`require_account(edit)`), sinon 403 (partage en Lecture
+seule). Compte inconnu, déconnecté ou hors de mon périmètre : 404. Code : `routers/cm_inbox.py` (routes),
+`services/platforms/instagram.py` (`dm_lookup`, `dm_send_to`, `comment_own_media`), `services/instagram_service.py`
+(appels Graph) ; tests `api/tests/test_cm_dm_routine.py`.
+
+**Sonde de déploiement (E)** : `GET /config` → `features.dm_routine: true` (toujours vrai une fois déployé ; absent =
+version d'avant, ne pas appeler les routes ci-dessous).
+
+**A. Auteur d'un commentaire** : chaque commentaire rendu par `GET /inbox/comments` et `GET /inbox/comments/{id}/thread`
+gagne `author_id` : l'id Instagram de la personne qui a écrit (IGSID, `from.id` de l'API ou `user_id` remonté par la
+routine), `null` s'il est inconnu. C'est l'id à passer en `user_id` / `recipient_id` ci-dessous.
+
+**B. Lire la conversation avec une personne** :
+`GET /inbox/dm/lookup?platform=instagram&account_id=<id cm du compte>&user_id=<id Instagram>` →
+```json
+{"conversation_id": "aWdfZA…", "messages": [
+   {"id": "m_1", "text": "SHEET please", "at": "2026-12-02T09:14:00Z", "from_id": "1784…555", "mine": false,
+    "attachments": []},
+   {"id": "m_2", "text": "", "at": "2026-12-02T09:20:00Z", "from_id": "1784…001", "mine": true,
+    "attachments": [{"type": "file", "url": "https://…"}]}],
+ "can_write": true, "follows": true}
+```
+- `user_id` : chiffres seulement (IGSID), sans espace → `422` sinon. Seule une conversation dont `user_id` est
+  participant est rendue (jamais le fil d'une autre personne).
+- `messages` : du plus ancien au plus récent, 50 au plus ; `at` en ISO 8601 UTC (« Z », comme les autres dates de cm) ;
+  `mine` = écrit par le compte ; `attachments` :
+  `[{type: image|video|file|<type Instagram>, url|null}]`. Personne qui n'a jamais écrit au compte :
+  `{"conversation_id": null, "messages": [], "can_write": false, …}`.
+- `can_write` : fenêtre de 24 h ouverte (dernier message de la personne il y a moins de 24 h ; les messages du compte,
+  sous son id ou son id app-scoped, ne comptent jamais).
+- `follows` : `is_user_follow_business` de l'API Instagram (la personne suit-elle le compte ?) ; `null` quand Instagram
+  refuse de le dire (pas encore de consentement : la personne n'a pas écrit au compte, erreur 230 ; ou toute autre
+  erreur de l'API) — jamais une erreur de la route.
+- Erreurs : `platform` autre qu'`instagram` → `400 {"detail": {"code": "platform_unsupported", "message"}}` ; compte
+  géré par la routine ou sans la permission « messages » → `403 {"detail": {"code": "permission_pending", "message"}}` ;
+  compte à reconnecter → `409 {"detail": {"code": "reconnect_required", "message"}}` (jeton absent ou expiré, **ou
+  refusé par Meta** : code 190, mot de passe changé, « session invalidée » ; cm marque alors le compte « à
+  reconnecter » et efface le jeton, comme au relevé : ne pas réessayer avant la reconnexion) ; Instagram en échec →
+  `502 {"detail": {"code": "platform_error", "message"}}` (transitoire : réessayer plus tard).
+
+**C. Envoyer un message privé par l'id de la personne** :
+`POST /inbox/dm/send?platform=instagram&account_id=<id>` `{"recipient_id": "<id Instagram>", "text": "…"}` (≤ 1000
+caractères) **ou** `{"recipient_id": "…", "attachment": {"type": "image"|"file", "url": "https://…"}}` (`file` = PDF ;
+Instagram télécharge le fichier au lien donné, qui doit être public) → `200 {"message_id": "…"}`.
+- Exactement l'un des deux, `text` (non vide) ou `attachment` : sinon `422` (aussi : lien non `https://`, autre type,
+  `recipient_id` autre que des chiffres).
+- Pas besoin d'id de conversation : cm lit la conversation du compte avec la personne pour la fenêtre de 24 h. Fenêtre
+  fermée (dernier message de la personne il y a plus de 24 h, ou elle n'a jamais écrit) →
+  `409 {"detail": {"code": "dm_window_closed", "message": "Instagram n'autorise une réponse que dans les 24 h …"}}`.
+- Même limite de débit que les réponses de la boîte (300 envois par heure et par tiroir, `rl:cmreply:`) → `429`.
+- Instagram refuse l'envoi (demande de message pas acceptée, personne indisponible, quota…) →
+  `502 {"detail": {"code": "platform_error", "message"}}` ; mêmes `400` / `403` / `404` / `409 reconnect_required` que B.
+- `POST /inbox/conversations/{conversation_id}/send?account_id=` (envoi depuis une conversation, site et app) accepte le
+  même `attachment` : `text` devient facultatif, exactement l'un des deux (`422` sinon) ; pièce jointe sur Messenger
+  (`platform=facebook`) → `400 attachment_unsupported`. Sur cette route Instagram aussi, la fenêtre fermée est
+  désormais `409 {"detail": {"code": "dm_window_closed", "message"}}` et un refus d'Instagram
+  `502 {"detail": {"code": "platform_error", "message"}}` (avant : `detail` en simple texte, même message ; le site et
+  l'app lisent les deux formes) ; « Compte à reconnecter » reste un `409` en texte sur cette route.
+
+**D. Commentaire d'appel sous sa propre publication** :
+`POST /inbox/media/comment?platform=instagram&account_id=<id>` `{"media_id": "<id Instagram du Reel>", "text": "…"
+(≤ 2200), "pin": true}` → `200 {"id": "<id Instagram du commentaire>", "pinned": false}`. `media_id` : lettres,
+chiffres et `_` seulement (les ids Instagram sont numériques) → `422` sinon.
+- Commentaire de premier niveau écrit par le compte sous l'une de ses publications (Instagram refuse une publication
+  d'un autre compte → `502 platform_error`).
+- `pin: true` : cm essaie de l'épingler ; l'API Instagram ne documente pas l'épinglage, Instagram le refuse le plus
+  souvent → `pinned: false`, ce n'est pas une erreur (épingler à la main dans l'app si besoin).
+- Le commentaire est enregistré aussitôt dans la boîte comme écrit par le compte (statut `ignored`, `own: true`, auteur
+  = le compte) : jamais « à traiter », jamais « À classer », jamais d'étiquette (`own_comment`), jamais de réponse ; il
+  le reste quand cm le relit sous la publication.
+- Compte géré par la routine (pas d'accès API) ou sans la permission « commentaires » → `403 permission_pending` ;
+  jeton absent, expiré ou refusé par Meta → `409 reconnect_required` (comme B) ; texte vide → `422` ; même limite de
+  débit que C (`429`).
+
+**Déroulé type (partitions)** : `GET /inbox/comments?…` → commentaire « SHEET » avec `author_id` ;
+`GET /inbox/dm/lookup?…&user_id=<author_id>` → `can_write` et `follows` ; si `can_write` : `POST /inbox/dm/send` (texte,
+puis `attachment` `file` du PDF) ; sinon réponse privée au commentaire (`POST /comments/{id}/private-reply`, 7 jours,
+une seule fois) ou réponse publique. Après publication d'un Reel : `POST /inbox/media/comment` avec l'appel « Comment
+SHEET… ».
 
 ## 6. Vidéos rangées dans le Drive (`infos.json`)
 Un dossier de vidéo peut contenir `infos.json` (`compte`, `id`, `titre`, `heure`, `statut`, `reserve`, `publie_le`,
@@ -192,11 +617,13 @@ archive automatiquement à la relecture, rien n'est publié. Sinon `POST /propos
 
 ## 10. Périmètre (plus d'« espaces » visibles)
 On ne montre plus d'« espaces » : seulement **mes comptes** et des **groupes de comptes**, dont ceux partagés avec moi.
-Les équipes (organisations) restent en arrière-plan (facturation, membres) ; l'espace perso « existe » dès le
-premier compte connecté et peut être renommé.
+Les équipes (organisations) ne servent plus qu'à chapote.fr (facturation, membres, chatbots) ; mon tiroir « existe »
+dès le premier compte connecté et peut être renommé.
 - **Lecture sur un périmètre combiné** : `?scope=` sur `accounts`, `calendar`, `posts`, `overview`, `stats`, `videos`,
-  `inbox/accounts`, `inbox/comments`, `assets`, `proposals`, `proposals/count` (sans `org_id`). Valeurs, séparées par
-  des virgules : `all` (mes comptes + groupes partagés avec moi, tous espaces) | `perso` | `org:12` | `org:12/group:3`
+  `inbox/accounts`, `inbox/comments` (filtres d'étiquettes compris, section 5 ter), `inbox/flags/summary`, `assets`,
+  `proposals`, `proposals/count` (sans `org_id`). Valeurs, séparées par
+  des virgules : `all` (mes comptes + groupes partagés avec moi) | `perso` | `-N` | `user:N` | `org:12` (traduit
+  comme un `org_id`) | `org:12/group:3`
   (ou `group:3`) | `acc:tiktok:7`. Chaque élément est vérifié (404 s'il n'est pas visible, 400 s'il est mal écrit).
   Un périmètre combiné est **en lecture seule** : une écriture se fait avec l'`org_id` du compte (403 sinon).
   Sans `scope`, rien ne change (`org_id`, `group_id`, `account` comme avant).
@@ -209,8 +636,9 @@ premier compte connecté et peut être renommé.
   à chaque écriture (création, ajout de cible, modification, annulation…) → `403` en « Lecture seule ».
 - **Partage par groupe** (rôles : `admin` « Admin », `editor` « Peut publier », `viewer` « Lecture seule ») :
   `GET /groups/{id}/shares`, `POST /groups/{id}/shares {email, role}` (en attente jusqu'à acceptation ; déjà acceptée :
-  rôle mis à jour), `DELETE /groups/{id}/shares/{share_id}`. Le partage « tout l'espace » (`POST /shares`) reste
-  pour la compatibilité, mais n'est plus proposé.
+  rôle mis à jour), `DELETE /groups/{id}/shares/{share_id}`. L'ancienne route `POST /shares` (un compte ou « tout »)
+  reste pour la compatibilité : elle range les comptes dans un groupe « Accès de <e-mail> » partagé, jamais plus. Les
+  routes `/team…` (équipes de cm) n'existent plus.
 - **Invitations reçues** : `GET /invitations` → `[{id, group_id, group_name, group_color, role, role_label, owner,
   invited_by, accounts, created_at}]`, `POST /invitations/{id}/accept` (→ `org_id`), `POST /invitations/{id}/decline`.
 - **Profil et apparence** : `GET /profile` → `{perso_name, palette: "warm"|"ocean"|"forest", theme: "system"|"light"|"dark",
@@ -219,11 +647,11 @@ premier compte connecté et peut être renommé.
   thème. Chaque appareil garde une copie locale (affichage immédiat) et ne réapplique que si `prefs_rev` a changé
   (l'app propose alors l'icône assortie à la couleur).
 - **« À valider »** : `GET /proposals/count` → `{open, by_group: {"<group_id>": n}}` (cacher l'onglet d'un groupe à 0).
-- **Stockage** : une publication est rangée dans le Drive de l'espace du compte, donc chez son propriétaire. S'il n'a
+- **Stockage** : une publication est rangée dans le Drive du tiroir du compte, donc chez son propriétaire. S'il n'a
   pas de Drive : `409 {"code": "storage_required", "owner": "<nom>", "message"}`.
 
 ## 9. Stockage Drive (obligatoire pour publier)
-Chaque espace (perso ou équipe) range ses vidéos dans **son** Google Drive, par la même connexion que l'archivage
+Chaque personne (son tiroir) range ses vidéos dans **son** Google Drive, par la même connexion que l'archivage
 (« Connecter Google Drive », droit `drive.file` : Chapote ne voit et ne supprime que ce qu'il a créé).
 Dossier : automatique. À la connexion, Chapote crée « cm.chapote.fr » à la racine du Drive (le nom peut être
 changé, le dossier déplacé : il est suivi par son identifiant, `storage.folder_url`) et y range
@@ -307,3 +735,92 @@ Limites : `CM_MAX_UPLOAD_MB` par vidéo, nombre de publications par jour et par 
 YouTube : `YOUTUBE_DAILY_POSTS` envois par 24 h et par espace (50 par défaut), et 100 envois par jour pour tout le projet Google.
 Création de publications : `CM_DAILY_POSTS` par espace et par 24 h glissantes (150 par défaut ; seules les publications
 réellement créées comptent, pas les tentatives refusées) → au-delà, `429`.
+
+## 11. Chiffres des bilans, audience et droits musicaux (routines, 02/12/2026)
+Pour les bilans de claude-cloud (`instagram.py insights / bilan / media / boutique-stats / droits`,
+`analyse_compte.py`) sans jeton Instagram direct : cm relève les chiffres avec la connexion officielle de chaque
+compte (mode api) et les rend par les routes ci-dessous. Même authentification que le reste (cookie, ou
+`Authorization: Bearer <CM_SERVICE_TOKEN>`) ; `org_id` facultatif (section 0). Lecture seule : le rôle « Lecture
+seule » suffit ; compte inconnu, déconnecté ou hors de mon périmètre : `404` (rien n'est demandé à Instagram). Code :
+`routers/cm.py` (`list_videos`, `instagram_audience`, `instagram_copyright`), `services/instagram_service.py`
+(`media_insights`, `_extra_insights`, `online_followers`, `copyright_recent`, `copyright_view`),
+`services/platforms/instagram.py` (`sync_stats`) ; tests `api/tests/test_cm_stats_v2.py`.
+
+**Sondes** : `GET /config` → `features.stats_v2: true` (A, B, C) et `features.copyright_check: true` (D). Absentes :
+cm d'avant, garder l'ancien chemin.
+
+**A. Chiffres de chaque Reel** : `GET /videos?platform=instagram&account_id=<id cm>&days=&sort=&limit≤200&cursor=`
+(pages : en-tête `X-Next-Cursor`). Chaque vidéo : `id`, `external_id` (id du média Instagram), `url` (permalink),
+`published_at` (ISO UTC), `duration_sec`, `views`, `likes`, `comments`, `shares`, `saves`, et depuis `stats_v2` :
+- `reach` (comptes touchés), `avg_watch_ms` (temps moyen regardé d'un Reel, `ig_reels_avg_watch_time`, en
+  millisecondes), `interactions` (`total_interactions`) ; `null` = pas encore relevé ou refusé par Instagram pour ce
+  média (anciens Reels) ; toujours `null` hors Instagram ;
+- `ref` : référence du post cm qui a publié la vidéo (`"<compte>/<id>"`), `null` pour un Reel publié hors de cm ou par
+  un post d'un autre tiroir ;
+- `stats_updated_at` : dernier relevé. Relevé : chaque heure (`CM_STATS_EVERY_HOURS`), j'aime et commentaires de tous
+  les Reels (500 au plus), vues / portée / temps regardé pour 60 Reels par relevé (d'abord ceux jamais mesurés, puis
+  les 15 plus récents, puis les plus anciennement relevés) ; `POST /accounts/instagram/{id}/sync` force un relevé
+  (droit « Peut publier », 6 par heure, relevé complet 1 par heure).
+
+Filtre `external_id` : un ou plusieurs ids de médias (répété `?external_id=a&external_id=b` ou séparés par des
+virgules), 200 au plus (`400` au-delà) : les chiffres d'un Reel précis sans tout parcourir (remplace `instagram.py
+media --media-id`). `GET /videos/{id}/sheet` rend les mêmes champs par plateforme (`ref` compris, même règle du
+tiroir), et `totals.reach` / `totals.interactions`.
+
+Les chiffres en plus partent dans une requête Instagram à part (la requête principale `views,shares,saved,reach` ne
+change pas ; refusée, chaque chiffre est redemandé seul, portée comprise). `avg_watch_ms` n'est demandé que pour un
+Reel (`media_product_type` REELS) : `null` pour une vidéo du fil. Seul un refus du chiffre lui-même (erreur #100)
+compte : un chiffre refusé 20 fois de suite **pour un compte** n'est plus demandé pour ce compte pendant 24 h (les
+autres comptes ne sont pas touchés) ; trop de requêtes, panne, réseau ou permission absente ne comptent jamais (et
+pendant une limite de requêtes d'Instagram, le relevé s'arrête de demander des chiffres jusqu'au suivant).
+
+**B. Abonnés** : `GET /accounts` → compte `instagram` (et `tiktok`, `youtube`) : `stats.followers`, `stats.views`,
+`stats.likes`, `stats.videos`, `stats.updated_at`, `stats.error`, `stats.delta_followers` ; état de la connexion :
+`status` (`connected` | `expired` | `update_permissions` | `disconnected`), `needs_reconnect`, `missing_scopes`. cm
+renouvelle lui-même les jetons : plus de date d'expiration à suivre côté routine.
+
+**C. Audience (abonnés en ligne par heure)** : `GET /accounts/instagram/{id}/audience[?refresh=1]` →
+```json
+{"available": true, "account_id": 3, "metric": "online_followers", "timezone": "America/Los_Angeles",
+ "hours": {"0": 12, "1": 8, "…": 0, "23": 30}, "end_time": "2026-12-01T08:00:00+0000",
+ "days": [{"end_time": "2026-11-30T08:00:00+0000", "hours": null}, {"end_time": "…", "hours": {"0": 12}}],
+ "updated_at": "2026-12-02T10:00:00Z"}
+```
+- `hours` : dernier jour non vide rendu par Instagram (`online_followers`, période `lifetime`), heures **dans le
+  fuseau du Pacifique** (`timezone`), à convertir côté routine ; `days` : tous les jours rendus.
+- Gardé 24 h par cm ; `refresh=1` relit, pas plus d'une fois par 15 min.
+- `available: false` + `reason` : `routine` (compte sans jeton), `scope` (permission des statistiques pas donnée :
+  reconnecter), `no_data` (rien rendu : moins de 100 abonnés, compte trop récent), `unavailable` (+ `message` :
+  refusé par Instagram). `409 {code: "reconnect_required"}` : jeton refusé (compte marqué à reconnecter) ; `502
+  {code: "platform_error"}` : trop de requêtes ou panne d'Instagram.
+
+**D. Droits musicaux** : `GET /accounts/instagram/{id}/copyright?days=7` (1 à 30 ; vidéos publiées pendant ces jours,
+100 vidéos au plus, photos et carrousels non comptés ; plus que ça : les plus récentes et `truncated: true`)
+ou `?media_id=<id du média>` (une vidéo du compte, quel que soit son âge) →
+```json
+{"available": true, "account_id": 3, "days": 7, "field_refused": false, "truncated": false,
+ "checked_at": "2026-12-02T10:00:00Z",
+ "items": [{"media_id": "1801…", "permalink": "https://www.instagram.com/reel/…/", "published_at": "2026-12-01T…+0000",
+            "media_type": "VIDEO", "media_product_type": "REELS", "field_present": true, "field_refused": false,
+            "check_status": "completed", "matches_found": true,
+            "matches": [{"title": "Song", "author": "Label", "actions": ["MUTE"]}],
+            "titles": ["Song"], "actions": ["MUTE"], "muted": true, "blocked": false}]}
+```
+- Lu par cm avec son jeton : champ `copyright_check_information` de l'objet IG Media (statut du contrôle, ayants droit
+  trouvés, politique de chaque ayant droit : `MUTE` = son coupé, `BLOCK` = vidéo bloquée). `titles` = `content_title`,
+  sinon `author`, sinon « ? ».
+- `field_present: false` / `check_status: null` : Instagram ne rend pas le champ pour ce média : **pas une alerte**.
+- `field_refused: true` sur une vidéo : Instagram a refusé le champ pour elle (rendue sans : **inconnu**, ni alerte
+  ni « propre »). Sur la réponse : Instagram a refusé la liste avec ce champ ; cm l'a relue sans, puis chaque vidéo
+  seule ; refusé pour la liste ET pour chaque vidéo : plus redemandé pour ce compte pendant 24 h (liste sans le champ
+  seulement, `field_off_until`). Une panne, une limite de requêtes ou une permission absente n'est jamais présentée
+  comme « champ absent » : la route répond en erreur.
+- Gardé 10 min ; au plus 6 lectures chez Instagram par compte et par 10 min, toutes requêtes confondues (au-delà :
+  `429 {code: "too_many_requests", retry_after}` + en-tête `Retry-After`). `media_id` : chiffres seulement (`422`
+  sinon) ; média introuvable pour ce compte : `404 {code: "media_not_found"}` ; permission absente : `403
+  {code: "permission_pending"}`. Compte sans jeton : `available: false`, `reason: "routine"`. `409
+  reconnect_required`, `502 platform_error` comme en C.
+- Archiver ou supprimer la musique d'une vidéo reste impossible par l'API : à faire à la main dans l'app.
+- Correspondance avec `instagram.py droits` : `controle` ← `check_status` (`"inconnu (champ absent)"` si
+  `field_present` est faux), `correspondances` ← `matches_found`, `titres` ← `titles`, `actions`, `sourdine` ← `muted`,
+  `bloquee` ← `blocked`, `publie_le` ← `published_at`.

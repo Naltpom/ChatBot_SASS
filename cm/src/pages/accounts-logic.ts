@@ -2,21 +2,21 @@
 // groupes) viennent du module partagé (src/core, copie de shared/cm-core) ; ici seulement ce qui est propre au site.
 import type { Platform } from '../api'
 import { PLATFORM_ORDER } from '../core/accounts.ts'
+import { configEnabled, platformDef, type ConfigFlag } from '../core/platforms.ts'
 
 export * from '../core/accounts.ts'
 
-/** Connexion possible d'après /config. */
-export function connectEnabled(config: { tiktok?: boolean; youtube?: boolean; instagram_api?: boolean; threads?: boolean; facebook?: boolean } | null | undefined, p: Platform): boolean {
-  if (!config) return false
-  return (p === 'instagram' ? config.instagram_api : config[p]) ?? false
+/** Connexion possible d'après /config (drapeau de la plateforme dans le registre commun). */
+export function connectEnabled(config: Partial<Record<ConfigFlag, boolean>> | null | undefined, p: Platform): boolean {
+  return configEnabled(config, p)
 }
-/** Plateformes proposées à la connexion : Threads et Facebook seulement quand /config les ouvre (les autres sont
- *  toujours listées, grisées si le module est éteint). */
+/** Plateformes proposées à la connexion : les optionnelles (`optIn` : Threads, Facebook) seulement quand /config les
+ *  ouvre (les autres sont toujours listées, grisées si le module est éteint). */
 export function connectChoices(config: Parameters<typeof connectEnabled>[0]): Platform[] {
-  return PLATFORM_ORDER.filter(p => (p === 'threads' || p === 'facebook' ? connectEnabled(config, p) : true))
+  return PLATFORM_ORDER.filter(p => (platformDef(p).optIn ? connectEnabled(config, p) : true))
 }
-/** Pastilles de filtre par plateforme (planning, vidéos) : TikTok, YouTube, Instagram toujours ; Threads et Facebook
- *  seulement avec un compte de cette plateforme. */
+/** Pastilles de filtre par plateforme (planning, vidéos) : TikTok, YouTube, Instagram toujours ; les optionnelles
+ *  (Threads, Facebook) seulement avec un compte de cette plateforme. */
 export function chipPlatforms(accounts: { platform: Platform }[]): Platform[] {
-  return PLATFORM_ORDER.filter(p => (p !== 'threads' && p !== 'facebook') || accounts.some(a => a.platform === p))
+  return PLATFORM_ORDER.filter(p => !platformDef(p).optIn || accounts.some(a => a.platform === p))
 }

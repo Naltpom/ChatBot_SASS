@@ -30,6 +30,7 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmProposal, CmSource, CmTarget, CmVideo, CmPost
 from src.services import cm_access
+from src.services import platforms
 
 PARIS = ZoneInfo("Europe/Paris")
 EDIT_ROLES = ("admin", "editor")
@@ -253,36 +254,16 @@ def links(p: CmProposal, user_id: int) -> list[dict]:
 
 
 async def _account_tenant(db, ref) -> tuple[Optional[int], Optional[int]]:
-    model = cm_access.MODELS[ref.platform]
+    model = platforms.get(ref.platform).model
     acc = await db.get(model, ref.id)
     return (acc.organization_id, acc.owner_user_id) if acc else (None, None)
 
 
 def _clean_options(platform: str, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
     o = {k: v for k, v in (o or {}).items() if v is not None}
-    if platform == "tiktok":
-        out = {"mode": "direct"}
-        for k in ("privacy_level", "allow_comment", "allow_duet", "allow_stitch", "caption", "title", "cover_timestamp_ms"):
-            if k in o:
-                out[k] = o[k]
-        if ai is not None:
-            out["is_aigc"] = bool(ai)
-        return out
-    if platform == "youtube":
-        out = {"privacy_status": o.get("privacy_status") or "public", "category_id": str(o.get("category_id") or "10")}
-        for k in ("title", "description", "tags"):
-            if k in o:
-                out[k] = o[k]
-        if kids is not None:
-            out["made_for_kids"] = bool(kids)
-        if ai is not None:
-            out["synthetic_media"] = bool(ai)
-        return out
-    out = {"share_to_feed": bool(o.get("share_to_feed", True))}
-    for k in ("caption", "thumb_offset_ms"):
-        if k in o:
-            out[k] = o[k]
-    return out
+    # Plateforme inconnue : forme Instagram (ancienne branche « sinon », défaut de PlatformAdapter), comme avant.
+    adapter = platforms.find(platform) or platforms.get("instagram")
+    return adapter.assistant_draft_options(o, kids, ai)
 
 
 async def create_draft(db, user, refs, consent, video_id: int = 0, accounts: list[str] | None = None, when: str = "",
@@ -316,6 +297,8 @@ async def create_draft(db, user, refs, consent, video_id: int = 0, accounts: lis
         if await _account_tenant(db, r) != (src.organization_id, src.owner_user_id):
             raise DraftError(f"{r.alias} n'appartient pas à la même personne que cette vidéo : une publication ne réunit que des comptes du même propriétaire.",
                              "other_space")
+    # Questions obligatoires gardées littérales (contrat du registre, cm_assistant_drafts:319) : textes adressés à
+    # l'IA propres à YouTube (made_for_kids) puis à TikTok (privacy_level), dans cet ordre.
     if any(r.platform == "youtube" for r in chosen) and made_for_kids is None:
         raise DraftError("YouTube demande si la vidéo est conçue pour les enfants (made_for_kids : true ou false). "
                          "Demandez-le à l'utilisateur.", "kids_required")

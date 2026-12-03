@@ -6,10 +6,10 @@ const TITLES: [string, string][] = [
   ['/nouvelle', 'Nouvelle publication'],
   ...SECTIONS.map(s => [`/reglages/${s.id}`, s.short ?? s.label] as [string, string]),
   ['/reglages', 'Réglages'], ['/planning', 'Planning'], ['/stats', 'Stats'], ['/videos', 'Stats'],
-  ['/commentaires', 'Commentaires'], ['/a-valider', 'À valider'], ['/comptes', 'Comptes'], ['/partage', 'Partage'],
+  ['/commentaires/etiquettes', 'Étiquettes'], ['/commentaires', 'Commentaires'], ['/brouillons', 'Brouillons'], ['/a-valider', 'Brouillons'], ['/comptes', 'Mes réseaux'], ['/partage', 'Partage'],
   ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
-  ['/admin/beta', 'Bêta et lancement'], ['/admin/user-stories', 'User stories'],
+  ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'], ['/admin/proto-cut', 'Proto Cut'],
   ['/admin', 'Administration'],
 ]
 const under = (path: string, p: string) => path === p || path.startsWith(`${p}/`)
@@ -27,6 +27,7 @@ export function pageTitle(path: string, superadmin = true): string | null {
 export function backTo(path: string, superadmin = true): string | null {
   if (path === '/nouvelle') return '/planning'
   if (path.startsWith('/reglages/')) return '/reglages'
+  if (under(path, '/commentaires/etiquettes')) return '/commentaires'
   if (path.startsWith('/admin/')) {
     if (!superadmin) return null
     // Éditeur d'un élément (/admin/user-stories/12) : retour à sa liste ; rubrique : retour au tableau de bord.
@@ -59,7 +60,7 @@ export function badgeKeys(_desktop?: boolean): (keyof Waiting)[] {
 /** Pages où le Drive compte (publier, préparer, ranger des vidéos, comptes) : seules à montrer le bandeau ou la
  *  fenêtre « Connecter votre Google Drive ». Ailleurs (Réglages, Aide, Partage, Administration…), rien. Même
  *  règle dans l'app (mobile/src/lib/nav-logic.ts, `drivePromptHere`). */
-const DRIVE_PAGES = ['/planning', '/nouvelle', '/brouillon', '/a-valider', '/bibliotheque', '/comptes']
+const DRIVE_PAGES = ['/planning', '/nouvelle', '/brouillon', '/brouillons', '/a-valider', '/bibliotheque', '/comptes']
 export function driveMatters(path: string): boolean {
   return path === '/' || DRIVE_PAGES.some(p => under(path, p))
 }

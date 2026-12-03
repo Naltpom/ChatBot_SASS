@@ -1,25 +1,29 @@
 // Commentaires et messages de tous les comptes, au même endroit. Filtrés par la barre de comptes.
-// - À traiter : répondre, réponse privée (Instagram, Facebook), masquer, ignorer ; recherche et tri par l'API.
+// - À traiter : répondre, réponse privée (Instagram, Facebook), masquer, « Lu » ; en fil, par vidéo ou un par un
+//   (components/InboxViews.tsx) ; recherche et tri par l'API. Étiquettes ouvertes (docs/CM_FLAGS.md) : 4e vue
+//   « Trier » (components/InboxSort.tsx) et lien vers /commentaires/etiquettes. « Masquer les traités MCP » (fonction
+//   `agent_status`) : seulement les commentaires qu'aucun agent (routine, MCP) n'a encore traités, gardé sur l'appareil.
 // - Mot-clé : réponses automatiques (components/KeywordRules.tsx) : qui écrit BETA, SHEET… reçoit le message
 //   en privé puis une réponse publique ; sinon la liste des personnes à contacter, une ligne par personne.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (fenêtre de 24 h imposée par Meta).
 // Sans la permission de la plateforme, l'écran le dit au lieu d'échouer en silence.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CommentCard } from '../components/CommentCard'
+import { InboxByVideo, InboxFeed, InboxOneByOne } from '../components/InboxViews'
+import { InboxSort } from '../components/InboxSort'
+import { useFlagsOn } from '../components/Flags'
 import { KeywordRules } from '../components/KeywordRules'
 import {
-  ApiError, getCommentsPage, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
-  type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount,
+  ApiError, DM_DEFAULT, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
+  type Conversation, type DmMessage, type DmPlatform, type InboxAccount,
 } from '../api'
-import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
 import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { NoAccount } from '../components/NoAccount'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
+import { can, CM_PLATFORMS, isPlatformWith, PLATFORM_IDS } from '../platforms'
 
 type Tab = 'todo' | 'keyword' | 'messages'
-const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
 
 function errText(e: unknown) {
   const ae = e as ApiError
@@ -38,56 +42,56 @@ function Notices({ accounts }: { accounts: InboxAccount[] }) {
   )
 }
 
-function Todo({ canEdit }: { canEdit: boolean }) {
-  const { scope } = useSession()
-  const [st, setSt] = useState('todo')
-  const list = useListState<'recent' | 'likes'>('recent', () => 'desc', 'c')
-  const opts = { status: st, q: list.q || undefined, sort: list.sort, order: list.order }
-  const first = useLoad(s => getCommentsPage(s, opts), [st, list.q, list.sort, list.order])
-  const pages = useMorePages(first.data, cursor => getCommentsPage(scope, { ...opts, cursor }), [scope, st, list.q, list.sort, list.order])
-  const [changed, setChanged] = useState<Record<number, Comment | null>>({})
-  const items = (pages.items || []).map(c => (c.id in changed ? changed[c.id] : c)).filter(Boolean) as Comment[]
-  const shown = st === 'todo' ? items.filter(c => c.status === 'new' || c.pending) : items
+type View = 'feed' | 'videos' | 'one' | 'sort'
+const VIEW_KEY = 'cm-comments-view'
+const AGENT_KEY = 'cm-comments-hide-agent'
+
+/** À traiter : le fil, par vidéo, un par un (components/InboxViews.tsx) ou « Trier » (étiquettes, fonction ouverte
+ *  seulement : components/InboxSort.tsx). La vue choisie est gardée sur l'appareil. */
+function Todo({ canEdit, total, onRead }: { canEdit: boolean; total: number | null; onRead: () => void }) {
+  const flagsOn = useFlagsOn()
+  const [saved, setViewState] = useState<View>(() => {
+    try { const v = localStorage.getItem(VIEW_KEY); return v === 'videos' || v === 'one' || v === 'sort' ? v : 'feed' } catch { return 'feed' }
+  })
+  const view: View = saved === 'sort' && !flagsOn ? 'feed' : saved
+  const setView = (v: View) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* stockage indisponible */ } }
+  // « Masquer les traités MCP » : agent=todo (GET /inbox/comments, /inbox/videos, « Tout marquer comme lu »).
+  const agentOn = useSession().config?.features?.agent_status === true
+  const [hideAgent, setHideAgentState] = useState(() => { try { return localStorage.getItem(AGENT_KEY) === '1' } catch { return false } })
+  const setHideAgent = (v: boolean) => { setHideAgentState(v); try { localStorage.setItem(AGENT_KEY, v ? '1' : '0') } catch { /* stockage indisponible */ } }
+  const agent = agentOn && hideAgent && view !== 'sort' ? 'todo' as const : undefined
   return (
     <>
-      <div className="listbar">
-        <SearchBox value={list.input} onChange={list.setInput} label={t('Rechercher (texte, pseudo, vidéo)')} />
-        <select className="select select-sm" aria-label={t('Afficher')} value={st} onChange={e => setSt(e.target.value)}>
-          {STATUS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
-        </select>
-        <span className="sortctl"><SortControl list={list} options={[['recent', t('Date')], ['likes', t('J’aime')]]} /></span>
+      <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Seg<View> value={view} onChange={setView} label={t('Affichage')}
+             options={[['feed', t('Fil')], ['videos', t('Par vidéo')], ['one', t('Un par un')], ...(flagsOn ? [['sort', t('Trier')] as [View, string]] : [])]} />
+        {agentOn && view !== 'sort' && (
+          <label className="check small" style={{ minHeight: 0, paddingTop: 0 }} title={t('« Traité MCP » : un agent (routine, assistant) a déjà traité le commentaire, sans changer son statut.')}>
+            <input type="checkbox" checked={hideAgent} onChange={e => setHideAgent(e.target.checked)} />
+            <span>{t('Masquer les traités MCP')}</span>
+          </label>
+        )}
       </div>
-      <LiveCount n={shown.length} more={!!pages.next} what={t('commentaires')} />
-      {first.error && <Msg kind="err">{first.error}</Msg>}
-      {!first.data && first.loading && <Skeleton h={90} n={4} />}
-      {first.data && shown.length === 0 && (
-        <Empty title={st === 'todo' ? t('Rien à traiter') : t('Aucun commentaire')} icon="comment">
-          {list.q ? t('Rien ne correspond à « {q} ».', { q: list.q }) : t('Les nouveaux commentaires de vos vidéos arrivent ici.')}
-        </Empty>
-      )}
-      {/* Un fil, du plus récent au plus ancien : plateforme, compte, vidéo, auteur, date et message sur chaque carte. */}
-      {shown.length > 0 && (
-        <div className="cfeed">
-          {shown.map(c => <CommentCard key={c.id} c={c} feed canEdit={canEdit} onChanged={n => setChanged(m => ({ ...m, [c.id]: n }))} />)}
-        </div>
-      )}
-      <div ref={pages.sentinel} />
-      {pages.busy && <Skeleton h={70} />}
+      {view === 'feed' && <InboxFeed canEdit={canEdit} total={total} onRead={onRead} agent={agent} />}
+      {view === 'videos' && <InboxByVideo canEdit={canEdit} onRead={onRead} agent={agent} />}
+      {view === 'one' && <InboxOneByOne canEdit={canEdit} onRead={onRead} agent={agent} />}
+      {view === 'sort' && <InboxSort canEdit={canEdit} />}
     </>
   )
 }
 
 function Messages({ accounts }: { accounts: InboxAccount[] }) {
   const { orgOf } = useSession()
-  // Comptes Instagram puis Pages Facebook (Messenger) ; choisis par « plateforme:id ».
-  const ig = accounts.filter(a => a.platform === 'instagram' || a.platform === 'facebook')
-    .sort((a, b) => (a.platform === b.platform ? 0 : a.platform === 'instagram' ? -1 : 1))
+  // Comptes à messages privés (capacité `dm` : Instagram puis Pages Facebook / Messenger, ordre du registre) ;
+  // choisis par « plateforme:id ».
+  const ig = accounts.filter(a => can(a.platform, 'dm'))
+    .sort((a, b) => PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform))
   const keyOf = (a: InboxAccount) => `${a.platform}:${a.id}`
   const first = ig.find(a => a.messages) ?? ig[0]
   const [acc, setAcc] = useState<string | null>(first ? keyOf(first) : null)
   const current = ig.find(a => keyOf(a) === acc)
-  const dm: DmPlatform = current?.platform === 'facebook' ? 'facebook' : 'instagram'
-  const fb = dm === 'facebook'
+  const dm: DmPlatform = current && isPlatformWith(current.platform, 'dm') ? current.platform : DM_DEFAULT
+  const dmUi = CM_PLATFORMS[dm].dm
   const org = current ? orgOf(current.platform, current.id) : null
   const convs = useLoad(() => (current?.messages ? getConversations(org, current.id, dm) : Promise.resolve(null as Conversation[] | null)), [acc, current?.messages])
   const [open, setOpen] = useState<Conversation | null>(null)
@@ -135,7 +139,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
   }, [acc, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!ig.length) return <Empty title={t('Aucun compte Instagram ni Page Facebook')} icon="comment">{t('Les messages privés concernent Instagram et les Pages Facebook (Messenger).')}</Empty>
   // Facebook : `with` est un nom affiché (pas de @).
-  const who = (c: Conversation) => (fb ? c.with : `@${c.with}`)
+  const who = (c: Conversation) => (dmUi?.at ? `@${c.with}` : c.with)
   return (
     <div className="col" style={{ gap: 12 }}>
       {ig.length > 1 && (
@@ -184,12 +188,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
               <button className="btn btn-primary" disabled={!text.trim() || sending}>{sending ? t('Envoi…') : t('Envoyer')}</button>
             </form>
           ) : (
-            fb ? (
-              <p className="small muted" style={{ margin: 0 }}>{t('Messenger n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne. Répondez depuis la boîte de réception de la Page.')}</p>
-            ) : (
-              <p className="small muted" style={{ margin: 0 }}>{t('Instagram n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.')}
-                {open.with && <> <a href={`https://ig.me/m/${open.with}`} target="_blank" rel="noreferrer">{t('Écrire depuis Instagram')}</a></>}</p>
-            )
+            dmUi && <dmUi.Closed with={open.with} />
           ))}
         </section>
       )}
@@ -200,6 +199,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
 export default function Comments() {
   const { accounts: mine, accountsReady } = useSession()
   const { canEdit } = useRole()
+  const flagsOn = useFlagsOn()
   // ?vue=messages (notification d'un message privé) ouvre directement l'onglet Messages.
   const [params] = useSearchParams()
   const vue = params.get('vue')
@@ -218,12 +218,12 @@ export default function Comments() {
       setSyncMsg(r.comments > 1 ? t('{n} commentaires relus.', { n: r.comments }) : t('{n} commentaire relu.', { n: r.comments }))
     } catch (e) { setSyncMsg(errText(e)) }
   }
-  // Rien à lire : aucun compte, ou seulement TikTok (aucune API de commentaires). La page le dit, sans onglets ni
-  // recherche qui ne serviraient à rien.
-  const nothing = accountsReady && (!mine.length ? 'none' : mine.every(a => a.platform === 'tiktok') ? 'tiktok' : null)
+  // Rien à lire : aucun compte, ou seulement des comptes sans commentaires par l'API (capacité `comments` : TikTok,
+  // seul dans ce cas, d'où le texte qui le nomme). La page le dit, sans onglets ni recherche qui ne serviraient à rien.
+  const nothing = accountsReady && (!mine.length ? 'none' : mine.every(a => !can(a.platform, 'comments', true)) ? 'no_api' : null)
   if (nothing) return (
     <>
-      <div className="page-head"><div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer un lien par mot-clé.')}</p></div></div>
+      <div className="page-head"><div><h1>{t('Commentaires')}</h1></div></div>
       {nothing === 'none' ? (
         <NoAccount title={t('Connectez un compte pour recevoir vos commentaires')} icon="comment">
           {t('Cette page rassemble les commentaires et les messages de vos publications YouTube, Instagram, Threads et Facebook, pour y répondre au même endroit.')}
@@ -238,14 +238,17 @@ export default function Comments() {
   return (
     <>
       <div className="page-head">
-        <div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer un lien par mot-clé.')}</p></div>
-        <button type="button" className="btn btn-sm" onClick={sync}><Icon name="refresh" size={16} />{t('Relire')}</button>
+        <div><h1>{t('Commentaires')}</h1></div>
+        <div className="row-nw" style={{ gap: 8 }}>
+          {flagsOn && <Link className="btn btn-sm btn-ghost" to="/commentaires/etiquettes"><Icon name="tag" size={16} />{t('Étiquettes')}</Link>}
+          <button type="button" className="btn btn-sm" onClick={sync}><Icon name="refresh" size={16} />{t('Relire')}</button>
+        </div>
       </div>
       {syncMsg && <Msg>{syncMsg}</Msg>}
       {accounts.data && <Notices accounts={accounts.data} />}
       <Seg<Tab> value={tab} onChange={setTab} label={t('Vue')}
            options={[['todo', t('À traiter')], ['keyword', t('Mot-clé')], ['messages', t('Messages')]]} />
-      {tab === 'todo' && <Todo canEdit={canEdit} />}
+      {tab === 'todo' && <Todo canEdit={canEdit} total={accounts.data ? accounts.data.reduce((n, a) => n + (a.new || 0), 0) : null} onRead={accounts.reload} />}
       {tab === 'keyword' && <KeywordRules canEdit={canEdit} />}
       {tab === 'messages' && accounts.data && <Messages accounts={accounts.data} />}
     </>

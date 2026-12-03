@@ -1,0 +1,148 @@
+# Proto Cut — une vidéo longue → des clips verticaux (prototype, admin)
+
+`cm.chapote.fr/admin/proto-cut`, superadmins seulement (2FA comme toute l'administration). Sert à faire des démos à
+des créateurs avant de décider d'un vrai produit. Domaine isolé : `api/src/protocut/` (API + traitement),
+`cm/src/protocut/` (pages), aucune table en base, aucun réglage dans `core/config.py`.
+
+## Chaîne
+
+1. **Recherche** : YouTube via yt-dlp (sans clé d'API), triée par vues, filtre Creative Commons par défaut, durée et
+   date ; ou un lien collé (YouTube, archive.org, Vimeo… ~1 800 sites) ; ou un fichier importé depuis le téléphone
+   (morceaux de 9 Mo : le nginx de cm limite les requêtes à 10 Mo).
+2. **Fiche** : vues, j'aime, licence, chapitres et courbe « moments les plus revus » (heatmap YouTube, pics repérés).
+3. **Téléchargement** (1080p max) → **transcription Whisper** (faster-whisper, CPU, int8, mots horodatés ; modèle
+   `base` par défaut, ~15× le temps réel sur 4 cœurs).
+4. **Sélection** : Claude (clé Anthropic posée dans l'onglet Réglages, chiffrée par `ENCRYPTION_KEY`, jamais renvoyée ;
+   Opus 5.5 par défaut, sorties structurées, transcription en cache pour les nouvelles sélections) choisit N clips
+   (accroche, idée complète, pics d'audience) ; sans clé : fenêtres autour des pics. Chaque clip est recalé sur les phrases.
+5. **Rendu** ffmpeg : recadrage 9:16 qui suit le visage (OpenCV, plans fixes comme un cadreur), fond flou, ou centre ;
+   sous-titres mot à mot (ASS : Karaoké, Pop, Sobre, police Montserrat ExtraBold OFL incluse) ; accroche 3 s en haut.
+6. **HyperFrames** (HeyGen, Apache-2.0) : `hyperframes.zip` par clip (vidéo sans texte + composition HTML/GSAP des
+   sous-titres et de l'accroche), fabriqué à la première demande, pour retoucher puis `npx hyperframes render`.
+
+Chaque projet tourne dans un **processus à part** (`python -m src.protocut.worker`, `nice 10`), un seul à la fois
+(verrou de fichier) ; « Relancer » reprend à l'étape ratée. Retouche d'un clip (bornes, accroche, style, cadrage) =
+nouveau rendu de ce clip seul ; « Clip à la main » se choisit phrase par phrase dans la transcription.
+
+## Éditeur avant rendu (« Je valide les moments avant le rendu », par défaut)
+
+Après la sélection, le projet s'arrête « À valider » (notification « Moments à valider ») : rien n'est rendu. L'éditeur montre
+une copie légère de la vidéo (`proxy.mp4`, 640 px, faite au téléchargement), la frise de toute la vidéo (courbe d'audience,
+moments en bandes : étirer, déplacer, « Ajouter ici »), une frise de détail (±20 s, mots de la transcription, bornes calées sur
+les mots), et un aperçu 9:16 dessiné en direct avec l'accroche, les sous-titres mot à mot et les zones des applis.
+Cadrage par moment : visage (au rendu), cadre fixe (glisser le cadre), cible (toucher la personne : suivie au rendu par
+`reframe.track_object`, voir « Suivi » plus bas), fond flou. Enregistré tout seul (`PUT /jobs/{id}/draft`) ; « Créer les clips » (`POST /finalize`)
+lance le rendu. Sur un projet fini, « Ajuster les moments » (`POST /review`) rouvre l'éditeur : seuls les moments changés
+sont rendus à nouveau. « Programmer » sur un clip ouvre « Nouvelle publication » avec la vidéo, le titre et la légende.
+
+## Emplacement des sous-titres
+
+Réglages : bas des sous-titres, marges, haut de l'accroche, sur une image 9:16 avec les zones recouvertes par TikTok,
+Reels et Shorts (approximations) ; réglable aussi par moment dans l'éditeur.
+
+## Modèles et coûts
+
+Un modèle par outil (Réglages) : **sélection des moments** (Opus 5.5 par défaut : lit toute la transcription) et **idées
+de consignes** (Haiku 5.5 par défaut : petite tâche) ; le modèle de la sélection se change aussi au lancement d'un projet.
+Chaque appel est relevé (`costs.jsonl` : modèle, jetons d'entrée / sortie / cache, coût en $ aux prix publics) et rattaché à
+son projet : coût par projet (page du projet) et total par modèle, par outil et par jour (Réglages → Dépenses IA).
+
+## Reprise après un redémarrage
+
+Un déploiement redémarre l'API et tue le processus d'un projet en cours. Chaque worker de l'API regarde toutes les minutes les
+projets « en cours » sans signe de vie depuis 2 min et les relance à leur étape (étapes finies gardées ; une nouvelle
+sélection déjà remise à zéro continue sans rappeler Claude) ; 3 reprises au plus, puis erreur. L'import depuis le téléphone
+patiente pendant la coupure (jusqu'à ~5 min) et reprend à l'octet reçu (`GET /uploads/{id}`).
+
+## Notifications
+
+Type « Proto Cut : projets » du catalogue (superadmins, Réglages → Notifications) : projet lancé, bloqué (avec la raison),
+repris après un redémarrage, clips prêts ; cloche, téléphone et navigateur de la personne qui a lancé le projet
+(`api/src/protocut/notify.py`). Lien direct vers la page du projet.
+
+## Lien + fichier
+
+Sur la fiche d'une vidéo, « J'ai déjà le fichier de cette vidéo » : la vidéo téléchargée ailleurs sert de source, la fiche
+YouTube (vues, courbe d'audience, idées) est gardée.
+
+## Données
+
+Volume `proto_cut` monté sur `PROTO_CUT_DIR=/app/proto_cut` : `settings.json`, `jobs/<id>/` (source, transcript.json,
+analysis.json, clips/<cid>/clip.mp4, poster.jpg, hyperframes.zip, log.txt), `models/` (Whisper). Les 40 projets les
+plus récents sont gardés (`PROTO_CUT_KEEP_JOBS`). Autres variables : `PROTO_CUT_MAX_MIN` (90), `PROTO_CUT_MAX_UPLOAD_MB` (2048).
+
+## YouTube depuis le serveur : relais par le PC
+
+YouTube refuse souvent les IP de serveurs (« confirmez que vous n'êtes pas un robot »), pas une connexion de particulier.
+**Relais par mon PC** (Réglages) : le serveur de voix du PC de Nathan (dépôt claude-cloud, `scripts/relais_video.py`, routes
+`/relais/…` derrière son tunnel) télécharge avec yt-dlp, Proto Cut récupère le fichier puis le fait effacer. Adresse du PC +
+jeton dédié (`python3 scripts/relais_video.py jeton` sur le PC), chiffré ici. Par défaut le PC ne sert que quand YouTube refuse
+le serveur (fiche et téléchargement) ; « Toujours télécharger par le PC » le force. Sur le PC, une fois :
+`.venv-qwen\Scripts\pip install -U "yt-dlp[default]" deno`, puis relancer le serveur de voix.
+
+## Autres solutions
+
+YouTube demande souvent aux IP de serveurs de « confirmer qu'on n'est pas un robot ». Réglages → Accès à YouTube :
+cookies.txt d'un compte dédié et/ou proxy (chiffrés). Sinon : lien d'un autre site ou import du fichier.
+Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence affichée partout, rien n'est publié d'ici.
+
+## Tests
+
+`api/tests/test_protocut.py` (sans base ni réseau) et `cm/src/protocut/logic.test.ts`.
+
+## Mise en page par calques (cadrage « compose », 02/12/2026)
+
+Un moment peut être composé en calques au lieu d'un simple recadrage : `clip.layout = "compose"` + `clip.composition`
+(format dans `api/src/protocut/compose.py`) : un fond (flou, image, couleur) puis des zones de la vidéo (`src`) posées sur
+l'image verticale (`dst`), dans l'ordre d'empilement ; formes carré / arrondi / rond, bordure, fenêtre d'affichage
+(`start`/`end` depuis le début du moment) et effets d'entrée / sortie (net, fondu, glissé, rebond), zoom, taille suivie
+et formes libres (ci-dessous). Sous-titres et accroche toujours au-dessus.
+
+- **Modèles** : plein cadre, tête en haut / en bas, incrustation ronde, duo, fond flou au centre
+  (`POST /jobs/{id}/clips/{cid}/template`, la tête placée sur le visage le plus grand du moment).
+- **Suivi** : `POST /jobs/{id}/track` → `reframe.track_object(video, start, end, t0, box, fps=8)` sur la copie légère
+  (images de 360 px décodées par ffmpeg, 8 par seconde, vers l'avant puis vers l'arrière depuis t0). Si la zone contient
+  un visage (YuNet), le visage est détecté à chaque image et relié au précédent (place prévue, taille voisine) : la zone
+  garde sa place et sa taille par rapport à lui ; sinon VitTrack (réseau siamois d'opencv_zoo : place, taille, score)
+  contrôlé par le flot optique (Lucas-Kanade) et par la ressemblance avec l'élément du départ ; sans le modèle : flot
+  optique + corrélation. Perdu plus d'1 s (disparu, sorti de l'image) : le suivi s'arrête de ce côté. Trajectoire lissée
+  sans retard, trous bouchés, gardée dans l'image. Rend `{"points": [[t_abs, cx, cy, w, h], …], "window": [t1, t2] | None,
+  "quality": 0-1, "method": "face"|"vit"|"flow"|"none"}` (centre et taille de la zone en parts de l'image ; la forme de
+  la zone tracée est gardée, seule son échelle suit l'élément). Le calque n'apparaît que dans la fenêtre (rebond à
+  l'entrée, fondu à la sortie) ; `montage.fill_tracks` laisse le calque fixe si `quality` < 0,3. ~0,05 s de calcul par
+  seconde de vidéo pour un visage, ~0,1 s sinon (4 cœurs). Modèles dans `api/src/protocut/models/` : YuNet
+  (`face_detection_yunet_2023mar.onnx`, 227 Ko, MIT) et VitTrack (`object_tracking_vittrack_2023sep.onnx`, 698 Ko,
+  Apache-2.0), d'opencv_zoo, licences à côté.
+- **Ce qui bouge** : `reframe.detect_candidates(video, start, end, t=None, max_items=6)` → `[{"kind": "face"|"person"|"motion",
+  "label": "Visage"|"Personne"|"Objet en mouvement" (+ « (gauche) », « (centre) », « (droite) » s'il y en a plusieurs),
+  "t": instant absolu, "box": {x, y, w, h}, "score": 0-1, "motion": 0-1}]` : visages (YuNet, les plus présents et les plus
+  grands d'abord), personnes (HOG d'OpenCV), régions qui bougent vraiment (mouvement de la caméra compensé par une
+  affine estimée sur le flot optique, différence avec l'image d'avant et celle d'après, régions reliées dans le temps,
+  classées par énergie × présence ; un panoramique seul ne donne rien). Boîtes à l'instant `t` s'il est donné, sinon là où
+  l'élément est le plus visible : la boîte et son `t` se passent tels quels à `track_object`. `reframe.motion_heatmap(video,
+  start, end, grid=(16, 9))` : 9 lignes de 16 valeurs 0-1 (mouvement propre cumulé), pour une surimpression. ~1 s pour
+  un moment de 10 s, ~2 s pour 60 s.
+- **Zoom et taille suivie** (champs du calque) : `zoom` (0,5 à 4, 1 par défaut : > 1 grossit le centre de la zone, < 1
+  prend plus large, gardé dans l'image) ; `follow_size` (faux par défaut : vrai = la zone suit la taille de l'élément
+  suivi, l'élément garde la même taille à l'écran quand il s'approche ou s'éloigne). Zone prise à l'instant t
+  (`compose.taken_area`, à refaire à l'identique dans l'aperçu) :
+  1. `cw = src.w × largeur source`, `ch = src.h × hauteur source` ; rapport de la place `a = (dst.w × 1080) / (dst.h × 1920)` ;
+     si `cw / ch > a` alors `cw = ch × a`, sinon `ch = cw / a` (« cover » : la zone vue est centrée dans src) ;
+  2. `k = follow_size ? clamp(√(w(t)·h(t) / (w(t_ref)·h(t_ref))), 0,25, 4) : 1`, avec `t_ref = track.t` et `w`, `h`
+     interpolés linéairement entre les points (constants hors des bornes ; points à 3 valeurs → k = 1) ;
+  3. `aw = cw × k / zoom`, `ah = ch × k / zoom` ; si `aw` > largeur source, tout est réduit d'autant, puis pareil pour la hauteur ;
+  4. centre = point suivi interpolé à t (`cx × largeur`, `cy × hauteur`), sinon centre de src ; `x = clamp(centre_x − aw/2,
+     0, largeur − aw)`, idem pour y ; la zone (aw × ah) remplit la place dst.
+  Rendu : taille fixe → `crop` dont x et y sont des expressions de t (trajectoire simplifiée à 100 points au plus,
+  0,5 px près) ; taille suivie → la plus grande zone du moment est prise en fenêtre fixe autour de l'élément, puis
+  `zoompan` (30 images/s) y prend la zone de chaque image (ffmpeg 5.1 : `crop` n'a qu'une taille fixe).
+- **Formes libres** : `shape` = `"free"` + `path` = `[[x, y], …]` (3 à 200 points, parts 0-1 **de la boîte dst** : le
+  contour du masque dans la place) ; masque lissé (tracé 4× puis réduit), bordure qui suit le contour (à l'intérieur) ;
+  contour absent ou invalide → `"round"`. `compose.layer_extras(layer)` et `compose.clean_points(points)` vérifient ces
+  champs et les points à 5 valeurs côté API.
+- **Montage par l'IA** : `montage.py` (5 images du moment, visages, transcription → Claude, modèle `model_montage`,
+  Sonnet par défaut) ; `POST /jobs/{id}/clips/{cid}/montage` (bouton « Proposer un montage » de l'éditeur) et, avec
+  `montage_auto` (réglage), chaque moment arrive déjà monté après la sélection. Coût relevé sous l'outil « montage ».
+- **Éditeur** (`cm/src/protocut/Compose.tsx`) : zone prise réglée sur l'image source, place réglée sur l'aperçu 9:16
+  (dessiné en direct comme le rendu), « Ajouter une zone » se trace sur l'image ; calques réordonnés par ↑/↓.
+- Le brouillon s'enregistre même incomplet ; « Créer les clips » refuse un cadrage « cible » sans cible ou « calques » sans calque.

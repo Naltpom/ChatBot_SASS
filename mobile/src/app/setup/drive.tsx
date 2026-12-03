@@ -8,9 +8,9 @@ import { View } from 'react-native'
 import { getStorages, type DriveStorage } from '../../lib/api'
 import { t } from '../../lib/i18n'
 import { STEPS } from '../../lib/onboarding'
-import { useRole, useSession } from '../../lib/session'
+import { useSession } from '../../lib/session'
 import { connectDrive } from '../../features/storage'
-import { StepHeader, StickyFooter, useSetupOrg } from '../../features/steps'
+import { StepHeader, StickyFooter } from '../../features/steps'
 import { StepProgress } from '../../ui/Progress'
 import { Button, Card, Field, H1, Icon, Msg, Row, Screen, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
@@ -21,16 +21,14 @@ export default function SetupDrive() {
   const router = useRouter()
   const { c } = useTheme()
   const { refresh } = useSession()
-  const org = useSetupOrg()
-  const { canAdmin } = useRole()
   const [list, setList] = useState<DriveStorage[] | null>(null)
   const [name, setName] = useState('')
   const [err, setErr] = useState<string | null>(null)
-  const load = useCallback(() => { getStorages(org).then(r => setList(r.storages || [])).catch(() => setList([])) }, [org])
+  const load = useCallback(() => { getStorages(null).then(r => setList(r.storages || [])).catch(() => setList([])) }, [])   // mon Drive
   useFocusEffect(load)
   const connect = async () => {
     setErr(null)
-    try { await connectDrive(org, name.trim() || undefined); await refresh(); load() } catch (e: any) { setErr(e?.message || t('Connexion impossible')) }
+    try { await connectDrive(null, name.trim() || undefined); await refresh(); load() } catch (e: any) { setErr(e?.message || t('Connexion impossible')) }
   }
   const main = list?.[0]
   const folder = name.trim() ? `${ROOT} — ${name.trim()}` : ROOT
@@ -39,8 +37,7 @@ export default function SetupDrive() {
     <Screen onRefresh={load} footer={
       <StickyFooter>
         {main ? <Button kind="primary" title={t('Continuer : ma première vidéo')} onPress={() => router.push('/setup/first-video')} style={{ minHeight: 52 }} />
-          : canAdmin ? <Button kind="primary" icon="folder" title={t('Connecter Google Drive')} onPress={connect} style={{ minHeight: 52 }} />
-          : <Msg>{t('Un administrateur de l’équipe doit connecter le Drive.')}</Msg>}
+          : <Button kind="primary" icon="folder" title={t('Connecter Google Drive')} onPress={connect} style={{ minHeight: 52 }} />}
       </StickyFooter>
     }>
       <StepHeader n={3} />

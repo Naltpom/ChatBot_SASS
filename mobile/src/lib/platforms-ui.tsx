@@ -1,0 +1,124 @@
+// Registre des plateformes de l'app, partie écrans : ce qui a besoin de React Native pour chaque plateforme
+// (panneau d'options du Composer, mention légale, carte « Publication » de la fiche du compte, textes traduits du
+// choix des comptes). Les données pures (logo, couleurs, textes, règles du Composer) sont dans lib/platforms.ts,
+// testé avec Node ; une plateforme a une entrée dans chacun des deux fichiers (Record<Platform, …> : TypeScript
+// refuse un oubli).
+import type { ComponentType, ReactElement } from 'react'
+import { Switch, Text, View } from 'react-native'
+import { setYoutubeAccount, PLATFORM_LABEL, type Account, type Config, type PostKind } from './api'
+import type { ManagedAccount } from './api-comptes'
+import { TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from './format'
+import { t } from './i18n'
+import { Row, Txt } from '../ui/kit'
+import { useTheme } from '../ui/theme'
+import { accKey, FB_FORMAT_LABEL, KIND_LABEL, THREADS_REPLY_LABEL, YT_PRIVACY } from '../features/planning/compose'
+import { openLink } from '../features/planning/media'
+import { FacebookPanel, InstaPanel, ThreadsPanel, TikTokPanel, YouTubePanel, type Common, type Media } from '../features/planning/Panels'
+import type { CreatorState, FacebookOpts, InstaOpts, Opts, Platform, ThreadsOpts, TikTokOpts, YouTubeOpts } from './platforms'
+
+/** Ce que le Composer donne au panneau d'options d'un compte. */
+export interface PanelProps {
+  account: Account; o: Opts; set: (patch: Partial<Opts>) => void; busy: boolean
+  /** Options du compte lues chez la plateforme (TikTok). */
+  ci: CreatorState | undefined
+  media: Media; common: Common; kind: PostKind; config: Config | null
+  /** Image de couverture envoyée à part (Instagram). */
+  cover: { uri: string | null; pick: () => void; remove: () => void; fromDrive: boolean }
+}
+/** Ce que la fiche du compte donne à la carte « Publication ». */
+export interface SheetPublicationProps {
+  a: ManagedAccount; org: number | null; manage: boolean; busy: string | null
+  run: (id: string, fn: () => Promise<unknown>, ok: string) => void
+}
+
+export interface PlatformUi {
+  /** Complément du nom dans le choix des comptes (« · Short »). */
+  detail: (a: Account) => string
+  /** Réglages choisis, en quelques mots (liste des comptes de l'étape 2). */
+  summary: (o: Opts, kind: PostKind) => string
+  /** Panneau d'options du compte (étape des réglages, fenêtre de validation). */
+  panel: (p: PanelProps) => ReactElement
+  /** Mention sous le Composer quand au moins un compte de ce réseau est choisi (après l'étape 1). */
+  LegalNotice?: ComponentType<{ accounts: Account[]; opts: Record<string, Opts | undefined> }>
+  /** Carte « Publication » de la fiche du compte. */
+  SheetPublication?: ComponentType<SheetPublicationProps>
+}
+
+export const PLATFORM_UI: Record<Platform, PlatformUi> = {
+  tiktok: {
+    detail: a => (a.can_direct === false ? ` · ${t('brouillon dans l’app')}` : ''),
+    summary: o => {
+      const tk = o as TikTokOpts
+      return tk.mode === 'draft' ? t('brouillon dans l’app') : `${t('publication directe')}${tk.privacy ? ` · ${(TIKTOK_PRIVACY[tk.privacy] ? t(TIKTOK_PRIVACY[tk.privacy]) : tk.privacy).toLowerCase()}` : ''}`
+    },
+    panel: p => <TikTokPanel account={p.account} o={p.o as TikTokOpts} ci={p.ci} busy={p.busy} set={p.set} media={p.media} common={p.common} />,
+    LegalNotice: TikTokLegal,
+    SheetPublication: ({ a }) => (
+      <Txt small>{t('Publication directe : {v}', { v: a.can_direct ? t('oui') : t('non') })} · {t('Brouillons : {v}', { v: a.can_draft ? t('oui') : t('non') })}</Txt>
+    ),
+  },
+  youtube: {
+    detail: () => ' · Short',
+    summary: o => {
+      const y = o as YouTubeOpts
+      const label = YT_PRIVACY.find(([v]) => v === y.privacy)?.[1]
+      return `Short · ${(label ? t(label) : '').toLowerCase()}${y.kids === 'yes' ? ` · ${t('pour enfants')}` : ''}`
+    },
+    panel: p => <YouTubePanel o={p.o as YouTubeOpts} busy={p.busy} set={p.set} common={p.common} />,
+    SheetPublication: YouTubePublicDomain,
+  },
+  instagram: {
+    detail: a => ` · Reel${a.mode === 'routine' ? ' · routine' : ''}`,
+    summary: o => ((o as InstaOpts).feed ? t('Reel + fil') : t('Reel seulement')),
+    panel: p => <InstaPanel o={p.o as InstaOpts} busy={p.busy} set={p.set} media={p.media} common={p.common} canTrial={p.account.mode !== 'routine'} image={p.cover} />,
+  },
+  threads: {
+    detail: () => '',
+    summary: o => t('Réponses : {who}', { who: t(THREADS_REPLY_LABEL[(o as ThreadsOpts).replyControl] || 'Tout le monde').toLowerCase() }),
+    panel: p => <ThreadsPanel o={p.o as ThreadsOpts} busy={p.busy} set={p.set} common={p.common} kind={p.kind} max={p.config?.threads_text_max || 500}
+      shareScope={!(p.account.missing_scopes || []).includes('threads_share_to_instagram')} />,
+  },
+  facebook: {
+    detail: () => ` · ${t('Page')}`,
+    summary: (o, kind) => (kind === 'video' ? t(FB_FORMAT_LABEL[(o as FacebookOpts).format]) : `${t('Page Facebook')} · ${t(KIND_LABEL[kind]).toLowerCase()}`),
+    panel: p => <FacebookPanel o={p.o as FacebookOpts} busy={p.busy} set={p.set} common={p.common} kind={p.kind} max={p.config?.facebook_description_max || 5000} />,
+  },
+}
+
+/** TikTok : en publiant, on accepte ses règles (Music Usage Confirmation, et Branded Content Policy pour un contenu de marque). */
+function TikTokLegal({ accounts, opts }: { accounts: Account[]; opts: Record<string, Opts | undefined> }) {
+  const { c } = useTheme()
+  const branded = accounts.some(a => { const o = opts[accKey(a)] as TikTokOpts | undefined; return o?.mode === 'direct' && o.commercial && o.branded })
+  return (
+    <Txt size={12} muted>
+      {t('En publiant, vous acceptez')}{' '}
+      {branded ? <><Text style={{ color: c.accent }} onPress={() => openLink(TIKTOK_BC_URL)} accessibilityRole="link">{t('la Branded Content Policy')}</Text>{t(' et ')}</> : null}
+      <Text style={{ color: c.accent }} onPress={() => openLink(TIKTOK_MUSIC_URL)} accessibilityRole="link">{t('la Music Usage Confirmation')}</Text>{t(' de TikTok.')}
+      {' '}{t('Le traitement peut prendre quelques minutes avant que la vidéo soit visible.')}
+    </Txt>
+  )
+}
+
+/** YouTube : n'accepter que des œuvres du domaine public (évite les réclamations de droits d'auteur). */
+function YouTubePublicDomain({ a, org, manage, busy, run }: SheetPublicationProps) {
+  const { c } = useTheme()
+  return (
+    <Row style={{ justifyContent: 'space-between' }}>
+      <View style={{ flex: 1 }}>
+        <Txt small bold>{t('N’accepter que le domaine public')}</Txt>
+        <Txt small muted>{t('Refuse les vidéos marquées « Œuvre protégée » ou « Droits inconnus », pour éviter les réclamations de droits d’auteur.')}</Txt>
+      </View>
+      <Switch value={!!a.public_domain_only} disabled={!manage || busy === 'pd'} trackColor={{ true: c.primary }}
+        accessibilityLabel={t('N’accepter que le domaine public')}
+        onValueChange={v => run('pd', () => setYoutubeAccount(org, a.id, { public_domain_only: v }),
+          v ? t('Cette chaîne n’accepte plus que des œuvres du domaine public.') : t('Réglage « domaine public seulement » retiré.'))} />
+    </Row>
+  )
+}
+
+/** Partie écrans du Composer pour une plateforme. Plateforme inconnue de l'app (serveur plus récent) : celle
+ *  d'Instagram, comme ses réglages (planning/compose.ts) et la dernière branche des anciens `if`. */
+export const composerUi = (p: string): PlatformUi => (PLATFORM_UI as Record<string, PlatformUi | undefined>)[p] ?? PLATFORM_UI.instagram
+
+/** Nom de la plateforme et son complément (« YouTube · Short »), pour le choix des comptes du Composer. */
+export const accountDetail = (a: Account) => `${PLATFORM_LABEL[a.platform]}${(PLATFORM_UI as Record<string, PlatformUi | undefined>)[a.platform]?.detail(a) ?? ''}`

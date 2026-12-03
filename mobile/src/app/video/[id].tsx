@@ -19,6 +19,7 @@ import { openWeb, usePages } from '../../features/insights/hooks'
 import { absoluteUrl, applyChanges, isOwnUrl, sumField } from '../../features/insights/logic'
 import { ChipRow, SectionHead, Thumb } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
+import { appPlatform } from '../../lib/platforms'
 
 const FIELDS: ['views' | 'likes' | 'comments' | 'shares', string][] = [['views', 'Vues'], ['likes', 'J’aime'], ['comments', 'Commentaires'], ['shares', 'Partages']]
 
@@ -52,11 +53,12 @@ function StreamPlayer({ url, ratio }: { url: string; ratio: number }) {
 function OpenOnPlatform({ v }: { v: SheetVideo }) {
   const { c } = useTheme()
   const url = v.url || v.embed
+  const wide = !!appPlatform(v.platform)?.landscape?.(v)      // YouTube au-delà de 3 min : vignette paysage
   if (!url) return <Txt small muted center style={{ paddingVertical: space.xl }}>{t('Lecteur indisponible pour cette plateforme')}</Txt>
   return (
     <Pressable onPress={() => openWeb(url)} accessibilityRole="button" accessibilityLabel={t('Lire sur {platform}', { platform: PLATFORM_LABEL[v.platform] })}
       style={({ pressed }) => ({ alignSelf: 'center', opacity: pressed ? 0.7 : 1 })}>
-      <Thumb uri={v.thumbnail_url} w={v.platform === 'youtube' && (v.duration_sec || 0) > 180 ? 320 : 220} h={v.platform === 'youtube' && (v.duration_sec || 0) > 180 ? 180 : 390} />
+      <Thumb uri={v.thumbnail_url} w={wide ? 320 : 220} h={wide ? 180 : 390} />
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ backgroundColor: c.ink, borderRadius: 999, paddingHorizontal: 16, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <PlatformLogo platform={v.platform} size={18} />

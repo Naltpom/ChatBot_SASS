@@ -1,36 +1,49 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaultSpace, driveAlert, driveSpace, mainSpace, type SpaceLike } from './spaces.ts'
+import { drawerKey, driveAlert, isShared, myDrawer, ownerName, parseDrawer, type SpaceLike } from './spaces.ts'
 import { erasePath, storagePath } from './api-paths.ts'
 
-// Cas du 30/11/2026 : comptes perso vides (Drive « pas nécessaire »), 16 comptes dans l'équipe créée au premier partage.
+// Après la fusion du 01/12/2026 : mon tiroir (null) + un tiroir par personne qui m'a partagé un groupe (-N).
 const spaces: SpaceLike[] = [
-  { org_id: null, accounts: 0, owner: true, cm_role: 'admin', storage: { state: 'ok', not_needed: true } },
-  { org_id: 4, accounts: 1, owner: false, cm_role: 'editor', storage: { state: 'ok' } },
-  { org_id: 2, accounts: 0, owner: true, cm_role: 'admin', storage: { state: 'missing' } },
-  { org_id: 3, accounts: 16, owner: true, cm_role: 'admin', storage: { state: 'missing' } },
+  { org_id: null, name: null, owner: true, accounts: 16, cm_role: 'admin', storage: { state: 'missing' } },
+  { org_id: -16, name: 'Comptes de Meta Review', owner: false, owner_name: 'Meta Review', accounts: 1, cm_role: 'editor', storage: { state: 'missing' } },
+  { org_id: -42, name: 'Comptes de Léa', owner: false, accounts: 2, cm_role: 'viewer' },
 ]
 
-test('l\'espace de mes comptes, jamais un espace vide', () => {
-  assert.equal(mainSpace(spaces), 3)
-  assert.equal(defaultSpace(spaces, undefined), 3)
-  assert.equal(defaultSpace(spaces, null), 3)            // perso gardé mais vide : pas choisi
-  assert.equal(defaultSpace(spaces, 2), 3)               // équipe vide gardée : pas choisie
-  assert.equal(defaultSpace(spaces, 4), 4)               // espace partagé avec des comptes : gardé
-  assert.equal(mainSpace([{ org_id: null, accounts: 2 }, { org_id: 3, accounts: 5, owner: true }]), null)
+test('mon tiroir, tiroirs partagés et nom de leur propriétaire', () => {
+  assert.equal(myDrawer(spaces)?.accounts, 16)
+  assert.equal(isShared(null, spaces), false)
+  assert.equal(isShared(-16, spaces), true)
+  assert.equal(isShared(-99), true)                         // inconnu : jamais pris pour le mien
+  assert.equal(isShared(3, spaces), true)                   // ancien identifiant d'équipe gardé : pas le mien
+  assert.equal(ownerName(spaces[0]), null)
+  assert.equal(ownerName(spaces[1]), 'Meta Review')
+  assert.equal(ownerName(spaces[2]), 'Léa')                 // sans owner_name : « Comptes de » retiré
 })
 
-test('Stockage : le Drive de l\'espace des comptes ; alerte seulement là où il y a des comptes', () => {
-  assert.equal(driveSpace(spaces, null), 3)
-  assert.equal(driveSpace(spaces, 4), 4)
-  assert.equal(driveSpace(spaces, null, null), null)     // demandé explicitement
-  assert.equal(driveAlert(spaces[0]), null)
-  assert.equal(driveAlert(spaces[2]), null)              // équipe vide : rien à relier
-  assert.equal(driveAlert(spaces[3]), 'missing')
+test('identifiants de tiroir lus dans une adresse : négatifs acceptés', () => {
+  assert.equal(parseDrawer('perso'), null)
+  assert.equal(parseDrawer('-16'), -16)
+  assert.equal(parseDrawer('3'), 3)
+  assert.equal(parseDrawer(''), undefined)
+  assert.equal(parseDrawer('0'), undefined)
+  assert.equal(parseDrawer('abc'), undefined)
+  assert.equal(parseDrawer(undefined), undefined)
+  assert.equal(drawerKey(null), 'perso')
+  assert.equal(drawerKey(-16), '-16')
 })
 
-test('adresses de l\'API', () => {
+test('Drive : seulement le mien, et seulement si j\'ai des comptes', () => {
+  assert.equal(driveAlert(spaces[0]), 'missing')
+  assert.equal(driveAlert(spaces[1]), null)                 // Drive d'une autre personne : son affaire
+  assert.equal(driveAlert({ org_id: null, accounts: 0, storage: { state: 'missing' } }), null)
+  assert.equal(driveAlert({ org_id: null, accounts: 3, storage: { state: 'missing', not_needed: true } }), null)
+  assert.equal(driveAlert({ org_id: null, accounts: 3, storage: { state: 'full' } }), 'full')
+  assert.equal(driveAlert({ org_id: 3, owner: true, accounts: 3, storage: { state: 'full' } }), null)  // jamais un id d'équipe
+})
+
+test('adresses de l\'API (tiroir négatif compris)', () => {
   assert.equal(storagePath(null), '/api/cm/drive/storages')
-  assert.equal(erasePath({ platform: 'tiktok', id: 7, org_id: 3 }, '', 'all'), '/api/cm/accounts/tiktok/7/erase?org_id=3&posts=all')
+  assert.equal(erasePath({ platform: 'tiktok', id: 7, org_id: -3 }, '', 'all'), '/api/cm/accounts/tiktok/7/erase?org_id=-3&posts=all')
   assert.equal(erasePath({ platform: 'threads', id: 1 }, '/code'), '/api/cm/accounts/threads/1/erase/code')
 })

@@ -10,11 +10,13 @@ import type { ManagedAccount } from '../../lib/api-comptes'
 import type { ManagedGroup } from '../../lib/api-partage'
 import { useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
-import { Avatar, Button, Card, Field, GroupDot, Msg, Row, SearchField, Seg, Sheet, Txt } from '../../ui/kit'
+import { Avatar, Button, Card, Field, Msg, Row, SearchField, Seg, Sheet, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { Choice } from '../library/ui'
 import { akey, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from './logic'
+import { defaultGroupName } from '../../core/groups.ts'
 import { current, finished, itemKey, launch, progress, recordFailure, shouldAutoOpen, skip, type ReconnectQueue } from './reconnect-logic'
+import { GroupAvatar } from '../../ui/GroupAvatar'
 
 type Flash = { kind: 'ok' | 'info' | 'err'; text: string }
 /** Plafond d'un groupe (MAX_GROUP_ACCOUNTS côté serveur). */
@@ -33,7 +35,8 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
   const [mode, setMode] = useState<'existing' | 'new'>(choices.length ? 'existing' : 'new')
   const [gid, setGid] = useState<number | null>(choices.length === 1 ? choices[0].id : null)
   const [gq, setGq] = useState('')
-  const [name, setName] = useState('')
+  // Nouveau groupe : titre proposé = nom du premier compte qui peut y entrer (modifiable), comme sa photo par défaut.
+  const [name, setName] = useState(() => defaultGroupName(splitForGroup(picked, createOrg).send[0]))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const target = mode === 'existing' ? choices.find(g => g.id === gid) ?? null : null
@@ -72,10 +75,11 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
       {mode === 'existing' ? (
         <View accessibilityRole="radiogroup" accessibilityLabel={t('Groupe')}>
           {choices.length >= 15 ? <SearchField value={gq} onChangeText={setGq} placeholder={t('Rechercher un groupe')} /> : null}
-          {shown.map(g => <Choice key={g.id} radio label={g.name} hint={nComptes(g.accounts.length)} checked={gid === g.id} left={<GroupDot color={g.color} />} onPress={() => setGid(g.id)} />)}
+          {shown.map(g => <Choice key={g.id} radio label={g.name} hint={nComptes(g.accounts.length)} checked={gid === g.id} left={<GroupAvatar group={g} size={28} />} onPress={() => setGid(g.id)} />)}
         </View>
       ) : (
-        <Field label={t('Nom du nouveau groupe')} value={name} onChangeText={setName} maxLength={60} placeholder={t('Ex. Client A, Montage')} autoFocus />
+        <Field label={t('Nom du nouveau groupe')} value={name} onChangeText={setName} maxLength={60} placeholder={t('Ex. Client A, Montage')} autoFocus
+          hint={t('Proposé d’après le premier compte, comme la photo du groupe : modifiables ensuite dans Partage.')} />
       )}
       {org !== undefined && split.otherOwner.length > 0 ? (
         <Txt small muted>

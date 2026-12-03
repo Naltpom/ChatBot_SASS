@@ -50,7 +50,6 @@ const EN: Record<string, string> = {
   'Ici arrivent les publications préparées automatiquement à partir des vidéos déposées dans vos dossiers Google Drive : légende, comptes et heure sont déjà remplis, il ne reste qu’à vérifier. Rien ne part sans vous.': 'Posts prepared automatically from the videos dropped in your Google Drive folders land here: caption, accounts and time are already filled in, you only have to check. Nothing goes out without you.',
   'Pour en recevoir, activez les brouillons automatiques sur un dossier de la Bibliothèque.': 'To receive some, turn on automatic drafts on a Library folder.',
   'Ouvrir la Bibliothèque': 'Open the Library',
-  'Aucune vidéo parmi les comptes affichés. Vos dossiers Drive sont reliés à d’autres comptes :': 'No videos among the displayed accounts. Your Drive folders are linked to other accounts:',
   'Aucun dossier Drive n’est relié pour l’instant : un administrateur peut en ajouter.': 'No Drive folder is linked yet: an administrator can add one.',
   'Connectez votre premier compte': 'Connect your first account',
   'Le planning rassemble ce qui est publié sur vos comptes TikTok, YouTube, Instagram, Threads et Facebook, et ce qui va partir. Connectez un compte pour le remplir.': 'The schedule brings together what is posted on your TikTok, YouTube, Instagram, Threads and Facebook accounts, and what is about to go out. Connect an account to fill it.',
@@ -110,7 +109,6 @@ const EN: Record<string, string> = {
   'Écrivez-nous : nous la corrigerons.': 'Write to us: we’ll fix it.',
   'Pour chaque compte, son propriétaire décide de ce qui peut être envoyé à l’IA. Les personnes invitées voient ces réglages sans pouvoir les changer. Un compte jamais réglé n’envoie rien. Sous les noms, l’IA ne voit que « Compte TikTok 1 », jamais vos pseudos.': 'For each account, its owner decides what can be sent to the AI. Invited people see these settings without being able to change them. An account never set sends nothing. Instead of names, the AI only sees “TikTok account 1”, never your handles.',
   'Mes comptes': 'My accounts',
-  'Comptes reliés aux dossiers de {email}': 'Accounts linked to the folders of {email}',
   // Revue : puce « Afficher » (téléphone), premiers pas sur le Planning, invitations à l'arrivée
   'Afficher : {label}': 'Showing: {label}',
   'Afficher : {label}. Changer': 'Showing: {label}. Change',
@@ -138,6 +136,22 @@ const EN: Record<string, string> = {
   'Vous avez aussi vos propres comptes ? Connectez-les': 'Do you also have your own accounts? Connect them',
   // Threads et Pages Facebook
   'Profil Threads': 'Threads profile',
+  '{n} brouillon': '{n} draft',
+  '{n} brouillons': '{n} drafts',
+  'Enregistrer en brouillon': 'Save as draft',
+  'Mes réseaux': 'My networks',
+  'Brouillon enregistré : rien ne part.': 'Draft saved: nothing goes out.',
+  'Envoi lancé.': 'Sending started.',
+  'Programmée pour le {when}.': 'Scheduled for {when}.',
+  'Programmer « {title} »': 'Schedule “{title}”',
+  'Prévue le {when} (passé)': 'Planned for {when} (past)',
+  'Prévue le {when}': 'Planned for {when}',
+  'Supprimer ce brouillon ? Il ne partira sur aucun compte.': 'Delete this draft? It won’t go out on any account.',
+  'Brouillon supprimé.': 'Draft deleted.',
+  'Aucun brouillon': 'No drafts',
+  '« Enregistrer en brouillon » dans Nouvelle publication, ou « Mettre en brouillon » sur une publication du planning : elle attend ici sans partir.': '“Save as draft” in New post, or “Save as draft” on a post in the planning: it waits here without going out.',
+  'Mes brouillons': 'My drafts',
+  'Proposés depuis le Drive': 'Suggested from Drive',
 }
 
 export default EN

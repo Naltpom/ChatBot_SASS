@@ -14,6 +14,13 @@ export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString(locale(
 export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
 export const fmtDateTime = (iso: string) =>
   new Date(iso).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+/** Date et heure d'un commentaire : « 23 nov. 14:32 » (l'année si ce n'est pas celle-ci). */
+export const fmtDayTime = (iso: string | null | undefined) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const year = d.getFullYear() !== new Date().getFullYear()
+  return `${d.toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) })} ${d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`
+}
 export const fmtDuration = (s: number | null | undefined) => {
   if (s == null) return '—'
   const m = Math.floor(s / 60), r = Math.round(s % 60)
@@ -48,6 +55,7 @@ export const STATUS: Record<TargetStatus, { label: string; tone: 'ok' | 'warn' |
   INBOX: { label: 'Brouillon TikTok', tone: 'ok' },
   FAILED: { label: 'Échec', tone: 'danger' },
   CANCELLED: { label: 'Annulée', tone: 'muted' },
+  MANUAL: { label: 'À publier à la main', tone: 'warn' },
 }
 
 export const TIKTOK_PRIVACY: Record<string, string> = {

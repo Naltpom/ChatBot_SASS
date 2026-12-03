@@ -18,6 +18,7 @@ perso, CHECK ; accès toujours scopé dans routers/cm.py).
   une cible TikTok/YouTube crée une publication du module correspondant
   (tiktok_posts / youtube_posts), qui fait l'envoi ; Instagram est publié ici.
 - CmVideo : vidéos récentes de chaque compte et leurs chiffres (vues, j'aime…).
+- CmRemovedVideo : publication en ligne supprimée du planning par une personne (le relevé ne la recrée plus).
 - CmAccountStat : relevé quotidien d'un compte (abonnés, vues, j'aime, vidéos).
 - CmExportDay : chiffres jour par jour importés d'un export TikTok Studio (vues, visites du profil,
   abonnés, spectateurs) ; ils remplissent CmAccountStat tant que l'API ne donne pas ces chiffres.
@@ -34,6 +35,7 @@ from sqlalchemy import (
     Index,
     Integer,
     JSON,
+    SmallInteger,
     String,
     Text,
     text,
@@ -42,6 +44,8 @@ from sqlalchemy import (
 from src.core.database import Base
 from src.core.time import utcnow
 
+# Littéral gardé (contrat du registre, models/cm.py:45) : ce module n'importe jamais src.services.platforms
+# (cycle instagram_service -> models.cm). Égalité avec platforms.NAMES vérifiée par tests/test_platforms_registry.py.
 PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook")
 
 IG_MODE_API = "api"
@@ -59,6 +63,7 @@ POST_KIND_TEXT = "text"
 POST_KIND_CAROUSEL = "carousel"
 POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL)
 # Plateformes qui acceptent chaque nature de publication (les autres : vidéo seulement).
+# Littéral gardé (même raison que PLATFORMS) ; égalité avec platforms.kind_platforms() vérifiée par les tests.
 KIND_PLATFORMS = {
     POST_KIND_VIDEO: ("tiktok", "youtube", "instagram", "threads", "facebook"),
     POST_KIND_IMAGE: ("threads", "facebook"),
@@ -69,14 +74,16 @@ KIND_PLATFORMS = {
 # Cible : DRAFT (vidéo pas encore reçue), SCHEDULED (attend son heure),
 # DISPATCHING (envoi en préparation), PUBLISHING (chez la plateforme),
 # AWAITING_ROUTINE (Instagram géré par la routine : à publier), ROUTINE_CLAIMED
-# (pris en charge par la routine). Fins : PUBLISHED, INBOX (brouillon TikTok
-# envoyé dans l'app), FAILED, CANCELLED.
+# (pris en charge par la routine), MANUAL (à publier à la main : la publication programmée de la plateforme est
+# coupée dans Administration → Diffusion, services/cm_diffusion.py ; la personne est prévenue à l'heure et publie
+# elle-même). Fins : PUBLISHED, INBOX (brouillon TikTok envoyé dans l'app), FAILED, CANCELLED.
 T_DRAFT = "DRAFT"
 T_SCHEDULED = "SCHEDULED"
 T_DISPATCHING = "DISPATCHING"
 T_PUBLISHING = "PUBLISHING"
 T_AWAITING_ROUTINE = "AWAITING_ROUTINE"
 T_ROUTINE_CLAIMED = "ROUTINE_CLAIMED"
+T_MANUAL = "MANUAL"
 T_PUBLISHED = "PUBLISHED"
 T_INBOX = "INBOX"
 T_FAILED = "FAILED"
@@ -209,6 +216,10 @@ class CmPost(Base):
     archive = Column(JSON, nullable=True)                 # ids Drive (dossier, vidéo, légende, couverture, infos), conte
     archive_synced_at = Column(DateTime, nullable=True)
     status = Column(String, nullable=False, default=POST_RECEIVING, index=True)
+    # Brouillon (page Brouillons) : mise de côté le … ; ses cibles restent DRAFT, rien ne part. Fixé par
+    # POST /posts {draft: true} (les cibles restent DRAFT à la fin de l'envoi) ou POST /posts/{id}/hold ; effacé par
+    # POST /posts/{id}/schedule. NULL : publication ordinaire.
+    draft_at = Column(DateTime, nullable=True)
     # Nature de la publication : video (Reel, Short, TikTok, vidéo Threads / Facebook), image (Threads, Facebook),
     # text (Threads, Facebook : texte, lien éventuel dans les options), carousel (Threads : 2 à 20 images / vidéos).
     kind = Column(String(12), nullable=False, default=POST_KIND_VIDEO, server_default=POST_KIND_VIDEO)
@@ -243,6 +254,9 @@ class CmTarget(Base):
     attempts = Column(Integer, nullable=False, default=0)
     claimed_at = Column(DateTime, nullable=True)
     published_at = Column(DateTime, nullable=True)
+    # Retirée par une personne (« Supprimer » du planning, session et pas jeton de service) : définitif. La routine ne
+    # la recrée pas (POST /posts/{id}/targets saute la plateforme) et sa référence reste prise (_check_ref_free).
+    removed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -270,11 +284,41 @@ class CmVideo(Base):
     comments = Column(BigInteger, nullable=True)
     shares = Column(BigInteger, nullable=True)
     saves = Column(BigInteger, nullable=True)
+    # Instagram seulement (Reels, insights) : portée, temps moyen regardé (ms), total des interactions. NULL : pas
+    # encore relevé, ou refusé par Instagram pour ce média (lus par les bilans des routines, docs/CM_ROUTINES.md §11).
+    reach = Column(BigInteger, nullable=True)
+    avg_watch_ms = Column(BigInteger, nullable=True)
+    interactions = Column(BigInteger, nullable=True)
     stats_updated_at = Column(DateTime, nullable=True)
     # STATS_EXPORT : chiffres venus d'un export TikTok Studio (le prochain relevé de l'API les remplace).
     # NULL : chiffres de l'API (jamais écrasés par un export).
     stats_source = Column(String(10), nullable=True)
+    # Boîte de réception (services/cm_inbox.py) : dernière relecture complète des commentaires de cette vidéo, et son
+    # nombre de commentaires (`comments`) à ce moment-là. Une vidéo dont `comments` dépasse les commentaires gardés
+    # par cm est relue, quel que soit son âge, tant que ce nombre a changé depuis (NULL : jamais relue entièrement).
+    inbox_synced_count = Column(BigInteger, nullable=True)
+    inbox_synced_at = Column(DateTime, nullable=True)
+    # Passages en échec de suite sur cette vidéo (erreur de la plateforme propre à elle, les autres vidéos du compte
+    # lues) : au-delà de cm_inbox.MAX_VIDEO_FAILURES, elle est laissée jusqu'au prochain changement de son nombre de
+    # commentaires (une vidéo qui échoue toujours ne bloque pas les autres).
+    inbox_sync_failures = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmRemovedVideo(Base):
+    """Publication en ligne supprimée du planning par une personne : sa carte (CmVideo) est effacée et le relevé
+    des plateformes ne la recrée plus (cm_service.upsert_video). Rien n'est supprimé chez la plateforme."""
+    __tablename__ = "cm_removed_videos"
+    __table_args__ = (
+        Index("uq_cm_removed_videos", "platform", "account_id", "external_id", unique=True),
+    )
+
+    id = Column(Integer, primary_key=True)
+    platform = Column(String(20), nullable=False)
+    account_id = Column(Integer, nullable=False)
+    external_id = Column(String, nullable=False)
+    removed_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    removed_at = Column(DateTime, default=utcnow, nullable=False)
 
 
 class CmAccountStat(Base):
@@ -344,6 +388,10 @@ class CmGroup(Base):
     owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     name = Column(String(60), nullable=False)
     color = Column(String(20), nullable=True)
+    # Photo du groupe : par défaut celle de son premier compte ; une URL https choisie, ou l'image envoyée
+    # (rangée dans le volume média, servie par GET /api/cm/groups/{id}/avatar).
+    avatar_url = Column(Text, nullable=True)
+    description = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -482,12 +530,18 @@ class CmComment(Base):
     Rempli par l'API officielle (Instagram avec la permission « commentaires », YouTube) ou remonté par
     la routine (comptes Instagram gérés par la routine). `pending_action` : réponse / masquage / réponse
     privée demandés dans cm et exécutés par la routine pour ses comptes.
-    status : new | replied | hidden | ignored | contacted."""
+    status : new | replied | hidden | ignored | contacted.
+    classified_at / classified_by : classé (étiquettes ou « rien à signaler », services/cm_flags.py) ; classified_by =
+    human | ai:<client>. NULL = encore « À classer »."""
     __tablename__ = "cm_comments"
     __table_args__ = (
         _tenant_check("cm_comments"),
         Index("uq_cm_comments_ext", "platform", "account_id", "external_id", unique=True),
         Index("ix_cm_comments_inbox", "platform", "account_id", "status", "published_at"),
+        Index("ix_cm_comments_unclassified", "platform", "account_id", "published_at",
+              postgresql_where=text("classified_at IS NULL")),
+        Index("ix_cm_comments_agent_todo", "platform", "account_id", "published_at",
+              postgresql_where=text("agent_processed_at IS NULL")),
     )
 
     id = Column(Integer, primary_key=True)
@@ -512,7 +566,112 @@ class CmComment(Base):
     private_replied_at = Column(DateTime, nullable=True)
     pending_action = Column(JSON, nullable=True)
     action_error = Column(Text, nullable=True)
+    classified_at = Column(DateTime, nullable=True)
+    classified_by = Column(String(48), nullable=True)
+    # « Traité MCP » (docs/CM.md, Boîte de réception) : posé par un client du jeton de service ou du MCP (réponse,
+    # masquage, réponse privée, étiquettes, « traité » sans action) ; ne touche jamais `status` (« Traité interface »,
+    # changé seulement par une personne ou par cm lui-même). NULL = pas encore traité par un agent.
+    agent_processed_at = Column(DateTime, nullable=True)
+    agent_processed_by = Column(String(48), nullable=True)      # nom du client (CM_SERVICE_CLIENT, client MCP) ou human
+    agent_action = Column(String(16), nullable=True)            # flagged | replied | private_replied | hidden | skipped
+    agent_note = Column(String(200), nullable=True)             # note libre du dernier « traité » (agent-done)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmFlag(Base):
+    """Étiquette de commentaire (docs/CM_FLAGS.md, services/cm_flags.py). Système (fournie par Chapote : sans tiroir,
+    `created_by = system`, posée par cm_flags.ensure_system_flags) ou de tiroir (créée par l'utilisateur, ou proposée
+    par une routine : `status = proposed` jusqu'à validation). accounts / groups : comptes (« instagram:9 ») et groupes
+    visés, vides = tous les comptes du tiroir (comme CmKeywordRule, groupes suivis en direct).
+    status : active | proposed | rejected | archived ; reply_mode : never | suggest | auto ;
+    kind : intent | tone | moderation | other."""
+    __tablename__ = "cm_flags"
+    __table_args__ = (
+        CheckConstraint("(created_by = 'system' AND owner_user_id IS NULL AND organization_id IS NULL) OR "
+                        "(created_by <> 'system' AND (owner_user_id IS NULL) <> (organization_id IS NULL))",
+                        name="ck_cm_flags_owner"),
+        Index("uq_cm_flags_system_key", "key", unique=True,
+              postgresql_where=text("owner_user_id IS NULL AND organization_id IS NULL")),
+        Index("uq_cm_flags_owner_key", "owner_user_id", "key", unique=True, postgresql_where=text("owner_user_id IS NOT NULL")),
+        Index("uq_cm_flags_org_key", "organization_id", "key", unique=True, postgresql_where=text("organization_id IS NOT NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    key = Column(String(40), nullable=False)                 # slug [a-z0-9_], stable
+    label = Column(String(60), nullable=False)
+    color = Column(String(20), nullable=False, default="slate")
+    kind = Column(String(12), nullable=False, default="other")
+    description = Column(Text, nullable=True)                # consigne pour classer (≤ 500 car.)
+    value_label = Column(String(40), nullable=True)          # nom de la valeur (« Morceau ») ; NULL = sans valeur
+    reply_mode = Column(String(10), nullable=False, default="suggest")
+    moderation_weight = Column(SmallInteger, nullable=False, default=0, server_default=text("0"))   # lot 2
+    accounts = Column(JSON, nullable=True)
+    groups = Column(JSON, nullable=True)
+    position = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    status = Column(String(10), nullable=False, default="active")
+    created_by = Column(String(10), nullable=False, default="user")     # system | user | ai
+    client = Column(String(40), nullable=True)               # client qui l'a proposée (routine)
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmCommentFlag(Base):
+    """Une étiquette posée sur un commentaire (le tiroir est celui du commentaire). source : human | ai | rule.
+    Pose IA non confirmée : `confirmed_at` NULL (affichée « à confirmer »). Retrait humain : `removed_at` posé, la
+    ligne reste (pierre tombale : une IA ne la repose jamais). Supprimée avec le commentaire (ON DELETE CASCADE : les
+    purges de commentaires sont des delete() SQL en lot)."""
+    __tablename__ = "cm_comment_flags"
+    __table_args__ = (
+        Index("uq_cm_comment_flags_pair", "comment_id", "flag_id", unique=True),
+        Index("ix_cm_comment_flags_flag", "flag_id", "comment_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    comment_id = Column(Integer, ForeignKey("cm_comments.id", ondelete="CASCADE"), nullable=False)
+    flag_id = Column(Integer, ForeignKey("cm_flags.id", ondelete="CASCADE"), nullable=False)
+    source = Column(String(10), nullable=False)
+    client = Column(String(40), nullable=True)
+    confidence = Column(Float, nullable=True)
+    value = Column(String(200), nullable=True)
+    value_norm = Column(String(200), nullable=True)          # valeur repliée (minuscules, sans accents) : comptages
+    by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    confirmed_at = Column(DateTime, nullable=True)
+    confirmed_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    removed_at = Column(DateTime, nullable=True)
+    removed_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    removed_source = Column(String(10), nullable=True)
+
+
+class CmFlagSettings(Base):
+    """Réglages de classement d'un tiroir : défaut (platform / account_id NULL) ou par compte. classify_since : les
+    commentaires publiés avant ne sont pas « À classer » (NULL = tout l'historique). Effacé avec le compte
+    (services/cm_account_data.erase)."""
+    __tablename__ = "cm_flag_settings"
+    __table_args__ = (
+        _tenant_check("cm_flag_settings"),
+        CheckConstraint("(platform IS NULL) = (account_id IS NULL)", name="ck_cm_flag_settings_target"),
+        Index("uq_cm_flag_settings_owner_default", "owner_user_id", unique=True,
+              postgresql_where=text("owner_user_id IS NOT NULL AND platform IS NULL")),
+        Index("uq_cm_flag_settings_org_default", "organization_id", unique=True,
+              postgresql_where=text("organization_id IS NOT NULL AND platform IS NULL")),
+        Index("uq_cm_flag_settings_owner_account", "owner_user_id", "platform", "account_id", unique=True,
+              postgresql_where=text("owner_user_id IS NOT NULL AND platform IS NOT NULL")),
+        Index("uq_cm_flag_settings_org_account", "organization_id", "platform", "account_id", unique=True,
+              postgresql_where=text("organization_id IS NOT NULL AND platform IS NOT NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    platform = Column(String(20), nullable=True)
+    account_id = Column(Integer, nullable=True)
+    classify_since = Column(DateTime, nullable=True)
+    updated_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
@@ -520,9 +679,14 @@ class CmKeywordRule(Base):
     """Réponse automatique par mot-clé (onglet Commentaires → Mot-clé) : qui écrit l'un des mots en commentaire
     reçoit l'une des variantes de `messages` en réponse privée (Instagram, dans les 7 jours), puis l'une des variantes
     de `public_replies` sous son commentaire (tirées au hasard : les réponses ne se ressemblent pas toutes).
-    words : liste de mots (casse et accents ignorés, mot entier) ; accounts / groups : les comptes Instagram visés,
-    toujours choisis (jamais « tous les comptes » : un mot banal ne doit pas partir sur un compte qui n'a rien à voir) ;
-    auto : envoi dès l'arrivée du commentaire (sinon liste à contacter à la main)."""
+    words : liste de mots (casse et accents ignorés) ; match : « word » (le commentaire contient l'un des mots en mot
+    entier) ou « exact » (le commentaire, sans @mentions, émojis, ponctuation ni formules de politesse, EST l'un des
+    mots) ; flags : clés d'étiquettes qui déclenchent aussi la règle (mots OU étiquette posée) ; accounts / groups :
+    les comptes Instagram visés, toujours choisis (jamais « tous les comptes » : un mot banal ne doit pas partir sur un
+    compte qui n'a rien à voir) ; per_post : une fois par personne ET par publication (sinon une fois par personne) ;
+    auto : envoi dès l'arrivée du commentaire (sinon liste à contacter à la main). Les messages peuvent citer
+    {pseudo} et les références de la publication ({url_music}… : services/cm_references.py ; sans valeur, rien
+    n'est envoyé)."""
     __tablename__ = "cm_keyword_rules"
     __table_args__ = (_tenant_check("cm_keyword_rules"),)
 
@@ -530,6 +694,9 @@ class CmKeywordRule(Base):
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
     owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     words = Column(JSON, nullable=False)
+    match = Column(String(8), nullable=False, default="word", server_default="word")
+    flags = Column(JSON, nullable=False, default=list, server_default=text("'[]'"))
+    per_post = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     messages = Column(JSON, nullable=False)                 # variantes du message privé (une tirée au hasard)
     public_replies = Column(JSON, nullable=True)            # variantes de la réponse publique ([] ou None : aucune)
     # Premier contact (jamais écrit à cette personne) : le message privé arrive dans ses « demandes de messages ».
@@ -544,9 +711,12 @@ class CmKeywordRule(Base):
 
 class CmKeywordSend(Base):
     """Envoi d'une réponse automatique : une ligne par personne et par règle (jamais deux messages à la même
-    personne pour le même mot-clé). error : envoi refusé (la personne reste dans la liste à contacter à la main)."""
+    personne pour le même mot-clé) ; règle « par publication » (per_post) : une ligne par personne, règle ET
+    publication (scope_key = id du média ; '' sinon). error : envoi refusé (la personne reste dans la liste à
+    contacter à la main). tracking_code : code ?b=… des liens music.chapote.fr envoyés à cette personne."""
     __tablename__ = "cm_keyword_sends"
-    __table_args__ = (Index("uq_cm_keyword_sends_person", "rule_id", "platform", "account_id", "author_key", unique=True),)
+    __table_args__ = (Index("uq_cm_keyword_sends_person_scope", "rule_id", "platform", "account_id", "author_key",
+                            "scope_key", unique=True),)
 
     id = Column(Integer, primary_key=True)
     rule_id = Column(Integer, ForeignKey("cm_keyword_rules.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -555,9 +725,64 @@ class CmKeywordSend(Base):
     account_id = Column(Integer, nullable=False)
     author_key = Column(String(150), nullable=False)
     author = Column(String(150), nullable=True)
+    scope_key = Column(String(100), nullable=False, default="", server_default="")
     first_contact = Column(Boolean, nullable=True)          # None : inconnu (compte « routine », API indisponible)
     error = Column(Text, nullable=True)
+    # Code de suivi propre à cette personne (?b=… des liens music.chapote.fr du message, déclaré dans
+    # music_track_links) : posé une fois, réutilisé si l'envoi est repris (jamais deux codes pour un envoi).
+    tracking_code = Column(String(16), nullable=True)
     sent_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmRefKey(Base):
+    """Référence d'un tiroir (« url_music », « lien_produit »…) : une valeur par publication, citée dans les messages des
+    mots-clés ({url_music}) et lue par les routines (services/cm_references.py). key : [a-z][a-z0-9_]{1,39}, jamais
+    « pseudo », immuable (les modèles de messages restent valides) ; kind : url | text."""
+    __tablename__ = "cm_ref_keys"
+    __table_args__ = (
+        _tenant_check("cm_ref_keys"),
+        Index("uq_cm_ref_keys_org_key", "organization_id", "key", unique=True,
+              postgresql_where=text("organization_id IS NOT NULL")),
+        Index("uq_cm_ref_keys_owner_key", "owner_user_id", "key", unique=True,
+              postgresql_where=text("owner_user_id IS NOT NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    key = Column(String(40), nullable=False)
+    label = Column(String(80), nullable=False)
+    kind = Column(String(8), nullable=False, default="text")
+    description = Column(Text, nullable=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmRefValue(Base):
+    """Valeur d'une référence : sur une publication de cm (post_id ; une version d'essai hérite de celle de sa
+    publication principale), OU sur un média publié sans publication cm (platform, account_id, media_id : anciens
+    Reels). Une valeur vide n'est jamais gardée (= manquante). set_by : human | ai:<client>."""
+    __tablename__ = "cm_ref_values"
+    __table_args__ = (
+        CheckConstraint("(post_id IS NOT NULL) <> (media_id IS NOT NULL)", name="ck_cm_ref_values_target"),
+        Index("uq_cm_ref_values_post", "key_id", "post_id", unique=True, postgresql_where=text("post_id IS NOT NULL")),
+        Index("uq_cm_ref_values_media", "key_id", "platform", "account_id", "media_id", unique=True,
+              postgresql_where=text("media_id IS NOT NULL")),
+        Index("ix_cm_ref_values_post", "post_id"),
+        Index("ix_cm_ref_values_media", "platform", "account_id", "media_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    key_id = Column(Integer, ForeignKey("cm_ref_keys.id", ondelete="CASCADE"), nullable=False)
+    post_id = Column(Integer, ForeignKey("cm_posts.id", ondelete="CASCADE"), nullable=True)
+    platform = Column(String(20), nullable=True)
+    account_id = Column(Integer, nullable=True)
+    media_id = Column(String(100), nullable=True)
+    value = Column(Text, nullable=False)
+    set_by = Column(String(48), nullable=True)
+    updated_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class CmGoogleIdentity(Base):
@@ -585,9 +810,9 @@ CM_ROLES = ("admin", "editor", "viewer")
 
 
 class CmMemberRole(Base):
-    """Rôle cm d'un membre d'équipe (par adresse e-mail : vaut aussi pour une invitation en
-    attente). Sans ligne : « editor ». Un admin de l'équipe (Membership.role = admin) est
-    toujours admin dans cm. `group_ids` : limité à ces groupes de comptes (vide = tous)."""
+    """Ancien rôle cm d'un membre d'équipe (par adresse e-mail). Plus lu ni écrit depuis la fusion « une personne = un
+    seul tiroir » (01/12/2026, docs/CM_FUSION.md) : les droits viennent des partages de groupe (cm_group_shares). La
+    table, vide après la migration, est gardée (sa suppression est une migration à décider)."""
     __tablename__ = "cm_member_roles"
     __table_args__ = (
         Index("uq_cm_member_roles_org_email", "organization_id", "email", unique=True),
@@ -719,3 +944,15 @@ class CmProfile(Base):
     locale = Column(String(10), nullable=True)           # fr | en
     web_seen_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmMigratedTeam(Base):
+    """Équipe migrée vers le tiroir de son propriétaire (fusion « une personne = un seul tiroir », 01/12/2026,
+    docs/CM_FUSION.md). Son `org_id` (anciens clients, cm.json des routines, modules TikTok / YouTube de l'Espace
+    client chapote.fr) désigne pour toujours le tiroir de la personne qui a reçu ses données (`owner_user_id`), même
+    si l'équipe change ensuite de propriétaire sur chapote.fr (les comptes, eux, ne bougent pas)."""
+    __tablename__ = "cm_migrated_teams"
+
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)   # au moment de la migration
+    migrated_at = Column(DateTime, default=utcnow, nullable=False)

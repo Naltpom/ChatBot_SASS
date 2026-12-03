@@ -3,18 +3,20 @@
 Régression de l'escalade « admin d'un groupe ⇒ admin de tout l'espace » et matrice des droits :
 - admin du groupe (non créateur) : publier, répondre, inviter sur CE groupe et régler les niveaux, y ajouter ses propres
   comptes, en retirer un compte ;
-- créateur (administrateur de l'espace) : renommer, supprimer le groupe ;
-- propriétaire du compte (administrateur de l'espace ou personne qui l'a connecté) : le déconnecter, en changer le
-  propriétaire, changer ses réglages.
+- créateur (propriétaire du tiroir) : renommer, supprimer le groupe ;
+- propriétaire du compte (la personne à qui est le tiroir) : le déconnecter, en changer le propriétaire, changer ses
+  réglages.
 TikTok est simulé (fixture `tiktok`) ; vraie base jetable.
 """
 from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
 
 import pytest
+from jose import jwt
 from sqlalchemy import select
 
 from src.core.time import utcnow
-from src.models.cm import CmTarget
+from src.models.cm import CmGroup, CmTarget
 from src.models.tiktok import TikTokAccount
 
 from test_cm import _send, _tt_target, cmenv  # noqa: F401  (fixture)
@@ -64,12 +66,10 @@ async def test_group_admin_is_admin_of_its_group_only(pg_session, cmenv, tiktok)
         spaces = {s["org_id"]: s for s in (await c.as_(karim).get("/api/cm/spaces")).json()}
         assert spaces[org]["cm_role"] == "editor" and spaces[org]["group_ids"] == [ga["id"]]
         assert {x["key"]: x["role"] for x in (await c.as_(karim).get("/api/cm/me/capabilities")).json()["accounts"]} == {f"tiktok:{a1.id}": "admin"}
-        # Les personnes du groupe B (et la liste de l'équipe) ne lui sont pas montrées.
+        # Les personnes du groupe B ne lui sont pas montrées.
         await c.as_(sophie).post(f"/api/cm/groups/{gb['id']}/shares", json={"email": "autre@t.dev"})
         ppl = (await c.as_(karim).get(f"/api/cm/people?org_id={org}")).json()["people"]
         assert {p["email"] for p in ppl} == {"sophie@t.dev", "karim@t.dev"}
-        team = (await c.as_(karim).get(f"/api/cm/team?org_id={org}")).json()
-        assert {m["email"] for m in team["members"]} == {"sophie@t.dev", "karim@t.dev"} and team["invitations"] == []
         assert {p["email"] for p in (await c.as_(karim).get("/api/cm/sharing/people")).json()} == set()
 
         # Comptes du groupe B : ni transfert, ni déconnexion, ni groupe B partagé.
@@ -85,7 +85,16 @@ async def test_group_admin_is_admin_of_its_group_only(pg_session, cmenv, tiktok)
         assert (await c.as_(karim).get(f"/api/tiktok/accounts?org_id={org}")).json()[0]["can_disconnect"] is False
         # Rien au niveau de l'espace : connecter un compte hors groupe, créer / renommer / supprimer un groupe,
         # partager « tout » ou un compte par l'ancienne route, gérer les personnes.
-        assert (await c.as_(karim).post("/api/tiktok/oauth/start", json={"org_id": org, "app": "cm"})).status_code == 403
+        # Connecter sans groupe visé : toujours dans SON tiroir (jamais dans celui de Sophie) ; un lien qui viserait le
+        # tiroir de Sophie hors groupe est refusé au retour.
+        r = await c.as_(karim).post("/api/tiktok/oauth/start", json={"org_id": org, "app": "cm"})
+        assert r.status_code == 200, r.text
+        claims = jwt.get_unverified_claims(parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0])
+        assert claims["org"] is None and claims["grp"] is None
+        tiktok.open_id = "karim-hors-groupe"
+        r = await c.as_(karim).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(karim.id, org, app="cm")})
+        assert r.status_code == 403
+        assert (await pg_session.execute(select(TikTokAccount).where(TikTokAccount.open_id == "karim-hors-groupe"))).first() is None
         assert (await c.as_(karim).post("/api/cm/groups", json={"org_id": org, "name": "Moi", "accounts": []})).status_code == 403
         r = await c.as_(karim).patch(f"/api/cm/groups/{ga['id']}?org_id={org}", json={"name": "Renommé"})
         assert r.status_code == 403 and "créateur" in r.json()["detail"]
@@ -93,8 +102,10 @@ async def test_group_admin_is_admin_of_its_group_only(pg_session, cmenv, tiktok)
         assert (await c.as_(karim).post("/api/cm/shares", json={"org_id": org, "email": "x@t.dev", "all": True, "role": "admin"})).status_code == 403
         assert (await c.as_(karim).post("/api/cm/shares", json={"org_id": org, "email": "x@t.dev", "platform": "tiktok", "account_id": a1.id})).status_code == 403
         assert (await c.as_(karim).post("/api/cm/people/remove", json={"org_id": org, "email": "sophie@t.dev"})).status_code == 403
-        assert (await c.as_(karim).get(f"/api/cm/team?org_id={org}")).json()["can_manage_roles"] is False
-        assert (await c.as_(karim).post(f"/api/cm/team/{org}/members", json={"email": "x@t.dev"})).status_code == 403
+        assert (await c.as_(karim).get(f"/api/cm/people?org_id={org}")).json()["can_manage"] is False
+        # Plus de routes d'équipe dans cm (partager = ajouter à un groupe).
+        assert (await c.as_(karim).post(f"/api/cm/team/{-org}/members", json={"email": "x@t.dev"})).status_code in (404, 405)
+        assert (await c.as_(karim).get(f"/api/cm/team?org_id={org}")).status_code in (404, 405)
 
         # Sur CE groupe : il invite, règle les niveaux, retire une personne.
         r = await c.as_(karim).post(f"/api/cm/groups/{ga['id']}/shares", json={"email": "lea@t.dev", "role": "viewer"})
@@ -105,7 +116,8 @@ async def test_group_admin_is_admin_of_its_group_only(pg_session, cmenv, tiktok)
         assert [a["id"] for a in (await c.as_(lea).get(f"/api/cm/accounts?org_id={org}")).json()] == [a1.id]
         share = next(s for s in (await c.as_(karim).get(f"/api/cm/groups/{ga['id']}/shares")).json() if s["email"] == "lea@t.dev")
         assert (await c.as_(karim).delete(f"/api/cm/groups/{ga['id']}/shares/{share['id']}")).status_code == 200
-        assert (await c.as_(lea).get(f"/api/cm/accounts?org_id={org}")).json() == []
+        assert (await c.as_(lea).get(f"/api/cm/accounts?org_id={org}")).status_code == 404    # plus aucun partage
+        assert (await c.as_(lea).get("/api/cm/accounts?scope=all")).json() == []
 
         # Il connecte SON compte directement dans le groupe : il en est le propriétaire.
         tiktok.open_id = "karim-perso"
@@ -115,7 +127,9 @@ async def test_group_admin_is_admin_of_its_group_only(pg_session, cmenv, tiktok)
         r = await c.as_(karim).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(karim.id, org, grp=ga["id"])})
         assert r.status_code == 200, r.text
         mine = (await pg_session.execute(select(TikTokAccount).where(TikTokAccount.open_id == "karim-perso"))).scalar_one()
-        assert mine.organization_id == org and mine.connected_by_user_id == karim.id
+        # Rangé dans le tiroir de la propriétaire du groupe (elle en est propriétaire, son Drive reçoit les vidéos).
+        assert org == -sophie.id and mine.organization_id is None and mine.owner_user_id == sophie.id
+        assert mine.connected_by_user_id == karim.id
         assert {a["id"] for a in (await c.as_(karim).get(f"/api/cm/accounts?org_id={org}")).json()} == {a1.id, mine.id}
         assert {a["id"] for a in (await c.as_(sophie).get(f"/api/cm/accounts?org_id={org}")).json()} == {a1.id, a2.id, mine.id}
         ga_out = next(g for g in (await c.as_(karim).get(f"/api/cm/groups?org_id={org}")).json() if g["id"] == ga["id"])
@@ -133,8 +147,12 @@ async def test_group_admin_is_admin_of_its_group_only(pg_session, cmenv, tiktok)
         r = await c.as_(karim).patch(f"/api/cm/groups/{ga['id']}?org_id={org}", json={"accounts": [
             {"platform": "tiktok", "account_id": mine.id}, {"platform": "tiktok", "account_id": a2.id}]})
         assert r.status_code == 404                                        # pas visible : introuvable
-        # Son compte : il le déconnecte (ou en change le propriétaire).
-        assert (await c.as_(karim).get(f"/api/tiktok/accounts?org_id={org}")).json()[0]["can_disconnect"] is True
+        # Connecté par lui dans le groupe de Sophie, le compte est à Sophie : lui ne le déconnecte pas et n'en change
+        # pas le propriétaire ; elle, oui.
+        assert (await c.as_(karim).get(f"/api/tiktok/accounts?org_id={org}")).json()[0]["can_disconnect"] is False
+        r = await c.as_(karim).post(f"/api/cm/accounts/tiktok/{mine.id}/transfer", json={"org_id": org, "to_perso": True})
+        assert r.status_code == 403
+        assert next(a for a in (await c.as_(sophie).get("/api/tiktok/accounts")).json() if a["id"] == mine.id)["can_disconnect"] is True
 
         # La propriétaire garde tout : renommer, remettre le compte, supprimer le groupe.
         r = await c.as_(sophie).patch(f"/api/cm/groups/{ga['id']}?org_id={org}", json={"name": "Client A+", "accounts": [
@@ -146,23 +164,27 @@ async def test_group_admin_is_admin_of_its_group_only(pg_session, cmenv, tiktok)
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_team_member_with_group_share_is_not_promoted(pg_session, cmenv, tiktok):
-    """Membre d'équipe qui voit tous les comptes (éditeur) + groupe partagé en admin : admin sur ce groupe seulement."""
+async def test_group_admin_seeing_other_groups_is_not_promoted(pg_session, cmenv, tiktok):
+    """« Peut publier » sur un groupe qui contient tous les comptes + un autre groupe partagé en Admin : admin sur ce
+    groupe seulement, jamais administrateur du tiroir."""
     boss = await _user(pg_session, "boss@t.dev")
     mate = await _user(pg_session, "mate@t.dev")
-    org = await _org(pg_session, boss, (mate, "member"))
-    a1 = await _account(pg_session, org=org, by=boss, open_id="t1")
-    a2 = await _account(pg_session, org=org, by=boss, open_id="t2")
+    a1 = await _account(pg_session, owner=boss, open_id="t1")
+    a2 = await _account(pg_session, owner=boss, open_id="t2")
     await pg_session.commit()
     async with Client(pg_session) as c:
-        g = (await c.as_(boss).post("/api/cm/groups", json={"org_id": org.id, "name": "G", "accounts": [{"platform": "tiktok", "account_id": a1.id}]})).json()
+        tout = (await c.as_(boss).post("/api/cm/groups", json={"name": "Tout", "accounts": [
+            {"platform": "tiktok", "account_id": a1.id}, {"platform": "tiktok", "account_id": a2.id}]})).json()
+        g = (await c.as_(boss).post("/api/cm/groups", json={"name": "G", "accounts": [{"platform": "tiktok", "account_id": a1.id}]})).json()
+        org = await _shared(c, boss, mate, tout["id"], "editor")
         await _shared(c, boss, mate, g["id"], "admin")
         caps = {x["key"]: x["role"] for x in (await c.as_(mate).get("/api/cm/me/capabilities")).json()["accounts"]}
         assert caps == {f"tiktok:{a1.id}": "admin", f"tiktok:{a2.id}": "editor"}
         sp = {s["org_id"]: s for s in (await c.as_(mate).get("/api/cm/spaces")).json()}
-        assert sp[org.id]["cm_role"] == "editor" and sp[org.id]["group_ids"] is None
-        assert (await c.as_(mate).post("/api/cm/groups", json={"org_id": org.id, "name": "x", "accounts": []})).status_code == 403
-        assert (await c.as_(mate).post(f"/api/cm/accounts/tiktok/{a2.id}/transfer", json={"org_id": org.id, "to_email": "x@t.dev"})).status_code == 403
+        assert sp[org]["cm_role"] == "editor" and sorted(sp[org]["group_ids"]) == sorted([tout["id"], g["id"]])
+        assert (await c.as_(mate).post("/api/cm/groups", json={"org_id": org, "name": "x", "accounts": []})).status_code == 403
+        assert (await c.as_(mate).post(f"/api/cm/accounts/tiktok/{a2.id}/transfer", json={"org_id": org, "to_email": "x@t.dev"})).status_code == 403
+        assert (await c.as_(mate).post(f"/api/cm/groups/{tout['id']}/shares", json={"email": "x@t.dev"})).status_code == 403
         assert (await c.as_(mate).post(f"/api/cm/groups/{g['id']}/shares", json={"email": "x@t.dev"})).status_code == 200
 
 
@@ -195,30 +217,28 @@ async def test_mixed_roles_apply_account_by_account(pg_session, cmenv, tiktok):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_team_member_leaving_a_group_stays_in_the_team(pg_session, cmenv, tiktok):
-    """Membre de l'équipe qui voit tout (avec un rôle cm explicite) : quitter un groupe partagé ne le retire pas de
-    l'équipe. Et un administrateur de l'espace qui a aussi reçu un groupe en Lecture seule reste admin de ce groupe."""
-    from src.models.cm import CmMemberRole
-    from src.models.user import Membership
+async def test_leaving_one_group_keeps_the_others(pg_session, cmenv, tiktok):
+    """Quitter un groupe partagé ne retire que lui : les autres groupes de la même personne restent, avec leur rôle (le
+    plus haut ne survit pas au groupe quitté). La propriétaire reste admin de ses groupes."""
     sophie = await _user(pg_session, "sophie@t.dev")
     karim = await _user(pg_session, "karim@t.dev")
-    nina = await _user(pg_session, "nina@t.dev")
-    org = await _org(pg_session, sophie, (karim, "member"), (nina, "member"))
-    pg_session.add(CmMemberRole(organization_id=org.id, email="karim@t.dev", role="viewer"))
-    pg_session.add(CmMemberRole(organization_id=org.id, email="nina@t.dev", role="admin"))
-    a1 = await _account(pg_session, org=org, by=sophie, open_id="t1")
+    a1 = await _account(pg_session, owner=sophie, open_id="t1")
+    a2 = await _account(pg_session, owner=sophie, open_id="t2")
     await pg_session.commit()
     async with Client(pg_session) as c:
-        g = (await c.as_(sophie).post("/api/cm/groups", json={"org_id": org.id, "name": "A", "accounts": [
+        g = (await c.as_(sophie).post("/api/cm/groups", json={"name": "A", "accounts": [
             {"platform": "tiktok", "account_id": a1.id}]})).json()
-        await _shared(c, sophie, karim, g["id"], "editor")
-        await _shared(c, sophie, nina, g["id"], "viewer")
-        mine = next(x for x in (await c.as_(nina).get(f"/api/cm/groups?org_id={org.id}")).json() if x["id"] == g["id"])
+        h = (await c.as_(sophie).post("/api/cm/groups", json={"name": "B", "accounts": [
+            {"platform": "tiktok", "account_id": a1.id}, {"platform": "tiktok", "account_id": a2.id}]})).json()
+        org = await _shared(c, sophie, karim, g["id"], "editor")
+        await _shared(c, sophie, karim, h["id"], "viewer")
+        mine = next(x for x in (await c.as_(sophie).get("/api/cm/groups")).json() if x["id"] == g["id"])
         assert mine["my_role"] == "admin" and mine["can_share"] is True
-        r = await c.as_(karim).post("/api/cm/sharing/leave", json={"org_id": org.id, "group_id": g["id"]})
+        r = await c.as_(karim).post("/api/cm/sharing/leave", json={"org_id": org, "group_id": g["id"]})
         assert r.status_code == 200, r.text
-        assert (await pg_session.execute(select(Membership).where(Membership.user_id == karim.id))).scalar_one_or_none() is not None
-        assert [a["id"] for a in (await c.as_(karim).get(f"/api/cm/accounts?org_id={org.id}")).json()] == [a1.id]
+        assert sorted(a["id"] for a in (await c.as_(karim).get(f"/api/cm/accounts?org_id={org}")).json()) == sorted([a1.id, a2.id])
+        caps = {x["key"]: x["role"] for x in (await c.as_(karim).get("/api/cm/me/capabilities")).json()["accounts"]}
+        assert caps == {f"tiktok:{a1.id}": "viewer", f"tiktok:{a2.id}": "viewer"}
 
 
 def test_owns_account_in_combined_view():

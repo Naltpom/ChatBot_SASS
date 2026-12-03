@@ -116,6 +116,14 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
   les actions sont envoyées par lots à `POST /api/music/track` (arrivée, pages, lecture, panier, paiement, achat,
   clic vers le Reel, langue) ; la commande garde le code (`track_code`). Conservation 13 mois. Sans accord : rien.
 - Admin, onglet « Suivi des liens » : liens envoyés, liens visités, et pour chacun le parcours et les achats.
+- Mots-clés de cm.chapote.fr (02/12/2026) : un message privé de règle qui cite un lien de la boutique (`{url_music}`)
+  part avec un `?b=` propre à la personne, déclaré au moment de l'envoi par `music_service.register_track_link` (la
+  fonction de `/ingest/links`, appelée directement) : `source` = `cm_rule`, `instagram` = pseudo, `sheet_ref` = `ref`
+  de la publication cm (vide pour un ancien Reel sans publication) ; tirage A/B comme un lien de la production (même
+  groupe pour une personne déjà tirée). `code=…` du lien est gardé tel quel. Échec, ou message qui dépasserait
+  1000 caractères : le lien de la vidéo part (son `b=` à elle). Seuls les tiroirs de la boutique déclarent (tiroir
+  personnel d'un super-admin, organisations de `MUSIC_CM_ORG_IDS`) ; les données d'un compte cm supprimées, ses liens
+  perdent le pseudo. Détail : docs/CM_ROUTINES.md §3 bis.
 
 ## Son exact du Reel (22/11/2026)
 

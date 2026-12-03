@@ -10,6 +10,7 @@ import { t } from '../lib/i18n'
 import { Button, Card, PlatformLogo, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 
+// Contenu de démonstration (choix éditorial figé), pas la liste des plateformes : il ne suit pas le registre.
 const SAMPLE: [string, string, Platform[]][] = [
   ['Lun. 18:30', 'Les coulisses du tournage', ['tiktok', 'instagram', 'facebook']],
   ['Mer. 12:00', 'Astuce de la semaine', ['youtube', 'tiktok', 'threads']],

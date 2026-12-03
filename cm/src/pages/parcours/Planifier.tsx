@@ -25,18 +25,21 @@ import { DateParts } from '../../components/DateParts'
 import GoogleButton from '../../components/GoogleButton'
 import { PasswordInput } from '../auth/fields'
 import { IdentityStep } from '../Welcome'
-import { apiOptions, defaults, TikTokPanel, YouTubePanel, type Opts, type TikTokOpts, type YouTubeOpts } from '../Composer'
+import { apiOptions, defaults, type Opts } from '../Composer'
+import { COMPOSER } from '../../composer/platforms'
 import { cap, fmtDateTime, fmtDuration, fmtSize, relDay } from '../../format'
 import { useSession } from '../../session'
 import { JOURNEY_PATHS } from '../../parcours'
 import { clearExpired, clockSkew, defaultPlannedAt, expiredJourney, markExpired, minutesLeft, remaining, tooSoon, urgency } from '../../parcours-logic'
 import { JourneyFrame, openPlanning, useNoIndex } from './shared'
 import { t } from '../../i18n'
+import { platformDef, PLATFORM_IDS } from '../../platforms'
 
 const DEFAULT_LEAD = 20
 const DEFAULT_MAX = 1024 * 1024 * 1024
 const keyOf = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
-const HINT: Record<Platform, string> = { tiktok: 'Compte TikTok', youtube: 'Chaîne YouTube (Shorts)', instagram: 'Compte pro ou créateur', threads: 'Profil Threads', facebook: 'Page Facebook' }
+/** Type de compte attendu (clé i18n du registre commun). */
+const hint = (p: Platform) => platformDef(p).signupHint
 
 function useNow(every = 1000) {
   const [now, setNow] = useState(() => Date.now())
@@ -218,7 +221,7 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
   // TikTok : options du créateur relues à chaque choix du compte (règles de partage de TikTok).
   useEffect(() => {
     for (const a of chosen) {
-      if (a.platform !== 'tiktok' || creators[keyOf(a)]) continue
+      if (!COMPOSER[a.platform].needsCreatorInfo || creators[keyOf(a)]) continue
       setCreators(c => ({ ...c, [keyOf(a)]: 'loading' }))
       creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [keyOf(a)]: ci })))
         .catch(e => setCreators(c => ({ ...c, [keyOf(a)]: { error: (e as Error).message } })))
@@ -229,14 +232,13 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
     const out: string[] = []
     if (!chosen.length) out.push(t('choisissez au moins un compte'))
     for (const a of chosen) {
-      const o = optOf(a), name = a.name || PLATFORM_LABEL[a.platform]
-      if (a.platform === 'tiktok') {
-        const ci = creators[keyOf(a)]
-        if (!ci || ci === 'loading') out.push(t('{account} : lecture des options en cours', { account: name }))
-        else if ('error' in ci || !ci.can_post) out.push(t('{account} : publication impossible pour le moment', { account: name }))
-        else if ((o as TikTokOpts).mode === 'direct' && !(o as TikTokOpts).privacy) out.push(t('{account} : choisissez qui peut voir la vidéo', { account: name }))
-      }
-      if (a.platform === 'youtube' && !(o as YouTubeOpts).kids) out.push(t('{account} : indiquez si la vidéo est conçue pour les enfants', { account: name }))
+      // Problème du compte dans le parcours (TikTok : options du créateur, visibilité ; YouTube : public enfant).
+      const name = a.name || PLATFORM_LABEL[a.platform]
+      const p = COMPOSER[a.platform].journey?.problem(optOf(a), creators[keyOf(a)])
+      if (p === 'reading') out.push(t('{account} : lecture des options en cours', { account: name }))
+      else if (p === 'cannot_post') out.push(t('{account} : publication impossible pour le moment', { account: name }))
+      else if (p === 'privacy') out.push(t('{account} : choisissez qui peut voir la vidéo', { account: name }))
+      else if (p === 'kids') out.push(t('{account} : indiquez si la vidéo est conçue pour les enfants', { account: name }))
     }
     if (tooSoon(at, Date.now(), lead)) out.push(t('une heure au moins {n} minutes après maintenant', { n: lead }))
     return out
@@ -294,7 +296,7 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
                 <PlatformLogo platform={p} size={32} />
                 <span className="col" style={{ gap: 0, flex: 1, minWidth: 0 }}>
                   <b>{PLATFORM_LABEL[p]}</b>
-                  <span className="small muted">{t(HINT[p])}</span>
+                  <span className="small muted">{t(hint(p))}</span>
                 </span>
                 <span className="small strong" style={{ color: 'var(--primary)' }}>{list.length ? t('Ajouter') : t('Connecter')}</span>
               </button>
@@ -302,20 +304,22 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
           )
         })}
       </div>
-      {chosen.map(a => a.platform === 'tiktok'
-        ? <TikTokPanel key={keyOf(a)} account={a} o={optOf(a) as TikTokOpts} ci={creators[keyOf(a)]} busy={busy} set={p => set<TikTokOpts>(a, p)} media={media} common={common} />
-        : a.platform === 'youtube'
-          ? <YouTubePanel key={keyOf(a)} account={a} o={optOf(a) as YouTubeOpts} busy={busy} set={p => set<YouTubeOpts>(a, p)} common={common} />
-          : null)}
+      {chosen.map(a => {
+        // Panneau du parcours (TikTok, YouTube), sinon rien : registre du Composer.
+        const Panel = COMPOSER[a.platform].journey?.Panel
+        return Panel ? <Panel key={keyOf(a)} account={a} o={optOf(a)} ci={creators[keyOf(a)]} busy={busy} set={p => set(a, p)} media={media} common={common} /> : null
+      })}
       {chosen.length > 0 && <DateParts label={t('Jour et heure de publication')} value={at} onChange={setAt} disabled={busy} />}
       {err && <Msg kind="err">{err}</Msg>}
       <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy || problems.length > 0} onClick={plan}>
         {busy ? <><span className="spin" aria-hidden="true" />{t('Programmation…')}</> : t('Planifier')}
       </button>
       {problems.length > 0 && <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Il manque : {items}.', { items: problems.join(', ') })}</p>}
-      {chosen.some(a => a.platform === 'tiktok') && (
-        <p className="tiny muted" style={{ margin: 0 }}>{t('En publiant, vous acceptez la')} <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noreferrer">Music Usage Confirmation</a>{t(' de TikTok.')}</p>
-      )}
+      {PLATFORM_IDS.map(p => {
+        // Conditions à accepter (TikTok : Music Usage Confirmation).
+        const legal = COMPOSER[p].legal
+        return legal && chosen.some(a => a.platform === p) ? <p key={p} className="tiny muted" style={{ margin: 0 }}><legal.Note branded={false} /></p> : null
+      })}
     </div>
   )
 }

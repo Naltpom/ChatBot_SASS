@@ -18,6 +18,7 @@ import { drivePromptHere } from '../lib/nav-logic'
 import { IdentityProvider, useIdentity } from '../lib/identity'
 import { ShareProvider, useSharedVideo } from '../lib/share'
 import { launchUpdateChecked, UpdateBanner, useAppUpdate } from '../lib/app-update'
+import { StoreUpdateBanner, useStoreUpdate } from '../lib/store-update'
 import { ThemeProvider, useTheme } from '../ui/theme'
 import { DialogHost } from '../ui/dialog'
 import { LaunchCover, launchDone } from '../ui/LaunchCover'
@@ -25,7 +26,7 @@ import { loadFonts } from '../ui/fonts'
 import { takeResume } from '../lib/app-icon'
 import { useExplored } from '../lib/explore'
 import { useNoAccount } from '../features/steps'
-import { driveSpace } from '../core/spaces.ts'
+import { driveAlert, myDrawer } from '../core/spaces.ts'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { PageTitle } from '../ui/ScopeBar'
@@ -47,7 +48,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 const hideSplash = () => { launchUpdateChecked.then(launchDone).catch(launchDone) }
 
 function Gate() {
-  const { me, ready, spaces, org, launch } = useSession()
+  const { me, ready, spaces, launch } = useSession()
   // Bêta privée / maintenance (api/src/services/cm_launch.py) : l'app reste fermée, sauf pour le staff.
   const closed = me && (launch?.access === 'waitlist' || launch?.access === 'maintenance') ? launch.access : null
   const { c, dark } = useTheme()
@@ -61,18 +62,19 @@ function Gate() {
   const explored = useExplored(me?.id)
   usePushRouting()
   const updateReady = useAppUpdate()
+  // Nouvelle version sur le store : son bandeau passe avant celui des mises à jour sans réinstaller.
+  const storeUpdate = useStoreUpdate()
   useEffect(() => { if (me?.id) autoEnablePush() }, [me?.id])
-  // Espace sans Drive (obligatoire pour publier) : écran « Connecter votre Google Drive » une fois par jour au plus.
-  // Le Drive de l'espace des comptes (vue « Tous » = comptes perso, souvent vides : pas de Drive à y réclamer).
-  const driveOrg = driveSpace(spaces, org)           // règle commune avec le site (src/core/spaces.ts)
-  const storageState = spaces.find(s => s.org_id === driveOrg)?.storage?.state
+  // Mon Drive manquant (obligatoire pour publier mes comptes) : écran « Connecter votre Google Drive » une fois par
+  // jour au plus, seulement si j'ai des comptes à moi (règle commune avec le site : src/core/spaces.ts).
+  const storageState = driveAlert(myDrawer(spaces))
   // Sans aucun compte (« Explorer d'abord ») : pas de Drive à réclamer, le Planning propose d'abord un compte.
   const noAccount = useNoAccount()
   useEffect(() => {
     // Seulement là où le Drive compte (lib/nav-logic.ts, même règle que le site) : jamais sur Réglages, Aide, Partage.
     if (!ready || !me || noAccount || closed || storageState !== 'missing' || !drivePromptHere(segments as readonly string[])) return
-    laterAt(driveOrg).then(t => { if (Date.now() - t > 86_400_000) router.push(storageHref(driveOrg)) })
-  }, [ready, me, driveOrg, storageState, noAccount, segments.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps
+    laterAt().then(t => { if (Date.now() - t > 86_400_000) router.push(storageHref()) })
+  }, [ready, me, storageState, noAccount, segments.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps
   // Lien d'invitation ouvert avant la connexion : on y revient une fois connecté et inscrit.
   useEffect(() => {
     if (!ready || !me || !onboarded || closed || segments[0] === 'join') return
@@ -106,7 +108,7 @@ function Gate() {
     hideSplash()
     const onLogin = segments[0] === 'login'
     const isPublic = onLogin || segments[0] === 'reset-password' || segments[0] === 'join'
-    // Aucun réseau connecté dans aucun espace : écran d'accueil (sauf pages utiles pour en connecter un).
+    // Aucun compte, ni à moi ni partagé avec moi : écran d'accueil (sauf pages utiles pour en connecter un).
     const empty = !!me && spaces.length > 0 && spaces.every(s => !(s.accounts || 0))
     const free = ['welcome', 'accounts', 'settings', 'people', 'reset-password', 'account', 'onboarding', 'oauth-return', 'setup', 'join']
     if (!me && !isPublic) router.replace('/login')
@@ -134,9 +136,9 @@ function Gate() {
         <Stack.Screen name="post/[id]" options={{ presentation: 'modal', title: t('Publication') }} />
         <Stack.Screen name="video/[id]" options={{ title: t('Fiche vidéo') }} />
         <Stack.Screen name="asset/[id]" options={{ title: t('Vidéo de la bibliothèque') }} />
-        <Stack.Screen name="accounts" options={{ title: t('Comptes') }} />
+        <Stack.Screen name="accounts" options={{ title: t('Mes réseaux') }} />
         <Stack.Screen name="people" options={{ title: t('Partage') }} />
-        <Stack.Screen name="drafts" options={{ title: t('À valider'), headerTitle: ({ children }) => <PageTitle title={children} scoped /> }} />
+        <Stack.Screen name="drafts" options={{ title: t('Brouillons'), headerTitle: ({ children }) => <PageTitle title={children} scoped /> }} />
         <Stack.Screen name="videos" options={{ title: t('Vidéos') }} />
         <Stack.Screen name="settings/index" options={{ title: t('Réglages') }} />
         <Stack.Screen name="settings/preferences" options={{ title: t('Préférences') }} />
@@ -156,7 +158,8 @@ function Gate() {
         <Stack.Screen name="maintenance" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       </Stack>
       <LegalBanner />
-      <UpdateBanner visible={updateReady} />
+      <StoreUpdateBanner update={storeUpdate} />
+      <UpdateBanner visible={updateReady && !storeUpdate.visible} />
     </>
   )
 }

@@ -8,8 +8,8 @@ Lit ce qui vient de se passer (15 dernières minutes) sans toucher au code de pu
 - brouillons préparés depuis le Drive → « Nouvelles vidéos à valider » ;
 - stockage Drive à 90 % / 100 %, compte à reconnecter, nouvelles permissions à accorder.
 Chaque événement est réservé dans `cm_push_events` (clé unique) avant l'envoi : jamais deux fois.
-Destinataires : les personnes qui voient le compte (espace perso : son propriétaire ; équipe : ses
-membres, selon leur périmètre cm).
+Destinataires : les personnes qui voient le compte (son propriétaire, et les personnes à qui un groupe qui le
+contient est partagé, selon leur périmètre cm).
 
 Types et règles : services/cm_notif_catalog.py ; réglages de chaque personne (les mêmes sur tous ses
 appareils, exceptions par compte) : services/cm_notif_prefs.py. La cloche reçoit tout (une ligne
@@ -27,7 +27,7 @@ from datetime import timedelta
 from typing import Callable, Iterable, Optional
 
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,11 +35,11 @@ from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.i18n import tr
-from src.models.cm import T_FAILED, T_INBOX, T_PUBLISHED, CmComment, CmDriveLink, CmPost, CmTarget
+from src.models.cm import T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, CmComment, CmDriveLink, CmPost, CmTarget
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.services import cm_notif_catalog as catalog
-from src.services import cm_notif_email, cm_notif_prefs, web_push
+from src.services import cm_notif_email, cm_notif_prefs, platforms, web_push
 from src.models.user import Membership, User
 from src.services.rate_limit import SingleUseTokens
 
@@ -49,15 +49,36 @@ EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 WINDOW = timedelta(minutes=15)
 KEEP_NOTIFICATIONS = timedelta(days=30)
 TICK_SECONDS = 60
-PLATFORM_LABEL = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "threads": "Threads",
-                  "facebook": "Facebook"}
+# Façade de compatibilité : {nom: « TikTok »…} du registre (mêmes clés, même ordre). Le module lit le registre à
+# l'appel (`_label`) : nom brut pour une plateforme inconnue, comme l'ancien PLATFORM_LABEL.get(p, p).
+PLATFORM_LABEL = platforms.labels()
+
+
+def _label(platform: str) -> str:
+    a = platforms.find(platform)
+    return a.label if a is not None else platform
 # Statut de la cible → type du catalogue.
-KIND_OF_STATUS = {T_PUBLISHED: "published", T_FAILED: "failed", T_INBOX: "tiktok_inbox"}
+# MANUAL : publication programmée coupée pour la plateforme (services/cm_diffusion.py) : « C'est l'heure pour … ».
+KIND_OF_STATUS = {T_PUBLISHED: "published", T_FAILED: "failed", T_INBOX: "tiktok_inbox", T_MANUAL: "manual_due"}
 
 _tick_lock = SingleUseTokens("rl:cmpushtick:", TICK_SECONDS - 5)
 _task: Optional[asyncio.Task] = None
 # Transport httpx injectable (tests : httpx.MockTransport).
 _transport: Optional[httpx.AsyncBaseTransport] = None
+
+
+async def _account_name(db: AsyncSession, platform: str, account_id: Optional[int]) -> str:
+    """Nom lisible du compte (« @kiwi.signal »), vide si introuvable."""
+    a = platforms.find(platform)
+    if a is None or not account_id:
+        return ""
+    acc = await db.get(a.model, account_id)
+    if acc is None:
+        return ""
+    user = getattr(acc, "username", None)
+    if user:
+        return user if user.startswith("@") else f"@{user}"
+    return getattr(acc, "display_name", None) or getattr(acc, "title", None) or getattr(acc, "name", None) or ""
 
 
 def _short(text: Optional[str], n: int) -> str:
@@ -103,9 +124,19 @@ class _Audience:
         return self._tenants[key]
 
     async def _people(self, row) -> list[User]:
-        """Personnes actives de l'espace de `row` (son propriétaire, ou les membres de l'équipe)."""
+        """Personnes actives qui peuvent voir le tiroir de `row` : son propriétaire et les personnes qui ont accepté un
+        partage de l'un de ses groupes (compte TikTok / YouTube d'une équipe de l'Espace client chapote.fr : ses
+        membres)."""
         if row.organization_id is None:
-            candidates = [row.owner_user_id]
+            key = ("user", row.owner_user_id)
+            if key not in self._members:
+                from src.models.cm import CmGroup, CmGroupShare
+                guests = (await self.db.execute(select(CmGroupShare.user_id).join(CmGroup, CmGroup.id == CmGroupShare.group_id)
+                                                .where(CmGroup.owner_user_id == row.owner_user_id,
+                                                       CmGroup.organization_id.is_(None), CmGroupShare.status == "accepted",
+                                                       CmGroupShare.user_id.is_not(None)).distinct())).scalars().all()
+                self._members[key] = [row.owner_user_id] + sorted(set(guests) - {row.owner_user_id})
+            candidates = self._members[key]
         else:
             if row.organization_id not in self._members:
                 self._members[row.organization_id] = list((await self.db.execute(select(Membership.user_id).where(
@@ -123,7 +154,7 @@ class _Audience:
         from src.services import cm_access
         out = []
         for user in await self._people(row):
-            tenant = await self._tenant(user, row.organization_id)
+            tenant = await self._tenant(user, cm_access.space_of(row, user.id))
             if tenant is not None and cm_access.account_allowed(tenant, platform, account_id):
                 out.append(user.id)
         return out
@@ -134,7 +165,7 @@ class _Audience:
         from src.services import cm_access
         out = []
         for user in await self._people(row):
-            tenant = await self._tenant(user, row.organization_id)
+            tenant = await self._tenant(user, cm_access.space_of(row, user.id))
             if tenant is None:
                 continue
             for p in proposals:
@@ -416,7 +447,7 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
         if not (phone or bell):
             continue
         uids = await audience.users(post, t.platform, t.account_id)
-        label = PLATFORM_LABEL.get(t.platform, t.platform)
+        label = _label(t.platform)
         title = _short(post.title, 80)
         data = {"type": kind, "post_id": post.id, "target_id": t.id}
         bell_data = {**data, "platform": t.platform, "account_id": t.account_id}
@@ -441,6 +472,11 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
                     body=lambda lang, err=err, title=title: _colon(
                         title, _short(_t(err or "", lang), 120) or _t("voir le planning", lang), lang),
                     data=data, bell_data=bell_data, **common)
+        elif key == "manual_due":
+            name = await _account_name(db, t.platform, t.account_id)
+            fan.add(uids, title=f"C'est l'heure pour {label}",
+                    body=lambda lang, title=title, where=name or label: _colon(title, _t(f"à publier sur {where}", lang), lang),
+                    data=data, bell_data=bell_data, **common)
         else:
             fan.add(uids, title="À terminer dans TikTok",
                     body=f"{title} : copiez la légende et publiez dans TikTok.", data=data, bell_data=bell_data, **common)
@@ -454,12 +490,9 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
                                         link.id * 10000 + (link.storage_alert_seq or 0) % 10000)
         if not (phone or bell):
             continue
-        if link.organization_id is None:
-            uids = [link.owner_user_id]
-        else:
-            uids = list((await db.execute(select(Membership.user_id).where(
-                Membership.organization_id == link.organization_id))).scalars())
-        data = {"type": "storage", "state": link.storage_alert, "org_id": link.organization_id}
+        # Un Drive ne prévient que son propriétaire ; identifiant de tiroir relatif à lui (null, le sien).
+        uids = [link.owner_user_id]
+        data = {"type": "storage", "state": link.storage_alert, "org_id": None}
         common = dict(key="storage", data=data, bell_data=data, phone=phone, bell=bell, tag="storage",
                       group=f"drive:{link.id}:{link.storage_alert}")      # « plein » part même après « presque plein »
         if link.storage_alert == "full":
@@ -470,8 +503,8 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
                     body="Plus de 90 % utilisés : pensez à libérer de la place ou à changer la conservation.", **common)
 
     # Comptes passés « à reconnecter » (jeton expiré ou retiré) : une fois par compte et par jour au plus.
-    from src.services.cm_service import MODELS
-    for platform, model in MODELS.items():
+    for adapter in platforms.ALL:
+        platform, model = adapter.name, adapter.model
         accounts = (await db.execute(select(model).where(
             model.needs_reconnect.is_(True), model.revoked_at.is_(None), model.updated_at >= since))).scalars().all()
         for acc in accounts:
@@ -479,7 +512,7 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
             phone, bell = await fan.reserve(f"reconnect_{platform}", acc.id * 100000 + day)
             if not (phone or bell):
                 continue
-            label = PLATFORM_LABEL.get(platform, platform)
+            label = _label(platform)
             name = getattr(acc, "username", None) or getattr(acc, "display_name", None) or getattr(acc, "title", None) or ""
             data = {"type": "reconnect", "platform": platform, "account_id": acc.id}
             fan.add(await audience.users(acc, platform, acc.id), key="reconnect",
@@ -489,6 +522,8 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
                     data=data, bell_data=data, phone=phone, bell=bell, platform=platform, account_id=acc.id,
                     tag=f"reconnect-{platform}-{acc.id}")
 
+    # Blocs « permissions » Instagram puis YouTube gardés littéraux (contrat du registre, cm_push:494/514) : textes,
+    # clés de réservation et conditions propres à chaque plateforme, dans cet ordre.
     # Nouvelles permissions Instagram disponibles (commentaires, messages) pour un compte connecté avant :
     # une notification par compte et par ensemble de permissions manquantes (une reconnexion suffit).
     from src.models.cm import IG_MODE_API, InstagramAccount
@@ -532,8 +567,13 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
 
     await _drafts_ready(db, fan, audience, since)
 
+    # Commentaire ancien retrouvé par un rattrapage de la boîte de réception (cm_inbox : vidéos en retard, relecture
+    # complète) : rangé « à traiter » sans notification (date de publication au-delà de cm_inbox.FRESH_DAYS).
+    from src.services.cm_inbox import FRESH_DAYS
+    fresh = utcnow() - timedelta(days=FRESH_DAYS)
     comments = (await db.execute(select(CmComment).where(
-        CmComment.status == "new", CmComment.created_at >= since).order_by(CmComment.id))).scalars().all()
+        CmComment.status == "new", CmComment.created_at >= since,
+        or_(CmComment.published_at.is_(None), CmComment.published_at >= fresh)).order_by(CmComment.id))).scalars().all()
     for c in comments:
         phone, bell = await fan.reserve("comment", c.id)
         if phone or bell:
@@ -688,6 +728,7 @@ async def direct_messages(events: list[dict], session_factory: Optional[Callable
         return 0
     from sqlalchemy import or_
     from src.models.cm import IG_MODE_API, InstagramAccount
+    # Instagram seulement (webhook Meta) : « instagram » reste littéral (contrat du registre, cm_push:684).
     async with (session_factory or AsyncSessionLocal)() as db:
         fan = await _Fanout.load(db)
         audience = _Audience(db)

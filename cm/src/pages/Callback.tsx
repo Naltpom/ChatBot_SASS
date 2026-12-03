@@ -18,13 +18,13 @@ import { takeGroupConnect } from '../components/groups-logic'
 import { current, finished, recordFailure, recordReturn } from './reconnect-logic'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { Loading, Msg } from '../components/ui'
-import { useRole, useSession } from '../session'
+import { useSession } from '../session'
 import { t } from '../i18n'
+import { CM_PLATFORMS, platformDef } from '../platforms'
 
 export default function Callback({ platform }: { platform: Platform }) {
   const nav = useNavigate()
-  const { setOrg, org, reloadGroups } = useSession()
-  const { canAdmin } = useRole()
+  const { reloadGroups } = useSession()
   const [err, setErr] = useState('')
   const [claim, setClaim] = useState<string | null>(null)
   const [note, setNote] = useState('')
@@ -34,10 +34,12 @@ export default function Callback({ platform }: { platform: Platform }) {
   const [refused, setRefused] = useState<{ list: FacebookRefused[]; to: string; flash: string } | null>(null)
   const group = useRef<number | null>(null)
   const once = useRef(false)
+  const cm = CM_PLATFORMS[platform]
 
-  // Compte(s) connecté(s) : file de reconnexion, groupe de Partage d'où l'on vient, ou page Comptes.
-  const finish = async (orgId: number | null, accountId: number | null | undefined, count = 1, refusedList: FacebookRefused[] = []) => {
-    setOrg(orgId); await reloadGroups()
+  // Compte(s) connecté(s) : file de reconnexion, groupe de Partage d'où l'on vient, ou page Comptes. Le compte est
+  // dans le tiroir de son propriétaire (le mien, ou celui du propriétaire du groupe) : rien à choisir ici.
+  const finish = async (accountId: number | null | undefined, count = 1, refusedList: FacebookRefused[] = []) => {
+    await reloadGroups()
     const g = group.current
     const q = g == null ? loadQueue() : null
     let to: string, flash: string
@@ -51,8 +53,8 @@ export default function Callback({ platform }: { platform: Platform }) {
         : t('Compte {platform} reconnecté.', { platform: PLATFORM_LABEL[platform] })
     } else {
       to = g != null ? `/partage?groupe=${g}` : '/comptes'
-      flash = platform === 'facebook' && count > 1
-        ? (g != null ? t('{n} Pages Facebook connectées et ajoutées au groupe.', { n: count }) : t('{n} Pages Facebook connectées.', { n: count }))
+      flash = cm.manyConnected && count > 1
+        ? cm.manyConnected(count, g != null)
         : g != null
           ? t('Compte {platform} connecté et ajouté au groupe.', { platform: PLATFORM_LABEL[platform] })
           : t('Compte {platform} connecté.', { platform: PLATFORM_LABEL[platform] })
@@ -64,7 +66,7 @@ export default function Callback({ platform }: { platform: Platform }) {
   const pagesConnected = (r: FacebookConnected) => {
     const q = loadQueue()
     const expected = group.current == null && q && !finished(q) ? current(q) : null
-    finish(r.org_id, returnedAccount(r.accounts, expected), r.accounts.length, r.refused).catch(e => setErr((e as Error).message))
+    finish(returnedAccount(r.accounts, expected), r.accounts.length, r.refused).catch(e => setErr((e as Error).message))
   }
   useEffect(() => {
     if (once.current) return
@@ -83,9 +85,10 @@ export default function Callback({ platform }: { platform: Platform }) {
       return
     }
     group.current = takeGroupConnect()
-    const exchange = platform === 'facebook'
+    // Connexion par choix de Pages (Facebook) : l'échange rend les Pages à cocher.
+    const exchange = platformDef(platform).pagePicker
       ? exchangeFacebook(code, state).then(r => setPicker({ selection: r.selection, pages: r.pages, missing: r.missing_scopes || [] }))
-      : exchangeOAuth(platform, code, state).then(r => finish(r.org_id, (r.account as { id?: number } | null)?.id))
+      : exchangeOAuth(platform, code, state).then(r => finish((r.account as { id?: number } | null)?.id))
     exchange
       .catch(e => {
         const ae = e as ApiError
@@ -99,14 +102,14 @@ export default function Callback({ platform }: { platform: Platform }) {
     if (!claim) return
     setBusy(true)
     try {
-      const r = await requestAccount(claim, canAdmin ? org : null, note.trim())
+      const r = await requestAccount(claim, null, note.trim())   // le compte demandé arrive avec mes comptes
       nav('/comptes', { replace: true, state: { flash: r.message } })
     } catch (e) { setErr((e as Error).message); setClaim(null) } finally { setBusy(false) }
   }
 
   return (
     <div className="col" style={{ maxWidth: 560, margin: '24px auto', width: '100%' }}>
-      <h1>{platform === 'facebook' ? t('Connexion des Pages Facebook') : t('Connexion {platform}', { platform: PLATFORM_LABEL[platform] })}</h1>
+      <h1>{cm.connectTitle?.() ?? t('Connexion {platform}', { platform: PLATFORM_LABEL[platform] })}</h1>
       {!err && !picker && !refused && <Loading label={t('Connexion du compte…')} />}
       {!err && picker && <FacebookPagePicker selection={picker.selection} pages={picker.pages} missingScopes={picker.missing} onDone={pagesConnected} />}
       {refused && (

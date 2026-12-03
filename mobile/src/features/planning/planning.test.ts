@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  byDay, dayKey, filterByStatus, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
+  byDay, dayKey, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
-import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts } from './sheet.ts'
+import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences } from './sheet.ts'
 import {
   buildBody, buildTarget, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
@@ -37,6 +37,10 @@ test('états et pastilles', () => {
   assert.equal(stateOf(target({ status: 'PUBLISHED' })), 'done')
   assert.equal(pillOf(target({ status: 'INBOX' })), 'draft')
   assert.equal(stateOf(target({ status: 'INBOX' })), 'planned')
+  // À publier à la main (Administration → Diffusion) : pastille orange, « à faire », note sous la ligne.
+  assert.equal(pillOf(target({ status: 'MANUAL' })), 'manual')
+  assert.equal(matchesStatus(target({ status: 'MANUAL' }), 'action'), true)
+  assert.equal(matchesStatus(target({ status: 'MANUAL' }), 'planned'), false)
 })
 
 test('titre court', () => {
@@ -87,7 +91,7 @@ test('résumés, notes et groupe', () => {
   assert.equal(rowNote(draft, label as any)?.tone, 'warn')
   assert.equal(rowSide(draft).text, 'à publier')
   const [v] = groupItems([video()])
-  assert.equal(rowSide(v, n => `${n}`).text, '1200 vues')
+  assert.deepEqual(rowSide(v, n => `${n}`), { text: '', err: false, views: '1200' })
   assert.deepEqual(periodSummary([video(), target()]), { done: 1, planned: 1, views: 1200 })
   const groups: any[] = [{ id: 1, name: 'A', color: 'blue', accounts: [{ platform: 'youtube', id: 2 }] }]
   assert.equal(groupOf([video()], groups)?.name, 'A')
@@ -273,6 +277,18 @@ test('filtre d’état : action requise, publié, non publié (par publication)'
   assert.deepEqual(filterByStatus(all, 'action').map(i => i.id), [2, 3, 5])
   assert.deepEqual(filterByStatus(all, 'done').map(i => i.id), [2, 3, 9])
   assert.deepEqual(filterByStatus(all, 'planned').map(i => i.id), [4, 6])
+  // Choix multiple : non publié + échec ; aucun choix = tout.
+  assert.deepEqual(filterByStatus(all, ['planned', 'failed']).map(i => i.id), [2, 3, 4, 6])
+  assert.deepEqual(filterByStatus(all, ['inapp']).map(i => i.id), [5])
+  assert.equal(filterByStatus(all, []), all)
+  assert.deepEqual(parseStatusFilter('action'), ['failed', 'inapp'])
+  assert.deepEqual(parseStatusFilter('planned,failed,x'), ['failed', 'planned'])
+  assert.deepEqual(parseStatusFilter(null), [])
+})
+
+test('ligne simplement programmée : pas de texte « programmée » à droite', () => {
+  const [g] = groupItems([target({ status: 'SCHEDULED' })])
+  assert.equal(rowSide(g).text, '')
 })
 
 test('publier soi-même : lien par réseau et textes à copier', () => {
@@ -287,4 +303,10 @@ test('publier soi-même : lien par réseau et textes à copier', () => {
   assert.deepEqual(manualTexts({ platform: 'instagram', options: { caption: 'Clair', hashtags: ['piano'] } } as any, ''), [['Légende', 'Clair\n\n#piano']])
   assert.deepEqual(manualTexts({ platform: 'tiktok', options: { title: 'Clair\n\n#piano', hashtags: ['piano'] } } as any, ''), [['Légende', 'Clair\n\n#piano']])
   assert.deepEqual(manualTexts({ platform: 'tiktok', options: {} } as any, 'Texte commun'), [['Légende', 'Texte commun']])
+})
+
+test('postReferences : valeurs non vides triées, rien sans références', () => {
+  assert.deepEqual(postReferences({}), [])
+  assert.deepEqual(postReferences({ references: { url_music: 'https://music.chapote.fr/s/a?c=1', vide: '  ', nul: null, a: 'x' } }),
+    [['a', 'x'], ['url_music', 'https://music.chapote.fr/s/a?c=1']])
 })

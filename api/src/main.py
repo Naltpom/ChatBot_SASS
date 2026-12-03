@@ -24,13 +24,14 @@ from src.core.database import AsyncSessionLocal
 from src.core.errors import install_error_handlers
 import src.models  # noqa: F401 — enregistre les tables sur Base.metadata
 from src.routers import emails, emails_oauth
-from src.routers import admin, admin_billing, admin_music, admin_prospecting, admin_tiktok, auth, billing, bots, cm, cm_inbox, cm_library, cm_meta, cm_team, embed, inbox, kb, music, orgs, public, stats, tiktok, tree, twofa, uploads, widget, youtube
+from src.routers import admin, admin_billing, admin_music, admin_prospecting, admin_tiktok, auth, billing, bots, cm, cm_inbox, cm_library, cm_meta, cm_team, embed, inbox, kb, music, orgs, public, stats, tiktok, tiktok_media, tiktok_webhook, tree, twofa, uploads, widget, youtube
 from src.routers.widget_helpers import _HEX_COLOR_RE
 from src.routers.external import account as ext_account
 from src.routers.external import oauth as ext_oauth
 from src.routers.external import onboarding as ext_onboarding
 from src.services import cm_jobs, tiktok_jobs, youtube_jobs
 from src.routers import cm_mobile
+from src.routers import cm_flags as cm_flags_router
 from src.routers import cm_journeys as cm_journeys_router
 from src.routers import cm_journeys_discussion as cm_journeys_discussion_router
 from src.routers import cm_notifications
@@ -41,9 +42,12 @@ from src.routers import cm_account_requests
 from src.routers import cm_passkey
 from src.routers import cm_biometric
 from src.routers import cm_manual
+from src.routers import cm_references as cm_references_router
 from src.routers import cm_exports as cm_exports_router
 from src.routers import cm_admin, cm_admin_public
 from src.routers import cm_launch as cm_launch_router
+# Proto Cut (cm.chapote.fr/admin/proto-cut) : prototype isolé, superadmins seulement (src/protocut/).
+from src.protocut.router import router as protocut_router
 from src.services import cm_push
 from src.services import cm_mcp, emails_mcp
 from src.services.auth_service import ensure_dev_admin
@@ -380,11 +384,16 @@ app.include_router(admin.router)
 app.include_router(admin_billing.router)
 app.include_router(admin_prospecting.router)
 app.include_router(tiktok.router)
+app.include_router(tiktok_media.router)
+app.include_router(tiktok_webhook.router)
 app.include_router(admin_tiktok.router)
 app.include_router(youtube.router)
 app.include_router(cm.router)
 app.include_router(cm_library.router)
+# Avant cm_inbox : POST /api/cm/comments/{id}/{action} y capturerait des chemins d'étiquettes (docs/CM_FLAGS.md).
+app.include_router(cm_flags_router.router)
 app.include_router(cm_inbox.router)
+app.include_router(cm_references_router.router)
 app.include_router(cm_meta.router)
 app.include_router(cm_meta.public_router)
 app.include_router(cm_team.router)
@@ -400,6 +409,7 @@ app.include_router(cm_manual.router)
 app.include_router(cm_exports_router.router)
 app.include_router(cm_admin.router)
 app.include_router(cm_admin_public.router)
+app.include_router(protocut_router)
 app.include_router(cm_launch_router.router)
 app.include_router(cm_journeys_router.router)
 app.include_router(cm_journeys_discussion_router.router)

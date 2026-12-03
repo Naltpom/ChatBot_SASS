@@ -6,6 +6,8 @@
 //   /reglages/notifications?compte=<clé>           → /settings/notifications?account=<clé>
 //   /reglages/securite#appareils                   → /settings/security?bloc=appareils
 
+import { ACCOUNT_KEY_RE } from '../core/platforms.ts'
+
 const ROUTES: [RegExp, string][] = [
   [/^\/(planning)?\/?$/, '/'], [/^\/stats\/?$/, '/stats'], [/^\/bibliotheque\/?$/, '/library'],
   [/^\/nouvelle\/?$/, '/new'], [/^\/a-valider\/?$/, '/drafts'], [/^\/(comptes|accounts)\/?$/, '/accounts'],
@@ -16,7 +18,8 @@ const ROUTES: [RegExp, string][] = [
   [/^\/quoi-de-neuf\/?$/, '/whats-new'],
 ]
 
-const ACCOUNT_KEY = /^(tiktok|youtube|instagram|threads|facebook):\d{1,10}$/
+/** Clé de compte « tiktok:12 » (plateforme du registre partagé). */
+const ACCOUNT_KEY = ACCOUNT_KEY_RE
 
 /** Paramètres de la page du site → ceux de l'écran de l'app (noms anglais côté app). */
 const PARAMS: Record<string, Record<string, string>> = {

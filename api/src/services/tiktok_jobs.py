@@ -30,6 +30,7 @@ from src.core.time import utcnow
 from src.models.tiktok import (
     POST_ACTIVE,
     POST_COMPLETE,
+    POST_DOWNLOADING,
     POST_FAILED,
     POST_INBOX,
     POST_PROCESSING,
@@ -129,24 +130,37 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
         return
     # Compte pas encore finalisé (parcours d'inscription cm) : rien ne part, même par une nouvelle tentative.
     from src.services import cm_provisional
-    refusal = await cm_provisional.publish_refusal(db, (post.owner_user_id, post.user_id), await _cm_post_id(db, post))
+    cm_post_id = await _cm_post_id(db, post)
+    refusal = await cm_provisional.publish_refusal(db, (post.owner_user_id, post.user_id), cm_post_id)
     if refusal:
         _fail(post, "signup_unfinished", refusal)
         await db.commit()
         return
     acc = await db.get(TikTokAccount, post.tiktok_account_id)
+    pull_url = None
     try:
         if acc is None:
             raise tt.ReconnectRequired("compte supprimé")
         post.status = POST_UPLOADING
         await db.commit()
         token = await tt.valid_access_token(db, acc)
+        # PULL_FROM_URL (publications de chapote.fr seulement ; celles de cm restent en FILE_UPLOAD) :
+        # TikTok télécharge la vidéo sur notre URL signée.
+        if tt.pull_enabled() and cm_post_id is None:
+            from src.routers.tiktok_media import media_url
+            pull_url = media_url(post)
         if post.mode == "direct":
-            data = await tt.init_direct_post(token, post_info(post), post.video_size)
+            data = await tt.init_direct_post(token, post_info(post), post.video_size, pull_url)
         else:
-            data = await tt.init_inbox_upload(token, post.video_size)
+            data = await tt.init_inbox_upload(token, post.video_size, pull_url)
         post.publish_id = data["publish_id"]
         await db.commit()
+        if pull_url:
+            # Le fichier reste jusqu'à la fin du téléchargement par TikTok (statut final ou échec).
+            post.status = POST_PROCESSING
+            post.error_message = None
+            await db.commit()
+            return
 
         chunk_size, total = tt.chunk_plan(post.video_size)
         with open(post.tmp_path, "rb") as f:
@@ -172,7 +186,8 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
         _fail(post, "internal_error", "Erreur interne pendant l'envoi de la vidéo à TikTok. Réessayez.")
         await db.commit()
     finally:
-        if post.tmp_path:   # filet : jamais de fichier laissé derrière
+        # Filet : jamais de fichier laissé derrière, sauf celui que TikTok doit encore télécharger.
+        if post.tmp_path and not (pull_url and post.status == POST_PROCESSING):
             remove_tmp(post)
             await db.commit()
 
@@ -200,8 +215,10 @@ async def poll_post(db: AsyncSession, post: TikTokPost) -> None:
     if status == POST_FAILED:
         reason = data.get("fail_reason") or "failed"
         _fail(post, reason, tt.ERROR_MESSAGES.get(reason, f"Publication refusée par TikTok ({reason})."))
-    elif status in (POST_PROCESSING, POST_INBOX, POST_COMPLETE):
-        post.status = status
+    elif status in (POST_PROCESSING, POST_DOWNLOADING, POST_INBOX, POST_COMPLETE):
+        post.status = POST_PROCESSING if status == POST_DOWNLOADING else status
+        if post.status in (POST_INBOX, POST_COMPLETE):
+            remove_tmp(post)     # PULL_FROM_URL : TikTok a fini de télécharger
         if data.get("publicaly_available_post_id"):
             post.post_ids = [str(x) for x in data["publicaly_available_post_id"]]
     await db.commit()

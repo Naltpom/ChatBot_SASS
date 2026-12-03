@@ -11,8 +11,63 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   Son nginx relaie `/api/cm/`, `/api/tiktok/`, `/api/youtube/` et les routes de connexion
   (`/api/auth/(login|register|google|logout|me|…|2fa/login/totp|2fa/login/recovery)`) vers `api` : même origine, pas de CORS.
   Clé partagée `CM_PROXY_KEY` : vraie IP du visiteur (`X-Cm-Client-IP`) pour les limiteurs.
-- **API** `api/src/routers/cm.py`, `services/cm_service.py`, `services/cm_jobs.py`, `services/instagram_service.py`,
-  `models/cm.py` (migration `f1a2b3c4d5e6`). Mêmes règles de tenant que TikTok / YouTube : `org_id` absent = espace perso.
+- **API** `api/src/routers/cm*.py`, `services/cm_*.py`, `models/cm.py` (migration `f1a2b3c4d5e6`). Mêmes règles de
+  tenant que TikTok / YouTube : `org_id` absent = espace perso.
+  Depuis la fusion du 01/12/2026 (docs/CM_FUSION_SPEC.md), `org_id` désigne un tiroir relatif à la personne qui
+  appelle : `null` = le sien, `-N` = celui de la personne N (groupes partagés avec elle), un ancien id d'équipe > 0 est
+  traduit pour toujours en son propriétaire (contrat des routines : docs/CM_ROUTINES.md, section 0). Plus aucune
+  donnée cm n'est rangée dans une équipe (migration appliquée le 01/12/2026, ménage fait : docs/CM_FUSION.md).
+  Le code commun ne connaît aucune plateforme par son nom : il passe par le registre des plateformes (ci-dessous).
+- **Registre des plateformes (API)** `api/src/services/platforms/` :
+  - `__init__.py` : le registre. `platforms.get(nom)` (lève `UnknownPlatform`, à la fois `KeyError` et `ValueError`),
+    `platforms.find(nom)` (`None` si inconnu), `platforms.ALL` / `platforms.NAMES` (ordre fixe : tiktok, youtube,
+    instagram, threads, facebook ; c'est l'ordre des comptes, des relevés, des clés JSON et des messages 422, à ne pas
+    changer), `platforms.INBOX` (plateformes à commentaires), `PlatformName` (le `Literal` des routes : mêmes 422 et
+    même OpenAPI qu'avant), `mapping(attr)`, `by_model`, `kind_platforms()`. `register()` / `registered()` servent aux
+    tests (plateforme factice).
+  - `base.py` : l'interface `PlatformAdapter`, plus les utilitaires communs (`bad`, `_slugify`, `_link`…) et les
+    exceptions de publication (`Fail`, `Retry`, `Later`). Un adaptateur incomplet lève `TypeError` à l'import :
+    l'API ne démarre pas.
+  - `tiktok.py`, `youtube.py`, `instagram.py`, `threads.py`, `facebook.py` : une classe `Adapter` par plateforme, qui
+    regroupe tout ce qui en dépend :
+    - identité : modèle du compte, libellés FR, clé externe, colonnes de nom ;
+    - affichage : nom, slug, avatar, lien du profil ;
+    - état du compte : statut, permissions manquantes, chiffres disponibles, publication possible ;
+    - publication : natures acceptées, `normalize_options`, contrôles vidéo/image, `dispatch`, `follow` ;
+    - chiffres : `sync_stats` ;
+    - jetons : `clear_tokens`, renouvellement, `valid_token` ;
+    - boîte de réception : capacités, lecture des commentaires, répondre / masquer / réponse privée, messages privés
+      (Instagram, Facebook) ;
+    - conformité : `parse_signed_request` (vérifié avec la clé de l'app concernée), effacement du profil.
+  - Les clients HTTP restent à part (`services/tiktok_service.py`, `youtube_service.py`, `instagram_service.py`,
+    `threads_service.py`, `facebook_service.py`, `meta_graph.py`) : l'adaptateur les appelle par attribut de module
+    (`ig.private_reply(...)`), ce qui garde les `monkeypatch` des tests valables.
+  - Ce paquet n'importe ni `cm_service`, ni `cm_jobs`, ni `cm_inbox`, ni les routeurs au niveau module (cycles
+    d'import) : imports paresseux dans les méthodes.
+  - `services/cm_service.py`, `cm_jobs.py`, `cm_inbox.py` gardent leurs noms historiques (`MODELS`, `ACCOUNT_LABEL`,
+    `SERVICES`, `_DISPATCH`, `INBOX_MODELS`…), désormais construits depuis le registre.
+  - `models/cm.py` garde `PLATFORMS` et `KIND_PLATFORMS` en littéraux (le registre importe les modèles) ; un test
+    vérifie qu'ils sont égaux au registre.
+- **Connexion OAuth** : les routes restent dans leur routeur (`routers/tiktok.py`, `youtube.py`, `cm.py` pour
+  Instagram, `cm_meta.py` pour Threads et Facebook). Leur logique commune est dans `services/cm_oauth.py` :
+  - `start` / `verify_state` : state JWT signé, à usage unique (Redis), scope `oauth_state_scope` de l'adaptateur ;
+  - `attach_account` / `finish_connect` : choix de la ligne du compte, reconnexion ;
+  - `revoke_local` / `disconnect` : déconnexion (jetons effacés, données effacées, journal) ;
+  - `signed_user` : rappels Meta (désautorisation, suppression) des 3 plateformes Meta, 403 si la signature ne
+    correspond pas, 400 sans user_id.
+  Les jetons sont chiffrés en base et jamais journalisés.
+- **Registre des plateformes (front)** :
+  - `shared/cm-core/platforms.ts` : ce qui est identique au site et à l'app (ordre, nom, drapeau de `/config`, famille
+    OAuth, routes de déconnexion, natures par défaut, capacités, lien du profil et du contenu publié). Source unique :
+    `node shared/sync.mjs` le recopie dans `cm/src/core/` et `mobile/src/core/` (la CI lance `--check`).
+  - Site : `cm/src/platforms.ts` (couleur, logo, lien publié à la main, textes de connexion et de mise à niveau,
+    fiche du compte, messages) et `cm/src/composer/platforms.ts` + `cm/src/composer/<id>.tsx` (panneau d'options du
+    Composer, à part pour ne charger les panneaux qu'avec les pages qui publient). Couleurs : `--<id>` et `.dot-<id>`
+    dans `cm/src/styles.css`.
+  - App : `mobile/src/lib/platforms.ts` (fichier pur, testé sous Node : couleurs, logo, textes, réglages du Composer)
+    et `mobile/src/lib/platforms-ui.tsx` (composants : panneau d'options, carte de la fiche).
+  - Le reste du code lit ces registres (`can(p, 'capacité')`, `cmPlatform(p)`, `appPlatform(p)`) : pas de
+    `platform === 'x'` ailleurs.
 - **Publication** : `CmPost` (la vidéo, gardée dans le volume privé `cm_media` jusqu'à la fin) + une `CmTarget` par compte
   (heure, options, statut). À l'heure dite, la tâche de fond (1 tick / min, un seul worker via Redis, prise en charge atomique) :
   - TikTok : relit les options du créateur (confidentialité proposée, durée max), copie la vidéo et crée une `tiktok_posts`
@@ -26,7 +81,43 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   ≈ 3 unités de quota), Instagram officiel (profil, médias récents, insights `views,shares,saved,reach`), TikTok seulement si
   `TIKTOK_EXTRA_SCOPES` contient `user.info.stats` / `video.list` (à poser **après** validation TikTok, puis reconnecter les
   comptes). Relevé quotidien par compte (`cm_account_stats`) + vidéos (`cm_videos`). Compte déconnecté : ses chiffres sont supprimés (le compte, lui, reste : voir « États d'un compte »).
-- **Exports TikTok Studio** (Stats → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
+  `GET /api/cm/stats` renvoie toujours `metrics` = les `stats_metrics` de chaque plateforme du registre (Threads et
+  Facebook compris, même sans compte de ce type) : le pied de page de Stats (site et app) les liste toutes.
+  Il renvoie aussi `groups` : une ligne par groupe visible ayant au moins un compte dans le périmètre, chiffres de ses
+  comptes additionnés (un compte de deux groupes compte dans les deux), `platforms`, mêmes `q` / `sort` / `order` que
+  le tableau par compte.
+- **Écran Stats, commun au site et à l'app** : calculs et ordre du contenu dans `shared/cm-core/stats.ts` (recopié
+  dans `cm/src/core/` et `mobile/src/core/`, testé par `stats.test.ts`) : périodes (`overviewDays`, `splitPeriods`,
+  `trend`), gains par plateforme, carte des créneaux (`slotGrid`), phrase de résumé (`periodText`), « À retenir »
+  (`insights`, textes passés par le `t` du projet, morceaux en gras), choix groupes / comptes (`breakdownMode`) et lignes
+  sans publication (`splitIdle`). Chaque projet ne fait que la mise en page : site sur ordinateur = tableau triable et
+  colonnes, site sur téléphone et app = listes courtes (5 lignes) ; l'app garde tirer pour actualiser, le site les
+  exports TikTok repliés.
+- **Page Stats (site)**, de haut en bas : phrase de résumé, alertes (publications en échec, comptes à reconnecter),
+  4 chiffres clés (vues faites, abonnés, engagement, publications ; les vues
+  comparées à la période d'avant de même durée : `/overview` est lu sur 2 périodes quand elles tiennent dans 365 jours),
+  « À retenir » (2 à 4 phrases calculées dans le navigateur : meilleure vidéo, meilleur créneau s'il fait ≥ 1,3 fois la
+  moyenne, plateforme qui fait ≥ 40 % des vues, plus forte progression, comptes sans publication), courbe, « Par
+  plateforme » (dès 2 plateformes) à côté des meilleurs moments, tableau « Par groupe » (dès 2 groupes, bascule
+  Groupes / Comptes) ou « Par compte » (dès 2 comptes) : 10 lignes puis « Voir plus », lignes sans publication
+  repliées, une ligne choisit ce groupe / ce compte dans la barre « Afficher ». Vidéos qui marchent (6), puis replis :
+  exports TikTok Studio (provisoire) et sources des chiffres.
+  `GET /api/cm/config` les donne aussi (`stats_metrics`) pour les cartes de plateforme du planning (site et app) ;
+  le repli du registre commun (`shared/cm-core/platforms.ts` → `metrics`) est vérifié égal par
+  `api/tests/test_cm_planning_menu.py`.
+- **Menu des cartes du planning** (appui long dans l'app, « ⋯ » / clic droit / clavier sur le site ; logique commune
+  `shared/cm-core/planning-actions.ts`) : les actions portent sur les cibles DE LA CARTE ; la publication est relue
+  (`GET /posts/{id}`, qui donne `hidden_targets` : cibles sur des comptes que la personne ne voit pas) au choix d'une
+  action. « Supprimer » (sur toute carte, passée ou à venir) annule chaque cible confirmée pas encore partie, retire
+  du calendrier ce qui est en ligne (`DELETE /targets/{id}/published`, `DELETE /videos/{id}`, `services/cm_remove.py` :
+  rien n'est supprimé chez les plateformes, la publication reste en ligne), puis, si la carte montre toute la publication et qu'il n'en reste rien,
+  `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
+  confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). Fait par une personne, c'est
+  définitif : `cm_targets.removed_at` (la routine ne rajoute pas la plateforme, la référence reste prise) et
+  `cm_removed_videos` (le relevé ne recrée pas la carte). La confirmation dit, pour ce qui est en ligne, qu'il reste
+  en ligne sur chaque plateforme. `GET /calendar` donne la nature de
+  la publication (`post_kind`, `item_count`) sur les cibles et sur les vidéos relevées d'une publication Chapote.
+- **Exports TikTok Studio** (Stats → repli « Exports TikTok Studio » → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
   `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
   (Vue d'ensemble, Contenu, Spectateurs, Abonnés ; .xlsx ou .csv acceptés). Jours stockés dans `cm_export_days` (dates
   « 22 novembre » sans année : reconstituées à rebours depuis aujourd'hui), vidéos dans `cm_videos`. **L'API gagne
@@ -34,6 +125,57 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   un relevé de l'API remplace ceux de l'export ; tant que l'API ne donne rien, le relevé du jour reprend les derniers
   chiffres importés (30 jours au plus). Les visites du profil et les spectateurs (que l'API ne donne pas) alimentent la
   carte « Vues → profil → abonnés » (`GET /api/cm/stats/funnel`). Mêmes droits qu'« Actualiser les chiffres ».
+
+## Ajouter une plateforme
+
+Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci-dessous ; s'il faut une branche
+`if platform == "mastodon"` ailleurs, c'est qu'il manque un attribut ou une méthode à l'interface (`base.py`).
+
+**API**
+1. **Client HTTP** `api/src/services/mastodon_service.py` (OAuth, jetons, appels de l'API) et sa configuration dans
+   `api/src/core/config.py` (ID / secret / redirect lus dans l'environnement, jamais en dur ; `.env.example` à la racine).
+2. **Modèle du compte** dans `api/src/models/cm.py` (table `mastodon_accounts`, sur le modèle de `ThreadsAccount`) et
+   ajout de `"mastodon"` à `PLATFORMS` (et à `KIND_PLATFORMS` selon ses natures).
+3. **Migration** `api/alembic/versions/…_cm_mastodon.py` : la table du compte (exemple :
+   `2027_01_03_c1a0de5e5521_cm_threads_facebook.py`). Les tables communes (`cm_targets`, `cm_comments`…) stockent le
+   nom en texte : rien à migrer.
+4. **Adaptateur** `api/src/services/platforms/mastodon.py` : classe `Adapter(PlatformAdapter)` avec les attributs
+   d'identité (`name`, `label`, `account_label`, `access_label`, `ext_key`, `name_cols`, `model`, `service`, `kinds`,
+   `error_name`, `oauth_state_scope`…) et toutes les méthodes abstraites (`account_name`, `slug_handle`, `avatar`,
+   `stats_available`, `can_publish`, `view_extras`, `normalize_options`, `check_video`, `dispatch`, `follow`,
+   `sync_stats`, `valid_token`, `inbox_capabilities`). Les autres méthodes ont un défaut documenté dans `base.py`
+   (pas de boîte de réception, pas de messages privés, pas de `signed_request`…) : ne surcharger que ce qui change.
+5. **Registre** : ajouter le module à `_MODULES` dans `api/src/services/platforms/__init__.py` (à la fin : l'ordre est
+   celui de l'affichage).
+6. **Routes de connexion** : dans un routeur (`routers/cm_meta.py` pour une app Meta, sinon un routeur
+   `routers/mastodon.py` monté dans `main.py`), en passant par `services/cm_oauth.py` (`start`, `verify_state`,
+   `finish_connect`, `disconnect`) pour garder le state signé à usage unique et la déconnexion à l'identique. Si les
+   routes ne sont pas sous `/api/cm/`, ajouter leur préfixe au `location ~ ^/api/(cm|tiktok|youtube)/` de
+   `cm/nginx.conf`.
+7. **Tests** : `tests/test_platforms_registry.py` vérifie déjà que l'adaptateur est complet et que `models/cm.py`
+   suit le registre ; ajouter `tests/test_mastodon*.py` pour le client et l'OAuth.
+
+**Front commun** (`shared/cm-core/`)
+8. Une entrée dans `DEFS` de `shared/cm-core/platforms.ts` (nom, `signupHint`, `configFlag` et le type `ConfigFlag`,
+   `oauth`, routes de déconnexion, natures, capacités, lien du profil, motif du lien publié), puis
+   `node shared/sync.mjs`.
+
+**Site** (`cm/`)
+9. Une entrée dans `CM_PLATFORMS` de `cm/src/platforms.ts` (couleur, logo, textes de connexion et de mise à niveau,
+   fiche, messages) ; le logo dans `cm/src/components/platform-parts.tsx`.
+10. Le panneau du Composer : `cm/src/composer/mastodon.tsx` (sur le modèle de `threads.tsx`) et son entrée dans
+    `cm/src/composer/platforms.ts`.
+11. La couleur : `--mastodon` (thèmes clair et sombre) et `.dot-mastodon` dans `cm/src/styles.css`.
+12. Les traductions anglaises des nouveaux textes dans `cm/src/i18n/en/*.ts` (`npm run i18n:check`).
+
+**App** (`mobile/`)
+13. Une entrée dans `APP_PLATFORMS` de `mobile/src/lib/platforms.ts` (TypeScript refuse une plateforme oubliée) et
+    une dans `PLATFORM_UI` de `mobile/src/lib/platforms-ui.tsx` (panneau d'options, carte de la fiche).
+14. Les traductions anglaises dans `mobile/src/i18n/en/*.ts` (`node scripts/i18n-check.mjs`).
+
+**Vérifier** : `cd api && python -m pytest -q` ; `cd cm && npx tsc --noEmit -p . && npm test && npm run i18n:check &&
+npm run build` ; `cd mobile && npx tsc --noEmit && npm test && node scripts/i18n-check.mjs` ;
+`node shared/sync.mjs --check`.
 
 ## États d'un compte, déconnexion et « Supprimer les données »
 
@@ -69,15 +211,12 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   (`POST /api/cm/admin/rgpd/accounts/{plateforme}/{id}/erase` : compte encore là, avec son historique ;
   `POST /api/cm/admin/rgpd/archives/{id}/erase` : copie masquée et historique laissé derrière), `{"confirm": "EFFACER"}`.
   Jamais le Drive ni le compte chez la plateforme.
-- **Le Drive suit les comptes** : le premier partage (comptes perso → équipe créée en coulisse,
-  `cm_team.ensure_shareable`) déménage aussi le Drive, les mots-clés, propositions et commentaires (le Drive était
-  oublié : l'équipe n'avait plus de Drive et les publications étaient refusées). Réparation
-  (`cm_archive.adopt_orphan_links`, chaque heure et après une connexion du Drive) : Drive relié à des comptes perso
-  vides alors que la personne a une seule équipe à elle, avec ses comptes et sans Drive → il y passe (avec ses
-  publications archivées et son dossier de bibliothèque).
-- **Stockage (affichage)** : le Drive est rangé par espace. L'écran Stockage de l'app montre l'espace demandé
-  (`/storage?org=<id>|perso`), sinon celui des comptes ; « Relier » (Activité) et « Voir le stockage » y mènent. La
-  ligne Stockage des Réglages (site et app) lit le même espace que la page Stockage.
+- **Le Drive suit les comptes** : il est dans le tiroir de la personne, avec ses comptes ; partager un groupe ne
+  déplace rien (plus d'équipe créée en coulisse depuis la fusion du 01/12/2026, ni de réparation
+  `adopt_orphan_links`, retirée au ménage).
+- **Stockage (affichage)** : un seul Drive à régler, celui de mon tiroir. L'écran Stockage de l'app le montre (un
+  ancien lien `/storage?org=<id>|perso` est ignoré) ; « Relier » (Activité) et « Voir le stockage » y mènent. La
+  ligne Stockage des Réglages (site et app) lit le même Drive que la page Stockage.
 
 ## Routine Claude (jeton `CM_SERVICE_TOKEN`, au nom de `CM_SERVICE_USER_EMAIL`)
 
@@ -100,7 +239,9 @@ Un compte « routine » connecté ensuite officiellement garde sa ligne (histori
 | `CM_URL` | `https://cm.chapote.fr` (retours OAuth `…/tiktok/callback`, `…/youtube/callback`, `…/instagram/callback`, lien signé Instagram) |
 | `CM_PORT`, `CM_PROXY_KEY` | port du conteneur, clé partagée nginx ↔ API |
 | `CM_SERVICE_TOKEN`, `CM_SERVICE_USER_EMAIL` | routine Claude |
+| `CM_SERVICE_CLIENT` | nom du client noté sur ce qu'écrit le jeton de service (étiquettes des commentaires : `routine` par défaut) |
 | `CM_MEDIA_MAX_GB`, `CM_MAX_UPLOAD_MB`, `CM_STATS_EVERY_HOURS` | plafonds et fréquence des relevés |
+| `CM_STORY_MEDIA_MAX_MB` | réserve des fichiers joints des user stories (1024 Mo par défaut, à part des vidéos) |
 | `TIKTOK_EXTRA_SCOPES` | vide tant que TikTok n'a pas validé les statistiques |
 | `TIKTOK_CM_REDIRECT_URI`, `YOUTUBE_CM_REDIRECT_URI` | vides par défaut (voir ci-dessous) |
 | `INSTAGRAM_CLIENT_ID`, `INSTAGRAM_CLIENT_SECRET`, `INSTAGRAM_REDIRECT_URI` | app Meta (vides = comptes « routine » seulement) |
@@ -117,7 +258,8 @@ chez la plateforme, poser `TIKTOK_CM_REDIRECT_URI` / `YOUTUBE_CM_REDIRECT_URI` p
 
 Instagram : URI de retour `https://cm.chapote.fr/instagram/callback` (Meta) ; rappels
 désautorisation `https://cm.chapote.fr/api/cm/instagram/deauthorize` et suppression des données
-`https://cm.chapote.fr/api/cm/instagram/data-deletion`. Pages légales : `/legal/instagram-cgu`,
+`https://cm.chapote.fr/api/cm/instagram/data-deletion` (403 si la signature est invalide ; les publications à venir
+du compte sont annulées, puis reprises s'il est reconnecté). Pages légales : `/legal/instagram-cgu`,
 `/legal/instagram-confidentialite`. Connexion Google : origine JavaScript `https://cm.chapote.fr`.
 
 ## Threads et Pages Facebook (app Meta « Chapote Publisher »)
@@ -184,8 +326,8 @@ Pas de rebuild du site, pas de nouvelle version de l'app. Code : `services/cm_la
 
 **Qui a l'accès pendant la bêta privée.** Le staff (superadmins, `CM_ACCESS_EMAILS`, compte de la routine) ;
 les comptes avec `users.cm_access` = `actif` (tous les comptes qui existaient avant la migration) ou `beta`
-(accès donné depuis l'administration) ; les personnes invitées (membre d'une équipe, groupe partagé avec
-elles, rôle cm à leur adresse). Les autres voient la liste d'attente.
+(accès donné depuis l'administration) ; les personnes invitées (groupe partagé avec elles, invitation acceptée
+ou en attente ; être membre d'une équipe chapote.fr n'ouvre pas cm). Les autres voient la liste d'attente.
 
 **La garde.** Dépendance posée sur les routeurs `/api/cm/…` (et `/api/tiktok/…`, `/api/youtube/…` quand
 l'appel vient de cm : `X-Chapote-App: cm` ou `cm-mobile`). Elle ne regarde que la session : un jeton Bearer
@@ -241,13 +383,14 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
 
 - **Relier un dossier** (cm → Bibliothèque → « Ajouter un dossier Drive ») : partager le dossier avec l'adresse
   du robot (Lecteur, ou Éditeur pour ranger les vidéos publiées), puis coller son lien. Un dossier n'est relié
-  qu'à un seul espace ; `verified` si celui qui a partagé (ou le propriétaire) est l'utilisateur ou un membre de
-  son équipe. Groupe de comptes par défaut par dossier (pré-coché dans « Programmer »).
+  qu'à un seul tiroir ; `verified` si celui qui a partagé (ou le propriétaire) est l'utilisateur, le propriétaire du
+  tiroir ou une personne qui en a accepté un groupe. Groupe de comptes par défaut par dossier (pré-coché dans
+  « Programmer »).
 - **Détection automatique** (chaque minute) : le robot liste les dossiers qu'on lui a partagés
-  (`sharedWithMe`) et relie tout seul chaque nouveau dossier à l'espace de la personne qui l'a partagé :
+  (`sharedWithMe`) et relie tout seul chaque nouveau dossier au tiroir de la personne qui l'a partagé :
   adresse du compte Chapote, ou **adresse Google associée** (cm → Bibliothèque → « Associer un compte Google »,
-  prouvée par une connexion Google : ID token vérifié, une adresse = un seul compte Chapote), avec l'espace
-  choisi pour cette adresse (équipe quittée = espace perso). Un dossier déjà relié une fois (même retiré) n'est
+  prouvée par une connexion Google : ID token vérifié, une adresse = un seul compte Chapote ; ses dossiers vont
+  toujours dans le tiroir de cette personne). Un dossier déjà relié une fois (même retiré) n'est
   jamais relié de nouveau automatiquement. Partage depuis une autre adresse : coller le lien.
 - **Relecture** toutes les `GDRIVE_SCAN_MINUTES` (et « Relire maintenant ») : vidéos du dossier et de ses
   sous-dossiers (3 niveaux). Un fichier `.txt` du même nom que la vidéo devient sa légende, tant qu'elle n'a pas
@@ -447,9 +590,10 @@ compte créé, Drive connecté.
 ## Partage, groupes et droits
 
 Vocabulaire : dans l'interface on parle de **comptes**, de **groupes** et de **Partage** ; jamais d'« espace »,
-d'« organisation » ni de « tenant ». Le modèle `Organization` (l'« espace » du code, un par personne, plus les
-équipes chapote.fr) reste en base et dans les routes `/api/cm` (`org_id` absent = espace perso) : c'est un détail
-d'implémentation, personne ne le voit. Un compte TikTok / YouTube / Instagram n'appartient qu'à un seul espace :
+d'« organisation » ni de « tenant ». Dans le code, tout est dans le tiroir d'une personne (`Tenant(org_id=None,
+owner_user_id=…)`) ; les équipes (`Organization`) ne servent plus qu'à chapote.fr, et le champ `org_id` des routes
+`/api/cm` désigne un tiroir (absent = le mien) : c'est un détail d'implémentation, personne ne le voit. Un compte
+TikTok / YouTube / Instagram n'appartient qu'à un seul tiroir :
 le connecter ailleurs est refusé (409 `account_taken`) et la personne qui le contrôle peut le **reprendre** (jeton
 signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plateforme).
 
@@ -464,15 +608,15 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   les groupes (plus rien sur Comptes ni dans la feuille « Afficher », qui renvoie vers Partage pour les invitations).
 - **Niveaux** : *Lecture seule* (viewer), *Peut publier* (editor, le défaut), *Admin*. Un niveau reçu sur un groupe
   ne vaut **que pour les comptes de ce groupe** (compte par compte : `account_roles` / `group_roles` dans
-  `services/cm_access.py`). Une restriction de groupe s'applique quel que soit le rôle ; un rôle d'équipe
-  « tout l'espace » n'est jamais relevé par un partage de groupe.
+  `services/cm_access.py`). Dans le tiroir d'une autre personne, on ne voit que les comptes de ses groupes partagés
+  avec soi, et on n'en est jamais administrateur de tout (rôle plafonné à « Peut publier »).
 - **Qui peut quoi** :
-  - *Admin de l'espace* (propriétaire, admin d'équipe chapote.fr, admin cm sans restriction) : tout, dont créer,
-    renommer et supprimer les groupes (`CmGroup` n'a pas de `created_by` : « créateur » = admin de l'espace).
+  - *Propriétaire du tiroir* : tout, dont créer, renommer et supprimer les groupes (`CmGroup` n'a pas de
+    `created_by` : « créateur » = propriétaire du tiroir).
   - *Admin d'un groupe* : publier, répondre, inviter sur CE groupe et régler les niveaux, retirer un compte du
     groupe, ajouter SES propres comptes (connexion avec `group_id` : `oauth/start` TikTok / YouTube / Instagram,
     le `state` porte `grp`). Pas renommer ni supprimer le groupe, pas toucher aux comptes des autres.
-  - *Propriétaire d'un compte* (admin de l'espace ou la personne qui l'a connecté, `cm_access.owns_account`) :
+  - *Propriétaire d'un compte* (la personne à qui est le tiroir du compte, `cm_access.owns_account`) :
     déconnecter, supprimer les données d'un compte déconnecté, **Changer de propriétaire** (vers une personne ; acceptation sous 14 jours, `cm_transfers`),
     réglage « domaine public » YouTube, retrait d'Instagram. Le compte part avec son planning à venir
     (publication commune à plusieurs comptes coupée en deux), ses chiffres et ses vidéos ; l'historique reste.
@@ -485,8 +629,9 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   /sharing/leave`, `POST /sharing/give`. Un membre restreint ne voit pas les personnes hors de ses groupes.
 - **Anciennes routes** (apps Android déjà installées, jamais cassées) : `POST /shares` crée désormais une
   invitation à accepter (groupe implicite « Accès de <e-mail> » pour un compte seul ou « tout ») ; `PATCH /people`
-  ne sait que réduire (étendre renvoie 400 `LEGACY_NO_EXTEND`) ; `GET /people`, `/team`, `/api/cm/spaces` gardent
-  leur forme. Nom affiché d'une personne = `User.name` (Réglages → Mon compte), exposé en `display_name`.
+  ne sait que réduire (étendre renvoie 400 `LEGACY_NO_EXTEND`) ; `GET /people` et `/api/cm/spaces` gardent leur
+  forme. Les routes `/api/cm/team…` (équipes de cm : création, invitations, rôles, retrait) sont supprimées
+  (ménage du 01/12/2026). Nom affiché d'une personne = `User.name` (Réglages → Mon compte), exposé en `display_name`.
 - **Filtre « Afficher »** : `?account=tiktok:12` ou `?group_id=` sur toutes les routes `/api/cm`. Les outils de liste
   suivent le **nombre d'éléments**, pas la taille de l'écran : ≤ 5 liste seule ; ≥ 6 pastilles de filtre
   (plateforme, « À traiter ») ; ≥ 15 recherche ; ≥ 50 sections par groupe repliables, actions en lot, rendu
@@ -592,10 +737,42 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
 - `/admin/user-stories` : carnet des fonctionnalités imaginées qu'on ne fait pas tout de suite (titre, récit
   « En tant que…, je veux…, afin de… », détails en Markdown, domaine, état idée → prévue → en cours → faite /
   abandonnée, priorité). Interne : rien n'est montré aux utilisateurs (`services/cm_user_stories.py`, table
-  `cm_user_stories`).
+  `cm_user_stories`). Depuis le 02/12/2026, c'est un tableau de **tickets** que la routine Claude fait avancer avec
+  le jeton de service pendant le développement (compte du jeton superadmin ; routes `/api/cm/routine/user-stories/…`,
+  docs/CM_ROUTINES.md « User stories (routine) ») :
+  - **Historique** (`cm_user_story_events`) : chaque changement, par l'administration (auteur « human », nom de la
+    personne) ou par la routine (auteur « service », affiché « Claude (jeton de service · <client>) », client
+    `CM_SERVICE_CLIENT`), écrit par le service dans la même transaction : création, état, priorité, champ modifié
+    (un événement par champ), commentaire, fichier ajouté ou retiré, suppression. Une story supprimée garde ses
+    événements (`story_id` vidé, `story_ref` gardé) et un dernier « deleted » avec son titre.
+    `GET /api/cm/admin/user-stories/history[?since=&story_id=&after_id=&before_id=&limit=]` : fil rendu le plus
+    récent d'abord (panneau « Historique » de la page, rafraîchi en direct) ; avec `after_id`/`since`, les `limit`
+    premiers après le curseur (page pleine = il en reste). Création avec un état ou une priorité autres que les
+    défauts : un événement `status`/`priority` de plus (`old_value` vide).
+  - **Commentaires** Markdown (`cm_user_story_comments`) : `POST /api/cm/admin/user-stories/{id}/comments {body}`.
+  - **Fichiers** (`cm_user_story_media`) : images, SVG, PDF, source Mermaid, 10 Mo au plus, type vérifié par le
+    contenu, rangés dans le volume privé `CM_MEDIA_DIR/user_stories/<story>/` (jamais servi par nginx, jamais sous
+    UPLOAD_DIR ; supprimés avec la story, ou si le commit de l'envoi échoue ; réserve propre `CM_STORY_MEDIA_MAX_MB`,
+    1024 Mo, à part des vidéos : 507 pleine, 503 disque presque plein) : `POST /api/cm/admin/user-stories/{id}/media` (multipart `file`, `caption?`,
+    `comment_id?`), `GET|DELETE /api/cm/admin/user-stories/{id}/media/{media_id}` (superadmin seulement ; SVG en
+    pièce jointe sous CSP `sandbox`, `nosniff` partout).
+  - `GET /api/cm/admin/user-stories/{id}` : la story avec ses commentaires, fichiers et historique (frise du détail).
+  - **Page web** (`cm/src/pages/admin/Stories.tsx`, `StoryTicket.tsx`, règles sans React dans `cm/src/stories-live.ts`) :
+    vues tableau, liste et **Historique** (fil de toutes les stories, auteur et changement, lien vers la story ;
+    bouton « Voir les changements plus anciens » par `before_id`) ; au-dessus du tableau, le dernier changement en
+    une ligne. Suivi **en direct** : `history?after_id=<dernier − 20>` toutes les 5 s tant que l'onglet est visible (et
+    dès qu'il le redevient), page après page tant qu'elles sont pleines, doublons écartés (le recouvrement rattrape un
+    événement commité dans le désordre par deux écritures simultanées) ; un changement recharge le tableau et la story ouverte (le formulaire suit, sauf
+    modifications non enregistrées). Détail d'une story : bloc « Suivi » sous le texte, frise du plus ancien au plus
+    récent (changements, commentaires en Markdown, fichiers ; un fichier joint à un commentaire s'affiche dedans),
+    puis la boîte de commentaire (Écrire/Aperçu, Ctrl+Entrée) et la zone de dépôt (glisser, choisir ou coller une
+    capture ; légende par fichier ; envoyés avec le commentaire, `comment_id`, ou seuls). Les fichiers sont lus avec
+    la session (`fetch` → adresse `blob:`), jamais par une adresse publique : images et SVG en aperçu `<img>` (un SVG
+    n'est jamais ouvert dans un onglet, seulement téléchargé), PDF ouvert dans un onglet ou téléchargé, source
+    Mermaid affichée en code (pas de bibliothèque Mermaid dans cm).
 
 Routes `api/src/routers/cm_admin.py` (superadmin) et `cm_admin_public.py`, modèles `models/cm_admin.py`, tests
-`api/tests/test_cm_admin.py`. `/promo` n'en fait pas partie : c'est un outil personnel.
+`api/tests/test_cm_admin.py` et `api/tests/test_cm_user_stories_v2.py` (tickets). `/promo` n'en fait pas partie : c'est un outil personnel.
 
 ## Routines (claude-cloud) : voir docs/CM_ROUTINES.md
 
@@ -608,6 +785,116 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - `cm_comments` : commentaires de toutes les vidéos (filtrés par la barre de comptes), statut new / replied / hidden /
   ignored / contacted ; recherche, tri, pages keyset. Onglets : À traiter, Mot-clé (ex. SHEET : une ligne par personne,
   réponse privée si possible, sinon message prêt à copier + lien profil / ig.me), Messages (Instagram, fenêtre 24 h).
+- **Relevé des commentaires** (`services/cm_inbox.py`, 02/12/2026 : 374 commentaires de ghost-hands, 34 de kiwi et
+  quelques-uns sur YouTube manquaient, dont un « SHEET ») : chaque passage de la tâche planifiée (`sync_due`, 15 min ;
+  5 min pour un compte visé par une règle de mot-clé Auto ; YouTube 5 min) relit les 15 vidéos des 30 derniers jours
+  comme avant (**première page seulement**, 1 appel par vidéo, comme le webhook Instagram `ig_live.sync_comments`),
+  **plus les vidéos « en retard »** quel que soit leur âge, relues entièrement : jamais relues entièrement et dont le
+  nombre de commentaires de la plateforme (`cm_videos.comments`, relevé des chiffres) dépasse les commentaires gardés
+  par cm pour ce média (sans ceux que cm a masqués : YouTube les retire de son nombre), ou relues entièrement mais dont
+  ce nombre a changé depuis (`cm_videos.inbox_synced_count` / `inbox_synced_at`), même sans écart visible (un
+  commentaire supprimé par son auteur peut en cacher un manquant). `GAP_VIDEOS_PER_PASS` (10) au plus par compte et
+  par passage, le plus grand écart d'abord (les récentes en tête), le reste journalisé (« reportée(s) au passage
+  suivant »). Erreurs (`_error_kind`) : limite de la plateforme (Instagram `rate_limited` = 4/17/32/613, 80001-80006,
+  368 ; YouTube `quotaExceeded`…) → passage du compte arrêté aussitôt ; accès du compte → l'erreur remonte ; vidéo
+  disparue (`no_access`, `commentsDisabled`, `videoNotFound`) → laissée jusqu'au prochain changement de son nombre ;
+  toute autre erreur (passagère, 5xx, code inconnu) → retentée au passage suivant, laissée après `MAX_VIDEO_FAILURES`
+  (3) passages en échec (`cm_videos.inbox_sync_failures`). Une vidéo n'est laissée ou comptée en échec que si le compte
+  se lit au même passage (vidéos récentes lues, ou une autre vidéo lue) ; 2 échecs de suite arrêtent le passage : une
+  panne de tout le compte ne note rien. Ce qui a été lu d'une vidéo avant une erreur est toujours gardé ; une vidéo
+  récente en erreur n'empêche pas les vidéos en retard. **Pagination complète** (relecture entière seulement) :
+  Instagram (`paging.next` / `after`, réponses par `/{comment-id}/replies` quand la liste incluse est tronquée),
+  YouTube (`nextPageToken`, réponses au-delà des 5 incluses par `comments.list?parentId=` d'après `totalReplyCount`),
+  Facebook (réponses par `/{comment-id}/comments` au-delà de 50), Threads (`/conversation`) ; plafonds par vidéo et par
+  passage (1 000 commentaires, 200 réponses par commentaire) ; réponses d'un commentaire supprimé entre-temps : les
+  réponses incluses sont gardées, le reste de la vidéo est lu. L'enregistrement (`upsert`) est idempotent et ne touche
+  jamais `status` ni `agent_*` d'une ligne existante ; une nouvelle ligne arrive `new` / agent todo (la routine la
+  voit). Un commentaire de plus de `FRESH_DAYS` (7 jours) retrouvé ainsi ne déclenche **ni réponse automatique par
+  mot-clé** (`cm_keywords.scan` : moins de 7 jours, comme la réponse privée Instagram) **ni notification** (`cm_push` :
+  même borne sur `published_at`) ; un commentaire publié il y a plus de 12 mois (`COMMENT_RETENTION`, durée de
+  conservation de `cm_jobs`) n'est pas ajouté. **Relecture complète** : `POST /api/cm/inbox/sync?full=1` (personne ou
+  jeton de service, 30 appels/h) relit entièrement les vidéos jamais relues de tous les comptes du périmètre (sauf
+  celles à 0 commentaire ; YouTube : seulement celles où il en manque, quota), `FULL_VIDEOS_PER_CALL` (25) et 40 s au
+  plus par appel → `{comments, videos, remaining, blocked, stopped, partial, errors}` (`remaining` : vidéos encore à
+  relire des comptes lisibles ; `blocked` : celles des comptes en erreur d'accès, listés dans `errors` ; `stopped` :
+  comptes arrêtés par la limite de la plateforme ; `partial` : comptes interrompus par la durée de l'appel) ; rappeler
+  tant que `remaining` > 0. `POST /inbox/sync` (bouton « Relire ») relit les récentes et les vidéos en retard (40 s
+  au plus pour celles-ci, tous comptes ; le reste à la tâche planifiée) ; l'échec d'un compte (rollback) n'arrête plus
+  les autres ni ne fait de 500 (les comptes sont relus par leur id, `errors` : « plateforme:id » en échec). Tests
+  `api/tests/test_cm_inbox_backfill.py`.
+- « Lu » (statut `ignored`, affiché « Lu ») : bouton visible sur chaque carte à traiter ; c'est la seule façon de sortir
+  un commentaire de « À traiter » sans y répondre, le compteur de l'onglet (`GET /inbox/unread`, `status = new`) ne
+  baisse que comme ça. En lot : `POST /api/cm/inbox/comments/read` `{ids?, media?, before?}` sur le périmètre demandé
+  (`org_id`, `group_id`, `account`, `scope`), seulement sur les comptes où la personne peut agir (« Peut publier » ou
+  Admin sur le compte ; vue combinée : jugé dans l'espace du compte ; aucun : 403) ; `before` = heure du chargement de la
+  liste (un commentaire relevé depuis, `created_at`, reste à traiter) ; une réponse en file pour la routine
+  (`pending_action`) n'est jamais touchée. Rend `{count}`. Le front relit le compteur aussitôt (événement `cm-unread`).
+- **Deux statuts de traitement** (Nathan, 02/12/2026) :
+  - **Traité interface** = `status` (new / replied / hidden / ignored / contacted) : changé SEULEMENT par une personne
+    (site ou app, cookie de session) ou par cm lui-même (règle de mot-clé qui envoie → `contacted` ; commentaire écrit
+    par l'un de mes comptes → `ignored`). « À traiter », le compteur et « Lu » ne regardent que lui.
+  - **Traité MCP** = `agent_processed_at` / `agent_processed_by` (client : `CM_SERVICE_CLIENT`, client MCP, ou `human`)
+    / `agent_action` (flagged | replied | private_replied | hidden | skipped, la dernière) / `agent_note` : posé par
+    toute action d'un client du jeton de service ou du MCP. Avec le jeton, `POST /comments/{id}/reply|private-reply|hide`
+    font l'action sur la plateforme (ou la mettent en file pour la routine) **sans changer `status`** ; `/ignore` ne
+    fait rien d'autre que `agent_action = skipped` ; `POST /inbox/comments/read` aussi (statut inchangé) ; des
+    étiquettes posées par le jeton notent `flagged` si aucune action plus forte n'est déjà notée. « Traité » sans
+    action : `POST /api/cm/inbox/comments/{id}/agent-done` `{action?: "skipped", note?}` (jeton ou cookie) et en lot
+    `POST /api/cm/inbox/comments/agent-done` `{items: [{id, note?}]}` (≤ 200 ; ok | not_found | forbidden |
+    own_comment). Chaque commentaire porte `agent: {processed_at, by, action, note} | null` ; filtre `agent=done|todo`
+    (todo = `agent_processed_at` vide) sur `GET /inbox/comments`, `GET /inbox/videos` et `POST /inbox/comments/read`.
+    Les actions faites par cookie gardent exactement leur comportement. `GET /config` → `features.agent_status`.
+    Un `skipped` (ignore, agent-done) ou une étiquette n'écrase jamais une action plus forte déjà notée (replied,
+    private_replied, hidden). Action du jeton mise en file pour la routine puis jamais faite (routine `ok=false`,
+    étiquette « never », compte déplacé) : « Traité MCP » retiré, le commentaire revient dans `agent=todo`. « Remettre à
+    traiter » (cookie) un commentaire masqué par un agent le rend de nouveau visible et note `skipped` par `human`.
+    Une règle de mot-clé ne prend jamais un commentaire qu'un agent a masqué ou auquel il a répondu (`replied_at`,
+    `agent_action`), même s'il est resté « new ». Migration : les commentaires déjà traités avant le changement (statut
+    autre que « new ») sont notés « Traité MCP » (`by = migration`, action déduite du statut).
+- Vues de « À traiter » (components/InboxViews.tsx, choix gardé sur l'appareil) : **Fil** (+ « Tout marquer comme lu »),
+  **Par vidéo** (`GET /api/cm/inbox/videos` : vidéos du périmètre ayant des commentaires à traiter, groupées par
+  plateforme / compte / média, la plus récemment commentée d'abord, 50 au plus ; `media` = « plateforme:compte:média »,
+  filtre de `GET /inbox/comments?media=` et du « Lu » en lot), **Un par un** (tri rapide : vidéo par vidéo dans le même
+  ordre, les plus récents d'abord ; Répondre, « Lu → suivant », Passer ; clavier L ou →, S, R, ← ; glisser à gauche = lu,
+  à droite = passer), **Trier** (étiquettes, seulement si la fonction est ouverte : voir ci-dessous).
+- **Étiquettes des commentaires** (lot 1 ; contrat complet, règles et lots suivants : docs/CM_FLAGS.md ; routes pour les
+  routines : docs/CM_ROUTINES.md §5 ter). Code : `services/cm_flags.py` (règles), `routers/cm_flags.py` (inclus avant
+  `cm_inbox` dans `main.py` : `POST /comments/{id}/{action}` capturerait sinon les chemins), tables `cm_flags`,
+  `cm_comment_flags`, `cm_flag_settings` + `cm_comments.classified_at` / `classified_by` (migration `c1a0de5e5529`).
+  - Un commentaire porte une ou plusieurs étiquettes, chacune avec une valeur facultative (« Vivaldi – Les Quatre
+    Saisons » pour `demande_morceau`). Catalogue : étiquettes **système** (fournies par Chapote, lecture seule, posées
+    par `ensure_system_flags`), du **tiroir** (tous mes comptes), ou pour des **comptes / groupes** (même portée que les
+    mots-clés). Chaque étiquette a un mode de réponse `never` · `suggest` · `auto` ; celui d'un commentaire est le plus
+    strict de ses étiquettes (`reply_mode`), et le serveur refuse à une routine de répondre en `never`
+    (`409 reply_blocked_by_flag` ; une personne peut toujours répondre).
+  - Qui pose : une personne (puces des cartes, menu « … » → « Étiquettes… », vue Trier) → pose confirmée ; une routine
+    par le jeton de service → pose active tout de suite, en pointillés « à confirmer » (✓ confirmer, × retirer). Une
+    routine qui invente une étiquette la **propose** (`POST /api/cm/flags`) : section « Proposées » de la page
+    Étiquettes (Valider, Refuser). Une étiquette retirée par une personne n'est jamais reposée par une routine. Origine
+    décidée par le serveur : Bearer = `source ai`, client `CM_SERVICE_CLIENT` ; cookie = `human`.
+  - Jamais d'étiquette sur un commentaire écrit par l'un des comptes connectés du tiroir, toutes plateformes (`409
+    own_comment`, champ `own`, exclu de « À classer ») ; un compte perso non connecté est un auteur comme un autre.
+  - Filtre de la liste (gardé dans l'adresse, `?cetiq=`) : Toutes · À classer · À confirmer · une étiquette · sans
+    étiquette (`GET /inbox/comments?flags=&no_flags=&unclassified=1&unconfirmed=1`, mêmes filtres pour « Tout marquer
+    comme lu » et la vue Par vidéo). Chaque commentaire porte `flags`, `reply_mode`, `classified_at`, `own`.
+  - Vue **Trier** (components/InboxSort.tsx) : la file « À classer » (`unclassified=1` : pas classé, publié après la date
+    « Classer à partir du »), du plus récent au plus ancien, toutes vidéos confondues, avec un compteur ; un commentaire
+    à la fois avec sa vidéo et son fil. Touches **1-9** = les 9 premières étiquettes du compte (une étiquette avec
+    valeur ouvre un champ, Entrée valide), **0** = « Rien à signaler », **Entrée** = classer et suivant, **S** = passer,
+    **←** = précédent, **R** = répondre. Boutons et clavier seulement, pas de glissement. Lecture seule : consultable
+    sans boutons. Liste vide : « Tout est classé ».
+  - Page **`/commentaires/etiquettes`** (pages/Etiquettes.tsx) : Système (lecture seule), Tous mes comptes, Comptes et
+    groupes (création, modification, ordre, archivage) ; Proposées (Valider, Refuser) ; « Classer à partir du » par
+    défaut et par compte (tout l'historique, ou une date : `PUT /api/cm/flags/settings`).
+  - Droits : voir une étiquette = voir le commentaire ; poser, retirer, confirmer = « Peut publier » ou Admin sur le
+    compte ; catalogue et réglages = administrateur du tiroir, site seulement (sauf la proposition par une routine).
+    Pas de nouvelle case de partage au lot 1. Un périmètre combiné (`?scope=`) reste en lecture seule.
+  - **Porte** : fonctionnalité « flags » du **propriétaire** du tiroir, réglée dans Administration → Utilisateurs
+    (`services/cm_features.py` : exception de la personne, sinon réglage global, sinon équipe Chapote
+    `cm_launch.is_staff`) ; jamais jugée sur la personne du jeton de service. Plus aucune variable du serveur. Fermée : `403 feature_off` sur les routes
+    d'étiquettes, champs ajoutés aux commentaires présents mais vides, vue Trier et lien Étiquettes cachés
+    (`GET /api/cm/config` → `features.flags`). Logique pure partagée : `shared/cm-core/flags.ts` (`node shared/sync.mjs`).
+    App mobile : rien au lot 1 (champ `flags` ignoré).
 - Sources : Instagram officiel (`instagram_business_manage_comments` / `_messages`, demandées seulement si
   `INSTAGRAM_EXTRA_SCOPES` les liste, après la revue Meta) ; Instagram « routine » : la routine remonte les commentaires
   (`POST /routine/comments`) et exécute les réponses demandées dans cm (`GET /routine/actions`, `POST …/done`) ;
@@ -628,7 +915,77 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   moins de 7 jours ; un envoi refusé est noté (historique) et pas retenté. Premier contact (la personne n'a jamais
   écrit au compte, lu par `GET /{ig}/conversations?user_id=` avant l'envoi) : le message arrive dans ses « demandes de
   messages » → réponse publique tirée de `public_replies_new` (si la règle en a) ; noté `first_contact` dans l'historique. Routes : `GET|POST /api/cm/inbox/keyword-rules`,
-  `PATCH|DELETE …/{id}`, `GET …/{id}/sends`, `GET /api/cm/inbox/keyword?rule_id=`.
+  `PATCH|DELETE …/{id}`, `GET …/{id}/sends`, `GET …/{id}/preview`, `GET /api/cm/inbox/keyword?rule_id=`.
+  Depuis le 02/12/2026 (migration `c1a0de5e5532`) :
+  - `match` : `word` (défaut, ci-dessus) ou `exact` : le commentaire, sans @mentions, émojis, ponctuation ni formules
+    de politesse (please, pls, plz, svp, stp, por favor, bitte, thanks ; casse et accents ignorés), EST l'un des mots
+    (« SHEET », « Sheet please », « @compte SHEET » ; jamais « what is this sheet music there are no bar lines »).
+    Depuis le 03/12/2026 : formules de politesse des langues courantes (`POLITE` : por favor, per favore, пожалуйста,
+    お願いします, 주세요, 请…) et mots d'une demande (`FILLER` : verbes et tournures de demande, pronoms, articles,
+    instruments ; jamais « have », « got », « like » : « I have the sheet » ne correspond pas) ignorés aussi ; écritures
+    sans espaces (chinois, japonais, coréen, thaï) : formules retirées dans le mot (« 楽譜をください ») ; le
+    commentaire peut enchaîner plusieurs mots de la règle (« sheet pdf »), jamais séparés par un mot de la demande
+    (« nota per nota » = note pour note : non) ; 200 caractères au plus une fois réduit.
+    Garde-fous (revue du 03/12/2026) : un merci n'est pas une demande (merci AVANT le mot : « thanks for the sheet »,
+    « merci pour la partition », « 谢谢乐谱 » ; merci japonais ou coréen : « 악보 감사합니다 ») sauf avec « s'il te
+    plaît » ou un verbe de demande ; mot ambigu (`AMBIGUOUS` : notes, nota, hoja, tab…) seulement seul ou avec une
+    formule, un verbe ou un instrument (« Notes? », « notas por favor », « Noten für Klavier » ; pas « les notes »,
+    « notes 🔥 ») ; article + émoji de réaction seuls, non (« the sheet 🔥 ») ; « kann », « hast », « tiene », « 有 »
+    seulement en tête (`START_ONLY`) ; pas « where », « free », « this », « my », « easy », « pf ». Lettres répétées
+    (« sheeeet », « notesss »), turc sans point (« NOTASI »), ä → ae (« Notenblaetter »), article arabe collé
+    (« النوته », « بالنوتة ») reconnus.
+    Filtre SQL d'une règle exacte (`sql_prefilter_exact`) : expression régulière `~*` sur les mots et toutes leurs formes
+    (réduites : « 求谱 » → « 谱 »), chaque lettre répétable, σ = ς final. 80 mots par règle (10 avant).
+  - `flags` : clés d'étiquettes (système ou du tiroir) qui déclenchent aussi la règle : mots OU étiquette posée ;
+    `words` peut alors être vide (au moins l'un des deux).
+  - Références dans les messages (`{url_music}`… : voir « Références ») : à l'enregistrement, chaque `{clé}` doit être
+    `pseudo` ou une référence du tiroir (`400 {code: "unknown_reference", key}`) ; à l'envoi, une variante dont une
+    référence n'a pas de valeur pour la publication du commentaire n'est pas utilisable ; aucune variante utilisable →
+    rien n'est envoyé ni noté (la règle enverra dès que la valeur sera posée, dans les 7 jours). Un message rendu de
+    plus de 1 000 caractères (privé) ou 300 (public) n'est pas utilisable non plus.
+  - `per_post` : une fois par personne ET par publication (`cm_keyword_sends.scope_key` = id du média). Changé sur
+    une règle existante, les envois déjà faits comptent dans la nouvelle portée (repassée à « une fois par personne » :
+    tout envoi passé compte ; passée à « par publication » : un ancien envoi compte pour le média de son commentaire).
+  - Envoi automatique : seulement si cm peut envoyer le message privé lui-même (permission « messages »), ou si une
+    routine remonte les commentaires du compte (compte « routine », Instagram officiel sans la lecture des
+    commentaires) ; sinon rien n'est tenté et la personne reste dans la liste à contacter à la main.
+  - Garde `never` : un commentaire dont les étiquettes disent « personne ne répond » n'est jamais envoyé ; une réponse
+    de règle déjà en file (`via: "rule:<id>"`) est annulée si une étiquette `never` arrive (envoi noté
+    `reply_blocked_by_flag`).
+  - Capacités : comme `inbox.act` (`effective_caps`) : un Instagram officiel sans la permission « messages » confie la
+    réponse privée à la routine (en file) au lieu de ne rien tenter.
+  - `GET …/{id}/preview` → `{will_send: [commentaire + message rendu], skipped: [commentaire + reason :
+    missing_reference:<clé> | reply_never | already_sent]}` : ce que la règle enverrait maintenant (rien n'est envoyé).
+  - `GET /inbox/keyword?rule_id=` : chaque personne porte `message` (rendu par le serveur, pseudo sans @) et
+    `missing_refs`.
+  - `GET /inbox/comments` : chaque commentaire porte `keyword: {rule_id, state} | null` (state : `will_send` (règle
+    Auto) | `manual` (règle sans Auto) | `missing_reference:<clé>` | `reply_never` | `already_sent` | `queued` | `sent`
+    | `failed:<erreur>`) et `video_refs: {clé: valeur}`.
+- **Références des publications** (`cm_ref_keys`, `cm_ref_values`, services/cm_references.py, routers/cm_references.py) :
+  une clé par tiroir (`url_music`, `[a-z][a-z0-9_]{1,39}`, jamais `pseudo`, immuable ; `kind` url | text) et une valeur
+  par publication cm (une version d'essai hérite de sa publication principale) ou par média en ligne sans publication
+  cm (anciens Reels : plateforme, compte, id du média). Un commentaire retrouve sa valeur par son média
+  (`CmTarget.external_id`, sinon `CmVideo.target_id`). Routes : `GET|POST /api/cm/references`, `PATCH|DELETE
+  /references/{id}` (propriétaire du tiroir ; 409 `reference_in_use` tant qu'un mot-clé la cite ; un commentaire ne lit
+  que les clés de son tiroir), `PUT /references/values` (lot ≤ 500 :
+  `post_id` | `ref` | `{account, media_id}`), `GET /references/missing?key=&ref_prefix=&status=` ; posts :
+  `references` dans `POST /posts`, `PATCH /posts/{id}` (fusion, null efface) et la sortie des posts.
+  `GET /config` → `features.references`. Contrat pour les routines : docs/CM_ROUTINES.md §3 bis.
+- Routine (claude-cloud) : messages privés par id de la personne et commentaire d'appel, Instagram seulement, par la
+  connexion officielle du compte (`GET /inbox/dm/lookup` : conversation, fenêtre de 24 h, `follows` ;
+  `POST /inbox/dm/send` : texte ou pièce jointe image / PDF par lien ; `POST /inbox/media/comment` : commentaire du
+  compte sous son Reel, épinglé si Instagram l'accepte, enregistré comme écrit par le compte) ; `author_id` sur chaque
+  commentaire ; `POST /inbox/conversations/{id}/send` accepte aussi `attachment` ; sonde `features.dm_routine` de
+  `GET /config`. Contrat : docs/CM_ROUTINES.md §5 quater.
+- Bilans des routines (02/12/2026, migration `c1a0de5e5534`) : `cm_videos.reach`, `avg_watch_ms`
+  (`ig_reels_avg_watch_time`), `interactions` (`total_interactions`) relevés pour les Reels (requête Instagram à part,
+  coupée 24 h pour un compte après 20 refus du chiffre lui-même, jamais pour une limite ou une panne ; temps regardé
+  pour les Reels seulement) et rendus par `GET /videos` (+ `ref` du post, filtre `external_id=`) et la fiche (+ `ref`) ;
+  `GET /accounts/instagram/{id}/audience` (`online_followers`, fuseau du Pacifique, gardé 24 h) ;
+  `GET /accounts/instagram/{id}/copyright?days=|media_id=` (`copyright_check_information` : son coupé, vidéo bloquée ;
+  appel séparé du relevé, liste relue sans le champ s'il est refusé, refus partout retenu 24 h par compte, gardé
+  10 min, 6 lectures chez Instagram par compte et par 10 min au plus) ; sondes `features.stats_v2` et
+  `features.copyright_check`. Contrat : docs/CM_ROUTINES.md §11.
 - Sans permission : message « permission en attente » (403 `permission_pending`), jamais d'échec silencieux.
 - Qui a aimé un commentaire : aucune API ne le donne. Relecture auto toutes les 15 min ; commentaires supprimés à la
   déconnexion et après 12 mois ; messages privés jamais stockés.

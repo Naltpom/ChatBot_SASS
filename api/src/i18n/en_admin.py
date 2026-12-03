@@ -32,6 +32,21 @@ EN = {
     "Domaine trop long.": "Area too long.",
     "État inconnu.": "Unknown status.",
     "Priorité inconnue.": "Unknown priority.",
+    # ---- Tickets des user stories : commentaires, fichiers, historique (services/cm_user_stories.py)
+    "Commentaire obligatoire.": "Comment required.",
+    "Commentaire trop long.": "Comment too long.",
+    "Commentaire introuvable.": "Comment not found.",
+    "Légende trop longue.": "Caption too long.",
+    "Fichier introuvable.": "File not found.",
+    "Fichier vide.": "Empty file.",
+    "Fichier trop lourd (10 Mo au plus).": "File too large (10 MB max).",
+    "Type de fichier refusé : PNG, JPEG, WebP, GIF, SVG, PDF ou Mermaid (.mmd, .txt).":
+        "File type not allowed: PNG, JPEG, WebP, GIF, SVG, PDF or Mermaid (.mmd, .txt).",
+    "Le contenu du fichier ne correspond pas à son type.": "The file content does not match its type.",
+    "L'espace réservé aux fichiers des user stories est plein : retirez des fichiers.":
+        "The storage reserved for user story files is full: remove some files.",
+    "Claude (jeton de service · {})": "Claude (service token · {})",
+    "Personne supprimée": "Deleted user",
 
     # ---- Textes légaux (services/cm_legal.py)
     "Conditions d’utilisation": "Terms of use",

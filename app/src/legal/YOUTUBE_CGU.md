@@ -8,7 +8,7 @@ Les présentes conditions encadrent l'utilisation du module de publication YouTu
 
 ## 1. Éditeur
 
-- Éditeur : **Nathan Provost**, personne physique, éditeur du service Chapote ([chapote.fr](https://chapote.fr)).
+- Éditeur : **Nathan Provost**, personne physique (particulier, non immatriculé), éditeur du service Chapote ([chapote.fr](https://chapote.fr)), 1 rue du Danube, 78990 Élancourt, France.
 - Contact : [hello@chapote.fr](mailto:hello@chapote.fr).
 
 ## 2. Description du module

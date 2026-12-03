@@ -1,17 +1,21 @@
 // Administration de la plateforme (/admin), réservée aux superadmins : réglages qui valent pour tous les
 // utilisateurs de Chapote CM. Coque = onglets des rubriques (shared.tsx) au-dessus de chaque page ; tableau de
-// bord = une tuile par rubrique avec son état : niveaux des notifications (/admin/notifications), textes légaux
-// (/admin/legal), nouveautés de « Quoi de neuf » (/admin/nouveautes), bêta et lancement (/admin/beta), carnet des
+// bord = une tuile par rubrique avec son état : diffusion par plateforme (/admin/diffusion), niveaux des notifications (/admin/notifications), textes légaux
+// (/admin/legal), nouveautés de « Quoi de neuf » (/admin/nouveautes), utilisateurs et fonctionnalités, liste d'attente comprise (/admin/utilisateurs), carnet des
 // user stories (/admin/user-stories). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
 // Le plan de lancement (/promo) n'est pas de l'administration : il n'est pas ici.
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import { PLATFORM_LABEL, type Platform } from '../../api'
 import { getAdminDashboard, type AdminDashboard, type StoryStatus } from '../../api/admin'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { locale, t } from '../../i18n'
 import { useSession } from '../../session'
 import { AdminGate, AdminHead, AdminTabs, Pill, SECTIONS, SectionIcon, errorText, toneColor, useAdmin } from './shared'
 import { STORY_STATUSES, STORY_STATUS_LABEL, STORY_STATUS_TONE } from './stories-meta'
+
+/** Sous-onglets d'une rubrique (pas des éditeurs) : les onglets des rubriques restent au-dessus. */
+const TAB_PAGES = ['/admin/utilisateurs/attente']
 
 /** Page des superadmins seulement ; les autres voient « Page introuvable », comme pour une adresse inconnue.
  *  Les éditeurs (/admin/<rubrique>/<élément>) prennent toute la place : pas d'onglets au-dessus. */
@@ -21,7 +25,8 @@ export default function AdminLayout() {
   if (!me?.is_superadmin) {
     return <div className="col"><h1>{t('Page introuvable')}</h1><Link to="/">{t('Retour à l’accueil')}</Link></div>
   }
-  const editor = pathname.replace(/\/+$/, '').split('/').length > 3
+  const path = pathname.replace(/\/+$/, '')
+  const editor = path.split('/').length > 3 && !TAB_PAGES.includes(path)
   return (
     <AdminGate>
       <div className={`admin${editor ? ' admin-editor' : ''}`}>
@@ -113,13 +118,27 @@ export function AdminHome() {
               ))}
             </span>
           </Tile>
+          <Tile to="/admin/diffusion">
+            {d.diffusion?.manual.length
+              ? <Pill tone="warn" dot>{t('À la main : {platforms}', { platforms: d.diffusion.manual.map(p => PLATFORM_LABEL[p as Platform] || p).join(', ') })}</Pill>
+              : <span className="small muted">{t('Publication programmée partout')}</span>}
+          </Tile>
           <Tile to="/admin/notifications" metric={n.types} unit={t('types')}>
             {n.overridden
               ? <Pill tone="warn" dot>{n.overridden > 1 ? t('{n} niveaux modifiés', { n: n.overridden }) : t('1 niveau modifié')}</Pill>
               : <span className="small muted">{t('Tous au niveau du catalogue')}</span>}
           </Tile>
-          <Tile to="/admin/beta">
-            <span className="small muted">{t('Liste d’attente, accès bêta donnés un par un, ouverture au public et maintenance.')}</span>
+          <Tile to="/admin/proto-cut">
+            <span className="small muted">{t('Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).')}</span>
+          </Tile>
+          <Tile to="/admin/utilisateurs" metric={d.users?.total} unit={d.users ? t('inscrits') : undefined}>
+            {d.users
+              ? <span className="row" style={{ gap: 6 }}>
+                  {d.users.waitlist > 0 && <Pill tone="warn" dot>{t('{n} en liste d’attente', { n: d.users.waitlist })}</Pill>}
+                  {d.users.overrides > 0 && <Pill tone="info">{d.users.overrides > 1 ? t('{n} exceptions', { n: d.users.overrides }) : t('1 exception')}</Pill>}
+                  {!d.users.waitlist && !d.users.overrides && <span className="small muted">{t('Aucune exception')}</span>}
+                </span>
+              : <span className="small muted">{t('Fonctionnalités par personne, liste d’attente et accès bêta.')}</span>}
           </Tile>
         </div>
       )}

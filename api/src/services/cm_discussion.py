@@ -120,20 +120,15 @@ async def test_view(db: AsyncSession, prov: CmProvisional) -> Optional[dict]:
 def platform_limits() -> dict:
     """Taille et durée maximales par plateforme, telles que le code les applique (cm_service.check_video_for)."""
     from src.services import cm_service as cm
-    from src.services import instagram_service as ig
-    from src.services import tiktok_service as tt
-    from src.services import youtube_service as yt
+    from src.services import platforms
 
     upload = cm.max_upload_bytes()
-    return {
-        "upload_max_bytes": upload,
-        "tiktok": {"max_bytes": min(tt.max_upload_bytes(), upload), "max_duration_sec": tt.MAX_DURATION_SEC,
-                   "min_duration_sec": 0},
-        "youtube": {"max_bytes": min(yt.max_upload_bytes(), upload), "max_duration_sec": yt.MAX_DURATION_SEC,
-                    "min_duration_sec": 0},
-        "instagram": {"max_bytes": min(ig.MAX_VIDEO_SIZE, upload), "max_duration_sec": ig.MAX_DURATION_SEC,
-                      "min_duration_sec": ig.MIN_DURATION_SEC},
-    }
+    out: dict = {"upload_max_bytes": upload}
+    for a in platforms.ALL:                      # ordre du registre : tiktok, youtube, instagram (les autres : None)
+        limits = a.discussion_limits(upload)
+        if limits is not None:
+            out[a.name] = limits
+    return out
 
 
 # ------------------------------------------------------------- conversation ---
@@ -327,9 +322,9 @@ def _own_ids(platform: str, acc) -> tuple[set[str], set[str]]:
     """Identifiants et pseudos du compte lui-même (« c'est vous ! »)."""
     if acc is None:
         return set(), set()
-    if platform == "youtube":
-        return {str(acc.channel_id)}, {(acc.title or "").lower()} - {""}
-    return {str(acc.ig_user_id)} - {"None", ""}, {(acc.username or "").lower().lstrip("@")} - {""}
+    from src.services import platforms
+    # Plateforme inconnue : ancienne branche « sinon » (ig_user_id / username), défaut de PlatformAdapter.own_ids.
+    return (platforms.find(platform) or platforms.get("instagram")).own_ids(acc)
 
 
 async def test_comments(db: AsyncSession, user: User, prov: CmProvisional, *, fetch: bool = True) -> dict:

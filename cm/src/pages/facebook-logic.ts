@@ -1,6 +1,7 @@
 // Choix des Pages Facebook au retour de la connexion (pages/Callback.tsx, parcours : pages/parcours/shared.tsx) :
 // logique pure, testée par facebook-logic.test.ts. L'échange du code ne connecte rien : il rend les Pages de la
 // personne ; elle coche celles à connecter, puis /facebook/pages/connect les connecte (et dit celles refusées).
+import { isPlatform, platformDef } from '../core/platforms.ts'
 
 export interface PageChoiceLike { id: string; can_publish: boolean; connected: boolean }
 
@@ -20,8 +21,10 @@ export function pickedIds(pages: { id: string }[], selected: ReadonlySet<string>
 /** Reconnexion en lot : le compte à noter au retour. La Page attendue si elle vient d'être connectée, sinon la
  *  première connectée (la file notera « un autre compte »). */
 export function returnedAccount(accounts: { platform: string; id: number }[], expected: { platform: string; id: number } | null): number | null {
-  const fb = accounts.filter(a => a.platform === 'facebook')
-  if (expected && expected.platform === 'facebook' && fb.some(a => a.id === expected.id)) return expected.id
+  // Comptes de la plateforme à choix de Pages (registre commun : `pagePicker`, Facebook).
+  const pages = (p: string) => isPlatform(p) && platformDef(p).pagePicker
+  const fb = accounts.filter(a => pages(a.platform))
+  if (expected && pages(expected.platform) && fb.some(a => a.id === expected.id)) return expected.id
   return fb[0]?.id ?? null
 }
 

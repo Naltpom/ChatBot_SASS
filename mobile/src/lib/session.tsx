@@ -1,5 +1,6 @@
-// Session de l'app (même rôle que cm/src/session.tsx) : utilisateur, espace (perso ou équipe),
-// groupe de comptes ou compte affiché, configuration. Le choix d'espace est gardé sur le téléphone.
+// Session de l'app (même rôle que cm/src/session.tsx) : utilisateur, groupes de comptes ou compte affichés,
+// configuration. Une personne = un tiroir (fusion du 01/12/2026, docs/CM_FUSION_SPEC.md) : `org_id` null = le mien,
+// -N = celui de la personne N qui me partage des groupes. Le choix affiché est gardé sur le téléphone.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
@@ -10,6 +11,8 @@ import {
 import { loadDevice, onAccessChange, onSignedOut } from './http'
 import { logout as authLogout } from './auth'
 import { t } from './i18n'
+import { ownerName } from '../core/spaces.ts'
+import { normalizeSel, selectionDrawer } from './session-logic'
 
 interface SessionCtx {
   me: Me | null
@@ -20,12 +23,11 @@ interface SessionCtx {
   launch: LaunchMe | null
   reloadLaunch: () => Promise<void>
   config: Config | null
+  /** Mon tiroir (`org_id: null`, avec mon Drive) puis un par personne qui me partage des groupes (`org_id: -N`). */
   spaces: Space[]
-  visibleSpaces: Space[]
-  /** Espace utilisé pour les écritures (réglages, bibliothèque…) : celui de la sélection, sinon l'espace perso. */
+  /** Tiroir des écritures (bibliothèque, mots-clés…) : celui du compte ou des groupes choisis, sinon le mien. */
   org: number | null
-  setOrg: (org: number | null) => void
-  /** Tous les groupes visibles (mes espaces + groupes partagés avec moi), avec leur espace. */
+  /** Tous les groupes visibles (les miens + ceux partagés avec moi), avec leur tiroir. */
   groups: (Group & { org_id: number | null })[]
   group: Group | null
   setGroup: (id: number | null) => void
@@ -33,7 +35,7 @@ interface SessionCtx {
   setAccount: (key: string | null) => void
   /** Tous mes comptes + ceux des groupes partagés avec moi (org_id, owner, mine, groups, role). */
   accounts: Account[]
-  /** Sélection affichée : ['all'], des groupes ('org:12/group:3'), ou un compte ('acc:tiktok:7'). */
+  /** Sélection affichée : ['all'], des groupes ('group:3'), ou un compte ('acc:tiktok:7'). */
   sel: string[]
   setSel: (sel: string[]) => void
   caps: Capabilities | null
@@ -41,8 +43,10 @@ interface SessionCtx {
   /** Invitations reçues relues (Partage à l'ouverture, renvoi d'une notification, compteurs de l'en-tête). */
   reloadInvitations: () => Promise<void>
   reloadGroups: () => Promise<void>
-  /** Espace d'un compte (pour agir sur un élément vu dans « Tous ») ; à défaut l'espace courant. */
+  /** Tiroir d'un compte (pour agir sur un élément vu dans « Tous ») ; à défaut le tiroir courant. */
   orgOf: (platform: string, id: number) => number | null
+  /** Nom du propriétaire d'un groupe ou d'un compte qui n'est pas à moi (« Nathan »), sinon null. */
+  ownerOf: (x: { org_id?: number | null; owner_name?: string | null }) => string | null
   scope: Scope
   refresh: () => Promise<void>
   signedIn: (me: Me) => void
@@ -51,9 +55,10 @@ interface SessionCtx {
 
 type Capabilities = { can_publish_any: boolean; accounts: Capability[] }
 const Ctx = createContext<SessionCtx | null>(null)
-// Choix en haut à gauche (espace, groupe, compte) : gardé par personne, jamais repris d'un autre compte.
+// Choix en haut à gauche (groupes, compte) : gardé par personne, jamais repris d'un autre compte.
 const selKey = (userId: number) => `cm.sel.${userId}`
-export const groupToken = (g: { id: number; org_id: number | null }) => g.org_id == null ? `group:${g.id}` : `org:${g.org_id}/group:${g.id}`
+/** Jeton d'un groupe dans `scope` : toujours `group:G` (le serveur trouve son tiroir). */
+export const groupToken = (g: { id: number }) => `group:${g.id}`
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null)
@@ -83,7 +88,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         selFor.current = m.id
         const raw = await AsyncStorage.getItem(selKey(m.id)).catch(() => null)
         let next = ['all']
-        try { const v = raw ? JSON.parse(raw) : null; if (Array.isArray(v) && v.length) next = v } catch { /* illisible */ }
+        try { const v = raw ? JSON.parse(raw) : null; if (Array.isArray(v) && v.length) next = normalizeSel(v) } catch { /* illisible */ }
         setSelState(next)
       }
       const l = await getLaunchMe().catch(() => null)
@@ -129,7 +134,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!me || blocked) { setGroups([]); setAccounts([]); return }
     try {
       const [lists, a] = await Promise.all([
-        getAllGroups().catch(() => Promise.all(spaces.map(sp => getGroups(sp.org_id).then(gs => gs.map(g => ({ ...g, org_id: sp.org_id }))).catch(() => []))).then(l => l.flat())),
+        getAllGroups().catch(() => Promise.all(spaces.map(sp => getGroups(sp.org_id).then(gs => gs.map(g => ({ ...g, org_id: g.org_id ?? sp.org_id }))).catch(() => []))).then(l => l.flat())),
         getAccounts({ org: null, group: null, sel: ['all'] }).catch(() => [] as Account[]),
       ])
       const all = lists
@@ -138,8 +143,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setAccounts(a)
       // Sélection qui ne correspond plus à rien (groupe supprimé, partage retiré) : retour à « Tous ».
       setSelState(cur => {
-        const ok = cur.every(t => t === 'all' || t === 'perso'
-          || (t.startsWith('org:') && !t.includes('/group:') && (!spaces.length || spaces.some(sp => sp.org_id === Number(t.slice(4)))))
+        const ok = cur.every(t => t === 'all'
           || all.some(g => groupToken(g) === t) || (t.startsWith('acc:') && a.some(x => `acc:${x.platform}:${x.id}` === t)))
         return ok ? cur : ['all']
       })
@@ -166,7 +170,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSelState(next)
     if (me) AsyncStorage.setItem(selKey(me.id), JSON.stringify(next)).catch(() => {})
   }
-  const setOrg = (v: number | null) => setSel([v == null ? 'perso' : `org:${v}`])
   const setGroup = (id: number | null) => {
     const g = id == null ? null : groups.find(x => x.id === id)
     setSel(g ? [groupToken(g)] : ['all'])
@@ -178,30 +181,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Compatibilité avec les écrans : un seul groupe / un seul compte choisi.
   const account = sel.length === 1 && sel[0].startsWith('acc:') ? sel[0].slice(4) : null
   const group = sel.length === 1 ? groups.find(g => groupToken(g) === sel[0]) || null : null
-  // Espace des écritures : celui du compte ou des groupes choisis s'ils sont dans un même espace, sinon le perso.
-  const org = useMemo(() => {
-    const orgs = new Set<number | null>()
-    for (const t of sel) {
-      if (t.startsWith('acc:')) orgs.add(accounts.find(a => `acc:${a.platform}:${a.id}` === t)?.org_id ?? null)
-      else if (t.includes('group:')) orgs.add(groups.find(g => groupToken(g) === t)?.org_id ?? null)
-      else if (t.startsWith('org:')) orgs.add(Number(t.slice(4)) || null)
-      else orgs.add(null)
-    }
-    return orgs.size === 1 ? [...orgs][0] : null
-  }, [sel, accounts, groups])
+  // Tiroir des écritures : celui du compte ou des groupes choisis s'ils sont dans un même tiroir, sinon le mien.
+  const org = useMemo(() => selectionDrawer(sel, accounts, groups), [sel, accounts, groups])
   const scope = useMemo<Scope>(() => ({ org: null, group: null, account: null, sel }), [sel])
   const orgOf = useCallback((platform: string, id: number) => {
     const a = accounts.find(x => x.platform === platform && x.id === id)
     return a && a.org_id !== undefined ? a.org_id : org
   }, [accounts, org])
-  const visibleSpaces = useMemo(() => {
-    const v = spaces.filter(x => (x.accounts || 0) > 0 || x.org_id === org)
-    return v.length ? v : spaces.slice(0, 1)
-  }, [spaces, org])
+  const ownerOf = useCallback((x: { org_id?: number | null; owner_name?: string | null }) => {
+    if (x.org_id == null) return null
+    if (x.owner_name) return x.owner_name
+    const sp = spaces.find(s => s.org_id === x.org_id)
+    if (sp) return ownerName(sp)
+    return accounts.find(a => a.org_id === x.org_id && a.mine === false)?.owner || null
+  }, [spaces, accounts])
 
   return (
-    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, config, spaces, visibleSpaces, org, setOrg, groups, group, setGroup,
-      account, setAccount, accounts, sel, setSel, caps, invitations, reloadInvitations, reloadGroups, orgOf, scope, refresh, signedIn, signOut }}>
+    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, config, spaces, org, groups, group, setGroup,
+      account, setAccount, accounts, sel, setSel, caps, invitations, reloadInvitations, reloadGroups, orgOf, ownerOf, scope, refresh, signedIn, signOut }}>
       {children}
     </Ctx.Provider>
   )
@@ -241,7 +238,8 @@ export function useLoad<T>(fn: (scope: Scope) => Promise<T>, deps: unknown[] = [
   return { data, error, loading, reload: () => setTick(t => t + 1), setData }
 }
 
-/** Rôle cm dans l'espace courant (perso = admin) et ce qu'il permet. */
+/** Rôle cm dans le tiroir courant (le mien = admin ; celui d'une autre personne : plafonné à « Peut publier » par
+ *  le serveur) et ce qu'il permet. */
 export function useRole() {
   const { spaces, org, caps } = useSession()
   const role = spaces.find(s => s.org_id === org)?.cm_role || 'admin'

@@ -210,24 +210,51 @@ async def test_link_refused_when_not_shared_or_already_linked(pg_session, cmenv,
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_folder_shared_by_a_teammate_is_verified(pg_session, cmenv, drive):
+    """Dossier partagé avec le robot par une personne qui a accès à mes groupes (partage accepté) : vérifié ; par
+    une personne sans partage accepté : non. Pendant la transition, un membre d'une équipe qui a encore des
+    données cm compte aussi."""
+    from test_tiktok import _account
     owner = await _user(pg_session, "owner@t.dev")
     editor = await _user(pg_session, "monteur@t.dev")
-    org = await _org(pg_session, owner, (editor, "member"))
+    acc = await _account(pg_session, owner=owner, open_id="lib-1")
     await pg_session.commit()
     drive.sharer = "monteur@t.dev"
     async with Client(pg_session) as c:
-        r = await c.as_(owner).post("/api/cm/sources", json={"org_id": org.id, "url": _link()})
+        r = await c.as_(owner).post("/api/cm/sources", json={"url": _link()})
+        assert r.status_code == 200 and r.json()["verified"] is False
+        await c.as_(owner).delete(f"/api/cm/sources/{r.json()['id']}")
+        g = (await c.as_(owner).post("/api/cm/groups", json={"name": "Montage", "accounts": [
+            {"platform": "tiktok", "account_id": acc.id}]})).json()
+        await c.as_(owner).post(f"/api/cm/groups/{g['id']}/shares", json={"email": "monteur@t.dev", "role": "editor"})
+        inv = (await c.as_(editor).get("/api/cm/invitations")).json()[0]
+        assert (await c.as_(editor).post(f"/api/cm/invitations/{inv['id']}/accept")).status_code == 200
+        r = await c.as_(owner).post("/api/cm/sources", json={"url": _link()})
         assert r.status_code == 200 and r.json()["verified"] is True and r.json()["shared_by"] == "mo•••••@t.dev"
+        await c.as_(owner).delete(f"/api/cm/sources/{r.json()['id']}")
+    # Membre d'une équipe chapote.fr de la propriétaire, sans groupe partagé : pas une adresse de confiance.
+    boss = await _user(pg_session, "boss@t.dev")
+    teammate = await _user(pg_session, "coequipier@t.dev")
+    org = await _org(pg_session, boss, (teammate, "member"))
+    await pg_session.commit()
+    drive.sharer = "coequipier@t.dev"
+    async with Client(pg_session) as c:
+        r = await c.as_(boss).post("/api/cm/sources", json={"org_id": org.id, "url": _link()})
+        assert r.status_code == 200 and r.json()["verified"] is False
+    src = await pg_session.get(CmSource, r.json()["id"])
+    assert src.owner_user_id == boss.id and src.organization_id is None              # ancien id d'équipe : son tiroir
 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_team_video_stream_link_works_without_org(pg_session, cmenv, drive, monkeypatch):
-    """Le lien `stream` (mis tel quel dans <video>, fiche vidéo, miniature) n'a pas d'org_id : l'espace se déduit du dossier."""
+async def test_shared_video_stream_link_works_without_org(pg_session, cmenv, drive, monkeypatch):
+    """Le lien `stream` (mis tel quel dans <video>, fiche vidéo, miniature) n'a pas d'org_id : le tiroir se déduit du
+    dossier ; une personne à qui le groupe du dossier est partagé le lit aussi, personne d'autre."""
+    from test_tiktok import _account, _shared_group
     owner = await _user(pg_session, "owner@t.dev")
     member = await _user(pg_session, "membre@t.dev")
     outsider = await _user(pg_session, "autre@t.dev")
-    org = await _org(pg_session, owner, (member, "member"))
+    acc = await _account(pg_session, owner=owner, open_id="lib-shared")
+    g = await _shared_group(pg_session, owner, member, acc)
     await pg_session.commit()
 
     async def fake_stream(file_id, rng=None):
@@ -236,19 +263,15 @@ async def test_team_video_stream_link_works_without_org(pg_session, cmenv, drive
         return 206, {"content-type": "video/mp4", "content-range": "bytes 0-4/5"}, body()
     monkeypatch.setattr(gd, "open_stream", fake_stream)
     async with Client(pg_session) as c:
-        r = await c.as_(owner).post("/api/cm/sources", json={"org_id": org.id, "url": _link()})
+        r = await c.as_(owner).post("/api/cm/sources", json={"url": _link(), "group_id": g.id})
         assert r.status_code == 200, r.text
-        clip = next(a for a in (await c.as_(owner).get(f"/api/cm/assets?org_id={org.id}")).json() if a["name"] == "clip-42.mp4")
+        clip = next(a for a in (await c.as_(owner).get("/api/cm/assets")).json() if a["name"] == "clip-42.mp4")
         assert "org_id" not in clip["stream"]
         for u in (owner, member):
             r = await c.as_(u).get(clip["stream"], headers={"Range": "bytes=0-"})
             assert r.status_code == 206 and r.content == b"video"
         assert (await c.as_(outsider).get(clip["stream"])).status_code == 404
 
-
-# --------------------------------------------------------------------------
-# Relecture
-# --------------------------------------------------------------------------
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
@@ -494,8 +517,10 @@ async def test_google_identity_is_proven_and_unique(pg_session, cmenv, drive, go
         assert r.json()["account_email"] == "chapote@t.dev"
         assert [i["email"] for i in r.json()["identities"]] == ["nathan.drive@gmail.com"]
         assert (await h.post("/api/cm/google-identities", json={"credential": "faux-jeton-sans-preuve"})).status_code == 400
-        # Espace d'une équipe dont on n'est pas membre : refusé.
+        # Tiroir d'une autre personne (ancien identifiant d'équipe traduit) : refusé.
         r = await h.post("/api/cm/google-identities", json={"credential": "tok:autre.adresse@gmail.com", "org_id": org.id})
+        assert r.status_code == 404
+        r = await h.post("/api/cm/google-identities", json={"credential": "tok:autre.adresse@gmail.com", "org_id": -stranger.id})
         assert r.status_code == 404
         # La même adresse ne peut pas être associée à un 2e compte Chapote.
         r = await c.as_(other).post("/api/cm/google-identities", json={"credential": "tok:nathan.drive@gmail.com"})
@@ -509,29 +534,28 @@ async def test_google_identity_is_proven_and_unique(pg_session, cmenv, drive, go
 @pytest.mark.asyncio
 async def test_shared_folder_is_linked_automatically(pg_session, cmenv, drive, google_id):
     owner = await _user(pg_session, "chapote@t.dev")
-    teammate = await _user(pg_session, "coeq@t.dev")
-    org = await _org(pg_session, owner, (teammate, "member"))
+    stranger = await _user(pg_session, "coeq@t.dev")
     await pg_session.commit()
     drive.sharer = "nathan.drive@gmail.com"          # adresse Google différente du compte Chapote
     # Adresse inconnue : rien n'est relié.
     assert await lib.detect_shared(pg_session) == 0
     assert (await pg_session.execute(select(CmSource))).scalars().all() == []
     async with Client(pg_session) as c:
-        r = await c.as_(owner).post("/api/cm/google-identities", json={"credential": "tok:nathan.drive@gmail.com",
-                                                                      "org_id": org.id})
+        r = await c.as_(owner).post("/api/cm/google-identities", json={"credential": "tok:nathan.drive@gmail.com"})
         assert r.status_code == 200
     assert await lib.detect_shared(pg_session) == 1
     src = (await pg_session.execute(select(CmSource))).scalar_one()
-    assert src.organization_id == org.id and src.owner_user_id is None and src.verified is True
+    assert src.organization_id is None and src.owner_user_id == owner.id and src.verified is True
     assert src.created_by_user_id == owner.id and src.name == "CM – Ghost Hands"
     assert len((await pg_session.execute(select(CmAsset))).scalars().all()) == 2      # relu tout de suite
-    # Pas de doublon ; les membres de l'équipe le voient, pas l'espace perso.
+    # Pas de doublon ; dans le tiroir de la personne, invisible pour les autres.
     assert await lib.detect_shared(pg_session) == 0
     async with Client(pg_session) as c:
-        assert len((await c.as_(teammate).get(f"/api/cm/sources?org_id={org.id}")).json()) == 1
-        assert (await c.as_(owner).get("/api/cm/sources")).json() == []
+        assert len((await c.as_(owner).get("/api/cm/sources")).json()) == 1
+        assert (await c.as_(stranger).get("/api/cm/sources")).json() == []
+        assert (await c.as_(stranger).get(f"/api/cm/sources?org_id={-owner.id}")).status_code == 404
         # Retiré par l'utilisateur : jamais relié de nouveau automatiquement.
-        assert (await c.as_(owner).delete(f"/api/cm/sources/{src.id}?org_id={org.id}")).status_code == 200
+        assert (await c.as_(owner).delete(f"/api/cm/sources/{src.id}")).status_code == 200
     assert await lib.detect_shared(pg_session) == 0
     assert len((await pg_session.execute(select(CmSource).where(CmSource.revoked_at.is_(None)))).scalars().all()) == 0
 
@@ -548,8 +572,8 @@ async def test_shared_from_chapote_email_goes_to_personal_space(pg_session, cmen
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_left_team_falls_back_to_personal_space(pg_session, cmenv, drive):
-    """Adresse associée à une équipe que l'utilisateur a quittée : dossier relié à son espace perso."""
+async def test_identity_once_tied_to_a_team_links_to_the_drawer(pg_session, cmenv, drive):
+    """Adresse associée autrefois à une équipe : le dossier va toujours dans le tiroir de la personne."""
     owner = await _user(pg_session, "boss@t.dev")
     u = await _user(pg_session, "stagiaire@t.dev")
     org = await _org(pg_session, owner)

@@ -10,7 +10,7 @@ Réglages du .env, relus à chaque requête (aucun rebuild, aucune nouvelle vers
 Qui a l'accès pendant la bêta privée (`access_for`) :
 - le staff : superadmins, adresses de `CM_ACCESS_EMAILS`, compte de la routine (`CM_SERVICE_USER_EMAIL`) ;
 - `users.cm_access` = « actif » (comptes inscrits avant la liste d'attente) ou « beta » (accepté) ;
-- les personnes invitées par quelqu'un : membre d'une équipe, groupe partagé avec elles, rôle cm.
+- les personnes invitées par quelqu'un : un groupe partagé avec elles (invitation acceptée ou en attente).
 
 La garde (`gate`) est posée sur les routeurs /api/cm/… : elle ne regarde que la session (cookie). Sans
 session, elle laisse passer (la route répond elle-même 401, ou elle est publique : liens signés des
@@ -115,19 +115,13 @@ def is_staff(user) -> bool:
 
 
 async def invited(db: AsyncSession, user) -> bool:
-    """Invitée par quelqu'un : membre d'une équipe, groupe partagé avec elle, ou rôle cm à son adresse."""
-    from src.models.cm import CmGroupShare, CmMemberRole
-    from src.models.user import Membership
+    """Invitée par quelqu'un : un groupe partagé avec elle (pas refusé). cm ne lit pas les équipes de chapote.fr
+    (docs/CM_FUSION_SPEC.md) : être membre d'une équipe de chatbots n'ouvre pas cm."""
+    from src.models.cm import CmGroupShare
 
     email = (user.email or "").strip().lower()
-    q = select(
-        or_(
-            exists().where(Membership.user_id == user.id),
-            exists().where(or_(CmGroupShare.user_id == user.id, func.lower(CmGroupShare.email) == email),
-                           CmGroupShare.status != "declined"),
-            exists().where(func.lower(CmMemberRole.email) == email),
-        )
-    )
+    q = select(exists().where(or_(CmGroupShare.user_id == user.id, func.lower(CmGroupShare.email) == email),
+                              CmGroupShare.status != "declined"))
     return bool((await db.execute(q)).scalar())
 
 

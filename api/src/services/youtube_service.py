@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.youtube import YouTubeAccount
+from src.services import google_pkce
 from src.services.crypto import decrypt_secret, encrypt_secret
 
 logger = logging.getLogger(__name__)
@@ -55,11 +56,22 @@ SCOPE_FORCE_SSL = "https://www.googleapis.com/auth/youtube.force-ssl"
 IMPLIED = {SCOPE_FORCE_SSL: {SCOPE_UPLOAD, SCOPE_READONLY}}
 
 
+# YouTube Analytics (rétention, durée moyenne regardée, sources de trafic) des chaînes connectées. Permission
+# « sensible » : demandée seulement quand YOUTUBE_EXTRA_SCOPES la contient (après son ajout dans l'écran de
+# consentement du projet Google et l'activation de « YouTube Analytics API »).
+SCOPE_ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"
+EXTRA_ALLOWED = (SCOPE_FORCE_SSL, SCOPE_ANALYTICS)
+
+
 def scopes(force_ssl: bool = False) -> str:
+    extra = [x for x in (settings.YOUTUBE_EXTRA_SCOPES or "").split() if x in EXTRA_ALLOWED]
     if force_ssl or settings.YOUTUBE_SCOPE_MODE == "force_ssl":
-        return SCOPE_FORCE_SSL
-    extra = [x for x in (settings.YOUTUBE_EXTRA_SCOPES or "").split() if x == SCOPE_FORCE_SSL]
+        return " ".join([SCOPE_FORCE_SSL] + [x for x in extra if x != SCOPE_FORCE_SSL])
     return " ".join([SCOPES] + extra)
+
+
+def analytics_requested() -> bool:
+    return SCOPE_ANALYTICS in scopes().split()
 
 
 def granted(scope_str: Optional[str]) -> set[str]:
@@ -203,6 +215,7 @@ def authorize_url(state: str, app: str = "chapote", force_ssl: bool = False) -> 
         # de test (en attente de validation Google) verrait sinon « application non validée » à chaque connexion.
         "include_granted_scopes": "true" if force_ssl else "false",
         "state": state,
+        **google_pkce.authorize_params(state),   # PKCE S256 (bilan Google « flux sécurisés »)
     }
     return f"{AUTHORIZE_URL}?{urlencode(params)}"
 
@@ -262,11 +275,12 @@ async def _api(method: str, path: str, access_token: str, *,
     return body
 
 
-async def exchange_code(code: str, app: str = "chapote") -> dict:
+async def exchange_code(code: str, app: str = "chapote", state: Optional[str] = None) -> dict:
     return await _oauth_post("/token", {
         "code": code,
         "grant_type": "authorization_code",
         "redirect_uri": redirect_uri(app),
+        **google_pkce.token_params(state),
     })
 
 
@@ -573,11 +587,39 @@ async def recent_videos(access_token: str, uploads_playlist: str, limit: int = 5
 # pour commentThreads.list : 403 insufficientPermissions, vérifié en prod).
 # --------------------------------------------------------------------------
 
-async def comment_threads(access_token: str, video_id: str, limit: int = 50) -> list[dict]:
-    body = await _api("GET", "/youtube/v3/commentThreads", access_token, params={
+# Boîte de réception : plafonds par vidéo et par passage (1 unité de quota par page de 100).
+THREADS_MAX = 1000
+REPLIES_MAX = 200
+
+
+async def _pages(path: str, access_token: str, params: dict, max_items: Optional[int]) -> list[dict]:
+    """Toutes les pages d'une liste (nextPageToken), `max_items` au plus ; `max_items` None : la première page."""
+    out: list[dict] = []
+    while True:
+        body = await _api("GET", path, access_token, params=params)
+        out += [t for t in (body.get("items") or []) if isinstance(t, dict)]
+        if max_items is None:
+            return out
+        nxt = body.get("nextPageToken")
+        if len(out) >= max_items or not nxt:
+            return out[:max_items]
+        params = {**params, "pageToken": nxt}
+
+
+async def comment_threads(access_token: str, video_id: str, limit: int = 100,
+                          max_items: Optional[int] = None) -> list[dict]:
+    """Fils de commentaires d'une vidéo ; chaque fil inclut au plus 5 réponses (snippet.totalReplyCount : leur nombre
+    réel, voir comment_replies). Par défaut la première page seulement (vidéos récentes, 1 unité de quota) ;
+    `max_items` (THREADS_MAX) : toutes les pages, `max_items` au plus (relecture complète)."""
+    return await _pages("/youtube/v3/commentThreads", access_token, {
         "part": "snippet,replies", "videoId": video_id, "maxResults": str(min(100, limit)),
-        "order": "time", "textFormat": "plainText"})
-    return [t for t in (body.get("items") or []) if isinstance(t, dict)]
+        "order": "time", "textFormat": "plainText"}, max_items)
+
+
+async def comment_replies(access_token: str, parent_id: str, max_items: int = REPLIES_MAX) -> list[dict]:
+    """Toutes les réponses d'un commentaire (comments.list parentId, toutes les pages, `max_items` au plus)."""
+    return await _pages("/youtube/v3/comments", access_token, {
+        "part": "snippet", "parentId": parent_id, "maxResults": "100", "textFormat": "plainText"}, max_items)
 
 
 async def comment_counts(access_token: str, video_ids: list[str]) -> dict[str, int]:
@@ -600,3 +642,71 @@ async def hold_comment(access_token: str, comment_id: str, hidden: bool = True) 
     « heldForReview » est accepté par l'API mais sans effet sur un commentaire déjà publié (vu en prod)."""
     await _api("POST", "/youtube/v3/comments/setModerationStatus", access_token,
                params={"id": comment_id, "moderationStatus": "rejected" if hidden else "published"})
+
+
+# --------------------------------------------------------------------------
+# YouTube Analytics (yt-analytics.readonly) : chiffres privés d'une vidéo de la chaîne connectée.
+# https://developers.google.com/youtube/analytics/reference/reports/query — ids=channel==MINE, filtre video==ID.
+# Rétention : dimension elapsedVideoTimeRatio (100 points de 0,01 à 1), audienceWatchRatio (part des
+# spectateurs encore là, peut dépasser 1 avec les relectures) et relativeRetentionPerformance (0-1, par rapport
+# aux vidéos YouTube de même durée). Données consolidées avec ~2 jours de retard.
+# --------------------------------------------------------------------------
+
+ANALYTICS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
+ANALYTICS_TOTALS = ("views", "estimatedMinutesWatched", "averageViewDuration", "averageViewPercentage",
+                    "likes", "comments", "shares", "subscribersGained", "subscribersLost")
+
+
+async def _report(access_token: str, params: dict) -> dict:
+    async with _client() as c:
+        resp = await c.get(ANALYTICS_URL, headers={"Authorization": f"Bearer {access_token}"},
+                           params={"ids": "channel==MINE", **params})
+    body = _json(resp)
+    if resp.status_code >= 400:
+        raise _api_error(resp, body)
+    return body
+
+
+def _rows(body: dict) -> list[dict]:
+    names = [h.get("name") for h in body.get("columnHeaders") or []]
+    return [dict(zip(names, r)) for r in body.get("rows") or []]
+
+
+async def video_analytics(access_token: str, video_id: str, start: str, end: str) -> dict:
+    """{totals, retention: [[ratio, audienceWatchRatio, relativeRetentionPerformance]], traffic: [{source, views}]}
+    d'une vidéo, entre `start` et `end` (AAAA-MM-JJ). Trois rapports (le quota de l'API Analytics est à part)."""
+    base = {"startDate": start, "endDate": end, "filters": f"video=={video_id}"}
+    totals_b, ret_b, traf_b = await asyncio.gather(
+        _report(access_token, {**base, "metrics": ",".join(ANALYTICS_TOTALS)}),
+        _report(access_token, {**base, "dimensions": "elapsedVideoTimeRatio",
+                               "metrics": "audienceWatchRatio,relativeRetentionPerformance"}),
+        _report(access_token, {**base, "dimensions": "insightTrafficSourceType", "metrics": "views", "sort": "-views"}),
+    )
+    tot = (_rows(totals_b) or [{}])[0]
+    retention = [[round(float(r.get("elapsedVideoTimeRatio") or 0), 3), round(float(r.get("audienceWatchRatio") or 0), 4),
+                  None if r.get("relativeRetentionPerformance") is None else round(float(r["relativeRetentionPerformance"]), 4)]
+                 for r in _rows(ret_b)]
+    traffic = [{"source": r.get("insightTrafficSourceType"), "views": _int(r.get("views"))} for r in _rows(traf_b)]
+    return {"totals": {k: tot.get(k) for k in ANALYTICS_TOTALS}, "retention": sorted(retention), "traffic": traffic[:8]}
+
+
+async def most_popular(access_token: str, region: str = "FR", category: str = "0", limit: int = 50) -> list[dict]:
+    """Vidéos populaires du moment (videos.list chart=mostPopular, 1 unité) : pour les démos de Proto Cut."""
+    params = {"part": "snippet,statistics,contentDetails,status", "chart": "mostPopular", "regionCode": region,
+              "maxResults": str(min(limit, 50))}
+    if category and category != "0":
+        params["videoCategoryId"] = category
+    body = await _api("GET", "/youtube/v3/videos", access_token, params=params)
+    out = []
+    for v in body.get("items") or []:
+        sn, st = v.get("snippet") or {}, v.get("statistics") or {}
+        thumbs = sn.get("thumbnails") or {}
+        out.append({
+            "id": v.get("id"), "url": f"https://www.youtube.com/watch?v={v.get('id')}", "title": sn.get("title"),
+            "channel": sn.get("channelTitle"), "published_at": sn.get("publishedAt"),
+            "duration": iso_duration((v.get("contentDetails") or {}).get("duration")),
+            "views": _int(st.get("viewCount")),
+            "thumbnail": (thumbs.get("high") or thumbs.get("medium") or thumbs.get("default") or {}).get("url"),
+            "license": "Creative Commons" if (v.get("status") or {}).get("license") == "creativeCommon" else None,
+        })
+    return out
