@@ -26,15 +26,8 @@ export const isImageFile = (f: { type?: string; name: string }) =>
 export const isVideoFile = (f: { type?: string; name: string }) =>
   f.type ? f.type === 'video/mp4' || f.type === 'video/quicktime' : ['mp4', 'mov'].includes(ext(f.name))
 
-/** Longueur comptée par Threads : un emoji compte pour sa longueur en UTF-8 (même règle que l'API). */
-export function threadsLength(text: string): number {
-  let n = 0
-  for (const ch of text || '') {
-    const c = ch.codePointAt(0) || 0
-    n += c > 0xffff || (c >= 0x2600 && c <= 0x27bf) ? new TextEncoder().encode(ch).length : 1
-  }
-  return n
-}
+/** Longueur comptée par Threads : règle commune au site et à l'app (shared/cm-core/platforms.ts). */
+export { threadsLength } from './core/platforms.ts'
 
 export type MediaProblem = 'need_image' | 'image_type' | 'image_size' | 'carousel_count' | 'carousel_type' | 'carousel_image_size'
 export interface MediaLimits { imageMax: number; carouselMax: number; carouselImageMax: number }

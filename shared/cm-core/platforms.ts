@@ -171,3 +171,15 @@ export function commentUrl(c: { platform: string; media_id?: string | null; exte
   }
   return c.video_url || null
 }
+
+/** Longueur d'un texte comptée par Threads (limite de 500) : un emoji ou un symbole (U+2600-U+27BF) compte pour sa
+ *  longueur en UTF-8, les autres caractères pour 1. Même règle que l'API (api/src/services/platforms/threads.py,
+ *  threads_len) : le compteur du site et celui de l'app doivent dire la même chose qu'elle. */
+export function threadsLength(text: string): number {
+  let n = 0
+  for (const ch of text || '') {
+    const c = ch.codePointAt(0) || 0
+    n += c > 0xffff || (c >= 0x2600 && c <= 0x27bf) ? new TextEncoder().encode(ch).length : 1
+  }
+  return n
+}
