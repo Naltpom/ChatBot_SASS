@@ -127,6 +127,21 @@ export function drawComposition(ctx: CanvasRenderingContext2D, v: HTMLVideoEleme
   ctx.restore()
 }
 
+/** Largeur / hauteur (en parts de la source) d'une zone prise qui a la forme de sa place `dst` sur l'image 9:16. */
+export function srcAspect(dst: Box, ratio: number): number {
+  return (dst.w * OUT_W) / (dst.h * OUT_H) / ratio
+}
+
+/** Zone prise remise à la forme de sa place (même centre, même largeur si possible), gardée dans l'image. */
+export function fitSrc(src: Box, dst: Box, ratio: number): Box {
+  const a = srcAspect(dst, ratio)
+  let w = src.w, h = w / a
+  if (h > 1) { h = 1; w = h * a }
+  if (w > 1) { w = 1; h = w / a }
+  const cx = src.x + src.w / 2, cy = src.y + src.h / 2
+  return { x: r3(clamp(cx - w / 2, 0, 1 - w)), y: r3(clamp(cy - h / 2, 0, 1 - h)), w: r3(w), h: r3(h) }
+}
+
 /** Calque neuf : zone `src` de la source, posée au milieu de l'image verticale à la même forme. */
 export function newLayer(src: Box, ratio: number, n: number): Layer {
   const aspectPx = src.w * ratio / src.h               // largeur / hauteur en pixels de la zone prise
@@ -140,22 +155,24 @@ export function newLayer(src: Box, ratio: number, n: number): Layer {
 
 /** Zones déplaçables et redimensionnables dans un cadre (coordonnées en parts 0-1). Dessiner : glisser sur le vide. */
 export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, tone }: {
-  boxes: { id: string; box: Box; label: string; shape?: Shape }[]; selected: string | null
+  /** aspect : largeur / hauteur (en parts) gardée quand on agrandit par le coin. */
+  boxes: { id: string; box: Box; label: string; shape?: Shape; aspect?: number }[]; selected: string | null
   onSelect: (id: string) => void; onChange: (id: string, b: Box) => void; onDraw?: (b: Box) => void; tone: 'src' | 'dst'
 }) {
   const root = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ id: string | null; kind: 'move' | 'size' | 'draw'; x0: number; y0: number; b0: Box } | null>(null)
+  const drag = useRef<{ id: string | null; kind: 'move' | 'size' | 'draw'; x0: number; y0: number; b0: Box; aspect?: number } | null>(null)
   const [draft, setDraft] = useState<Box | null>(null)
   const pt = (e: RPointerEvent) => {
     const r = root.current!.getBoundingClientRect()
     return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }
   }
-  const start = (e: RPointerEvent, id: string | null, kind: 'move' | 'size' | 'draw', b0: Box) => {
+  const start = (e: RPointerEvent, id: string | null, kind: 'move' | 'size' | 'draw', b0: Box, aspect?: number) => {
     e.stopPropagation(); e.preventDefault()
-    if (id && id !== selected) { onSelect(id); if (kind !== 'draw') return }
+    // Une autre zone : un premier appui la choisit seulement (elle passe devant), sans rien déplacer.
+    if (id && id !== selected) { onSelect(id); return }
     root.current?.setPointerCapture(e.pointerId)
     const p = pt(e)
-    drag.current = { id, kind, x0: p.x, y0: p.y, b0 }
+    drag.current = { id, kind, x0: p.x, y0: p.y, b0, aspect }
   }
   const move = (e: RPointerEvent) => {
     const d = drag.current
@@ -165,6 +182,11 @@ export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, tone }:
       setDraft({ x: Math.min(d.x0, p.x), y: Math.min(d.y0, p.y), w: Math.abs(dx), h: Math.abs(dy) })
     } else if (d.kind === 'move' && d.id) {
       onChange(d.id, { ...d.b0, x: r3(clamp(d.b0.x + dx, 0, 1 - d.b0.w)), y: r3(clamp(d.b0.y + dy, 0, 1 - d.b0.h)) })
+    } else if (d.id && d.aspect) {
+      // Proportions gardées : la zone prise a toujours la forme de sa place (ce qu'on voit = ce qui sort).
+      let w = Math.max(d.b0.w + dx, (d.b0.h + dy) * d.aspect, 0.04)
+      w = Math.min(w, 1 - d.b0.x, (1 - d.b0.y) * d.aspect)
+      onChange(d.id, { ...d.b0, w: r3(w), h: r3(w / d.aspect) })
     } else if (d.id) {
       onChange(d.id, { ...d.b0, w: r3(clamp(d.b0.w + dx, 0.04, 1 - d.b0.x)), h: r3(clamp(d.b0.h + dy, 0.04, 1 - d.b0.y)) })
     }
@@ -179,11 +201,11 @@ export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, tone }:
   return (
     <div ref={root} className={`pc-boxes pc-boxes-${tone}${onDraw ? ' draw' : ''}`} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
          onPointerDown={e => onDraw && start(e, null, 'draw', { x: 0, y: 0, w: 0, h: 0 })}>
-      {boxes.map(({ id, box, label, shape }) => (
+      {[...boxes].sort((a, b) => Number(a.id === selected) - Number(b.id === selected)).map(({ id, box, label, shape, aspect }) => (
         <span key={id} className={`pc-box${id === selected ? ' on' : ''}${shape === 'circle' ? ' circle' : ''}`} style={pct(box)}
               onPointerDown={e => start(e, id, 'move', box)}>
           <b className="pc-box-label">{label}</b>
-          {id === selected && <i className="pc-box-size" onPointerDown={e => start(e, id, 'size', box)} aria-label="Agrandir" />}
+          {id === selected && <i className="pc-box-size" onPointerDown={e => start(e, id, 'size', box, aspect)} aria-label="Agrandir" />}
         </span>
       ))}
       {draft && <span className="pc-box draft" style={pct(draft)} />}
