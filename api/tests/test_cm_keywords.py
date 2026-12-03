@@ -843,6 +843,17 @@ def test_with_track_code_keeps_other_params():
 
 SHEET_WORDS = ["sheet", "sheets", "sheet music", "music sheet", "pdf", "notes", "tabs", "partition", "partitura", "notas",
                "folha", "spartito", "noten", "ноты", "楽譜", "악보", "乐谱", "求谱", "نوتة", "النوتة", "παρτιτούρα", "โน้ต"]
+# Liste de la règle 2 de cm (SHEET, mode exact), 80 mots : sans « noter » (« à noter ») ni « النوتة » (article arabe
+# collé reconnu tout seul), avec les accusatifs « partyturę », « партитуру ».
+SHEET_RULE_2 = ["sheet", "sheets", "sheet music", "sheetmusic", "music sheet", "music sheets", "pdf", "notes",
+                "tabs", "tab", "tablature", "tablatures", "partition", "partitions", "partoche", "求譜", "partitura",
+                "partituras", "notas", "hoja", "hojas", "tablatura", "tablaturas", "folha", "folhas", "cifra",
+                "cifras", "spartito", "spartiti", "partiture", "foglio", "noten", "notenblatt", "notenblätter",
+                "partitur", "partituren", "bladmuziek", "partituur", "nuty", "partytura", "partyturę", "noty",
+                "ноты", "нотки", "партитура", "партитуру", "табы", "ноти", "nota", "notalar", "notaları", "notası",
+                "partituri", "kotta", "kottát", "noder", "noterna", "sheet nhạc", "παρτιτούρα", "παρτιτούρες",
+                "νότες", "楽譜", "譜面", "악보", "乐谱", "曲谱", "琴谱", "樂譜", "曲譜", "琴譜", "谱子", "求谱", "نوتة", "نوتات", "نوته",
+                "תווים", "नोट्स", "not balok", "โน้ต", "โน้ตเพลง"]
 
 
 def test_exact_match_multilingual_requests():
@@ -850,7 +861,7 @@ def test_exact_match_multilingual_requests():
               "楽譜 お願いします", "楽譜をください", "악보 주세요", "악보를 주세요", "악보 좀 부탁드립니다", "求谱谢谢",
               "钢琴谱", "请给我乐谱", "mándame la partitura", "Can I have the sheet please?", "sheet pdf", "楽譜pdf",
               "sheeeet plsss", "s'il vous plaît la partition 🙏", "die Noten, danke", "نوتة من فضلك", "ممكن النوتة",
-              "παρτιτούρα παρακαλώ", "ขอโน้ตหน่อยครับ", "cho mình xin sheet với ạ", "@ghosthands.music partitura pf"):
+              "παρτιτούρα παρακαλώ", "ขอโน้ตหน่อยครับ", "cho mình xin sheet với ạ", "@ghosthands.music partitura pfv"):
         assert kw.matches_exact(t, SHEET_WORDS), t
     for t in ("what is this sheet music", "nota 10", "the notes are wrong", "partition très jolie", "I have the sheet",
               "I like the notes", "i got the sheet", "sheetsheet", "please", "お願いします", "주세요", "🙏", "离谱",
@@ -868,6 +879,36 @@ def test_exact_match_multilingual_requests():
     # Filtre SQL : les formes réduites aussi (« 钢琴谱 » ne contient pas « 求谱 »), hangeul recomposé.
     terms = kw.exact_terms(["求谱", "악보 주세요", "SHEET"])
     assert terms[:3] == ["求谱", "악보 주세요", "SHEET"] and "谱" in terms and "악보" in terms and "sheet" not in terms
+
+
+def test_exact_match_review_guards():
+    """Revue du 03/12/2026 : merci, mots ambigus, mots entre deux mots de la règle, verbes de constat, turc, lettres
+    répétées, graphies (ae, article arabe), japonais, chinois."""
+    assert len(SHEET_RULE_2) == 80 and kw.clean_words(SHEET_RULE_2) == SHEET_RULE_2      # sans doublon une fois replié
+    yes = ("SHEET", "Notes?", "Hoja", "Folha!🙌", "SHEET 🔥", "Sheet, thank you!", "notes thx", "die Noten, danke",
+           "樂譜謝謝", "partitura grazie", "thanks! sheet please", "je veux la partition merci", "Noten für Klavier",
+           "notas para violão", "notas por favor", "Kannst du mir die Noten schicken?", "hast du die Noten?",
+           "NOTASI", "notası", "NOTALARI", "NOTA ATAR MISIN", "notesss", "sheettt", "pdfff", "notasss pls",
+           "partitura porfavooor", "SHEEEET", "楽譜欲しいです", "楽譜が欲しいです", "楽譜は？", "有谱吗", "有乐谱吗？",
+           "乐谱呢", "النوته", "ممكن النوتات", "بالنوتة", "Gibt es Noten?", "ноты будут?", "Notenblaetter bitte",
+           "ピアノの楽譜ください", "partitura para guitarra", "spartito per pianoforte", "ноты для фортепиано",
+           "악보 공유해주세요", "SHEET again", "SHEET BUT VIOLIN", "Partyturę poproszę", "Партитуру пж", "有曲谱吗",
+           "sheet too", "sheet also", "sheet on piano", "sheet expert level", "is there a sheet", "any sheet?",
+           "sheet for this song please", "ΝΌΤΕΣ")
+    no = ("thanks for the sheet", "thank you for the sheet music", "merci pour la partition", "악보 감사합니다",
+          "谢谢乐谱", "楽譜ありがとう", "ty for the notes", "pfff les notes", "pff partition", "nota per nota",
+          "nota a nota", "notes 🔥", "the notes 😍", "Les notes", "la nota", "notas 🔥", "my notes", "easy notes 😂",
+          "this sheet", "this sheet 🔥", "the sheet 🔥", "my tab", "a tab", "à noter", "noter", "ich kann die Noten",
+          "du hast die Noten", "Die Noten sind da", "el tiene la partitura", "楽譜です", "楽譜が", "where is the sheet",
+          "free sheet", "где ноты?", "Holy sheet", "sheet 2", "Nota 10", "gute Noten", "离谱")
+    for t in yes:
+        assert kw.matches_exact(t, SHEET_RULE_2), t
+    for t in no:
+        assert not kw.matches_exact(t, SHEET_RULE_2), t
+    # Filtre SQL : toutes les formes (turc sans point, article arabe, ae), une seule expression ~*, lettres répétables.
+    terms = kw.exact_terms(SHEET_RULE_2)
+    assert {"notasi", "notalari", "notenblaetter", "النوته", "بالنوتة"} <= set(terms)
+    assert kw._pg_regex("νότες") == "ν+ό+τ+ε+[σς]+" and kw._pg_regex("sheet music") == r"s+h+e+e+t+\s+m+u+s+i+c+"
 
 
 def test_word_limit_raised_to_80():
@@ -890,10 +931,19 @@ async def test_multilingual_exact_rule_api_and_preview(pg_session, cmenv):
         _c(u, acc, "m3", "악보 주세요", "min", 20),
         _c(u, acc, "m4", "the notes are wrong", "tom", 15),
         _c(u, acc, "m5", "Ноты пожалуйста", "ivan", 10),
+        # Le filtre SQL laisse passer ce que matches_exact accepte (revue du 03/12/2026) : lettres répétées, Σ final
+        # grec en majuscules, turc sans point, article arabe collé ; et les remerciements restent écartés.
+        _c(u, acc, "m6", "SHEEEET", "ana", 9),
+        _c(u, acc, "m7", "ΝΌΤΕΣ", "nikos", 8),
+        _c(u, acc, "m8", "NOTASI", "ayse", 7),
+        _c(u, acc, "m9", "النوته", "omar", 6),
+        _c(u, acc, "m10", "thanks for the sheet", "bob", 5),
+        _c(u, acc, "m11", "nota per nota", "gio", 4),
+        _c(u, acc, "m12", "Notenblaetter bitte", "jan", 3),
     ])
     await pg_session.commit()
     uid, acc_id = u.id, acc.id
-    words = SHEET_WORDS + [f"mot{i}" for i in range(80 - len(SHEET_WORDS))]
+    words = SHEET_RULE_2
     async with Client(pg_session) as c:
         h = c.as_(NS(id=uid))
         base = {"messages": ["lien"], "accounts": [f"instagram:{acc_id}"], "match": "exact"}
@@ -904,6 +954,7 @@ async def test_multilingual_exact_rule_api_and_preview(pg_session, cmenv):
         rid = r.json()["id"]
         assert len(r.json()["words"]) == 80
         prev = (await h.get(f"/api/cm/inbox/keyword-rules/{rid}/preview")).json()
-        assert sorted(x["external_id"] for x in prev["will_send"]) == ["m1", "m2", "m3", "m5"]
+        assert sorted(x["external_id"] for x in prev["will_send"]) == ["m1", "m12", "m2", "m3", "m5", "m6", "m7",
+                                                                       "m8", "m9"]
         r = await h.patch(f"/api/cm/inbox/keyword-rules/{rid}", json={"words": words + ["mot_de_trop"]})
         assert r.status_code == 422

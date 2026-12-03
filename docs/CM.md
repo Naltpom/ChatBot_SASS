@@ -925,8 +925,18 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
     お願いします, 주세요, 请…) et mots d'une demande (`FILLER` : verbes et tournures de demande, pronoms, articles,
     instruments ; jamais « have », « got », « like » : « I have the sheet » ne correspond pas) ignorés aussi ; écritures
     sans espaces (chinois, japonais, coréen, thaï) : formules retirées dans le mot (« 楽譜をください ») ; le
-    commentaire peut enchaîner plusieurs mots de la règle (« sheet pdf ») ; 200 caractères au plus une fois réduit.
-    Filtre SQL d'une règle exacte : les mots et leurs formes réduites (« 求谱 » → « 谱 »). 80 mots par règle (10 avant).
+    commentaire peut enchaîner plusieurs mots de la règle (« sheet pdf »), jamais séparés par un mot de la demande
+    (« nota per nota » = note pour note : non) ; 200 caractères au plus une fois réduit.
+    Garde-fous (revue du 03/12/2026) : un merci n'est pas une demande (merci AVANT le mot : « thanks for the sheet »,
+    « merci pour la partition », « 谢谢乐谱 » ; merci japonais ou coréen : « 악보 감사합니다 ») sauf avec « s'il te
+    plaît » ou un verbe de demande ; mot ambigu (`AMBIGUOUS` : notes, nota, hoja, tab…) seulement seul ou avec une
+    formule, un verbe ou un instrument (« Notes? », « notas por favor », « Noten für Klavier » ; pas « les notes »,
+    « notes 🔥 ») ; article + émoji de réaction seuls, non (« the sheet 🔥 ») ; « kann », « hast », « tiene », « 有 »
+    seulement en tête (`START_ONLY`) ; pas « where », « free », « this », « my », « easy », « pf ». Lettres répétées
+    (« sheeeet », « notesss »), turc sans point (« NOTASI »), ä → ae (« Notenblaetter »), article arabe collé
+    (« النوته », « بالنوتة ») reconnus.
+    Filtre SQL d'une règle exacte (`sql_prefilter_exact`) : expression régulière `~*` sur les mots et toutes leurs formes
+    (réduites : « 求谱 » → « 谱 »), chaque lettre répétable, σ = ς final. 80 mots par règle (10 avant).
   - `flags` : clés d'étiquettes (système ou du tiroir) qui déclenchent aussi la règle : mots OU étiquette posée ;
     `words` peut alors être vide (au moins l'un des deux).
   - Références dans les messages (`{url_music}`… : voir « Références ») : à l'enregistrement, chaque `{clé}` doit être
