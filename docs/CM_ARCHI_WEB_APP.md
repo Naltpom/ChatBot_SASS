@@ -1,7 +1,29 @@
 # cm.chapote.fr : un seul code pour le site et l'app (audit et proposition, 03/12/2026)
 
-> Statut : **proposition, en attente des décisions de Nathan** (§7). Rien n'est engagé tant qu'elles ne sont pas prises,
-> sauf le correctif de parité Threads (§6), qui sert quelle que soit la cible.
+> Statut : **décidé le 03/12/2026 : piste C (app Expo universelle), essayée en v2 à côté du site actuel** (§0).
+> Le reste du document garde l'audit et la comparaison des pistes, pour mémoire.
+
+## 0. Décisions de Nathan (03/12/2026)
+
+- **Cible : C, l'app Expo universelle.** `mobile/` devient la source des écrans connectés pour Android, iOS et le web,
+  parce que **le ressenti natif de l'app prime** : la coque WebView (piste A) est écartée.
+- **Les pages qu'Expo gère mal restent sur le site Vite actuel** : landing, SEO, pages légales, admin, Proto Cut, Promo.
+- **Essai côte à côte, sans toucher cm.chapote.fr** : la version Expo web est servie sur une **adresse séparée (v2)**, pour
+  comparer le web d'aujourd'hui et le web Expo avant toute bascule. Il n'y a ni redirection ni cohabitation sous le même
+  domaine pendant l'essai.
+- **Gel des écrans du site** (nouvelles fonctions dans `mobile/` seulement) **après l'essai**, pas avant.
+- **Ajouts à l'API autorisés** : session web créée depuis le jeton d'appareil, `POST /api/auth/apple`, suppression de compte dans l'app.
+- **iOS** : rendre le site installable (PWA) tout de suite.
+
+Points de vigilance de la critique, à mesurer pendant l'essai v2 :
+- **poids du premier chargement** (≈ 750 Ko gzip estimés, contre ≈ 200 Ko pour le site) ;
+- **mise en page desktop** : des briques de mise en page responsives plutôt que des copies `*.desktop.tsx` d'écrans ;
+- « tirer pour actualiser » et clavier sur le web ;
+- variantes `.web` à écrire : transport HTTP par cookie, stockage, envoi par morceaux, sélecteur de date, notifications.
+
+**Adresse de la v2** : le cookie de session est posé sur le domaine `chapote.fr` (`AUTH_COOKIE_DOMAIN`). Une v2 sur un
+sous-domaine de chapote.fr (ex. `v2.cm.chapote.fr`) se connecte donc sans rien changer à l'API. Une v2 sur un autre
+domaine (ex. `cm.naltpom.fr`) ne recevrait pas ce cookie : elle demanderait une connexion par jeton et du CORS dans l'API.
 
 ## 1. Le problème, chiffré
 
