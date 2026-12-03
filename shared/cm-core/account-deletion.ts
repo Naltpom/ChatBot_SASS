@@ -27,7 +27,7 @@ export const deletionNeedsPassword = (authSource: string | null | undefined): bo
 
 /** Avertissement affiché avant de confirmer (titre : « Supprimer mon compte »). */
 export const deletionWarning = (t: Translate) =>
-  t('Votre compte sera fermé tout de suite et toutes vos données Chapote supprimées sous {jours} jours (comptes connectés, planning, bibliothèque, commentaires). C’est définitif.', { jours: DELETION_DAYS })
+  t('Votre compte sera fermé tout de suite et toutes vos données Chapote supprimées sous {jours} jours (comptes connectés, planning, bibliothèque, commentaires). C’est le même compte que sur chapote.fr et music : il y sera fermé aussi. C’est définitif.', { jours: DELETION_DAYS })
 
 /** Compte Google ou Apple : le serveur exige une connexion récente, dit d'avance pour éviter un refus surprise. */
 export function deletionSsoHint(authSource: string | null | undefined, t: Translate): string | null {

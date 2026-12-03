@@ -32,7 +32,7 @@ import {
 } from './core/api-stats.ts'
 import { appCalls, type Config, type LegalKind, type NewsItem, type PendingLegal, type Profile, type Space } from './core/api-app.ts'
 import {
-  authCalls, GOOGLE_LOGIN_PATH, LOGIN_PATH, loginBody, LOGOUT_PATH, REGISTER_PATH, registerBody, type Me, type Passkey,
+  authCalls, GOOGLE_LOGIN_PATH, LOGIN_PATH, loginBody, LOGOUT_ALL_PATH, LOGOUT_PATH, REGISTER_PATH, registerBody, type Me, type Membership, type Passkey,
   type TwoFAChallenge, type TwoFAStatus,
 } from './core/api-auth.ts'
 import {
@@ -64,7 +64,7 @@ export type {
 export type {
   AgentFilter, BetaAccounts, BetaEntry, BetaForm, BetaNet, BetaNetwork, BetaPrice, BetaRole, BetaSave, BetaScreen, BetaTiming, Comment, Config,
   Conversation, DmMessage, DmPlatform, FlagFilter, GroupShare, InboxAccount, InboxVideo, Invitation, KeywordMatch, KeywordPreview, KeywordRule,
-  KeywordRuleIn, KeywordSend, LaunchAccess, LaunchMe, LaunchStatus, LegalKind, Me, NewsItem, Passkey, PendingLegal, Profile, RefKey, Space,
+  KeywordRuleIn, KeywordSend, LaunchAccess, LaunchMe, LaunchStatus, LegalKind, Me, Membership, NewsItem, Passkey, PendingLegal, Profile, RefKey, Space,
   TwoFAChallenge, TwoFAStatus,
 }
 export { DM_DEFAULT, seenId } from './core/api-inbox.ts'
@@ -213,6 +213,9 @@ export const googleLogin = (credential: string) => send<Me | TwoFAChallenge>('PO
 export const appleLogin = (idToken: string, rawNonce: string, name?: string | null, code?: string | null) =>
   send<Me | TwoFAChallenge>('POST', APPLE_LOGIN_PATH, appleLoginBody(idToken, rawNonce, name, code))
 export const logout = () => send<{ ok: boolean }>('POST', LOGOUT_PATH, {})
+/** Se déconnecter de partout : la session de ce site et celles de ce navigateur sur les autres apps Chapote
+ *  (chapote.fr, music, emails). `closed` : nombre de sessions fermées. */
+export const logoutAll = () => send<{ ok: boolean; closed: number }>('POST', LOGOUT_ALL_PATH, {})
 export const publicConfig = () => call<{ google_client_id: string | null; app_url: string } & AppleConfig>('/api/cm/public-config')
 
 /** Import d'exports TikTok Studio (site seul ; FunnelRow, Funnel : core/api-stats.ts). */

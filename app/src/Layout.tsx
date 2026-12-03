@@ -3,12 +3,13 @@
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeftRight, BarChart3, Building2, Check, ChevronDown, CircleUser,
-  CreditCard, Clapperboard, Inbox, MonitorPlay, Music, Layers, LayoutDashboard, LogOut, Menu, Plug, ShieldCheck, Target, Users,
+  CreditCard, Clapperboard, Inbox, MonitorPlay, Music, Layers, LayoutDashboard, LogOut, Menu, MonitorX, Plug, ShieldCheck, Target, Users,
 } from 'lucide-react'
 import { useLocation, useNavigate, Link } from 'react-router-dom'
 import { Org, useAuth } from './AuthContext'
 import { api } from './api'
 import { canSeeBilling } from './utils/permissions'
+import { errMsg } from './utils/errors'
 import { orgColor, orgInitials } from './ui'
 import BotNav from './components/BotNav'
 
@@ -117,7 +118,8 @@ function EmailVerifyBanner() {
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const { user, activeOrg, setActiveOrg, logout } = useAuth()
+  const { user, activeOrg, setActiveOrg, logout, logoutEverywhere } = useAuth()
+  const [leavingAll, setLeavingAll] = useState(false)
   // Drawer mobile (off-canvas) — desktop n'utilise jamais cet état.
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
@@ -131,6 +133,19 @@ export default function Layout({ children }: { children: ReactNode }) {
   const chromeless = path === '/app/bots/new'
 
   useEffect(() => { setMobileOpen(false) }, [location.pathname])
+
+  // « Se déconnecter de partout » : chapote.fr, cm et music sur cet appareil. En cas
+  // d'échec, la session reste ouverte et on le dit ; sinon, comme la déconnexion simple.
+  async function logoutAll() {
+    if (leavingAll) return
+    setLeavingAll(true)
+    try {
+      await logoutEverywhere()
+    } catch (err: unknown) {
+      window.alert(errMsg(err, 'La déconnexion de partout a échoué. Réessayez.'))
+      setLeavingAll(false)
+    }
+  }
 
   if (chromeless) {
     return (
@@ -344,6 +359,11 @@ export default function Layout({ children }: { children: ReactNode }) {
           </button>
           <button className="sidebar-user-logout" onClick={logout} title="Déconnexion" aria-label="Déconnexion">
             <LogOut size={14} />
+          </button>
+          <button className="sidebar-user-logout" onClick={logoutAll} disabled={leavingAll}
+                  title="Se déconnecter de partout : chapote.fr, cm et music sur cet appareil"
+                  aria-label="Se déconnecter de partout (chapote.fr, cm et music sur cet appareil)">
+            <MonitorX size={14} />
           </button>
         </div>
       </aside>

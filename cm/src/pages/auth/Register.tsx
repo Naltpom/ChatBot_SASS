@@ -58,7 +58,13 @@ export default function Register() {
     }
     catch (e) {
       const ae = e as ApiError
-      setErr(ae.status === 409 ? <>{t('Un compte existe déjà avec cet e-mail.')} <Link to={`/connexion${suite}`}>{t('Se connecter')}</Link></> : ae.message)
+      // Adresse déjà prise : le message de l'API (« Un compte Chapote existe déjà avec cette adresse… ») ; un compte
+      // chapote.fr ou music est le même compte Chapote : on propose de se connecter avec lui.
+      setErr(ae.status === 409 ? <>
+        {ae.message || t('Un compte existe déjà avec cet e-mail.')}{' '}
+        {t('Ton compte Chapote (chapote.fr, music) marche aussi ici.')}{' '}
+        <Link to={`/connexion${suite}`} style={{ fontWeight: 600 }}>{t('Se connecter avec mon compte Chapote')}</Link>
+      </> : ae.message)
     } finally { setBusy(false) }
   }
 

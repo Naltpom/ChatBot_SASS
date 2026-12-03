@@ -9,7 +9,7 @@ appearance, context, security, inbox). Les superadmins (staff) voient tout.
 Invitation : membre invite par email sans compte existant -> rejoint
 automatiquement l'organisation a la creation de son compte.
 """
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -17,6 +17,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     Column,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -49,7 +50,15 @@ class User(Base):
     # gate sur le login). Passe True via le lien de confirmation (token signé).
     email_verified = Column(Boolean, default=False, nullable=False,
                             server_default=text("false"))
+    # Ancien « superadmin » global : ne donne plus rien par lui-même depuis les adhésions par app (user_apps.role,
+    # services/memberships.py) ; gardé pour l'historique et le retour arrière. Repris en « admin de chapote.fr ».
     is_superadmin = Column(Boolean, default=False, nullable=False)
+    # Propriétaire de la plateforme : admin de chaque app, y compris les futures, quoi qu'il arrive.
+    is_platform_owner = Column(Boolean, default=False, nullable=False, server_default=text("false"))
+    # Données communes à toutes les apps (le pseudo est `nickname`) : prénom, nom, date de naissance.
+    first_name = Column(String(80), nullable=True)
+    last_name = Column(String(80), nullable=True)
+    birth_date = Column(Date, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     last_login = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
@@ -193,7 +202,17 @@ class UserOut(BaseModel):
     owned_org_ids: list[int] = Field(default_factory=list)  # orgs où owner_user_id == user.id
     # --- 2FA (pilote l'UI : invite/force l'enrôlement) ---
     twofa_enabled: bool = False    # TOTP actif OU au moins une passkey
-    twofa_required: bool = False   # vrai pour les superadmins (obligatoire)
+    twofa_required: bool = False   # vrai pour l'admin de n'importe quelle app (obligatoire)
+    # --- Comptes Chapote (services/memberships.py) ---
+    # `is_superadmin` ci-dessus = admin de L'APP de la requête (en-tête X-Chapote-App) : admin de chapote.fr sur
+    # chapote.fr, de cm sur cm… (nom gardé pour les fronts).
+    app: str = "chapote"                # app de la requête
+    is_platform_owner: bool = False
+    memberships: list[dict] = Field(default_factory=list)   # [{app, status, role}]
+    nickname: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
+    birth_date: date | None = None
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
@@ -210,8 +229,8 @@ class TokenOut(BaseModel):
 
 
 class UserApp(Base):
-    """Services Chapote utilisés par un compte (un même compte pour chapote.fr, music.chapote.fr
-    et les outils à venir) : première et dernière utilisation de chacun."""
+    """Adhésion d'un compte Chapote à une app (chapote, cm, music, emails) : un compte = une identité commune ;
+    chaque app a ses membres, leur état et leur rôle (services/memberships.py). Première et dernière utilisation."""
     __tablename__ = "user_apps"
     __table_args__ = (UniqueConstraint("user_id", "app", name="uq_user_apps_user_app"),)
 
@@ -220,3 +239,8 @@ class UserApp(Base):
     app = Column(String(30), nullable=False)
     first_seen_at = Column(DateTime, default=utcnow, nullable=False)
     last_seen_at = Column(DateTime, default=utcnow, nullable=False)
+    # active = membre ; waitlist = liste d'attente (bêta de cm) ; blocked = refusé par un admin de l'app.
+    status = Column(String(20), nullable=False, default="active", server_default="active")
+    # member | admin | service (compte de la routine)
+    role = Column(String(20), nullable=False, default="member", server_default="member")
+    joined_at = Column(DateTime, nullable=True)            # passage à « active »

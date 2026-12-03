@@ -180,5 +180,8 @@ const EN: Record<string, string> = {
   'Voir mon ticket': 'See my ticket',
   'Couper le son': 'Mute sounds',
   'Activer le son': 'Turn sounds on',
+  'Ton compte Chapote ({apps}) marche aussi ici. Chapote CM est en bêta privée : rejoins-la pour y avoir accès.': 'Your Chapote account ({apps}) works here too. Chapote CM is in private beta: join it to get access.',
+  'Ton compte Chapote (chapote.fr, music) marche aussi ici.': 'Your Chapote account (chapote.fr, music) works here too.',
+  'Se connecter avec mon compte Chapote': 'Sign in with my Chapote account',
 }
 export default EN

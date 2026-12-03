@@ -220,12 +220,15 @@ export function Modal({ open, title, children, onClose }: { open: boolean; title
 }
 
 
-/** Menu du compte, sur la photo de profil : les pages du compte, le studio (bêta) et la déconnexion. */
+/** Menu du compte, sur la photo de profil : les pages du compte, le studio (bêta), l'administration (admins de la boutique)
+ * et la déconnexion (ici, ou de partout : chapote.fr, cm et music dans ce navigateur). */
 export function UserMenu() {
   const { t } = useI18n()
-  const { me, signOut } = useAuth()
+  const { me, signOut, signOutAll } = useAuth()
   const [open, setOpen] = useState(false)
   const [imgOk, setImgOk] = useState(true)
+  const [allBusy, setAllBusy] = useState(false)
+  const [allErr, setAllErr] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -235,6 +238,12 @@ export function UserMenu() {
     return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc) }
   }, [open])
   if (!me) return null
+  const everywhere = async () => {
+    setAllBusy(true); setAllErr(false)
+    try { await signOutAll(); setOpen(false) }
+    catch { setAllErr(true) }
+    finally { setAllBusy(false) }
+  }
   const items: [string, string][] = [['/account/achats', t.accPurchases], ['/account/abonnement', t.accSub],
     ['/account/profil', t.accProfile], ['/account/securite', t.accSecurity]]
   return (
@@ -248,7 +257,12 @@ export function UserMenu() {
           <div className="user-head"><b>{me.name}</b><small>{me.email}</small></div>
           {items.map(([to, label]) => <Link key={to} to={to} role="menuitem" onClick={() => setOpen(false)}>{label}</Link>)}
           <Link to="/studio" role="menuitem" onClick={() => setOpen(false)}>{t.studio} <span className="beta">BETA</span></Link>
+          {me.is_superadmin && <Link to="/admin" role="menuitem" onClick={() => setOpen(false)}>{t.admin}</Link>}
           <button type="button" role="menuitem" onClick={() => { setOpen(false); signOut() }}>{t.signOut}</button>
+          <button type="button" role="menuitem" className="user-all" onClick={everywhere} disabled={allBusy}>
+            <span>{allBusy ? '…' : t.signOutAll}</span><small>{t.signOutAllHint}</small>
+          </button>
+          {allErr && <div className="msg err user-err" role="alert">{t.errGeneric}</div>}
         </div>
       )}
     </div>

@@ -8,9 +8,13 @@ Réglages du .env, relus à chaque requête (aucun rebuild, aucune nouvelle vers
 - `CM_APP_MAINTENANCE_FIN` : fin prévue, affichée (heure de Paris si sans fuseau).
 
 Qui a l'accès pendant la bêta privée (`access_for`) :
-- le staff : superadmins, adresses de `CM_ACCESS_EMAILS`, compte de la routine (`CM_SERVICE_USER_EMAIL`) ;
-- `users.cm_access` = « actif » (comptes inscrits avant la liste d'attente) ou « beta » (accepté) ;
+- le staff : admins de cm (et le propriétaire de la plateforme), adresses de `CM_ACCESS_EMAILS`, compte de la
+  routine (`CM_SERVICE_USER_EMAIL`, ou rôle « service » sur cm) ;
+- les membres de cm : adhésion `user_apps` (app « cm ») à l'état `active` (services/memberships.py) : comptes inscrits
+  avant la liste d'attente, personnes acceptées dans la bêta ; `users.cm_access` (« actif » / « beta ») en garde le
+  libellé, écrit en même temps ;
 - les personnes invitées par quelqu'un : un groupe partagé avec elles (invitation acceptée ou en attente).
+Un compte chapote.fr ou music n'est pas membre de cm : il voit « Rejoindre la bêta », comme une personne sans compte.
 
 La garde (`gate`) est posée sur les routeurs /api/cm/… : elle ne regarde que la session (cookie). Sans
 session, elle laisse passer (la route répond elle-même 401, ou elle est publique : liens signés des
@@ -108,10 +112,18 @@ def public_state() -> dict:
     }
 
 
-def is_staff(user) -> bool:
+def is_team(user) -> bool:
+    """Équipe déclarée dans le .env : CM_ACCESS_EMAILS, compte de la routine."""
     email = (user.email or "").strip().lower()
     service = (settings.CM_SERVICE_USER_EMAIL or "").strip().lower()
-    return bool(user.is_superadmin) or email in _emails(settings.CM_ACCESS_EMAILS) or (bool(service) and email == service)
+    return email in _emails(settings.CM_ACCESS_EMAILS) or (bool(service) and email == service)
+
+
+def is_staff(user) -> bool:
+    """Équipe de cm : admins de cm (propriétaire compris), rôle « service », équipe du .env. Adhésions chargées par
+    get_current_user (services/memberships.load)."""
+    from src.services import memberships
+    return memberships.is_admin(user, "cm") or memberships.is_service(user, "cm") or is_team(user)
 
 
 async def invited(db: AsyncSession, user) -> bool:
@@ -126,14 +138,25 @@ async def invited(db: AsyncSession, user) -> bool:
 
 
 async def access_for(db: AsyncSession, user) -> str:
-    """OK, WAITLIST ou MAINTENANCE pour cette personne, d'après le .env et son compte."""
+    """OK, WAITLIST ou MAINTENANCE pour cette personne, d'après le .env et son adhésion à cm."""
+    from src.services import memberships
+    await memberships.load(db, user)
     if is_staff(user):
         return OK
     if settings.CM_APP_MAINTENANCE:
         return MAINTENANCE
-    if available() or user.cm_access in GRANTED:
+    # Membre de cm (adhésion), ou libellé d'accès écrit avec elle (cm_launch.grant, migration des adhésions).
+    if available() or memberships.is_member(user, "cm") or user.cm_access in GRANTED:
         return OK
     return OK if await invited(db, user) else WAITLIST
+
+
+async def grant(db: AsyncSession, user, value: Optional[str]) -> None:
+    """Accès à cm donné ou retiré par un admin (« beta », « actif », ou None) : adhésion cm (active ou liste
+    d'attente) et libellé `users.cm_access`, écrits ensemble. Pas de commit."""
+    from src.services import memberships
+    user.cm_access = value
+    await memberships.set_membership(db, user, "cm", status=memberships.ACTIVE if value in GRANTED else memberships.WAITLIST)
 
 
 async def _session_user(request: Request, db: AsyncSession):

@@ -35,7 +35,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import get_current_user, require_superadmin
+from src.core.security import get_current_user
+from src.services import memberships
+
+require_cm_admin = memberships.require_admin("cm")
 from src.core.time import utcnow
 from src.i18n import tr, trf
 from src.models.cm_launch import ACCOUNTS, MAX_NETWORKS, NETWORKS, PRICES, ROLES, SCREENS, STEP_DONE, CmWaitlist
@@ -245,6 +248,7 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
         return {**launch.public_state(), "access": "provisional", "journey": prov.journey, "staff": False,
                 "beta": False, "entry": None, "position": None, "total": await _count(db), "play_test_url": None}
     e = await db.get(CmWaitlist, user.id)
+    await memberships.ensure(db, user, "cm")         # adhésion à cm : membre, ou liste d'attente (« Rejoindre la bêta »)
     access = await launch.access_for(db, user)
     if e is None and access == launch.WAITLIST:
         # Première visite sur la liste d'attente : place réservée (numéro), même sans formulaire.
@@ -357,7 +361,7 @@ async def notify_admins_due(db: AsyncSession, now: Optional[datetime] = None) ->
         .order_by(CmWaitlist.updated_at.asc()).limit(50))).all()
     if not rows:
         return 0
-    admins = (await db.execute(select(User.id).where(User.is_superadmin.is_(True), User.is_active.is_(True)))).scalars().all()
+    admins = [a.id for a in await memberships.admins(db, "cm")]
     sent = 0
     for e, u in rows:
         notice = admin_notice(e, u)
@@ -482,7 +486,7 @@ def _row(e: CmWaitlist, u: User) -> dict:
 @router.get("/admin")
 async def admin_list(q: Optional[str] = Query(None, max_length=100),
                      only: Optional[Literal["android", "waiting", "beta"]] = None,
-                     db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+                     db: AsyncSession = Depends(get_db), _: User = Depends(require_cm_admin)):
     stmt = select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
     if q:
         like = f"%{q.strip().lower()}%"
@@ -727,13 +731,13 @@ def _open_email(user: User, e: CmWaitlist) -> tuple[str, str]:
 
 @router.post("/admin/{user_id}/access")
 async def admin_access(user_id: int, body: AccessIn, db: AsyncSession = Depends(get_db),
-                       _: User = Depends(require_superadmin)):
+                       _: User = Depends(require_cm_admin)):
     u = await db.get(User, user_id)
     if u is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
     e = await db.get(CmWaitlist, user_id)
     before = u.cm_access
-    u.cm_access = body.access
+    await launch.grant(db, u, body.access)
     if e is not None and body.access and before not in launch.GRANTED:
         e.invited_at = utcnow()
     await db.commit()
@@ -752,7 +756,7 @@ def _csv(rows: list[list[str]], name: str) -> Response:
 
 
 @router.get("/admin/export.csv")
-async def admin_export(db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def admin_export(db: AsyncSession = Depends(get_db), _: User = Depends(require_cm_admin)):
     rows = (await db.execute(select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
                              .order_by(CmWaitlist.created_at.asc()))).all()
     out = [["email", "nom", "acces", "role", "comptes", "prix_par_mois", "instagram", "tiktok", "youtube", "android",
@@ -770,7 +774,7 @@ async def admin_export(db: AsyncSession = Depends(get_db), _: User = Depends(req
 
 @router.get("/admin/play.csv")
 async def admin_play(only_beta: bool = True, db: AsyncSession = Depends(get_db),
-                     _: User = Depends(require_superadmin)):
+                     _: User = Depends(require_cm_admin)):
     """Adresses Google des testeurs Android, une par ligne : le format de la liste de diffusion des
     testeurs de la Play Console (« Importer un fichier CSV »)."""
     stmt = (select(CmWaitlist.play_email).join(User, User.id == CmWaitlist.user_id)
@@ -782,7 +786,7 @@ async def admin_play(only_beta: bool = True, db: AsyncSession = Depends(get_db),
 
 
 @router.post("/admin/notify-open")
-async def admin_notify_open(db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def admin_notify_open(db: AsyncSession = Depends(get_db), _: User = Depends(require_cm_admin)):
     if not launch.available():
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Chapote CM n'est pas encore ouvert : passez CM_APP_AVAILABLE=true d'abord.")

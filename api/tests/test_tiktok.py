@@ -290,9 +290,13 @@ class Client:
 
 async def _user(db, email, **kw) -> User:
     kw.setdefault("email_verified", True)       # adresse confirmée (accepter une invitation l'exige)
-    u = User(email=email, hashed_password="x", name=email.split("@")[0], is_active=True, **kw)
+    kw.setdefault("name", email.split("@")[0])
+    u = User(email=email, hashed_password="x", is_active=True, **kw)
     db.add(u)
     await db.flush()
+    if kw.get("is_superadmin"):                 # ancien superadmin = admin de chaque app (tests/app_admins.py)
+        from app_admins import make_admin
+        await make_admin(db, u)
     return u
 
 

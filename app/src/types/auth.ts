@@ -69,6 +69,31 @@ export interface User {
   // twofa_required : 2FA obligatoire pour ce compte (vrai pour les superadmins).
   twofa_enabled: boolean
   twofa_required: boolean
+  // --- Compte Chapote (un compte, une adhésion par app) ---
+  // `is_superadmin` ci-dessus = admin de chapote.fr seulement (plus de cm ni de music).
+  app?: ChapoteApp // app de la requête : 'chapote' ici
+  // Propriétaire de la plateforme : admin de chaque app (console « Tous les comptes Chapote »).
+  is_platform_owner?: boolean
+  memberships?: AppMembership[]
+  nickname?: string | null
+  first_name?: string | null
+  last_name?: string | null
+  birth_date?: string | null // AAAA-MM-JJ
+}
+
+// ============================================================================
+// Adhésions aux apps Chapote (api/src/services/memberships.py) : une session et
+// un rôle par app. waitlist = liste d'attente (bêta de cm).
+// ============================================================================
+
+export type ChapoteApp = 'chapote' | 'cm' | 'music' | 'emails'
+export type MembershipStatus = 'active' | 'waitlist' | 'blocked'
+export type MembershipRole = 'member' | 'admin' | 'service'
+
+export interface AppMembership {
+  app: ChapoteApp
+  status: MembershipStatus
+  role: MembershipRole
 }
 
 // ============================================================================

@@ -38,7 +38,7 @@ from src.services import cm_notif_catalog as catalog
 from src.services import auth_sessions, cm_notif_prefs, platforms, web_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
-from src.services import cm_access
+from src.services import cm_access, memberships
 
 router = APIRouter(prefix="/api/cm", tags=["cm-notifications"], dependencies=[Depends(cm_launch_gate)])
 
@@ -130,7 +130,7 @@ def browser_label(user_agent: Optional[str]) -> str:
 
 async def _accounts(db: AsyncSession, user: User) -> list:
     """Comptes que la personne voit (tous ses espaces) : [(plateforme, compte)]."""
-    from src.services import cm_access
+    from src.services import cm_access, memberships
     scope = await cm_access.resolve_scope(db, user, "all")
     out = []
     for adapter in platforms.ALL:
@@ -172,7 +172,7 @@ async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Op
         t = catalog.TYPES[entry["key"]]
         if t.platforms is not None and not any(t.applies(p, m) for p, m in present):
             continue
-        if t.staff_only and not user.is_superadmin:
+        if t.staff_only and not memberships.is_admin(user, "cm"):
             continue
         entry["channels"] = {c: {"on": prefs.channel_on(t.key, c), "locked": c in t.always}
                              for c in catalog.CHANNELS if c != "email" or entry["email_offered"]}
@@ -187,7 +187,7 @@ async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Op
     return {
         "types": types,
         "categories": [{"key": k, "label": v[1] if lang == "en" else v[0]} for k, v in catalog.CATEGORY_LABEL.items()
-                       if k != "admin" or user.is_superadmin],
+                       if k != "admin" or memberships.is_admin(user, "cm")],
         "accounts": accounts,
         "devices": {
             "phones": [{"id": d.id, "name": d.name, "platform": d.platform, "enabled": d.enabled,

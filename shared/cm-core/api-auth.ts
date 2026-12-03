@@ -15,10 +15,15 @@ import { jsonInit, type Transport } from './api-base.ts'
 export interface Me {
   id: number; email: string; name: string; avatar_url?: string | null
   auth_source?: 'local' | 'google' | 'apple' | string
-  /** Équipe Chapote (Administration). */
+  /** Admin de cm (l'app de la requête), pas de chapote.fr. */
   is_superadmin?: boolean
   twofa_enabled?: boolean; email_verified?: boolean
+  /** Champs récents, facultatifs (API plus ancienne) : `app` (« cm »), propriétaire de la plateforme, adhésions. */
+  app?: string; is_platform_owner?: boolean; memberships?: Membership[]
+  nickname?: string | null; first_name?: string | null; last_name?: string | null; birth_date?: string | null
 }
+/** Adhésion à une app Chapote (un compte Chapote, une adhésion par app : cm, chapote, music…). */
+export interface Membership { app: string; status: 'active' | 'waitlist' | 'blocked'; role: 'member' | 'admin' | 'service' }
 /** Réponse d'une connexion qui demande le second facteur (code, clé d'accès ou code de secours). */
 export interface TwoFAChallenge { twofa_required: true; challenge: string; methods: { totp: boolean; passkey: boolean; recovery: boolean } }
 
@@ -35,6 +40,8 @@ export const REGISTER_PATH = '/api/auth/register'
 export const GOOGLE_LOGIN_PATH = '/api/auth/google'
 export const FORGOT_PASSWORD_PATH = '/api/auth/password/forgot'
 export const LOGOUT_PATH = '/api/auth/logout'
+/** Se déconnecter de partout : ce site ou cette app et les autres apps Chapote (chapote.fr, music, emails). */
+export const LOGOUT_ALL_PATH = '/api/auth/logout-all'
 /** DELETE : suppression du compte (même chemin que le profil, GET /api/auth/me). */
 export const DELETE_ACCOUNT_PATH = '/api/auth/me'
 export const loginBody = (email: string, password: string) => ({ email, password })

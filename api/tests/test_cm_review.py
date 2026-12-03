@@ -10,7 +10,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmPost, CmSource, CmTarget
-from src.services import cm_archive
+from src.services import cm_service, cm_archive
 from src.services import cm_jobs
 
 from test_cm import _ig_routine, _send, _tt_target, cmenv  # noqa: F401  (fixture)
@@ -240,9 +240,13 @@ async def test_ref_set_later_and_video_resent(pg_session, cmenv, wdrive, tiktok)
         t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == pid))).scalar_one()
         t.status, t.url, t.published_at = "PUBLISHED", "https://www.instagram.com/reel/OLD/", utcnow()
         await pg_session.commit()
-        await cm_jobs.cleanup(pg_session)          # tout est parti : vidéo effacée du serveur
+        await cm_jobs.cleanup(pg_session)          # tout est parti : gardée pour l'archive (publiée sans ref)
         await pg_session.refresh(post)
-        assert post.media_path is None
+        assert post.media_path and post.archive_state == "pending"
+        # Ancienne publication d'avant cet archivage : vidéo déjà effacée du serveur, pas d'archive.
+        cm_service.remove_media(post)
+        post.archive_state, post.archive = None, None
+        await pg_session.commit()
         # Ref déjà prise par un autre post : refusée ; format invalide : refusé.
         r = await h.patch(f"/api/cm/posts/{pid}", json={"ref": "kiwi/k5"})
         assert r.status_code == 409 and r.json()["detail"]["post_id"] == taken

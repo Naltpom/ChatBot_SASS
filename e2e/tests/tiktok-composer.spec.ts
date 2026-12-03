@@ -222,7 +222,7 @@ test('page TikTok de l\'Espace client : comptes, conseil multi-comptes, liens l�
   await expect(page.getByRole('button', { name: 'Se connecter avec TikTok' })).toBeEnabled()
   await expect(page.getByTestId('tiktok-account')).toContainText('studio.demo')
   await expect(page.getByTestId('tiktok-account')).toContainText('Connecté')
-  await expect(page.getByRole('button', { name: 'Déconnecter' })).toBeVisible()
+  await expect(page.getByTestId('tiktok-account').getByRole('button', { name: 'Déconnecter' })).toBeVisible()
   await expect(page.getByText("Pour connecter un autre compte, connectez-vous d'abord à ce compte sur tiktok.com dans ce navigateur.")).toBeVisible()
   await expect(page.getByRole('link', { name: "Conditions d'utilisation du module TikTok" })).toHaveAttribute('href', '/legal/tiktok-cgu')
   await expect(page.getByRole('link', { name: 'Politique de confidentialité du module TikTok' })).toHaveAttribute('href', '/legal/tiktok-confidentialite')

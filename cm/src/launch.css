@@ -215,6 +215,7 @@
 .wz-num { font-family: var(--display); font-weight: 800; color: #ffd36e; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wz-num sup { font-size: .5em; margin-left: 1px; }
 .wz-sub { margin: 0; color: var(--muted); font-size: 17px; line-height: 1.5; max-width: 46ch; }
+.wz-sub.wz-from { color: var(--text); font-size: 16px; }
 .wz-ask { display: flex; flex-direction: column; gap: 8px; max-width: 420px; font-weight: 600; }
 .wz-ask .input { min-height: 56px; font-size: 19px; }
 .wz-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 6px; }
@@ -437,6 +438,8 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 }
 .wz-pop-mail { font-size: 14px; overflow-wrap: anywhere; margin-bottom: 4px; }
 .wz-pop .btn-danger { border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.wz-pop-all { flex-direction: column; gap: 0; white-space: normal; padding-top: 6px; padding-bottom: 6px; line-height: 1.25; }
+.wz-pop-all small { font-size: 12px; font-weight: 400; }
 @keyframes wz-pop-in { from { opacity: 0; transform: scale(.94) translateY(-4px); } to { opacity: 1; transform: none; } }
 
 /* Haut des questions : « ‹ Retour » discret à gauche, le chrono à droite, puis la barre. */

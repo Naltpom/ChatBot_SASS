@@ -52,7 +52,7 @@ from src.core.time import utcnow
 from src.models.cm_mobile import CmAppOpen, CmFeedback, CmMobileDevice, CmUserIdentity
 from src.models.user import User
 from src.i18n import browser_lang, tr
-from src.services import auth_sessions, cm_identity, cm_notif_prefs
+from src.services import auth_sessions, cm_identity, cm_notif_prefs, memberships
 from src.services.captcha import verify_turnstile_token
 from src.services.email_service import send_account_email
 from src.services.user_apps import client_ip
@@ -596,9 +596,28 @@ class IdentityIn(BaseModel):
     accept_terms: bool
 
 
+def _name_guess(user: User) -> tuple[Optional[str], Optional[str]]:
+    """Prénom et nom proposés tant que l'étape n'est pas faite : le nom du compte (Google : « Prénom Nom »), coupé
+    au premier espace. Rien si le nom n'est que le début de l'adresse e-mail (repli de la création du compte)."""
+    name = " ".join((user.name or "").split())
+    if not name or name.lower() == (user.email or "").split("@")[0].lower():
+        return None, None
+    first, _, last = name.partition(" ")
+    return first[:80] or None, last[:80] or None
+
+
 @router.get("/identity")
 async def get_identity(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    return _identity_out(await db.get(CmUserIdentity, user.id))
+    row = await db.get(CmUserIdentity, user.id)
+    out = _identity_out(row)
+    if row is None:                       # pré-remplissage (pas enregistré : la personne confirme ou corrige)
+        if user.first_name or user.last_name:     # données communes du compte Chapote (déjà données sur une autre app)
+            out["first_name"], out["last_name"] = user.first_name, user.last_name
+        else:
+            out["first_name"], out["last_name"] = _name_guess(user)
+        if user.birth_date and "birth_date" in out:
+            out["birth_date"] = user.birth_date.isoformat()
+    return out
 
 
 @router.put("/identity")
@@ -618,6 +637,9 @@ async def put_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Date de naissance invalide.")
     row = await db.get(CmUserIdentity, user.id)
     now = utcnow()
+    if user.birth_date and user.birth_date != born:     # donnée commune du compte Chapote : ne change pas ici
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "La date de naissance ne se modifie pas ici : contactez-nous en cas d'erreur.")
     if row is None:
         row = CmUserIdentity(user_id=user.id, first_name=first, last_name=last, birth_date=born,
                              terms_version=settings.CM_TERMS_VERSION, terms_accepted_at=now, created_at=now, updated_at=now)
@@ -629,6 +651,8 @@ async def put_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
         row.first_name, row.last_name = first, last
         row.terms_version, row.terms_accepted_at, row.updated_at = settings.CM_TERMS_VERSION, now, now
     user.name = f"{first} {last}"[:200]
+    # Données communes du compte Chapote (docs/COMPTES.md) : les mêmes sur toutes les apps.
+    user.first_name, user.last_name, user.birth_date = first[:80], last[:80], born
     await db.commit()
     return _identity_out(row)
 
@@ -641,7 +665,7 @@ async def put_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
 async def metrics(weeks: int = 8, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """Par semaine d'inscription dans l'app (étape « Vos informations ») : inscrits, avec au moins une publication
     créée, revenus le 1er, le 3e et le 7e jour (ouverture de l'app ce jour-là)."""
-    if not user.is_superadmin:
+    if not memberships.is_admin(user, "cm"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé à l'administration.")
     from datetime import timedelta as _td
     from sqlalchemy import func
@@ -753,11 +777,11 @@ async def feedback(body: FeedbackIn, request: Request, db: AsyncSession = Depend
 
 
 async def _admin_emails(db: AsyncSession) -> list[str]:
-    return list((await db.execute(select(User.email).where(User.is_superadmin.is_(True)))).scalars())
+    return [u.email for u in await memberships.admins(db, "cm")]
 
 
 async def _mail_feedback(db: AsyncSession, user: User, text: str, versions: str = "") -> None:
-    """« Donner mon avis » : copie par e-mail aux superadmins (l'équipe Chapote), avec qui l'a écrit et depuis
+    """« Donner mon avis » : copie par e-mail aux admins de cm, avec qui l'a écrit et depuis
     quelle version. Répondre à l'e-mail répond à l'auteur. Envoi en arrière-plan : n'échoue jamais l'enregistrement."""
     to = await _admin_emails(db)
     if not to:
@@ -772,8 +796,8 @@ async def _mail_feedback(db: AsyncSession, user: User, text: str, versions: str 
 
 @router.get("/feedback")
 async def list_feedback(limit: int = 100, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    """Dernières réponses (superadmin)."""
-    if not user.is_superadmin:
+    """Dernières réponses (admins de cm)."""
+    if not memberships.is_admin(user, "cm"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé à l'administration.")
     rows = (await db.execute(select(CmFeedback).order_by(CmFeedback.id.desc()).limit(max(1, min(limit, 500))))).scalars()
     return [{"context": f.context, "reason": f.reason, "text": f.text, "created_at": f.created_at.isoformat(),

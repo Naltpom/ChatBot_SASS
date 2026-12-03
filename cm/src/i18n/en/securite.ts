@@ -51,6 +51,9 @@ const EN: Record<string, string> = {
   'Réponse d’Apple inattendue : réessayez.': 'Unexpected response from Apple. Try again.',
   'Connexion Apple': 'Apple sign-in',
   'Vous vous connectez avec Apple ({email}).': 'You sign in with Apple ({email}).',
+  // « Se déconnecter de partout » (Réglages > Sécurité)
+  'Se déconnecter de partout': 'Sign out everywhere',
+  'chapote.fr, music et cm sur cet appareil': 'chapote.fr, music and cm on this device',
 }
 
 export default EN

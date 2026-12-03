@@ -8,7 +8,7 @@ import { appleWebClientId } from './core/sso.ts'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
-  logout as apiLogout, onSessionLost, publicConfig,
+  logout as apiLogout, logoutAll as apiLogoutAll, onSessionLost, publicConfig,
   type Account, type Capabilities, type CmRole, type Config, type Group, type Invitation, type LaunchMe, type LaunchStatus, type Me, type Scope, type Space,
 } from './api'
 import { getIdentity, type Identity } from './api/parcours'
@@ -72,6 +72,8 @@ interface SessionCtx {
   scope: Scope
   refresh: () => Promise<void>
   signOut: () => Promise<void>
+  /** « Se déconnecter de partout » : ce site et les autres apps Chapote ouvertes dans ce navigateur, puis comme signOut. */
+  signOutAll: () => Promise<void>
 }
 
 const Ctx = createContext<SessionCtx | null>(null)
@@ -241,6 +243,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     forgetGoogleAuto()
     try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null); setLaunch(null) }
   }
+  // Partout : API plus ancienne ou erreur → au moins ce site (déconnexion simple), puis comme signOut.
+  const signOutAll = async () => {
+    meRef.current = null
+    forgetGoogleAuto()
+    try {
+      await disablePush().catch(() => {})
+      await apiLogoutAll().catch(() => apiLogout())
+    } finally { cache.clear(); setMe(null); setLaunch(null) }
+  }
 
   const scope = useMemo<Scope>(() => {
     if (account) {
@@ -256,7 +267,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appleClientId, appUrl, config, spaces, org, groups,
       picked: pickedGroups.map(g => g.id), group, setGroup, toggleGroup,
       account, setAccount, accounts, accountsReady, caps, orgOf, roleOf, ownerOf, invitations, invitationList,
-      identity, setIdentity, reloadGroups, scope, refresh, signOut }}>
+      identity, setIdentity, reloadGroups, scope, refresh, signOut, signOutAll }}>
       {children}
     </Ctx.Provider>
   )

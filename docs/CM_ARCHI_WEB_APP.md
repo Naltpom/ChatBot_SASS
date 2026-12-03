@@ -242,7 +242,7 @@ coque WebView à faire.
    - Services ID du site (domaine cm.chapote.fr, Return URL `https://cm.chapote.fr/connexion`) ;
    - clé `.p8` pour la révocation (`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, jamais commités) ;
    - ajouter ces variables, `APPLE_CLIENT_IDS` et `APPLE_WEB_SERVICE_ID` au service `api` de `docker-compose*.yml` ;
-   - migrations alembic `c1a0de5e5538` et `c1a0de5e5539` ;
+   - migrations alembic `c1a0de5e5539` et `c1a0de5e5540` (après `c1a0de5e5538`, adhésions par app) ;
    - e-mails vers les relais privés d'Apple : déclarer chapote.fr et les adresses d'envoi (SPF, DKIM).
 3. **APNs** : une clé APNs donnée à EAS (`eas credentials`). L'API envoie par le service d'Expo (jetons
    `ExponentPushToken`), donc rien à changer côté serveur. À vérifier sur un vrai iPhone : notification reçue, le

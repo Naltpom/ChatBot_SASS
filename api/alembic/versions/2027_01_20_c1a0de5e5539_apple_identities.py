@@ -1,7 +1,7 @@
 """« Se connecter avec Apple » : comptes reliés à un identifiant Apple (apple_identities)
 
-Revision ID: c1a0de5e5538
-Revises: c1a0de5e5537
+Revision ID: c1a0de5e5539
+Revises: c1a0de5e5538
 Create Date: 2027-01-19 10:00:00.000000
 
 Une ligne par `sub` Apple (seule clé stable : l'adresse peut être un relais privé et changer), liée à un compte
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = 'c1a0de5e5538'
-down_revision: Union[str, None] = 'c1a0de5e5537'
+revision: str = 'c1a0de5e5539'
+down_revision: Union[str, None] = 'c1a0de5e5538'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

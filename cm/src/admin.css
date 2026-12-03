@@ -380,6 +380,7 @@
 .adm-users-search > input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; min-height: 42px; }
 .adm-users-search:focus-within { border-color: var(--accent); }
 .adm-users-empty { padding: 4px 16px 16px; margin: 0; }
+.adm-users-intro { margin: -4px 0 0; padding: 0 16px 10px; }
 .adm-users-cards { list-style: none; margin: 0; padding: 0; }
 .adm-users-cards > li { border-top: 1px solid var(--border); }
 .adm-user-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -394,6 +395,7 @@
 @media (min-width: 900px) {
   .adm-users-tools { flex-direction: row; align-items: center; padding: 0 20px 12px; }
   .adm-users-search { flex: 1; max-width: 360px; }
+  .adm-users-intro { padding: 0 20px 10px; }
   .adm-users-cards { display: none; }
   .adm-users-table { display: block; overflow-x: auto; border-top: 1px solid var(--border); }
   .adm-users-table table { width: 100%; border-collapse: collapse; font-size: 14px; }

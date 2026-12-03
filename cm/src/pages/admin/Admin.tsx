@@ -131,7 +131,7 @@ export function AdminHome() {
           <Tile to="/admin/proto-cut">
             <span className="small muted">{t('Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).')}</span>
           </Tile>
-          <Tile to="/admin/utilisateurs" metric={d.users?.total} unit={d.users ? t('inscrits') : undefined}>
+          <Tile to="/admin/utilisateurs" metric={d.users?.total} unit={d.users ? t('membres') : undefined}>
             {d.users
               ? <span className="row" style={{ gap: 6 }}>
                   {d.users.waitlist > 0 && <Pill tone="warn" dot>{t('{n} en liste d’attente', { n: d.users.waitlist })}</Pill>}

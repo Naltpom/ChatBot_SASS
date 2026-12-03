@@ -86,7 +86,18 @@ export interface OrderView {
            instrument_label: string; pages: number; price_cents: number; download: string | null }[]
 }
 
-export interface Me { id: number; email: string; name: string; avatar_url?: string | null; twofa_required?: boolean }
+export interface Membership { app: string; status: string; role: string }
+export interface Me { id: number; email: string; name: string; avatar_url?: string | null; twofa_required?: boolean
+  /** Site de la session (« music » ici) ; une adhésion par site, chacun ses administrateurs. */
+  app?: string
+  /** Administrateur de la boutique (music), pas de chapote.fr ni de cm. */
+  is_superadmin?: boolean
+  is_platform_owner?: boolean
+  memberships?: Membership[]
+  nickname?: string | null
+  first_name?: string | null
+  last_name?: string | null
+  birth_date?: string | null }
 
 export interface AccountView {
   user: { name: string; email: string; signup_app: string | null; email_verified?: boolean; nickname?: string | null
@@ -217,6 +228,8 @@ export const register = (name: string, email: string, password: string) =>
   post<Me>('/api/auth/register', { name, email, password, account_type: 'perso', invites: [] })
 export const googleLogin = (credential: string) => post<Me>('/api/auth/google', { credential })
 export const logout = () => post<{ ok: boolean }>('/api/auth/logout', {})
+/** Ferme la session de ce site et celles de ce navigateur sur les autres sites Chapote (chapote.fr, cm). */
+export const logoutAll = () => post<{ ok: boolean; closed: number }>('/api/auth/logout-all', {})
 export const requestVerifyEmail = () => post<{ sent: boolean }>('/api/auth/verify-email/request', {})
 
 // --- re-vérification d'un administrateur (session ouverte par un appareil de confiance) ---
@@ -233,3 +246,28 @@ export async function stepUpPasskey(challenge: string): Promise<boolean> {
   await post<Me>('/api/auth/2fa/login/webauthn/complete', { challenge, credential })
   return true
 }
+
+// --- administration de la boutique (membres de music.chapote.fr seulement) ---
+export interface AdminMember {
+  id: number
+  email: string
+  name: string
+  nickname: string | null
+  avatar_url: string | null
+  created_at: string | null
+  last_login: string | null
+  status: 'active' | 'blocked'
+  role: 'member' | 'admin'
+  owner: boolean
+  signup_app: string | null
+  orders: number        // commandes payées
+  spent_cents: number
+}
+export const getAdminMembers = (opts: { q?: string; role?: 'admin' }) => {
+  const p = new URLSearchParams()
+  if (opts.q) p.set('q', opts.q)
+  if (opts.role) p.set('role', opts.role)
+  return call<{ total: number; items: AdminMember[] }>(`/api/music/admin/members?${p}`)
+}
+export const putAdminMember = (id: number, body: { status?: 'active' | 'blocked'; role?: 'member' | 'admin' }) =>
+  call<AdminMember>(`/api/music/admin/members/${id}`, { method: 'PUT', body: JSON.stringify(body) })

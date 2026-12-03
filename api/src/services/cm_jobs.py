@@ -364,6 +364,8 @@ async def cleanup(db: AsyncSession) -> None:
         last = max([t.updated_at for t in targets] + [post.updated_at])
         if failed and now - last < FAILED_MEDIA_GRACE:
             continue
+        if await cm_archive.adopt(db, post, targets):   # publiée sans référence : archivée aussi (gardée d'ici là)
+            continue
         if cm_archive.keep_media(post):       # pas encore archivée dans le Drive
             continue
         if cm_temp_storage.in_area(post.media_path):   # publication de test d'un compte provisoire : la vidéo

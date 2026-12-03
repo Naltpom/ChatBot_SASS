@@ -26,7 +26,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import clear_auth_cookie, get_current_user, get_optional_user, require_superadmin
+from src.core.security import clear_auth_cookie, get_current_user, get_optional_user
+from src.services import memberships
 from src.core.time import utcnow
 from src.models.cm import POST_CANCELLED, POST_RECEIVING, T_DRAFT, CmPost, CmTarget
 from src.models.cm_journey import CmProvisional
@@ -337,7 +338,7 @@ async def finalise(request: Request, response: Response, db: AsyncSession = Depe
 
 @router.get("/admin")
 async def admin(days: Optional[int] = Query(None, ge=1, le=365), db: AsyncSession = Depends(get_db),
-                _: User = Depends(require_superadmin)):
+                _: User = Depends(memberships.require_admin("cm"))):
     """Entonnoir de chaque parcours (visiteurs à chaque étape), comptes créés par parcours, comptes provisoires en
     cours."""
     created = dict((await db.execute(select(User.cm_signup_journey, func.count()).where(

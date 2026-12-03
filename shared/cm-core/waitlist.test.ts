@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BETA_ACCOUNTS, BETA_PRICES, BETA_ROLES, greetName, handleError, nameFromEmail, validHandle, waitlistFirstName } from './waitlist.ts'
+import {
+  BETA_ACCOUNTS, BETA_PRICES, BETA_ROLES, greetName, handleError, nameFromEmail, otherChapoteApps, validHandle, waitlistFirstName,
+} from './waitlist.ts'
 
 test('le début de l’adresse e-mail n’est jamais pris pour un prénom', () => {
   assert.equal(waitlistFirstName({ name: 'attente-m', email: 'attente-m@chapote.fr' }), '')
@@ -48,4 +50,13 @@ test('choix du questionnaire : valeurs du contrat de l’API, sans doublon', () 
   assert.deepEqual(BETA_ROLES.map(r => r[0]), ['cm', 'createur', 'agence', 'marque', 'autre'])
   assert.deepEqual(BETA_ACCOUNTS.map(r => r[0]), ['1', '2-5', '6-20', '20+'])
   assert.deepEqual(BETA_PRICES.map(r => r[0]), ['gratuit', '0-5', '5-10', '10-20', '20-50', '50+', 'nsp'])
+})
+
+test('compte Chapote venu d’une autre app : les apps où il a déjà accès', () => {
+  assert.deepEqual(otherChapoteApps(null), [])
+  assert.deepEqual(otherChapoteApps({}), [])
+  assert.deepEqual(otherChapoteApps({ memberships: [{ app: 'cm', status: 'waitlist' }] }), [])
+  assert.deepEqual(otherChapoteApps({ memberships: [
+    { app: 'chapote', status: 'active' }, { app: 'cm', status: 'waitlist' }, { app: 'music', status: 'active' }, { app: 'emails', status: 'blocked' },
+  ] }), ['chapote.fr', 'music.chapote.fr'])
 })

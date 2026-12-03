@@ -1,7 +1,7 @@
 """Apple : jetons à révoquer, jetons déjà utilisés ; date de demande de suppression d'un compte
 
-Revision ID: c1a0de5e5539
-Revises: c1a0de5e5538
+Revision ID: c1a0de5e5540
+Revises: c1a0de5e5539
 Create Date: 2027-01-20 10:00:00.000000
 
 - apple_identities.client_id / refresh_token (chiffré) : révocation chez Apple quand la personne supprime son
@@ -15,8 +15,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = 'c1a0de5e5539'
-down_revision: Union[str, None] = 'c1a0de5e5538'
+revision: str = 'c1a0de5e5540'
+down_revision: Union[str, None] = 'c1a0de5e5539'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

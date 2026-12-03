@@ -353,7 +353,7 @@ async def finalise(db: AsyncSession, user: User, request: Optional[Request], res
             temp.discard(post)
         else:
             await _to_drive(db, post)
-    journeys.grant_beta(user, prov.journey)
+    await journeys.grant_beta(db, user, prov.journey)
     await db.delete(prov)
     if request is not None:
         await record_app(db, user, app_from_request(request), signup=True)

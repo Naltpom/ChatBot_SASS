@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.core.security import get_current_user, require_superadmin
+from src.core.security import get_current_user
 from src.core.time import utcnow
 from src.models.music import (
     ORDER_PAID,
@@ -37,10 +37,11 @@ from src.models.music import (
     MusicTrackLink,
 )
 from src.models.user import User, UserApp
+from src.services import memberships
 from src.services import music_service as ms
 
 router = APIRouter(prefix="/api/admin/music", tags=["admin-music"],
-                   dependencies=[Depends(require_superadmin)])
+                   dependencies=[Depends(memberships.require_admin("music"))])
 
 
 def _iso(d: Optional[datetime]) -> Optional[str]:
