@@ -203,9 +203,6 @@ const EN: Record<string, string> = {
   'Budget': 'Budget',
   'Finalisé': 'Finished',
   // Chrono du questionnaire et petites phrases de fin
-  'Quelques petites questions, une minute chrono': 'A few quick questions, one minute flat',
-  ', et ton ticket est à toi.': ', and your ticket is yours.',
-  '* Si tu es rapide. Sinon deux, trois…': '* If you’re quick. Otherwise two, three…',
   'Mes infos': 'My details',
   'Connecté avec': 'Signed in as',
   'Tes réponses, et le temps passé sur chaque question, servent seulement à préparer la bêta. Tu peux les effacer à tout moment ; elles partent aussi avec ton compte.': 'Your answers, and the time spent on each question, are only used to prepare the beta. You can delete them at any time; they also go with your account.',

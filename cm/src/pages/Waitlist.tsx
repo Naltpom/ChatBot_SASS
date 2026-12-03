@@ -157,9 +157,9 @@ function Sparks({ n = 10, className = '' }: { n?: number; className?: string }) 
 
 /* — Intro, en mode story : barre qui se remplit en haut, puis la 1re question arrive seule. Toucher (ou Entrée, Espace,
    →) passe tout de suite, doigt appuyé met en pause, comme une story ; aussi en pause onglet caché ou menu ouvert.
-   Plus de bouton « C'est parti » ni de champ prénom ici (beaucoup quittaient la page sur ce clic, 03/12/2026) : sans
+   Texte réduit au strict minimum (03/12/2026). Plus de bouton « C'est parti » ni de champ prénom ici (beaucoup quittaient la page sur ce clic, 03/12/2026) : sans
    prénom connu (inscription par e-mail), il est demandé à la fin, pour le ticket. — */
-const STORY_MS = 6000
+const STORY_MS = 3500                      // 2 lignes à lire : « Salut Kiwi. Tu as une minute ? »
 const HOLD_MS = 220                       // au-delà, le doigt posé est une pause, pas un toucher
 function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: () => void }) {
   const [skip, setSkip] = useState(false)
@@ -223,16 +223,7 @@ function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: () => 
           {first && <span className="wz-name" style={{ '--d': '420ms' } as React.CSSProperties}>{first}.</span>}
         </h1>
         <p className="wz-rise wz-count" style={{ '--d': '520ms' } as React.CSSProperties}>{t('Tu as une minute ?')}</p>
-        <p className="wz-rise wz-sub" style={{ '--d': '900ms' } as React.CSSProperties}>
-          {t('Quelques petites questions, une minute chrono')}<sup className="wz-star">*</sup>{t(', et ton ticket est à toi.')}
-          <small className="wz-star-note">{t('* Si tu es rapide. Sinon deux, trois…')}</small>
-        </p>
-        <ol className="wz-rise wz-mini" style={{ '--d': '1150ms' } as React.CSSProperties} aria-label={t('Étapes')}>
-          <li className="done"><Tick />{t('Compte créé')}</li>
-          <li>{t('Questionnaire')}</li>
-          <li>{t('Ton ticket')}</li>
-        </ol>
-        <button type="button" className="wz-rise wz-story-skip" style={{ '--d': '1300ms' } as React.CSSProperties}
+        <button type="button" className="wz-rise wz-story-skip" style={{ '--d': '900ms' } as React.CSSProperties}
                 onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={() => goRef.current()}>
           <span className="wz-story-touch">{t('Touche l’écran pour passer')}</span>
           <span className="wz-story-click">{t('Passer')}</span>

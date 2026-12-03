@@ -215,7 +215,6 @@
 .wz-rank { margin: 0 0 4px; font-size: clamp(19px, 4.2vw, 24px); line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
 .wz-rank b { color: var(--primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wz-rank sup { font-size: .55em; margin-left: 1px; }
-.wz-sub { margin: 0; color: var(--muted); font-size: 17px; line-height: 1.5; max-width: 46ch; }
 /* Mode story : barre en haut qui se remplit, puis la 1re question ; doigt appuyé = pause (pas de menu ni de sélection). */
 .wz-story { cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .wz-story-bar {
@@ -232,9 +231,6 @@
 .wz-story-skip:hover, .wz-story-skip:focus-visible { color: var(--text); }
 .wz-story-click { display: none; }
 @media (hover: hover) { .wz-story-touch { display: none; } .wz-story-click { display: inline; } }
-.wz-mini { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.wz-mini li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgb(255 255 255 / 7%); color: var(--muted); font-size: 13px; font-weight: 600; }
-.wz-mini li.done { background: rgb(48 209 88 / 16%); color: #30d158; }
 
 /* Questionnaire */
 .wz-main { align-items: start; }
@@ -485,8 +481,6 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 @keyframes wz-cta-in { from { opacity: 0; transform: translateY(70px); } to { opacity: 1; transform: none; } }
 
 /* Intro : « une minute chrono* » */
-.wz-star { color: #ffd36e; font-weight: 800; margin-left: 1px; }
-.wz-star-note { display: block; margin-top: 6px; font-size: 13px; color: var(--muted); opacity: .8; }
 
 /* Ticket : le chrono et les petites phrases */
 .wz-time { display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 16px; }
