@@ -49,7 +49,7 @@ test('phrases de fin : le temps, deux remarques au plus, le classement', () => {
   }, { nets: 5, message: '', fasterThan: 20 })
   assert.equal(slow.length, 4)                                       // temps + 2 remarques + classement
   assert.equal(slow[0].vars?.m, 2)
-  assert.equal(slow[1].vars?.s, 30)                                  // la plus marquante d'abord : l'intro
+  assert.equal(slow[1].vars?.s, 18)                                  // la plus marquante d'abord (l'intro, en story, n'en a plus)
   assert.deepEqual(slow[3], { key: 'Plus posé que {p} % des inscrits.', vars: { p: 80 } })
   const nets = remarks({ active_ms: 50_000, steps: { networks: { ms: 45_000, first_ms: 1000, visits: 1 } }, backs: 0, resumes: 0, edits: 0 }, { nets: 2, message: '' })
   assert.equal(nets[1].key.includes('retrouver ses propres pseudos'), true)

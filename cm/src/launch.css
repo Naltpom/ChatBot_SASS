@@ -215,16 +215,25 @@
 .wz-num { font-family: var(--display); font-weight: 800; color: #ffd36e; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wz-num sup { font-size: .5em; margin-left: 1px; }
 .wz-sub { margin: 0; color: var(--muted); font-size: 17px; line-height: 1.5; max-width: 46ch; }
-.wz-ask { display: flex; flex-direction: column; gap: 8px; max-width: 420px; font-weight: 600; }
-.wz-ask .input { min-height: 56px; font-size: 19px; }
-.wz-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 6px; }
-.wz-go .btn { gap: 10px; padding-inline: 30px; box-shadow: 0 14px 40px -12px rgb(255 106 61 / 70%); }
-.wz-go small { color: var(--muted); font-size: 13px; }
-@media (hover: none) { .wz-go small { display: none; } }
+/* Mode story : barre en haut qui se remplit, puis la 1re question ; doigt appuyé = pause (pas de menu ni de sélection). */
+.wz-story { cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.wz-story-bar {
+  position: absolute; z-index: 2; top: 6px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100% - 32px));
+  height: 3px; border-radius: 3px; background: rgb(255 255 255 / 16%); overflow: hidden;
+}
+.wz-story-bar i { display: block; height: 100%; width: 100%; border-radius: inherit; background: var(--text); transform-origin: left; transform: scaleX(0); animation: wz-story linear forwards; }
+@keyframes wz-story { to { transform: scaleX(1); } }
+.wz-story.paused .wz-story-bar i { animation-play-state: paused; }
+.wz-story-skip {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 8px 2px;
+  border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.wz-story-skip:hover, .wz-story-skip:focus-visible { color: var(--text); }
+.wz-story-click { display: none; }
+@media (hover: hover) { .wz-story-touch { display: none; } .wz-story-click { display: inline; } }
 .wz-mini { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .wz-mini li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgb(255 255 255 / 7%); color: var(--muted); font-size: 13px; font-weight: 600; }
 .wz-mini li.done { background: rgb(48 209 88 / 16%); color: #30d158; }
-@media (max-width: 520px) { .wz-go .btn { width: 100%; } }
 
 /* Questionnaire */
 .wz-main { align-items: start; }
@@ -546,15 +555,10 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-orbs i { animation-duration: 7s; }
 .wz-orbs i:nth-child(2) { animation-duration: 9s; }
 .wz-orbs i:nth-child(3) { animation-duration: 6s; }
-.wz-go .btn { position: relative; overflow: hidden; animation: wz-breathe 2.4s ease-in-out 2s infinite; }
-.wz-go .btn::after, .wz-cta-btn::after {
+.wz-cta-btn::after {
   content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-120%);
   background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 45%) 50%, transparent 70%);
   animation: wz-btn-shine 3.2s ease-in-out 2.2s infinite;
-}
-@keyframes wz-breathe {
-  0%, 100% { box-shadow: 0 14px 40px -12px rgb(255 106 61 / 70%), 0 0 0 0 rgb(255 106 61 / 45%); }
-  50% { box-shadow: 0 18px 48px -10px rgb(255 106 61 / 85%), 0 0 0 12px rgb(255 106 61 / 0%); }
 }
 @keyframes wz-btn-shine { 0% { transform: translateX(-120%); } 35%, 100% { transform: translateX(120%); } }
 .wz-intro.wz-skip .wz-l, .wz-intro.wz-skip .wz-name { animation: none; opacity: 1; transform: none; filter: none; }
@@ -669,6 +673,5 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
   .wz-step, .wz-step.leave-fwd, .wz-step.leave-back, .wz-time-sheet li, .wz-time-sheet[open], .wz-time-sheet[open] .wz-time-ico {
     animation: none !important; opacity: 1; transform: none; filter: none;
   }
-  .wz-floor, .wz-sparks, .wz-flash, .wz-confetti, .wz-go .btn::after, .wz-cta-btn::after { display: none; }
-  .wz-go .btn { animation: none; }
+  .wz-floor, .wz-sparks, .wz-flash, .wz-confetti, .wz-cta-btn::after { display: none; }
 }

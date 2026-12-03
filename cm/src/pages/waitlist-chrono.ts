@@ -110,8 +110,6 @@ export function remarks(tm: BetaTiming | null | undefined, o: { nets: number; me
   else out.push({ key: '{m} minutes et quelques : tu as pris ton temps, et ça se voit dans tes réponses.', vars: { m: Math.floor(total / 60) } })
 
   const extra: Remark[] = []
-  const intro = sec(st.intro?.ms)
-  if (intro >= 25) extra.push({ key: '{s} secondes avant de cliquer sur « C’est parti » : lire, c’est pas ton fort ? (Je rigole.)', vars: { s: intro } })
   const role = sec(st.role?.first_ms)
   if (role >= 15) extra.push({ key: '{s} secondes pour dire qui tu es : la question existentielle du jour.', vars: { s: role } })
   const nets = sec(st.networks?.ms)
