@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  breakdownMode, gainsByPlatform, insights, overviewDays, periodText, slotGrid, slotText, splitIdle, splitPeriods, sumGained,
-  trend, trendText, type PointLike, type Tr,
+  breakdownMode, engagement, gainsByPlatform, insights, insightTarget, interactions, niceStep, overviewDays, periodText, sharePct,
+  slotGrid, slotText, splitIdle, splitPeriods, sumField, sumGained, trend, trendText, type PointLike, type Tr,
 } from './stats.ts'
 
 // Traduction factice : remplace les {valeurs}, comme les deux projets.
@@ -102,4 +102,31 @@ test('par groupe dès 2 groupes ; lignes sans publication à part', () => {
   const { active, idle } = splitIdle([{ posts: 2 }, { posts: 0 }, { posts: 1 }])
   assert.equal(active.length, 2)
   assert.equal(idle.length, 1)
+})
+
+test('graduations : pas rond (1, 2, 5 × 10ⁿ), au moins 1', () => {
+  assert.equal(niceStep(0.3), 1)
+  assert.equal(niceStep(130), 200)
+  assert.equal(niceStep(3400), 5000)
+  assert.equal(niceStep(7000), 10000)
+  assert.equal(niceStep(-50), 1)                                // écart nul ou négatif (courbe plate du site)
+})
+
+test('vidéos : totaux, interactions, engagement et parts', () => {
+  assert.equal(sumField([{ v: 1 }, { v: null }, { v: 3 }], r => r.v), 4)
+  assert.equal(sumField([{ v: null }], r => r.v), null)
+  assert.equal(sumField([], (r: { v: number }) => r.v), null)
+  assert.equal(interactions({ views: 100, likes: 5, comments: 3, shares: null, saves: 2 }), 10)
+  assert.equal(engagement({ views: 100, likes: 5, comments: 3, shares: null, saves: 2 }), 0.1)
+  assert.equal(engagement({ views: 0, likes: 5, comments: 3, shares: null, saves: 2 }), null)
+  assert.equal(sharePct(25, 200), 13)
+  assert.equal(sharePct(null, 200), 0)
+  assert.equal(sharePct(25, 0), 0)
+})
+
+test('« À retenir » : destination d’une ligne', () => {
+  assert.deepEqual(insightTarget('planning'), { kind: 'planning' })
+  assert.deepEqual(insightTarget('video:12'), { kind: 'video', id: '12' })
+  assert.equal(insightTarget(undefined), null)
+  assert.equal(insightTarget('compte:3'), null)
 })

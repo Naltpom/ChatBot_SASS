@@ -19,6 +19,7 @@ import { useAuthHeaders, usePaged } from '../features/library/hooks'
 import { archivedNote, proposalWhen, recipeSavedNote } from '../features/library/logic'
 import { RecipeSheet } from '../features/library/RecipeSheet'
 import { AuthImage } from '../features/library/ui'
+import { postThumbnailPath } from '../core/api-paths.ts'
 import { showDialog } from '../ui/dialog'
 
 /** Heure prévue d'un brouillon (la plus proche de ses cibles), ou null. */
@@ -45,7 +46,7 @@ function DraftCard({ p, canEdit, headers, onSchedule, onDelete }:
   return (
     <Card onPress={() => router.push({ pathname: '/post/[id]', params: { id: String(p.id) } })} accessibilityLabel={`${title}. ${t('Ouvrir')}`}>
       <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-        <AuthImage path={p.kind === 'text' ? null : `/api/cm/posts/${p.id}/thumbnail`} headers={headers} style={{ width: 56, height: 100, borderRadius: 10 }} />
+        <AuthImage path={p.kind === 'text' ? null : postThumbnailPath(p.id)} headers={headers} style={{ width: 56, height: 100, borderRadius: 10 }} />
         <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
           <Txt bold size={16} numberOfLines={2}>{title}</Txt>
           <Row gap={6} wrap>

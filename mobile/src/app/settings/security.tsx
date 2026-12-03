@@ -16,9 +16,11 @@ import { View, type ScrollViewInstance } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { fmtAgo } from '../../lib/format'
 import { useSession } from '../../lib/session'
-import { deleteBioKey, deletePasskey, getBioKeys, type BioKey } from '../../lib/api'
-import { get2fa, getSessions, regenerateCodes, revokeOtherSessions, revokeSession, revokeTrusted, type SessionRow, type TrustedRow, type TwoFAStatus } from '../../lib/api-securite'
-import { appLabel, shownCount } from '../../lib/securite-logic'
+import { deleteBioKey, getBioKeys, type BioKey } from '../../lib/api'
+import {
+  get2fa, getSessions, regenerateCodes, removePasskey, revokeOtherSessions, revokeSession, revokeTrusted, type SessionRow, type TrustedRow, type TwoFAStatus,
+} from '../../lib/api-securite'
+import { appLabel, codeReady, shownCount, totpCode } from '../../core/security.ts'
 import { Button, Card, Divider, Field, Icon, Label, Msg, Row, Screen, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { enablePasskey, forgetPasskey, passkeyAvailable, passkeyDone, passkeyError, passkeyIdHere } from '../../lib/passkey'
@@ -26,6 +28,7 @@ import { showDialog } from '../../ui/dialog'
 import { TwoFASheet } from '../../features/TwoFASheet'
 import { NavRow, useSaved } from '../../features/settings'
 import { t } from '../../lib/i18n'
+import { SSO_NAME, ssoSource } from '../../core/sso.ts'
 
 function Badge({ label }: { label: string }) {
   const { c } = useTheme()
@@ -106,14 +109,14 @@ export default function Security() {
     showDialog(t('Retirer « {nom} » ?', { nom: k.name || t('Clé d’accès') }),
       last ? t('C’est votre seule méthode : la vérification en deux étapes sera désactivée.') : t('Elle ne servira plus pour se connecter.'), [
         { text: t('Annuler'), style: 'cancel' },
-        { text: t('Retirer'), style: 'destructive', onPress: () => run(async () => { await deletePasskey(k.id); await load2fa(); await refresh() }) },
+        { text: t('Retirer'), style: 'destructive', onPress: () => run(async () => { await removePasskey(k.id); await load2fa(); await refresh() }) },
       ])
   }
   // Erreur (code faux) montrée dans la fenêtre : le message de la page est caché derrière.
   const submitRegen = async () => {
     setRegenErr('')
     try {
-      const r = await regenerateCodes(regenCode.replace(/\s/g, ''))
+      const r = await regenerateCodes(totpCode(regenCode))
       setRegen(false); setRegenCode(''); setCodes(r.recovery_codes); await load2fa()
     } catch (e) { setRegenErr((e as Error)?.message || t('Erreur')) }
   }
@@ -303,7 +306,9 @@ export default function Security() {
       ) : null}
 
       <Card>
-        <NavRow icon="settings" label={t('Mot de passe')} value={me?.auth_source === 'google' ? t('Compte créé avec Google : pas de mot de passe. Vous pouvez en créer un.') : t('Le changer déconnecte vos autres appareils.')}
+        <NavRow icon="settings" label={t('Mot de passe')} value={ssoSource(me?.auth_source)
+          ? t('Compte créé avec {fournisseur} : pas de mot de passe, la connexion passe par {fournisseur}.', { fournisseur: SSO_NAME[ssoSource(me?.auth_source)!] })
+          : t('Le changer déconnecte vos autres appareils.')}
           onPress={() => router.push('/account')} />
       </Card>
 
@@ -313,7 +318,7 @@ export default function Security() {
         <Field label={t('Code de l’application d’authentification')} value={regenCode} onChangeText={setRegenCode}
           keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" onSubmitEditing={submitRegen} />
         {regenErr ? <Msg kind="err">{regenErr}</Msg> : null}
-        <Button kind="primary" title={t('Créer de nouveaux codes')} onPress={submitRegen} disabled={regenCode.replace(/\s/g, '').length < 6} />
+        <Button kind="primary" title={t('Créer de nouveaux codes')} onPress={submitRegen} disabled={!codeReady(regenCode)} />
       </Sheet>
       <Sheet visible={!!codes} title={t('Vos codes de secours')} onClose={() => setCodes(null)}>
         <Txt muted>{t('Si vous n’avez plus votre clé d’accès ni votre téléphone, un de ces codes vous laisse entrer, une seule fois chacun. Gardez-les en lieu sûr (gestionnaire de mots de passe, papier) : ils ne seront plus affichés.')}</Txt>

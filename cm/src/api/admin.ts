@@ -1,39 +1,29 @@
-// Appels de l'administration de la plateforme (superadmin, /api/cm/admin/…) et de ce qu'elle publie pour tout le
-// monde : textes légaux versionnés (lecture publique, acceptation) et « Quoi de neuf ». Contrats :
-// api/src/routers/cm_admin.py et cm_admin_public.py.
-import { ApiError, call, type Platform } from '../api'
-import { getLang, t } from '../i18n'
-
-const send = <T>(method: string, path: string, body?: unknown) =>
-  call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+// Appels de l'administration de la plateforme (superadmin, /api/cm/admin/…) et lecture des textes légaux versionnés
+// qu'elle publie pour tout le monde. Contrats : api/src/routers/cm_admin.py et cm_admin_public.py.
+import { ApiError, call, send, webHeaders, type Platform } from '../api'
+import type { LegalKind, PendingLegal } from '../core/api-app.ts'
+import type { Level } from '../core/api-notifications.ts'
+import { t } from '../i18n'
 
 // ---------- Textes légaux ----------
-export type LegalKind = 'terms' | 'privacy' | 'sales'
+// Versions à accepter (bandeau « Nos conditions évoluent ») et « Quoi de neuf » : communs avec l'app (core/api-app.ts,
+// exportés par ../api). Ici la lecture d'un texte publié, propre au site.
 /** Une version publiée, telle que la lit tout le monde (contenu en Markdown, dans la langue du site). */
-export interface LegalDoc {
-  kind: LegalKind; version: number; title: string; content: string; summary: string | null
-  published_at: string; effective_at: string; in_force: boolean; requires_acceptance: boolean; url: string
+export interface LegalDoc extends Omit<PendingLegal, 'id'> {
+  content: string
   upcoming: { version: number; effective_at: string; url: string } | null
 }
-/** Version à accepter (bandeau « Nos conditions évoluent »). */
-export type PendingLegal = Omit<LegalDoc, 'content' | 'upcoming'> & { id: number }
+export type { LegalKind }
 
 /** Version en vigueur (ou la version demandée) ; null s'il n'y en a pas : la page garde son texte d'origine. */
 export async function getLegal(kind: LegalKind, version?: number | null): Promise<LegalDoc | null> {
   try { return await call<LegalDoc>(`/api/cm/legal/${kind}${version ? `?version=${version}` : ''}`) }
   catch (e) { if ((e as { status?: number }).status === 404) return null; throw e }
 }
-export const getLegalPending = () => call<{ pending: PendingLegal[] }>('/api/cm/legal/pending')
-export const acceptLegal = (ids: number[]) => send<{ pending: PendingLegal[] }>('POST', '/api/cm/legal/accept', { ids })
-
-// ---------- Quoi de neuf ----------
-export interface NewsItem { id: number; title: string; body: string; platform: 'all' | 'web' | 'app'; date: string; new: boolean }
-export const getNews = () => call<NewsItem[]>('/api/cm/changelog?platform=web')
-export const getNewsUnseen = () => call<{ unseen: number }>('/api/cm/changelog/unseen?platform=web')
-export const markNewsSeen = () => send<{ ok: boolean }>('POST', '/api/cm/changelog/seen')
 
 // ---------- Administration ----------
-export type Level = 'critique' | 'important' | 'info'
+/** Niveau d'un type de notification : le même que dans les réglages (core/api-notifications.ts). */
+export type { Level }
 export interface AdminDashboard {
   notifications: { types: number; overridden: number }
   legal: { kind: LegalKind; title: string; current: number | null; upcoming: number | null; draft: boolean }[]
@@ -148,7 +138,7 @@ export const deleteStoryMedia = (id: number, mediaId: number) => send<{ ok: bool
 export async function fetchStoryMedia(url: string): Promise<Blob> {
   let res: Response
   try {
-    res = await fetch(url, { credentials: 'same-origin', headers: { 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang() } })
+    res = await fetch(url, { credentials: 'same-origin', headers: webHeaders() })
   } catch {
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
   }

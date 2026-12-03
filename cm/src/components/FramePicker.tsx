@@ -1,14 +1,10 @@
 // Miniature choisie dans la vidéo : un curseur fait défiler les images, celle affichée devient la miniature
 // (TikTok : video_cover_timestamp_ms ; Instagram : thumb_offset, sauf image envoyée à part).
 import { useEffect, useRef, useState } from 'react'
+import { frameTime } from '../core/dates.ts'
 import { t } from '../i18n'
 
 const FRAME = 1 / 30   // une image à 30 i/s
-
-export const fmtTime = (s: number) => {
-  const m = Math.floor(s / 60), r = s - m * 60
-  return `${m}:${r.toFixed(2).padStart(5, '0')}`
-}
 
 export function FramePicker({ src, duration, value, onChange, disabled }: {
   src: string | null; duration: number | null; value: number | null; onChange: (ms: number | null) => void; disabled?: boolean
@@ -35,7 +31,7 @@ export function FramePicker({ src, duration, value, onChange, disabled }: {
                  style={{ width: 108, height: 192, objectFit: 'cover', borderRadius: 10, background: '#000', flex: 'none' }} />
         ) : <span aria-hidden="true" style={{ width: 108, height: 192, borderRadius: 10, background: 'var(--surface-2)', flex: 'none' }} />}
         <div className="col grow" style={{ gap: 8, minWidth: 0 }}>
-          <span className="strong">{value != null ? t('Image à {time}', { time: fmtTime(value / 1000) }) : t('Choix automatique de la plateforme')}</span>
+          <span className="strong">{value != null ? t('Image à {time}', { time: frameTime(value / 1000) }) : t('Choix automatique de la plateforme')}</span>
           <input type="range" min={0} max={Math.max(len - 0.05, 0)} step={FRAME} value={pos} disabled={disabled || !len}
                  aria-label={t('Position de la miniature dans la vidéo')} onChange={e => seek(Number(e.target.value))} />
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -49,7 +45,7 @@ export function FramePicker({ src, duration, value, onChange, disabled }: {
                     onClick={() => onChange(Math.round(pos * 1000))}>{value != null && Math.round(pos * 1000) === value ? t('Image choisie ✓') : t('Utiliser cette image')}</button>
             {value != null && <button type="button" className="btn btn-sm btn-ghost" disabled={disabled} onClick={() => onChange(null)}>{t('Choix automatique')}</button>}
           </div>
-          {!src && <span className="field-hint">{t('Aperçu indisponible : réglez la position au curseur ({time}).', { time: len ? fmtTime(pos) : t('durée inconnue') })}</span>}
+          {!src && <span className="field-hint">{t('Aperçu indisponible : réglez la position au curseur ({time}).', { time: len ? frameTime(pos) : t('durée inconnue') })}</span>}
         </div>
       </div>
     </div>

@@ -1,19 +1,13 @@
 // Jour et heure en 5 cases sur une ligne (jour, mois, année, heure, minutes), dans l'ordre de la langue
 // (fr : 30 / 11 / 2026, en-US : 11 / 30 / 2026), et au-dessus la date en toutes lettres : « lundi 30 novembre 2026 à 19:10 ».
+// Saisie et ordre des cases communs avec le site : core/compose-dates.ts.
 import { useEffect, useState } from 'react'
 import { TextInput, View } from 'react-native'
 import { locale as appLocale } from '../../lib/locale'
 import { t } from '../../lib/i18n'
 import { Row, Txt } from '../../ui/kit'
 import { radius, useTheme } from '../../ui/theme'
-import { dateOrder, fromParts, longDate } from './compose'
-
-type Part = 'day' | 'month' | 'year' | 'hour' | 'minute'
-const LABEL: Record<Part, string> = { day: 'Jour', month: 'Mois', year: 'Année', hour: 'Heure', minute: 'Min' }
-const pad = (n: number, w = 2) => String(n).padStart(w, '0')
-const partsOf = (d: Date): Record<Part, string> => ({
-  day: pad(d.getDate()), month: pad(d.getMonth() + 1), year: String(d.getFullYear()), hour: pad(d.getHours()), minute: pad(d.getMinutes()),
-})
+import { DATE_PART_LABEL as LABEL, editPart, longDate, partOrder, partsOf, type DatePart as Part } from '../../core/compose-dates.ts'
 
 export function DateParts({ value, onChange, disabled, label, locale = appLocale() }: {
   value: Date; onChange: (d: Date) => void; disabled?: boolean; label?: string; locale?: string
@@ -23,11 +17,10 @@ export function DateParts({ value, onChange, disabled, label, locale = appLocale
   const [bad, setBad] = useState(false)
   // Valeur changée de l'extérieur (brouillon repris, autre compte) : les cases suivent.
   useEffect(() => { setTxt(partsOf(value)); setBad(false) }, [value.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
-  const order: Part[] = [...dateOrder(locale), 'hour', 'minute']
+  const order: Part[] = partOrder(locale)
   const edit = (p: Part, v: string) => {
-    const next = { ...txt, [p]: v.replace(/\D/g, '').slice(0, p === 'year' ? 4 : 2) }
+    const { txt: next, date: d } = editPart(txt, p, v)
     setTxt(next)
-    const d = fromParts({ day: +next.day, month: +next.month, year: +next.year, hour: +next.hour, minute: +next.minute })
     setBad(!d)
     if (d && d.getTime() !== value.getTime()) onChange(d)
   }

@@ -1,10 +1,10 @@
 // Proto Cut (/admin/proto-cut) : appels à /api/cm/admin/proto-cut/… (superadmins ; contrat dans
 // api/src/protocut/router.py). Prototype à part : rien d'autre dans cm n'utilise ces appels.
-import { call } from '../api'
+import { call, send as sendApi } from '../api'
 
 export const BASE = '/api/cm/admin/proto-cut'
-const send = <T>(method: string, path: string, body?: unknown) =>
-  call<T>(`${BASE}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+/** `send` du site, chemin relatif à BASE. */
+const send = <T>(method: string, path: string, body?: unknown) => sendApi<T>(method, `${BASE}${path}`, body)
 
 export type Style = 'karaoke' | 'pop' | 'sobre'
 export type Layout = 'auto' | 'center' | 'left' | 'right' | 'blur' | 'fixed' | 'track' | 'compose'

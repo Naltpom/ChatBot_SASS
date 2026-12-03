@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { countTone, FLOW, greetName, networkTarget, progress, QUESTIONS, resumeScreen, validHandle } from './waitlist-wizard.ts'
+import { countTone, FLOW, networkTarget, progress, QUESTIONS, resumeScreen } from './waitlist-wizard.ts'
+// validHandle et greetName : testés avec core/waitlist.ts (shared/cm-core/waitlist.test.ts).
 
 test('reprise : l’écran qui suit la dernière étape franchie', () => {
   assert.equal(resumeScreen(0), 'intro')
@@ -31,20 +32,4 @@ test('compteur des réseaux : objectif plafonné, gris à zéro, orange en desso
   assert.equal(countTone(1, 2), 'low')
   assert.equal(countTone(2, 2), 'ok')
   assert.equal(countTone(7, 5), 'ok')
-})
-
-test('pseudos : même règle que l’API', () => {
-  assert.ok(validHandle('instagram', '@kiwi.signal'))
-  assert.ok(validHandle('instagram', 'https://www.instagram.com/kiwi.signal/'))
-  assert.ok(validHandle('tiktok', 'https://www.tiktok.com/@kiwi_signal'))
-  assert.ok(validHandle('tiktok', ''))
-  assert.ok(!validHandle('tiktok', 'pas un pseudo !'))
-  assert.ok(validHandle('youtube', 'ghosthandsmusic'))
-  assert.ok(validHandle('youtube', 'https://www.youtube.com/@ghost'))
-  assert.ok(!validHandle('youtube', 'https://evil.example/x'))
-})
-
-test('prénom de l’accueil : le premier mot', () => {
-  assert.equal(greetName('  Nathan Provost '), 'Nathan')
-  assert.equal(greetName(''), '')
 })

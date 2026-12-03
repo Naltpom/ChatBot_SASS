@@ -22,7 +22,8 @@ import { t } from '../../i18n'
 import { useSession } from '../../session'
 import { disablePush, enablePush, pushPermission, pushSupported, serverKey, syncPush } from '../../webpush'
 import { iosPushHelpHere } from '../../pwa'
-import { byCategory, filterAccounts, importantOf, listTools, offCount, parseAccountKey, sectionsByGroup, toggleOff } from './notif-logic'
+import { listTools } from '../../core/accounts.ts'
+import { byCategory, filterAccounts, importantOf, normalizeAccountKey, offCount, sectionsByGroup, toggleOff } from '../../core/notif-settings.ts'
 import { SetHead, useSaved } from './shared'
 import './notifications.css'
 
@@ -62,7 +63,7 @@ export default function Notifications() {
       if (k && pushPermission() === 'granted') ep = (await syncPush().catch(() => null))?.endpoint ?? null
     }
     setEndpoint(ep)
-    try { setData(await getNotifSettings(ep)) } catch (e) { setLoadErr((e as Error).message) }
+    try { setData(await getNotifSettings({ endpoint: ep })) } catch (e) { setLoadErr((e as Error).message) }
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -71,7 +72,7 @@ export default function Notifications() {
     const before = data
     setErr('')
     if (optimistic) setData(optimistic)
-    try { setData(await patchNotifSettings(body, endpoint)); ok() } catch (e) { setData(before); setErr((e as Error).message) }
+    try { setData(await patchNotifSettings(body, { endpoint })); ok() } catch (e) { setData(before); setErr((e as Error).message) }
   }
 
   const setChannel = (x: NotifType, ch: Channel, on: boolean) => {
@@ -100,20 +101,20 @@ export default function Notifications() {
       if (!on) {
         await disablePush()
         setEndpoint(null)
-        setData(await getNotifSettings(null))
+        setData(await getNotifSettings())
       } else if (cur && pushPermission() === 'granted') {
-        setData(await patchNotifSettings({ devices: [{ kind: 'browser', id: cur.id, enabled: true }] }, endpoint))
+        setData(await patchNotifSettings({ devices: [{ kind: 'browser', id: cur.id, enabled: true }] }, { endpoint }))
       } else {
         const h = await enablePush(key!)
         setEndpoint(h.endpoint)
-        setData(h.receive ? await getNotifSettings(h.endpoint)
-          : await patchNotifSettings({ devices: [{ kind: 'browser', id: h.id, enabled: true }] }, h.endpoint))
+        setData(h.receive ? await getNotifSettings({ endpoint: h.endpoint })
+          : await patchNotifSettings({ devices: [{ kind: 'browser', id: h.id, enabled: true }] }, { endpoint: h.endpoint }))
       }
       ok()
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
 
-  const wanted = parseAccountKey(params.get('compte'))
+  const wanted = normalizeAccountKey(params.get('compte'))
   const openKey = wanted && data?.accounts.some(a => a.key === wanted) ? wanted : null
   const closeSheet = () => setParams(p => { p.delete('compte'); return p }, { replace: true })
   const openAccount = (k: string) => setParams(p => { p.set('compte', k); return p }, { replace: true })
@@ -295,7 +296,7 @@ function Accounts({ data, onOpen, onBatch }: { data: NotifSettings; onOpen: (key
   const nSpecial = all.filter(a => a.mode !== 'default').length
   const list = useMemo(() => filterAccounts(all, { platform, special, q }), [all, platform, special, q])
   const filtered = !!platform || special || !!q.trim()
-  const sections = tools.groups && !filtered ? sectionsByGroup(list, groups) : null
+  const sections = tools.sections && !filtered ? sectionsByGroup(list, groups) : null
   const batch = (keys: string[], mode: AccountMode) => onBatch(Object.fromEntries(keys.map(k => [k, { mode, off: [] }])))
 
   return (

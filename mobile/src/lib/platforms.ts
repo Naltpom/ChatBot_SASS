@@ -1,5 +1,6 @@
 // Registre des plateformes de l'app : ce qui est propre à l'app pour chaque plateforme (couleurs du thème, logo,
-// textes de connexion et de mise à niveau, messages privés, réglages du Composer, fiche de publication…).
+// textes de connexion et de mise à niveau, messages privés, fiche de publication…). Les règles du Composer
+// (réglages, options de l'API, problèmes, récapitulatif) sont communes avec le site : src/core/composer.ts.
 // Ce qui est commun avec le site (ordre, nom, routes, capacités, liens de profil) vient du registre partagé
 // (src/core/platforms.ts, copie de shared/cm-core/platforms.ts), ré-exporté ici.
 //
@@ -13,100 +14,25 @@
 // line, text }, statsPending, replyInApp, drafts, dm, sheet { ownLabel, diffs, edit, manualTexts } ; mêmes accès :
 // appPlatform(p) (≈ cmPlatform), publishedLinkOf, et du registre partagé can, isPlatformWith, platformOfKey.
 // Différences propres à l'app : textes en clés (traduits à l'écran ; ceux du site sont des fonctions qui appellent t()),
-// logo en données et réglages du Composer ici, composants dans lib/platforms-ui.tsx (ce fichier tourne sous Node).
+// logo en données ici, composants dans lib/platforms-ui.tsx (ce fichier tourne sous Node).
 //
-// Fichier PUR (testé avec Node, importé par features/*/logic.ts, planning/compose.ts et planning/sheet.ts) :
+// Fichier PUR (testé avec Node, importé par features/*/logic.ts et planning/sheet.ts) :
 // pas de React Native ni de traduction ici. Les textes sont des clés françaises, traduites par l'écran (t()).
-import type { Account, Config, CreatorInfo } from './api'
-import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, threadsLength, type Platform, type PostKind } from '../core/platforms.ts'
+import type { Config } from './api'
+import { THREADS_REPLY_LABEL, YT_PRIVACY } from '../core/composer.ts'
+import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, type Platform } from '../core/platforms.ts'
 
 export * from '../core/platforms.ts'
 
-// ——— Réglages du Composer : types et listes d'options (repris par compose.ts et Panels.tsx) ———
+// ——— Fiche d'une publication planifiée : libellés propres à l'app ———
 
-export interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment: boolean; duet: boolean; stitch: boolean
-  commercial: boolean; yourBrand: boolean; branded: boolean; text: string
-  /** Miniature : instant de la vidéo (ms) ; absent : TikTok choisit. */
-  coverMs?: number | null
-  /** Contenu généré par IA (étiquette TikTok). */
-  aigc?: boolean }
-export interface YouTubeOpts { title: string; description: string; privacy: string; kids: '' | 'yes' | 'no'; synthetic: boolean
-  category: string; notify: boolean; tags: string }
-/** Version d'essai Instagram en plus de la principale : vidéo (vide = celle de l'étape 1), couverture, légende. */
-export interface TrialVersion { video: { uri: string; name: string; size: number } | null; cover: { uri: string; mime: string } | null; text: string }
-export interface InstaOpts { text: string; feed: boolean; collaborators: string
-  /** Couverture : instant de la vidéo (ms), sauf image envoyée à part ; absent : Instagram choisit. */
-  coverMs?: number | null
-  /** Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; auto = partagé s'il marche. */
-  trial?: '' | 'auto' | 'manual'; versions?: TrialVersion[] }
-/** Versions d'un Reel d'essai, la principale comprise (CM_IG_TRIAL_MAX côté serveur). */
-export const TRIAL_MAX = 3
-/** Threads : texte (500 caractères au plus), qui peut répondre, sujet, lien (publication texte). */
-export interface ThreadsOpts { text: string; replyControl: string; topicTag: string; link: string; igStory?: boolean }
-/** Page Facebook : description, titre (vidéo), format (auto = Reel de 3 à 90 s, sinon vidéo), lien (publication texte). */
-export interface FacebookOpts { description: string; title: string; format: 'auto' | 'reel' | 'video'; link: string }
-export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts
-export type CreatorState = CreatorInfo | 'loading' | { error: string }
-
-export const THREADS_REPLY_CONTROLS = ['everyone', 'accounts_you_follow', 'mentioned_only', 'parent_post_author_only', 'followers_only'] as const
-export const THREADS_REPLY_LABEL: Record<string, string> = {
-  everyone: 'Tout le monde', accounts_you_follow: 'Les profils que vous suivez', mentioned_only: 'Les profils mentionnés',
-  parent_post_author_only: 'Vous seulement', followers_only: 'Vos abonnés',
-}
-export const FB_FORMAT_LABEL: Record<FacebookOpts['format'], string> = { auto: 'Reel si 3 à 90 s, sinon vidéo', reel: 'Reel', video: 'Vidéo classique' }
-/** Facebook : format d'une vidéo déjà planifiée (fiche de publication ; libellés plus courts que FB_FORMAT_LABEL). */
+/** Facebook : format d'une vidéo déjà planifiée (fiche de publication ; plus court que FB_FORMAT_LABEL du Composer). */
 export const FACEBOOK_FORMAT: Record<string, string> = { auto: 'Automatique', reel: 'Reel', video: 'Vidéo classique' }
-export const YT_CATEGORIES: [string, string][] = [['10', 'Musique'], ['22', 'Personnes et blogs'], ['24', 'Divertissement'], ['27', 'Éducation'], ['26', 'Vie pratique et style']]
-export const YT_PRIVACY: [string, string][] = [['public', 'Publique'], ['unlisted', 'Non répertoriée'], ['private', 'Privée']]
-/** Visibilité YouTube d'une publication déjà planifiée (fiche de publication). */
-const YT_PRIVACY_SHEET: Record<string, string> = { public: 'Publique', unlisted: 'Non répertoriée', private: 'Privée' }
-
-/** Pseudos des collaborateurs Instagram (séparés par virgules ou espaces, sans @). */
-export const parseCollaborators = (s: string) => [...new Set(s.split(/[\s,;]+/).map(x => x.trim().replace(/^@/, '')).filter(Boolean))]
-/** Texte qui partira sur Threads : le sien, sinon la légende commune, sinon le titre. */
-export const threadsText = (o: Pick<ThreadsOpts, 'text'>, caption: string, title: string) => (o.text || caption || title).trim()
-const httpsOk = (v: string) => !v.trim() || /^https:\/\/\S+\.\S+$/i.test(v.trim())
-
-// ——— Forme d'une entrée ———
-
-type Fmt = (n: number) => string
-type Row = [string, string]
-/** Options d'une cible telles que l'API les rend (brouillon de l'assistant, publication planifiée). */
+/** Visibilité YouTube d'une publication déjà planifiée (fiche de publication) : mêmes libellés que le Composer (YT_PRIVACY). */
+const YT_PRIVACY_SHEET: Record<string, string> = Object.fromEntries(YT_PRIVACY)
+/** Options d'une cible telles que l'API les rend (publication planifiée). */
 type ApiOptions = Record<string, any>   // eslint-disable-line @typescript-eslint/no-explicit-any
-
-/** Ce que les règles d'un compte lisent de la publication en cours (problèmes bloquants). */
-export interface ProblemContext {
-  kind: PostKind; caption: string; title: string; size: number | null | undefined; duration: number | null
-  /** Options du compte lues chez la plateforme (TikTok : creator info). */
-  creator: CreatorState | undefined
-  config: Config | null; fmtDuration: Fmt; fmtSize: Fmt
-}
-/** Réglages communs de l'étape 1, recopiés dans les réseaux qui les connaissent. */
-export interface CommonChoices { kids: '' | 'yes' | 'no'; ai: boolean }
-export interface RecapExtra { privacyLabel?: (v: string) => string; coverImage?: boolean; fmtMs?: (ms: number) => string; kind: PostKind }
-
-/** Réglages d'un compte dans le Composer (logique pure ; le panneau est dans lib/platforms-ui.tsx). Méthodes : un
- *  Composer<TikTokOpts> vaut pour un Composer<Opts>. */
-export interface Composer<O> {
-  /** Réglages de départ. */
-  defaults(a: Pick<Account, 'platform' | 'can_direct'>): O
-  /** Options au format de l'API (brouillon préparé par l'assistant) → réglages de l'écran. */
-  fromApi(v: ApiOptions, base: O): O
-  /** Options de la cible de POST /api/cm/posts. */
-  toApi(o: O, s: { kind: PostKind; coverImage?: boolean }): Record<string, unknown>
-  /** Problèmes bloquants de ce compte (sans son nom). */
-  problems(o: O, s: ProblemContext): string[]
-  /** Faut-il passer par l'étape des réglages ? (un réglage obligatoire à remplir à la main) */
-  needsOptions(o: O): boolean
-  /** Ce qui partira, ligne par ligne (fenêtre de validation). */
-  recap(o: O, common: { title: string; caption: string }, extra: RecapExtra): Row[]
-  /** Recopie les réglages communs de l'étape 1 (enfants, IA) dans ceux du compte. */
-  applyCommon?(o: O, c: CommonChoices): O
-  /** Le réseau exige de dire si la vidéo est conçue pour les enfants (question de l'étape 1, relue d'un brouillon). */
-  asksKids?: boolean
-  /** Lire les options du compte chez la plateforme (creatorInfo) dès qu'il est choisi. */
-  needsCreatorInfo?: boolean
-}
+type Row = [string, string]
 
 /** Logo 24×24 décrit en données (rendu par ui/PlatformLogo.tsx avec react-native-svg), dans l'ordre de dessin. */
 export interface LogoArt {
@@ -171,7 +97,6 @@ export interface AppPlatform {
     /** Textes à copier pour publier soi-même. */
     manualTexts: (o: ApiOptions, common: string, withTags: (s: string) => string) => Row[]
   }
-  composer: Composer<any>   // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 // ——— Textes partagés par plusieurs entrées ———
@@ -185,12 +110,6 @@ const UPGRADE = {
 /** Fiche du compte, réseau sans texte propre (Threads ; TikTok n'a jamais de permission à ajouter, même repli). */
 const THREADS_UPGRADE_TEXT = 'Threads demande de nouvelles permissions pour ce profil (publications ou réponses). Reconnectez-le et acceptez-les : rien d’autre ne change.'
 
-const str = (x: unknown) => (typeof x === 'string' ? x : undefined)
-const bool = (x: unknown) => (typeof x === 'boolean' ? x : undefined)
-const num = (x: unknown) => (typeof x === 'number' ? x : undefined)
-const yes = (b: boolean) => (b ? 'oui' : 'non')
-const coverText = (v: number | null | undefined, extra: RecapExtra) =>
-  (v == null ? 'choisie par le réseau' : `image à ${extra.fmtMs ? extra.fmtMs(v) : `${(v / 1000).toFixed(2)} s`}`)
 /** Threads et Facebook : texte propre (ou commun) puis lien, à copier. */
 const textAndLink = (label: string, key: 'text' | 'description') => (o: ApiOptions, common: string, withTags: (s: string) => string): Row[] => {
   const own = String(o[key] || common || '').trim()
@@ -228,47 +147,6 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
       edit: { label: 'Légende', max: 2200, multiline: true, locked: o => o.mode === 'draft' },
       manualTexts: (o, common, withTags) => { const own = String((o.title || o.caption) || common || '').trim(); return own ? [['Légende', withTags(own)]] : [] },
     },
-    composer: {
-      defaults: a => ({ mode: a.can_direct === false ? 'draft' : 'direct', privacy: '', comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false, text: '' }),
-      fromApi: (v, b: TikTokOpts): TikTokOpts => ({ ...b, mode: v.mode === 'draft' ? 'draft' : b.mode, privacy: str(v.privacy_level) ?? b.privacy,
-        comment: bool(v.allow_comment) ?? b.comment, duet: bool(v.allow_duet) ?? b.duet, stitch: bool(v.allow_stitch) ?? b.stitch,
-        text: str(v.caption) ?? str(v.title) ?? b.text, coverMs: num(v.cover_timestamp_ms) ?? b.coverMs, aigc: bool(v.is_aigc) ?? b.aigc }),
-      toApi: (t: TikTokOpts) => ({
-        mode: t.mode, privacy_level: t.mode === 'direct' ? t.privacy : null, allow_comment: t.comment, allow_duet: t.duet,
-        allow_stitch: t.stitch, brand_organic: t.commercial && t.yourBrand, brand_content: t.commercial && t.branded,
-        ...(t.mode === 'direct' && t.coverMs != null ? { cover_timestamp_ms: Math.round(t.coverMs) } : {}),
-        ...(t.mode === 'direct' && t.aigc ? { is_aigc: true } : {}),
-        ...(t.text.trim() ? { title: t.text } : {}) }),
-      problems: (t: TikTokOpts, s) => {
-        const out: string[] = [], ci = s.creator
-        if (ci === 'loading') out.push(`options du compte en cours de lecture…`)
-        else if (!ci || 'error' in ci) out.push(`options du compte TikTok illisibles.`)
-        else if (!ci.can_post) out.push(`${ci.message || 'publication impossible sur ce compte.'}`)
-        else {
-          const max = Math.min(ci.creator?.max_video_post_duration_sec || 600, 600)
-          if (s.duration != null && s.duration > max) out.push(`vidéo trop longue (${s.fmtDuration(max)} au plus sur ce compte).`)
-          if (t.mode === 'direct' && !t.privacy) out.push(`choisissez qui peut voir la vidéo.`)
-          if (t.mode === 'direct' && t.commercial && !t.yourBrand && !t.branded) out.push(`indiquez si le contenu fait votre promotion, celle d'un tiers, ou les deux.`)
-        }
-        return out
-      },
-      // Publication directe : la visibilité se choisit toujours à la main (règles TikTok).
-      needsOptions: (t: TikTokOpts) => t.mode === 'direct',
-      recap: (t: TikTokOpts, common, extra) => {
-        if (t.mode === 'draft') return [['Mode', 'brouillon dans l’app TikTok'], ['Légende', 'à écrire dans l’app']]
-        const allow = [t.comment && 'commentaires', t.duet && 'duos', t.stitch && 'collages'].filter(Boolean).join(', ')
-        return [
-          ['Légende', (t.text || common.caption || common.title).trim() || '—'],
-          ['Visibilité', t.privacy ? (extra.privacyLabel ? extra.privacyLabel(t.privacy) : t.privacy) : 'à choisir'],
-          ['Autorisés', allow || 'rien'],
-          ['Miniature', coverText(t.coverMs, extra)],
-          ['Contenu IA', yes(!!t.aigc)],
-          ...(t.commercial ? [['Contenu commercial', [t.yourBrand && 'votre marque', t.branded && 'contenu de marque'].filter(Boolean).join(' + ') || 'à préciser'] as Row] : []),
-        ]
-      },
-      applyCommon: (o: TikTokOpts, c) => ({ ...o, aigc: c.ai }),
-      needsCreatorInfo: true,
-    },
   },
 
   youtube: {
@@ -304,35 +182,6 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
         return out
       },
     },
-    composer: {
-      defaults: () => ({ title: '', description: '', privacy: 'public', kids: '', synthetic: false, category: '10', notify: true, tags: '' }),
-      fromApi: (v, b: YouTubeOpts): YouTubeOpts => ({ ...b, title: str(v.title) ?? b.title, description: str(v.description) ?? b.description,
-        tags: Array.isArray(v.tags) ? (v.tags as unknown[]).map(String).join(', ') : b.tags, privacy: str(v.privacy_status) ?? b.privacy,
-        kids: typeof v.made_for_kids === 'boolean' ? (v.made_for_kids ? 'yes' : 'no') : b.kids,
-        synthetic: bool(v.synthetic_media) ?? b.synthetic, category: str(v.category_id) ?? b.category }),
-      toApi: (y: YouTubeOpts) => ({
-        ...(y.title.trim() ? { title: y.title.trim() } : {}), ...(y.description.trim() ? { description: y.description } : {}),
-        tags: y.tags.split(',').map(x => x.trim()).filter(Boolean), privacy_status: y.privacy, made_for_kids: y.kids === 'yes',
-        synthetic_media: y.synthetic, category_id: y.category, notify_subscribers: y.notify }),
-      problems: (y: YouTubeOpts, s) => {
-        const out: string[] = []
-        if (!y.kids) out.push(`indiquez si la vidéo est conçue pour les enfants.`)
-        if (s.duration != null && s.duration > (s.config?.youtube_max_duration_sec || 180)) out.push(`vidéo trop longue pour un Short (3 min au plus).`)
-        return out
-      },
-      needsOptions: (y: YouTubeOpts) => !y.kids,
-      recap: (y: YouTubeOpts, common) => [
-        ['Titre', (y.title || common.title).trim() || '—'],
-        ['Description', (y.description || common.caption).trim() || '—'],
-        ['Visibilité', YT_PRIVACY.find(([v]) => v === y.privacy)?.[1] || y.privacy],
-        ['Catégorie', YT_CATEGORIES.find(([v]) => v === y.category)?.[1] || y.category],
-        ['Pour les enfants', y.kids ? yes(y.kids === 'yes') : 'à indiquer'],
-        ['Contenu IA', yes(y.synthetic)],
-        ['Miniature', 'choisie par YouTube'],
-      ],
-      applyCommon: (o: YouTubeOpts, c) => ({ ...o, kids: c.kids, synthetic: c.ai }),
-      asksKids: true,
-    },
   },
 
   instagram: {
@@ -365,35 +214,6 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
       edit: { label: 'Légende', max: 2200, multiline: true },
       manualTexts: (o, common, withTags) => { const own = String(o.caption || common || '').trim(); return own ? [['Légende', withTags(own)]] : [] },
     },
-    composer: {
-      defaults: () => ({ text: '', feed: true, collaborators: '' }),
-      fromApi: (v, b: InstaOpts): InstaOpts => ({ ...b, text: str(v.caption) ?? b.text, feed: bool(v.share_to_feed) ?? b.feed, coverMs: num(v.thumb_offset_ms) ?? b.coverMs,
-        trial: v.trial === 'auto' || v.trial === 'manual' ? v.trial : b.trial }),
-      toApi: (i: InstaOpts, s) => {
-        const collaborators = parseCollaborators(i.collaborators)
-        return {
-          share_to_feed: i.feed, ...(i.coverMs != null && !s.coverImage ? { thumb_offset_ms: Math.round(i.coverMs) } : {}),
-          ...(i.text.trim() ? { caption: i.text } : {}), ...(collaborators.length ? { collaborators } : {}),
-          ...(i.trial ? { trial: i.trial } : {}) }
-      },
-      problems: (i: InstaOpts, s) => {
-        const out: string[] = []
-        if (s.duration != null && (s.duration < 3 || s.duration > (s.config?.instagram_max_duration_sec || 900))) out.push(`un Reel dure de 3 s à 15 min.`)
-        if (parseCollaborators(i.collaborators).length > 3) out.push(`3 collaborateurs au plus.`)
-        return out
-      },
-      needsOptions: () => false,
-      recap: (i: InstaOpts, common, extra) => {
-        const collab = parseCollaborators(i.collaborators)
-        return [
-          ['Légende', (i.text || common.caption).trim() || '—'],
-          ['Fil', i.feed ? 'Reel + fil' : 'Reel seulement'],
-          ...(collab.length ? [['Collaborateurs', collab.map(x => `@${x}`).join(', ')] as Row] : []),
-          ['Couverture', extra.coverImage ? 'image envoyée à part' : coverText(i.coverMs, extra)],
-          ...(i.trial ? [['Reel d’essai', `${1 + (i.versions || []).length} version(s), montrées d’abord aux non-abonnés · ${i.trial === 'auto' ? 'partage automatique s’il marche' : 'partage depuis Instagram'}`] as Row] : []),
-        ]
-      },
-    },
   },
 
   threads: {
@@ -418,40 +238,6 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
       ],
       edit: { label: 'Texte Threads', max: 500, multiline: true },
       manualTexts: textAndLink('Texte', 'text'),
-    },
-    composer: {
-      defaults: () => ({ text: '', replyControl: 'everyone', topicTag: '', link: '' }),
-      fromApi: (v, b: ThreadsOpts): ThreadsOpts => ({ ...b, text: str(v.text) ?? b.text, replyControl: str(v.reply_control) ?? b.replyControl,
-        topicTag: str(v.topic_tag) ?? b.topicTag, link: str(v.link) ?? b.link,
-        ...(typeof v.crossreshare_to_ig === 'boolean' ? { igStory: v.crossreshare_to_ig } : {}) }),
-      toApi: (t: ThreadsOpts, s) => {
-        const tag = t.topicTag.trim().replace(/^#/, '')
-        return {
-          ...(t.text.trim() ? { text: t.text } : {}), ...(t.replyControl && t.replyControl !== 'everyone' ? { reply_control: t.replyControl } : {}),
-          ...(tag ? { topic_tag: tag } : {}), ...(s.kind === 'text' && t.link.trim() ? { link: t.link.trim() } : {}),
-          ...(t.igStory ? { crossreshare_to_ig: true } : {}) }
-      },
-      problems: (t: ThreadsOpts, s) => {
-        const out: string[] = [], max = s.config?.threads_text_max || 500
-        if (threadsLength(threadsText(t, s.caption, s.title)) > max) out.push(`texte trop long pour Threads (${max} caractères au plus).`)
-        if ((threadsText(t, s.caption, s.title).match(/https?:\/\//g) || []).length > 5) out.push(`5 liens au plus dans le texte.`)
-        const tag = t.topicTag.trim().replace(/^#/, '')
-        if (tag && (tag.length > 50 || /[.&]/.test(tag))) out.push(`sujet : 50 caractères au plus, sans « . » ni « & ».`)
-        if (s.kind === 'text' && !httpsOk(t.link)) out.push(`le lien doit commencer par https://.`)
-        const maxSec = s.config?.threads_max_duration_sec || 300
-        if (s.kind === 'video' && s.duration != null && s.duration > maxSec) out.push(`vidéo trop longue pour Threads (${s.fmtDuration(maxSec)} au plus).`)
-        const maxImg = s.config?.threads_image_max_bytes || 8 * 1024 * 1024
-        if (s.kind === 'image' && s.size != null && s.size > maxImg) out.push(`image trop lourde pour Threads (${s.fmtSize(maxImg)} au plus).`)
-        return out
-      },
-      needsOptions: () => false,
-      recap: (t: ThreadsOpts, common, extra) => [
-        ['Texte', threadsText(t, common.caption, common.title) || '—'],
-        ['Qui peut répondre', THREADS_REPLY_LABEL[t.replyControl] || t.replyControl],
-        ...(t.topicTag.trim() ? [['Sujet', t.topicTag.trim().replace(/^#/, '')] as Row] : []),
-        ...(extra.kind === 'text' && t.link.trim() ? [['Lien', t.link.trim()] as Row] : []),
-        ...(t.igStory ? [['Story Instagram', 'Oui'] as Row] : []),
-      ],
     },
   },
 
@@ -479,36 +265,6 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
       ],
       edit: { label: 'Description Facebook', max: 5000, multiline: true },
       manualTexts: textAndLink('Description', 'description'),
-    },
-    composer: {
-      defaults: () => ({ description: '', title: '', format: 'auto', link: '' }),
-      fromApi: (v, b: FacebookOpts): FacebookOpts => {
-        const f = v.format === 'reel' || v.format === 'video' || v.format === 'auto' ? v.format : b.format
-        return { ...b, description: str(v.description) ?? b.description, title: str(v.title) ?? b.title, format: f, link: str(v.link) ?? b.link }
-      },
-      toApi: (f: FacebookOpts, s) => ({
-        ...(f.description.trim() ? { description: f.description } : {}), ...(s.kind === 'video' && f.title.trim() ? { title: f.title.trim() } : {}),
-        ...(s.kind === 'video' && f.format !== 'auto' ? { format: f.format } : {}), ...(s.kind === 'text' && f.link.trim() ? { link: f.link.trim() } : {}) }),
-      problems: (f: FacebookOpts, s) => {
-        const out: string[] = [], max = s.config?.facebook_description_max || 5000
-        const text = (f.description || s.caption).trim()
-        if (text.length > max) out.push(`description trop longue pour Facebook (${max} caractères au plus).`)
-        if (s.kind === 'text' && !text && !f.link.trim()) out.push(`écrivez un texte ou ajoutez un lien.`)
-        if (s.kind === 'text' && !httpsOk(f.link)) out.push(`le lien doit commencer par https://.`)
-        const reelMax = s.config?.facebook_reel_max_sec || 90
-        if (s.kind === 'video' && f.format === 'reel' && s.duration != null && (s.duration < 3 || s.duration > reelMax))
-          out.push(`un Reel Facebook dure de 3 s à ${s.fmtDuration(reelMax)}.`)
-        const maxImg = s.config?.facebook_image_max_bytes || 10 * 1024 * 1024
-        if (s.kind === 'image' && s.size != null && s.size > maxImg) out.push(`image trop lourde pour Facebook (${s.fmtSize(maxImg)} au plus).`)
-        return out
-      },
-      needsOptions: () => false,
-      recap: (f: FacebookOpts, common, extra) => [
-        ['Description', (f.description || common.caption).trim() || '—'],
-        ...(extra.kind === 'video' && f.title.trim() ? [['Titre', f.title.trim()] as Row] : []),
-        ...(extra.kind === 'video' ? [['Format', FB_FORMAT_LABEL[f.format]] as Row] : []),
-        ...(extra.kind === 'text' && f.link.trim() ? [['Lien', f.link.trim()] as Row] : []),
-      ],
     },
   },
 }

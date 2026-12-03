@@ -1,12 +1,9 @@
 // YouTube (Shorts) dans la Nouvelle publication : titre, visibilité, catégorie, description, mots-clés, public
 // enfant (obligatoire), contenu synthétique, abonnés prévenus.
+// Règles (réglages, options de l'API, problèmes, récapitulatif) : core/composer.ts.
 import { t } from '../i18n'
-import { bool, Check, OwnText, Section, str, Thumb, yesNo, type ComposerDef, type Kids, type PanelBase } from './parts'
-
-export interface YouTubeOpts { title: string; description: string; privacy: string; kids: Kids; synthetic: boolean
-  category: string; notify: boolean; tags: string }
-
-const YT_CATEGORIES: [string, string][] = [['10', 'Musique'], ['22', 'Personnes et blogs'], ['24', 'Divertissement'], ['27', 'Éducation'], ['26', 'Vie pratique et style']]
+import { YT_CATEGORIES, YT_PRIVACY, type YouTubeOpts } from '../core/composer.ts'
+import { Check, OwnText, Section, Thumb, type ComposerUi, type PanelBase } from './parts'
 
 export function YouTubePanel({ account, o, busy, set, common }: PanelBase<YouTubeOpts>) {
   return (
@@ -17,7 +14,7 @@ export function YouTubePanel({ account, o, busy, set, common }: PanelBase<YouTub
         </label>
         <label className="field" style={{ flex: '1 1 160px' }}>{t('Visibilité')}
           <select className="select" value={o.privacy} disabled={busy} onChange={e => set({ privacy: e.target.value })}>
-            <option value="public">{t('Publique')}</option><option value="unlisted">{t('Non répertoriée')}</option><option value="private">{t('Privée')}</option>
+            {YT_PRIVACY.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
           </select>
         </label>
         <label className="field" style={{ flex: '1 1 160px' }}>{t('Catégorie')}
@@ -41,34 +38,4 @@ export function YouTubePanel({ account, o, busy, set, common }: PanelBase<YouTub
   )
 }
 
-export const youtubeComposer: ComposerDef<YouTubeOpts> = {
-  defaults: () => ({ title: '', description: '', privacy: 'public', kids: '', synthetic: false, category: '10', notify: true, tags: '' }),
-  fromApi: (v, b) => ({ ...b, title: str(v.title) ?? b.title, description: str(v.description) ?? b.description,
-    tags: Array.isArray(v.tags) ? (v.tags as unknown[]).map(String).join(', ') : b.tags, privacy: str(v.privacy_status) ?? b.privacy,
-    kids: typeof v.made_for_kids === 'boolean' ? (v.made_for_kids ? 'yes' : 'no') : b.kids,
-    synthetic: bool(v.synthetic_media) ?? b.synthetic, category: str(v.category_id) ?? b.category }),
-  toApi: y => ({
-    ...(y.title.trim() ? { title: y.title.trim() } : {}), ...(y.description.trim() ? { description: y.description } : {}),
-    tags: y.tags.split(',').map(s => s.trim()).filter(Boolean), privacy_status: y.privacy, made_for_kids: y.kids === 'yes',
-    synthetic_media: y.synthetic, category_id: y.category, notify_subscribers: y.notify }),
-  // Limite d'âge et contenu synthétique : ceux de l'étape 1.
-  applyCommon: (o, { kids, ai }) => ({ ...o, kids, synthetic: ai }),
-  kidsFromApi: v => (typeof v.made_for_kids === 'boolean' ? (v.made_for_kids ? 'yes' : 'no') : undefined),
-  requiresKids: true,
-  problems: (y, { duration, config }) => {
-    const out: string[] = []
-    if (!y.kids) out.push(t('indiquez si la vidéo est conçue pour les enfants.'))
-    if (duration != null && duration > (config?.youtube_max_duration_sec || 180)) out.push(t('vidéo trop longue pour un Short (3 min au plus).'))
-    return out
-  },
-  recap: (y, { title, caption }) => {
-    const yv = ({ public: 'Publique', unlisted: 'Non répertoriée', private: 'Privée' } as Record<string, string>)[y.privacy]
-    const yc = YT_CATEGORIES.find(([v]) => v === y.category)?.[1]
-    return [[t('Titre'), (y.title || title).trim() || '—'], [t('Description'), (y.description || caption).trim() || '—'],
-      [t('Visibilité'), yv ? t(yv) : y.privacy],
-      [t('Catégorie'), yc ? t(yc) : y.category],
-      [t('Pour les enfants'), y.kids ? yesNo(y.kids === 'yes') : t('à indiquer')], [t('Contenu IA'), yesNo(y.synthetic)], [t('Miniature'), t('choisie par YouTube')]]
-  },
-  Panel: YouTubePanel,
-  journey: { Panel: YouTubePanel, problem: o => (o.kids ? null : 'kids') },
-}
+export const youtubeUi: ComposerUi<YouTubeOpts> = { Panel: YouTubePanel, journey: { Panel: YouTubePanel } }

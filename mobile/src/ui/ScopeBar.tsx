@@ -136,7 +136,7 @@ export function HeaderActions() {
  *  se traitent dans Partage ; la feuille « Afficher » n'y renvoie que par un lien. */
 export function InvitationCard({ inv }: { inv: Invitation }) {
   const { refresh, reloadGroups } = useSession()
-  const n = Array.isArray(inv.accounts) ? inv.accounts.length : inv.accounts
+  const n = inv.accounts
   const done = async () => { await refresh(); await reloadGroups() }
   return (
     <Card>

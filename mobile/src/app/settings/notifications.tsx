@@ -15,7 +15,8 @@ import { fmtAgo } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { enablePush, getPush, pushOn, pushPermission, pushUnsupported, setReceive, type PushState } from '../../lib/push'
 import { useSession } from '../../lib/session'
-import { byCategory, filterAccounts, importantOf, listTools, offCount, parseAccountKey, sectionsByGroup, toggleOff } from '../../features/notifications/logic'
+import { listTools } from '../../core/accounts.ts'
+import { byCategory, filterAccounts, importantOf, normalizeAccountKey, offCount, sectionsByGroup, toggleOff } from '../../core/notif-settings.ts'
 import { useSaved } from '../../features/settings'
 import { Avatar, Button, Card, Chip, Divider, Icon, Label, Msg, PlatformLogo, Screen, SearchField, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
@@ -52,7 +53,7 @@ export default function NotificationSettings() {
     const p = await getPush().catch(() => null)
     setPush(p)
     setPerm(await pushPermission())
-    try { setData(await getNotifSettings(p?.device_id)) } catch (e) { setLoadErr((e as Error).message) }
+    try { setData(await getNotifSettings({ deviceId: p?.device_id })) } catch (e) { setLoadErr((e as Error).message) }
   }, [])
   useEffect(() => { load() }, [load])
   // Retour des réglages du téléphone (permission accordée ou retirée là-bas) : état relu.
@@ -65,7 +66,7 @@ export default function NotificationSettings() {
     const before = data
     setErr(null)
     if (optimistic) setData(optimistic)
-    try { setData(await patchNotifSettings(body, push?.device_id)); ok() } catch (e) { setData(before); setErr((e as Error).message) }
+    try { setData(await patchNotifSettings(body, { deviceId: push?.device_id })); ok() } catch (e) { setData(before); setErr((e as Error).message) }
   }
   const setChannel = (x: NotifType, ch: Channel, on: boolean) => {
     if (!data) return
@@ -97,12 +98,12 @@ export default function NotificationSettings() {
       setPerm(await pushPermission())
       if (typeof p === 'string') { setErr(p); return }
       setPush(p)
-      setData(await getNotifSettings(p.device_id))
+      setData(await getNotifSettings({ deviceId: p.device_id }))
       ok()
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
 
-  const wanted = parseAccountKey(params.account)
+  const wanted = normalizeAccountKey(params.account)
   const opened = wanted ? data?.accounts.find(a => a.key === wanted) ?? null : null
   const openAccount = (k: string) => router.setParams({ account: k })
   const closeSheet = () => router.setParams({ account: undefined as never })
@@ -285,7 +286,7 @@ function Accounts({ data, onOpen, onBatch }: { data: NotifSettings; onOpen: (k: 
   const platforms = PLATFORMS.filter(p => all.some(a => a.platform === p))
   const nSpecial = all.filter(a => a.mode !== 'default').length
   const list = useMemo(() => filterAccounts(all, { platform, special, q }), [all, platform, special, q])
-  const sections = tools.groups && !platform && !special && !q.trim() ? sectionsByGroup(list, groups) : null
+  const sections = tools.sections && !platform && !special && !q.trim() ? sectionsByGroup(list, groups) : null
   const batch = (keys: string[], mode: AccountMode) => onBatch(Object.fromEntries(keys.map(k => [k, { mode, off: [] }])))
   return (
     <Card>

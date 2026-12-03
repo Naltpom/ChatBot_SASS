@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getBetaAdmin, notifyOpening, setBetaAccess, type BetaAdmin as Data, type BetaRow } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
-import { waitlistFirstName } from '../waitlist-logic'
+import { waitlistFirstName } from '../core/waitlist.ts'
 import JourneyFunnel from './JourneyFunnel'
 import { Empty, Msg, Seg, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'

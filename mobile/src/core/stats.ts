@@ -8,10 +8,12 @@
 // alertes (publications en échec, comptes à reconnecter), « À retenir », courbe, vidéos qui marchent, par réseau,
 // meilleurs moments, par groupe / par compte. Le site sur ordinateur ajoute un vrai tableau et la mise en page en
 // colonnes ; l'app, tirer pour actualiser.
+import type { Translate } from './i18n.ts'
 import type { Platform } from './types'
 
-/** La fonction de traduction de chaque projet (clé française, valeurs {nom}). */
-export type Tr = (key: string, vars?: Record<string, string | number>) => string
+/** La fonction de traduction de chaque projet (clé française, valeurs {nom}) : le type commun de i18n.ts, sous
+ *  le nom court que les écrans Stats importent déjà. */
+export type Tr = Translate
 /** Mise en forme courte d'un nombre (« 12,3 k »). */
 export type Fmt = (n: number | null | undefined) => string
 
@@ -72,6 +74,36 @@ export function gainsByPlatform(current: PointLike[]): { gains: Gains; total: nu
 
 /** Part (0-1) d'une valeur dans un total ; null sans total. */
 export const shareOf = (v: number | null | undefined, total: number | null | undefined) => (total ? (v || 0) / total : null)
+/** Part (0-100) d'une valeur dans un total, arrondie (largeur d'une barre, « 13 % du total ») ; 0 sans total. */
+export const sharePct = (v: number | null | undefined, total: number | null | undefined) =>
+  total ? Math.round((100 * (v || 0)) / total) : 0
+
+// ——— Courbes : graduations ———
+// Seul le pas des graduations est commun : la courbe de l'app (aires empilées, chartModel) et celle du site (lignes,
+// valeurs négatives possibles, ViewsChart) se dessinent différemment, volontairement.
+
+/** Pas « rond » (1, 2, 5 × 10ⁿ) pour les graduations, au moins 1. */
+export function niceStep(raw: number): number {
+  const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))))
+  const n = raw / p
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p
+}
+
+// ——— Vidéos : totaux et interactions ———
+
+/** Chiffres d'une vidéo (null : non fourni par la plateforme). */
+export type VideoNums = { views: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null }
+/** Interactions : j'aime, commentaires, partages et enregistrements (inconnu = 0). */
+export const interactions = (v: VideoNums) => (v.likes || 0) + (v.comments || 0) + (v.shares || 0) + (v.saves || 0)
+/** Taux d'engagement (0-1) : interactions sur vues ; null sans vue. */
+export const engagement = (v: VideoNums) => (v.views ? interactions(v) / v.views : null)
+
+/** Somme d'un champ sur plusieurs vidéos (fiche vidéo, toutes plateformes) ; null si aucune valeur connue, pour
+ *  afficher « — » plutôt qu'un 0 trompeur. */
+export function sumField<T>(rows: T[], get: (r: T) => number | null | undefined): number | null {
+  const vals = rows.map(get).filter((x): x is number => x != null)
+  return vals.length ? vals.reduce((a, b) => a + b, 0) : null
+}
 
 // ——— Meilleurs moments (jour × tranche de 3 h, heure locale) ———
 
@@ -129,6 +161,15 @@ export interface Part { text: string; strong?: boolean }
 export type InsightKind = 'best_video' | 'best_slot' | 'platform_share' | 'grower' | 'idle'
 /** `to` : où mène la ligne (« video:12 » = fiche de la vidéo 12, « planning »). */
 export interface Insight { kind: InsightKind; parts: Part[]; to?: string }
+
+/** Où mène une ligne « À retenir » : chaque projet en fait son adresse (site : /planning, /videos/12 ; app : l'onglet
+ *  Planning, /video/12). null : ligne sans lien (ou destination inconnue d'un serveur plus récent). */
+export type InsightTarget = { kind: 'planning' } | { kind: 'video'; id: string }
+export function insightTarget(to: string | null | undefined): InsightTarget | null {
+  if (to === 'planning') return { kind: 'planning' }
+  if (to?.startsWith('video:')) return { kind: 'video', id: to.slice(6) }
+  return null
+}
 
 export interface InsightInput {
   days: number

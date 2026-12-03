@@ -2,7 +2,7 @@
 // sont enregistrées sur le compte (le site et l'app les reprennent) ; le thème ne vaut que pour cet appareil.
 import { useEffect, useState } from 'react'
 import { Seg } from '../../components/ui'
-import { LANGS, t, type LangPref } from '../../i18n'
+import { langChoices, t, type LangPref } from '../../i18n'
 import { getAppearance, PALETTES, setAppearance, THEMES, type Palette, type ThemePref } from '../../palette'
 import { SetHead, useSaved } from './shared'
 
@@ -21,7 +21,7 @@ export default function Preferences() {
       <SetHead title={t('Préférences')} />
       <section className="card col set-card" aria-labelledby="t-lang">
         <h2 id="t-lang">{t('Langue')}</h2>
-        <Seg<LangPref> label={t('Langue')} value={look.language} onChange={v => pick({ language: v })} options={LANGS.map(l => [l.id, t(l.label)])} />
+        <Seg<LangPref> label={t('Langue')} value={look.language} onChange={v => pick({ language: v })} options={langChoices()} />
         <p className="tiny muted" style={{ margin: 0 }}>{t('Aussi pour les notifications et les e-mails. Automatique : celle de votre navigateur.')}</p>
       </section>
 

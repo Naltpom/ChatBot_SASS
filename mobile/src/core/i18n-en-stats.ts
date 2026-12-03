@@ -1,0 +1,87 @@
+// FICHIER COPIÉ depuis shared/cm-core/i18n-en-stats.ts : ne le modifiez pas ici (node shared/sync.mjs).
+// Traductions anglaises COMMUNES au site et à l'app (clé = texte français exact passé à t()).
+// Ici : statistiques (dont les textes de core/stats.ts), courbes, À retenir.
+// Ne modifiez que shared/cm-core/ (`node shared/sync.mjs` recopie). Une clé ne figure que dans un fichier i18n-en-*.ts,
+// et les dictionnaires propres des projets (src/i18n/en/*.ts) ne la répètent pas : `npm run i18n:check` le vérifie.
+const EN: Record<string, string> = {
+  // Stats, courbe
+  'La courbe apparaîtra après le premier relevé des chiffres de vos comptes.': 'The chart will appear once your accounts’ numbers are first collected.',
+  'Vues cumulées': 'Total views',
+  'Courbe': 'Chart',
+  'Tableau': 'Table',
+  'La carte se remplit dès que des vidéos avec des vues sont relevées sur la période.': 'The map fills in as soon as videos with views are collected for the period.',
+  'Meilleur créneau :': 'Best time slot:',
+  '{day} entre {from} h et {to} h': '{day} between {from}:00 and {to}:00',
+  'Heure de publication dans votre fuseau. Plus la case est foncée, plus les vidéos publiées à ce moment ont été vues.': 'Posting time in your time zone. The darker the cell, the more views videos posted at that time got.',
+  'Abonnés gagnés': 'Followers gained',
+  'Engagement': 'Engagement',
+  '{n} déjà actualisé il y a peu': '{n} already refreshed recently',
+  '{n} déjà actualisés il y a peu': '{n} already refreshed recently',
+  'Actualisation… {progress}': 'Refreshing… {progress}',
+  'Période': 'Period',
+  '1 an': '1 yr',
+  '{n} par vidéo': '{n} per video',
+  'Mesure': 'Metric',
+  'engagement': 'engagement',
+  'Meilleurs moments pour publier': 'Best times to post',
+  'Par compte': 'By account',
+  'Aucun compte ne correspond à « {q} ».': 'No accounts match “{q}”.',
+  'Vidéos qui marchent': 'Top videos',
+  'Classer par': 'Rank by',
+  'Les plus vues': 'Most viewed',
+  'Plus d’interactions': 'Most interactions',
+  'Plus de j’aime': 'Most likes',
+  'Plus commentées': 'Most commented',
+  'Plus partagées': 'Most shared',
+  'lun': 'Mon',
+  'mar': 'Tue',
+  'mer': 'Wed',
+  'jeu': 'Thu',
+  'ven': 'Fri',
+  'sam': 'Sat',
+  'dim': 'Sun',
+  'lundi': 'Monday',
+  'mardi': 'Tuesday',
+  'mercredi': 'Wednesday',
+  'jeudi': 'Thursday',
+  'vendredi': 'Friday',
+  'samedi': 'Saturday',
+  'dimanche': 'Sunday',
+
+  // En-tête et chiffres clés
+  '{n} vues en moyenne': '{n} views on average',
+
+  // À retenir
+  'À retenir': 'Key takeaways',
+  'Voir': 'View',
+  'Meilleure vidéo :': 'Best video:',
+  '({account}), {n} vues.': '({account}), {n} views.',
+  'Publiées le': 'Posted on',
+  'vos vidéos font {x} fois plus de vues que la moyenne.': 'your videos get {x} times more views than average.',
+  'fait {p} de vos vues sur la période.': 'brings {p} of your views over the period.',
+  'Plus forte progression :': 'Fastest growth:',
+  '{n} abonnés.': '{n} followers.',
+  '{n} comptes n’ont rien publié en {d} jours.': '{n} accounts haven’t posted anything in {d} days.',
+  '{n} compte n’a rien publié en {d} jours.': '{n} account hasn’t posted anything in {d} days.',
+
+  // Par plateforme, par groupe / par compte
+  'Détail': 'Breakdown',
+  'Masquer ceux sans publication': 'Hide those without posts',
+  '{n} sans publication sur la période': '{n} without posts over the period',
+  'abonnés non fournis': 'followers not provided',
+
+  // Résumé et alertes (communs avec l'app : core/stats.ts)
+  'Cette année': 'This year',
+  'Ces {n} derniers jours': 'Last {n} days',
+  '{head} : aucune vidéo publiée pour l’instant.': '{head}: no videos posted yet.',
+  '{n} vidéos publiées': '{n} videos posted',
+  '{n} vidéo publiée': '{n} video posted',
+  'sur {n} réseaux': 'on {n} networks',
+  '{head} : {parts}.': '{head}: {parts}.',
+  '{n} programmées': '{n} scheduled',
+  '{n} programmée': '{n} scheduled',
+  'Vos chiffres arrivent avec la première vidéo': 'Your numbers arrive with your first video',
+  'Ici : les vidéos qui marchent, la part de chaque réseau, les meilleurs moments pour publier. Les chiffres arrivent quelques heures après la publication.': 'Here: your top videos, each network’s share, the best times to post. Numbers arrive a few hours after posting.',
+  'Planifier une vidéo': 'Schedule a video',
+}
+export default EN

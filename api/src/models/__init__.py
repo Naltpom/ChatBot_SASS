@@ -15,3 +15,4 @@ from src.models.emails import Mailbox, McpOAuthClient, McpOAuthCode, McpOAuthTok
 from src.models.auth_session import TrustedDevice, UserSession  # noqa: F401
 from src.models.cm_admin import CmChangelogEntry, CmChangelogSeen, CmFeatureDefault, CmUserFeature, CmLegalAcceptance, CmLegalEmail, CmLegalVersion, CmNotifLevel, CmPlatformSetting, CmUserStory, CmUserStoryComment, CmUserStoryEvent, CmUserStoryMedia  # noqa: F401
 from src.models.cm_journey import CmJourneyMilestone, CmProvisional  # noqa: F401
+from src.models.apple_identity import AppleIdentity, AppleUsedToken  # noqa: F401

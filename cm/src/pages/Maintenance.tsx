@@ -6,24 +6,9 @@ import { Link } from 'react-router-dom'
 import { getLaunchStatus } from '../api'
 import { Brand } from '../components/ui'
 import { useSession } from '../session'
+import { endText } from '../format'
 import { getLang, t } from '../i18n'
 import '../launch.css'
-
-function endText(iso: string | null, now: number): { when: string; left: string | null; late: boolean } | null {
-  if (!iso) return null
-  const end = new Date(iso)
-  if (Number.isNaN(end.getTime())) return null
-  const locale = getLang() === 'en' ? 'en-GB' : 'fr-FR'
-  const sameDay = new Date(now).toDateString() === end.toDateString()
-  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(end)
-  const day = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(end)
-  const when = sameDay ? t('aujourd’hui à {h}', { h: time }) : t('{d} à {h}', { d: day, h: time })
-  const ms = end.getTime() - now
-  if (ms <= 0) return { when, left: null, late: true }
-  const min = Math.ceil(ms / 60000)
-  const left = min < 60 ? t('dans {n} min', { n: min }) : min < 48 * 60 ? t('dans {h} h {m}', { h: Math.floor(min / 60), m: String(min % 60).padStart(2, '0') }) : null
-  return { when, left, late: false }
-}
 
 export default function Maintenance() {
   const { me, launchStatus, signOut } = useSession()
@@ -48,7 +33,8 @@ export default function Maintenance() {
     return () => { window.clearInterval(tick); window.clearInterval(poll) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const e = endText(end, now)
+  // Locale propre à cette page (heure sur 24 h aussi en anglais : en-GB) ; règle commune : core/format.ts.
+  const e = endText(end, now, getLang() === 'en' ? 'en-GB' : 'fr-FR')
 
   return (
     <div className="lm">

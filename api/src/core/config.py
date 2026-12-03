@@ -78,6 +78,24 @@ class Settings(BaseSettings):
     # front. Aucun client secret requis pour le flux ID token.
     GOOGLE_CLIENT_ID: str | None = None
 
+    # --- « Se connecter avec Apple » (jeton d'identité, comme Google) ---
+    # Audiences acceptées des jetons Apple, séparées par des virgules : l'identifiant du bundle de l'app iOS
+    # et l'identifiant de service du site (Services ID). Valeurs PUBLIQUES. Par défaut, celui de l'app
+    # (mobile/app.json → ios.bundleIdentifier) : l'app iOS montre toujours son bouton Apple à côté de Google
+    # (règle 4.8 de l'App Store), le serveur doit donc accepter ses jetons même sans variable posée.
+    # APPLE_WEB_SERVICE_ID : celui que le site donne à Sign in with Apple JS (bouton du site, PWA iOS), accepté
+    # d'office comme audience ; vide => pas de bouton Apple sur le site.
+    APPLE_CLIENT_IDS: str = "fr.chapote.cm"
+    APPLE_WEB_SERVICE_ID: str | None = None
+    # Vérifier un jeton d'identité ne demande aucun secret. En revanche, révoquer les jetons d'une personne qui
+    # supprime son compte (exigé par Apple) passe par un client_secret signé avec la clé privée « Sign in with
+    # Apple » de l'équipe (.p8, App Store Connect → Keys) : identifiant d'équipe, identifiant de la clé, et la clé
+    # PEM (retours à la ligne en « \n » acceptés). SECRET : à ne poser que dans l'env du conteneur api. Sans elle,
+    # la connexion marche mais aucun jeton n'est gardé, donc rien n'est révoqué à la suppression.
+    APPLE_TEAM_ID: str | None = None
+    APPLE_KEY_ID: str | None = None
+    APPLE_PRIVATE_KEY: str | None = None
+
     # --- Auto-login admin en dev ---
     # Si actif (et ENV=dev uniquement), /api/auth/dev-login renvoie un token
     # superadmin sans credentials, et le frontend se connecte tout seul.

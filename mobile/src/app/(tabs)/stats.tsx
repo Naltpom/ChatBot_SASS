@@ -18,14 +18,14 @@ import {
 import { radius, space, useTheme } from '../../ui/theme'
 import { Heatmap } from '../../features/insights/Heatmap'
 import { useListState } from '../../features/insights/hooks'
-import { accountState, share } from '../../features/insights/logic'
+import { stateOf } from '../../core/accounts.ts'
 import { ChipRow, Metrics, SectionHead, SortChips, Thumb } from '../../features/insights/parts'
 import { ViewsChart } from '../../features/insights/ViewsChart'
 import { t, locale } from '../../lib/i18n'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 import {
-  BREAKDOWN_PAGE, breakdownMode, gainsByPlatform, insights, overviewDays, periodText, slotGrid, splitIdle, splitPeriods, sumGained,
-  trend, trendText, type Insight, type Tr,
+  BREAKDOWN_PAGE, breakdownMode, gainsByPlatform, insights, insightTarget, overviewDays, periodText, sharePct, slotGrid, splitIdle, splitPeriods,
+  sumGained, trend, trendText, type Insight, type Tr,
 } from '../../core/stats.ts'
 
 const videosText = (n: number) => (n > 1 ? t('{n} vidéos', { n }) : t('{n} vidéo', { n }))
@@ -54,7 +54,7 @@ function Figure({ label, value, sub }: { label: string; value: string; sub?: Rea
 /** Une ligne par réseau : part des vues (barre), abonnés gagnés, engagement. */
 function PlatformLine({ p, totalViews }: { p: PlatformStats; totalViews: number | null }) {
   const { c } = useTheme()
-  const part = share(p.views, totalViews)
+  const part = sharePct(p.views, totalViews)
   return (
     <View style={{ gap: 6, paddingVertical: space.sm }} accessible
       accessibilityLabel={`${PLATFORM_LABEL[p.platform]} : ${t('{n} vues', { n: short(p.views) })}${totalViews ? `, ${t('{n} % du total', { n: part })}` : ''}, ${videosText(p.posts)}, ${t('engagement {rate}', { rate: pct(p.engagement_rate) })}`}>
@@ -77,7 +77,8 @@ function PlatformLine({ p, totalViews }: { p: PlatformStats; totalViews: number 
 
 function AccountRow({ a, state }: { a: AccountStats; state?: Account }) {
   const { c } = useTheme()
-  const st = state ? accountState(state) : null
+  // État commun avec le site et l'écran Comptes (stateOf) : « Déconnecté » et « Droits à mettre à jour » compris.
+  const st = state ? stateOf(state) : null
   const tone = st ? { ok: c.ok, warn: c.warn, danger: c.danger, muted: c.muted }[st.tone] : c.muted
   return (
     <View accessible accessibilityLabel={`${a.name || PLATFORM_LABEL[a.platform]}${st ? `, ${t(st.label)}` : ''}. ${t('{n} vues', { n: short(a.views) })}, ${videosText(a.posts)}, ${t('engagement {rate}', { rate: pct(a.engagement_rate) })}. ${a.stats_available ? t('{n} abonnés', { n: short(a.followers) }) : t('abonnés non fournis')}${a.followers_delta != null ? `, ${signed(a.followers_delta)}` : ''}.`}
@@ -176,8 +177,9 @@ export default function Stats() {
   const notes = d ? insights(tr, short, num, { days, top: best.data?.[0], slots, gains, gainedTotal, accounts: d.accounts,
     platformLabel: p => PLATFORM_LABEL[p] }, locale()) : []
   const openInsight = (to?: string) => {
-    if (to === 'planning') router.push('/')
-    else if (to?.startsWith('video:')) router.push(`/video/${to.slice(6)}`)
+    const x = insightTarget(to)
+    if (x?.kind === 'planning') router.push('/')
+    else if (x) router.push(`/video/${x.id}`)
   }
 
   return (

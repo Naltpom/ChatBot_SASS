@@ -7,21 +7,8 @@ import { useSession } from '../lib/session'
 import { Button, Card, H1, Icon, Row, Screen, Txt } from '../ui/kit'
 import { Logo } from '../ui/Logo'
 import { radius, space, useTheme } from '../ui/theme'
-import { locale, t } from '../lib/i18n'
-
-function endText(iso: string | null, now: number) {
-  if (!iso) return null
-  const end = new Date(iso)
-  if (Number.isNaN(end.getTime())) return null
-  const time = end.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-  const sameDay = new Date(now).toDateString() === end.toDateString()
-  const when = sameDay ? t('aujourd’hui à {h}', { h: time }) : t('{d} à {h}', { d: end.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }), h: time })
-  const ms = end.getTime() - now
-  if (ms <= 0) return { when, left: null, late: true }
-  const min = Math.ceil(ms / 60000)
-  const left = min < 60 ? t('dans {n} min', { n: min }) : min < 48 * 60 ? t('dans {h} h {m}', { h: Math.floor(min / 60), m: String(min % 60).padStart(2, '0') }) : null
-  return { when, left, late: false }
-}
+import { endText } from '../lib/format'
+import { t } from '../lib/i18n'
 
 export default function Maintenance() {
   const { me, launchStatus, refresh, signOut } = useSession()

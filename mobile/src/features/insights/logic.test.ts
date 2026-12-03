@@ -1,32 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Comment, SeriesPoint } from '../../lib/api'
+// byVideo, applyChanges, personalize, agentBadge, ruleName, ruleWebOnly : testés avec core/comments.ts
+// (shared/cm-core/comments.test.ts).
+// niceStep, sumField, interactions, engagement, sharePct : testés avec core/stats.ts ; état d'un compte : stateOf
+// (core/accounts.ts).
 import {
-  absoluteUrl, accountState, applyChanges, byVideo, chartModel, chartSummary, commentActions, engagement, heatmap,
-  isOwnUrl, nearestIndex, niceStep, personalize, share, sortLabel, sumField, dmName, CHART_PLATFORMS,
-  agentBadge, ruleName, ruleWebOnly,
+  chartModel, chartSummary, commentActions, heatmap, isOwnUrl, nearestIndex, sortLabel, dmName, CHART_PLATFORMS,
 } from './logic.ts'
 
 const cm = (o: Partial<Comment>): Comment => ({
   id: 1, platform: 'instagram', account_id: 1, account_name: 'a', media_id: 'm1', video_title: 'V1', video_url: null,
   external_id: 'x', parent_id: null, author: 'bob', text: 'hi', like_count: 0, published_at: null, status: 'new',
   reply_text: null, replied_at: null, private_replied_at: null, pending: null, error: null, profile_url: null, dm_url: null, ...o,
-})
-
-test('byVideo groupe par vidéo en gardant l’ordre', () => {
-  const g = byVideo([cm({ id: 1 }), cm({ id: 2, media_id: 'm2', video_title: 'V2', platform: 'youtube' }), cm({ id: 3, status: 'replied' })])
-  assert.equal(g.length, 2)
-  assert.deepEqual(g[0].items.map(c => c.id), [1, 3])
-  assert.equal(g[0].fresh, 1)
-  assert.equal(g[1].title, 'V2')
-  assert.deepEqual(g[1].platforms, ['youtube'])
-})
-
-test('applyChanges remplace, retire et filtre « À traiter »', () => {
-  const items = [cm({ id: 1 }), cm({ id: 2 }), cm({ id: 3 })]
-  const out = applyChanges(items, { 1: null, 2: cm({ id: 2, status: 'replied' }) }, 'todo')
-  assert.deepEqual(out.map(c => c.id), [3])
-  assert.equal(applyChanges(items, { 2: cm({ id: 2, status: 'replied' }) }, 'all').length, 3)
 })
 
 test('commentActions : une action principale, le reste dans le menu', () => {
@@ -62,18 +48,6 @@ test('dmName : @pseudo sur Instagram, nom affiché sur Messenger', () => {
   assert.equal(dmName('@bob', 'instagram'), '@bob')
   assert.equal(dmName('Marie Curie', 'facebook'), 'Marie Curie')
   assert.equal(dmName(null, 'facebook'), '')
-})
-
-test('personalize remplace {pseudo}', () => {
-  assert.equal(personalize('Hello {pseudo}!', 'bob'), 'Hello @bob!')
-  assert.equal(personalize('Hello {pseudo}!', null), 'Hello !')
-})
-
-test('niceStep', () => {
-  assert.equal(niceStep(0.3), 1)
-  assert.equal(niceStep(130), 200)
-  assert.equal(niceStep(3400), 5000)
-  assert.equal(niceStep(7000), 10000)
 })
 
 const pt = (day: string, tt: number | null, yt: number | null): SeriesPoint =>
@@ -126,50 +100,11 @@ test('heatmap : moyenne par créneau et meilleur créneau', () => {
   assert.equal(heatmap([]).empty, true)
 })
 
-test('accountState', () => {
-  assert.equal(accountState({ needs_reconnect: true, mode: 'api', stats: null }).label, 'À reconnecter')
-  assert.equal(accountState({ needs_reconnect: false, mode: 'routine', stats: null }).tone, 'muted')
-  assert.equal(accountState({ needs_reconnect: false, mode: 'api', stats: null }).tone, 'ok')
-})
-
-test('totaux et parts', () => {
-  assert.equal(sumField([{ v: 1 }, { v: null }, { v: 3 }], r => r.v), 4)
-  assert.equal(sumField([{ v: null }], r => r.v), null)
-  assert.equal(engagement({ views: 100, likes: 5, comments: 3, shares: null, saves: 2 }), 0.1)
-  assert.equal(engagement({ views: 0, likes: 5, comments: 3, shares: null, saves: 2 }), null)
-  assert.equal(share(25, 200), 13)
-  assert.equal(share(25, 0), 0)
-})
-
 test('URL de l’API', () => {
-  assert.equal(absoluteUrl('https://cm.chapote.fr', '/api/cm/assets/3/stream'), 'https://cm.chapote.fr/api/cm/assets/3/stream')
-  assert.equal(absoluteUrl('https://cm.chapote.fr/', 'https://x.y/z'), 'https://x.y/z')
   assert.equal(isOwnUrl('https://cm.chapote.fr', 'https://cm.chapote.fr/api/x'), true)
   assert.equal(isOwnUrl('https://cm.chapote.fr', 'https://cm.chapote.fr.evil/api'), false)
   assert.equal(sortLabel('Vues', true, 'desc'), 'Vues ↓')
   assert.equal(sortLabel('Vues', false, 'desc'), 'Vues')
-})
-
-test('agentBadge : « Traité MCP » lu dans agent, indépendant du statut', () => {
-  assert.equal(agentBadge(cm({})), null)
-  assert.equal(agentBadge(cm({ agent: null })), null)
-  assert.deepEqual(agentBadge(cm({ status: 'new', agent: { processed_at: '2026-12-02T10:00:00Z', by: 'claude-cloud', action: 'skipped', note: 'déjà vu' } })),
-    { action: 'rien à faire', by: 'claude-cloud', note: 'déjà vu', at: '2026-12-02T10:00:00Z' })
-  assert.equal(agentBadge(cm({ agent: { processed_at: 'x', by: null, action: 'private_replied' } }))!.action, 'réponse privée')
-  assert.equal(agentBadge(cm({ agent: { processed_at: 'x', by: null, action: 'nouvelle' } }))!.action, null)
-  // Agent-done posé depuis le site ou l'app (cookie) : by = « human », pas de nom de client affiché.
-  assert.equal(agentBadge(cm({ agent: { processed_at: 'x', by: 'human', action: 'skipped' } }))!.by, null)
-})
-
-test('ruleWebOnly : étiquettes, une fois par publication, mot exact ou sans mot = lecture seule', () => {
-  assert.equal(ruleWebOnly({ words: ['BETA'] }), false)
-  assert.equal(ruleWebOnly({ words: ['BETA'], match: 'word', flags: [], per_post: false }), false)
-  assert.equal(ruleWebOnly({ words: [], flags: ['demande_partition'] }), true)
-  assert.equal(ruleWebOnly({ words: ['SHEET'], per_post: true }), true)
-  assert.equal(ruleWebOnly({ words: ['SHEET'], match: 'exact' }), true)
-  assert.equal(ruleWebOnly({ words: [] }), true)
-  assert.equal(ruleName({ words: [], flags: ['demande_partition'] }), '#demande_partition')
-  assert.equal(ruleName({ words: ['SHEET', 'PDF'], flags: ['x'] }), 'SHEET, PDF')
 })
 
 test('commentActions : une référence sans valeur bloque réponse privée et copie (mot-clé)', () => {

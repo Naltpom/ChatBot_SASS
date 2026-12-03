@@ -18,39 +18,32 @@ import { chipPlatforms } from './accounts-logic'
 import { Delta, Empty, Icon, Msg, PlatformTag, Seg, Sheet, Skeleton, StatusText } from '../components/ui'
 import { addDays, cap, dayKey, fmtDateTime, fmtTime, num, sameDay, short, startOfWeek, toLocalInput } from '../format'
 import { useDesktop } from '../hooks'
+// États, filtre d'état, regroupement des cartes, jours et résumé : logique du calendrier commune avec l'app.
+import {
+  byDay as itemsByDay, filterByStatus, filterItems, groupItems, isPlanned, periodSummary, statusChoices, STATUS_CHOICE_LABEL, STATUS_CHOICES,
+  parseStatusFilter, type StatusChoice,
+} from '../core/planning-calendar.ts'
 import { useLoad, useRole, useSession } from '../session'
 import { t, locale } from '../i18n'
 
 type View = 'agenda' | 'day' | 'week' | 'month'
-/** Filtre d'état, à choix multiple (aucun coché = tout) : failed = échec ; app = brouillon TikTok ou publication à
- *  finir à la main (dans l'app de la plateforme) ; done = publiée ; planned = non publiée (programmée ou en cours
- *  d'envoi, rien à faire). Mêmes règles que mobile/src/features/planning/calendar.ts. */
-type Kind = 'failed' | 'app' | 'done' | 'planned'
-const KINDS: Kind[] = ['failed', 'app', 'done', 'planned']
-const KIND_LABEL: Record<Kind, string> = { failed: 'Échec', app: 'À finir dans l’app', done: 'Publié', planned: 'Non publié' }
+/** Filtre d'état, à choix multiple (aucun coché = tout) : core/planning-calendar.ts (failed, inapp = à finir dans
+ *  l'app de la plateforme, done, planned). */
+type Kind = StatusChoice
 const KIND_KEY = 'cm.planning.status.v3'   // .v3 : liste JSON (choix multiple, 03/12/2026) ; .v2 relu une fois
 
-const isPlanned = (i: CalendarItem) => i.kind === 'target' && i.status !== 'PUBLISHED'   // brouillon TikTok : encore à publier
-const itemKey = (i: CalendarItem) => `${i.kind}-${i.id}`
-const needsAction = (i: CalendarItem) => i.kind === 'target' && (i.status === 'FAILED' || i.status === 'INBOX' || i.status === 'MANUAL')
-const matchesKind = (i: CalendarItem, k: Kind) =>
-  k === 'failed' ? i.kind === 'target' && i.status === 'FAILED'
-    : k === 'app' ? i.kind === 'target' && (i.status === 'INBOX' || i.status === 'MANUAL')
-    : k === 'done' ? !isPlanned(i) : isPlanned(i) && !needsAction(i)
-/** Garde les publications dont au moins une plateforme correspond à l'un des états cochés (toutes ses plateformes
- *  restent affichées). Aucun coché : tout. */
-function byKind(list: CalendarItem[], ks: Kind[]): CalendarItem[] {
-  if (!ks.length) return list
-  const keyOf = (i: CalendarItem) => i.group || itemKey(i)
-  const hit = new Set(list.filter(i => ks.some(k => matchesKind(i, k))).map(keyOf))
-  return list.filter(i => hit.has(keyOf(i)))
-}
+/** Choix gardés dans le navigateur. « À finir dans l'app » s'appelait « app » avant la mise en commun avec l'app
+ *  (« inapp ») : traduit à la lecture, et la liste est réécrite avec le nouvel identifiant (même format JSON). */
 function storedKinds(): Kind[] {
   try {
     const raw = localStorage.getItem(KIND_KEY)
-    if (raw) { const v = JSON.parse(raw); return Array.isArray(v) ? KINDS.filter(k => v.includes(k)) : [] }
-    const old = localStorage.getItem('cm.planning.status.v2')
-    return old === 'action' ? ['failed', 'app'] : old === 'done' ? ['done'] : old === 'planned' ? ['planned'] : []
+    if (raw) {
+      const v = JSON.parse(raw)
+      const kinds = Array.isArray(v) ? statusChoices(v) : []
+      if (Array.isArray(v) && v.includes('app')) localStorage.setItem(KIND_KEY, JSON.stringify(kinds))
+      return kinds
+    }
+    return parseStatusFilter(localStorage.getItem('cm.planning.status.v2'))
   } catch { return [] }
 }
 
@@ -65,8 +58,8 @@ function StatusFilter({ value, onChange }: { value: Kind[]; onChange: (v: Kind[]
     document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
   }, [open])
-  const label = value.length ? value.map(k => t(KIND_LABEL[k])).join(', ') : t('Tout')
-  const toggle = (k: Kind) => onChange(value.includes(k) ? value.filter(x => x !== k) : KINDS.filter(x => x === k || value.includes(x)))
+  const label = value.length ? value.map(k => t(STATUS_CHOICE_LABEL[k])).join(', ') : t('Tout')
+  const toggle = (k: Kind) => onChange(value.includes(k) ? value.filter(x => x !== k) : STATUS_CHOICES.filter(x => x === k || value.includes(x)))
   return (
     <div ref={box} className="status-filter">
       <button type="button" className={`btn btn-sm${value.length ? ' is-on' : ''}`} aria-haspopup="true" aria-expanded={open}
@@ -75,9 +68,9 @@ function StatusFilter({ value, onChange }: { value: Kind[]; onChange: (v: Kind[]
       </button>
       {open && (
         <div className="menu-pop status-pop" role="group" aria-label={t('États affichés')}>
-          {KINDS.map(k => (
+          {STATUS_CHOICES.map(k => (
             <label key={k} className="menu-item check-item">
-              <input type="checkbox" checked={value.includes(k)} onChange={() => toggle(k)} />{t(KIND_LABEL[k])}
+              <input type="checkbox" checked={value.includes(k)} onChange={() => toggle(k)} />{t(STATUS_CHOICE_LABEL[k])}
             </label>
           ))}
           <button type="button" className="menu-item" disabled={!value.length} onClick={() => { onChange([]); setOpen(false) }}>{t('Tout afficher')}</button>
@@ -101,26 +94,8 @@ function range(view: View, anchor: Date): [Date, Date] {
   return [s, addDays(s, 7)]
 }
 
-/** Une vidéo au même moment sur plusieurs plateformes = un seul groupe. */
-type Group = Group_ & { key: string; items: CalendarItem[]; at: string; title: string | null }
-/** Version d'un Reel d'essai Instagram : les versions d'une même publication restent sur une seule ligne. */
-const isTrial = (x: CalendarItem) => x.kind === 'target' && (x.variant_of != null || !!(x.options as { trial?: unknown } | undefined)?.trial)
-function groupItems(list: CalendarItem[]): Group[] {
-  const out: Group[] = []
-  const at = new Map<string, number>()
-  for (const i of [...list].sort((a, b) => a.at.localeCompare(b.at))) {
-    const base = i.group || itemKey(i)
-    let k = base, n = at.get(k), round = 0
-    // Jamais deux vidéos du même compte dans un groupe ; regroupement par titre : 6 h d'écart au plus.
-    while (n !== undefined && (out[n].items.some(x => x.platform === i.platform && x.account_id === i.account_id && !(isTrial(x) && isTrial(i)))
-           || (base.startsWith('t') && Math.abs(new Date(i.at).getTime() - new Date(out[n].at).getTime()) > 6 * 3600e3))) {
-      k = `${base}#${++round}`; n = at.get(k)
-    }
-    if (n === undefined) { at.set(k, out.length); out.push({ key: k, items: [i], at: i.at, title: i.title || null }) }
-    else { const g = out[n]; g.items.push(i); if (!g.title && i.title) g.title = i.title }
-  }
-  return out.sort((a, b) => a.at.localeCompare(b.at))
-}
+/** Une vidéo au même moment sur plusieurs plateformes = un seul groupe (core/planning-calendar.ts → groupItems). */
+type Group = Group_
 function DayStats({ d }: { d: CalendarDay | undefined }) {
   if (!d || d.followers_delta == null || d.followers_delta === 0) return null
   return <span className="tiny strong"><Delta value={d.followers_delta} /> {t('abonnés')}</span>
@@ -149,22 +124,15 @@ export default function Planning() {
   const found = useLoad(s => (search ? getCalendar(s, addDays(new Date(), -365), addDays(new Date(), 180), search) : Promise.resolve(null)), [search])
   // Menu d'actions des cartes (« ⋯ », clic droit, clavier) : un seul ouvert à la fois ; planning relu après chaque action.
   const plan = usePlanningMenu({ onOpen: g => setOpenGroup(g as Group), onChanged: () => { cal.reload(); if (search) found.reload() } })
-  const filters = (list: CalendarItem[]) => byKind(list
-    .filter(i => !(i.kind === 'target' && i.status === 'CANCELLED'))
-    .filter(i => !platforms.length || platforms.includes(i.platform)), kind)
+  // Annulées masquées, plateformes cochées, puis états cochés (une publication entière si l'une de ses plateformes y est).
+  const filters = (list: CalendarItem[]) => filterByStatus(filterItems(list, platforms), kind)
   const results = useMemo(() => {
     if (!search || !found.data) return []
-    const m = new Map<string, CalendarItem[]>()
-    for (const i of filters(found.data.items)) { const k = dayKey(new Date(i.at)); m.set(k, [...(m.get(k) || []), i]) }
-    return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))   // la plus récente d'abord
+    return [...itemsByDay(filters(found.data.items)).entries()].sort((a, b) => b[0].localeCompare(a[0]))   // la plus récente d'abord
   }, [search, found.data, platforms, kind]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = filters(cal.data?.items || [])
-  const byDay = useMemo(() => {
-    const m = new Map<string, CalendarItem[]>()
-    for (const i of items) { const k = dayKey(new Date(i.at)); m.set(k, [...(m.get(k) || []), i]) }
-    return m
-  }, [items])
+  const byDay = useMemo(() => itemsByDay(items), [items])
   const stats = useMemo(() => new Map((cal.data?.days || []).map(d => [d.day, d])), [cal.data])
 
   const noAccount = useNoAccount()
@@ -190,10 +158,8 @@ export default function Planning() {
   const goToday = () => { setAnchor(new Date()); setSelected(dayKey(new Date())) }
   const togglePlatform = (p: Platform) => setPlatforms(ps => ps.includes(p) ? ps.filter(x => x !== p) : [...ps, p])
 
-  // Résumé de la période affichée.
-  const done = items.filter(i => !isPlanned(i))
-  const planned = items.filter(isPlanned)
-  const periodViews = done.reduce((s, i) => s + (i.kind === 'video' ? i.views || 0 : 0), 0)
+  // Résumé de la période affichée : publiées, vues, programmées (core/planning-calendar.ts).
+  const period = periodSummary(items)
   const periodFollowers = (cal.data?.days || []).reduce((s, d) => s + (d.followers_delta || 0), 0)
 
   const jump = (k: string) => setSelected(k)
@@ -290,10 +256,10 @@ export default function Planning() {
       )}
       {!search && cal.data && (
           <span className="tiny muted row" style={{ gap: '4px 14px' }}>
-            <span><b className="num" style={{ color: 'var(--text)' }}>{done.length}</b> {done.length > 1 ? t('publiées') : t('publiée')}</span>
-            {periodViews > 0 && <span><b className="num" style={{ color: 'var(--text)' }}>{short(periodViews)}</b> {t('vues')}</span>}
+            <span><b className="num" style={{ color: 'var(--text)' }}>{period.done}</b> {period.done > 1 ? t('publiées') : t('publiée')}</span>
+            {period.views > 0 && <span><b className="num" style={{ color: 'var(--text)' }}>{short(period.views)}</b> {t('vues')}</span>}
             {periodFollowers !== 0 && <span><Delta value={periodFollowers} /> {t('abonnés')}</span>}
-            <span><b className="num" style={{ color: 'var(--text)' }}>{planned.length}</b> {planned.length > 1 ? t('programmées') : t('programmée')}</span>
+            <span><b className="num" style={{ color: 'var(--text)' }}>{period.planned}</b> {period.planned > 1 ? t('programmées') : t('programmée')}</span>
           </span>
         )}
       {/* Aucune publication du tout : une semaine type, sous l'en-tête du calendrier (le calendrier reste visible). */}

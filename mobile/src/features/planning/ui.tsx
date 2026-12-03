@@ -3,15 +3,15 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import * as Haptics from 'expo-haptics'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppState, Platform as RNPlatform, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
-import { PLATFORM_LABEL, type CalendarItem, type Group } from '../../lib/api'
+import { isRisky, PLATFORM_LABEL, type CalendarItem, type Group } from '../../lib/api'
 import { fmtTime, short } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
 import { Card, Icon, PlatformLogo, Row, Txt, groupHex } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
-import { daySlots, earliestSlot, toSlot } from './compose'
-import { can } from '../../lib/platforms'
-import { isTrial, PILL_LABEL, pillOf, rowNote, rowSide, shortTitle, type Pill, type PlanGroup } from './calendar'
-import { rowBadge } from './menu'
+import { daySlots, earliestSlot, toSlot } from '../../core/compose-dates.ts'
+import { kindBadge } from '../../core/planning-actions.ts'
+import { isTrialItem } from '../../core/planning-calendar.ts'
+import { PILL_LABEL, pillOf, rowNote, rowSide, shortTitle, type Pill, type PlanGroup } from './calendar'
 
 const label = (p: CalendarItem['platform']) => PLATFORM_LABEL[p]
 
@@ -30,9 +30,9 @@ export function PlatformPill({ item, pill, withLabel = true }: { item: CalendarI
 }
 
 /** Œuvre protégée ou droits inconnus sur une des publications de la ligne. */
-const risky = (g: PlanGroup) => g.items.some(i => i.kind === 'target' && (i.rights === 'protected' || i.rights === 'unknown'))
+const risky = (g: PlanGroup) => g.items.some(i => i.kind === 'target' && isRisky(i.rights))
 
-/** Libellé accessible d'une ligne (comme rowLabel de calendar.ts, traduit). */
+/** Libellé accessible d'une ligne, traduit. */
 function rowA11y(g: PlanGroup, time: string, title: string, groupName?: string | null, nature?: string | null): string {
   const list = g.items.map(i => `${label(i.platform)} ${t(PILL_LABEL[pillOf(i)])}`).join(', ')
   const head = nature ? `${title} (${nature})` : title
@@ -52,11 +52,10 @@ export function PlanRow({ g, group, onPress, onMenu }: { g: PlanGroup; group: Gr
   const side = rowSide(g, short)
   const note = rowNote(g, label)
   // Reels d'essai (plateformes `trials` du registre partagé) : une seule pastille, avec le nombre de versions.
-  const isTrialOf = (i: CalendarItem) => can(i.platform, 'trials') && isTrial(i)
-  const trials = g.items.filter(isTrialOf)
+  const trials = g.items.filter(isTrialItem)
   // Nature (GET /calendar → post_kind) : « Image », « Texte », « Carrousel · 3 éléments » ; rien pour une vidéo.
-  const b = rowBadge(g)
-  const nature = b ? t(b.key, { n: b.n ?? '' }) : null
+  const b = kindBadge(g.items)
+  const nature = b ? t(b.badge, { n: b.n ?? '' }) : null
   const press = () => { Haptics.selectionAsync().catch(() => {}); onPress() }
   return (
     <Pressable onPress={press} onLongPress={onMenu} delayLongPress={350} accessibilityRole="button"
@@ -75,7 +74,7 @@ export function PlanRow({ g, group, onPress, onMenu }: { g: PlanGroup; group: Gr
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <Txt bold numberOfLines={1}>{risky(g) ? '⚠️ ' : ''}{title}</Txt>
         <Row gap={5} wrap>
-          {g.items.filter(i => !isTrialOf(i) || i === trials[0]).map(i => <PlatformPill key={`${i.kind}-${i.id}`} item={i} />)}
+          {g.items.filter(i => !isTrialItem(i) || i === trials[0]).map(i => <PlatformPill key={`${i.kind}-${i.id}`} item={i} />)}
           {trials.length > 1 ? <Txt size={12} bold color={c.accent}>{t('essai ×{n}', { n: trials.length })}</Txt> : null}
           {nature ? (
             <View style={{ paddingHorizontal: 8, height: 26, borderRadius: 999, justifyContent: 'center', backgroundColor: c.surface2 }}>

@@ -12,6 +12,7 @@ import { Platform } from 'react-native'
 import { API_URL, ApiError, currentDevice } from './http'
 import { FEATURES } from './features'
 import { getLang, t } from './i18n'
+import { apiHeaders } from '../core/api-base.ts'
 
 export type PushPrefs = { published: boolean; failed: boolean; draft: boolean; comments: boolean; storage?: boolean; messages?: boolean
   /** Par compte : « instagram:9:messages » = false (coupé sur ce téléphone). */
@@ -38,7 +39,8 @@ async function api<T>(method: 'GET' | 'PUT', body?: Record<string, unknown>): Pr
   if (!token) throw new ApiError(401, t('Connectez-vous.'))
   const url = `${API_URL}/api/cm/mobile/push` + (method === 'GET' ? `?refresh_token=${encodeURIComponent(token)}` : '')
   const res = await fetch(url, {
-    method, credentials: 'omit', headers: { 'Content-Type': 'application/json', 'X-Chapote-Lang': getLang() },
+    // Jeton de l'appareil dans l'adresse ou le corps, sans X-Chapote-App (comme avant la mise en commun).
+    method, credentials: 'omit', headers: { 'Content-Type': 'application/json', ...apiHeaders(getLang()) },
     body: method === 'PUT' ? JSON.stringify({ refresh_token: token, locale: getLang(), ...body }) : undefined,
   })
   if (!res.ok) throw new ApiError(res.status, t('Réglage des notifications impossible'))

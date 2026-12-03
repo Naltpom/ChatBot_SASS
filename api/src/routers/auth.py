@@ -1,14 +1,16 @@
 """Auth dashboard : inscription perso/entreprise (+ invitations), login local,
-SSO Google, auto-login admin en dev, profil (nom, mdp), vérification souple de
+SSO Google et Apple, auto-login admin en dev, profil (nom, mdp), vérification souple de
 l'email + réinitialisation de mot de passe, appareils connectés (sessions révocables,
 services/auth_sessions.py)."""
 import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, EmailStr
-from sqlalchemy import select
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -22,6 +24,7 @@ from src.core.security import (
     decode_token,
     get_current_user,
     hash_password,
+    require_verified_session,
     user_has_2fa,
     verify_password,
 )
@@ -37,6 +40,7 @@ from src.models.user import (
     UserRegister,
 )
 from src.core.time import utcnow
+from src.models.apple_identity import AppleIdentity, AppleUsedToken
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmMobileDevice
 from src.services import auth_sessions, cm_journeys, cm_provisional
@@ -54,6 +58,15 @@ from src.services.email_service import (
     send_org_member_email,
 )
 from src.i18n import LANG
+from src.services.apple_oauth import (
+    AppleAuthError,
+    AppleNotConfigured,
+    exchange_code,
+    revoke_refresh_token,
+    token_digest,
+    verify_apple_id_token,
+)
+from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.google_oauth import GoogleAuthError, verify_google_id_token
 from src.services.org_service import consume_invitations
 from src.services.rate_limit import auth_limiter, password_reset_email_limiter
@@ -289,6 +302,7 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
     await cm_provisional.release_unproven_claim(db, email)
     user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
     created = user is None
+    adopted = False
     if user is None:
         # Création perso : aucune org, aucun membership (cf. register perso). Pas
         # de mot de passe utilisable -> on hash un secret aléatoire (la colonne
@@ -300,7 +314,7 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
         user = User(email=email, hashed_password=hash_password(secrets.token_urlsafe(32)),
                     name=name, auth_source="google", avatar_url=avatar, email_verified=True)
         db.add(user)
-        await db.flush()
+        await _flush_or_conflict(db)
         # Un nouvel arrivant peut avoir des invitations d'équipe en attente.
         await consume_invitations(db, user)
     elif not user.is_active:
@@ -312,11 +326,11 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
             # Anti pre-hijacking : un attaquant a pu créer ce compte avec l'email
             # de la victime + SON mot de passe avant qu'elle ne se connecte.
             # Google vient de prouver que l'appelant contrôle la boîte mail ->
-            # on adopte le compte en SSO Google et on invalide la connexion par
-            # mot de passe (remplacé par un secret aléatoire : l'éventuel mot de
-            # passe posé par l'attaquant cesse de fonctionner).
-            user.auth_source = "google"
-            user.hashed_password = hash_password(secrets.token_urlsafe(32))
+            # on adopte le compte en SSO Google (voir _adopt : mot de passe
+            # invalidé, facteurs posés sans adresse prouvée effacés, et plus bas
+            # toutes les sessions déjà ouvertes fermées).
+            await _adopt(db, user, "google")
+            adopted = True
         if not user.avatar_url:
             # Backfill ponctuel : on récupère la photo une seule fois (compte créé
             # avant cette feature, ou avatar vide). Pas à chaque login -> évite
@@ -325,12 +339,163 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
             user.avatar_url = await fetch_and_store_avatar(claims.get("picture"))
 
     user.last_login = utcnow()
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Deux premières connexions simultanées avec la même adresse (users.email unique) : la seconde réessaie.
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Connexion déjà en cours : réessayez.")
+    if adopted:
+        await auth_sessions.revoke_others(db, user.id, None)
     await db.refresh(user)
     if created:
         await cm_journeys.apply_signup_marker(db, user, request, response)
     # 2FA active (même via SSO Google) -> challenge avant pose du cookie.
     return await _login(db, user, request, response, method="google", signup=created)
+
+
+# Comptes sans mot de passe local utilisable (secret aléatoire) : la connexion passe par le fournisseur.
+SSO_SOURCES = ("google", "apple")
+
+
+async def _flush_or_conflict(db: AsyncSession) -> None:
+    """flush d'une création de compte : deux premières connexions simultanées avec la même adresse (users.email
+    unique) donnent 409 « réessayez », pas une erreur 500."""
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Connexion déjà en cours : réessayez.")
+
+
+async def _adopt(db: AsyncSession, user: User, source: str) -> None:
+    """Anti pre-hijacking : Google ou Apple vient de prouver que l'appelant contrôle l'adresse d'un compte à mot de
+    passe, qu'un autre a pu créer avant lui. Le compte passe au fournisseur et son mot de passe est remplacé par un
+    secret aléatoire. Si l'adresse n'avait jamais été prouvée, l'auteur du compte n'était peut-être pas son titulaire :
+    la double authentification et les clés qu'il a posées sont effacées aussi (sinon il garderait la main, et le
+    titulaire buterait sur SON code). L'appelant ferme ensuite toutes les sessions déjà ouvertes (revoke_others),
+    une fois le commit fait."""
+    from src.models.cm_mobile import CmBiometricKey
+
+    user.auth_source = source
+    user.hashed_password = hash_password(secrets.token_urlsafe(32))
+    if not user.email_verified:
+        user.totp_enabled, user.totp_secret, user.twofa_recovery = False, None, None
+        for cred in (await db.execute(select(WebAuthnCredential).where(
+                WebAuthnCredential.user_id == user.id))).scalars().all():
+            await db.delete(cred)
+        for key in (await db.execute(select(CmBiometricKey).where(
+                CmBiometricKey.user_id == user.id, CmBiometricKey.revoked_at.is_(None)))).scalars().all():
+            key.revoked_at = utcnow()
+        user.email_verified = True
+
+
+class AppleAuthPayload(BaseModel):
+    id_token: str = Field(min_length=1, max_length=4096)   # jeton d'identité (JWT) donné par Apple
+    nonce: str = Field(min_length=16, max_length=200)      # nonce BRUT : Apple a reçu son SHA-256
+    # Nom donné par Apple à la toute première autorisation seulement (ni le jeton ni les connexions suivantes ne
+    # le contiennent) : l'app et le site le transmettent tel quel quand ils l'ont.
+    name: Optional[str] = Field(default=None, max_length=200)
+    # Code d'autorisation (usage unique, 5 minutes) : échangé contre un jeton de rafraîchissement, gardé chiffré
+    # pour révoquer l'accès chez Apple quand la personne supprime son compte. Absent d'un client plus ancien.
+    authorization_code: Optional[str] = Field(default=None, max_length=1024)
+
+
+@router.post("/apple", response_model=UserOut)
+async def apple_login(body: AppleAuthPayload, request: Request, response: Response,
+                      db: AsyncSession = Depends(get_db)):
+    """« Se connecter avec Apple » (app iOS et site), même suite que Google : session, 2FA, appareil de
+    confiance, marqueur de parcours d'inscription. Identité = `sub` Apple (table apple_identities), seule clé
+    stable : l'adresse peut être un relais privé et le nom n'arrive qu'une fois.
+
+    `sub` inconnu : rapprochement par e-mail EXACTEMENT comme Google (adresse vérifiée par Apple obligatoire ;
+    un compte à mot de passe est adopté et son mot de passe invalidé, anti pre-hijacking), sinon compte PERSO
+    créé. Chaque jeton n'ouvre qu'une session (apple_used_tokens). Le code d'autorisation, s'il est donné, est
+    échangé contre un jeton de rafraîchissement gardé pour la révocation (DELETE /me). 503 tant qu'aucune audience
+    Apple n'est configurée (APPLE_CLIENT_IDS / APPLE_WEB_SERVICE_ID)."""
+    await _check_auth_rate(request)
+    try:
+        claims = await verify_apple_id_token(body.id_token, body.nonce)
+    except AppleNotConfigured as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e))
+    except AppleAuthError as e:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
+
+    sub = str(claims["sub"])
+    email = (claims.get("email") or "").lower().strip() or None
+    proven = email if (email and claims["email_verified"]) else None
+    ident = (await db.execute(select(AppleIdentity).where(AppleIdentity.sub == sub))).scalar_one_or_none()
+    created = adopted = False
+    try:
+        if ident is not None:
+            user = await db.get(User, ident.user_id)
+            if user is None or not user.is_active:
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "Compte désactivé")
+            if await cm_provisional.is_provisional(db, user.id):
+                raise HTTPException(status.HTTP_403_FORBIDDEN, cm_provisional.LOGIN_REFUSED)
+            if proven:
+                ident.email, ident.is_private_email = proven, claims["is_private_email"]
+        else:
+            if not proven:
+                # Ni compte relié ni adresse prouvée : rien pour rattacher ou créer un compte sans risque.
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                    "Apple n'a pas transmis d'adresse e-mail vérifiée : connectez-vous avec votre e-mail.")
+            # Même politique que Google, pas à pas (google_login).
+            await cm_provisional.release_unproven_claim(db, proven)
+            user = (await db.execute(select(User).where(User.email == proven))).scalar_one_or_none()
+            created = user is None
+            if user is None:
+                # Relais privé : la partie avant le @ est une suite de lettres au hasard, pas un nom.
+                fallback = "Apple" if claims["is_private_email"] else proven.split("@")[0]
+                name = (body.name or "").strip()[:120] or fallback
+                user = User(email=proven, hashed_password=hash_password(secrets.token_urlsafe(32)),
+                            name=name, auth_source="apple", email_verified=True)
+                db.add(user)
+                await db.flush()   # users.email unique : une connexion simultanée lève ici (409 plus bas)
+                await consume_invitations(db, user)
+            elif not user.is_active:
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "Compte désactivé")
+            elif await cm_provisional.is_provisional(db, user.id):
+                raise HTTPException(status.HTTP_403_FORBIDDEN, cm_provisional.LOGIN_REFUSED)
+            elif user.auth_source not in SSO_SOURCES:
+                # Anti pre-hijacking (comme Google, voir _adopt). Un compte Google le reste.
+                await _adopt(db, user, "apple")
+                adopted = True
+            ident = AppleIdentity(user_id=user.id, sub=sub, email=proven, is_private_email=claims["is_private_email"])
+            db.add(ident)
+
+        # Jeton à usage unique : la même requête rejouée (jeton + nonce brut) n'ouvre pas une seconde session.
+        now = utcnow()
+        await db.execute(delete(AppleUsedToken).where(AppleUsedToken.expires_at < now))
+        db.add(AppleUsedToken(digest=token_digest(body.id_token),
+                              expires_at=datetime.fromtimestamp(int(claims["exp"]), timezone.utc).replace(tzinfo=None)))
+        try:
+            await db.flush()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Jeton Apple déjà utilisé")
+
+        # Jeton de rafraîchissement, pour révoquer l'accès chez Apple à la suppression du compte : demandé une
+        # fois (et de nouveau si on n'en a pas), jamais bloquant.
+        if body.authorization_code and not ident.refresh_token:
+            refresh = await exchange_code(body.authorization_code, claims["aud"])
+            if refresh:
+                ident.refresh_token, ident.client_id = encrypt_secret(refresh), claims["aud"]
+        ident.last_login_at = now
+        user.last_login = now
+        await db.commit()
+    except IntegrityError:
+        # Deux premières connexions simultanées du même identifiant Apple ou de la même adresse : la seconde réessaie.
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Connexion déjà en cours : réessayez.")
+    if adopted:
+        # Sessions, téléphones et appareils de confiance ouverts avant l'adoption : fermés (ce navigateur n'en a
+        # pas encore, sa session s'ouvre juste après).
+        await auth_sessions.revoke_others(db, user.id, None)
+    await db.refresh(user)
+    if created:
+        await cm_journeys.apply_signup_marker(db, user, request, response)
+    return await _login(db, user, request, response, method="apple", signup=created)
 
 
 @router.post("/dev-login", response_model=UserOut)
@@ -361,6 +526,80 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
 @router.get("/me", response_model=UserOut)
 async def me(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await _user_out(db, user)
+
+
+# ---------- Suppression du compte ----------
+
+# Adresse des demandes sur les données personnelles (politique de confidentialité, shared/cm-core/account-deletion.ts).
+PRIVACY_EMAIL = "rgpd@chapote.fr"
+# Compte Google ou Apple (pas de mot de passe à redemander) : la session doit avoir été ouverte il y a peu.
+DELETE_REAUTH_WINDOW = timedelta(minutes=15)
+DELETE_PURGE_DAYS = 7
+
+
+class DeleteAccountBody(BaseModel):
+    password: Optional[str] = Field(default=None, max_length=200)   # comptes à mot de passe seulement
+
+
+async def _session_opened_at(db: AsyncSession, request: Request) -> Optional[datetime]:
+    """Heure de la connexion qui a ouvert la session de cette requête : session du navigateur (sid) ou appareil de
+    l'app (did). None si on ne sait pas (ancien jeton) : traité comme une connexion trop ancienne."""
+    claims = auth_sessions.session_claims(request) or {}
+    if claims.get("sid"):
+        row = (await db.execute(select(UserSession).where(UserSession.sid == claims["sid"]))).scalar_one_or_none()
+        return row.created_at if row is not None else None
+    if claims.get("did"):
+        dev = await db.get(CmMobileDevice, int(claims["did"]))
+        return dev.created_at if dev is not None else None
+    return None
+
+
+@router.delete("/me")
+async def delete_me(request: Request, response: Response, body: Optional[DeleteAccountBody] = None,
+                    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """« Supprimer mon compte » depuis le site ou l'app (règle 5.1.1(v) de l'App Store : la suppression se lance
+    dans l'app, pas par un e-mail). Revérification d'abord : mot de passe pour un compte local, connexion de moins
+    de 15 minutes pour un compte Google ou Apple, et second facteur si la session ne vient que d'un appareil de
+    confiance (require_verified_session). Puis, tout de suite : compte désactivé, accès révoqué chez Apple (exigé
+    par Apple), identités Apple retirées, toutes les sessions, téléphones et appareils de confiance fermés. L'équipe
+    est prévenue à l'adresse RGPD et efface les données sous 7 jours (users.deletion_requested_at)."""
+    await _check_auth_rate(request)   # anti-bruteforce du mot de passe
+    if user.is_superadmin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "Compte administrateur : écrivez à l'équipe pour le supprimer.")
+    await require_verified_session(request, db, user)
+    if user.auth_source in SSO_SOURCES:
+        opened = await _session_opened_at(db, request)
+        if opened is None or utcnow() - opened > DELETE_REAUTH_WINDOW:
+            raise HTTPException(status.HTTP_403_FORBIDDEN,
+                                "Pour confirmer, déconnectez-vous puis reconnectez-vous, et recommencez dans les 15 minutes.")
+    elif not body or not body.password or not verify_password(body.password, user.hashed_password):
+        # 403 et non 401 : une faute de frappe ne doit pas déconnecter (comme change_password).
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Mot de passe incorrect")
+
+    revoked = kept = 0
+    for ident in (await db.execute(select(AppleIdentity).where(AppleIdentity.user_id == user.id))).scalars().all():
+        token = decrypt_secret(ident.refresh_token)
+        if token and await revoke_refresh_token(token, ident.client_id or ""):
+            revoked += 1
+        elif ident.refresh_token:
+            kept += 1   # Apple injoignable : noté pour l'équipe, qui révoque à la main avant d'effacer
+        await db.delete(ident)
+    now = utcnow()
+    user.is_active = False
+    user.deletion_requested_at = now
+    await db.commit()
+    await auth_sessions.revoke_others(db, user.id, None)
+    clear_auth_cookie(response)
+    send_account_email(
+        [PRIVACY_EMAIL], f"Suppression de compte demandée : {user.email}",
+        f"Compte n° {user.id} ({user.email}, connexion : {user.auth_source}) : suppression demandée le "
+        f"{now:%d/%m/%Y à %H:%M} UTC depuis {app_from_request(request) or 'un client inconnu'}.\n"
+        f"Compte désactivé et appareils déconnectés. Données à effacer avant le "
+        f"{now + timedelta(days=DELETE_PURGE_DAYS):%d/%m/%Y}.\n"
+        f"Apple : {revoked} accès révoqué(s)" + (f", {kept} à révoquer à la main." if kept else "."),
+        error_label="suppression de compte")
+    return {"deleted": True, "purge_within_days": DELETE_PURGE_DAYS}
 
 
 # ---------- Profil ----------
@@ -399,6 +638,9 @@ async def change_password(body: PasswordChange, request: Request,
     Déconnecte tous les AUTRES appareils (sessions, téléphones, appareils de confiance) ;
     celui-ci reste connecté."""
     await _check_auth_rate(request)  # anti-bruteforce du mot de passe actuel
+    if user.auth_source == "apple":
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "Compte géré par Apple : la connexion passe par Apple, sans mot de passe local")
     if user.auth_source != "local":
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             "Compte géré par Google : la connexion passe par Google, sans mot de passe local")

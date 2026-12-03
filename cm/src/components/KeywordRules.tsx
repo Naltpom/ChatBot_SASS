@@ -15,7 +15,7 @@ import {
   type KeywordSend, type RefKey, type RefKind,
 } from '../api'
 import { getFlags, type Flag } from '../api/etiquettes'
-import { byVideo, CommentCard } from './CommentCard'
+import { CommentCard } from './CommentCard'
 import { flagLabel, useFlagsOn } from './Flags'
 import { keywordStateText } from './keyword-text'
 import { LiveCount } from './list'
@@ -24,6 +24,9 @@ import { useSession } from '../session'
 import { can } from '../platforms'
 import { accountKey, drawerChoices } from '../core/accounts.ts'
 import { insertKey, PSEUDO, refKeyError, refKeysOf, unknownRefs } from '../core/references.ts'
+import {
+  byVideo, cleanVariants, KEYWORD_MAX_WORDS, KEYWORD_MESSAGE_MAX, KEYWORD_PUBLIC_MAX, parseWords, ruleName, type CommentGroup,
+} from '../core/comments.ts'
 import { fmtDateTime } from '../format'
 import { t } from '../i18n'
 
@@ -32,8 +35,6 @@ export function useRefsOn(): boolean {
   return useSession().config?.features?.references === true
 }
 
-/** Mots par règle (api : services/cm_keywords.MAX_WORDS). */
-const MAX_WORDS = 80
 const KIND_LABEL: Record<RefKind, string> = { url: 'Lien', text: 'Texte' }
 
 /** Erreurs connues de l'API des références et des mots-clés, dans la langue de l'interface. */
@@ -126,10 +127,11 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [preview, setPreview] = useState(false)
-  const list = words.split(/[,;\n]/).map(w => w.trim()).filter(Boolean)
-  const msgs = messages.map(m => m.trim()).filter(Boolean)
-  const pubs = publics.map(m => m.trim()).filter(Boolean)
-  const pubsNew = publicsNew.map(m => m.trim()).filter(Boolean)
+  // Mots et variantes lus comme dans l'app (core/comments.ts).
+  const list = parseWords(words)
+  const msgs = cleanVariants(messages)
+  const pubs = cleanVariants(publics)
+  const pubsNew = cleanVariants(publicsNew)
   const texts = [...msgs, ...pubs, ...pubsNew]
   const usesRefs = refKeysOf(texts).length > 0
   const hadRefs = (rule.references?.length ?? 0) > 0
@@ -167,7 +169,7 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
     <form className="card col" style={{ gap: 14 }} onSubmit={async e => {
       e.preventDefault()
       if (!list.length && !flags.length) return setErr(flagCatalog ? t('Écrivez au moins un mot ou choisissez une étiquette.') : t('Écrivez au moins un mot.'))
-      if (list.length > MAX_WORDS) return setErr(t('{n} mots au plus par mot-clé.', { n: MAX_WORDS }))
+      if (list.length > KEYWORD_MAX_WORDS) return setErr(t('{n} mots au plus par mot-clé.', { n: KEYWORD_MAX_WORDS }))
       if (!msgs.length) return setErr(t('Écrivez le message privé.'))
       const unknown = refsOn && refsReady ? unknownRefs(texts, refKeys.map(k => k.key)) : []
       if (unknown.length) return setErr(t('Référence inconnue : {key}. Créez-la dans « Références » ou corrigez le message.', { key: `{${unknown[0]}}` }))
@@ -222,12 +224,12 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
                 hint={refsOn
                   ? t('{pseudo} = la personne ; {url_music}… = valeur de la publication (Références) : sans valeur, rien n’est envoyé. Plusieurs variantes : une est tirée au hasard pour chaque personne.')
                   : t('{pseudo} = la personne. Plusieurs variantes : une est tirée au hasard pour chaque personne.')}
-                items={messages} onChange={setMessages} max={1000} rows={3} onFocusArea={focusOn('messages')} />
+                items={messages} onChange={setMessages} max={KEYWORD_MESSAGE_MAX} rows={3} onFocusArea={focusOn('messages')} />
       <Variants label={t('Réponse publique sous le commentaire')} hint={t('Par exemple « @{pseudo} regarde tes messages ! ». Envoyée après le message privé, à une personne qui vous a déjà écrit.')}
-                items={publics} onChange={setPublics} max={300} rows={2} optional onFocusArea={focusOn('publics')} />
+                items={publics} onChange={setPublics} max={KEYWORD_PUBLIC_MAX} rows={2} optional onFocusArea={focusOn('publics')} />
       <Variants label={t('Réponse publique pour un premier contact')}
                 hint={t('La personne ne vous a jamais écrit : Instagram range votre message dans ses « demandes de messages ». Dites-lui d’y regarder. Vide : la réponse ci-dessus.')}
-                items={publicsNew} onChange={setPublicsNew} max={300} rows={2} optional onFocusArea={focusOn('publicsNew')} />
+                items={publicsNew} onChange={setPublicsNew} max={KEYWORD_PUBLIC_MAX} rows={2} optional onFocusArea={focusOn('publicsNew')} />
       <fieldset className="col" style={{ gap: 2 }}>
         <legend>{t('Où ce mot-clé s’applique')}</legend>
         <p className="tiny muted" style={{ margin: '0 0 4px' }}>{t('Seulement sur ces comptes : un « beta » écrit sous une vidéo d’un autre compte ne déclenche rien. Un groupe suit ses comptes, y compris ceux ajoutés plus tard.')}</p>
@@ -349,9 +351,9 @@ function Peek({ label, items, empty }: { label: string; items: string[]; empty?:
   )
 }
 
-/** Ce qui déclenche une règle, en mots : ses mots, sinon ses étiquettes. */
-const ruleName = (rule: KeywordRule, catalog: Flag[] | null) =>
-  (rule.words.length ? rule.words : (rule.flags || []).map(k => flagName(k, catalog))).join(', ')
+/** Ce qui déclenche une règle, en mots : ses mots, sinon ses étiquettes par leur nom (catalogue) ; règle commune avec
+ *  l'app (core/comments.ts → ruleName). */
+const nameOf = (rule: KeywordRule, catalog: Flag[] | null) => ruleName(rule, k => flagName(k, catalog))
 
 function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAccounts, editGroups, refKeys, refsReady, flagCatalog, selected, onSelect, onChanged }: {
   org: number | null; rule: KeywordRule; canEdit: boolean; igAccounts: Account[]; groups: Group[]
@@ -373,7 +375,7 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
     ...rule.accounts.map(k => igAccounts.find(a => accountKey(a) === k)).filter(Boolean).map(a => a!.name || a!.username || ''),
   ]
   return (
-    <section className={`card col${selected ? ' kw-on' : ''}`} style={{ gap: 8 }} aria-label={t('Mot-clé {w}', { w: ruleName(rule, flagCatalog) })}>
+    <section className={`card col${selected ? ' kw-on' : ''}`} style={{ gap: 8 }} aria-label={t('Mot-clé {w}', { w: nameOf(rule, flagCatalog) })}>
       <div className="row-nw" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <span className="row-nw grow" style={{ gap: 6, flexWrap: 'wrap' }}>
           {rule.words.map(w => <span key={w} className="chip chip-sm chip-tag">{w}</span>)}
@@ -507,7 +509,7 @@ function People({ org, rule, canEdit, flagCatalog }: { org: number | null; rule:
   const rows = (people || []).filter(p => !done.includes(p.id))
   return (
     <section className="col" style={{ gap: 10 }} aria-label={t('Personnes à contacter')}>
-      <h2 style={{ fontSize: 17, margin: '8px 0 0' }}>{t('À contacter pour « {w} »', { w: ruleName(rule, flagCatalog) })}</h2>
+      <h2 style={{ fontSize: 17, margin: '8px 0 0' }}>{t('À contacter pour « {w} »', { w: nameOf(rule, flagCatalog) })}</h2>
       <p className="tiny muted" style={{ margin: 0 }}>
         {t('Ceux qui ont écrit le mot et n’ont pas encore reçu de message. Réponse privée possible 7 jours après le commentaire ; sinon copiez le message et ouvrez la conversation Instagram.')}
       </p>
@@ -527,10 +529,10 @@ function People({ org, rule, canEdit, flagCatalog }: { org: number | null; rule:
 }
 
 function VideoGroup({ g, canEdit, onChanged, template }: {
-  g: ReturnType<typeof byVideo>[number]; canEdit: boolean; template: string; onChanged: (id: number, c: Comment | null) => void
+  g: CommentGroup; canEdit: boolean; template: string; onChanged: (id: number, c: Comment | null) => void
 }) {
-  const fresh = g.items.filter(c => c.status === 'new').length
-  const plats = [...new Set(g.items.map(c => PLATFORM_LABEL[c.platform]))].join(', ')
+  const fresh = g.fresh
+  const plats = g.platforms.map(p => PLATFORM_LABEL[p]).join(', ')
   const head = (
     <>
       {g.thumb ? <img className="cgroup-thumb" src={g.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="cgroup-thumb" aria-hidden="true" />}
@@ -546,7 +548,7 @@ function VideoGroup({ g, canEdit, onChanged, template }: {
       {g.videoId ? <Link className="cgroup-head" to={`/videos/${g.videoId}`}>{head}</Link> : <div className="cgroup-head">{head}</div>}
       {/* Message rendu par le serveur ({pseudo} sans @, références de la publication) ; serveur plus ancien : le modèle. */}
       {g.items.map(c => <CommentCard key={c.id} c={c} canEdit={canEdit} onChanged={n => onChanged(c.id, n)}
-                                     template={c.message !== undefined ? c.message ?? '' : template} missingRefs={c.missing_refs} />)}
+                                     template={c.message !== undefined ? c.message ?? '' : template} />)}
     </section>
   )
 }
@@ -562,7 +564,7 @@ function References({ org, canEdit, keys, error, rules, flagCatalog, onChanged }
   const [editing, setEditing] = useState<number | null>(null)
   const [confirm, setConfirm] = useState<number | null>(null)
   const [err, setErr] = useState('')
-  const ruleNames = (ids: number[]) => ids.map(id => rules.find(r => r.id === id)).filter(Boolean).map(r => ruleName(r!, flagCatalog))
+  const ruleNames = (ids: number[]) => ids.map(id => rules.find(r => r.id === id)).filter(Boolean).map(r => nameOf(r!, flagCatalog))
   return (
     <section className="card col" style={{ gap: 10 }} aria-labelledby="kw-refs">
       <div className="row-nw" style={{ gap: 8, alignItems: 'center' }}>

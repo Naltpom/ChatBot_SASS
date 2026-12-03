@@ -23,15 +23,15 @@ import { short } from '../format'
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
 import {
-  accountKey, applyFilter, bulkTargets, connectChoices, connectEnabled, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
+  accountKey, applyFilter, bulkTargets, canAddToGroup, connectChoices, connectEnabled, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Filter, type Section,
 } from './accounts-logic'
 import { patchNotifSettings } from '../api/notifications'
 import { GiveAccessSheet } from '../components/groups'
 import type { ManagedGroup } from '../api/partage'
 import { AccountSheet } from './AccountSheet'
-import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
-import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from './reconnect-logic'
+import { AddToGroupSheet, ReconnectPanel } from './AccountsBulk'
+import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../core/reconnect.ts'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { CM_PLATFORMS, upgradeOf } from '../platforms'
 import './accounts.css'
@@ -71,7 +71,7 @@ export default function Accounts() {
   const bulk = bulkTargets(selected, all)
   const toReconnect = all.filter(needsReconnect)
 
-  // Reconnexion en lot (reconnect-logic.ts) : la file survit aux allers-retours chez la plateforme (sessionStorage).
+  // Reconnexion en lot (core/reconnect.ts) : la file survit aux allers-retours chez la plateforme (sessionStorage).
   // Chaque relecture des comptes la met à jour ; la première après l'arrivée sur la page compte comme un retour.
   const [queue, setQueueState] = useState<ReconnectQueue | null>(() => loadQueue())
   const setQueue = (q: ReconnectQueue | null) => { saveQueue(q); setQueueState(q) }

@@ -52,10 +52,3 @@ export function relativeLevel(points: RetentionPoint[]): 'above' | 'average' | '
   const m = vals.reduce((a, b) => a + b, 0) / vals.length
   return m >= 0.6 ? 'above' : m <= 0.4 ? 'below' : 'average'
 }
-
-/** Durée en « 1 min 05 » / « 42 s ». */
-export function fmtSeconds(s: number | null | undefined): string {
-  if (s == null || !isFinite(s)) return '—'
-  const t = Math.round(s)
-  return t >= 60 ? `${Math.floor(t / 60)} min ${String(t % 60).padStart(2, '0')}` : `${t} s`
-}

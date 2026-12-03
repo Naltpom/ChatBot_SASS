@@ -2,9 +2,10 @@
 // et ouvre la bonne page au clic. Abonnement : clé publique du serveur (null = désactivé sur Chapote). Ce qui
 // prévient (par type, par compte) se règle pour la personne, page Réglages → Notifications ; ici, seulement
 // l'abonnement de ce navigateur (« Recevoir ici »). La langue affichée (« Automatique » comprise) part avec
-// l'en-tête X-Chapote-Lang de chaque appel : notifications et e-mails la reprennent.
+// l'en-tête de langue de chaque appel (X-Chapote-Lang, core/api-base.ts → LANG_HEADER) : notifications et e-mails la reprennent.
 import { deleteWebPush, getWebPushKey, putWebPush } from './api/notifications'
 import { t } from './i18n'
+import { b64urlToBytesStrict } from './core/base64url.ts'
 
 const SW_URL = '/sw-push.js'
 
@@ -13,11 +14,8 @@ export const pushSupported = () =>
 
 export const pushPermission = (): NotificationPermission => (pushSupported() ? Notification.permission : 'denied')
 
-function keyBytes(b64: string): Uint8Array {
-  const pad = '='.repeat((4 - (b64.length % 4)) % 4)
-  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'))
-  return Uint8Array.from(raw, c => c.charCodeAt(0))
-}
+// Clé publique du serveur (base64url) : décodage strict commun (core/base64url.ts), qui échoue comme atob sur une clé abîmée.
+const keyBytes = (b64: string): Uint8Array => b64urlToBytesStrict(b64)
 
 function sameKey(sub: PushSubscription, key: Uint8Array): boolean {
   const cur = sub.options?.applicationServerKey

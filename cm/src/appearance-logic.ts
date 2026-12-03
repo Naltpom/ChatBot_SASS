@@ -1,8 +1,8 @@
 // Règles des préférences d'affichage, sans navigateur (testées : appearance-logic.test.ts). La couleur et la
 // langue sont celles du compte ; le thème clair / sombre reste celui de l'appareil (jamais envoyé ni repris).
+import type { LangPref } from './core/i18n.ts'  // « system », « fr » ou « en » : type commun (core/i18n.ts)
 export type Palette = 'warm' | 'ocean' | 'forest'
 export type ThemePref = 'system' | 'light' | 'dark'
-export type LangPref = 'system' | 'fr' | 'en'
 export interface Appearance { palette: Palette; theme: ThemePref; language: LangPref; rev: number }
 /** Réponse de GET / PATCH /api/cm/profile (le champ `theme` qu'elle porte encore est ignoré). */
 export interface AccountPrefs { palette: Palette; language?: string | null; prefs_rev: number }

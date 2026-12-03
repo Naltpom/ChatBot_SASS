@@ -278,7 +278,30 @@ EN = {
     "Nom requis": "Name required",
     "Compte géré par Google : la connexion passe par Google, sans mot de passe local":
         "Account managed by Google: sign in with Google, there's no local password",
+    "Compte géré par Apple : la connexion passe par Apple, sans mot de passe local":
+        "Account managed by Apple: sign in with Apple, there's no local password",
+    "Connexion avec Apple non configurée": "Sign in with Apple isn't set up",
+    "Nonce manquant": "Missing nonce",
+    "Jeton Apple illisible": "Unreadable Apple token",
+    "Jeton Apple sans identifiant de clé": "Apple token without a key ID",
+    "Clé de signature Apple inconnue": "Unknown Apple signing key",
+    "Clés d'Apple injoignables : réessayez dans un instant": "Can't reach Apple's keys. Try again in a moment.",
+    "Jeton Apple invalide ({})": "Invalid Apple token ({})",
+    "Émetteur du jeton inattendu": "Unexpected token issuer",
+    "Jeton Apple émis pour une autre application": "Apple token issued for another app",
+    "Jeton Apple sans date d'expiration": "Apple token without an expiry date",
+    "Jeton Apple : nonce incorrect": "Apple token: wrong nonce",
+    "Jeton Apple déjà utilisé": "Apple token already used",
+    "Jeton Apple sans identifiant": "Apple token without an ID",
+    "Apple n'a pas transmis d'adresse e-mail vérifiée : connectez-vous avec votre e-mail.":
+        "Apple didn't share a verified email address. Sign in with your email.",
+    "Connexion déjà en cours : réessayez.": "Sign-in already in progress. Try again.",
+    "Compte administrateur : écrivez à l'équipe pour le supprimer.":
+        "Administrator account: write to the team to delete it.",
+    "Pour confirmer, déconnectez-vous puis reconnectez-vous, et recommencez dans les 15 minutes.":
+        "To confirm, sign out, sign back in, then try again within 15 minutes.",
     "Mot de passe actuel incorrect": "Current password is incorrect",
+    "Mot de passe incorrect": "Incorrect password",
     "Lien de confirmation invalide ou expiré": "Confirmation link is invalid or expired",
     "Si un compte existe pour cette adresse, un e-mail vient d'être envoyé.":
         "If an account exists for this address, an email has just been sent.",

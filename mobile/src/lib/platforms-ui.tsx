@@ -1,8 +1,8 @@
 // Registre des plateformes de l'app, partie écrans : ce qui a besoin de React Native pour chaque plateforme
 // (panneau d'options du Composer, mention légale, carte « Publication » de la fiche du compte, textes traduits du
-// choix des comptes). Les données pures (logo, couleurs, textes, règles du Composer) sont dans lib/platforms.ts,
-// testé avec Node ; une plateforme a une entrée dans chacun des deux fichiers (Record<Platform, …> : TypeScript
-// refuse un oubli).
+// choix des comptes). Les données pures (logo, couleurs, textes) sont dans lib/platforms.ts, testé avec Node, et
+// les règles du Composer, communes avec le site, dans core/composer.ts ; une plateforme a une entrée dans
+// lib/platforms.ts et ici (Record<Platform, …> : TypeScript refuse un oubli).
 import type { ComponentType, ReactElement } from 'react'
 import { Switch, Text, View } from 'react-native'
 import { setYoutubeAccount, PLATFORM_LABEL, type Account, type Config, type PostKind } from './api'
@@ -11,10 +11,15 @@ import { TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from './format'
 import { t } from './i18n'
 import { Row, Txt } from '../ui/kit'
 import { useTheme } from '../ui/theme'
-import { accKey, FB_FORMAT_LABEL, KIND_LABEL, THREADS_REPLY_LABEL, YT_PRIVACY } from '../features/planning/compose'
+import { accKey, type InstaOpts, type Opts } from '../features/planning/compose'
+import { KIND_LABEL } from '../core/compose-kinds.ts'
+import {
+  FB_FORMAT_LABEL, THREADS_REPLY_LABEL, YT_PRIVACY, tiktokBranded, type CreatorState, type FacebookOpts, type ThreadsOpts,
+  type TikTokOpts, type YouTubeOpts,
+} from '../core/composer.ts'
 import { openLink } from '../features/planning/media'
 import { FacebookPanel, InstaPanel, ThreadsPanel, TikTokPanel, YouTubePanel, type Common, type Media } from '../features/planning/Panels'
-import type { CreatorState, FacebookOpts, InstaOpts, Opts, Platform, ThreadsOpts, TikTokOpts, YouTubeOpts } from './platforms'
+import type { Platform } from './platforms'
 
 /** Ce que le Composer donne au panneau d'options d'un compte. */
 export interface PanelProps {
@@ -74,7 +79,7 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
   },
   threads: {
     detail: () => '',
-    summary: o => t('Réponses : {who}', { who: t(THREADS_REPLY_LABEL[(o as ThreadsOpts).replyControl] || 'Tout le monde').toLowerCase() }),
+    summary: o => t('Réponses : {who}', { who: t(THREADS_REPLY_LABEL[(o as ThreadsOpts).reply] || 'Tout le monde').toLowerCase() }),
     panel: p => <ThreadsPanel o={p.o as ThreadsOpts} busy={p.busy} set={p.set} common={p.common} kind={p.kind} max={p.config?.threads_text_max || 500}
       shareScope={!(p.account.missing_scopes || []).includes('threads_share_to_instagram')} />,
   },
@@ -88,7 +93,8 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
 /** TikTok : en publiant, on accepte ses règles (Music Usage Confirmation, et Branded Content Policy pour un contenu de marque). */
 function TikTokLegal({ accounts, opts }: { accounts: Account[]; opts: Record<string, Opts | undefined> }) {
   const { c } = useTheme()
-  const branded = accounts.some(a => { const o = opts[accKey(a)] as TikTokOpts | undefined; return o?.mode === 'direct' && o.commercial && o.branded })
+  // Même règle que le site (core/composer.ts) : publication directe, contenu commercial pour une marque tierce.
+  const branded = accounts.some(a => tiktokBranded(opts[accKey(a)] as TikTokOpts | undefined))
   return (
     <Txt size={12} muted>
       {t('En publiant, vous acceptez')}{' '}

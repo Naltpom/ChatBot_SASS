@@ -71,7 +71,10 @@ export function chipText(f: { label: string; value?: string | null }, label: str
 export const isUnconfirmed = (f: Pick<CommentFlag, 'source' | 'confirmed'>) => f.source === 'ai' && !f.confirmed
 
 // ---- Étiquettes système (posées par le serveur : services/cm_flags.py, `ensure_system_flags`)
-/** Libellé français et nom de la valeur de chaque étiquette système (clés de traduction côté projets). */
+/** Libellé français et nom de la valeur de chaque étiquette système (clés de traduction côté projets).
+ *  Leur anglais n'est que dans le dictionnaire du site (cm/src/i18n/en/etiquettes.ts, references.ts) : seul le site
+ *  affiche des étiquettes. Le jour où l'app appelle systemLabel, déplacer ces clés dans i18n-en-commentaires.ts : passées
+ *  par `tr(label)`, jamais par un appel littéral de t, elles resteraient en français sans que i18n:check le voie. */
 export const SYSTEM_FLAGS: Readonly<Record<string, { label: string; value_label?: string }>> = {
   remerciement: { label: 'Remerciement' },
   question: { label: 'Question' },

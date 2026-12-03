@@ -2,8 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  PLANNING_TEXTS, cardMetrics, confirmationOf, listNames, mediaPreview, namesOf, planningActions, refreshAction, resultMessage,
-  runSteps, stepsOf, subjectFromItems, textExcerpt, withPost, type ActionTarget, type PlanningSubject, type Step, type Translate,
+  PLANNING_TEXTS, cardMetrics, confirmationOf, execWith, hasMoreThanOpen, kindBadge, listNames, mediaPreview, namesOf, planningActions,
+  refreshAction, resultMessage, rightsOf, runSteps, stepsOf, subjectFromItems, textExcerpt, withPost,
+  type ActionTarget, type PlanningSubject, type Step, type Translate,
 } from './planning-actions.ts'
 
 // t de test : remplace {nom} comme le t des projets (le français est la langue source).
@@ -226,4 +227,60 @@ test('Mettre en brouillon : cibles programmées seulement, un seul appel avec le
   assert.equal(stepsOf(hold, null).length, 0)
   assert.ok(!planningActions(subject([tg(3, 'tiktok', 'FAILED')]), editor).some(a => a.id === 'hold'))
   assert.equal(confirmationOf(hold, s, (k, p) => k.replace('{platforms}', String(p?.platforms ?? '')))!.danger, false)
+})
+
+// --- branchement sur l'API, droits, menu, nature d'une carte (avant : planning-menu.ts du site, menu.ts de l'app) ---
+test('execWith : chaque étape appelle la bonne fonction d’API, DELETE et hold avec les cibles confirmées', async () => {
+  const calls: string[] = []
+  const rec = (name: string) => async (id: number, only?: readonly number[]) => { calls.push(`${name} ${id}${only ? ` [${only.join(',')}]` : ''}`) }
+  const exec = execWith({ cancelTarget: rec('cancel'), publishNow: rec('now'), publishedByHand: rec('hand'), deletePost: rec('delete'),
+    holdPost: rec('hold'), removePublished: rec('removePublished'), removeVideo: rec('removeVideo') })
+  const steps: Step[] = [{ op: 'cancel', id: 1 }, { op: 'publishNow', id: 2 }, { op: 'publishedByHand', id: 3 },
+    { op: 'removePublished', id: 4 }, { op: 'removeVideo', id: 5 }, { op: 'hold', id: 6, targets: [8, 9] },
+    { op: 'deletePost', id: 7, targets: [1, 2] }, { op: 'deletePost', id: 8 }]
+  for (const st of steps) await exec(st)
+  assert.deepEqual(calls, ['cancel 1', 'now 2', 'hand 3', 'removePublished 4', 'removeVideo 5', 'hold 6 [8,9]', 'delete 7 [1,2]',
+    // Étape sans cible confirmée : liste vide (DELETE /posts/8?only_targets=), jamais « toutes les cibles ».
+    'delete 8 []'])
+})
+
+test('execWith + runSteps : retirer une publication relue, rien de publié → chaque cible annulée puis la publication', async () => {
+  const calls: string[] = []
+  const ok = (name: string) => async (id: number) => { calls.push(`${name} ${id}`) }
+  const exec = execWith({ cancelTarget: ok('cancel'), publishNow: ok('now'), publishedByHand: ok('hand'), deletePost: ok('delete'),
+    holdPost: ok('hold'), removePublished: ok('removePublished'), removeVideo: ok('removeVideo') })
+  const card = subjectFromItems([{ kind: 'target', ...tg(11, 'tiktok', 'SCHEDULED') }, { kind: 'target', ...tg(12, 'threads', 'FAILED') }], 'p7')
+  const fresh = withPost(card, { id: 7, kind: 'image', targets: [tg(11, 'tiktok', 'SCHEDULED'), tg(12, 'threads', 'FAILED')] })
+  const remove = planningActions(fresh, editor).find(a => a.id === 'remove')!
+  const r = await runSteps(stepsOf(remove, fresh.postId), exec)
+  assert.equal(r.error, null)
+  assert.deepEqual(calls, ['cancel 11', 'cancel 12', 'delete 7'])
+})
+
+test('rightsOf : compte « viewer » exclu, rôle inconnu = admin (le serveur revérifie) ; sans édition : seulement Ouvrir', () => {
+  const s = subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'threads', 'SCHEDULED')])
+  const roleOf = (p: string) => (p === 'threads' ? 'viewer' : undefined)
+  const acts = planningActions(s, rightsOf(true, roleOf))
+  assert.deepEqual(acts.map(a => a.id), ['open', 'publishNow', 'markPublished', 'hold', 'remove'])
+  assert.ok(acts.every(a => a.targets.every(x => x.platform === 'tiktok')))
+  assert.equal(rightsOf(true, () => null).canEditAccount!('tiktok', 1), true)
+  assert.equal(rightsOf(true, () => 'editor').canEditAccount!('tiktok', 1), true)
+  const none = planningActions(s, rightsOf(false, () => 'admin'))
+  assert.deepEqual(none.map(a => a.id), ['open'])
+  assert.equal(hasMoreThanOpen(none), false)
+  assert.equal(hasMoreThanOpen(acts), true)
+  assert.equal(hasMoreThanOpen([]), false)
+})
+
+test('kindBadge : marque image / texte / carrousel, jamais pour une vidéo ni sans nature connue', () => {
+  assert.deepEqual(kindBadge([{ post_kind: 'image' }]), { kind: 'image', badge: 'Image', n: null })
+  // Aussi sur une vidéo relevée d'une publication Chapote (la cible remplacée par la vidéo garde la nature).
+  const fetched = { kind: 'video' as const, id: 4, post_kind: 'image' }
+  assert.deepEqual(kindBadge([fetched]), { kind: 'image', badge: 'Image', n: null })
+  assert.deepEqual(kindBadge([{}, { post_kind: 'carousel', item_count: 4 }]), { kind: 'carousel', badge: 'Carrousel · {n} éléments', n: 4 })
+  assert.deepEqual(kindBadge([{ post_kind: 'carousel' }]), { kind: 'carousel', badge: 'Carrousel', n: null })
+  assert.deepEqual(kindBadge([{ post_kind: 'text' }]), { kind: 'text', badge: 'Texte', n: null })
+  assert.equal(kindBadge([{ post_kind: 'video' }]), null)
+  assert.equal(kindBadge([{ post_kind: null }, {}]), null)
+  assert.equal(kindBadge([]), null)
 })

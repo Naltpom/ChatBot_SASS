@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
-import { can, cmPlatform, commentUrl } from '../platforms'
+import { cmPlatform, commentUrl } from '../platforms'
 import { PlatformLogo } from './PlatformLogo'
 import { fmtAgo, fmtDateTime, fmtDayTime } from '../format'
 import { useSession } from '../session'
@@ -15,7 +15,7 @@ import { Icon, Msg } from './ui'
 import { confirmDialog } from './confirm'
 import { FlagChips, FlagDialog, useFlagsOn } from './Flags'
 import { agentText, keywordStateText } from './keyword-text'
-import { keepListFields } from './comment-merge'
+import { commentRules, keepListFields, personalize, statusDone } from '../core/comments.ts'
 import { t } from '../i18n'
 
 const TINTS = [['#DBEAFE', '#1E3A8A'], ['#FFEDD5', '#9A3412'], ['#DCFCE7', '#166534'], ['#F3E8FF', '#6B21A8'], ['#FCE7F3', '#9D174D']]
@@ -25,7 +25,6 @@ function tint(name: string | null) {
   return TINTS[h % TINTS.length]
 }
 const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')
-const STATUS_LABEL: Record<string, string> = { replied: 'Répondu', contacted: 'Contacté', hidden: 'Masqué', ignored: 'Lu' }
 
 export function MoreMenu({ items }: { items: { label: string; onClick?: () => void; href?: string; danger?: boolean }[] }) {
   const [open, setOpen] = useState(false)
@@ -104,10 +103,10 @@ function Thread({ c }: { c: Comment }) {
   )
 }
 
-export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed, noRead, openReply }:
-  { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string
-    /** Liste « À contacter » : références sans valeur pour cette publication (rien à copier ni à envoyer). */
-    missingRefs?: string[]
+export function CommentCard({ c, onChanged, canEdit, template, feed, noRead, openReply }:
+  { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean
+    /** Liste « À contacter » d'une règle : message à envoyer (rendu par le serveur, sinon le modèle avec {pseudo}). */
+    template?: string
     /** Fil de la page Commentaires : affiche plateforme, compte et vidéo, et la conversation d'une réponse. */
     feed?: boolean
     /** Tri « Un par un » : « Lu » est un gros bouton à part, pas sur la carte. */
@@ -126,14 +125,14 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
   const [flagging, setFlagging] = useState(false)
   const flagsOn = useFlagsOn()
   const keyword = template !== undefined
-  const blocked = !!missingRefs?.length
-  // « À contacter » : le serveur n'a pas de message à envoyer sans référence manquante → trop long une fois rempli.
-  const tooLong = keyword && c.message === null && !blocked
-  const personal = blocked ? '' : (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
-  const canPrivate = c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)
-  // Sans commentaires par l'API (TikTok) : ni masquer ni répondre ici, un lien pour répondre dans l'app. Plateforme
-  // inconnue (absente du registre) : traitée comme lisible, comme l'ancien code (`platform !== 'tiktok'`).
-  const readable = can(c.platform, 'comments', true), inApp = cmPlatform(c.platform)?.replyInApp
+  // Règles communes avec l'app (core/comments.ts) : références manquantes (`blocked`), message trop long une fois
+  // rempli, réponse privée possible (gardée même bloquée : la zone s'ouvre vide, à écrire soi-même), commentaires lus
+  // par l'API (sinon, TikTok : ni masquer ni répondre ici, un lien pour répondre dans l'app de la plateforme).
+  const { blocked, tooLong, canPrivate, readable, replyInApp } = commentRules(c, keyword)
+  const personal = blocked ? '' : personalize(template || '', c.author)
+  const inApp = cmPlatform(c.platform)?.replyInApp
+  // « Lu » pour `ignored` (l'app dit « Traité ») : assorti au bouton « Lu » de la carte et à « Tout marquer comme lu ».
+  const done = statusDone(c, 'Lu')
   const [bg, fg] = tint(c.author)
   const run = async (fn: () => Promise<Comment>) => {
     setBusy(true); setErr('')
@@ -165,13 +164,13 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
         {flagsOn && <FlagChips c={c} org={org} canEdit={canEdit} onChanged={changed} />}
         {feed && c.parent_id && <Thread c={c} />}
         {c.reply_text && <div className="ccard-reply"><b>{t('Vous')}</b><span>{c.reply_text}</span></div>}
-        {c.status !== 'new' && STATUS_LABEL[c.status] && !c.pending && <span className="tiny" style={{ color: 'var(--ok, #166534)' }}>{t(STATUS_LABEL[c.status])}</span>}
+        {done && <span className="tiny" style={{ color: 'var(--ok, #166534)' }}>{t(done)}</span>}
         {c.pending && <span className="tiny muted">{t('Envoi en cours par la routine…')}</span>}
         {c.agent && (
           <span className="tiny muted ccard-agent" title={[fmtDateTime(c.agent.processed_at), c.agent.note].filter(Boolean).join(' · ')}>{agentText(c.agent)}</span>
         )}
         {c.keyword && !keyword && <span className="tiny muted">{t('Mot-clé : {state}', { state: keywordStateText(c.keyword.state) })}</span>}
-        {blocked && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : la publication n’a pas de valeur pour {keys}.', { keys: missingRefs!.map(k => `{${k}}`).join(', ') })}</span>}
+        {blocked && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : la publication n’a pas de valeur pour {keys}.', { keys: (c.missing_refs || []).map(k => `{${k}}`).join(', ') })}</span>}
         {tooLong && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : message trop long une fois rempli.')}</span>}
         {c.error && <Msg kind="err">{c.error}</Msg>}
         {err && <Msg kind="err">{err}</Msg>}
@@ -179,9 +178,9 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
           <div className="ccard-actions">
             {readable && c.status !== 'replied' && !keyword &&
               <button type="button" className="linkbtn" aria-expanded={mode === 'reply'} onClick={() => { setMode(mode === 'reply' ? null : 'reply'); setText('') }}>{t('Répondre')}</button>}
-            {canPrivate && c.status !== 'contacted' &&
+            {canPrivate &&
               <button type="button" className={keyword ? 'linkbtn' : 'linkbtn muted'} aria-expanded={mode === 'private'} onClick={() => { setMode(mode === 'private' ? null : 'private'); setText(personal) }}>{t('Réponse privée')}</button>}
-            {inApp && c.video_url && <a className="linkbtn muted" href={c.video_url} target="_blank" rel="noreferrer">{inApp()}</a>}
+            {inApp && replyInApp && <a className="linkbtn muted" href={c.video_url || undefined} target="_blank" rel="noreferrer">{inApp()}</a>}
             {keyword && <button type="button" className="linkbtn muted" onClick={copy} disabled={blocked || !personal}>{copied ? t('Copié ✓') : t('Copier le message')}</button>}
             {keyword && c.dm_url && <a className="linkbtn muted" href={c.dm_url} target="_blank" rel="noreferrer">{t('Écrire sur Instagram')}</a>}
             <span className="grow" />
@@ -238,20 +237,4 @@ function ThreadItem({ c, replies, canEdit, onChanged }: { c: Comment; replies: C
       )}
     </>
   )
-}
-
-/** Regroupe une liste de commentaires par vidéo (en gardant l'ordre). */
-export function byVideo(items: Comment[]) {
-  const groups: { key: string; title: string | null; thumb: string | null; videoId: number | null; url: string | null; items: Comment[] }[] = []
-  const at = new Map<string, number>()
-  for (const c of items) {
-    const key = `${c.platform}:${c.account_id}:${c.media_id || '?'}`
-    let i = at.get(key)
-    if (i === undefined) {
-      i = groups.length; at.set(key, i)
-      groups.push({ key, title: c.video_title, thumb: c.video_thumb || null, videoId: c.video_id ?? null, url: c.video_url, items: [] })
-    }
-    groups[i].items.push(c)
-  }
-  return groups
 }

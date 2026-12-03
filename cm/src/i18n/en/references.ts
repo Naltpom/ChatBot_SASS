@@ -4,7 +4,6 @@
 // CommentCard.tsx), case « Masquer les traités MCP » (pages/Comments.tsx).
 const EN: Record<string, string> = {
   // Bloc « Références »
-  'Références': 'References',
   'Ajouter une référence': 'Add a reference',
   'Une valeur par publication (par exemple le lien de la partition de chaque vidéo), citée dans les messages : {url_music}. Sans valeur, rien n’est envoyé pour cette publication. La valeur se pose dans la fenêtre de la publication, sur le Planning.':
     'One value per post (for example the sheet music link of each video), used in messages: {url_music}. Without a value, nothing is sent for that post. Set the value in the post window, on the Schedule.',
@@ -34,7 +33,6 @@ const EN: Record<string, string> = {
   'N’être que le mot': 'Be only the word',
   'Sans compter les @mentions, émojis, ponctuation, « please », « svp », « por favor », « お願いします »… ni « send me », « mándame »… (langues courantes) : « SHEET 🙏 please » oui, « la sheet est fausse » non.':
     'Not counting @mentions, emojis, punctuation, “please”, “svp”, “por favor”, “お願いします”… or “send me”, “mándame”… (common languages): “SHEET 🙏 please” yes, “the sheet is wrong” no.',
-  '{n} mots au plus par mot-clé.': 'At most {n} words per keyword.',
   'Déclencher aussi sur les étiquettes': 'Also trigger on labels',
   'Le message part aussi pour un commentaire qui porte l’une de ces étiquettes, même sans le mot (par exemple une demande posée par la routine).':
     'The message is also sent for a comment that has one of these labels, even without the word (for example a request labelled by the routine).',
@@ -45,7 +43,6 @@ const EN: Record<string, string> = {
   'Pas encore de référence : créez-en une dans « Références » ci-dessus (par exemple le lien de chaque vidéo).': 'No reference yet: create one in “References” above (for example the link of each video).',
   '{pseudo} = la personne ; {url_music}… = valeur de la publication (Références) : sans valeur, rien n’est envoyé. Plusieurs variantes : une est tirée au hasard pour chaque personne.':
     '{pseudo} = the person; {url_music}… = the post’s value (References): without a value, nothing is sent. Several variants: one is picked at random for each person.',
-  'Une fois par personne et par publication': 'Once per person and per post',
   'Sinon une seule fois par personne pour ce mot-clé, quelle que soit la vidéo. Cochée d’office quand un message cite une référence.':
     'Otherwise only once per person for this keyword, whatever the video. Ticked by default when a message uses a reference.',
   // Aperçu
@@ -74,11 +71,6 @@ const EN: Record<string, string> = {
   // « Traité MCP »
   'Traité MCP ({by})': 'Handled by MCP ({by})',
   'Traité MCP (une personne)': 'Handled by MCP (a person)',
-  'étiqueté': 'labelled',
-  'répondu': 'replied',
-  'réponse privée': 'private reply',
-  'masqué': 'hidden',
-  'rien à faire': 'nothing to do',
   'Masquer les traités MCP': 'Hide MCP-handled',
   '« Traité MCP » : un agent (routine, assistant) a déjà traité le commentaire, sans changer son statut.': '“Handled by MCP”: an agent (routine, assistant) has already handled the comment, without changing its status.',
   // Fenêtre d'une publication (Planning)
@@ -91,7 +83,6 @@ const EN: Record<string, string> = {
   'Avis ou remarque': 'Opinion or remark',
   'Répond à la vidéo': 'Answers the video',
   // Relecture du site (02/12/2026)
-  'Rien à envoyer : message trop long une fois rempli.': 'Nothing to send: message too long once filled in.',
   'archivée': 'archived',
   'plus utilisable': 'no longer usable',
   'héritée de la version principale': 'inherited from the main version',

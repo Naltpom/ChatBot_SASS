@@ -1,7 +1,9 @@
 // Nouvelle publication, deux grandes étapes : 1. la vidéo, puis (carte qui apparaît) titre et légende, puis public,
 // droits et IA ; 2. les comptes et le jour / l'heure. Ensuite « Planifier » directement, ou « Réglages » (un onglet par
 // compte, on glisse de l'un à l'autre) quand un réseau en demande (TikTok). Avant l'envoi, une fenêtre fait valider
-// chaque compte (modifiable sur place, ou retiré). Mêmes règles que cm/src/pages/Composer.tsx.
+// chaque compte (modifiable sur place, ou retiré). Règles communes avec cm/src/pages/Composer.tsx : core/compose-kinds.ts,
+// composer.ts, compose-flow.ts et compose-dates.ts ; ici l'écran, les fichiers du téléphone et la règle d'heure de l'app
+// (créneaux de 15 minutes : slotIssue).
 // Paramètres : `asset` (vidéo de la bibliothèque) et `proposal` (brouillon automatique « À valider »).
 // Nature (dès qu'un compte Threads ou une Page Facebook est connecté) : vidéo, image, texte ou carrousel (Threads) ;
 // les comptes d'un réseau qui ne l'accepte pas sont grisés.
@@ -18,34 +20,37 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
-  creatorInfo, createPost as createPostApi, getCalendar, sendFeedback, type AbandonReason, isRisky, RIGHTS_LABEL, RIGHTS_WARNING, type Rights, deletePost, getAccounts, getAsset, getProposal, getRobot, submitPost, PLATFORM_LABEL,
+  creatorInfo, createPost as createPostApi, getCalendar, sendAbandonFeedback, type AbandonReason, isRisky, RIGHTS_LABEL, RIGHTS_WARNING, type Rights, deletePost, getAccounts, getAsset, getProposal, getRobot, submitPost, PLATFORM_LABEL,
   type Account, type Asset, type PostKind,
 } from '../lib/api'
-import { fmtDuration, fmtSize, TIKTOK_PRIVACY } from '../lib/format'
+import { fmtDuration, fmtSize } from '../lib/format'
 import { useLoad, useRole, useSession } from '../lib/session'
 import { uploadCover, uploadItemParts, uploadParts } from '../lib/upload'
 import { Avatar, Button, Chip, Empty, Field, Icon, Loading, Msg, Row, Screen, Seg, Sheet, Txt } from '../ui/kit'
 import { Missing, StepProgress } from '../ui/Progress'
 import { locale, t } from '../lib/i18n'
 import { radius, space, useTheme } from '../ui/theme'
+import { accKey, fileNameOf, imageNameOf, type InstaOpts, type Opts, type TrialVersion } from '../features/planning/compose'
+import { carouselRange, KIND_LABEL, kindProblem, offeredKinds } from '../core/compose-kinds.ts'
+import type { CreatorState } from '../core/composer.ts'
 import {
-  accKey, fromApiOptions, accountProblems, buildBody, postOrg, captionCount, CAPTION_MAX, defaults, fileNameOf, groupAccounts, landingDay, nearbyPosts, earliestSlot,
-  needsOptions, recapOf, stepProblems, tooClose, carouselRange, imageNameOf, KIND_LABEL, kindProblem, offeredKinds, platformOfKey,
-  titleFromFile, withCommon, type ComposeState, type CreatorState, type InstaOpts, type Opts,
-} from '../features/planning/compose'
+  accountProblems, accountRecap, applyCommonAll, applyProposalOptions, buildBody, commonFromProposal, creatorInfoNeeded, forgetCovers, groupAccounts,
+  initialOpts, landingDay, needSettings as needSettingsOf, postOrg, stepProblems, type ComposeState, type FlowDeps, type FlowIssue,
+} from '../core/compose-flow.ts'
+import { CAPTION_MAX, captionCount, earliestSlot, nearbyPosts, slotIssue, titleFromFile, tooClose } from '../core/compose-dates.ts'
 import { AccountSheet } from '../features/planning/AccountSheet'
 import { LibrarySheet } from '../features/planning/LibrarySheet'
 import { apiUrl, useAuthHeaders } from '../features/planning/media'
 import type { Common, Media } from '../features/planning/Panels'
-import { APP_PLATFORMS, PLATFORM_IDS, can } from '../lib/platforms'
+import { PLATFORM_IDS, can } from '../lib/platforms'
 import { accountDetail, composerUi, PLATFORM_UI } from '../lib/platforms-ui'
 import { Check, Section, useNow } from '../features/planning/ui'
 import { DateParts } from '../features/planning/DateParts'
 import { AccountPager } from '../features/planning/AccountPager'
 import { ReviewSheet } from '../features/planning/ReviewSheet'
-import { fmtTime as fmtMs } from '../features/planning/FramePicker'
 import { showDialog } from '../ui/dialog'
 import { parseDrawer } from '../core/spaces.ts'
+import { assetStreamPath } from '../core/api-paths.ts'
 
 const TIPS = [
   'vous pouvez fermer l’app : l’envoi reprend où il s’est arrêté.',
@@ -61,6 +66,14 @@ function LocalPreview({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, p => { p.muted = true })
   return <VideoView player={player} nativeControls contentFit="contain" accessibilityLabel={t('Aperçu de la vidéo')}
     style={{ width: '100%', height: 320, borderRadius: radius.md, backgroundColor: '#000' }} />
+}
+
+/** Problème rendu en code par les règles communes, avec les mots de l'app (règle d'heure : créneaux de 15 minutes). */
+function sayIssue(i: FlowIssue): string {
+  if (i.code === 'kids_missing') return t('Indiquez si la vidéo est conçue pour les enfants (YouTube le demande).')
+  if (i.code === 'time_past') return i.account ? t('{account} : l\'heure choisie est déjà passée.', { account: i.account }) : t('L\'heure choisie est déjà passée.')
+  return i.account ? t('{account} : l\'heure choisie est trop proche (15 minutes d’avance au minimum).', { account: i.account })
+    : t('L\'heure choisie est trop proche (15 minutes d’avance au minimum).')
 }
 
 /** Ce qui est choisi pour un compte, en quelques mots (registre : lib/platforms-ui.tsx, summary). */
@@ -122,7 +135,7 @@ export default function NewPost() {
     }).catch(leave)
   }), [navigation, video, asset, image, items, title, caption, ask, step, progress])
   const answer = (reason: AbandonReason | null) => {
-    if (reason) sendFeedback(reason, reason === 'other' ? otherText.trim() : undefined).catch(() => {})
+    if (reason) sendAbandonFeedback(reason, reason === 'other' ? otherText.trim() : undefined).catch(() => {})
     const go = ask; setAsk(null); go?.()
   }
   // Envoi interrompu : on reprend le même post (même contenu) là où il s'est arrêté.
@@ -139,7 +152,7 @@ export default function NewPost() {
   const [kids, setKids] = useState<'' | 'yes' | 'no'>('')   // YouTube : conçue pour les enfants (à dire explicitement)
   const [ai, setAi] = useState(false)                        // YouTube « synthétique », TikTok « généré par IA »
   useEffect(() => {
-    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, withCommon(platformOfKey(k) ?? '', v, { kids, ai })])))
+    setOpts(o => applyCommonAll(o, { kids, ai }))
   }, [kids, ai])
   const [review, setReview] = useState(false)
   const [captionOpen, setCaptionOpen] = useState(false)
@@ -196,12 +209,12 @@ export default function NewPost() {
       const n = { ...o }
       for (const a of fresh) {
         if (n[accKey(a)]) continue
-        n[accKey(a)] = withCommon(a.platform, defaults(a), { kids, ai })
+        n[accKey(a)] = initialOpts<TrialVersion>(a, { kids, ai })
       }
       return n
     })
     for (const a of fresh) {
-      if (!APP_PLATFORMS[a.platform]?.composer.needsCreatorInfo) continue
+      if (!creatorInfoNeeded(a)) continue
       const k = accKey(a)
       setCreators(x => ({ ...x, [k]: 'loading' }))
       creatorInfo(a.id).then(ci => setCreators(x => ({ ...x, [k]: ci })))
@@ -242,12 +255,10 @@ export default function NewPost() {
       if (d.scheduled_at) { setWhen('at'); setAt(new Date(d.scheduled_at)) }
       // Réglages préparés par l'assistant (qui peut voir la vidéo, enfants, IA…) : posés une fois les comptes ajoutés.
       const o = d.options || {}
-      const yt = Object.entries(o).find(([k]) => { const p = platformOfKey(k); return !!p && !!APP_PLATFORMS[p].composer.asksKids })?.[1]
-      if (typeof yt?.made_for_kids === 'boolean') setKids(yt.made_for_kids ? 'yes' : 'no')
-      const anyAi = Object.values(o).find(v => typeof v.is_aigc === 'boolean' || typeof v.synthetic_media === 'boolean')
-      if (anyAi) setAi(Boolean(anyAi.is_aigc ?? anyAi.synthetic_media))
-      if (Object.keys(o).length) setTimeout(() => setOpts(cur => Object.fromEntries(Object.entries(cur).map(([k, v]) =>
-        [k, o[k] ? fromApiOptions(k, o[k], v) : v]))), 0)
+      const common = commonFromProposal(o)
+      if (common.kids) setKids(common.kids)
+      if (common.ai) setAi(true)
+      if (Object.keys(o).length) setTimeout(() => setOpts(cur => applyProposalOptions(cur, o)), 0)
     }).catch(e => setErr((e as Error).message))
   }, [params.proposal, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps
   // Compte ou groupe affiché dans l'app : proposé d'office (une fois), sauf pour un brouillon.
@@ -332,32 +343,35 @@ export default function NewPost() {
 
   // Autre vidéo : les miniatures choisies (instants de l'ancienne vidéo) sont oubliées.
   useEffect(() => {
-    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, 'coverMs' in v ? { ...v, coverMs: null } : v])))
+    setOpts(forgetCovers)
   }, [video?.uri, asset?.id])
   const isVideo = kind === 'video'
-  const state: ComposeState = {
-    kind, items: items.length, caption,
-    hasVideo: isVideo ? !!video || !!asset : kind === 'image' ? !!image : kind === 'carousel' ? items.length > 0 : true,
-    size: isVideo ? (video ? video.size : null) : kind === 'image' && image ? image.size : null,
-    duration: isVideo ? (video ? video.duration : asset ? asset.duration_sec : null) : null,
-    title, chosen, opts, creators, when, at, sameTime, times, coverImage: isVideo && !!cover,
+  // Contenu choisi pour la nature en cours (la carte du titre et de la légende apparaît).
+  const hasVideo = isVideo ? !!video || !!asset : kind === 'image' ? !!image : kind === 'carousel' ? items.length > 0 : true
+  const asFile = (f: PickedVideo) => ({ name: f.name, size: f.size, type: f.mime })
+  const state: ComposeState<TrialVersion> = {
+    kind, caption, hasVideo: !!video || !!asset, image: image ? asFile(image) : null, items: items.map(asFile),
+    size: video ? video.size : null,
+    duration: video ? video.duration : asset ? asset.duration_sec : null,
+    title, chosen, opts, creators, when, at, sameTime, times, coverImage: isVideo && !!cover, kids,
   }
-  const kinds = offeredKinds(config, all)
+  const kinds = offeredKinds(config?.post_kinds, all)
   // Nature plus proposée (brouillon repris, comptes Threads ou Facebook partis) : retour à la vidéo.
   useEffect(() => { if (accounts.data && !kinds.includes(kind)) setKind('video') }, [accounts.data, kinds.join(), kind]) // eslint-disable-line react-hooks/exhaustive-deps
   const now = useNow()
-  const sp = useMemo(() => stepProblems(state, config, now.getTime(), fmtSize, fmtDuration),
-    [video, asset, kind, image, items, caption, title, chosen.map(accKey).join(), opts, creators, when, at, sameTime, times, config, now]) // eslint-disable-line react-hooks/exhaustive-deps
+  const deps: FlowDeps = { t, fmtSize, fmtDuration, timeIssue: d => slotIssue(d, now.getTime()), say: sayIssue }
+  // Problèmes bloquants : contenu (étape 1), comptes, heure et limite d'âge (étape 2), réglages de chaque compte (étape 3).
+  const sp = useMemo(() => stepProblems(state, config, deps),
+    [video, asset, kind, image, items, caption, title, chosen.map(accKey).join(), opts, creators, when, at, sameTime, times, config, now, kids]) // eslint-disable-line react-hooks/exhaustive-deps
   const problems = [...sp.content, ...sp.targets, ...sp.options]
   const count = captionCount(caption)
   const n = chosen.length
-  // Un réseau demande si la vidéo est conçue pour les enfants (YouTube).
-  const asksKids = chosen.some(a => APP_PLATFORMS[a.platform]?.composer.asksKids)
-  // Réglages compte par compte seulement si un réseau en demande (TikTok direct : visibilité à choisir à la main).
-  const needSettings = needsOptions(chosen, opts)
+  const accProblems = (a: Account) => accountProblems(a, state, config, deps)
+  // Réglages compte par compte seulement si un réseau en demande (TikTok direct : visibilité à choisir à la main ;
+  // YouTube : limite d'âge pas encore dite) ou si un compte a un problème à régler.
+  const needSettings = needSettingsOf(chosen, opts, accProblems)
   const total = needSettings || step === 3 ? 3 : 2
   const timeOf = (k: string) => (when === 'now' ? new Date() : sameTime ? at : times[k] || at)
-  const kidsMissing = isVideo && asksKids && !kids ? ['Indiquez si la vidéo est conçue pour les enfants (YouTube le demande).'] : []
 
   // Ce qui est déjà prévu sur les comptes choisis, le jour de cette publication.
   const dayKeys = [...new Set(chosen.map(a => timeOf(accKey(a)).toDateString()))].sort().join('|')
@@ -374,7 +388,7 @@ export default function NewPost() {
 
   // Versions d'essai Instagram : une publication chacune, reliée à la principale (variant_of), en Reel d'essai sur
   // le même compte ; vidéo et couverture de la version 1 quand la version n'en a pas.
-  const sendVersions = async (mainId: number, s: typeof state & { caption: string; rights?: string; rightsNote?: string }) => {
+  const sendVersions = async (mainId: number, s: typeof state & { caption: string; rights?: Rights | ''; rightsNote?: string }) => {
     let n = 1
     for (const a of chosen) {
       const i = s.opts[accKey(a)] as InstaOpts | undefined
@@ -406,17 +420,19 @@ export default function NewPost() {
       if (!ok) return
     }
     setReview(false); setErr(''); setErrCode(null); setProgress(0)
-    const s = { ...state, caption, rights: isVideo ? rights || undefined : undefined, rightsNote }
+    // Droits : la carte « Public, droits et IA » de l'app n'existe que pour une vidéo (un choix caché ne part pas).
+    const s = { ...state, caption, rights: isVideo ? rights : '' as const, rightsNote }
     const file = isVideo ? video : kind === 'image' ? image : null
     // Brouillon : la publication est envoyée mais rien ne part (cibles DRAFT), elle attend dans Brouillons.
-    const createPost = (body: unknown) => createPostApi(asDraft ? { ...(body as object), draft: true } : body)
+    const draft = { draft: asDraft }
+    const createPost = createPostApi
     try {
       if (kind === 'text') {
         // Texte seul : rien à envoyer, la publication est prête tout de suite.
-        await createPost(buildBody(postOrg(chosen, org).org, s, { kind: 'none' }))
+        await createPost(buildBody(postOrg(chosen, org).org, s, { kind: 'none' }, draft))
       } else if (kind === 'carousel') {
         const list = items.map(i => ({ name: i.name, size: i.size }))
-        const body = buildBody(postOrg(chosen, org).org, s, { kind: 'items', items: list })
+        const body = buildBody(postOrg(chosen, org).org, s, { kind: 'items', items: list }, draft)
         const sig = JSON.stringify({ ...body, uris: items.map(i => i.uri) })
         let job = sentItems.current
         if (job && job.sig !== sig) { deletePost(job.postId).catch(() => {}); job = null }
@@ -435,11 +451,11 @@ export default function NewPost() {
         await submitPost(j.postId)
         sentItems.current = null
       } else if (asset && isVideo) {
-        const made = await createPost(buildBody(postOrg(chosen, org).org, s, { kind: 'asset', id: asset.id }))
+        const made = await createPost(buildBody(postOrg(chosen, org).org, s, { kind: 'asset', id: asset.id }, draft))
         if (cover) await uploadCover(made.post_id, cover.uri, cover.mime)
         if (!asDraft) await sendVersions(made.post_id, s)
       } else if (file) {
-        const body = buildBody(postOrg(chosen, org).org, s, { kind: 'file', name: file.name, size: file.size })
+        const body = buildBody(postOrg(chosen, org).org, s, { kind: 'file', name: file.name, size: file.size }, draft)
         const sig = JSON.stringify({ ...body, uri: file.uri })
         let job = sent.current
         if (job && job.sig !== sig) { deletePost(job.postId).catch(() => {}); job = null }
@@ -487,12 +503,11 @@ export default function NewPost() {
   const go = (to: 1 | 2 | 3) => { Haptics.selectionAsync().catch(() => {}); setStep(to) }
   const pct = Math.round((progress || 0) * 100)
   const finalLabel = when === 'now' ? t('Valider et publier') : t('Valider et planifier')
-  const accProblems = (a: Account) => accountProblems(a, state, config, fmtDuration, fmtSize)
   const openReview = () => { Haptics.selectionAsync().catch(() => {}); setReview(true) }
-  const blocking = step === 1 ? sp.content : step === 2 ? [...sp.targets, ...kidsMissing] : sp.options
-  const toSettings = <Button kind="primary" icon="right" title={t('Suivant · réglages')} disabled={sp.targets.length > 0 || kidsMissing.length > 0} onPress={() => go(3)} style={{ flex: 1 }} />
+  const blocking = step === 1 ? sp.content : step === 2 ? sp.targets : sp.options
+  const toSettings = <Button kind="primary" icon="right" title={t('Suivant · réglages')} disabled={sp.targets.length > 0} onPress={() => go(3)} style={{ flex: 1 }} />
   const plan = <Button kind="primary" icon={when === 'now' ? 'bolt' : 'clock'} title={busy ? t('Envoi en cours…') : when === 'now' ? t('Publier') : t('Planifier')} loading={busy}
-    disabled={!canEdit || sp.targets.length > 0 || kidsMissing.length > 0 || sp.content.length > 0} onPress={openReview} style={{ flex: 1 }} />
+    disabled={!canEdit || sp.targets.length > 0 || sp.content.length > 0} onPress={openReview} style={{ flex: 1 }} />
   const primary = step === 1
     ? <Button kind="primary" icon="right" title={t('Suivant')} disabled={sp.content.length > 0} onPress={() => go(2)} style={{ flex: 1 }} />
     : step === 2 ? (needSettings ? toSettings : plan) : plan
@@ -521,15 +536,14 @@ export default function NewPost() {
       {step === 2 && !needSettings && n > 0 && !busy ? (
         <Button small kind="ghost" icon="settings" title={t('Régler chaque compte (facultatif)')} onPress={() => go(3)} />
       ) : null}
-      {!busy ? <Missing items={blocking.slice(0, 2).map(p => t(p).replace(/\.$/, '').replace(/^./, x => x.toLowerCase()))} /> : null}
+      {!busy ? <Missing items={blocking.slice(0, 2).map(p => p.replace(/\.$/, '').replace(/^./, x => x.toLowerCase()))} /> : null}
     </View>
   )
 
   const labels = [kind === 'image' ? t('Votre image') : kind === 'text' ? t('Votre texte') : kind === 'carousel' ? t('Votre carrousel') : t('Votre vidéo'), t('Comptes et date'), t('Réglages')]
   const media: Media = { duration: state.duration,
-    source: video ? video.uri : asset && headers ? { uri: apiUrl(asset.stream || `/api/cm/assets/${asset.id}/stream`, org), headers } : null }
+    source: video ? video.uri : asset && headers ? { uri: apiUrl(assetStreamPath(asset), org), headers } : null }
   const common: Common = { title, caption }
-  const hasVideo = state.hasVideo
   // Vidéo choisie : la carte du titre et de la légende apparaît, l'écran descend jusqu'à elle.
   const wasVideo = useRef(hasVideo)
   useEffect(() => {
@@ -543,10 +557,7 @@ export default function NewPost() {
     return composerUi(a.platform).panel({ account: a, o, ci: creators[k], busy, set: p => set(k, p), media, common, kind, config,
       cover: { uri: cover?.uri || null, pick: pickCover, remove: () => setCover(null), fromDrive: !!asset?.has_cover } })
   }
-  const recap = (a: Account) => {
-    const o = opts[accKey(a)]
-    return o ? recapOf(a, o, common, { privacyLabel: v => (TIKTOK_PRIVACY[v] ? t(TIKTOK_PRIVACY[v]) : v), coverImage: isVideo && !!cover, fmtMs: ms => fmtMs(ms / 1000), kind }) : []
-  }
+  const recap = (a: Account) => accountRecap(a, state, config, t)
   const pickers = kind === 'image' ? (
     <Button icon="upload" title={image ? t('Autre image') : t('Choisir une image')} disabled={busy} onPress={pickImage} />
   ) : kind === 'carousel' ? (
@@ -743,14 +754,14 @@ export default function NewPost() {
                   return (
                     <View key={k} style={{ gap: 4, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border, paddingTop: space.sm }}>
                       <Row gap={6}><Avatar src={a.avatar_url} name={a.name} platform={a.platform} size={20} /><Txt small bold numberOfLines={1} style={{ flex: 1 }}>{a.name || PLATFORM_LABEL[a.platform]}</Txt></Row>
-                      {[...list.map(x => ({ at: x.at, title: x.title, warn: x.minutes < 60, me: false })), { at: mine, title: title.trim() || t('Cette vidéo'), warn: false, me: true }]
+                      {[...list.map(x => ({ at: x.at, title: x.title ?? t('Sans titre'), warn: x.minutes < 60, me: false })), { at: mine, title: title.trim() || t('Cette vidéo'), warn: false, me: true }]
                         .sort((x, y) => x.at.getTime() - y.at.getTime())
                         .map((x, i) => (
                           <Row key={i} gap={space.sm}>
                             <Txt small bold color={x.me ? c.primary : x.warn ? c.warn : c.muted} style={{ width: 48 }}>
                               {x.at.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}
                             </Txt>
-                            <Txt small numberOfLines={1} style={{ flex: 1 }} color={x.me ? c.primary : c.text}>{x.me ? t('{title} (celle-ci)', { title: x.title }) : x.title === 'Sans titre' ? t('Sans titre') : x.title}</Txt>
+                            <Txt small numberOfLines={1} style={{ flex: 1 }} color={x.me ? c.primary : c.text}>{x.me ? t('{title} (celle-ci)', { title: x.title }) : x.title}</Txt>
                           </Row>
                         ))}
                       {!list.length ? <Txt size={12} muted>{t('Rien d’autre ce jour-là.')}</Txt> : null}
@@ -790,7 +801,7 @@ export default function NewPost() {
       <ReviewSheet visible={review} onClose={() => setReview(false)} accounts={chosen} busy={busy} finalLabel={finalLabel}
         when={a => (when === 'now' ? null : timeOf(accKey(a)))} recap={recap} problems={accProblems} renderEdit={panel}
         onRemove={a => remove(accKey(a))} onDone={() => publish()} onDraft={() => publish(true)} />
-      <AccountSheet visible={picking} onClose={() => setPicking(false)} picked={picked} detail={accountDetail} why={a => kindProblem(config, kind, a.platform)}
+      <AccountSheet visible={picking} onClose={() => setPicking(false)} picked={picked} detail={accountDetail} why={a => kindProblem(config?.post_kinds, kind, a.platform, t)}
         onChange={(keys, added) => {
           if (busy) return
           setPicked(p => p.filter(k => keys.includes(k)))

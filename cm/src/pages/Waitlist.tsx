@@ -15,8 +15,8 @@ import { confirmDialog } from '../components/confirm'
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
-import { waitlistFirstName } from '../waitlist-logic'
-import { countTone, FLOW, greetName, networkTarget, progress, resumeScreen, STEP_DONE, validHandle, type Screen } from './waitlist-wizard'
+import { BETA_ACCOUNTS as ACCOUNTS, BETA_PRICES as PRICES, BETA_ROLES as ROLES, greetName, handleError, validHandle, waitlistFirstName } from '../core/waitlist.ts'
+import { countTone, FLOW, networkTarget, progress, resumeScreen, STEP_DONE, type Screen } from './waitlist-wizard'
 import { Chrono, clock, countdown, remarks } from './waitlist-chrono'
 import { play, primeAudio, setSoundOn, soundOn } from './waitlist-sfx'
 import '../launch.css'
@@ -28,17 +28,10 @@ interface Draft {
   android: boolean; ios: boolean; notify: boolean; message: string
 }
 
-const ROLES: [BetaRole, string][] = [
-  ['cm', 'Community manager'], ['createur', 'Créateur ou créatrice'], ['agence', 'Agence'], ['marque', 'Marque'], ['autre', 'Autre'],
-]
-const ACCOUNTS: [BetaAccounts, string][] = [['1', '1'], ['2-5', '2 à 5'], ['6-20', '6 à 20'], ['20+', 'Plus de 20']]
-const PRICES: [BetaPrice, string][] = [
-  ['gratuit', 'Seulement si c’est gratuit'], ['0-5', 'Moins de 5 €'], ['5-10', '5 à 10 €'], ['10-20', '10 à 20 €'],
-  ['20-50', '20 à 50 €'], ['50+', 'Plus de 50 €'], ['nsp', 'Je ne sais pas encore'],
-]
+// Choix du questionnaire (ROLES, ACCOUNTS, PRICES) : communs avec l'app (core/waitlist.ts).
 // Champs fixes du formulaire de la bêta (contrat de l'API waitlist, BetaNetwork) : une nouvelle plateforme n'y ajoute
 // pas de champ, d'où une liste à part du registre (comme mobile/src/app/waitlist.tsx). Idem pour les `n.p === 'youtube'`
-// plus bas : YouTube y est saisi en @chaîne ou lien, les autres en @pseudo (validHandle, waitlist-wizard.ts).
+// plus bas : YouTube y est saisi en @chaîne ou lien, les autres en @pseudo (validHandle, core/waitlist.ts).
 const NETS: [BetaNetwork, string, string][] = [
   ['instagram', 'Instagram', '@pseudo Instagram'], ['tiktok', 'TikTok', '@pseudo TikTok'], ['youtube', 'YouTube', '@chaîne YouTube'],
 ]
@@ -520,7 +513,7 @@ export default function Waitlist() {
   }, [focusRow])
   const checkNets = () => {
     const bad: Record<number, string> = {}
-    for (const n of d.nets) if (!validHandle(n.p, n.h)) bad[n.id] = n.p === 'youtube' ? t('@chaîne ou lien de la chaîne YouTube.') : t('Pseudo sans espace ni accent (lettres, chiffres, point, tiret bas).')
+    for (const n of d.nets) if (!validHandle(n.p, n.h)) bad[n.id] = t(handleError(n.p))
     setRowErr(bad)
     const first = Object.keys(bad)[0]
     if (first) { document.getElementById(`wz-net-${first}`)?.focus(); return false }

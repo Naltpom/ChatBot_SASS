@@ -21,8 +21,9 @@ import { EraseAccountSheet } from './EraseAccount'
 import { can, cmPlatform, upgradeOf } from '../platforms'
 import { GroupAvatar } from '../components/GroupAvatar'
 import { GroupEditor } from '../components/groups'
+// Noms des niveaux d'accès : communs avec le partage et l'app (core/sharing.ts).
+import { ROLE_NAME } from '../core/sharing.ts'
 
-const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
 
 export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged }: {
   a: ManagedAccount; groups: Group[]; busy: boolean; onClose: () => void; onReconnect: () => void
@@ -100,7 +101,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
             <h2 id="acc-panel-title" className="ellipsis">{name}</h2>
             <span className="small muted ellipsis">
-              {cm?.kindLabel?.() ?? PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
+              {cm?.kindLabel?.() ?? PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_NAME[a.role || 'viewer'])}` : ''}
             </span>
           </div>
           <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={onClose}><Icon name="close" /></button>
@@ -281,7 +282,7 @@ function WhoHasAccess({ a }: { a: ManagedAccount }) {
             <Avatar src={null} name={p.name || p.email} size="sm" />
             <span className="col grow" style={{ gap: 0, minWidth: 0 }}>
               <span className="strong ellipsis">{p.you ? t('Vous') : p.name || p.email}</span>
-              <span className="tiny muted ellipsis">{[t(ROLE_LABEL[p.role] || 'Lecture seule'), via(p), p.pending && t('En attente')].filter(Boolean).join(' · ')}</span>
+              <span className="tiny muted ellipsis">{[t(ROLE_NAME[p.role] || 'Lecture seule'), via(p), p.pending && t('En attente')].filter(Boolean).join(' · ')}</span>
             </span>
           </li>
         ))}

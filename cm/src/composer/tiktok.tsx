@@ -1,21 +1,23 @@
 // TikTok dans la Nouvelle publication (Content Sharing Guidelines) : options du créateur relues à chaque choix du
 // compte, pseudo affiché, confidentialité SANS valeur présélectionnée, interactions décochées et grisées si coupées
 // chez le créateur, divulgation commerciale, Music Usage Confirmation avant l'envoi.
+// Règles (réglages, options de l'API, problèmes, récapitulatif, contenu de marque) : core/composer.ts.
 import { Avatar, Loading, Msg } from '../components/ui'
-import { fmtDuration, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from '../format'
+import { TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from '../format'
 import { t } from '../i18n'
-import { bool, Check, frameAt, num, OwnText, Section, str, Thumb, yesNo, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
+import { TIKTOK_INTERACTIONS, tiktokBadge, tiktokPatch, tiktokPrivacyAllowed, type TikTokOpts } from '../core/composer.ts'
+import { Check, OwnText, Section, Thumb, type ComposerUi, type PanelBase, type PanelExtras } from './parts'
 
-export interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment: boolean; duet: boolean; stitch: boolean
-  commercial: boolean; yourBrand: boolean; branded: boolean; text: string; coverMs?: number | null; aigc?: boolean }
-
-export function TikTokPanel({ account, o, ci, busy, set, media, common }: PanelBase<TikTokOpts> & Pick<PanelExtras, 'ci' | 'media'>) {
+export function TikTokPanel({ account, o, ci, busy, set: setRaw, media, common }: PanelBase<TikTokOpts> & Pick<PanelExtras, 'ci' | 'media'>) {
+  // Règles des Content Sharing Guidelines appliquées à chaque changement (commun : tiktokPatch).
+  const set = (p: Partial<TikTokOpts>) => setRaw(tiktokPatch(o, p))
   if (!ci || ci === 'loading') return <Section title={`TikTok · ${account.name}`}><Loading label={t('Lecture des options du compte TikTok…')} /></Section>
   if ('error' in ci) return <Section title={`TikTok · ${account.name}`}><Msg kind="err">{ci.error}</Msg></Section>
   if (!ci.can_post || !ci.creator) return <Section title={`TikTok · ${account.name}`}><Msg kind="err">{ci.message}</Msg></Section>
   const c = ci.creator
   const direct = o.mode === 'direct'
-  const brandedOn = direct && o.commercial && o.branded
+  const brandedOn = !tiktokPrivacyAllowed(o, 'SELF_ONLY')
+  const badge = tiktokBadge(o)
   return (
     <Section title="TikTok" aside={<span className="row" style={{ gap: 8 }}><Avatar src={c.avatar_url} name={c.nickname} />{t('Publié sur {name}', { name: c.nickname || c.username })}</span>}>
       {account.can_draft && account.can_direct && (
@@ -32,29 +34,28 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common }: PanelB
             <select className="select" value={o.privacy} disabled={busy} onChange={e => set({ privacy: e.target.value })}>
               <option value="" disabled>{t('Choisir…')}</option>
               {c.privacy_level_options.map(p => (
-                <option key={p} value={p} disabled={p === 'SELF_ONLY' && brandedOn}>{TIKTOK_PRIVACY[p] ? t(TIKTOK_PRIVACY[p]) : p}</option>
+                <option key={p} value={p} disabled={!tiktokPrivacyAllowed(o, p)}>{TIKTOK_PRIVACY[p] ? t(TIKTOK_PRIVACY[p]) : p}</option>
               ))}
             </select>
             {brandedOn && <span className="field-hint">{t("La visibilité d'un contenu de marque ne peut pas être privée.")}</span>}
           </label>
           <fieldset className="row" style={{ gap: 4, columnGap: 20 }}>
             <legend>{t('Autoriser')}</legend>
-            {([['Commentaires', 'comment', c.comment_disabled], ['Duos', 'duet', c.duet_disabled], ['Collages', 'stitch', c.stitch_disabled]] as const).map(([l, f, off]) => (
-              <Check key={f} label={t(l)} checked={!off && o[f]} disabled={off || busy} onChange={v => set({ [f]: v } as Partial<TikTokOpts>)} />
+            {TIKTOK_INTERACTIONS.map(([l, f, cut]) => (
+              <Check key={f} label={t(l)} checked={!c[cut] && o[f]} disabled={c[cut] || busy} onChange={v => set({ [f]: v } as Partial<TikTokOpts>)} />
             ))}
           </fieldset>
           {(c.comment_disabled || c.duet_disabled || c.stitch_disabled) && <span className="field-hint">{t('Les options grisées sont désactivées dans les paramètres de votre compte TikTok.')}</span>}
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }} className="col">
             <Check label={<strong>{t('Divulgation de contenu commercial')}</strong>} checked={o.commercial} disabled={busy}
                    hint={t("Activez si cette vidéo fait la promotion de vous-même, d'une marque, d'un produit ou d'un service.")}
-                   onChange={v => set(v ? { commercial: true } : { commercial: false, yourBrand: false, branded: false })} />
+                   onChange={v => set({ commercial: v })} />
             {o.commercial && (
               <div className="col" style={{ paddingLeft: 26, gap: 6 }}>
                 <Check label={t('Votre marque')} hint={t('Vous faites la promotion de vous-même ou de votre propre activité.')} checked={o.yourBrand} disabled={busy} onChange={v => set({ yourBrand: v })} />
                 <Check label={t('Contenu de marque')} hint={t("Vous faites la promotion d'une autre marque ou d'un tiers.")} checked={o.branded} disabled={busy}
-                       onChange={v => set({ branded: v, ...(v && o.privacy === 'SELF_ONLY' ? { privacy: '' } : {}) })} />
-                {o.branded ? <Msg>{t('Votre vidéo sera étiquetée « Partenariat rémunéré ».')}</Msg>
-                  : o.yourBrand ? <Msg>{t('Votre vidéo sera étiquetée « Contenu promotionnel ».')}</Msg>
+                       onChange={v => set({ branded: v })} />
+                {badge ? <Msg>{t(badge)}</Msg>
                   : <span className="field-hint">{t("Vous devez indiquer si votre contenu fait la promotion de vous-même, d'un tiers, ou des deux.")}</span>}
               </div>
             )}
@@ -77,50 +78,8 @@ export function TikTokLegal({ branded }: { branded: boolean }) {
     : <>{t('En publiant, vous acceptez la')} <a href={TIKTOK_MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a>{t(' de TikTok.')}</>
 }
 
-export const tiktokComposer: ComposerDef<TikTokOpts> = {
-  defaults: a => ({ mode: a.can_direct === false ? 'draft' : 'direct', privacy: '', comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false, text: '' }),
-  fromApi: (v, b) => ({ ...b, mode: v.mode === 'draft' ? 'draft' : b.mode, privacy: str(v.privacy_level) ?? b.privacy,
-    comment: bool(v.allow_comment) ?? b.comment, duet: bool(v.allow_duet) ?? b.duet, stitch: bool(v.allow_stitch) ?? b.stitch,
-    text: str(v.caption) ?? str(v.title) ?? b.text, coverMs: num(v.cover_timestamp_ms) ?? b.coverMs, aigc: bool(v.is_aigc) ?? b.aigc }),
-  toApi: tk => ({
-    mode: tk.mode, privacy_level: tk.mode === 'direct' ? tk.privacy : null, allow_comment: tk.comment, allow_duet: tk.duet,
-    allow_stitch: tk.stitch, brand_organic: tk.commercial && tk.yourBrand, brand_content: tk.commercial && tk.branded,
-    ...(tk.mode === 'direct' && tk.coverMs != null ? { cover_timestamp_ms: tk.coverMs } : {}),
-    ...(tk.mode === 'direct' && tk.aigc ? { is_aigc: true } : {}),
-    ...(tk.text.trim() ? { title: tk.text } : {}) }),
-  applyCommon: (o, { ai }) => ({ ...o, aigc: ai }),
-  needsCreatorInfo: true,
-  // Publication directe : la visibilité se choisit à la main.
-  needsSettings: o => o?.mode === 'direct',
-  problems: (tk, { ci, duration }) => {
-    const out: string[] = []
-    if (ci === 'loading') out.push(t('options du compte en cours de lecture…'))
-    else if (!ci || 'error' in ci) out.push(t('options du compte TikTok illisibles.'))
-    else if (!ci.can_post) out.push(ci.message || t('publication impossible sur ce compte.'))
-    else {
-      const max = Math.min(ci.creator?.max_video_post_duration_sec || 600, 600)
-      if (duration != null && duration > max) out.push(t('vidéo trop longue ({max} au plus sur ce compte).', { max: fmtDuration(max) }))
-      if (tk.mode === 'direct' && !tk.privacy) out.push(t('choisissez qui peut voir la vidéo.'))
-      if (tk.mode === 'direct' && tk.commercial && !tk.yourBrand && !tk.branded) out.push(t("indiquez si le contenu fait votre promotion, celle d'un tiers, ou les deux."))
-    }
-    return out
-  },
-  recap: (tk, { caption, title }) => {
-    if (tk.mode === 'draft') return [[t('Mode'), t('brouillon dans l’app TikTok')], [t('Légende'), t('à écrire dans l’app')]]
-    return [[t('Légende'), (tk.text || caption || title).trim() || '—'], [t('Visibilité'), tk.privacy ? (TIKTOK_PRIVACY[tk.privacy] ? t(TIKTOK_PRIVACY[tk.privacy]) : tk.privacy) : t('à choisir')],
-      [t('Autorisés'), [tk.comment && t('commentaires'), tk.duet && t('duos'), tk.stitch && t('collages')].filter(Boolean).join(', ') || t('rien')],
-      [t('Miniature'), frameAt(tk.coverMs)], [t('Contenu IA'), yesNo(!!tk.aigc)],
-      ...(tk.commercial ? [[t('Contenu commercial'), [tk.yourBrand && t('votre marque'), tk.branded && t('contenu de marque')].filter(Boolean).join(' + ') || t('à préciser')] as [string, string]] : [])]
-  },
+export const tiktokUi: ComposerUi<TikTokOpts> = {
   Panel: TikTokPanel,
-  legal: { Note: TikTokLegal, branded: o => !!(o?.mode === 'direct' && o.commercial && o.branded) },
-  journey: {
-    Panel: TikTokPanel,
-    problem: (o, ci) => {
-      if (!ci || ci === 'loading') return 'reading'
-      if ('error' in ci || !ci.can_post) return 'cannot_post'
-      if (o.mode === 'direct' && !o.privacy) return 'privacy'
-      return null
-    },
-  },
+  legal: { Note: TikTokLegal },
+  journey: { Panel: TikTokPanel },
 }

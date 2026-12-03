@@ -1,7 +1,7 @@
 // « Donner mon avis » : trois questions courtes, toutes facultatives. Les réponses arrivent dans les retours
 // de l'app (liste réservée à l'administration), avec la version du site (le serveur ajoute la sienne et le navigateur).
 import { useState, type FormEvent } from 'react'
-import { sendFeedback } from '../api'
+import { sendGeneralFeedback } from '../api'
 import { Msg, Sheet } from './ui'
 import { t } from '../i18n'
 
@@ -22,7 +22,7 @@ export default function FeedbackSheet({ onClose }: { onClose: () => void }) {
     if (empty) { setErr(t('Répondez à au moins une question.')); return }
     const text = QUESTIONS.filter(([k]) => (answers[k] || '').trim()).map(([k, q]) => `${q}\n${answers[k].trim()}`).join('\n\n').slice(0, 2000)
     setState('busy')
-    try { await sendFeedback(text); setState('done') }
+    try { await sendGeneralFeedback(text); setState('done') }
     catch { setErr(t('L’envoi n’a pas marché. Réessayez dans un instant.')); setState('idle') }
   }
 

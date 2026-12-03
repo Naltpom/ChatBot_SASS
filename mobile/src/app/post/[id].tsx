@@ -14,6 +14,7 @@ import { apiUrl, openLink, PostMedia } from '../../features/planning/media'
 import { PlatformCard } from '../../features/planning/PlatformCard'
 import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, splitCommon } from '../../features/planning/sheet'
 import { mediaPreview } from '../../core/planning-actions.ts'
+import { postThumbnailPath, postVideoPath } from '../../core/api-paths.ts'
 import { RightsBox } from '../../features/planning/RightsBox'
 import { ReferencesBox } from '../../features/planning/ReferencesBox'
 import { canShare, saveToGallery, shareFile } from '../../features/planning/save'
@@ -99,13 +100,13 @@ export default function PublicationScreen() {
       showDialog(t('Téléchargement impossible'), (e as Error).message)
     }
   }
-  const stream = !isVideo ? null : asset.data?.stream ? apiUrl(asset.data.stream, org) : p.status === 'READY' ? apiUrl(`/api/cm/posts/${p.id}/video`, null) : null
+  const stream = !isVideo ? null : asset.data?.stream ? apiUrl(asset.data.stream, org) : p.status === 'READY' ? apiUrl(postVideoPath(p.id), null) : null
 
   return (
     <Screen onRefresh={refresh} refreshing={pulling}>
       {group ? <View style={{ height: 5, borderRadius: 3, backgroundColor: groupHex(group.color) }} accessibilityElementsHidden /> : null}
       <Row gap={space.lg} style={{ alignItems: 'flex-start' }}>
-        <PostMedia stream={stream} thumb={preview.look === 'text' ? null : thumb} poster={preview.look === 'text' ? null : apiUrl(`/api/cm/posts/${p.id}/thumbnail`, null)}
+        <PostMedia stream={stream} thumb={preview.look === 'text' ? null : thumb} poster={preview.look === 'text' ? null : apiUrl(postThumbnailPath(p.id), null)}
           externalUrl={video?.url} width={124} fullscreen preview={preview} platform={items[0]?.platform} itemCount={p.item_count} />
         <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
           {group ? <Row gap={6}><GroupAvatar group={group} /><Txt small bold numberOfLines={1}>{group.name}</Txt></Row> : null}

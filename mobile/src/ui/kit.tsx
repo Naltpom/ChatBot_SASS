@@ -170,7 +170,7 @@ export function SearchField({ value, onChangeText, placeholder, autoFocus }: { v
       <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder || t('Rechercher')} placeholderTextColor={c.faint}
         autoFocus={autoFocus} returnKeyType="search" clearButtonMode="while-editing" autoCorrect={false} accessibilityLabel={placeholder || t('Rechercher')}
         style={{ flex: 1, color: c.text, fontSize: 16, paddingVertical: 8 }} />
-      {value && RNPlatform.OS === 'android' ? <IconButton icon="close" label={t('Effacer')} onPress={() => onChangeText('')} size={36} /> : null}
+      {value && RNPlatform.OS === 'android' ? <IconButton icon="close" label={t('Effacer la recherche')} onPress={() => onChangeText('')} size={36} /> : null}
     </View>
   )
 }

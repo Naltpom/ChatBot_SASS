@@ -1,10 +1,11 @@
-// Inscription : Google en un clic, ou e-mail + mot de passe (rien d'autre : le nom vient de l'e-mail, modifiable ensuite).
+// Inscription : Google ou Apple en un clic, ou e-mail + mot de passe (rien d'autre : le nom vient de l'e-mail, modifiable ensuite).
 // E-mail vérifié quand on quitte le champ ; critère du mot de passe coché pendant la frappe ; rappel du choix fait
 // dans la démo de la page d'accueil. Le compte créé est un compte
 // Chapote (espace perso) valable aussi sur chapote.fr et music.chapote.fr.
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, getAiPublic, putAiConsent, register, type AiPublic } from '../../api'
+import AppleButton from '../../components/AppleButton'
 import GoogleButton from '../../components/GoogleButton'
 import { Msg } from '../../components/ui'
 import { useSession } from '../../session'
@@ -15,13 +16,13 @@ import { markNewAccount, WELCOME_STEPS } from '../../onboarding'
 import { inClassique } from '../../parcours'
 import { demoChoiceText, readDemoChoice } from '../../landing/Demo'
 import { t } from '../../i18n'
+import { isEmailStrict } from '../../core/text.ts'
 import '../../launch.css'
 
-const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const emailProblem = (v: string) => !v.trim() ? t('Indique ton e-mail.') : !v.includes('@') ? t('Il manque le @ (ex. toi@exemple.fr).') : !EMAIL_OK.test(v.trim()) ? t('Adresse incomplète : vérifie la partie après le @ (ex. toi@exemple.fr).') : ''
+const emailProblem = (v: string) => !v.trim() ? t('Indique ton e-mail.') : !v.includes('@') ? t('Il manque le @ (ex. toi@exemple.fr).') : !isEmailStrict(v) ? t('Adresse incomplète : vérifie la partie après le @ (ex. toi@exemple.fr).') : ''
 
 export default function Register() {
-  const { googleClientId, appUrl, launchStatus } = useSession()
+  const { googleClientId, appleClientId, appUrl, launchStatus } = useSession()
   // Bêta privée (CM_APP_AVAILABLE=false) : le compte créé arrive sur la liste d'attente.
   // Arrivé par le parcours caché « classique » (cm/src/parcours.ts) : l'accès bêta est donné à l'inscription.
   const beta = launchStatus ? !launchStatus.available && !inClassique() : false
@@ -80,10 +81,13 @@ export default function Register() {
               : t('Un e-mail et un mot de passe. Ensuite, quatre étapes rapides : tes informations, tes comptes, Google Drive, ta première vidéo.')}</p>
           </div>
           {demo && <p className="reg-demo">{t('Comme dans la démo, tu pourras programmer sur {choice}. Crée ton compte pour le faire avec tes vraies vidéos.', { choice: demoChoiceText(demo) })}</p>}
-          {googleClientId && (
+          {(googleClientId || appleClientId) && (
             <>
-              {/* L'accord IA coché avant le clic sur Google est enregistré aussi (la session est ouverte à ce moment-là). */}
-              <GoogleButton clientId={googleClientId} onResult={async r => { markNewAccount(); await saveAi(); return done(r) }} text="signup_with" />
+              {/* L'accord IA coché avant le clic sur Google ou Apple est enregistré aussi (la session est ouverte à ce moment-là). */}
+              <div className="col" style={{ gap: 10 }}>
+                {googleClientId && <GoogleButton clientId={googleClientId} onResult={async r => { markNewAccount(); await saveAi(); return done(r) }} text="signup_with" />}
+                {appleClientId && <AppleButton clientId={appleClientId} signup onResult={async r => { markNewAccount(); await saveAi(); return done(r) }} />}
+              </div>
               <div className="divider">{t('ou avec ton e-mail')}</div>
             </>
           )}

@@ -1,11 +1,13 @@
 // Connexion avec le compte Chapote (le même que chapote.fr et music.chapote.fr) : Google (bouton, et l'encart
-// One Tap qui reconnecte tout seul un habitué), clé d'accès sans mot de passe (Windows Hello, Touch ID, téléphone),
+// One Tap qui reconnecte tout seul un habitué), Apple, clé d'accès sans mot de passe (Windows Hello, Touch ID, téléphone),
 // ou e-mail + mot de passe ; puis la vérification en deux étapes si elle est activée (TwoFactor).
 // Session perdue en cours d'usage (session.tsx) : un mot l'explique, et la connexion ramène à la page quittée.
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, login, type TwoFAChallenge } from '../../api'
 import { passwordlessLogin } from '../../api/securite'
+import { isChallenge } from '../../core/api-auth.ts'
+import AppleButton from '../../components/AppleButton'
 import GoogleButton, { allowGoogleAuto } from '../../components/GoogleButton'
 import { Icon, Msg } from '../../components/ui'
 import { EXPIRED_KEY, useSession } from '../../session'
@@ -21,8 +23,8 @@ export function useAuthDone() {
   const { refresh } = useSession()
   const [challenge, setChallenge] = useState<TwoFAChallenge | null>(null)
   const done = async (r: unknown) => {
-    const c = r as Partial<TwoFAChallenge>
-    if (c?.twofa_required && c.challenge) { setChallenge(c as TwoFAChallenge); return }
+    // Défi de double authentification : même lecture que l'app (core/api-auth.ts → isChallenge).
+    if (isChallenge(r)) { setChallenge(r); return }
     allowGoogleAuto()
     await refresh()          // la route /connexion renvoie alors vers ?suite=
   }
@@ -35,7 +37,7 @@ function readExpired(): boolean {
 }
 
 export default function Login() {
-  const { googleClientId, launchStatus } = useSession()
+  const { googleClientId, appleClientId, launchStatus } = useSession()
   // Maintenance : seule l'équipe se connecte (« Connexion équipe ») ; /inscription n'existe pas pendant ce temps.
   const maintenance = !!launchStatus?.maintenance
   const { challenge, setChallenge, done } = useAuthDone()
@@ -76,10 +78,11 @@ export default function Login() {
             <p className="muted">{t('Connectez-vous pour retrouver votre planning et vos chiffres.')}</p>
           </div>
           {expired && <Msg>{t('Votre session a expiré : reconnectez-vous, vous retrouverez la page où vous étiez.')}</Msg>}
-          {(googleClientId || passkeysSupported()) && (
+          {(googleClientId || appleClientId || passkeysSupported()) && (
             <>
               <div className="col" style={{ gap: 10 }}>
                 {googleClientId && <GoogleButton clientId={googleClientId} onResult={done} text="continue_with" oneTap />}
+                {appleClientId && <AppleButton clientId={appleClientId} onResult={done} />}
                 {passkeysSupported() && (
                   <button type="button" className="btn btn-lg btn-block" disabled={keyBusy} onClick={withKey}>
                     <Icon name="shield" />{keyBusy ? t('Vérification…') : t('Se connecter avec une clé d’accès')}

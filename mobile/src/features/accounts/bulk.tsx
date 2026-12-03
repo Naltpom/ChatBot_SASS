@@ -2,7 +2,7 @@
 // - « Ajouter à un groupe » : un groupe dont je suis admin, ou un nouveau groupe ; un seul appel au serveur
 //   (POST /api/cm/groups/add-accounts), qui dit compte par compte ce qui n'a pas pu entrer (rien d'ignoré en silence) ;
 // - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme (navigateur) pour chaque compte,
-//   « Passer », « Arrêter ». Règles de la file : reconnect-logic.ts ; elle est gardée dans AsyncStorage.
+//   « Passer », « Arrêter ». Règles de la file : core/reconnect.ts (communes avec le site) ; elle est gardée dans AsyncStorage.
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { addAccountsToGroup, openAuthorize, PLATFORM_LABEL, startOAuth, type Platform } from '../../lib/api'
@@ -15,18 +15,13 @@ import { space, useTheme } from '../../ui/theme'
 import { Choice } from '../library/ui'
 import { akey, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from './logic'
 import { defaultGroupName } from '../../core/groups.ts'
-import { current, finished, itemKey, launch, progress, recordFailure, shouldAutoOpen, skip, type ReconnectQueue } from './reconnect-logic'
+import { current, finished, itemKey, launch, progress, recordFailure, shouldAutoOpen, skip, type ReconnectQueue } from '../../core/reconnect.ts'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 
 type Flash = { kind: 'ok' | 'info' | 'err'; text: string }
 /** Plafond d'un groupe (MAX_GROUP_ACCOUNTS côté serveur). */
 const GROUP_MAX = 200
 const nComptes = (n: number) => (n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n }))
-
-/** Le bouton « Ajouter à un groupe » a-t-il un sens : un groupe où ajouter, ou un nouveau groupe possible. */
-export function canAddToGroup(picked: ManagedAccount[], groups: ManagedGroup[], spaces: { org_id: number | null; cm_role?: string }[]) {
-  return picked.length > 0 && (groupChoices(groups).length > 0 || newGroupOrg(picked, spaces) !== undefined)
-}
 
 export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAccount[]; onClose: () => void; onDone: (m: Flash) => void }) {
   const { groups, spaces, reloadGroups } = useSession()

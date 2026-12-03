@@ -16,6 +16,7 @@ import { Navigate } from 'react-router-dom'
 import {
   ApiError, creatorInfo, PLATFORM_LABEL, PLATFORMS, putPart, startOAuth, type CreatorInfo, type Platform,
 } from '../../api'
+import { partPlan } from '../../core/upload-plan.ts'
 import {
   abandonJourney, captionHelp, createJourneyVideo, finaliseJourney, getDiscussion, getTestComments, saveDiscussionChat,
   scheduleJourney, setPlanNotify, startJourney, updateJourneyVideo, type DiscussionState, type JourneyState, type TestComments,
@@ -24,8 +25,8 @@ import { getNotifSettings, patchNotifSettings } from '../../api/notifications'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Loading, Msg } from '../../components/ui'
 import { PlatformLogo } from '../../components/PlatformLogo'
-import { apiOptions, defaults, type Opts } from '../Composer'
-import { COMPOSER } from '../../composer/platforms'
+import { composerRules, optionsToApi } from '../../core/composer.ts'
+import { COMPOSER_UI, type Opts } from '../../composer/platforms'
 import { fmtDuration, fmtSize } from '../../format'
 import { locale, t } from '../../i18n'
 import { CM_PLATFORMS } from '../../platforms'
@@ -554,9 +555,9 @@ function VideoPick({ st, answer, reload, setErr }: ActionProps) {
       const seconds = await videoSeconds(f)
       const title = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 100) || t('Ma vidéo')
       const plan = await createJourneyVideo({ file_name: f.name, video_size: f.size, title, caption: '' })
-      for (let i = 0; i < plan.part_count; i++) {
-        await putPart(plan.post_id, i, f.slice(i * plan.part_size, Math.min(f.size, (i + 1) * plan.part_size)))
-        setProgress((i + 1) / plan.part_count)
+      for (const p of partPlan(f.size, plan.part_size)) {
+        await putPart(plan.post_id, p.index, f.slice(p.start, p.start + p.length))
+        setProgress((p.index + 1) / plan.part_count)
       }
       await answer(seconds ? { video_seconds: Math.round(seconds) } : {})
       await reload()
@@ -713,17 +714,17 @@ function Schedule(props: ActionProps) {
   const [opts, setOpts] = useState<Record<string, Opts>>({})
   const [ci, setCi] = useState<Record<string, CreatorInfo | 'loading' | { error: string }>>({})
   const [busy, setBusy] = useState(false)
-  const o = acc ? opts[keyOf(acc)] ?? defaults(acc) : null
-  const set = <T extends Opts>(p: Partial<T>) => acc && setOpts(cur => ({ ...cur, [keyOf(acc)]: { ...(cur[keyOf(acc)] ?? defaults(acc)), ...p } as Opts }))
+  const o = acc ? opts[keyOf(acc)] ?? composerRules(acc.platform).defaults(acc) as Opts : null
+  const set = <T extends Opts>(p: Partial<T>) => acc && setOpts(cur => ({ ...cur, [keyOf(acc)]: { ...(cur[keyOf(acc)] ?? composerRules(acc.platform).defaults(acc) as Opts), ...p } as Opts }))
   useEffect(() => {
-    if (!acc || !COMPOSER[acc.platform].needsCreatorInfo || ci[keyOf(acc)]) return
+    if (!acc || !composerRules(acc.platform).needsCreatorInfo || ci[keyOf(acc)]) return
     setCi(c => ({ ...c, [keyOf(acc)]: 'loading' }))
     creatorInfo(acc.id).then(x => setCi(c => ({ ...c, [keyOf(acc)]: x }))).catch(e => setCi(c => ({ ...c, [keyOf(acc)]: { error: (e as Error).message } })))
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   const problem = useMemo(() => {
     if (!acc || !o) return t('connectez un compte qui peut publier')
     // Problème du compte dans le parcours (TikTok : options du créateur, visibilité ; YouTube : public enfant).
-    const p = COMPOSER[acc.platform].journey?.problem(o, ci[keyOf(acc)])
+    const p = composerRules(acc.platform).journeyProblem?.(o, ci[keyOf(acc)])
     if (p === 'reading') return t('lecture des options du compte en cours')
     if (p === 'cannot_post') return t('ce compte TikTok ne peut pas publier pour le moment')
     if (p === 'privacy') return t('choisissez qui peut voir la vidéo')
@@ -734,15 +735,15 @@ function Schedule(props: ActionProps) {
     if (!acc || !o || problem) return
     setBusy(true); setErr('')
     try {
-      await scheduleJourney({ targets: [{ platform: acc.platform, account_id: acc.id, options: apiOptions(acc, o) }] })
+      await scheduleJourney({ targets: [{ platform: acc.platform, account_id: acc.id, options: optionsToApi(acc, o) }] })
       await reload()
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const v = st!.video!
   const common = { title: v.title, caption: v.caption || '' }
   // Panneau du parcours (TikTok, YouTube) et conditions à accepter (TikTok) : registre du Composer.
-  const Panel = acc ? COMPOSER[acc.platform].journey?.Panel : undefined
-  const Legal = acc ? COMPOSER[acc.platform].legal?.Note : undefined
+  const Panel = acc ? COMPOSER_UI[acc.platform].journey?.Panel : undefined
+  const Legal = acc ? COMPOSER_UI[acc.platform].legal?.Note : undefined
   if (!accounts.length) return <><Msg kind="err">{t('Ce compte ne peut pas publier pour le moment. Connectez-en un autre.')}</Msg><Connect {...props} /></>
   return (
     <div className="col" style={{ gap: 10 }}>

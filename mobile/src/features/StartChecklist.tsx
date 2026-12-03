@@ -5,8 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { getPosts } from '../lib/api'
-import { call } from '../lib/http'
+import { getPosts, requestEmailVerification } from '../lib/api'
 import { t } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { useOwnAccounts, useSharedAccounts } from './steps'
@@ -42,7 +41,7 @@ export function StartChecklist() {
     ] : []),
     // Vérification de l'e-mail demandée après la 1re victoire, pas à l'inscription.
     ...(hasPost && me && me.email_verified === false ? [{ key: 'email', title: mailSent ? t('E-mail envoyé à {email} : ouvrez le lien', { email: me.email }) : t('Confirmer mon adresse e-mail'), done: false,
-      run: () => { call('/api/auth/verify-email/request', { method: 'POST', body: '{}' }).then(() => setMailSent(true)).catch(() => setMailSent(true)) } }] : []),
+      run: () => { requestEmailVerification().then(() => setMailSent(true)).catch(() => setMailSent(true)) } }] : []),
     // Notifications et invitations : proposées ailleurs (Réglages › Notifications, Partage), jamais ici — la carte
     // ne reste affichée que tant qu'il manque l'essentiel pour publier.
   ]

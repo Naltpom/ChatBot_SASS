@@ -16,9 +16,10 @@ import {
   resendPerson, saveDisplayName, setPersonRole, type ManagedGroup, type SharePerson, type SharedWithMe,
 } from '../api/partage'
 import { GiveAccessSheet, GroupEditor, GroupSheet, KeywordsCheck, RightsNote, RoleSelect, ShareRow } from '../components/groups'
+import { listTools } from '../core/accounts.ts'
 import {
-  filterPeople, hasPending, listTools, peopleByGroup, readParams, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View,
-} from '../components/groups-logic'
+  filterPeople, hasPending, peopleByGroup, readParams, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View,
+} from '../core/sharing.ts'
 import { SearchBox } from '../components/list'
 import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'

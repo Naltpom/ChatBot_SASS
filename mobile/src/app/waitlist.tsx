@@ -4,25 +4,21 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { Linking, Pressable, Switch, View } from 'react-native'
-import { ApiError, leaveWaitlist, saveBetaForm, type BetaAccounts, type BetaForm, type BetaPrice, type BetaRole } from '../lib/api'
+import { ApiError, leaveWaitlist, saveBetaForm, type BetaForm } from '../lib/api'
+import type { BetaNetwork } from '../core/api-launch.ts'
 import { useSession } from '../lib/session'
 import { showDialog } from '../ui/dialog'
 import { Button, Card, Chip, Field, H1, H2, Icon, Msg, PlatformLogo, Row, Screen, Txt } from '../ui/kit'
 import { Logo } from '../ui/Logo'
 import { radius, space, useTheme } from '../ui/theme'
 import { locale, t } from '../lib/i18n'
+import { isEmailStrict } from '../core/text.ts'
 import { useIdentity } from '../lib/identity'
-import { waitlistFirstName } from '../lib/waitlist-logic'
+import { BETA_ACCOUNTS as ACCOUNTS, BETA_PRICES as PRICES, BETA_ROLES as ROLES, handleError, validHandle, waitlistFirstName } from '../core/waitlist.ts'
 
-const ROLES: [BetaRole, string][] = [
-  ['cm', 'Community manager'], ['createur', 'Créateur ou créatrice'], ['agence', 'Agence'], ['marque', 'Marque'], ['autre', 'Autre'],
-]
-const ACCOUNTS: [BetaAccounts, string][] = [['1', '1'], ['2-5', '2 à 5'], ['6-20', '6 à 20'], ['20+', 'Plus de 20']]
-const PRICES: [BetaPrice, string][] = [
-  ['gratuit', 'Seulement si c’est gratuit'], ['0-5', 'Moins de 5 €'], ['5-10', '5 à 10 €'], ['10-20', '10 à 20 €'],
-  ['20-50', '20 à 50 €'], ['50+', 'Plus de 50 €'], ['nsp', 'Je ne sais pas encore'],
-]
-const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+// Choix du questionnaire (ROLES, ACCOUNTS, PRICES) et règle des pseudos : communs avec le site (core/waitlist.ts).
+// Réseaux du formulaire (champs fixes, voir « Vos réseaux » plus bas), vérifiés avant l'envoi.
+const NETS: BetaNetwork[] = ['instagram', 'tiktok', 'youtube']
 const EMPTY: BetaForm = { role: null, accounts: null, price: null, instagram: '', tiktok: '', youtube: '', android: false, play_email: '', notify: true, message: '' }
 
 function Step({ n, title, sub, state }: { n: number; title: string; sub: string; state: 'done' | 'now' | 'next' }) {
@@ -57,6 +53,8 @@ export default function Waitlist() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [playErr, setPlayErr] = useState('')
+  // Pseudo refusé, montré sous son champ avant l'envoi (même règle que le site et l'API : core/waitlist.ts).
+  const [netErr, setNetErr] = useState<Partial<Record<BetaNetwork, string>>>({})
   const [saved, setSaved] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -73,7 +71,12 @@ export default function Waitlist() {
   const save = async () => {
     setErr('')
     const play = (form.play_email || '').trim()
-    if (form.android && play && !EMAIL_OK.test(play)) { setPlayErr(t('Adresse incomplète (ex. prenom@gmail.com).')); return }
+    const bad: Partial<Record<BetaNetwork, string>> = {}
+    for (const p of NETS) if (!validHandle(p, form[p] || '')) bad[p] = t(handleError(p))
+    setNetErr(bad)
+    const playBad = !!(form.android && play && !isEmailStrict(play))
+    if (playBad) setPlayErr(t('Adresse incomplète (ex. prenom@gmail.com).'))
+    if (playBad || Object.keys(bad).length) return
     setBusy(true)
     try {
       await saveBetaForm({ ...form, play_email: form.android ? play || null : null, name: name.trim() || undefined })
@@ -168,7 +171,7 @@ export default function Waitlist() {
             {([['instagram', t('@pseudo Instagram')], ['tiktok', t('@pseudo TikTok')], ['youtube', t('@chaîne YouTube')]] as const).map(([p, ph]) => (
               <Row key={p} gap={space.sm}>
                 <PlatformLogo platform={p} size={24} />
-                <Field style={{ flex: 1 }} value={form[p] || ''} onChangeText={v => set(p, v)} placeholder={ph} autoCapitalize="none" autoCorrect={false} maxLength={p === 'youtube' ? 160 : 120} accessibilityLabel={ph} />
+                <Field style={{ flex: 1 }} value={form[p] || ''} onChangeText={v => { set(p, v); setNetErr(e => ({ ...e, [p]: undefined })) }} placeholder={ph} error={netErr[p] || null} autoCapitalize="none" autoCorrect={false} maxLength={p === 'youtube' ? 160 : 120} accessibilityLabel={ph} />
               </Row>
             ))}
           </View>

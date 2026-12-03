@@ -4,16 +4,12 @@
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useEffect, useRef, useState } from 'react'
 import { PanResponder, View } from 'react-native'
+import { frameTime } from '../../core/dates.ts'
 import { t } from '../../lib/i18n'
 import { Button, Row, Txt } from '../../ui/kit'
 import { radius, useTheme } from '../../ui/theme'
 
 const FRAME = 1 / 30
-
-export const fmtTime = (s: number) => {
-  const m = Math.floor(s / 60), r = s - m * 60
-  return `${m}:${r.toFixed(2).padStart(5, '0')}`
-}
 
 export function FramePicker({ source, duration, value, onChange, disabled }: {
   source: string | { uri: string; headers?: Record<string, string> } | null; duration: number | null
@@ -52,8 +48,8 @@ export function FramePicker({ source, duration, value, onChange, disabled }: {
             accessibilityLabel={t('Image choisie pour la miniature')} /> : null}
         </View>
         <View style={{ flex: 1, gap: 8, minWidth: 0 }}>
-          <Txt bold>{value != null ? t('Image à {time}', { time: fmtTime(value / 1000) }) : t('Choix automatique du réseau')}</Txt>
-          <Txt small muted>{t('Position : {pos}', { pos: `${fmtTime(pos)}${len ? ` / ${fmtTime(len)}` : ''}` })}</Txt>
+          <Txt bold>{value != null ? t('Image à {time}', { time: frameTime(value / 1000) }) : t('Choix automatique du réseau')}</Txt>
+          <Txt small muted>{t('Position : {pos}', { pos: `${frameTime(pos)}${len ? ` / ${frameTime(len)}` : ''}` })}</Txt>
           <Row gap={6} wrap>
             <Button small title={t('◀ image')} disabled={off} onPress={() => seek(pos - FRAME)} />
             <Button small title={t('image ▶')} disabled={off} onPress={() => seek(pos + FRAME)} />
@@ -63,7 +59,7 @@ export function FramePicker({ source, duration, value, onChange, disabled }: {
       </Row>
       <View {...(off ? {} : pan.panHandlers)} onLayout={e => { width.current = e.nativeEvent.layout.width || 1 }}
         accessibilityRole="adjustable" accessibilityLabel={t('Position de la miniature dans la vidéo')}
-        accessibilityValue={{ text: fmtTime(pos) }}
+        accessibilityValue={{ text: frameTime(pos) }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={e => seek(pos + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
         style={{ height: 36, justifyContent: 'center', opacity: off ? 0.5 : 1 }}>

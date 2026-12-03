@@ -3,12 +3,10 @@
 // du », étiquettes d'un commentaire (poser, retirer, confirmer, en lot) et résumé. `org` désigne le tiroir (null = le
 // mien, -N = celui de la personne N) ; pour un commentaire, le serveur retrouve le tiroir à partir du commentaire.
 // Règles pures (mode le plus strict, repli, puces, touches 1-9) : ../core/flags.ts.
-import { call, scopeQuery, type Comment, type ScopeArg } from '../api'
+import { call, scopeQuery, send, type Comment, type ScopeArg } from '../api'
 import type { CommentFlag, Flag, FlagKind, FlagStatus, ReplyMode } from '../core/flags.ts'
 export type { CommentFlag, Flag, FlagKind, FlagStatus, ReplyMode } from '../core/flags.ts'
 
-const send = <T>(method: string, path: string, body?: unknown) =>
-  call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 const enc = encodeURIComponent
 
 // ---- Catalogue

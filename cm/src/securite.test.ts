@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { qrMatrix, qrPath } from './qr.ts'
-import { b64urlToBytes, bytesToB64url, creationOptions, credentialJSON, deviceName, requestOptions } from './webauthn.ts'
-import { isAuthFlow, needsStepUp } from './securite-logic.ts'
+import { creationOptions, credentialJSON, deviceName, requestOptions } from './webauthn.ts'
+import { isAuthFlow } from './securite-logic.ts'
+// base64url et needsStepUp : testés avec core/security.ts (shared/cm-core/security.test.ts).
 
 // Référence : le même texte encodé par la bibliothèque `qrcode` (niveau M, masque 3).
 const CHAPOTE_CM = [
@@ -24,11 +25,7 @@ test('QR code : identique à la bibliothèque de référence, version selon la l
   assert.equal(d, 'M1 1h1v1h-1zM2 2h1v1h-1z')
 })
 
-test('clés d’accès : base64url aller-retour et options converties pour le navigateur', () => {
-  const bytes = new Uint8Array([0, 255, 250, 62, 63, 1])
-  assert.equal(bytesToB64url(bytes), 'AP_6Pj8B')
-  assert.deepEqual(Array.from(b64urlToBytes('AP_6Pj8B')), Array.from(bytes))
-  assert.deepEqual(Array.from(b64urlToBytes('YQ')), [97])
+test('clés d’accès : options converties pour le navigateur', () => {
   const create = creationOptions(JSON.stringify({
     rp: { id: 'chapote.fr', name: 'Chapote' }, user: { id: 'MTI', name: 'a@b.fr', displayName: 'A' }, challenge: 'AP_6Pj8B',
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }], excludeCredentials: [{ id: 'YQ', type: 'public-key' }],
@@ -69,17 +66,9 @@ test('nom proposé pour une nouvelle clé', () => {
 })
 
 test('session perdue : seulement hors des étapes de connexion', () => {
-  for (const p of ['/api/auth/login', '/api/auth/google', '/api/auth/me', '/api/auth/logout', '/api/auth/register',
+  for (const p of ['/api/auth/login', '/api/auth/google', '/api/auth/apple', '/api/auth/me', '/api/auth/logout', '/api/auth/register',
     '/api/auth/2fa/login/totp', '/api/auth/2fa/login/webauthn/complete', '/api/auth/2fa/passkey/complete', '/api/auth/password/reset'])
     assert.equal(isAuthFlow(p), true, p)
   for (const p of ['/api/cm/posts?x=1', '/api/auth/sessions', '/api/auth/2fa/status', '/api/auth/password', '/api/auth/me/extra'])
     assert.equal(isAuthFlow(p), false, p)
-})
-
-test('re-vérification demandée par l’API', () => {
-  assert.equal(needsStepUp({ status: 403, message: 'twofa_session_required' }), true)
-  assert.equal(needsStepUp({ status: 403, message: 'Accès refusé' }), false)
-  assert.equal(needsStepUp({ status: 401, message: 'twofa_session_required' }), false)
-  assert.equal(needsStepUp(new Error('x')), false)
-  assert.equal(needsStepUp(null), false)
 })

@@ -13,6 +13,12 @@ export const GROUP_DESCRIPTION_MAX = 500
 /** Photo envoyée : 2 Mo au plus, PNG, JPEG ou WebP (PUT /api/cm/groups/{id}/avatar). */
 export const GROUP_AVATAR_MAX_BYTES = 2 * 1024 * 1024
 export const GROUP_AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
+/** Couleurs proposées pour un groupe, dans l'ordre du nuancier (site et app). */
+export const GROUP_COLORS: GroupColor[] = ['blue', 'sky', 'cyan', 'teal', 'emerald', 'green', 'lime', 'amber', 'orange', 'brown', 'red', 'rose', 'pink', 'purple', 'indigo', 'slate']
+
+/** Nom français de chaque couleur de groupe (pastille sans photo), traduit à l'affichage : t(COLOR_LABEL[c]). */
+export const COLOR_LABEL: Record<GroupColor, string> = { blue: 'Bleu', orange: 'Orange', green: 'Vert', purple: 'Violet', pink: 'Rose', teal: 'Turquoise', amber: 'Ambre', slate: 'Gris',
+  red: 'Rouge', indigo: 'Indigo', cyan: 'Cyan', lime: 'Citron vert', rose: 'Framboise', sky: 'Ciel', emerald: 'Émeraude', brown: 'Marron' }
 
 /** Ce que ces règles lisent d'un groupe (le type Group de chaque projet convient). */
 export interface GroupPhotoLike {

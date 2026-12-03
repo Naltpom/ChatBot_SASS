@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native'
 import {
   getAccounts, getAllGroups, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
-  type Account, type Capability, type Config, type Group, type Invitation, type LaunchMe, type LaunchStatus, type Me, type Scope, type Space,
+  type Account, type Capabilities, type Config, type Group, type Invitation, type LaunchMe, type LaunchStatus, type Me, type Scope, type Space,
 } from './api'
 import { loadDevice, onAccessChange, onSignedOut } from './http'
 import { logout as authLogout } from './auth'
@@ -53,7 +53,6 @@ interface SessionCtx {
   signOut: () => Promise<void>
 }
 
-type Capabilities = { can_publish_any: boolean; accounts: Capability[] }
 const Ctx = createContext<SessionCtx | null>(null)
 // Choix en haut à gauche (groupes, compte) : gardé par personne, jamais repris d'un autre compte.
 const selKey = (userId: number) => `cm.sel.${userId}`

@@ -1,22 +1,31 @@
 // Nouvelle publication (même parcours que l'app) : 1. la vidéo (ou, pour Threads et Facebook, une image, un texte
-// seul ou un carrousel : compose-kinds.ts), puis titre et légende, public, droits, IA ;
+// seul ou un carrousel : core/compose-kinds.ts), puis titre et légende, public, droits, IA ;
 // 2. les comptes et le jour / l'heure ; puis « Planifier » directement, ou « Réglages » (un onglet par compte,
 // carrousel) quand un réseau en demande. Une fenêtre fait valider chaque compte avant l'envoi.
-// Ce qui dépend de la plateforme (réglages, panneau d'options, problèmes, récapitulatif, conditions à accepter :
-// TikTok et ses Content Sharing Guidelines…) vient du registre du Composer (composer/platforms.ts).
+// Ce qui dépend de la plateforme (réglages, problèmes, récapitulatif, conditions à accepter : TikTok et ses Content
+// Sharing Guidelines…) et le parcours (problèmes par étape, corps envoyé, brouillon de l'assistant) sont communs avec
+// l'app : core/composer.ts, core/compose-flow.ts, core/compose-kinds.ts ; les panneaux viennent du registre du
+// Composer (composer/platforms.ts). Propres au site : l'heure proposée, la règle d'heure (leadIssue), l'envoi des
+// fichiers et des versions d'essai Instagram.
 // Rien n'est envoyé à une plateforme avant l'heure choisie.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { AccountPicker } from '../components/AccountPicker'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ALL, creatorInfo, createPost, getAccounts, getAsset, getProposal, getRobot, putCover, putPart, submitPost, PLATFORM_LABEL,
-  RIGHTS_LABEL, RIGHTS_WARNING, type Account, type Asset, type Platform, type PostKind, type Rights,
+  RIGHTS_LABEL, RIGHTS_WARNING, isRisky, type Account, type Asset, type Platform, type PostKind, type Rights,
   type Proposal,
 } from '../api'
+import { isImageFile, kindAccepts, KIND_LABEL, mediaLimits, offeredKinds } from '../core/compose-kinds.ts'
+import { composerRules } from '../core/composer.ts'
 import {
-  availableKinds, isImageFile, kindAccepts, KIND_LABEL, mediaProblems, type MediaProblem,
-} from '../compose-kinds'
+  accountProblems, accountRecap, applyCommonAll, groupAccounts as accountsOfGroup, applyProposalOptions, buildBody, buildTarget as targetOf, commonFromProposal, creatorInfoNeeded, forgetCovers as withoutCovers,
+  initialOpts, needSettings as needsSettingsStep, stepProblems, unavailable, type ComposeState, type FlowIssue,
+} from '../core/compose-flow.ts'
+import { captionCount, CAPTION_MAX, leadIssue, titleFromFile } from '../core/compose-dates.ts'
+import { assetStreamPath } from '../core/api-paths.ts'
+import { partPlan } from '../core/upload-plan.ts'
 import { Avatar, GroupDot, Icon, Loading, Msg, Seg, Sheet } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { AssetGrid } from './Library'
@@ -28,47 +37,22 @@ import { parseDrawer } from '../core/spaces.ts'
 import { DateParts } from '../components/DateParts'
 import { AccountPager } from '../components/AccountPager'
 import { ReviewSheet } from '../components/ReviewSheet'
-import { LOCALE } from '../compose'
-import { t } from '../i18n'
-import { CM_PLATFORMS, platformDef, platformOfKey, PLATFORM_IDS } from '../platforms'
-import { COMPOSER, mediaLimits, type Opts } from '../composer/platforms'
+import { locale, t } from '../i18n'
+import { CM_PLATFORMS, platformDef, PLATFORM_IDS } from '../platforms'
+import { COMPOSER_UI, type Opts } from '../composer/platforms'
 import { Check, Section, type Common, type CreatorState, type Media } from '../composer/parts'
-import type { InstaOpts } from '../composer/instagram'
-
-// Réglages, panneaux et règles par plateforme : registre du Composer (composer/platforms.ts). Repris par les
-// parcours (pages/parcours) sous les noms d'avant.
-export type { Opts } from '../composer/platforms'
-export type { TikTokOpts } from '../composer/tiktok'
-export type { YouTubeOpts } from '../composer/youtube'
-export type { InstaOpts } from '../composer/instagram'
-export type { ReplyControl, ThreadsOpts } from '../composer/threads'
-export type { FacebookOpts } from '../composer/facebook'
-export type { Common, Media } from '../composer/parts'
-export { TikTokPanel } from '../composer/tiktok'
-export { YouTubePanel } from '../composer/youtube'
+import type { InstaOpts, TrialVersion } from '../composer/instagram'
 
 const key = (a: Account) => `${a.platform}:${a.id}`
 
-export function defaults(a: Account): Opts {
-  return COMPOSER[a.platform].defaults(a)
-}
-
-/** Réglages d'un compte (écran) → options de cible de l'API. Repris par le parcours « planifier » (pages/parcours).
- *  `kind` : nature de la publication (lien joint : texte seul ; texte alternatif : image et carrousel). */
-export function apiOptions(a: Account, o: Opts, hasCover = false, kind: PostKind = 'video'): Record<string, unknown> {
-  return COMPOSER[a.platform].toApi(o, hasCover, kind)
-}
-
 const STEP_LABELS = ['Votre vidéo', 'Comptes et date', 'Réglages']
 
-/** Problème du contenu (compose-kinds.ts) → phrase. */
-function mediaText(m: MediaProblem, l: { imageMax: number; carouselMax: number; carouselImageMax: number }): string {
-  if (m === 'need_image') return t('Choisissez une image.')
-  if (m === 'image_type') return t('Image JPEG ou PNG seulement.')
-  if (m === 'image_size') return t('Image trop lourde ({max} au plus).', { max: fmtSize(l.imageMax) })
-  if (m === 'carousel_count') return t('Un carrousel compte de 2 à {max} images ou vidéos.', { max: l.carouselMax })
-  if (m === 'carousel_type') return t('Carrousel : images JPEG ou PNG et vidéos MP4 ou MOV seulement.')
-  return t('Carrousel : chaque image fait {max} au plus.', { max: fmtSize(l.carouselImageMax) })
+/** Problèmes du parcours rendus en codes (compose-flow.ts) → phrases du site : l'heure se choisit librement, au
+ *  moins 15 minutes plus tard (leadIssue) ; la limite d'âge se dit à l'étape 1. */
+function sayIssue(i: FlowIssue): string {
+  if (i.code === 'kids_missing') return t('Indiquez la limite d’âge à l’étape 1 (YouTube le demande).')
+  return i.account ? t('{account} : choisissez une heure au moins 15 minutes plus tard.', { account: i.account })
+    : t('Choisissez une heure au moins 15 minutes plus tard.')
 }
 
 export default function Composer() {
@@ -78,7 +62,7 @@ export default function Composer() {
   // Tous mes comptes (et ceux partagés avec moi) ; une publication = un seul propriétaire (espace).
   const accounts = useLoad(() => getAccounts(ALL), ['all'])
   const [file, setFile] = useState<File | null>(null)        // vidéo, ou image (nature « image »)
-  // Nature de la publication (compose-kinds.ts) et éléments d'un carrousel (Threads).
+  // Nature de la publication (core/compose-kinds.ts) et éléments d'un carrousel (Threads).
   const [kind, setKind] = useState<PostKind>('video')
   const [items, setItems] = useState<File[]>([])
   const [preview, setPreview] = useState<string | null>(null)
@@ -90,7 +74,7 @@ export default function Composer() {
   const [picked, setPicked] = useState<string[]>([])
   const [opts, setOpts] = useState<Record<string, Opts>>({})
   // Autre vidéo : les miniatures choisies (instants de l'ancienne vidéo) sont oubliées.
-  const forgetCovers = () => setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, 'coverMs' in v ? { ...v, coverMs: null } : v])))
+  const forgetCovers = () => setOpts(withoutCovers)
   const [creators, setCreators] = useState<Record<string, CreatorState>>({})
   const [when, setWhen] = useState<'now' | 'at'>('at')
   // Heure proposée : dans une heure au moins, arrondie au quart d'heure suivant.
@@ -158,18 +142,11 @@ export default function Composer() {
     if (draft.scheduled_at) { setWhen('at'); setAt(toLocalInput(new Date(draft.scheduled_at))) }
     // Réglages par compte préparés (assistant) : repris dans les réglages de chaque réseau.
     const o = draft.options || {}
-    // Limite d'âge : lue dans les options du premier compte d'un réseau qui la demande (YouTube).
-    const kidsOf = (k: string) => { const p = platformOfKey(k); return p ? COMPOSER[p].kidsFromApi : undefined }
-    const withKids = Object.entries(o).find(([k]) => kidsOf(k))
-    const draftKids = withKids && kidsOf(withKids[0])!(withKids[1])
-    if (draftKids) setKids(draftKids)
-    const anyAi = Object.values(o).some(v => v.is_aigc === true || v.synthetic_media === true)
-    if (anyAi) setAi(true)
-    setTimeout(() => setOpts(cur => {
-      const next = { ...cur }
-      for (const [k, v] of Object.entries(o)) { const p = platformOfKey(k); if (next[k] && p) next[k] = COMPOSER[p].fromApi(v, next[k]) }
-      return next
-    }), 0)
+    // Limite d'âge (premier réseau qui la demande : YouTube) et contenu IA (si une option le dit).
+    const common = commonFromProposal(o)
+    if (common.kids) setKids(common.kids)
+    if (common.ai) setAi(true)
+    setTimeout(() => setOpts(cur => applyProposalOptions(cur, o)), 0)
   }, [draft, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const [pendingAsset, setPendingAsset] = useState<Asset | null>(null)
   useEffect(() => { if (pendingAsset && accounts.data) { useAsset(pendingAsset); setPendingAsset(null) } }, [pendingAsset, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -186,8 +163,8 @@ export default function Composer() {
   const sameOrg = (a: Account) => (a.org_id ?? null) === org
   const accepts = (a: Pick<Account, 'platform'>, k: PostKind = kind) => kindAccepts(config?.post_kinds, k, a.platform)
   const why = (a: Account): string | null => {
-    if (!a.can_publish) return a.needs_reconnect ? t('Indisponible : à reconnecter') : t('Indisponible')
-    if (a.role === 'viewer') return t('Lecture seule')
+    const off = unavailable(a)
+    if (off) return t(off)
     if (!accepts(a)) return t('Pas de « {kind} » sur {platform}', { kind: t(KIND_LABEL[kind]), platform: PLATFORM_LABEL[a.platform] })
     if ((chosen.length || asset || draft) && !sameOrg(a)) return t('Autre propriétaire : publication à part')
     return null
@@ -206,13 +183,12 @@ export default function Composer() {
       const n = { ...o }
       for (const a of fresh) {
         if (n[key(a)]) continue
-        const d = defaults(a), common = COMPOSER[a.platform].applyCommon
-        n[key(a)] = common ? common(d, { kids, ai }) : d
+        n[key(a)] = initialOpts<TrialVersion>(a, { kids, ai })
       }
       return n
     })
     for (const a of fresh) {
-      if (!COMPOSER[a.platform].needsCreatorInfo) continue
+      if (!creatorInfoNeeded(a)) continue
       const k = key(a)
       setCreators(c => ({ ...c, [k]: 'loading' }))
       creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [k]: ci })))
@@ -226,7 +202,7 @@ export default function Composer() {
   }
   const groupAccounts = (gid: number) => {
     const g = groups.find(x => x.id === gid)
-    return g ? all.filter(a => g.accounts.some(x => x.platform === a.platform && x.id === a.id)) : []
+    return g ? accountsOfGroup(g, all) : []
   }
   const groupFull = (gid: number) => { const l = groupAccounts(gid).filter(a => a.can_publish); return l.length > 0 && l.every(a => picked.includes(key(a))) }
   const toggleGroup = (gid: number) => {
@@ -247,10 +223,10 @@ export default function Composer() {
     setFile(f); setDuration(null); setErr(''); setAsset(null); forgetCovers()
     if (preview) URL.revokeObjectURL(preview)
     setPreview(f ? URL.createObjectURL(f) : null)
-    if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, '').slice(0, 100))
+    if (f && !title) setTitle(titleFromFile(f.name))
   }
   // Natures proposées : celles qu'acceptent les plateformes de mes comptes (Threads, Facebook : image, texte…).
-  const kinds = availableKinds(config?.post_kinds, [...new Set(all.filter(a => a.can_publish && a.role !== 'viewer').map(a => a.platform))])
+  const kinds = offeredKinds(config?.post_kinds, all)
   // Autre nature : le contenu choisi ne vaut plus, et les comptes qui ne l'acceptent pas sont retirés.
   const changeKind = (k: PostKind) => {
     if (busy || k === kind) return
@@ -261,56 +237,37 @@ export default function Composer() {
     if (!list?.length) return
     const add = [...list]
     setItems(cur => [...cur, ...add].slice(0, mediaLimits(config).carouselMax))
-    if (!title) setTitle(add[0].name.replace(/\.[^.]+$/, '').slice(0, 100))
+    if (!title) setTitle(titleFromFile(add[0].name))
   }
 
   // Communs → réglages de chaque compte qui les connaît (YouTube : enfants, synthétique ; TikTok : IA).
   useEffect(() => {
-    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => {
-      const p = platformOfKey(k), common = p ? COMPOSER[p].applyCommon : undefined
-      return [k, common ? common(v, { kids, ai }) : v]
-    })))
+    setOpts(o => applyCommonAll(o, { kids, ai }))
   }, [kids, ai])
   // Contenu choisi (vidéo, image, éléments du carrousel ; texte seul : rien à choisir) : la carte du titre et de la
   // légende apparaît, la page descend jusqu'à elle.
   const hasVideo = kind === 'text' || (kind === 'carousel' ? items.length > 0 : !!file || !!asset)
   useEffect(() => { if (hasVideo) setTimeout(() => textCard.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150) }, [hasVideo])
 
+  // La publication en cours, vue par les règles communes (core/compose-flow.ts).
+  const state: ComposeState<TrialVersion> = {
+    kind, hasVideo: !!file || !!asset, image: kind === 'image' ? file : null, items, caption, title,
+    size: kind === 'video' && file ? file.size : null, duration: kind === 'video' ? duration : null,
+    chosen, opts, creators, when, at: new Date(at), sameTime,
+    times: Object.fromEntries(Object.entries(times).map(([k, v]) => [k, v ? new Date(v) : undefined])),
+    coverImage: !!cover, kids,
+  }
+  const deps = { t, fmtSize, fmtDuration, timeIssue: (d: Date) => leadIssue(d), say: sayIssue }
   // Problèmes bloquants : contenu (étape 1), comptes et heure (étape 2), puis réglages de chaque compte.
-  const accProblems = (a: Account): string[] => {
-    const k = key(a), o = opts[k]
-    if (!o) return []
-    return COMPOSER[a.platform].problems(o, { ci: creators[k], duration, config, kind, file, title, caption })
-  }
-  const contentProblems = useMemo(() => {
-    const out: string[] = []
-    if (kind === 'video' && !file && !asset) out.push(t('Choisissez une vidéo.'))
-    const limits = mediaLimits(config)
-    for (const m of mediaProblems(kind, file, items, limits)) out.push(mediaText(m, limits))
-    if (!title.trim()) out.push(t('Donnez un titre à la publication.'))
-    const size = kind === 'carousel' ? items.reduce((n, f) => n + f.size, 0) : file?.size || 0
-    if (config && size > config.max_upload_bytes) out.push(t('Vidéo trop volumineuse ({max} au plus).', { max: fmtSize(config.max_upload_bytes) }))
-    return out
-  }, [file, asset, title, config, kind, items])
-  const soon = (d: string) => new Date(d).getTime() < Date.now() + 14 * 60000
-  const targetProblems = useMemo(() => {
-    const out: string[] = []
-    if (!chosen.length) out.push(t('Choisissez au moins un compte.'))
-    if (when === 'at' && sameTime && soon(at)) out.push(t('Choisissez une heure au moins 15 minutes plus tard.'))
-    if (when === 'at' && !sameTime) for (const a of chosen) if (times[key(a)] && soon(times[key(a)])) out.push(t('{account} : choisissez une heure au moins 15 minutes plus tard.', { account: a.name }))
-    if (chosen.some(a => COMPOSER[a.platform].requiresKids) && !kids) out.push(t('Indiquez la limite d’âge à l’étape 1 (YouTube le demande).'))
-    return out
-  }, [chosen, when, at, sameTime, times, kids]) // eslint-disable-line react-hooks/exhaustive-deps
-  const problems = [...contentProblems, ...targetProblems, ...chosen.flatMap(a => accProblems(a).map(p => t('{account} : {problem}', { account: a.name || PLATFORM_LABEL[a.platform], problem: p })))]
-  // Réglages compte par compte seulement si un réseau en demande (TikTok direct : visibilité à choisir à la main).
-  const needSettings = chosen.some(a => COMPOSER[a.platform].needsSettings?.(opts[key(a)]))
-    || chosen.some(a => accProblems(a).length > 0)
+  const accProblems = (a: Account): string[] => (opts[key(a)] ? accountProblems(a, state, config, deps) : [])
+  const steps = stepProblems(state, config, deps)
+  const contentProblems = steps.content, targetProblems = steps.targets
+  const problems = [...contentProblems, ...targetProblems, ...steps.options]
+  // Réglages compte par compte seulement si un réseau en demande (TikTok direct : visibilité à choisir à la main ;
+  // YouTube : limite d'âge pas encore dite) ou si un compte a un problème à régler.
+  const needSettings = needsSettingsStep(chosen, opts, accProblems)
 
-  const buildTarget = (a: Account) => {
-    const k = key(a)
-    const scheduled_at = when === 'now' ? null : new Date(sameTime ? at : (times[k] || at)).toISOString()
-    return { platform: a.platform, account_id: a.id, scheduled_at, options: apiOptions(a, opts[k], !!cover, kind) }
-  }
+  const buildTarget = (a: Account) => targetOf(a, opts[key(a)], state)
 
   // Versions d'essai (Reels d'essai Instagram : capacité `trials`) : une publication chacune, reliée à la principale
   // (variant_of), en Reel d'essai sur le même compte ; vidéo de l'étape 1 si aucune autre n'est choisie.
@@ -331,8 +288,7 @@ export default function Composer() {
         }
         if (!video) continue
         const plan = await createPost({ org_id: org, title: vt, caption: v.text, file_name: video.name, video_size: video.size, variant_of: mainId, ...rightsBody, targets: [target] })
-        const parts = plan.part_count || 0, partSize = plan.part_size || video.size
-        for (let p = 0; p < parts; p++) await putPart(plan.post_id, p, video.slice(p * partSize, Math.min(video.size, (p + 1) * partSize)))
+        for (const p of partPlan(video.size, plan.part_size || video.size)) await putPart(plan.post_id, p.index, video.slice(p.start, p.start + p.length))
         if (v.cover || cover) await putCover(plan.post_id, (v.cover || cover) as File)
         await submitPost(plan.post_id)
       }
@@ -341,33 +297,35 @@ export default function Composer() {
 
   // draft : « Enregistrer en brouillon » : rien ne part, la publication attend dans Brouillons (sans versions d'essai).
   const publish = async (draft = false) => {
-    if ((!file && !asset) || problems.length) return
-    if ((rights === 'protected' || rights === 'unknown') && chosen.length
+    // Texte seul et carrousel : ni fichier ni vidéo de la bibliothèque (ils restaient bloqués ici).
+    if (problems.length) return
+    if (isRisky(rights) && chosen.length
         && !await confirmDialog({
           title: t('Publier quand même sur {platforms} ?', { platforms: [...new Set(chosen.map(a => PLATFORM_LABEL[a.platform]))].join(', ') }),
           message: t(RIGHTS_WARNING), confirmLabel: t('Publier quand même'), danger: true,
         })) return
     setReview(false); setErr(''); setProgress(0)
     const rightsBody = { ...(rights ? { rights, rights_note: rightsNote.trim() || undefined } : {}), ...(draft ? { draft: true } : {}) }
+    // Corps de POST /api/cm/posts : règles communes (buildBody), droits pour toutes les natures.
+    const s = { ...state, caption, rights, rightsNote }
     const done = (flash: string) => nav(draft ? '/brouillons' : '/planning', { state: { flash: draft ? t('Brouillon enregistré : rien ne part.') : flash } })
     try {
       if (kind === 'text') {
         // Texte seul (Threads, Facebook) : rien à envoyer, la publication est prête tout de suite.
-        await createPost({ org_id: org, kind, title: title.trim(), caption, video_size: 0, ...rightsBody, targets: chosen.map(buildTarget) })
+        await createPost(buildBody(org, s, { kind: 'none' }, { draft }))
         done(when === 'now' ? t('Publication lancée.') : t('Publication programmée.'))
         return
       }
       if (kind === 'carousel') {
         // Carrousel (Threads) : chaque élément envoyé par morceaux à part, puis validation de l'ensemble.
-        const plan = await createPost({ org_id: org, kind, title: title.trim(), caption, items: items.map(f => ({ file_name: f.name, size: f.size })),
-          ...rightsBody, targets: chosen.map(buildTarget) })
+        const plan = await createPost(buildBody(org, s, { kind: 'items', items: items.map(f => ({ name: f.name, size: f.size })) }, { draft }))
         const partSize = plan.part_size || 1, totalBytes = items.reduce((n, f) => n + f.size, 0) || 1
         let sent = 0
         for (const it of plan.items || []) {
           const f = items[it.index]
-          for (let i = 0; i < it.part_count; i++) {
-            const chunk = f.slice(i * partSize, Math.min(f.size, (i + 1) * partSize))
-            await putPart(plan.post_id, i, chunk, it.index)
+          for (const p of partPlan(f.size, partSize)) {
+            const chunk = f.slice(p.start, p.start + p.length)
+            await putPart(plan.post_id, p.index, chunk, it.index)
             sent += chunk.size; setProgress(sent / totalBytes)
           }
         }
@@ -376,19 +334,18 @@ export default function Composer() {
         return
       }
       if (asset) {
-        const made = await createPost({ org_id: org, title: title.trim(), caption, asset_id: asset.id, ...rightsBody, targets: chosen.map(buildTarget) })
+        const made = await createPost(buildBody(org, s, { kind: 'asset', id: asset.id }, { draft }))
         if (cover) await putCover(made.post_id, cover)
         if (!draft) await sendVersions(made.post_id, rightsBody)
         done(when === 'now' ? t('Publication lancée depuis la bibliothèque.') : t('Publication programmée : la vidéo sera récupérée dans le Drive à l’heure prévue.'))
         return
       }
       if (!file) return
-      const plan = await createPost({ org_id: org, kind, title: title.trim(), caption, file_name: file.name, video_size: file.size, ...rightsBody,
-        targets: chosen.map(buildTarget) })
-      const parts = plan.part_count || 0, partSize = plan.part_size || file.size
-      for (let i = 0; i < parts; i++) {
-        await putPart(plan.post_id, i, file.slice(i * partSize, Math.min(file.size, (i + 1) * partSize)))
-        setProgress((i + 1) / parts)
+      const plan = await createPost(buildBody(org, s, { kind: 'file', name: file.name, size: file.size }, { draft }))
+      const parts = partPlan(file.size, plan.part_size || file.size)
+      for (const p of parts) {
+        await putPart(plan.post_id, p.index, file.slice(p.start, p.start + p.length))
+        setProgress((p.index + 1) / parts.length)
       }
       if (cover && kind === 'video') await putCover(plan.post_id, cover)
       await submitPost(plan.post_id)
@@ -402,27 +359,23 @@ export default function Composer() {
 
   // Conditions à accepter (TikTok : Music Usage Confirmation, et Branded Content Policy pour un contenu de marque).
   const legal = PLATFORM_IDS.flatMap(p => {
-    const l = COMPOSER[p].legal, mine = chosen.filter(a => a.platform === p)
-    return l && mine.length ? [{ p, Note: l.Note, branded: mine.some(a => l.branded(opts[key(a)])) }] : []
+    const l = COMPOSER_UI[p].legal, rules = composerRules(p), mine = chosen.filter(a => a.platform === p)
+    return l && mine.length ? [{ p, Note: l.Note, branded: mine.some(a => !!rules.branded?.(opts[key(a)])) }] : []
   })
   const total = needSettings || step === 3 ? 3 : 2
   const timeOf = (a: Account) => new Date(sameTime ? at : (times[key(a)] || at))
-  const media: Media = { src: preview || asset?.stream || (asset ? `/api/cm/assets/${asset.id}/stream` : null), duration }
+  const media: Media = { src: preview || (asset ? assetStreamPath(asset) : null), duration }
   const common: Common = { title, caption }
   const panel = (a: Account) => {
     const k = key(a), o = opts[k]
     if (!o) return null
-    const { Panel } = COMPOSER[a.platform]
+    const { Panel } = COMPOSER_UI[a.platform]
     return <Panel account={a} o={o} ci={creators[k]} busy={busy} set={p => set(k, p)} media={media} common={common} mainCaption={caption}
                   kind={kind} config={config} duration={duration}
                   image={{ url: coverUrl, fromDrive: !!asset?.has_cover,
                            pick: f => { if (coverUrl) URL.revokeObjectURL(coverUrl); setCover(f); setCoverUrl(f ? URL.createObjectURL(f) : null) } }} />
   }
-  const recap = (a: Account): [string, string][] => {
-    const o = opts[key(a)]
-    if (!o) return []
-    return COMPOSER[a.platform].recap(o, { kind, duration, config, title, caption, hasCover: !!cover })
-  }
+  const recap = (a: Account): [string, string][] => accountRecap(a, state, config, t)
   const canPlan = canEdit && !busy && !contentProblems.length && !targetProblems.length
   const planBtn = (
     <button type="button" className="btn btn-primary btn-lg" disabled={!canPlan} onClick={() => setReview(true)}>
@@ -541,10 +494,10 @@ export default function Composer() {
                 <span className="row between">{t('Légende')}
                   {caption.length > 120 && <button type="button" className="linkbtn small" onClick={() => setCaptionOpen(o => !o)} aria-expanded={captionOpen}>{captionOpen ? t('Réduire') : t('Tout afficher')}</button>}
                 </span>
-                <textarea className="textarea" value={caption} disabled={busy} onChange={e => setCaption(e.target.value)} maxLength={2200}
+                <textarea className="textarea" value={caption} disabled={busy} onChange={e => setCaption(e.target.value)} maxLength={CAPTION_MAX}
                           rows={captionOpen ? Math.min(30, caption.split('\n').length + Math.ceil(caption.length / 60)) : 4}
                           placeholder={kind === 'text' ? t('Le texte de la publication, avec vos #hashtags') : t('Le texte sous la vidéo, avec vos #hashtags')} />
-                <span className="field-hint">{t('{count} / 2 200 · {n} hashtag(s)', { count: caption.length.toLocaleString(LOCALE), n: (caption.match(/#/g) || []).length })}</span>
+                <span className="field-hint">{t('{count} / 2 200 · {n} hashtag(s)', { count: captionCount(caption).chars.toLocaleString(locale()), n: captionCount(caption).tags })}</span>
               </label>
             </section>
           )}
@@ -566,7 +519,7 @@ export default function Composer() {
                             onClick={() => setRights(rights === r ? '' : r)}>{t(RIGHTS_LABEL[r])}</button>
                   ))}
                 </div>
-                {(rights === 'protected' || rights === 'unknown') && <div role="alert" className="msg msg-warn">{t(RIGHTS_WARNING)}</div>}
+                {isRisky(rights) && <div role="alert" className="msg msg-warn">{t(RIGHTS_WARNING)}</div>}
                 {rights && <input className="input" value={rightsNote} maxLength={300} disabled={busy} onChange={e => setRightsNote(e.target.value)}
                                   placeholder={t('Note (ex. reprise — Wicked, Stephen Schwartz)')} aria-label={t('Note sur les droits')} />}
               </div>

@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { APP_PLATFORMS, PLATFORM_IDS, appCallbackPlatforms, appPlatform, can, draftsLabel, platformColors, publishedLinkOf, upgradeOf } from './platforms.ts'
-import { kindAllows } from '../features/planning/compose.ts'
+import { projectKeys } from '../core/i18n-check.ts'
 import { LINK_EXAMPLE } from '../features/planning/sheet.ts'
 
 test('une entrée par plateforme du registre partagé, avec lien publié et logo', () => {
@@ -27,12 +27,6 @@ test('retour OAuth dans l’app : TikTok, YouTube, Instagram (comme les intent f
   assert.deepEqual(appCallbackPlatforms(), ['tiktok', 'youtube', 'instagram'])
 })
 
-test('natures acceptées sans /config.post_kinds : mêmes que l’ancien repli', () => {
-  const old: Record<string, string[]> = { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] }
-  for (const [kind, list] of Object.entries(old))
-    assert.deepEqual(PLATFORM_IDS.filter(p => kindAllows(null, kind as 'video', p)), list, kind)
-})
-
 test('liens publiés et exemples : variante Facebook de l’app', () => {
   assert.deepEqual(LINK_EXAMPLE, {
     tiktok: 'https://www.tiktok.com/@compte/video/…', instagram: 'https://www.instagram.com/reel/…', youtube: 'https://youtube.com/shorts/…',
@@ -53,11 +47,9 @@ test('brouillons à terminer dans l’app : libellé de TikTok (capacité inboxD
 })
 
 test('clés i18n du registre : toutes traduites (i18n-check ne voit que les t(\'…\') littéraux)', () => {
-  const dir = new URL('../i18n/en/', import.meta.url), keys = new Set<string>()
-  for (const f of readdirSync(dir)) {
-    const src = readFileSync(new URL(f, dir), 'utf8')
-    for (const m of src.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
-  }
+  // Même dictionnaire que scripts/i18n-check.mjs : src/i18n/en/*.ts plus le commun (core/i18n-en*.ts).
+  const keys = projectKeys({ list: d => readdirSync(d), read: f => readFileSync(f, 'utf8') },
+    new URL('../i18n/en/', import.meta.url).pathname, new URL('../core/', import.meta.url).pathname)
   for (const p of PLATFORM_IDS) {
     const e = APP_PLATFORMS[p]
     const texts = [e.connectHint, e.unavailable, e.kindLabel, e.replyInApp, e.drafts?.label, e.sheet.ownLabel, e.sheet.edit.label,

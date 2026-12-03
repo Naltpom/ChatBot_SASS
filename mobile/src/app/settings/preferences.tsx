@@ -1,4 +1,4 @@
-import { t, type LangPref } from '../../lib/i18n'
+import { langChoices, t, type LangPref } from '../../lib/i18n'
 // Réglages → Préférences (mêmes choix que sur le site) : langue, thème, couleur de l'app et, sur Android avec le
 // module natif (version 4 et plus), l'interrupteur « Icône assortie à la couleur ». La langue et la couleur sont
 // enregistrées sur le compte (lib/appearance-sync.tsx) ; le thème ne vaut que pour ce téléphone.
@@ -43,7 +43,7 @@ export default function Preferences() {
       <Card>
         <Label>{t('Langue')}</Label>
         <Seg<LangPref> label={t('Langue')} value={langPref} onChange={v => { setLangPref(v); ok() }}
-          options={[['system', t('Automatique')], ['fr', 'Français'], ['en', 'English']]} />
+          options={langChoices()} />
         <Txt size={12} muted>{t('Aussi pour les notifications et les e-mails. Automatique : celle du téléphone.')}</Txt>
       </Card>
 

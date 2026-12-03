@@ -1,7 +1,7 @@
 // Retour d'une connexion TikTok / YouTube / Instagram / Drive ouvert directement dans l'app (lien
 // Android sur cm.chapote.fr/<plateforme>/callback) : l'échange du code se fait avec la session de
 // l'app, puis on revient à l'écran d'où la connexion a été lancée.
-// Reconnexion en lot en cours (features/accounts/reconnect-logic.ts) : le résultat est noté dans la file ; l'écran
+// Reconnexion en lot en cours (core/reconnect.ts) : le résultat est noté dans la file ; l'écran
 // Comptes enchaîne avec le compte suivant au retour.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
@@ -12,7 +12,8 @@ import { useSession } from '../lib/session'
 import { Button, H1, Msg, Screen, Txt } from '../ui/kit'
 import { space } from '../ui/theme'
 import { t } from '../lib/i18n'
-import { current, finished, recordFailure, recordReturn } from '../features/accounts/reconnect-logic'
+import { current, finished, recordFailure, recordReturn } from '../core/reconnect.ts'
+import { b64urlToBytes } from '../core/security.ts'
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 import { callbackPage } from '../lib/oauth-return-logic'
 import { openWebPage } from '../lib/open-web'
@@ -23,8 +24,8 @@ const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
 /** Contenu du state (JWT signé par le serveur : lu ici seulement pour savoir à qui il appartient). */
 function stateClaims(state: string): { sub?: string; app?: string } {
   try {
-    const b64 = state.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    return JSON.parse(globalThis.atob(b64 + '==='.slice((b64.length + 3) % 4)))
+    // Charge du jeton en base64url, décodée comme le défi de double authentification (passkey.ts) : core/security.ts.
+    return JSON.parse(String.fromCharCode(...b64urlToBytes(state.split('.')[1])))
   } catch { return {} }
 }
 

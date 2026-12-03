@@ -43,7 +43,7 @@ class User(Base):
     name = Column(String, nullable=False)
     avatar_url = Column(String, nullable=True)  # photo de profil (SSO Google, hébergée localement)
     nickname = Column(String(40), nullable=True)  # pseudo affiché (boutique music), facultatif
-    auth_source = Column(String, default="local", nullable=False)  # local | google
+    auth_source = Column(String, default="local", nullable=False)  # local | google | apple
     # Vérification SOUPLE de l'email : le compte est actif dès l'inscription, on
     # affiche juste une bannière non bloquante tant que c'est False (jamais un
     # gate sur le login). Passe True via le lien de confirmation (token signé).
@@ -53,6 +53,10 @@ class User(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     last_login = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+    # « Supprimer mon compte » (DELETE /api/auth/me) : date de la demande. Le compte est désactivé aussitôt
+    # (is_active faux) ; l'équipe efface ses données sous 7 jours. Distingue ces comptes de ceux qu'un
+    # administrateur a désactivés.
+    deletion_requested_at = Column(DateTime, nullable=True)
     # Service par lequel le compte a été créé (chapote, music…). NULL = compte antérieur (chapote).
     signup_app = Column(String(30), nullable=True)
     # Accès à cm.chapote.fr pendant la bêta privée (CM_APP_AVAILABLE faux, services/cm_launch.py) :
@@ -175,7 +179,7 @@ class UserOut(BaseModel):
     email: str
     name: str
     avatar_url: str | None = None       # photo de profil (SSO Google) ou null
-    auth_source: str = "local"          # local | google
+    auth_source: str = "local"          # local | google | apple
     email_verified: bool = False        # vérification souple (bannière non bloquante)
     is_superadmin: bool
     created_at: datetime | None = None

@@ -1,7 +1,6 @@
 // Connexion de l'app : par le navigateur intégré (même compte que le site : Google, double
 // authentification…) ou par le formulaire e-mail / mot de passe. Les deux finissent par un jeton
 // d'appareil gardé dans le coffre du téléphone (voir api/src/routers/cm_mobile.py).
-import { isChallenge } from './session-logic'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Crypto from 'expo-crypto'
 import * as Device from 'expo-device'
@@ -9,8 +8,16 @@ import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import { Platform } from 'react-native'
 import { API_URL, ApiError, callPublic, currentDevice, forgetDevice, saveDevice } from './http'
-import { base64url, parseReturn } from './session-logic'
+import { parseReturn } from './session-logic'
+import { bytesToB64url as base64url } from '../core/security.ts'
 import { JUST_SIGNED_IN } from './auth-flag'
+import { appleCredential } from './apple'
+import { APPLE_LOGIN_PATH, appleLoginBody } from '../core/sso.ts'
+// Chemins et corps de connexion communs avec le site (core/api-auth.ts) ; la suite (jeton d'appareil) reste à l'app.
+import {
+  codeLoginBody, codeLoginPath, FORGOT_PASSWORD_PATH, GOOGLE_LOGIN_PATH, isChallenge, loginBody, LOGIN_PATH, LOGOUT_PATH,
+  REGISTER_PATH, registerBody,
+} from '../core/api-auth.ts'
 export { JUST_SIGNED_IN }
 import type { Me, TwoFAChallenge } from './api'
 
@@ -88,27 +95,36 @@ export async function loginWithGoogle(): Promise<Me | TwoFAChallenge | null> {
   const { googleIdToken } = await import('./google')
   const credential = await googleIdToken()
   if (!credential) return null
-  const r = await callPublic<Me | TwoFAChallenge>('/api/auth/google', { credential }, true)
+  const r = await callPublic<Me | TwoFAChallenge>(GOOGLE_LOGIN_PATH, { credential }, true)
+  if (isChallenge(r)) return r
+  return finishCookieLogin()
+}
+
+/** « Se connecter avec Apple » (iOS) : même suite que Google (session de l'app, double authentification). */
+export async function loginWithApple(): Promise<Me | TwoFAChallenge | null> {
+  const cred = await appleCredential()
+  if (!cred) return null
+  const r = await callPublic<Me | TwoFAChallenge>(APPLE_LOGIN_PATH, appleLoginBody(cred.idToken, cred.nonce, cred.name, cred.code), true)
   if (isChallenge(r)) return r
   return finishCookieLogin()
 }
 
 /** Formulaire : mot de passe, puis éventuellement le code de double authentification. */
 export async function loginWithPassword(email: string, password: string): Promise<Me | TwoFAChallenge> {
-  const r = await callPublic<Me | TwoFAChallenge>('/api/auth/login', { email, password }, true)
+  const r = await callPublic<Me | TwoFAChallenge>(LOGIN_PATH, loginBody(email, password), true)
   if (isChallenge(r)) return r
   return finishCookieLogin()
 }
 
 /** Création du compte dans l'app (le nom est complété à l'étape « Vos informations »). */
 export async function signUpWithPassword(email: string, password: string): Promise<Me> {
-  await callPublic<Me>('/api/auth/register', { name: email.split('@')[0].slice(0, 60) || 'Nouveau compte', email, password, account_type: 'perso', invites: [] }, true)
+  await callPublic<Me>(REGISTER_PATH, registerBody(email.split('@')[0].slice(0, 60) || 'Nouveau compte', email, password), true)
   return finishCookieLogin()
 }
 
 /** Lien de réinitialisation du mot de passe envoyé par e-mail. */
 export async function sendPasswordLink(email: string): Promise<void> {
-  await callPublic('/api/auth/password/forgot', { email }, false)
+  await callPublic(FORGOT_PASSWORD_PATH, { email }, false)
 }
 
 /** Second facteur par l'empreinte (clé de ce téléphone, lue après l'empreinte), à la place du code. */
@@ -123,7 +139,7 @@ export async function loginWithPasskey(challenge: string): Promise<Me> {
 }
 
 export async function loginWithCode(challenge: string, code: string, recovery = false): Promise<Me> {
-  await callPublic<Me>(recovery ? '/api/auth/2fa/login/recovery' : '/api/auth/2fa/login/totp', { challenge, code }, true)
+  await callPublic<Me>(codeLoginPath(recovery), codeLoginBody(challenge, code), true)
   return finishCookieLogin()
 }
 
@@ -132,7 +148,7 @@ async function finishCookieLogin(): Promise<Me> {
   try {
     return await store(await callPublic<DeviceOut>('/api/cm/mobile/devices', deviceInfo(), true))
   } finally {
-    await callPublic('/api/auth/logout', {}, true).catch(() => {})
+    await callPublic(LOGOUT_PATH, {}, true).catch(() => {})
   }
 }
 

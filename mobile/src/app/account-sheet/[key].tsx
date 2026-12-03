@@ -25,8 +25,9 @@ import { appPlatform, can, upgradeOf } from '../../lib/platforms'
 import { PLATFORM_UI } from '../../lib/platforms-ui'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 import { GroupEditor } from '../../features/people/components'
+// Noms des niveaux d'accès : communs avec le partage et le site (core/sharing.ts).
+import { ROLE_NAME } from '../../core/sharing.ts'
 
-const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
 
 export default function AccountSheet() {
@@ -120,7 +121,7 @@ export default function AccountSheet() {
         <View style={{ flex: 1 }}>
           <Txt bold size={18} numberOfLines={1}>{name}</Txt>
           <Txt small muted numberOfLines={1}>
-            {accountKind(a) ? t(accountKind(a)!) : PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
+            {accountKind(a) ? t(accountKind(a)!) : PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_NAME[a.role || 'viewer'])}` : ''}
           </Txt>
         </View>
       </Row>
@@ -245,7 +246,7 @@ function WhoHasAccess({ platform, id, org }: { platform: Platform; id: number; o
           <Avatar src={null} name={p.name || p.email} size={32} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Txt numberOfLines={1} bold>{p.you ? t('Vous') : p.name || p.email}</Txt>
-            <Txt small muted numberOfLines={1}>{[t(ROLE_LABEL[p.role] || 'Lecture seule'), via(p), p.pending ? t('En attente') : null].filter(Boolean).join(' · ')}</Txt>
+            <Txt small muted numberOfLines={1}>{[t(ROLE_NAME[p.role] || 'Lecture seule'), via(p), p.pending ? t('En attente') : null].filter(Boolean).join(' · ')}</Txt>
           </View>
         </Row>
       ))}

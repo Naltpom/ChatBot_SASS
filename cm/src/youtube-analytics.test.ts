@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { biggestDrop, fmtSeconds, relativeLevel, retentionPath, type RetentionPoint } from './youtube-analytics.ts'
+import { biggestDrop, relativeLevel, retentionPath, type RetentionPoint } from './youtube-analytics.ts'
 
 const pts: RetentionPoint[] = [[0.01, 1.2, 0.7], [0.03, 0.8, 0.7], [0.5, 0.7, 0.65], [0.6, 0.4, 0.6], [1, 0.35, 0.62]]
 
@@ -17,11 +17,8 @@ test('biggestDrop ignore le tout début', () => {
   assert.equal(biggestDrop([[0.1, 0.5, null], [0.2, 0.495, null]]), null)
 })
 
-test('relativeLevel et fmtSeconds', () => {
+test('relativeLevel', () => {
   assert.equal(relativeLevel(pts), 'above')
   assert.equal(relativeLevel([[0.5, 1, 0.3]]), 'below')
   assert.equal(relativeLevel([[0.5, 1, null]]), null)
-  assert.equal(fmtSeconds(65), '1 min 05')
-  assert.equal(fmtSeconds(42.4), '42 s')
-  assert.equal(fmtSeconds(null), '—')
 })

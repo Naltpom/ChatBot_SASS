@@ -5,7 +5,7 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useState } from 'react'
 import { View } from 'react-native'
-import { getStorages, type DriveStorage } from '../../lib/api'
+import { getStorages, type StorageItem } from '../../lib/api'
 import { t } from '../../lib/i18n'
 import { STEPS } from '../../lib/onboarding'
 import { useSession } from '../../lib/session'
@@ -21,7 +21,7 @@ export default function SetupDrive() {
   const router = useRouter()
   const { c } = useTheme()
   const { refresh } = useSession()
-  const [list, setList] = useState<DriveStorage[] | null>(null)
+  const [list, setList] = useState<StorageItem[] | null>(null)
   const [name, setName] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const load = useCallback(() => { getStorages(null).then(r => setList(r.storages || [])).catch(() => setList([])) }, [])   // mon Drive

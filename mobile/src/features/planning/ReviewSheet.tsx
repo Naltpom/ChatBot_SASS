@@ -8,7 +8,8 @@ import { PLATFORM_LABEL, type Account } from '../../lib/api'
 import { locale, t } from '../../lib/i18n'
 import { Avatar, Button, Msg, Row, Sheet, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
-import { longDate } from './compose'
+import { longDate } from '../../core/compose-dates.ts'
+import { RECAP_TODO } from '../../core/composer.ts'
 
 export function ReviewSheet({ visible, onClose, accounts, when, recap, problems, renderEdit, onRemove, onDone, onDraft, busy, finalLabel }: {
   visible: boolean
@@ -65,13 +66,13 @@ export function ReviewSheet({ visible, onClose, accounts, when, recap, problems,
           <Txt small muted numberOfLines={2}>{PLATFORM_LABEL[a.platform]} · {at ? longDate(at, locale()) : t('tout de suite')}</Txt>
         </View>
       </Row>
-      {errs.length ? <Msg kind="err">{t('À corriger : {list}', { list: errs.map(e => t(e)).join(' ') })}</Msg> : null}
+      {errs.length ? <Msg kind="err">{t('À corriger : {list}', { list: errs.join(' ') })}</Msg> : null}
       {editing ? renderEdit(a) : (
         <View style={{ gap: 0 }}>
           {recap(a).map(([k, v]) => (
             <View key={k} style={{ paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border, gap: 2 }}>
-              <Txt size={12} muted>{t(k)}</Txt>
-              <Txt numberOfLines={6} color={/^à (choisir|indiquer|préciser)/.test(v) ? c.danger : c.text}>{t(v)}</Txt>
+              <Txt size={12} muted>{k}</Txt>
+              <Txt numberOfLines={6} color={RECAP_TODO.some(x => t(x) === v) ? c.danger : c.text}>{v}</Txt>
             </View>
           ))}
         </View>

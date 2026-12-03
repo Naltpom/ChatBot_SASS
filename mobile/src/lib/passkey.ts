@@ -11,6 +11,7 @@ import { bioEnable } from './api'
 import { JUST_SIGNED_IN } from './auth-flag'
 import { showDialog } from '../ui/dialog'
 import { t } from './i18n'
+import { b64urlToBytes } from '../core/security.ts'
 
 export const passkeyAvailable = (() => {
   if (Platform.OS === 'web') return false
@@ -65,7 +66,8 @@ export function passkeyError(e: unknown): string {
 /** Numéro du compte contenu dans le défi de double authentification (jeton signé, lu sans le vérifier). */
 export function challengeUser(challenge: string): number | null {
   try {
-    const json = JSON.parse(b64urlDecode(challenge.split('.')[1]))
+    // Charge du jeton en base64url, décodée sans atob (absent sous Hermes) : core/security.ts.
+    const json = JSON.parse(String.fromCharCode(...b64urlToBytes(challenge.split('.')[1])))
     return Number(json.sub) || null
   } catch { return null }
 }
@@ -90,17 +92,4 @@ export async function offerPasskey(userId: number, onYes: () => void, twofa = tr
         { text: t('Activer'), onPress: onYes },
       ])
   } catch { /* rien */ }
-}
-
-/** Décodage base64url (texte ASCII), sans dépendre de atob. */
-function b64urlDecode(s: string): string {
-  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
-  let bits = 0, n = 0, out = ''
-  for (const ch of s.replace(/=+$/, '')) {
-    const v = A.indexOf(ch)
-    if (v < 0) continue
-    bits = (bits << 6) | v; n += 6
-    if (n >= 8) { n -= 8; out += String.fromCharCode((bits >> n) & 0xff) }
-  }
-  return out
 }

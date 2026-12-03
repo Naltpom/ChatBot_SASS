@@ -13,10 +13,11 @@ import { Avatar, Button, Card, Chip, Field, Icon, Msg, PlatformLogo, Row, Sheet,
 import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { t } from '../../lib/i18n'
+import { isEmail } from '../../core/text.ts'
 import { upgradeOf } from '../../lib/platforms'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 import {
-  akey, filterChips, initiallyOpen, isEmail, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Filter, type Section,
+  akey, filterChips, initiallyOpen, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Filter, type Section,
 } from './logic'
 
 const accName = (a: ManagedAccount) => a.name || a.username || PLATFORM_LABEL[a.platform]

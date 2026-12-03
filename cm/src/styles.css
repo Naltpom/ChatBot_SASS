@@ -572,6 +572,15 @@ table.data tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 5
 .divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
 .gbtn { min-height: 44px; display: flex; justify-content: center; align-items: center; border-radius: 999px; }
 .gbtn.loading { background: var(--surface-2); }
+/* « Continuer avec Apple » (components/AppleButton.tsx) : règles d'Apple (noir en clair, blanc en sombre, logo + texte
+   autorisé), même place et même taille que le bouton Google (règle 4.8 de l'App Store : importance égale). */
+.applebtn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 400px; min-height: 40px; margin: 2px auto; padding: 8px 16px; border-radius: 999px; border: 1px solid #000; background: #000; color: #fff; font: 500 14px/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', var(--sans); cursor: pointer; }
+.applebtn:hover:not(:disabled) { background: #1d1d1f; }
+.applebtn:disabled { opacity: .55; cursor: default; }
+.applebtn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .applebtn { background: #fff; color: #000; border-color: #fff; } :root:not([data-theme="light"]) .applebtn:hover:not(:disabled) { background: #f2f2f2; } }
+:root[data-theme="dark"] .applebtn { background: #fff; color: #000; border-color: #fff; }
+:root[data-theme="dark"] .applebtn:hover:not(:disabled) { background: #f2f2f2; }
 .strength { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .strength span { height: 4px; border-radius: 99px; background: var(--surface-3); }
 .otp { letter-spacing: .4em; font-size: 22px; text-align: center; font-family: var(--mono); }

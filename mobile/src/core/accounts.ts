@@ -5,7 +5,8 @@
 // Ordre : ce qui demande une action d'abord, puis par plateforme et par nom. Les outils de liste apparaissent selon
 // le NOMBRE de comptes : ≤ 5 la liste seule ; ≥ 6 pastilles de filtre ; ≥ 15 recherche ; ≥ 50 sections.
 import type { AccountStatus, GroupColor, Platform } from './types'
-import { ACCOUNT_KEY_RE, PLATFORM_IDS, isPlatform, platformDef } from './platforms.ts'
+import { PLATFORM_IDS, isPlatform, platformDef } from './platforms.ts'
+import { fold } from './text.ts'
 
 /** Ce que ces règles lisent d'un compte (le type Account de chaque projet convient). */
 export interface AccountLike {
@@ -19,16 +20,14 @@ export interface GroupLike { id: number; name: string; color: GroupColor | null;
 
 /** Ordre des plateformes : celui du registre (platforms.ts). */
 export const PLATFORM_ORDER: Platform[] = [...PLATFORM_IDS]
-export const accountKey = (a: { platform: Platform; id: number }) => `${a.platform}:${a.id}`
+// Clé d'un compte (« plateforme:id ») et sa lecture : module à part (account-key.ts), réexporté ici. Le site les
+// importe directement depuis account-key.ts dans son chunk principal (sélecteur de comptes), sans y faire entrer
+// toutes les règles de ce module.
+import { accountKey } from './account-key.ts'
+export { accountKey, parseAccountKey } from './account-key.ts'
 
 /** Déconnecté depuis Chapote : jetons supprimés, le compte reste listé jusqu'à « Supprimer les données ». */
 export const isDisconnected = (a: { status?: AccountStatus }) => a.status === 'disconnected'
-
-/** « tiktok:12 » → { platform, id } (null si l'adresse est mal formée). */
-export function parseAccountKey(k: string | null | undefined): { platform: Platform; id: number } | null {
-  const m = ACCOUNT_KEY_RE.exec(k || '')
-  return m ? { platform: m[1] as Platform, id: Number(m[2]) } : null
-}
 
 /** Ce qui demande une action : connexion expirée (publications en pause), ou nouvelles permissions à donner. */
 export type Problem = 'reconnect' | 'permissions'
@@ -51,7 +50,6 @@ export function stateOf(a: Acc): { label: string; tone: Tone } {
 }
 
 const rank = (a: Acc) => (isDisconnected(a) ? 4 : a.needs_reconnect ? 0 : (a.missing_scopes?.length ?? 0) > 0 ? 1 : a.stats?.error ? 2 : 3)
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^@/, '')
 const nameOf = (a: Acc) => fold(a.name || a.username || a.handle || '')
 
 /** À traiter d'abord, puis TikTok · YouTube · Instagram · Threads · Facebook, puis par nom (sans accents ni @). */
@@ -191,6 +189,12 @@ export function newGroupOrg(picked: { org_id?: number | null }[], spaces: SpaceR
   let best: number | null | undefined, n = 0
   for (const [org, c] of count) if (c > n) { best = org; n = c }
   return best
+}
+
+/** Le bouton « Ajouter à un groupe » a-t-il un sens : des comptes choisis, et un groupe où les ajouter ou un nouveau
+ *  groupe possible (un tiroir que j'administre parmi les leurs). */
+export function canAddToGroup(picked: { org_id?: number | null }[], groups: { can_share?: boolean }[], spaces: SpaceRole[]): boolean {
+  return picked.length > 0 && (groupChoices(groups).length > 0 || newGroupOrg(picked, spaces) !== undefined)
 }
 
 /** Comptes à envoyer pour un groupe de ce propriétaire, et ceux d'un autre propriétaire (signalés). */

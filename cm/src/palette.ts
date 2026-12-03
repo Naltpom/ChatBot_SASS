@@ -5,8 +5,9 @@
 // Une copie locale applique le tout avant le premier affichage. `rev` = numéro des préférences sur le compte :
 // au chargement, si le compte a un autre numéro, on reprend sa couleur et sa langue ; sinon rien ne change.
 // Appliquée sur <html data-palette data-theme> ; l'icône d'onglet suit la couleur.
-import { applyLang, getLang, resolve } from './i18n'
-import { accountChange, firstSync, fromAccount, isLang, type AccountPrefs, type Appearance, type Palette, type ThemePref } from './appearance-logic'
+import { applyLang, resolve } from './i18n'
+import { webHeaders, type Profile } from './api'
+import { accountChange, firstSync, fromAccount, isLang, type Appearance, type Palette, type ThemePref } from './appearance-logic'
 export type { Appearance, Palette, ThemePref }
 
 export const PALETTES: { id: Palette; label: string; color: string }[] = [
@@ -54,9 +55,11 @@ export function applyAppearance(a: Pick<Appearance, 'palette' | 'theme'>) {
 /** Compatibilité : ancien appel au démarrage. */
 export const applyPalette = (p: Palette) => applyAppearance({ palette: p, theme: getAppearance().theme })
 
-const call = async (init?: RequestInit): Promise<AccountPrefs> => {
+// Lu sans call (pas de « session perdue » ni de page d'accès sur un échec : la synchronisation est silencieuse) ;
+// réponse de /api/cm/profile : type commun avec l'app (core/api-app.ts → Profile).
+const call = async (init?: RequestInit): Promise<Profile> => {
   const r = await fetch('/api/cm/profile', { credentials: 'same-origin', ...init,
-    headers: { 'Content-Type': 'application/json', 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang() } })
+    headers: { 'Content-Type': 'application/json', ...webHeaders() } })
   if (!r.ok) throw new Error(String(r.status))
   return r.json()
 }
@@ -66,7 +69,7 @@ const call = async (init?: RequestInit): Promise<AccountPrefs> => {
  *  encore (rev 0). */
 export async function syncAppearance(): Promise<void> {
   const local = getAppearance()
-  let srv: AccountPrefs
+  let srv: Profile
   try { srv = await call() } catch { return }
   if (srv.prefs_rev === local.rev) return
   const first = firstSync(local, srv)

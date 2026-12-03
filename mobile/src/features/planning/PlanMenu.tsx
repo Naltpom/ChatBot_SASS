@@ -11,11 +11,11 @@ import { useRole, useSession } from '../../lib/session'
 import { Divider, Icon, Sheet, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import {
-  confirmationOf, listNames, namesOf, refreshAction, resultMessage, runSteps, stepsOf, withPost,
+  confirmationOf, execWith, hasMoreThanOpen, listNames, namesOf, refreshAction, resultMessage, rightsOf, runSteps, stepsOf, withPost,
   type PlanningAction, type PlanningSubject,
 } from '../../core/planning-actions.ts'
 import { openTarget, shortTitle, type PlanGroup } from './calendar'
-import { execWith, hasMore, MENU_ICON, rightsOf, rowMenu } from './menu'
+import { MENU_ICON, rowMenu } from './menu'
 import { confirm } from './PlatformCard'
 
 /** Message après une action (déjà traduit : ne pas le repasser dans t()). */
@@ -37,7 +37,8 @@ export function usePlanMenu({ onOpen, onNotice, onChanged }: {
 }): { menuFor: (g: PlanGroup) => (() => void) | undefined; sheet: ReactNode } {
   const { accounts } = useSession()
   const { canEdit } = useRole()
-  const rights = useMemo(() => rightsOf(canEdit, accounts), [canEdit, accounts])
+  // Rôle de chaque compte de la session (absent : admin, le serveur revérifie : core/planning-actions.ts → rightsOf).
+  const rights = useMemo(() => rightsOf(canEdit, (p, id) => accounts.find(a => a.platform === p && a.id === id)?.role), [canEdit, accounts])
   const [cur, setCur] = useState<Current | null>(null)
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -48,12 +49,12 @@ export function usePlanMenu({ onOpen, onNotice, onChanged }: {
 
   const show = (g: PlanGroup) => {
     const { subject, actions } = rowMenu(g, rights, openTarget(g) != null)
-    if (!hasMore(actions)) { if (actions.length) onOpen(g); return }
+    if (!hasMoreThanOpen(actions)) { if (actions.length) onOpen(g); return }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
     run.current++
     setBusy(null); setCur({ g, subject, actions }); setVisible(true)
   }
-  const menuFor = (g: PlanGroup) => (hasMore(rowMenu(g, rights, openTarget(g) != null).actions) ? () => show(g) : undefined)
+  const menuFor = (g: PlanGroup) => (hasMoreThanOpen(rowMenu(g, rights, openTarget(g) != null).actions) ? () => show(g) : undefined)
   const close = () => { run.current++; setBusy(null); setVisible(false) }
 
   const finish = (n: Notice) => {

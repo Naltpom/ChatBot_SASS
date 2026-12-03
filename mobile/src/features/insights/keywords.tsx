@@ -16,7 +16,7 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { Choice } from '../library/ui'
 import { errText } from './hooks'
 import { can } from '../../lib/platforms'
-import { ruleName, ruleWebOnly } from './logic'
+import { cleanVariants, KEYWORD_MAX_WORDS, KEYWORD_MESSAGE_MAX, KEYWORD_PUBLIC_MAX, parseWords, ruleName, ruleWebOnly } from '../../core/comments.ts'
 
 type G = Group & { org_id: number | null }
 
@@ -88,15 +88,16 @@ export function RuleSheet({ visible, rule, igAccounts, groups, onSave, onClose }
     setPicked(rule.accounts?.length || rule.groups?.length ? rule.accounts || [] : igAccounts.length === 1 ? [`${igAccounts[0].platform}:${igAccounts[0].id}`] : [])
     setPickedGroups(rule.groups || []); setAuto(rule.auto ?? true); setErr('')
   }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps
-  const clean = (l: string[]) => l.map(x => x.trim()).filter(Boolean)
   const save = async () => {
-    const list = words.split(/[,;\n]/).map(w => w.trim()).filter(Boolean)
+    const list = parseWords(words)
     if (!list.length) return setErr(t('Écrivez au moins un mot.'))
-    if (!clean(messages).length) return setErr(t('Écrivez le message privé.'))
+    // Même limite que le site et le serveur : refusée ici plutôt que par une erreur de l'API à l'envoi.
+    if (list.length > KEYWORD_MAX_WORDS) return setErr(t('{n} mots au plus par mot-clé.', { n: KEYWORD_MAX_WORDS }))
+    if (!cleanVariants(messages).length) return setErr(t('Écrivez le message privé.'))
     if (!picked.length && !pickedGroups.length) return setErr(t('Choisissez les comptes ou les groupes où ce mot-clé s’applique.'))
     setErr(''); setBusy(true)
     try {
-      await onSave({ words: list, messages: clean(messages), public_replies: clean(publics), public_replies_new: clean(publicsNew), auto, accounts: picked, groups: pickedGroups })
+      await onSave({ words: list, messages: cleanVariants(messages), public_replies: cleanVariants(publics), public_replies_new: cleanVariants(publicsNew), auto, accounts: picked, groups: pickedGroups })
     } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
   return (
@@ -104,12 +105,12 @@ export function RuleSheet({ visible, rule, igAccounts, groups, onSave, onClose }
       footer={<Row><Button flex title={t('Annuler')} onPress={onClose} /><Button flex kind="primary" title={t('Enregistrer')} loading={busy} onPress={save} /></Row>}>
       <Field label={t('Mots écrits en commentaire')} value={words} onChangeText={setWords} maxLength={300} placeholder="BETA, SHEET" autoCapitalize="characters" autoCorrect={false}
         hint={t('Séparés par des virgules. Majuscules et accents ignorés : BETA trouve aussi « beta » et « bêta ».')} />
-      <Variants label={t('Message privé')} hint={t('{pseudo} = la personne. Plusieurs variantes : une est tirée au hasard pour chaque personne.')} items={messages} onChange={setMessages} max={1000} />
+      <Variants label={t('Message privé')} hint={t('{pseudo} = la personne. Plusieurs variantes : une est tirée au hasard pour chaque personne.')} items={messages} onChange={setMessages} max={KEYWORD_MESSAGE_MAX} />
       <Variants label={t('Réponse publique sous le commentaire')} hint={t('Par exemple « @{pseudo} regarde tes messages ! ». Envoyée après le message privé, à une personne qui vous a déjà écrit.')}
-        items={publics} onChange={setPublics} max={300} optional />
+        items={publics} onChange={setPublics} max={KEYWORD_PUBLIC_MAX} optional />
       <Variants label={t('Réponse publique pour un premier contact')}
         hint={t('La personne ne vous a jamais écrit : Instagram range votre message dans ses « demandes de messages ». Dites-lui d’y regarder. Vide : la réponse ci-dessus.')}
-        items={publicsNew} onChange={setPublicsNew} max={300} optional />
+        items={publicsNew} onChange={setPublicsNew} max={KEYWORD_PUBLIC_MAX} optional />
       <View>
         <Label>{t('Où ce mot-clé s’applique')}</Label>
         <Txt small muted>{t('Seulement sur ces comptes : un « beta » écrit sous une vidéo d’un autre compte ne déclenche rien. Un groupe suit ses comptes, y compris ceux ajoutés plus tard.')}</Txt>

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Chapote CM",
     "slug": "chapote-cm",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "scheme": "chapotecm",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -11,6 +11,8 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "fr.chapote.cm",
+      "buildNumber": "1",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Choisir une vidéo de la galerie à publier.",
         "ITSAppUsesNonExemptEncryption": false
@@ -90,7 +92,7 @@
           ]
         }
       ],
-      "versionCode": 10
+      "versionCode": 11
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -106,6 +108,7 @@
         ]
       ],
       "expo-secure-store",
+      "expo-apple-authentication",
       "expo-web-browser",
       "expo-video",
       "expo-image",

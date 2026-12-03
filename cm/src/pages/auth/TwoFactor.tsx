@@ -7,6 +7,7 @@ import type { ApiError, Me, TwoFAChallenge } from '../../api'
 import { codeLogin, passkeyLogin } from '../../api/securite'
 import { Icon, Msg } from '../../components/ui'
 import { passkeysSupported } from '../../webauthn'
+import { totpCode } from '../../core/security.ts'
 import { t } from '../../i18n'
 
 function codeError(e: unknown): string {
@@ -47,7 +48,7 @@ export function TwoFactor({ challenge, onDone, onBack, backLabel, mode = 'login'
   }
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true)
-    try { await onDone(await codeLogin(challenge.challenge, code.replace(/\s/g, ''), recovery, keep)) }
+    try { await onDone(await codeLogin(challenge.challenge, totpCode(code), recovery, keep)) }
     catch (e) { setErr(codeError(e)) }
     finally { setBusy(false) }
   }

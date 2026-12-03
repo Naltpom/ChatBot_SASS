@@ -14,11 +14,12 @@ import { Msg } from '../components/ui'
 import { useRole, useSession } from '../session'
 import { t } from '../i18n'
 import {
-  confirmationOf, planningActions, refreshAction, resultMessage, runSteps, stepsOf, subjectFromItems, withPost,
+  confirmationOf, execWith, planningActions, refreshAction, resultMessage, rightsOf, runSteps, stepsOf, subjectFromItems, withPost,
   type PlanningAction, type PlanningActionId,
 } from '../core/planning-actions.ts'
-import { cardKey, execWith, menuItemsOf, rightsOf } from './planning-menu.ts'
-import { shortTitle, type Group_ } from './PlanningParts'
+import { shortTitle } from '../core/planning-calendar.ts'
+import { cardKey, menuItemsOf } from './planning-menu.ts'
+import type { Group_ } from './PlanningParts'
 
 const exec = execWith({ cancelTarget, publishNow, publishedByHand, deletePost, holdPost, removePublished, removeVideo })
 

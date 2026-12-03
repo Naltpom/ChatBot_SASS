@@ -19,10 +19,6 @@ const EN: Record<string, string> = {
 
   // Réglages → Sécurité et connexion
   'QR code à scanner avec l’application d’authentification': 'QR code to scan with the authenticator app',
-  'Vos codes de secours': 'Your backup codes',
-  'Si vous n’avez plus votre clé d’accès ni votre téléphone, un de ces codes vous laisse entrer, une seule fois chacun. Gardez-les en lieu sûr (gestionnaire de mots de passe, papier) : ils ne seront plus affichés.':
-    'If you no longer have your passkey or your phone, one of these codes lets you in, once each. Keep them somewhere safe (password manager, paper): they won’t be shown again.',
-  'Je les ai notés': 'I’ve saved them',
   'Clé copiée': 'Key copied',
   'Cet appareil a déjà une clé d’accès pour ce compte.': 'This device already has a passkey for this account.',
   'Clé d’accès « {name} » ajoutée.': 'Passkey “{name}” added.',
@@ -33,59 +29,28 @@ const EN: Record<string, string> = {
   'Se déconnecter de cet appareil ?': 'Sign out of this device?',
   'Déconnecter « {name} » ? Il faudra s’y reconnecter.': 'Sign out “{name}”? You’ll need to sign in again there.',
   'Déconnecter tous les autres appareils ? Celui-ci reste connecté.': 'Sign out all other devices? This one stays signed in.',
-  '{n} appareils déconnectés.': '{n} devices signed out.',
-  'Les autres appareils sont déconnectés.': 'Your other devices are signed out.',
-  'Ce navigateur redemandera la vérification à la prochaine connexion.': 'This browser will ask for verification at the next sign-in.',
   '1. Dans votre application d’authentification (Google Authenticator, Microsoft Authenticator, 1Password…), ajoutez un compte : scannez ce QR code, ou saisissez cette clé.':
     '1. In your authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), add an account: scan this QR code, or enter this key.',
   '2. Code à 6 chiffres affiché par l’application': '2. 6-digit code shown by the app',
-  'Vérification en deux étapes': 'Two-step verification',
-  'Protégez votre compte': 'Protect your account',
-  'Chapote peut publier sur vos réseaux : avec une deuxième étape, quelqu’un qui connaît votre mot de passe ne peut pas entrer.':
-    'Chapote can post to your social accounts: with a second step, someone who knows your password still can’t get in.',
-  'Ajouter une clé d’accès': 'Add a passkey',
   'Votre empreinte, votre visage ou Windows Hello : rien à retenir, et elle sert aussi à vous connecter sans mot de passe.':
     'Your fingerprint, your face or Windows Hello: nothing to remember, and it also lets you sign in without a password.',
-  'Utiliser une application d’authentification': 'Use an authenticator app',
-  'Obligatoire pour votre compte.': 'Required for your account.',
-  'Demandée à la connexion, sauf sur vos appareils de confiance (14 jours).': 'Asked at sign-in, except on your trusted devices (14 days).',
   'Ajoutée {ago}': 'Added {ago}',
   'Ajouter une autre clé d’accès': 'Add another passkey',
   'Ce navigateur ne sait pas créer de clé d’accès.': 'This browser can’t create passkeys.',
-  'Application d’authentification': 'Authenticator app',
-  'Activée : un code à 6 chiffres, sans réseau.': 'On: a 6-digit code, works offline.',
-  'Un code à 6 chiffres sur votre téléphone, en secours de la clé d’accès.': 'A 6-digit code on your phone, as a backup to your passkey.',
-  'Configurer': 'Set up',
-  'Codes de secours': 'Backup codes',
-  'Plus aucun code : créez-en de nouveaux.': 'No codes left: create new ones.',
-  '1 code restant, à usage unique.': '1 code left, single use.',
-  '{n} codes restants, à usage unique.': '{n} codes left, single use each.',
-  'Nouveaux codes': 'New codes',
-  'Appareils connectés · {n}': 'Connected devices · {n}',
-  'Un appareil que vous ne connaissez pas ? Déconnectez-le, puis changez votre mot de passe.': 'A device you don’t recognize? Sign it out, then change your password.',
-  'Cet appareil': 'This device',
-  'Appareil de confiance': 'Trusted device',
   'dernière activité {ago}': 'last active {ago}',
-  'Afficher les {n} autres': 'Show {n} more',
-  'Déconnecter tous les autres appareils': 'Sign out all other devices',
-  'Appareils de confiance': 'Trusted devices',
   '« C’est mon appareil » coché à la connexion : sur ces navigateurs, la vérification en deux étapes n’est redemandée que toutes les 2 semaines.':
     '“This is my device” was checked at sign-in: on these browsers, two-step verification is only asked every 2 weeks.',
-  'Jusqu’au {date}': 'Until {date}',
-  'Compte créé avec Google : pas de mot de passe. Vous pouvez en créer un.': 'Account created with Google: no password. You can create one.',
-  'Le changer déconnecte vos autres appareils.': 'Changing it signs out your other devices.',
-  'Changer': 'Change',
   'Désactiver l’application d’authentification': 'Turn off the authenticator app',
   'Vos clés d’accès restent actives.': 'Your passkeys stay active.',
   'La vérification en deux étapes sera désactivée : votre mot de passe suffira pour entrer.': 'Two-step verification will be turned off: your password alone will let you in.',
-  'Créer de nouveaux codes': 'Create new codes',
-  'Les anciens codes ne marcheront plus.': 'The old codes will stop working.',
-  // Où une connexion a été ouverte (securite-logic.ts appLabel)
-  'Application Chapote CM': 'Chapote CM app',
-  'Site Chapote CM': 'Chapote CM website',
-  // Revue : carte « Protégez vos comptes » (Planning)
-  'Protégez vos comptes': 'Protect your accounts',
-  'Ajoutez une clé d’accès : connexion avec l’empreinte, le visage ou le code de l’appareil, sans mot de passe à retenir.': 'Add a passkey: sign in with your fingerprint, face or device code, no password to remember.',
+  // « Se connecter avec Apple » (components/AppleButton.tsx, Réglages)
+  'Continuer avec Apple': 'Continue with Apple',
+  'S’inscrire avec Apple': 'Sign up with Apple',
+  'Connexion avec Apple indisponible pour le moment : utilisez votre e-mail.': 'Sign in with Apple is unavailable right now: use your email.',
+  'Connexion avec Apple impossible : réessayez ou utilisez votre e-mail.': 'Couldn’t sign in with Apple: try again or use your email.',
+  'Réponse d’Apple inattendue : réessayez.': 'Unexpected response from Apple. Try again.',
+  'Connexion Apple': 'Apple sign-in',
+  'Vous vous connectez avec Apple ({email}).': 'You sign in with Apple ({email}).',
 }
 
 export default EN

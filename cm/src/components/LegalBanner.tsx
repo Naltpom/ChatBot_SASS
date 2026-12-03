@@ -4,7 +4,7 @@
 // vigueur) ; « Plus tard » le cache jusqu'à la prochaine ouverture du site. Monté par la coque (Layout).
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { acceptLegal, getLegalPending, type PendingLegal } from '../api/admin'
+import { acceptLegal, getLegalPending, type PendingLegal } from '../api'
 import { locale, t } from '../i18n'
 import { Icon } from './ui'
 import '../admin.css'

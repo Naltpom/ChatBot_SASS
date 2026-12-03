@@ -15,7 +15,8 @@ import { useLoad, useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import { GiveAccessSheet, GroupEditor, GroupSheet, nComptes, PersonSheet } from '../features/people/components'
 import { JoinByLink } from '../features/people/JoinByLink'
-import { filterPeople, hasPending, listTools, peopleByGroup, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View as Vue } from '../features/people/logic'
+import { listTools } from '../core/accounts.ts'
+import { filterPeople, hasPending, peopleByGroup, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View as Vue } from '../core/sharing.ts'
 import { showDialog } from '../ui/dialog'
 import { Avatar, Button, Card, Chip, Empty, Field, Icon, Label, Msg, Row, Screen, SearchField, Seg, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
@@ -51,7 +52,7 @@ function Invitations({ list, highlight, onStart, onAnswered }: { list: Invitatio
         : t('Pour accepter, confirmez d’abord votre adresse e-mail : cela prouve que l’invitation vous est bien destinée.')}</Msg> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
       {list.map(i => {
-        const n = Array.isArray(i.accounts) ? i.accounts.length : i.accounts
+        const n = i.accounts
         return (
           <View key={i.id} style={{ gap: space.sm, paddingVertical: space.sm, borderRadius: 12, ...(i.id === highlight ? { backgroundColor: c.surface2, paddingHorizontal: space.sm } : {}) }}>
             <Row gap={space.sm}><GroupAvatarOf id={i.group_id} name={i.group_name} color={i.group_color} avatar_url={i.group_avatar_url} size={28} known /><Txt bold style={{ flex: 1 }} numberOfLines={1}>{i.group_name}</Txt></Row>

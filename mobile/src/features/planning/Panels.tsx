@@ -1,4 +1,5 @@
-// Options propres à chaque plateforme (mêmes règles que le Composer du site).
+// Options propres à chaque plateforme. Les règles (réglages, contenu de marque TikTok, listes d'options) sont communes
+// avec le Composer du site : core/composer.ts.
 // TikTok (Content Sharing Guidelines) : pseudo affiché, confidentialité SANS valeur présélectionnée,
 // interactions décochées et grisées si coupées chez le créateur, divulgation commerciale.
 import type React from 'react'
@@ -12,9 +13,12 @@ import { space, useTheme } from '../../ui/theme'
 import * as ImagePicker from 'expo-image-picker'
 import type { PostKind } from '../../lib/api'
 import {
-  FB_FORMAT_LABEL, THREADS_REPLY_CONTROLS, THREADS_REPLY_LABEL, TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY, threadsLength, threadsText,
-  type CreatorState, type FacebookOpts, type InstaOpts, type ThreadsOpts, type TikTokOpts, type TrialVersion, type YouTubeOpts,
-} from './compose'
+  FB_FORMAT_LABEL, THREADS_REPLY_CONTROLS, THREADS_REPLY_LABEL, TIKTOK_INTERACTIONS, YT_CATEGORIES, YT_PRIVACY, threadsText, tiktokBadge, tiktokPatch,
+  tiktokPrivacyAllowed, trialMax, type CreatorState, type FacebookOpts, type ThreadsOpts, type TikTokOpts,
+  type YouTubeOpts,
+} from '../../core/composer.ts'
+import { threadsLength } from '../../core/platforms.ts'
+import type { InstaOpts, TrialVersion } from './compose'
 import { Check, Choice } from './ui'
 import { useSession } from '../../lib/session'
 import { FramePicker } from './FramePicker'
@@ -58,14 +62,17 @@ function OwnText({ value, common, onChange, busy, label, max, count = x => x.len
   )
 }
 
-export function TikTokPanel({ account, o, ci, busy, set, media, common }: { account: Account; o: TikTokOpts; ci: CreatorState | undefined; busy: boolean
+export function TikTokPanel({ account, o, ci, busy, set: setRaw, media, common }: { account: Account; o: TikTokOpts; ci: CreatorState | undefined; busy: boolean
   set: (p: Partial<TikTokOpts>) => void; media?: Media; common: Common }) {
+  // Règles des Content Sharing Guidelines appliquées à chaque changement (commun : tiktokPatch).
+  const set = (p: Partial<TikTokOpts>) => setRaw(tiktokPatch(o, p))
   if (!ci || ci === 'loading') return <Loading label={t('Lecture des options du compte TikTok…')} />
   if ('error' in ci) return <Msg kind="err">{ci.error}</Msg>
   if (!ci.can_post || !ci.creator) return <Msg kind="err">{ci.message ? t(ci.message) : t('Publication impossible sur ce compte.')}</Msg>
   const cr = ci.creator
   const direct = o.mode === 'direct'
-  const brandedOn = direct && o.commercial && o.branded
+  const brandedOn = !tiktokPrivacyAllowed(o, 'SELF_ONLY')
+  const badge = tiktokBadge(o)
   return (
     <View style={{ gap: space.sm }}>
       <Row gap={8}><Avatar src={cr.avatar_url} name={cr.nickname} size={28} /><Txt small muted numberOfLines={1} style={{ flex: 1 }}>{t('Publié sur {name}', { name: cr.nickname || cr.username || account.name })}</Txt></Row>
@@ -81,24 +88,23 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common }: { acco
             note={t('TikTok prend une image de la vidéo : choisissez-la ci-dessous (sinon TikTok choisit).')} />
           <Choice label={t('Qui peut voir cette vidéo (obligatoire)')} value={o.privacy} disabled={busy} onChange={v => set({ privacy: v })}
             options={cr.privacy_level_options.map(p => [p, TIKTOK_PRIVACY[p] ? t(TIKTOK_PRIVACY[p]) : p] as [string, string])}
-            isDisabled={v => v === 'SELF_ONLY' && brandedOn} />
+            isDisabled={v => !tiktokPrivacyAllowed(o, v)} />
           {brandedOn ? <Txt small muted>{t('La visibilité d’un contenu de marque ne peut pas être privée.')}</Txt> : null}
           <Txt small bold>{t('Autoriser')}</Txt>
-          {([['Commentaires', 'comment', cr.comment_disabled], ['Duos', 'duet', cr.duet_disabled], ['Collages', 'stitch', cr.stitch_disabled]] as const).map(([l, f, off]) => (
-            <Check key={f} label={t(l)} checked={!off && o[f]} disabled={off || busy} onChange={v => set({ [f]: v } as Partial<TikTokOpts>)} />
+          {TIKTOK_INTERACTIONS.map(([l, f, cut]) => (
+            <Check key={f} label={t(l)} checked={!cr[cut] && o[f]} disabled={cr[cut] || busy} onChange={v => set({ [f]: v } as Partial<TikTokOpts>)} />
           ))}
           {cr.comment_disabled || cr.duet_disabled || cr.stitch_disabled
             ? <Txt small muted>{t('Les options grisées sont désactivées dans les paramètres de votre compte TikTok.')}</Txt> : null}
           <Check label={t('Divulgation de contenu commercial')} checked={o.commercial} disabled={busy}
             hint={t('Activez si cette vidéo fait la promotion de vous-même, d’une marque, d’un produit ou d’un service.')}
-            onChange={v => set(v ? { commercial: true } : { commercial: false, yourBrand: false, branded: false })} />
+            onChange={v => set({ commercial: v })} />
           {o.commercial ? (
             <View style={{ paddingLeft: 34, gap: 4 }}>
               <Check label={t('Votre marque')} hint={t('Vous faites la promotion de vous-même ou de votre propre activité.')} checked={o.yourBrand} disabled={busy} onChange={v => set({ yourBrand: v })} />
               <Check label={t('Contenu de marque')} hint={t('Vous faites la promotion d’une autre marque ou d’un tiers.')} checked={o.branded} disabled={busy}
-                onChange={v => set({ branded: v, ...(v && o.privacy === 'SELF_ONLY' ? { privacy: '' } : {}) })} />
-              {o.branded ? <Msg>{t('Votre vidéo sera étiquetée « Partenariat rémunéré ».')}</Msg>
-                : o.yourBrand ? <Msg>{t('Votre vidéo sera étiquetée « Contenu promotionnel ».')}</Msg>
+                onChange={v => set({ branded: v })} />
+              {badge ? <Msg>{t(badge)}</Msg>
                 : <Txt small muted>{t('Vous devez indiquer si votre contenu fait la promotion de vous-même, d’un tiers, ou des deux.')}</Txt>}
             </View>
           ) : null}
@@ -133,7 +139,7 @@ export function YouTubePanel({ o, busy, set, common }: { o: YouTubeOpts; busy: b
 function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void; mainCaption: string }) {
   const versions = o.versions || []
   // « Essais Instagram sans limite » : le serveur n'a plus de plafond ; on en garde un raisonnable à l'écran.
-  const max = useSession().config?.features?.ig_trials_unlimited === true ? 10 : TRIAL_MAX
+  const max = trialMax(useSession().config)
   const put = (i: number, p: Partial<TrialVersion>) => set({ versions: versions.map((v, j) => (j === i ? { ...v, ...p } : v)) })
   const pick = async (i: number, kind: 'videos' | 'images') => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: [kind], allowsEditing: false, quality: kind === 'images' ? 0.9 : 1 }).catch(() => null)
@@ -181,7 +187,7 @@ export function InstaPanel({ o, busy, set, media, common, image, canTrial = true
   return (
     <View style={{ gap: space.sm }}>
       <OwnText label={t('Légende Instagram')} value={o.text} common={common.caption} onChange={v => set({ text: v })} busy={busy} max={2200} />
-      <Field label={t('Collaborateurs (facultatif)')} value={o.collaborators} editable={!busy} onChangeText={v => set({ collaborators: v })}
+      <Field label={t('Collaborateurs (facultatif)')} value={o.collaborators || ''} editable={!busy} onChangeText={v => set({ collaborators: v })}
         placeholder={t('@pseudo1, @pseudo2')} autoCapitalize="none" autoCorrect={false} hint={t('3 pseudos au plus : ils reçoivent une invitation de collaboration.')} />
       <Check label={t('Afficher aussi le Reel dans le fil')} checked={o.feed} disabled={busy} onChange={v => set({ feed: v })} />
       {canTrial ? <TrialBox o={o} busy={busy} set={set} mainCaption={common.caption} /> : null}
@@ -203,7 +209,8 @@ export function InstaPanel({ o, busy, set, media, common, image, canTrial = true
 }
 
 /** Threads : texte (500 caractères au plus ; vide = la légende commune, sinon le titre), qui peut répondre, sujet,
- *  lien joint pour une publication texte, partage en story Instagram (shareScope : permission accordée). */
+ *  lien joint pour une publication texte, texte alternatif d'une image ou d'un carrousel, partage en story Instagram
+ *  (shareScope : permission accordée). */
 export function ThreadsPanel({ o, busy, set, common, kind, max = 500, shareScope = true }: { o: ThreadsOpts; busy: boolean; set: (p: Partial<ThreadsOpts>) => void
   common: Common; kind: PostKind; max?: number; shareScope?: boolean }) {
   const { c } = useTheme()
@@ -213,13 +220,17 @@ export function ThreadsPanel({ o, busy, set, common, kind, max = 500, shareScope
       <OwnText label={t('Texte Threads')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy}
         max={Math.max(max, 2200)} count={threadsLength} placeholder={t('Le texte de la publication')} />
       {threadsLength(sent) > max ? <Txt small color={c.danger}>{t('Threads accepte {max} caractères au plus (un emoji en compte plusieurs).', { max })}</Txt> : null}
-      <Choice label={t('Qui peut répondre')} value={o.replyControl} disabled={busy} onChange={v => set({ replyControl: v })}
-        options={THREADS_REPLY_CONTROLS.map(v => [v, t(THREADS_REPLY_LABEL[v])] as [string, string])} />
-      <Field label={t('Sujet (facultatif)')} value={o.topicTag} editable={!busy} onChangeText={v => set({ topicTag: v.replace(/^#/, '') })} maxLength={50}
+      <Choice label={t('Qui peut répondre')} value={o.reply} disabled={busy} onChange={v => set({ reply: v })}
+        options={THREADS_REPLY_CONTROLS.map(v => [v, t(THREADS_REPLY_LABEL[v])] as [ThreadsOpts['reply'], string])} />
+      <Field label={t('Sujet (facultatif)')} value={o.topic} editable={!busy} onChangeText={v => set({ topic: v.replace(/^#/, '') })} maxLength={50}
         placeholder={t('Ex. : piano')} autoCapitalize="none" hint={t('Un seul sujet, sans « # », « . » ni « & ».')} />
       {kind === 'text' ? (
         <Field label={t('Lien (facultatif)')} value={o.link} editable={!busy} onChangeText={v => set({ link: v })} placeholder="https://…"
           autoCapitalize="none" autoCorrect={false} keyboardType="url" hint={t('Joint à la publication, avec son aperçu.')} />
+      ) : null}
+      {kind === 'image' || kind === 'carousel' ? (
+        <Field label={t('Texte alternatif (facultatif)')} value={o.alt} editable={!busy} onChangeText={v => set({ alt: v })} maxLength={1000}
+          hint={t('Décrit l’image pour les personnes qui ne la voient pas.')} />
       ) : null}
       <Check label={t('Partager aussi en story Instagram')} checked={!!o.igStory} disabled={busy} onChange={v => set({ igStory: v })}
         hint={shareScope ? t('Threads crée une story sur le compte Instagram relié à ce profil.')

@@ -1,7 +1,7 @@
-// File de la reconnexion en lot (reconnect-logic.ts), gardée dans sessionStorage : elle survit aux allers-retours
+// File de la reconnexion en lot (core/reconnect.ts), gardée dans sessionStorage : elle survit aux allers-retours
 // chez la plateforme dans le même onglet, et disparaît avec lui. Stockage bloqué (navigation privée stricte) : la
 // reconnexion en lot s'arrête simplement au premier retour.
-import { parseQueue, RECONNECT_KEY, type ReconnectQueue } from './reconnect-logic'
+import { parseQueue, RECONNECT_KEY, type ReconnectQueue } from '../core/reconnect.ts'
 
 export function loadQueue(now = Date.now()): ReconnectQueue | null {
   try { return parseQueue(window.sessionStorage.getItem(RECONNECT_KEY), now) } catch { return null }

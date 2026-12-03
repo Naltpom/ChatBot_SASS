@@ -3,8 +3,12 @@
 // Le français est la langue source : chaque texte est écrit en français dans le code et passé à t().
 //   t('Nouvelle publication')        → « New post » en anglais
 //   t('{n} comptes', { n: 3 })       → « 3 accounts » ; {n} est remplacé dans les deux langues
-// Traductions anglaises : src/i18n/en/*.ts (même clé = le texte français). Texte absent : affiché en français
+// Traductions anglaises : src/i18n/en/*.ts (même clé = le texte français), propres à l'app, au-dessus du dictionnaire
+// commun au site et à l'app (core/i18n-en.ts → EN_SHARED, shared/cm-core/). Texte absent : affiché en français
 // (`npm run i18n:check` liste les manquants).
+// Moteur (recherche, modèles {nom}, locale) commun au site et à l'app : core/i18n.ts (shared/cm-core/) ; ici, la
+// langue du téléphone et le choix de l'utilisateur. Chaque fichier src/i18n/en/*.ts doit être importé et étalé
+// dans EN ci-dessous (`npm run i18n:check` le vérifie : stats.ts, oublié, ne s'affichait jamais).
 // Choix : Réglages → Apparence → Langue (« Comme le téléphone » par défaut), enregistré sur le compte.
 import common from '../i18n/en/common'
 import part1 from '../i18n/en/part1'
@@ -17,72 +21,37 @@ import notifications from '../i18n/en/notifications'
 import partage from '../i18n/en/partage'
 import comptes from '../i18n/en/comptes'
 import navigation from '../i18n/en/navigation'
-import admin from '../i18n/en/admin'
 import launch from '../i18n/en/launch'
 import meta from '../i18n/en/meta'
 import planningMenu from '../i18n/en/planning-menu'
+import stats from '../i18n/en/stats'
+import { langOfTag, langOptions, localeOf, makeT, resolveLang, type Lang, type LangPref, type Translate } from '../core/i18n.ts'
+import { EN_SHARED } from '../core/i18n-en.ts'
 
-export type Lang = 'fr' | 'en'
-export type LangPref = 'system' | Lang
+export type { Lang, LangPref, Translate }
 
-const EN: Record<string, string> = { ...common, ...part1, ...part2, ...part3, ...part4, ...part5,
-  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...launch, ...meta, ...planningMenu }
+// Le dictionnaire propre de l'app passe sur le commun ; une surcharge doit être déclarée (`npm run i18n:check`).
+const EN: Record<string, string> = { ...EN_SHARED, ...common, ...part1, ...part2, ...part3, ...part4, ...part5,
+  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...launch, ...meta, ...planningMenu, ...stats }
 
 // Langue du téléphone : donnée par ui/theme.tsx (expo-localization) au démarrage. Ce fichier n'importe rien de
 // natif pour rester utilisable dans les tests (node --test), où tout est en français.
 let device = 'fr-FR'
 export function setDeviceTag(tag: string | null | undefined) { if (tag) device = tag }
 const deviceTag = () => device
-export const systemLang = (): Lang => (deviceTag().toLowerCase().startsWith('fr') ? 'fr' : 'en')
-export const resolve = (pref: LangPref | null | undefined): Lang => (pref === 'fr' || pref === 'en' ? pref : systemLang())
+export const systemLang = (): Lang => langOfTag(deviceTag())
+export const resolve = (pref: LangPref | null | undefined): Lang => resolveLang(pref, systemLang())
 
 let lang: Lang = systemLang()
 export const getLang = (): Lang => lang
 /** Appelé par ThemeProvider (choix relu ou changé) ; l'app se réaffiche entièrement (clé de langue). */
 export function setLang(l: Lang) { lang = l }
 
-// Modèles : une clé avec {nom} reconnaît aussi un texte déjà rempli (« Vidéo trop longue (3 min au plus). »
-// trouve « Vidéo trop longue ({max} au plus). ») : utile pour les messages construits dans les fichiers de logique.
-let patterns: [RegExp, string, string[]][] | null = null
-const found = new Map<string, string | null>()
-function lookup(fr: string): string | undefined {
-  const hit = EN[fr]
-  if (hit !== undefined) return hit
-  if (found.has(fr)) return found.get(fr) ?? undefined
-  if (!patterns) {
-    patterns = []
-    for (const [k, v] of Object.entries(EN)) {
-      // Assez de texte fixe (12 caractères) : un modèle court (« {n} compte ») capterait n'importe quoi.
-      if (!/\{\w+\}/.test(k) || k.replace(/\{\w+\}/g, '').trim().length < 12) continue
-      const names: string[] = []
-      const rx = k.split(/(\{\w+\})/).map(p => {
-        const m = /^\{(\w+)\}$/.exec(p)
-        if (m) { names.push(m[1]); return '([\\s\\S]+?)' }
-        return p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      }).join('')
-      patterns.push([new RegExp(`^${rx}$`), v, names])
-    }
-  }
-  for (const [rx, v, names] of patterns) {
-    const m = rx.exec(fr)
-    if (!m) continue
-    const out = v.replace(/\{(\w+)\}/g, (x, n) => { const i = names.indexOf(n); return i >= 0 ? (lookup(m[i + 1]) ?? m[i + 1]) : x })
-    found.set(fr, out)
-    return out
-  }
-  found.set(fr, null)
-  return undefined
-}
-
-/** Le texte dans la langue choisie ; {nom} remplacés par les valeurs données. */
-export function t(fr: string, vars?: Record<string, string | number | null | undefined>): string {
-  let s = lang === 'en' ? (lookup(fr) ?? fr) : fr
-  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars && vars[k] != null ? String(vars[k]) : m))
-  return s
-}
+/** Le texte dans la langue choisie ; {nom} remplacés par les valeurs données (moteur commun : core/i18n.ts). */
+export const t: Translate = makeT(EN, getLang)
 
 /** Locale des dates et nombres : celle du téléphone si elle est dans la langue choisie, sinon fr-FR / en-US. */
-export function locale(): string {
-  const tag = deviceTag()
-  return tag.toLowerCase().startsWith(lang) ? tag : lang === 'fr' ? 'fr-FR' : 'en-US'
-}
+export const locale = (): string => localeOf(deviceTag(), lang)
+
+/** Options du réglage « Langue », les mêmes que sur le site (règle commune, core/i18n.ts). */
+export const langChoices = (): [LangPref, string][] => langOptions(t)

@@ -8,7 +8,7 @@ import { API_URL } from '../../lib/http'
 import { t } from '../../lib/i18n'
 import { Icon, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
-import { mediaUrl } from './logic'
+import { mediaUrl } from '../../core/api-paths.ts'
 
 /** Choix dans une liste : une ligne qui se déplie (pas de fenêtre par-dessus une feuille). */
 export function Select<T extends string | number>({ label, value, options, onChange, disabled, placeholder }:

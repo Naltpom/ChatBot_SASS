@@ -1,10 +1,13 @@
 // Envoi d'une vidéo (ou d'une image) en morceaux, comme le site (POST /posts → PUT /posts/{id}/parts/{n} → submit ;
 // carrousel : PUT /posts/{id}/items/{index}/parts/{n}),
 // lus un par un dans le fichier (jamais toute la vidéo en mémoire). Couverture : PUT /posts/{id}/cover.
+// Découpage, chemins et taille de la couverture : communs avec le site (core/upload-plan.ts, core/api-paths.ts) ;
+// l'envoi (expo-file-system, expo/fetch) et ses reprises (4, 401 compris) restent ceux de l'app.
 import { fetch as expoFetch } from 'expo/fetch'
 import { File } from 'expo-file-system'
 import { API_URL, ApiError, authHeaders } from './http'
-import { partPlan } from './upload-logic'
+import { COVER_MAX_BYTES, partPlan } from '../core/upload-plan.ts'
+import { coverPath, groupAvatarPath, partPath } from '../core/api-paths.ts'
 import { t } from './i18n'
 
 async function put(path: string, body: Uint8Array, contentType: string): Promise<void> {
@@ -30,16 +33,17 @@ async function put(path: string, body: Uint8Array, contentType: string): Promise
 /** Envoie la vidéo (ou l'image) `uri` au post `postId` ; `onProgress(octets envoyés, total)`. `startAt` : reprise. */
 export async function uploadParts(postId: number, uri: string, size: number, partSize: number,
   onProgress: (sent: number, total: number) => void, startAt = 0, isCancelled: () => boolean = () => false): Promise<void> {
-  return sendFile(`/api/cm/posts/${postId}/parts`, uri, size, partSize, onProgress, startAt, isCancelled)
+  return sendFile(postId, null, uri, size, partSize, onProgress, startAt, isCancelled)
 }
 
 /** Carrousel : envoie l'élément `index` (PUT /posts/{id}/items/{index}/parts/{n}, mêmes morceaux). */
 export async function uploadItemParts(postId: number, index: number, uri: string, size: number, partSize: number,
   onProgress: (sent: number, total: number) => void, startAt = 0): Promise<void> {
-  return sendFile(`/api/cm/posts/${postId}/items/${index}/parts`, uri, size, partSize, onProgress, startAt)
+  return sendFile(postId, index, uri, size, partSize, onProgress, startAt)
 }
 
-async function sendFile(base: string, uri: string, size: number, partSize: number,
+/** `item` : élément d'un carrousel (null : la vidéo ou l'image de la publication). */
+async function sendFile(postId: number, item: number | null, uri: string, size: number, partSize: number,
   onProgress: (sent: number, total: number) => void, startAt = 0, isCancelled: () => boolean = () => false): Promise<void> {
   const file = new File(uri)
   const handle = file.open()
@@ -49,7 +53,7 @@ async function sendFile(base: string, uri: string, size: number, partSize: numbe
       if (isCancelled()) throw new ApiError(0, t('Envoi annulé.'))
       handle.offset = p.start
       const bytes = await handle.readBytes(p.length)
-      await put(`${base}/${p.index}`, bytes, 'application/octet-stream')
+      await put(partPath(postId, p.index, item), bytes, 'application/octet-stream')
       onProgress(p.start + p.length, size)
     }
   } finally {
@@ -59,8 +63,8 @@ async function sendFile(base: string, uri: string, size: number, partSize: numbe
 
 export async function uploadCover(postId: number, uri: string, mime: string): Promise<void> {
   const bytes = await new File(uri).bytes()
-  if (bytes.length > 8 * 1024 * 1024) throw new ApiError(400, t('Couverture trop lourde (8 Mo au plus).'))
-  await put(`/api/cm/posts/${postId}/cover`, bytes, mime || 'image/jpeg')
+  if (bytes.length > COVER_MAX_BYTES) throw new ApiError(400, t('Couverture trop lourde (8 Mo au plus).'))
+  await put(coverPath(postId), bytes, mime || 'image/jpeg')
 }
 
 /** Photo d'un groupe (PUT /api/cm/groups/{id}/avatar, corps = l'image : PNG, JPEG ou WebP, 2 Mo au plus) ; le groupe
@@ -70,7 +74,7 @@ export async function uploadGroupAvatar<G>(groupId: number, uri: string, mime: s
   for (let attempt = 0; ; attempt++) {
     let res: Response
     try {
-      res = await expoFetch(`${API_URL}/api/cm/groups/${groupId}/avatar`, {
+      res = await expoFetch(API_URL + groupAvatarPath(groupId), {
         method: 'PUT', body: bytes as unknown as BodyInit, credentials: 'omit',
         headers: { 'Content-Type': mime || 'image/jpeg', ...(await authHeaders(attempt > 0)) },
       }) as unknown as Response

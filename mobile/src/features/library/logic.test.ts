@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Recipe } from '../../lib/api'
 import {
-  accountSummary, addedFlash, assetBadge, emptyAssetsText, mediaUrl, mergeById, normalizeTime, proposalWhen,
-  recipeSavedNote, recipeTargets, setMapping, sourceLine, streamPath, textSummary, usageText, whenSummary, editRecipe,
+  accountSummary, addedFlash, emptyAssetsText, mergeById, normalizeTime, proposalWhen,
+  recipeSavedNote, recipeTargets, setMapping, textSummary, usageText, whenSummary, editRecipe,
 } from './logic.ts'
 
 const recipe: Recipe = {
@@ -18,27 +18,8 @@ const an = {
   patterns: { ymd_hm: '2026-11-24 18h30', ymd: '2026-11-24', dmy_hm: '24-11-2026 18h30', dmy: '24-11-2026', compact: '20261124', none: '' },
 }
 
-test('mediaUrl joins the API host, keeps absolute URLs, adds the space', () => {
-  assert.equal(mediaUrl('https://cm.chapote.fr', '/api/cm/assets/3/stream'), 'https://cm.chapote.fr/api/cm/assets/3/stream')
-  assert.equal(mediaUrl('https://cm.chapote.fr/', '/api/x', 7), 'https://cm.chapote.fr/api/x?org_id=7')
-  assert.equal(mediaUrl('https://cm.chapote.fr', '/api/x?a=1', 7), 'https://cm.chapote.fr/api/x?a=1&org_id=7')
-  assert.equal(mediaUrl('https://cm.chapote.fr', 'https://cdn.example/x.jpg'), 'https://cdn.example/x.jpg')
-  assert.equal(mediaUrl('https://cm.chapote.fr', null), null)
-  assert.equal(streamPath({ id: 5 }), '/api/cm/assets/5/stream')
-  assert.equal(streamPath({ id: 5, stream: '/s/5' }), '/s/5')
-})
-
-test('assetBadge follows the web priority', () => {
-  assert.deepEqual(assetBadge({ published: 1, scheduled: 2, kind: null }), { label: 'Publiée', fresh: false })
-  assert.equal(assetBadge({ published: 0, scheduled: 0, kind: 'routine' }).label, 'Programmée')
-  assert.equal(assetBadge({ published: 0, scheduled: 0, kind: 'reserve' }).label, 'Réserve')
-  assert.equal(assetBadge({ published: 0, scheduled: 0, kind: 'waiting' }).label, 'En attente')
-  assert.deepEqual(assetBadge({ published: 0, scheduled: 0, kind: null }), { label: 'Nouvelle', fresh: true })
-})
-
-test('sourceLine and addedFlash', () => {
-  assert.equal(sourceLine({ videos: 1, new: 0, role: 'reader', can_upload: null }), '1 vidéo · Lecteur')
-  assert.equal(sourceLine({ videos: 4, new: 2, role: 'writer', can_upload: false }), '4 vidéos · 2 à publier · Éditeur · dépôt de fichiers refusé par Google')
+// assetBadge et sourceLine : shared/cm-core/library.test.ts.
+test('addedFlash', () => {
   assert.equal(addedFlash({ name: 'Rushs', videos: 3, last_error: null }).text, 'Dossier « Rushs » relié : 3 vidéos trouvées.')
   assert.equal(addedFlash({ name: 'Rushs', videos: 0, last_error: null, scan: { ok: false, error: 'refus' } }).kind, 'err')
 })

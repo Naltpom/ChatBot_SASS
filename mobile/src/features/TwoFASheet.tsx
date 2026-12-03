@@ -4,12 +4,12 @@ import * as Clipboard from 'expo-clipboard'
 import { useEffect, useState } from 'react'
 import { Linking, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
-import { call } from '../lib/http'
+import { totpDisable, totpEnable, totpSetup } from '../lib/api-securite'
 import { Button, Field, Msg, Row, Sheet, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { t } from '../lib/i18n'
+import { codeReady, totpCode } from '../core/security.ts'
 
-const send = <T,>(path: string, body?: unknown) => call<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
 export function TwoFASheet({ visible, enabled, onClose, onChanged }: { visible: boolean; enabled: boolean; onClose: () => void; onChanged: (on: boolean) => void }) {
   const { c } = useTheme()
@@ -23,14 +23,14 @@ export function TwoFASheet({ visible, enabled, onClose, onChanged }: { visible: 
     if (!visible) return
     setWasEnabled(enabled)
     setCode(''); setErr(''); setCodes(null); setSetup(null)
-    if (!enabled) send<{ secret: string; otpauth_uri: string }>('/api/auth/2fa/totp/setup').then(setSetup).catch(e => setErr(e?.message || t('Erreur')))
+    if (!enabled) totpSetup().then(setSetup).catch(e => setErr(e?.message || t('Erreur')))
   }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const confirm = async () => {
     setErr('')
     try {
-      if (wasEnabled) { await send('/api/auth/2fa/totp/disable', { code: code.trim() }); onChanged(false); onClose() }
-      else { const r = await send<{ recovery_codes: string[] }>('/api/auth/2fa/totp/enable', { code: code.trim() }); setCodes(r.recovery_codes); onChanged(true) }
+      if (wasEnabled) { await totpDisable(totpCode(code)); onChanged(false); onClose() }
+      else { const r = await totpEnable(totpCode(code)); setCodes(r.recovery_codes); onChanged(true) }
     } catch (e: any) { setErr(e?.message || t('Code refusé')) }
   }
 
@@ -63,7 +63,7 @@ export function TwoFASheet({ visible, enabled, onClose, onChanged }: { visible: 
           ) : null}
           <Field label={wasEnabled ? t('Code de l’application (ou de secours)') : t('Code à 6 chiffres')} value={code} onChangeText={setCode}
             keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" onSubmitEditing={confirm} />
-          <Button kind={wasEnabled ? 'danger' : 'primary'} title={wasEnabled ? t('Désactiver') : t('Activer')} onPress={confirm} disabled={code.trim().length < 6} />
+          <Button kind={wasEnabled ? 'danger' : 'primary'} title={wasEnabled ? t('Désactiver') : t('Activer')} onPress={confirm} disabled={!codeReady(code)} />
         </>
       )}
       <View style={{ height: space.sm }} />

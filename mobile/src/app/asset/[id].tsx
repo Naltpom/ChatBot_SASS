@@ -13,7 +13,8 @@ import { t } from '../../lib/i18n'
 import { useRole, useSession } from '../../lib/session'
 import { Button, Card, Field, Icon, Msg, PlatformLogo, Row, Screen, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
-import { captionHint, mediaUrl, streamPath, usageText } from '../../features/library/logic'
+import { captionHint, usageText } from '../../features/library/logic'
+import { assetStreamPath, mediaUrl } from '../../core/api-paths.ts'
 
 const open = (url: string) => Linking.openURL(url).catch(() => WebBrowser.openBrowserAsync(url).catch(() => {}))
 
@@ -23,7 +24,7 @@ function Player({ a, org }: { a: Asset; org: number | null }) {
   const [err, setErr] = useState('')
   useEffect(() => {
     let alive = true
-    const uri = mediaUrl(API_URL, streamPath(a), org)
+    const uri = mediaUrl(API_URL, assetStreamPath(a), org)
     if (!uri) return
     authHeaders()
       .then(headers => { if (alive) return player.replaceAsync({ uri, headers, metadata: { title: a.title } }) })

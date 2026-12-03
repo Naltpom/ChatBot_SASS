@@ -1,34 +1,29 @@
-// Registre du Composer (Nouvelle publication, parcours qui planifient) : une entrée par plateforme du registre commun
-// (core/platforms.ts) avec ses réglages (défauts, lecture et écriture des options de l'API, réglages communs repris),
-// ses problèmes bloquants, son récapitulatif, ses limites d'image et de carrousel, son panneau d'options, ses
-// conditions à accepter et sa place dans les parcours. Le reste du site est dans src/platforms.ts ; celui-ci n'est
-// chargé qu'avec les pages qui publient (ses panneaux pèsent).
-// Ajouter une plateforme : son module (composer/<id>.tsx, sur le modèle des autres) et une entrée ici.
-import type { Config } from '../api'
-import type { MediaLimits } from '../compose-kinds'
-import { PLATFORM_IDS, type Platform } from '../core/platforms.ts'
-import type { ComposerDef } from './parts'
-import { facebookComposer, type FacebookOpts } from './facebook'
-import { instagramComposer, type InstaOpts } from './instagram'
-import { threadsComposer, type ThreadsOpts } from './threads'
-import { tiktokComposer, type TikTokOpts } from './tiktok'
-import { youtubeComposer, type YouTubeOpts } from './youtube'
+// Registre des panneaux du Composer (Nouvelle publication, parcours qui planifient) : une entrée par plateforme du
+// registre commun (core/platforms.ts) avec son panneau d'options, ses conditions à accepter et son panneau dans les
+// parcours. Les règles (réglages de départ, options de l'API, réglages communs repris, problèmes, récapitulatif,
+// limites d'image et de carrousel) sont communes au site et à l'app : core/composer.ts (composerRules) et
+// core/compose-kinds.ts. Le reste du site est dans src/platforms.ts ; celui-ci n'est chargé qu'avec les pages qui
+// publient (ses panneaux pèsent).
+// Ajouter une plateforme : ses règles dans shared/cm-core/composer.ts, son module (composer/<id>.tsx, sur le modèle
+// des autres) et une entrée ici.
+import type { Platform } from '../core/platforms.ts'
+import type { Opts as CoreOpts } from '../core/composer.ts'
+import type { ComposerUi } from './parts'
+import { facebookUi } from './facebook'
+import { instagramUi, type TrialVersion } from './instagram'
+import { threadsUi } from './threads'
+import { tiktokUi } from './tiktok'
+import { youtubeUi } from './youtube'
 
-/** Réglages de l'écran d'un compte, toutes plateformes. */
-export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts
+/** Réglages de l'écran d'un compte, toutes plateformes (versions d'essai Instagram : fichiers du navigateur). */
+export type Opts = CoreOpts<TrialVersion>
 
-const REGISTRY: { [P in Platform]: ComposerDef<any> } = {
-  tiktok: tiktokComposer,
-  youtube: youtubeComposer,
-  instagram: instagramComposer,
-  threads: threadsComposer,
-  facebook: facebookComposer,
+const REGISTRY: { [P in Platform]: ComposerUi<any> } = {   // eslint-disable-line @typescript-eslint/no-explicit-any
+  tiktok: tiktokUi,
+  youtube: youtubeUi,
+  instagram: instagramUi,
+  threads: threadsUi,
+  facebook: facebookUi,
 }
-/** Entrées du Composer (les réglages sont typés par plateforme dans chaque module ; ici, Opts). */
-export const COMPOSER = REGISTRY as Record<Platform, ComposerDef<Opts>>
-
-/** Limites des natures image et carrousel : la plus large des plateformes qui les imposent. */
-export function mediaLimits(config: Config | null): MediaLimits {
-  const most = (f: keyof MediaLimits) => Math.max(0, ...PLATFORM_IDS.map(p => COMPOSER[p].limits?.(config)[f] ?? 0))
-  return { imageMax: most('imageMax'), carouselMax: most('carouselMax'), carouselImageMax: most('carouselImageMax') }
-}
+/** Panneaux du Composer (les réglages sont typés par plateforme dans chaque module ; ici, Opts). */
+export const COMPOSER_UI = REGISTRY as Record<Platform, ComposerUi<Opts>>

@@ -31,8 +31,8 @@ import { LiveCount, SearchBox, SortControl, SortTh, useListState, type ListState
 import { locale, t } from '../i18n'
 import { can, cmPlatform } from '../platforms'
 import {
-  BREAKDOWN_PAGE, breakdownMode, DOW, gainsByPlatform, insights, overviewDays, periodText, SLOTS, slotGrid, slotText, splitIdle,
-  splitPeriods, sumGained, trend, trendText, type Insight, type SlotGrid, type Tr,
+  BREAKDOWN_PAGE, breakdownMode, DOW, gainsByPlatform, insights, insightTarget, overviewDays, periodText, SLOTS, slotGrid, slotText,
+  splitIdle, splitPeriods, sumGained, trend, trendText, type Insight, type SlotGrid, type Tr,
 } from '../core/stats.ts'
 
 /** Lignes montrées avant « Voir plus » dans le tableau par groupe / par compte. */
@@ -82,7 +82,11 @@ function Trend({ now, before }: { now: number | null | undefined; before: number
 }
 
 const INSIGHT_ICON: Record<Insight['kind'], IconName> = { best_video: 'star', best_slot: 'clock', platform_share: 'trend', grower: 'trend', idle: 'info' }
-const insightLink = (to?: string) => (!to ? null : to === 'planning' ? '/planning' : to.startsWith('video:') ? `/videos/${to.slice(6)}` : null)
+/** Adresse d'une ligne « À retenir » (destination commune avec l'app : insightTarget). */
+const insightLink = (to?: string) => {
+  const x = insightTarget(to)
+  return !x ? null : x.kind === 'planning' ? '/planning' : `/videos/${x.id}`
+}
 
 type AccSort = 'views' | 'posts' | 'engagement_rate' | 'followers' | 'followers_delta' | 'likes' | 'name'
 const ACC_SORTS: [AccSort, string][] = [['views', 'Vues'], ['followers', 'Abonnés'], ['followers_delta', 'Abonnés gagnés'],

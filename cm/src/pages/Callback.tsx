@@ -3,7 +3,7 @@
 // Facebook : l'échange rend les Pages de la personne ; elle coche celles à connecter (FacebookPagePicker), et les
 // Pages refusées sont montrées ici avant de continuer.
 // Le code n'est jamais gardé dans l'adresse.
-// Reconnexion en lot en cours (pages/reconnect-logic.ts) : le résultat est noté dans la file, puis retour à la page
+// Reconnexion en lot en cours (core/reconnect.ts) : le résultat est noté dans la file, puis retour à la page
 // Comptes, qui enchaîne avec le compte suivant.
 // Compte déjà connecté chez quelqu'un d'autre : refusé. La personne qui vient de s'y connecter chez la
 // plateforme peut le DEMANDER à celle qui le gère (comme dans l'app) : elle accepte ou refuse sur sa page
@@ -15,7 +15,7 @@ import { FacebookPagePicker, RefusedPages, type FacebookConnected } from '../com
 import { returnedAccount } from './facebook-logic'
 import { requestAccount } from '../api/comptes'
 import { takeGroupConnect } from '../components/groups-logic'
-import { current, finished, recordFailure, recordReturn } from './reconnect-logic'
+import { current, finished, recordFailure, recordReturn } from '../core/reconnect.ts'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { Loading, Msg } from '../components/ui'
 import { useSession } from '../session'

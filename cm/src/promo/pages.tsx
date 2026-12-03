@@ -10,6 +10,7 @@ import { BarresEmpilees, BarresGroupees } from './charts'
 import { ANTI_SLOP, DIFFUSIONS, ENTREES, LABO, PREVISIONNEL, STATUTS, dateDu, fmt, noteActuelle, noteV1, parId, scoreSlop, versionActuelle, type Entree, type Statut, type Version } from './suivi'
 import { Badge, Contenu, DOCS, GRILLES, NOMS, ORDRE, Pastille, couleur } from './ui'
 import { Icone } from './icones'
+import { fold } from '../core/text.ts'
 
 const Markdown = lazy(() => import('react-markdown'))
 const gfm = () => import('remark-gfm').then(m => m.default)
@@ -468,7 +469,7 @@ export function Blog() {
 
 const texteDe = (n: ReactNode): string => typeof n === 'string' || typeof n === 'number' ? String(n)
   : Array.isArray(n) ? n.map(texteDe).join('') : isValidElement(n) ? texteDe((n.props as { children?: ReactNode }).children) : ''
-const ancre = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const ancre = (t: string) => fold(t, { at: false }).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 export function Article() {
   const { slug: s = '' } = useParams()

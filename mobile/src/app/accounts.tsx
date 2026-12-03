@@ -19,13 +19,13 @@ import { useLoad, useSession } from '../lib/session'
 import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { AccountLine, FilterBar, Sections, TodoBlock } from '../features/accounts/components'
-import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from '../features/accounts/bulk'
-import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../features/accounts/reconnect-logic'
+import { AddToGroupSheet, ReconnectPanel } from '../features/accounts/bulk'
+import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../core/reconnect.ts'
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 import { GiveAccessSheet } from '../features/people/components'
 import { patchNotifSettings } from '../lib/api-notifications'
 import {
-  BROWSER_HINT, CONNECT_HINT, akey, applyFilter, bulkTargets, connectEnabled, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
+  BROWSER_HINT, CONNECT_HINT, akey, applyFilter, bulkTargets, canAddToGroup, connectEnabled, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
   isDisconnected, type Filter,
 } from '../features/accounts/logic'
 import { useDebounced } from '../features/library/hooks'
@@ -67,7 +67,7 @@ export default function Accounts() {
   const bulk = bulkTargets(selected, all)
   const toReconnect = all.filter(needsReconnect)
 
-  // Reconnexion en lot (reconnect-logic.ts) : la file est gardée dans AsyncStorage. À chaque retour dans l'app (et à
+  // Reconnexion en lot (core/reconnect.ts) : la file est gardée dans AsyncStorage. À chaque retour dans l'app (et à
   // l'ouverture de l'écran), elle est relue avec les comptes frais : écran oauth-return passé par là, ou connexion
   // finie dans le navigateur (le compte n'est plus à reconnecter).
   const [queue, setQueueState] = useState<ReconnectQueue | null>(null)

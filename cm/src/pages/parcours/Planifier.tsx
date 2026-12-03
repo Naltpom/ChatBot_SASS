@@ -15,6 +15,7 @@ import {
   ApiError, creatorInfo, PLATFORM_LABEL, PLATFORMS, putPart, startDriveOAuth, startOAuth,
   type Account, type CreatorInfo, type Platform,
 } from '../../api'
+import { partPlan } from '../../core/upload-plan.ts'
 import {
   abandonJourney, claimJourneyAccount, claimJourneyGoogle, createJourneyVideo, finaliseJourney, getIdentity, getJourney, scheduleJourney,
   startJourney, type Identity, type JourneyState,
@@ -25,8 +26,8 @@ import { DateParts } from '../../components/DateParts'
 import GoogleButton from '../../components/GoogleButton'
 import { PasswordInput } from '../auth/fields'
 import { IdentityStep } from '../Welcome'
-import { apiOptions, defaults, type Opts } from '../Composer'
-import { COMPOSER } from '../../composer/platforms'
+import { composerRules, optionsToApi } from '../../core/composer.ts'
+import { COMPOSER_UI, type Opts } from '../../composer/platforms'
 import { cap, fmtDateTime, fmtDuration, fmtSize, relDay } from '../../format'
 import { useSession } from '../../session'
 import { JOURNEY_PATHS } from '../../parcours'
@@ -148,9 +149,9 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
         if (r.journey && r.journey !== 'planifier') { nav(JOURNEY_PATHS[r.journey], { replace: true }); return }
       }
       const plan = await createJourneyVideo({ file_name: file.name, video_size: file.size, title: title.trim(), caption, scheduled_at: at.toISOString() })
-      for (let i = 0; i < plan.part_count; i++) {
-        await putPart(plan.post_id, i, file.slice(i * plan.part_size, Math.min(file.size, (i + 1) * plan.part_size)))
-        setProgress((i + 1) / plan.part_count)
+      for (const p of partPlan(file.size, plan.part_size)) {
+        await putPart(plan.post_id, p.index, file.slice(p.start, p.start + p.length))
+        setProgress((p.index + 1) / plan.part_count)
       }
       await refresh()          // la session sait maintenant qu'elle est celle d'un compte provisoire
       await onDone()
@@ -215,13 +216,13 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const chosen = st.accounts.filter(a => picked.includes(keyOf(a)))
-  const optOf = (a: Account) => opts[keyOf(a)] ?? defaults(a)
+  const optOf = (a: Account) => opts[keyOf(a)] ?? (composerRules(a.platform).defaults(a) as Opts)
   const set = <T extends Opts>(a: Account, p: Partial<T>) => setOpts(o => ({ ...o, [keyOf(a)]: { ...optOf(a), ...p } as Opts }))
 
   // TikTok : options du créateur relues à chaque choix du compte (règles de partage de TikTok).
   useEffect(() => {
     for (const a of chosen) {
-      if (!COMPOSER[a.platform].needsCreatorInfo || creators[keyOf(a)]) continue
+      if (!composerRules(a.platform).needsCreatorInfo || creators[keyOf(a)]) continue
       setCreators(c => ({ ...c, [keyOf(a)]: 'loading' }))
       creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [keyOf(a)]: ci })))
         .catch(e => setCreators(c => ({ ...c, [keyOf(a)]: { error: (e as Error).message } })))
@@ -234,7 +235,7 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
     for (const a of chosen) {
       // Problème du compte dans le parcours (TikTok : options du créateur, visibilité ; YouTube : public enfant).
       const name = a.name || PLATFORM_LABEL[a.platform]
-      const p = COMPOSER[a.platform].journey?.problem(optOf(a), creators[keyOf(a)])
+      const p = composerRules(a.platform).journeyProblem?.(optOf(a), creators[keyOf(a)])
       if (p === 'reading') out.push(t('{account} : lecture des options en cours', { account: name }))
       else if (p === 'cannot_post') out.push(t('{account} : publication impossible pour le moment', { account: name }))
       else if (p === 'privacy') out.push(t('{account} : choisissez qui peut voir la vidéo', { account: name }))
@@ -254,7 +255,7 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
     setBusy(true); setErr('')
     try {
       onState(await scheduleJourney({ scheduled_at: at.toISOString(),
-        targets: chosen.map(a => ({ platform: a.platform, account_id: a.id, options: apiOptions(a, optOf(a)) })) }))
+        targets: chosen.map(a => ({ platform: a.platform, account_id: a.id, options: optionsToApi(a, optOf(a)) })) }))
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const common = { title: v.title, caption: v.caption || '' }
@@ -306,7 +307,7 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
       </div>
       {chosen.map(a => {
         // Panneau du parcours (TikTok, YouTube), sinon rien : registre du Composer.
-        const Panel = COMPOSER[a.platform].journey?.Panel
+        const Panel = COMPOSER_UI[a.platform].journey?.Panel
         return Panel ? <Panel key={keyOf(a)} account={a} o={optOf(a)} ci={creators[keyOf(a)]} busy={busy} set={p => set(a, p)} media={media} common={common} /> : null
       })}
       {chosen.length > 0 && <DateParts label={t('Jour et heure de publication')} value={at} onChange={setAt} disabled={busy} />}
@@ -317,7 +318,7 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
       {problems.length > 0 && <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Il manque : {items}.', { items: problems.join(', ') })}</p>}
       {PLATFORM_IDS.map(p => {
         // Conditions à accepter (TikTok : Music Usage Confirmation).
-        const legal = COMPOSER[p].legal
+        const legal = COMPOSER_UI[p].legal
         return legal && chosen.some(a => a.platform === p) ? <p key={p} className="tiny muted" style={{ margin: 0 }}><legal.Note branded={false} /></p> : null
       })}
     </div>

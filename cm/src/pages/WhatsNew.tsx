@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { Link } from 'react-router-dom'
-import { getNews, markNewsSeen, type NewsItem } from '../api/admin'
+import { getNews, markNewsSeen, type NewsItem } from '../api'
 import { Empty, Msg, Skeleton } from '../components/ui'
 import { locale, t } from '../i18n'
 import { clearNewsUnseen } from '../news'

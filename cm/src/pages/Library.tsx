@@ -17,6 +17,8 @@ import { fmtDate, fmtDateTime, fmtDuration, fmtSize } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
 import { PLATFORM_LABEL, type Order, type Platform } from '../api'
+import { assetStreamPath } from '../core/api-paths.ts'
+import { ASSET_SORTS, assetBadge, assetNaturalOrder, sourceLine, type AssetSort } from '../core/library.ts'
 import { t } from '../i18n'
 import { GroupAvatar } from '../components/GroupAvatar'
 
@@ -164,9 +166,7 @@ function SourceCard({ s, onChanged, onRemoved }: { s: Source; onChanged: (s: Sou
         <div className="grow" style={{ minWidth: 0 }}>
           <a className="strong ellipsis" style={{ display: 'block', color: 'var(--text)' }} href={s.url} target="_blank" rel="noreferrer">{s.name || t('Dossier Drive')}</a>
           <div className="tiny muted">
-            {s.videos > 1 ? t('{n} vidéos', { n: s.videos }) : t('{n} vidéo', { n: s.videos })}{s.new ? ` · ${t('{n} à publier', { n: s.new })}` : ''} · {s.role === 'writer' ? t('Éditeur') : t('Lecteur')}
-            {s.role === 'writer' && s.can_upload === false && ` · ${t('dépôt de fichiers refusé par Google')}`}
-            {s.can_upload === true && ` · ${t('archivage direct')}`}
+            {sourceLine(s, t)}
             {s.last_scan_at && ` · ${t('relu {date}', { date: fmtDateTime(s.last_scan_at) })}`}
           </div>
           {group && <div className="tiny muted row-nw" style={{ gap: 6, marginTop: 2 }}><GroupAvatar group={group} />{group.name}</div>}
@@ -231,7 +231,7 @@ function AssetSheet({ a, onClose, onSaved }: { a: Asset; onClose: () => void; on
   return (
     <Sheet title={a.title} onClose={onClose}>
       <div className="col" style={{ gap: 14 }}>
-        <video className="player" src={a.stream || `/api/cm/assets/${a.id}/stream`} poster={a.thumbnail || undefined}
+        <video className="player" src={assetStreamPath(a)} poster={a.thumbnail || undefined}
                controls preload="metadata" playsInline style={{ alignSelf: 'center', width: 'min(100%, 260px)' }}
                aria-label={t('Lecture de {title}', { title: a.title })} />
         <p className="small muted" style={{ margin: 0, textAlign: 'center' }}>
@@ -274,9 +274,8 @@ export function AssetCard({ a, onOpen }: { a: Asset; onOpen: (a: Asset) => void 
     <button type="button" className="vcard" onClick={() => onOpen(a)} style={{ border: 0, padding: 0, textAlign: 'left', cursor: 'pointer', font: 'inherit' }}>
       {a.thumbnail ? <img className="vthumb" src={a.thumbnail} alt="" loading="lazy" decoding="async" /> : <div className="vthumb" />}
       {(() => {
-        const label = a.published > 0 || a.kind === 'published' ? 'Publiée' : a.scheduled > 0 || a.kind === 'routine' ? 'Programmée'
-          : a.kind === 'reserve' ? 'Réserve' : a.kind === 'waiting' ? 'En attente' : null
-        return label ? <span className="vrank">{t(label)}</span> : <span className="vrank" style={{ background: 'var(--accent)' }}>{t('Nouvelle')}</span>
+        const b = assetBadge(a, t)
+        return <span className="vrank" style={b.fresh ? { background: 'var(--accent)' } : undefined}>{b.label}</span>
       })()}
       <div className="vcard-body">
         <span className="small strong clamp2">{a.title}</span>
@@ -354,8 +353,6 @@ function FolderBrowser({ sources, source, path, onOpen, refreshKey }: {
   )
 }
 
-export type AssetSort = 'recent' | 'name' | 'duration' | 'size'
-const ASSET_SORTS: [AssetSort, string][] = [['recent', 'Date d’ajout'], ['name', 'Nom'], ['duration', 'Durée'], ['size', 'Taille']]
 
 /** Colonnes selon le nombre de cartes : 1, 2, 3, 4 → 2×2, sinon 3 (jamais de rangée presque vide). */
 const gridCols = (n: number) => (n <= 1 ? 1 : n === 2 || n === 4 ? 2 : 3)
@@ -368,7 +365,7 @@ export default function Library() {
   const [adding, setAdding] = useState(false)
   const [flash, setFlash] = useState('')
   const [state, setState] = useState<AssetState>('new')
-  const lst = useListState<AssetSort>('recent', v => (v === 'name' ? 'asc' : 'desc'))
+  const lst = useListState<AssetSort>('recent', assetNaturalOrder)
   const [source, setSource] = useState<number | undefined>(undefined)
   const [path, setPath] = useState('')
   const [flat, setFlat] = useState(false)   // « Toutes les vidéos » (sous-dossiers compris) au lieu de la vue par dossiers

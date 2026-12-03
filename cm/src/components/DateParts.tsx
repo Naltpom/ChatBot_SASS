@@ -1,27 +1,20 @@
 // Jour et heure en 5 cases sur une ligne, dans l'ordre de la langue, avec la date en toutes lettres au-dessus
-// (même composant que l'app : mobile/src/features/planning/DateParts.tsx).
+// (même composant que l'app : mobile/src/features/planning/DateParts.tsx ; saisie et ordre des cases communs :
+// core/compose-dates.ts).
 import { useEffect, useState } from 'react'
-import { dateOrder, fromParts, LOCALE, longDate } from '../compose'
-import { t } from '../i18n'
+import { DATE_PART_LABEL as LABEL, editPart, longDate, partOrder, partsOf, type DatePart as Part } from '../core/compose-dates.ts'
+import { locale as appLocale, t } from '../i18n'
 
-type Part = 'day' | 'month' | 'year' | 'hour' | 'minute'
-const LABEL: Record<Part, string> = { day: 'Jour', month: 'Mois', year: 'Année', hour: 'Heure', minute: 'Min' }
-const pad = (n: number) => String(n).padStart(2, '0')
-const partsOf = (d: Date): Record<Part, string> => ({
-  day: pad(d.getDate()), month: pad(d.getMonth() + 1), year: String(d.getFullYear()), hour: pad(d.getHours()), minute: pad(d.getMinutes()),
-})
-
-export function DateParts({ value, onChange, disabled, label, locale = LOCALE }: {
+export function DateParts({ value, onChange, disabled, label, locale = appLocale() }: {
   value: Date; onChange: (d: Date) => void; disabled?: boolean; label?: string; locale?: string
 }) {
   const [txt, setTxt] = useState(() => partsOf(value))
   const [bad, setBad] = useState(false)
   useEffect(() => { setTxt(partsOf(value)); setBad(false) }, [value.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
-  const order: Part[] = [...dateOrder(locale), 'hour', 'minute']
+  const order: Part[] = partOrder(locale)
   const edit = (p: Part, v: string) => {
-    const next = { ...txt, [p]: v.replace(/\D/g, '').slice(0, p === 'year' ? 4 : 2) }
+    const { txt: next, date: d } = editPart(txt, p, v)
     setTxt(next)
-    const d = fromParts({ day: +next.day, month: +next.month, year: +next.year, hour: +next.hour, minute: +next.minute })
     setBad(!d)
     if (d && d.getTime() !== value.getTime()) onChange(d)
   }

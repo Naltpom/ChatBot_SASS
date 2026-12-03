@@ -2,22 +2,14 @@
 // un gestionnaire de mots de passe. L'API envoie les options en JSON (py_webauthn `options_to_json` : les
 // identifiants binaires en base64url) ; on les convertit pour navigator.credentials, puis la réponse du
 // navigateur repart en JSON (même format que @simplewebauthn, celui qu'attend l'API). Sans dépendance.
-// Fonctions de conversion pures : testées dans webauthn.test.ts.
+// Fonctions de conversion pures : testées dans securite.test.ts.
+import { b64urlToBytesStrict as b64urlToBytes, bytesToB64url } from './core/base64url.ts'
 
-export function b64urlToBytes(s: string): Uint8Array {
-  const b64 = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)
-  const bin = atob(b64)
-  const out = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
-  return out
-}
-
-export function bytesToB64url(buf: ArrayBuffer | ArrayBufferView): string {
-  const bytes = buf instanceof ArrayBuffer ? new Uint8Array(buf) : new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
-  let bin = ''
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
+// base64url : codage commun avec l'app (core/base64url.ts, sans btoa). Le navigateur rend des ArrayBuffer, convertis ici.
+// Lecture stricte des options de l'API (b64urlToBytesStrict) : une valeur abîmée échoue ici, comme avec atob avant.
+const bytesOf = (buf: ArrayBuffer | ArrayBufferView) =>
+  buf instanceof ArrayBuffer ? new Uint8Array(buf) : new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+const b64url = (buf: ArrayBuffer | ArrayBufferView) => bytesToB64url(bytesOf(buf))
 
 type Desc = { id: string; type?: string; transports?: string[] }
 const descriptors = (list: Desc[] | undefined) =>
@@ -39,17 +31,17 @@ export function requestOptions(json: string): PublicKeyCredentialRequestOptions 
 /** Réponse du navigateur (création ou connexion) en JSON pour l'API. */
 export function credentialJSON(cred: PublicKeyCredential): Record<string, unknown> {
   const r = cred.response as AuthenticatorResponse & Partial<AuthenticatorAttestationResponse & AuthenticatorAssertionResponse>
-  const response: Record<string, unknown> = { clientDataJSON: bytesToB64url(r.clientDataJSON) }
+  const response: Record<string, unknown> = { clientDataJSON: b64url(r.clientDataJSON) }
   if (r.attestationObject) {
-    response.attestationObject = bytesToB64url(r.attestationObject)
+    response.attestationObject = b64url(r.attestationObject)
     const tr = typeof r.getTransports === 'function' ? r.getTransports() : undefined
     if (tr) response.transports = tr
   }
-  if (r.authenticatorData) response.authenticatorData = bytesToB64url(r.authenticatorData)
-  if (r.signature) response.signature = bytesToB64url(r.signature)
-  if (r.userHandle !== undefined) response.userHandle = r.userHandle ? bytesToB64url(r.userHandle) : null
+  if (r.authenticatorData) response.authenticatorData = b64url(r.authenticatorData)
+  if (r.signature) response.signature = b64url(r.signature)
+  if (r.userHandle !== undefined) response.userHandle = r.userHandle ? b64url(r.userHandle) : null
   return {
-    id: cred.id, rawId: bytesToB64url(cred.rawId), type: cred.type, response,
+    id: cred.id, rawId: b64url(cred.rawId), type: cred.type, response,
     authenticatorAttachment: cred.authenticatorAttachment ?? undefined,
     clientExtensionResults: typeof cred.getClientExtensionResults === 'function' ? cred.getClientExtensionResults() : {},
   }

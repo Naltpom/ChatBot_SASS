@@ -21,10 +21,11 @@ import { confirmDialog } from '../../components/confirm'
 import { fmtAgo } from '../../format'
 import { locale, t } from '../../i18n'
 import { qrMatrix, qrPath } from '../../qr'
-import { appLabel, shownCount } from '../../securite-logic'
+import { appLabel, codeReady, shownCount, totpCode } from '../../core/security.ts'
 import { useSession } from '../../session'
 import { deviceName, passkeysSupported } from '../../webauthn'
 import { SetHead } from './shared'
+import { SSO_NAME, ssoSource } from '../../core/sso.ts'
 
 type Note = { kind: 'ok' | 'err'; text: string } | null
 type Setup = { secret: string; otpauth_uri: string }
@@ -64,7 +65,7 @@ function CodeSheet({ title, intro, action, danger, onSubmit, onClose }:
   const [busy, setBusy] = useState(false)
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true)
-    try { await onSubmit(code.replace(/\s/g, '')) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { await onSubmit(totpCode(code)) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <Sheet title={title} onClose={onClose} labelledBy="code-title">
@@ -75,7 +76,7 @@ function CodeSheet({ title, intro, action, danger, onSubmit, onClose }:
                  onChange={e => setCode(e.target.value)} />
         </label>
         {err && <Msg kind="err">{err}</Msg>}
-        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || code.replace(/\s/g, '').length < 6}>{action}</button>
+        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || !codeReady(code)}>{action}</button>
       </form>
     </Sheet>
   )
@@ -148,7 +149,7 @@ export default function Security() {
   const enableTotp = (e: FormEvent) => {
     e.preventDefault()
     run(async () => {
-      const r = await totpEnable(code.replace(/\s/g, ''))
+      const r = await totpEnable(totpCode(code))
       setSetup(null); setCode(''); await load2fa()
       // Codes déjà créés avec une clé d'accès : ceux-ci les remplacent.
       setCodes(r.recovery_codes)
@@ -192,7 +193,7 @@ export default function Security() {
   const shown = sessions.slice(0, shownCount(sessions.length, all))
   const trusted = devs?.trusted_devices || []
   const enabled = !!tf?.enabled
-  const google = me?.auth_source === 'google'
+  const sso = ssoSource(me?.auth_source)
   const until = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')
 
   const totpSetupForm = setup && (
@@ -214,7 +215,7 @@ export default function Security() {
         <input className="input otp" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={e => setCode(e.target.value)} placeholder="123456" />
       </label>
       <div className="row" style={{ gap: 8 }}>
-        <button className="btn btn-primary" disabled={busy || code.replace(/\s/g, '').length < 6}>{t('Activer')}</button>
+        <button className="btn btn-primary" disabled={busy || !codeReady(code)}>{t('Activer')}</button>
         <button type="button" className="btn btn-ghost" onClick={() => { setSetup(null); setCode('') }}>{t('Annuler')}</button>
       </div>
     </form>
@@ -353,8 +354,10 @@ export default function Security() {
       <section id="mot-de-passe" className="card col set-card" aria-labelledby="t-pw">
         <h2 id="t-pw">{t('Mot de passe')}</h2>
         <div className="row" style={{ gap: 8, justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-          <span className="small muted">{google ? t('Compte créé avec Google : pas de mot de passe. Vous pouvez en créer un.') : t('Le changer déconnecte vos autres appareils.')}</span>
-          <Link className="btn btn-sm" to="/reglages/compte#mot-de-passe">{google ? t('Créer un mot de passe') : t('Changer')}</Link>
+          {/* Compte Google ou Apple : rien à créer ici (le serveur n'envoie pas de lien à ces comptes). */}
+          <span className="small muted">{sso ? t('Compte créé avec {fournisseur} : pas de mot de passe, la connexion passe par {fournisseur}.', { fournisseur: SSO_NAME[sso] })
+            : t('Le changer déconnecte vos autres appareils.')}</span>
+          {!sso && <Link className="btn btn-sm" to="/reglages/compte#mot-de-passe">{t('Changer')}</Link>}
         </div>
       </section>
 

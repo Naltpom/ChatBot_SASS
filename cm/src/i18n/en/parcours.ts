@@ -10,9 +10,7 @@ const EN: Record<string, string> = {
   'Revenir à ma publication': 'Back to my post',
   'Bientôt ici': 'Coming soon',
   'Ce parcours n’est pas encore ouvert. Vous pouvez déjà créer votre compte.': 'This sign-up path isn’t open yet. You can already create your account.',
-  'Créer mon compte': 'Create my account',
   // Étapes
-  'Votre vidéo': 'Your video',
   'Où publier': 'Where to post',
   'Votre compte': 'Your account',
   // 1. La vidéo
@@ -60,7 +58,7 @@ const EN: Record<string, string> = {
   'Votre vidéo est prête. Il vous reste moins d’une minute pour finaliser votre inscription et connecter un Google Drive.':
     'Your video is ready. You have less than a minute left to finish signing up and connect a Google Drive.',
   'Ex. : Tuto coiffure en 30 secondes': 'E.g.: 30-second hair tutorial',
-  'Il manque : {items}.': 'Still missing: {items}.',
+  'Il manque : {items}.': 'Missing: {items}.',
   'Mot de passe trop court : 8 caractères minimum.': 'Password too short: 8 characters minimum.',
   'Vos vidéos sont rangées dans votre Google Drive, dans un dossier « cm.chapote.fr ». Chapote ne voit que ce dossier.':
     'Your videos are stored in your Google Drive, in a “cm.chapote.fr” folder. Chapote only sees that folder.',
@@ -68,10 +66,8 @@ const EN: Record<string, string> = {
   'Votre inscription n’a pas été finalisée à temps': 'Your sign-up wasn’t finished in time',
   'La vidéo, la publication programmée et les comptes connectés ont été effacés. Rien n’a été publié.':
     'The video, the scheduled post and the connected accounts have been erased. Nothing was published.',
-  'Recommencer': 'Start over',
   // Bêta et lancement : entonnoir des parcours
   'Parcours d’inscription': 'Sign-up paths',
-  'Période': 'Period',
   'Depuis le début': 'Since the start',
   '30 jours': '30 days',
   '7 jours': '7 days',
@@ -81,10 +77,8 @@ const EN: Record<string, string> = {
   'Planifier d’abord': 'Schedule first',
   'Discussion guidée': 'Guided conversation',
   'Parcours ouvert': 'Path opened',
-  'Compte créé': 'Account created',
   'Compte connecté': 'Account connected',
   'Publication programmée': 'Post scheduled',
-  'Drive connecté': 'Drive connected',
   'Première publication partie': 'First post sent',
   '{n} comptes créés': '{n} accounts created',
   '{n} en cours': '{n} in progress',

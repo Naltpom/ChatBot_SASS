@@ -13,29 +13,27 @@ import {
 } from '../../lib/api'
 import { uploadGroupAvatar } from '../../lib/upload'
 import {
-  avatarProblem, defaultGroupName, drawerOf, firstPicked, followName, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, groupPatch, hasOwnGroupPhoto, shareableGroups,
+  avatarProblem, COLOR_LABEL, defaultGroupName, drawerOf, firstPicked, followName, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, groupPatch, hasOwnGroupPhoto, shareableGroups,
 } from '../../core/groups.ts'
 import {
-  getShares, giveAccess, putShare, removeEverywhere, removeShare, resendPerson, resendShare, setPersonRole, startOAuthInGroup,
-  type ManagedGroup, type SharePerson, type Share,
+  addGroupShare, getGroupShares, giveAccess, removeEverywhere, removeGroupShare, resendGroupShare, resendPerson, setPersonRole, startOAuthInGroup,
+  type GroupShare, type ManagedGroup, type SharePerson,
 } from '../../lib/api-partage'
 import { useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
+import { isEmail } from '../../core/text.ts'
 import { showDialog } from '../../ui/dialog'
 import { Avatar, Button, Chip, Field, GroupDot, Label, Msg, PlatformLogo, Row, SearchField, Sheet, Seg, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { Choice, Fold, Select } from '../library/ui'
+import { accountKey, listTools } from '../../core/accounts.ts'
 import {
-  accKey, addableToGroup, filterAccounts, fromKey, hasPending, listTools, platformsOf, RESERVED, ROLE_NAME, ROLES,
-  sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
-} from './logic'
+  addableToGroup, filterAccounts, fromKey, hasPending, platformsOf, RESERVED, ROLE_NAME, ROLES, sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
+} from '../../core/sharing.ts'
 import { offeredPlatforms, SECTION_PAGE } from '../accounts/logic'
 import { GroupAvatar, GroupAvatarOf } from '../../ui/GroupAvatar'
 
-export const COLOR_LABEL: Record<GroupColor, string> = { blue: 'Bleu', orange: 'Orange', green: 'Vert', purple: 'Violet', pink: 'Rose', teal: 'Turquoise', amber: 'Ambre', slate: 'Gris',
-  red: 'Rouge', indigo: 'Indigo', cyan: 'Cyan', lime: 'Citron vert', rose: 'Framboise', sky: 'Ciel', emerald: 'Émeraude', brown: 'Marron' }
 export const nComptes = (n: number) => (n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n }))
-const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim())
 const confirm = (title: string, message: string, action: string, run: () => void) =>
   showDialog(title, message, [{ text: t('Annuler'), style: 'cancel' }, { text: action, style: 'destructive', onPress: run }])
 
@@ -106,12 +104,12 @@ export function AccountChecklist({ accounts, picked, onChange }: { accounts: Acc
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<string[]>([])
   const shown = filterAccounts(accounts, { platform, q })
-  const keysOf = (list: Account[]) => list.map(accKey)
+  const keysOf = (list: Account[]) => list.map(accountKey)
   const allOn = (list: Account[]) => { const ks = keysOf(list); return ks.length > 0 && ks.every(k => picked.includes(k)) }
   const toggle = (k: string) => onChange(picked.includes(k) ? picked.filter(x => x !== k) : [...picked, k])
   const row = (a: Account, sk = '') => (
-    <Choice key={sk + accKey(a)} label={a.name || a.username || PLATFORM_LABEL[a.platform]} checked={picked.includes(accKey(a))}
-      onPress={() => toggle(accKey(a))} left={<Avatar src={a.avatar_url} name={a.name || a.username} platform={a.platform} size={32} />} />
+    <Choice key={sk + accountKey(a)} label={a.name || a.username || PLATFORM_LABEL[a.platform]} checked={picked.includes(accountKey(a))}
+      onPress={() => toggle(accountKey(a))} left={<Avatar src={a.avatar_url} name={a.name || a.username} platform={a.platform} size={32} />} />
   )
   const sections = tools.sections && !q && !platform ? sectionsByGroup(shown, groups) : null
   const plats = platformsOf(accounts)
@@ -145,7 +143,7 @@ export function AccountChecklist({ accounts, picked, onChange }: { accounts: Acc
       {!shown.length ? <Txt small muted>{t('Aucun compte ne correspond.')}</Txt> : null}
       {sections ? sections.map(s => {
         const isOpen = open.includes(s.key)
-        const on = s.items.filter(a => picked.includes(accKey(a))).length
+        const on = s.items.filter(a => picked.includes(accountKey(a))).length
         const name = s.group?.name || t('Sans groupe')
         return (
           <View key={s.key}>
@@ -175,8 +173,8 @@ export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: {
   const [mode, setMode] = useState<'group' | 'new'>(!fromAccounts && mine.length ? 'group' : 'new')
   const [gids, setGids] = useState<number[]>(() => groupId != null && mine.some(g => g.id === groupId) ? [groupId] : mine.length === 1 ? [mine[0].id] : [])
   const [picked, setPicked] = useState<string[]>(() => {
-    if (initialAccounts?.length) { const ok = new Set(shareable.map(accKey)); return initialAccounts.filter(k => ok.has(k)) }
-    return shareable.length === 1 ? [accKey(shareable[0])] : []
+    if (initialAccounts?.length) { const ok = new Set(shareable.map(accountKey)); return initialAccounts.filter(k => ok.has(k)) }
+    return shareable.length === 1 ? [accountKey(shareable[0])] : []
   })
   const [name, setName] = useState(() => defaultGroupName(firstPicked(shareable, picked)))
   const [proposed, setProposed] = useState(name)
@@ -257,7 +255,7 @@ type PhotoChoice = { kind: 'keep' } | { kind: 'reset' } | { kind: 'file'; uri: s
 export function GroupEditor({ group, initialAccounts, onClose, onSaved }: { group: ManagedGroup | null; initialAccounts?: string[]; onClose: () => void; onSaved: (g: { id: number; name: string }) => void }) {
   const { accounts, reloadGroups } = useSession()
   const shareable = useMemo(() => shareableAccounts(accounts), [accounts])
-  const start = useMemo(() => (initialAccounts || []).filter(k => shareable.some(a => accKey(a) === k)), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const start = useMemo(() => (initialAccounts || []).filter(k => shareable.some(a => accountKey(a) === k)), []) // eslint-disable-line react-hooks/exhaustive-deps
   // Groupe créé ici mais dont la photo n'a pas pu partir : l'éditeur passe en modification de CE groupe (un nouvel
   // appui renvoie la photo au lieu de créer un deuxième groupe identique).
   const [created, setCreated] = useState<Group | null>(null)
@@ -361,7 +359,7 @@ export function GroupEditor({ group, initialAccounts, onClose, onSaved }: { grou
 
 export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose: () => void; onChanged: (text?: string) => void }) {
   const { accounts, reloadGroups, refresh, config, ownerOf } = useSession()
-  const [shares, setShares] = useState<Share[] | null>(null)
+  const [shares, setShares] = useState<GroupShare[] | null>(null)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [editing, setEditing] = useState(false)
@@ -371,10 +369,10 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
   const [kw, setKw] = useState(false)
   const [role, setRole] = useState<CmRole>('editor')
   const [linkRole, setLinkRole] = useState<CmRole>('viewer')
-  const load = () => { if (g.can_share) getShares(g.id).then(setShares).catch(e => setErr((e as Error).message)) }
+  const load = () => { if (g.can_share) getGroupShares(g.id).then(setShares).catch(e => setErr((e as Error).message)) }
   useEffect(load, [g.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const byKey = new Map(accounts.map(a => [accKey(a), a]))
-  const members = g.accounts.map(x => byKey.get(accKey(x))).filter(Boolean) as Account[]
+  const byKey = new Map(accounts.map(a => [accountKey(a), a]))
+  const members = g.accounts.map(x => byKey.get(accountKey(x))).filter(Boolean) as Account[]
   const addable = addableToGroup(accounts, g)
   const owner = ownerOf(g)          // groupe d'une autre personne dont je suis admin : son nom
   const run = async (fn: () => Promise<unknown>, done?: string) => {
@@ -408,11 +406,11 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
         <Label>{t('Comptes')} · {members.length}</Label>
         {!members.length ? <Txt small muted>{t('Aucun compte dans ce groupe pour l’instant.')}</Txt> : null}
         {members.map(a => (
-          <ShareRow key={accKey(a)} lead={<Avatar src={a.avatar_url} name={a.name || a.username} platform={a.platform} size={32} />} title={a.name || a.username || PLATFORM_LABEL[a.platform]}
+          <ShareRow key={accountKey(a)} lead={<Avatar src={a.avatar_url} name={a.name || a.username} platform={a.platform} size={32} />} title={a.name || a.username || PLATFORM_LABEL[a.platform]}
             sub={PLATFORM_LABEL[a.platform]} removeLabel={t('Retirer {account}', { account: a.name || PLATFORM_LABEL[a.platform] })}
             onRemove={g.can_share ? () => confirm(t('Retirer {account} du groupe « {group} » ?', { account: a.name || PLATFORM_LABEL[a.platform], group: g.name }),
               t('Le compte reste connecté ; les personnes du groupe n’y ont plus accès.'), t('Retirer'),
-              () => saveAccounts(g.accounts.map(accKey).filter(k => k !== accKey(a)), t('Compte retiré du groupe.'))) : undefined} />
+              () => saveAccounts(g.accounts.map(accountKey).filter(k => k !== accountKey(a)), t('Compte retiré du groupe.'))) : undefined} />
         ))}
         {adding ? (
           <View style={{ gap: space.sm, marginTop: space.sm }}>
@@ -420,7 +418,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
             <Row gap={space.sm}>
               <Button small title={t('Annuler')} flex onPress={() => setAdding(null)} />
               <Button small kind="primary" flex title={t('Ajouter ({n})', { n: adding.length })} disabled={!adding.length}
-                onPress={async () => { await saveAccounts([...g.accounts.map(accKey), ...adding], t('Comptes ajoutés au groupe.')); setAdding(null) }} />
+                onPress={async () => { await saveAccounts([...g.accounts.map(accountKey), ...adding], t('Comptes ajoutés au groupe.')); setAdding(null) }} />
             </Row>
           </View>
         ) : g.can_rename || g.can_share ? (
@@ -453,13 +451,13 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
           {(shares || []).map(s => (
             <ShareRow key={s.id} lead={<Avatar src={null} name={s.name || s.email} size={32} />} title={s.name || s.email} sub={t(STATUS_NAME[s.status])} removeLabel={t('Retirer {email}', { email: s.email })}
               onRemove={() => confirm(t('Retirer l’accès de {email} au groupe « {group} » ?', { email: s.email, group: g.name }), '', t('Retirer'),
-                () => run(async () => { await removeShare(g.id, s.id); load(); onChanged() }, t('Accès retiré.')))}>
+                () => run(async () => { await removeGroupShare(g.id, s.id); load(); onChanged() }, t('Accès retiré.')))}>
               <RoleSelect label="" value={s.role} disabled={s.status === 'declined'}
-                onChange={r => run(async () => { await putShare(g.id, s.email, r); load(); onChanged() }, t('Niveau de {email} : {role}.', { email: s.email, role: t(ROLE_NAME[r]) }))} />
+                onChange={r => run(async () => { await addGroupShare(g.id, s.email, r); load(); onChanged() }, t('Niveau de {email} : {role}.', { email: s.email, role: t(ROLE_NAME[r]) }))} />
               <KeywordsCheck compact role={s.role} value={!!s.keywords} disabled={s.status === 'declined'}
-                onChange={v => run(async () => { await putShare(g.id, s.email, s.role, v); load(); onChanged() },
+                onChange={v => run(async () => { await addGroupShare(g.id, s.email, s.role, v); load(); onChanged() },
                   v ? t('{email} peut modifier les mots-clés.', { email: s.email }) : t('{email} ne peut plus modifier les mots-clés.', { email: s.email }))} />
-              {s.status === 'pending' ? <Button small kind="ghost" title={t('Renvoyer')} style={{ alignSelf: 'flex-start' }} onPress={() => run(() => resendShare(g.id, s.id), t('Invitation renvoyée à {email}.', { email: s.email }))} /> : null}
+              {s.status === 'pending' ? <Button small kind="ghost" title={t('Renvoyer')} style={{ alignSelf: 'flex-start' }} onPress={() => run(() => resendGroupShare(g.id, s.id), t('Invitation renvoyée à {email}.', { email: s.email }))} /> : null}
             </ShareRow>
           ))}
           <Field label={t('Inviter quelqu’un')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} placeholder={t('prenom@exemple.fr')} />
@@ -467,7 +465,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
           <KeywordsCheck role={role} value={kw} onChange={setKw} />
           <Button kind="primary" title={t('Inviter')} disabled={!isEmail(email)} onPress={() => run(async () => {
             const to = email.trim().toLowerCase()
-            const s = await putShare(g.id, to, role, role === 'editor' ? kw : undefined)
+            const s = await addGroupShare(g.id, to, role, role === 'editor' ? kw : undefined)
             setEmail(''); load(); await refresh(); onChanged()
             setOk(s.status === 'accepted' ? t('Niveau de {email} mis à jour.', { email: to }) : t('Invitation envoyée à {email}.', { email: to }))
           })} />
@@ -476,11 +474,11 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
             <Txt small muted>{t('À envoyer par message. Valable 7 jours : toute personne qui a le lien peut rejoindre ce groupe avec le niveau choisi.')}</Txt>
             <RoleSelect label={t('Niveau donné par le lien')} value={linkRole} onChange={setLinkRole} />
             <Button icon="link" title={t('Créer et envoyer un lien')} onPress={() => run(async () => {
-              const l = await createInviteLink(g.org_id, g.id, linkRole)
+              const l = await createInviteLink(g.id, linkRole)
               await RNShare.share({ message: t('Rejoignez « {groupe} » sur Chapote CM ({role}) : {url}', { groupe: l.group_name, role: t(l.role_label), url: l.url }) })
             })} />
             <Button small kind="ghost" title={t('Désactiver les liens de ce groupe')} style={{ alignSelf: 'flex-start' }}
-              onPress={() => run(() => revokeInviteLinks(g.org_id, g.id), t('Les liens d’invitation de ce groupe ne marchent plus.'))} />
+              onPress={() => run(() => revokeInviteLinks(g.id), t('Les liens d’invitation de ce groupe ne marchent plus.'))} />
           </Fold>
         </View>
       ) : null}
@@ -511,7 +509,7 @@ export function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose
             <ShareRow key={g.share_id} lead={<GroupAvatarOf id={g.group_id} name={g.group_name} color={g.group_color} avatar_url={g.group_avatar_url} size={28} />} title={g.group_name} sub={`${nComptes(g.accounts)} · ${t(STATUS_NAME[g.status])}`}
               removeLabel={t('Retirer de {group}', { group: g.group_name })}
               onRemove={p.can_manage ? () => confirm(t('Retirer l’accès de {email} au groupe « {group} » ?', { email: p.email, group: g.group_name }), '', t('Retirer'),
-                () => run(() => removeShare(g.group_id, g.share_id), t('Accès retiré.'), p.groups.length === 1)) : undefined}>
+                () => run(() => removeGroupShare(g.group_id, g.share_id), t('Accès retiré.'), p.groups.length === 1)) : undefined}>
               <RoleSelect label="" value={g.role} disabled={!p.can_manage || g.status === 'declined'}
                 onChange={r => run(() => setPersonRole(p.email, r, [g.group_id]), t('Niveau sur « {group} » : {role}.', { group: g.group_name, role: t(ROLE_NAME[r]) }))} />
               <KeywordsCheck compact role={g.role} value={!!g.keywords} disabled={!p.can_manage || g.status === 'declined'}

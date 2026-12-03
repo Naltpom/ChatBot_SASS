@@ -1,41 +1,18 @@
 // Logique pure de la bibliothèque, des brouillons et de la recette (testée avec Node, sans React Native).
-import type { Analysis, Asset, AssetState, DatePattern, Order, Proposal, Recipe, Source } from '../../lib/api'
+import type { Analysis, Asset, AssetState, DatePattern, Proposal, Recipe, Source } from '../../lib/api'
+import { fill, type Translate } from '../../core/i18n.ts'
 
 export const plural = (n: number, word: string, pl = `${word}s`) => `${n} ${n > 1 ? pl : word}`
 
-/** Traducteur passé par l'écran (t de lib/i18n) ; par défaut, le français avec ses {valeurs} remplies. */
-export type Tr = (fr: string, vars?: Record<string, string | number>) => string
-export const fill: Tr = (fr, vars) => (vars ? fr.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : fr)
+/** Traducteur passé par l'écran (t de lib/i18n) ; par défaut `fill` (core/i18n.ts) : le français avec ses {valeurs}
+ *  remplies. */
+type Tr = Translate
 
-/** Adresse complète d'un média de l'API (« /api/cm/assets/12/stream »), avec l'espace si besoin. */
-export function mediaUrl(base: string, path: string | null | undefined, org: number | null = null): string | null {
-  if (!path) return null
-  const url = /^https?:\/\//.test(path) ? path : base.replace(/\/$/, '') + (path.startsWith('/') ? path : `/${path}`)
-  if (org == null || /[?&]org_id=/.test(url)) return url
-  return `${url}${url.includes('?') ? '&' : '?'}org_id=${org}`
-}
+// Adresse complète d'un média (mediaUrl) et adresse de lecture d'une vidéo (assetStreamPath) : core/api-paths.ts,
+// communs avec le site.
 
-/** Adresse de lecture d'une vidéo de la bibliothèque (comme le site : `stream`, sinon l'adresse connue). */
-export const streamPath = (a: Pick<Asset, 'id' | 'stream'>) => a.stream || `/api/cm/assets/${a.id}/stream`
-
-/** Pastille de la carte vidéo (mêmes règles que le site). */
-export function assetBadge(a: Pick<Asset, 'published' | 'scheduled' | 'kind'>): { label: string; fresh: boolean } {
-  if (a.published > 0 || a.kind === 'published') return { label: 'Publiée', fresh: false }
-  if (a.scheduled > 0 || a.kind === 'routine') return { label: 'Programmée', fresh: false }
-  if (a.kind === 'reserve') return { label: 'Réserve', fresh: false }
-  if (a.kind === 'waiting') return { label: 'En attente', fresh: false }
-  return { label: 'Nouvelle', fresh: true }
-}
-
-/** Ligne d'infos d'un dossier Drive (sans la date de dernière lecture, ajoutée par l'écran). */
-export function sourceLine(s: Pick<Source, 'videos' | 'new' | 'role' | 'can_upload'>, tr: Tr = fill): string {
-  const parts = [s.videos > 1 ? tr('{n} vidéos', { n: s.videos }) : tr('{n} vidéo', { n: s.videos })]
-  if (s.new) parts.push(tr('{n} à publier', { n: s.new }))
-  parts.push(s.role === 'writer' ? tr('Éditeur') : tr('Lecteur'))
-  if (s.role === 'writer' && s.can_upload === false) parts.push(tr('dépôt de fichiers refusé par Google'))
-  if (s.can_upload === true) parts.push(tr('archivage direct'))
-  return parts.join(' · ')
-}
+// Pastille de la carte vidéo (assetBadge), ligne d'un dossier Drive (sourceLine) et tris (ASSET_SORTS,
+// assetNaturalOrder) : core/library.ts, communs avec le site.
 
 /** Message après l'ajout d'un dossier. */
 export function addedFlash(s: Pick<Source, 'name' | 'videos' | 'scan' | 'last_error'>): { kind: 'ok' | 'err'; text: string } {
@@ -67,9 +44,6 @@ export function usageText(a: Pick<Asset, 'published' | 'scheduled' | 'last_publi
   return t
 }
 
-export type AssetSort = 'recent' | 'name' | 'duration' | 'size'
-export const ASSET_SORTS: [AssetSort, string][] = [['recent', 'Date d’ajout'], ['name', 'Nom'], ['duration', 'Durée'], ['size', 'Taille']]
-export const assetNaturalOrder = (s: AssetSort): Order => (s === 'name' ? 'asc' : 'desc')
 export const STATE_OPTIONS: [AssetState, string][] = [['new', 'À publier'], ['used', 'Programmées'], ['all', 'Toutes']]
 
 /** Ajoute une page à la liste sans doublon (une vidéo peut glisser d'une page à l'autre). */

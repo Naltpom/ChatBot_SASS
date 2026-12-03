@@ -3,19 +3,18 @@
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
 import { useSession } from '../session'
-import { bool, Check, frameAt, num, OwnText, Section, str, Thumb, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
+import { trialMax, type InstaOpts as CoreInstaOpts } from '../core/composer.ts'
+import { Check, OwnText, Section, Thumb, type ComposerUi, type PanelBase, type PanelExtras } from './parts'
 
+// Règles (réglages, options de l'API, problèmes, récapitulatif) : core/composer.ts. Propre au site : les fichiers
+// des versions d'essai (File), envoyés par pages/Composer.tsx.
 // Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; versions = vidéos / couvertures / légendes en plus.
 export interface TrialVersion { file: File | null; cover: File | null; text: string }
-export interface InstaOpts { text: string; feed: boolean; coverMs?: number | null; trial?: '' | 'auto' | 'manual'; versions?: TrialVersion[] }
-const TRIAL_MAX = 3   // versions au total, la principale comprise (CM_IG_TRIAL_MAX côté serveur)
-// « Essais Instagram sans limite » (Administration → Utilisateurs) : le serveur n'a plus de plafond ; on en garde un
-// raisonnable à l'écran (Instagram limite de toute façon le nombre de publications par jour).
-const TRIAL_MAX_UNLIMITED = 10
+export type InstaOpts = CoreInstaOpts<TrialVersion>
 
 function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void; mainCaption: string }) {
   const versions = o.versions || []
-  const max = useSession().config?.features?.ig_trials_unlimited === true ? TRIAL_MAX_UNLIMITED : TRIAL_MAX
+  const max = trialMax(useSession().config)
   const put = (i: number, p: Partial<TrialVersion>) => set({ versions: versions.map((v, j) => (j === i ? { ...v, ...p } : v)) })
   return (
     <div className="col" style={{ gap: 10 }}>
@@ -86,17 +85,4 @@ export function InstaPanel({ account, o, busy, set, media, common, image, mainCa
   )
 }
 
-export const instagramComposer: ComposerDef<InstaOpts> = {
-  defaults: () => ({ text: '', feed: true }),
-  fromApi: (v, b) => ({ ...b, text: str(v.caption) ?? b.text, feed: bool(v.share_to_feed) ?? b.feed, coverMs: num(v.thumb_offset_ms) ?? b.coverMs,
-    trial: v.trial === 'auto' || v.trial === 'manual' ? v.trial : b.trial }),
-  toApi: (i, hasCover) => ({ share_to_feed: i.feed,
-    ...(i.coverMs != null && !hasCover ? { thumb_offset_ms: i.coverMs } : {}), ...(i.text.trim() ? { caption: i.text } : {}),
-    ...(i.trial ? { trial: i.trial } : {}) }),
-  problems: (_, { duration, config }) =>
-    (duration != null && (duration < 3 || duration > (config?.instagram_max_duration_sec || 900)) ? [t('un Reel dure de 3 s à 15 min.')] : []),
-  recap: (i, { caption, hasCover }) => [[t('Légende'), (i.text || caption).trim() || '—'], [t('Fil'), i.feed ? t('Reel + fil') : t('Reel seulement')],
-    [t('Couverture'), hasCover ? t('image envoyée à part') : frameAt(i.coverMs)],
-    ...(i.trial ? [[t('Reel d’essai'), `${t('{n} version(s), montrées d’abord aux non-abonnés', { n: 1 + (i.versions || []).length })} · ${i.trial === 'auto' ? t('partage automatique s’il marche') : t('partage depuis Instagram')}`] as [string, string]] : [])],
-  Panel: InstaPanel,
-}
+export const instagramUi: ComposerUi<InstaOpts> = { Panel: InstaPanel }

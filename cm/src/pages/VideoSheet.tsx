@@ -5,6 +5,8 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ALL, getCommentsPage, getVideoSheet, PLATFORM_LABEL, type Comment, type Platform } from '../api'
 import { CommentThreads } from '../components/CommentCard'
+import { applyChanges } from '../core/comments.ts'
+import { sumField } from '../core/stats.ts'
 import { useMorePages } from '../components/list'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { YouTubeAnalytics } from '../components/YouTubeAnalytics'
@@ -30,11 +32,9 @@ export default function VideoSheet() {
   const first = useLoad(() => (ids ? getCommentsPage(ALL, { status: 'all', videos: ids }) : Promise.resolve(null)), [ids])
   const pages = useMorePages(first.data, cursor => getCommentsPage(ALL, { status: 'all', videos: ids, cursor }), [ids])
   const [changed, setChanged] = useState<Record<number, Comment | null>>({})
-  const comments = (pages.items || []).map(c => (c.id in changed ? changed[c.id] : c)).filter(Boolean) as Comment[]
-  const total = (f: 'views' | 'likes' | 'comments' | 'shares') => {
-    const vals = shown.map(v => v[f]).filter((x): x is number => x != null)
-    return vals.length ? vals.reduce((a, b) => a + b, 0) : null
-  }
+  // Cartes changées ou retirées (null), sans filtre : règle commune avec l'app (core/comments.ts).
+  const comments = applyChanges(pages.items || [], changed, '')
+  const total = (f: 'views' | 'likes' | 'comments' | 'shares') => sumField(shown, v => v[f])
   const scope = p === 'all' ? t('toutes plateformes') : PLATFORM_LABEL[p]
   // Vidéo YouTube de la fiche : analytics privés de la chaîne (rétention, durée moyenne regardée…).
   const ytVideo = shown.find(v => v.platform === 'youtube') || null

@@ -14,7 +14,9 @@
 //
 // Données : le widget n'envoie que le chemin de la page (data-url-mode="path" : jamais les
 // paramètres ni le fragment) et le parcours sur le site (chemins seulement). Aucune donnée de compte (nom, e-mail, téléphone, jetons) n'est transmise.
-import { getLang, t } from '../i18n'
+import { t } from '../i18n'
+import { webHeaders } from '../api'
+import { ASSISTANT_TOKEN_PATH, type AssistantToken } from '../core/api-assistant.ts'
 import { useEffect, useState } from 'react'
 import type { Palette } from '../palette'
 
@@ -162,9 +164,10 @@ export default function ChapoteAssistant({ loadOn = 'idle', signedIn = false }: 
     if (!signedIn) { api.setUserTokenProvider(null); api.setAliases?.(null); return }
     api.setUserTokenProvider(async () => {
       try {
-        const r = await fetch('/api/cm/assistant/token', { credentials: 'same-origin', headers: { 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang() } })
+        // Lu sans call : pas de 200 (accord IA pas donné) = mode public, jamais une erreur (chemin et type : core/api-assistant.ts).
+        const r = await fetch(ASSISTANT_TOKEN_PATH, { credentials: 'same-origin', headers: webHeaders() })
         if (r.status !== 200) { api.setAliases?.(null); return null }
-        const j = await r.json() as { token: string; aliases: Record<string, string> }
+        const j = await r.json() as AssistantToken
         api.setAliases?.(j.aliases || null)
         return j.token
       } catch { return null }

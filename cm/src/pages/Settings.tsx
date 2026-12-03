@@ -45,7 +45,7 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null 
     else currentSubscription().then(async s => {
       if (!s || pushPermission() !== 'granted') { setPush('off'); return }
       try {
-        const d = await getNotifSettings(s.endpoint)
+        const d = await getNotifSettings({ endpoint: s.endpoint })
         const cur = d.devices.browsers.find(b => b.current)
         setPush(d.web_push && cur?.enabled ? 'on' : 'off')
       } catch { setPush(null) }   // inconnu : pas de ligne d'état plutôt qu'une fausse

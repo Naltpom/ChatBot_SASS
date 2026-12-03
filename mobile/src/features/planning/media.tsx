@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { Linking, Modal, Pressable, StatusBar, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MediaPreview } from '../../core/planning-actions.ts'
+import { withOrg } from '../../core/api-paths.ts'
 import type { Platform } from '../../lib/api'
 import { API_URL, authHeaders } from '../../lib/http'
 import { t } from '../../lib/i18n'
@@ -13,11 +14,10 @@ import { Icon, PlatformLogo, Txt } from '../../ui/kit'
 import { radius, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 
-/** Adresse complète d'un chemin de l'API (« /api/cm/assets/3/stream »), avec l'espace. */
+/** Adresse complète d'un chemin de l'API (« /api/cm/assets/3/stream »), avec l'espace (withOrg, commun avec le
+ *  site). Une adresse déjà absolue (image d'une plateforme) reste telle quelle : jamais d'org_id chez un autre hôte. */
 export function apiUrl(path: string, org: number | null): string {
-  if (/^https?:\/\//.test(path)) return path
-  const sep = path.includes('?') ? '&' : '?'
-  return `${API_URL}${path}${org != null ? `${sep}org_id=${org}` : ''}`
+  return /^https?:\/\//.test(path) ? path : withOrg(`${API_URL}${path}`, org)
 }
 const isApi = (uri: string) => uri.startsWith(API_URL)
 

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ACCOUNT_KEY_RE, PLATFORMS, PLATFORM_IDS, can, configEnabled, isPlatform, isPlatformWith, oauthPath, platformDef, platformOfKey,
+  ACCOUNT_KEY_RE, META_PLATFORMS, PLATFORMS, PLATFORM_IDS, PLATFORM_LABEL, POST_KINDS, can, configEnabled, isPlatform, isPlatformWith, oauthPath, platformDef, platformOfKey,
   platformsWhere, type PlatformWith,
   commentUrl, threadsLength,
 } from './platforms.ts'
@@ -114,4 +114,10 @@ test('threadsLength : un emoji ou un symbole compte pour sa longueur en UTF-8 (r
   assert.equal(threadsLength('🎹'), 4)
   assert.equal(threadsLength('☀'), 3)
   assert.equal(threadsLength(''), 0)
+})
+
+test('noms affichés, plateformes de Meta et natures de publication', () => {
+  assert.deepEqual(PLATFORM_LABEL, { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram', threads: 'Threads', facebook: 'Facebook' })
+  assert.deepEqual(META_PLATFORMS, ['instagram', 'threads', 'facebook'])
+  assert.deepEqual(POST_KINDS, ['video', 'image', 'text', 'carousel'])
 })

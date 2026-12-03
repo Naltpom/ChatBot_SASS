@@ -2,9 +2,10 @@
 // « Modifier » ouvre ses champs sur place (puis « Enregistrer ») ; « Retirer » l'enlève. Le dernier lance l'envoi.
 import { useEffect, useState, type ReactNode } from 'react'
 import { PLATFORM_LABEL, type Account } from '../api'
-import { longDate } from '../compose'
+import { longDate } from '../core/compose-dates.ts'
+import { RECAP_TODO } from '../core/composer.ts'
 import { Avatar, Icon, Msg, Sheet } from './ui'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 
 export function ReviewSheet({ onClose, accounts, when, recap, problems, renderEdit, onRemove, onDone, onDraft, busy, finalLabel }: {
   onClose: () => void; accounts: Account[]; when: (a: Account) => Date | null
@@ -28,7 +29,7 @@ export function ReviewSheet({ onClose, accounts, when, recap, problems, renderEd
           <Avatar src={a.avatar_url} name={a.name} platform={a.platform} />
           <div className="col" style={{ minWidth: 0 }}>
             <span className="strong ellipsis">{a.name || PLATFORM_LABEL[a.platform]}</span>
-            <span className="small muted">{PLATFORM_LABEL[a.platform]} · {at ? longDate(at) : t('tout de suite')}</span>
+            <span className="small muted">{PLATFORM_LABEL[a.platform]} · {at ? longDate(at, locale()) : t('tout de suite')}</span>
           </div>
         </div>
         {errs.length > 0 && <Msg kind="err">{t('À corriger : {problems}', { problems: errs.join(' ') })}</Msg>}
@@ -37,7 +38,7 @@ export function ReviewSheet({ onClose, accounts, when, recap, problems, renderEd
             {recap(a).map(([k, v]) => (
               <div key={k} className="review-row">
                 <span className="tiny muted">{k}</span>
-                <span className={`v${[t('à choisir'), t('à indiquer'), t('à préciser')].includes(v) ? ' todo' : ''}`}>{v}</span>
+                <span className={`v${RECAP_TODO.some(k => t(k) === v) ? ' todo' : ''}`}>{v}</span>
               </div>
             ))}
           </div>

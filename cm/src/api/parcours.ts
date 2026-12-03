@@ -1,18 +1,14 @@
-// Parcours du nouvel utilisateur : identité (prénom, nom, date de naissance, conditions) — même route que l'app.
+// Parcours du nouvel utilisateur : identité (prénom, nom, date de naissance, conditions) — même route et même type que
+// l'app (core/api-auth.ts).
 // Parcours d'inscription cachés (api/src/routers/cm_journeys.py) : départ, compte provisoire, sa vidéo, finalisation.
-import { call, type Account, type Platform } from '../api'
+import { call, callPage, send, type Account, type Platform } from '../api'
+import { authCalls } from '../core/api-auth.ts'
 import type { Journey } from '../parcours'
 import type { Answers } from '../parcours-discussion'
 import type { PlatformLimits } from '../parcours-estimate'
 
-export interface Identity {
-  done: boolean; first_name: string | null; last_name: string | null; birth_date: string | null
-  blocked_until: string | null; min_age: number
-  legal: { cgu: string; cgv: string; privacy: string }
-}
-export const getIdentity = () => call<Identity>('/api/cm/mobile/identity')
-export const putIdentity = (body: { first_name: string; last_name: string; birth_date: string; accept_terms: boolean }) =>
-  call<Identity>('/api/cm/mobile/identity', { method: 'PUT', body: JSON.stringify(body) })
+export type { Identity } from '../core/api-auth.ts'
+export const { getIdentity, putIdentity } = authCalls({ call, callPage })
 
 export type MissingStep = 'account' | 'identity' | 'age' | 'drive'
 export interface JourneyTarget { platform: Platform; account_id: number; account_name: string | null; status: string; scheduled_at: string }
@@ -32,21 +28,19 @@ export interface JourneyFunnel {
   temp: { used_bytes: number; pool_bytes: number }
 }
 
-const send = <T>(path: string, body?: unknown, method = 'POST') =>
-  call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
-export const startJourney = (j: Journey) => send<JourneyStart>(`/api/cm/journeys/${j}/start`)
+export const startJourney = (j: Journey) => send<JourneyStart>('POST', `/api/cm/journeys/${j}/start`)
 export const getJourney = () => call<JourneyState | { provisional: false; journey: Journey | null }>('/api/cm/journeys/me')
-export const abandonJourney = () => send<{ ok: boolean }>('/api/cm/journeys/me', undefined, 'DELETE')
+export const abandonJourney = () => send<{ ok: boolean }>('DELETE', '/api/cm/journeys/me')
 export const createJourneyVideo = (b: { file_name: string; video_size: number; title: string; caption: string; scheduled_at?: string }) =>
-  send<{ post_id: number; part_size: number; part_count: number }>('/api/cm/journeys/video', b)
+  send<{ post_id: number; part_size: number; part_count: number }>('POST', '/api/cm/journeys/video', b)
 export const scheduleJourney = (b: { targets: { platform: Platform; account_id: number; options: Record<string, unknown> }[]; scheduled_at?: string }) =>
-  send<JourneyState>('/api/cm/journeys/schedule', b)
-export const claimJourneyAccount = (email: string, password: string) => send<JourneyState>('/api/cm/journeys/account', { email, password })
-export const claimJourneyGoogle = (credential: string) => send<JourneyState>('/api/cm/journeys/account/google', { credential })
-export const finaliseJourney = () => send<{ finalised: boolean; missing?: MissingStep[] }>('/api/cm/journeys/finalise')
+  send<JourneyState>('POST', '/api/cm/journeys/schedule', b)
+export const claimJourneyAccount = (email: string, password: string) => send<JourneyState>('POST', '/api/cm/journeys/account', { email, password })
+export const claimJourneyGoogle = (credential: string) => send<JourneyState>('POST', '/api/cm/journeys/account/google', { credential })
+export const finaliseJourney = () => send<{ finalised: boolean; missing?: MissingStep[] }>('POST', '/api/cm/journeys/finalise')
 export const getJourneyFunnel = (days?: number) => call<JourneyFunnel>(`/api/cm/journeys/admin${days ? `?days=${days}` : ''}`)
-export const updateJourneyVideo = (b: { title?: string; caption?: string }) => send<JourneyState>('/api/cm/journeys/video', b, 'PATCH')
+export const updateJourneyVideo = (b: { title?: string; caption?: string }) => send<JourneyState>('PATCH', '/api/cm/journeys/video', b)
 
 // ---- Parcours « discussion » (api/src/routers/cm_journeys_discussion.py)
 export interface DiscussionTest {
@@ -69,8 +63,8 @@ export interface TestComments {
 }
 export const getDiscussion = () => call<DiscussionState>('/api/cm/journeys/discussion/state')
 export const saveDiscussionChat = (step: string, answers: Answers) =>
-  send<{ ok: boolean }>('/api/cm/journeys/discussion/chat', { step, answers }, 'PUT')
+  send<{ ok: boolean }>('PUT', '/api/cm/journeys/discussion/chat', { step, answers })
 export const captionHelp = (b: { mode: 'suggest' | 'spelling' | 'reword'; description?: string; title?: string; caption?: string; hashtags?: string[] }) =>
-  send<CaptionSuggestion>('/api/cm/journeys/discussion/caption', b)
+  send<CaptionSuggestion>('POST', '/api/cm/journeys/discussion/caption', b)
 export const getTestComments = () => call<TestComments>('/api/cm/journeys/discussion/comments')
-export const setPlanNotify = (on: boolean) => send<{ on: boolean }>('/api/cm/journeys/discussion/plan-notify', { on }, 'PUT')
+export const setPlanNotify = (on: boolean) => send<{ on: boolean }>('PUT', '/api/cm/journeys/discussion/plan-notify', { on })

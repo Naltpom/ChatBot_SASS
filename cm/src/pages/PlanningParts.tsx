@@ -8,10 +8,11 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import {
   ApiError, cancelTarget, fixLink, getAsset, getPost, getReferences, markPublished, patchPost, patchTarget, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL,
-  RIGHTS_LABEL, RIGHTS_WARNING, type Rights,
+  RIGHTS_LABEL, RIGHTS_WARNING, isRisky, type Rights,
   type Asset, type CalendarItem, type Group, type Post, type RefKey, type Target,
 } from '../api'
 import { refChanges, refValueError } from '../core/references.ts'
+import { postThumbnailPath, postVideoPath } from '../core/api-paths.ts'
 import { linkOk, LINK_EXAMPLE, manualTexts } from '../manual'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Icon, Msg, Sheet, type IconName } from '../components/ui'
@@ -20,37 +21,24 @@ import { confirmDialog, type ConfirmOptions } from '../components/confirm'
 import { fmtDateTime, fmtDuration, fmtTime, num, short, toLocalInput } from '../format'
 import { useSession } from '../session'
 import { t } from '../i18n'
-import { can, cmPlatform, isPlatform, platformDef } from '../platforms'
+import { cmPlatform, isPlatform, platformDef } from '../platforms'
 import { GroupAvatar } from '../components/GroupAvatar'
 import {
-  confirmationOf, fetchedKind, mediaPreview, planningActions, shownMetrics, type PlanningSubject,
+  confirmationOf, fetchedKind, hasMoreThanOpen, kindBadge, mediaPreview, planningActions, shownMetrics, type PlanningSubject,
 } from '../core/planning-actions.ts'
-import { cardKey, hasMenu, kindMarkOf } from './planning-menu.ts'
+// États, titre court, groupe d'une carte, versions d'essai : logique du calendrier commune avec l'app.
+import { groupOf, isTrialItem, shortTitle, stateOf, STATE_LABEL, type PlanGroup } from '../core/planning-calendar.ts'
+import { cardKey } from './planning-menu.ts'
 import type { PlanMenu } from './PlanningMenu'
 
-export interface Group_ { key: string; items: CalendarItem[]; at: string; title: string | null }
-type State = 'done' | 'planned' | 'failed'
-// Brouillon TikTok (INBOX) : reste « à faire » tant qu'il n'est pas publié dans l'app.
-const isPlanned = (i: CalendarItem) => i.kind === 'target' && i.status !== 'PUBLISHED'
-export const stateOf = (i: CalendarItem): State => (i.kind === 'video' ? 'done' : i.status === 'FAILED' ? 'failed' : isPlanned(i) ? 'planned' : 'done')
-const STATE_LABEL: Record<State, string> = { done: 'Publiée', planned: 'Programmée', failed: 'Échec' }
-
-/** Titre lisible : 1re ligne, sans les hashtags de fin, 80 caractères au plus. */
-export function shortTitle(t: string | null | undefined): string {
-  const first = (t || '').split('\n').map(x => x.trim()).find(Boolean) || ''
-  const clean = first.replace(/(\s#[^\s#]+)+\s*$/, '').trim() || first
-  return clean.length > 80 ? `${clean.slice(0, 79).trimEnd()}…` : clean
-}
+/** Une carte du planning : une publication au même moment sur plusieurs plateformes (core/planning-calendar.ts). */
+export type Group_ = PlanGroup<CalendarItem>
 
 /** Couleur du groupe des comptes de la publication (le 1er groupe trouvé). */
 export function useGroupOf() {
   const { groups } = useSession()
-  return (items: CalendarItem[]): Group | null =>
-    groups.find(g => items.some(i => g.accounts.some(a => a.platform === i.platform && a.id === i.account_id))) || null
+  return (items: CalendarItem[]): Group | null => groupOf(items, groups)
 }
-
-/** Version d'un Reel d'essai Instagram (capacité `trials` : la publication d'origine ou une variante). */
-const isTrialItem = (i: CalendarItem) => i.kind === 'target' && can(i.platform, 'trials') && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial)
 
 /** Nature non vidéo d'une carte : icône de la marque (jamais l'icône vidéo). */
 const KIND_ICON: Record<'image' | 'text' | 'carousel', IconName> = { image: 'image', text: 'text', carousel: 'layers' }
@@ -64,13 +52,13 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
   const planned = states.every(s => s === 'planned')
   const views = g.items.reduce((s, i) => s + (i.kind === 'video' ? i.views || 0 : 0), 0)
   const title = shortTitle(g.title) || t('Sans titre')
-  const risky = g.items.some(i => i.kind === 'target' && (i.rights === 'protected' || i.rights === 'unknown'))
+  const risky = g.items.some(i => i.kind === 'target' && isRisky(i.rights))
   const trialCount = g.items.filter(isTrialItem).length
-  const mark = kindMarkOf(g.items)
+  const mark = kindBadge(g.items)
   const markText = mark ? t(mark.badge, { n: mark.n ?? '' }) : ''
   const card = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
-  const withMenu = !!menu && hasMenu(menu.actionsOf(g))
+  const withMenu = !!menu && hasMoreThanOpen(menu.actionsOf(g))
   const expanded = withMenu && menu!.openKey === cardKey(g)
   const moreId = `prow-more${useId()}`     // unique dans la page (la clé de groupe ne l'est pas d'un jour à l'autre)
   const openFromButton = (initial: 'first' | 'last') => {
@@ -173,7 +161,7 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
       <button type="button" className="pcard-head" aria-expanded={open} onClick={onToggle}>
         {trial && item.kind === 'target'
           ? <span className="trial-thumb" aria-hidden="true">
-              <img src={`/api/cm/posts/${item.post_id}/thumbnail`} alt="" loading="lazy" onError={e => { e.currentTarget.style.visibility = 'hidden' }} />
+              <img src={postThumbnailPath(item.post_id)} alt="" loading="lazy" onError={e => { e.currentTarget.style.visibility = 'hidden' }} />
               <PlatformLogo platform={item.platform} size={14} />
             </span>
           : <PlatformLogo platform={item.platform} size={22} />}
@@ -324,7 +312,7 @@ function RightsBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }
   const [rights, setRights] = useState<Rights>(post.rights || 'unknown')
   const [note, setNote] = useState(post.rights_note || '')
   const [err, setErr] = useState('')
-  const risky = post.rights === 'protected' || post.rights === 'unknown'
+  const risky = isRisky(post.rights)
   const save = async () => {
     setErr('')
     try { onSaved({ ...(await patchPost(post.id, { rights, rights_note: note })) }); setEditing(false) } catch (e) { setErr((e as Error).message) }
@@ -503,7 +491,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
   const thumb = video?.thumbnail_url || asset?.thumbnail || null
   // Miniature choisie (couverture envoyée, image d'une publication image, 1re image d'un carrousel) ; sinon celle de
   // la plateforme. Publication texte : pas d'image (la route répond 404).
-  const chosen = postId && kind !== 'text' ? `/api/cm/posts/${postId}/thumbnail` : null
+  const chosen = postId && kind !== 'text' ? postThumbnailPath(postId) : null
   const [chosenOk, setChosenOk] = useState<boolean | null>(null)
   const poster = chosen && chosenOk !== false ? chosen : thumb
   const preview = mediaPreview({ kind, platform: g.items[0]?.platform, thumb: poster, text: post?.caption || post?.title || video?.title || g.title, itemCount })
@@ -512,7 +500,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
   // texte, sinon logo de la plateforme (comme l'app), jamais une case vide.
   const look = preview.look === 'image' && !poster ? (preview.excerpt ? 'text' : 'logo') : preview.look
   const isVideo = look === 'video'
-  const stream = isVideo ? asset?.stream || (post?.status === 'READY' ? `/api/cm/posts/${post.id}/video` : null) : null
+  const stream = isVideo ? asset?.stream || (post?.status === 'READY' ? postVideoPath(post.id) : null) : null
   const openPlayer = () => {
     if (!isVideo) {
       // Image : en grand ; vidéo relevée sans image locale : sur la plateforme.
@@ -579,7 +567,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
         {isVideo ? (
           <div className="row-nw" style={{ gap: 8 }}>
             {post?.status === 'READY'
-              ? <a className="btn btn-sm" style={{ flex: 1 }} href={`/api/cm/posts/${post.id}/video`} download><Icon name="download" />{t('Télécharger la vidéo')}</a>
+              ? <a className="btn btn-sm" style={{ flex: 1 }} href={postVideoPath(post.id)} download><Icon name="download" />{t('Télécharger la vidéo')}</a>
               : <button type="button" className="btn btn-sm" style={{ flex: 1 }} disabled><Icon name="download" />{t('Télécharger la vidéo')}</button>}
             {chosen && chosenOk
               ? <a className="btn btn-sm" style={{ flex: 1 }} href={chosen} download><Icon name="download" />{t('Télécharger la miniature')}</a>

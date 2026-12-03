@@ -16,6 +16,7 @@ import { Button, Field, Icon, Msg, PlatformLogo, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { STATE_LABEL, stateOf, type TargetItem } from './calendar'
 import { apiUrl, openLink, useAuthHeaders } from './media'
+import { postThumbnailPath } from '../../core/api-paths.ts'
 import { Image } from 'expo-image'
 import { diffsOf, editableText, editMultiline, linkOk, LINK_EXAMPLE, manualTexts } from './sheet'
 import { DateTimeField } from './ui'
@@ -83,7 +84,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, minHeight: 60, opacity: pressed ? 0.7 : 1 })}>
         {trial && item.kind === 'target' ? (
           <View style={{ width: 36, height: 52, borderRadius: 8, overflow: 'hidden', backgroundColor: c.surface2 }}>
-            {headers ? <Image source={{ uri: apiUrl(`/api/cm/posts/${item.post_id}/thumbnail`, null), headers }} style={{ flex: 1 }} contentFit="cover" accessible={false} /> : null}
+            {headers ? <Image source={{ uri: apiUrl(postThumbnailPath(item.post_id), null), headers }} style={{ flex: 1 }} contentFit="cover" accessible={false} /> : null}
             <View style={{ position: 'absolute', right: 2, bottom: 2 }}><PlatformLogo platform={item.platform} size={14} /></View>
           </View>
         ) : <PlatformLogo platform={item.platform} size={26} />}

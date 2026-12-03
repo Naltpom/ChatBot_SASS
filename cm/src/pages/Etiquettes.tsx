@@ -13,6 +13,7 @@ import {
   approveFlag, createFlag, getFlags, getFlagSettings, putFlagSettings, rejectFlag, updateFlag, type Flag, type FlagSettings,
 } from '../api/etiquettes'
 import { accountKey, drawerChoices } from '../core/accounts.ts'
+import { dayKey } from '../core/dates.ts'
 import { errText, FlagForm, FlagTag, flagValueLabel, forgetCatalogs, KIND_LABEL, REPLY_LABEL, useFlagsOn, useIsAdmin } from '../components/Flags'
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
 import { can } from '../platforms'
@@ -44,7 +45,7 @@ function toDay(iso: string | null): string {
   if (!iso) return ''
   const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`)
   if (Number.isNaN(d.getTime())) return ''
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return dayKey(d)
 }
 /** Jour choisi (minuit, heure locale) → date ISO envoyée au serveur. */
 const fromDay = (day: string) => new Date(`${day}T00:00:00`).toISOString()

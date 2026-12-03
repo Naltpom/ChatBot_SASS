@@ -9,13 +9,18 @@ import {
   ALL, ApiError, PLATFORM_LABEL, createPost, creatorInfo, getAccounts, getPosts, putPart, submitPost, type Account,
 } from '../api'
 import { Avatar, Icon, Msg, Seg, Sheet } from '../components/ui'
-import { COMPOSER, type Opts } from '../composer/platforms'
+import { COMPOSER_UI, type Opts } from '../composer/platforms'
 import type { CreatorState } from '../composer/parts'
+import { composerRules } from '../core/composer.ts'
+import { buildBody, creatorInfoNeeded } from '../core/compose-flow.ts'
+import { fmtDuration, fmtSize } from '../format'
+import { t } from '../i18n'
 import { useSession } from '../session'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Clip, Job } from './api'
 import { coverage, dayKey, planSeries, postText } from './logic'
+import { partPlan } from '../core/upload-plan.ts'
 
 const PREFS = 'pc.series'
 const VIDEO_PLATFORMS = new Set(['tiktok', 'youtube', 'instagram', 'facebook'])
@@ -65,8 +70,8 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
   useEffect(() => {
     for (const a of chosen) {
       const k = keyOf(a)
-      if (!opts[k]) setOpts(o => ({ ...o, [k]: COMPOSER[a.platform].defaults(a) }))
-      if (COMPOSER[a.platform].needsCreatorInfo && !creators[k]) {
+      if (!opts[k]) setOpts(o => ({ ...o, [k]: composerRules(a.platform).defaults(a) as Opts }))
+      if (creatorInfoNeeded(a) && !creators[k]) {
         setCreators(c => ({ ...c, [k]: 'loading' }))
         creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [k]: ci }))).catch(e => setCreators(c => ({ ...c, [k]: { error: errorText(e) } })))
       }
@@ -109,8 +114,9 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
   const problems = chosen.flatMap(a => {
     const o = opts[keyOf(a)]
     if (!o) return []
-    return COMPOSER[a.platform].problems(o, { ci: creators[keyOf(a)], duration: maxDur, config, kind: 'video',
-      file: new File([], 'clip.mp4', { type: 'video/mp4' }), title: 'Clip', caption: '' }).map(p => `${nameOf(a)} : ${p}`)
+    // Règles communes du Composer ; taille du clip inconnue avant l'envoi (une vidéo : pas de limite d'image).
+    return composerRules(a.platform).problems(o, { creator: creators[keyOf(a)], duration: maxDur, config, kind: 'video', size: null,
+      title: 'Clip', caption: '', fmtDuration, fmtSize }, t).map(p => `${nameOf(a)} : ${p}`)
   })
   const orgs = new Set(chosen.map(a => a.org_id ?? null))
   const blocked = !chosen.length || !rows.length || problems.length > 0 || orgs.size > 1 || !rangeOk || rows.some(r => !r.at)
@@ -125,17 +131,16 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
         if (!r.ok) throw new Error(`clip indisponible (${r.status})`)
         const blob = await r.blob()
         const slug = (clip.title || 'clip').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 60) || 'clip'
-        const targets = chosen.map(a => {
-          // Le texte de chaque clip vaut pour tous les réseaux ; miniature choisie par le réseau (une image par vidéo).
-          const o = { ...opts[keyOf(a)], text: '', coverMs: null } as Opts
-          return { platform: a.platform, account_id: a.id, scheduled_at: at.toISOString(), options: COMPOSER[a.platform].toApi(o, false, 'video') }
-        })
-        const made = await createPost({ org_id: org, title: (clip.title || 'Clip').slice(0, 200), caption: postText(clip.caption || '', clip.hashtags || []),
-                                        file_name: `${slug}.mp4`, video_size: blob.size, ref: `proto-cut/${job.id}/${clip.id}`, targets })
-        const parts = made.part_count || 0, size = made.part_size || blob.size
-        for (let i = 0; i < parts; i++) {
-          await putPart(made.post_id, i, blob.slice(i * size, Math.min(blob.size, (i + 1) * size)))
-          setSending({ done: n, total: rows.length, part: (i + 1) / Math.max(parts, 1) })
+        // Le texte de chaque clip vaut pour tous les réseaux ; miniature choisie par le réseau (une image par vidéo).
+        const own = Object.fromEntries(chosen.map(a => [keyOf(a), { ...opts[keyOf(a)], text: '', coverMs: null } as Opts]))
+        const body = buildBody(org, { hasVideo: true, size: blob.size, duration: null, title: (clip.title || 'Clip').slice(0, 200),
+          caption: postText(clip.caption || '', clip.hashtags || []), chosen, opts: own, creators: {}, when: 'at', at, sameTime: true, times: {} },
+          { kind: 'file', name: `${slug}.mp4`, size: blob.size })
+        const made = await createPost({ ...body, ref: `proto-cut/${job.id}/${clip.id}` })
+        const parts = partPlan(blob.size, made.part_size || blob.size)
+        for (const p of parts) {
+          await putPart(made.post_id, p.index, blob.slice(p.start, p.start + p.length))
+          setSending({ done: n, total: rows.length, part: (p.index + 1) / Math.max(parts.length, 1) })
         }
         await submitPost(made.post_id)
         onJob(await run(() => api.clipScheduled(job.id, clip.id, { post_id: made.post_id, at: at.toISOString(), accounts: chosen.map(a => `${PLATFORM_LABEL[a.platform]} ${nameOf(a)}`) })))
@@ -223,7 +228,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
             {chosen.map(a => {
               const k = keyOf(a), o = opts[k]
               if (!o) return null
-              const P = COMPOSER[a.platform].journey?.Panel || COMPOSER[a.platform].Panel
+              const P = COMPOSER_UI[a.platform].journey?.Panel || COMPOSER_UI[a.platform].Panel
               return (
                 <div key={k} className="card col pc-series-panel" style={{ gap: 8 }}>
                   <b className="small">{PLATFORM_LABEL[a.platform]} · {nameOf(a)}</b>
@@ -262,8 +267,8 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
         {orgs.size > 1 && <Msg kind="err">Ces comptes sont dans des espaces différents : choisissez des comptes d’un même espace.</Msg>}
         {problems.map(p => <span key={p} className="tiny field-err">{p}</span>)}
         {chosen.map(a => a.platform).filter((p, i, l) => l.indexOf(p) === i).map(p => {
-          const l = COMPOSER[p].legal
-          return l ? <p key={p} className="tiny muted" style={{ margin: 0 }}><l.Note branded={chosen.some(a => a.platform === p && l.branded(opts[keyOf(a)]))} /></p> : null
+          const l = COMPOSER_UI[p].legal, rules = composerRules(p)
+          return l ? <p key={p} className="tiny muted" style={{ margin: 0 }}><l.Note branded={chosen.some(a => a.platform === p && !!rules.branded?.(opts[keyOf(a)]))} /></p> : null
         })}
         {err && <Msg kind="err">{err}</Msg>}
         {sending && (

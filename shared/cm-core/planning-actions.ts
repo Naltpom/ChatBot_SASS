@@ -8,18 +8,19 @@
 //   2. affiche planningActions(sujet, droits) : Ouvrir, Publier maintenant, Marquer comme publiée, Mettre en
 //      brouillon (programmée → page Brouillons, plus rien ne part), Supprimer (à venir comme déjà publié) ;
 //   3. demande confirmationOf(action, sujet, t) (null : pas de confirmation), puis runSteps(stepsOf(action), exec)
-//      où `exec` appelle ses propres fonctions d'API (cancelTarget, publishNow, publishedByHand, deletePost avec les
+//      où `exec` = execWith(api) appelle ses propres fonctions d'API (cancelTarget, publishNow, publishedByHand, deletePost avec les
 //      cibles confirmées : DELETE /posts/{id}?only_targets=…, hold : POST /posts/{id}/hold?only_targets=…,
 //      removePublished : DELETE /targets/{id}/published,
 //      removeVideo : DELETE /videos/{id}) ;
 //   4. affiche resultMessage(action, résultat, t) et relit le planning.
-// Les textes sont des clés FRANÇAISES passées à `t` (celui du projet) : leur anglais est dans cm/src/i18n/en/*.ts
-// et mobile/src/i18n/en/*.ts (PLANNING_TEXTS les liste toutes, pour les tests de traduction des projets).
+// Les textes sont des clés FRANÇAISES passées à `t` (celui du projet) : leur anglais est dans le dictionnaire commun
+// (i18n-en-*.ts ; PLANNING_TEXTS les liste toutes, pour i18n-en.test.ts).
 // Statuts : les mêmes ensembles que l'API (api/src/models/cm.py, routers/cm.py CANCELLABLE, cm_manual.py BY_HAND).
+import type { Translate } from './i18n.ts'
 import { PLATFORM_IDS, isPlatform, platformDef, type PostKind, type StatMetric } from './platforms.ts'
 
-/** Traduction du projet : t(clé française, paramètres). */
-export type Translate = (key: string, params?: Record<string, string | number>) => string
+/** Traduction du projet : t(clé française, paramètres) ; type commun de i18n.ts, réexporté pour les importeurs. */
+export type { Translate }
 
 // --- statuts (miroir de l'API) ---
 /** Annulables par POST /targets/{id}/cancel : pas encore partie (DRAFT, SCHEDULED, AWAITING_ROUTINE), brouillon
@@ -357,6 +358,51 @@ export async function runSteps(steps: readonly Step[], exec: (s: Step) => Promis
   return r
 }
 
+/** Fonctions d'API qui font les étapes : celles de chaque projet (cancelTarget, publishNow… d'api-planning.ts, sur
+ *  son transport). */
+export interface StepApi {
+  cancelTarget: (id: number) => Promise<unknown>
+  publishNow: (id: number) => Promise<unknown>
+  publishedByHand: (id: number) => Promise<unknown>
+  deletePost: (id: number, onlyTargets?: readonly number[]) => Promise<unknown>
+  /** Mettre en brouillon : POST /posts/{id}/hold?only_targets=… */
+  holdPost: (id: number, onlyTargets?: readonly number[]) => Promise<unknown>
+  removePublished: (targetId: number) => Promise<unknown>
+  removeVideo: (videoId: number) => Promise<unknown>
+}
+/** `exec` de runSteps : une étape → l'appel d'API correspondant (« marquer publiée » sans lien : corps {} ; DELETE
+ *  et hold toujours avec la liste des cibles confirmées, vide si l'étape n'en dit rien). */
+export const execWith = (api: StepApi) => (s: Step): Promise<unknown> =>
+  s.op === 'cancel' ? api.cancelTarget(s.id)
+    : s.op === 'publishNow' ? api.publishNow(s.id)
+      : s.op === 'publishedByHand' ? api.publishedByHand(s.id)
+        : s.op === 'removePublished' ? api.removePublished(s.id)
+          : s.op === 'removeVideo' ? api.removeVideo(s.id)
+            : s.op === 'hold' ? api.holdPost(s.id, s.targets ?? [])
+              : api.deletePost(s.id, s.targets ?? [])
+
+/** Droits du menu : `canEdit` (rôle de la personne) et le rôle de chaque compte (`roleOf`, « viewer » = lecture
+ *  seule). Rôle inconnu (compte absent de la session) : admin, le serveur revérifie chaque appel. */
+export function rightsOf(canEdit: boolean, roleOf: (platform: string, id: number) => string | null | undefined): ActionRights {
+  return { canEdit, canEditAccount: (p, id) => (roleOf(p, id) ?? 'admin') !== 'viewer' }
+}
+
+/** Le menu a-t-il autre chose que « Ouvrir » ? Sinon pas de menu (site : pas de bouton « ⋯ » ; app : l'appui long
+ *  ouvre la fiche, sans feuille à une ligne). */
+export const hasMoreThanOpen = (actions: readonly PlanningAction[]) => actions.some(a => a.id !== 'open')
+
+/** Marque de nature d'une carte (champ `post_kind` du calendrier, sur les cibles comme sur les vidéos relevées d'une
+ *  publication Chapote) : clé française du badge (« Image », « Texte », « Carrousel · {n} éléments ») et nombre
+ *  d'éléments ; null pour une vidéo ou une nature inconnue : jamais d'icône vidéo sur une image ou un texte. */
+export function kindBadge(items: readonly { post_kind?: string | null; item_count?: number | null }[]):
+  { kind: 'image' | 'text' | 'carousel'; badge: string; n: number | null } | null {
+  const it = items.find(i => i.post_kind)
+  const k = it?.post_kind
+  if (k !== 'image' && k !== 'text' && k !== 'carousel') return null
+  const p = mediaPreview({ kind: k, itemCount: it?.item_count })
+  return p.badge ? { kind: k, badge: p.badge, n: it?.item_count ?? null } : null
+}
+
 /** Message après l'action (`kind` : 'ok' ou 'err'). */
 export function resultMessage(a: PlanningAction, r: StepsResult, t: Translate): { kind: 'ok' | 'err'; text: string } {
   const names = (l: Step[]) => listNames(namesOf(l.filter(s => s.platform).map(s => ({ platform: s.platform!, account_name: s.account_name }))), t)
@@ -441,7 +487,7 @@ export function textExcerpt(s: string | null | undefined, max = 140): string | n
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean
 }
 
-/** Tous les textes (clés françaises) de ce module : chaque projet vérifie qu'ils ont leur anglais. */
+/** Tous les textes (clés françaises) de ce module : i18n-en.test.ts vérifie qu'ils ont leur anglais commun. */
 export const PLANNING_TEXTS: readonly string[] = [
   ...Object.values(LABEL), ...Object.values(WONT_LEAVE), ...Object.values(LEAVES_NOW), ...Object.values(METRIC_SHORT),
   '{list} et {last}', 'Impossible de l’annuler ensuite.', 'Publier maintenant ?', 'Annuler', 'Garder',

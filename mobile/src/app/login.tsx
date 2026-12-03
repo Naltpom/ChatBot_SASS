@@ -1,27 +1,28 @@
-// Connexion et création de compte : Google ou e-mail, au même endroit. Double authentification ensuite si
+// Connexion et création de compte : Google, Apple (iPhone, iPad) ou e-mail, au même endroit. Double authentification ensuite si
 // elle est active. Les champs sont vérifiés quand on passe au suivant, et un bouton grisé dit ce qui manque.
-import { isChallenge } from '../lib/session-logic'
+import { isChallenge } from '../core/api-auth.ts'
+import * as AppleAuthentication from 'expo-apple-authentication'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 import type { TwoFAChallenge } from '../lib/api'
-import { loginWithBrowser, loginWithCode, loginWithGoogle, loginWithPasskey, loginWithPassword, resumeBrowserLogin, sendPasswordLink, signUpWithPassword } from '../lib/auth'
+import { loginWithApple, loginWithBrowser, loginWithCode, loginWithGoogle, loginWithPasskey, loginWithPassword, resumeBrowserLogin, sendPasswordLink, signUpWithPassword } from '../lib/auth'
 import { nativeGoogleAvailable } from '../lib/google'
+import { appleAvailable } from '../lib/apple'
 import { useSession } from '../lib/session'
 import { Logo } from '../ui/Logo'
 import { challengeUser, passkeyAvailable, passkeyDone, passkeyError } from '../lib/passkey'
-import { recoveryFirst } from '../lib/securite-logic'
+import { recoveryFirst } from '../core/security.ts'
 import { Missing } from '../ui/Progress'
 import { Button, Field, Msg, PlatformLogo, Seg, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t } from '../lib/i18n'
+import { isEmailStrict } from '../core/text.ts'
 import { PLATFORM_IDS } from '../lib/platforms'
 
 WebBrowser.maybeCompleteAuthSession()
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 function GoogleG({ size = 20 }: { size?: number }) {
   return (
@@ -35,7 +36,7 @@ function GoogleG({ size = 20 }: { size?: number }) {
 }
 
 export default function Login() {
-  const { c } = useTheme()
+  const { c, dark } = useTheme()
   const insets = useSafeAreaInsets()
   const { signedIn, launchStatus } = useSession()
   const [mode, setMode] = useState<'choose' | 'email'>('choose')
@@ -81,7 +82,16 @@ export default function Login() {
         else signedIn(r)
       })
     : viaBrowser
-  const emailOk = EMAIL_RE.test(email.trim())
+  // Apple (iOS seulement, et seulement si le serveur accepte les jetons de cette app) : même suite que Google.
+  const [apple, setApple] = useState(false)
+  useEffect(() => { appleAvailable().then(setApple) }, [])
+  const viaApple = () => run(async () => {
+    const r = await loginWithApple()
+    if (!r) return
+    if (isChallenge(r)) setChallenge(r)
+    else signedIn(r)
+  })
+  const emailOk = isEmailStrict(email)
   const pwOk = tab === 'in' ? password.length > 0 : password.length >= 8
   const missing = [!emailOk && t('une adresse e-mail valide'), !pwOk && (tab === 'up' ? t('un mot de passe de 8 caractères') : t('le mot de passe'))].filter(Boolean) as string[]
   const submit = () => run(async () => {
@@ -191,6 +201,12 @@ export default function Login() {
                   flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, opacity: pressed ? 0.7 : 1 })}>
                 <GoogleG /><Txt bold size={16}>{t('Continuer avec Google')}</Txt>
               </Pressable>
+              {/* Bouton officiel d'Apple (texte traduit par iOS), même taille que Google : règle 4.8 de l'App Store. */}
+              {apple ? (
+                <AppleAuthentication.AppleAuthenticationButton onPress={viaApple} cornerRadius={radius.md} style={{ width: '100%', height: 52 }}
+                  buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                  buttonStyle={dark ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK} />
+              ) : null}
               <Button kind="primary" icon="bolt" title={t('Continuer avec un e-mail')} onPress={() => setMode('email')} style={{ minHeight: 52 }} />
               {launchStatus?.maintenance ? null : <Txt small muted center>{t('Nouveau ? Le compte se crée en continuant.')}</Txt>}
             </>

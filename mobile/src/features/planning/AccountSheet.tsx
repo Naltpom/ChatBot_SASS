@@ -8,7 +8,8 @@ import { useLoad, useSession } from '../../lib/session'
 import { Avatar, Button, Chip, Icon, Msg, PlatformLogo, SearchField, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { t } from '../../lib/i18n'
 import { space, useTheme } from '../../ui/theme'
-import { accKey, groupAccounts, unavailable } from './compose'
+import { groupAccounts, unavailable } from '../../core/compose-flow.ts'
+import { accKey } from './compose'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 
 type Row = { type: 'group'; g: Group; members: Account[] } | { type: 'other' } | { type: 'acc'; a: Account; in: string }
@@ -21,7 +22,8 @@ export function AccountSheet({ visible, onClose, picked, onChange, detail, why }
   /** Autre raison de griser un compte (ex. : réseau qui n'accepte pas les publications texte). */
   why?: (a: Account) => string | null
 }) {
-  const unavailableHere = (a: Account) => unavailable(a) ?? why?.(a) ?? null
+  // Phrase traduite : indisponible ou lecture seule (clé commune), sinon la raison de l'écran (déjà traduite).
+  const unavailableHere = (a: Account) => { const off = unavailable(a); return off ? t(off) : why?.(a) ?? null }
   const { c } = useTheme()
   const [input, setInput] = useState('')
   const [q, setQ] = useState('')
@@ -100,7 +102,7 @@ export function AccountSheet({ visible, onClose, picked, onChange, detail, why }
             const a = r.a, off = unavailableHere(a), on = picked.includes(accKey(a))
             return (
               <Pressable onPress={() => toggle(a)} disabled={!!off} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: !!off }}
-                accessibilityLabel={`${a.name || PLATFORM_LABEL[a.platform]}, ${off ? t(off) : detail(a)}`}
+                accessibilityLabel={`${a.name || PLATFORM_LABEL[a.platform]}, ${off || detail(a)}`}
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: 6,
                   borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.border, opacity: off ? 0.5 : pressed ? 0.7 : 1 })}>
                 <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: on ? c.primary : c.borderStrong,
@@ -110,7 +112,7 @@ export function AccountSheet({ visible, onClose, picked, onChange, detail, why }
                 <Avatar src={a.avatar_url} name={a.name} platform={a.platform} size={36} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Txt bold numberOfLines={1}>{a.name || PLATFORM_LABEL[a.platform]}</Txt>
-                  <Txt small color={off ? c.danger : c.muted} numberOfLines={1}>{off ? t(off) : detail(a)}</Txt>
+                  <Txt small color={off ? c.danger : c.muted} numberOfLines={1}>{off || detail(a)}</Txt>
                 </View>
               </Pressable>
             )

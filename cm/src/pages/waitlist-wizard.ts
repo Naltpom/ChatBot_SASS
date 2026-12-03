@@ -1,6 +1,6 @@
 // Questionnaire de la liste d'attente (pages/Waitlist.tsx) : la logique sans React, testée (waitlist-wizard.test.ts).
 // Un écran par question ; `step` côté API = dernière étape franchie (api/src/models/cm_launch.py, STEP_DONE = 7).
-import type { BetaAccounts, BetaNetwork } from '../api'
+import type { BetaAccounts } from '../api'
 
 export type Screen = 'intro' | 'role' | 'accounts' | 'networks' | 'price' | 'tests' | 'message'
 /** Ordre du questionnaire. Finir l'écran i = étape i + 1 franchie ; finir « message » = demande finalisée (7). */
@@ -37,23 +37,5 @@ export function countTone(n: number, target: number): CountTone {
   return n <= 0 ? 'none' : n < target ? 'low' : 'ok'
 }
 
-const HANDLE = /^[A-Za-z0-9._]{1,30}$/
-const YOUTUBE = /^(@[A-Za-z0-9._-]{3,30}|(https?:\/\/)?(www\.|m\.)?youtube\.com\/[A-Za-z0-9@/._?=&-]{2,90})$/
-
-/** Même règle que l'API (routers/cm_launch.py, _handle / _youtube) : vrai si le pseudo ou le lien est accepté.
- *  Réseaux du formulaire de la bêta (BetaNetwork, champs fixes), pas le registre des plateformes. */
-export function validHandle(p: BetaNetwork, value: string): boolean {
-  let v = value.trim()
-  if (!v) return true
-  if (p === 'youtube') {
-    if (!/^(@|http|www\.|youtube\.|m\.)/.test(v)) v = '@' + v
-    return YOUTUBE.test(v)
-  }
-  v = v.replace(/^https?:\/\/(www\.)?(instagram\.com|tiktok\.com)\/@?/, '').replace(/^\/+|\/+$/g, '').replace(/^@+/, '')
-  return HANDLE.test(v)
-}
-
-/** Premier mot du prénom ou du nom, pour « Salut Camille ». */
-export function greetName(name: string): string {
-  return name.trim().split(/\s+/)[0] || ''
-}
+// Pseudos des réseaux (validHandle, handleError) et prénom de l'accueil (greetName) : règles communes avec l'app
+// (core/waitlist.ts).

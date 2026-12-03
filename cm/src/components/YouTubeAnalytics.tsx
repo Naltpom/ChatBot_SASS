@@ -4,9 +4,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getVideoAnalytics } from '../api'
-import { num } from '../format'
+import { fmtDuration, num } from '../format'
 import { t } from '../i18n'
-import { TRAFFIC_LABEL, biggestDrop, fmtSeconds, relativeLevel, retentionPath, type VideoAnalytics } from '../youtube-analytics'
+import { TRAFFIC_LABEL, biggestDrop, relativeLevel, retentionPath, type VideoAnalytics } from '../youtube-analytics'
 import { Icon, Skeleton } from './ui'
 
 const W = 600, H = 120
@@ -60,12 +60,12 @@ function Report({ a, duration }: { a: VideoAnalytics; duration: number | null | 
   const { d, top } = retentionPath(ret, W, H)
   const drop = biggestDrop(ret)
   const level = relativeLevel(ret)
-  const at = (r: number) => (duration ? fmtSeconds(r * duration) : `${Math.round(r * 100)} %`)
+  const at = (r: number) => (duration ? fmtDuration(r * duration) : `${Math.round(r * 100)} %`)
   const subs = tot.subscribersGained != null ? (tot.subscribersGained || 0) - (tot.subscribersLost || 0) : null
   const traffic = (a.traffic || []).filter(x => x.views)
   const maxViews = Math.max(1, ...traffic.map(x => x.views || 0))
   const kpis: [string, string][] = [
-    [t('Durée moyenne regardée'), fmtSeconds(tot.averageViewDuration)],
+    [t('Durée moyenne regardée'), fmtDuration(tot.averageViewDuration)],
     [t('Part regardée'), tot.averageViewPercentage != null ? `${Math.round(tot.averageViewPercentage)} %` : '—'],
     [t('Minutes regardées'), num(tot.estimatedMinutesWatched)],
     [t('Abonnés gagnés'), subs == null ? '—' : `${subs > 0 ? '+' : ''}${num(subs)}`],
@@ -87,7 +87,7 @@ function Report({ a, duration }: { a: VideoAnalytics; duration: number | null | 
             {drop && <line x1={drop.at * W} x2={drop.at * W} y1={0} y2={H} className="yta-drop" />}
           </svg>
           <div className="row-nw tiny muted" style={{ justifyContent: 'space-between' }}>
-            <span>0:00</span><span>{t('100 % = tous les spectateurs du début')}</span><span>{duration ? fmtSeconds(duration) : '100 %'}</span>
+            <span>0:00</span><span>{t('100 % = tous les spectateurs du début')}</span><span>{duration ? fmtDuration(duration) : '100 %'}</span>
           </div>
           {drop && <p className="small" style={{ margin: 0 }}>{t('Plus forte chute vers {time} : {n} % des spectateurs partent.', { time: at(drop.at), n: drop.drop })}</p>}
         </figure>

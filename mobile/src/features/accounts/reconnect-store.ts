@@ -1,7 +1,7 @@
-// File de la reconnexion en lot (reconnect-logic.ts), gardée dans AsyncStorage : elle survit aux allers-retours dans
+// File de la reconnexion en lot (core/reconnect.ts), gardée dans AsyncStorage : elle survit aux allers-retours dans
 // le navigateur chez la plateforme, même si Android ferme l'app entre-temps.
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { parseQueue, RECONNECT_KEY, type ReconnectQueue } from './reconnect-logic'
+import { parseQueue, RECONNECT_KEY, type ReconnectQueue } from '../../core/reconnect.ts'
 
 export async function loadQueue(now = Date.now()): Promise<ReconnectQueue | null> {
   try { return parseQueue(await AsyncStorage.getItem(RECONNECT_KEY), now) } catch { return null }

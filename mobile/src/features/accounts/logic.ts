@@ -3,6 +3,7 @@
 // ici seulement ce qui est propre à l'app.
 import type { Account, Config, Group, Platform } from '../../lib/api'
 import { PLATFORM_ORDER } from '../../core/accounts.ts'
+import { fold } from '../../core/text.ts'
 import { APP_PLATFORMS, configEnabled, PLATFORM_IDS, platformDef, type ConfigFlag } from '../../lib/platforms.ts'
 
 export * from '../../core/accounts.ts'
@@ -30,12 +31,12 @@ export const offeredPlatforms = (config: Parameters<typeof connectEnabled>[0]): 
 export const groupsOf = <G extends Group>(groups: G[], a: Pick<Account, 'platform' | 'id'>) =>
   groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
 
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 /** Filtre d'une liste déjà chargée (choix des comptes d'un groupe ou d'un accès). */
 export function filterAccounts<A extends Pick<Account, 'name' | 'platform'> & { username?: string; handle?: string | null }>(list: A[], q: string): A[] {
-  const t = fold(q.trim())
+  // @ gardé (at: false) : la recherche porte sur nom, pseudo, handle et plateforme mis bout à bout.
+  const t = fold(q.trim(), { at: false })
   if (!t) return list
-  return list.filter(a => fold(`${a.name || ''} ${a.username || ''} ${a.handle || ''} ${a.platform}`).includes(t))
+  return list.filter(a => fold(`${a.name || ''} ${a.username || ''} ${a.handle || ''} ${a.platform}`, { at: false }).includes(t))
 }
 
 /** Jeton de reprise quand le compte est déjà relié ailleurs (erreur `account_taken`). */
@@ -43,6 +44,4 @@ export function claimToken(e: unknown): string | null {
   const d = (e as { data?: Record<string, unknown> } | null)?.data
   return d && d.code === 'account_taken' && typeof d.claim_token === 'string' ? d.claim_token : null
 }
-
-export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())
 

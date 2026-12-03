@@ -7,6 +7,8 @@ import { PLATFORM_LABEL, PLATFORMS, type Platform, type SeriesPoint, type Series
 import { num, short, signed } from '../format'
 import { CM_PLATFORMS } from '../platforms'
 import { locale, t } from '../i18n'
+// Pas des graduations commun avec la courbe de l'app ; le tracé (lignes, valeurs négatives) reste au site.
+import { niceStep } from '../core/stats.ts'
 
 const color = (p: Platform) => CM_PLATFORMS[p].color
 const PAD_L = 48, PAD_R = 8, PAD_T = 12, PAD_B = 26
@@ -160,10 +162,4 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
       </p>
     </div>
   )
-}
-
-function niceStep(raw: number): number {
-  const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))))
-  const n = raw / p
-  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p
 }

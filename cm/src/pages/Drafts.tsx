@@ -9,6 +9,7 @@ import {
   archiveProposals, deletePost, dismissProposal, getDrafts, getProposalsPage, getProposalCount, scheduleDraft,
   type Post, type Proposal,
 } from '../api'
+import { postThumbnailPath } from '../core/api-paths.ts'
 import { LiveCount, useMorePages } from '../components/list'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
@@ -87,7 +88,7 @@ function MyDraft({ p, canEdit, onSchedule, onDelete }: { p: Post; canEdit: boole
   return (
     <article className="card draft">
       {p.kind === 'text' ? <span className="draft-thumb" aria-hidden="true" />
-        : <img className="draft-thumb" src={`/api/cm/posts/${p.id}/thumbnail`} alt="" loading="lazy" decoding="async"
+        : <img className="draft-thumb" src={postThumbnailPath(p.id)} alt="" loading="lazy" decoding="async"
                onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden' }} />}
       <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
         <h2 className="ellipsis" style={{ fontSize: 16, margin: 0 }}>{p.title || t('Sans titre')}</h2>

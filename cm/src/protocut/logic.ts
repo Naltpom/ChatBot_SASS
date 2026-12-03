@@ -1,4 +1,5 @@
 // Proto Cut : règles d'affichage sans React (testées : logic.test.ts).
+import { dayKey } from '../core/dates.ts'
 
 export const STEPS = [
   ['source', 'Vidéo'], ['download', 'Téléchargement'], ['transcribe', 'Transcription'], ['analyze', 'Meilleurs moments'], ['render', 'Rendu'],
@@ -164,8 +165,8 @@ export const cropFrac = (ratio: number) => Math.min(1, (9 / 16) / ratio)
 
 // --------------------------------------------------------------------------- programmation d'une série de clips
 
-/** Jour local « AAAA-MM-JJ ». */
-export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+// Jour local « AAAA-MM-JJ » : règle commune (core/dates.ts), réexportée pour Schedule.tsx et les tests.
+export { dayKey }
 const atMinutes = (day: Date, m: number) => { const d = new Date(day); d.setHours(0, 0, 0, 0); d.setMinutes(m); return d }
 
 /** Heures d'une journée (minutes depuis minuit) : `perDay` créneaux répartis dans [from, to], chacun au milieu de sa

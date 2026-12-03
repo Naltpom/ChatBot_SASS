@@ -7,8 +7,8 @@ import { ApiError, getContactConfig, sendContact } from '../api'
 import { Msg } from '../components/ui'
 import AuthLayout from './auth/AuthLayout'
 import { getLang, t } from '../i18n'
+import { isEmailStrict } from '../core/text.ts'
 
-const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const TURNSTILE_JS = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 
 type Turnstile = { render: (el: HTMLElement, o: Record<string, unknown>) => string; reset: (id?: string) => void; remove: (id: string) => void }
@@ -60,7 +60,7 @@ export default function Contact() {
   const needCaptcha = !!cfg?.turnstile_site_key
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr('')
-    if (!EMAIL_OK.test(email.trim())) { setEmailErr(t('Adresse incomplète (ex. vous@exemple.fr).')); document.getElementById('c-email')?.focus(); return }
+    if (!isEmailStrict(email)) { setEmailErr(t('Adresse incomplète (ex. vous@exemple.fr).')); document.getElementById('c-email')?.focus(); return }
     if (message.trim().length < 5) { setErr(t('Écrivez votre message.')); return }
     if (needCaptcha && !token) { setErr(t('Cochez la vérification « Je suis humain » juste au-dessus.')); return }
     setState('busy')
@@ -98,8 +98,8 @@ export default function Contact() {
           </label>
           <label className="field" htmlFor="c-email">{t('E-mail, pour vous répondre')}
             <input id="c-email" className="input" type="email" value={email} required aria-invalid={!!emailErr} aria-describedby={emailErr ? 'c-email-err' : undefined}
-                   onChange={e => { setEmail(e.target.value); if (emailErr && EMAIL_OK.test(e.target.value.trim())) setEmailErr('') }}
-                   onBlur={() => email && setEmailErr(EMAIL_OK.test(email.trim()) ? '' : t('Adresse incomplète (ex. vous@exemple.fr).'))}
+                   onChange={e => { setEmail(e.target.value); if (emailErr && isEmailStrict(e.target.value)) setEmailErr('') }}
+                   onBlur={() => email && setEmailErr(isEmailStrict(email) ? '' : t('Adresse incomplète (ex. vous@exemple.fr).'))}
                    autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t('vous@exemple.fr')} />
             {emailErr && <span id="c-email-err" className="field-err" role="alert">{emailErr}</span>}
           </label>

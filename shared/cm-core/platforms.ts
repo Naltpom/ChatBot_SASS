@@ -132,6 +132,14 @@ export const isPlatform = (x: unknown): x is Platform => typeof x === 'string' &
 export const platformDef = (id: Platform): PlatformDef => BY_ID.get(id)!
 /** Plateformes qui ont une capacité, dans l'ordre du registre. */
 export const platformsWhere = (pred: (d: PlatformDef) => boolean): Platform[] => PLATFORMS.filter(pred).map(d => d.id)
+/** Nom affiché (« TikTok »), jamais traduit. */
+export const PLATFORM_LABEL = Object.fromEntries(DEFS.map(d => [d.id, d.label])) as Record<Platform, string>
+/** Plateformes de Meta (Instagram, Threads, Pages Facebook) : connectées par /api/cm/{plateforme}/… (les autres :
+ *  /api/{plateforme}/…). */
+export const META_PLATFORMS: Platform[] = platformsWhere(d => d.oauth === 'meta')
+/** Natures de publication, dans l'ordre affiché : vidéo (toutes), image et texte (Threads, Facebook), carrousel
+ *  (Threads). */
+export const POST_KINDS: PostKind[] = ['video', 'image', 'text', 'carousel']
 
 /** Capacités (champs booléens d'une entrée : comments, dm, trials, optIn…). */
 export type Capability = { [K in keyof Def]-?: Def[K] extends boolean ? K : never }[keyof Def]

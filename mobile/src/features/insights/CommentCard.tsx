@@ -13,7 +13,8 @@ import { useSession } from '../../lib/session'
 import { Avatar, Button, Field, Icon, IconButton, Msg, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { errText, openApp } from './hooks'
-import { agentBadge, commentActions, personalize, STATUS_DONE, type CommentActionId } from './logic'
+import { commentActions, type CommentActionId } from './logic'
+import { agentBadge, commentRules, keepListFields, personalize, statusDone } from '../../core/comments.ts'
 import { ActionMenu, Thumb, type MenuItem } from './parts'
 import { showDialog } from '../../ui/dialog'
 import { t } from '../../lib/i18n'
@@ -34,8 +35,9 @@ export function CommentCard({ c, onChanged, canEdit, template }:
   // envoyer, jamais le modèle brut ({url_music} non rempli). `message` absent (serveur plus ancien) : le modèle avec {pseudo}.
   const personal = c.message === null ? '' : c.message ?? personalize(template || '', c.author)
   const missing = keyword ? c.missing_refs || [] : []
-  // Aucune variante utilisable sans référence manquante : message trop long une fois rempli.
-  const tooLong = keyword && c.message === null && !missing.length
+  // Aucune variante utilisable sans référence manquante : message trop long une fois rempli (règle commune avec le
+  // site : core/comments.ts → commentRules).
+  const { tooLong } = commentRules(c, keyword)
   const agent = agentBadge(c)
   const { main, more } = commentActions(c, keyword)
 
@@ -44,7 +46,8 @@ export function CommentCard({ c, onChanged, canEdit, template }:
     try {
       const n = await fn()
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
-      onChanged(n); setMode(null); setText('')
+      // La réponse d'une action n'a pas ce que la liste ajoute (message rendu, état du mot-clé…) : repris de la carte.
+      onChanged(keepListFields(c, n)); setMode(null); setText('')
     } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
   const copy = async () => {
@@ -74,7 +77,7 @@ export function CommentCard({ c, onChanged, canEdit, template }:
   // Date ET heure (pas « il y a ») ; la plateforme est déjà dite par la ligne du compte (fil) ou par la vidéo.
   const meta = `${c.published_at ? fmtDateTime(c.published_at) : ''}${c.count && c.count > 1 ? ` · ${t('{n} commentaires', { n: c.count })}` : ''}`
   const link = commentUrl(c)
-  const doneFr = c.status !== 'new' && !c.pending ? STATUS_DONE[c.status] : undefined
+  const doneFr = statusDone(c)
   const done = doneFr ? t(doneFr) : undefined
 
   return (

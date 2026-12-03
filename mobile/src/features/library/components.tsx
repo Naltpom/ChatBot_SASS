@@ -15,7 +15,8 @@ import { useRole, useSession } from '../../lib/session'
 import { Button, Card, Divider, Field, Icon, IconButton, Msg, Row, Sheet, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { BROWSER_HINT } from '../accounts/logic'
-import { assetBadge, recipeSavedNote, sourceLine } from './logic'
+import { recipeSavedNote } from './logic'
+import { assetBadge, sourceLine } from '../../core/library.ts'
 import { RecipeSheet } from './RecipeSheet'
 import { AuthImage, Badge, Fold, Select, ToggleRow } from './ui'
 import { showDialog } from '../../ui/dialog'
@@ -245,8 +246,7 @@ export function DriveArchiveCard() {
 
 /** Carte vidéo verticale (miniature, pastille, titre et durée en bas). */
 export function AssetCard({ a, headers, onPress }: { a: Asset; headers: Record<string, string> | null; onPress: () => void }) {
-  const b = assetBadge(a)
-  const badge = { ...b, label: t(b.label) }
+  const badge = assetBadge(a, t)
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${a.title}, ${badge.label}, ${fmtDuration(a.duration_sec)}`}
       style={({ pressed }) => ({ flex: 1, aspectRatio: 9 / 14, borderRadius: 18, overflow: 'hidden', backgroundColor: '#2c2c2e', opacity: pressed ? 0.8 : 1 })}>

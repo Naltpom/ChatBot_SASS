@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addableAccounts, avatarProblem, canLeaveAll, defaultGroupName, groupPhotos, hasOwnGroupPhoto, isUploadedGroupPhoto, drawerOf, firstPicked, followName, groupInitials, groupPatch, groupPhoto,
+  GROUP_COLORS, addableAccounts, avatarProblem, canLeaveAll, defaultGroupName, groupPhotos, hasOwnGroupPhoto, isUploadedGroupPhoto, drawerOf, firstPicked, followName, groupInitials, groupPatch, groupPhoto,
   myAccounts, shareableGroups, sharedGroupDescription, type AccountPhotoLike,
 } from './groups.ts'
 import { newGroupOrg, sectionsOf, splitForGroup } from './accounts.ts'
@@ -114,4 +114,10 @@ test('photo d\'un groupe : la copie gardée par le serveur passe après la photo
   assert.equal(isUploadedGroupPhoto('https://cm.chapote.fr/api/cm/groups/12/avatar'), true)
   assert.equal(isUploadedGroupPhoto('/api/cm/groups/12/avatarx'), false)
   assert.equal(isUploadedGroupPhoto(null), false)
+})
+
+test('couleurs de groupe : 16, sans doublon', () => {
+  assert.equal(GROUP_COLORS.length, 16)
+  assert.equal(new Set(GROUP_COLORS).size, 16)
+  assert.equal(GROUP_COLORS[0], 'blue')
 })

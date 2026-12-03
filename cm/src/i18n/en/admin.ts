@@ -2,18 +2,9 @@
 // plateforme, textes légaux et bandeau d'acceptation, « Quoi de neuf »).
 const EN: Record<string, string> = {
   // ---- Menu de l'avatar, coque
-  '{n} nouveauté': '{n} update',
-  '{n} nouveautés': '{n} updates',
   'Retour à l’administration': 'Back to administration',
 
   // ---- Bandeau « Nos conditions évoluent » et pages légales
-  'Nos conditions évoluent': 'Our terms are changing',
-  '{title} : nouvelle version le {date}': '{title}: new version on {date}',
-  '{title} : nouvelle version en vigueur depuis le {date}': '{title}: new version in effect since {date}',
-  'Lire': 'Read',
-  'Lire : {title}': 'Read: {title}',
-  'J’accepte': 'I accept',
-  'Enregistrement…': 'Saving…',
   'Merci, votre accord est enregistré.': 'Thank you, your agreement is recorded.',
   'Cette version demande votre accord.': 'This version needs your agreement.',
   'Retour à Chapote CM': 'Back to Chapote CM',
@@ -24,19 +15,12 @@ const EN: Record<string, string> = {
   'Lire la nouvelle version': 'Read the new version',
   'Aucune version n’est publiée pour l’instant.': 'No version is published yet.',
 
-  // ---- Quoi de neuf
-  'Les nouveautés de Chapote CM, les plus récentes d’abord.': 'What’s new in Chapote CM, most recent first.',
-  'Rien de nouveau pour l’instant': 'Nothing new yet',
-  'Les nouveautés de Chapote CM s’afficheront ici dès leur sortie.': 'New Chapote CM features will show up here as soon as they are out.',
-  'Nouveau': 'New',
-
   // ---- Administration : accès et re-vérification
   'Vérifiez que c’est bien vous': 'Confirm it’s you',
   'L’administration demande votre second facteur, même sur un appareil de confiance.':
     'Administration asks for your second factor, even on a trusted device.',
   'Utiliser une clé d’accès': 'Use a passkey',
   'Clé d’accès non utilisée. Réessayez ou saisissez un code.': 'Passkey not used. Try again or enter a code.',
-  'Vérification annulée.': 'Verification cancelled.',
   'L’administration demande la vérification en deux étapes : activez-la dans Réglages → Sécurité et connexion.':
     'Administration requires two-step verification: turn it on in Settings → Security and sign-in.',
 
@@ -57,7 +41,6 @@ const EN: Record<string, string> = {
   '{n} publiées': '{n} published',
   '1 publiée': '1 published',
   'dernière le {date}': 'latest on {date}',
-  '{n} brouillons': '{n} drafts',
   '1 brouillon': '1 draft',
   'Aucune nouveauté publiée': 'No published update',
 
@@ -94,7 +77,6 @@ const EN: Record<string, string> = {
   'Accords : {n} sur {total} ({pct} %)': 'Agreements: {n} of {total} ({pct}%)',
   'E-mails : {n} envoyés sur {total}': 'Emails: {n} of {total} sent',
   'E-mails : {n} envoyés sur {total}, envoi en cours': 'Emails: {n} of {total} sent, sending',
-  '{n} échecs': '{n} failed',
   '1 échec': '1 failed',
   'Sans e-mail': 'No email',
   '{title} : version {n}': '{title}: version {n}',
@@ -112,7 +94,6 @@ const EN: Record<string, string> = {
   'Prévenir chaque utilisateur par e-mail': 'Tell every user by email',
   'Demander l’accord de chacun (bandeau sur le site et l’app, jusqu’à son accord)':
     'Ask everyone to agree (banner on the site and the app, until they agree)',
-  'Texte': 'Text',
   'Aperçu': 'Preview',
   'Français (Markdown)': 'French (Markdown)',
   '# Titre, ## Rubrique, **gras**, - liste, [lien](https://…). Les ancres des rubriques ne changent pas si leur titre reste le même.':
@@ -123,7 +104,6 @@ const EN: Record<string, string> = {
   'Publier la version {n}': 'Publish version {n}',
   'Enregistrer le brouillon': 'Save draft',
   'Supprimer le brouillon': 'Delete draft',
-  'Supprimer ce brouillon ?': 'Delete this draft?',
   'Publier la version {n} ? Elle ne pourra plus être modifiée.': 'Publish version {n}? It can no longer be edited.',
   'Chaque utilisateur inscrit recevra un e-mail (envoi progressif, 50 par minute).': 'Every registered user will get an email (sent gradually, 50 per minute).',
   'Aucun e-mail ne sera envoyé.': 'No email will be sent.',
@@ -143,8 +123,6 @@ const EN: Record<string, string> = {
   'Modifier la nouveauté': 'Edit update',
   'Ce que la personne peut faire maintenant, en deux ou trois phrases. **gras**, - liste et [lien](/partage) possibles.':
     'What people can do now, in two or three sentences. **bold**, - list and [link](/partage) allowed.',
-  'Brouillons': 'Drafts',
-  'Programmées': 'Scheduled',
   'Publiées': 'Published',
   'Pour': 'For',
   'Site et app': 'Site and app',
@@ -157,7 +135,6 @@ const EN: Record<string, string> = {
   'Texte en anglais': 'Text in English',
   'Vide : les utilisateurs en anglais lisent le français.': 'Empty: English-speaking users read the French text.',
   'Repasser en brouillon': 'Back to draft',
-  'Supprimer': 'Delete',
   'Supprimer cette nouveauté ?': 'Delete this update?',
   'Liste d’attente, accès, maintenance': 'Waitlist, access, maintenance',
 
@@ -187,7 +164,6 @@ const EN: Record<string, string> = {
   'Contexte, solution envisagée, limites. Markdown : ## titre, **gras**, - liste.': 'Context, planned solution, limits. Markdown: ## heading, **bold**, - list.',
   'Domaine': 'Area',
   'Priorité': 'Priority',
-  'Ajouter': 'Add',
   'Créée le {date}, modifiée le {updated}.': 'Created on {date}, edited on {updated}.',
   'Les fonctionnalités imaginées qu’on ne fait pas tout de suite. Visible des seuls administrateurs.': 'Feature ideas we are not building yet. Visible to administrators only.',
   'Aucune user story': 'No user stories',
@@ -269,7 +245,6 @@ const EN: Record<string, string> = {
     'For each platform: scheduled videos go out on their own, or each person is told when it is time to post them. Applies to every user.',
   'Diffusion par plateforme': 'Posting by platform',
   '@votre.compte': '@your.account',
-  'Ma vidéo': 'My video',
   'Aperçu de la notification': 'Notification preview',
   'maintenant': 'now',
   'C’est l’heure pour {platform}': 'Time to post on {platform}',
@@ -283,18 +258,13 @@ const EN: Record<string, string> = {
   'Couper': 'Turn off',
   'À la main': 'By hand',
   'Modifié le {date}': 'Changed on {date}',
-  'À publier à la main': 'To post by hand',
   'Publication programmée sur {platform}': 'Scheduled posting on {platform}',
   'À la main : {platforms}': 'By hand: {platforms}',
   'Publication programmée partout': 'Scheduled posting everywhere',
-  '{n} vidéos à publier à la main': '{n} videos to post by hand',
-  '1 vidéo à publier à la main': '1 video to post by hand',
   'Téléchargez la vidéo et sa miniature, copiez le texte, publiez, puis « Publié dans l’app ».':
     'Download the video and its thumbnail, copy the text, post it, then “Posted in the app”.',
   'à publier depuis le {date}': 'to post since {date}',
   'Retirer cette publication à faire à la main sur {platform} du planning ?': 'Remove this by-hand post on {platform} from the schedule?',
-  'C’est l’heure : téléchargez la vidéo et la miniature (en haut de la fiche), copiez le texte, publiez dans {name}, puis revenez ici.':
-    'It’s time: download the video and the thumbnail (top of the post), copy the text, post it in {name}, then come back here.',
   // ---- User stories : tickets (pages/admin/StoryTicket.tsx) — historique en direct, commentaires, fichiers
   'Les fonctionnalités imaginées, suivies comme des tickets : état, commentaires, fichiers, historique en direct. Visible des seuls administrateurs.':
     'Feature ideas, tracked as tickets: status, comments, files, live history. Visible to administrators only.',
@@ -324,7 +294,6 @@ const EN: Record<string, string> = {
   'Ouvrir l’image': 'Open image',
   'Diagramme Mermaid (source)': 'Mermaid diagram (source)',
   'Télécharger {file}': 'Download {file}',
-  'Télécharger': 'Download',
   'Retirer {file}': 'Remove {file}',
   'SVG : affiché comme image, téléchargé sans être ouvert.': 'SVG: shown as an image, downloaded without being opened.',
   '{file} : type refusé (PNG, JPEG, WebP, GIF, SVG, PDF ou Mermaid .mmd/.txt).': '{file}: file type not allowed (PNG, JPEG, WebP, GIF, SVG, PDF or Mermaid .mmd/.txt).',

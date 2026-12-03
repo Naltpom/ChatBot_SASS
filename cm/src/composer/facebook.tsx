@@ -1,11 +1,10 @@
 // Page Facebook dans la Nouvelle publication : texte, et pour une vidéo son format (Reel de 3 à 90 s ou vidéo
 // classique) et son titre ; lien pour un texte seul.
-import { fmtSize } from '../format'
-import { facebookFormat, KIND_LABEL, linkOk } from '../compose-kinds'
+// Règles (réglages, options de l'API, problèmes, récapitulatif) : core/composer.ts.
+import { facebookFormat, KIND_LABEL } from '../core/compose-kinds.ts'
+import type { FacebookOpts } from '../core/composer.ts'
 import { t } from '../i18n'
-import { MB, OwnText, Section, str, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
-
-export interface FacebookOpts { description: string; title: string; format: 'auto' | 'reel' | 'video'; link: string }
+import { OwnText, Section, type ComposerUi, type PanelBase, type PanelExtras } from './parts'
 
 function FacebookPanel({ account, o, busy, set, common, kind, config, duration }: PanelBase<FacebookOpts> & Pick<PanelExtras, 'kind' | 'config' | 'duration'>) {
   const reelMax = config?.facebook_reel_max_sec || 90
@@ -39,31 +38,4 @@ function FacebookPanel({ account, o, busy, set, common, kind, config, duration }
   )
 }
 
-export const facebookComposer: ComposerDef<FacebookOpts> = {
-  defaults: () => ({ description: '', title: '', format: 'auto', link: '' }),
-  fromApi: (v, b) => ({ ...b, description: str(v.description) ?? str(v.caption) ?? b.description, title: str(v.title) ?? b.title,
-    link: str(v.link) ?? b.link, format: v.format === 'reel' || v.format === 'video' || v.format === 'auto' ? v.format : b.format }),
-  toApi: (fb, _, kind) => ({ ...(fb.description.trim() ? { description: fb.description } : {}),
-    ...(kind === 'video' ? { format: fb.format, ...(fb.title.trim() ? { title: fb.title.trim() } : {}) } : {}),
-    ...(kind === 'text' && fb.link.trim() ? { link: fb.link.trim() } : {}) }),
-  problems: (fb, { kind, file, duration, config, caption }) => {
-    const out: string[] = [], max = config?.facebook_description_max || 5000
-    if ((fb.description || caption).length > max) out.push(t('texte trop long ({max} caractères au plus).', { max }))
-    if (kind === 'text' && !(fb.description || caption).trim() && !fb.link.trim()) out.push(t('écrivez un texte ou donnez un lien.'))
-    if (kind === 'text' && !linkOk(fb.link)) out.push(t('lien invalide (adresse complète, commençant par https://).'))
-    const reelMax = config?.facebook_reel_max_sec || 90
-    if (kind === 'video' && fb.format === 'reel' && duration != null && (duration < 3 || duration > reelMax)) out.push(t('un Reel Facebook dure de 3 s à {max} s.', { max: reelMax }))
-    if (kind === 'image' && file && file.size > (config?.facebook_image_max_bytes || 10 * MB)) out.push(t('image trop lourde ({max} au plus sur Facebook).', { max: fmtSize(config?.facebook_image_max_bytes || 10 * MB) }))
-    return out
-  },
-  recap: (fb, { kind, duration, config, caption }) => {
-    const f = facebookFormat(fb.format, duration, config?.facebook_reel_max_sec || 90)
-    return [[t('Nature'), t(KIND_LABEL[kind])], [t('Texte'), (fb.description || caption).trim() || '—'],
-      ...(kind === 'video' ? [[t('Format'), f === 'reel' ? t('Reel') : f === 'video' ? t('Vidéo classique') : t('Reel de 3 à 90 s, sinon vidéo')] as [string, string]] : []),
-      ...(kind === 'video' && fb.title.trim() ? [[t('Titre'), fb.title.trim()] as [string, string]] : []),
-      ...(kind === 'text' && fb.link.trim() ? [[t('Lien'), fb.link.trim()] as [string, string]] : [])]
-  },
-  // Image : 10 Mo au plus.
-  limits: config => ({ imageMax: config?.facebook_image_max_bytes || 10 * MB }),
-  Panel: FacebookPanel,
-}
+export const facebookUi: ComposerUi<FacebookOpts> = { Panel: FacebookPanel }

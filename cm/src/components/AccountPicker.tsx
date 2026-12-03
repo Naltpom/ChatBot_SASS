@@ -9,10 +9,15 @@ import { useDesktop } from '../hooks'
 import { PlatformLogo } from './PlatformLogo'
 import { Avatar, Icon } from './ui'
 import { t } from '../i18n'
+import { fold } from '../core/text.ts'
 import { GroupAvatar } from './GroupAvatar'
 
-export const accKey = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
-const norm = (s: string | null | undefined) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/^@/, '')
+// Clé « plateforme:id » : la même partout, gardée sous ce nom pour Layout et les appelants du sélecteur. Prise dans
+// core/account-key.ts (module minuscule) : core/accounts.ts entier n'entre pas dans le chunk principal.
+import { accountKey as accKey } from '../core/account-key.ts'
+export { accKey }
+// Recherche sans accents ni @ de tête (core/text.ts), champs absents comptés comme vides.
+const norm = (s: string | null | undefined) => fold(s || '')
 
 // ---------------------------------------------------------------------------
 // Épingles et récents (par espace, dans le navigateur)

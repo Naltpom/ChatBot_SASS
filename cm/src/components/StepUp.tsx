@@ -12,7 +12,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react'
 import type { ApiError, TwoFAChallenge } from '../api'
 import { stepUp } from '../api/securite'
 import { TwoFactor } from '../pages/auth/TwoFactor'
-import { needsStepUp } from '../securite-logic'
+import { needsStepUp } from '../core/security.ts'
 import { t } from '../i18n'
 import { Sheet } from './ui'
 

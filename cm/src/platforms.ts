@@ -4,12 +4,14 @@
 // Les textes sont des fonctions qui appellent t() : clés françaises existantes, traduites à l'affichage (et vues
 // par `npm run i18n:check`).
 // Le reste du site LIT ce registre (et les capacités du registre commun) : pas de `platform === 'x'` ailleurs.
-// Le Composer a son propre registre, src/composer/platforms.ts (une entrée par plateforme : réglages, panneau
-// d'options, problèmes, récapitulatif) : séparé pour ne charger ses panneaux qu'avec les pages qui publient, car ce
-// registre-ci est lu partout (logos du menu, cloche, page d'accueil pré-rendue).
+// Le Composer a son propre registre, src/composer/platforms.ts (une entrée par plateforme : panneau d'options,
+// conditions à accepter ; ses règles sont communes avec l'app, core/composer.ts) : séparé pour ne charger ses
+// panneaux qu'avec les pages qui publient, car ce registre-ci est lu partout (logos du menu, cloche, page d'accueil
+// pré-rendue).
 //
 // Ajouter une plateforme au site : une entrée dans shared/cm-core/platforms.ts (puis `node shared/sync.mjs`), une
-// ici, une dans src/composer/platforms.ts, et sa couleur dans styles.css (variable --{id} claire et sombre, .dot-{id}).
+// ici, ses règles dans shared/cm-core/composer.ts, son panneau dans src/composer/platforms.ts, et sa couleur dans
+// styles.css (variable --{id} claire et sombre, .dot-{id}).
 //
 // Même forme que le registre de l'app (mobile/src/lib/platforms.ts, APP_PLATFORMS) : color, logo, publishedLink
 // (variante du projet seulement), connectHint / unavailable / reconnectHint / hideHintWhenFirst, kindLabel,
