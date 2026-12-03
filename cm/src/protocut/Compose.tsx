@@ -46,21 +46,29 @@ export function trackAt(points: number[][], t: number): number[] | null {
   return points[points.length - 1]
 }
 
-/** Zone réellement prise à l'instant t : zone suivie, agrandie avec l'élément (follow_size), resserrée par le zoom. */
-export function takenAt(l: Layer, t: number): Box {
-  const s = srcAt(l, t)
-  let k = 1 / Math.min(Math.max(l.zoom || 1, 0.25), 6)
+/** Facteur de taille suivie (compose.follow_scale) : √(w·h(t) / w·h(track.t)), borné à [0,25 ; 4]. */
+export function followScale(l: Layer, t: number): number {
   const pts = l.track?.points || []
-  if (l.follow_size && pts.length && pts[0].length >= 5) {
-    const now = trackAt(pts, t), ref = trackAt(pts, l.track!.t)
-    if (now && ref && ref[3] > 0 && ref[4] > 0) k *= Math.sqrt((now[3] / ref[3]) * (now[4] / ref[4]))
-  }
-  if (k === 1) return s
-  let w = s.w * k, h = s.h * k
-  const f = Math.max(w, h) > 1 ? 1 / Math.max(w, h) : 1
-  w *= f; h *= f
-  const cx = s.x + s.w / 2, cy = s.y + s.h / 2
-  return { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h }
+  if (!l.follow_size || !pts.length || pts[0].length < 5) return 1
+  const now = trackAt(pts, t), ref = trackAt(pts, l.track!.t)
+  if (!now || !ref || !(ref[3] > 0) || !(ref[4] > 0)) return 1
+  return clamp(Math.sqrt((now[3] * now[4]) / (ref[3] * ref[4])), 0.25, 4)
+}
+
+/** Zone prise dans la source, en pixels (compose.taken_area) : « cover » à la forme de la place, puis zoom et taille
+ *  suivie, gardée dans l'image, centrée sur le point suivi (sinon sur la zone src). */
+export function takenPx(l: Layer, t: number, sw: number, sh: number): [number, number, number, number] {
+  let cw = l.src.w * sw, ch = l.src.h * sh
+  const a = (l.dst.w * OUT_W) / (l.dst.h * OUT_H)
+  if (cw / ch > a) cw = ch * a; else ch = cw / a
+  const k = followScale(l, t) / clamp(l.zoom || 1, 0.5, 4)
+  let aw = cw * k, ah = ch * k
+  if (aw > sw) { ah *= sw / aw; aw = sw }
+  if (ah > sh) { aw *= sh / ah; ah = sh }
+  const p = l.track?.points?.length ? trackAt(l.track.points, t) : null
+  const cx = p ? p[1] * sw : (l.src.x + l.src.w / 2) * sw
+  const cy = p ? p[2] * sh : (l.src.y + l.src.h / 2) * sh
+  return [clamp(cx - aw / 2, 0, sw - aw), clamp(cy - ah / 2, 0, sh - ah), aw, ah]
 }
 
 /** Zone de la source à l'instant t (suivie : même taille, centrée sur le point suivi). */
@@ -122,17 +130,11 @@ export function drawComposition(ctx: CanvasRenderingContext2D, v: HTMLVideoEleme
   for (const l of comp.layers) {
     const fx = effectAt(l, rel, dur)
     if (!fx || fx.alpha <= 0) continue
-    const s = takenAt(l, abs)
+    const [sx, sy, sw, sh] = takenPx(l, abs, vw, vh)
     let dw = l.dst.w * W, dh = l.dst.h * H
     let dx = l.dst.x * W, dy = l.dst.y * H
     if (fx.scale !== 1) { const cx = dx + dw / 2, cy = dy + dh / 2; dw *= fx.scale; dh *= fx.scale; dx = cx - dw / 2; dy = cy - dh / 2 }
     dy += fx.dy * H
-    // Zone prise à la forme de la place (« increase » + recadrage au centre, comme ffmpeg).
-    let sw = s.w * vw, sh = s.h * vh
-    const sx0 = s.x * vw, sy0 = s.y * vh
-    const target = dw / dh
-    let sx = sx0, sy = sy0
-    if (sw / sh > target) { const nw = sh * target; sx += (sw - nw) / 2; sw = nw } else { const nh = sw / target; sy += (sh - nh) / 2; sh = nh }
     ctx.save()
     ctx.globalAlpha = fx.alpha
     shapePath(ctx, l.shape, dx, dy, dw, dh, l.path)

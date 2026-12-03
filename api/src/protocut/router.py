@@ -752,8 +752,8 @@ def _check_composition(c) -> dict:
         tr = l.get("track")
         track = None
         if isinstance(tr, dict) and tr.get("t") is not None:
-            pts = [[float(p[0]), _num(p[1]), _num(p[2]), *([_num(p[3]), _num(p[4])] if len(p) >= 5 else [])]
-                   for p in (tr.get("points") or [])[:2000] if isinstance(p, (list, tuple)) and len(p) >= 3]
+            from . import compose
+            pts = compose.clean_points(tr.get("points"))
             track = {"t": float(tr["t"]), "points": pts}
             if isinstance(tr.get("quality"), (int, float)):
                 track["quality"] = _num(tr["quality"])
@@ -768,18 +768,8 @@ def _check_composition(c) -> dict:
             "track": track, "start": None if start is None else max(0.0, float(start)), "end": None if end is None else max(0.0, float(end)),
             "enter": l.get("enter") if l.get("enter") in ("cut", "fade", "slide", "pop") else "cut",
             "exit": l.get("exit") if l.get("exit") in ("cut", "fade", "slide", "pop") else "cut"})
-        layer = out["layers"][-1]
-        if l.get("zoom") is not None:
-            layer["zoom"] = _num(l.get("zoom"), 0.5, 4.0)
-        if l.get("follow_size"):
-            layer["follow_size"] = True
-        path = l.get("path")
-        if isinstance(path, list):
-            pts = [[_num(p[0]), _num(p[1])] for p in path[:200] if isinstance(p, (list, tuple)) and len(p) >= 2]
-            if len(pts) >= 3:
-                layer["path"] = pts
-        if layer["shape"] == "free" and "path" not in layer:
-            layer["shape"] = "round"
+        from . import compose
+        out["layers"][-1].update(compose.layer_extras(l))   # forme (libre : contour vérifié), zoom, suivi de taille
     return out
 
 
