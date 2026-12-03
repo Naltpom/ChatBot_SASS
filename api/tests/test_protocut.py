@@ -593,3 +593,18 @@ async def test_validate_clip_by_clip_keeps_editor_open(pc, monkeypatch):
     pipeline.run_review(jid)
     j = store.raw_job(jid)
     assert rendered == ["c1", "c2"] and j["status"] == "done" and not j["render_active"] and sent == ["done"]
+
+
+@pytest.mark.asyncio
+async def test_clip_scheduled_is_kept(pc):
+    """Clip programmé dans le planning : retenu dans le projet, gardé par l'enregistrement de l'éditeur."""
+    from src.protocut import store
+    job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 300, "title": "V"}, {"review": True})
+    jid = job["id"]
+    store.update_job(jid, lambda j: j.update(status="review", clips=[{"id": "c1", "start": 10, "end": 40, "status": "done", "rendered_at": 1}]))
+    async with _client() as c:
+        r = await c.post(f"{BASE}/jobs/{jid}/clips/c1/scheduled", json={"post_id": 42, "at": "2026-12-10T08:25:00Z", "accounts": ["TikTok @x"]})
+        assert r.status_code == 200 and r.json()["clips"][0]["scheduled"]["post_id"] == 42
+        r = await c.put(f"{BASE}/jobs/{jid}/draft", json={"clips": [{"id": "c1", "start": 10, "end": 40}]})
+        assert r.json()["clips"][0]["scheduled"]["at"] == "2026-12-10T08:25:00Z"
+        assert (await c.post(f"{BASE}/jobs/{jid}/clips/zz/scheduled", json={"post_id": 1, "at": "x"})).status_code == 404

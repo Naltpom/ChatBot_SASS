@@ -161,3 +161,82 @@ export function captionAt(words: Word[], t: number, n = 3): { text: string[]; ac
 
 /** Largeur d'un cadre 9:16 dans une image de rapport `ratio` (largeur / hauteur), en part de la largeur. */
 export const cropFrac = (ratio: number) => Math.min(1, (9 / 16) / ratio)
+
+// --------------------------------------------------------------------------- programmation d'une série de clips
+
+/** Jour local « AAAA-MM-JJ ». */
+export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const atMinutes = (day: Date, m: number) => { const d = new Date(day); d.setHours(0, 0, 0, 0); d.setMinutes(m); return d }
+
+/** Heures d'une journée (minutes depuis minuit) : `perDay` créneaux répartis dans [from, to], chacun au milieu de sa
+ *  part, arrondi à 5 min et décalé de 7 min s'il tombe pile sur l'heure (heures pile : tout le monde publie). */
+export function daySlots(from: number, to: number, perDay: number): number[] {
+  const span = Math.max(to - from, 5)
+  const out: number[] = []
+  for (let i = 0; i < perDay; i++) {
+    let m = Math.round((from + span * (i + 0.5) / perDay) / 5) * 5
+    if (m % 60 === 0) m += 7
+    out.push(Math.min(Math.max(m, from), to))
+  }
+  return out
+}
+
+export interface SeriesOptions {
+  /** Premier jour possible (heure ignorée). */
+  start: Date
+  /** Plage horaire, en minutes depuis minuit (ex. 7 h = 420). */
+  from: number; to: number
+  perDay: number
+  /** « after » : à la suite de ce qui est déjà prévu ; « fill » : compléter chaque jour jusqu'à perDay. */
+  mode: 'after' | 'fill'
+  /** Publications déjà prévues, par compte choisi (heures). */
+  existing: Date[][]
+  /** Pas avant (ex. maintenant + 20 min). */
+  notBefore?: Date
+}
+
+/** Heures de publication de `n` clips. Un jour compte comme le compte le plus chargé ce jour-là ; en mode « fill », un
+ *  créneau trop proche d'une publication déjà prévue (moins de la moitié de l'écart entre créneaux) est sauté. */
+export function planSeries(n: number, o: SeriesOptions): Date[] {
+  const per = Math.max(1, Math.min(o.perDay, 24))
+  const slots = daySlots(o.from, o.to, per)
+  const gap = Math.max(10, (o.to - o.from) / per / 2) * 60000
+  const all = o.existing.flat()
+  const byDay = (d: Date) => Math.max(0, ...o.existing.map(list => list.filter(x => dayKey(x) === dayKey(d)).length))
+  let day = new Date(o.start); day.setHours(0, 0, 0, 0)
+  if (o.mode === 'after' && all.length) {
+    const last = new Date(Math.max(...all.map(d => d.getTime())))
+    if (last >= day) { day = new Date(last); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() + 1) }
+  }
+  const out: Date[] = []
+  for (let guard = 0; out.length < n && guard < 400; guard++) {
+    const free = o.mode === 'fill' ? Math.max(0, per - byDay(day)) : per
+    let used = 0
+    for (const m of slots) {
+      if (out.length >= n || used >= free) break
+      const at = atMinutes(day, m)
+      if (o.notBefore && at < o.notBefore) continue
+      if (o.mode === 'fill' && all.some(x => Math.abs(x.getTime() - at.getTime()) < gap)) continue
+      out.push(at); used++
+    }
+    day.setDate(day.getDate() + 1)
+  }
+  return out
+}
+
+/** Ce qui est déjà prévu à partir de `from` : total, dernier jour, et jusqu'à quel jour on a au moins `perDay`
+ *  publications chaque jour (sur le compte le plus chargé). */
+export function coverage(existing: Date[][], perDay: number, from: Date): { total: number; last: Date | null; fullUntil: Date | null } {
+  const start = new Date(from); start.setHours(0, 0, 0, 0)
+  const future = existing.map(l => l.filter(d => d >= start))
+  const all = future.flat()
+  const last = all.length ? new Date(Math.max(...all.map(d => d.getTime()))) : null
+  let fullUntil: Date | null = null
+  const day = new Date(start)
+  for (let i = 0; i < 400; i++) {
+    const c = Math.max(0, ...future.map(l => l.filter(x => dayKey(x) === dayKey(day)).length))
+    if (c < perDay) break
+    fullUntil = new Date(day); day.setDate(day.getDate() + 1)
+  }
+  return { total: Math.max(0, ...future.map(l => l.length)), last, fullUntil }
+}

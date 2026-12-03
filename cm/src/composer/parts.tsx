@@ -111,7 +111,7 @@ export function OwnText({ label, value, common, onChange, busy, max }: { label: 
 /** Miniature d'un réseau : une image de la vidéo (Instagram : ou une image envoyée à part). */
 export function Thumb({ media, value, onChange, busy, note, children }: { media?: Media; value: number | null | undefined; onChange: (ms: number | null) => void; busy: boolean; note: ReactNode; children?: ReactNode }) {
   return (
-    <div className="col" style={{ gap: 8, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+    <div className="col cm-thumb" style={{ gap: 8, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
       <strong className="small">{t('Miniature')}</strong>
       <span className="field-hint">{note}</span>
       {media && <FramePicker src={media.src} duration={media.duration} value={value ?? null} onChange={onChange} disabled={busy} />}

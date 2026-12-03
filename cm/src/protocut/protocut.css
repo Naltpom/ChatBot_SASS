@@ -352,3 +352,25 @@ video.pc-vertical:fullscreen, video.pc-vertical:-webkit-full-screen { object-fit
 .pc-cand-box.pc-cand-person { border-color: #60a5fa; background: rgb(96 165 250 / 12%); } .pc-cand-box.pc-cand-person b { background: #2563eb; }
 @keyframes pc-cand { to { box-shadow: 0 0 0 4px rgb(255 255 255 / 25%); } }
 @media (prefers-reduced-motion: reduce) { .pc-cand-box { animation: none; } }
+/* Programmer les clips */
+.pc-st-series { margin-left: 8px; flex: none; }
+.pc-st-sched { display: inline-flex; align-items: center; gap: 6px; align-self: center; padding: 6px 10px; border-radius: 10px;
+  background: color-mix(in srgb, var(--ok) 12%, var(--surface)); color: var(--text); text-decoration: none; }
+.pc-series .sheet, .pc-series { max-width: 640px; }
+.pc-accs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
+.pc-acc { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.pc-acc[aria-pressed="true"] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+.pc-acc:disabled { opacity: .45; cursor: not-allowed; }
+.pc-acc > svg { margin-left: auto; color: var(--primary); flex: none; }
+.pc-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-rhythm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 560px) { .pc-rhythm { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.pc-cov { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.pc-plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 40dvh; overflow-y: auto; }
+.pc-plan li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 6px 6px 10px; border: 1px solid var(--border); border-radius: 12px; }
+.pc-plan li > .col { flex: 1 1 160px; }
+.pc-plan-at { width: auto; min-width: 0; max-width: 220px; flex: 1 1 170px; padding: 6px 8px; font-size: 13px; }
+/* Série : la légende vient de chaque clip, pas d'un texte par réseau. */
+.pc-series-panel label.field:has(> textarea) { display: none; }
+.pc-series-panel .cm-thumb { display: none; }   /* miniature : choisie par le réseau pour chaque clip */
