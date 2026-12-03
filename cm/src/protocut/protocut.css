@@ -374,3 +374,7 @@ video.pc-vertical:fullscreen, video.pc-vertical:-webkit-full-screen { object-fit
 /* Série : la légende vient de chaque clip, pas d'un texte par réseau. */
 .pc-series-panel label.field:has(> textarea) { display: none; }
 .pc-series-panel .cm-thumb { display: none; }   /* miniature : choisie par le réseau pour chaque clip */
+/* Résultat qui a déjà un projet */
+.pc-result-li { display: flex; flex-direction: column; gap: 4px; }
+.pc-has-job { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; margin-left: 4px; padding: 3px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface)); color: var(--primary); font-weight: 600; text-decoration: none; }
