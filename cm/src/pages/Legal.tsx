@@ -57,15 +57,23 @@ function AcceptBar({ doc }: { doc: LegalDoc }) {
 export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
   const d = DOCS[doc]
   const { me } = useSession()
-  const version = Number(new URLSearchParams(useLocation().search).get('version')) || null
+  const loc = useLocation()
+  const version = Number(new URLSearchParams(loc.search).get('version')) || null
   // undefined : en cours de lecture ; null : aucune version publiée (texte d'origine).
   const [pub, setPub] = useState<LegalDoc | null | undefined>(undefined)
-  useEffect(() => { document.title = `${t(d.title)} · Chapote CM`; window.scrollTo(0, 0) }, [d])
+  useEffect(() => { document.title = `${t(d.title)} · Chapote CM`; if (!loc.hash) window.scrollTo(0, 0) }, [d]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let alive = true
     getLegal(d.kind, version).then(r => { if (alive) setPub(r) }).catch(() => { if (alive) setPub(null) })
     return () => { alive = false }
   }, [d.kind, version])
+  // Lien vers une section (/privacy#cookies) : on y descend une fois le texte de la version publiée arrivé, sinon
+  // la page restait en haut (remise en haut à l'ouverture, puis texte chargé après coup qui décale la section).
+  useEffect(() => {
+    if (!loc.hash || pub === undefined) return
+    const el = document.getElementById(decodeURIComponent(loc.hash.slice(1)))
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }))
+  }, [loc.hash, pub])
   const fallback = getLang() === 'en' ? d.en : d.md
   // Pendant la lecture : le texte d'origine (celui du pré-rendu), sauf si une version précise est demandée.
   const text = pub ? pub.content : pub === undefined && version ? null : fallback
