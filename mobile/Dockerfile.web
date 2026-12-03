@@ -1,0 +1,20 @@
+# Essai v2 (v2.cm.chapote.fr, docs/CM_ARCHI_WEB_APP.md « Essai v2 ») : l'app Expo exportée pour le web
+# (`expo export -p web`, application d'une seule page) servie par nginx, qui relaie aussi /api comme le site cm/.
+# Contexte de build = ./mobile (src/core y est déjà, recopié depuis shared/cm-core par node shared/sync.mjs).
+# L'app Android/iOS n'utilise pas cette image (EAS) : rien ne change pour elle.
+FROM node:22-alpine AS build
+WORKDIR /app
+ENV CI=1 EXPO_NO_TELEMETRY=1
+# .npmrc (legacy-peer-deps) : sans lui, npm ci refuse le lockfile de l'app (pairs facultatifs).
+COPY package.json package-lock.json .npmrc ./
+# Mêmes versions que l'app (lockfile). `expo export` règle lui-même NODE_ENV=production pour le paquet.
+RUN npm ci --no-audit --no-fund
+COPY . .
+# Démo (fausse API, captures) seulement sur ?demo=… : jamais forcée dans cette image (EXPO_PUBLIC_DEMO non posé).
+RUN npx expo export -p web --output-dir dist
+
+FROM nginx:1.27-alpine
+# Modèle : ${CM_PROXY_KEY} remplacé au démarrage (entrypoint de l'image nginx, envsubst), comme cm/Dockerfile.
+COPY nginx.web.conf /etc/nginx/templates/default.conf.template
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80

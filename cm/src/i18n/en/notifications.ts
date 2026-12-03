@@ -22,8 +22,13 @@ const EN: Record<string, string> = {
   'Bloquées dans les réglages du navigateur': 'Blocked in the browser settings',
   'Activées, même onglet fermé': 'On, even with the tab closed',
   'Désactivées': 'Off',
-  'Sur iPhone et iPad, ce navigateur ne reçoit pas les notifications de Chapote. La cloche garde tout, et les alertes importantes peuvent arriver par e-mail (ci-dessous).':
-    'On iPhone and iPad, this browser does not receive Chapote notifications. The bell keeps everything, and important alerts can reach you by email (below).',
+  // iPhone / iPad : notifications seulement dans l'app web ajoutée à l'écran d'accueil (cm/src/pwa.ts)
+  'Après l’ajout à l’écran d’accueil': 'After adding to the Home Screen',
+  'Ajoutez Chapote CM à l’écran d’accueil (Partager → Sur l’écran d’accueil), puis ouvrez-le depuis son icône pour recevoir les notifications.':
+    'Add Chapote CM to your Home Screen (Share → Add to Home Screen), then open it from its icon to receive notifications.',
+  'Mettez votre iPhone ou iPad à jour (iOS 16.4 ou plus) pour recevoir les notifications de Chapote CM. La cloche garde tout, et les alertes importantes peuvent arriver par e-mail (ci-dessous).':
+    'Update your iPhone or iPad (iOS 16.4 or later) to receive Chapote CM notifications. The bell keeps everything, and important alerts can reach you by email (below).',
+  'Sur l’écran d’accueil pour les recevoir': 'On the Home Screen to receive them',
   'Ce navigateur ne peut pas recevoir de notifications. La cloche garde tout, et les alertes importantes peuvent arriver par e-mail (ci-dessous).':
     'This browser cannot receive notifications. The bell keeps everything, and important alerts can reach you by email (below).',
   'Vous avez bloqué les notifications pour ce site. Pour les autoriser : cliquez sur l’icône à gauche de l’adresse (cadenas ou réglages), passez « Notifications » sur « Autoriser », puis revenez ici.':

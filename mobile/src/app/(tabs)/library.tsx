@@ -15,8 +15,10 @@ import { useAuthHeaders, useDebounced, usePaged } from '../../features/library/h
 import { ASSET_SORTS, STATE_OPTIONS, addedFlash, assetNaturalOrder, emptyAssetsText, type AssetSort } from '../../features/library/logic'
 import { Select, SortBar } from '../../features/library/ui'
 import { myDrawer } from '../../core/spaces.ts'
+import { useContentBox } from '../../ui/layout'
 
 export default function Library() {
+  const contentBox = useContentBox()
   const bannerInset = useLegalBannerInset()   // bandeau des conditions : rien ne reste caché dessous
   const { c } = useTheme()
   const router = useRouter()
@@ -186,7 +188,7 @@ export default function Library() {
         keyExtractor={a => String(a.id)}
         numColumns={2}
         columnWrapperStyle={{ gap: 10 }}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: 48 + bannerInset, gap: 10, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: 48 + bannerInset, gap: 10, ...contentBox }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={header}

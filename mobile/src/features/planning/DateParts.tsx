@@ -1,11 +1,12 @@
 // Jour et heure en 5 cases sur une ligne (jour, mois, année, heure, minutes), dans l'ordre de la langue
 // (fr : 30 / 11 / 2026, en-US : 11 / 30 / 2026), et au-dessus la date en toutes lettres : « lundi 30 novembre 2026 à 19:10 ».
 import { useEffect, useState } from 'react'
-import { TextInput, View } from 'react-native'
+import { Platform, TextInput, View } from 'react-native'
 import { locale as appLocale } from '../../lib/locale'
 import { t } from '../../lib/i18n'
 import { Row, Txt } from '../../ui/kit'
 import { radius, useTheme } from '../../ui/theme'
+import { WebDateInput } from '../../ui/WebDateInput'
 import { dateOrder, fromParts, longDate } from './compose'
 
 type Part = 'day' | 'month' | 'year' | 'hour' | 'minute'
@@ -48,6 +49,11 @@ export function DateParts({ value, onChange, disabled, label, locale = appLocale
           </View>
         ))}
       </Row>
+      {/* Web (v2) : en plus des cases, le calendrier du navigateur (date et heure d'un coup). */}
+      {Platform.OS === 'web' ? (
+        <WebDateInput mode="datetime" value={value} disabled={disabled} onChange={onChange}
+          label={label ? t('{label} : calendrier', { label }) : t('Calendrier')} />
+      ) : null}
     </View>
   )
 }

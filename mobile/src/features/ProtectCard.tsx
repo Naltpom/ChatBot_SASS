@@ -3,7 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { get2fa } from '../lib/api-securite'
 import { t } from '../lib/i18n'
 import { useSession } from '../lib/session'
@@ -20,7 +20,9 @@ export function useProtect(enabled = true) {
   const [show, setShow] = useState<boolean | null>(null)
   useEffect(() => {
     if (!enabled) return
-    if (!own || !me) { setShow(false); return }
+    // Web (v2, hors démo) : pas de clé d'accès à ajouter depuis l'app web (WebAuthn : sur cm.chapote.fr).
+    const webNoKey = Platform.OS === 'web' && !(globalThis as { __CM_DEMO__?: unknown }).__CM_DEMO__
+    if (!own || !me || webNoKey) { setShow(false); return }
     let alive = true
     AsyncStorage.getItem(key).catch(() => null).then(async at => {
       if (at && Date.now() - Number(at) < SNOOZE) { if (alive) setShow(false); return }

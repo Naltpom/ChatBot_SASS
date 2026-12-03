@@ -25,6 +25,7 @@ import { usePlanMenu, type Notice } from '../../features/planning/PlanMenu'
 import { allVideos, countKey } from '../../features/planning/menu'
 import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t, locale } from '../../lib/i18n'
+import { useContentMax } from '../../ui/layout'
 
 const STATUS_KEY = 'planning-status'
 type ListRow = { type: 'head'; day: string } | { type: 'row'; g: PlanGroup }
@@ -99,8 +100,9 @@ export default function Planning() {
   // Changement de jour en glissant : les publications du jour tournent comme la face d'un octogone
   // (elles suivent le doigt, la face part de côté, la suivante arrive en tournant).
   const { width } = useWindowDimensions()
+  const contentMax = useContentMax()
   const turn = useRef(new Animated.Value(0)).current           // -1 … 1 : une face (45°)
-  const radiusX = (Math.min(width, 820) / 2) / Math.tan(Math.PI / 8) // distance du centre de l'octogone
+  const radiusX = (Math.min(width, contentMax) / 2) / Math.tan(Math.PI / 8) // distance du centre de l'octogone
   const face = useMemo(() => ({
     opacity: turn.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.35, 1, 0.35] }),
     transform: [
@@ -239,7 +241,7 @@ export default function Planning() {
           ListHeaderComponent={header}
           ListEmptyComponent={empty}
           ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
-          contentContainerStyle={{ flexGrow: 1, padding: space.lg, paddingBottom: 48 + bannerInset, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+          contentContainerStyle={{ flexGrow: 1, padding: space.lg, paddingBottom: 48 + bannerInset, width: '100%', maxWidth: contentMax, alignSelf: 'center' }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={c.muted} />}
@@ -263,7 +265,8 @@ function WeekStrip({ touchRef, selected, today, counts, videos, onSelect }: {
 }) {
   const { c } = useTheme()
   const { width: win } = useWindowDimensions()
-  const [w, setW] = useState(Math.min(win, 820) - space.lg * 2)
+  const contentMax = useContentMax()
+  const [w, setW] = useState(Math.min(win, contentMax) - space.lg * 2)
   const ref = useRef<ScrollViewInstance>(null)
   const start = weekKeys(selected)[0]
   // Trois pages : semaine d'avant, semaine choisie, semaine d'après. On revient au centre après chaque glissé.

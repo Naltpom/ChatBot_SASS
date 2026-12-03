@@ -325,6 +325,28 @@ services:
       api:
         condition: service_healthy
 
+  # Essai v2 (v2.cm.chapote.fr, docs/CM_ARCHI_WEB_APP.md « Essai v2 ») : l'app Expo (mobile/) exportée pour le
+  # web, servie par nginx qui relaie /api comme le service cm (même clé CM_PROXY_KEY). cm.chapote.fr ne change pas.
+  # Le reverse proxy de l'hôte termine le TLS de v2.cm.chapote.fr et envoie tout vers ce port (loopback uniquement).
+  # Profil « v2 » : `build` et `up -d` sans profil (deploy.sh) l'ignorent, un échec de son build ne bloque donc pas
+  # le déploiement de la production. À part : docker compose -f docker-compose.prod.yml --profile v2 up -d --build cm-v2
+  # (ou COMPOSE_PROFILES=v2 dans le .env du serveur une fois l'essai jugé stable).
+  cm-v2:
+    profiles: ["v2"]
+    build:
+      context: ./mobile
+      dockerfile: Dockerfile.web
+    container_name: chatbot-cm-v2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CM_V2_PORT:-3013}:80"
+    # Clé partagée avec l'API : vraie IP du visiteur (X-Cm-Client-IP) signée par cette clé.
+    environment:
+      - CM_PROXY_KEY=${CM_PROXY_KEY:-}
+    depends_on:
+      api:
+        condition: service_healthy
+
   # Site emails.chapote.fr (boîtes mail pour Claude, superadmin) : bundle statique + relais vers `api`
   # de /api/emails/, de l'authentification, du serveur MCP (/mcp) et de l'OAuth (/oauth/,
   # /.well-known/oauth-*). Le reverse proxy de l'hôte termine le TLS d'emails.chapote.fr (port 443 :

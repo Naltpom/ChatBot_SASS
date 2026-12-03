@@ -20,6 +20,7 @@ import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
 import { appPathFor } from '../lib/web-route'
 import { upgradeOf } from '../lib/platforms'
+import { useContentBox } from '../ui/layout'
 
 type Kind = 'published' | 'failed' | 'draft' | 'manual'
 type Ev = { key: string; post: Post; t: Target; at: string; kind: Kind }
@@ -41,6 +42,7 @@ const ago = (iso: string) => {
 }
 
 export default function Activity() {
+  const contentBox = useContentBox()
   const router = useRouter()
   const { c } = useTheme()
   const { scope, spaces, accounts, invitations } = useSession()
@@ -132,7 +134,7 @@ export default function Activity() {
   return (
     <FlatList
       style={{ flex: 1, backgroundColor: c.bg }}
-      contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+      contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 48, ...contentBox }}
       data={tab === 'posts' ? items || [] : []}
       keyExtractor={i => i.key}
       refreshControl={<RefreshControl refreshing={false} onRefresh={() => { load(); loadNotifs() }} tintColor={c.muted} />}

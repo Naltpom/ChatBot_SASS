@@ -1,0 +1,14 @@
+# Image web de l'essai v2 (mobile/Dockerfile.web, docs/CM_ARCHI_WEB_APP.md « Essai v2 ») : contexte = ./mobile.
+# Dépendances et sorties refaites dans l'image ; rien de natif, de secret ni de visuels de store.
+node_modules
+dist
+web-build
+.expo
+ios
+android
+store
+*.log
+.env*
+google-services.json
+qr-*.png
+qr-expo-go.png

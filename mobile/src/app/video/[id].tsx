@@ -20,6 +20,7 @@ import { absoluteUrl, applyChanges, isOwnUrl, sumField } from '../../features/in
 import { ChipRow, SectionHead, Thumb } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
 import { appPlatform } from '../../lib/platforms'
+import { useContentBox } from '../../ui/layout'
 
 const FIELDS: ['views' | 'likes' | 'comments' | 'shares', string][] = [['views', 'Vues'], ['likes', 'J’aime'], ['comments', 'Commentaires'], ['shares', 'Partages']]
 
@@ -70,6 +71,7 @@ function OpenOnPlatform({ v }: { v: SheetVideo }) {
 }
 
 export default function VideoSheetScreen() {
+  const contentBox = useContentBox()
   const { c } = useTheme()
   const router = useRouter()
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -170,7 +172,7 @@ export default function VideoSheetScreen() {
       keyExtractor={x => String(x.id)}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets
-      contentContainerStyle={{ padding: space.lg, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+      contentContainerStyle={{ padding: space.lg, paddingBottom: 48, ...contentBox }}
       onEndReached={pages.more} onEndReachedThreshold={0.6}
       refreshControl={<RefreshControl refreshing={sheet.loading && !!d} onRefresh={() => { sheet.reload(); setChanged({}); pages.reload() }} tintColor={c.muted} />}
       ItemSeparatorComponent={Divider}

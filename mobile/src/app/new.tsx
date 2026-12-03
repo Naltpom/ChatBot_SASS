@@ -15,7 +15,7 @@ import { StorageBanner } from '../features/storage'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
+import { Platform as RNPlatform, Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   creatorInfo, createPost as createPostApi, getCalendar, sendFeedback, type AbandonReason, isRisky, RIGHTS_LABEL, RIGHTS_WARNING, type Rights, deletePost, getAccounts, getAsset, getProposal, getRobot, submitPost, PLATFORM_LABEL,
@@ -24,7 +24,8 @@ import {
 import { fmtDuration, fmtSize, TIKTOK_PRIVACY } from '../lib/format'
 import { useLoad, useRole, useSession } from '../lib/session'
 import { uploadCover, uploadItemParts, uploadParts } from '../lib/upload'
-import { Avatar, Button, Chip, Empty, Field, Icon, Loading, Msg, Row, Screen, Seg, Sheet, Txt } from '../ui/kit'
+import { pickedSeconds } from '../lib/upload-logic'
+import { Avatar, Button, Chip, Empty, Field, Icon, Loading, Msg, Row, Screen, Seg, Sheet, Txt, WideColumn } from '../ui/kit'
 import { Missing, StepProgress } from '../ui/Progress'
 import { locale, t } from '../lib/i18n'
 import { radius, space, useTheme } from '../ui/theme'
@@ -282,7 +283,7 @@ export default function NewPost() {
       let size = a.fileSize || 0
       if (!size) { try { size = new File(a.uri).size || 0 } catch { /* taille inconnue */ } }
       const name = fileNameOf(a.uri, a.fileName, a.mimeType)
-      setVideo({ uri: a.uri, name, size, duration: a.duration != null ? a.duration / 1000 : null, mime: a.mimeType || null })
+      setVideo({ uri: a.uri, name, size, duration: pickedSeconds(a.duration, RNPlatform.OS === 'web'), mime: a.mimeType || null })
       setAsset(null); setErr('')
       if (!title.trim()) setTitle(titleFromFile(name))
     } catch (e) { showDialog(t('Galerie indisponible'), (e as Error).message) }
@@ -323,7 +324,7 @@ export default function NewPost() {
         if (!size) { try { size = new File(a.uri).size || 0 } catch { /* taille inconnue */ } }
         const isVideo = a.type === 'video' || (a.mimeType || '').startsWith('video/')
         return { uri: a.uri, name: isVideo ? fileNameOf(a.uri, a.fileName, a.mimeType) : imageNameOf(a.uri, a.fileName, a.mimeType), size,
-          duration: a.duration != null ? a.duration / 1000 : null, mime: a.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg') }
+          duration: pickedSeconds(a.duration, RNPlatform.OS === 'web'), mime: a.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg') }
       })
       setItems(list => [...list, ...add].slice(0, maxItems)); setErr('')
       if (!title.trim() && add[0]) setTitle(titleFromFile(add[0].name))
@@ -499,6 +500,7 @@ export default function NewPost() {
   const footer = (
     <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: insets.bottom + space.md, gap: space.sm,
       backgroundColor: c.surface, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
+      <WideColumn>
       {busy ? (
         <>
           <Txt small muted numberOfLines={2} accessibilityRole="text">
@@ -522,6 +524,7 @@ export default function NewPost() {
         <Button small kind="ghost" icon="settings" title={t('Régler chaque compte (facultatif)')} onPress={() => go(3)} />
       ) : null}
       {!busy ? <Missing items={blocking.slice(0, 2).map(p => t(p).replace(/\.$/, '').replace(/^./, x => x.toLowerCase()))} /> : null}
+      </WideColumn>
     </View>
   )
 

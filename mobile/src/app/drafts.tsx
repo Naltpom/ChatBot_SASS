@@ -20,6 +20,7 @@ import { archivedNote, proposalWhen, recipeSavedNote } from '../features/library
 import { RecipeSheet } from '../features/library/RecipeSheet'
 import { AuthImage } from '../features/library/ui'
 import { showDialog } from '../ui/dialog'
+import { useContentBox } from '../ui/layout'
 
 /** Heure prévue d'un brouillon (la plus proche de ses cibles), ou null. */
 function draftWhen(p: Post): Date | null {
@@ -168,6 +169,7 @@ function AutoDrafts({ sources, onChanged }: { sources: Source[]; onChanged: (s: 
 }
 
 export default function Drafts() {
+  const contentBox = useContentBox()
   const { c } = useTheme()
   const router = useRouter()
   const { org, scope } = useSession()
@@ -240,7 +242,7 @@ export default function Drafts() {
       <FlatList
         data={items}
         keyExtractor={p => String(p.id)}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: 48, gap: space.md, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: 48, gap: space.md, ...contentBox }}
         contentInsetAdjustmentBehavior="automatic"
         ListHeaderComponent={header}
         ListEmptyComponent={pages.items ? (mine.data && mine.data.length ? undefined : (

@@ -95,7 +95,8 @@ export function HeaderActions() {
         ) : null}
       </View>
       <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={what ? t('Moi ({what})', { what }) : t('Moi')}
-        style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+        style={({ pressed, hovered }) => [{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 },
+          hovered && { backgroundColor: c.surface2, borderRadius: 22 }]}>
         <Avatar src={me?.avatar_url} name={me?.name || me?.email} size={30} />
         {badge?.kind === 'count' ? (
           <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 0, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9,
@@ -113,7 +114,8 @@ export function HeaderActions() {
             const sub = it.wait && n > 0 ? waitLabel(it.wait, n) : it.hint ? t(it.hint) : null
             return (
               <Pressable key={it.to} onPress={() => go(it.to)} accessibilityRole="button" accessibilityLabel={sub ? `${t(it.label)}. ${sub}` : t(it.label)}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: 4, borderRadius: 12, opacity: pressed ? 0.6 : 1 })}>
+                style={({ pressed, hovered }) => [{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: 4, borderRadius: 12, opacity: pressed ? 0.6 : 1 },
+                  hovered && { backgroundColor: c.surface2 }]}>
                 <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name={it.icon} size={18} color={c.text} />
                 </View>

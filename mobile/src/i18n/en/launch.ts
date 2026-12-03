@@ -93,5 +93,18 @@ const EN: Record<string, string> = {
   'Prix : ne sait pas': 'Price: doesn’t know',
   '/ mois': '/ month',
   'Prix prêt à payer par mois': 'Willingness to pay per month',
+  // Version web de l'app (essai v2.cm.chapote.fr) : connexion, calendrier du navigateur, envois, notifications.
+  'Continuer avec Google sur cm.chapote.fr': 'Continue with Google on cm.chapote.fr',
+  'Google et les clés d’accès s’ouvrent sur cm.chapote.fr : revenez ensuite sur cet onglet, vous y serez connecté.': 'Google and passkeys open on cm.chapote.fr: then come back to this tab, you will be signed in.',
+  '{label} : calendrier': '{label}: calendar',
+  'Calendrier': 'Calendar',
+  'Sur le web, activez les notifications du navigateur sur cm.chapote.fr (Réglages → Notifications) : elles arrivent même cet onglet fermé.': 'On the web, turn on browser notifications on cm.chapote.fr (Settings → Notifications): they arrive even with this tab closed.',
+  'Fichier illisible : choisissez-le de nouveau.': 'File unreadable: please choose it again.',
+  // Mise en page large du web (barre latérale, Messages en deux volets).
+  'Navigation': 'Navigation',
+  '{n} commentaires ou messages non lus': '{n} unread comments or messages',
+  '{n} commentaire ou message non lu': '{n} unread comment or message',
+  'Choisissez une conversation': 'Choose a conversation',
+  'Elle s’ouvre ici, à côté de la liste.': 'It opens here, next to the list.',
 }
 export default EN

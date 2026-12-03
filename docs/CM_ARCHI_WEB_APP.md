@@ -25,6 +25,175 @@ Points de vigilance de la critique, à mesurer pendant l'essai v2 :
 sous-domaine de chapote.fr (ex. `v2.cm.chapote.fr`) se connecte donc sans rien changer à l'API. Une v2 sur un autre
 domaine (ex. `cm.naltpom.fr`) ne recevrait pas ce cookie : elle demanderait une connexion par jeton et du CORS dans l'API.
 
+## 0 bis. Essai v2 (v2.cm.chapote.fr)
+
+### Ce qui est servi
+
+- **L'app Expo (`mobile/`) exportée pour le web** (`npx expo export -p web`) : une seule page `index.html`, les
+  paquets JS dans `/_expo/static/` et les polices et images dans `/assets/`. Les noms de ces fichiers contiennent leur
+  empreinte, donc ils sont gardés un an (`immutable`). `index.html` est en `no-cache`.
+- **Le même relais `/api` que cm.chapote.fr** : mêmes routes (`/api/cm|tiktok|youtube/`, liste blanche de
+  `/api/auth/…`, `/api/version`), mêmes en-têtes (`X-Cm-Proxy-Key`, `X-Cm-Client-IP`, `X-Forwarded-Proto`,
+  `X-Real-IP`), même cible (`api:8000`) et même limite de 10 Mo par morceau.
+  - Le navigateur appelle la v2 elle-même. Le cookie de session (`Domain=chapote.fr`, `SameSite=Lax`) est donc envoyé
+    comme sur le site.
+  - L'app envoie `X-Chapote-App: cm`, comme le site, et en plus `X-Chapote-Client: cm-v2`. L'API ne lit pas ce
+    dernier en-tête.
+- **Repli SPA** : toute adresse qui n'est pas un fichier renvoie `index.html`, puis expo-router affiche l'écran.
+  - Un fichier absent de `/_expo/` ou de `/assets/` répond 404, jamais la page de l'app.
+  - Une erreur n'est jamais mise en cache.
+- **Pas d'indexation** : en-tête `X-Robots-Tag: noindex, nofollow` sur toutes les réponses, et `robots.txt` qui
+  répond `Disallow: /`.
+- **CSP aussi stricte que celle du site** :
+  - `script-src 'self'` : aucun script en ligne et aucun `eval` dans l'export ;
+  - `style-src 'self' 'unsafe-inline'` : react-native-web et expo-font créent des feuilles de style à l'exécution ;
+  - `blob:` dans `img-src`, `media-src` et `connect-src` : la vidéo choisie a une adresse `blob:` ;
+  - `frame-src 'none'` : pas de Google (GSI), pas de Turnstile, pas d'Assistant, pas de lecteur intégré ;
+  - les autres en-têtes sont ceux du site (HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy`).
+  - Contrôle fait dans Chromium avec cette CSP : 0 violation sur la connexion, le planning, les stats et
+    « Nouvelle publication » (`?demo=full`), en 390 et 1 280 px. Les polices se chargent, et l'aperçu et la relecture
+    d'une adresse `blob:` passent.
+- **Pas de `sw-push.js`** : le Web Push n'est pas repris sur la v2 (voir `mobile/src/lib/push.web.ts`).
+- **Fichiers** :
+  - `mobile/Dockerfile.web` : node:22-alpine pour `npm ci` (avec `mobile/.npmrc`) et `expo export -p web`, puis
+    nginx:1.27-alpine ;
+  - `mobile/.dockerignore` ;
+  - `mobile/nginx.web.conf` : modèle dont `${CM_PROXY_KEY}` est remplacé au démarrage, comme `cm/nginx.conf`.
+    **Le relais `/api` y est recopié** : une route ajoutée à `cm/nginx.conf` pendant l'essai doit l'être aussi ici ;
+  - le service compose `cm-v2` (profil `v2`, `chatbot-cm-v2`, `127.0.0.1:${CM_V2_PORT:-3013}`, `CM_PROXY_KEY`,
+    démarre après l'API).
+- **Le service `cm`, cm.chapote.fr et l'app Android/iOS ne changent pas.**
+
+### Construire et essayer en local
+
+```bash
+docker build -f mobile/Dockerfile.web -t chatbot-cm-v2 mobile        # contexte = ./mobile (src/core y est déjà)
+docker run --rm -p 127.0.0.1:3013:80 -e CM_PROXY_KEY=essai --add-host api:host-gateway chatbot-cm-v2
+# http://127.0.0.1:3013/?demo=full : fausse API (captures). Sans ?demo, la vraie API répond via api:8000.
+```
+
+Sans le service `api`, `/api/…` répond 502. nginx a besoin que le nom `api` se résolve au démarrage : en dehors de
+compose, il faut donc garder `--add-host`.
+Mesures du 03/12/2026 :
+- build en ~50 s, dont `npm ci` ~25 s et l'export ~25 s ;
+- image de 79 Mo, export de 4,1 Mo (dont 3,3 Mo de JS non compressé).
+
+### Ce que Nathan doit faire sur le serveur
+
+1. **DNS** : un enregistrement `A` (et `AAAA` s'il y a de l'IPv6) `v2.cm.chapote.fr`, qui pointe vers le VPS comme
+   `cm.chapote.fr`.
+2. **Reverse proxy de l'hôte** : un vhost sur le modèle de celui de cm.chapote.fr, avec TLS (certbot) et tout envoyé
+   vers `127.0.0.1:3013`. Il doit transmettre `X-Forwarded-For`, comme pour cm, sinon les limites par IP de l'API
+   voient l'IP du proxy. Exemple nginx :
+
+   ```nginx
+   server {
+       listen 443 ssl;  http2 on;
+       server_name v2.cm.chapote.fr;
+       # ssl_certificate … (certbot --nginx -d v2.cm.chapote.fr)
+       client_max_body_size 10m;            # morceaux de 8 Mio
+       location / {
+           proxy_pass http://127.0.0.1:3013;
+           proxy_http_version 1.1;
+           proxy_set_header Host $host;
+           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+           proxy_set_header X-Forwarded-Proto https;
+           proxy_request_buffering off;
+           proxy_read_timeout 600s;
+       }
+   }
+   ```
+3. **`.env`** :
+   - rien d'obligatoire : `CM_PROXY_KEY` est déjà celle du service `cm` ;
+   - `CM_V2_PORT=…` seulement si le port 3013 est déjà pris sur l'hôte.
+4. **Déployer** : le service `cm-v2` a le profil compose `v2`. `./deploy.sh` (`docker compose build` puis `up -d`
+   sans profil) l'ignore donc : un échec de son build ne peut pas arrêter le déploiement de la production
+   (`set -e`, avant les migrations).
+   - Le construire et le (re)démarrer à part, après `./deploy.sh` :
+     `docker compose -f docker-compose.prod.yml --profile v2 up -d --build cm-v2`.
+   - Une fois l'essai jugé stable, `COMPOSE_PROFILES=v2` dans le `.env` du serveur le fait entrer dans chaque
+     `./deploy.sh` (un échec de son build arrêterait alors tout le déploiement).
+   - Pour retirer l'essai : `docker compose -f docker-compose.prod.yml --profile v2 rm -sf cm-v2`, puis supprimer le
+     service du fichier.
+5. **Console Google** : rien à faire pendant l'essai, car la v2 n'utilise pas Google Identity Services. « Continuer
+   avec Google » ouvre cm.chapote.fr/connexion.
+   - Si un jour la v2 charge GSI : ajouter l'origine JavaScript `https://v2.cm.chapote.fr` au client OAuth web, et
+     `accounts.google.com/gsi/` dans la CSP (`script-src`, `style-src`, `frame-src`, `connect-src`), comme sur le site.
+6. **API : aucune modification attendue.** Vérifié en lisant `api/` :
+
+   | Point | Verdict pour v2.cm.chapote.fr |
+   |---|---|
+   | CORS (`CORSMiddleware`, origine `APP_URL` seule) | Ne s'applique pas : tout passe par la même origine (nginx de la v2) |
+   | Cookie de session | `Domain=chapote.fr` en production (`cookie_domain`), donc reçu par la v2 |
+   | CSRF | `SameSite=Lax` seul : v2.cm.chapote.fr et chapote.fr sont le même site. Aucun contrôle d'`Origin` ni de `Referer` sur les routes de cm |
+   | `Host` | Pas contrôlé : l'API ne refuse pas `Host: v2.cm.chapote.fr` |
+   | IP du visiteur (`X-Cm-Proxy-Key` + `X-Cm-Client-IP`, `services/user_apps.py`) | Même clé, mêmes en-têtes que cm |
+   | `X-Chapote-App: cm` (bêta, appareil de confiance, « vu sur le site », services) | Même valeur que le site |
+   | WebAuthn (`webauthn_origins` = APP_URL, CM_URL, EMAILS_URL, MUSIC_URL) | **v2 absente** : les clés d'accès et le 2FA par clé ne marchent pas sur la v2. L'app web ne les propose pas (code TOTP ou code de secours, clé sur cm.chapote.fr). Pour les ajouter un jour, il faudra mettre l'origine v2 dans `webauthn_origins` (changement d'API) |
+   | Appareil de confiance (`chapote_trusted`, limité à l'hôte) | Propre à la v2 : « C'est mon appareil » coché sur cm.chapote.fr ne vaut pas sur la v2, et inversement |
+   | Turnstile | Pas utilisé par la v2 (formulaire `/avis` et chat restés sur le site) : rien à déclarer chez Cloudflare |
+   | Retours OAuth (`CM_URL/<plateforme>/callback`, Drive `CM_URL/drive/callback`) | Restent sur cm.chapote.fr (voir les limites) |
+   | Liens envoyés (e-mails, notifications, invitations `CM_URL/api/cm/join`) | Pointent vers cm.chapote.fr |
+
+### Limites connues de l'essai
+
+- **Connexion d'un compte** (TikTok, YouTube, Instagram, Threads, Facebook, Drive) : l'autorisation s'ouvre depuis la
+  v2, mais le retour arrive sur `https://cm.chapote.fr/<plateforme>/callback`, la seule adresse déclarée chez les
+  plateformes. On revient ensuite à la main sur l'onglet de la v2. C'est acceptable pour l'essai, et on ne change
+  rien chez les plateformes.
+- **Google et les clés d'accès** se font sur cm.chapote.fr. La v2 entre seule au retour sur son onglet, grâce au
+  cookie commun.
+- **Pas de notifications du navigateur** sur la v2 : « Recevoir ici » renvoie vers cm.chapote.fr.
+- **L'Assistant** (onglet caché sur le web) et **les pages restées sur le site** n'existent pas sur la v2 : landing,
+  pages légales, admin, Proto Cut, Promo, `/avis`, parcours d'inscription cachés.
+- **Adresses du site tapées sur la v2** : `/planning`, `/reglages`, `/bibliotheque`… répondent 200, mais expo-router
+  affiche « Unmatched Route ». Les écrans de l'app ont leurs propres chemins (`/`, `/settings`, `/library`). La table
+  `mobile/src/lib/web-route.ts` sait faire la conversion, mais elle n'est pas encore appliquée à la navigation
+  directe. Il faudrait un `+not-found` web qui redirige grâce à `appPathFor`.
+- `?demo=<état>` active la fausse API dans l'onglet, et `?demo=off` la quitte. C'est réservé aux captures : l'adresse
+  n'est lue qu'en local (`localhost`, `127.0.0.1`) ou dans un export fait avec `EXPO_PUBLIC_DEMO=1`. Sur
+  v2.cm.chapote.fr, `?demo=` ne fait rien (ni stockage effacé, ni faux comptes).
+
+### Grille de comparaison (site actuel ↔ v2)
+
+Mesures du 03/12/2026, faites en local (deux conteneurs nginx avec la même compression gzip), dans Chromium en
+390 × 844, cache vidé, médiane de 3 essais. Profil « 4G lente » : 150 ms de latence, 1,6 Mbit/s, processeur ralenti
+4 fois. Sans API, donc avant les données.
+
+| Page | Requêtes | Transféré | 1er affichage (local) | 1er affichage (4G lente) | Réseau calme (4G lente) |
+|---|---|---|---|---|---|
+| Site, `/connexion` | 14 (7 JS) | 250 Ko | 72 ms | 1,5 s | 2,6 s |
+| Site, `/` (landing pré-rendue) | 19 | 410 Ko | 96 ms | 0,9 s | 3,3 s |
+| **v2, `/login`** | 11 (5 JS) | **843 Ko** | 468 ms | **5,1 s** | 6,0 s |
+| v2, planning (`?demo=full`) | 9 (6 JS) | 847 Ko | 516 ms | 5,2 s | 6,0 s |
+
+Détail du poids de la v2 :
+- le JS de départ pèse 737 Ko gzip (`__common` 439 Ko et `entry` 297 Ko), conforme à l'estimation de ≈ 750 Ko du §0 ;
+- s'y ajoutent deux polices `.ttf` de ≈ 49 Ko chacune ;
+- un écran ouvert ensuite charge son propre paquet, de 1 à 50 Ko.
+
+Le premier affichage de la v2 arrive environ 3,5 s plus tard que le site en 4G lente. **C'est le point à
+travailler avant une bascule.** Pistes :
+- polices en `woff2` ;
+- découpage de `__common` (toutes les icônes, react-native-web entier) ;
+- écran de chargement dans `index.html`.
+
+Une visite suivante ne retélécharge que `index.html`, puisque le reste est `immutable`.
+
+Écrans à comparer pendant l'essai (étapes 1 et 2 : vraie API, mise en page large à partir de 1 024 px) :
+
+| Écran | Site actuel | v2 (état au 03/12) | Ressenti de Nathan |
+|---|---|---|---|
+| Connexion | e-mail, Google, clé d'accès, 2FA | e-mail + mot de passe, 2FA par code ou code de secours ; Google et clé → cm.chapote.fr | |
+| Planning | liste, semaine, filtres | idem, barre latérale ≥ 1 024 px, colonne de 960 px | |
+| Nouvelle publication | envoi par morceaux, reprise | envoi par morceaux (`Blob.slice`), reprise, date en `datetime-local` | |
+| Brouillons, Mes réseaux, Partage, Bibliothèque | oui | oui (connexion d'un compte : retour sur cm.chapote.fr) | |
+| Stats | courbes, mode « par jour » | courbe empilée de l'app, sans mode « par jour » (§1) | |
+| Commentaires / Messages | oui | oui, deux volets pour Messages en large | |
+| Réglages, sécurité | TOTP, clés d'accès, appareils | appareils, TOTP ; pas d'ajout de clé d'accès | |
+| Notifications du navigateur | Web Push | non (renvoi vers le site) | |
+| « Tirer pour actualiser », clavier, retour du navigateur | natif du web | à vérifier pendant l'essai | |
+
 ## 1. Le problème, chiffré
 
 Une modification se fait deux fois (site `cm/` et app `mobile/`), bientôt trois avec iOS si rien ne change.

@@ -1,6 +1,8 @@
 // Appels à l'API de cm.chapote.fr, les mêmes que le site (copie de cm/src/api.ts), avec la session
 // de l'application mobile (voir ./http.ts) : /api/cm/..., /api/tiktok/..., /api/youtube/..., /api/auth/...
 import * as WebBrowser from 'expo-web-browser'
+import { Platform as RNPlatform } from 'react-native'
+import { openWebPage } from './open-web'
 import { getLang } from './i18n'
 import { appClient } from './app-info'
 import { API_URL, ApiError, authHeaders, call, callPage, fetchLaunchStatus, type Page } from './http'
@@ -306,6 +308,11 @@ export const startOAuth = (platform: Platform, org: number | null) =>
  * l'app (lien à usage unique) : sinon la page de retour du site échoue si le navigateur est connecté à
  * un autre compte Chapote, ou à aucun. */
 export async function openAuthorize(authorizeUrl: string) {
+  // Web (v2.cm.chapote.fr) : le navigateur a déjà la session (cookie du domaine chapote.fr) ; pas de lien à usage
+  // unique (il ouvrirait une seconde session courte à la place de celle-ci). Le retour de la plateforme arrive sur
+  // cm.chapote.fr/<plateforme>/callback (adresses déclarées chez les plateformes), qui termine la connexion ; on
+  // revient ensuite sur l'onglet de la v2, qui relit les comptes.
+  if (RNPlatform.OS === 'web') { openWebPage(authorizeUrl); return }
   let url = authorizeUrl
   try {
     const { path } = await send<{ path: string }>('POST', '/api/cm/mobile/web-link', { next: authorizeUrl })
@@ -365,7 +372,7 @@ export const launchProposal = (id: number, s: string) => send<{ post_id?: number
 /** Jeton court de l'assistant « mes données » (null : accord IA pas donné, le bot reste en mode public). */
 export async function assistantToken(): Promise<{ token: string; aliases: Record<string, string> } | null> {
   try {
-    const r = await fetch(`${API_URL}/api/cm/assistant/token`, { credentials: 'omit', headers: await authHeaders() })
+    const r = await fetch(`${API_URL}/api/cm/assistant/token`, { credentials: RNPlatform.OS === 'web' ? 'same-origin' : 'omit', headers: await authHeaders() })
     if (r.status !== 200) return null
     return await r.json() as { token: string; aliases: Record<string, string> }
   } catch { return null }

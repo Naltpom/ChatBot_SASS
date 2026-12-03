@@ -8,7 +8,7 @@ import { myDrawer } from '../../core/spaces.ts'
 import Constants from 'expo-constants'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 import { getAiPublic } from '../../lib/api'
 import { getPush, pushOn, pushUnsupported } from '../../lib/push'
 import { useSession } from '../../lib/session'
@@ -44,7 +44,8 @@ export default function SettingsHome() {
   const space0 = myDrawer(spaces)
   const storage = !space0?.storage || space0.storage.state === 'missing' ? t('À relier')
     : space0.storage.used_bytes != null ? t('{taille} Go utilisés', { taille: (space0.storage.used_bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : t('Relié')
-  const notif = pushUnsupported() ? t('Non disponibles sur ce téléphone') : push == null ? null
+  // Web (v2) : « ce navigateur », comme sur le site (pas de téléphone ici).
+  const notif = pushUnsupported() ? (Platform.OS === 'web' ? t('Non disponibles sur ce navigateur') : t('Non disponibles sur ce téléphone')) : push == null ? null
     : push ? t('Activées sur ce téléphone') : t('Désactivées sur ce téléphone')
   const logout = () => showDialog(t('Se déconnecter ?'), t('Vous pourrez vous reconnecter à tout moment.'), [
     { text: t('Annuler'), style: 'cancel' }, { text: t('Se déconnecter'), onPress: () => { signOut() } },

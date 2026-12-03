@@ -11,6 +11,7 @@ import { StepHeader, useOwnAccounts } from '../features/steps'
 import { Missing, StepProgress } from '../ui/Progress'
 import { Button, Card, Field, H1, Icon, Msg, Row, Screen, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
+import { WebDateInput } from '../ui/WebDateInput'
 import { t, locale } from '../lib/i18n'
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -88,6 +89,9 @@ export default function Onboarding() {
             <DateTimePicker value={born || new Date(2000, 0, 1)} mode="date" display="compact" locale={locale()} maximumDate={new Date()}
               themeVariant={dark ? 'dark' : 'light'} accentColor={c.primary} accessibilityLabel={t('Date de naissance')}
               onValueChange={(_, d) => { if (d) setBorn(d) }} />
+          ) : RNPlatform.OS === 'web' && !fixedBirth ? (
+            // Web (v2) : calendrier du navigateur (le module de date n'a pas de version web).
+            <WebDateInput mode="date" value={born} max={new Date()} label={t('Date de naissance')} onChange={setBorn} />
           ) : (
             <Pressable onPress={pickDate} disabled={fixedBirth} accessibilityRole="button" accessibilityLabel={t('Date de naissance')}
               style={{ minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: c.borderStrong, backgroundColor: c.surface,

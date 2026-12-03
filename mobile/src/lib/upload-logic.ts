@@ -10,3 +10,8 @@ export function partPlan(size: number, partSize: number): Part[] {
 
 /** Pourcentage arrondi vers le bas (jamais 100 % avant la fin). */
 export const progressPct = (sent: number, total: number) => (total > 0 ? Math.min(100, Math.floor((sent / total) * 100)) : 0)
+
+/** Durée d'une vidéo choisie dans la galerie, en secondes : expo-image-picker la donne en millisecondes sur Android
+ *  et iOS, mais en secondes dans sa version web (video.duration du navigateur). */
+export const pickedSeconds = (duration: number | null | undefined, web: boolean): number | null =>
+  duration == null ? null : web ? duration : duration / 1000

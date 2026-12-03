@@ -14,6 +14,7 @@ import { Icon, type IconName } from './Icon'
 import { PlatformLogo } from './PlatformLogo'
 import { GROUP_HEX, radius, space, useTheme } from './theme'
 import { HEADING, useHeadingFont } from './fonts'
+import { useContentBox, useWide } from './layout'
 import { t } from '../lib/i18n'
 
 export { Icon, PlatformLogo }
@@ -49,6 +50,9 @@ export const Label = ({ children, style }: { children: ReactNode; style?: StyleP
 }
 
 type BtnKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'ink' | 'destructive'
+/** Survol à la souris (web seulement : `hovered` n'existe pas sur Android et iOS). */
+const hoverStyle = (kind: BtnKind, c: ReturnType<typeof useTheme>['c']): ViewStyle =>
+  kind === 'primary' ? { backgroundColor: c.primaryPressed } : kind === 'ink' || kind === 'destructive' ? { opacity: 0.88 } : { backgroundColor: c.surface2 }
 export function Button({ title, onPress, kind = 'secondary', icon, disabled, loading, small, style, accessibilityLabel, flex }:
   { title?: string; onPress?: () => void | Promise<unknown>; kind?: BtnKind; icon?: IconName; disabled?: boolean; loading?: boolean
     small?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string; flex?: boolean }) {
@@ -69,12 +73,12 @@ export function Button({ title, onPress, kind = 'secondary', icon, disabled, loa
   return (
     <Pressable onPress={press} disabled={off} accessibilityRole="button" accessibilityLabel={accessibilityLabel || title}
       accessibilityState={{ disabled: !!off, busy: loading || busy }}
-      style={({ pressed }) => [{
+      style={({ pressed, hovered }) => [{
         minHeight: small ? 40 : 48, paddingHorizontal: title ? (small ? 12 : 16) : 0, minWidth: title ? undefined : (small ? 40 : 48),
         borderRadius: radius.md, backgroundColor: kind === 'primary' && pressed && !off ? c.primaryPressed : bg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
         borderWidth: kind === 'secondary' ? StyleSheet.hairlineWidth * 2 : 0, borderColor: c.borderStrong,
         opacity: off && !loading && !busy ? 0.45 : pressed && kind !== 'primary' ? 0.7 : 1,
-      }, flex && { flex: 1 }, style]}>
+      }, hovered && !off && !pressed && hoverStyle(kind, c), flex && { flex: 1 }, style]}>
       {loading || busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={small ? 18 : 20} color={fg} /> : null}
       {title ? <Txt bold color={fg} size={small ? 14 : 15} numberOfLines={1}>{title}</Txt> : null}
     </Pressable>
@@ -85,7 +89,8 @@ export function IconButton({ icon, label, onPress, color, size = 44 }: { icon: I
   const { c } = useTheme()
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}
-      style={({ pressed }) => ({ width: size, height: size, alignItems: 'center', justifyContent: 'center', borderRadius: size / 2, opacity: pressed ? 0.6 : 1 })}>
+      style={({ pressed, hovered }) => [{ width: size, height: size, alignItems: 'center', justifyContent: 'center', borderRadius: size / 2, opacity: pressed ? 0.6 : 1 },
+        hovered && !pressed && { backgroundColor: c.surface2 }]}>
       <Icon name={icon} size={22} color={color || c.text} />
     </Pressable>
   )
@@ -98,7 +103,7 @@ export function Card({ children, style, onPress, accessibilityLabel }: { childre
   if (!onPress) return <View style={[base, style]}>{children}</View>
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [base, { opacity: pressed ? 0.75 : 1 }, style]}>{children}</Pressable>
+      style={({ pressed, hovered }) => [base, { opacity: pressed ? 0.75 : 1 }, hovered && !pressed && { borderColor: c.borderStrong }, style]}>{children}</Pressable>
   )
 }
 
@@ -115,11 +120,11 @@ export function Chip({ label, selected, onPress, icon, color, left }: { label: s
   const { c } = useTheme()
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityState={{ selected: !!selected }}
-      style={({ pressed }) => ({
+      style={({ pressed, hovered }) => [{
         minHeight: 36, paddingHorizontal: 12, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 6,
         backgroundColor: selected ? c.ink : c.surface, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: selected ? c.ink : c.borderStrong,
         opacity: pressed ? 0.7 : 1,
-      })}>
+      }, hovered && !selected && !pressed && { backgroundColor: c.surface2 }]}>
       {left}
       {icon ? <Icon name={icon} size={16} color={selected ? c.onInk : color || c.text} /> : null}
       <Txt small bold={selected} color={selected ? c.onInk : color || c.text} numberOfLines={1}>{label}</Txt>
@@ -136,8 +141,9 @@ export function Seg<T extends string | number>({ value, options, onChange, label
         const on = v === value
         return (
           <Pressable key={String(v)} onPress={() => { Haptics.selectionAsync().catch(() => {}); onChange(v) }} accessibilityRole="tab" accessibilityState={{ selected: on }}
-            style={{ flex: 1, minHeight: 38, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8,
-              backgroundColor: on ? c.surface : 'transparent', borderWidth: on ? StyleSheet.hairlineWidth : 0, borderColor: c.border }}>
+            style={({ hovered }) => [{ flex: 1, minHeight: 38, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8,
+              backgroundColor: on ? c.surface : 'transparent', borderWidth: on ? StyleSheet.hairlineWidth : 0, borderColor: c.border },
+              hovered && !on && { backgroundColor: c.surface3 }]}>
             <Txt small bold={on} color={on ? c.text : c.muted} numberOfLines={1}>{l}</Txt>
           </Pressable>
         )
@@ -296,22 +302,32 @@ export function Sheet({ visible, title, onClose, children, scroll = true, footer
   )
 }
 
-/** Écran défilant avec « tirer pour actualiser » et largeur limitée sur tablette. */
+/** Écran défilant avec « tirer pour actualiser » et largeur limitée (tablette, ordinateur : ui/layout.ts). */
 export function Screen({ children, onRefresh, refreshing = false, padded = true, footer, scrollRef }:
   { children: ReactNode; onRefresh?: () => void; refreshing?: boolean; padded?: boolean; footer?: ReactNode
     /** Pour faire défiler l'écran depuis la page (ex. vers une carte qui vient d'apparaître). */
     scrollRef?: Ref<ScrollViewInstance> }) {
   const { c } = useTheme()
+  const contentBox = useContentBox()
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView ref={scrollRef} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.muted} /> : undefined}
-        contentContainerStyle={{ padding: padded ? space.lg : 0, paddingBottom: 48, gap: space.md, width: '100%', maxWidth: 820, alignSelf: 'center' }}>
+        contentContainerStyle={{ padding: padded ? space.lg : 0, paddingBottom: 48, gap: space.md, ...contentBox }}>
         {children}
       </ScrollView>
       {footer}
     </View>
   )
+}
+
+/** Colonne centrée seulement en mise en page large (web ≥ 1 024 px) : pour un pied d'écran pleine largeur dont les
+ *  boutons ne doivent pas s'étirer à côté de la barre latérale. Ailleurs (natif, téléphone) : rien n'est ajouté. */
+export function WideColumn({ children, gap = space.sm }: { children: ReactNode; gap?: number }) {
+  const wide = useWide()
+  const box = useContentBox()
+  // Le pied a déjà ses marges : sa colonne s'aligne sur le contenu des écrans (Screen : largeur max, marges comprises).
+  return wide ? <View style={[box, { gap, maxWidth: Number(box.maxWidth) - space.lg * 2 }]}>{children}</View> : <>{children}</>
 }
 
 /** Valeur chiffrée avec libellé (tableau de bord, stats). */

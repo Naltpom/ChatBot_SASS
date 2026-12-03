@@ -12,6 +12,7 @@ const EN: Record<string, string> = {
   'Où vous prévenir': 'Where to notify you',
   'Recevoir ici': 'Receive here',
   'Ce téléphone': 'This phone',
+  'Ce navigateur': 'This browser',
   'Pas disponible ici': 'Not available here',
   'Refusées dans les réglages du téléphone': 'Refused in the phone settings',
   'Activées': 'On',

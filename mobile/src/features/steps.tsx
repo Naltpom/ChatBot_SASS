@@ -7,6 +7,7 @@ import { space, useTheme } from '../ui/theme'
 import { useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import { IconButton } from '../ui/kit'
+import { useContentBox } from '../ui/layout'
 
 /** Mes propres comptes (pas ceux des groupes partagés avec moi). */
 export function useOwnAccounts() {
@@ -35,12 +36,13 @@ export function StepHeader({ n, backTo }: { n: number; backTo?: string }) {
 
 /** Bouton principal en bas de l'écran, à portée du pouce. */
 export function StickyFooter({ children }: { children: ReactNode }) {
+  const contentBox = useContentBox()
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
   return (
     <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: insets.bottom + space.md, gap: space.sm,
       backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.border }}>
-      <View style={{ width: '100%', maxWidth: 820, alignSelf: 'center', gap: space.sm }}>{children}</View>
+      <View style={{ ...contentBox, gap: space.sm }}>{children}</View>
     </View>
   )
 }

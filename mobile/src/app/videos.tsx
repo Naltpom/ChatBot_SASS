@@ -9,12 +9,14 @@ import { space, useTheme } from '../ui/theme'
 import { useListState, usePages } from '../features/insights/hooks'
 import { PlatformChips, SortChips, VideoRow } from '../features/insights/parts'
 import { t } from '../lib/i18n'
+import { useContentBox } from '../ui/layout'
 
 type Sort = 'recent' | 'views' | 'likes' | 'comments' | 'shares' | 'engagement' | 'title'
 const SORTS: [Sort, string][] = [['recent', 'Date'], ['views', 'Vues'], ['engagement', 'Interactions'],
   ['likes', 'J’aime'], ['comments', 'Commentaires'], ['shares', 'Partages'], ['title', 'Titre']]
 
 export default function Videos() {
+  const contentBox = useContentBox()
   const { c } = useTheme()
   const router = useRouter()
   const [platform, setPlatform] = useState<'' | Platform>('')
@@ -29,7 +31,7 @@ export default function Videos() {
       keyExtractor={v => String(v.id)}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-      contentContainerStyle={{ padding: space.lg, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+      contentContainerStyle={{ padding: space.lg, paddingBottom: 48, ...contentBox }}
       onEndReached={pages.more} onEndReachedThreshold={0.6}
       refreshControl={<RefreshControl refreshing={pages.refreshing} onRefresh={pages.reload} tintColor={c.muted} />}
       ItemSeparatorComponent={Divider}

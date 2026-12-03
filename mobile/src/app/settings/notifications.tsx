@@ -8,7 +8,7 @@
 //    pas PAR OÙ. ?account=<plateforme>:<id> ouvre directement ce compte (lien « Notifications de ce compte »).
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AppState, Linking, Pressable, Switch, View } from 'react-native'
+import { AppState, Linking, Platform, Pressable, Switch, View } from 'react-native'
 import { PLATFORM_LABEL, PLATFORMS } from '../../lib/api'
 import { getNotifSettings, patchNotifSettings, type AccountMode, type Channel, type NotifAccount, type NotifSettings, type NotifSettingsPatch, type NotifType } from '../../lib/api-notifications'
 import { fmtAgo } from '../../lib/format'
@@ -158,7 +158,7 @@ function Where({ data, push, perm, busy, onHere, onDevice }: {
   return (
     <Card>
       <Label>{t('Où vous prévenir')}</Label>
-      <DeviceRow title={t('Recevoir ici')} sub={`${t('Ce téléphone')} · ${state}`} value={on} onChange={onHere} disabled={busy || !!unsupported || blocked} label={t('Recevoir ici')} />
+      <DeviceRow title={t('Recevoir ici')} sub={`${Platform.OS === 'web' ? t('Ce navigateur') : t('Ce téléphone')} · ${state}`} value={on} onChange={onHere} disabled={busy || !!unsupported || blocked} label={t('Recevoir ici')} />
       {unsupported ? <Msg kind="info">{unsupported}</Msg> : null}
       {blocked ? (
         <View style={{ gap: space.sm }}>

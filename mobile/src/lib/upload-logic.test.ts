@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { partPlan, progressPct } from './upload-logic.ts'
+import { partPlan, pickedSeconds, progressPct } from './upload-logic.ts'
 
 test('parts cover the whole file, last one shorter', () => {
   const plan = partPlan(10, 4)
@@ -14,4 +14,11 @@ test('progress', () => {
   assert.equal(progressPct(0, 0), 0)
   assert.equal(progressPct(999, 1000), 99)
   assert.equal(progressPct(1000, 1000), 100)
+})
+
+test('pickedSeconds : millisecondes en natif, secondes sur le web', () => {
+  assert.equal(pickedSeconds(4000, false), 4)
+  assert.equal(pickedSeconds(4.02, true), 4.02)
+  assert.equal(pickedSeconds(null, true), null)
+  assert.equal(pickedSeconds(undefined, false), null)
 })

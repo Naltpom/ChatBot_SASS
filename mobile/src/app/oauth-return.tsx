@@ -6,7 +6,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { ActivityIndicator, Platform as RN, View } from 'react-native'
 import { ApiError, requestAccount, exchangeDriveOAuth, exchangeOAuth, PLATFORM_LABEL, type Platform } from '../lib/api'
 import { useSession } from '../lib/session'
 import { Button, H1, Msg, Screen, Txt } from '../ui/kit'
@@ -14,6 +14,8 @@ import { space } from '../ui/theme'
 import { t } from '../lib/i18n'
 import { current, finished, recordFailure, recordReturn } from '../features/accounts/reconnect-logic'
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
+import { callbackPage } from '../lib/oauth-return-logic'
+import { openWebPage } from '../lib/open-web'
 
 type P = Platform | 'drive'
 const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
@@ -41,7 +43,12 @@ export default function OAuthReturn() {
   const openOnWeb = async () => {
     const qs = new URLSearchParams(q as Record<string, string>)
     qs.delete('platform'); qs.delete('url')
-    await WebBrowser.openBrowserAsync(`${q.url || `https://cm.chapote.fr/${p}/callback`}?${qs.toString()}`).catch(() => {})
+    // Adresse contrôlée (jamais q.url telle quelle : redirection ouverte sur le web). Web : nouvel onglet sans opener.
+    const page = callbackPage(p, q.url, RN.OS === 'web')
+    if (page) {
+      if (RN.OS === 'web') openWebPage(`${page}?${qs.toString()}`)
+      else await WebBrowser.openBrowserAsync(`${page}?${qs.toString()}`).catch(() => {})
+    }
     back()
   }
 

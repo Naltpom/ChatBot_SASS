@@ -23,6 +23,10 @@ WebBrowser.maybeCompleteAuthSession()
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
+/** Web seulement : page de connexion du site dans un nouvel onglet (geste direct : pas bloqué). */
+const SITE_LOGIN = 'https://cm.chapote.fr/connexion'
+const openSiteLogin = () => { (globalThis as { open?: (u: string, target: string) => unknown }).open?.(SITE_LOGIN, '_blank') }
+
 function GoogleG({ size = 20 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48">
@@ -186,11 +190,24 @@ export default function Login() {
             </>
           ) : mode === 'choose' ? (
             <>
+              {/* Web (v2.cm.chapote.fr) : pas de Google natif ; Google et les clés d'accès se font sur cm.chapote.fr, dont
+                  le cookie de session (domaine chapote.fr) vaut aussi ici : au retour sur l'onglet, l'app entre seule. */}
+              {Platform.OS === 'web' ? (
+                <>
+                  <Pressable onPress={openSiteLogin} accessibilityRole="link" accessibilityLabel={t('Continuer avec Google sur cm.chapote.fr')}
+                    style={({ pressed }) => ({ minHeight: 52, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderStrong,
+                      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, opacity: pressed ? 0.7 : 1 })}>
+                    <GoogleG /><Txt bold size={16}>{t('Continuer avec Google')}</Txt>
+                  </Pressable>
+                  <Txt small muted center>{t('Google et les clés d’accès s’ouvrent sur cm.chapote.fr : revenez ensuite sur cet onglet, vous y serez connecté.')}</Txt>
+                </>
+              ) : (
               <Pressable onPress={viaGoogle} accessibilityRole="button" accessibilityLabel={t('Continuer avec Google')}
                 style={({ pressed }) => ({ minHeight: 52, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderStrong,
                   flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, opacity: pressed ? 0.7 : 1 })}>
                 <GoogleG /><Txt bold size={16}>{t('Continuer avec Google')}</Txt>
               </Pressable>
+              )}
               <Button kind="primary" icon="bolt" title={t('Continuer avec un e-mail')} onPress={() => setMode('email')} style={{ minHeight: 52 }} />
               {launchStatus?.maintenance ? null : <Txt small muted center>{t('Nouveau ? Le compte se crée en continuant.')}</Txt>}
             </>

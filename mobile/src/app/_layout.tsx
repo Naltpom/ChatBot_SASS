@@ -31,6 +31,7 @@ import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { PageTitle } from '../ui/ScopeBar'
 import { LegalBanner } from '../features/LegalBanner'
+import { AppFrame, useWideScreenOptions } from '../features/AppFrame'
 import { t } from '../lib/i18n'
 
 loadFonts()
@@ -99,6 +100,8 @@ function Gate() {
   }, [ready, me, shared.file]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { SystemUI.setBackgroundColorAsync(c.bg).catch(() => {}) }, [c.bg])
+  // Web à partir de 1 024 px : barre latérale (features/AppFrame.web.tsx). Natif : rien ne change.
+  const wideOptions = useWideScreenOptions()
   useEffect(() => {
     if (!ready || (me && (onboarded === null || explored === null))) return
     if (me && blocked) { if (!['blocked', 'account'].includes(segments[0] as string)) router.replace('/blocked'); hideSplash(); return }
@@ -124,10 +127,12 @@ function Gate() {
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <Stack screenOptions={{
+      <AppFrame>
+      <Stack screenOptions={({ route }) => ({
         headerStyle: { backgroundColor: c.bg }, headerTintColor: c.primary, headerTitleStyle: { color: c.text },
         headerShadowVisible: false, contentStyle: { backgroundColor: c.bg }, headerBackButtonDisplayMode: 'minimal',
-      }}>
+        ...wideOptions(route.name),
+      })}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="auth" options={{ headerShown: false }} />
@@ -157,6 +162,7 @@ function Gate() {
         <Stack.Screen name="waitlist" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="maintenance" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       </Stack>
+      </AppFrame>
       <LegalBanner />
       <StoreUpdateBanner update={storeUpdate} />
       <UpdateBanner visible={updateReady && !storeUpdate.visible} />
