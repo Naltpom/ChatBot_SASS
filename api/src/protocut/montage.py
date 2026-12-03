@@ -3,7 +3,8 @@ la transcription) et rend une mise en page par calques (modèle, zones prises da
 ordre, éléments à suivre et quand les montrer, effets). Ses boîtes sont recalées ensuite : la zone d'une tête sur le
 visage détecté, un élément suivi par le traqueur (reframe.track_object).
 
-Le format rendu est celui de compose.py (champ `composition` d'un clip, `layout` = « compose »).
+Le format rendu est celui de compose.py (champ `composition` d'un clip, `layout` = « compose »), plus l'auto-critique
+de Claude : `score` (0-100 ou None) et `advice` (conseils en français), lus par kpis.montage_score.
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import base64
 import json
 import subprocess
 from pathlib import Path
+from typing import Optional
 
 from .analyze import AnalyzeError
 
@@ -47,8 +49,11 @@ SCHEMA = {
                 "additionalProperties": False,
             },
         },
+        "score": {"type": "integer", "description": "Auto-critique 0-100 de ce montage (lisibilité, zones sûres, visage, rythme)."},
+        "advice": {"type": "array", "items": {"type": "string"},
+                   "description": "1 à 3 conseils concrets en français pour améliorer ce montage (vide s'il est bon)."},
     },
-    "required": ["template", "reason", "background", "layers"],
+    "required": ["template", "reason", "background", "layers", "score", "advice"],
     "additionalProperties": False,
 }
 
@@ -64,7 +69,14 @@ Règles :
 - Une zone src a le même rapport largeur / hauteur (en pixels) que sa zone dst : rien n'est déformé ni rogné par surprise.
 - Le bas de l'image verticale (au-dessous de 70 % de la hauteur) reçoit les sous-titres : n'y mets rien d'important.
 - 1 à 4 calques. Une personne seule face caméra sans rien d'autre : le modèle « plein » (une zone 9:16 sur elle) suffit.
-- Utilise de préférence un modèle donné ; « custom » seulement si aucun ne convient."""
+- Utilise de préférence un modèle donné ; « custom » seulement si aucun ne convient.
+- Zones des applis : à droite (au-delà de 87 % de la largeur, entre 35 % et 90 % de la hauteur) les boutons de TikTok,
+  Reels et Shorts ; en bas (au-delà de 80 % de la hauteur) la légende et le pseudo. Un visage n'y va jamais.
+- Un visage doit rester lisible sur un téléphone : une tête en incrustation occupe au moins un quart de la largeur.
+
+Auto-critique : `score` (0-100, honnête : 50 = correct, 80 = soigné) juge ton montage (l'essentiel visible dès la
+1re seconde, visage lisible, rien d'important sous les sous-titres ni sous les boutons, pas de calque inutile) ;
+`advice` : 1 à 3 conseils concrets en français pour le rendre meilleur (liste vide si rien à reprendre)."""
 
 
 def frames(video: Path, start: float, end: float, n: int = 5) -> list[tuple[float, bytes]]:
@@ -193,7 +205,17 @@ def to_composition(raw: dict, clip: dict, face_list: list, ratio: float) -> dict
         layers.append(layer)
     return {"template": str(raw.get("template") or "custom")[:30],
             "background": {"type": raw.get("background") if raw.get("background") in BACKGROUNDS else "blur", "color": "#000000"},
-            "layers": layers, "reason": (raw.get("reason") or "")[:300], "by": "claude"}
+            "layers": layers, "reason": (raw.get("reason") or "")[:300], "by": "claude",
+            "score": _score100(raw.get("score")),
+            "advice": [str(a)[:240] for a in (raw.get("advice") or []) if str(a).strip()][:3]}
+
+
+def _score100(v) -> Optional[int]:
+    """Auto-critique de Claude bornée à 0-100 ; None si absente ou illisible."""
+    try:
+        return int(round(min(max(float(v), 0.0), 100.0)))
+    except (TypeError, ValueError):
+        return None
 
 
 def fill_tracks(composition: dict, video: Path, clip: dict) -> dict:
