@@ -23,12 +23,17 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   `file`, `caption?`, `comment_id?`) ; `GET|DELETE /api/cm/admin/user-stories/{id}/media/{media_id}`. Chaque
   changement est noté dans l'historique (auteur « human ») ; la routine a les mêmes routes sous
   /api/cm/routine/user-stories (routers/cm.py, auteur « service »).
+- Utilisateurs et fonctionnalités (services/cm_features.py) : `GET /api/cm/admin/features` (registre, réglage
+  global, nombre d'exceptions) ; `PUT /api/cm/admin/features/{key} {default}` (vrai, faux, ou null = règle
+  automatique) ; `GET /api/cm/admin/users[?q=&filter=all|superadmin|waitlist|beta|override&offset=]` (50 par page,
+  état de chaque fonctionnalité et sa source) ; `PUT /api/cm/admin/users/{id}/features/{key} {enabled, note}`
+  (exception de la personne ; null = retour au défaut). L'accès bêta reste `POST /api/cm/launch/admin/{id}/access`.
 """
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -36,9 +41,9 @@ from src.core.database import get_db
 from src.core.security import require_superadmin
 from src.core.time import utcnow
 from src.i18n import lang_of
-from src.models.cm_admin import CmChangelogEntry, CmUserStory
+from src.models.cm_admin import CmChangelogEntry, CmUserFeature, CmUserStory
 from src.models.user import User
-from src.services import cm_admin_levels, cm_changelog, cm_diffusion, cm_legal, cm_user_stories, platforms
+from src.services import cm_admin_levels, cm_changelog, cm_diffusion, cm_features, cm_launch, cm_legal, cm_user_stories, platforms
 from src.services.platforms import PlatformName
 from src.services.cm_changelog import ChangelogError
 from src.services.cm_legal import LegalError
@@ -75,7 +80,8 @@ async def dashboard(request: Request, db: AsyncSession = Depends(get_db), user: 
             "legal": legal,
             "changelog": {"published": counts.get(True, 0), "drafts": counts.get(False, 0), "last": cm_changelog.iso(last)},
             "stories": await cm_user_stories.counts(db),
-            "diffusion": {"manual": sorted(await cm_diffusion.manual_platforms(db))}}
+            "diffusion": {"manual": sorted(await cm_diffusion.manual_platforms(db))},
+            "users": await _users_counts(db)}
 
 
 # --------------------------------------------------------------------------
@@ -468,3 +474,103 @@ async def rgpd_erase_archive(archive_id: int, body: RgpdEraseIn, db: AsyncSessio
     await cm_debug.record("account.rgpd_erase_archive", user_id=user.id, archive=row.id, platform=row.platform,
                           account_id=row.account_id)
     return await cm_account_data.rgpd_erase_archive(db, row)
+
+
+# --------------------------------------------------------------------------
+# Utilisateurs et fonctionnalités (services/cm_features.py)
+# --------------------------------------------------------------------------
+
+USERS_PAGE = 50
+
+
+async def _users_counts(db: AsyncSession) -> dict:
+    from src.models.cm_launch import CmWaitlist
+    total = await db.scalar(select(func.count()).select_from(User)) or 0
+    waiting = await db.scalar(select(func.count()).select_from(CmWaitlist).join(User, User.id == CmWaitlist.user_id).where(
+        or_(User.cm_access.is_(None), User.cm_access.notin_(cm_launch.GRANTED)))) or 0
+    overrides = await db.scalar(select(func.count(func.distinct(CmUserFeature.user_id)))) or 0
+    return {"total": int(total), "waitlist": int(waiting), "overrides": int(overrides)}
+
+
+def _feature_or_404(key: str):
+    try:
+        return cm_features.get(key)
+    except cm_features.UnknownFeature:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Fonctionnalité inconnue.")
+
+
+async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
+    from src.models.cm_launch import CmWaitlist
+    ids = [u.id for u in users]
+    listed = set((await db.execute(select(CmWaitlist.user_id).where(CmWaitlist.user_id.in_(ids)))).scalars()) if ids else set()
+    states = await cm_features.states_for(db, users)
+    out = []
+    for u in users:
+        out.append({"id": u.id, "email": u.email, "name": u.name, "avatar_url": u.avatar_url,
+                    "created_at": cm_changelog.iso(u.created_at), "last_login": cm_changelog.iso(u.last_login),
+                    "is_active": bool(u.is_active), "is_superadmin": bool(u.is_superadmin),
+                    "is_staff": cm_launch.is_staff(u), "cm_access": u.cm_access,
+                    "access": await cm_launch.access_for(db, u), "waitlist": u.id in listed,
+                    "features": states.get(u.id, {})})
+    return out
+
+
+@router.get("/features")
+async def list_features(db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    return {"features": await cm_features.feature_out(db)}
+
+
+class FeatureDefaultIn(BaseModel):
+    default: Optional[bool] = None
+
+
+@router.put("/features/{key}")
+async def set_feature_default(key: str, body: FeatureDefaultIn, db: AsyncSession = Depends(get_db),
+                              user: User = Depends(require_superadmin)):
+    _feature_or_404(key)
+    await cm_features.set_default(db, key, body.default, user.id)
+    return (await cm_features.feature_out(db, key))[0]
+
+
+@router.get("/users")
+async def list_users(q: Optional[str] = Query(None, max_length=100),
+                     filter: Literal["all", "superadmin", "waitlist", "beta", "override"] = "all",
+                     offset: int = Query(0, ge=0),
+                     db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+    from src.models.cm_launch import CmWaitlist
+    conds = []
+    if q and q.strip():
+        like = f"%{q.strip().lower()}%"
+        conds.append(or_(func.lower(User.email).like(like), func.lower(User.name).like(like)))
+    if filter == "superadmin":
+        conds.append(User.is_superadmin.is_(True))
+    elif filter == "waitlist":
+        conds.append(exists().where(CmWaitlist.user_id == User.id))
+        conds.append(or_(User.cm_access.is_(None), User.cm_access.notin_(cm_launch.GRANTED)))
+    elif filter == "beta":
+        conds.append(User.cm_access == "beta")
+    elif filter == "override":
+        conds.append(exists().where(CmUserFeature.user_id == User.id))
+    total = await db.scalar(select(func.count()).select_from(User).where(*conds)) or 0
+    users = list((await db.execute(select(User).where(*conds).order_by(User.created_at.desc(), User.id.desc())
+                                   .offset(offset).limit(USERS_PAGE))).scalars())
+    return {"total": int(total), "offset": offset, "limit": USERS_PAGE, "items": await _user_rows(db, users),
+            "features": await cm_features.feature_out(db)}
+
+
+class UserFeatureIn(BaseModel):
+    enabled: Optional[bool] = None
+    note: Optional[str] = Field(None, max_length=300)
+
+
+@router.put("/users/{user_id}/features/{key}")
+async def set_user_feature(user_id: int, key: str, body: UserFeatureIn, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(require_superadmin)):
+    _feature_or_404(key)
+    target = await db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+    note = body.note if "note" in body.model_fields_set else cm_features._KEEP   # absente : note gardée
+    await cm_features.set_user(db, user_id, key, body.enabled, note, user.id)
+    await db.refresh(target)
+    return (await _user_rows(db, [target]))[0]

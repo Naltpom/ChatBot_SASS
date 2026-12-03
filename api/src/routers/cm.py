@@ -85,6 +85,7 @@ from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_account_data
+from src.services import cm_features
 from src.services import cm_debug
 from src.services import cm_diffusion
 from src.services import cm_archive
@@ -273,7 +274,7 @@ async def public_config():
 async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     # Dictionnaire explicite gardé (contrat du registre, routers/cm:256) : clés par plateforme entrelacées avec
     # leurs limites (ordre JSON lu par le site et l'app), pas une boucle sur le registre.
-    from src.services import cm_flags
+    from src.services import cm_features, cm_flags
     return {
         "tiktok": tt.is_enabled(),
         "youtube": yt.is_enabled(),
@@ -310,8 +311,10 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         # stats_v2 : reach / avg_watch_ms / interactions et filtre external_id de GET /videos, GET
         # /accounts/instagram/{id}/audience ; copyright_check : GET /accounts/instagram/{id}/copyright
         # (docs/CM_ROUTINES.md §11).
+        # ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs, services/cm_features.py).
         "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True,
-                     "dm_routine": True, "stats_v2": True, "copyright_check": True},
+                     "dm_routine": True, "stats_v2": True, "copyright_check": True,
+                     "ig_trials_unlimited": await cm_features.has(db, user, "ig_trials_unlimited")},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
         "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),
@@ -2390,7 +2393,7 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
                                   asset.mime_type if asset else None, asset.duration_sec if asset else None, size,
                                   body.rights, body.kind)
     if body.variant_of is not None:
-        await _check_variant(db, tenant, body.variant_of, planned, illimite=bool(getattr(user, "is_superadmin", False)))
+        await _check_variant(db, tenant, body.variant_of, planned, illimite=await cm_features.has(db, user, "ig_trials_unlimited"))
     # Stockage : un Drive relié obligatoire ; la vidéo envoyée doit tenir dans le stockage choisi pour ses comptes.
     owner_id = tenant.owner_user_id                                    # le Drive est celui du propriétaire du tiroir
     owner = await db.get(User, owner_id) if owner_id and owner_id != user.id else None

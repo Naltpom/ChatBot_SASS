@@ -161,6 +161,8 @@ export interface Config {
     references?: boolean
     /** « Traité MCP » (agent_*) séparé du statut « Traité interface » : champ `agent`, filtre `agent=done|todo`. */
     agent_status?: boolean
+    /** Essais Instagram sans limite (Administration → Utilisateurs) : pas de plafond de versions d'essai. */
+    ig_trials_unlimited?: boolean
   }
 }
 export interface Creator {

@@ -195,3 +195,27 @@ class CmPlatformSetting(Base):
     scheduled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     updated_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmFeatureDefault(Base):
+    """Réglage global d'une fonctionnalité (Administration → Utilisateurs) : activée ou désactivée pour tous.
+    Sans ligne : règle automatique du registre (services/cm_features.py)."""
+    __tablename__ = "cm_feature_defaults"
+
+    key = Column(String(40), primary_key=True)
+    enabled = Column(Boolean, nullable=False)
+    set_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmUserFeature(Base):
+    """Exception d'une personne pour une fonctionnalité (Administration → Utilisateurs) : activée ou désactivée
+    pour elle, quel que soit le réglage global. Plus tard, un abonnement s'intercalera entre les deux."""
+    __tablename__ = "cm_user_features"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    key = Column(String(40), primary_key=True)
+    enabled = Column(Boolean, nullable=False)
+    note = Column(String(300), nullable=True)
+    set_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

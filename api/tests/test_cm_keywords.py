@@ -476,7 +476,9 @@ async def test_rule_reply_cancelled_when_flag_turns_never(pg_session, cmenv, mon
     from types import SimpleNamespace as NS
     from src.core.config import settings
     from test_cm import _ig_routine, _service
-    monkeypatch.setattr(settings, "CM_FLAGS_OPEN", True)
+    from src.models.cm_admin import CmFeatureDefault
+    pg_session.add(CmFeatureDefault(key="flags", enabled=True, updated_at=utcnow()))     # étiquettes pour tous
+    await pg_session.commit()
     u = await _user(pg_session, "a@t.dev")
     acc = await _ig_routine(pg_session, owner=u)
     pg_session.add(_c(u, acc, "k1", "SHEET", "lea", 5))

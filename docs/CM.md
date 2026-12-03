@@ -240,7 +240,6 @@ Un compte « routine » connecté ensuite officiellement garde sa ligne (histori
 | `CM_PORT`, `CM_PROXY_KEY` | port du conteneur, clé partagée nginx ↔ API |
 | `CM_SERVICE_TOKEN`, `CM_SERVICE_USER_EMAIL` | routine Claude |
 | `CM_SERVICE_CLIENT` | nom du client noté sur ce qu'écrit le jeton de service (étiquettes des commentaires : `routine` par défaut) |
-| `CM_FLAGS_OPEN`, `CM_FLAGS_EMAILS` | étiquettes des commentaires (lot 1) : `CM_FLAGS_OPEN` faux par défaut = ouvertes seulement aux tiroirs dont le propriétaire est « staff » ou figure dans `CM_FLAGS_EMAILS` (adresses séparées par des virgules) ; vrai = ouvertes à tous (voir « Commentaires et messages ») |
 | `CM_MEDIA_MAX_GB`, `CM_MAX_UPLOAD_MB`, `CM_STATS_EVERY_HOURS` | plafonds et fréquence des relevés |
 | `CM_STORY_MEDIA_MAX_MB` | réserve des fichiers joints des user stories (1024 Mo par défaut, à part des vidéos) |
 | `TIKTOK_EXTRA_SCOPES` | vide tant que TikTok n'a pas validé les statistiques |
@@ -890,9 +889,9 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   - Droits : voir une étiquette = voir le commentaire ; poser, retirer, confirmer = « Peut publier » ou Admin sur le
     compte ; catalogue et réglages = administrateur du tiroir, site seulement (sauf la proposition par une routine).
     Pas de nouvelle case de partage au lot 1. Un périmètre combiné (`?scope=`) reste en lecture seule.
-  - **Porte** : `CM_FLAGS_OPEN` (faux par défaut) ouvre à tous ; sinon ouvert aux tiroirs dont le **propriétaire** est
-    « staff » (`cm_launch.is_staff` : superadmin, `CM_ACCESS_EMAILS`, compte de service) ou figure dans
-    `CM_FLAGS_EMAILS` (jamais jugé sur la personne du jeton de service). Fermée : `403 feature_off` sur les routes
+  - **Porte** : fonctionnalité « flags » du **propriétaire** du tiroir, réglée dans Administration → Utilisateurs
+    (`services/cm_features.py` : exception de la personne, sinon réglage global, sinon équipe Chapote
+    `cm_launch.is_staff`) ; jamais jugée sur la personne du jeton de service. Plus aucune variable du serveur. Fermée : `403 feature_off` sur les routes
     d'étiquettes, champs ajoutés aux commentaires présents mais vides, vue Trier et lien Étiquettes cachés
     (`GET /api/cm/config` → `features.flags`). Logique pure partagée : `shared/cm-core/flags.ts` (`node shared/sync.mjs`).
     App mobile : rien au lot 1 (champ `flags` ignoré).

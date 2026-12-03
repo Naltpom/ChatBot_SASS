@@ -1,4 +1,4 @@
-// Bêta et lancement (réservé au superadmin, /admin/beta) : la liste d'attente, l'accès bêta donné un par un
+// Bêta et lancement (réservé au superadmin, onglet « Liste d'attente » de /admin/utilisateurs ; `embedded` : sans son en-tête) : la liste d'attente, l'accès bêta donné un par un
 // (e-mail de bienvenue, lien du test Android), la liste des adresses à coller dans la Play Console, et
 // l'e-mail d'ouverture. Les interrupteurs eux-mêmes sont dans le .env de l'API (CM_APP_AVAILABLE…) : la page
 // les dit en clair, les noms des variables restent sous « Pour le développeur ».
@@ -36,7 +36,7 @@ const day = (iso: string | null) => {
   try { return new Intl.DateTimeFormat(getLang() === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) } catch { return '' }
 }
 
-export default function BetaAdmin() {
+export default function BetaAdmin({ embedded = false }: { embedded?: boolean } = {}) {
   const { me } = useSession()
   const [data, setData] = useState<Data | null>(null)
   const [only, setOnly] = useState<Only>('')
@@ -71,12 +71,14 @@ export default function BetaAdmin() {
   const s = data?.stats
   return (
     <div className="col adm-beta" style={{ gap: 18 }}>
-      <div className="page-head adm-head">
-        <div className="adm-head-text">
-          <h1>{t('Bêta et lancement')}</h1>
-          <p>{t('Liste d’attente, accès bêta donnés un par un, ouverture au public et maintenance.')}</p>
+      {!embedded && (
+        <div className="page-head adm-head">
+          <div className="adm-head-text">
+            <h1>{t('Bêta et lancement')}</h1>
+            <p>{t('Liste d’attente, accès bêta donnés un par un, ouverture au public et maintenance.')}</p>
+          </div>
         </div>
-      </div>
+      )}
       {data && (
         <div className="col" style={{ gap: 8 }}>
           {/* L'état en clair ; les réglages eux-mêmes sont sur le serveur (nommés plus bas pour le développeur). */}
