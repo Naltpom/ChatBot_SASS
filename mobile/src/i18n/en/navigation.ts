@@ -21,7 +21,6 @@ const EN: Record<string, string> = {
   'Activées sur ce téléphone': 'On on this phone',
   'Désactivées sur ce téléphone': 'Off on this phone',
   'Non disponibles sur ce téléphone': 'Not available on this phone',
-  'Non disponibles sur ce navigateur': 'Not available in this browser',
   'Vérification en deux étapes activée': 'Two-step verification on',
   'Vérification en deux étapes désactivée': 'Two-step verification off',
   'Donner mon avis, conditions, version': 'Feedback, terms, version',

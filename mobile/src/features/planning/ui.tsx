@@ -8,7 +8,6 @@ import { fmtTime, short } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
 import { Card, Icon, PlatformLogo, Row, Txt, groupHex } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
-import { WebDateInput } from '../../ui/WebDateInput'
 import { daySlots, earliestSlot, toSlot } from './compose'
 import { can } from '../../lib/platforms'
 import { isTrial, PILL_LABEL, pillOf, rowNote, rowSide, shortTitle, type Pill, type PlanGroup } from './calendar'
@@ -184,9 +183,6 @@ export function DateTimeField({ label: text, value, onChange, disabled }:
     <DateTimePicker value={value} mode="date" display="compact" locale={locale()} minimumDate={first} disabled={disabled}
       themeVariant={dark ? 'dark' : 'light'} accentColor={c.primary} accessibilityLabel={t('{label} : jour', { label: text || t('Date') })}
       onValueChange={(_, d) => pickDay(d)} />
-  ) : RNPlatform.OS === 'web' ? (
-    // Web (v2) : calendrier du navigateur (le module de date n'a pas de version web).
-    <WebDateInput mode="date" value={value} min={first} disabled={disabled} label={t('{label} : jour', { label: text || t('Date') })} onChange={pickDay} />
   ) : (
     <Pressable onPress={() => { if (!disabled) DateTimePickerAndroid.open({ value, mode: 'date', minimumDate: first, onValueChange: (_, d) => pickDay(d) }) }}
       disabled={disabled} accessibilityRole="button" accessibilityLabel={t('Jour : {day}', { day: fmtDay(value) })}

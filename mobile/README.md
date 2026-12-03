@@ -25,7 +25,6 @@ npx expo start          # Expo Go
 npm run typecheck       # TypeScript
 npm test                # logique pure (node --test)
 ```
-Web (essai v2.cm.chapote.fr) : `docker build -f mobile/Dockerfile.web mobile` (export Expo web + nginx `nginx.web.conf`, service compose `cm-v2`), voir `docs/CM_ARCHI_WEB_APP.md` § 0 bis.
 
 ## Publier une version de test (Expo Go)
 ```bash

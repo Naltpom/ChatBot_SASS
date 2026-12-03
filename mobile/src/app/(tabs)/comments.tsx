@@ -29,17 +29,16 @@ import { t } from '../../lib/i18n'
 import { APP_PLATFORMS, can } from '../../lib/platforms'
 import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
 import { drawerChoices } from '../../core/accounts.ts'
-import { useContentBox, useWide } from '../../ui/layout'
 
 type Tab = 'todo' | 'keyword' | 'messages'
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
 const PLATFORM_NAME = PLATFORM_LABEL
 
+const listBase = { padding: space.lg, gap: space.md, width: '100%' as const, maxWidth: 820, alignSelf: 'center' as const }
 /** Style des listes de l'onglet : la marge du bas laisse la place au bandeau des conditions s'il est affiché. */
 function useListStyle() {
   const inset = useLegalBannerInset()
-  const contentBox = useContentBox()
-  return { padding: space.lg, gap: space.md, ...contentBox, paddingBottom: 48 + inset }
+  return { ...listBase, paddingBottom: 48 + inset }
 }
 
 function Notices({ accounts }: { accounts: InboxAccount[] }) {
@@ -266,9 +265,7 @@ function useLiveDm(org: number | null, accountId: number | null, onChange: () =>
   }, [org, accountId, platform])
 }
 
-function Thread({ acc, conv, onBack, side }: { acc: InboxAccount & { platform: DmPlatform }; conv: Conversation; onBack: () => void
-  /** Volet de droite (mise en page large) : la liste reste à gauche, pas de bouton « Conversations ». */
-  side?: boolean }) {
+function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatform }; conv: Conversation; onBack: () => void }) {
   const { c } = useTheme()
   const { orgOf } = useSession()
   const platform = acc.platform
@@ -298,9 +295,9 @@ function Thread({ acc, conv, onBack, side }: { acc: InboxAccount & { platform: D
   return (
     <KeyboardAvoidingView behavior={RNPlatform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100} style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>
-        <Row style={side ? { minHeight: 40, borderBottomWidth: 1, borderColor: c.border, paddingBottom: space.sm } : undefined}>
-          {side ? null : <Button small kind="ghost" icon="left" title={t('Conversations')} onPress={onBack} />}
-          <Txt bold numberOfLines={1} style={{ flex: 1, textAlign: side ? 'left' : 'right' }}>{who}</Txt>
+        <Row>
+          <Button small kind="ghost" icon="left" title={t('Conversations')} onPress={onBack} />
+          <Txt bold numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>{who}</Txt>
         </Row>
       </View>
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm }} accessibilityLabel={t('Conversation avec {name}', { name: who })}>
@@ -336,9 +333,6 @@ function Thread({ acc, conv, onBack, side }: { acc: InboxAccount & { platform: D
 
 function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: InboxAccount[]; onRefresh: () => void }) {
   const listStyle = useListStyle()
-  const contentBox = useContentBox()
-  // Web à partir de 1 024 px : deux volets, les conversations à gauche et la conversation ouverte à droite.
-  const wide = useWide()
   const { c } = useTheme()
   const { orgOf } = useSession()
   // Comptes à messages privés : Instagram et Pages Facebook (Messenger). Clé « plateforme:id » (ids par plateforme).
@@ -360,36 +354,18 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
   // La liste de Meta se met à jour quelques secondes après le message : relue tout de suite, puis 4 s après.
   useLiveDm(current ? orgOf(current.platform, current.id) : null, open || !current?.messages ? null : current.id, () => { convs.reload(); setTimeout(() => convs.reload(), 4000) },
     current?.platform)
-  if (open && current && !wide) return <View style={{ flex: 1 }}><Thread acc={current} conv={open} onBack={() => setOpen(null)} /></View>
-  const extras = (
-    <>
-      {dm.length > 1 ? (
-        <ChipRow label={t((dm.every(a => a.platform === dm[0].platform) && APP_PLATFORMS[dm[0].platform].dm?.accountsLabel) || 'Compte')}>
-          {dm.map(a => <Chip key={keyOf(a)} label={a.name || PLATFORM_LABEL[a.platform]} left={<PlatformLogo platform={a.platform} size={14} />}
-            selected={keyOf(a) === acc} onPress={() => { setAcc(keyOf(a)); setOpen(null) }} />)}
-        </ChipRow>
-      ) : null}
-      {current && !current.messages
-        ? <Msg>{current.source === 'routine' ? t('Les messages de ce compte (géré par la routine) se lisent dans Instagram.') : current.notice ? t(current.notice) : t('Messages indisponibles pour ce compte.')}</Msg>
-        : null}
-      {convs.error ? <Msg kind="err">{convs.error}</Msg> : null}
-    </>
-  )
-  const empty = !dm.length ? <Empty title={t('Aucun compte Instagram ni Page Facebook')} icon="comment">{t('Les messages privés concernent Instagram et Messenger (Pages Facebook).')}</Empty>
-    : current?.messages ? (convs.data ? <Txt small muted>{t('Aucune conversation.')}</Txt> : <View style={{ gap: space.md }}><Skeleton h={56} n={4} /></View>)
-    : undefined
-  const list = (
+  if (open && current) return <View style={{ flex: 1 }}><Thread acc={current} conv={open} onBack={() => setOpen(null)} /></View>
+  return (
     <FlatList
       data={current?.messages ? convs.data || [] : []}
       keyExtractor={x => x.id}
-      contentContainerStyle={wide ? { padding: space.sm, gap: 4 } : listStyle}
+      contentContainerStyle={listStyle}
       refreshControl={<RefreshControl refreshing={convs.loading && !!convs.data} onRefresh={() => { convs.reload(); onRefresh() }} tintColor={c.muted} />}
       renderItem={({ item }) => (
-        <Pressable onPress={() => setOpen(item)} accessibilityRole="button" accessibilityState={wide ? { selected: open?.id === item.id } : undefined}
+        <Pressable onPress={() => setOpen(item)} accessibilityRole="button"
           accessibilityLabel={`${dmName(item.with, current?.platform)}. ${item.last_from_me ? t('Vous : ') : ''}${item.last || ''}`}
-          style={({ pressed, hovered }) => [{ backgroundColor: c.surface, borderRadius: radius.md, padding: space.md, minHeight: 56,
-            flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.6 : 1 },
-            (hovered || (wide && open?.id === item.id)) && { backgroundColor: c.surface2 }]}>
+          style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: radius.md, padding: space.md, minHeight: 56,
+            flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.6 : 1 })}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Txt bold numberOfLines={1} style={{ flex: 1 }}>{dmName(item.with, current?.platform)}</Txt>
@@ -400,28 +376,27 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
           <Icon name="right" size={18} color={c.faint} />
         </Pressable>
       )}
-      ListHeaderComponent={wide ? undefined : <View style={{ gap: space.md }}>{top}{extras}</View>}
-      ListEmptyComponent={empty}
-    />
-  )
-  if (!wide) return list
-  // Deux volets dans la colonne de contenu : l'en-tête de l'onglet au-dessus, puis la liste et la conversation.
-  return (
-    <View style={{ flex: 1, padding: space.lg, gap: space.md, ...contentBox }}>
-      {top}
-      {extras}
-      {current?.messages ? (
-        <View style={{ flex: 1, minHeight: 320, flexDirection: 'row', backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
-          <View style={{ width: 340, borderRightWidth: 1, borderColor: c.border }}>{list}</View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            {open ? <Thread acc={current} conv={open} onBack={() => setOpen(null)} side />
-              : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
-                  <Empty bare title={t('Choisissez une conversation')} icon="comment">{t('Elle s’ouvre ici, à côté de la liste.')}</Empty>
-                </View>}
-          </View>
+      ListHeaderComponent={
+        <View style={{ gap: space.md }}>
+          {top}
+          {dm.length > 1 ? (
+            <ChipRow label={t((dm.every(a => a.platform === dm[0].platform) && APP_PLATFORMS[dm[0].platform].dm?.accountsLabel) || 'Compte')}>
+              {dm.map(a => <Chip key={keyOf(a)} label={a.name || PLATFORM_LABEL[a.platform]} left={<PlatformLogo platform={a.platform} size={14} />}
+                selected={keyOf(a) === acc} onPress={() => { setAcc(keyOf(a)); setOpen(null) }} />)}
+            </ChipRow>
+          ) : null}
+          {current && !current.messages
+            ? <Msg>{current.source === 'routine' ? t('Les messages de ce compte (géré par la routine) se lisent dans Instagram.') : current.notice ? t(current.notice) : t('Messages indisponibles pour ce compte.')}</Msg>
+            : null}
+          {convs.error ? <Msg kind="err">{convs.error}</Msg> : null}
         </View>
-      ) : empty}
-    </View>
+      }
+      ListEmptyComponent={
+        !dm.length ? <Empty title={t('Aucun compte Instagram ni Page Facebook')} icon="comment">{t('Les messages privés concernent Instagram et Messenger (Pages Facebook).')}</Empty>
+          : current?.messages ? (convs.data ? <Txt small muted>{t('Aucune conversation.')}</Txt> : <View style={{ gap: space.md }}><Skeleton h={56} n={4} /></View>)
+          : undefined
+      }
+    />
   )
 }
 

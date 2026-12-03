@@ -1,27 +1,14 @@
 // Version web de démonstration, pour les captures d'écran : l'API est simulée avec de fausses données.
-// Seulement sur demande (sinon la version web parle à la vraie API, essai v2.cm.chapote.fr) : ?demo=<état> dans
-// l'adresse (gardé pour l'onglet dans sessionStorage, ?demo=off le quitte), ou un export fait avec EXPO_PUBLIC_DEMO=1.
-// ?demo= n'est lu qu'en local (localhost, 127.0.0.1 : captures de docs/promo-video, essai du conteneur) ou dans un
-// export de démo : sur v2.cm.chapote.fr, un lien ?demo=… n'efface rien et n'affiche pas de faux comptes.
-// État : ?demo=out | new | young | welcome | drive | groups | popup | full (défaut)
+// État choisi par l'adresse : ?demo=out | new | young | welcome | drive | groups | popup | full (défaut)
 // | waitlist | waitlist-saved (bêta privée) | maintenance.
 // Fausses données figées (comptes TikTok, YouTube, Instagram) : les tests de plateforme ci-dessous imitent les
 // réponses du serveur pour ces comptes-là, ils ne suivent pas le registre des plateformes (lib/platforms.ts).
 type S = 'out' | 'new' | 'young' | 'welcome' | 'drive' | 'groups' | 'popup' | 'full' | 'empty' | 'waitlist' | 'waitlist-saved' | 'maintenance'
-const host = globalThis.location?.hostname || ''
-const allowed = process.env.EXPO_PUBLIC_DEMO === '1' || host === 'localhost' || host === '127.0.0.1'
 const qs = new URLSearchParams(globalThis.location?.search || '')
-const asked = allowed ? qs.get('demo') : null
-const quit = asked === 'off' || asked === '0'
-const kept = !allowed ? null : (() => { try { if (quit) globalThis.sessionStorage?.removeItem('cm.demo'); return globalThis.sessionStorage?.getItem('cm.demo') || null } catch { return null } })()
-/** Démo active : demandée par l'adresse, gardée pour cet onglet, ou imposée à l'export (EXPO_PUBLIC_DEMO=1). */
-const on = !quit && (!!asked || !!kept || process.env.EXPO_PUBLIC_DEMO === '1')
-let state = ((!quit && asked) || kept || 'full') as S
-if (on) {
-  try { if (asked) { sessionStorage.setItem('cm.demo', state); localStorage.clear() } } catch { /* */ }
-  if (state !== 'popup') try { for (const k of ['push', 'lock', '2fa']) localStorage.setItem(`cm.ask.1.${k}`, 'no') } catch { /* */ }
-  ;(globalThis as any).__CM_DEMO__ = { signedIn: state !== 'out' }
-}
+let state = (qs.get('demo') || globalThis.sessionStorage?.getItem('cm.demo') || 'full') as S
+try { if (qs.get('demo')) { sessionStorage.setItem('cm.demo', state); localStorage.clear() } } catch { /* */ }
+if (state !== 'popup') try { for (const k of ['push', 'lock', '2fa']) localStorage.setItem(`cm.ask.1.${k}`, 'no') } catch { /* */ }
+;(globalThis as any).__CM_DEMO__ = { signedIn: state !== 'out' }
 
 const now = Date.now()
 const H = 3600_000, D = 24 * H
@@ -143,7 +130,7 @@ const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
 ]
 
 const realFetch = globalThis.fetch?.bind(globalThis)
-if (on) globalThis.fetch = (async (input: any, init?: RequestInit) => {
+globalThis.fetch = (async (input: any, init?: RequestInit) => {
   const u = typeof input === 'string' ? input : input.url
   if (!/\/api\//.test(u)) return realFetch(input, init)
   const path = new URL(u, 'https://x').pathname

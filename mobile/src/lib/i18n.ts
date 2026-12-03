@@ -38,14 +38,8 @@ export const resolve = (pref: LangPref | null | undefined): Lang => (pref === 'f
 
 let lang: Lang = systemLang()
 export const getLang = (): Lang => lang
-/** Appelé par ThemeProvider (choix relu ou changé) ; l'app se réaffiche entièrement (clé de langue).
- *  Web (v2.cm.chapote.fr) : <html lang> suit, comme sur le site (cm/src/i18n/index.ts), pour les lecteurs d'écran et
- *  la traduction du navigateur. Android / iOS et tests : pas de document, rien à faire. */
-export function setLang(l: Lang) {
-  lang = l
-  const root = (globalThis as { document?: { documentElement?: { lang: string } } }).document?.documentElement
-  if (root && root.lang !== l) root.lang = l
-}
+/** Appelé par ThemeProvider (choix relu ou changé) ; l'app se réaffiche entièrement (clé de langue). */
+export function setLang(l: Lang) { lang = l }
 
 // Modèles : une clé avec {nom} reconnaît aussi un texte déjà rempli (« Vidéo trop longue (3 min au plus). »
 // trouve « Vidéo trop longue ({max} au plus). ») : utile pour les messages construits dans les fichiers de logique.
