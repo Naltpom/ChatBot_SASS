@@ -26,19 +26,49 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 
 /** Centre suivi à l'instant absolu t (interpolation linéaire des points ; constant avant et après). */
-export function trackCenter(points: [number, number, number][], t: number): [number, number] | null {
+export function trackCenter(points: number[][], t: number): [number, number] | null {
+  const v = trackAt(points, t)
+  return v ? [v[1], v[2]] : null
+}
+
+/** Point suivi interpolé à l'instant t : [t, cx, cy, (w, h)] (constant avant et après). */
+export function trackAt(points: number[][], t: number): number[] | null {
   if (!points.length) return null
-  if (t <= points[0][0]) return [points[0][1], points[0][2]]
+  if (t <= points[0][0]) return points[0]
   for (let i = 1; i < points.length; i++) {
-    const [t1, x1, y1] = points[i]
-    if (t < t1) {
-      const [t0, x0, y0] = points[i - 1]
-      const k = t1 > t0 ? (t - t0) / (t1 - t0) : 0
-      return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k]
+    const b = points[i]
+    if (t < b[0]) {
+      const a = points[i - 1]
+      const k = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0
+      return a.map((v, j) => j === 0 ? t : v + ((b[j] ?? v) - v) * k)
     }
   }
-  const last = points[points.length - 1]
-  return [last[1], last[2]]
+  return points[points.length - 1]
+}
+
+/** Facteur de taille suivie (compose.follow_scale) : √(w·h(t) / w·h(track.t)), borné à [0,25 ; 4]. */
+export function followScale(l: Layer, t: number): number {
+  const pts = l.track?.points || []
+  if (!l.follow_size || !pts.length || pts[0].length < 5) return 1
+  const now = trackAt(pts, t), ref = trackAt(pts, l.track!.t)
+  if (!now || !ref || !(ref[3] > 0) || !(ref[4] > 0)) return 1
+  return clamp(Math.sqrt((now[3] * now[4]) / (ref[3] * ref[4])), 0.25, 4)
+}
+
+/** Zone prise dans la source, en pixels (compose.taken_area) : « cover » à la forme de la place, puis zoom et taille
+ *  suivie, gardée dans l'image, centrée sur le point suivi (sinon sur la zone src). */
+export function takenPx(l: Layer, t: number, sw: number, sh: number): [number, number, number, number] {
+  let cw = l.src.w * sw, ch = l.src.h * sh
+  const a = (l.dst.w * OUT_W) / (l.dst.h * OUT_H)
+  if (cw / ch > a) cw = ch * a; else ch = cw / a
+  const k = followScale(l, t) / clamp(l.zoom || 1, 0.5, 4)
+  let aw = cw * k, ah = ch * k
+  if (aw > sw) { ah *= sw / aw; aw = sw }
+  if (ah > sh) { aw *= sh / ah; ah = sh }
+  const p = l.track?.points?.length ? trackAt(l.track.points, t) : null
+  const cx = p ? p[1] * sw : (l.src.x + l.src.w / 2) * sw
+  const cy = p ? p[2] * sh : (l.src.y + l.src.h / 2) * sh
+  return [clamp(cx - aw / 2, 0, sw - aw), clamp(cy - ah / 2, 0, sh - ah), aw, ah]
 }
 
 /** Zone de la source à l'instant t (suivie : même taille, centrée sur le point suivi). */
@@ -73,9 +103,12 @@ export function effectAt(l: Layer, rel: number, dur: number): { alpha: number; s
   return { alpha, scale, dy }
 }
 
-function shapePath(ctx: CanvasRenderingContext2D, shape: Shape, x: number, y: number, w: number, h: number) {
+function shapePath(ctx: CanvasRenderingContext2D, shape: Shape, x: number, y: number, w: number, h: number, path?: [number, number][]) {
   ctx.beginPath()
-  if (shape === 'circle') ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
+  if (shape === 'free' && path && path.length >= 3) {
+    path.forEach(([px, py], i) => i ? ctx.lineTo(x + px * w, y + py * h) : ctx.moveTo(x + px * w, y + py * h))
+    ctx.closePath()
+  } else if (shape === 'circle' || shape === 'free') ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
   else if (shape === 'round') ctx.roundRect(x, y, w, h, Math.max(2, Math.min(w, h) * 0.08))
   else ctx.rect(x, y, w, h)
 }
@@ -97,20 +130,14 @@ export function drawComposition(ctx: CanvasRenderingContext2D, v: HTMLVideoEleme
   for (const l of comp.layers) {
     const fx = effectAt(l, rel, dur)
     if (!fx || fx.alpha <= 0) continue
-    const s = srcAt(l, abs)
+    const [sx, sy, sw, sh] = takenPx(l, abs, vw, vh)
     let dw = l.dst.w * W, dh = l.dst.h * H
     let dx = l.dst.x * W, dy = l.dst.y * H
     if (fx.scale !== 1) { const cx = dx + dw / 2, cy = dy + dh / 2; dw *= fx.scale; dh *= fx.scale; dx = cx - dw / 2; dy = cy - dh / 2 }
     dy += fx.dy * H
-    // Zone prise à la forme de la place (« increase » + recadrage au centre, comme ffmpeg).
-    let sw = s.w * vw, sh = s.h * vh
-    const sx0 = s.x * vw, sy0 = s.y * vh
-    const target = dw / dh
-    let sx = sx0, sy = sy0
-    if (sw / sh > target) { const nw = sh * target; sx += (sw - nw) / 2; sw = nw } else { const nh = sw / target; sy += (sh - nh) / 2; sh = nh }
     ctx.save()
     ctx.globalAlpha = fx.alpha
-    shapePath(ctx, l.shape, dx, dy, dw, dh)
+    shapePath(ctx, l.shape, dx, dy, dw, dh, l.path)
     ctx.clip()
     ctx.drawImage(v, sx, sy, sw, sh, dx, dy, dw, dh)
     ctx.restore()
@@ -119,7 +146,8 @@ export function drawComposition(ctx: CanvasRenderingContext2D, v: HTMLVideoEleme
       ctx.globalAlpha = fx.alpha
       const bw = 6 * W / OUT_W
       ctx.lineWidth = bw; ctx.strokeStyle = l.border_color || '#fff'
-      shapePath(ctx, l.shape, dx + bw / 2, dy + bw / 2, dw - bw, dh - bw)
+      if (l.shape === 'free') shapePath(ctx, l.shape, dx, dy, dw, dh, l.path)
+      else shapePath(ctx, l.shape, dx + bw / 2, dy + bw / 2, dw - bw, dh - bw)
       ctx.stroke()
       ctx.restore()
     }
@@ -153,12 +181,45 @@ export function newLayer(src: Box, ratio: number, n: number): Layer {
   }
 }
 
+/** Résultat d'un suivi appliqué à un calque : zone suivie, et si l'élément ne passe qu'un moment, calque montré
+ *  seulement là (rebond à l'entrée, fondu à la sortie). Rend (modification, phrase pour l'utilisateur). */
+export function trackPatch(l: Layer, r: { points: number[][]; window: [number, number] | null; quality?: number; method?: string },
+                           at: number, box: Box, clip: { start: number; end: number }): [Partial<Layer>, string] {
+  const dur = clip.end - clip.start
+  const patch: Partial<Layer> = { track: { t: Math.round(at * 100) / 100, points: r.points, quality: r.quality, method: r.method }, src: box,
+    follow_size: l.follow_size ?? (r.points[0]?.length >= 5) }
+  const q = r.quality != null ? ` (fiabilité ${Math.round(r.quality * 100)} %)` : ''
+  if (r.window && l.start == null && l.end == null && r.window[1] - r.window[0] < dur - 0.5) {
+    Object.assign(patch, { start: Math.round((r.window[0] - clip.start) * 100) / 100, end: Math.round((r.window[1] - clip.start) * 100) / 100,
+      enter: l.enter === 'cut' ? 'pop' : l.enter, exit: l.exit === 'cut' ? 'fade' : l.exit })
+    return [patch, `Élément suivi${q}, visible de ${fmtTime(r.window[0] - clip.start, true)} à ${fmtTime(r.window[1] - clip.start, true)} : le calque n’apparaît que là.`]
+  }
+  return [patch, `Élément suivi sur tout le moment${q}.`]
+}
+
+/** Calque tracé à main levée : zone prise = rectangle englobant, contour gardé (en parts de la place). */
+export function lassoLayer(pts: [number, number][], ratio: number, n: number): Layer | null {
+  if (pts.length < 6) return null
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1])
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys)
+  if (x1 - x0 < 0.03 || y1 - y0 < 0.03) return null
+  const src = { x: r3(x0), y: r3(y0), w: r3(x1 - x0), h: r3(y1 - y0) }
+  // Contour simplifié (un point tous les ~1 % du périmètre) : 200 points au plus.
+  const step = Math.max(1, Math.ceil(pts.length / 120))
+  const path = pts.filter((_, i) => i % step === 0).map(([x, y]) => [r3((x - x0) / (x1 - x0)), r3((y - y0) / (y1 - y0))] as [number, number])
+  return { ...newLayer(src, ratio, n), name: `Détourage ${n}`, shape: 'free', path, border: false }
+}
+
 /** Zones déplaçables et redimensionnables dans un cadre (coordonnées en parts 0-1). Dessiner : glisser sur le vide. */
-export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, tone }: {
+export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, onLasso, tone, extra }: {
   /** aspect : largeur / hauteur (en parts) gardée quand on agrandit par le coin. */
   boxes: { id: string; box: Box; label: string; shape?: Shape; aspect?: number }[]; selected: string | null
   onSelect: (id: string) => void; onChange: (id: string, b: Box) => void; onDraw?: (b: Box) => void; tone: 'src' | 'dst'
+  /** Tracé à main levée (au lieu d'un rectangle) : contour en parts du cadre. */
+  onLasso?: (pts: [number, number][]) => void
+  extra?: ReactNode
 }) {
+  const [lasso, setLasso] = useState<[number, number][] | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: string | null; kind: 'move' | 'size' | 'draw'; x0: number; y0: number; b0: Box; aspect?: number } | null>(null)
   const [draft, setDraft] = useState<Box | null>(null)
@@ -178,7 +239,9 @@ export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, tone }:
     const d = drag.current
     if (!d) return
     const p = pt(e), dx = p.x - d.x0, dy = p.y - d.y0
-    if (d.kind === 'draw') {
+    if (d.kind === 'draw' && onLasso) {
+      setLasso(l => [...(l || [[d.x0, d.y0]]), [p.x, p.y]])
+    } else if (d.kind === 'draw') {
       setDraft({ x: Math.min(d.x0, p.x), y: Math.min(d.y0, p.y), w: Math.abs(dx), h: Math.abs(dy) })
     } else if (d.kind === 'move' && d.id) {
       onChange(d.id, { ...d.b0, x: r3(clamp(d.b0.x + dx, 0, 1 - d.b0.w)), y: r3(clamp(d.b0.y + dy, 0, 1 - d.b0.h)) })
@@ -194,13 +257,16 @@ export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, tone }:
   const up = () => {
     const d = drag.current
     drag.current = null
+    if (d?.kind === 'draw' && onLasso && lasso) onLasso(lasso)
+    setLasso(null)
     if (d?.kind === 'draw' && draft && draft.w > 0.03 && draft.h > 0.03 && onDraw) onDraw({ x: r3(draft.x), y: r3(draft.y), w: r3(draft.w), h: r3(draft.h) })
     setDraft(null)
   }
   const pct = (b: Box) => ({ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` })
   return (
-    <div ref={root} className={`pc-boxes pc-boxes-${tone}${onDraw ? ' draw' : ''}`} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-         onPointerDown={e => onDraw && start(e, null, 'draw', { x: 0, y: 0, w: 0, h: 0 })}>
+    <div ref={root} className={`pc-boxes pc-boxes-${tone}${onDraw || onLasso ? ' draw' : ''}`} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+         onPointerDown={e => (onDraw || onLasso) && start(e, null, 'draw', { x: 0, y: 0, w: 0, h: 0 })}>
+      {extra}
       {[...boxes].sort((a, b) => Number(a.id === selected) - Number(b.id === selected)).map(({ id, box, label, shape, aspect }) => (
         <span key={id} className={`pc-box${id === selected ? ' on' : ''}${shape === 'circle' ? ' circle' : ''}`} style={pct(box)}
               onPointerDown={e => start(e, id, 'move', box)}>
@@ -209,15 +275,24 @@ export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, tone }:
         </span>
       ))}
       {draft && <span className="pc-box draft" style={pct(draft)} />}
+      {lasso && (
+        <svg className="pc-lasso" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+          <polyline points={lasso.map(p => p.join(',')).join(' ')} vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
     </div>
   )
 }
 
 /** Panneau des calques du moment. `flush` enregistre le brouillon avant un appel au serveur (modèle, IA). */
-export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLayerSel, onChange, flush, drawing, onDrawing, onAi, readOnly }: {
+export type Drawing = false | 'rect' | 'lasso'
+
+export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLayerSel, onChange, flush, drawing, onDrawing, onAi, readOnly,
+                               candidates, onCandidates, onPick }: {
   jobId: string; clip: Clip; ratio: number; t: number; templates: { id: string; label: string }[]
   layerSel: string | null; onLayerSel: (id: string | null) => void; onChange: (c: Composition) => void
-  flush: () => Promise<void>; drawing: boolean; onDrawing: (v: boolean) => void; onAi: () => void; readOnly?: boolean
+  flush: () => Promise<void>; drawing: Drawing; onDrawing: (v: Drawing) => void; onAi: () => void; readOnly?: boolean
+  candidates: api.Candidate[] | null; onCandidates: (c: api.Candidate[] | null) => void; onPick: (c: api.Candidate) => void
 }) {
   const run = useAdmin()
   const [busy, setBusy] = useState<string | null>(null)
@@ -242,13 +317,14 @@ export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLay
     const at = clamp(t, clip.start, clip.end)
     const r = await run(() => api.trackZone(jobId, { t: at, box: srcAt(l, at), start: clip.start, end: clip.end }))
     if (!r.points.length) { setErr('Élément introuvable sur ce moment : choisissez une zone plus nette.'); return }
-    const patch: Partial<Layer> = { track: { t: Math.round(at * 100) / 100, points: r.points }, src: srcAt(l, at) }
-    if (r.window && l.start == null && l.end == null && r.window[1] - r.window[0] < dur - 0.5) {
-      Object.assign(patch, { start: Math.round((r.window[0] - clip.start) * 100) / 100, end: Math.round((r.window[1] - clip.start) * 100) / 100,
-        enter: l.enter === 'cut' ? 'pop' : l.enter, exit: l.exit === 'cut' ? 'fade' : l.exit })
-      setNote(`Élément suivi, visible de ${fmtTime(r.window[0] - clip.start, true)} à ${fmtTime(r.window[1] - clip.start, true)} : le calque n’apparaît que là.`)
-    } else setNote('Élément suivi sur tout le moment.')
+    const [patch, msg] = trackPatch(l, r, at, srcAt(l, at), clip)
+    setNote(msg)
     setLayer(l.id, patch)
+  })
+  const scan = () => call('scan', async () => {
+    const r = await run(() => api.detect(jobId, { t: t >= clip.start && t <= clip.end ? t : null, start: clip.start, end: clip.end }))
+    onCandidates(r.items)
+    if (!r.items.length) setNote('Rien de net ne bouge dans ce moment : tracez la zone vous-même.')
   })
   const moveZ = (id: string, d: -1 | 1) => {
     if (!comp) return
@@ -289,12 +365,33 @@ export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLay
                    onChange={e => set({ background: { ...comp.background, color: e.target.value } })} />
           )}
         </div>
+        <div className="pc-detect">
+          <button type="button" className="btn btn-sm" disabled={!!busy || readOnly || layers.length >= 6} onClick={scan}>
+            <Icon name="eye" size={15} />{busy === 'scan' ? 'Analyse du mouvement…' : 'Repérer ce qui bouge'}
+          </button>
+          {candidates && candidates.length > 0 && (
+            <div className="pc-cands" role="list" aria-label="Éléments repérés">
+              {candidates.map((c, i) => (
+                <button key={i} type="button" role="listitem" className={`pc-cand pc-cand-${c.kind}`} onClick={() => onPick(c)}>
+                  <b className="small">{c.label}</b><span className="tiny muted">{fmtTime(c.t - clip.start, true)} · {Math.round(c.score * 100)} %</span>
+                </button>
+              ))}
+              <button type="button" className="linkbtn tiny" onClick={() => onCandidates(null)}>Masquer</button>
+            </div>
+          )}
+          {candidates && candidates.length > 0 && <span className="tiny muted">Touchez un élément (ici ou sur l’image) : il devient un calque suivi, montré seulement quand il est là.</span>}
+        </div>
         <div className="col pc-layers" style={{ gap: 4 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <span className="small"><b>Calques</b> <span className="muted">(le dernier passe devant ; sous-titres toujours au-dessus)</span></span>
-            <button type="button" className={`btn btn-sm${drawing ? ' btn-primary' : ''}`} disabled={layers.length >= 6} onClick={() => onDrawing(!drawing)}>
-              <Icon name="plus" size={15} />{drawing ? 'Tracez la zone sur l’image…' : 'Ajouter une zone'}
-            </button>
+            <span className="row-nw" style={{ gap: 6 }}>
+              <button type="button" className={`btn btn-sm${drawing === 'rect' ? ' btn-primary' : ''}`} disabled={layers.length >= 6 || readOnly} onClick={() => onDrawing(drawing === 'rect' ? false : 'rect')}>
+                <Icon name="plus" size={15} />{drawing === 'rect' ? 'Tracez…' : 'Rectangle'}
+              </button>
+              <button type="button" className={`btn btn-sm${drawing === 'lasso' ? ' btn-primary' : ''}`} disabled={layers.length >= 6 || readOnly} onClick={() => onDrawing(drawing === 'lasso' ? false : 'lasso')}>
+                <Icon name="edit" size={15} />{drawing === 'lasso' ? 'Détourez…' : 'Main levée'}
+              </button>
+            </span>
           </div>
           {[...layers].reverse().map(l => (
             <div key={l.id} className={`pc-layer${l.id === layerSel ? ' on' : ''}`} onClick={() => onLayerSel(l.id)}>
@@ -329,7 +426,10 @@ function LayerProps({ layer, dur, relNow, busy, onPatch, onTrack }: {
       <label className="field">Nom
         <input className="input" maxLength={40} value={layer.name} onChange={e => onPatch({ name: e.target.value })} />
       </label>
-      <Row label="Forme"><Seg label="Forme" value={layer.shape} options={SHAPES} onChange={shape => onPatch({ shape })} /></Row>
+      <Row label="Forme"><Seg label="Forme" value={layer.shape} options={layer.path?.length ? [...SHAPES, ['free', 'Détouré'] as [Shape, string]] : SHAPES} onChange={shape => onPatch({ shape })} /></Row>
+      <label className="field">Zoom <span className="field-hint">{(layer.zoom || 1).toFixed(2).replace('.', ',')}× {(layer.zoom || 1) > 1 ? '(resserré sur l’élément)' : (layer.zoom || 1) < 1 ? '(plus large)' : ''}</span>
+        <input type="range" min={0.5} max={4} step={0.05} value={layer.zoom || 1} onChange={e => onPatch({ zoom: Number(e.target.value) })} />
+      </label>
       <label className="row-nw" style={{ gap: 10 }}>
         <input type="checkbox" role="switch" className="nt-switch" checked={layer.border} onChange={e => onPatch({ border: e.target.checked })} />
         <span className="small">Bordure</span>
@@ -340,9 +440,15 @@ function LayerProps({ layer, dur, relNow, busy, onPatch, onTrack }: {
           <button type="button" className="btn btn-sm" disabled={busy} onClick={onTrack}>
             <Icon name="eye" size={15} />{busy ? 'Suivi en cours…' : layer.track ? 'Refaire le suivi ici' : 'Suivre cet élément'}
           </button>
-          {layer.track && <button type="button" className="btn btn-sm btn-ghost" onClick={() => onPatch({ track: null })}>Zone fixe</button>}
+          {layer.track && <button type="button" className="btn btn-sm btn-ghost" onClick={() => onPatch({ track: null, follow_size: false })}>Zone fixe</button>}
         </div>
-        <span className="field-hint">{layer.track ? `${layer.track.points.length} positions : la zone prise suit l’élément (moto, ballon, personne…).`
+        {layer.track && (layer.track.points[0]?.length ?? 0) >= 5 && (
+          <label className="row-nw" style={{ gap: 10 }}>
+            <input type="checkbox" role="switch" className="nt-switch" checked={!!layer.follow_size} onChange={e => onPatch({ follow_size: e.target.checked })} />
+            <span className="small">Suivre sa taille <span className="muted">(l’élément garde la même taille à l’écran quand il s’approche ou s’éloigne)</span></span>
+          </label>
+        )}
+        <span className="field-hint">{layer.track ? `${layer.track.points.length} positions${layer.track.quality != null ? `, fiabilité ${Math.round(layer.track.quality * 100)} %` : ''} : la zone prise suit l’élément (moto, ballon, personne…).`
           : 'Placez la zone sur l’élément à l’image en cours, puis « Suivre » : elle le suit sur tout le moment.'}</span>
       </div>
       <div className="field">Affichage

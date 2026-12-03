@@ -752,17 +752,24 @@ def _check_composition(c) -> dict:
         tr = l.get("track")
         track = None
         if isinstance(tr, dict) and tr.get("t") is not None:
-            pts = [[float(p[0]), _num(p[1]), _num(p[2])] for p in (tr.get("points") or [])[:2000] if isinstance(p, (list, tuple)) and len(p) >= 3]
+            from . import compose
+            pts = compose.clean_points(tr.get("points"))
             track = {"t": float(tr["t"]), "points": pts}
+            if isinstance(tr.get("quality"), (int, float)):
+                track["quality"] = _num(tr["quality"])
+            if tr.get("method"):
+                track["method"] = str(tr["method"])[:30]
         start, end = l.get("start"), l.get("end")
         out["layers"].append({
             "id": str(l.get("id") or f"l{i + 1}")[:12], "name": str(l.get("name") or f"Calque {i + 1}")[:40],
             "src": _box(l.get("src")), "dst": _box(l.get("dst")),
-            "shape": l.get("shape") if l.get("shape") in ("rect", "round", "circle") else "rect",
+            "shape": l.get("shape") if l.get("shape") in ("rect", "round", "circle", "free") else "rect",
             "border": bool(l.get("border")), "border_color": str(l.get("border_color") or "#ffffff")[:9],
             "track": track, "start": None if start is None else max(0.0, float(start)), "end": None if end is None else max(0.0, float(end)),
             "enter": l.get("enter") if l.get("enter") in ("cut", "fade", "slide", "pop") else "cut",
             "exit": l.get("exit") if l.get("exit") in ("cut", "fade", "slide", "pop") else "cut"})
+        from . import compose
+        out["layers"][-1].update(compose.layer_extras(l))   # forme (libre : contour vérifié), zoom, suivi de taille
     return out
 
 
@@ -787,6 +794,28 @@ async def track(job_id: str, body: TrackIn, user: User = Admin):
         raise _err(404, "Vidéo absente.")
     res = await asyncio.to_thread(reframe.track_object, video, body.start, body.end, body.t, _box(body.box))
     return res
+
+
+class DetectIn(BaseModel):
+    t: Optional[float] = Field(None, ge=0)
+    start: float = Field(..., ge=0)
+    end: float = Field(..., gt=0)
+
+
+@router.post("/jobs/{job_id}/detect")
+async def detect(job_id: str, body: DetectIn, user: User = Admin):
+    """Ce qui bouge vraiment dans le moment : visages, personnes, objets en mouvement (boîtes à l'instant où ils se
+    voient le mieux), pour en faire des calques suivis en un geste."""
+    from . import pipeline, reframe
+    _job_or_404(job_id)
+    if body.end - body.start > 180:
+        raise _err(422, "Repérage : 3 minutes au plus.")
+    d = store.job_dir(job_id)
+    video = d / "proxy.mp4" if (d / "proxy.mp4").exists() else pipeline.source_file(d)
+    if not video:
+        raise _err(404, "Vidéo absente.")
+    items = await asyncio.to_thread(reframe.detect_candidates, video, body.start, body.end, body.t)
+    return {"items": items}
 
 
 @router.get("/templates")

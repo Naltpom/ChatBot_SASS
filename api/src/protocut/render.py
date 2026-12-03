@@ -134,12 +134,24 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
     cw = words_between(words, start, end)
     (out_dir / "sub.ass").write_text(subtitles.build_ass(cw, start, end, style, clip.get("hook") or "", placement(clip)), "utf-8")
     progress(0.05, "Cadrage")
-    vf, shots, extra = frame_graph(layout, src, start, end, media, clip, out_dir)
-    graph = f"{vf};[v0]subtitles=filename=sub.ass:fontsdir={config.FONTS_DIR}[vs]"
-    # -ss et -t avant -i : lecture rapide jusqu'au début, et seulement la durée du clip.
-    args = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src), *extra, "-filter_complex", graph,
-            "-map", "[vs]", *_audio(media), *ENC, "-movflags", "+faststart", "clip.mp4"]
-    run_ffmpeg(args, dur, lambda p: progress(0.15 + 0.8 * p, "Rendu"), cwd=out_dir)
+    def attempt(c: dict) -> list:
+        vf, shots, extra = frame_graph(layout, src, start, end, media, c, out_dir)
+        graph = f"{vf};[v0]subtitles=filename=sub.ass:fontsdir={config.FONTS_DIR}[vs]"
+        # -ss et -t avant -i : lecture rapide jusqu'au début, et seulement la durée du clip.
+        args = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src), *extra, "-filter_complex", graph,
+                "-map", "[vs]", *_audio(media), *ENC, "-movflags", "+faststart", "clip.mp4"]
+        run_ffmpeg(args, dur, lambda p: progress(0.15 + 0.8 * p, "Rendu"), cwd=out_dir)
+        return shots
+
+    try:
+        shots = attempt(clip)
+    except RenderError:
+        # Suivi de taille (zoompan) refusé par cet ffmpeg : même montage, zone de taille fixe, plutôt qu'un clip raté.
+        layers = (clip.get("composition") or {}).get("layers") or []
+        if layout != "compose" or not any(l.get("follow_size") for l in layers):
+            raise
+        comp = {**clip["composition"], "layers": [{**l, "follow_size": False} for l in layers]}
+        shots = attempt({**clip, "composition": comp})
     progress(0.96, "Affiche")
     subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{min(1.2, dur / 2):.2f}", "-i", "clip.mp4",
                     "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "4", "poster.jpg"], cwd=out_dir, check=False)

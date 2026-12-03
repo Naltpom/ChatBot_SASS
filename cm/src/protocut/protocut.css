@@ -336,3 +336,19 @@ video.pc-vertical:fullscreen, video.pc-vertical:-webkit-full-screen { object-fit
 .pc-check-ico { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 800; color: #fff; background: var(--ok); margin-top: 1px; }
 .pc-check.ko .pc-check-ico { background: var(--warn); }
 .pc-check-pts { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Main levée et éléments repérés */
+.pc-lasso { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pc-lasso polyline { fill: rgb(255 255 255 / 14%); stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; }
+.pc-detect { display: flex; flex-direction: column; gap: 8px; }
+.pc-detect > .btn { align-self: flex-start; }
+.pc-cands { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pc-cand { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.pc-cand:hover { border-color: var(--primary); }
+.pc-cand-box { position: absolute; z-index: 4; padding: 0; border: 2px solid #34d399; border-radius: 6px; background: rgb(52 211 153 / 12%);
+  cursor: pointer; pointer-events: auto; animation: pc-cand .9s ease-in-out infinite alternate; }
+.pc-cand-box b { position: absolute; left: -2px; top: -22px; padding: 2px 7px; border-radius: 6px; background: #059669; color: #fff; font-size: 11px; white-space: nowrap; }
+.pc-cand-box.pc-cand-face { border-color: #fbbf24; background: rgb(251 191 36 / 12%); } .pc-cand-box.pc-cand-face b { background: #d97706; }
+.pc-cand-box.pc-cand-person { border-color: #60a5fa; background: rgb(96 165 250 / 12%); } .pc-cand-box.pc-cand-person b { background: #2563eb; }
+@keyframes pc-cand { to { box-shadow: 0 0 0 4px rgb(255 255 255 / 25%); } }
+@media (prefers-reduced-motion: reduce) { .pc-cand-box { animation: none; } }
