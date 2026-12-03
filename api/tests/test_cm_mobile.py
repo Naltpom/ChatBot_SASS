@@ -522,3 +522,62 @@ async def test_identity_prefilled_from_account_name(pg_session, cmenv):
         assert (r["done"], r["first_name"], r["last_name"]) == (False, "Nathan", "Provost Martin")
         r = (await c.as_(plain).get("/api/cm/mobile/identity")).json()
         assert (r["first_name"], r["last_name"]) == (None, None)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_step_up_gives_the_phone_an_mfa_session_for_admin(pg_session, cmenv, monkeypatch):
+    """Administration depuis l'app : la session du téléphone n'a pas la marque `mfa` (403 `twofa_session_required`) ;
+    POST /api/cm/mobile/step-up avec le défi de /api/auth/2fa/step-up et le code la lui donne pour une heure,
+    et le renouvellement suivant (/refresh) la retire."""
+    import pyotp
+    from src.services import twofa_service as tf
+    from src.services.crypto import encrypt_secret
+
+    secret = tf.new_totp_secret()
+    boss = await _user(pg_session, "boss@t.dev", is_superadmin=True, totp_enabled=True, totp_secret=encrypt_secret(secret))
+    other = await _user(pg_session, "o@t.dev", is_superadmin=True, totp_enabled=True, totp_secret=encrypt_secret(tf.new_totp_secret()))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        token = (await c.as_(boss).post("/api/cm/mobile/devices", json={"name": "Pixel"})).json()["refresh_token"]
+        c.http.cookies.clear()
+        session = (await c.http.post("/api/cm/mobile/refresh", json={"refresh_token": token})).json()["session"]
+        monkeypatch.setattr(settings, "ENV", "production")
+        monkeypatch.setattr(settings, "TWOFA_ENFORCE_ADMIN", True)
+        phone = {AUTH_COOKIE_NAME: session}
+
+        r = await c.http.get("/api/cm/admin", cookies=phone)
+        assert r.status_code == 403 and r.json()["detail"] == "twofa_session_required"
+        ch = (await c.http.post("/api/auth/2fa/step-up", cookies=phone)).json()["challenge"]
+
+        # Mauvais code : refusé ; le défi d'un autre compte : refusé ; une session du site : refusée.
+        r = await c.http.post("/api/cm/mobile/step-up", cookies=phone, json={"challenge": ch, "method": "totp", "code": "000000"})
+        assert r.status_code == 401
+        c.http.cookies.clear()
+        other_ch = (await c.as_(other).post("/api/auth/2fa/step-up")).json()["challenge"]
+        c.http.cookies.clear()
+        r = await c.http.post("/api/cm/mobile/step-up", cookies=phone,
+                              json={"challenge": other_ch, "method": "totp", "code": pyotp.TOTP(secret).now()})
+        assert r.status_code == 401
+        r = await c.as_(boss).post("/api/cm/mobile/step-up", json={"challenge": ch, "method": "totp", "code": pyotp.TOTP(secret).now()})
+        assert r.status_code == 400
+        c.http.cookies.clear()
+
+        r = await c.http.post("/api/cm/mobile/step-up", cookies=phone,
+                              json={"challenge": ch, "method": "totp", "code": pyotp.TOTP(secret).now()})
+        assert r.status_code == 200, r.text
+        verified = r.json()["session"]
+        assert r.json()["expires_in"] == 3600
+        assert (await c.http.get("/api/cm/admin", cookies={AUTH_COOKIE_NAME: verified})).status_code == 200
+        # Défi à usage unique.
+        r = await c.http.post("/api/cm/mobile/step-up", cookies=phone,
+                              json={"challenge": ch, "method": "totp", "code": pyotp.TOTP(secret).now()})
+        assert r.status_code == 401
+
+        # Renouvelée : plus de marque `mfa`.
+        fresh = (await c.http.post("/api/cm/mobile/refresh", json={"refresh_token": token})).json()["session"]
+        r = await c.http.get("/api/cm/admin", cookies={AUTH_COOKIE_NAME: fresh})
+        assert r.status_code == 403 and r.json()["detail"] == "twofa_session_required"
+        # Téléphone déconnecté : la session vérifiée tombe aussi.
+        await c.http.post("/api/cm/mobile/logout", json={"refresh_token": token})
+        assert (await c.http.get("/api/cm/admin", cookies={AUTH_COOKIE_NAME: verified})).status_code == 401

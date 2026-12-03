@@ -87,6 +87,12 @@ async function refresh(): Promise<string> {
   return body.session
 }
 
+/** Session re-vérifiée par le second facteur (administration : POST /api/cm/mobile/step-up) : elle remplace la
+ *  session courante jusqu'à son expiration ; le renouvellement suivant rend une session ordinaire. */
+export function setVerifiedSession(token: string, expiresIn: number) {
+  session = { token, until: Date.now() + expiresIn * 1000 }
+}
+
 /** Cookie de session valide (renouvelé si besoin, une seule requête à la fois). */
 export async function sessionCookie(force = false): Promise<string> {
   if (!force && session && sessionIsFresh(session.until, Date.now())) return session.token

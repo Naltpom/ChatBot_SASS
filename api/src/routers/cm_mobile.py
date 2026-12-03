@@ -18,6 +18,9 @@ Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes qu
 2. `POST /refresh {refresh_token}` → `{session, expires_in}` : un cookie de session d'une heure
    (envoyé par l'app dans l'en-tête Cookie). Il porte l'identifiant de l'appareil (`did`) : révoquer
    l'appareil le refuse aussitôt (services/auth_sessions.check_session).
+2 bis. `POST /step-up {challenge, method: totp|recovery|biometric, code? | key_id+secret?}` (session du téléphone) :
+   re-vérification exigée par l'administration de cm (403 `twofa_session_required`) ; défi de POST
+   /api/auth/2fa/step-up, rend `{session, expires_in}` avec la marque `mfa` pour une heure.
 3. `POST /logout {refresh_token}` : révoque l'appareil. `GET /devices` / `DELETE /devices/{id}` :
    ses appareils (depuis le site ou l'app).
 4. `PUT /push {refresh_token, push_token?, prefs?, locale?, receive?}` : jeton de notifications Expo de ce
@@ -29,13 +32,14 @@ Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes qu
 """
 import base64
 import hashlib
+import hmac
 import html
 import re
 import secrets
 import time
 import uuid
 from datetime import timedelta
-from typing import Optional
+from typing import Literal, Optional
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
@@ -89,8 +93,13 @@ def _client_ip(request: Request) -> str:
         request.client.host if request.client else "?")
 
 
-def _session_token(user_id: int, device_id: int) -> str:
-    return _encode({"sub": str(user_id), "scope": "dashboard", "via": "mobile", "did": device_id}, SESSION_TTL)
+def _session_token(user_id: int, device_id: int, mfa: bool = False) -> str:
+    """Session d'une heure du téléphone. `mfa` : seulement après une re-vérification (POST /step-up) ; le
+    renouvellement suivant (/refresh) rend une session sans `mfa`, l'administration redemande alors le facteur."""
+    claims = {"sub": str(user_id), "scope": "dashboard", "via": "mobile", "did": device_id}
+    if mfa:
+        claims["mfa"] = True
+    return _encode(claims, SESSION_TTL)
 
 
 def _user_out(user: User) -> dict:
@@ -392,6 +401,59 @@ async def refresh(body: RefreshIn, request: Request, db: AsyncSession = Depends(
     await db.execute(delete(CmPushEvent).where(CmPushEvent.kind == "idle", CmPushEvent.ref_id == dev.id))
     await db.commit()
     return {"session": _session_token(user.id, dev.id), "expires_in": int(SESSION_TTL.total_seconds()), "user": _user_out(user)}
+
+
+class StepUpIn(BaseModel):
+    challenge: str = Field(..., max_length=4000)
+    method: Literal["totp", "recovery", "biometric"]
+    code: Optional[str] = Field(None, max_length=64)
+    key_id: Optional[int] = None
+    secret: Optional[str] = Field(None, max_length=200)
+
+
+@router.post("/step-up")
+async def step_up(body: StepUpIn, request: Request, db: AsyncSession = Depends(get_db),
+                  user: User = Depends(get_current_user)):
+    """Re-vérification depuis l'app (administration de cm : 403 `twofa_session_required`). Comme sur le site : défi
+    de POST /api/auth/2fa/step-up, puis le second facteur (code de l'application, code de secours ou empreinte de ce
+    téléphone) ; mêmes garde-fous que /api/auth/2fa/login/* (limite par adresse, plafond par défi, usage unique).
+    Rend une session `mfa` pour ce téléphone, valable une heure (le renouvellement suivant ne l'est plus)."""
+    from src.models.cm_mobile import CmBiometricKey
+    from src.routers.twofa import (
+        _consume_challenge, _enforce_2fa_verify, _reset_2fa_counters, _user_by_challenge,
+    )
+    from src.services import twofa_service as tf
+    from src.services.crypto import decrypt_secret
+
+    claims = auth_sessions.session_claims(request) or {}
+    did = claims.get("did")
+    if claims.get("via") != "mobile" or not did:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Réservé à l'application mobile.")
+    owner, challenge_key = await _user_by_challenge(db, body.challenge)
+    if owner.id != user.id:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Challenge 2FA déjà utilisé ou expiré.")
+    await _enforce_2fa_verify(request, user.id, challenge_key)
+    key = None
+    if body.method == "totp":
+        secret = decrypt_secret(user.totp_secret)
+        if not (user.totp_enabled and secret and tf.verify_totp(secret, body.code or "")):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code invalide.")
+    elif body.method == "recovery":
+        matched, remaining = tf.consume_recovery_code(user.twofa_recovery, body.code or "")
+        if not matched:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code de secours invalide.")
+        user.twofa_recovery = remaining
+    else:
+        key = await db.get(CmBiometricKey, body.key_id) if body.key_id else None
+        if not (key is not None and key.user_id == user.id and key.revoked_at is None and body.secret
+                and hmac.compare_digest(key.secret_hash, hashlib.sha256(body.secret.encode()).hexdigest())):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Empreinte non reconnue pour ce compte : réactivez-la dans Réglages.")
+    await _consume_challenge(challenge_key)
+    await _reset_2fa_counters(request, user.id, challenge_key)
+    if key is not None:
+        key.last_used_at = utcnow()
+    await db.commit()
+    return {"session": _session_token(user.id, int(did), mfa=True), "expires_in": int(SESSION_TTL.total_seconds())}
 
 
 @router.post("/logout")
