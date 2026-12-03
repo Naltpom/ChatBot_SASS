@@ -27,7 +27,7 @@ import logging
 import shutil
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Callable, Optional
 
 from sqlalchemy import delete, func, select, update
@@ -661,36 +661,6 @@ def _share_to_ig_notice(t: CmTarget, acc: ThreadsAccount, status: Optional[str])
         t.notice = th.ERROR_MESSAGES["share_ig_failed"]
 
 
-# Après un envoi à threads_publish sans réponse claire : délai avant de réessayer, si la publication n'est pas en ligne.
-THREADS_REPUBLISH_AFTER = timedelta(minutes=5)
-
-
-def _ambiguous(e) -> bool:
-    """Erreur après laquelle la publication est peut-être en ligne quand même (délai, 5xx, réponse illisible)."""
-    return e.code in ("network", "invalid_response") or e.transient or (e.http_status or 0) >= 500
-
-
-def _publish_attempt(t: CmTarget) -> Optional[datetime]:
-    return cm._parse_time((t.options or {}).get("publish_attempted_at"))
-
-
-async def _threads_online(token: str, acc: ThreadsAccount, t: CmTarget) -> bool:
-    """Publication déjà en ligne (même texte, depuis l'envoi) : on la reprend au lieu de republier."""
-    o = t.options or {}
-    text = (o.get("text") or "").strip()
-    since = (_publish_attempt(t) or t.updated_at or utcnow()) - timedelta(minutes=10)
-    try:
-        items = await th.recent_media(token, acc.threads_user_id, limit=10)
-    except th.ThreadsError:
-        return False
-    for m in items:
-        when = cm._parse_time(m.get("timestamp"))
-        if (m.get("text") or "").strip() == text and when and when >= since:
-            t.external_id, t.url = str(m.get("id")), m.get("permalink")
-            return True
-    return False
-
-
 async def _follow_threads(db: AsyncSession, t: CmTarget, post: Optional[CmPost], now) -> None:
     if not t.ig_container_id and (t.options or {}).get("children"):
         acc = await db.get(ThreadsAccount, t.account_id)
@@ -718,35 +688,10 @@ async def _follow_threads(db: AsyncSession, t: CmTarget, post: Optional[CmPost],
         return
     try:
         token = await th.valid_token(db, acc)
-        attempted = _publish_attempt(t)
-        if attempted and await _threads_online(token, acc, t):
-            # Envoi précédent sans réponse claire, mais la publication est en ligne.
-            await _record_published(db, t, post)
-            return
-        try:
-            st = await th.container_status(token, t.ig_container_id)
-        except th.ThreadsError as e:
-            # Conteneur introuvable après un envoi : publié (conteneur consommé) ou abandonné.
-            if attempted and not e.transient and e.code != "invalid_token":
-                fail_target(t, "publish_unconfirmed", "Threads n'a pas confirmé la publication. Vérifiez le profil "
-                            "avant de la relancer.")
-                return
-            raise
+        st = await th.container_status(token, t.ig_container_id)
         code = st.get("status")
         if code == "FINISHED":
-            if attempted and now - attempted < THREADS_REPUBLISH_AFTER:
-                return        # envoi précédent peut-être encore en cours chez Threads : pas de second envoi
-            t.options = {**(t.options or {}), "publish_attempted_at": cm.iso(now)}
-            await db.commit()
-            try:
-                res = await th.publish(token, acc.threads_user_id, t.ig_container_id)
-            except th.ThreadsError as e:
-                if _ambiguous(e) and e.code != "invalid_token":
-                    logger.info("cm : publication Threads de la cible %s sans réponse claire (%s)", t.id, e.log_ref())
-                    if await _threads_online(token, acc, t):
-                        await _record_published(db, t, post)
-                    return
-                raise
+            res = await th.publish(token, acc.threads_user_id, t.ig_container_id)
             media_id = res["id"]
             t.external_id = media_id
             _share_to_ig_notice(t, acc, res.get("crossreshare_to_ig_status"))
@@ -756,8 +701,6 @@ async def _follow_threads(db: AsyncSession, t: CmTarget, post: Optional[CmPost],
                 pass
             await _record_published(db, t, post)
         elif code == "PUBLISHED":
-            if not t.external_id:
-                await _threads_online(token, acc, t)
             await _record_published(db, t, post)
         elif code == "ERROR":
             fail_target(t, "container_error", th.ERROR_MESSAGES["container_error"]

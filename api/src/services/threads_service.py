@@ -247,15 +247,10 @@ async def container_status(token: str, container_id: str) -> dict:
     return await _request("GET", _graph(f"/{container_id}"), token=token, params={"fields": "status,error_message"})
 
 
-PUBLISH_TIMEOUT = 120      # avec le partage en story Instagram, Threads met parfois plus d'une minute à répondre
-
-
 async def publish(token: str, user_id: str, container_id: str) -> dict:
-    """Publication d'un conteneur prêt : {id, crossreshare_to_ig_status?} (SUCCESS | FAILED si partage demandé).
-    Une erreur (délai, HTTP 5xx, réponse non JSON) ne veut pas dire « pas publié » : Threads publie parfois quand
-    même. L'appelant vérifie les dernières publications avant de réessayer (sinon doublon et story en double)."""
+    """Publication d'un conteneur prêt : {id, crossreshare_to_ig_status?} (SUCCESS | FAILED si partage demandé)."""
     body = await _request("POST", _graph(f"/{user_id}/threads_publish"), token=token,
-                          data={"creation_id": container_id}, timeout=PUBLISH_TIMEOUT)
+                          data={"creation_id": container_id})
     if not body.get("id"):
         raise ThreadsError("invalid_response", "Identifiant de publication absent")
     return {**body, "id": str(body["id"])}
