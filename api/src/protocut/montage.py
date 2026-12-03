@@ -124,8 +124,9 @@ def snap_face(src: dict, dst: dict, face_boxes: list[list[float]], ratio: float)
 
 
 def propose(api_key: str, model: str, effort: str, source: dict, clip: dict, transcript: str,
-            images: list[tuple[float, bytes]], face_list: list, ratio: float, templates: list[dict]) -> tuple[dict, dict]:
-    """Appelle Claude ; rend (montage brut validé, usage)."""
+            images: list[tuple[float, bytes]], face_list: list, ratio: float, templates: list[dict],
+            instructions: str = "") -> tuple[dict, dict]:
+    """Appelle Claude ; rend (montage brut validé, usage). `instructions` : souhait de l'utilisateur, prioritaire."""
     import anthropic
     from .costs import usage_of
 
@@ -140,6 +141,8 @@ def propose(api_key: str, model: str, effort: str, source: dict, clip: dict, tra
         f"Moment : {clip['end'] - clip['start']:.1f} s. Titre : {clip.get('title') or ''}.",
         "Modèles : " + "; ".join(f"{t['id']} = {t['label']}" for t in templates) + ".",
         "Ce qui est dit : " + (transcript[:2500] or "(rien)"),
+        *([f"Consigne de l'utilisateur (prioritaire, à suivre si l'image le permet) : {instructions.strip()[:800]}"]
+          if instructions and instructions.strip() else []),
         "Compose le montage vertical de ce moment."])})
     client = anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=300)
     kwargs: dict = dict(model=model, max_tokens=8000, system=SYSTEM, messages=[{"role": "user", "content": content}],
@@ -216,7 +219,7 @@ def fill_tracks(composition: dict, video: Path, clip: dict) -> dict:
 
 
 def for_clip(api_key: str, model: str, effort: str, job: dict, clip: dict, video: Path, words: list[dict],
-             templates: list[dict]) -> tuple[dict, dict]:
+             templates: list[dict], instructions: str = "") -> tuple[dict, dict]:
     """Montage complet d'un moment : images, visages, Claude, recalage, suivis. Rend (composition, usage)."""
     ratio = (job.get("media") or {}).get("width", 16) / max((job.get("media") or {}).get("height", 9), 1)
     images = frames(video, clip["start"], clip["end"])
@@ -224,7 +227,7 @@ def for_clip(api_key: str, model: str, effort: str, job: dict, clip: dict, video
         raise AnalyzeError("Images du moment illisibles.")
     face_list = faces(images)
     text = " ".join(w["w"] for w in words if clip["start"] <= w["s"] <= clip["end"])
-    raw, usage = propose(api_key, model, effort, job["source"], clip, text, images, face_list, ratio, templates)
+    raw, usage = propose(api_key, model, effort, job["source"], clip, text, images, face_list, ratio, templates, instructions)
     comp = to_composition(raw, clip, face_list, ratio)
     return fill_tracks(comp, video, clip), usage
 

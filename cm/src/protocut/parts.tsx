@@ -1,10 +1,12 @@
 // Proto Cut : pièces partagées par l'accueil et la page d'un projet (courbe d'audience, réglages d'un découpage,
 // fiche d'une vidéo, rafraîchissement).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Seg } from '../components/ui'
+import { useNavigate } from 'react-router-dom'
+import { giveToComposer } from '../composer/handoff'
+import { Icon, Seg } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
-import { suggest, type Clip, type CostSummary, type Layout, type Options, type Source, type Style, type SuggestCost } from './api'
-import { DURATIONS, LAYOUT_LABEL, MODEL_LABEL, SAFE_ZONES, STYLE_LABEL, autoClips, captionHits, fmtUsd, type Platform9x16, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel } from './logic'
+import { fileUrl, suggest, type Clip, type CostSummary, type Layout, type Options, type Source, type Style, type SuggestCost } from './api'
+import { DURATIONS, LAYOUT_LABEL, MODEL_LABEL, SAFE_ZONES, STYLE_LABEL, autoClips, captionHits, fmtUsd, type Platform9x16, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, postText } from './logic'
 
 /** Rappelle `fn` toutes les `ms` tant que `active` (et l'onglet visible). */
 export function usePoll(fn: () => void, active: boolean, ms = 2000) {
@@ -83,10 +85,28 @@ export function OptionsForm({ value, onChange, withInstructions = true, duration
   const di = durationIndex(value.min_sec, value.max_sec)
   return (
     <div className="col" style={{ gap: 14 }}>
+      {withInstructions && (
+        <div className="col" style={{ gap: 8 }}>
+          <span className="pc-label">Ce que fait l’IA</span>
+          <div className="pc-modes" role="radiogroup" aria-label="Ce que fait l’IA">
+            {([['ai', 'Clips + montage', 'Chaque clip arrive monté (calques, tête, élément suivi), noté et prêt à valider.'],
+               ['simple', 'Clips seulement', 'Les meilleurs moments, cadrés simplement ; montage par l’IA à la demande, clip par clip.']] as const).map(([k, title, text]) => (
+              <button key={k} type="button" role="radio" aria-checked={(value.montage || 'ai') === k} className="pc-mode" onClick={() => set({ montage: k })}>
+                <b className="small">{title}</b><span className="tiny muted">{text}</span>
+              </button>
+            ))}
+          </div>
+          {(value.montage || 'ai') === 'ai' && (
+            <label className="field">Consigne de montage <span className="field-hint">Facultatif, pour tous les clips. Ex. : « tête en rond dans un coin, jeu en plein écran ».</span>
+              <input className="input" maxLength={800} value={value.montage_instructions || ''} onChange={e => set({ montage_instructions: e.target.value })} />
+            </label>
+          )}
+        </div>
+      )}
       <label className="row-nw" style={{ gap: 10 }}>
         <input type="checkbox" role="switch" className="nt-switch" checked={value.review ?? true} onChange={e => set({ review: e.target.checked })} />
         <span className="small"><b>Je valide les moments avant le rendu</b><br /><span className="muted">{value.review ?? true
-          ? 'Arrêt sur l’éditeur : frise, durées, cadrage, sous-titres ; rendu seulement après validation.'
+          ? 'Revue clip par clip dans le studio : vous validez, modifiez ou supprimez chaque clip ; il est créé dès qu’il est validé.'
           : 'Tout automatique : les clips sont rendus directement.'}</span></span>
       </label>
       <div className="field">Nombre de clips
@@ -230,5 +250,31 @@ export function PlacementFrame({ value, onChange }: {
         <span className="tiny muted">Zones approximatives (les applis les changent de temps en temps). Réglable aussi clip par clip dans l’éditeur.</span>
       </div>
     </div>
+  )
+}
+
+/** Ouvre le clip créé dans « Nouvelle publication » (comptes et heure choisis là-bas). */
+export function ScheduleButton({ job, clip, disabled }: { job: { id: string }; clip: Clip; disabled: boolean }) {
+  const nav = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const go = async () => {
+    setBusy(true); setErr('')
+    try {
+      const r = await fetch(fileUrl(job.id, clip.id, 'clip.mp4', clip.rendered_at), { credentials: 'same-origin' })
+      if (!r.ok) throw new Error(`Clip indisponible (${r.status})`)
+      const name = `${(clip.title || 'clip').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'clip'}.mp4`
+      giveToComposer({ file: new File([await r.blob()], name, { type: 'video/mp4' }), title: clip.title || 'Clip',
+                       caption: postText(clip.caption || '', clip.hashtags || []) })
+      nav('/nouvelle?depuis=proto-cut')
+    } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-sm" disabled={disabled || busy} onClick={go} title="Ouvrir dans « Nouvelle publication » pour choisir les comptes et l’heure">
+        <Icon name="calendar" size={16} />{busy ? 'Préparation…' : 'Programmer'}
+      </button>
+      {err && <span className="tiny field-err">{err}</span>}
+    </>
   )
 }

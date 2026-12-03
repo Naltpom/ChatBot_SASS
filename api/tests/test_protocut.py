@@ -27,6 +27,7 @@ def pc(tmp_path, monkeypatch):
         pass
     launched = Calls()
     monkeypatch.setattr(pipeline, "launch", lambda job_id, mode="full", message="": launched.append((job_id, mode)))
+    monkeypatch.setattr(pipeline, "launch_review", lambda job_id: launched.append((job_id, "review-render")))
     notices = []
     monkeypatch.setattr(notify, "send", lambda job, event, detail="", wait=False: notices.append((job.get("id"), event, job.get("owner_user_id"))))
     launched.notices = notices
@@ -445,7 +446,8 @@ async def test_review_editor_draft_and_finalize(pc):
         assert (await c.post(f"{BASE}/jobs/{jid}/finalize", json=bad)).status_code == 422  # validation : il la faut
         assert (await c.put(f"{BASE}/jobs/{jid}/draft", json={"clips": [{"start": 290, "end": 400}]})).status_code == 422
         r = await c.post(f"{BASE}/jobs/{jid}/finalize", json=body)
-        assert r.status_code == 200 and pc[-1] == (jid, "finalize")
+        assert r.status_code == 200 and pc[-1] == (jid, "review-render")
+        assert r.json()["status"] == "review" and all(x["status"] == "todo" for x in r.json()["clips"])
         store.patch_job(jid, status="queued", heartbeat=store.now())         # ce que fait le vrai lancement
         assert (await c.put(f"{BASE}/jobs/{jid}/draft", json=body)).status_code == 409   # plus en validation
         store.update_job(jid, lambda j: j.update(status="done", steps={**j["steps"], "transcribe": {"status": "done", "progress": 1}}))
@@ -519,7 +521,7 @@ async def test_composition_saved_checked_and_ai_montage(pc, monkeypatch):
         assert (await c.post(f"{BASE}/jobs/{jid}/clips/c1/montage")).status_code == 409
         await c.put(f"{BASE}/settings", json={"anthropic_key": "sk-ant-test-0123456789"})
         calls = []
-        def fake_for_clip(key, model, effort, job, clip, video, words, templates):
+        def fake_for_clip(key, model, effort, job, clip, video, words, templates, instructions=""):
             calls.append((key, model, clip["id"]))
             return LAYERED, {"model": model, "input_tokens": 1000, "output_tokens": 100, "cache_read": 0, "cache_write": 0, "usd": 0.003}
         monkeypatch.setattr(montage, "for_clip", fake_for_clip)
@@ -541,7 +543,7 @@ def test_pipeline_montage_per_clip(pc, monkeypatch):
         {"id": "c1", "start": 0, "end": 30, "layout": "auto"}, {"id": "c2", "start": 40, "end": 70, "layout": "auto"}]))
     (store.job_dir(jid) / "proxy.mp4").write_bytes(b"x")
 
-    def fake(key, model, effort, job, clip, video, words, templates):
+    def fake(key, model, effort, job, clip, video, words, templates, instructions=""):
         if clip["id"] == "c2":
             raise RuntimeError("raté")
         return LAYERED, {"model": model, "input_tokens": 10, "output_tokens": 10, "cache_read": 0, "cache_write": 0, "usd": 0.0}
@@ -554,3 +556,40 @@ def test_pipeline_montage_per_clip(pc, monkeypatch):
     store.update_job(jid, lambda j: j["clips"][0].pop("composition"))
     pipeline.step_montage(pipeline.Job(jid))
     assert not store.raw_job(jid)["clips"][0].get("composition")
+
+
+@pytest.mark.asyncio
+async def test_validate_clip_by_clip_keeps_editor_open(pc, monkeypatch):
+    """Validation clip par clip : le clip validé est créé seul, l'éditeur reste ouvert, l'enregistrement automatique ne
+    touche plus à un clip en rendu ; le projet passe « terminé » quand plus rien n'attend."""
+    from src.protocut import pipeline, store
+    job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 300, "title": "V"}, {"review": True})
+    jid = job["id"]
+    store.update_job(jid, lambda j: j.update(status="review", clips=[
+        {"id": "c1", "start": 10, "end": 40, "title": "Un", "status": "draft", "scores": {"hook": 80}},
+        {"id": "c2", "start": 100, "end": 130, "title": "Deux", "status": "draft"}]))
+    async with _client() as c:
+        r = await c.post(f"{BASE}/jobs/{jid}/clips/c1/validate", json={"clip": {"start": 11, "end": 40, "hook": "Ha"}})
+        assert r.status_code == 200, r.text
+        j = r.json()
+        c1, c2 = j["clips"]
+        assert j["status"] == "review" and c1["status"] == "todo" and c1["start"] == 11 and c1["scores"] == {"hook": 80}
+        assert c2["status"] == "draft" and pc[-1] == (jid, "review-render") and j["render_active"]
+        # Validé une 2e fois pendant le rendu : pas de 2e processus.
+        n = len(pc)
+        await c.post(f"{BASE}/jobs/{jid}/clips/c2/validate", json={"clip": {"start": 100, "end": 130}})
+        assert len(pc) == n
+        # L'éditeur (état ancien) enregistre : les clips validés ne bougent pas et ne disparaissent pas.
+        r = await c.put(f"{BASE}/jobs/{jid}/draft", json={"clips": [{"id": "c1", "start": 5, "end": 40}]})
+        assert [(x["id"], x["status"], x["start"]) for x in r.json()["clips"]] == [("c1", "todo", 11), ("c2", "todo", 100)]
+    rendered = []
+
+    def fake_render(job, only=None):
+        rendered.append(only)
+        job.update(lambda j: [x.update(status="done", rendered_at=1) for x in j["clips"] if x["id"] == only])
+    monkeypatch.setattr(pipeline, "step_render", fake_render)
+    sent = []
+    monkeypatch.setattr(pipeline.notify, "send", lambda job, event, detail="", wait=False: sent.append(event))
+    pipeline.run_review(jid)
+    j = store.raw_job(jid)
+    assert rendered == ["c1", "c2"] and j["status"] == "done" and not j["render_active"] and sent == ["done"]
