@@ -187,8 +187,8 @@ function Shell() {
           Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. Liste d'attente : mode visiteur.
           Bulle en bas à droite, avec une info-bulle ; jamais par-dessus la barre d'onglets ni une fenêtre. */}
       {/* Accord pour les cookies de mesure : pas pendant le questionnaire de la liste d'attente ni sur un retour de
-          connexion (la mesure y reste anonyme). */}
-      {mode === 'app' && !/\/callback$/.test(pathname) && <ConsentBanner />}
+          connexion (la mesure y reste anonyme), ni sur /privacy (le même choix y est déjà, section #cookies). */}
+      {mode === 'app' && !/\/callback$/.test(pathname) && pathname !== '/privacy' && <ConsentBanner />}
       {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
     </>
   )
