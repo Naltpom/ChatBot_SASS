@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmKeywordSend, CmVideo, InstagramAccount
 from src.services import cm_inbox as inbox
+from src.services import platforms
 from src.services import cm_keywords as kw
 from src.services import cm_push
 from src.services import facebook_service as fb
@@ -56,9 +57,11 @@ class FakeComments:
         self.by_media: dict[str, list[dict]] = {}
         self.calls: list[str] = []
         self.fail: dict[str, Exception] = {}
+        self.deep: dict[str, bool] = {}          # dernière lecture : toutes les pages (True) ou la première (False)
 
-    async def __call__(self, token, media_id, limit=50, max_items=ig.COMMENTS_MAX):
+    async def __call__(self, token, media_id, limit=50, max_items=None):
         self.calls.append(media_id)
+        self.deep[media_id] = max_items is not None
         if media_id in self.fail:
             raise self.fail[media_id]
         return list(self.by_media.get(media_id, []))
@@ -106,12 +109,14 @@ async def test_gap_videos_beyond_recent_window_are_reread_and_converge(pg_sessio
     # Sans `gaps` (webhook Instagram) : rien que les 15 récents, comme avant.
     await inbox.sync_account(pg_session, "instagram", acc)
     assert len(fake.calls) == 15 and not any(c.startswith("old") for c in fake.calls)
+    assert not any(fake.deep.values())                  # vidéos récentes : la première page seulement (1 appel)
 
     # Passage planifié : les 2 plus grands écarts d'abord, le reste reporté.
     fake.calls.clear()
     acc = await pg_session.get(InstagramAccount, acc_id)
     await inbox.sync_account(pg_session, "instagram", acc, gaps=True)
     assert [c for c in fake.calls if c.startswith("old")] == ["old4", "old3"]
+    assert fake.deep["old4"] and fake.deep["old3"]      # vidéos en retard : toutes les pages
     rows, deferred = await inbox.gap_videos(pg_session, "instagram", acc_id, limit=2)
     assert [v.external_id for v in rows] == ["old2", "old1"] and deferred == 1
     # Converge en quelques passages (tâche planifiée).
@@ -207,7 +212,9 @@ async def test_instagram_pagination_comments_and_replies(pg_session, cmenv, monk
         return httpx.Response(404, json={"error": {"message": "x", "code": 100}})
 
     monkeypatch.setattr(ig, "_transport", httpx.MockTransport(handler))
-    got = await ig.media_comments("tok", "m1")
+    # Par défaut (vidéos récentes, webhook) : la première page seulement, 1 appel.
+    assert len(await ig.media_comments("tok", "m1")) == 50 and len(seen) == 1
+    got = await ig.media_comments("tok", "m1", max_items=ig.COMMENTS_MAX)
     assert len(got) == 51 and got[-1]["id"] == "c50"
     assert ig.replies_truncated(got[0]) and not ig.replies_truncated(got[1])
     assert len(await ig.media_comments("tok", "m1", max_items=20)) == 20          # plafond par vidéo
@@ -219,7 +226,13 @@ async def test_instagram_pagination_comments_and_replies(pg_session, cmenv, monk
     pg_session.add(_video(acc, "m1", days=60, comments=102))
     await pg_session.commit()
     v = (await pg_session.execute(select(CmVideo).where(CmVideo.external_id == "m1"))).scalar_one()
-    assert await inbox.sync_one_video(pg_session, "instagram", acc, v) == 51 + 51
+    # Lecture d'une vidéo récente : première page et réponses incluses, sans /replies.
+    seen.clear()
+    assert await inbox.sync_one_video(pg_session, "instagram", acc, v) == 50 + 1
+    assert [p for p, _ in seen] == [["m1", "comments"]]
+    # Relecture complète : toutes les pages, toutes les réponses.
+    got, read, stop = await inbox._read_videos(pg_session, platforms.get("instagram"), acc, [v], "tok")
+    assert (got, read, stop) == (51 + 51, 1, None)
     rows = (await pg_session.execute(select(CmComment).where(CmComment.parent_external_id == "c0"))).scalars().all()
     assert len(rows) == 51
 
@@ -252,7 +265,8 @@ async def test_youtube_pagination_threads_and_replies(pg_session, cmenv, monkeyp
         return httpx.Response(404, json={"error": {"message": "x", "errors": [{"reason": "videoNotFound"}]}})
 
     monkeypatch.setattr(yt, "_transport", httpx.MockTransport(handler))
-    assert len(await yt.comment_threads("tok", "vid1")) == 101
+    assert len(await yt.comment_threads("tok", "vid1")) == 100                       # première page seulement
+    assert len(await yt.comment_threads("tok", "vid1", max_items=yt.THREADS_MAX)) == 101
     assert len(await yt.comment_replies("tok", "t0")) == 7
 
     monkeypatch.setattr(settings, "YOUTUBE_COMMENTS_ENABLED", True)
@@ -266,8 +280,13 @@ async def test_youtube_pagination_threads_and_replies(pg_session, cmenv, monkeyp
     async def token(db, a):
         return "tok"
     monkeypatch.setattr(yt, "valid_access_token", token)
+    monkeypatch.setattr(settings, "REDIS_URL", "")
+    inbox._yt_counts.clear()
     v = (await pg_session.execute(select(CmVideo).where(CmVideo.external_id == "vid1"))).scalar_one()
-    assert await inbox.sync_one_video(pg_session, "youtube", acc, v) == 101 + 7
+    got, read, stop = await inbox._read_videos(pg_session, platforms.get("youtube"), acc, [v], "tok")
+    assert (got, read, stop) == (101 + 7, 1, None)
+    # Nombre du relevé retenu : le passage suivant des vidéos récentes ne la relit pas s'il n'a pas changé.
+    assert await inbox._seen_count(f"{acc.id}:vid1") == 108
     rows = (await pg_session.execute(select(CmComment).where(CmComment.parent_external_id == "t0"))).scalars().all()
     assert sorted(r.external_id for r in rows) == sorted(f"t0-r{i}" for i in range(7))
 
@@ -290,7 +309,8 @@ async def test_facebook_and_threads_pagination(monkeypatch):
         raise AssertionError(url)
 
     monkeypatch.setattr(fb, "_request", fb_request)
-    got = await fb.object_comments("tok", "p1")
+    assert [c["id"] for c in await fb.object_comments("tok", "p1")] == ["f1"]          # première page seulement
+    got = await fb.object_comments("tok", "p1", max_items=fb.COMMENTS_MAX)
     assert [c["id"] for c in got] == ["f1", "f2"]
     assert fb.replies_truncated(got[0]) and not fb.replies_truncated(got[1])
     assert [c["id"] for c in await fb.comment_replies("tok", "f1")] == ["f1-r0", "f1-r1", "f1-r2"]
@@ -301,7 +321,8 @@ async def test_facebook_and_threads_pagination(monkeypatch):
             return {"data": [{"id": "t1"}], "paging": {"cursors": {"after": "Z"}, "next": "x"}}
         return {"data": [{"id": "t2"}], "paging": {"cursors": {"after": "Y"}}}
     monkeypatch.setattr(th, "_request", th_request)
-    assert [c["id"] for c in await th.conversation("tok", "post1")] == ["t1", "t2"]
+    assert [c["id"] for c in await th.conversation("tok", "post1")] == ["t1"]
+    assert [c["id"] for c in await th.conversation("tok", "post1", max_items=th.CONVERSATION_MAX)] == ["t1", "t2"]
 
 
 # --------------------------------------------------------------------------
@@ -322,7 +343,7 @@ async def test_sync_now_survives_a_failing_account(pg_session, cmenv, monkeypatc
     fake.add("m-b", 1)
     first = []
 
-    async def flaky(token, media_id, limit=50, max_items=ig.COMMENTS_MAX):
+    async def flaky(token, media_id, limit=50, max_items=None):
         if not first:                       # le premier compte relu tombe en panne (jeton refusé)
             first.append(media_id)
             raise ig.InstagramError("invalid_token", "", 401)
@@ -382,7 +403,7 @@ async def test_full_backfill_old_comments_no_keyword_no_notification_existing_un
             "accounts": [f"instagram:{acc_id}"]})).status_code == 201
         s = _service(c.http)
         r = (await s.post("/api/cm/inbox/sync?full=1")).json()
-        assert r["videos"] == 2 and r["remaining"] == 3 and r["errors"] == []
+        assert r["videos"] == 2 and r["remaining"] == 3 and r["errors"] == [] and r["blocked"] == 0
         r = (await s.post("/api/cm/inbox/sync?full=1")).json()
         assert r["videos"] == 2 and r["remaining"] == 1
         r = (await s.post("/api/cm/inbox/sync?full=1")).json()
@@ -404,3 +425,203 @@ async def test_full_backfill_old_comments_no_keyword_no_notification_existing_un
     assert sent == ["fresh-sheet-0"]
     sends = (await pg_session.execute(select(CmKeywordSend))).scalars().all()
     assert [s.comment_id for s in sends] == [rows["fresh-sheet-0"].id]
+
+
+# --------------------------------------------------------------------------
+# Erreurs pendant une relecture complète (revue du 03/12/2026)
+# --------------------------------------------------------------------------
+
+def _c(cid, n_replies=0, days=50, text="x"):
+    return {"id": cid, "text": text, "username": "fan", "from": {"id": "u1", "username": "fan"}, "timestamp": _ts(days=days),
+            "replies": {"data": [{"id": f"{cid}-e{i}", "text": "r", "username": "fan", "timestamp": _ts(days=days)}
+                                 for i in range(n_replies)]}}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_reply_errors_never_lose_what_was_read(pg_session, cmenv, monkeypatch):
+    """Réponses d'un commentaire supprimé entre-temps (Instagram 100) : le reste de la vidéo est lu et la vidéo notée
+    relue ; panne passagère au milieu d'une vidéo : ce qui a été lu est gardé, la vidéo n'est PAS notée relue
+    (retentée), et laissée seulement après MAX_VIDEO_FAILURES passages en échec où le compte se lit."""
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _reader(pg_session, u)
+    pg_session.add(_video(acc, "r", days=1, comments=0))            # vidéo récente : le compte se lit
+    pg_session.add(_video(acc, "a", days=60, comments=60))
+    pg_session.add(_video(acc, "b", days=61, comments=10))
+    await pg_session.commit()
+    acc_id = acc.id
+    by = {"r": [], "a": [_c("a1", 25), _c("a2", 25), _c("a3")], "b": [_c("b1"), _c("b2", 25)]}
+    calls = []
+
+    async def media(token, media_id, limit=50, max_items=None):
+        calls.append(media_id)
+        return by[media_id]
+
+    async def replies(token, cid, limit=50, max_items=ig.REPLIES_MAX):
+        if cid == "a1":
+            raise ig.InstagramError("ig_100", "Object does not exist", 400)
+        if cid == "a2":
+            return [{"id": f"a2-r{i}", "text": "r", "username": "fan", "timestamp": _ts(days=50)} for i in range(26)]
+        raise ig.InstagramError("ig_2", "Service temporarily unavailable", 500, transient=True)
+    monkeypatch.setattr(ig, "media_comments", media)
+    monkeypatch.setattr(ig, "comment_replies", replies)
+
+    await inbox.sync_account(pg_session, "instagram", acc, gaps=True)
+    assert await _count(pg_session, acc_id, "a") == 1 + 25 + 1 + 26 + 1        # réponses incluses de a1 gardées
+    assert await _count(pg_session, acc_id, "b") == 2                          # lu avant la panne : gardé
+    va = (await pg_session.execute(select(CmVideo).where(CmVideo.external_id == "a"))).scalar_one()
+    vb = (await pg_session.execute(select(CmVideo).where(CmVideo.external_id == "b"))).scalar_one()
+    await pg_session.refresh(va)
+    await pg_session.refresh(vb)
+    assert va.inbox_synced_count == 60
+    assert vb.inbox_synced_at is None and vb.inbox_sync_failures == 1          # retentée au passage suivant
+    for _ in range(MAX := inbox.MAX_VIDEO_FAILURES - 1):
+        acc = await pg_session.get(InstagramAccount, acc_id)
+        await inbox.sync_account(pg_session, "instagram", acc, gaps=True)
+    await pg_session.refresh(vb)
+    assert vb.inbox_synced_count == 10 and vb.inbox_sync_failures == 0          # laissée après 3 échecs
+    assert calls.count("b") == 1 + MAX
+    calls.clear()
+    acc = await pg_session.get(InstagramAccount, acc_id)
+    await inbox.sync_account(pg_session, "instagram", acc, gaps=True)
+    assert "b" not in calls                                                      # jusqu'au prochain changement
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_failing_video_never_blocks_the_queue(pg_session, cmenv, monkeypatch):
+    """Une vidéo qui échoue toujours (Instagram 1 « reduce the amount of data » sur un Reel viral, le plus grand écart)
+    n'empêche pas les autres vidéos en retard d'être lues au même passage, puis est laissée."""
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _reader(pg_session, u)
+    fake = FakeComments()
+    pg_session.add(_video(acc, "r", days=1, comments=0))
+    pg_session.add(_video(acc, "big", days=40, comments=900))
+    for i in range(2):
+        pg_session.add(_video(acc, f"s{i}", days=50 + i, comments=2))
+        fake.add(f"s{i}", 2, days=50)
+    await pg_session.commit()
+    acc_id = acc.id
+    fake.fail["big"] = ig.InstagramError("ig_1", "Please reduce the amount of data you're asking for", 500, transient=True)
+    monkeypatch.setattr(ig, "media_comments", fake)
+    await inbox.sync_account(pg_session, "instagram", acc, gaps=True)
+    assert [c for c in fake.calls if c != "r"] == ["big", "s0", "s1"]
+    assert await _count(pg_session, acc_id) == 4
+    for _ in range(inbox.MAX_VIDEO_FAILURES - 1):
+        acc = await pg_session.get(InstagramAccount, acc_id)
+        await inbox.sync_account(pg_session, "instagram", acc, gaps=True)
+    assert (await inbox.gap_videos(pg_session, "instagram", acc_id)) == ([], 0)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_unknown_or_account_wide_errors_never_mark_videos_read(pg_session, cmenv, monkeypatch):
+    """Erreur inconnue sur toutes les vidéos (le compte ne se lit pas) : rien n'est noté relu, le passage s'arrête après
+    MAX_FAILURES_IN_ROW échecs ; limite par cas d'usage (80002) : arrêt aussitôt. La relecture complète n'est pas
+    « finie » pour autant (`remaining` inchangé, compte dans `stopped`)."""
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _reader(pg_session, u)
+    fake = FakeComments()
+    for i in range(4):
+        pg_session.add(_video(acc, f"v{i}", days=20 + i, comments=3))
+        fake.fail[f"v{i}"] = ig.InstagramError("ig_3", "Application does not have the capability", 400)
+    await pg_session.commit()
+    acc_id = acc.id
+    monkeypatch.setattr(ig, "media_comments", fake)
+    out = await inbox.backfill(pg_session, [("instagram", InstagramAccount, acc_id)])
+    assert fake.calls == ["v0", "v1"]
+    assert (out["videos"], out["remaining"], out["stopped"], out["errors"]) == (0, 4, [f"instagram:{acc_id}"], [])
+    fake.calls.clear()
+    fake.fail = {f"v{i}": ig.InstagramError("ig_80002", "rate limit", 400) for i in range(4)}
+    out = await inbox.backfill(pg_session, [("instagram", InstagramAccount, acc_id)])
+    assert fake.calls == ["v0"] and out["remaining"] == 4 and out["stopped"] == [f"instagram:{acc_id}"]
+    n_synced = (await pg_session.execute(select(func.count()).select_from(CmVideo)
+                                         .where(CmVideo.inbox_synced_at.is_not(None)))).scalar_one()
+    fails = (await pg_session.execute(select(func.max(CmVideo.inbox_sync_failures)))).scalar_one()
+    assert n_synced == 0 and fails == 0
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_gap_selection_hidden_rows_and_changed_counts(pg_session, cmenv):
+    """Commentaires masqués par cm (YouTube les retire de son nombre) : ne cachent pas un commentaire manquant ;
+    vidéo relue entièrement dont le nombre a changé : relue même sans écart visible (commentaire supprimé par son
+    auteur)."""
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _reader(pg_session, u)
+    pg_session.add(_video(acc, "h", days=90, comments=12))
+    for i in range(12):
+        pg_session.add(CmComment(owner_user_id=u.id, platform="instagram", account_id=acc.id, external_id=f"h{i}",
+                                 media_id="h", text="x", status="hidden" if i < 2 else "new",
+                                 agent_action="hidden" if i == 2 else None))
+    pg_session.add(_video(acc, "d", days=80, comments=5, inbox_synced_count=5, inbox_synced_at=utcnow()))
+    for i in range(5):
+        pg_session.add(CmComment(owner_user_id=u.id, platform="instagram", account_id=acc.id, external_id=f"d{i}",
+                                 media_id="d", text="x", status="new"))
+    pg_session.add(_video(acc, "ok", days=70, comments=1))
+    pg_session.add(CmComment(owner_user_id=u.id, platform="instagram", account_id=acc.id, external_id="ok0",
+                             media_id="ok", text="x", status="new"))
+    await pg_session.commit()
+    rows, _ = await inbox.gap_videos(pg_session, "instagram", acc.id)
+    assert [v.external_id for v in rows] == ["h"]                    # 12 sur la plateforme, 9 visibles dans cm
+    d = (await pg_session.execute(select(CmVideo).where(CmVideo.external_id == "d"))).scalar_one()
+    d.comments = 6                                                   # +2 nouveaux, -1 supprimé : 6 = 6 dans cm
+    pg_session.add(CmComment(owner_user_id=u.id, platform="instagram", account_id=acc.id, external_id="d5",
+                             media_id="d", text="x", status="new"))
+    await pg_session.commit()
+    rows, _ = await inbox.gap_videos(pg_session, "instagram", acc.id)
+    assert [v.external_id for v in rows] == ["h", "d"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_backfill_blocked_partial_and_retention(pg_session, cmenv, monkeypatch):
+    """Compte en erreur d'accès : ses vidéos dans `blocked`, pas dans `remaining` ; durée de l'appel dépassée :
+    `partial` (rappeler tout de suite), pas `stopped` ; commentaire publié il y a plus de 12 mois : pas ajouté."""
+    import asyncio
+    u = await _user(pg_session, "a@t.dev")
+    a1 = await _reader(pg_session, u, "first.acc", ig_user_id="1001")
+    a2 = await _reader(pg_session, u, "second.acc", ig_user_id="1002")
+    pg_session.add(_video(a1, "x1", days=10, comments=1))
+    pg_session.add(_video(a1, "x2", days=11, comments=1))
+    for i in range(3):
+        pg_session.add(_video(a2, f"y{i}", days=400 + i, comments=2))
+    await pg_session.commit()
+    ids = (a1.id, a2.id)
+    fake = FakeComments()
+    for i in range(3):
+        fake.by_media[f"y{i}"] = [_c(f"y{i}-old", days=400), _c(f"y{i}-new", days=10)]
+    fake.fail = {"x1": ig.InstagramError("invalid_token", "", 401), "x2": ig.InstagramError("invalid_token", "", 401)}
+
+    async def slow(token, media_id, limit=50, max_items=None):
+        if media_id.startswith("y"):
+            await asyncio.sleep(0.25)
+        return await fake(token, media_id, limit, max_items)
+    monkeypatch.setattr(ig, "media_comments", slow)
+    accounts = [("instagram", InstagramAccount, ids[0]), ("instagram", InstagramAccount, ids[1])]
+    out = await inbox.backfill(pg_session, accounts, budget=0.4)
+    assert out["errors"] == [f"instagram:{ids[0]}"] and out["blocked"] == 2
+    assert out["partial"] == [f"instagram:{ids[1]}"] and out["stopped"] == []
+    assert out["videos"] == 2 and out["remaining"] == 1
+    out = await inbox.backfill(pg_session, accounts[1:])
+    assert out["remaining"] == 0 and out["videos"] == 1
+    got = {c.external_id for c in (await pg_session.execute(select(CmComment))).scalars().all()}
+    assert got == {"y0-new", "y1-new", "y2-new"}                     # ceux d'il y a 400 jours : pas ajoutés
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_youtube_full_backfill_only_videos_with_a_gap(pg_session, cmenv):
+    """YouTube (quota partagé) : la relecture complète ne prend que les vidéos où il manque des commentaires."""
+    from test_youtube import _account as _yt_account
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _yt_account(pg_session, owner=u)
+    for ext, n in (("y1", 3), ("y2", 2), ("y3", None), ("y4", 0)):
+        pg_session.add(CmVideo(platform="youtube", account_id=acc.id, external_id=ext, title=ext,
+                               published_at=utcnow() - timedelta(days=50), comments=n))
+    for i in range(2):
+        pg_session.add(CmComment(owner_user_id=u.id, platform="youtube", account_id=acc.id, external_id=f"c{i}",
+                                 media_id="y2", text="x", status="new"))
+    await pg_session.commit()
+    rows = (await pg_session.execute(inbox._full_query("youtube", acc.id))).scalars().all()
+    assert [v.external_id for v in rows] == ["y1"]

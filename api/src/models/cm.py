@@ -294,6 +294,10 @@ class CmVideo(Base):
     # par cm est relue, quel que soit son âge, tant que ce nombre a changé depuis (NULL : jamais relue entièrement).
     inbox_synced_count = Column(BigInteger, nullable=True)
     inbox_synced_at = Column(DateTime, nullable=True)
+    # Passages en échec de suite sur cette vidéo (erreur de la plateforme propre à elle, les autres vidéos du compte
+    # lues) : au-delà de cm_inbox.MAX_VIDEO_FAILURES, elle est laissée jusqu'au prochain changement de son nombre de
+    # commentaires (une vidéo qui échoue toujours ne bloque pas les autres).
+    inbox_sync_failures = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
 

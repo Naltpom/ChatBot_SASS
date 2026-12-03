@@ -789,28 +789,40 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - **Relevé des commentaires** (`services/cm_inbox.py`, 02/12/2026 : 374 commentaires de ghost-hands, 34 de kiwi et
   quelques-uns sur YouTube manquaient, dont un « SHEET ») : chaque passage de la tâche planifiée (`sync_due`, 15 min ;
   5 min pour un compte visé par une règle de mot-clé Auto ; YouTube 5 min) relit les 15 vidéos des 30 derniers jours
-  comme avant, **plus les vidéos « en retard »** quel que soit leur âge : celles dont le nombre de commentaires de la
-  plateforme (`cm_videos.comments`, relevé des chiffres) dépasse les commentaires gardés par cm pour ce média, et qui
-  n'ont pas été relues entièrement depuis que ce nombre a changé (`cm_videos.inbox_synced_count` / `inbox_synced_at`) ;
-  `GAP_VIDEOS_PER_PASS` (10) au plus par compte et par passage, le plus grand écart d'abord (les récentes en tête) :
-  le retard se rattrape en quelques passages, le reste est journalisé (« reportée(s) au passage suivant »). Une limite
-  de la plateforme (Instagram `rate_limited`, YouTube `quotaExceeded`…) ou une panne passagère arrête le passage du
-  compte (repris au suivant) ; une erreur propre à la vidéo (supprimée, commentaires fermés) la note relue jusqu'au
-  prochain changement de son nombre ; une erreur d'accès du compte remonte. Le webhook Instagram
-  (`ig_live.sync_comments`) ne relit que les vidéos récentes. **Pagination complète** : Instagram (`paging.next` /
-  `after`, réponses par `/{comment-id}/replies` quand la liste incluse est tronquée), YouTube (`nextPageToken`,
-  réponses au-delà des 5 incluses par `comments.list?parentId=` d'après `totalReplyCount`), Facebook (réponses par
-  `/{comment-id}/comments` au-delà de 50), Threads (`/conversation`) ; plafonds par vidéo et par passage (1 000
-  commentaires, 200 réponses par commentaire). L'enregistrement (`upsert`) est idempotent et ne touche jamais
-  `status` ni `agent_*` d'une ligne existante ; une nouvelle ligne arrive `new` / agent todo (la routine la voit). Un
-  commentaire de plus de `FRESH_DAYS` (7 jours) retrouvé ainsi ne déclenche **ni réponse automatique par mot-clé**
-  (`cm_keywords.scan` : moins de 7 jours, comme la réponse privée Instagram) **ni notification** (`cm_push` : même
-  borne sur `published_at`). **Relecture complète** : `POST /api/cm/inbox/sync?full=1` (personne ou jeton de service,
-  30 appels/h) relit entièrement les vidéos jamais relues de tous les comptes du périmètre (sauf celles à 0
-  commentaire), `FULL_VIDEOS_PER_CALL` (25) et 40 s au plus par appel → `{comments, videos, remaining, stopped,
-  errors}` ; rappeler tant que `remaining` > 0. `POST /inbox/sync` (bouton « Relire ») relit les récentes et les
-  vidéos en retard ; l'échec d'un compte (rollback) n'arrête plus les autres ni ne fait de 500 (les comptes sont relus
-  par leur id, `errors` : « plateforme:id » en échec). Tests `api/tests/test_cm_inbox_backfill.py`.
+  comme avant (**première page seulement**, 1 appel par vidéo, comme le webhook Instagram `ig_live.sync_comments`),
+  **plus les vidéos « en retard »** quel que soit leur âge, relues entièrement : jamais relues entièrement et dont le
+  nombre de commentaires de la plateforme (`cm_videos.comments`, relevé des chiffres) dépasse les commentaires gardés
+  par cm pour ce média (sans ceux que cm a masqués : YouTube les retire de son nombre), ou relues entièrement mais dont
+  ce nombre a changé depuis (`cm_videos.inbox_synced_count` / `inbox_synced_at`), même sans écart visible (un
+  commentaire supprimé par son auteur peut en cacher un manquant). `GAP_VIDEOS_PER_PASS` (10) au plus par compte et
+  par passage, le plus grand écart d'abord (les récentes en tête), le reste journalisé (« reportée(s) au passage
+  suivant »). Erreurs (`_error_kind`) : limite de la plateforme (Instagram `rate_limited` = 4/17/32/613, 80001-80006,
+  368 ; YouTube `quotaExceeded`…) → passage du compte arrêté aussitôt ; accès du compte → l'erreur remonte ; vidéo
+  disparue (`no_access`, `commentsDisabled`, `videoNotFound`) → laissée jusqu'au prochain changement de son nombre ;
+  toute autre erreur (passagère, 5xx, code inconnu) → retentée au passage suivant, laissée après `MAX_VIDEO_FAILURES`
+  (3) passages en échec (`cm_videos.inbox_sync_failures`). Une vidéo n'est laissée ou comptée en échec que si le compte
+  se lit au même passage (vidéos récentes lues, ou une autre vidéo lue) ; 2 échecs de suite arrêtent le passage : une
+  panne de tout le compte ne note rien. Ce qui a été lu d'une vidéo avant une erreur est toujours gardé ; une vidéo
+  récente en erreur n'empêche pas les vidéos en retard. **Pagination complète** (relecture entière seulement) :
+  Instagram (`paging.next` / `after`, réponses par `/{comment-id}/replies` quand la liste incluse est tronquée),
+  YouTube (`nextPageToken`, réponses au-delà des 5 incluses par `comments.list?parentId=` d'après `totalReplyCount`),
+  Facebook (réponses par `/{comment-id}/comments` au-delà de 50), Threads (`/conversation`) ; plafonds par vidéo et par
+  passage (1 000 commentaires, 200 réponses par commentaire) ; réponses d'un commentaire supprimé entre-temps : les
+  réponses incluses sont gardées, le reste de la vidéo est lu. L'enregistrement (`upsert`) est idempotent et ne touche
+  jamais `status` ni `agent_*` d'une ligne existante ; une nouvelle ligne arrive `new` / agent todo (la routine la
+  voit). Un commentaire de plus de `FRESH_DAYS` (7 jours) retrouvé ainsi ne déclenche **ni réponse automatique par
+  mot-clé** (`cm_keywords.scan` : moins de 7 jours, comme la réponse privée Instagram) **ni notification** (`cm_push` :
+  même borne sur `published_at`) ; un commentaire publié il y a plus de 12 mois (`COMMENT_RETENTION`, durée de
+  conservation de `cm_jobs`) n'est pas ajouté. **Relecture complète** : `POST /api/cm/inbox/sync?full=1` (personne ou
+  jeton de service, 30 appels/h) relit entièrement les vidéos jamais relues de tous les comptes du périmètre (sauf
+  celles à 0 commentaire ; YouTube : seulement celles où il en manque, quota), `FULL_VIDEOS_PER_CALL` (25) et 40 s au
+  plus par appel → `{comments, videos, remaining, blocked, stopped, partial, errors}` (`remaining` : vidéos encore à
+  relire des comptes lisibles ; `blocked` : celles des comptes en erreur d'accès, listés dans `errors` ; `stopped` :
+  comptes arrêtés par la limite de la plateforme ; `partial` : comptes interrompus par la durée de l'appel) ; rappeler
+  tant que `remaining` > 0. `POST /inbox/sync` (bouton « Relire ») relit les récentes et les vidéos en retard (40 s
+  au plus pour celles-ci, tous comptes ; le reste à la tâche planifiée) ; l'échec d'un compte (rollback) n'arrête plus
+  les autres ni ne fait de 500 (les comptes sont relus par leur id, `errors` : « plateforme:id » en échec). Tests
+  `api/tests/test_cm_inbox_backfill.py`.
 - « Lu » (statut `ignored`, affiché « Lu ») : bouton visible sur chaque carte à traiter ; c'est la seule façon de sortir
   un commentaire de « À traiter » sans y répondre, le compteur de l'onglet (`GET /inbox/unread`, `status = new`) ne
   baisse que comme ça. En lot : `POST /api/cm/inbox/comments/read` `{ids?, media?, before?}` sur le périmètre demandé

@@ -331,20 +331,27 @@ lus et traités par la routine dans la boîte de réception de cm (claude-cloud 
 sont jamais arrivés dans la boîte : cm ne relisait que les 15 vidéos des 30 derniers jours) :
 - la tâche planifiée de cm (15 min, 5 min pour un compte visé par une règle de mot-clé Auto) relit aussi, quel que
   soit leur âge, les vidéos dont le nombre de commentaires de la plateforme (`comments` du relevé des chiffres) dépasse
-  les commentaires de cm pour ce média ; 10 vidéos au plus par compte et par passage, toutes les pages de commentaires
-  et de réponses. Rien à faire côté routine : les commentaires retrouvés arrivent dans `GET /inbox/comments` comme les
-  autres (`status=new`, `agent` vide → file `status=todo&agent=todo`) ; leur `published_at` est la vraie date
-  (ancienne). Ceux de plus de 7 jours ne déclenchent ni la règle de mot-clé (`keyword.state` ≠ `will_send` ; Instagram
-  refuse la réponse privée après 7 jours) ni notification : à traiter par la routine (réponse publique, ou « traité »).
-  Les lignes déjà traitées (statut, « Traité MCP ») ne sont jamais modifiées par une relecture.
-- **Relecture complète, une fois** : `POST /inbox/sync?full=1[&org_id=]` (jeton de service ; 30 appels/h) relit
-  entièrement les vidéos jamais relues de tous les comptes du tiroir (25 vidéos et ~40 s au plus par appel) →
-  `{comments, videos, remaining, stopped: ["instagram:3"…], errors: [...]}` ; rappeler tant que `remaining` > 0
-  (`stopped` : compte arrêté par la limite de la plateforme, à reprendre plus tard ; une réponse 429 : attendre). Une
-  vidéo relue n'y repasse plus (`remaining` ne compte ensuite que les nouvelles vidéos jamais relues).
-- `POST /inbox/sync` (sans `full`, 12 appels/h) : relecture immédiate des vidéos récentes et en retard ;
-  `{comments, notices, errors}` — un compte en échec est listé dans `errors` (« plateforme:id ») sans arrêter les
-  autres (plus de HTTP 500).
+  les commentaires de cm pour ce média, ou a changé depuis leur dernière relecture complète ; 10 vidéos au plus par
+  compte et par passage, toutes les pages de commentaires et de réponses. Rien à faire côté routine : les commentaires
+  retrouvés arrivent dans `GET /inbox/comments` comme les autres (`status=new`, `agent` vide → file
+  `status=todo&agent=todo`) ; leur `published_at` est la vraie date (ancienne). Ceux de plus de 7 jours ne déclenchent
+  ni la règle de mot-clé (`keyword.state` ≠ `will_send` ; Instagram refuse la réponse privée après 7 jours) ni
+  notification : à traiter par la routine (réponse publique, ou « traité »). Ceux de plus de 12 mois ne sont pas
+  ajoutés. Les lignes déjà traitées (statut, « Traité MCP ») ne sont jamais modifiées par une relecture.
+- **Relecture complète, une fois** : `POST /inbox/sync?full=1[&org_id=]` (jeton de service en `Authorization: Bearer`,
+  corps vide ; 30 appels/h) relit entièrement les vidéos jamais relues de tous les comptes du tiroir (25 vidéos et
+  ~40 s au plus par appel ; YouTube : seulement les vidéos où il manque des commentaires) →
+  `{comments, videos, remaining, blocked, stopped: ["instagram:3"…], partial: [...], errors: [...]}`. Boucle :
+  - `remaining` > 0 et `partial` non vide (durée de l'appel atteinte) : rappeler tout de suite ;
+  - `remaining` > 0 et `stopped` non vide (limite de la plateforme, ou plusieurs vidéos en échec de suite) : rappeler
+    au prochain passage de la routine ;
+  - `remaining` = 0 : fini (une vidéo relue n'y repasse plus ; ensuite seules les nouvelles vidéos jamais relues) ;
+  - `errors` (comptes en erreur d'accès : à reconnecter) : leurs vidéos sont dans `blocked`, pas dans `remaining` ;
+    rappeler n'y change rien, prévenir Nathan ;
+  - `remaining` qui ne baisse pas entre deux appels, ou réponse 429 : arrêter et reprendre au prochain passage.
+- `POST /inbox/sync` (sans `full`, 12 appels/h) : relecture immédiate des vidéos récentes et en retard (~40 s au plus
+  pour celles en retard) ; `{comments, notices, errors}` — un compte en échec est listé dans `errors`
+  (« plateforme:id ») sans arrêter les autres (plus de HTTP 500).
 
 **Lire** (routes existantes ; seuls les ajouts marqués sont nouveaux) :
 - `GET /inbox/accounts[?scope=]` → `[{platform, id, name, new, read, reply, hide, private_reply, messages, source,

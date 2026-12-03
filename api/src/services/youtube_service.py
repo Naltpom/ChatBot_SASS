@@ -592,21 +592,25 @@ THREADS_MAX = 1000
 REPLIES_MAX = 200
 
 
-async def _pages(path: str, access_token: str, params: dict, max_items: int) -> list[dict]:
-    """Toutes les pages d'une liste (nextPageToken), `max_items` au plus."""
+async def _pages(path: str, access_token: str, params: dict, max_items: Optional[int]) -> list[dict]:
+    """Toutes les pages d'une liste (nextPageToken), `max_items` au plus ; `max_items` None : la première page."""
     out: list[dict] = []
     while True:
         body = await _api("GET", path, access_token, params=params)
         out += [t for t in (body.get("items") or []) if isinstance(t, dict)]
+        if max_items is None:
+            return out
         nxt = body.get("nextPageToken")
         if len(out) >= max_items or not nxt:
             return out[:max_items]
         params = {**params, "pageToken": nxt}
 
 
-async def comment_threads(access_token: str, video_id: str, limit: int = 100, max_items: int = THREADS_MAX) -> list[dict]:
-    """Fils de commentaires d'une vidéo (toutes les pages, `max_items` au plus) ; chaque fil inclut au plus 5 réponses
-    (snippet.totalReplyCount : leur nombre réel, voir comment_replies)."""
+async def comment_threads(access_token: str, video_id: str, limit: int = 100,
+                          max_items: Optional[int] = None) -> list[dict]:
+    """Fils de commentaires d'une vidéo ; chaque fil inclut au plus 5 réponses (snippet.totalReplyCount : leur nombre
+    réel, voir comment_replies). Par défaut la première page seulement (vidéos récentes, 1 unité de quota) ;
+    `max_items` (THREADS_MAX) : toutes les pages, `max_items` au plus (relecture complète)."""
     return await _pages("/youtube/v3/commentThreads", access_token, {
         "part": "snippet,replies", "videoId": video_id, "maxResults": str(min(100, limit)),
         "order": "time", "textFormat": "plainText"}, max_items)

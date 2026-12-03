@@ -1,4 +1,5 @@
-"""cm : relecture complète des commentaires d'une vidéo (cm_videos.inbox_synced_count, inbox_synced_at)
+"""cm : relecture complète des commentaires d'une vidéo (cm_videos.inbox_synced_count, inbox_synced_at,
+inbox_sync_failures)
 
 Revision ID: c1a0de5e5535
 Revises: c1a0de5e5534
@@ -9,7 +10,8 @@ jour, les commentaires des vidéos plus anciennes n'arrivaient que par le webhoo
 02/12/2026 : 374 commentaires manquants sur 96 Reels de ghost-hands). La tâche planifiée relit maintenant aussi les
 vidéos dont le nombre de commentaires (relevé des chiffres) dépasse ceux de cm, quel que soit leur âge ; ces deux
 colonnes notent la dernière relecture complète et le nombre de commentaires d'alors (relue de nouveau seulement s'il
-change). NULL : jamais relue entièrement (relecture complète POST /inbox/sync?full=1).
+change). NULL : jamais relue entièrement (relecture complète POST /inbox/sync?full=1). inbox_sync_failures : passages
+en échec de suite sur la vidéo (laissée après 3, jusqu'au prochain changement de son nombre de commentaires).
 """
 from typing import Sequence, Union
 
@@ -26,8 +28,10 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     op.add_column('cm_videos', sa.Column('inbox_synced_count', sa.BigInteger(), nullable=True))
     op.add_column('cm_videos', sa.Column('inbox_synced_at', sa.DateTime(), nullable=True))
+    op.add_column('cm_videos', sa.Column('inbox_sync_failures', sa.Integer(), nullable=False, server_default='0'))
 
 
 def downgrade() -> None:
+    op.drop_column('cm_videos', 'inbox_sync_failures')
     op.drop_column('cm_videos', 'inbox_synced_at')
     op.drop_column('cm_videos', 'inbox_synced_count')

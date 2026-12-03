@@ -251,15 +251,21 @@ class Adapter(PlatformAdapter):
     def inbox_pending_code(self, kind: Optional[str]) -> str:
         return "reply_yt"
 
-    async def sync_video_comments(self, db, acc, video, token: str, as_platform: Any = _SELF) -> int:
+    async def sync_video_comments(self, db, acc, video, token: str, as_platform: Any = _SELF,
+                                  deep: bool = False) -> int:
         """Commentaires (et réponses) d'UNE vidéo (ancien défaut de cm_inbox._sync_video). Pas de commit.
         `as_platform` : nom sous lequel les lignes sont écrites, tel quel (plateforme inconnue de cm_inbox, ancienne
-        branche « sinon » qui écrivait sous le nom reçu) ; par défaut « youtube »."""
+        branche « sinon » qui écrivait sous le nom reçu) ; par défaut « youtube ». Première page et 5 réponses par fil
+        au plus ; `deep` : toutes les pages, et toutes les réponses (comments.list parentId) d'un fil qui en a plus,
+        puis le nombre de commentaires du relevé retenu (cm_inbox._seen_count : la vidéo n'est pas relue de nouveau
+        au passage suivant des vidéos récentes si ce nombre n'a pas changé)."""
         from src.services import cm_inbox
         v = video
         platform = self.name if as_platform is _SELF else as_platform
         n = 0
-        for thread in await yt.comment_threads(token, v.external_id):
+        threads = await (yt.comment_threads(token, v.external_id, max_items=yt.THREADS_MAX) if deep
+                         else yt.comment_threads(token, v.external_id))
+        for thread in threads:
             top = (thread.get("snippet") or {}).get("topLevelComment") or {}
             if await cm_inbox.upsert(db, acc, platform, _yt_item(top), media_id=v.external_id, title=v.title,
                                      url=v.url):
@@ -269,12 +275,15 @@ class Adapter(PlatformAdapter):
                 total = int((thread.get("snippet") or {}).get("totalReplyCount") or 0)
             except (TypeError, ValueError):
                 total = 0
-            if top.get("id") and total and total > len(replies):    # 5 réponses incluses au plus : le reste à part
-                replies = await yt.comment_replies(token, str(top["id"]))
+            if deep and top.get("id") and total and total > len(replies):    # 5 réponses incluses au plus
+                tid = str(top["id"])
+                replies = await cm_inbox.all_replies(platform, yt.comment_replies(token, tid), replies, tid)
             for r in replies:                                                  # réponses du fil
                 if await cm_inbox.upsert(db, acc, platform, _yt_item(r), media_id=v.external_id, title=v.title,
                                          url=v.url, parent=top.get("id")):
                     n += 1
+        if deep and platform == self.name and v.comments is not None:
+            await cm_inbox._seen_count(f"{acc.id}:{v.external_id}", int(v.comments))
         return n
 
     async def sync_inbox_videos(self, db, acc, videos: list, token: str, force: bool = False) -> int:

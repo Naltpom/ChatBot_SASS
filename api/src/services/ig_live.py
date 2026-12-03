@@ -108,18 +108,21 @@ async def sync_comments(ig_ids: set[str]) -> None:
         accs = (await db.execute(select(InstagramAccount).where(
             InstagramAccount.revoked_at.is_(None), InstagramAccount.mode == IG_MODE_API,
             or_(InstagramAccount.ig_user_id.in_(ig_ids), InstagramAccount.ig_app_user_id.in_(ig_ids))))).scalars().all()
-        for acc in accs:
+        # Relus un par un par leur id : l'échec d'un compte fait un rollback, qui expire les autres.
+        acc_ids = [a.id for a in accs]
+        for acc_id in acc_ids:
             try:
-                if inbox.capabilities("instagram", acc)["read"]:
+                acc = await db.get(InstagramAccount, acc_id)
+                if acc is not None and inbox.capabilities("instagram", acc)["read"]:
                     await inbox.sync_account(db, "instagram", acc)
             except Exception as exc:  # noqa: BLE001
                 await db.rollback()
-                logger.info("Instagram : relecture des commentaires impossible (compte %s) : %s", acc.id, type(exc).__name__)
+                logger.info("Instagram : relecture des commentaires impossible (compte %s) : %s", acc_id, type(exc).__name__)
         # Réponses automatiques par mot-clé : parties dès l'arrivée du commentaire (sans attendre la tâche planifiée).
-        if accs:
+        if acc_ids:
             from src.services import cm_keywords
             try:
-                await cm_keywords.auto_due(db, account_ids={a.id for a in accs})
+                await cm_keywords.auto_due(db, account_ids=set(acc_ids))
             except Exception as exc:  # noqa: BLE001
                 await db.rollback()
                 logger.info("Instagram : réponses par mot-clé non envoyées : %s", type(exc).__name__)

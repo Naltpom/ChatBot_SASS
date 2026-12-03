@@ -758,12 +758,15 @@ def parse_signed_request(signed: str) -> Optional[dict]:
 # Commentaires et messages (permissions manage_comments / manage_messages)
 # --------------------------------------------------------------------------
 
-async def _pages(url: str, token: str, params: dict, max_items: int) -> list[dict]:
-    """Toutes les pages d'une liste du Graph (curseur `after` tant que `paging.next` existe), `max_items` au plus."""
+async def _pages(url: str, token: str, params: dict, max_items: Optional[int]) -> list[dict]:
+    """Toutes les pages d'une liste du Graph (curseur `after` tant que `paging.next` existe), `max_items` au plus ;
+    `max_items` None : la première page seulement."""
     out: list[dict] = []
     while True:
         body = await _request("GET", url, token=token, params=params)
         out += [c for c in (body.get("data") or []) if isinstance(c, dict)]
+        if max_items is None:
+            return out
         paging = body.get("paging") or {}
         after = (paging.get("cursors") or {}).get("after")
         if len(out) >= max_items or not after or not paging.get("next"):
@@ -771,8 +774,10 @@ async def _pages(url: str, token: str, params: dict, max_items: int) -> list[dic
         params = {**params, "after": after}
 
 
-async def media_comments(token: str, media_id: str, limit: int = 50, max_items: int = COMMENTS_MAX) -> list[dict]:
-    """Commentaires d'un média (toutes les pages, `max_items` au plus), avec la première page de leurs réponses."""
+async def media_comments(token: str, media_id: str, limit: int = 50, max_items: Optional[int] = None) -> list[dict]:
+    """Commentaires d'un média, avec la première page de leurs réponses. Par défaut la première page (`limit`)
+    seulement : vidéos récentes relues à chaque passage et à chaque webhook, 1 appel par vidéo ; `max_items`
+    (COMMENTS_MAX) : toutes les pages, `max_items` au plus (relecture complète, services/cm_inbox._read_videos)."""
     return await _pages(_graph(f"/{media_id}/comments"), token, {"fields": COMMENT_FIELDS, "limit": str(limit)},
                         max_items)
 

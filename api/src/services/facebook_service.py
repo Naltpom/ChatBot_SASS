@@ -381,12 +381,15 @@ COMMENTS_MAX = 1000
 REPLIES_MAX = 200
 
 
-async def _pages(url: str, token: str, params: dict, max_items: int) -> list[dict]:
-    """Toutes les pages d'une liste du Graph (curseur `after` tant que `paging.next` existe), `max_items` au plus."""
+async def _pages(url: str, token: str, params: dict, max_items: Optional[int]) -> list[dict]:
+    """Toutes les pages d'une liste du Graph (curseur `after` tant que `paging.next` existe), `max_items` au plus ;
+    `max_items` None : la première page seulement."""
     out: list[dict] = []
     while True:
         body = await _request("GET", url, token=token, params=params)
         out += [c for c in (body.get("data") or []) if isinstance(c, dict)]
+        if max_items is None:
+            return out
         paging = body.get("paging") or {}
         after = (paging.get("cursors") or {}).get("after")
         if len(out) >= max_items or not after or not paging.get("next"):
@@ -394,8 +397,10 @@ async def _pages(url: str, token: str, params: dict, max_items: int) -> list[dic
         params = {**params, "after": after}
 
 
-async def object_comments(page_token: str, object_id: str, limit: int = 50, max_items: int = COMMENTS_MAX) -> list[dict]:
-    """Commentaires de premier niveau (toutes les pages, `max_items` au plus), avec 50 réponses chacun au plus."""
+async def object_comments(page_token: str, object_id: str, limit: int = 50,
+                          max_items: Optional[int] = None) -> list[dict]:
+    """Commentaires de premier niveau, avec 50 réponses chacun au plus. Par défaut la première page seulement
+    (publications récentes) ; `max_items` (COMMENTS_MAX) : toutes les pages, `max_items` au plus (relecture complète)."""
     return await _pages(_graph(f"/{object_id}/comments"), page_token,
                         {"fields": COMMENT_FIELDS, "limit": str(limit), "filter": "toplevel",
                          "order": "reverse_chronological"}, max_items)

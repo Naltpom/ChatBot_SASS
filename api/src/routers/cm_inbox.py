@@ -307,8 +307,9 @@ async def sync_now(org_id: Optional[int] = Query(None), full: bool = Query(False
     """Bouton « Relire » : relit tout de suite les vidéos récentes de chaque compte, et les vidéos en retard (nombre de
     commentaires de la plateforme au-dessus de celui de cm, quel que soit leur âge ; inbox.GAP_VIDEOS_PER_PASS au plus
     par compte). `full=1` (relecture complète, une fois, par une personne ou la routine) : relit entièrement les vidéos
-    jamais relues de tous les comptes, inbox.FULL_VIDEOS_PER_CALL au plus par appel ; rappeler tant que `remaining` > 0.
-    L'échec d'un compte n'arrête jamais les autres (`errors` : « plateforme:id » des comptes en échec)."""
+    jamais relues de tous les comptes, inbox.FULL_VIDEOS_PER_CALL au plus par appel ; rappeler tant que `remaining` > 0
+    (forme de la réponse : inbox.backfill). L'échec d'un compte n'arrête jamais les autres (`errors` : « plateforme:id »
+    des comptes en échec)."""
     tenant = await _tenant(db, user, org_id)
     limiter, uid = (full_sync_limiter if full else sync_limiter), str(user.id)
     if not await limiter.check(uid):
@@ -322,9 +323,11 @@ async def sync_now(org_id: Optional[int] = Query(None), full: bool = Query(False
         if known is not None:
             refs.append((p, known.model, a.id))
     if full:
-        out = await inbox.backfill(db, [r for r in refs if platforms.get(r[0]).has_inbox])
-        return {"comments": out["comments"], "videos": out["videos"], "remaining": out["remaining"],
-                "stopped": out["stopped"], "errors": out["errors"]}
+        return await inbox.backfill(db, [r for r in refs if platforms.get(r[0]).has_inbox])
+    # Vidéos en retard : même durée au plus que la relecture complète, tous comptes (le reste au passage suivant de la
+    # tâche planifiée) ; les vidéos récentes sont toujours relues (première page, 1 appel chacune).
+    import time
+    deadline = time.monotonic() + inbox.FULL_TIME_BUDGET
     total, notices, errors = 0, set(), []
     for p, model, acc_id in refs:
         try:
@@ -335,7 +338,7 @@ async def sync_now(org_id: Optional[int] = Query(None), full: bool = Query(False
             if caps["notice"] and not caps["read"]:
                 notices.add(caps["notice"])
             if caps["read"] and caps["source"] == "api":
-                total += await inbox.sync_account(db, p, a, force=True, gaps=True)
+                total += await inbox.sync_account(db, p, a, force=True, gaps=True, deadline=deadline)
         except Exception as e:  # noqa: BLE001  (un compte en échec n'arrête pas les autres)
             await db.rollback()
             logger.info("cm : relecture des commentaires %s %s impossible (%s)", p, acc_id, type(e).__name__)

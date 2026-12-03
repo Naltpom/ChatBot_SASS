@@ -313,14 +313,17 @@ async def followers(token: str, user_id: str) -> Optional[int]:
 CONVERSATION_MAX = 1000
 
 
-async def conversation(token: str, media_id: str, limit: int = 100, max_items: int = CONVERSATION_MAX) -> list[dict]:
-    """Toutes les réponses sous une publication (tous niveaux, toutes les pages, `max_items` au plus), avec
-    `replied_to` pour le fil."""
+async def conversation(token: str, media_id: str, limit: int = 100, max_items: Optional[int] = None) -> list[dict]:
+    """Réponses sous une publication (tous niveaux), avec `replied_to` pour le fil. Par défaut la première page
+    (`limit`) seulement (publications récentes) ; `max_items` (CONVERSATION_MAX) : toutes les pages, `max_items` au
+    plus (relecture complète)."""
     out: list[dict] = []
     params = {"fields": REPLY_FIELDS, "limit": str(limit), "reverse": "false"}
     while True:
         body = await _request("GET", _graph(f"/{media_id}/conversation"), token=token, params=params)
         out += [c for c in (body.get("data") or []) if isinstance(c, dict)]
+        if max_items is None:
+            return out
         paging = body.get("paging") or {}
         after = (paging.get("cursors") or {}).get("after")
         if len(out) >= max_items or not after or not paging.get("next"):
