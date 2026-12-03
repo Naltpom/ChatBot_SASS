@@ -801,6 +801,11 @@ a.cctx-video:hover { color: var(--text); text-decoration: underline; }
 @media (hover: none) { .prow-more { opacity: 1; } }
 .week-col .prow.has-more { padding-right: 34px; }
 .week-col .prow-more { top: 4px; right: 2px; transform: none; width: 30px; height: 30px; }
+/* Vues (œil + nombre) : dans la colonne du « ⋯ », sous lui ; à droite de la carte sans menu. */
+.prow-views { display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prow.has-more .prow-views { position: absolute; right: 4px; bottom: 6px; width: 40px; justify-content: center; pointer-events: none; }
+.prow-wrap:has(.prow-views) .prow-more { top: 3px; transform: none; height: 30px; }
+.week-col .prow-views { display: none; }
 .action-menu { position: fixed; right: auto; width: auto; min-width: 230px; max-width: min(320px, calc(100vw - 16px)); z-index: 70; }
 .action-menu .menu-item { align-items: flex-start; }
 .action-menu .menu-item > svg { margin-top: 1px; color: var(--muted); }
