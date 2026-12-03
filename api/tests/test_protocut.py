@@ -36,7 +36,8 @@ def pc(tmp_path, monkeypatch):
 
 class _User:
     def __init__(self, superadmin=True):
-        self.id, self.email, self.is_superadmin = 1, "admin@test", superadmin
+        # admin de cm : le propriétaire de la plateforme (pas de base dans ces tests)
+        self.id, self.email, self.is_superadmin, self.is_platform_owner = 1, "admin@test", superadmin, superadmin
 
 
 def _client(superadmin=True):

@@ -346,6 +346,16 @@ def api(monkeypatch):
 
     app.dependency_overrides[get_db] = _get_db
     monkeypatch.setattr(route, "get_current_user", session_user)
+    # Adhésions par app (services/memberships.py) : ici, admin de cm = l'attribut `is_superadmin` du faux compte.
+    async def admin_cm(db, user, app):
+        assert app == "cm"
+        return bool(user.is_superadmin)
+
+    async def sans_2fa(request, db, user):
+        return None
+
+    monkeypatch.setattr(route.memberships, "is_admin_db", admin_cm)
+    monkeypatch.setattr(route.memberships, "enforce_admin_2fa", sans_2fa)
     monkeypatch.setattr(ca, "analytics", faux_analytics)
     monkeypatch.setattr(settings, "CM_SERVICE_TOKEN", "service-token-xyz")
     monkeypatch.setattr(settings, "CM_SERVICE_USER_EMAIL", "claude@t.dev")

@@ -69,7 +69,7 @@ test('nom proposé pour une nouvelle clé', () => {
 })
 
 test('session perdue : seulement hors des étapes de connexion', () => {
-  for (const p of ['/api/auth/login', '/api/auth/google', '/api/auth/me', '/api/auth/logout', '/api/auth/register',
+  for (const p of ['/api/auth/login', '/api/auth/google', '/api/auth/me', '/api/auth/logout', '/api/auth/logout-all', '/api/auth/register',
     '/api/auth/2fa/login/totp', '/api/auth/2fa/login/webauthn/complete', '/api/auth/2fa/passkey/complete', '/api/auth/password/reset'])
     assert.equal(isAuthFlow(p), true, p)
   for (const p of ['/api/cm/posts?x=1', '/api/auth/sessions', '/api/auth/2fa/status', '/api/auth/password', '/api/auth/me/extra'])

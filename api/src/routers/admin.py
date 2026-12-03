@@ -8,18 +8,21 @@ frontend ouvre simplement la page bot normale.
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.constants import VISITOR_SOURCES
 from src.core.database import get_db
-from src.core.security import require_superadmin
+from src.core.security import get_current_user, require_superadmin
 from src.core.time import utcnow
 from src.models.bot import Bot, BotOut
 from src.models.conversation import Message
-from src.models.user import Membership, Organization, User
+from src.models.user import Membership, Organization, User, UserApp
+from src.services import memberships
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_superadmin)])
 
@@ -192,12 +195,82 @@ async def org_members(org_id: int, db: AsyncSession = Depends(get_db)):
              "auth_source": u.auth_source, "is_active": u.is_active} for u, role in rows]
 
 
-@router.get("/users")
-async def list_users(db: AsyncSession = Depends(get_db)):
-    users = (await db.execute(select(User).order_by(User.created_at))).scalars().all()
-    return [{
-        "id": u.id, "name": u.name, "email": u.email,
-        "auth_source": u.auth_source, "is_superadmin": u.is_superadmin,
-        "is_active": u.is_active,
+async def _apps_by_user(db: AsyncSession, ids: list[int]) -> dict[int, dict[str, tuple[str, str]]]:
+    out: dict[int, dict[str, tuple[str, str]]] = {i: {} for i in ids}
+    if ids:
+        for uid, app, st, role in (await db.execute(select(UserApp.user_id, UserApp.app, UserApp.status, UserApp.role)
+                                                    .where(UserApp.user_id.in_(ids)))).all():
+            out.setdefault(uid, {})[app] = (st, role)
+    return out
+
+
+def _user_row(u: User, apps: dict[str, tuple[str, str]]) -> dict:
+    setattr(u, "_chapote_apps", apps)
+    return {
+        "id": u.id, "name": u.name, "email": u.email, "nickname": u.nickname,
+        "first_name": u.first_name, "last_name": u.last_name,
+        "birth_date": u.birth_date.isoformat() if u.birth_date else None,
+        "auth_source": u.auth_source,
+        # `is_superadmin` : admin de chapote.fr (nom gardé pour le site).
+        "is_superadmin": memberships.is_admin(u, "chapote"), "is_platform_owner": memberships.is_owner(u),
+        "is_active": u.is_active, "signup_app": u.signup_app,
+        "created_at": u.created_at.isoformat() if u.created_at else None,
         "last_login": u.last_login.isoformat() if u.last_login else None,
-    } for u in users]
+        "member": memberships.is_member(u, "chapote"),
+        "memberships": memberships.out(u),
+    }
+
+
+@router.get("/users")
+async def list_users(scope: Literal["chapote", "all"] = "chapote", q: Optional[str] = Query(None, max_length=100),
+                     db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """Comptes de chapote.fr (ses membres : pas les personnes venues seulement de cm ou de music). `scope=all` :
+    la console de tous les comptes Chapote avec leurs adhésions à chaque app (propriétaire de la plateforme)."""
+    if scope == "all" and not memberships.is_owner(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé au propriétaire de la plateforme.")
+    stmt = select(User)
+    if scope == "chapote":
+        stmt = stmt.where(memberships.member_filter("chapote", (memberships.ACTIVE, memberships.BLOCKED)))
+    if q and q.strip():
+        like = f"%{q.strip().lower()}%"
+        stmt = stmt.where(or_(func.lower(User.email).like(like), func.lower(User.name).like(like)))
+    users = (await db.execute(stmt.order_by(User.created_at))).scalars().all()
+    apps = await _apps_by_user(db, [u.id for u in users])
+    return [_user_row(u, apps.get(u.id, {})) for u in users]
+
+
+class AppMembershipIn(BaseModel):
+    status: Optional[Literal["active", "waitlist", "blocked"]] = None
+    role: Optional[Literal["member", "admin", "service"]] = None
+
+
+@router.put("/users/{user_id}/apps/{app}")
+async def set_user_app(user_id: int, app: Literal["chapote", "cm", "music", "emails"], body: AppMembershipIn,
+                       db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """Adhésion d'un compte à une app : chapote.fr par ses admins ; les autres apps depuis cette console par le
+    propriétaire de la plateforme seulement (sinon : l'administration de chaque app). Le propriétaire ne se change
+    pas ; on ne se retire pas soi-même l'administration."""
+    if app != "chapote" and not memberships.is_owner(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé au propriétaire de la plateforme.")
+    target = await db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+    if memberships.is_owner(target):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Le propriétaire de la plateforme reste admin de chaque app.")
+    if target.id == user.id and (body.role in ("member", "service") or (body.status and body.status != "active")):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Vous ne pouvez pas vous retirer vous-même l'administration.")
+    if app == "cm" and body.status is not None:
+        from src.services import cm_launch
+        if body.status == memberships.ACTIVE:
+            await cm_launch.grant(db, target, target.cm_access if target.cm_access in cm_launch.GRANTED else "beta")
+        else:
+            target.cm_access = None
+            await memberships.set_membership(db, target, app, status=body.status)
+    elif body.status is not None:
+        await memberships.set_membership(db, target, app, status=body.status)
+    if body.role is not None:
+        await memberships.set_membership(db, target, app, role=body.role)
+    await db.commit()
+    await db.refresh(target)
+    apps = await _apps_by_user(db, [target.id])
+    return _user_row(target, apps.get(target.id, {}))

@@ -22,6 +22,11 @@ from src.core.time import utcnow
 from src.models.cm_admin import CmFeatureDefault, CmUserFeature
 
 
+def _cm_admin(user) -> bool:
+    from src.services import memberships
+    return memberships.is_admin(user, "cm")
+
+
 def _staff(user) -> bool:
     from src.services import cm_launch
     return cm_launch.is_staff(user)
@@ -49,8 +54,8 @@ REGISTRY: tuple[Feature, ...] = (
         key="ig_trials_unlimited",
         label="Essais Instagram sans limite",
         description="Plus de plafond de versions d'essai par Reel (reste la limite d'Instagram).",
-        auto_text="Superadmins",
-        auto=lambda u: bool(getattr(u, "is_superadmin", False)),
+        auto_text="Admins de CM",
+        auto=lambda u: _cm_admin(u),
     ),
 )
 BY_KEY = {f.key: f for f in REGISTRY}
@@ -103,6 +108,8 @@ async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None) ->
     ck = (getattr(user, "id", None), key)
     if cache is not None and ck in cache:
         return cache[ck]
+    from src.services import memberships
+    await memberships.load(db, user)                     # règles automatiques (admin de cm, équipe)
     ov = None
     if getattr(user, "id", None) is not None:
         ov = await db.get(CmUserFeature, (user.id, key))
@@ -118,6 +125,9 @@ async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None) ->
 
 async def states_for(db: AsyncSession, users: list) -> dict[int, dict[str, dict]]:
     """États de toutes les fonctionnalités pour une liste de personnes (page de l'administration)."""
+    from src.services import memberships
+    for u in users:
+        await memberships.load(db, u)
     d = await defaults(db)
     ov = await overrides(db, [u.id for u in users])
     return {u.id: {f.key: decide(f, u, ov.get(u.id, {}).get(f.key), d.get(f.key)) for f in REGISTRY} for u in users}

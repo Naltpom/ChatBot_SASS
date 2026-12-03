@@ -1,6 +1,8 @@
-"""Administration de la plateforme Chapote CM (cm.chapote.fr/admin), réservée aux superadmins.
+"""Administration de la plateforme Chapote CM (cm.chapote.fr/admin), réservée aux admins de cm (adhésion `user_apps`
+de l'app « cm » au rôle `admin`, et le propriétaire de la plateforme : services/memberships.py). Être admin de
+chapote.fr ne donne rien ici.
 
-Toutes les routes passent par `require_superadmin` : en production, second facteur obligatoire, et une session
+Toutes les routes passent par `require_cm_admin` : en production, second facteur obligatoire, et une session
 ouverte par un appareil de confiance seul répond 403 `twofa_session_required` (le site lance alors la
 re-vérification POST /api/auth/2fa/step-up puis réessaie).
 
@@ -38,18 +40,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import require_superadmin
 from src.core.time import utcnow
 from src.i18n import lang_of
 from src.models.cm_admin import CmChangelogEntry, CmUserFeature, CmUserStory
 from src.models.user import User
-from src.services import cm_admin_levels, cm_changelog, cm_diffusion, cm_features, cm_launch, cm_legal, cm_user_stories, platforms
+from src.services import (cm_admin_levels, cm_changelog, cm_diffusion, cm_features, cm_launch, cm_legal, cm_user_stories,
+                          memberships, platforms)
 from src.services.platforms import PlatformName
 from src.services.cm_changelog import ChangelogError
 from src.services.cm_legal import LegalError
 from src.services.cm_user_stories import StoryError
 
 router = APIRouter(prefix="/api/cm/admin", tags=["cm-admin"])
+
+require_cm_admin = memberships.require_admin("cm")
 
 
 def _lang(request: Request) -> Optional[str]:
@@ -61,7 +65,7 @@ def _lang(request: Request) -> Optional[str]:
 # --------------------------------------------------------------------------
 
 @router.get("")
-async def dashboard(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+async def dashboard(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     """Un état en une ligne par rubrique : niveaux modifiés, textes publiés, nouveautés."""
     lv = await cm_admin_levels.overview(db, _lang(request))
     legal = []
@@ -93,13 +97,13 @@ class DiffusionIn(BaseModel):
 
 
 @router.get("/diffusion")
-async def list_diffusion(db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+async def list_diffusion(db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     return await cm_diffusion.overview(db)
 
 
 @router.put("/diffusion/{platform}")
 async def set_diffusion(platform: str, body: DiffusionIn, db: AsyncSession = Depends(get_db),
-                        user: User = Depends(require_superadmin)):
+                        user: User = Depends(require_cm_admin)):
     try:
         await cm_diffusion.set_scheduled(db, platform, body.scheduled, user.id)
     except cm_diffusion.UnknownPlatform:
@@ -117,13 +121,13 @@ class LevelIn(BaseModel):
 
 
 @router.get("/notifications")
-async def list_levels(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+async def list_levels(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     return await cm_admin_levels.overview(db, _lang(request))
 
 
 @router.put("/notifications/{key}")
 async def set_level(key: str, body: LevelIn, request: Request, db: AsyncSession = Depends(get_db),
-                    user: User = Depends(require_superadmin)):
+                    user: User = Depends(require_cm_admin)):
     try:
         await cm_admin_levels.set_level(db, key, body.level, user.id)
     except KeyError:
@@ -134,7 +138,7 @@ async def set_level(key: str, body: LevelIn, request: Request, db: AsyncSession 
 
 @router.delete("/notifications/{key}")
 async def reset_level(key: str, request: Request, db: AsyncSession = Depends(get_db),
-                      user: User = Depends(require_superadmin)):
+                      user: User = Depends(require_cm_admin)):
     try:
         await cm_admin_levels.reset(db, key)
     except KeyError:
@@ -162,13 +166,13 @@ def _legal_error(e: LegalError) -> HTTPException:
 
 
 @router.get("/legal")
-async def list_legal(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+async def list_legal(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     return await cm_legal.admin_out(db, _lang(request))
 
 
 @router.put("/legal/{kind}/draft")
 async def save_draft(kind: str, body: DraftIn, request: Request, db: AsyncSession = Depends(get_db),
-                     user: User = Depends(require_superadmin)):
+                     user: User = Depends(require_cm_admin)):
     try:
         await cm_legal.save_draft(db, kind, body.model_dump(exclude_unset=True), user.id)
     except LegalError as e:
@@ -179,7 +183,7 @@ async def save_draft(kind: str, body: DraftIn, request: Request, db: AsyncSessio
 
 @router.delete("/legal/{kind}/draft")
 async def delete_draft(kind: str, request: Request, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_superadmin)):
+                       user: User = Depends(require_cm_admin)):
     try:
         await cm_legal.delete_draft(db, kind)
     except LegalError as e:
@@ -190,7 +194,7 @@ async def delete_draft(kind: str, request: Request, db: AsyncSession = Depends(g
 
 @router.post("/legal/{kind}/publish")
 async def publish(kind: str, request: Request, db: AsyncSession = Depends(get_db),
-                  user: User = Depends(require_superadmin)):
+                  user: User = Depends(require_cm_admin)):
     """Publie le brouillon. Les e-mails partent ensuite par lots (tâche planifiée), jamais deux fois."""
     try:
         await cm_legal.publish(db, kind, user.id)
@@ -216,13 +220,13 @@ class EntryIn(BaseModel):
 
 @router.get("/changelog")
 async def list_entries(q: Optional[str] = None, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_superadmin)):
+                       user: User = Depends(require_cm_admin)):
     now = utcnow()
     return [cm_changelog.admin_out(e, now) for e in await cm_changelog.admin_list(db, q)]
 
 
 @router.post("/changelog", status_code=status.HTTP_201_CREATED)
-async def create_entry(body: EntryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+async def create_entry(body: EntryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     now = utcnow()
     e = CmChangelogEntry(created_by=user.id, created_at=now, published_at=now, platform="all", published=False)
     try:
@@ -244,7 +248,7 @@ async def _entry(db: AsyncSession, entry_id: int) -> CmChangelogEntry:
 
 @router.patch("/changelog/{entry_id}")
 async def update_entry(entry_id: int, body: EntryIn, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_superadmin)):
+                       user: User = Depends(require_cm_admin)):
     e = await _entry(db, entry_id)
     try:
         cm_changelog.apply(e, body.model_dump(exclude_unset=True))
@@ -256,7 +260,7 @@ async def update_entry(entry_id: int, body: EntryIn, db: AsyncSession = Depends(
 
 
 @router.delete("/changelog/{entry_id}")
-async def delete_entry(entry_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+async def delete_entry(entry_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     await db.delete(await _entry(db, entry_id))
     await db.commit()
     return {"ok": True}
@@ -277,14 +281,14 @@ class StoryIn(BaseModel):
 
 @router.get("/user-stories")
 async def list_stories(q: Optional[str] = None, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_superadmin)):
+                       user: User = Depends(require_cm_admin)):
     return [cm_user_stories.out(s) for s in await cm_user_stories.all_stories(db, q)]
 
 
 @router.get("/user-stories/history")
 async def stories_history(since: Optional[str] = None, story_id: Optional[int] = None, after_id: Optional[int] = None,
                           before_id: Optional[int] = None, limit: int = Query(100, ge=1, le=cm_user_stories.HISTORY_LIMIT),
-                          db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+                          db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     """Fil des changements de toutes les stories (ou d'une seule), le plus récent d'abord (onglet « Historique »)."""
     try:
         return await cm_user_stories.history(db, since=cm_user_stories.parse_since(since), story_id=story_id,
@@ -294,7 +298,7 @@ async def stories_history(since: Optional[str] = None, story_id: Optional[int] =
 
 
 @router.post("/user-stories", status_code=status.HTTP_201_CREATED)
-async def create_story(body: StoryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+async def create_story(body: StoryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     try:
         s = await cm_user_stories.create_story(db, body.model_dump(exclude_unset=True), cm_user_stories.human(user))
     except StoryError as err:
@@ -315,13 +319,13 @@ STORIES_BASE = "/api/cm/admin/user-stories"
 
 
 @router.get("/user-stories/{story_id}")
-async def story_detail(story_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+async def story_detail(story_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     return await cm_user_stories.detail(db, await _story(db, story_id), STORIES_BASE)
 
 
 @router.patch("/user-stories/{story_id}")
 async def update_story(story_id: int, body: StoryIn, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_superadmin)):
+                       user: User = Depends(require_cm_admin)):
     s = await _story(db, story_id)
     try:
         await cm_user_stories.update_story(db, s, body.model_dump(exclude_unset=True), cm_user_stories.human(user))
@@ -333,7 +337,7 @@ async def update_story(story_id: int, body: StoryIn, db: AsyncSession = Depends(
 
 
 @router.delete("/user-stories/{story_id}")
-async def delete_story(story_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+async def delete_story(story_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     keys = await cm_user_stories.delete_story(db, await _story(db, story_id), cm_user_stories.human(user))
     await db.commit()
     cm_user_stories.remove_files(keys, story_id)
@@ -346,7 +350,7 @@ class StoryCommentIn(BaseModel):
 
 @router.post("/user-stories/{story_id}/comments", status_code=status.HTTP_201_CREATED)
 async def add_story_comment(story_id: int, body: StoryCommentIn, db: AsyncSession = Depends(get_db),
-                            user: User = Depends(require_superadmin)):
+                            user: User = Depends(require_cm_admin)):
     s = await _story(db, story_id)
     try:
         c = await cm_user_stories.add_comment(db, s, body.body, cm_user_stories.human(user))
@@ -359,7 +363,7 @@ async def add_story_comment(story_id: int, body: StoryCommentIn, db: AsyncSessio
 @router.post("/user-stories/{story_id}/media", status_code=status.HTTP_201_CREATED)
 async def add_story_media(story_id: int, file: UploadFile = File(...), caption: Optional[str] = Form(None),
                           comment_id: Optional[int] = Form(None), db: AsyncSession = Depends(get_db),
-                          user: User = Depends(require_superadmin)):
+                          user: User = Depends(require_cm_admin)):
     s = await _story(db, story_id)
     try:
         data = await cm_user_stories.read_upload(file)
@@ -373,7 +377,7 @@ async def add_story_media(story_id: int, file: UploadFile = File(...), caption: 
 
 @router.get("/user-stories/{story_id}/media/{media_id}")
 async def get_story_media(story_id: int, media_id: int, db: AsyncSession = Depends(get_db),
-                          user: User = Depends(require_superadmin)):
+                          user: User = Depends(require_cm_admin)):
     s = await _story(db, story_id)
     try:
         m = await cm_user_stories.get_media(db, s, media_id)
@@ -384,7 +388,7 @@ async def get_story_media(story_id: int, media_id: int, db: AsyncSession = Depen
 
 @router.delete("/user-stories/{story_id}/media/{media_id}")
 async def delete_story_media(story_id: int, media_id: int, db: AsyncSession = Depends(get_db),
-                             user: User = Depends(require_superadmin)):
+                             user: User = Depends(require_cm_admin)):
     s = await _story(db, story_id)
     try:
         keys = await cm_user_stories.delete_media(db, s, await cm_user_stories.get_media(db, s, media_id),
@@ -410,7 +414,7 @@ NAME_COLS = platforms.mapping("name_cols")
 
 @router.get("/rgpd")
 async def rgpd_search(q: str = Query(..., min_length=2, max_length=100), db: AsyncSession = Depends(get_db),
-                      user: User = Depends(require_superadmin)):
+                      user: User = Depends(require_cm_admin)):
     """Comptes (connectés ou déconnectés) et copies masquées dont le nom, le pseudo ou l'identifiant contient `q`."""
     from sqlalchemy import or_
     from src.models.cm import CmErasedData, CmTarget
@@ -449,7 +453,7 @@ def _confirm(body: RgpdEraseIn) -> None:
 
 @router.post("/rgpd/accounts/{platform}/{account_id}/erase")
 async def rgpd_erase_account(platform: PlatformName, account_id: int, body: RgpdEraseIn,
-                             db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+                             db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     _confirm(body)
     from src.services import cm_account_data, cm_debug
     acc = await db.get(platforms.get(platform).model, account_id)
@@ -462,7 +466,7 @@ async def rgpd_erase_account(platform: PlatformName, account_id: int, body: Rgpd
 
 @router.post("/rgpd/archives/{archive_id}/erase")
 async def rgpd_erase_archive(archive_id: int, body: RgpdEraseIn, db: AsyncSession = Depends(get_db),
-                             user: User = Depends(require_superadmin)):
+                             user: User = Depends(require_cm_admin)):
     """Copie masquée effacée tout de suite, avec l'historique que ce « Supprimer les données » avait laissé
     (publications passées d'un compte qui n'existe plus)."""
     _confirm(body)
@@ -483,11 +487,16 @@ async def rgpd_erase_archive(archive_id: int, body: RgpdEraseIn, db: AsyncSessio
 USERS_PAGE = 50
 
 
+def _cm_rows(statuses: tuple[str, ...]):
+    """Personnes qui ont une adhésion à cm dans ces états (le propriétaire de la plateforme compris)."""
+    return memberships.member_filter("cm", statuses)
+
+
 async def _users_counts(db: AsyncSession) -> dict:
-    from src.models.cm_launch import CmWaitlist
-    total = await db.scalar(select(func.count()).select_from(User)) or 0
-    waiting = await db.scalar(select(func.count()).select_from(CmWaitlist).join(User, User.id == CmWaitlist.user_id).where(
-        or_(User.cm_access.is_(None), User.cm_access.notin_(cm_launch.GRANTED)))) or 0
+    from src.models.user import UserApp
+    total = await db.scalar(select(func.count()).select_from(User).where(_cm_rows((memberships.ACTIVE,)))) or 0
+    waiting = await db.scalar(select(func.count()).select_from(UserApp).where(
+        UserApp.app == "cm", UserApp.status == memberships.WAITLIST)) or 0
     overrides = await db.scalar(select(func.count(func.distinct(CmUserFeature.user_id)))) or 0
     return {"total": int(total), "waitlist": int(waiting), "overrides": int(overrides)}
 
@@ -503,12 +512,18 @@ async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
     from src.models.cm_launch import CmWaitlist
     ids = [u.id for u in users]
     listed = set((await db.execute(select(CmWaitlist.user_id).where(CmWaitlist.user_id.in_(ids)))).scalars()) if ids else set()
+    for u in users:
+        await memberships.load(db, u)
     states = await cm_features.states_for(db, users)
     out = []
     for u in users:
+        admin = memberships.is_admin(u, "cm")
+        role = memberships.ADMIN if admin else ((getattr(u, "_chapote_apps", {}) or {}).get("cm", (None, None))[1] or memberships.MEMBER)
         out.append({"id": u.id, "email": u.email, "name": u.name, "avatar_url": u.avatar_url,
                     "created_at": cm_changelog.iso(u.created_at), "last_login": cm_changelog.iso(u.last_login),
-                    "is_active": bool(u.is_active), "is_superadmin": bool(u.is_superadmin),
+                    # `is_superadmin` : admin de CM (nom gardé pour le site) ; `owner` : propriétaire de la plateforme.
+                    "is_active": bool(u.is_active), "is_superadmin": admin, "owner": memberships.is_owner(u),
+                    "role": role, "status": memberships.status_of(u, "cm"),
                     "is_staff": cm_launch.is_staff(u), "cm_access": u.cm_access,
                     "access": await cm_launch.access_for(db, u), "waitlist": u.id in listed,
                     "features": states.get(u.id, {})})
@@ -516,7 +531,7 @@ async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
 
 
 @router.get("/features")
-async def list_features(db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
+async def list_features(db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     return {"features": await cm_features.feature_out(db)}
 
 
@@ -526,7 +541,7 @@ class FeatureDefaultIn(BaseModel):
 
 @router.put("/features/{key}")
 async def set_feature_default(key: str, body: FeatureDefaultIn, db: AsyncSession = Depends(get_db),
-                              user: User = Depends(require_superadmin)):
+                              user: User = Depends(require_cm_admin)):
     _feature_or_404(key)
     await cm_features.set_default(db, key, body.default, user.id)
     return (await cm_features.feature_out(db, key))[0]
@@ -534,28 +549,64 @@ async def set_feature_default(key: str, body: FeatureDefaultIn, db: AsyncSession
 
 @router.get("/users")
 async def list_users(q: Optional[str] = Query(None, max_length=100),
-                     filter: Literal["all", "superadmin", "waitlist", "beta", "override"] = "all",
+                     filter: Literal["all", "admin", "superadmin", "waitlist", "beta", "blocked", "override"] = "all",
                      offset: int = Query(0, ge=0),
-                     db: AsyncSession = Depends(get_db), user: User = Depends(require_superadmin)):
-    from src.models.cm_launch import CmWaitlist
+                     db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
+    """Les personnes de cm (pas les comptes chapote.fr ou music qui n'y sont jamais entrés) : membres, et avec les
+    filtres liste d'attente ou refusés."""
     conds = []
     if q and q.strip():
         like = f"%{q.strip().lower()}%"
         conds.append(or_(func.lower(User.email).like(like), func.lower(User.name).like(like)))
-    if filter == "superadmin":
-        conds.append(User.is_superadmin.is_(True))
+    if filter in ("admin", "superadmin"):
+        conds.append(memberships.admin_filter("cm"))
     elif filter == "waitlist":
-        conds.append(exists().where(CmWaitlist.user_id == User.id))
-        conds.append(or_(User.cm_access.is_(None), User.cm_access.notin_(cm_launch.GRANTED)))
+        conds.append(_cm_rows((memberships.WAITLIST,)))
+    elif filter == "blocked":
+        conds.append(_cm_rows((memberships.BLOCKED,)))
     elif filter == "beta":
+        conds.append(_cm_rows((memberships.ACTIVE,)))
         conds.append(User.cm_access == "beta")
     elif filter == "override":
         conds.append(exists().where(CmUserFeature.user_id == User.id))
+    else:
+        conds.append(_cm_rows((memberships.ACTIVE,)))
     total = await db.scalar(select(func.count()).select_from(User).where(*conds)) or 0
     users = list((await db.execute(select(User).where(*conds).order_by(User.created_at.desc(), User.id.desc())
                                    .offset(offset).limit(USERS_PAGE))).scalars())
     return {"total": int(total), "offset": offset, "limit": USERS_PAGE, "items": await _user_rows(db, users),
-            "features": await cm_features.feature_out(db)}
+            "features": await cm_features.feature_out(db), "counts": await _users_counts(db)}
+
+
+class MembershipIn(BaseModel):
+    status: Optional[Literal["active", "waitlist", "blocked"]] = None
+    role: Optional[Literal["member", "admin"]] = None
+
+
+@router.put("/users/{user_id}/membership")
+async def set_user_membership(user_id: int, body: MembershipIn, db: AsyncSession = Depends(get_db),
+                              user: User = Depends(require_cm_admin)):
+    """Adhésion à cm d'une personne : membre (accès), liste d'attente, refusée ; rôle membre ou admin de cm.
+    Le propriétaire de la plateforme ne se change pas ; on ne se retire pas soi-même le rôle admin."""
+    target = await db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+    if memberships.is_owner(target):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Le propriétaire de la plateforme reste admin de chaque app.")
+    if target.id == user.id and (body.role == memberships.MEMBER or (body.status and body.status != memberships.ACTIVE)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Vous ne pouvez pas vous retirer vous-même l'administration.")
+    if body.status is not None:
+        if body.status == memberships.ACTIVE:
+            await cm_launch.grant(db, target, target.cm_access if target.cm_access in cm_launch.GRANTED else "beta")
+        else:
+            target.cm_access = None
+            await memberships.set_membership(db, target, "cm", status=body.status)
+    if body.role is not None:
+        await memberships.set_membership(db, target, "cm", role=body.role)
+    await db.commit()
+    await db.refresh(target)
+    await memberships.load(db, target, refresh=True)
+    return (await _user_rows(db, [target]))[0]
 
 
 class UserFeatureIn(BaseModel):
@@ -565,7 +616,7 @@ class UserFeatureIn(BaseModel):
 
 @router.put("/users/{user_id}/features/{key}")
 async def set_user_feature(user_id: int, key: str, body: UserFeatureIn, db: AsyncSession = Depends(get_db),
-                           user: User = Depends(require_superadmin)):
+                           user: User = Depends(require_cm_admin)):
     _feature_or_404(key)
     target = await db.get(User, user_id)
     if target is None:

@@ -755,8 +755,9 @@ async def shop_drawer(db: AsyncSession, r: CmKeywordRule) -> bool:
     from src.core.config import settings
     from src.models.user import User
     if r.owner_user_id is not None:
+        from src.services import memberships
         u = await db.get(User, r.owner_user_id)
-        return bool(u is not None and u.is_superadmin)
+        return bool(u is not None and await memberships.is_admin_db(db, u, "music"))
     orgs = {x.strip() for x in (settings.MUSIC_CM_ORG_IDS or "").split(",") if x.strip()}
     return r.organization_id is not None and str(r.organization_id) in orgs
 

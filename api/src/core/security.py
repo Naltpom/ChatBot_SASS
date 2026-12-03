@@ -103,11 +103,14 @@ AUTH_COOKIE_NAME = "chapote_session"
 def set_auth_cookie(response: Response, token: str, max_age: Optional[int] = None) -> None:
     """Pose le JWT dashboard dans le cookie de session httpOnly (durée = TTL du
     JWT, `max_age` en secondes ; défaut : celle d'un ancien jeton de 24 h). Les connexions
-    passent par services/auth_sessions.open_session, qui l'appelle."""
-    domain = settings.cookie_domain
-    if domain:
-        # ancien cookie limité à l'hôte (avant le partage entre sous-domaines) : retiré
-        response.delete_cookie(key=AUTH_COOKIE_NAME, path="/", samesite="lax", secure=settings.is_production)
+    passent par services/auth_sessions.open_session, qui l'appelle.
+
+    Une connexion par app (comptes Chapote, user story #33) : cookie limité au site (cm.chapote.fr,
+    music.chapote.fr, l'API de chapote.fr…). L'ancien cookie commun aux sous-domaines (domaine
+    settings.cookie_domain) est retiré : être connecté sur chapote.fr ne connecte plus à cm."""
+    if settings.cookie_domain:
+        response.delete_cookie(key=AUTH_COOKIE_NAME, path="/", samesite="lax", secure=settings.is_production,
+                               domain=settings.cookie_domain)
     response.set_cookie(
         key=AUTH_COOKIE_NAME,
         value=token,
@@ -116,7 +119,6 @@ def set_auth_cookie(response: Response, token: str, max_age: Optional[int] = Non
         samesite="lax",
         secure=settings.is_production,
         path="/",
-        domain=domain,
     )
 
 
@@ -261,6 +263,9 @@ async def get_current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Utilisateur introuvable")
     # Session révoquée / expirée (sid) ou téléphone déconnecté (did) -> 401 ; session glissante.
     await check_session(db, request, payload)
+    # Adhésions aux apps (membre, admin), lues une fois pour toute la requête (services/memberships.py).
+    from src.services import memberships
+    await memberships.load(db, user)
     return user
 
 
@@ -340,23 +345,20 @@ async def require_superadmin(
     user: "User" = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if not user.is_superadmin:
+    """Admin de chapote.fr (son administration : utilisateurs, facturation, prospection, modules TikTok / YouTube…).
+    Depuis les adhésions par app (services/memberships.py), être admin de chapote.fr ne donne rien sur cm, music ou
+    emails : chacune a sa propre dépendance (`memberships.require_admin(app)`). Le propriétaire de la plateforme
+    passe partout.
+
+    2FA OBLIGATOIRE (production, TWOFA_ENFORCE_ADMIN) : tant qu'aucun 2nd facteur n'est configuré, refus
+    `twofa_setup_required` (le front redirige vers l'enrôlement). Liste blanche : seule une session qui a franchi le
+    second facteur (claim `mfa`) passe ; appareil de confiance, jeton du téléphone, lien de l'app vers le navigateur,
+    ancien jeton sans `sid` : `twofa_session_required` -> re-vérification (POST /api/auth/2fa/step-up puis
+    /2fa/login/*) dans le site lui-même (chaque app a sa session)."""
+    from src.services import memberships
+    if not await memberships.is_admin_db(db, user, "chapote"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
-    # 2FA OBLIGATOIRE pour le staff (prod) : tant qu'aucun 2nd facteur n'est
-    # configuré, l'accès à l'administration est refusé. Le détail `twofa_setup_required`
-    # est reconnu côté front pour rediriger vers l'enrôlement. Non appliqué en dev
-    # (auto-login admin, e2e) ni si TWOFA_ENFORCE_ADMIN est désactivé.
-    # Liste blanche (même règle qu'emails.chapote.fr) : seule une session qui a franchi le second facteur
-    # (claim `mfa`) passe. Appareil de confiance, jeton du téléphone, lien de l'app vers le navigateur, ancien
-    # jeton sans `sid` : `twofa_session_required` -> re-vérification (POST /api/auth/2fa/step-up puis
-    # /2fa/login/*), qui fait passer la session courante en `mfa`. cm.chapote.fr, chapote.fr (app/) et
-    # music.chapote.fr ouvrent cette re-vérification dans une fenêtre puis relancent l'appel refusé (le cookie
-    # de session est commun aux trois sites ; la boutique applique la même règle dans routers/music._admin_ok).
-    if settings.is_production and settings.TWOFA_ENFORCE_ADMIN:
-        if not await user_has_2fa(db, user):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_setup_required")
-        if not session_has_mfa(request):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_session_required")
+    await memberships.enforce_admin_2fa(request, db, user)
     return user
 
 

@@ -290,6 +290,66 @@ async def test_archive_in_connected_drive_and_infos_follow_status(pg_session, cm
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_published_without_ref_is_archived_before_media_removal(pg_session, cmenv, wdrive, tiktok):
+    """Vidéo envoyée sans `ref` (Vol du bourdon, post 277, 01/12/2026) : avant, effacée après publication (404 au
+    téléchargement, plus de couverture). Elle est maintenant archivée dans le dossier du compte de ses publications
+    à référence, gardée sur le serveur d'ici là, puis relue depuis le Drive."""
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    await _linked(pg_session, u, wdrive)
+    data = mp4_bytes(42_000)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        await _post(h, ig, mp4_bytes(41_000), "ghost-hands/2026-12-01_09h00", title="Avant")
+        pid = await _post(h, ig, data, None, title="Flight of the Bumblebee")
+        post = await pg_session.get(CmPost, pid)
+        assert post.ref is None and post.archive_state is None
+        t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == pid))).scalar_one()
+        t.status, t.url, t.published_at = "PUBLISHED", "https://www.instagram.com/reel/BEE/", utcnow()
+        await pg_session.commit()
+        # Ménage : pas effacée, mise en attente d'archivage.
+        await cm_jobs.cleanup(pg_session)
+        await pg_session.refresh(post)
+        assert post.media_path and post.archive_state == "pending" and post.ref is None
+        assert post.archive["compte"] == "ghost-hands" and cm_archive.keep_media(post)
+        assert cm_archive.archive_ref(post) == f"ghost-hands/post-{pid}"
+        for _ in range(3):
+            await cm_archive.sync_due(pg_session)
+        await pg_session.refresh(post)
+        assert post.archive_state == "ok", post.archive
+        base = f"{settings.GDRIVE_ARCHIVE_ROOT_NAME}/ghost-hands/{MOIS1}/{JOUR1} — Flight of the Bumblebee"
+        assert f"{base}/Flight of the Bumblebee.mp4" in wdrive.tree(), wdrive.tree()
+        infos = wdrive.json_at(f"{base}/infos.json")
+        assert infos["compte"] == "ghost-hands" and infos["id"] == f"post-{pid}" and infos["statut"] == "publiee"
+        # Archivée : le ménage efface le fichier du serveur, le téléchargement le relit depuis le Drive.
+        await cm_jobs.cleanup(pg_session)
+        await pg_session.refresh(post)
+        assert post.media_path is None and post.ref is None
+        v = await h.get(f"/api/cm/posts/{pid}/video")
+        assert v.status_code == 200 and v.content == data
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_published_without_ref_and_without_drive_is_unchanged(pg_session, cmenv, wdrive, tiktok):
+    """Sans Drive d'archivage : comportement d'avant (rien à garder 7 jours)."""
+    u = await _user(pg_session, "b@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        pid = await _post(c.as_(u), ig, mp4_bytes(30_000), None, title="Sans drive")
+        t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == pid))).scalar_one()
+        t.status, t.published_at = "PUBLISHED", utcnow()
+        await pg_session.commit()
+        await cm_jobs.cleanup(pg_session)
+        post = await pg_session.get(CmPost, pid)
+        await pg_session.refresh(post)
+        assert post.archive_state is None and post.media_path is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_contes_parts_share_one_infos(pg_session, cmenv, wdrive, tiktok):
     u = await _user(pg_session, "a@t.dev")
     ig = await _ig_routine(pg_session, owner=u)

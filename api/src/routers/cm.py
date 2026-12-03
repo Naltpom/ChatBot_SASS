@@ -3729,8 +3729,10 @@ async def routine_user_stories(q: Optional[str] = None, db: AsyncSession = Depen
 ROUTINE_STORIES_BASE = "/api/cm/routine/user-stories"
 
 
-async def get_routine_superadmin(user: User = Depends(get_routine_user)) -> User:
-    if not user.is_superadmin:
+async def get_routine_superadmin(user: User = Depends(get_routine_user), db: AsyncSession = Depends(get_db)) -> User:
+    # Admin de cm, ou le compte de service de la routine (superadmin de chapote.fr depuis toujours).
+    from src.services import memberships
+    if not (user.is_superadmin or await memberships.is_admin_db(db, user, "cm")):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
     return user
 

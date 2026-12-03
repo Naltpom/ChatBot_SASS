@@ -85,6 +85,10 @@ async def _user(db, email, superadmin=False, totp=False) -> User:
     u = User(email=email, hashed_password="x", name=email.split("@")[0], is_active=True,
              is_superadmin=superadmin, totp_enabled=totp)
     db.add(u)
+    await db.flush()
+    if superadmin:                 # ancien superadmin = admin de chaque app (tests/app_admins.py)
+        from app_admins import make_admin
+        await make_admin(db, u)
     await db.commit()
     return u
 
@@ -373,9 +377,12 @@ async def test_access_requires_superadmin_and_2fa(env, monkeypatch):
         r = await c.post("/api/emails/oauth/consent", json={"req": "x", "approve": True})
         assert r.status_code == 403
 
-        # Jeton déjà émis : un compte qui perd le rôle superadmin perd l'accès MCP.
+        # Jeton déjà émis : un compte qui perd le rôle admin d'emails perd l'accès MCP.
         _client, tokens, _ = await _oauth_tokens(c, admin)
         assert (await rpc(c, tokens["access_token"], "tools/list")).status_code == 200
+        from sqlalchemy import update
+        from src.models.user import UserApp
+        await env.execute(update(UserApp).where(UserApp.user_id == admin.id, UserApp.app == "emails").values(role="member"))
         admin.is_superadmin = False
         await env.commit()
         assert (await rpc(c, tokens["access_token"], "tools/list")).status_code == 401

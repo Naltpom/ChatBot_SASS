@@ -16,7 +16,7 @@ import { confirmDialog } from '../components/confirm'
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
-import { waitlistFirstName } from '../waitlist-logic'
+import { otherChapoteApps, waitlistFirstName } from '../waitlist-logic'
 import { countTone, FLOW, greetName, networkTarget, progress, resumeScreen, STEP_DONE, validHandle, type Screen } from './waitlist-wizard'
 import { Chrono, clock, countdown, remarks } from './waitlist-chrono'
 import { play, primeAudio, setSoundOn, soundOn } from './waitlist-sfx'
@@ -159,11 +159,13 @@ function Sparks({ n = 10, className = '' }: { n?: number; className?: string }) 
 /* — Intro, en mode story : barre qui se remplit en haut, puis la 1re question arrive seule. Toucher (ou Entrée, Espace,
    →) passe tout de suite, doigt appuyé met en pause, comme une story ; aussi en pause onglet caché ou menu ouvert.
    Texte réduit au strict minimum (03/12/2026). Plus de bouton « C'est parti » ni de champ prénom ici (beaucoup quittaient la page sur ce clic, 03/12/2026) : sans
-   prénom connu (inscription par e-mail), il est demandé à la fin, pour le ticket. — */
+   prénom connu (inscription par e-mail), il est demandé à la fin, pour le ticket.
+   Compte Chapote venu d'une autre app (`from` : chapote.fr, music), pas encore membre de CM : rejoindre la bêta reste un
+   choix, donc pas de story ici, une phrase et le bouton « Rejoindre la bêta ». — */
 const STORY_MS = 3500                      // 2 lignes à lire : « Salut Kiwi. Tu as une minute ? »
 const HOLD_MS = 220                       // au-delà, le doigt posé est une pause, pas un toucher
 type GoAction = 'auto' | 'toucher' | 'clavier' | 'lien'
-function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: (action: GoAction) => void }) {
+function Intro({ name, hold, onGo, from }: { name: string; hold: boolean; onGo: (action: GoAction) => void; from: string[] }) {
   const [skip, setSkip] = useState(false)
   const [held, setHeld] = useState(false)
   const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden')
@@ -210,14 +212,17 @@ function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: (actio
   }
   const cancel = () => { if (press.current) { window.clearTimeout(press.current.timer); press.current = null } setHeld(false) }
   const paused = held || hidden || hold
+  const story = from.length === 0
 
   return (
-    <section className={`wz-intro wz-story${skip ? ' wz-skip' : ''}${paused ? ' paused' : ''}`} aria-labelledby="wz-hello"
-             onPointerDown={down} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={cancel} onContextMenu={e => e.preventDefault()}>
+    <section className={`wz-intro${story ? ' wz-story' : ''}${skip ? ' wz-skip' : ''}${paused ? ' paused' : ''}`} aria-labelledby="wz-hello"
+             {...(story ? { onPointerDown: down, onPointerUp: up, onPointerCancel: cancel, onPointerLeave: cancel, onContextMenu: (e: React.MouseEvent) => e.preventDefault() } : {})}>
       <div className="wz-orbs" aria-hidden="true"><i /><i /><i /><span className="wz-floor" /></div>
-      <div className="wz-story-bar" aria-hidden="true">
-        <i style={{ animationDuration: `${STORY_MS}ms` }} onAnimationEnd={e => { if (e.target === e.currentTarget) goRef.current('auto') }} />
-      </div>
+      {story && (
+        <div className="wz-story-bar" aria-hidden="true">
+          <i style={{ animationDuration: `${STORY_MS}ms` }} onAnimationEnd={e => { if (e.target === e.currentTarget) goRef.current('auto') }} />
+        </div>
+      )}
       <div className="wz-intro-in">
         <p className="wz-rise lw-eyebrow wz-eyebrow" style={{ '--d': '0ms' } as React.CSSProperties}><i aria-hidden="true" />{t('Bêta privée · Chapote CM')}</p>
         <h1 id="wz-hello" className="wz-hello">
@@ -225,12 +230,22 @@ function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: (actio
           {first && <span className="wz-name" style={{ '--d': '420ms' } as React.CSSProperties}>{first}.</span>}
         </h1>
         <p className="wz-rise wz-count" style={{ '--d': '520ms' } as React.CSSProperties}>{t('Tu as une minute ?')}</p>
-        <button type="button" className="wz-rise wz-story-skip" style={{ '--d': '900ms' } as React.CSSProperties}
-                onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={() => goRef.current('lien')}>
-          <span className="wz-story-touch">{t('Touche l’écran pour passer')}</span>
-          <span className="wz-story-click">{t('Passer')}</span>
-          <Arrow />
-        </button>
+        {story ? (
+          <button type="button" className="wz-rise wz-story-skip" style={{ '--d': '900ms' } as React.CSSProperties}
+                  onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={() => goRef.current('lien')}>
+            <span className="wz-story-touch">{t('Touche l’écran pour passer')}</span>
+            <span className="wz-story-click">{t('Passer')}</span>
+            <Arrow />
+          </button>
+        ) : (
+          <>
+            <p className="wz-rise wz-from" style={{ '--d': '760ms' } as React.CSSProperties}>
+              {t('Ton compte Chapote ({apps}) marche aussi ici. Chapote CM est en bêta privée : rejoins-la pour y avoir accès.', { apps: from.join(', ') })}
+            </p>
+            <button type="button" className="wz-rise btn btn-primary btn-lg wz-join" style={{ '--d': '1000ms' } as React.CSSProperties}
+                    onClick={() => goRef.current('lien')}>{t('Rejoindre la bêta')}<Arrow /></button>
+          </>
+        )}
       </div>
     </section>
   )
@@ -281,7 +296,7 @@ const CONFETTI = Array.from({ length: 72 }, (_, i) => ({
 }))
 
 export default function Waitlist() {
-  const { me, identity, launch, reloadLaunch, refresh, signOut } = useSession()
+  const { me, identity, launch, reloadLaunch, refresh, signOut, signOutAll } = useSession()
   const [menu, setMenu] = useState(false)                     // fenêtre « Se déconnecter »
   const [sound, setSound] = useState(soundOn)                 // sons du questionnaire (réglage de cet appareil)
   const entry = launch?.entry ?? null
@@ -575,6 +590,9 @@ export default function Waitlist() {
               <span className="muted small">{t('Connecté avec')}</span>
               <strong className="wz-pop-mail">{me?.email}</strong>
               <button type="button" className="btn btn-danger btn-block" onClick={signOut}><LogoutIcon />{t('Se déconnecter')}</button>
+              <button type="button" className="btn btn-ghost btn-sm btn-block wz-pop-all" onClick={signOutAll}>
+                <span>{t('Se déconnecter de partout')}</span><small className="muted">{t('chapote.fr, music et cm sur cet appareil')}</small>
+              </button>
               <button type="button" className="btn btn-ghost btn-sm btn-block" onClick={() => setMenu(false)}>{t('Annuler')}</button>
             </div>
           )}
@@ -596,7 +614,7 @@ export default function Waitlist() {
     return (
       <div className="lw wz wz-dark">
         {Top}
-        <Intro name={name} hold={menu} onGo={startWizard} />
+        <Intro name={name} hold={menu} onGo={startWizard} from={otherChapoteApps(me)} />
       </div>
     )
   }

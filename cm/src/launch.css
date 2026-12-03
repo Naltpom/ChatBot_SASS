@@ -231,6 +231,11 @@
 .wz-story-skip:hover, .wz-story-skip:focus-visible { color: var(--text); }
 .wz-story-click { display: none; }
 @media (hover: hover) { .wz-story-touch { display: none; } .wz-story-click { display: inline; } }
+/* Compte Chapote venu d'une autre app (chapote.fr, music) : rejoindre la bêta reste un choix, donc un bouton, sans
+   passage automatique. */
+.wz-from { margin: 0; color: var(--text); font-size: 16px; line-height: 1.5; max-width: 46ch; }
+.wz-join { align-self: flex-start; gap: 10px; padding-inline: 30px; margin-top: 6px; box-shadow: 0 14px 40px -12px rgb(255 106 61 / 70%); }
+@media (max-width: 520px) { .wz-join { align-self: stretch; } }
 
 /* Questionnaire */
 .wz-main { align-items: start; }
@@ -443,6 +448,8 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 }
 .wz-pop-mail { font-size: 14px; overflow-wrap: anywhere; margin-bottom: 4px; }
 .wz-pop .btn-danger { border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.wz-pop-all { flex-direction: column; gap: 0; white-space: normal; padding-top: 6px; padding-bottom: 6px; line-height: 1.25; }
+.wz-pop-all small { font-size: 12px; font-weight: 400; }
 @keyframes wz-pop-in { from { opacity: 0; transform: scale(.94) translateY(-4px); } to { opacity: 1; transform: none; } }
 
 /* Haut des questions : « ‹ Retour » discret à gauche, le chrono à droite, puis la barre. */

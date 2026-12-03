@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nameFromEmail, waitlistFirstName } from './waitlist-logic.ts'
+import { nameFromEmail, otherChapoteApps, waitlistFirstName } from './waitlist-logic.ts'
 
 test('le début de l’adresse e-mail n’est jamais pris pour un prénom', () => {
   assert.equal(waitlistFirstName({ name: 'attente-m', email: 'attente-m@chapote.fr' }), '')
@@ -23,4 +23,13 @@ test('un vrai prénom est proposé', () => {
   assert.equal(waitlistFirstName({ name: 'Nathan', email: 'nathan@gmail.com' }), 'Nathan')               // saisi ici
   assert.equal(waitlistFirstName({ name: 'attente-m', email: 'attente-m@chapote.fr' }, ' Camille '), 'Camille')
   assert.equal(waitlistFirstName({ name: '  Léa   Martin ', email: 'l@y.fr' }), 'Léa Martin')
+})
+
+test('compte Chapote venu d’une autre app : les apps où il a déjà accès', () => {
+  assert.deepEqual(otherChapoteApps(null), [])
+  assert.deepEqual(otherChapoteApps({}), [])
+  assert.deepEqual(otherChapoteApps({ memberships: [{ app: 'cm', status: 'waitlist' }] }), [])
+  assert.deepEqual(otherChapoteApps({ memberships: [
+    { app: 'chapote', status: 'active' }, { app: 'cm', status: 'waitlist' }, { app: 'music', status: 'active' }, { app: 'emails', status: 'blocked' },
+  ] }), ['chapote.fr', 'music.chapote.fr'])
 })

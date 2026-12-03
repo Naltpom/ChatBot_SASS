@@ -86,6 +86,8 @@ const EN: Record<string, string> = {
   // Revue : carte « Protégez vos comptes » (Planning)
   'Protégez vos comptes': 'Protect your accounts',
   'Ajoutez une clé d’accès : connexion avec l’empreinte, le visage ou le code de l’appareil, sans mot de passe à retenir.': 'Add a passkey: sign in with your fingerprint, face or device code, no password to remember.',
+  'Se déconnecter de partout': 'Sign out everywhere',
+  'chapote.fr, music et cm sur cet appareil': 'chapote.fr, music and cm on this device',
 }
 
 export default EN
