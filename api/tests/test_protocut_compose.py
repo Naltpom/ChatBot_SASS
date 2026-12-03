@@ -268,17 +268,21 @@ needs_media = pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg absent")
 
 
 @needs_media
-def test_track_fast_object_enters_and_leaves(tmp_path):
+@pytest.mark.parametrize("vit", [True, False])
+def test_track_fast_object_enters_and_leaves(tmp_path, monkeypatch, vit):
     """Cas où MIL décrochait : 40 px par image suivie (8 images/s, 360 px de haut), fond texturé qui défile. L'objet entre
-    par la gauche et sort à droite : la fenêtre couvre son passage, les centres sont à moins de 3 % de l'image."""
+    par la gauche et sort à droite : la fenêtre couvre son passage, les centres sont à moins de 3 % de l'image. Aussi
+    sans le modèle VitTrack (suivi de secours : flot optique + corrélation)."""
     pytest.importorskip("cv2")
     from src.protocut import reframe
     import math
+    if not vit:
+        monkeypatch.setattr(reframe, "_has_vit", lambda: False)
     fn = lambda t: (-35 + 320 * t, 150 + 30 * math.sin(t * 3), 1.0)   # 320 px/s = 40 px par image suivie
     video = tmp_path / "fast.mp4"
     _synth(video, lambda t: fn(t) if fn(t)[0] < 640 + 35 else None, 2.6, seed=1)
     res = reframe.track_object(video, 0.0, 2.6, 1.0, _box_at(fn, 1.0, 70, 45))
-    assert res["method"] in ("vit", "flow")
+    assert res["method"] == ("vit" if vit else "flow")
     assert res["quality"] > 0.4
     win = res["window"]
     assert win[0] <= 0.25 and 1.85 <= win[1] <= 2.25, win      # entre vers 0,1 s, sort (centre au bord) vers 2,1 s
@@ -290,6 +294,24 @@ def test_track_fast_object_enters_and_leaves(tmp_path):
             assert abs(cx - ex / 640) < 0.03 and abs(cy - ey / 360) < 0.03, (t, cx, ex / 640, cy, ey / 360)
             assert 0.8 < w / (70 / 640) < 1.25, (t, w)
     assert checked >= 12
+
+
+def test_fill_tracks_uses_quality(monkeypatch):
+    from src.protocut import montage, reframe
+    comp = {"layers": [{"id": "a", "src": {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2}, "track": {"t": 11.0, "points": []},
+                        "start": None, "end": None, "enter": "cut", "exit": "cut"},
+                       {"id": "b", "src": {"x": 0.5, "y": 0.1, "w": 0.2, "h": 0.2}, "track": {"t": 11.0, "points": []},
+                        "start": None, "end": None, "enter": "cut", "exit": "cut"}]}
+    calls = iter([
+        {"points": [[10.5, 0.2, 0.2, 0.2, 0.2], [12.0, 0.4, 0.3, 0.25, 0.25]], "window": [10.5, 12.0], "quality": 0.8, "method": "vit"},
+        {"points": [[11.0, 0.6, 0.2, 0.2, 0.2]], "window": [11.0, 11.0], "quality": 0.1, "method": "vit"},
+    ])
+    monkeypatch.setattr(reframe, "track_object", lambda *a, **k: next(calls))
+    out = montage.fill_tracks(comp, "v.mp4", {"start": 10.0, "end": 20.0})
+    a, b = out["layers"]
+    assert a["track"]["points"][1] == [12.0, 0.4, 0.3, 0.25, 0.25]
+    assert (a["start"], a["end"], a["enter"], a["exit"]) == (0.5, 2.0, "pop", "fade")
+    assert b["track"] is None and b["start"] is None   # suivi trop incertain : calque fixe
 
 
 @needs_media
@@ -553,3 +575,13 @@ def test_render_follow_size_keeps_object_size(tmp_path):
     assert n_late > 2.2 * n_early
     # triangle : coins hauts de sa place hors masque (fond noir), centre visible
     assert img[960 + 20, 20].max() < 30 and img[960 + 20, 1060].max() < 30
+
+
+def test_layer_extras_and_clean_points():
+    ex = compose.layer_extras({"shape": "free", "path": [[0, 0], [1, 0], [0.5, 1.2]], "zoom": "2", "follow_size": 1})
+    assert ex == {"shape": "free", "zoom": 2.0, "follow_size": True, "path": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]]}
+    assert compose.layer_extras({"shape": "free", "path": "x"}) == {"shape": "round", "zoom": 1.0, "follow_size": False}
+    assert compose.layer_extras({"shape": "hexagone", "zoom": 0.1})["shape"] == "rect"
+    assert compose.layer_extras({"zoom": 0.1})["zoom"] == 0.5
+    pts = compose.clean_points([[1, 2, -3], [1, 0.5, 0.5, 0.2, 0.3], ["x", 1, 1], [1, 2], [2, float("nan"), 0]])
+    assert pts == [[1.0, 1.0, 0.0], [1.0, 0.5, 0.5, 0.2, 0.3]]

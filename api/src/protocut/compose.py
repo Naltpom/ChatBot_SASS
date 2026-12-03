@@ -6,16 +6,28 @@ Format (champ `composition` d'un clip dont `layout` vaut « compose ») :
      "layers": [ {"id", "name",
                   "src": {x, y, w, h},   # zone de la source (coin haut-gauche + taille, parts 0-1) ; suivi : la boîte à track.t
                   "dst": {x, y, w, h},   # place sur l'image verticale 1080×1920 (parts 0-1)
-                  "shape": "rect"|"round"|"circle", "border": bool, "border_color": "#ffffff",
-                  "track": None | {"t": abs, "points": [[t_abs, cx, cy], …]},   # centres suivis (parts), taille src fixe
+                  "shape": "rect"|"round"|"circle"|"free", "border": bool, "border_color": "#ffffff",
+                  "path": [[x, y], …],   # forme « free » : contour (3 à 200 points, parts 0-1 DE LA BOÎTE dst) ;
+                                         #   absent ou invalide → « round »
+                  "zoom": 1.0,           # 0,5 à 4 : > 1 grossit (zone prise plus petite), < 1 élargit (gardée dans l'image)
+                  "follow_size": False,  # vrai : la zone prise suit la taille de l'élément suivi (points à 5 valeurs)
+                  "track": None | {"t": abs, "points": [[t_abs, cx, cy, w, h], …]},  # suivi (reframe.track_object) :
+                                         #   centre et taille de l'élément en parts ; [t, cx, cy] (ancien format) accepté
                   "start": rel|None, "end": rel|None,                           # fenêtre d'affichage (s depuis le début du clip)
                   "enter": "cut"|"fade"|"slide"|"pop", "exit": idem}, …]}
 L'ordre des calques est l'ordre d'empilement (premier = dessous). Les sous-titres et l'accroche sont ajoutés au-dessus
 par render.render_clip.
 
+Zone prise à l'instant t (taken_area, même calcul dans l'aperçu du navigateur) : zone src en pixels réduite au rapport
+de la place dst (« cover », centrée), × follow_scale(t) / zoom, ramenée dans l'image (réduite d'un bloc), centrée sur
+le point suivi interpolé à t (sinon sur le centre de src) et poussée dans l'image. follow_scale(t) =
+√(w·h(t) / w·h(track.t)), borné à [0,25 ; 4]. Rendu : taille fixe → crop (x, y en expressions de t) + mise à l'échelle ;
+taille suivie → fenêtre fixe (la plus grande zone du moment) + zoompan à 30 images/s.
+
 `build()` rend le graphe ffmpeg de [0:v] (la source, lue avec -ss/-t : t part de 0 au début du clip) jusqu'à [v0]
 (1080×1920), les entrées ffmpeg en plus (masques et bords en PNG, écrits dans out_dir) et rien d'autre : l'audio et les
-sous-titres restent à render_clip. `apply_template()` fabrique une composition à partir d'un modèle.
+sous-titres restent à render_clip. `apply_template()` fabrique une composition à partir d'un modèle ; `layer_extras()`
+et `clean_points()` vérifient les champs ajoutés (zoom, follow_size, path, points) d'un calque reçu de l'éditeur.
 """
 from __future__ import annotations
 
@@ -179,6 +191,36 @@ def shape_of(layer: dict) -> str:
     if shape == "free":
         return "free" if free_path(layer) else "round"
     return shape if shape in SHAPES else "rect"
+
+
+def clean_points(points) -> list[list[float]]:
+    """Points de suivi reçus de l'éditeur : [t, cx, cy] ou [t, cx, cy, w, h] (parts bornées à 0-1, tailles ≥ 0,005),
+    2 000 au plus ; les points illisibles sont ignorés."""
+    import math
+    out = []
+    for p in (points or [])[:2000]:
+        if not isinstance(p, (list, tuple)) or len(p) < 3:
+            continue
+        try:
+            v = [float(x) for x in p[:5]]
+        except (TypeError, ValueError):
+            continue
+        if not all(math.isfinite(x) for x in v):
+            continue
+        row = [v[0], _clamp(v[1], 0.0, 1.0), _clamp(v[2], 0.0, 1.0)]
+        if len(v) == 5:
+            row += [_clamp(v[3], 0.005, 1.0), _clamp(v[4], 0.005, 1.0)]
+        out.append(row)
+    return out
+
+
+def layer_extras(layer: dict) -> dict:
+    """Champs ajoutés d'un calque, vérifiés : {"shape", "zoom", "follow_size"} et "path" pour une forme libre valable
+    (forme libre sans contour valable → « round »)."""
+    out = {"shape": shape_of(layer), "zoom": round(zoom_of(layer), 3), "follow_size": bool(layer.get("follow_size"))}
+    if out["shape"] == "free":
+        out["path"] = [[round(x, 4), round(y, 4)] for x, y in free_path(layer)]
+    return out
 
 
 def _free_masks(w: int, h: int, path: list[tuple[float, float]]):

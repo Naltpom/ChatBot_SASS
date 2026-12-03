@@ -1,11 +1,14 @@
-"""Recadrage 9:16 qui suit la personne qui parle.
+"""Recadrage 9:16 qui suit la personne qui parle, et suivi d'un élément choisi.
 
-On regarde une image toutes les 0,5 s (réduite à 360 px de haut), on y cherche les visages (OpenCV, détecteur de
-Haar, rapide sur processeur), et on garde le centre du plus grand. La trajectoire est lissée puis découpée en
-« plans fixes » : le cadre ne bouge que quand le visage s'éloigne nettement et durablement (comme un cadreur), ce qui
-évite l'effet de tremblement. Sans visage trouvé : cadre au centre.
+Cadrage « visage » : on regarde une image toutes les 0,5 s (réduite à 360 px de haut), on y cherche les visages
+(OpenCV, détecteur de Haar, rapide sur processeur), et on garde le centre du plus grand. La trajectoire est lissée puis
+découpée en « plans fixes » : le cadre ne bouge que quand le visage s'éloigne nettement et durablement (comme un
+cadreur), ce qui évite l'effet de tremblement. Sans visage trouvé : cadre au centre. Sortie : liste
+[(t_début_relatif, x_centre 0-1), …] et une expression ffmpeg `crop` qui l'applique.
 
-Sortie : liste [(t_début_relatif, x_centre 0-1), …] et une expression ffmpeg `crop` qui l'applique.
+Suivi d'un élément (calques « compose », cadrage « cible ») : track_object (visage détecté à chaque image avec YuNet,
+sinon VitTrack contrôlé par flot optique ; modèles ONNX d'opencv_zoo dans models/). Ce qui bouge dans un moment :
+detect_candidates (visages, personnes, régions en mouvement, caméra compensée) et motion_heatmap.
 """
 from __future__ import annotations
 
@@ -46,55 +49,14 @@ def face_centers(video: Path, start: float, end: float, step: float = 0.5) -> li
     return out
 
 
-def track_centers(video: Path, start: float, end: float, target: dict, fps: float = 5.0) -> list[tuple[float, float | None]]:
-    """Suit la cible touchée dans l'éditeur (`target` : {t, x, y, w, h}, instant absolu et boîte en parts de l'image) vers
-    l'avant et vers l'arrière depuis son instant, avec le traqueur MIL d'OpenCV sur des images réduites (5 par seconde).
-    Rend [(t relatif au début du clip, x centre 0-1 ou None)]. Cible perdue : le dernier centre connu est gardé."""
-    try:
-        import cv2
-    except ImportError:
-        return []
-    cap = cv2.VideoCapture(str(video))
-    if not cap.isOpened():
-        return []
-    frames: list = []
-    try:
-        cap.set(cv2.CAP_PROP_POS_MSEC, start * 1000)
-        src_fps = cap.get(cv2.CAP_PROP_FPS) or 25
-        every = max(1, round(src_fps / fps))
-        n = 0
-        while True:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
-            if t > end:
-                break
-            if n % every == 0:
-                h, w = frame.shape[:2]
-                scale = 360 / h
-                frames.append((t, cv2.resize(frame, (int(w * scale), 360))))
-            n += 1
-    finally:
-        cap.release()
-    if not frames:
-        return []
-    fw, fh = frames[0][1].shape[1], frames[0][1].shape[0]
-    t0 = float(target.get("t", start))
-    k0 = min(range(len(frames)), key=lambda i: abs(frames[i][0] - t0))
-    bw, bh = max(8, int(float(target.get("w", 0.15)) * fw)), max(8, int(float(target.get("h", 0.25)) * fh))
-    box = (int(float(target["x"]) * fw - bw / 2), int(float(target["y"]) * fh - bh / 2), bw, bh)
-    centers: dict[int, float | None] = {k0: float(target["x"])}
-    for order in (range(k0 + 1, len(frames)), range(k0 - 1, -1, -1)):
-        tracker = cv2.TrackerMIL_create()
-        tracker.init(frames[k0][1], box)
-        last = float(target["x"])
-        for i in order:
-            ok, b = tracker.update(frames[i][1])
-            if ok:
-                last = (b[0] + b[2] / 2) / fw
-            centers[i] = last
-    return [(round(frames[i][0] - start, 2), centers.get(i)) for i in range(len(frames))]
+def track_centers(video: Path, start: float, end: float, target: dict, fps: float = 8.0) -> list[tuple[float, float | None]]:
+    """Suit la cible touchée dans l'éditeur (cadrage « cible » : `target` = {t, x, y, w, h}, instant absolu, centre et
+    taille en parts de l'image) avec track_object. Rend [(t relatif au début du clip, x centre 0-1)] sur la fenêtre où
+    la cible est vue ; hors de cette fenêtre, plan() garde le dernier cadre."""
+    w, h = float(target.get("w") or 0.15), float(target.get("h") or 0.25)
+    x, y = float(target["x"]), float(target["y"])
+    res = track_object(video, start, end, float(target.get("t", start)), (x - w / 2, y - h / 2, w, h), fps=fps)
+    return [(round(p[0] - start, 2), p[1]) for p in res["points"]]
 
 
 # --------------------------------------------------------------------------- suivi d'un élément (calques « compose »)
@@ -105,7 +67,7 @@ VIT_MODEL = MODELS / "object_tracking_vittrack_2023sep.onnx"     # VitTrack, Apa
 WORK_H = 360          # hauteur des images de travail (la copie légère fait 360 px de haut)
 LOST_S = 1.0          # élément introuvable plus longtemps que ça : suivi arrêté de ce côté
 VIT_OK = 0.30         # score VitTrack au-dessous duquel l'élément est tenu pour perdu sur cette image
-FLOW_OK = 0.45        # idem pour le suivi de secours (flot optique + corrélation)
+FLOW_OK = 0.7         # idem pour le suivi sans réseau (corrélation avec la vignette)
 BACK_CHUNK_S = 4.0    # vers l'arrière : morceaux de 4 s décodés puis lus à l'envers (mémoire bornée)
 
 
@@ -169,7 +131,7 @@ def _iter_frames(video: Path, a: float, b: float, fps: float, height: int = WORK
         yield from _cv_frames(video, a, b, fps, height)
         return
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{max(0.0, a):.3f}", "-t", f"{b - a + 0.5 / fps:.3f}",
-           "-i", str(video), "-an", "-sn", "-dn", "-vf", f"fps={fps:g},scale=-2:{height}:flags=area",
+           "-i", str(video), "-an", "-sn", "-dn", "-vf", f"fps={fps:g}:start_time=0:round=up,scale=-2:{height}:flags=area",
            "-f", "image2pipe", "-vcodec", "ppm", "-"]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     k = 0
@@ -392,9 +354,16 @@ class _Tracker:
     changements d'aspect et dit quand l'élément a disparu). Rend (boîte, confiance 0-1) ou (boîte, None) si perdu."""
 
     def __init__(self, img, box):
+        import cv2
+        self.cv2 = cv2
         self.flow = _FlowTracker(img, box)
         self.vit = _VitTracker(img, box) if _has_vit() else None
         self.name = "vit" if self.vit else "flow"
+        self.first = _gray_patch(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), box)
+
+    def looks_like_start(self, img, box) -> float:
+        """Ressemblance (corrélation) de la boîte avec l'élément de départ : sert à refuser une fausse reprise."""
+        return _ncc(_gray_patch(self.cv2.cvtColor(img, self.cv2.COLOR_BGR2GRAY), box), self.first)
 
     def reset(self, img, box):
         self.flow = _FlowTracker(img, box)
@@ -404,26 +373,34 @@ class _Tracker:
     def update(self, img):
         if self.vit is None:
             fb, fs, _ = self.flow.update(img)
-            return (fb, min(1.0, (fs - FLOW_OK) / (1 - FLOW_OK) * 0.8 + 0.2)) if fs >= FLOW_OK else (fb, None)
+            return (fb, min(1.0, (fs - FLOW_OK) / (1 - FLOW_OK) * 0.7 + 0.3)) if fs >= FLOW_OK else (fb, None)
+        g = self.cv2.cvtColor(img, self.cv2.COLOR_BGR2GRAY)
         vb, vs = self.vit.update(img)
+        like = _ncc(_gray_patch(g, vb), self.first)
         fb, fs, flow_ok = self.flow.update(img, search=False)
-        agree = _iou(vb, fb) >= 0.3
-        if vs >= VIT_OK and (agree or not flow_ok or fs < 0.75):
-            # VitTrack sûr : il fait foi pour la place ; le flot (s'il est d'accord) affine le centre, la taille vient de Vit.
-            if agree and flow_ok and fs >= 0.75:
-                vcx, vcy = vb[0] + vb[2] / 2, vb[1] + vb[3] / 2
-                fcx, fcy = fb[0] + fb[2] / 2, fb[1] + fb[3] / 2
-                cx, cy = (vcx + fcx) / 2, (vcy + fcy) / 2
-                box = (cx - vb[2] / 2, cy - vb[3] / 2, vb[2], vb[3])
-            else:
-                box = vb
-            self.flow.reset(img, box)
-            return box, min(1.0, 0.45 + (vs - VIT_OK) * 1.4 + (0.2 if agree and flow_ok else 0.0))
-        if flow_ok and fs >= 0.8 and vs >= VIT_OK * 0.6:
-            # Vit hésite, le flot tient nettement : on garde le flot et on recale Vit dessus.
+        flow_good = flow_ok and fs >= 0.8
+        if flow_good and _iou(vb, fb) >= 0.3 and vs >= VIT_OK * 0.6:
+            # D'accord tous les deux : centre moyen (le flot est précis image à image), taille de VitTrack.
+            cx = (vb[0] + vb[2] / 2 + fb[0] + fb[2] / 2) / 2
+            cy = (vb[1] + vb[3] / 2 + fb[1] + fb[3] / 2) / 2
+            box, conf = (cx - vb[2] / 2, cy - vb[3] / 2, vb[2], vb[3]), 0.75 + min(0.25, vs)
+        elif vs >= VIT_OK or (vs >= VIT_OK * 0.6 and like >= 0.45):
+            # VitTrack sûr, ou hésitant mais l'image ressemble à l'élément du départ (grands déplacements).
+            box, conf = vb, min(1.0, 0.3 + vs + 0.4 * max(0.0, like - 0.3))
+        elif flow_good:
+            # VitTrack perdu, le flot tient nettement : on garde le flot et on recale VitTrack dessus.
             self.vit = _VitTracker(img, fb)
-            return fb, 0.4 + (fs - 0.8)
-        return vb, None
+            return fb, 0.45
+        else:
+            # Dernière chance : recherche par corrélation autour de la dernière place, contrôlée par l'élément du départ.
+            ms, mb = self.flow._search(g, self.flow.box)
+            if ms >= 0.75 and _ncc(_gray_patch(g, mb), self.first) >= 0.5:
+                self.vit = _VitTracker(img, mb)
+                self.flow.reset(img, mb)
+                return mb, 0.4
+            return vb, None
+        self.flow.reset(img, box)
+        return box, conf
 
 
 def _follow(frames, seed_img, seed_box, face_mode: bool, faces, fps: float) -> list:
@@ -465,7 +442,11 @@ def _follow(frames, seed_img, seed_box, face_mode: bool, faces, fps: float) -> l
         if box is None and tconf is not None:
             tcx, tcy = tb[0] + tb[2] / 2, tb[1] + tb[3] / 2
             jump = ((tcx - pcx) ** 2 + (tcy - pcy) ** 2) ** 0.5 / max(prev[2], prev[3])
-            if jump < 2.5 and 0.5 < tb[2] / max(prev[2], 1e-6) < 2.0:
+            ok = jump < 2.5 and 0.5 < tb[2] / max(prev[2], 1e-6) < 2.0
+            if ok and miss and not face_mode:
+                # Reprise après des images perdues : seulement si c'est bien l'élément du départ.
+                ok = tracker.looks_like_start(img, tb) >= 0.5
+            if ok:
                 box, conf = tb, tconf * (0.8 if face_mode else 1.0)
         # Sorti de l'image : la place prévue (vitesse comprise) est hors champ de plus d'un cinquième de boîte.
         if pcx < -prev[2] * 0.2 or pcx > W + prev[2] * 0.2 or pcy < -prev[3] * 0.2 or pcy > H + prev[3] * 0.2:
