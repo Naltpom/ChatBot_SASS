@@ -835,3 +835,75 @@ def test_with_track_code_keeps_other_params():
         "https://m.x/s/a?i=piano&b=abcd1234&code=INSTA20"
     assert kw.with_track_code("https://m.x/s/a", "abcd1234") == "https://m.x/s/a?b=abcd1234"
     assert kw.with_track_code("https://m.x/s/a?code=X#p2", "abcd1234") == "https://m.x/s/a?code=X&b=abcd1234#p2"
+
+
+# --------------------------------------------------------------------------
+# Règle exacte multilingue (SHEET dans toutes les langues courantes), 80 mots par règle (03/12/2026)
+# --------------------------------------------------------------------------
+
+SHEET_WORDS = ["sheet", "sheets", "sheet music", "music sheet", "pdf", "notes", "tabs", "partition", "partitura", "notas",
+               "folha", "spartito", "noten", "ноты", "楽譜", "악보", "乐谱", "求谱", "نوتة", "النوتة", "παρτιτούρα", "โน้ต"]
+
+
+def test_exact_match_multilingual_requests():
+    for t in ("partitura por favor", "spartito per favore", "Folha!🙌", "Noten bitte", "ноты пожалуйста", "НОТЫ ПЖ",
+              "楽譜 お願いします", "楽譜をください", "악보 주세요", "악보를 주세요", "악보 좀 부탁드립니다", "求谱谢谢",
+              "钢琴谱", "请给我乐谱", "mándame la partitura", "Can I have the sheet please?", "sheet pdf", "楽譜pdf",
+              "sheeeet plsss", "s'il vous plaît la partition 🙏", "die Noten, danke", "نوتة من فضلك", "ممكن النوتة",
+              "παρτιτούρα παρακαλώ", "ขอโน้ตหน่อยครับ", "cho mình xin sheet với ạ", "@ghosthands.music partitura pf"):
+        assert kw.matches_exact(t, SHEET_WORDS), t
+    for t in ("what is this sheet music", "nota 10", "the notes are wrong", "partition très jolie", "I have the sheet",
+              "I like the notes", "i got the sheet", "sheetsheet", "please", "お願いします", "주세요", "🙏", "离谱",
+              "太离谱了", "SHEET MUSIC SHOULD BE SPACED", "I have actual sheet, its different", "The sheet: 1+1",
+              "could you share the music sheet for this one?", "partitura " * 60):
+        assert not kw.matches_exact(t, SHEET_WORDS), t
+    # Écritures sans espaces : formules retirées dans le mot, hangeul jamais coupé au milieu d'une syllabe.
+    assert kw.bare("악보 주세요") == kw.fold("악보") and kw.bare("楽譜をください") == "楽譜"
+    assert kw.bare("욕") == kw.fold("욕") and kw.bare("악보요") == kw.fold("악보")      # 욕 = 요 + finale : intact
+    # Un mot de règle qui est lui-même une formule (« merci », « piano ») reste trouvable tel quel.
+    assert kw.matches_exact("Merci !", ["merci"]) and kw.matches_exact("piano", ["piano"])
+    assert not kw.matches_exact("merci", ["sheet"])
+    # Thaï, devanagari : voyelles et tons (marques) retirés des deux côtés, le mot n'est plus coupé.
+    assert kw.fold("โน้ต") == "โนต" and kw.matches_exact("नोट्स भेजो", ["नोट्स"])
+    # Filtre SQL : les formes réduites aussi (« 钢琴谱 » ne contient pas « 求谱 »), hangeul recomposé.
+    terms = kw.exact_terms(["求谱", "악보 주세요", "SHEET"])
+    assert terms[:3] == ["求谱", "악보 주세요", "SHEET"] and "谱" in terms and "악보" in terms and "sheet" not in terms
+
+
+def test_word_limit_raised_to_80():
+    assert kw.MAX_WORDS == 80
+    words = [f"mot{i}" for i in range(100)]
+    assert kw.clean_words(words) == words[:80]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_multilingual_exact_rule_api_and_preview(pg_session, cmenv):
+    """80 mots acceptés (81 : 422) ; l'aperçu d'une règle exacte trouve « 钢琴谱 » (forme réduite de « 求谱 »)."""
+    from types import SimpleNamespace as NS
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])
+    pg_session.add_all([
+        _c(u, acc, "m1", "partitura por favor 🙏", "lea", 30),
+        _c(u, acc, "m2", "钢琴谱", "wang", 25),
+        _c(u, acc, "m3", "악보 주세요", "min", 20),
+        _c(u, acc, "m4", "the notes are wrong", "tom", 15),
+        _c(u, acc, "m5", "Ноты пожалуйста", "ivan", 10),
+    ])
+    await pg_session.commit()
+    uid, acc_id = u.id, acc.id
+    words = SHEET_WORDS + [f"mot{i}" for i in range(80 - len(SHEET_WORDS))]
+    async with Client(pg_session) as c:
+        h = c.as_(NS(id=uid))
+        base = {"messages": ["lien"], "accounts": [f"instagram:{acc_id}"], "match": "exact"}
+        r = await h.post("/api/cm/inbox/keyword-rules", json={**base, "words": words + ["mot_de_trop"]})
+        assert r.status_code == 422
+        r = await h.post("/api/cm/inbox/keyword-rules", json={**base, "words": words})
+        assert r.status_code == 201, r.text
+        rid = r.json()["id"]
+        assert len(r.json()["words"]) == 80
+        prev = (await h.get(f"/api/cm/inbox/keyword-rules/{rid}/preview")).json()
+        assert sorted(x["external_id"] for x in prev["will_send"]) == ["m1", "m2", "m3", "m5"]
+        r = await h.patch(f"/api/cm/inbox/keyword-rules/{rid}", json={"words": words + ["mot_de_trop"]})
+        assert r.status_code == 422

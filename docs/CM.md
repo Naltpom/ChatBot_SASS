@@ -921,6 +921,12 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   - `match` : `word` (défaut, ci-dessus) ou `exact` : le commentaire, sans @mentions, émojis, ponctuation ni formules
     de politesse (please, pls, plz, svp, stp, por favor, bitte, thanks ; casse et accents ignorés), EST l'un des mots
     (« SHEET », « Sheet please », « @compte SHEET » ; jamais « what is this sheet music there are no bar lines »).
+    Depuis le 03/12/2026 : formules de politesse des langues courantes (`POLITE` : por favor, per favore, пожалуйста,
+    お願いします, 주세요, 请…) et mots d'une demande (`FILLER` : verbes et tournures de demande, pronoms, articles,
+    instruments ; jamais « have », « got », « like » : « I have the sheet » ne correspond pas) ignorés aussi ; écritures
+    sans espaces (chinois, japonais, coréen, thaï) : formules retirées dans le mot (« 楽譜をください ») ; le
+    commentaire peut enchaîner plusieurs mots de la règle (« sheet pdf ») ; 200 caractères au plus une fois réduit.
+    Filtre SQL d'une règle exacte : les mots et leurs formes réduites (« 求谱 » → « 谱 »). 80 mots par règle (10 avant).
   - `flags` : clés d'étiquettes (système ou du tiroir) qui déclenchent aussi la règle : mots OU étiquette posée ;
     `words` peut alors être vide (au moins l'un des deux).
   - Références dans les messages (`{url_music}`… : voir « Références ») : à l'enregistrement, chaque `{clé}` doit être

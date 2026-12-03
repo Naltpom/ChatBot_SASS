@@ -32,6 +32,8 @@ export function useRefsOn(): boolean {
   return useSession().config?.features?.references === true
 }
 
+/** Mots par règle (api : services/cm_keywords.MAX_WORDS). */
+const MAX_WORDS = 80
 const KIND_LABEL: Record<RefKind, string> = { url: 'Lien', text: 'Texte' }
 
 /** Erreurs connues de l'API des références et des mots-clés, dans la langue de l'interface. */
@@ -165,6 +167,7 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
     <form className="card col" style={{ gap: 14 }} onSubmit={async e => {
       e.preventDefault()
       if (!list.length && !flags.length) return setErr(flagCatalog ? t('Écrivez au moins un mot ou choisissez une étiquette.') : t('Écrivez au moins un mot.'))
+      if (list.length > MAX_WORDS) return setErr(t('{n} mots au plus par mot-clé.', { n: MAX_WORDS }))
       if (!msgs.length) return setErr(t('Écrivez le message privé.'))
       const unknown = refsOn && refsReady ? unknownRefs(texts, refKeys.map(k => k.key)) : []
       if (unknown.length) return setErr(t('Référence inconnue : {key}. Créez-la dans « Références » ou corrigez le message.', { key: `{${unknown[0]}}` }))
@@ -176,7 +179,7 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
       } catch (ex) { setErr(refErrText(ex)) } finally { setBusy(false) }
     }}>
       <label className="field">{t('Mots écrits en commentaire')}{flagCatalog && <span className="muted tiny"> · {t('facultatif avec une étiquette')}</span>}
-        <input className="input" value={words} onChange={e => setWords(e.target.value)} maxLength={300} placeholder="BETA, SHEET" />
+        <input className="input" value={words} onChange={e => setWords(e.target.value)} maxLength={4000} placeholder="BETA, SHEET" />
         <span className="tiny muted">{t('Séparés par des virgules. Majuscules et accents ignorés : BETA trouve aussi « beta » et « bêta ».')}</span>
       </label>
       <fieldset className="col" style={{ gap: 2 }}>
@@ -187,7 +190,7 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
         </label>
         <label className="check small">
           <input type="radio" name="kw-match" checked={match === 'exact'} onChange={() => setMatch('exact')} />
-          <span>{t('N’être que le mot')}<br /><span className="muted tiny">{t('Sans compter les @mentions, émojis, ponctuation et « please », « svp », « thanks »… : « SHEET 🙏 please » oui, « la sheet est fausse » non.')}</span></span>
+          <span>{t('N’être que le mot')}<br /><span className="muted tiny">{t('Sans compter les @mentions, émojis, ponctuation, « please », « svp », « por favor », « お願いします »… ni « send me », « mándame »… (langues courantes) : « SHEET 🙏 please » oui, « la sheet est fausse » non.')}</span></span>
         </label>
       </fieldset>
       {flagCatalog && (

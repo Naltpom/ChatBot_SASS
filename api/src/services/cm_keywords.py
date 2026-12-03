@@ -14,7 +14,10 @@ réponse publique. Un envoi refusé est noté et n'est pas retenté : la personn
 Depuis le 02/12/2026 :
 - `match` : « word » (défaut, ci-dessus) ou « exact » : le commentaire, sans @mentions, émojis, ponctuation ni formules
   de politesse (please, pls, plz, svp, stp, por favor, bitte, thanks), EST l'un des mots (« SHEET », « Sheet please »,
-  « @compte SHEET » ; pas « what is this sheet music » ni « I have actual sheet, its different ») ;
+  « @compte SHEET » ; pas « what is this sheet music » ni « I have actual sheet, its different ») ; depuis le
+  03/12/2026, politesse dans les langues courantes et mots d'une demande ignorés aussi (« mándame la partitura »,
+  « 楽譜をください », « 악보 주세요 » ; POLITE, FILLER), le commentaire peut enchaîner plusieurs mots de la règle
+  (« sheet pdf »), et une règle a jusqu'à 80 mots ;
 - `flags` : la règle se déclenche aussi sur un commentaire qui porte l'une de ces étiquettes (mots OU étiquette) ;
 - références : les messages citent {url_music}… (services/cm_references) ; sans valeur pour la publication du
   commentaire, la variante n'est pas utilisable ; aucune variante utilisable : rien n'est envoyé, aucun envoi noté
@@ -24,6 +27,7 @@ Depuis le 02/12/2026 :
 - liens music.chapote.fr du message privé : un code de suivi ?b=… propre à la personne, déclaré dans la boutique à
   l'envoi (tracked_message ; l'aperçu et la liste à la main montrent le lien de la vidéo).
 """
+import functools
 import logging
 import random
 import re
@@ -48,7 +52,7 @@ from src.services import cm_service as cm
 logger = logging.getLogger("cm.keywords")
 
 MAX_RULES = 20
-MAX_WORDS = 10
+MAX_WORDS = 80               # une règle « exacte » multilingue (SHEET dans 30 langues) en a besoin
 MAX_VARIANTS = 10
 SENDS_PER_TICK = 30          # par tour (1 min) et pour toute l'instance : Instagram n'aime pas les rafales
 AUTO_SYNC_EVERY = timedelta(minutes=5)
@@ -58,7 +62,9 @@ SCAN_CHUNK = 200             # commentaires lus par tranche (les écartés ne co
 def fold(s: str) -> str:
     """Minuscules, sans accents (é → e, œ reste œ), espaces simplifiés."""
     s = unicodedata.normalize("NFKD", s or "").casefold()
-    return re.sub(r"\s+", " ", "".join(ch for ch in s if not unicodedata.combining(ch))).strip()
+    # Toutes les marques (Mn, Mc, Me) : les accents, mais aussi voyelles et tons du thaï ou du devanagari, qui sinon
+    # coupaient le mot en deux (ce ne sont pas des \w). Le hangeul se décompose en jamos : comparé replié des deux côtés.
+    return re.sub(r"\s+", " ", "".join(ch for ch in s if unicodedata.category(ch)[0] != "M")).strip()
 
 
 def clean_words(words: Iterable[str]) -> list[str]:
@@ -85,23 +91,203 @@ def matches(text: Optional[str], words: Iterable[str]) -> bool:
 
 
 MATCH_MODES = ("word", "exact")
-POLITE = ("please", "pls", "plz", "svp", "stp", "por favor", "bitte", "thanks")
-_POLITE_RE = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(w) for w in sorted(POLITE, key=len, reverse=True)) + r")(?!\w)")
+
+# Mode « exact » (03/12/2026 : toutes les langues courantes). Le commentaire, replié, sans @mentions, émojis ni
+# ponctuation, puis sans les formules de politesse (POLITE), puis sans les mots d'une demande (FILLER), doit n'être
+# fait QUE des mots de la règle (« partitura por favor », « mándame la partitura », « 楽譜をください », « 악보 주세요 »).
+# POLITE : politesse et remerciements seulement (aucun verbe). FILLER : verbes et tournures de demande, pronoms,
+# articles, instruments, jamais un mot qui ferait d'un constat une demande (« have », « got », « like », « love » :
+# « I have the sheet », « I like the notes » ne correspondent pas). Les deux listes sont écrites telles qu'on les tape :
+# elles sont repliées comme le commentaire (casse, accents, apostrophes, hangeul en jamos, dakuten…).
+POLITE = (
+    # anglais
+    "please", "pls", "plz", "plis", "pliz", "pleas", "pleez", "pretty please", "kindly",
+    "thanks", "thank you", "thankyou", "thank u", "thanks a lot", "thanks in advance", "thx", "tnx", "ty", "tysm", "tyvm", "tq",
+    # langues romanes
+    "por favor", "porfavor", "porfa", "porfis", "pf", "pfv", "pfvr", "xfa", "x favor", "plis", "gracias", "muchas gracias",
+    "obrigado", "obrigada", "valeu", "per favore", "perfavore", "per piacere", "grazie", "grazie mille",
+    "s'il vous plaît", "s'il te plaît", "sil vous plait", "sil te plait", "svp", "stp", "merci", "merci beaucoup",
+    "te rog", "vă rog", "mulțumesc", "mersi",
+    # germaniques, nordiques
+    "bitte", "bitte schön", "bitteschön", "danke", "danke schön", "dankeschön", "vielen dank",
+    "alsjeblieft", "alstublieft", "aub", "a.u.b.", "graag", "dank je", "dank u", "bedankt",
+    "tack", "snälla", "takk", "tak", "vær så snill", "venligst",
+    # slaves, grec, turc, hongrois
+    "proszę", "dziękuję", "dzięki", "prosím", "prosíme", "děkuji", "díky", "ďakujem",
+    "пожалуйста", "пж", "пжл", "пожалуйсто", "плиз", "плз", "спасибо", "будь ласка", "будьласка", "дякую",
+    "παρακαλώ", "ευχαριστώ", "lütfen", "teşekkürler", "teşekkür ederim", "sağol", "sağ ol",
+    "kérem", "légyszi", "légyszíves", "légy szíves", "köszi", "köszönöm",
+    # sémitiques, indiennes, Asie du Sud-Est
+    "من فضلك", "لو سمحت", "رجاء", "رجاءً", "شكرا", "شكراً", "בבקשה", "תודה", "कृपया", "धन्यवाद",
+    "tolong", "mohon", "terima kasih", "makasih", "xin", "cảm ơn", "ạ", "po", "salamat",
+    "กรุณา", "ครับ", "คับ", "ค่ะ", "คะ", "จ้า", "หน่อย", "ด้วย", "ขอบคุณ",
+    # japonais, coréen, chinois (écrits sans espaces : retirés là où ils sont, voir _NOSPACE)
+    "ください", "下さい", "お願いします", "お願い致します", "お願いいたします", "お願い", "おねがいします", "おねがい",
+    "よろしくお願いします", "よろしく", "宜しく", "ありがとう", "ありがとうございます",
+    "주세요", "부탁해요", "부탁드려요", "부탁드립니다", "부탁합니다", "부탁", "감사합니다", "고맙습니다", "제발",
+    "请", "請", "谢谢", "謝謝", "感谢", "感謝", "多谢", "多謝", "麻烦", "麻煩", "拜托", "拜託",
+)
+FILLER = (
+    # anglais (jamais « have », « got », « like » seuls)
+    "the", "a", "an", "for", "of", "to", "me", "my", "i", "id", "i'd", "this", "this song", "song", "you", "u", "can",
+    "could", "would", "may", "send", "send me", "give", "give me", "share", "dm", "dm me", "inbox", "link", "drop",
+    "post", "upload", "want", "wanna", "need", "would like", "i'd like", "can i have", "could i have", "may i have",
+    "can i get", "could i get", "do you have", "have you got", "is there", "any", "where", "where is", "where's",
+    "piano", "guitar", "violin", "drums", "drum", "ukulele", "keyboard", "flute", "cello", "sax", "saxophone", "bass",
+    "easy", "beginner", "full", "complete", "version", "full version", "free",
+    # français
+    "je", "j'", "veux", "voudrais", "aimerais", "peux", "pourrais", "pourriez", "pouvez", "tu", "vous", "moi", "m'",
+    "envoie", "envoies", "envoyer", "envoyez", "donne", "donner", "donnez", "partage", "partager", "partagez",
+    "le", "la", "les", "l'", "un", "une", "des", "de", "du", "d'", "pour", "avoir", "possible", "est-ce que", "où est",
+    "guitare", "violon", "batterie", "complète", "en",
+    # espagnol
+    "el", "los", "las", "lo", "del", "para", "quiero", "quisiera", "puedes", "podrías", "podría", "pasar", "pasa",
+    "pasas", "pásame", "manda", "mandas", "mandar", "mándame", "envía", "enviar", "envíame", "dame", "darme",
+    "compartir", "comparte", "compartes", "tienes", "tiene", "tenés", "hay", "dónde", "dónde está", "guitarra",
+    "batería", "violín", "completa", "completo", "versión",
+    # portugais
+    "quero", "queria", "pode", "podes", "poderia", "mande", "envie", "passa", "compartilha", "o", "os", "as", "da",
+    "do", "das", "dos", "um", "uma", "pra", "pro", "tem", "cadê", "onde", "onde está", "violão", "teclado",
+    # italien
+    "voglio", "vorrei", "puoi", "potresti", "mandami", "mandare", "mandi", "inviami", "invia", "inviare", "dammi",
+    "il", "gli", "uno", "della", "dello", "dei", "degli", "delle", "per", "c'è", "dov'è", "chitarra", "pianoforte",
+    "violino", "batteria",
+    # allemand, néerlandais, nordiques
+    "ich", "möchte", "hätte", "gern", "gerne", "kann", "kannst", "könntest", "könnten", "schick", "schicke",
+    "schicken", "schickst", "gib", "mir", "die", "der", "das", "den", "dem", "ein", "eine", "einen", "für", "hast",
+    "du", "wo", "sind", "klavier", "gitarre", "geige", "schlagzeug",
+    "ik", "wil", "mag", "mag ik", "het", "een", "voor", "kun", "kunt", "jij", "stuur", "sturen", "gitaar", "viool",
+    "kan", "jeg", "jag", "få", "skicka", "til", "till", "gitar",
+    # polonais, tchèque, slovaque
+    "poproszę", "poprosić", "daj", "dajcie", "wyślij", "wyślijcie", "mogę", "można", "na", "pianino", "gitara",
+    "gitarę", "skrzypce", "gdzie", "poprosím", "pošlete", "pošli", "dejte", "dej", "můžete", "můžu", "klavír",
+    "kytara", "kde",
+    # russe, ukrainien
+    "скинь", "скиньте", "скинешь", "скинете", "дай", "дайте", "можно", "мне", "пришли", "пришлите", "есть", "на",
+    "для", "пианино", "фортепиано", "гитара", "гитары", "гитару", "скрипка", "скрипки", "а", "где", "нужны", "хочу",
+    "можна", "мені", "є", "надішліть", "де", "фортепіано", "гітара",
+    # grec, turc, roumain, hongrois
+    "τις", "την", "τα", "το", "τη", "στείλε", "στείλτε", "μπορείς", "μπορείτε", "θέλω", "για", "πιάνο", "κιθάρα",
+    "βιολί",
+    "atar mısın", "atarmısın", "atar mısınız", "atabilir misin", "atabilir misiniz", "var mı", "varmı", "için",
+    "piyano", "keman",
+    "vreau", "îmi", "poți", "puteți", "trimite", "trimiteți", "pentru", "pian", "chitară", "vioară",
+    "az", "kérek", "küldd", "küldd el", "el", "zongora", "gitár", "hegedű",
+    # arabe, hébreu, hindi
+    "ممكن", "أبي", "ابغى", "أريد", "ارسل", "أرسل", "عندك", "بيانو", "جيتار", "אפשר", "את", "שלח", "תשלח", "פסנתר",
+    "גיטרה", "भेजो", "भेजिए", "दो", "दीजिए", "पियानो",
+    # indonésien, vietnamien, tagalog, thaï
+    "minta", "dong", "kak", "bang", "min", "boleh", "ada", "bagi", "kirim", "untuk",
+    "cho", "mình", "em", "với", "nhé", "nha", "gửi", "được không", "ad",
+    "pahingi", "ng", "pa", "naman", "pwede", "pakisend",
+    "ขอ", "ของ", "เปียโน", "กีตาร์",
+    # japonais, coréen, chinois
+    "を", "の", "くれ", "ほしい", "欲しい", "ありますか", "ありませんか", "送って", "おくって", "もらえますか",
+    "いただけますか", "頂けますか", "ピアノ", "ギター", "バイオリン", "ドラム",
+    "좀", "를", "을", "요", "줘", "보내", "보내줘", "공유", "공유해", "있나요", "있어요", "있을까요", "피아노", "기타",
+    "求", "给我", "給我", "我要", "我想要", "想要", "可以", "能", "分享", "发", "發", "一下", "吗", "嗎", "的",
+    "有没有", "有沒有", "哪里有", "哪裡有", "钢琴", "鋼琴", "吉他", "小提琴", "鼓",
+)
+_EXACT_MAX = 200             # au-delà (replié), ce n'est plus « le mot » : pas de correspondance exacte
+
+# Écritures sans espaces entre les mots (et hangeul, dont les particules se collent au mot) : formules retirées là où
+# elles sont, pas en mot entier. Hangeul en jamos (fold) : jamais au milieu d'une syllabe (pas suivi d'une voyelle
+# ou d'une finale).
+_NOSPACE_CH = r"\u0e00-\u0e7f\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3\uf900-\ufaff"
+_NOSPACE_RE = re.compile(f"[{_NOSPACE_CH}]")
 
 
-def bare(text: Optional[str]) -> str:
-    """Texte réduit pour la correspondance exacte : replié (casse, accents), sans @mentions, émojis, ponctuation ni
-    formules de politesse."""
-    t = fold(text or "")
-    t = re.sub(r"@[\w.]+", " ", t)
-    t = re.sub(r"[^\w\s]|_", " ", t)
-    t = _POLITE_RE.sub(" ", re.sub(r"\s+", " ", t))
+def _norm(s: Optional[str]) -> str:
+    """Repli + ponctuation, émojis et _ en espaces + lettres répétées ramenées à deux (« pleaseeee » → « pleasee »,
+    « sheeeet » → « sheet »)."""
+    t = re.sub(r"[^\w\s]|_", " ", fold(s or ""))
+    t = re.sub(r"(\w)\1{2,}", r"\1\1", t)
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _strip_re(terms: Iterable[str], elongated: bool = False):
+    """(motif en mot entier, motif sans espaces) qui retirent ces formules, repliées ; `elongated` : aussi la variante à
+    dernière lettre doublée (« plss », « porfaa » ; pas pour FILLER : « to » donnerait « too »)."""
+    spaced, nospace = set(), set()
+    for w in terms:
+        n = _norm(w)
+        if not n:
+            continue
+        for v in ((n, n + n[-1]) if elongated else (n,)):
+            (nospace if all(_NOSPACE_RE.match(ch) or ch == " " for ch in v) else spaced).add(v)
+
+    def alt(xs):
+        return "|".join(re.escape(x) for x in sorted(xs, key=len, reverse=True))
+    return (re.compile(r"(?<!\w)(?:" + alt(spaced) + r")(?!\w)"),
+            re.compile(r"(?:" + alt(nospace) + r")(?![\u1160-\u11ff])"))
+
+
+_POLITE_RES = _strip_re(POLITE, elongated=True)
+_FILLER_RES = _strip_re(FILLER)
+
+
+def _strip(t: str, res) -> str:
+    for rx in reversed(res):                     # d'abord les écritures sans espaces, puis les mots entiers
+        t = rx.sub(" ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _forms(text: Optional[str], mentions: bool = True) -> list[str]:
+    """Le texte replié (sans @mentions), puis sans politesse, puis sans les mots d'une demande."""
+    t = fold(text or "")
+    if mentions:
+        t = re.sub(r"@[\w.]+", " ", t)
+    light = _norm(t)
+    polite = _strip(light, _POLITE_RES)
+    return [light, polite, _strip(polite, _FILLER_RES)]
+
+
+def bare(text: Optional[str]) -> str:
+    """Texte réduit pour la correspondance exacte : replié (casse, accents), sans @mentions, émojis, ponctuation,
+    formules de politesse ni mots d'une demande."""
+    return _forms(text)[-1]
+
+
+@functools.lru_cache(maxsize=256)
+def _keys(words: tuple) -> frozenset:
+    """Formes d'un mot de règle acceptées : telle quelle, sans politesse, sans mots d'une demande (un mot de règle qui
+    EST une formule, « merci », « piano », reste trouvable tel quel)."""
+    return frozenset(f for w in words for f in _forms(w, mentions=False) if f)
+
+
+def _covered(t: str, keys: frozenset) -> bool:
+    """`t` n'est fait que de mots de règle (séparés par une espace ; collés seulement contre une écriture sans
+    espaces : « 楽譜pdf », pas « sheetsheet »)."""
+    n, todo, seen = len(t), [0], {0}
+    while todo:
+        i = todo.pop()
+        for k in keys:
+            if not t.startswith(k, i):
+                continue
+            j = i + len(k)
+            if j == n:
+                return True
+            nxt = j + 1 if t[j] == " " else (j if _NOSPACE_RE.match(t[j - 1]) or _NOSPACE_RE.match(t[j]) else None)
+            if nxt is not None and nxt not in seen:
+                seen.add(nxt)
+                todo.append(nxt)
+    return False
+
+
 def matches_exact(text: Optional[str], words: Iterable[str]) -> bool:
-    t = bare(text)
-    return bool(t) and t in {bare(w) for w in words or [] if bare(w)}
+    keys = _keys(tuple(words or ()))
+    if not keys or not text or len(text) > 5 * _EXACT_MAX:     # un long commentaire n'est jamais « le mot »
+        return False
+    return any(t and len(t) <= _EXACT_MAX and _covered(t, keys) for t in _forms(text))
+
+
+def exact_terms(words: Iterable[str]) -> list[str]:
+    """Pour le filtre SQL d'une règle exacte : les mots ET leurs formes réduites (« 求谱 » → « 谱 », que « 钢琴谱 »
+    contient sans contenir « 求谱 »), recomposées (NFC : le hangeul replié est en jamos, la base non)."""
+    words = [w for w in words or [] if w]
+    known = {unicodedata.normalize("NFC", _norm(w)) for w in words}
+    out = {unicodedata.normalize("NFC", k) for k in _keys(tuple(words))} - known
+    return [*words, *sorted(out)]
 
 
 def matches_rule(text: Optional[str], r: CmKeywordRule) -> bool:
@@ -228,7 +414,8 @@ def sql_trigger(r: CmKeywordRule):
     """Filtre SQL large du déclencheur : contient l'un des mots, OU porte l'une des étiquettes de la règle."""
     from src.services import cm_flags
     conds = []
-    pre = sql_prefilter(r.words or [])
+    words = r.words or []
+    pre = sql_prefilter(exact_terms(words) if (r.match or "word") == "exact" else words)
     if pre is not None:
         conds.append(pre)
     if r.flags:

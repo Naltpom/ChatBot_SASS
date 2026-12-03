@@ -32,8 +32,9 @@ const EN: Record<string, string> = {
   'Contenir le mot': 'Contain the word',
   '« Le SHEET svp ! », mais aussi « la sheet est fausse ».': '“SHEET pls!”, but also “the sheet is wrong”.',
   'N’être que le mot': 'Be only the word',
-  'Sans compter les @mentions, émojis, ponctuation et « please », « svp », « thanks »… : « SHEET 🙏 please » oui, « la sheet est fausse » non.':
-    'Not counting @mentions, emojis, punctuation and “please”, “svp”, “thanks”…: “SHEET 🙏 please” yes, “the sheet is wrong” no.',
+  'Sans compter les @mentions, émojis, ponctuation, « please », « svp », « por favor », « お願いします »… ni « send me », « mándame »… (langues courantes) : « SHEET 🙏 please » oui, « la sheet est fausse » non.':
+    'Not counting @mentions, emojis, punctuation, “please”, “svp”, “por favor”, “お願いします”… or “send me”, “mándame”… (common languages): “SHEET 🙏 please” yes, “the sheet is wrong” no.',
+  '{n} mots au plus par mot-clé.': 'At most {n} words per keyword.',
   'Déclencher aussi sur les étiquettes': 'Also trigger on labels',
   'Le message part aussi pour un commentaire qui porte l’une de ces étiquettes, même sans le mot (par exemple une demande posée par la routine).':
     'The message is also sent for a comment that has one of these labels, even without the word (for example a request labelled by the routine).',
