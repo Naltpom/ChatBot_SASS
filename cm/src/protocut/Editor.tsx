@@ -75,6 +75,7 @@ export default function Editor({ job, onJob, defaults }: {
   const composing = clip?.layout === 'compose'
 
   // ---- réponses du serveur (rendu clip par clip, notes) : on reprend ses champs, pas les réglages en cours
+  const deleted = useRef(new Set<string>())    // clips retirés ici : une réponse plus ancienne ne les ramène pas
   useEffect(() => {
     const srv = new Map(job.clips.map(c => [c.id, c]))
     setClips(local => {
@@ -87,7 +88,7 @@ export default function Editor({ job, onJob, defaults }: {
         for (const k of SERVER_FIELDS) (out as unknown as Record<string, unknown>)[k] = (s as unknown as Record<string, unknown>)[k]
         return out
       })
-      return [...merged, ...job.clips.filter(c => !known.has(c.id))].sort((a, b) => a.start - b.start)
+      return [...merged, ...job.clips.filter(c => !known.has(c.id) && !deleted.current.has(c.id))].sort((a, b) => a.start - b.start)
     })
   }, [job])
 
@@ -100,7 +101,8 @@ export default function Editor({ job, onJob, defaults }: {
     setSaved('dirty')
     const id = setTimeout(() => {
       setSaved('saving')
-      run(() => api.saveDraft(job.id, clipsRef.current.map(payload))).then(() => setSaved('ok')).catch(e => { setSaved('error'); setErr(errorText(e)) })
+      // La réponse porte les notes recalculées (montage, vues estimées) : reprises sans toucher aux réglages en cours.
+      run(() => api.saveDraft(job.id, clipsRef.current.map(payload))).then(j => { setSaved('ok'); onJob(j) }).catch(e => { setSaved('error'); setErr(errorText(e)) })
     }, 1000)
     return () => clearTimeout(id)
   }, [rev]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -227,6 +229,7 @@ export default function Editor({ job, onJob, defaults }: {
   const remove = async () => {
     if (!clip || !await confirmDialog({ message: `Supprimer le clip « ${clip.title || 'Moment'} » ?`, confirmLabel: 'Supprimer', cancelLabel: 'Garder', danger: true })) return
     const next = clips[idx + 1] || clips[idx - 1]
+    deleted.current.add(clip.id)
     edit(cs => cs.filter(c => c.id !== clip.id)); setSel(next?.id || null)
   }
   const nextDraft = (after: string, list: Draft[]) => {
@@ -565,8 +568,17 @@ function Analysis({ clip }: { clip: Clip }) {
       </AnalysisBlock>
       <AnalysisBlock title="Montage" score={m?.score ?? clip.composition?.score ?? null}>
         {m?.details
-          ? <ul className="pc-checks">{Object.entries(m.details).map(([key, val]) => <li key={key} className="small">{typeof val === 'boolean' ? (val ? '✓ ' : '✗ ') : ''}{key}{typeof val !== 'boolean' ? ` : ${val}` : ''}</li>)}</ul>
-          : <span className="tiny muted">Le montage est noté à la création du projet et après chaque montage par l’IA.</span>}
+          ? <ul className="pc-checks">{Object.entries(m.details).filter(([, val]) => typeof val === 'object' && val !== null && 'note' in val).map(([key, val]) => {
+              const c = val as api.MontageCheck
+              return (
+                <li key={key} className={`pc-check ${c.ok ? 'ok' : 'ko'}`}>
+                  <span className="pc-check-ico" aria-hidden="true">{c.ok ? '✓' : '!'}</span>
+                  <span className="small">{c.note}</span>
+                  <span className="tiny muted pc-check-pts">{Math.round(c.points)}/{c.max}</span>
+                </li>
+              )
+            })}</ul>
+          : <span className="tiny muted">Le montage est noté à la création du projet et après chaque retouche.</span>}
       </AnalysisBlock>
       {k?.platforms && k.platforms.length > 0 && (
         <section className="col" style={{ gap: 8 }}>
@@ -578,11 +590,12 @@ function Analysis({ clip }: { clip: Clip }) {
                 <span className="pc-plat-name strong small">{PLATFORM[p.id]}</span>
                 <span className="pc-bar"><i style={{ width: `${p.fit}%` }} /></span>
                 <span className="small pc-plat-v">{v ? `${fmtCount(v.low)} – ${fmtCount(v.high)}` : '—'}</span>
-                {p.why && <span className="tiny muted pc-plat-why">{p.why}</span>}
+                {(p.why || k.duration_ok?.[p.id]) && <span className="tiny muted pc-plat-why">{[p.why, k.duration_ok?.[p.id]?.note].filter(Boolean).join(' · ')}</span>}
               </div>
             )
           })}
-          {k.basis && <span className="tiny muted">{k.basis}{k.confidence ? ` Fiabilité : ${k.confidence}.` : ''}</span>}
+          {k.basis && <span className="tiny muted">{k.basis}</span>}
+          {k.confidence && <span className="row-nw" style={{ gap: 6 }}><span className="tiny muted">Fiabilité de l’estimation</span><Pill tone={k.confidence === 'bonne' ? 'ok' : k.confidence === 'moyenne' ? 'warn' : 'muted'}>{k.confidence}</Pill></span>}
         </section>
       )}
       {uniq.length > 0 && (

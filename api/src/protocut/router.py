@@ -364,7 +364,7 @@ SOURCE_KEYS = ("url", "id", "extractor", "title", "channel", "duration", "views"
 
 
 @router.post("/jobs")
-async def create_job(body: JobIn, user: User = Admin):
+async def create_job(body: JobIn, user: User = Admin, db=Depends(get_db)):
     from . import pipeline
     opts = _options(body)
     upload = None
@@ -387,6 +387,9 @@ async def create_job(body: JobIn, user: User = Admin):
         raise _err(422, "Donnez un lien ou un fichier.")
     job = store.new_job(source, opts)
     store.patch_job(job["id"], owner_user_id=user.id)   # notifications « protocut » de ce projet
+    # Repères de vues (médianes des comptes connectés à cm) : pour les vues estimées de chaque clip (kpis.py).
+    from . import kpis
+    store.patch_job(job["id"], baselines=await kpis.baselines(db, user_id=user.id))
     if body.cost_ids:
         from . import costs
         costs.attach(body.cost_ids, job["id"])
@@ -417,8 +420,16 @@ async def list_jobs(user: User = Admin):
 
 
 @router.get("/jobs/{job_id}")
-async def get_job(job_id: str, user: User = Admin):
+async def get_job(job_id: str, user: User = Admin, db=Depends(get_db)):
+    from . import kpis
     j = _job_or_404(job_id)
+    if "baselines" not in j and j.get("clips"):
+        # Projet d'avant les vues estimées : repères lus une fois, gardés dans le projet.
+        b = await kpis.baselines(db, user_id=j.get("owner_user_id") or user.id)
+        store.patch_job(job_id, baselines=b)
+        j["baselines"] = b
+    if any("kpis" not in c or "montage_kpi" not in c for c in j.get("clips") or []):
+        kpis.attach(j, j.get("baselines"))     # anciens projets : notes calculées à la lecture
     j["progress"] = _progress(j)
     j["has_thumb"] = (store.job_dir(job_id) / "thumb.jpg").exists()
     from . import costs
@@ -631,6 +642,8 @@ def _save_draft(job_id: str, j: dict, clips: list[DraftClip], strict: bool = Fal
         out.sort(key=lambda c: c["start"])
         removed.extend(k for k in old if k not in {c["id"] for c in out})
         jj["clips"] = out
+        from . import kpis
+        kpis.attach(jj, jj.get("baselines"))   # notes du montage et vues estimées à jour après chaque retouche
     removed: list[str] = []
     store.update_job(job_id, fn)
     for cid in removed:

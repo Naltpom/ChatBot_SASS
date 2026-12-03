@@ -59,8 +59,11 @@ export interface Kpis {
   platforms?: { id: PlatformId; fit: number; why?: string }[]
   views?: Partial<Record<PlatformId, { low: number; mid: number; high: number }>>
   basis?: string; confidence?: string; advice?: string[]
+  duration_ok?: Partial<Record<PlatformId, { ok: boolean; ideal: [number, number]; max: number; note: string }>>
+  score?: { moment: number; montage: number; combined: number }
 }
-export interface MontageKpi { score: number; details?: Record<string, number | string | boolean>; advice?: string[] }
+export interface MontageCheck { ok: boolean; points: number; max: number; note: string }
+export interface MontageKpi { score: number; details?: Record<string, MontageCheck | { score: number | null; advice: string[] }>; advice?: string[] }
 export interface Clip {
   id: string; start: number; end: number; title: string; hook: string; reason: string; score: number | null
   caption: string; hashtags: string[]; status: 'draft' | 'todo' | 'running' | 'done' | 'error'; error?: string | null

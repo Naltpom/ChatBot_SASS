@@ -255,6 +255,8 @@ def run(job_id: str, mode: str = "full") -> None:
                 step_transcribe(job)
                 step_analyze(job)
                 step_montage(job)
+                from . import kpis
+                job.update(lambda j: kpis.attach(j, j.get("baselines")))   # notes, réseaux, vues estimées
                 review = bool(job.get()["options"].get("review"))
                 if not review:
                     step_render(job)
