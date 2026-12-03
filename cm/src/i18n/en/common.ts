@@ -39,7 +39,7 @@ const EN: Record<string, string> = {
   // Bandeau d'accord de la mesure d'audience (components/ConsentBanner.tsx)
   'Cookies de mesure': 'Analytics cookies',
   'En savoir plus': 'Learn more',
-  'Nous mesurons les visites pour améliorer Chapote CM (PostHog, Microsoft Clarity). Acceptez-vous les cookies de mesure ?': 'We measure visits to improve Chapote CM (PostHog, Microsoft Clarity). Do you accept analytics cookies?',
+  'Des cookies pour mesurer l’audience et améliorer Chapote CM ?': 'Cookies to measure our audience and improve Chapote CM?',
   'Vous avez accepté les cookies de mesure (PostHog, Microsoft Clarity) sur cet appareil.': 'You accepted analytics cookies (PostHog, Microsoft Clarity) on this device.',
   'Vous avez refusé les cookies de mesure sur cet appareil : seule une mesure anonyme, sans cookie, reste active.': 'You declined analytics cookies on this device: only anonymous, cookie-free measurement remains active.',
   'Vous n’avez pas encore fait de choix : seule une mesure anonyme, sans cookie, est active.': 'You haven’t chosen yet: only anonymous, cookie-free measurement is active.',

@@ -138,6 +138,9 @@ function Home() {
 /** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
 type Mode = 'app' | 'waitlist' | 'maintenance' | 'journey'
 
+/** Pages où le bandeau d'accord ne s'affiche jamais (conversion, retours de connexion, réglage déjà dans la page). */
+const NO_CONSENT = /^\/(connexion|inscription|register|mot-de-passe-oublie|privacy)$|\/callback$/
+
 function Shell() {
   const { me, ready, launch, launchStatus } = useSession()
   const { pathname } = useLocation()
@@ -186,9 +189,10 @@ function Shell() {
       {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth et la maintenance.
           Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. Liste d'attente : mode visiteur.
           Bulle en bas à droite, avec une info-bulle ; jamais par-dessus la barre d'onglets ni une fenêtre. */}
-      {/* Accord pour les cookies de mesure : pas pendant le questionnaire de la liste d'attente ni sur un retour de
-          connexion (la mesure y reste anonyme), ni sur /privacy (le même choix y est déjà, section #cookies). */}
-      {mode === 'app' && !/\/callback$/.test(pathname) && pathname !== '/privacy' && <ConsentBanner />}
+      {/* Accord pour les cookies de mesure, au bon moment (ConsentBanner) : jamais sur la connexion, l'inscription, un
+          retour de connexion ni /privacy (le même choix y est déjà, section #cookies) ; en liste d'attente, seulement
+          après le ticket (le questionnaire ne le demande pas). La mesure reste anonyme d'ici là. */}
+      {mode !== 'maintenance' && !NO_CONSENT.test(pathname) && <ConsentBanner landing={!me && pathname === '/'} />}
       {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
     </>
   )

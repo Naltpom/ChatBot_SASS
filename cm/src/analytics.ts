@@ -23,6 +23,23 @@ export function getConsent(): Consent {
 const listeners = new Set<(c: Consent) => void>()
 export function onConsent(fn: (c: Consent) => void): () => void { listeners.add(fn); return () => { listeners.delete(fn) } }
 
+/* Le bon moment pour demander l'accord (Nathan, 04/12/2026) : pas à l'arrivée, mais juste après un moment positif
+   (ticket de la bêta, réseau connecté, vidéo programmée ou brouillon, inscription terminée). La demande tient pour
+   la visite (sessionStorage) : elle survit au changement de page qui suit souvent ces moments. */
+const MOMENTS = new Set(['liste_attente_ticket', 'compte_connecte', 'video_programmee', 'brouillon_cree', 'inscription_terminee'])
+const ASK_KEY = 'cm.consent.demande'
+const askListeners = new Set<() => void>()
+export function consentAsked(): boolean {
+  try { return sessionStorage.getItem(ASK_KEY) === '1' } catch { return false }
+}
+export function onConsentAsk(fn: () => void): () => void { askListeners.add(fn); return () => { askListeners.delete(fn) } }
+/** Demande l'accord maintenant (sans effet si le choix est déjà fait). */
+export function askConsent() {
+  if (getConsent() !== null) return
+  try { sessionStorage.setItem(ASK_KEY, '1') } catch { /* stockage indisponible : pour cette page seulement */ }
+  askListeners.forEach(fn => fn())
+}
+
 /** Les chemins à identifiant regroupés : /brouillon/123/lancer → /brouillon/:id/lancer. */
 export function cleanPath(path: string): string {
   return path.split('?')[0].split('#')[0]
@@ -85,6 +102,7 @@ export function initAnalytics() {
 
 /** Un événement (noms communs au site et à l'app : docs/ANALYTICS.md). Jamais de texte saisi, d'e-mail ni de nom. */
 export function track(event: string, props?: Record<string, unknown>) {
+  if (MOMENTS.has(event) && consentNeeded()) askConsent()
   if (!enabled()) return
   try {
     if (ph) ph.capture(event, props)
@@ -114,7 +132,7 @@ export function setUser(me: { id: number; is_superadmin?: boolean } | null) {
 /** Choix du bandeau (ou de la page Confidentialité). Un retrait d'accord recharge la page : plus rien ne reste. */
 export function setConsent(c: 'oui' | 'non') {
   const before = getConsent()
-  try { localStorage.setItem(CONSENT_KEY, c) } catch { /* stockage indisponible : choix gardé pour cette visite */ }
+  try { localStorage.setItem(CONSENT_KEY, c); sessionStorage.removeItem(ASK_KEY) } catch { /* stockage indisponible : choix gardé pour cette visite */ }
   listeners.forEach(fn => fn(c))
   if (c === 'oui') {
     loadClarity()
