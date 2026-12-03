@@ -33,6 +33,7 @@ from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.models.cm import (
     POST_CANCELLED,
+    POST_KIND_VIDEO,
     POST_RECEIVING,
     T_CANCELLED,
     T_FAILED,
@@ -293,6 +294,55 @@ def _split_ref(ref: str) -> tuple[str, str]:
     return compte.strip(), rid.strip()
 
 
+def archive_ref(post: CmPost) -> str:
+    """« compte/id » sous lequel la publication est rangée : sa référence, sinon (publication envoyée sans `ref`,
+    adoptée par `adopt`) le compte retenu à l'adoption et « post-<id> ». La référence de la publication n'est
+    jamais modifiée (elle appartient à la routine qui l'a créée)."""
+    if post.ref:
+        return post.ref
+    return f"{(post.archive or {}).get('compte') or 'Chapote'}/post-{post.id}"
+
+
+async def _compte_for(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> str:
+    """Dossier de compte d'une publication sans référence : celui des publications à référence qui visent un
+    même compte (ex. « ghost-hands » pour @ghosthands.music), sinon le nom du compte de la première cible."""
+    accs = {(t.platform, t.account_id) for t in targets}
+    rows = (await db.execute(
+        select(CmPost.ref, CmTarget.platform, CmTarget.account_id).join(CmTarget, CmTarget.post_id == CmPost.id)
+        .where(_tenant_cond(CmPost, post.organization_id, post.owner_user_id), CmPost.ref.is_not(None),
+               CmPost.id != post.id)
+        .order_by(CmPost.id.desc()).limit(500))).all()
+    for ref, platform, account_id in rows:
+        compte, _ = _split_ref(ref)
+        if (platform, account_id) in accs and compte:
+            return clean_name(compte, 60)
+    from src.services import cm_service as cm            # import tardif (cycles d'import)
+    from src.services import platforms
+    first = min(targets, key=lambda t: t.id, default=None)
+    if first is not None:
+        acc = await db.get(platforms.get(first.platform).model, first.account_id)
+        if acc is not None and cm.account_name(first.platform, acc):
+            return clean_name(cm.account_name(first.platform, acc), 60)
+    return "Chapote"
+
+
+async def adopt(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> bool:
+    """Vidéo publiée sans référence (app, API sans `ref`) : archivée elle aussi dans le Drive de l'espace, pour
+    rester téléchargeable une fois effacée du serveur (avant : effacée après publication, « 404 » dans l'app).
+    Seulement si l'espace a un Drive d'archivage. True : mise en attente d'archivage (vidéo gardée 7 j au plus)."""
+    if post.ref or post.archive_state or post.kind != POST_KIND_VIDEO or not post.media_path:
+        return False
+    if not any(t.status in (T_PUBLISHED, T_INBOX) for t in targets):
+        return False
+    if not await links_of(db, post.organization_id, post.owner_user_id):
+        return False
+    a = dict(post.archive or {})
+    a["compte"] = await _compte_for(db, post, targets)
+    a["kept_since"] = utcnow().isoformat() + "Z"
+    post.archive, post.archive_state, post.archive_synced_at = a, "pending", None
+    return True
+
+
 def _local(dt):
     return dt.replace(tzinfo=ZoneInfo("UTC")).astimezone(TZ) if dt else None
 
@@ -318,7 +368,7 @@ def post_statut(targets: list[CmTarget]) -> str:
 
 def entry(post: CmPost, targets: list[CmTarget]) -> dict:
     """infos.json d'une publication (ou d'une partie de conte)."""
-    compte, rid = _split_ref(post.ref)
+    compte, rid = _split_ref(archive_ref(post))
     live = [t for t in targets if t.status != T_CANCELLED] or targets
     first = min((t.scheduled_at for t in live), default=None)
     published = [t.published_at for t in targets if t.published_at]
@@ -334,7 +384,7 @@ def entry(post: CmPost, targets: list[CmTarget]) -> dict:
 
 def _layout(post: CmPost, targets: list[CmTarget]) -> tuple[list[str], str, Optional[str]]:
     """(dossiers sous le compte, nom de base des fichiers, partie de conte ou None)."""
-    compte, rid = _split_ref(post.ref)
+    compte, rid = _split_ref(archive_ref(post))
     conte = (post.archive or {}).get("conte") or {}
     if compte == CONTES:
         dossier = clean_name(conte.get("dossier") or f"{conte.get('id') or rid} — {conte.get('titre') or post.title}")
@@ -371,7 +421,7 @@ class _Dest:
 
 async def _destination(db: AsyncSession, post: CmPost) -> Optional[_Dest]:
     """None si l'espace n'a aucun Drive où écrire."""
-    compte, _ = _split_ref(post.ref)
+    compte, _ = _split_ref(archive_ref(post))
     srcs = (await db.execute(select(CmSource).where(_tenant_cond(CmSource, post.organization_id, post.owner_user_id),
                                                     CmSource.revoked_at.is_(None)))).scalars().all()
     # Seulement un dossier vérifié (partagé par l'espace lui-même) : jamais celui d'un tiers relié par son lien.
@@ -440,7 +490,8 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
         return
     a["link_id"] = (post.archive or {}).get("link_id")       # stockage retenu par _destination
     if a.get("base") != base:          # nouvelle destination : tout est réécrit là-bas
-        a = {"conte": a.get("conte"), "base": base, "via": via, "link_id": a.get("link_id")}
+        a = {"conte": a.get("conte"), "compte": a.get("compte"), "kept_since": a.get("kept_since"), "base": base, "via": via,
+             "link_id": a.get("link_id")}
 
     async def new_file(name: str, data: Optional[bytes] = None, path: Optional[str] = None, mime: str = "") -> str:
         """Fichier créé à sa place (robot, oauth) ou dans le dossier d'envoi puis rangé par le robot (mixte)."""
@@ -514,7 +565,7 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
                 infos = {}
             infos = infos if isinstance(infos, dict) else {}
             conte = a.get("conte") or {}
-            compte, rid = _split_ref(post.ref)
+            compte, rid = _split_ref(archive_ref(post))
             parts = infos.get("parties") if isinstance(infos.get("parties"), dict) else {}
             parts[partie] = {k: mine[k] for k in ("statut", "heure", "publie_le", "plateformes")} | {"id": rid, "titre": post.title}
             infos = {**infos, "compte": compte, "id": conte.get("id") or infos.get("id") or rid,
@@ -555,7 +606,7 @@ async def sync_due(db: AsyncSession) -> None:
     now = utcnow()
     changed = exists().where(CmTarget.post_id == CmPost.id, CmTarget.updated_at > CmPost.archive_synced_at)
     rows = (await db.execute(select(CmPost.id, CmPost.archive_synced_at).where(
-        CmPost.ref.is_not(None), CmPost.status != POST_RECEIVING,
+        CmPost.status != POST_RECEIVING,      # avec ou sans référence (adopt)
         or_((CmPost.archive_state.in_(("pending", "error"))
              & (CmPost.archive_synced_at.is_(None) | (CmPost.archive_synced_at < now - RETRY_AFTER))),
             (CmPost.archive_state == "ok") & changed),
