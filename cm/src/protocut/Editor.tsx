@@ -16,6 +16,7 @@ import { BoxEditor, ComposePanel, TEMPLATES_FALLBACK, drawComposition, fitSrc, l
 import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, cropFrac, fmtCount, fmtTime, fmtUsd, snapTime, type Platform9x16, type Word } from './logic'
 import { Detail, Timeline } from './Moments'
 import { ScheduleButton } from './parts'
+import ScheduleSheet from './Schedule'
 
 type Draft = Clip
 type Tab = 'montage' | 'moment' | 'texte' | 'analyse'
@@ -24,7 +25,7 @@ const MIN_LEN = 3, MAX_LEN = 180
 const SAFE_KEY = 'pc.safe'
 const LOCKED = new Set(['todo', 'running'])
 /** Champs que le serveur fait évoluer (rendu, notes) : repris de chaque réponse sans toucher aux réglages en cours. */
-const SERVER_FIELDS = ['status', 'error', 'rendered_at', 'size', 'shots', 'validated_at', 'scores', 'advice', 'kpis', 'montage_kpi', 'score', 'reason'] as const
+const SERVER_FIELDS = ['status', 'error', 'rendered_at', 'size', 'shots', 'validated_at', 'scheduled', 'scores', 'advice', 'kpis', 'montage_kpi', 'score', 'reason'] as const
 
 export const CLIP_STATE: Record<string, [string, 'info' | 'warn' | 'ok' | 'danger' | 'muted']> = {
   draft: ['À valider', 'info'], todo: ['Validé · en file', 'warn'], running: ['Création…', 'warn'], done: ['Créé', 'ok'], error: ['Erreur', 'danger'],
@@ -56,6 +57,7 @@ export default function Editor({ job, onJob, defaults }: {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState<'' | 'validate' | 'all' | 'reopen'>('')
   const [aiOpen, setAiOpen] = useState(false)
+  const [seriesOpen, setSeriesOpen] = useState(false)
   const [showRender, setShowRender] = useState(true)
   const [safe, setSafe] = useState<Platform9x16[]>(() => { try { return JSON.parse(localStorage.getItem(SAFE_KEY) || '["tiktok"]') } catch { return ['tiktok'] } })
   useEffect(() => { try { localStorage.setItem(SAFE_KEY, JSON.stringify(safe)) } catch { /* privé */ } }, [safe])
@@ -305,6 +307,11 @@ export default function Editor({ job, onJob, defaults }: {
           <span className="pc-st-count"><b>Clip {idx + 1}</b><span className="muted"> / {clips.length}</span></span>
           <button type="button" className="btn btn-sm btn-ghost icon-btn" onClick={() => go(idx + 1)} aria-label="Clip suivant"><Icon name="right" /></button>
           <span className="pc-st-progress tiny muted">{done} créé{done > 1 ? 's' : ''}{making ? ` · ${making} en création` : ''}{drafts.length ? ` · ${drafts.length} à valider` : ''}</span>
+          {done > 0 && (
+            <button type="button" className="btn btn-sm pc-st-series" onClick={() => setSeriesOpen(true)}>
+              <Icon name="calendar" size={15} /><span className="pc-st-ai-long">Programmer </span>{done > 1 ? `les ${done}` : 'le clip'}
+            </button>
+          )}
           <span className="pc-st-save tiny muted">{readOnly ? '' : saved === 'saving' ? 'Enregistrement…' : saved === 'dirty' ? 'Modifié' : saved === 'error' ? 'Non enregistré' : 'Enregistré'}</span>
         </div>
         <ol className="pc-st-strip" aria-label="Clips du projet">
@@ -316,7 +323,7 @@ export default function Editor({ job, onJob, defaults }: {
                   <span className={`pc-st-dot ${tone}`} title={l} />
                   <span className="pc-st-chip-n">#{i + 1}</span>
                   <span className="pc-st-chip-t">{c.title || 'Moment'}</span>
-                  <span className="pc-st-chip-m tiny muted">{Math.round(c.end - c.start)} s{c.score != null ? ` · ${c.score}` : ''}</span>
+                  <span className="pc-st-chip-m tiny muted">{Math.round(c.end - c.start)} s{c.score != null ? ` · ${c.score}` : ''}{c.scheduled ? ' · 📅' : ''}</span>
                 </button>
               </li>
             )
@@ -394,6 +401,9 @@ export default function Editor({ job, onJob, defaults }: {
             ) : null}
           </div>
           {clip.status === 'error' && clip.error && <span className="tiny field-err">{clip.error}</span>}
+          {clip.scheduled && (
+            <a className="pc-st-sched small" href="/planning"><Icon name="calendar" size={15} />Programmé le {new Date(clip.scheduled.at).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{clip.scheduled.accounts.length ? ` · ${clip.scheduled.accounts.join(', ')}` : ''}</a>
+          )}
           {!readOnly && drafts.length > 1 && (
             <button type="button" className="linkbtn tiny pc-st-all" disabled={!!busy} onClick={validateAll}>{busy === 'all' ? 'Envoi…' : `Tout valider tel quel (${drafts.length} clips)`}</button>
           )}
@@ -537,6 +547,7 @@ export default function Editor({ job, onJob, defaults }: {
         </div>
       </div>
 
+      {seriesOpen && <ScheduleSheet job={job} clips={clips} onClose={() => setSeriesOpen(false)} onJob={onJob} />}
       {aiOpen && <AiSheet clip={clip} onClose={() => setAiOpen(false)} onRun={async i => { await askAi(i); setAiOpen(false) }} />}
     </section>
   )

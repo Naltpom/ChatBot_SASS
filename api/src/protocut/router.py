@@ -818,6 +818,30 @@ async def detect(job_id: str, body: DetectIn, user: User = Admin):
     return {"items": items}
 
 
+class ScheduledIn(BaseModel):
+    post_id: int
+    at: str = Field(..., max_length=40)                       # heure ISO de la publication
+    accounts: list[str] = Field(default_factory=list, max_length=20)
+
+
+@router.post("/jobs/{job_id}/clips/{cid}/scheduled")
+async def clip_scheduled(job_id: str, cid: str, body: ScheduledIn, user: User = Admin):
+    """Retient que le clip est programmé dans le planning de cm (publication `post_id`), pour l'afficher dans le studio."""
+    _job_or_404(job_id)
+    found = {}
+
+    def fn(jj: dict) -> None:
+        for c in jj.get("clips") or []:
+            if c["id"] == cid:
+                c["scheduled"] = {"post_id": body.post_id, "at": body.at, "accounts": [a[:80] for a in body.accounts],
+                                  "by": user.id, "saved_at": store.now()}
+                found["yes"] = True
+    store.update_job(job_id, fn)
+    if not found:
+        raise _err(404, "Clip introuvable.")
+    return store.read_job(job_id)
+
+
 @router.get("/templates")
 async def templates(user: User = Admin):
     from . import montage

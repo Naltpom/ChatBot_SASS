@@ -82,3 +82,31 @@ test('éditeur : calage, sous-titres, zones, cadre', () => {
   assert.equal(captionHits(0.71, 0.065, 'tiktok'), true)
   assert.equal(Math.round(cropFrac(16 / 9) * 1000), 316)
 })
+
+test('programmation : créneaux, à la suite, compléter, couverture', async () => {
+  const { daySlots, planSeries, coverage, dayKey } = await import('./logic.ts')
+  // 5 par jour entre 7 h et 21 h : répartis, jamais à l'heure pile.
+  const s = daySlots(420, 1260, 5)
+  assert.equal(s.length, 5)
+  assert.ok(s.every((m, i) => m >= 420 && m <= 1260 && m % 60 !== 0 && (i === 0 || m > s[i - 1])))
+  const d = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m)
+  // 7 clips, 5 par jour, à partir du 10 : 5 le 10, 2 le 11.
+  const p = planSeries(7, { start: d(10, 0), from: 420, to: 1260, perDay: 5, mode: 'after', existing: [[]] })
+  assert.deepEqual(p.map(dayKey), ['2026-12-10', '2026-12-10', '2026-12-10', '2026-12-10', '2026-12-10', '2026-12-11', '2026-12-11'])
+  // À la suite : un compte a déjà des vidéos jusqu'au 12 → la série commence le 13.
+  const existing = [[d(10, 9), d(11, 9), d(12, 18)]]
+  assert.equal(dayKey(planSeries(1, { start: d(10, 0), from: 420, to: 1260, perDay: 5, mode: 'after', existing })[0]), '2026-12-13')
+  // Compléter : 2 déjà prévues le 10 → 3 de plus ce jour-là, pas trop près de celles qui y sont.
+  const ex2 = [[d(10, 8, 20), d(10, 14, 0)]]
+  const f = planSeries(4, { start: d(10, 0), from: 420, to: 1260, perDay: 5, mode: 'fill', existing: ex2 })
+  assert.equal(f.filter(x => dayKey(x) === '2026-12-10').length, 3)
+  assert.ok(f.every(x => ex2[0].every(e => Math.abs(e.getTime() - x.getTime()) >= 30 * 60000)))
+  // Pas dans le passé.
+  const nb = planSeries(2, { start: d(10, 0), from: 420, to: 1260, perDay: 5, mode: 'after', existing: [[]], notBefore: d(10, 15) })
+  assert.ok(nb.every(x => x >= d(10, 15)))
+  // Couverture : au moins 2 par jour jusqu'au 11, dernière le 12.
+  const cov = coverage([[d(10, 9), d(10, 12), d(11, 9), d(11, 12), d(12, 9)]], 2, d(10, 0))
+  assert.equal(dayKey(cov.fullUntil!), '2026-12-11')
+  assert.equal(dayKey(cov.last!), '2026-12-12')
+  assert.equal(cov.total, 5)
+})

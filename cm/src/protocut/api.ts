@@ -79,6 +79,8 @@ export interface Clip {
   crop_x?: number; target?: { t: number; x: number; y: number; w?: number; h?: number }; sub_bottom?: number; hook_top?: number
   composition?: Composition | null
   scores?: ClipScores; advice?: string[]; kpis?: Kpis; montage_kpi?: MontageKpi; validated_at?: number
+  /** Programmé dans le planning de cm (« Programmer les clips »). */
+  scheduled?: { post_id: number; at: string; accounts: string[] }
   style?: Style; layout?: Layout; size?: number; shots?: number | null; manual?: boolean; rendered_at?: number
 }
 export interface Step { status: 'todo' | 'running' | 'done' | 'error'; progress: number; detail?: string; started_at?: number; ended_at?: number }
@@ -154,6 +156,8 @@ export const trackZone = (id: string, body: { t: number; box: Box; start: number
   send<{ points: number[][]; window: [number, number] | null; quality?: number; method?: string }>('POST', `/jobs/${id}/track`, body)
 export const detect = (id: string, body: { t?: number | null; start: number; end: number }) =>
   send<{ items: Candidate[] }>('POST', `/jobs/${id}/detect`, body)
+export const clipScheduled = (id: string, cid: string, body: { post_id: number; at: string; accounts: string[] }) =>
+  send<Job>('POST', `/jobs/${id}/clips/${cid}/scheduled`, body)
 export const thumbUrl = (id: string) => `${BASE}/jobs/${id}/thumb.jpg`
 
 /** Import d'un fichier par morceaux (le nginx de cm limite chaque requête à 10 Mo). Une coupure (réseau, redémarrage du
