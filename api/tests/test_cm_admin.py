@@ -80,7 +80,9 @@ ADMIN_ROUTES = [("GET", "/api/cm/admin", None), ("GET", "/api/cm/admin/notificat
                 ("POST", "/api/cm/admin/legal/terms/publish", None), ("GET", "/api/cm/admin/changelog", None),
                 ("POST", "/api/cm/admin/changelog", {"title": "x", "body": "y"}),
                 ("GET", "/api/cm/admin/user-stories", None),
-                ("POST", "/api/cm/admin/user-stories", {"title": "x", "story": "y"})]
+                ("POST", "/api/cm/admin/user-stories", {"title": "x", "story": "y"}),
+                ("GET", "/api/cm/admin/features", None), ("PUT", "/api/cm/admin/features/flags", {"default": True}),
+                ("GET", "/api/cm/admin/users", None), ("PUT", "/api/cm/admin/users/1/features/flags", {"enabled": True})]
 
 
 # --------------------------------------------------------------------------
@@ -526,3 +528,64 @@ async def test_user_stories_crud_order_and_dashboard(db_app):
         assert (await c.delete(f"/api/cm/admin/user-stories/{first['id']}")).json() == {"ok": True}
         assert (await c.delete(f"/api/cm/admin/user-stories/{first['id']}")).status_code == 404
         assert len((await c.get("/api/cm/admin/user-stories")).json()) == 1
+
+
+# --------------------------------------------------------------------------
+# Utilisateurs et fonctionnalités (services/cm_features.py)
+# --------------------------------------------------------------------------
+
+async def test_features_decide_env_then_user_then_default_then_auto(db_app, monkeypatch):
+    from src.services import cm_features, cm_flags
+    db = db_app
+    monkeypatch.setattr(settings, "CM_FLAGS_OPEN", False)
+    monkeypatch.setattr(settings, "CM_FLAGS_EMAILS", "listed@t.dev")
+    boss = await _user(db, "boss@t.dev", superadmin=True)
+    listed = await _user(db, "listed@t.dev")
+    anna = await _user(db, "anna@t.dev")
+    await db.commit()
+    # Règle automatique : équipe et CM_FLAGS_EMAILS (comme avant la page).
+    assert await cm_features.has(db, boss, "flags") and await cm_features.has(db, listed, "flags")
+    assert not await cm_features.has(db, anna, "flags") and not await cm_flags.user_open(db, anna)
+    assert await cm_features.has(db, boss, "ig_trials_unlimited") and not await cm_features.has(db, anna, "ig_trials_unlimited")
+    async with _client(boss) as c:
+        feats = (await c.get("/api/cm/admin/features")).json()["features"]
+        flags = next(f for f in feats if f["key"] == "flags")
+        assert flags["default"] is None and flags["env_forced"] is False and flags["users_on"] == 0
+        # Exception de la personne : prime sur la règle automatique, dans les deux sens.
+        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/flags", json={"enabled": True, "note": "testeuse"})
+        assert r.status_code == 200 and r.json()["features"]["flags"] == {"on": True, "source": "user", "override": True, "note": "testeuse"}
+        r = await c.put(f"/api/cm/admin/users/{listed.id}/features/flags", json={"enabled": False})
+        assert r.json()["features"]["flags"]["on"] is False
+        # Sans « note » dans le corps : la note existante est gardée.
+        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/flags", json={"enabled": True})
+        assert r.json()["features"]["flags"]["note"] == "testeuse"
+    assert await cm_flags.user_open(db, anna) and not await cm_flags.user_open(db, listed)
+    async with _client(anna) as c:
+        assert (await c.get("/api/cm/config")).json()["features"]["flags"] is True
+    async with _client(boss) as c:
+        # Réglage global : vaut pour ceux qui n'ont pas d'exception.
+        r = await c.put("/api/cm/admin/features/ig_trials_unlimited", json={"default": True})
+        assert r.status_code == 200 and r.json()["default"] is True
+        rows = (await c.get("/api/cm/admin/users", params={"q": "t.dev"})).json()
+        by = {u["email"]: u for u in rows["items"]}
+        assert by["anna@t.dev"]["features"]["ig_trials_unlimited"] == {"on": True, "source": "default", "override": None, "note": None}
+        assert by["boss@t.dev"]["is_staff"] and by["boss@t.dev"]["features"]["flags"]["source"] == "auto"
+        assert {f["key"] for f in rows["features"]} >= {"flags", "ig_trials_unlimited"}
+        # Filtre des exceptions, puis retour au défaut (null) qui efface l'exception.
+        ov = (await c.get("/api/cm/admin/users", params={"filter": "override"})).json()
+        assert {u["email"] for u in ov["items"]} == {"anna@t.dev", "listed@t.dev"} and ov["total"] == 2
+        flags = (await c.get("/api/cm/admin/features")).json()["features"][0]
+        assert (flags["users_on"], flags["users_off"]) == (1, 1)
+        r = await c.put(f"/api/cm/admin/users/{listed.id}/features/flags", json={"enabled": None})
+        assert r.json()["features"]["flags"] == {"on": True, "source": "auto", "override": None, "note": None}
+        assert (await c.put("/api/cm/admin/features/ig_trials_unlimited", json={"default": None})).json()["default"] is None
+        assert (await c.put("/api/cm/admin/features/nope", json={"default": True})).status_code == 404
+        assert (await c.put("/api/cm/admin/users/999999/features/flags", json={"enabled": True})).status_code == 404
+        assert (await c.get("/api/cm/admin")).json()["users"]["overrides"] == 1
+    # Interrupteur de secours du serveur : tout le monde l'a, même une exception « désactivé ».
+    monkeypatch.setattr(settings, "CM_FLAGS_OPEN", True)
+    async with _client(boss) as c:
+        await c.put(f"/api/cm/admin/users/{anna.id}/features/flags", json={"enabled": False})
+        u = (await c.get("/api/cm/admin/users", params={"q": "anna@"})).json()["items"][0]
+        assert u["features"]["flags"] == {"on": True, "source": "env", "override": False, "note": "testeuse"}
+        assert (await c.get("/api/cm/admin/features")).json()["features"][0]["env_forced"] is True

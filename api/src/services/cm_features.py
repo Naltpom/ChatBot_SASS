@@ -1,0 +1,178 @@
+"""Fonctionnalités par utilisateur (Administration → Utilisateurs, user story #30).
+
+Une seule question pour tout le code : `has(db, user, key)` — cette personne a-t-elle cette fonctionnalité ?
+Ordre de décision :
+1. interrupteur de secours du serveur (`env`) : s'il est levé, tout le monde l'a (ex. CM_FLAGS_OPEN) ;
+2. exception de la personne (`cm_user_features`, source « user ») ;
+3. (plus tard : son abonnement — un plan sera un ensemble de fonctionnalités, inséré ici) ;
+4. réglage global de la page (`cm_feature_defaults`, source « default ») ;
+5. règle automatique du registre (source « auto ») : celle d'avant la page (équipe, adresses du .env…).
+
+Ajouter une fonctionnalité : une entrée dans REGISTRY, puis `await cm_features.has(db, user, "<clé>")` là où elle
+s'applique. La page de l'administration la montre aussitôt (GET /api/cm/admin/features).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Iterable, Optional
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.config import settings
+from src.core.time import utcnow
+from src.models.cm_admin import CmFeatureDefault, CmUserFeature
+
+
+def _emails(raw: str) -> set[str]:
+    return {e.strip().lower() for e in (raw or "").split(",") if e.strip()}
+
+
+def _staff(user) -> bool:
+    from src.services import cm_launch
+    return cm_launch.is_staff(user)
+
+
+@dataclass(frozen=True)
+class Feature:
+    key: str
+    label: str
+    description: str
+    auto_text: str                       # la règle automatique, en clair
+    auto: Callable[[object], bool]       # la règle automatique (personne -> oui/non)
+    env: Callable[[], bool] = lambda: False   # interrupteur de secours du serveur : vrai = tout le monde l'a
+
+
+REGISTRY: tuple[Feature, ...] = (
+    Feature(
+        key="flags",
+        label="Étiquettes des commentaires",
+        description="Trier les commentaires avec des étiquettes (avis, question, demande de lien…). "
+                    "S'applique à l'espace de la personne : celles avec qui elle partage ses comptes en profitent.",
+        auto_text="Équipe Chapote et adresses de CM_FLAGS_EMAILS",
+        auto=lambda u: _staff(u) or (u.email or "").strip().lower() in _emails(settings.CM_FLAGS_EMAILS),
+        env=lambda: bool(settings.CM_FLAGS_OPEN),
+    ),
+    Feature(
+        key="ig_trials_unlimited",
+        label="Essais Instagram sans limite",
+        description="Plus de plafond de versions d'essai par Reel (reste la limite d'Instagram).",
+        auto_text="Superadmins",
+        auto=lambda u: bool(getattr(u, "is_superadmin", False)),
+    ),
+)
+BY_KEY = {f.key: f for f in REGISTRY}
+
+
+class UnknownFeature(Exception):
+    pass
+
+
+def get(key: str) -> Feature:
+    f = BY_KEY.get(key)
+    if f is None:
+        raise UnknownFeature(key)
+    return f
+
+
+async def defaults(db: AsyncSession) -> dict[str, bool]:
+    rows = (await db.execute(select(CmFeatureDefault.key, CmFeatureDefault.enabled))).all()
+    return {k: bool(v) for k, v in rows if k in BY_KEY}
+
+
+async def overrides(db: AsyncSession, user_ids: Iterable[int]) -> dict[int, dict[str, CmUserFeature]]:
+    ids = list({int(i) for i in user_ids if i is not None})
+    out: dict[int, dict[str, CmUserFeature]] = {i: {} for i in ids}
+    if not ids:
+        return out
+    for r in (await db.execute(select(CmUserFeature).where(CmUserFeature.user_id.in_(ids)))).scalars():
+        if r.key in BY_KEY:
+            out.setdefault(r.user_id, {})[r.key] = r
+    return out
+
+
+def decide(f: Feature, user, override: Optional[CmUserFeature], default: Optional[bool]) -> dict:
+    """État d'une fonctionnalité pour une personne : {on, source, override, note}."""
+    ov = None if override is None else bool(override.enabled)
+    note = None if override is None else override.note
+    if f.env():
+        return {"on": True, "source": "env", "override": ov, "note": note}
+    if ov is not None:
+        return {"on": ov, "source": "user", "override": ov, "note": note}
+    if default is not None:
+        return {"on": bool(default), "source": "default", "override": None, "note": None}
+    return {"on": bool(user is not None and f.auto(user)), "source": "auto", "override": None, "note": None}
+
+
+async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None) -> bool:
+    """La personne a-t-elle la fonctionnalité ? `cache` (facultatif) : dict partagé le temps d'une requête."""
+    f = get(key)
+    if f.env():
+        return True
+    if user is None:
+        return False
+    ck = (getattr(user, "id", None), key)
+    if cache is not None and ck in cache:
+        return cache[ck]
+    ov = None
+    if getattr(user, "id", None) is not None:
+        ov = await db.get(CmUserFeature, (user.id, key))
+    d = None
+    if ov is None:
+        row = await db.get(CmFeatureDefault, key)
+        d = None if row is None else bool(row.enabled)
+    ok = decide(f, user, ov, d)["on"]
+    if cache is not None:
+        cache[ck] = ok
+    return ok
+
+
+async def states_for(db: AsyncSession, users: list) -> dict[int, dict[str, dict]]:
+    """États de toutes les fonctionnalités pour une liste de personnes (page de l'administration)."""
+    d = await defaults(db)
+    ov = await overrides(db, [u.id for u in users])
+    return {u.id: {f.key: decide(f, u, ov.get(u.id, {}).get(f.key), d.get(f.key)) for f in REGISTRY} for u in users}
+
+
+async def feature_out(db: AsyncSession, key: Optional[str] = None) -> list[dict]:
+    d = await defaults(db)
+    counts = dict(((k, bool(e)), int(n)) for k, e, n in (await db.execute(
+        select(CmUserFeature.key, CmUserFeature.enabled, func.count()).group_by(CmUserFeature.key, CmUserFeature.enabled))).all())
+    return [{"key": f.key, "label": f.label, "description": f.description, "auto": f.auto_text,
+             "default": d.get(f.key), "env_forced": bool(f.env()),
+             "users_on": counts.get((f.key, True), 0), "users_off": counts.get((f.key, False), 0)}
+            for f in REGISTRY if key is None or f.key == key]
+
+
+async def set_default(db: AsyncSession, key: str, enabled: Optional[bool], by_id: Optional[int]) -> None:
+    get(key)
+    row = await db.get(CmFeatureDefault, key)
+    if enabled is None:
+        if row is not None:
+            await db.delete(row)
+    elif row is None:
+        db.add(CmFeatureDefault(key=key, enabled=enabled, set_by_id=by_id, updated_at=utcnow()))
+    else:
+        row.enabled, row.set_by_id, row.updated_at = enabled, by_id, utcnow()
+    await db.commit()
+
+
+_KEEP = object()
+
+
+async def set_user(db: AsyncSession, user_id: int, key: str, enabled: Optional[bool], note=_KEEP,
+                   by_id: Optional[int] = None) -> None:
+    """Exception d'une personne ; `note` absente (_KEEP) : la note existante est gardée."""
+    get(key)
+    row = await db.get(CmUserFeature, (user_id, key))
+    if note is _KEEP:
+        note = row.note if row is not None else None
+    note = (note or "").strip()[:300] or None
+    if enabled is None:
+        if row is not None:
+            await db.delete(row)
+    elif row is None:
+        db.add(CmUserFeature(user_id=user_id, key=key, enabled=enabled, note=note, set_by_id=by_id, updated_at=utcnow()))
+    else:
+        row.enabled, row.note, row.set_by_id, row.updated_at = enabled, note, by_id, utcnow()
+    await db.commit()

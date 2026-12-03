@@ -228,18 +228,11 @@ async def drawer_owner(db: AsyncSession, drawer: tuple) -> Optional[User]:
     return await db.get(User, owner) if owner is not None else None
 
 
-def _emails(raw: Optional[str]) -> set[str]:
-    return {e.strip().lower() for e in (raw or "").split(",") if e.strip()}
-
-
-def user_open(user: Optional[User]) -> bool:
-    """Porte pour une personne propriétaire d'un tiroir."""
-    from src.services import cm_launch
-    if settings.CM_FLAGS_OPEN:
-        return True
-    if user is None:
-        return False
-    return cm_launch.is_staff(user) or (user.email or "").strip().lower() in _emails(settings.CM_FLAGS_EMAILS)
+async def user_open(db: AsyncSession, user: Optional[User]) -> bool:
+    """Porte pour une personne propriétaire d'un tiroir : fonctionnalité « flags » (services/cm_features.py :
+    CM_FLAGS_OPEN, exception de la personne, réglage global de l'administration, sinon équipe et CM_FLAGS_EMAILS)."""
+    from src.services import cm_features
+    return await cm_features.has(db, user, "flags")
 
 
 async def drawer_open(db: AsyncSession, drawer: tuple, cache: Optional[dict] = None) -> bool:
@@ -247,7 +240,7 @@ async def drawer_open(db: AsyncSession, drawer: tuple, cache: Optional[dict] = N
         return True
     if cache is not None and drawer in cache:
         return cache[drawer]
-    ok = user_open(await drawer_owner(db, drawer))
+    ok = await user_open(db, await drawer_owner(db, drawer))
     if cache is not None:
         cache[drawer] = ok
     return ok
@@ -268,7 +261,7 @@ async def require_feature(db: AsyncSession, tenant) -> None:
 
 async def features_for(db: AsyncSession, user: User) -> bool:
     """GET /api/cm/config → features.flags : mon tiroir, ou l'un des tiroirs partagés avec moi, est ouvert."""
-    if user_open(user):
+    if await user_open(db, user):
         return True
     for t in await cm_access._all_tenants(db, user):
         if await drawer_open(db, drawer_key(t)):

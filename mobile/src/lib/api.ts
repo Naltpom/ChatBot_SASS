@@ -155,6 +155,8 @@ export interface Config {
   post_kinds?: Partial<Record<PostKind, Platform[]>>
   /** Chiffres que l'API relève pour chaque plateforme (comme GET /stats → metrics) ; absent : ceux du registre. */
   stats_metrics?: Partial<Record<Platform, Metric[]>>
+  /** Fonctions ouvertes à la personne ; ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs). */
+  features?: { flags?: boolean; ig_trials_unlimited?: boolean }
 }
 export interface Creator {
   nickname: string | null; username: string | null; avatar_url: string | null; privacy_level_options: string[]

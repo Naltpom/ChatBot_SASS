@@ -240,7 +240,7 @@ Un compte « routine » connecté ensuite officiellement garde sa ligne (histori
 | `CM_PORT`, `CM_PROXY_KEY` | port du conteneur, clé partagée nginx ↔ API |
 | `CM_SERVICE_TOKEN`, `CM_SERVICE_USER_EMAIL` | routine Claude |
 | `CM_SERVICE_CLIENT` | nom du client noté sur ce qu'écrit le jeton de service (étiquettes des commentaires : `routine` par défaut) |
-| `CM_FLAGS_OPEN`, `CM_FLAGS_EMAILS` | étiquettes des commentaires (lot 1) : `CM_FLAGS_OPEN` faux par défaut = ouvertes seulement aux tiroirs dont le propriétaire est « staff » ou figure dans `CM_FLAGS_EMAILS` (adresses séparées par des virgules) ; vrai = ouvertes à tous (voir « Commentaires et messages ») |
+| `CM_FLAGS_OPEN`, `CM_FLAGS_EMAILS` | étiquettes des commentaires (lot 1) : `CM_FLAGS_OPEN` faux par défaut = ouvertes seulement aux tiroirs dont le propriétaire est « staff » ou figure dans `CM_FLAGS_EMAILS` (adresses séparées par des virgules) ; vrai = ouvertes à tous (voir « Commentaires et messages »). Depuis la page **Administration → Utilisateurs** (services/cm_features.py), ces variables ne sont plus que la règle automatique et l'interrupteur de secours : une exception par personne ou un réglage global de la page prime sur `CM_FLAGS_EMAILS` ; `CM_FLAGS_OPEN` vrai ouvre toujours à tous |
 | `CM_MEDIA_MAX_GB`, `CM_MAX_UPLOAD_MB`, `CM_STATS_EVERY_HOURS` | plafonds et fréquence des relevés |
 | `CM_STORY_MEDIA_MAX_MB` | réserve des fichiers joints des user stories (1024 Mo par défaut, à part des vidéos) |
 | `TIKTOK_EXTRA_SCOPES` | vide tant que TikTok n'a pas validé les statistiques |

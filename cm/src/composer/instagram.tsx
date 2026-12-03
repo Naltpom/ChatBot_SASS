@@ -2,15 +2,20 @@
 // d'abord aux non-abonnés), couverture (image de la vidéo ou image envoyée à part).
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
+import { useSession } from '../session'
 import { bool, Check, frameAt, num, OwnText, Section, str, Thumb, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 // Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; versions = vidéos / couvertures / légendes en plus.
 export interface TrialVersion { file: File | null; cover: File | null; text: string }
 export interface InstaOpts { text: string; feed: boolean; coverMs?: number | null; trial?: '' | 'auto' | 'manual'; versions?: TrialVersion[] }
 const TRIAL_MAX = 3   // versions au total, la principale comprise (CM_IG_TRIAL_MAX côté serveur)
+// « Essais Instagram sans limite » (Administration → Utilisateurs) : le serveur n'a plus de plafond ; on en garde un
+// raisonnable à l'écran (Instagram limite de toute façon le nombre de publications par jour).
+const TRIAL_MAX_UNLIMITED = 10
 
 function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void; mainCaption: string }) {
   const versions = o.versions || []
+  const max = useSession().config?.features?.ig_trials_unlimited === true ? TRIAL_MAX_UNLIMITED : TRIAL_MAX
   const put = (i: number, p: Partial<TrialVersion>) => set({ versions: versions.map((v, j) => (j === i ? { ...v, ...p } : v)) })
   return (
     <div className="col" style={{ gap: 10 }}>
@@ -43,13 +48,13 @@ function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; 
             </label>
           </div>
         ))}
-        {1 + versions.length < TRIAL_MAX && (
+        {1 + versions.length < max && (
           <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} disabled={busy}
                   onClick={() => set({ versions: [...versions, { file: null, cover: null, text: o.text || mainCaption }] })}>
             <Icon name="plus" />{t('Ajouter une version d’essai')}
           </button>
         )}
-        <span className="field-hint">{t('{max} versions au plus. Comparez leurs vues dans les statistiques, puis gardez la meilleure.', { max: TRIAL_MAX })}</span>
+        <span className="field-hint">{t('{max} versions au plus. Comparez leurs vues dans les statistiques, puis gardez la meilleure.', { max })}</span>
       </>}
     </div>
   )
