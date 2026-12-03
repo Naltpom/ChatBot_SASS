@@ -161,6 +161,27 @@ class Settings(BaseSettings):
     CM_SERVICE_USER_EMAIL: str | None = None
     # Nom du client noté sur ce que le jeton de service écrit (étiquettes des commentaires : source « ai »).
     CM_SERVICE_CLIENT: str = "routine"
+
+    # --- Suivi d'audience de cm (GET /api/cm/admin/analytics, services/cm_analytics.py, docs/ANALYTICS.md) ---
+    # Toutes optionnelles : une source sans sa variable répond « indisponible : non configuré ».
+    # PostHog : hôte de l'API (région UE par défaut).
+    POSTHOG_HOST: str = "https://eu.posthog.com"
+    # PostHog : numéro du projet (Settings > Project > Project ID).
+    POSTHOG_PROJECT_ID: str | None = None
+    # PostHog : clé personnelle (Personal API key), portée « query:read » seulement.
+    POSTHOG_PERSONAL_API_KEY: str | None = None
+    # Microsoft Clarity : jeton de l'API Data Export (Settings > Data Export ; 10 appels par jour au plus).
+    CLARITY_EXPORT_TOKEN: str | None = None
+    # Clé Google (API Chrome UX Report et PageSpeed Insights activées).
+    GOOGLE_API_KEY: str | None = None
+    # Search Console : propriété lue (les pages sont filtrées sur ANALYTICS_SITE_URL).
+    GSC_SITE_URL: str = "sc-domain:chapote.fr"
+    # Search Console : chemin d'un JSON de compte de service Google (dev).
+    GSC_SERVICE_ACCOUNT_FILE: str | None = None
+    # Search Console : le même JSON en base64 (base64 -w0 cle.json), pour le serveur.
+    GSC_SERVICE_ACCOUNT_JSON: str | None = None
+    # Site mesuré (origine CrUX, pages PageSpeed, filtre Search Console).
+    ANALYTICS_SITE_URL: str = "https://cm.chapote.fr"
     # Clé partagée nginx de cm <-> API : vraie IP du visiteur (X-Cm-Client-IP).
     CM_PROXY_KEY: str | None = None
     # Lancement de cm (site et app mobile), lu à chaque requête : changer le .env + redémarrer l'API suffit,

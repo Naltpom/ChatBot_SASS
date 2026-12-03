@@ -1281,3 +1281,18 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .check-item input { width: 18px; height: 18px; accent-color: var(--primary); margin: 0; }
 .prow-side:empty { display: none; }
 .section-title { font-size: 15px; margin: 4px 0 0; }
+
+/* Bandeau d'accord de la mesure d'audience (components/ConsentBanner.tsx) : en bas à gauche, au-dessus de la barre
+   d'onglets sur téléphone, jamais sur la bulle de l'assistant (en bas à droite). */
+.consent {
+  position: fixed; z-index: 60; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: min(420px, calc(100vw - 96px));
+  display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 12px 40px -12px rgb(0 0 0 / 35%);
+  font-size: 13.5px; line-height: 1.45;
+}
+.consent p { margin: 0; }
+.consent-btns { display: flex; gap: 8px; }
+.consent-btns .btn { flex: 1; }
+.consent-settings { margin-top: 32px; padding-top: 8px; border-top: 1px solid var(--border); }
+.consent-settings .consent-btns { max-width: 320px; }
+@media (max-width: 760px) { body:has(.tabbar) .consent { bottom: calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom)); } }

@@ -1,0 +1,64 @@
+# Suivi d'audience de cm.chapote.fr (site et app)
+
+Nathan, 03/12/2026 : savoir où les visiteurs décrochent et ce qui est lent, **sans outil payant**, avec un bilan et des
+suggestions de Claude chaque matin. Outils : PostHog (serveur UE), Microsoft Clarity, Google CrUX + PageSpeed Insights,
+Google Search Console. Pas de Semrush (payant).
+
+## Ce qui est mesuré, et comment
+
+| Où | Outil | Sans accord cookies | Avec accord |
+|---|---|---|---|
+| Site cm.chapote.fr (`cm/src/analytics.ts`) | PostHog, par le relais `/ingest` de nginx (même origine) | anonyme, en mémoire (rien sur l'appareil, nouvel anonyme à chaque chargement), pas de film | cookie PostHog, visites reliées au compte (id seulement), visites filmées (champs masqués) |
+| Site | Clarity | rien | chargé (cartes de clics, visites filmées) |
+| App mobile (`mobile/src/lib/analytics.ts`) | PostHog | toujours anonyme, en mémoire, pas de film, pas d'identify | (pas de bandeau dans l'app) |
+| Serveur (`api/src/services/cm_analytics.py`) | CrUX, PageSpeed, Search Console, + lecture de PostHog et Clarity | — | — |
+
+Le staff (superadmin) n'est pas compté (site et app) ; `localStorage cm.analytics.staff = 1` pour essayer sur le site.
+Bandeau (`cm/src/components/ConsentBanner.tsx`) : Refuser / Accepter de même poids, pas pendant la liste d'attente ni sur un
+retour de connexion ; choix modifiable sur `/privacy#cookies`. Un retrait d'accord efface les cookies et recharge la page.
+
+### Événements (mêmes noms sur le site et dans l'app ; jamais de texte saisi, d'e-mail, de pseudo ni de nom)
+- `$pageview` (site, chaque page), `$screen` (app, chaque écran, ids remplacés par `:id`), `$web_vitals` (site : LCP, INP, CLS, FCP réels).
+- `liste_attente_intro` {action : auto, toucher, clavier, lien} (site), `liste_attente_question` {ecran : role, accounts, networks,
+  price, tests, message}, `liste_attente_ticket` ; app : `liste_attente_action` {action : modifier, effacer, deconnexion, contact}.
+- `inscription_terminee` {methode : email, google}, `connexion` {methode : email, google, cle}.
+- `compte_connexion_debut` {plateforme, groupe?}, `compte_connecte` {plateforme}, `compte_connexion_echec` {plateforme, statut/code (site) ou raison (app)}.
+- `video_programmee` {type/nature, nb, plateformes, maintenant}, `brouillon_cree`, `commentaire_repondu` {prive}, `commentaire_action` {action} (site).
+- `partage_recu`, `notification_ouverte` (app), `consentement` {choix : oui, non} (site), `erreur_api` {chemin, statut : 5xx ou 0 = réseau}.
+- Automatiques (site) : clics (`$autocapture`), `$rageclick`, `$dead_click`, `$exception`, `$pageleave`.
+
+## Le rapport quotidien
+
+`GET /api/cm/admin/analytics?jours=1..28` (superadmin connecté, ou `Authorization: Bearer <CM_SERVICE_TOKEN>` d'un compte
+superadmin) → `{periode, posthog, clarity, vitesse, recherche, genere_le}` ; une source manquante ou en panne vaut
+`{"indisponible": "<raison>"}` sans gêner les autres. Gardé 10 min ; Clarity : 8 appels par jour au plus (quota 10).
+Lu chaque matin par la tâche planifiée Claude « Bilan cm » (dépôt Naltpom/claude-cloud : `scripts/cm_analytics.py`, skill
+`bilan-cm`) : bilan dans `analyses/cm/AAAA-MM-JJ.md`, 1 à 3 suggestions en user stories « idea » dans `/admin/user-stories`.
+
+## Mise en route (une fois)
+
+Variables du serveur (`.env` à côté de `docker-compose.prod.yml`), puis `./deploy.sh` :
+
+| Variable | Où la trouver | Secret ? |
+|---|---|---|
+| `VITE_POSTHOG_KEY` | PostHog → Project settings → Project API key (`phc_…`) | non (publique, dans le site) |
+| `VITE_CLARITY_ID` | Clarity → Settings → Overview → Project ID | non (publique) |
+| `POSTHOG_PROJECT_ID` | PostHog → Project settings → Project ID (nombre) | non |
+| `POSTHOG_PERSONAL_API_KEY` | PostHog → Account settings → Personal API keys, portée « Query: Read » sur ce projet | **oui** |
+| `CLARITY_EXPORT_TOKEN` | Clarity → Settings → Data Export → Generate new API token | **oui** |
+| `GOOGLE_API_KEY` | Google Cloud → APIs & Services → Credentials → API key, limitée à « PageSpeed Insights API » et « Chrome UX Report API » | **oui** |
+| `GSC_SERVICE_ACCOUNT_JSON` | Google Cloud → compte de service → clé JSON, **en base64** (`base64 -w0 cle.json`) ; l'adresse du compte de service ajoutée comme utilisateur (Lecture) dans Search Console | **oui** |
+| `GSC_SITE_URL` | `sc-domain:chapote.fr` (propriété de domaine, vérifiée par un enregistrement TXT chez OVH) ou `https://cm.chapote.fr/` | non |
+
+App mobile : `EXPO_PUBLIC_POSTHOG_KEY` dans les variables EAS (preview et production), puis `eas update` (pas de nouveau
+build natif) ; mettre à jour les fiches de confidentialité des stores (voir `mobile/README.md`).
+
+Réglages PostHog conseillés : projet hébergé dans l'UE ; Project settings → « Discard client IP data » ; Session replay activé
+(il ne démarre qu'après accord) ; Web analytics / Web vitals activés.
+
+## Vie privée
+
+- Sans accord : mesure d'audience anonyme sans rien écrire sur l'appareil (exemptée de consentement selon la CNIL quand elle
+  reste anonyme et limitée à la mesure) ; pas de film, pas de Clarity.
+- La page Confidentialité (texte dans `/admin/legal`) doit citer PostHog (UE) et Microsoft Clarity, les finalités (mesure
+  d'audience, amélioration du site), la durée des cookies et le lien `/privacy#cookies` pour changer d'avis.

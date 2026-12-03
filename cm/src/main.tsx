@@ -13,9 +13,13 @@ import { SECTIONS } from './pages/settings/sections'
 import { isNewAccount } from './onboarding'
 import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
 import { PLATFORM_IDS } from './core/platforms.ts'
+import { initAnalytics, setUser } from './analytics'
+import ConsentBanner from './components/ConsentBanner'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
+// Mesure d'audience (docs/ANALYTICS.md) : chargée après l'affichage, sans cookie tant que la personne n'a pas accepté.
+initAnalytics()
 
 // Une page = un morceau de JavaScript chargé à la demande : la landing ne charge pas l'app,
 // l'app ne charge pas la landing.
@@ -148,6 +152,9 @@ function Shell() {
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
+  // Mesure d'audience : la personne connectée (id seulement ; le staff n'est pas compté).
+  useEffect(() => { if (ready) setUser(me ? { id: me.id, is_superadmin: me.is_superadmin } : null) }, [ready, me?.id, me?.is_superadmin]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Apparence du compte (modifiable sur le site ou dans l'app) : relue à la connexion et au retour sur l'onglet.
   useEffect(() => {
     if (!me) return
@@ -179,6 +186,9 @@ function Shell() {
       {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth et la maintenance.
           Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. Liste d'attente : mode visiteur.
           Bulle en bas à droite, avec une info-bulle ; jamais par-dessus la barre d'onglets ni une fenêtre. */}
+      {/* Accord pour les cookies de mesure : pas pendant le questionnaire de la liste d'attente ni sur un retour de
+          connexion (la mesure y reste anonyme). */}
+      {mode === 'app' && !/\/callback$/.test(pathname) && <ConsentBanner />}
       {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
     </>
   )

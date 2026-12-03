@@ -20,6 +20,7 @@ import { archivedNote, proposalWhen, recipeSavedNote } from '../features/library
 import { RecipeSheet } from '../features/library/RecipeSheet'
 import { AuthImage } from '../features/library/ui'
 import { showDialog } from '../ui/dialog'
+import { track } from '../lib/analytics'
 
 /** Heure prévue d'un brouillon (la plus proche de ses cibles), ou null. */
 function draftWhen(p: Post): Date | null {
@@ -80,6 +81,7 @@ function ScheduleSheet({ p, onClose, onDone }: { p: Post; onClose: () => void; o
     setBusy(true); setErr('')
     try {
       await scheduleDraft(p.id, now ? { now: true } : { scheduled_at: at.toISOString() })
+      track('video_programmee', { plateformes: [...new Set(p.targets.map(x => x.platform))], nb: p.targets.length, nature: p.kind || 'video', maintenant: now, brouillon: true })
       onDone(now ? t('Envoi lancé.') : t('Programmée le {date}.', { date: fmtDateTime(at.toISOString()) }))
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }

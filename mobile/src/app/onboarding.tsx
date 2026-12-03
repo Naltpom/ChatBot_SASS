@@ -12,6 +12,7 @@ import { Missing, StepProgress } from '../ui/Progress'
 import { Button, Card, Field, H1, Icon, Msg, Row, Screen, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
+import { inscriptionInfos } from '../lib/analytics'
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const fr = (d: Date) => d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
@@ -66,6 +67,7 @@ export default function Onboarding() {
     try {
       const i = await putIdentity({ first_name: first.trim(), last_name: last.trim(), birth_date: iso(born), accept_terms: true })
       set(i)
+      inscriptionInfos()    // compte créé par Google à cette connexion : l'inscription se termine ici
       router.replace(i.blocked_until ? '/blocked' : own.length ? '/' : '/welcome')
     } catch (e: any) { setErr(e?.message || t('Enregistrement impossible')) } finally { setBusy(false) }
   }

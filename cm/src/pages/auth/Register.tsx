@@ -16,6 +16,7 @@ import { inClassique } from '../../parcours'
 import { demoChoiceText, readDemoChoice } from '../../landing/Demo'
 import { t } from '../../i18n'
 import '../../launch.css'
+import { track } from '../../analytics'
 
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const emailProblem = (v: string) => !v.trim() ? t('Indique ton e-mail.') : !v.includes('@') ? t('Il manque le @ (ex. toi@exemple.fr).') : !EMAIL_OK.test(v.trim()) ? t('Adresse incomplète : vérifie la partie après le @ (ex. toi@exemple.fr).') : ''
@@ -52,6 +53,7 @@ export default function Register() {
     try {
       const res = await register(email.trim().split('@')[0], email.trim(), password)
       markNewAccount()
+      track('inscription_terminee', { methode: 'email' })
       await saveAi()
       await done(res)
     }
@@ -83,7 +85,7 @@ export default function Register() {
           {googleClientId && (
             <>
               {/* L'accord IA coché avant le clic sur Google est enregistré aussi (la session est ouverte à ce moment-là). */}
-              <GoogleButton clientId={googleClientId} onResult={async r => { markNewAccount(); await saveAi(); return done(r) }} text="signup_with" />
+              <GoogleButton clientId={googleClientId} onResult={async r => { markNewAccount(); track('inscription_terminee', { methode: 'google' }); await saveAi(); return done(r) }} text="signup_with" />
               <div className="divider">{t('ou avec ton e-mail')}</div>
             </>
           )}

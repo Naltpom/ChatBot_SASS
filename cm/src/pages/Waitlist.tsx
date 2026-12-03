@@ -20,6 +20,7 @@ import { waitlistFirstName } from '../waitlist-logic'
 import { countTone, FLOW, greetName, networkTarget, progress, resumeScreen, STEP_DONE, validHandle, type Screen } from './waitlist-wizard'
 import { Chrono, clock, countdown, remarks } from './waitlist-chrono'
 import { play, primeAudio, setSoundOn, soundOn } from './waitlist-sfx'
+import { track } from '../analytics'
 import '../launch.css'
 
 type View = Screen | 'ticket' | 'name'
@@ -161,7 +162,8 @@ function Sparks({ n = 10, className = '' }: { n?: number; className?: string }) 
    prénom connu (inscription par e-mail), il est demandé à la fin, pour le ticket. — */
 const STORY_MS = 3500                      // 2 lignes à lire : « Salut Kiwi. Tu as une minute ? »
 const HOLD_MS = 220                       // au-delà, le doigt posé est une pause, pas un toucher
-function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: () => void }) {
+type GoAction = 'auto' | 'toucher' | 'clavier' | 'lien'
+function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: (action: GoAction) => void }) {
   const [skip, setSkip] = useState(false)
   const [held, setHeld] = useState(false)
   const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden')
@@ -174,7 +176,7 @@ function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: () => 
       if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !['Enter', ' ', 'ArrowRight'].includes(e.key)) return
       const el = document.activeElement as HTMLElement | null
       if (el && el !== document.body && !el.closest('.wz-intro')) return     // bouton de l'en-tête (son, déconnexion)
-      e.preventDefault(); goRef.current()
+      e.preventDefault(); goRef.current('clavier')
     }
     const vis = () => setHidden(document.visibilityState === 'hidden')
     window.addEventListener('keydown', onKey)
@@ -203,7 +205,7 @@ function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: () => 
     if (!p) return
     press.current = null
     window.clearTimeout(p.timer)
-    if (performance.now() - p.at < HOLD_MS) goRef.current()   // un toucher : la suite
+    if (performance.now() - p.at < HOLD_MS) goRef.current('toucher')   // un toucher : la suite
     else setHeld(false)                                       // fin de la pause
   }
   const cancel = () => { if (press.current) { window.clearTimeout(press.current.timer); press.current = null } setHeld(false) }
@@ -214,7 +216,7 @@ function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: () => 
              onPointerDown={down} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={cancel} onContextMenu={e => e.preventDefault()}>
       <div className="wz-orbs" aria-hidden="true"><i /><i /><i /><span className="wz-floor" /></div>
       <div className="wz-story-bar" aria-hidden="true">
-        <i style={{ animationDuration: `${STORY_MS}ms` }} onAnimationEnd={e => { if (e.target === e.currentTarget) goRef.current() }} />
+        <i style={{ animationDuration: `${STORY_MS}ms` }} onAnimationEnd={e => { if (e.target === e.currentTarget) goRef.current('auto') }} />
       </div>
       <div className="wz-intro-in">
         <p className="wz-rise lw-eyebrow wz-eyebrow" style={{ '--d': '0ms' } as React.CSSProperties}><i aria-hidden="true" />{t('Bêta privée · Chapote CM')}</p>
@@ -224,7 +226,7 @@ function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: () => 
         </h1>
         <p className="wz-rise wz-count" style={{ '--d': '520ms' } as React.CSSProperties}>{t('Tu as une minute ?')}</p>
         <button type="button" className="wz-rise wz-story-skip" style={{ '--d': '900ms' } as React.CSSProperties}
-                onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={() => goRef.current()}>
+                onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={() => goRef.current('lien')}>
           <span className="wz-story-touch">{t('Touche l’écran pour passer')}</span>
           <span className="wz-story-click">{t('Passer')}</span>
           <Arrow />
@@ -394,7 +396,7 @@ export default function Waitlist() {
       await refresh()                                  // prénom du compte, numéro et date relus
       const first = !filled && !editing
       setFurthest(STEP_DONE); setEditing(false); setView('ticket'); setDir('fwd')
-      if (first) { setCelebrate(true); play('chime') } else setSaved(true)
+      if (first) { setCelebrate(true); play('chime'); track('liste_attente_ticket', { prenom_a_la_fin: view === 'name' }) } else setSaved(true)
       window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' })
     } catch (e) {
       setErr((e as ApiError).message || t('L’enregistrement n’a pas marché. Réessaie.'))
@@ -421,6 +423,7 @@ export default function Waitlist() {
     if (view === 'ticket') return
     if (editing) { await finalize(x); return }
     if (view === 'name') return
+    track('liste_attente_question', { ecran: view })
     const i = FLOW.indexOf(view)
     if (view === 'message') {
       // Inscription par e-mail : le prénom, demandé ici plutôt que dans l'intro, va sur le ticket.
@@ -494,9 +497,10 @@ export default function Waitlist() {
     } catch (x) { setErr((x as ApiError).message) }
   }
 
-  const startWizard = async () => {
+  const startWizard = async (action: GoAction) => {
     if (lock.current) return
     lock.current = true
+    track('liste_attente_intro', { action })
     persist(d, Math.max(1, furthest)).catch(() => undefined)
     goTo(resumeScreen(Math.max(1, furthest)))
   }

@@ -34,6 +34,7 @@ import { CM_PLATFORMS, platformDef, platformOfKey, PLATFORM_IDS } from '../platf
 import { COMPOSER, mediaLimits, type Opts } from '../composer/platforms'
 import { Check, Section, type Common, type CreatorState, type Media } from '../composer/parts'
 import type { InstaOpts } from '../composer/instagram'
+import { track } from '../analytics'
 
 // Réglages, panneaux et règles par plateforme : registre du Composer (composer/platforms.ts). Repris par les
 // parcours (pages/parcours) sous les noms d'avant.
@@ -349,7 +350,10 @@ export default function Composer() {
         })) return
     setReview(false); setErr(''); setProgress(0)
     const rightsBody = { ...(rights ? { rights, rights_note: rightsNote.trim() || undefined } : {}), ...(draft ? { draft: true } : {}) }
-    const done = (flash: string) => nav(draft ? '/brouillons' : '/planning', { state: { flash: draft ? t('Brouillon enregistré : rien ne part.') : flash } })
+    const done = (flash: string) => {
+      track(draft ? 'brouillon_cree' : 'video_programmee', { type: kind, nb: chosen.length, plateformes: [...new Set(chosen.map(a => a.platform))], maintenant: when === 'now' })
+      nav(draft ? '/brouillons' : '/planning', { state: { flash: draft ? t('Brouillon enregistré : rien ne part.') : flash } })
+    }
     try {
       if (kind === 'text') {
         // Texte seul (Threads, Facebook) : rien à envoyer, la publication est prête tout de suite.

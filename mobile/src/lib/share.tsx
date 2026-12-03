@@ -1,7 +1,8 @@
 // « Partager → Chapote CM » depuis la galerie (app installée seulement : Expo Go n'a pas ce module).
 // La vidéo partagée ouvre la nouvelle publication avec ce fichier.
 import Constants, { ExecutionEnvironment } from 'expo-constants'
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, type ReactNode } from 'react'
+import { partageRecu } from './analytics'
 
 export interface SharedFile { path: string; mimeType?: string | null; fileName?: string | null; size?: number | null; duration?: number | null }
 interface ShareCtx { file: SharedFile | null; reset: () => void }
@@ -12,6 +13,8 @@ function Inner({ children, mod }: { children: ReactNode; mod: any }) {
   const { shareIntent, resetShareIntent } = mod.useShareIntentContext()
   const files = (shareIntent?.files || []) as SharedFile[]
   const file = files.find(f => (f.mimeType || '').startsWith('video/')) || null
+  // Mesure d'audience : une vidéo reçue par « Partager » (une fois par fichier ; ni nom ni chemin envoyés).
+  useEffect(() => { if (file?.path) partageRecu(file.path, { type: 'video' }) }, [file?.path])
   return <Ctx.Provider value={{ file, reset: resetShareIntent }}>{children}</Ctx.Provider>
 }
 

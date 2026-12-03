@@ -113,6 +113,15 @@ services:
       - CM_ASSISTANT_BOT_KEY=${CM_ASSISTANT_BOT_KEY:-}
       - CM_SERVICE_TOKEN=${CM_SERVICE_TOKEN:-}
       - CM_SERVICE_USER_EMAIL=${CM_SERVICE_USER_EMAIL:-}
+      # Suivi d'audience de cm (GET /api/cm/admin/analytics, docs/ANALYTICS.md) : toutes optionnelles.
+      - POSTHOG_HOST=${POSTHOG_HOST:-https://eu.posthog.com}
+      - POSTHOG_PROJECT_ID=${POSTHOG_PROJECT_ID:-}
+      - POSTHOG_PERSONAL_API_KEY=${POSTHOG_PERSONAL_API_KEY:-}
+      - CLARITY_EXPORT_TOKEN=${CLARITY_EXPORT_TOKEN:-}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+      - GSC_SITE_URL=${GSC_SITE_URL:-sc-domain:chapote.fr}
+      - GSC_SERVICE_ACCOUNT_JSON=${GSC_SERVICE_ACCOUNT_JSON:-}
+      - ANALYTICS_SITE_URL=${ANALYTICS_SITE_URL:-https://cm.chapote.fr}
       - CM_PROXY_KEY=${CM_PROXY_KEY:-}
       # Lancement de cm : bêta privée (liste d'attente), maintenance (docs/CM.md « Lancement »).
       # Pré-inscription par défaut en production : CM_APP_AVAILABLE=true dans .env (ou CM_APP_OPEN_AT) pour ouvrir.
@@ -312,6 +321,9 @@ services:
       args:
         VITE_CM_ASSISTANT: ${VITE_CM_ASSISTANT:-on}
         VITE_CM_ASSISTANT_KEY: ${VITE_CM_ASSISTANT_KEY:-pk_fladg1AxA074Nd79-nsB2l6zuK88RW2P}
+        # Mesure d'audience (docs/ANALYTICS.md) : clé publique PostHog (phc_…) et id Clarity. Vides = pas de mesure.
+        VITE_POSTHOG_KEY: ${VITE_POSTHOG_KEY:-}
+        VITE_CLARITY_ID: ${VITE_CLARITY_ID:-}
         # Version affichée (barre latérale, Aide et avis) et jointe aux avis (deploy.sh).
         VITE_APP_VERSION: ${APP_VERSION:-dev}
     container_name: chatbot-cm

@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { getLang } from './i18n'
 import { appClient } from './app-info'
 import { API_URL, ApiError, authHeaders, call, callPage, fetchLaunchStatus, type Page } from './http'
+import { comptesVus, connexionDebut, connexionEchec } from './analytics'
 export { ApiError, type Page }
 
 
@@ -228,7 +229,9 @@ export const getSpaces = () => call<Space[]>('/api/cm/spaces')
 export type Order = 'asc' | 'desc'
 /** Recherche et tri faits par l'API (jamais en mémoire côté navigateur). */
 export interface ListOpts { q?: string; sort?: string; order?: Order }
-export const getAccounts = (s: ScopeArg, opts: ListOpts = {}) => call<Account[]>(`/api/cm/accounts${q(s, { ...opts })}`)
+// Mesure d'audience : une liste relue termine une connexion de réseau commencée dans l'app (lib/analytics.ts).
+export const getAccounts = (s: ScopeArg, opts: ListOpts = {}) =>
+  call<Account[]>(`/api/cm/accounts${q(s, { ...opts })}`).then(list => { comptesVus(list); return list })
 export const syncAccount = (org: number | null, a: Account) => send<Account>('POST', `/api/cm/accounts/${a.platform}/${a.id}/sync${q(org)}`)
 export const getOverview = (s: ScopeArg, days: number) => call<Overview>(`/api/cm/overview${q(s, { days })}`)
 export const getVideos = (s: ScopeArg, opts: { platform?: string; sort?: string; order?: Order; limit?: number; days?: number }) =>
@@ -302,8 +305,12 @@ export const fixLink = (id: number, url: string) => send<Target>('PUT', `/api/cm
 export const resendDraft = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/resend-draft`)
 
 // Connexion des comptes
-export const startOAuth = (platform: Platform, org: number | null) =>
-  send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'), platformDef(platform).oauth === 'meta' ? { org_id: org } : { org_id: org, app: 'cm' })
+export const startOAuth = (platform: Platform, org: number | null) => {
+  // Mesure d'audience : début de la connexion d'un réseau ; adresse d'autorisation refusée = échec (lib/analytics.ts).
+  connexionDebut(platform)
+  return send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'), platformDef(platform).oauth === 'meta' ? { org_id: org } : { org_id: org, app: 'cm' })
+    .catch(e => { connexionEchec(platform, e); throw e })
+}
 /** Ouvre l'autorisation de la plateforme dans le navigateur du téléphone, connecté d'abord au compte de
  * l'app (lien à usage unique) : sinon la page de retour du site échoue si le navigateur est connecté à
  * un autre compte Chapote, ou à aucun. */
