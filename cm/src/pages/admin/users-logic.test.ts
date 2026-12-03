@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AdminFeature, AdminUser } from '../../api/admin'
-import { badgesOf, choiceOf, defaultLabel, enabledOf, globalChoiceOf, overridesOf, withChoice } from './users-logic.ts'
+import {
+  badgesOf, choiceOf, defaultLabel, enabledOf, globalChoiceOf, memberActions, memberLine, overridesOf, roleOf, statusOf, withChoice,
+} from './users-logic.ts'
 
 const feat = (o: Partial<AdminFeature> = {}): AdminFeature => ({
   key: 'flags', label: 'Étiquettes', description: '', auto: '', default: null, users_on: 0, users_off: 0, ...o,
@@ -40,7 +42,37 @@ test('mise à jour optimiste', () => {
 })
 
 test('badges', () => {
-  assert.deepEqual(badgesOf(user({ is_superadmin: true, is_staff: true })).map(b => b.label), ['Superadmin'])
+  assert.deepEqual(badgesOf(user({ is_superadmin: true, is_staff: true })).map(b => b.label), ['Admin de CM'])
+  assert.deepEqual(badgesOf(user({ is_superadmin: true, owner: true })).map(b => b.label), ['Propriétaire'])
   assert.deepEqual(badgesOf(user({ is_staff: true, cm_access: 'beta' })).map(b => b.label), ['Équipe', 'Bêta'])
+  assert.deepEqual(badgesOf(user({ role: 'service', is_staff: true })).map(b => b.label), ['Service'])
   assert.deepEqual(badgesOf(user({ access: 'waitlist', is_active: false })).map(b => b.label), ['Liste d’attente', 'Désactivé'])
+  // Refusée : ni « Bêta » ni « Liste d'attente » (l'accès répond pourtant « waitlist »).
+  assert.deepEqual(badgesOf(user({ status: 'blocked', access: 'waitlist', cm_access: 'beta' })).map(b => b.label), ['Refusé'])
+})
+
+test('rôle et adhésion', () => {
+  assert.equal(roleOf(user()), 'member')
+  assert.equal(roleOf(user({ is_superadmin: true, role: 'admin' })), 'admin')
+  assert.equal(roleOf(user({ owner: true })), 'admin')
+  assert.equal(roleOf(user({ role: 'service' })), 'service')
+  assert.equal(statusOf(user({ status: 'blocked' })), 'blocked')
+  assert.equal(statusOf(user({ status: null, access: 'waitlist' })), null)
+  // API plus ancienne (sans `status`) : déduit de l'accès.
+  assert.equal(statusOf(user({ access: 'waitlist' })), 'waitlist')
+  assert.equal(statusOf(user({ cm_access: 'beta' })), 'active')
+  assert.equal(statusOf(user()), null)
+  assert.deepEqual(memberLine(user({ role: 'member', status: 'active' })), ['Membre', 'Accès donné'])
+  assert.deepEqual(memberLine(user({ owner: true, is_superadmin: true, status: 'active' })), ['Propriétaire', 'Accès donné'])
+})
+
+test('actions de la fiche', () => {
+  assert.deepEqual(memberActions(user({ owner: true, is_superadmin: true, status: 'active' }), 2), [])
+  assert.deepEqual(memberActions(user({ role: 'member', status: 'active' }), 2), ['waitlist', 'block', 'admin'])
+  assert.deepEqual(memberActions(user({ role: 'member', status: 'waitlist' }), 2), ['give', 'block', 'admin'])
+  assert.deepEqual(memberActions(user({ role: 'member', status: 'blocked' }), 2), ['give', 'waitlist', 'admin'])
+  assert.deepEqual(memberActions(user({ is_superadmin: true, role: 'admin', status: 'active' }), 2), ['waitlist', 'block', 'unadmin'])
+  // Soi-même : rien qui retire son accès ou son rôle d'admin.
+  assert.deepEqual(memberActions(user({ id: 2, is_superadmin: true, role: 'admin', status: 'active' }), 2), [])
+  assert.deepEqual(memberActions(user({ id: 2, role: 'service', status: 'waitlist' }), 2), ['give'])
 })

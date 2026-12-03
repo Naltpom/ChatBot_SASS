@@ -24,9 +24,15 @@ from src.models.user import User
 
 
 @pytest.fixture
-def seeded_db(db):
+def seeded_db(db, monkeypatch):
     """FakeSession (fixture conftest) seedée avec l'admin DEV, branchée sur get_db.
     get_current_user N'est PAS surchargé : il lira réellement le cookie."""
+    # La fausse session ne sait pas lire user_apps : pas d'adhésions (services/memberships.py).
+    from src.services import memberships
+
+    async def _no_apps(_db, user, **kw):
+        return {}
+    monkeypatch.setattr(memberships, "load", _no_apps)
     db.seed(User(id=1, email=settings.ADMIN_EMAIL, name="Admin DEV",
                  is_superadmin=True, auth_source="local"))
 

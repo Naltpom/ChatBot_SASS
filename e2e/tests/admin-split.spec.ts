@@ -35,10 +35,10 @@ test('superadmin : aller-retour Espace client ↔ Back-office (4 pages admin)', 
 
   // (La page « Factures » a été supprimée avec la facturation : plus de bascule.)
 
-  // --- Utilisateurs : lecture seule avec recherche ---
+  // --- Utilisateurs de chapote.fr : membres, avec recherche ---
   await page.getByRole('button', { name: 'Utilisateurs', exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/users$/)
-  await expect(page.getByPlaceholder('Rechercher par nom ou email…')).toBeVisible()
+  await expect(page.getByPlaceholder('Rechercher par nom, email ou pseudo…')).toBeVisible()
 
   // --- Retour espace client ---
   await page.getByRole('button', { name: 'Espace client' }).click()

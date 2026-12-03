@@ -246,6 +246,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .me-head { display: flex; align-items: center; gap: 12px; padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .me-logout { width: 100%; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 12px 12px; margin-top: 4px; background: none; font: inherit; text-align: left; cursor: pointer; }
 .me-logout:hover { background: var(--surface-2); }
+/* « Se déconnecter de partout » : juste sous « Se déconnecter », sans second trait. */
+.me-logout:has(+ .me-logout-all) { border-radius: 12px; }
+.me-logout-all { border-top: 0; margin-top: 0; }
 .tabbar a.active svg { color: var(--primary); }
 .tabbar .fab { align-self: center; justify-self: center; width: 52px; height: 52px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; box-shadow: var(--shadow); }
 .tabbar .fab:hover { text-decoration: none; background: var(--primary-hover); }
@@ -976,6 +979,7 @@ body:has(.acc-bulk, .notif-pop) :is(.kc-bubble, .cm-assistant-bubble, .cm-assist
 .set-side { position: sticky; top: 88px; }
 .set-sum { gap: 12px; }
 .set-list { padding-top: 6px; padding-bottom: 6px; }
+.set-logout-all { white-space: normal; padding-top: 6px; padding-bottom: 6px; }
 .set-row.active { background: var(--surface-2); }
 .set-row.active > span > span:first-child { font-weight: 600; }
 .set-row.active + .set-row { border-top-color: transparent; }

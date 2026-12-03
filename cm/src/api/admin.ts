@@ -187,13 +187,25 @@ export interface AdminFeature {
 export type FeatureSource = 'user' | 'default' | 'auto'
 /** État d'une fonctionnalité pour une personne : `on` = ce qui s'applique ; `override` = son exception (null : aucune). */
 export interface FeatureState { on: boolean; source: FeatureSource; override: boolean | null; note: string | null }
+/** Adhésion à cm : membre (accès), liste d'attente ou refusée ; rôle membre, admin de cm ou service. */
+export type MemberStatus = 'active' | 'waitlist' | 'blocked'
+export type MemberRole = 'member' | 'admin' | 'service'
+/** Une personne de cm (un compte Chapote, une adhésion par app). `is_superadmin` : admin de CM (plus celui de
+ *  chapote.fr) ; `owner` : propriétaire de la plateforme, admin de chaque app, rien ne se change ; `status` : null
+ *  sans adhésion (API plus ancienne). */
 export interface AdminUser {
   id: number; email: string; name: string; avatar_url: string | null; created_at: string; last_login: string | null
   is_active: boolean; is_superadmin: boolean; is_staff: boolean; cm_access: 'beta' | 'actif' | null
   access: 'ok' | 'waitlist' | 'maintenance'; waitlist: boolean; features: Record<string, FeatureState>
+  owner?: boolean; role?: MemberRole; status?: MemberStatus | null
 }
-export type UsersFilter = 'all' | 'superadmin' | 'waitlist' | 'beta' | 'override'
-export interface AdminUsers { total: number; offset: number; limit: number; items: AdminUser[]; features: AdminFeature[] }
+/** `admin` : admins de CM (`superadmin` : ancien nom, encore accepté par l'API) ; `all` : les membres (accès donné). */
+export type UsersFilter = 'all' | 'admin' | 'waitlist' | 'blocked' | 'beta' | 'override'
+export interface AdminUsers {
+  total: number; offset: number; limit: number; items: AdminUser[]; features: AdminFeature[]
+  /** Membres, en liste d'attente, personnes avec exception. Absent : API plus ancienne. */
+  counts?: { total: number; waitlist: number; overrides: number }
+}
 export const getAdminFeatures = () => call<{ features: AdminFeature[] }>('/api/cm/admin/features')
 export const setFeatureDefault = (key: string, value: boolean | null) =>
   send<AdminFeature>('PUT', `/api/cm/admin/features/${encodeURIComponent(key)}`, { default: value })
@@ -208,3 +220,7 @@ export function getAdminUsers(p: { q?: string; filter?: UsersFilter; offset?: nu
 export const setUserFeature = (userId: number, key: string, enabled: boolean | null, note?: string | null) =>
   send<AdminUser>('PUT', `/api/cm/admin/users/${userId}/features/${encodeURIComponent(key)}`,
     note === undefined ? { enabled } : { enabled, note })
+/** Adhésion à cm d'une personne : `status` active (accès), waitlist (retour en liste d'attente) ou blocked (refusée) ;
+ *  `role` member ou admin. 409 (message en clair) : propriétaire de la plateforme, ou son propre rôle d'admin. */
+export const setUserMembership = (userId: number, body: { status?: MemberStatus; role?: Exclude<MemberRole, 'service'> }) =>
+  send<AdminUser>('PUT', `/api/cm/admin/users/${userId}/membership`, body)

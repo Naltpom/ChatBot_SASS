@@ -28,7 +28,7 @@ import logging
 import re
 import uuid
 from datetime import datetime, timedelta
-from typing import Optional, Union
+from typing import Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -265,9 +265,11 @@ async def piece(slug: str, db: AsyncSession = Depends(get_db), user: Optional[Us
 
 
 def _is_admin(user: Optional[User]) -> bool:
-    """Administrateur pour la boutique : superadmin, avec en production la même exigence de 2nd facteur que
-    l'administration (posée sur l'utilisateur par _admin_ok avant usage)."""
-    return bool(user is not None and getattr(user, "is_superadmin", False) and getattr(user, "_music_admin_ok", True))
+    """Administrateur de la boutique : admin de l'app music (services/memberships.py ; être admin de chapote.fr ou
+    de cm ne suffit pas), avec en production la même exigence de 2nd facteur que l'administration (posée sur
+    l'utilisateur par _admin_ok avant usage)."""
+    from src.services import memberships
+    return bool(user is not None and memberships.is_admin(user, "music") and getattr(user, "_music_admin_ok", True))
 
 
 def _admin_block(user: Optional[User]) -> Optional[str]:
@@ -278,12 +280,15 @@ def _admin_block(user: Optional[User]) -> Optional[str]:
 
 
 async def _admin_ok(db: AsyncSession, user: Optional[User], request: Optional[Request] = None) -> Optional[User]:
-    """Même règle que core.security.require_superadmin (production) : un superadmin n'est admin de la boutique
+    """Même règle que core.security.require_superadmin (production) : un admin de music n'est admin de la boutique
     que si son compte a un second facteur ET si la session courante l'a franchi (claim `mfa`). Une session
     ouverte par un appareil de confiance (« C'est mon appareil », cm.chapote.fr : cookie commun à .chapote.fr)
     ne suffit pas : le site propose la re-vérification (POST /api/auth/2fa/step-up). Sinon le superadmin est
     un visiteur comme un autre ici ; le jeton de la production (ingest) ne passe pas par là."""
-    if user is not None and getattr(user, "is_superadmin", False) and settings.is_production and settings.TWOFA_ENFORCE_ADMIN:
+    from src.services import memberships
+    if user is not None:
+        await memberships.load(db, user)
+    if user is not None and memberships.is_admin(user, "music") and settings.is_production and settings.TWOFA_ENFORCE_ADMIN:
         from src.core.security import session_has_mfa, user_has_2fa
         if not await user_has_2fa(db, user):
             block: Optional[str] = "twofa_setup_required"
@@ -1603,3 +1608,93 @@ async def retain(db: AsyncSession = Depends(get_db), user: User = Depends(get_cu
     sub.retention_accepted_at = now
     await db.commit()
     return {"subscription": _sub_out(sub)}
+
+
+# --------------------------------------------------------------------------
+# Administration de la boutique : ses membres (comptes Chapote, adhésion « music », services/memberships.py)
+# --------------------------------------------------------------------------
+
+async def _music_admin(request: Request, db: AsyncSession = Depends(get_db),
+                       user: Optional[User] = Depends(get_optional_user)) -> User:
+    """Admin de music (pas de chapote.fr ni de cm), session re-vérifiée en production (même 403 que les fiches)."""
+    if user is None:
+        raise HTTPException(401, {"code": "auth_required", "message": "Sign in first."})
+    await _admin_ok(db, user, request)
+    from src.services import memberships
+    if not memberships.is_admin(user, "music"):
+        block = _admin_block(user)
+        if block:
+            raise _admin_refused(block)
+        raise HTTPException(403, {"code": "admin_required", "message": "Reserved to the shop administrators."})
+    return user
+
+
+def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]]) -> dict:
+    from src.services import memberships
+    setattr(u, "_chapote_apps", apps)
+    st, role = apps.get("music", ("active", "member"))
+    n, cents = orders.get(u.id, (0, 0))
+    return {"id": u.id, "email": u.email, "name": u.name, "nickname": u.nickname, "avatar_url": u.avatar_url,
+            "created_at": u.created_at.isoformat() + "Z" if u.created_at else None,
+            "last_login": u.last_login.isoformat() + "Z" if u.last_login else None,
+            "status": memberships.status_of(u, "music") or st,
+            "role": "admin" if memberships.is_admin(u, "music") else role,
+            "owner": memberships.is_owner(u), "signup_app": u.signup_app,
+            "orders": n, "spent_cents": cents}
+
+
+@router.get("/admin/members")
+async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Optional[str] = None,
+                        db: AsyncSession = Depends(get_db), admin: User = Depends(_music_admin)):
+    """Les comptes de music.chapote.fr (pas ceux de chapote.fr ou de cm qui n'y sont jamais venus), avec leurs
+    achats payés."""
+    from sqlalchemy import func as _f, or_ as _or
+    from src.models.user import UserApp
+    from src.services import memberships
+    stmt = select(User).where(memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))
+    if q and q.strip():
+        like = f"%{q.strip().lower()}%"
+        stmt = stmt.where(_or(_f.lower(User.email).like(like), _f.lower(User.name).like(like),
+                              _f.lower(_f.coalesce(User.nickname, "")).like(like)))
+    if role == "admin":
+        stmt = stmt.where(memberships.admin_filter("music"))
+    users = list((await db.execute(stmt.order_by(User.created_at.desc()).limit(500))).scalars())
+    ids = [u.id for u in users]
+    apps: dict[int, dict] = {i: {} for i in ids}
+    if ids:
+        for uid, app, st, r in (await db.execute(select(UserApp.user_id, UserApp.app, UserApp.status, UserApp.role)
+                                                 .where(UserApp.user_id.in_(ids)))).all():
+            apps[uid][app] = (st, r)
+    orders = {}
+    if ids:
+        orders = {uid: (int(n), int(c or 0)) for uid, n, c in (await db.execute(
+            select(MusicOrder.user_id, _f.count(), _f.sum(MusicOrder.amount_cents))
+            .where(MusicOrder.user_id.in_(ids), MusicOrder.status == ORDER_PAID)
+            .group_by(MusicOrder.user_id))).all()}
+    total = await db.scalar(select(_f.count()).select_from(User).where(
+        memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))) or 0
+    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders) for u in users]}
+
+
+class MusicMemberIn(BaseModel):
+    status: Optional[Literal["active", "blocked"]] = None
+    role: Optional[Literal["member", "admin"]] = None
+
+
+@router.put("/admin/members/{user_id}")
+async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession = Depends(get_db),
+                           admin: User = Depends(_music_admin)):
+    """Rôle d'un compte sur la boutique (membre / admin) ou accès refusé. Le propriétaire de la plateforme ne se
+    change pas ; on ne se retire pas soi-même l'administration."""
+    from src.services import memberships
+    target = await db.get(User, user_id)
+    if target is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Account not found."})
+    if memberships.is_owner(target):
+        raise HTTPException(409, {"code": "owner", "message": "The platform owner stays an administrator of every app."})
+    if target.id == admin.id and (body.role == "member" or body.status == "blocked"):
+        raise HTTPException(409, {"code": "self", "message": "You cannot remove your own administrator role."})
+    await memberships.set_membership(db, target, "music", status=body.status, role=body.role)
+    await db.commit()
+    apps = await memberships.load(db, target, refresh=True)
+    return _member_out(target, apps, {})

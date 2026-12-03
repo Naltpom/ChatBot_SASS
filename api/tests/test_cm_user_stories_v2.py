@@ -51,6 +51,9 @@ async def _user(db, email, *, superadmin=False) -> User:
     await db.flush()
     db.add(UserApp(user_id=u.id, app="cm"))
     await db.flush()
+    if superadmin:                 # ancien superadmin = admin de chaque app (tests/app_admins.py)
+        from app_admins import make_admin
+        await make_admin(db, u)
     return u
 
 

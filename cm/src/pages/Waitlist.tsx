@@ -15,7 +15,7 @@ import { confirmDialog } from '../components/confirm'
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
-import { waitlistFirstName } from '../waitlist-logic'
+import { otherChapoteApps, waitlistFirstName } from '../waitlist-logic'
 import { countTone, FLOW, greetName, networkTarget, progress, resumeScreen, STEP_DONE, validHandle, type Screen } from './waitlist-wizard'
 import { Chrono, clock, countdown, remarks } from './waitlist-chrono'
 import { play, primeAudio, setSoundOn, soundOn } from './waitlist-sfx'
@@ -155,8 +155,10 @@ function Sparks({ n = 10, className = '' }: { n?: number; className?: string }) 
 }
 
 /* — Intro — */
-function Intro({ name, setName, askName, position, onGo }: {
+function Intro({ name, setName, askName, position, onGo, from }: {
   name: string; setName: (v: string) => void; askName: boolean; position: number | null; onGo: () => void
+  /** Compte Chapote venu d'une autre app (chapote.fr, music) : pas encore membre de CM, il rejoint la bêta. */
+  from: string[]
 }) {
   const [skip, setSkip] = useState(false)
   const count = useCountUp(position || 0, !!position && !skip)
@@ -202,6 +204,11 @@ function Intro({ name, setName, askName, position, onGo }: {
             {t('Tu es la')} <b className="wz-num">{numFmt(count)}<sup>{getLang() === 'en' ? ordinal(count) : count === 1 ? 're' : 'e'}</sup>{!skip && <Sparks n={12} className="intro" />}</b> {t('personne à rejoindre la bêta.')}
           </p>
         ) : null}
+        {from.length > 0 && (
+          <p className="wz-rise wz-sub wz-from" style={{ '--d': '760ms' } as React.CSSProperties}>
+            {t('Ton compte Chapote ({apps}) marche aussi ici. Chapote CM est en bêta privée : rejoins-la pour y avoir accès.', { apps: from.join(', ') })}
+          </p>
+        )}
         <p className="wz-rise wz-sub" style={{ '--d': '900ms' } as React.CSSProperties}>
           {t('Quelques petites questions, une minute chrono')}<sup className="wz-star">*</sup>{t(', et ton ticket est à toi.')}
           <small className="wz-star-note">{t('* Si tu es rapide. Sinon deux, trois…')}</small>
@@ -214,7 +221,7 @@ function Intro({ name, setName, askName, position, onGo }: {
           </label>
         )}
         <div className="wz-rise wz-go" style={{ '--d': askName ? '1200ms' : '1150ms' } as React.CSSProperties}>
-          <button type="button" className="btn btn-primary btn-lg" onClick={onGo}>{t('C’est parti')}<Arrow /></button>
+          <button type="button" className="btn btn-primary btn-lg" onClick={onGo}>{from.length ? t('Rejoindre la bêta') : t('C’est parti')}<Arrow /></button>
           <small>{t('ou appuie sur Entrée')}</small>
         </div>
         <ol className="wz-rise wz-mini" style={{ '--d': '1300ms' } as React.CSSProperties} aria-label={t('Étapes')}>
@@ -272,7 +279,7 @@ const CONFETTI = Array.from({ length: 72 }, (_, i) => ({
 }))
 
 export default function Waitlist() {
-  const { me, identity, launch, reloadLaunch, refresh, signOut } = useSession()
+  const { me, identity, launch, reloadLaunch, refresh, signOut, signOutAll } = useSession()
   const [menu, setMenu] = useState(false)                     // fenêtre « Se déconnecter »
   const [sound, setSound] = useState(soundOn)                 // sons du questionnaire (réglage de cet appareil)
   const entry = launch?.entry ?? null
@@ -559,6 +566,9 @@ export default function Waitlist() {
               <span className="muted small">{t('Connecté avec')}</span>
               <strong className="wz-pop-mail">{me?.email}</strong>
               <button type="button" className="btn btn-danger btn-block" onClick={signOut}><LogoutIcon />{t('Se déconnecter')}</button>
+              <button type="button" className="btn btn-ghost btn-sm btn-block wz-pop-all" onClick={signOutAll}>
+                <span>{t('Se déconnecter de partout')}</span><small className="muted">{t('chapote.fr, music et cm sur cet appareil')}</small>
+              </button>
               <button type="button" className="btn btn-ghost btn-sm btn-block" onClick={() => setMenu(false)}>{t('Annuler')}</button>
             </div>
           )}
@@ -580,7 +590,7 @@ export default function Waitlist() {
     return (
       <div className="lw wz wz-dark">
         {Top}
-        <Intro name={name} setName={setName} askName={askName} position={position} onGo={startWizard} />
+        <Intro name={name} setName={setName} askName={askName} position={position} onGo={startWizard} from={otherChapoteApps(me)} />
       </div>
     )
   }

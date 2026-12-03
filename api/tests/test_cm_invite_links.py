@@ -67,6 +67,8 @@ async def test_app_opens_and_metrics(pg_session, cmenv):
     a = await _user(pg_session, "a@t.dev")
     admin = await _user(pg_session, "root@t.dev")
     admin.is_superadmin = True
+    from app_admins import make_admin
+    await make_admin(pg_session, admin)
     await pg_session.commit()
     async with Client(pg_session) as c:
         h = c.as_(a)
@@ -93,6 +95,8 @@ async def test_feedback_on_abandon(pg_session, cmenv):
     a = await _user(pg_session, "a@t.dev")
     admin = await _user(pg_session, "root@t.dev")
     admin.is_superadmin = True
+    from app_admins import make_admin
+    await make_admin(pg_session, admin)
     await pg_session.commit()
     async with Client(pg_session) as c:
         assert (await c.http.post("/api/cm/mobile/feedback", json={"context": "new_post_abandon", "reason": "when"})).status_code == 401
@@ -116,6 +120,8 @@ async def test_feedback_general(pg_session, cmenv, monkeypatch):
     a = await _user(pg_session, "a@t.dev")
     admin = await _user(pg_session, "root@t.dev")
     admin.is_superadmin = True
+    from app_admins import make_admin
+    await make_admin(pg_session, admin)
     await pg_session.commit()
     async with Client(pg_session) as c:
         h = c.as_(a)
@@ -141,6 +147,8 @@ async def test_contact_public(pg_session, cmenv, monkeypatch):
     monkeypatch.setattr(cm_mobile, "send_account_email", lambda to, subject, body, **kw: sent.append((to, subject, body, kw)))
     admin = await _user(pg_session, "root@t.dev")
     admin.is_superadmin = True
+    from app_admins import make_admin
+    await make_admin(pg_session, admin)
     await pg_session.commit()
     ok = {"name": "Léa", "email": "lea@exemple.fr", "message": "Je publie sur 3 comptes le soir.", "elapsed_ms": 9000}
     async with Client(pg_session) as c:

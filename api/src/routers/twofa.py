@@ -48,7 +48,7 @@ from src.core.security import (
 from src.core.time import utcnow
 from src.models.user import User, UserOut, WebAuthnCredential
 from src.services.user_apps import client_ip
-from src.services import auth_sessions
+from src.services import auth_sessions, memberships
 from src.services import twofa_service as tf
 from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.rate_limit import (
@@ -194,7 +194,11 @@ async def _issue_dashboard(db: AsyncSession, user: User, response: Response,
         session = await auth_sessions.open_session(db, user, request, response, method=method, mfa=True)
     if remember_device and request is not None:
         await auth_sessions.remember_device(db, request, response, user, session)
-    return await _user_out(db, user)
+    if request is not None:
+        from src.services.user_apps import app_from_request, record_app
+        await record_app(db, user, app_from_request(request))
+        await db.commit()
+    return await _user_out(db, user, request)
 
 
 def _challenge_fresh(user: User) -> bool:
@@ -222,7 +226,7 @@ async def status_2fa(user: User = Depends(get_current_user), db: AsyncSession = 
                    "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None}
                   for c in pk],
         recovery_remaining=len(user.twofa_recovery or []),
-        required=user.is_superadmin,
+        required=await memberships.is_any_admin(db, user),
         enabled=user.totp_enabled or len(pk) > 0,
     )
 
