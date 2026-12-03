@@ -1,9 +1,9 @@
 // Version web de démonstration, pour les captures d'écran : l'API est simulée avec de fausses données.
 // État choisi par l'adresse : ?demo=out | new | young | welcome | drive | groups | popup | full (défaut)
-// | waitlist | waitlist-saved (bêta privée) | maintenance.
+// | waitlist | waitlist-saved (bêta privée) | maintenance | admin (admin de CM : Réglages → Administration).
 // Fausses données figées (comptes TikTok, YouTube, Instagram) : les tests de plateforme ci-dessous imitent les
 // réponses du serveur pour ces comptes-là, ils ne suivent pas le registre des plateformes (lib/platforms.ts).
-type S = 'out' | 'new' | 'young' | 'welcome' | 'drive' | 'groups' | 'popup' | 'full' | 'empty' | 'waitlist' | 'waitlist-saved' | 'maintenance'
+type S = 'out' | 'new' | 'young' | 'welcome' | 'drive' | 'groups' | 'popup' | 'full' | 'empty' | 'waitlist' | 'waitlist-saved' | 'maintenance' | 'admin'
 const qs = new URLSearchParams(globalThis.location?.search || '')
 let state = (qs.get('demo') || globalThis.sessionStorage?.getItem('cm.demo') || 'full') as S
 try { if (qs.get('demo')) { sessionStorage.setItem('cm.demo', state); localStorage.clear() } } catch { /* */ }
@@ -59,7 +59,7 @@ const series = Array.from({ length: 28 }, (_, i) => ({ day: day(now - (27 - i) *
 const asset = (i: number) => ({ id: i, source_id: 1, source_name: 'Contes', group_id: 1, name: `conte-${i}.mp4`, title: titles[i % 6], caption: null, caption_from: null,
   folder: 'contes/KHM-0' + (20 + i), mime_type: 'video/mp4', size: 4.1e7, duration_sec: 74, width: 1080, height: 1920, drive_created_at: iso(now - i * D),
   thumbnail: null, drive_url: 'https://drive.google.com', removed: false, kind: i < 2 ? 'published' : i < 4 ? 'reserve' : null, moved_published: false, scheduled: 0, published: i < 2 ? 3 : 0, last_published_at: null })
-const me = { id: 1, email: 'nathan@exemple.fr', name: 'Nathan Provost', avatar_url: null, auth_source: 'local', twofa_enabled: false }
+const me = { id: 1, email: 'nathan@exemple.fr', name: 'Nathan Provost', avatar_url: null, auth_source: 'local', twofa_enabled: state === 'admin', is_superadmin: state === 'admin' }
 const identity = { done: state !== 'new', first_name: state === 'new' ? null : 'Nathan', last_name: state === 'new' ? null : 'Provost',
   birth_date: state === 'new' ? null : state === 'young' ? day(now - 13 * 365 * D) : '1995-04-12', terms_version: '2026-11', terms_current: '2026-11',
   terms_ok: state !== 'new', min_age: 15, blocked_until: state === 'young' ? day(now + 2 * 365 * D) : null,
@@ -74,7 +74,91 @@ const betaEntry = state === 'waitlist-saved' ? { role: 'cm', accounts: '6-20', p
 const launchMe = () => ({ ...launchStatus, access: state.startsWith('waitlist') ? 'waitlist' : state === 'maintenance' ? 'maintenance' : 'ok', staff: false, beta: false,
   entry: state.startsWith('waitlist') ? betaEntry : null, position: state === 'waitlist-saved' ? 512 : 619, total: 142, play_test_url: null })
 
+
+// Administration (?demo=admin) : api/src/routers/cm_admin.py.
+const actor = (label: string, kind: 'human' | 'service' = 'human') => ({ kind, client: kind === 'service' ? 'routine' : null, user_id: kind === 'human' ? 1 : null, name: label, label })
+const stories = [
+  { id: 41, title: 'Administration dans l’app mobile', story: 'En tant qu’admin de CM, je veux gérer la plateforme depuis mon téléphone, afin de ne pas attendre d’être devant un ordinateur.', details: '- Tableau de bord\n- User stories, nouveautés, utilisateurs\n- Re-vérification par le second facteur', area: 'app', status: 'in_progress', priority: 'high' },
+  { id: 40, title: 'Étiquettes des commentaires', story: 'En tant que routine, je veux étiqueter les commentaires, afin de trier ce qui demande une réponse.', details: null, area: 'commentaires', status: 'done', priority: 'medium' },
+  { id: 39, title: 'Suivi d’audience quotidien', story: 'En tant qu’admin, je veux un bilan chaque matin, afin de voir ce qui marche.', details: null, area: 'analytics', status: 'planned', priority: 'medium' },
+  { id: 38, title: 'Programmer depuis la galerie', story: 'En tant que créateur, je veux partager une vidéo de ma galerie vers cm, afin de la programmer en deux gestes.', details: null, area: 'app', status: 'idea', priority: 'low' },
+  { id: 37, title: 'Réponses rapides', story: 'En tant que créateur, je veux des réponses toutes faites, afin de répondre plus vite.', details: null, area: 'commentaires', status: 'idea', priority: 'medium' },
+  { id: 36, title: 'Export CSV des statistiques', story: 'En tant qu’agence, je veux exporter les chiffres, afin de les envoyer à mes clients.', details: null, area: 'stats', status: 'dropped', priority: 'low' },
+].map((x, i) => ({ ...x, created_at: iso(now - (12 + i) * D), updated_at: iso(now - i * 7 * H) }))
+const storyDetail = (id: number) => {
+  const x = stories.find(y => y.id === id) || stories[0]
+  return { ...x,
+    comments: [{ id: 1, story_id: x.id, body: 'Maquettes faites, on part sur une ligne « Administration » dans Réglages.', author: actor('Nathan Provost'), created_at: iso(now - 30 * H), edited_at: null },
+      { id: 2, story_id: x.id, body: 'Écrans faits : tableau de bord, stories, nouveautés, utilisateurs, diffusion, notifications, textes légaux, RGPD.', author: actor('Claude (jeton de service · routine)', 'service'), created_at: iso(now - 2 * H), edited_at: null }],
+    media: [{ id: 1, story_id: x.id, comment_id: null, filename: 'parcours-admin.mmd', content_type: 'text/plain', kind: 'mermaid', size: 1200, caption: 'Parcours de la re-vérification', uploaded_by: actor('Claude (jeton de service · routine)', 'service'), url: '', created_at: iso(now - 2 * H) }],
+    history: [
+      { id: 1, story_id: x.id, story_ref: x.id, story_title: x.title, kind: 'created', field: null, old_value: null, new_value: null, actor: actor('Nathan Provost'), created_at: iso(now - 12 * D) },
+      { id: 2, story_id: x.id, story_ref: x.id, story_title: x.title, kind: 'status', field: 'status', old_value: 'idea', new_value: 'planned', actor: actor('Nathan Provost'), created_at: iso(now - 3 * D) },
+      { id: 3, story_id: x.id, story_ref: x.id, story_title: x.title, kind: 'status', field: 'status', old_value: 'planned', new_value: 'in_progress', actor: actor('Claude (jeton de service · routine)', 'service'), created_at: iso(now - 5 * H) },
+      { id: 4, story_id: x.id, story_ref: x.id, story_title: x.title, kind: 'comment', field: 'comment', old_value: null, new_value: null, actor: actor('Claude (jeton de service · routine)', 'service'), created_at: iso(now - 2 * H) },
+    ] }
+}
+const news = [
+  { id: 9, title: 'Administration dans l’app', body: 'Les admins de CM gèrent la plateforme depuis leur téléphone.', platform: 'app', published: false, date: iso(now), state: 'draft' },
+  { id: 8, title: 'Étiquettes des commentaires', body: 'Triez vos commentaires par étiquette : question, avis, demande de partition…', platform: 'all', published: true, date: iso(now + 2 * D), state: 'scheduled' },
+  { id: 7, title: 'Miniatures TikTok', body: 'Choisissez l’image de couverture de vos vidéos TikTok.', platform: 'all', published: true, date: iso(now - 4 * D), state: 'published' },
+  { id: 6, title: 'Mode sombre', body: 'L’app suit le thème de votre téléphone.', platform: 'app', published: true, date: iso(now - 11 * D), state: 'published' },
+].map(x => ({ ...x, title_en: null, body_en: null }))
+const feat = (key: string, label: string, description: string, auto: string, def: boolean | null, on = 0, off = 0) => ({ key, label, description, auto, default: def, users_on: on, users_off: off })
+const features = [feat('assistant', 'Assistant IA', 'L’onglet Assistant et ses réglages.', 'admins de CM et bêta', null, 3, 1), feat('proposals', 'Propositions', 'Proposer une vidéo à un groupe partagé.', 'tout le monde', true), feat('keyword_rules', 'Règles de mots-clés', 'Message privé automatique sur un mot-clé.', 'comptes Instagram reliés à l’API', null, 2)]
+const fs_ = (on: boolean, source = 'auto', override: boolean | null = null) => ({ on, source, override, note: null })
+const person = (id: number, name: string, email: string, extra: any = {}) => ({ id, email, name, avatar_url: null, created_at: iso(now - id * 9 * D), last_login: iso(now - id * 5 * H),
+  is_active: true, is_superadmin: false, is_staff: false, cm_access: 'actif', access: 'ok', waitlist: false, role: 'member', status: 'active',
+  features: { assistant: fs_(false), proposals: fs_(true, 'default'), keyword_rules: fs_(false) }, ...extra })
+const people = [
+  person(1, 'Nathan Provost', me.email, { owner: true, is_superadmin: true, role: 'admin', features: { assistant: fs_(true), proposals: fs_(true, 'default'), keyword_rules: fs_(true) } }),
+  person(2, 'Camille Martin', 'camille@exemple.fr', { cm_access: 'beta', features: { assistant: fs_(true, 'user', true), proposals: fs_(true, 'default'), keyword_rules: fs_(false) } }),
+  person(3, 'Léa Rousseau', 'lea.r@exemple.fr', { cm_access: null, access: 'waitlist', waitlist: true, status: 'waitlist', last_login: null }),
+  person(4, 'Marc Dupuis', 'marc@exemple.fr', { cm_access: null, access: 'waitlist', waitlist: true, status: 'waitlist' }),
+  person(5, 'Sophie Moreau', 'sophie@exemple.fr', { is_superadmin: true, role: 'admin' }),
+  person(6, 'Tom Bernard', 'tom.b@exemple.fr', { status: 'blocked', cm_access: null }),
+]
+const levelTypes = [
+  ['published', 'Vidéo publiée', 'Une vidéo programmée est partie.', 'publication', 'Publications', 'info', 'info'],
+  ['failed', 'Échec de publication', 'Une plateforme a refusé la vidéo.', 'publication', 'Publications', 'critique', 'important'],
+  ['manual', 'C’est l’heure de publier', 'Publication à la main (diffusion coupée).', 'publication', 'Publications', 'important', 'important'],
+  ['comments', 'Nouveaux commentaires', 'Des commentaires attendent une réponse.', 'inbox', 'Commentaires', 'info', 'info'],
+  ['reconnect', 'Compte à reconnecter', 'Une plateforme demande de reconnecter le compte.', 'accounts', 'Comptes', 'critique', 'critique'],
+].map(([key, label, description, category, category_label, level, default_level]) => ({ key, label, description, category, category_label, level, default_level,
+  overridden: level !== default_level, email_offered: true, always: [], defaults: { phone: true, web: true, email: level === 'critique' } }))
+const levels = { types: levelTypes, levels: [{ key: 'critique', label: 'Critique' }, { key: 'important', label: 'Important' }, { key: 'info', label: 'Info' }] }
+const legalV = (kind: string, title: string, version: number, d: number, extra: any = {}) => ({ id: version * 10 + kind.length, kind, version, title, summary: null, published_at: iso(now - (d + 7) * D),
+  effective_at: iso(now - d * D), in_force: d >= 0, requires_acceptance: false, url: `/legal/${kind}?version=${version}`, notify: true, content_en: null, summary_en: null, ...extra })
+const legal = [
+  { kind: 'terms', title: 'Conditions d’utilisation', url: '/cgu', current: 3, upcoming: 4, draft: null, versions: [
+    legalV('terms', 'Conditions d’utilisation', 4, -12, { in_force: false, requires_acceptance: true, audience: 812, accepted: 517, emails: { total: 812, sent: 812, failed: 3, done: true } }),
+    legalV('terms', 'Conditions d’utilisation', 3, 40, { audience: 640, emails: { total: 640, sent: 640, failed: 0, done: true } })] },
+  { kind: 'privacy', title: 'Politique de confidentialité', url: '/confidentialite', current: 2, upcoming: null,
+    draft: { id: 1, content: '# Politique de confidentialité\n\n…', content_en: null, summary: 'Mesure d’audience anonyme (PostHog, serveur UE).', summary_en: null, effective_at: null, requires_acceptance: false, notify: true, updated_at: iso(now - 3 * H) },
+    versions: [legalV('privacy', 'Politique de confidentialité', 2, 20, { audience: 790, emails: { total: 790, sent: 790, failed: 0, done: true } })] },
+  { kind: 'sales', title: 'Conditions de vente', url: '/cgv', current: null, upcoming: null, draft: null, versions: [] },
+]
+const diffusion = [['tiktok', 'TikTok', true], ['youtube', 'YouTube', true], ['instagram', 'Instagram', false], ['facebook', 'Facebook', true]]
+  .map(([platform, label, scheduled]) => ({ platform, label, scheduled, updated_at: scheduled ? null : iso(now - 2 * D) }))
+const adminRoutes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = state !== 'admin' ? [] : [
+  [/\/api\/cm\/admin$/, () => ({ notifications: { types: levelTypes.length, overridden: 2 },
+    legal: legal.map(l => ({ kind: l.kind, title: l.title, current: l.current, upcoming: l.upcoming, draft: !!l.draft })),
+    changelog: { published: 2, drafts: 1, last: iso(now - 4 * D) }, stories: { idea: 2, planned: 1, in_progress: 1, done: 1, dropped: 1 },
+    diffusion: { manual: ['instagram'] }, users: { total: 214, waitlist: 37, overrides: 3 } })],
+  [/\/api\/cm\/admin\/user-stories\/(\d+)$/, m => storyDetail(Number(m[1]))],
+  [/\/api\/cm\/admin\/user-stories$/, () => stories],
+  [/\/api\/cm\/admin\/changelog/, () => news],
+  [/\/api\/cm\/admin\/users/, () => ({ total: people.length, offset: 0, limit: 50, items: people, features, counts: { total: 214, waitlist: 37, overrides: 3 } })],
+  [/\/api\/cm\/admin\/notifications/, () => levels],
+  [/\/api\/cm\/admin\/legal/, () => legal],
+  [/\/api\/cm\/admin\/diffusion/, () => diffusion],
+  [/\/api\/cm\/admin\/rgpd/, () => ({ retention_days: 30,
+    accounts: [{ platform: 'instagram', id: 12, name: 'atelier.lumen', slug: 'atelier.lumen', status: 'connected', org_id: 4, owner_user_id: 9, connected_at: iso(now - 90 * D), disconnected_at: null, targets: 46 }],
+    archives: [{ id: 3, platform: 'tiktok', account_id: 31, name: 'lumen.studio', org_id: 4, owner_user_id: 9, created_at: iso(now - 6 * D), purge_after: iso(now + 24 * D), posts: 18, targets: 18 }] })],
+]
+
 const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
+  ...adminRoutes,
   [/\/api\/cm\/launch\/status$/, () => launchStatus],
   [/\/api\/cm\/launch\/me$/, () => launchMe()],
   [/\/api\/cm\/invite-links\/[^/]+$/, () => ({ group_name: 'Agence Lumen', group_color: 'blue', role: 'editor', role_label: 'Peut publier', accounts: 4, owner: 'Camille Martin', invited_by: 'Camille Martin', expires_at: iso(now + 6 * D) })],
@@ -130,12 +214,19 @@ const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
 ]
 
 const realFetch = globalThis.fetch?.bind(globalThis)
+let verified = false
 globalThis.fetch = (async (input: any, init?: RequestInit) => {
   const u = typeof input === 'string' ? input : input.url
   if (!/\/api\//.test(u)) return realFetch(input, init)
   const path = new URL(u, 'https://x').pathname
   const method = (init?.method || 'GET').toUpperCase()
   if (state === 'out' && !/public-config/.test(path)) return new Response(JSON.stringify({ detail: 'Connectez-vous.' }), { status: 401 })
+  // ?demo=admin&stepup=1 : la première ouverture de l'administration demande le second facteur (fenêtre de re-vérification).
+  if (state === 'admin' && qs.get('stepup') && !verified) {
+    if (/\/api\/auth\/2fa\/step-up$/.test(path)) return new Response(JSON.stringify({ twofa_required: true, challenge: 'x.eyJzdWIiOiIxIn0.x', methods: { totp: true, passkey: false, recovery: true } }), { status: 200 })
+    if (/\/api\/cm\/mobile\/step-up$/.test(path)) { verified = true; return new Response(JSON.stringify({ session: 'demo', expires_in: 3600 }), { status: 200 }) }
+    if (/\/api\/cm\/admin/.test(path)) return new Response(JSON.stringify({ detail: 'twofa_session_required' }), { status: 403 })
+  }
   for (const [re, fn] of routes) {
     const m = path.match(re)
     if (m) return new Response(JSON.stringify(fn(m, method)), { status: 200, headers: { 'Content-Type': 'application/json' } })

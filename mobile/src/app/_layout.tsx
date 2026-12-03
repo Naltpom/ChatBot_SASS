@@ -22,6 +22,7 @@ import { launchUpdateChecked, UpdateBanner, useAppUpdate } from '../lib/app-upda
 import { StoreUpdateBanner, useStoreUpdate } from '../lib/store-update'
 import { ThemeProvider, useTheme } from '../ui/theme'
 import { DialogHost } from '../ui/dialog'
+import { StepUpHost } from '../features/admin/stepup'
 import { LaunchCover, launchDone } from '../ui/LaunchCover'
 import { loadFonts } from '../ui/fonts'
 import { takeResume } from '../lib/app-icon'
@@ -162,6 +163,15 @@ function Gate() {
         <Stack.Screen name="whats-new" options={{ title: t('Quoi de neuf') }} />
         <Stack.Screen name="waitlist" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="maintenance" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
+        <Stack.Screen name="admin/index" options={{ title: t('Administration') }} />
+        <Stack.Screen name="admin/stories" options={{ title: t('User stories') }} />
+        <Stack.Screen name="admin/story/[id]" options={{ title: t('User story') }} />
+        <Stack.Screen name="admin/news" options={{ title: t('Nouveautés') }} />
+        <Stack.Screen name="admin/users" options={{ title: t('Utilisateurs') }} />
+        <Stack.Screen name="admin/diffusion" options={{ title: t('Diffusion par plateforme') }} />
+        <Stack.Screen name="admin/notifications" options={{ title: t('Niveaux des notifications') }} />
+        <Stack.Screen name="admin/legal" options={{ title: t('Textes légaux') }} />
+        <Stack.Screen name="admin/rgpd" options={{ title: t('RGPD') }} />
       </Stack>
       <LegalBanner />
       <StoreUpdateBanner update={storeUpdate} />
@@ -192,6 +202,7 @@ export default function RootLayout() {
                   <ByLanguage>
                     <Gate />
                     <DialogHost />
+                    <StepUpHost />
                   </ByLanguage>
                 </IdentityProvider>
               </CountersProvider>

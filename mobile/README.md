@@ -13,6 +13,19 @@ App Android / iOS (téléphones et tablettes) de cm.chapote.fr. Elle appelle la 
 - Comptes TikTok / Google / Instagram : connexions du site, ouvertes dans le navigateur (aucun changement sur les
   portails des plateformes).
 
+## Administration (admins de CM)
+Réglages → **Administration** (ligne visible seulement pour un admin de CM ; l'API refuse les autres) : les mêmes
+rubriques que cm.chapote.fr/admin, mêmes routes `/api/cm/admin/…` (`src/lib/api-admin.ts`, écrans `src/app/admin/`,
+règles testées `src/features/admin/logic.ts`) : tableau de bord, user stories (liste, fiche, état et priorité,
+commentaires, historique, création), nouveautés de « Quoi de neuf », utilisateurs (accès, rôle d'admin, exceptions et
+réglage global des fonctionnalités), diffusion par plateforme, niveaux des notifications, textes légaux (brouillon,
+publication), RGPD. Proto Cut s'ouvre sur le site (lien connecté au même compte).
+- **Re-vérification** : la session du téléphone n'a pas la marque « second facteur » ; à la première réponse 403
+  `twofa_session_required`, la fenêtre « Confirmez que c'est vous » (`src/features/admin/stepup.tsx`) demande le code de
+  l'application, un code de secours ou l'empreinte de ce téléphone, puis `POST /api/cm/mobile/step-up` rend une session
+  vérifiée d'une heure (le renouvellement suivant la retire) et l'appel est relancé.
+- Démo web : `?demo=admin` (ajouter `&stepup=1` pour la fenêtre de re-vérification) ; captures dans `docs/captures/cm-mobile-admin/`.
+
 ## Notifications
 Vidéo publiée, échec, brouillon TikTok, nouveaux commentaires (`api/src/services/cm_push.py`, Expo Push).
 Réglables par téléphone dans Réglages. Android dans Expo Go : pas de notifications distantes (build nécessaire).

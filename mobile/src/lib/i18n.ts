@@ -18,6 +18,7 @@ import partage from '../i18n/en/partage'
 import comptes from '../i18n/en/comptes'
 import navigation from '../i18n/en/navigation'
 import admin from '../i18n/en/admin'
+import adminApp from '../i18n/en/admin-app'
 import launch from '../i18n/en/launch'
 import meta from '../i18n/en/meta'
 import planningMenu from '../i18n/en/planning-menu'
@@ -26,7 +27,7 @@ export type Lang = 'fr' | 'en'
 export type LangPref = 'system' | Lang
 
 const EN: Record<string, string> = { ...common, ...part1, ...part2, ...part3, ...part4, ...part5,
-  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...launch, ...meta, ...planningMenu }
+  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...adminApp, ...launch, ...meta, ...planningMenu }
 
 // Langue du téléphone : donnée par ui/theme.tsx (expo-localization) au démarrage. Ce fichier n'importe rien de
 // natif pour rester utilisable dans les tests (node --test), où tout est en français.

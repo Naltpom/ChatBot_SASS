@@ -2,7 +2,7 @@ import { t, locale } from '../../lib/i18n'
 // Réglages : un sommaire de rubriques, comme sur le site (/reglages). Chaque ligne dit l'état en une ligne et
 // ouvre sa rubrique : Mon compte, Préférences, Notifications, Sécurité et connexion, Stockage Google Drive,
 // Assistant IA (si proposé), Aide et avis ; « Se déconnecter » en bas, bouton neutre. Comptes, Partage et
-// À valider n'y sont pas : ils sont dans la feuille « Moi » de l'avatar. Les anciennes adresses
+// À valider n'y sont pas : ils sont dans la feuille « Moi » de l'avatar. Admins de CM : « Administration » (app/admin/*). Les anciennes adresses
 // (/settings?section=…, ?passkey=1) mènent à la bonne rubrique.
 import { myDrawer } from '../../core/spaces.ts'
 import Constants from 'expo-constants'
@@ -17,6 +17,7 @@ import { Avatar, Button, Card, Divider, Icon, Screen, Txt } from '../../ui/kit'
 import { PALETTE_PREVIEW, radius, space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { NavRow } from '../../features/settings'
+import { isSuperadmin } from '../../lib/api-comptes'
 
 // Ligne d'état des Préférences (comme le site) : chaque valeur dit ce qu'elle règle, « Langue automatique ·
 // Thème automatique · Orange », sinon trois « Automatique » à la suite ne veulent rien dire.
@@ -77,6 +78,12 @@ export default function SettingsHome() {
         <Divider />
         <NavRow icon="info" label={t('Aide et avis')} value={t('Donner mon avis, conditions, version')} onPress={() => router.push('/settings/help')} />
       </Card>
+
+      {isSuperadmin(me) ? (
+        <Card>
+          <NavRow icon="grid" label={t('Administration')} value={t('User stories, nouveautés, utilisateurs, diffusion…')} onPress={() => router.push('/admin' as never)} />
+        </Card>
+      ) : null}
 
       <Button icon="logout" title={t('Se déconnecter')} onPress={logout} />
       <Txt small faint center>Chapote CM {Constants.expoConfig?.version} · cm.chapote.fr</Txt>
