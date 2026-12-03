@@ -11,8 +11,8 @@ import { confirmDialog } from '../components/confirm'
 import { Icon, Msg, Seg, Sheet } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
-import type { Clip, Composition, Job, Layout, PlatformId, Style } from './api'
-import { BoxEditor, ComposePanel, TEMPLATES_FALLBACK, drawComposition, fitSrc, newLayer, srcAspect, srcAt } from './Compose'
+import type { Candidate, Clip, Composition, Job, Layout, PlatformId, Style } from './api'
+import { BoxEditor, ComposePanel, TEMPLATES_FALLBACK, drawComposition, fitSrc, lassoLayer, newLayer, srcAspect, srcAt, trackPatch, type Drawing } from './Compose'
 import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, cropFrac, fmtCount, fmtTime, fmtUsd, snapTime, type Platform9x16, type Word } from './logic'
 import { Detail, Timeline } from './Moments'
 import { ScheduleButton } from './parts'
@@ -71,7 +71,8 @@ export default function Editor({ job, onJob, defaults }: {
   const [templates, setTemplates] = useState(TEMPLATES_FALLBACK)
   useEffect(() => { run(() => api.templates()).then(r => r.items.length && setTemplates(r.items)).catch(() => {}) }, [run])
   const [layerSel, setLayerSel] = useState<string | null>(null)
-  const [drawing, setDrawing] = useState(false)
+  const [drawing, setDrawing] = useState<Drawing>(false)
+  const [candidates, setCandidates] = useState<Candidate[] | null>(null)
   const composing = clip?.layout === 'compose'
 
   // ---- réponses du serveur (rendu clip par clip, notes) : on reprend ses champs, pas les réglages en cours
@@ -127,7 +128,7 @@ export default function Editor({ job, onJob, defaults }: {
     if (v) { v.pause(); v.currentTime = c.start }
     setT(c.start); loopTo.current = null
   }, [])
-  useEffect(() => { setDrawing(false); setShowRender(true); const ls = clip?.composition?.layers || []; setLayerSel(ls[ls.length - 1]?.id || null) }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setDrawing(false); setCandidates(null); setShowRender(true); const ls = clip?.composition?.layers || []; setLayerSel(ls[ls.length - 1]?.id || null) }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
@@ -256,6 +257,22 @@ export default function Editor({ job, onJob, defaults }: {
   const reopen = async () => {
     setBusy('reopen')
     try { onJob(await run(() => api.reopenReview(job.id))); setShowRender(false) } catch (e) { setErr(errorText(e)) } finally { setBusy('') }
+  }
+  // Élément repéré (visage, personne, objet qui bouge) → calque suivi, montré seulement quand il est là.
+  const pickCandidate = async (c: Candidate) => {
+    if (!clip) return
+    const comp: Composition = clip.composition || { template: 'custom', background: { type: 'blur', color: '#000000' }, layers: [] }
+    const base = newLayer(c.box, ratio, comp.layers.length + 1)
+    const l = { ...base, name: c.label, shape: c.kind === 'face' ? 'circle' as const : 'round' as const, border: c.kind === 'face' }
+    setComposition({ ...comp, layers: [...comp.layers, l] }); setLayerSel(l.id); setCandidates(null)
+    setNote(`${c.label} ajouté : suivi en cours…`)
+    try {
+      const r = await run(() => api.trackZone(job.id, { t: c.t, box: c.box, start: clip.start, end: clip.end }))
+      if (!r.points.length) { setNote(`${c.label} ajouté (zone fixe : le suivi n’a rien trouvé).`); return }
+      const [patch, msg] = trackPatch(l, r, c.t, c.box, clip)
+      edit(cs => cs.map(x => x.id === clip.id && x.composition ? { ...x, composition: { ...x.composition, layers: x.composition.layers.map(y => y.id === l.id ? { ...y, ...patch } : y) } } : x))
+      setNote(msg)
+    } catch (e) { setErr(errorText(e)) }
   }
   const askAi = async (instructions: string) => {
     if (!clip) return
@@ -414,13 +431,27 @@ export default function Editor({ job, onJob, defaults }: {
                              const dx = box.x + box.w / 2 - (cur.x + cur.w / 2), dy = box.y + box.h / 2 - (cur.y + cur.h / 2)
                              return { ...l, src: { ...box }, track: { ...l.track, points: l.track.points.map(p => [p[0], p[1] + dx, p[2] + dy, ...p.slice(3)] as typeof p) } }
                            }) })}
-                           onDraw={drawing ? box => {
+                           onLasso={drawing === 'lasso' ? pts => {
+                             const comp = clip.composition!
+                             const l = lassoLayer(pts, ratio, comp.layers.length + 1)
+                             setDrawing(false)
+                             if (!l) { setErr('Détourage trop petit : entourez l’élément d’un trait continu.'); return }
+                             setComposition({ ...comp, layers: [...comp.layers, l] }); setLayerSel(l.id)
+                           } : undefined}
+                           extra={candidates?.map((c, i) => (
+                             <button key={`cand${i}`} type="button" className={`pc-cand-box pc-cand-${c.kind}`} title={c.label}
+                                     style={{ left: `${c.box.x * 100}%`, top: `${c.box.y * 100}%`, width: `${c.box.w * 100}%`, height: `${c.box.h * 100}%` }}
+                                     onPointerDown={e => e.stopPropagation()} onClick={() => pickCandidate(c)}>
+                               <b>{c.label}</b>
+                             </button>
+                           ))}
+                           onDraw={drawing === 'rect' ? box => {
                              const comp = clip.composition!
                              const l = newLayer(box, ratio, comp.layers.length + 1)
                              setComposition({ ...comp, layers: [...comp.layers, l] }); setLayerSel(l.id); setDrawing(false)
                            } : undefined} />
               )}
-              {composing && drawing && <span className="pc-ed-hint">Tracez la zone à prendre</span>}
+              {composing && drawing && <span className="pc-ed-hint">{drawing === 'lasso' ? 'Entourez l’élément d’un trait continu' : 'Tracez la zone à prendre'}</span>}
             </div>
             <span className="tiny muted">Vidéo d’origine : {composing ? 'réglez ici la zone prise par chaque calque, et sa place sur l’aperçu.' : 'le cadre montre ce qui sera gardé.'}</span>
           </div>
@@ -436,7 +467,8 @@ export default function Editor({ job, onJob, defaults }: {
               </div>
               {composing
                 ? <ComposePanel jobId={job.id} clip={clip} ratio={ratio} t={t} templates={templates} layerSel={layerSel} onLayerSel={setLayerSel}
-                                onChange={setComposition} flush={flush} drawing={drawing} onDrawing={setDrawing} onAi={() => setAiOpen(true)} readOnly={!editable} />
+                                onChange={setComposition} flush={flush} drawing={drawing} onDrawing={setDrawing} onAi={() => setAiOpen(true)} readOnly={!editable}
+                                candidates={candidates} onCandidates={setCandidates} onPick={pickCandidate} />
                 : editable && (
                   <button type="button" className="pc-ai-card pc-ai-cta" onClick={() => setAiOpen(true)}>
                     <span className="pc-ai-ico" aria-hidden="true"><Icon name="star" size={16} /></span>

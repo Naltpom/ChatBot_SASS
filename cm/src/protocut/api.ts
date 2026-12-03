@@ -8,16 +8,25 @@ const send = <T>(method: string, path: string, body?: unknown) =>
 
 export type Style = 'karaoke' | 'pop' | 'sobre'
 export type Layout = 'auto' | 'center' | 'left' | 'right' | 'blur' | 'fixed' | 'track' | 'compose'
-export type Shape = 'rect' | 'round' | 'circle'
+export type Shape = 'rect' | 'round' | 'circle' | 'free'
 export type Effect = 'cut' | 'fade' | 'slide' | 'pop'
 export interface Box { x: number; y: number; w: number; h: number }
 /** Calque d'une mise en page « compose » (api/src/protocut/compose.py) : zone `src` de la source posée en `dst` sur
  *  l'image verticale (parts 0-1) ; suivi = centres [t absolu, cx, cy] ; fenêtre `start`/`end` en s depuis le début du moment. */
 export interface Layer {
   id: string; name: string; src: Box; dst: Box; shape: Shape; border: boolean; border_color: string
-  track: { t: number; points: [number, number, number][] } | null
+  /** points : [t absolu, cx, cy] ou [t, cx, cy, w, h] (taille suivie, en parts). */
+  track: { t: number; points: number[][]; quality?: number; method?: string } | null
   start: number | null; end: number | null; enter: Effect; exit: Effect
+  /** > 1 : resserre la zone prise (zoom), < 1 : l'élargit. */
+  zoom?: number
+  /** La zone prise suit la taille de l'élément suivi (il garde la même taille à l'écran). */
+  follow_size?: boolean
+  /** Forme « free » : contour [x, y] en parts DE LA PLACE (dst), tracé à main levée. */
+  path?: [number, number][]
 }
+/** Ce qui bouge dans le moment (POST /jobs/{id}/detect). */
+export interface Candidate { kind: 'face' | 'person' | 'motion'; label: string; t: number; box: Box; score: number; motion?: number }
 export interface Composition {
   score?: number; advice?: string[]
   template: string; background: { type: 'blur' | 'fill' | 'color'; color: string }; layers: Layer[]
@@ -142,7 +151,9 @@ export const clipMontage = (id: string, cid: string, instructions = '') =>
 export const validateClip = (id: string, cid: string, clip: Partial<Clip>, clips: Partial<Clip>[]) =>
   send<Job>('POST', `/jobs/${id}/clips/${cid}/validate`, { clip, clips })
 export const trackZone = (id: string, body: { t: number; box: Box; start: number; end: number }) =>
-  send<{ points: [number, number, number][]; window: [number, number] | null }>('POST', `/jobs/${id}/track`, body)
+  send<{ points: number[][]; window: [number, number] | null; quality?: number; method?: string }>('POST', `/jobs/${id}/track`, body)
+export const detect = (id: string, body: { t?: number | null; start: number; end: number }) =>
+  send<{ items: Candidate[] }>('POST', `/jobs/${id}/detect`, body)
 export const thumbUrl = (id: string) => `${BASE}/jobs/${id}/thumb.jpg`
 
 /** Import d'un fichier par morceaux (le nginx de cm limite chaque requête à 10 Mo). Une coupure (réseau, redémarrage du
