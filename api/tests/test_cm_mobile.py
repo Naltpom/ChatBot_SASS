@@ -507,3 +507,18 @@ async def test_identity_new_terms_version_keeps_step_done(pg_session, cmenv, mon
         cc = await _user(pg_session, "c@t.dev")
         await pg_session.commit()
         assert (await c.as_(cc).get("/api/cm/mobile/identity")).json()["done"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_identity_prefilled_from_account_name(pg_session, cmenv):
+    """/bienvenue : prénom et nom proposés d'après le nom du compte (Google : « Prénom Nom ») tant que l'étape n'est
+    pas faite ; rien quand le nom n'est que le début de l'adresse."""
+    g = await _user(pg_session, "g@t.dev", name="Nathan  Provost Martin", auth_source="google")
+    plain = await _user(pg_session, "lea@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = (await c.as_(g).get("/api/cm/mobile/identity")).json()
+        assert (r["done"], r["first_name"], r["last_name"]) == (False, "Nathan", "Provost Martin")
+        r = (await c.as_(plain).get("/api/cm/mobile/identity")).json()
+        assert (r["first_name"], r["last_name"]) == (None, None)
