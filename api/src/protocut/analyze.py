@@ -4,11 +4,48 @@ Claude reçoit la transcription horodatée (une ligne par phrase de Whisper), la
 courbe « moments les plus revus » ; il rend une liste de clips au format JSON imposé (sorties structurées). Chaque
 clip est ensuite recalé sur les mots (`snap`) : il commence au début d'une phrase et finit à la fin d'une phrase,
 entre la durée minimale et la durée maximale demandées.
+
+Note du moment (docs/PROTO_CUT_KPIS.md) : Claude note chaque clip sur une grille (accroche, rétention, chute, émotion,
+partage, tendance, 0-100) ; la note globale `score` est CALCULÉE ici (`score_from`), jamais prise telle quelle. Sans clé,
+`heuristic` remplit la même grille à partir de signaux du texte (débit, questions, exclamations, mots d'accroche, pics
+d'audience), marquée `estimated: true`.
 """
 from __future__ import annotations
 
 import json
+import re
 from typing import Optional
+
+# Grille de la note du moment : poids (somme 1) tirés des signaux de classement publics (docs/PROTO_CUT_KPIS.md).
+WEIGHTS = {"hook": 0.25, "flow": 0.20, "payoff": 0.20, "emotion": 0.15, "share": 0.15, "trend": 0.05}
+HOOK_FLOOR = 40          # sous cette accroche, la note globale perd (40 − accroche) × 0,5 : un clip sauté ne se rattrape pas
+PLATFORM_IDS = ("tiktok", "reels", "shorts")
+
+_SUB = {
+    "hook": "Accroche (0-100) : les 1-3 premières secondes retiennent-elles ? Question, affirmation forte, chiffre, tension.",
+    "flow": "Rétention (0-100) : rythme, aucun temps mort, compréhensible seul, donne envie de rester jusqu'au bout.",
+    "payoff": "Chute (0-100) : une fin qui récompense (révélation, punchline, conclusion nette) ; boucle possible.",
+    "emotion": "Émotion (0-100) : rire, surprise, colère, émerveillement, identification.",
+    "share": "Partage (0-100) : envie d'envoyer à quelqu'un, d'enregistrer ou de débattre (avis tranché, utile, « c'est tellement toi »).",
+    "trend": "Tendance (0-100) : sujet, format ou son dans l'air du temps ; 50 si rien de particulier.",
+}
+SCORES_SCHEMA = {
+    "type": "object",
+    "properties": {**{k: {"type": "integer", "description": d} for k, d in _SUB.items()},
+                   "why": {"type": "string", "description": "Une phrase en français : le point fort et le point faible du moment."}},
+    "required": [*_SUB, "why"],
+    "additionalProperties": False,
+}
+PLATFORM_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string", "enum": list(PLATFORM_IDS)},
+        "fit": {"type": "integer", "description": "Adéquation 0-100 du moment à cette plateforme."},
+        "why": {"type": "string", "description": "Pourquoi, en une phrase courte en français."},
+    },
+    "required": ["id", "fit", "why"],
+    "additionalProperties": False,
+}
 
 CLIP_SCHEMA = {
     "type": "object",
@@ -24,11 +61,15 @@ CLIP_SCHEMA = {
                     "title": {"type": "string", "description": "Titre court du clip (6 mots max)."},
                     "hook": {"type": "string", "description": "Texte d'accroche affiché les 3 premières secondes (40 caractères max)."},
                     "reason": {"type": "string", "description": "Pourquoi ce moment peut marcher, en une phrase."},
-                    "score": {"type": "integer", "description": "Potentiel viral de 0 à 100, honnête."},
+                    "scores": SCORES_SCHEMA,
+                    "advice": {"type": "array", "items": {"type": "string"},
+                               "description": "2 à 4 conseils de montage concrets, en français, à l'impératif."},
+                    "platforms": {"type": "array", "items": PLATFORM_SCHEMA,
+                                  "description": "Les 3 plateformes, de la plus adaptée à la moins adaptée."},
                     "caption": {"type": "string", "description": "Légende de publication (2 phrases max, sans hashtag)."},
                     "hashtags": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["start", "end", "title", "hook", "reason", "score", "caption", "hashtags"],
+                "required": ["start", "end", "title", "hook", "reason", "scores", "advice", "platforms", "caption", "hashtags"],
                 "additionalProperties": False,
             },
         },
@@ -50,7 +91,22 @@ Règles :
 - chaque clip dure entre la durée minimale et la durée maximale demandées ; les clips ne se chevauchent pas ;
 - titre, accroche, légende et hashtags sont dans la langue de la vidéo ; l'accroche ne répète pas mot pour mot la première phrase ;
 - 3 à 5 hashtags précis par clip, jamais plus de 5 (TikTok refuse au-delà), aucun dans la légende ;
-- note honnêtement : un moment moyen a un score moyen. Classe les clips du meilleur au moins bon."""
+- classe les clips du meilleur au moins bon.
+
+Notation (grille, chaque critère de 0 à 100, honnête : 50 = moyen, 80 = rare, 90+ = exceptionnel) :
+- hook : les 1-3 premières secondes. Les plateformes mesurent d'abord qui reste ou fait défiler (« vu / balayé ») ;
+- flow : la rétention, aucun temps mort, le clip tient seul et donne envie de rester jusqu'au bout ;
+- payoff : la fin récompense ceux qui sont restés (chute, révélation, conclusion), idéalement elle relance (boucle) ;
+- emotion : intensité ressentie (rire, surprise, désaccord, émerveillement) ;
+- share : envie d'envoyer le clip en message privé, de l'enregistrer ou d'en débattre (Instagram classe d'abord sur le
+  temps regardé, les j'aime et les envois par personne touchée) ;
+- trend : actualité du sujet ou du format ; 50 si rien de particulier, n'invente pas de tendance ;
+- why : une phrase, point fort et point faible ;
+- advice : 2 à 4 conseils de montage concrets en français, à l'impératif, propres à CE moment (ex. « coupe les
+  2 premières secondes d'hésitation », « mets la chute en accroche écrite », « ajoute un zoom sur le chiffre à 12 s ») ;
+- platforms : TikTok, Reels et Shorts, chacun avec une adéquation 0-100 et une raison (TikTok : divertissement, tendance,
+  débat ; Reels : esthétique, utile ou drôle à envoyer à un proche ; Shorts : explication, savoir, sujet que l'on cherche).
+Ne donne pas de note globale : elle est calculée à partir de la grille."""
 
 
 AUTO_MAX = 15
@@ -255,27 +311,122 @@ def test_key(api_key: str, model: str) -> dict:
         return {"ok": False, "error": "API Anthropic injoignable depuis le serveur."}
 
 
+# --------------------------------------------------------------------------- note du moment
+
+def _clamp100(v) -> int:
+    try:
+        return int(round(min(max(float(v), 0.0), 100.0)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def score_from(scores: dict) -> int:
+    """Note globale 0-100 calculée à partir de la grille : somme pondérée (WEIGHTS), moins (40 − accroche) × 0,5 quand
+    l'accroche est sous 40 (un clip balayé dans la 1re seconde ne profite pas du reste)."""
+    total = sum(w * _clamp100(scores.get(k, 50)) for k, w in WEIGHTS.items())
+    total -= max(0, HOOK_FLOOR - _clamp100(scores.get("hook", 50))) * 0.5
+    return _clamp100(total)
+
+
+def clean_scores(raw: Optional[dict], estimated: bool) -> dict:
+    """Grille bornée (entiers 0-100), `why` court, `estimated` posé."""
+    raw = raw or {}
+    out = {k: _clamp100(raw.get(k, 50)) for k in WEIGHTS}
+    out["why"] = str(raw.get("why") or "")[:300]
+    out["estimated"] = bool(estimated)
+    return out
+
+
+def clean_platforms(raw) -> list[dict]:
+    """Plateformes de Claude : ids connus, une fois chacun, adéquation 0-100, de la meilleure à la moins bonne."""
+    seen, out = set(), []
+    for p in raw or []:
+        pid = str((p or {}).get("id") or "").lower()
+        if pid in PLATFORM_IDS and pid not in seen:
+            seen.add(pid)
+            out.append({"id": pid, "fit": _clamp100(p.get("fit")), "why": str(p.get("why") or "")[:200]})
+    return sorted(out, key=lambda p: -p["fit"])
+
+
+HOOK_WORDS = re.compile(
+    r"\b(pourquoi|comment|secret|jamais|personne|erreur|vérité|attention|incroyable|arrêtez|voici|imaginez|"
+    r"why|how|never|nobody|secret|mistake|truth|stop|here's|imagine|wait)\b|\?|\d", re.I)
+EMOTION_WORDS = re.compile(
+    r"\b(incroyable|dingue|fou|folle|énorme|horrible|magnifique|choqué|peur|rires?|haha|mdr|"
+    r"crazy|insane|amazing|shocked|scared|laughs?|wow|omg)\b|!", re.I)
+PAYOFF_WORDS = re.compile(
+    r"\b(donc|bref|en fait|du coup|c'est pour ça|la réponse|résultat|finalement|"
+    r"so|that's why|the answer|turns out|finally)\b", re.I)
+SHARE_WORDS = re.compile(r"\b(vous|tu|ton|ta|tes|votre|vos|on|you|your|everyone|tout le monde)\b", re.I)
+
+
+def heuristic_scores(segments: list[dict], start: float, end: float, peak: float = 0.0) -> dict:
+    """Grille estimée sans IA à partir du texte du passage : accroche (mots d'accroche, question ou chiffre dans la
+    1re phrase), rétention (débit de parole, pic d'audience), chute (dernière phrase finie, mot de conclusion), émotion
+    (exclamations, mots forts), partage (adresse directe, pic d'audience). Toujours `estimated: true`."""
+    inside = [x for x in segments if x.get("e", 0) > start and x.get("s", 0) < end and x.get("t")]
+    text = " ".join(x["t"] for x in inside)
+    words = text.split()
+    dur = max(end - start, 1.0)
+    rate = len(words) / dur                                  # mots / s ; 2,5-3,5 = rythme soutenu
+    first = inside[0]["t"] if inside else ""
+    last = inside[-1]["t"].strip() if inside else ""
+    n = max(len(inside), 1)
+    hook = 35 + 15 * min(len(HOOK_WORDS.findall(first)), 3) + (10 if len(first.split()) <= 12 else 0)
+    flow = 30 + 40 * min(rate / 3.0, 1.0) - (15 if rate < 1.2 else 0) + 20 * peak
+    payoff = 40 + (20 if last.endswith((".", "!", "?")) else 0) + (20 if PAYOFF_WORDS.search(last) else 0)
+    emotion = 30 + 60 * min(len(EMOTION_WORDS.findall(text)) / (2.0 * n), 1.0)
+    share = 30 + 40 * min(len(SHARE_WORDS.findall(text)) / max(len(words) * 0.05, 1), 1.0) + 15 * peak
+    scores = {"hook": hook, "flow": flow, "payoff": payoff, "emotion": emotion, "share": share, "trend": 50}
+    out = clean_scores(scores, estimated=True)
+    weakest = min(WEIGHTS, key=lambda k: out[k] if k != "trend" else 101)
+    out["why"] = (f"Estimation sans IA (débit {rate:.1f} mots/s".replace(".", ",")
+                  + (", pic d'audience" if peak else "") + f") ; point faible : {LABELS[weakest].lower()}.")
+    return out
+
+
+LABELS = {"hook": "Accroche", "flow": "Rétention", "payoff": "Chute", "emotion": "Émotion", "share": "Partage",
+          "trend": "Tendance"}
+ADVICE = {   # conseil type pour le critère le plus faible (chemin sans IA)
+    "hook": "Mets la phrase la plus forte du moment dans la première seconde, en accroche écrite.",
+    "flow": "Coupe les hésitations et les silences : vise un plan ou un changement visuel toutes les 2 à 4 s.",
+    "payoff": "Finis sur une phrase complète qui conclut ; si la chute arrive après la fin, allonge le clip jusqu'à elle.",
+    "emotion": "Garde la réaction (rire, surprise) à l'image et resserre le cadre sur le visage à ce moment.",
+    "share": "Donne une raison de l'envoyer à quelqu'un : un conseil utile, un avis tranché, une question au spectateur.",
+    "trend": "Ajoute un angle d'actualité dans le titre ou la légende si le sujet s'y prête.",
+}
+
+
+def heuristic_advice(scores: dict) -> list[str]:
+    weak = sorted((k for k in WEIGHTS if k != "trend"), key=lambda k: scores.get(k, 50))[:3]
+    return [ADVICE[k] for k in weak if scores.get(k, 50) < 70][:3] or [ADVICE["share"]]
+
+
 # --------------------------------------------------------------------------- sans clé : pics d'audience
 
 def heuristic(source: dict, segments: list[dict], opts: dict) -> dict:
-    """Sans Claude : une fenêtre autour de chaque pic d'audience, sinon des passages répartis sur la vidéo."""
+    """Sans Claude : une fenêtre autour de chaque pic d'audience, sinon des passages répartis sur la vidéo. Chaque clip
+    reçoit la même grille que Claude, estimée sur le texte (`scores.estimated` vrai)."""
     duration = source.get("duration") or (segments[-1]["e"] if segments else 0)
     target = (opts["min_sec"] + opts["max_sec"]) / 2
-    centers = [p["t"] for p in source.get("peaks") or []][: opts["clips"]]
+    peaks = (source.get("peaks") or [])[: opts["clips"]]
+    centers = [(p["t"], float(p.get("value") or 0)) for p in peaks]
     # « Auto » avec une courbe d'audience : seulement ses pics (pas de passages ajoutés au hasard).
     if len(centers) < opts["clips"] and duration and not (opts.get("auto") and centers):
         step = duration / (opts["clips"] + 1)
-        centers += [step * (i + 1) for i in range(opts["clips"] - len(centers))]
+        centers += [(step * (i + 1), 0.0) for i in range(opts["clips"] - len(centers))]
     clips = []
-    for c in centers:
+    for c, peak in centers:
         start = max(0.0, c - target / 2)
         seg = next((s for s in segments if s["e"] > start), None)
         first = seg["t"] if seg else ""
         words = first.split()
+        scores = heuristic_scores(segments, start, start + target, min(max(peak, 0.0), 1.0))
         clips.append({"start": start, "end": start + target, "title": " ".join(words[:6]) or "Moment fort",
                       "hook": (" ".join(words[:7]) + "…") if words else "À regarder jusqu'au bout",
                       "reason": "Pic d'audience YouTube" if source.get("peaks") else "Passage choisi sans IA (aucune clé Anthropic)",
-                      "score": 50, "caption": first[:180], "hashtags": []})
+                      "scores": scores, "score": score_from(scores), "advice": heuristic_advice(scores),
+                      "platforms": [], "caption": first[:180], "hashtags": []})
     return {"summary": "Choix automatique, sans IA : ajoutez une clé Anthropic dans les réglages pour une vraie sélection.",
             "clips": clips}
 
@@ -308,6 +459,10 @@ def snap(clip: dict, segments: list[dict], min_sec: float, max_sec: float, durat
 def finalize(raw: dict, segments: list[dict], opts: dict, duration: float) -> list[dict]:
     """Clips recalés, sans chevauchement, numérotés c1, c2… dans l'ordre du score."""
     out: list[dict] = []
+    for c in raw.get("clips") or []:
+        if isinstance(c.get("scores"), dict):   # grille (Claude ou estimation) : note recalculée, jamais recopiée
+            c["scores"] = clean_scores(c["scores"], bool(c["scores"].get("estimated")))
+            c["score"] = score_from(c["scores"])
     for c in sorted(raw.get("clips") or [], key=lambda c: -int(c.get("score") or 0)):
         r = snap(c, segments, opts["min_sec"], opts["max_sec"], duration)
         if not r:
@@ -320,6 +475,10 @@ def finalize(raw: dict, segments: list[dict], opts: dict, duration: float) -> li
                     "hook": (c.get("hook") or "")[:70], "reason": c.get("reason") or "", "score": int(c.get("score") or 0),
                     "caption": c.get("caption") or "", "hashtags": [t.replace(" ", "") for t in tags],
                     "status": "todo"})
+        if c.get("scores"):
+            out[-1]["scores"] = c["scores"]
+            out[-1]["advice"] = [str(a)[:240] for a in (c.get("advice") or []) if str(a).strip()][:4]
+            out[-1]["platforms"] = clean_platforms(c.get("platforms"))
         if len(out) >= opts["clips"]:
             break
     return out
