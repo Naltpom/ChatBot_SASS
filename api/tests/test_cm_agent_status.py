@@ -5,11 +5,13 @@ from datetime import timedelta
 from types import SimpleNamespace as NS
 
 import pytest
+import pytest_asyncio
 from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmComment
+from src.models.cm_admin import CmFeatureDefault
 from src.services import instagram_service as ig
 
 from test_cm import _ig_api, _ig_routine, _service, cmenv  # noqa: F401  (fixture)
@@ -27,9 +29,11 @@ def _as(c, uid):
     return c.as_(NS(id=uid))
 
 
-@pytest.fixture
-def flagsopen(cmenv, monkeypatch):
-    monkeypatch.setattr(settings, "CM_FLAGS_OPEN", True)
+@pytest_asyncio.fixture
+async def flagsopen(cmenv, pg_session, monkeypatch):
+    """Étiquettes activées pour tous (réglage global de la fonctionnalité « flags »)."""
+    pg_session.add(CmFeatureDefault(key="flags", enabled=True, updated_at=utcnow()))
+    await pg_session.commit()
     monkeypatch.setattr(settings, "CM_SERVICE_CLIENT", "claude-cloud")
     return cmenv
 

@@ -1,12 +1,11 @@
 """Fonctionnalités par utilisateur (Administration → Utilisateurs, user story #30).
 
 Une seule question pour tout le code : `has(db, user, key)` — cette personne a-t-elle cette fonctionnalité ?
-Ordre de décision :
-1. interrupteur de secours du serveur (`env`) : s'il est levé, tout le monde l'a (ex. CM_FLAGS_OPEN) ;
-2. exception de la personne (`cm_user_features`, source « user ») ;
-3. (plus tard : son abonnement — un plan sera un ensemble de fonctionnalités, inséré ici) ;
-4. réglage global de la page (`cm_feature_defaults`, source « default ») ;
-5. règle automatique du registre (source « auto ») : celle d'avant la page (équipe, adresses du .env…).
+Ordre de décision (aucune variable du serveur : tout se règle dans la page) :
+1. exception de la personne (`cm_user_features`, source « user ») ;
+2. (plus tard : son abonnement — un plan sera un ensemble de fonctionnalités, inséré ici) ;
+3. réglage global de la page (`cm_feature_defaults`, source « default ») ;
+4. règle automatique du registre (source « auto ») : équipe Chapote, superadmins…
 
 Ajouter une fonctionnalité : une entrée dans REGISTRY, puis `await cm_features.has(db, user, "<clé>")` là où elle
 s'applique. La page de l'administration la montre aussitôt (GET /api/cm/admin/features).
@@ -19,13 +18,8 @@ from typing import Callable, Iterable, Optional
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm_admin import CmFeatureDefault, CmUserFeature
-
-
-def _emails(raw: str) -> set[str]:
-    return {e.strip().lower() for e in (raw or "").split(",") if e.strip()}
 
 
 def _staff(user) -> bool:
@@ -40,7 +34,6 @@ class Feature:
     description: str
     auto_text: str                       # la règle automatique, en clair
     auto: Callable[[object], bool]       # la règle automatique (personne -> oui/non)
-    env: Callable[[], bool] = lambda: False   # interrupteur de secours du serveur : vrai = tout le monde l'a
 
 
 REGISTRY: tuple[Feature, ...] = (
@@ -49,9 +42,8 @@ REGISTRY: tuple[Feature, ...] = (
         label="Étiquettes des commentaires",
         description="Trier les commentaires avec des étiquettes (avis, question, demande de lien…). "
                     "S'applique à l'espace de la personne : celles avec qui elle partage ses comptes en profitent.",
-        auto_text="Équipe Chapote et adresses de CM_FLAGS_EMAILS",
-        auto=lambda u: _staff(u) or (u.email or "").strip().lower() in _emails(settings.CM_FLAGS_EMAILS),
-        env=lambda: bool(settings.CM_FLAGS_OPEN),
+        auto_text="Équipe Chapote",
+        auto=_staff,
     ),
     Feature(
         key="ig_trials_unlimited",
@@ -95,8 +87,6 @@ def decide(f: Feature, user, override: Optional[CmUserFeature], default: Optiona
     """État d'une fonctionnalité pour une personne : {on, source, override, note}."""
     ov = None if override is None else bool(override.enabled)
     note = None if override is None else override.note
-    if f.env():
-        return {"on": True, "source": "env", "override": ov, "note": note}
     if ov is not None:
         return {"on": ov, "source": "user", "override": ov, "note": note}
     if default is not None:
@@ -107,10 +97,9 @@ def decide(f: Feature, user, override: Optional[CmUserFeature], default: Optiona
 async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None) -> bool:
     """La personne a-t-elle la fonctionnalité ? `cache` (facultatif) : dict partagé le temps d'une requête."""
     f = get(key)
-    if f.env():
-        return True
-    if user is None:
-        return False
+    if user is None:                     # personne inconnue : seul le réglage global « pour tous » compte
+        row = await db.get(CmFeatureDefault, key)
+        return bool(row is not None and row.enabled)
     ck = (getattr(user, "id", None), key)
     if cache is not None and ck in cache:
         return cache[ck]
@@ -139,7 +128,7 @@ async def feature_out(db: AsyncSession, key: Optional[str] = None) -> list[dict]
     counts = dict(((k, bool(e)), int(n)) for k, e, n in (await db.execute(
         select(CmUserFeature.key, CmUserFeature.enabled, func.count()).group_by(CmUserFeature.key, CmUserFeature.enabled))).all())
     return [{"key": f.key, "label": f.label, "description": f.description, "auto": f.auto_text,
-             "default": d.get(f.key), "env_forced": bool(f.env()),
+             "default": d.get(f.key),
              "users_on": counts.get((f.key, True), 0), "users_off": counts.get((f.key, False), 0)}
             for f in REGISTRY if key is None or f.key == key]
 

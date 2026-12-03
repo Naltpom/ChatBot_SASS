@@ -179,12 +179,12 @@ export const rgpdEraseArchive = (id: number) =>
 
 // ---------- Utilisateurs et fonctionnalités (/admin/utilisateurs) ----------
 /** Une fonctionnalité du registre (api : services/cm_features.py). `default` : réglage global choisi dans la page
- *  (null = règle automatique `auto`). `env_forced` : interrupteur de secours du serveur actif (tout le monde l'a). */
+ *  (null = règle automatique `auto`). */
 export interface AdminFeature {
-  key: string; label: string; description: string; auto: string; default: boolean | null; env_forced: boolean
+  key: string; label: string; description: string; auto: string; default: boolean | null
   users_on: number; users_off: number
 }
-export type FeatureSource = 'user' | 'default' | 'auto' | 'env'
+export type FeatureSource = 'user' | 'default' | 'auto'
 /** État d'une fonctionnalité pour une personne : `on` = ce qui s'applique ; `override` = son exception (null : aucune). */
 export interface FeatureState { on: boolean; source: FeatureSource; override: boolean | null; note: string | null }
 export interface AdminUser {

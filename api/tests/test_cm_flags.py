@@ -3,13 +3,15 @@ import uuid
 from datetime import timedelta
 
 import pytest
+import pytest_asyncio
 from sqlalchemy import delete, func, select, update
 
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmCommentFlag, CmFlag, CmFlagSettings
+from src.models.cm_admin import CmFeatureDefault
 from src.routers import cm_flags as flags_router
-from src.services import cm_account_data
+from src.services import cm_account_data, cm_features
 from src.services import cm_flags as fl
 from src.services.rate_limit import RateLimiter
 
@@ -18,11 +20,19 @@ from test_tiktok import Client, _shared_group, _user
 from test_youtube import _account as _yt_account
 
 
-@pytest.fixture
-def flagsenv(cmenv, monkeypatch):
+async def _flags_for_all(db, on):
+    """Réglage global de la fonctionnalité « flags » (Administration → Utilisateurs) : vrai, faux, ou None (règle
+    automatique : équipe Chapote seulement)."""
+    await db.execute(delete(CmFeatureDefault).where(CmFeatureDefault.key == "flags"))
+    if on is not None:
+        db.add(CmFeatureDefault(key="flags", enabled=on, updated_at=utcnow()))
+    await db.commit()
+
+
+@pytest_asyncio.fixture
+async def flagsenv(cmenv, pg_session, monkeypatch):
     """Étiquettes ouvertes à tous (la porte est testée à part) ; limiteur neuf à chaque test."""
-    monkeypatch.setattr(settings, "CM_FLAGS_OPEN", True)
-    monkeypatch.setattr(settings, "CM_FLAGS_EMAILS", "")
+    await _flags_for_all(pg_session, True)
     monkeypatch.setattr(flags_router, "batch_limiter", RateLimiter(f"rl:cmflags-test-{uuid.uuid4().hex}:", 600, 600))
     return cmenv
 
@@ -578,7 +588,7 @@ async def test_cascade_on_bulk_delete_and_account_erase(pg_session, flagsenv):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, flagsenv, monkeypatch):
-    monkeypatch.setattr(settings, "CM_FLAGS_OPEN", False)
+    await _flags_for_all(pg_session, None)
     staff = await _user(pg_session, "a@t.dev")                 # = CM_SERVICE_USER_EMAIL : staff
     b = await _user(pg_session, "b@t.dev")
     acc_b = await _ig_routine(pg_session, owner=b, username="b.account")
@@ -618,7 +628,7 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
         assert (await h.get("/api/cm/config")).json()["features"] == {"flags": True, "references": True, "agent_status": True,
                                                                     "dm_routine": True, "stats_v2": True,
                                                                     "copyright_check": True, "ig_trials_unlimited": False}
-        monkeypatch.setattr(settings, "CM_FLAGS_EMAILS", "x@t.dev, B@t.dev")
+        await cm_features.set_user(pg_session, b.id, "flags", True, None)       # exception : ouvert pour b
         s = _service(c.http)
         r = await s.post(f"/api/cm/comments/{xb.id}/reply?org_id=-{b.id}", json={"text": "Merci"})
         assert r.status_code == 409 and r.json()["detail"]["code"] == "reply_blocked_by_flag"      # ouvert : garde
@@ -628,8 +638,8 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
         assert (await h.get("/api/cm/config")).json()["features"] == {"flags": True, "references": True, "agent_status": True,
                                                                     "dm_routine": True, "stats_v2": True,
                                                                     "copyright_check": True, "ig_trials_unlimited": False}
-        monkeypatch.setattr(settings, "CM_FLAGS_EMAILS", "")
-        monkeypatch.setattr(settings, "CM_FLAGS_OPEN", True)
+        await cm_features.set_user(pg_session, b.id, "flags", None)
+        await _flags_for_all(pg_session, True)
         assert (await h.get("/api/cm/flags")).status_code == 200
 
 
@@ -857,7 +867,7 @@ async def test_never_flag_cancels_service_queued_reply_only(pg_session, flagsenv
 async def test_flags_open_per_account_and_filter(pg_session, flagsenv, monkeypatch):
     """Tri « Trier » : chaque compte dit si ses étiquettes sont ouvertes (`flags_open`), et flags_open=1|0 filtre les
     commentaires (vue combinée : mon tiroir ouvert, celui de b, partagé avec moi, fermé)."""
-    monkeypatch.setattr(settings, "CM_FLAGS_OPEN", False)
+    await _flags_for_all(pg_session, None)
     staff = await _user(pg_session, "a@t.dev")                 # staff : son tiroir est ouvert
     b = await _user(pg_session, "b@t.dev")
     acc_b = await _ig_routine(pg_session, owner=b, username="b.account")

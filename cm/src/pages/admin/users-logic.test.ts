@@ -4,7 +4,7 @@ import type { AdminFeature, AdminUser } from '../../api/admin'
 import { badgesOf, choiceOf, defaultLabel, enabledOf, globalChoiceOf, overridesOf, withChoice } from './users-logic.ts'
 
 const feat = (o: Partial<AdminFeature> = {}): AdminFeature => ({
-  key: 'flags', label: 'Étiquettes', description: '', auto: '', default: null, env_forced: false, users_on: 0, users_off: 0, ...o,
+  key: 'flags', label: 'Étiquettes', description: '', auto: '', default: null, users_on: 0, users_off: 0, ...o,
 })
 const user = (o: Partial<AdminUser> = {}): AdminUser => ({
   id: 1, email: 'a@b.c', name: 'A', avatar_url: null, created_at: '2026-01-01T00:00:00Z', last_login: null, is_active: true,
@@ -36,7 +36,6 @@ test('mise à jour optimiste', () => {
   const u = user()
   assert.deepEqual(withChoice(u, 'flags', 'on', feat()).features.flags, { on: true, source: 'user', override: true, note: null })
   assert.deepEqual(withChoice(u, 'flags', 'default', feat({ default: true })).features.flags, { on: true, source: 'default', override: null, note: null })
-  assert.equal(withChoice(u, 'flags', 'off', feat({ env_forced: true })).features.flags.on, true)
   assert.equal(overridesOf(withChoice(u, 'flags', 'off', feat())), 1)
 })
 

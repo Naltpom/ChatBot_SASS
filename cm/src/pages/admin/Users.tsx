@@ -133,7 +133,6 @@ function Features({ features, onChange, onReload }: { features: AdminFeature[]; 
           <div className="adm-notif-text">
             <span className="row" style={{ gap: 8 }}>
               <span className="strong">{f.label}</span>
-              {f.env_forced && <Pill tone="warn" dot title={t('Interrupteur de secours du serveur')}>{t('Ouverte à tous par le serveur')}</Pill>}
             </span>
             <details className="adm-feat-info">
               <summary className="tiny muted"><Icon name="info" size={14} />{t('Détails')}</summary>
@@ -325,7 +324,6 @@ function UserSheet({ u, features, onChange, onClose }: { u: AdminUser; features:
                 </span>
                 <Seg label={t('Réglage de « {name} »', { name: f.label })} value={c} onChange={v => choose(f, v)}
                      options={[['default', t(defaultLabel(s))], ['on', t('Activé')], ['off', t('Désactivé')]]} />
-                {f.env_forced && <span className="tiny muted">{t('Ouverte à tous par le serveur : le choix s’appliquera quand l’interrupteur sera coupé.')}</span>}
                 {c !== 'default' && (
                   <input key={`${f.key}-${s?.note ?? ''}`} type="text" className="input" maxLength={300} defaultValue={s?.note || ''}
                          placeholder={t('Note (facultative)')} aria-label={t('Note pour « {name} »', { name: f.label })}

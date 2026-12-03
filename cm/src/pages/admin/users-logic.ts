@@ -20,7 +20,7 @@ export function defaultLabel(s: FeatureState | undefined): string {
 }
 
 export const SOURCE_LABEL: Record<FeatureSource, string> = {
-  user: 'Exception', default: 'Réglage global', auto: 'Automatique', env: 'Serveur (secours)',
+  user: 'Exception', default: 'Réglage global', auto: 'Automatique',
 }
 
 /** Après un changement d'exception : la ligne telle qu'on peut la deviner en attendant la réponse de l'API. */
@@ -28,8 +28,7 @@ export function withChoice(u: AdminUser, key: string, c: Choice, f?: AdminFeatur
   const cur = u.features[key]
   const override = enabledOf(c)
   let next: FeatureState
-  if (f?.env_forced) next = { on: true, source: 'env', override, note: cur?.note ?? null }
-  else if (override != null) next = { on: override, source: 'user', override, note: cur?.note ?? null }
+  if (override != null) next = { on: override, source: 'user', override, note: cur?.note ?? null }
   else if (f && f.default != null) next = { on: f.default, source: 'default', override: null, note: cur?.note ?? null }
   else next = { on: cur?.source === 'user' ? false : !!cur?.on, source: 'auto', override: null, note: cur?.note ?? null }
   return { ...u, features: { ...u.features, [key]: next } }
