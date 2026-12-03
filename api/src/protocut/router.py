@@ -403,6 +403,7 @@ def _summary(j: dict) -> dict:
     s = j["source"]
     return {"id": j["id"], "created_at": j["created_at"], "status": j["status"], "step": j["step"], "message": j.get("message"),
             "title": s.get("title") or s.get("url"), "channel": s.get("channel"), "duration": s.get("duration"),
+            "url": s.get("url"), "video_id": s.get("id"),   # pour relier les résultats de recherche à leur projet
             "thumbnail": s.get("thumbnail"), "has_thumb": (store.job_dir(j["id"]) / "thumb.jpg").exists(),
             "clips": len(j.get("clips") or []), "done": sum(1 for c in j.get("clips") or [] if c.get("status") == "done"),
             "progress": _progress(j)}

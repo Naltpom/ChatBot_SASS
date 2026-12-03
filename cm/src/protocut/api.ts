@@ -96,6 +96,7 @@ export interface Job {
 export interface JobSummary {
   id: string; created_at: number; status: JobStatus; step: StepName; message: string | null; title: string | null
   channel: string | null; duration: number | null; thumbnail: string | null; has_thumb: boolean; clips: number; done: number; progress: number
+  url?: string | null; video_id?: string | null
 }
 export interface Segment { s: number; e: number; t: string }
 /** Dépenses de Claude (api/src/protocut/costs.py), en dollars. */
