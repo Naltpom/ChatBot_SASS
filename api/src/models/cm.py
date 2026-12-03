@@ -289,6 +289,15 @@ class CmVideo(Base):
     # STATS_EXPORT : chiffres venus d'un export TikTok Studio (le prochain relevé de l'API les remplace).
     # NULL : chiffres de l'API (jamais écrasés par un export).
     stats_source = Column(String(10), nullable=True)
+    # Boîte de réception (services/cm_inbox.py) : dernière relecture complète des commentaires de cette vidéo, et son
+    # nombre de commentaires (`comments`) à ce moment-là. Une vidéo dont `comments` dépasse les commentaires gardés
+    # par cm est relue, quel que soit son âge, tant que ce nombre a changé depuis (NULL : jamais relue entièrement).
+    inbox_synced_count = Column(BigInteger, nullable=True)
+    inbox_synced_at = Column(DateTime, nullable=True)
+    # Passages en échec de suite sur cette vidéo (erreur de la plateforme propre à elle, les autres vidéos du compte
+    # lues) : au-delà de cm_inbox.MAX_VIDEO_FAILURES, elle est laissée jusqu'au prochain changement de son nombre de
+    # commentaires (une vidéo qui échoue toujours ne bloque pas les autres).
+    inbox_sync_failures = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
 

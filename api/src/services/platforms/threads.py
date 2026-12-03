@@ -389,12 +389,14 @@ class Adapter(PlatformAdapter):
     def inbox_pending_code(self, kind: Optional[str]) -> str:
         return "reconnect_th"
 
-    async def sync_video_comments(self, db, acc, video, token: str) -> int:
-        """Ancienne branche threads de cm_inbox._sync_video : réponses (et réponses aux réponses) d'une publication.
-        Pas de commit."""
+    async def sync_video_comments(self, db, acc, video, token: str, deep: bool = False) -> int:
+        """Ancienne branche threads de cm_inbox._sync_video : réponses (et réponses aux réponses) d'une publication,
+        première page ; `deep` : toutes les pages. Pas de commit."""
         from src.services import cm_inbox
         n = 0
-        for c in await th.conversation(token, video.external_id):
+        conv = await (th.conversation(token, video.external_id, max_items=th.CONVERSATION_MAX) if deep
+                      else th.conversation(token, video.external_id))
+        for c in conv:
             parent = str((c.get("replied_to") or {}).get("id") or "")
             row = await cm_inbox.upsert(db, acc, "threads", _th_item(c), media_id=video.external_id, title=video.title,
                                         url=video.url, parent=parent if parent and parent != video.external_id else None)

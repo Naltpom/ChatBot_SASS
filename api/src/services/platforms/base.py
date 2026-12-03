@@ -397,9 +397,11 @@ class PlatformAdapter(ABC):
         erreur de la plateforme). Défaut : celui d'Instagram (ancienne branche « sinon » de cm_inbox.act)."""
         return "messages_ig" if kind == "private_reply" else "comments_ig"
 
-    async def sync_video_comments(self, db, acc, video, token: str) -> int:
+    async def sync_video_comments(self, db, acc, video, token: str, deep: bool = False) -> int:
         """Commentaires d'une vidéo relus et enregistrés via cm_inbox.upsert (import paresseux) ; rend le nombre
-        d'éléments vus. Pas de commit. Défaut : plateforme sans boîte."""
+        d'éléments vus. Pas de commit. `deep` False (vidéos récentes, webhook) : la première page seulement, 1 appel ;
+        True (vidéos en retard, relecture complète : cm_inbox._read_videos) : toutes les pages et toutes les réponses
+        (cm_inbox.all_replies). Défaut : plateforme sans boîte."""
         raise NotImplementedError(f"{self.name} : pas de boîte de réception")
 
     async def sync_inbox_videos(self, db, acc, videos: list, token: str, force: bool = False) -> int:

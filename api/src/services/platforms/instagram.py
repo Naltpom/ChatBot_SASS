@@ -542,15 +542,23 @@ class Adapter(PlatformAdapter):
         # cm_inbox.act (ancienne branche « sinon ») : identique au défaut de la base, explicite ici.
         return "messages_ig" if kind == "private_reply" else "comments_ig"
 
-    async def sync_video_comments(self, db, acc, video, token: str) -> int:
-        """Branche instagram de cm_inbox._sync_video : commentaires et leurs réponses. Pas de commit."""
+    async def sync_video_comments(self, db, acc, video, token: str, deep: bool = False) -> int:
+        """Branche instagram de cm_inbox._sync_video : commentaires et leurs réponses incluses (première page) ;
+        `deep` : toutes les pages, et toutes les réponses par /{comment-id}/replies quand la liste incluse est
+        tronquée. Pas de commit."""
         from src.services import cm_inbox
         n = 0
         v = video
-        for c in await ig.media_comments(token, v.external_id):
+        comments = await (ig.media_comments(token, v.external_id, max_items=ig.COMMENTS_MAX) if deep
+                          else ig.media_comments(token, v.external_id))
+        for c in comments:
             if await cm_inbox.upsert(db, acc, self.name, c, media_id=v.external_id, title=v.title, url=v.url):
                 n += 1
-            for r in ((c.get("replies") or {}).get("data") or []):
+            replies = (c.get("replies") or {}).get("data") or []
+            if deep and c.get("id") and ig.replies_truncated(c):
+                cid = str(c["id"])
+                replies = await cm_inbox.all_replies(self.name, ig.comment_replies(token, cid), replies, cid)
+            for r in replies:
                 if await cm_inbox.upsert(db, acc, self.name, r, media_id=v.external_id, title=v.title, url=v.url,
                                          parent=c.get("id")):
                     n += 1

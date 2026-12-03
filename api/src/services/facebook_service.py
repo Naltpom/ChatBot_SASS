@@ -56,8 +56,8 @@ PUBLISH_SCOPES = (SCOPE_POSTS, SCOPE_ENGAGEMENT, SCOPE_LIST)
 PAGE_FIELDS = "id,name,username,category,access_token,tasks,picture.type(large){url}"
 VIDEO_FIELDS = ("id,title,description,permalink_url,created_time,length,picture,"
                 "comments.limit(0).summary(true),reactions.limit(0).summary(true)")
-COMMENT_FIELDS = ("id,message,from{id,name},created_time,like_count,is_hidden,"
-                  "comments.limit(50){id,message,from{id,name},created_time,like_count,is_hidden}")
+REPLY_FIELDS = "id,message,from{id,name},created_time,like_count,is_hidden"
+COMMENT_FIELDS = f"{REPLY_FIELDS},comments.limit(50){{{REPLY_FIELDS}}}"
 
 # Reel de Page : 3 à 90 s (au-delà : vidéo classique). Vidéo : MP4 ou MOV, 1 Go par lien. Photo : 10 Mo.
 REEL_MIN_SEC = 3
@@ -376,11 +376,45 @@ async def video_views(page_token: str, video_id: str, reel: bool) -> Optional[in
 # Commentaires et Messenger
 # --------------------------------------------------------------------------
 
-async def object_comments(page_token: str, object_id: str, limit: int = 50) -> list[dict]:
-    body = await _request("GET", _graph(f"/{object_id}/comments"), token=page_token,
-                          params={"fields": COMMENT_FIELDS, "limit": str(limit), "filter": "toplevel",
-                                  "order": "reverse_chronological"})
-    return [c for c in (body.get("data") or []) if isinstance(c, dict)]
+# Boîte de réception : plafonds par publication et par passage (pages de 50).
+COMMENTS_MAX = 1000
+REPLIES_MAX = 200
+
+
+async def _pages(url: str, token: str, params: dict, max_items: Optional[int]) -> list[dict]:
+    """Toutes les pages d'une liste du Graph (curseur `after` tant que `paging.next` existe), `max_items` au plus ;
+    `max_items` None : la première page seulement."""
+    out: list[dict] = []
+    while True:
+        body = await _request("GET", url, token=token, params=params)
+        out += [c for c in (body.get("data") or []) if isinstance(c, dict)]
+        if max_items is None:
+            return out
+        paging = body.get("paging") or {}
+        after = (paging.get("cursors") or {}).get("after")
+        if len(out) >= max_items or not after or not paging.get("next"):
+            return out[:max_items]
+        params = {**params, "after": after}
+
+
+async def object_comments(page_token: str, object_id: str, limit: int = 50,
+                          max_items: Optional[int] = None) -> list[dict]:
+    """Commentaires de premier niveau, avec 50 réponses chacun au plus. Par défaut la première page seulement
+    (publications récentes) ; `max_items` (COMMENTS_MAX) : toutes les pages, `max_items` au plus (relecture complète)."""
+    return await _pages(_graph(f"/{object_id}/comments"), page_token,
+                        {"fields": COMMENT_FIELDS, "limit": str(limit), "filter": "toplevel",
+                         "order": "reverse_chronological"}, max_items)
+
+
+def replies_truncated(comment: dict) -> bool:
+    """Les réponses incluses (comments.limit(50)) ne sont qu'une partie : lien de page suivante."""
+    return bool((((comment.get("comments") or {}).get("paging")) or {}).get("next"))
+
+
+async def comment_replies(page_token: str, comment_id: str, max_items: int = REPLIES_MAX) -> list[dict]:
+    """Toutes les réponses d'un commentaire (/{comment-id}/comments, toutes les pages, `max_items` au plus)."""
+    return await _pages(_graph(f"/{comment_id}/comments"), page_token,
+                        {"fields": REPLY_FIELDS, "limit": "50", "order": "chronological"}, max_items)
 
 
 async def reply_comment(page_token: str, comment_id: str, text: str) -> str:

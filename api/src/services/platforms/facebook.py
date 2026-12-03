@@ -302,16 +302,23 @@ class Adapter(PlatformAdapter):
         # cm_inbox.act : même code pour reply / hide / private_reply et pour une erreur de permission.
         return "reconnect_fb"
 
-    async def sync_video_comments(self, db, acc, video, token: str) -> int:
-        """Ancienne branche facebook de cm_inbox._sync_video : commentaires d'une publication et leurs réponses
-        (un niveau). Pas de commit."""
+    async def sync_video_comments(self, db, acc, video, token: str, deep: bool = False) -> int:
+        """Ancienne branche facebook de cm_inbox._sync_video : commentaires d'une publication et leurs réponses (un
+        niveau, 50 au plus) ; `deep` : toutes les pages, et toutes les réponses quand la liste incluse est tronquée.
+        Pas de commit."""
         from src.services import cm_inbox
         n = 0
-        for c in await fb.object_comments(token, video.external_id):
+        comments = await (fb.object_comments(token, video.external_id, max_items=fb.COMMENTS_MAX) if deep
+                          else fb.object_comments(token, video.external_id))
+        for c in comments:
             if await cm_inbox.upsert(db, acc, "facebook", _fb_item(c), media_id=video.external_id, title=video.title,
                                      url=video.url):
                 n += 1
-            for r in ((c.get("comments") or {}).get("data") or []):
+            replies = (c.get("comments") or {}).get("data") or []
+            if deep and c.get("id") and fb.replies_truncated(c):          # plus de 50 réponses : toutes, à part
+                cid = str(c["id"])
+                replies = await cm_inbox.all_replies("facebook", fb.comment_replies(token, cid), replies, cid)
+            for r in replies:
                 if await cm_inbox.upsert(db, acc, "facebook", _fb_item(r), media_id=video.external_id,
                                          title=video.title, url=video.url, parent=c.get("id")):
                     n += 1

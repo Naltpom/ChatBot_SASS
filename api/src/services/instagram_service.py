@@ -50,8 +50,15 @@ SCOPES = f"{SCOPE_BASIC},{SCOPE_PUBLISH},{SCOPE_INSIGHTS}"
 SCOPE_COMMENTS = "instagram_business_manage_comments"
 SCOPE_MESSAGES = "instagram_business_manage_messages"
 EXTRA_KNOWN = (SCOPE_COMMENTS, SCOPE_MESSAGES)
-COMMENT_FIELDS = ("id,text,username,from{id,username},timestamp,like_count,"
-                  "replies{id,text,username,from{id,username},timestamp,like_count}")
+REPLY_FIELDS = "id,text,username,from{id,username},timestamp,like_count"
+COMMENT_FIELDS = f"id,text,username,from{{id,username}},timestamp,like_count,replies{{{REPLY_FIELDS}}}"
+# Boîte de réception : plafonds par vidéo et par passage (pages de 50 ; le passage suivant reprend la vidéo si son
+# nombre de commentaires reste au-dessus de celui de cm, services/cm_inbox.py).
+COMMENTS_MAX = 1000
+REPLIES_MAX = 200
+# Réponses incluses dans un commentaire : Instagram en donne une page ; au-delà (lien `paging.next`, ou page pleine),
+# elles sont relues par /{comment-id}/replies.
+EMBEDDED_REPLIES_PAGE = 25
 
 
 def missing_scopes(acc) -> list[str]:
@@ -751,10 +758,40 @@ def parse_signed_request(signed: str) -> Optional[dict]:
 # Commentaires et messages (permissions manage_comments / manage_messages)
 # --------------------------------------------------------------------------
 
-async def media_comments(token: str, media_id: str, limit: int = 50) -> list[dict]:
-    body = await _request("GET", _graph(f"/{media_id}/comments"), token=token,
-                          params={"fields": COMMENT_FIELDS, "limit": str(limit)})
-    return [c for c in (body.get("data") or []) if isinstance(c, dict)]
+async def _pages(url: str, token: str, params: dict, max_items: Optional[int]) -> list[dict]:
+    """Toutes les pages d'une liste du Graph (curseur `after` tant que `paging.next` existe), `max_items` au plus ;
+    `max_items` None : la première page seulement."""
+    out: list[dict] = []
+    while True:
+        body = await _request("GET", url, token=token, params=params)
+        out += [c for c in (body.get("data") or []) if isinstance(c, dict)]
+        if max_items is None:
+            return out
+        paging = body.get("paging") or {}
+        after = (paging.get("cursors") or {}).get("after")
+        if len(out) >= max_items or not after or not paging.get("next"):
+            return out[:max_items]
+        params = {**params, "after": after}
+
+
+async def media_comments(token: str, media_id: str, limit: int = 50, max_items: Optional[int] = None) -> list[dict]:
+    """Commentaires d'un média, avec la première page de leurs réponses. Par défaut la première page (`limit`)
+    seulement : vidéos récentes relues à chaque passage et à chaque webhook, 1 appel par vidéo ; `max_items`
+    (COMMENTS_MAX) : toutes les pages, `max_items` au plus (relecture complète, services/cm_inbox._read_videos)."""
+    return await _pages(_graph(f"/{media_id}/comments"), token, {"fields": COMMENT_FIELDS, "limit": str(limit)},
+                        max_items)
+
+
+def replies_truncated(comment: dict) -> bool:
+    """Les réponses incluses dans le commentaire ne sont qu'une partie : lien de page suivante, ou page pleine."""
+    rep = comment.get("replies") or {}
+    return bool((rep.get("paging") or {}).get("next")) or len(rep.get("data") or []) >= EMBEDDED_REPLIES_PAGE
+
+
+async def comment_replies(token: str, comment_id: str, limit: int = 50, max_items: int = REPLIES_MAX) -> list[dict]:
+    """Toutes les réponses d'un commentaire (/{comment-id}/replies, toutes les pages, `max_items` au plus)."""
+    return await _pages(_graph(f"/{comment_id}/replies"), token, {"fields": REPLY_FIELDS, "limit": str(limit)},
+                        max_items)
 
 
 async def reply_comment(token: str, comment_id: str, text: str) -> str:
