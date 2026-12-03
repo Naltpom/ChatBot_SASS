@@ -44,12 +44,26 @@ function loadFilters(): Filters {
 type Pick = { kind: 'url'; url: string; item?: SearchItem } | { kind: 'file'; file: File }
 
 type Current = { kind: 'theme'; id: string } | { kind: 'search'; q: string }
+const CURRENT_KEY = 'pc.current'
+function loadCurrent(): Current {
+  try { const c = JSON.parse(localStorage.getItem(CURRENT_KEY) || 'null'); if (c && (c.kind === 'theme' || (c.kind === 'search' && c.q))) return c } catch { /* privé */ }
+  return { kind: 'theme', id: 'trend' }
+}
+/** Identifiant d'une vidéo YouTube dans un lien (watch, youtu.be, shorts), pour relier un résultat à son projet. */
+const videoKey = (url?: string | null, id?: string | null) => id || (url || '').match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{6,})/)?.[1] || url || ''
 
 function NewTab() {
   const run = useAdmin()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => { const c = loadCurrent(); return c.kind === 'search' ? c.q : '' })
   const [f, setF] = useState(loadFilters)
-  const [current, setCurrent] = useState<Current>({ kind: 'theme', id: 'trend' })
+  // Dernière liste ouverte (thème ou recherche) : on la retrouve en revenant d'un projet.
+  const [current, setCurrent] = useState<Current>(loadCurrent)
+  useEffect(() => { try { localStorage.setItem(CURRENT_KEY, JSON.stringify(current)) } catch { /* privé */ } }, [current])
+  // Vidéos qui ont déjà un projet : signalées dans les résultats (le projet supprimé, la marque disparaît).
+  const [projects, setProjects] = useState<Map<string, JobSummary>>(new Map())
+  useEffect(() => {
+    run(api.listJobs).then(r => setProjects(new Map(r.items.filter(j => j.url || j.video_id).map(j => [videoKey(j.url, j.video_id), j])))).catch(() => {})
+  }, [run])
   const [items, setItems] = useState<SearchItem[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
@@ -135,8 +149,10 @@ function NewTab() {
       {loading && <div className="pc-results"><Skeleton h={92} n={5} /></div>}
       {!loading && items && (items.length
         ? <ul className="pc-results" aria-label="Résultats">
-            {items.map(it => (
-              <li key={it.id}>
+            {items.map(it => {
+              const job = projects.get(videoKey(it.url, it.id))
+              return (
+              <li key={it.id} className="pc-result-li">
                 <button type="button" className="pc-result" onClick={() => setPick({ kind: 'url', url: it.url, item: it })}>
                   <span className="pc-result-img"><img src={it.thumbnail} alt="" loading="lazy" />{it.duration != null && <span className="pc-dur">{fmtTime(it.duration)}</span>}</span>
                   <span className="col" style={{ gap: 4, minWidth: 0, textAlign: 'left' }}>
@@ -146,8 +162,14 @@ function NewTab() {
                       {it.license && isTrend && <span className="pc-cc">CC</span>}</span>
                   </span>
                 </button>
+                {job && (
+                  <Link className="pc-has-job tiny" to={`/admin/proto-cut/${job.id}`}>
+                    <Icon name="layers" size={13} />Déjà un projet · {(STATUS_PILL[job.status] || [job.status])[0]}{job.done ? ` · ${job.done} clip${job.done > 1 ? 's' : ''}` : ''} · ouvrir
+                  </Link>
+                )}
               </li>
-            ))}
+              )
+            })}
           </ul>
         : <Msg>Aucun résultat{!isTrend && f.cc ? ' en Creative Commons : retirez ce filtre ou élargissez la date.' : '.'}</Msg>)}
       {pick && <StartSheet pick={pick} onClose={() => setPick(null)} />}
