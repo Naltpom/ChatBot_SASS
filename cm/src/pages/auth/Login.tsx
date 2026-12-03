@@ -14,15 +14,18 @@ import AuthLayout from './AuthLayout'
 import { PasswordInput } from './fields'
 import { TwoFactor } from './TwoFactor'
 import { t } from '../../i18n'
+import { track } from '../../analytics'
 
 export { TwoFactor }
 
 export function useAuthDone() {
   const { refresh } = useSession()
   const [challenge, setChallenge] = useState<TwoFAChallenge | null>(null)
-  const done = async (r: unknown) => {
+  /** `methode` : pour la mesure d'audience (connexion réussie), absente après une inscription (comptée à part). */
+  const done = async (r: unknown, methode?: 'email' | 'google' | 'cle') => {
     const c = r as Partial<TwoFAChallenge>
     if (c?.twofa_required && c.challenge) { setChallenge(c as TwoFAChallenge); return }
+    if (methode) track('connexion', { methode })
     allowGoogleAuto()
     await refresh()          // la route /connexion renvoie alors vers ?suite=
   }
@@ -51,7 +54,7 @@ export default function Login() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true)
-    try { await done(await login(email.trim(), password)) }
+    try { await done(await login(email.trim(), password), 'email') }
     catch (e) {
       const ae = e as ApiError
       setErr(ae.status === 401 ? t('E-mail ou mot de passe incorrect.') : ae.status === 429 ? t('Trop d’essais : patientez quelques minutes.') : ae.message)
@@ -59,7 +62,7 @@ export default function Login() {
   }
   const withKey = async () => {
     setKeyErr(''); setKeyBusy(true)
-    try { const me = await passwordlessLogin(); if (me) await done(me) }
+    try { const me = await passwordlessLogin(); if (me) await done(me, 'cle') }
     catch (e) {
       const ae = e as ApiError
       setKeyErr(ae.status === 401 ? t('Clé d’accès non reconnue. Connectez-vous avec votre e-mail, puis ajoutez une clé dans Réglages → Sécurité et connexion.')
@@ -79,7 +82,7 @@ export default function Login() {
           {(googleClientId || passkeysSupported()) && (
             <>
               <div className="col" style={{ gap: 10 }}>
-                {googleClientId && <GoogleButton clientId={googleClientId} onResult={done} text="continue_with" oneTap />}
+                {googleClientId && <GoogleButton clientId={googleClientId} onResult={r => done(r, 'google')} text="continue_with" oneTap />}
                 {passkeysSupported() && (
                   <button type="button" className="btn btn-lg btn-block" disabled={keyBusy} onClick={withKey}>
                     <Icon name="shield" />{keyBusy ? t('Vérification…') : t('Se connecter avec une clé d’accès')}

@@ -10,6 +10,7 @@ import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
 import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, platformsWhere, type PlatformWith, type PostKind } from './core/platforms.ts'
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
+import { cleanPath, track } from './analytics'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
@@ -204,9 +205,11 @@ export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ bo
       headers: { ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang(), ...(init?.headers || {}) },
     })
   } catch {
+    track('erreur_api', { chemin: cleanPath(path), statut: 0 })
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
   }
   if (res.status === 401 && !isAuthFlow(path)) sessionLost?.()
+  if (res.status >= 500) track('erreur_api', { chemin: cleanPath(path), statut: res.status })
   if (!res.ok) {
     // Bêta privée ou maintenance (services/cm_launch.py) : la session relit l'état et affiche la bonne page.
     const access = res.headers.get('X-Cm-Access')
@@ -491,12 +494,17 @@ export async function putPart(postId: number, index: number, bytes: Blob, item?:
 /** Plateformes de Meta connectées par /api/cm/{plateforme}/... (les autres : /api/{plateforme}/...) : registre commun. */
 export const META_PLATFORMS: Platform[] = platformsWhere(d => d.oauth === 'meta')
 export const startOAuth = (platform: Platform, org: number | null, opts: { commentsTest?: boolean } = {}) =>
-  send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'), platformDef(platform).oauth === 'meta' ? { org_id: org }
-    : { org_id: org, app: 'cm', ...(opts.commentsTest ? { comments_test: true } : {}) })
+  (track('compte_connexion_debut', { plateforme: platform }), send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'), platformDef(platform).oauth === 'meta' ? { org_id: org }
+    : { org_id: org, app: 'cm', ...(opts.commentsTest ? { comments_test: true } : {}) }))
 /** Pas pour une plateforme à choix de Pages (`pagePicker`, Facebook) : son échange ne connecte rien, il rend les Pages
  *  à choisir (exchangeFacebook, `selection` valable 15 min, une fois). */
 export const exchangeOAuth = (platform: Platform, code: string, state: string) =>
-  send<{ account: unknown; org_id: number | null }>('POST', oauthPath(platform, 'exchange'), { code, state })
+  connectTracked(platform, send<{ account: unknown; org_id: number | null }>('POST', oauthPath(platform, 'exchange'), { code, state }))
+/** Mesure d'audience : réseau connecté, ou l'échec (statut et code seulement, jamais le message). */
+function connectTracked<T>(platform: Platform, p: Promise<T>): Promise<T> {
+  return p.then(r => { track('compte_connecte', { plateforme: platform }); return r },
+    e => { track('compte_connexion_echec', { plateforme: platform, statut: (e as ApiError)?.status ?? null, code: (e as ApiError)?.data?.code ?? null }); throw e })
+}
 export interface FacebookPageChoice {
   id: string; name: string; username: string | null; category: string | null; picture_url: string | null
   tasks: string[]; can_publish: boolean; connected: boolean; account_id: number | null
@@ -505,7 +513,7 @@ export interface FacebookRefused { id: string; name: string | null; message: str
 export const exchangeFacebook = (code: string, state: string) =>
   send<{ selection: string; pages: FacebookPageChoice[]; missing_scopes: string[] }>('POST', '/api/cm/facebook/oauth/exchange', { code, state })
 export const connectFacebookPages = (selection: string, page_ids: string[]) =>
-  send<{ accounts: Account[]; refused: FacebookRefused[]; org_id: number | null }>('POST', '/api/cm/facebook/pages/connect', { selection, page_ids })
+  connectTracked('facebook', send<{ accounts: Account[]; refused: FacebookRefused[]; org_id: number | null }>('POST', '/api/cm/facebook/pages/connect', { selection, page_ids }))
 export const addRoutineAccount = (org: number | null, username: string) =>
   send<Account>('POST', '/api/cm/instagram/routine-accounts', { org_id: org, username })
 export const disconnect = (org: number | null, a: Account) => {
@@ -698,6 +706,7 @@ export const refreshUnread = () => { if (typeof window !== 'undefined') window.d
 export const syncInbox = (org: number | null) => send<{ comments: number; notices: string[] }>('POST', `/api/cm/inbox/sync${q(org)}`)
 export const commentAction = (org: number | null, id: number, action: 'reply' | 'hide' | 'private-reply' | 'ignore' | 'contacted' | 'reopen', text?: string) =>
   send<Comment>('POST', `/api/cm/comments/${id}/${action}${q(org)}`, text ? { text } : undefined)
+    .then(r => { track('commentaire_action', { action }); if (action === 'reply' || action === 'private-reply') track('commentaire_repondu', { prive: action === 'private-reply' }); return r })
 export const getKeyword = (s: ScopeArg, word: string) => call<Comment[]>(`/api/cm/inbox/keyword${q(s, { word })}`)
 export const getRulePeople = (org: number | null, rule_id: number) => call<Comment[]>(`/api/cm/inbox/keyword${q(org, { rule_id })}`)
 // Réponses automatiques par mot-clé : variantes tirées au hasard, une fois par personne ; comptes et groupes visés toujours choisis.

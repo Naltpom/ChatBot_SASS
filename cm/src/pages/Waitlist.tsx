@@ -1,6 +1,7 @@
 // Liste d'attente de la bêta privée (CM_APP_AVAILABLE=false, services/cm_launch.py) : ce que voit une personne
 // connectée qui n'a pas encore l'accès. La place est réservée dès l'arrivée (numéro côté API), mais le ticket ne
-// s'affiche qu'une fois le questionnaire finalisé : intro animée (« Salut Camille, tu es la 1 244ᵉ personne »), puis
+// s'affiche qu'une fois le questionnaire finalisé : intro animée en mode story (« Salut Camille. Tu as une minute ? », passe
+// seule à la suite), puis
 // une question par écran (logique : waitlist-wizard.ts), passage automatique sur les choix uniques, brouillon
 // enregistré à chaque étape (reprise au même endroit, progression visible dans /admin/beta), et enfin le ticket doré
 // avec le récap modifiable. Sans finalisation, l'API relance par e-mail une semaine après l'inscription.
@@ -19,6 +20,7 @@ import { otherChapoteApps, waitlistFirstName } from '../waitlist-logic'
 import { countTone, FLOW, greetName, networkTarget, progress, resumeScreen, STEP_DONE, validHandle, type Screen } from './waitlist-wizard'
 import { Chrono, clock, countdown, remarks } from './waitlist-chrono'
 import { play, primeAudio, setSoundOn, soundOn } from './waitlist-sfx'
+import { track } from '../analytics'
 import '../launch.css'
 
 type View = Screen | 'ticket' | 'name'
@@ -154,81 +156,96 @@ function Sparks({ n = 10, className = '' }: { n?: number; className?: string }) 
   ))}</span>
 }
 
-/* — Intro — */
-function Intro({ name, setName, askName, position, onGo, from }: {
-  name: string; setName: (v: string) => void; askName: boolean; position: number | null; onGo: () => void
-  /** Compte Chapote venu d'une autre app (chapote.fr, music) : pas encore membre de CM, il rejoint la bêta. */
-  from: string[]
-}) {
+/* — Intro, en mode story : barre qui se remplit en haut, puis la 1re question arrive seule. Toucher (ou Entrée, Espace,
+   →) passe tout de suite, doigt appuyé met en pause, comme une story ; aussi en pause onglet caché ou menu ouvert.
+   Texte réduit au strict minimum (03/12/2026). Plus de bouton « C'est parti » ni de champ prénom ici (beaucoup quittaient la page sur ce clic, 03/12/2026) : sans
+   prénom connu (inscription par e-mail), il est demandé à la fin, pour le ticket.
+   Compte Chapote venu d'une autre app (`from` : chapote.fr, music), pas encore membre de CM : rejoindre la bêta reste un
+   choix, donc pas de story ici, une phrase et le bouton « Rejoindre la bêta ». — */
+const STORY_MS = 3500                      // 2 lignes à lire : « Salut Kiwi. Tu as une minute ? »
+const HOLD_MS = 220                       // au-delà, le doigt posé est une pause, pas un toucher
+type GoAction = 'auto' | 'toucher' | 'clavier' | 'lien'
+function Intro({ name, hold, onGo, from }: { name: string; hold: boolean; onGo: (action: GoAction) => void; from: string[] }) {
   const [skip, setSkip] = useState(false)
-  const count = useCountUp(position || 0, !!position && !skip)
+  const [held, setHeld] = useState(false)
+  const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden')
+  const press = useRef<{ at: number; timer: number } | null>(null)
   const first = greetName(name)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const goRef = useRef(onGo)
+  goRef.current = onGo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || e.isComposing) return
-      if (document.activeElement === inputRef.current || (document.activeElement as HTMLElement)?.tagName === 'BUTTON') return
-      e.preventDefault(); onGo()
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !['Enter', ' ', 'ArrowRight'].includes(e.key)) return
+      const el = document.activeElement as HTMLElement | null
+      if (el && el !== document.body && !el.closest('.wz-intro')) return     // bouton de l'en-tête (son, déconnexion)
+      e.preventDefault(); goRef.current('clavier')
     }
+    const vis = () => setHidden(document.visibilityState === 'hidden')
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onGo])
-  useEffect(() => { if (askName) { const h = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 900); return () => window.clearTimeout(h) } }, [askName])
-  // Bande-son de l'intro, calée sur les animations : souffle sous les lettres, coup sourd au prénom, tics du compteur,
-  // « ding » avec les étincelles. Rien si l'intro est passée d'un clic ou si l'appareil demande moins d'animations.
+    document.addEventListener('visibilitychange', vis)
+    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', vis) }
+  }, [])
+  useEffect(() => () => { if (press.current) window.clearTimeout(press.current.timer) }, [])
+  // Bande-son de l'intro, calée sur les animations : souffle sous les lettres, coup sourd au prénom. Rien si l'appareil
+  // demande moins d'animations. (Le numéro dans la bêta n'est plus ici mais sur le ticket, une fois la demande finie.)
   const skipRef = useRef(false)
   skipRef.current = skip
   useEffect(() => {
     if (reducedMotion()) return
     const at = (ms: number, fn: () => void) => window.setTimeout(() => { if (!skipRef.current) fn() }, ms)
-    const hs = [at(80, () => play('rise')), at(!askName && first ? 470 : 300, () => play('thump'))]
-    if (position) {
-      // Le compteur défile de 650 ms à 1 950 ms en ralentissant : des tics de plus en plus espacés.
-      for (let i = 0; i < 14; i++) hs.push(at(650 + 1300 * (1 - Math.pow(1 - i / 14, 1 / 3)), () => play('tick')))
-      hs.push(at(1960, () => play('ding')))
-    }
+    const hs = [at(80, () => play('rise')), at(first ? 470 : 300, () => play('thump'))]
     return () => hs.forEach(h => window.clearTimeout(h))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const down = (e: React.PointerEvent) => {
+    if (e.button > 0) return
+    if (press.current) window.clearTimeout(press.current.timer)
+    press.current = { at: performance.now(), timer: window.setTimeout(() => { setHeld(true); setSkip(true) }, HOLD_MS) }
+  }
+  const up = () => {
+    const p = press.current
+    if (!p) return
+    press.current = null
+    window.clearTimeout(p.timer)
+    if (performance.now() - p.at < HOLD_MS) goRef.current('toucher')   // un toucher : la suite
+    else setHeld(false)                                       // fin de la pause
+  }
+  const cancel = () => { if (press.current) { window.clearTimeout(press.current.timer); press.current = null } setHeld(false) }
+  const paused = held || hidden || hold
+  const story = from.length === 0
+
   return (
-    <section className={`wz-intro${skip ? ' wz-skip' : ''}`} aria-labelledby="wz-hello" onPointerDown={() => setSkip(true)}>
+    <section className={`wz-intro${story ? ' wz-story' : ''}${skip ? ' wz-skip' : ''}${paused ? ' paused' : ''}`} aria-labelledby="wz-hello"
+             {...(story ? { onPointerDown: down, onPointerUp: up, onPointerCancel: cancel, onPointerLeave: cancel, onContextMenu: (e: React.MouseEvent) => e.preventDefault() } : {})}>
       <div className="wz-orbs" aria-hidden="true"><i /><i /><i /><span className="wz-floor" /></div>
+      {story && (
+        <div className="wz-story-bar" aria-hidden="true">
+          <i style={{ animationDuration: `${STORY_MS}ms` }} onAnimationEnd={e => { if (e.target === e.currentTarget) goRef.current('auto') }} />
+        </div>
+      )}
       <div className="wz-intro-in">
         <p className="wz-rise lw-eyebrow wz-eyebrow" style={{ '--d': '0ms' } as React.CSSProperties}><i aria-hidden="true" />{t('Bêta privée · Chapote CM')}</p>
         <h1 id="wz-hello" className="wz-hello">
-          <span className="wz-hi" aria-label={askName ? t('Salut !') : t('Salut')}><Letters text={askName ? t('Salut !') : t('Salut')} from={100} /></span>{' '}
-          {!askName && first && <span className="wz-name" style={{ '--d': '420ms' } as React.CSSProperties}>{first}.</span>}
+          <span className="wz-hi" aria-label={first ? t('Salut') : t('Salut !')}><Letters text={first ? t('Salut') : t('Salut !')} from={100} /></span>{' '}
+          {first && <span className="wz-name" style={{ '--d': '420ms' } as React.CSSProperties}>{first}.</span>}
         </h1>
-        {position ? (
-          <p className="wz-rise wz-count" style={{ '--d': '520ms' } as React.CSSProperties}>
-            {t('Tu es la')} <b className="wz-num">{numFmt(count)}<sup>{getLang() === 'en' ? ordinal(count) : count === 1 ? 're' : 'e'}</sup>{!skip && <Sparks n={12} className="intro" />}</b> {t('personne à rejoindre la bêta.')}
-          </p>
-        ) : null}
-        {from.length > 0 && (
-          <p className="wz-rise wz-sub wz-from" style={{ '--d': '760ms' } as React.CSSProperties}>
-            {t('Ton compte Chapote ({apps}) marche aussi ici. Chapote CM est en bêta privée : rejoins-la pour y avoir accès.', { apps: from.join(', ') })}
-          </p>
+        <p className="wz-rise wz-count" style={{ '--d': '520ms' } as React.CSSProperties}>{t('Tu as une minute ?')}</p>
+        {story ? (
+          <button type="button" className="wz-rise wz-story-skip" style={{ '--d': '900ms' } as React.CSSProperties}
+                  onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={() => goRef.current('lien')}>
+            <span className="wz-story-touch">{t('Touche l’écran pour passer')}</span>
+            <span className="wz-story-click">{t('Passer')}</span>
+            <Arrow />
+          </button>
+        ) : (
+          <>
+            <p className="wz-rise wz-from" style={{ '--d': '760ms' } as React.CSSProperties}>
+              {t('Ton compte Chapote ({apps}) marche aussi ici. Chapote CM est en bêta privée : rejoins-la pour y avoir accès.', { apps: from.join(', ') })}
+            </p>
+            <button type="button" className="wz-rise btn btn-primary btn-lg wz-join" style={{ '--d': '1000ms' } as React.CSSProperties}
+                    onClick={() => goRef.current('lien')}>{t('Rejoindre la bêta')}<Arrow /></button>
+          </>
         )}
-        <p className="wz-rise wz-sub" style={{ '--d': '900ms' } as React.CSSProperties}>
-          {t('Quelques petites questions, une minute chrono')}<sup className="wz-star">*</sup>{t(', et ton ticket est à toi.')}
-          <small className="wz-star-note">{t('* Si tu es rapide. Sinon deux, trois…')}</small>
-        </p>
-        {askName && (
-          <label className="wz-rise wz-ask" htmlFor="wz-name" style={{ '--d': '1050ms' } as React.CSSProperties}>
-            <span>{t('Comment tu t’appelles ?')}</span>
-            <input id="wz-name" ref={inputRef} className="input" value={name} onChange={e => setName(e.target.value)} maxLength={80}
-                   autoComplete="given-name" placeholder={t('Ton prénom')} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onGo() } }} />
-          </label>
-        )}
-        <div className="wz-rise wz-go" style={{ '--d': askName ? '1200ms' : '1150ms' } as React.CSSProperties}>
-          <button type="button" className="btn btn-primary btn-lg" onClick={onGo}>{from.length ? t('Rejoindre la bêta') : t('C’est parti')}<Arrow /></button>
-          <small>{t('ou appuie sur Entrée')}</small>
-        </div>
-        <ol className="wz-rise wz-mini" style={{ '--d': '1300ms' } as React.CSSProperties} aria-label={t('Étapes')}>
-          <li className="done"><Tick />{t('Compte créé')}</li>
-          <li>{t('Questionnaire')}</li>
-          <li>{t('Ton ticket')}</li>
-        </ol>
       </div>
     </section>
   )
@@ -394,7 +411,7 @@ export default function Waitlist() {
       await refresh()                                  // prénom du compte, numéro et date relus
       const first = !filled && !editing
       setFurthest(STEP_DONE); setEditing(false); setView('ticket'); setDir('fwd')
-      if (first) { setCelebrate(true); play('chime') } else setSaved(true)
+      if (first) { setCelebrate(true); play('chime'); track('liste_attente_ticket', { prenom_a_la_fin: view === 'name' }) } else setSaved(true)
       window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' })
     } catch (e) {
       setErr((e as ApiError).message || t('L’enregistrement n’a pas marché. Réessaie.'))
@@ -421,8 +438,13 @@ export default function Waitlist() {
     if (view === 'ticket') return
     if (editing) { await finalize(x); return }
     if (view === 'name') return
+    track('liste_attente_question', { ecran: view })
     const i = FLOW.indexOf(view)
-    if (view === 'message') { await finalize(x); return }
+    if (view === 'message') {
+      // Inscription par e-mail : le prénom, demandé ici plutôt que dans l'intro, va sur le ticket.
+      if (askName && !name.trim()) { persist(x, i).catch(() => undefined); goTo('name'); return }
+      await finalize(x); return
+    }
     const p = persist(x, i + 1)
     if (view === 'networks') {
       // Pseudos : on attend la réponse de l'API (pseudo refusé = on reste sur l'écran).
@@ -437,6 +459,7 @@ export default function Waitlist() {
       if (snap.current) { setD(snap.current.d); setName(snap.current.name) }   // modification abandonnée
       setEditing(false); goTo('ticket', true); return
     }
+    if (view === 'name') { goTo('message', true); return }
     const i = FLOW.indexOf(view as Screen)
     if (i > 0) goTo(FLOW[i - 1], true)
   }
@@ -489,9 +512,10 @@ export default function Waitlist() {
     } catch (x) { setErr((x as ApiError).message) }
   }
 
-  const startWizard = async () => {
+  const startWizard = async (action: GoAction) => {
     if (lock.current) return
     lock.current = true
+    track('liste_attente_intro', { action })
     persist(d, Math.max(1, furthest)).catch(() => undefined)
     goTo(resumeScreen(Math.max(1, furthest)))
   }
@@ -534,7 +558,7 @@ export default function Waitlist() {
     return true
   }
 
-  const pct = progress(view === 'name' ? 'ticket' : view as Screen | 'ticket')
+  const pct = view === 'name' ? (editing ? 100 : 95) : progress(view as Screen | 'ticket')   // prénom demandé à la fin : juste avant le ticket
   const [shownPct, setShownPct] = useState(0)
   useEffect(() => { const h = window.setTimeout(() => setShownPct(pct), 60); return () => window.clearTimeout(h) }, [pct])
   const qIndex = FLOW.indexOf(view as Screen)
@@ -590,7 +614,7 @@ export default function Waitlist() {
     return (
       <div className="lw wz wz-dark">
         {Top}
-        <Intro name={name} setName={setName} askName={askName} position={position} onGo={startWizard} from={otherChapoteApps(me)} />
+        <Intro name={name} hold={menu} onGo={startWizard} from={otherChapoteApps(me)} />
       </div>
     )
   }
@@ -604,7 +628,8 @@ export default function Waitlist() {
     : view === 'price' ? (d.price ? t('Suivant') : null)
     : view === 'networks' ? (nets.length ? t('Suivant') : t('Passer cette étape'))
     : view === 'tests' ? ((d.android || d.ios) ? t('Suivant') : t('Non merci, suivant'))
-    : view === 'message' ? t('Finaliser ma demande') : null
+    : view === 'message' ? (askName && !name.trim() ? t('Suivant') : t('Finaliser ma demande'))
+    : view === 'name' ? t('Finaliser ma demande') : null
   const ctaGo = () => {
     if (view === 'name') { void finalize(d); return }
     if (view === 'networks' && !checkNets()) return
@@ -631,7 +656,7 @@ export default function Waitlist() {
   let body: ReactNode = null
   if (view === 'name') {
     body = <>
-      <h1 id="wz-q" className="wz-q"><Words text={t('Ton prénom')} /></h1>
+      <h1 id="wz-q" className="wz-q"><Words text={editing ? t('Ton prénom') : t('Quel prénom sur ton ticket ?')} /></h1>
       <p className="wz-hint">{t('Affiché sur ton ticket, et dans mes e-mails.')}</p>
       <input className="input wz-big-input" value={name} onChange={e => setName(e.target.value)} maxLength={80} autoComplete="given-name"
              placeholder={t('Ex. Camille')} aria-labelledby="wz-q" autoFocus onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void finalize(d) } }} />
@@ -748,6 +773,11 @@ export default function Waitlist() {
             <section className="lw-hero" aria-labelledby="lw-title">
               <p className="lw-eyebrow"><i aria-hidden="true" />{t('Bêta privée')}</p>
               <h1 id="lw-title"><Words text={first ? t('C’est validé, {name} !', { name: first }) : t('C’est validé !')} /></h1>
+              {position ? (
+                <p className="wz-rank">
+                  {t('Tu es la')} <b>{numFmt(celebrate ? ticketN : position)}<sup>{getLang() === 'en' ? ordinal(celebrate ? ticketN : position) : position === 1 ? 're' : 'e'}</sup></b> {t('personne à rejoindre la bêta.')}
+                </p>
+              ) : null}
               <p className="lw-lead">{t('J’ouvre la bêta par petits groupes, pour écouter chaque retour. Tu reçois un e-mail dès que ton accès est prêt.')}</p>
 
               <div className={`wz-ticket${celebrate ? ' wz-drop' : ''}`} aria-label={t('Ton ticket')}>
@@ -820,7 +850,7 @@ export default function Waitlist() {
       <main className="lw-main wz-main">
         <div className="lw-col wz-col">
           <div className="wz-top">
-            {(editing || qIndex > 1) ? (
+            {(editing || qIndex > 1 || view === 'name') ? (
               <button type="button" className="wz-back" onClick={prev} disabled={busy}>
                 <span aria-hidden="true">‹</span>{editing ? t('Retour au ticket') : t('Retour')}
               </button>
@@ -862,7 +892,7 @@ export default function Waitlist() {
       {ctaLabel && (
         <div className="wz-cta" key={`${view}-${ctaLabel}`}>
           <div className="wz-cta-in">
-            <button type="button" className={`btn btn-lg wz-cta-btn${view === 'networks' && !nets.length && !editing ? ' soft' : ' btn-primary'}${view === 'message' && !editing ? ' final' : ''}`}
+            <button type="button" className={`btn btn-lg wz-cta-btn${view === 'networks' && !nets.length && !editing ? ' soft' : ' btn-primary'}${(view === 'message' && !(askName && !name.trim())) || view === 'name' ? (editing ? '' : ' final') : ''}`}
                     disabled={busy} onClick={ctaGo}>
               {busy ? <><span className="spin" aria-hidden="true" />{t('Enregistrement…')}</> : <>{ctaLabel}<Arrow /></>}
             </button>

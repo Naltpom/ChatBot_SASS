@@ -17,6 +17,7 @@ import { agentBadge, commentActions, personalize, STATUS_DONE, type CommentActio
 import { ActionMenu, Thumb, type MenuItem } from './parts'
 import { showDialog } from '../../ui/dialog'
 import { t } from '../../lib/i18n'
+import { track } from '../../lib/analytics'
 
 export function CommentCard({ c, onChanged, canEdit, template }:
   { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string }) {
@@ -137,7 +138,12 @@ export function CommentCard({ c, onChanged, canEdit, template }:
             <Row style={{ justifyContent: 'flex-end' }}>
               <Button small kind="ghost" title={t('Annuler')} onPress={() => setMode(null)} />
               <Button small kind="primary" title={mode === 'reply' ? t('Publier') : t('Envoyer en privé')} disabled={!text.trim()} loading={busy}
-                onPress={() => run(() => commentAction(org, c.id, mode === 'reply' ? 'reply' : 'private-reply', text.trim()))} />
+                onPress={() => run(async () => {
+                  const n = await commentAction(org, c.id, mode === 'reply' ? 'reply' : 'private-reply', text.trim())
+                  // Mesure d'audience (même nom que le site) : plateforme et public / privé, jamais le texte.
+                  track('commentaire_repondu', { plateforme: c.platform, prive: mode !== 'reply' })
+                  return n
+                })} />
             </Row>
           </View>
         ) : null}

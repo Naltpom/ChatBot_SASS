@@ -1,7 +1,7 @@
 // Liste d'attente de la bêta privée (même rôle que cm/src/pages/Waitlist.tsx) : connecté, mais pas encore
 // d'accès (CM_APP_AVAILABLE=false côté API). Place dans la liste, étapes, profil bêta (rôle, comptes, pseudos,
 // test Android avec l'adresse Google du téléphone). L'accès est relu au retour dans l'app.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { Linking, Pressable, Switch, View } from 'react-native'
 import { ApiError, leaveWaitlist, saveBetaForm, type BetaAccounts, type BetaForm, type BetaPrice, type BetaRole } from '../lib/api'
@@ -13,6 +13,15 @@ import { radius, space, useTheme } from '../ui/theme'
 import { locale, t } from '../lib/i18n'
 import { useIdentity } from '../lib/identity'
 import { waitlistFirstName } from '../lib/waitlist-logic'
+import { track } from '../lib/analytics'
+
+// Mesure d'audience (mêmes événements que le site) : questions du profil bêta, regroupées comme les écrans du
+// questionnaire du site. Jamais la réponse elle-même.
+type Question = 'role' | 'accounts' | 'networks' | 'price' | 'tests' | 'message'
+const QUESTION: Partial<Record<keyof BetaForm, Question>> = {
+  role: 'role', accounts: 'accounts', price: 'price', instagram: 'networks', tiktok: 'networks', youtube: 'networks',
+  android: 'tests', play_email: 'tests', message: 'message',
+}
 
 const ROLES: [BetaRole, string][] = [
   ['cm', 'Community manager'], ['createur', 'Créateur ou créatrice'], ['agence', 'Agence'], ['marque', 'Marque'], ['autre', 'Autre'],
@@ -67,8 +76,17 @@ export default function Waitlist() {
     setEditing(!entry.filled_at)
   }, [entry?.created_at, entry?.filled_at]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = <K extends keyof BetaForm>(k: K, v: BetaForm[K]) => { setForm(f => ({ ...f, [k]: v })); setSaved(false) }
-  const toggleAndroid = (on: boolean) => { setForm(f => ({ ...f, android: on, play_email: on && !f.play_email ? (me?.email || '') : f.play_email })); setSaved(false) }
+  // Une fois par question et par passage sur l'écran.
+  const answered = useRef(new Set<Question>())
+  const answer = (k: keyof BetaForm) => {
+    const ecran = QUESTION[k]
+    if (!ecran || answered.current.has(ecran)) return
+    answered.current.add(ecran)
+    track('liste_attente_question', { ecran })
+  }
+  const intro = (action: 'modifier' | 'effacer' | 'deconnexion' | 'contact') => track('liste_attente_action', { action })  // pas « liste_attente_intro » : l'app n'a pas d'écran d'intro (entonnoir du site)
+  const set = <K extends keyof BetaForm>(k: K, v: BetaForm[K]) => { setForm(f => ({ ...f, [k]: v })); setSaved(false); answer(k) }
+  const toggleAndroid = (on: boolean) => { setForm(f => ({ ...f, android: on, play_email: on && !f.play_email ? (me?.email || '') : f.play_email })); setSaved(false); answer('android') }
 
   const save = async () => {
     setErr('')
@@ -79,12 +97,13 @@ export default function Waitlist() {
       await saveBetaForm({ ...form, play_email: form.android ? play || null : null, name: name.trim() || undefined })
       await refresh()                                  // prénom du compte (ticket) et profil relus
       setSaved(true); setEditing(false)
+      if (!filled) track('liste_attente_ticket')       // premier envoi du profil seulement, comme le site
     } catch (e) { setErr((e as ApiError).message || t('L’enregistrement n’a pas marché. Réessayez.')) } finally { setBusy(false) }
   }
   const clear = () => showDialog(t('Effacer vos réponses ?'), t('Votre place reste réservée, mais vous ne serez plus prévenu par e-mail.'), [
     { text: t('Annuler'), style: 'cancel' },
     { text: t('Effacer mes réponses'), style: 'destructive', onPress: async () => {
-      try { await leaveWaitlist(); await reloadLaunch(); setForm({ ...EMPTY, notify: false }); setEditing(true) } catch (e) { setErr((e as ApiError).message) }
+      try { await leaveWaitlist(); intro('effacer'); await reloadLaunch(); setForm({ ...EMPTY, notify: false }); setEditing(true) } catch (e) { setErr((e as ApiError).message) }
     } },
   ])
 
@@ -95,7 +114,7 @@ export default function Waitlist() {
     <Screen onRefresh={async () => { setRefreshing(true); await reloadLaunch(); setRefreshing(false) }} refreshing={refreshing}>
       <Row style={{ justifyContent: 'space-between', paddingTop: space.lg }}>
         <Row gap={space.sm}><Logo size={30} bg={c.logo} /><Txt bold size={17}>Chapote CM</Txt></Row>
-        <Button small kind="ghost" icon="logout" title={t('Se déconnecter')} onPress={() => signOut()} />
+        <Button small kind="ghost" icon="logout" title={t('Se déconnecter')} onPress={() => { intro('deconnexion'); signOut() }} />
       </Row>
 
       <View style={{ gap: space.sm, paddingTop: space.sm }}>
@@ -214,7 +233,7 @@ export default function Waitlist() {
         <Card style={{ gap: space.sm }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <H2>{t('Votre profil bêta')}</H2>
-            <Button small title={t('Modifier')} onPress={() => setEditing(true)} />
+            <Button small title={t('Modifier')} onPress={() => { intro('modifier'); setEditing(true) }} />
           </Row>
           {entry.role ? <Txt><Txt muted>{t('Vous êtes')} : </Txt>{t(ROLES.find(r => r[0] === entry.role)?.[1] || '')}</Txt> : null}
           {entry.accounts ? <Txt><Txt muted>{t('Comptes gérés')} : </Txt>{t(ACCOUNTS.find(r => r[0] === entry.accounts)?.[1] || '')}</Txt> : null}
@@ -228,7 +247,7 @@ export default function Waitlist() {
       ) : null}
 
       <Row wrap gap={space.lg} style={{ justifyContent: 'center', paddingTop: space.sm }}>
-        <Txt small muted onPress={() => Linking.openURL('mailto:contact@chapote.fr').catch(() => {})}>{t('Écrire à Nathan')}</Txt>
+        <Txt small muted onPress={() => { intro('contact'); Linking.openURL('mailto:contact@chapote.fr').catch(() => {}) }}>{t('Écrire à Nathan')}</Txt>
         {filled ? <Txt small muted onPress={clear}>{t('Effacer mes réponses')}</Txt> : null}
         <Txt small muted onPress={() => router.push('/account')}>{t('Mon compte')}</Txt>
         <Txt small muted onPress={() => Linking.openURL('https://cm.chapote.fr/privacy').catch(() => {})}>{t('Confidentialité')}</Txt>

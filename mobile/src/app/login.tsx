@@ -18,6 +18,7 @@ import { Button, Field, Msg, PlatformLogo, Seg, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t } from '../lib/i18n'
 import { PLATFORM_IDS } from '../lib/platforms'
+import { connexion, inscription } from '../lib/analytics'
 
 WebBrowser.maybeCompleteAuthSession()
 
@@ -51,9 +52,17 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
 
+  // Mesure d'audience : méthode du premier facteur (« google » : bouton Google, natif ou dans le navigateur), gardée
+  // pendant la double authentification ; jamais l'adresse ni le code.
+  const method = useRef<'email' | 'google'>('email')
+  const done = (me: Parameters<typeof signedIn>[0], methode: 'email' | 'google', twofa = false) => {
+    connexion(methode, twofa ? { double_authentification: true } : undefined)
+    signedIn(me)
+  }
+  const done2fa = (me: Parameters<typeof signedIn>[0]) => done(me, method.current, true)
   // Retour dans l'app après « Autoriser » (même si le lien de retour n'a pas marché, ou si l'app a redémarré).
   useEffect(() => {
-    const tryResume = () => { resumeBrowserLogin().then(me => { if (me) signedIn(me) }).catch(() => {}) }
+    const tryResume = () => { resumeBrowserLogin().then(me => { if (me) done(me, 'google') }).catch(() => {}) }
     tryResume()
     const sub = AppState.addEventListener('change', s => { if (s === 'active') tryResume() })
     return () => sub.remove()
@@ -64,7 +73,7 @@ export default function Login() {
     setError(null); setInfo(null)
     try { await fn() } catch (e: any) { setError(e?.message || t('Connexion impossible')) }
   }
-  const viaBrowser = () => run(async () => { const me = await loginWithBrowser(); if (me) signedIn(me) })
+  const viaBrowser = () => run(async () => { const me = await loginWithBrowser(); if (me) done(me, 'google') })
   // Google natif ; si Google refuse la configuration de l'app (DEVELOPER_ERROR, ex. signature pas encore
   // reconnue), on passe tout seul par la connexion dans le navigateur, qui marche toujours.
   const viaGoogle = nativeGoogleAvailable
@@ -72,13 +81,14 @@ export default function Login() {
         let r
         try { r = await loginWithGoogle() } catch (e: any) {
           if (String(e?.code ?? '').includes('DEVELOPER') || String(e?.message ?? '').includes('DEVELOPER_ERROR') || e?.code === 10 || e?.code === '10') {
-            const me = await loginWithBrowser(); if (me) signedIn(me); return
+            const me = await loginWithBrowser(); if (me) done(me, 'google'); return
           }
           throw e
         }
         if (!r) return
+        method.current = 'google'
         if (isChallenge(r)) setChallenge(r)
-        else signedIn(r)
+        else done(r, 'google')
       })
     : viaBrowser
   const emailOk = EMAIL_RE.test(email.trim())
@@ -86,17 +96,18 @@ export default function Login() {
   const missing = [!emailOk && t('une adresse e-mail valide'), !pwOk && (tab === 'up' ? t('un mot de passe de 8 caractères') : t('le mot de passe'))].filter(Boolean) as string[]
   const submit = () => run(async () => {
     if (missing.length) { setTouched({ email: true, password: true }); return }
-    if (tab === 'up') { signedIn(await signUpWithPassword(email.trim(), password)); return }
+    if (tab === 'up') { const me = await signUpWithPassword(email.trim(), password); inscription('email'); signedIn(me); return }
     const r = await loginWithPassword(email.trim(), password)
+    method.current = 'email'
     if (isChallenge(r)) setChallenge(r)
-    else signedIn(r)
+    else done(r, 'email')
   })
   const forgot = () => run(async () => {
     if (!emailOk) { setTouched(prev => ({ ...prev, email: true })); setError(t('Entrez d’abord votre adresse e-mail.')); return }
     await sendPasswordLink(email.trim())
     setInfo(t('Si un compte existe pour {email}, un lien vient d’être envoyé. Il ouvre l’app pour choisir un nouveau mot de passe.', { email: email.trim() }))
   })
-  const viaCode = () => run(async () => { if (challenge) signedIn(await loginWithCode(challenge.challenge, code.trim(), recovery)) })
+  const viaCode = () => run(async () => { if (challenge) done2fa(await loginWithCode(challenge.challenge, code.trim(), recovery)) })
   // Empreinte (clé d'accès) à la place du code : proposée d'office si le compte en a une et le téléphone le permet.
   // Empreinte : seulement si ce téléphone a une clé active pour ce compte.
   const [canPasskey, setCanPasskey] = useState(false)
@@ -111,7 +122,9 @@ export default function Login() {
   const keyOnly = !!challenge && challenge.methods.passkey && !challenge.methods.totp
   const viaPasskey = () => run(async () => {
     if (!challenge) return
-    try { signedIn(await loginWithPasskey(challenge.challenge)) } catch (e) { throw new Error(passkeyError(e)) }
+    let me
+    try { me = await loginWithPasskey(challenge.challenge) } catch (e) { throw new Error(passkeyError(e)) }
+    done2fa(me)
   })
   const asked = useRef<string | null>(null)
   useEffect(() => {
@@ -175,7 +188,7 @@ export default function Login() {
               <CodeInput value={code} recovery={recovery} onChange={v => {
                 setCode(v)
                 // 6 chiffres tapés : validé tout de suite, sans chercher le bouton.
-                if (!recovery && /^\d{6}$/.test(v) && challenge) run(async () => { signedIn(await loginWithCode(challenge.challenge, v, false)) })
+                if (!recovery && /^\d{6}$/.test(v) && challenge) run(async () => { done2fa(await loginWithCode(challenge.challenge, v, false)) })
               }} onSubmit={viaCode} />
               <Button kind="primary" title={t('Valider')} onPress={viaCode} disabled={!code.trim()} />
               {!code.trim() ? <Missing items={[t('le code')]} /> : null}

@@ -1,6 +1,7 @@
 // Appels et types de l'écran Comptes et de la fiche compte (refonte « comptes »).
 import { type Account, type Me, type Platform } from './api'
 import { call } from './http'
+import { comptesVus } from './analytics'
 import { accountsAllPath, erasePath } from '../core/api-paths.ts'
 
 /** Compte de la vue « Tous », avec les droits du propriétaire (déconnecter, changer de propriétaire, réglages).
@@ -12,7 +13,8 @@ export const canReconnect = (a: ManagedAccount) => a.can_reconnect ?? (canManage
 
 /** Tous mes comptes et ceux partagés avec moi, quel que soit le filtre « Afficher » (la page Comptes l'ignore),
  *  y compris les comptes déconnectés gardés (`status: 'disconnected'`, en fin de liste). */
-export const getAllAccounts = () => call<ManagedAccount[]>(accountsAllPath())
+// Mesure d'audience : une liste relue termine une connexion de réseau commencée dans l'app (lib/analytics.ts).
+export const getAllAccounts = () => call<ManagedAccount[]>(accountsAllPath()).then(list => { comptesVus(list); return list })
 
 // « Supprimer les données » d'un compte déconnecté (propriétaire seulement ; api/src/services/cm_account_data.py).
 export type ErasePosts = 'future' | 'all'

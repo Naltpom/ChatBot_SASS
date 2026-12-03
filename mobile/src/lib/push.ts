@@ -12,6 +12,7 @@ import { Platform } from 'react-native'
 import { API_URL, ApiError, currentDevice } from './http'
 import { FEATURES } from './features'
 import { getLang, t } from './i18n'
+import { notificationOuverte } from './analytics'
 
 export type PushPrefs = { published: boolean; failed: boolean; draft: boolean; comments: boolean; storage?: boolean; messages?: boolean
   /** Par compte : « instagram:9:messages » = false (coupé sur ce téléphone). */
@@ -95,6 +96,9 @@ export function usePushRouting() {
   useEffect(() => {
     const data = last?.notification.request.content.data as Record<string, any> | undefined
     if (!data) return
+    // Mesure d'audience : type de la notification touchée (une fois par notification), jamais son texte.
+    notificationOuverte(`${last?.notification.request.identifier}:${last?.actionIdentifier}`,
+      typeof data.type === 'string' ? data.type : data.post_id ? 'post' : 'autre')
     if (data.type === 'comment' || data.type === 'dm') { if (FEATURES.comments) router.push('/comments') }
     else if (data.type === 'storage') router.push('/storage')
     else if (data.type === 'invitation') router.push(data.share_id ? `/people?invitation=${Number(data.share_id)}` : '/people')

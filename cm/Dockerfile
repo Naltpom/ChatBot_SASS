@@ -9,6 +9,10 @@ COPY . .
 ARG VITE_CM_ASSISTANT=""
 ARG VITE_CM_ASSISTANT_KEY=""
 ENV VITE_CM_ASSISTANT=$VITE_CM_ASSISTANT VITE_CM_ASSISTANT_KEY=$VITE_CM_ASSISTANT_KEY
+# Mesure d'audience (docs/ANALYTICS.md) : clé PUBLIQUE du projet PostHog (phc_…) et id du projet Clarity ; vides = rien.
+ARG VITE_POSTHOG_KEY=""
+ARG VITE_CLARITY_ID=""
+ENV VITE_POSTHOG_KEY=$VITE_POSTHOG_KEY VITE_CLARITY_ID=$VITE_CLARITY_ID
 # Version affichée (barre latérale, Aide et avis) et jointe aux avis : tag du déploiement (deploy.sh), « dev » sinon.
 ARG VITE_APP_VERSION=dev
 ENV VITE_APP_VERSION=$VITE_APP_VERSION

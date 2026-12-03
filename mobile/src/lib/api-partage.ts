@@ -4,6 +4,7 @@
 // Depuis la fusion du 01/12/2026, partager = ajouter quelqu'un à un groupe : plus d'accès à « tous les comptes » ni
 // de partage compte par compte. `org_id` désigne le tiroir d'une personne (null = le mien, -N = celui de la personne N).
 import { call } from './http'
+import { connexionDebut, connexionEchec } from './analytics'
 import type { CmRole, Group, GroupColor, Platform } from './api'
 import { oauthPath, platformDef } from '../core/platforms.ts'
 
@@ -77,9 +78,12 @@ export const saveDisplayName = (display_name: string) => send<{ display_name: st
 
 /** Connexion d'un nouveau compte directement dans un groupe que j'administre (fiche du groupe), comme le site : le
  *  serveur le range dans le groupe au retour de la plateforme, dans le tiroir de la propriétaire du groupe (`org`). */
-export const startOAuthInGroup = (platform: Platform, org: number | null, group_id: number) =>
-  send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'),
+export const startOAuthInGroup = (platform: Platform, org: number | null, group_id: number) => {
+  connexionDebut(platform, { groupe: true })     // mesure d'audience (lib/analytics.ts), comme startOAuth
+  return send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'),
     platformDef(platform).oauth === 'meta' ? { org_id: org, group_id } : { org_id: org, app: 'cm', group_id })
+    .catch(e => { connexionEchec(platform, e); throw e })
+}
 
 /** Qui a accès à un compte (fiche du compte) : son propriétaire et les membres de ses groupes. */
 export interface AccountAccessPerson {

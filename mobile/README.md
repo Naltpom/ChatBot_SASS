@@ -42,6 +42,28 @@ l'app demande au store s'il y a une version plus récente et affiche « Une mise
 - « Plus tard » : plus proposée pendant 24 h. Ne marche que pour une app installée depuis le store (piste de test
   interne comprise) ; module natif, donc actif à partir de la prochaine build (désactivé sans erreur avant).
 
+## Mesure d'audience (PostHog)
+`src/lib/analytics.ts` (règles testées : `analytics-logic.ts`) : PostHog, serveur UE (`https://eu.i.posthog.com`), mêmes noms
+d'événements que le site, pour le bilan quotidien de la routine.
+- **Clé** : variable `EXPO_PUBLIC_POSTHOG_KEY` (clé de projet `phc_…`), lue par `app.config.js` (`extra.posthogKey`). À créer dans
+  les variables d'environnement EAS du projet (expo.dev → projet → Environment variables), pour les environnements `preview` et
+  `production` d'`eas.json` (builds et `eas update --environment …`), visibilité « Plain text » (la clé est publique).
+  Sans clé : rien n'est envoyé. Rien en développement (`__DEV__`), ni dans la version web de démonstration, ni pour le staff de la
+  bêta (comme le site), sauf `EXPO_PUBLIC_POSTHOG_DEV=1` (essais).
+- **Anonyme, rien sur l'appareil** : persistance en mémoire (un nouvel anonyme à chaque ouverture), pas d'identify ni de profil
+  de personne, pas de capture des touches, pas de film des sessions, pas de suivi des erreurs ni des notifications par PostHog.
+  Jamais de texte saisi, d'e-mail, de pseudo, de nom ni de jeton ; chemins sans identifiant (`/post/:id`). Pas de consentement à demander.
+- **Événements** : `$screen` (un par changement de route), ouverture / arrière-plan / retour de l'app (PostHog), `connexion` {methode},
+  `inscription_terminee` {methode}, `liste_attente_action` {action : modifier, effacer, deconnexion, contact}, `liste_attente_question` {ecran}, `liste_attente_ticket`,
+  `compte_connexion_debut` / `compte_connecte` / `compte_connexion_echec` {plateforme, raison}, `video_programmee` {plateformes, nb},
+  `brouillon_cree`, `commentaire_repondu`, `partage_recu`, `notification_ouverte` {type}, `erreur_api` {chemin, statut} (5xx et réseau,
+  client HTTP central `src/lib/http.ts`). Propriétés communes : `plateforme: 'app'`, `os`, `version_app`.
+- Paquet `posthog-react-native` en JavaScript seul (ses dépendances Expo sont déjà dans l'app) : passe par une mise à jour OTA.
+- **À faire par Nathan, fiches des stores** : App Store Connect → Confidentialité de l'app : « Données d'utilisation → Interactions
+  avec le produit » (Usage Data / Product Interaction), utilisées pour l'analyse, **non liées à l'identité**, **pas de pistage** ;
+  Google Play Console → Sécurité des données : « Activité dans l'application » (interactions avec l'app), **collectée**,
+  **non partagée**, finalité « Analyse ».
+
 ## Structure
 - `src/app/` : écrans (expo-router). Onglets : Planning, Commentaires, + Publier, Stats, Bibliothèque.
 - `src/lib/` : API (copie des appels du site), session, connexion, envoi en morceaux, notifications.

@@ -7,6 +7,7 @@ import * as SystemUI from 'expo-system-ui'
 import { useEffect, useState, Fragment, type ReactNode } from 'react'
 import type { ErrorBoundaryProps } from 'expo-router'
 import { installCrashHandler, onCrash, remember } from '../lib/crash'
+import { ecran, initAnalytics, screenName, setStaff } from '../lib/analytics'
 import { ErrorScreen } from '../ui/ErrorScreen'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -37,6 +38,7 @@ loadFonts()
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
 installCrashHandler()
+initAnalytics()
 
 /** Erreur d'affichage : message lisible au lieu d'une fermeture. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
@@ -53,6 +55,10 @@ function Gate() {
   const closed = me && (launch?.access === 'waitlist' || launch?.access === 'maintenance') ? launch.access : null
   const { c, dark } = useTheme()
   const segments = useSegments()
+  // Mesure d'audience : un écran par changement de route (identifiants remplacés par :id), staff pas compté.
+  const screen = screenName(segments as readonly string[])
+  useEffect(() => { ecran(screen) }, [screen])
+  useEffect(() => { setStaff(!!launch?.staff) }, [launch?.staff])
   // Inscription : informations et conditions (obligatoires), âge minimum (null = pas encore lues).
   const { identity } = useIdentity()
   const onboarded = identity ? identity.done : null

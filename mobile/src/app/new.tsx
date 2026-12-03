@@ -46,6 +46,7 @@ import { ReviewSheet } from '../features/planning/ReviewSheet'
 import { fmtTime as fmtMs } from '../features/planning/FramePicker'
 import { showDialog } from '../ui/dialog'
 import { parseDrawer } from '../core/spaces.ts'
+import { track } from '../lib/analytics'
 
 const TIPS = [
   'vous pouvez fermer l’app : l’envoi reprend où il s’est arrêté.',
@@ -461,6 +462,10 @@ export default function NewPost() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
       clearDraft()
       published.current = true
+      // Mesure d'audience (mêmes noms que le site) : plateformes et nombre de comptes, jamais le texte.
+      const plateformes = [...new Set(chosen.map(a => a.platform))]
+      if (asDraft) track('brouillon_cree', { plateformes, nb: chosen.length, nature: kind })
+      else track('video_programmee', { plateformes, nb: chosen.length, nature: kind, maintenant: when === 'now' })
       if (asDraft) {
         router.replace('/drafts')
         return

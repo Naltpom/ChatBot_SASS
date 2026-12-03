@@ -5,6 +5,7 @@ import { getLang, t } from './i18n'
 import Constants from 'expo-constants'
 import * as SecureStore from 'expo-secure-store'
 import { errorMessage, sessionIsFresh } from './session-logic'
+import { erreurApi } from './analytics'
 
 export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl || 'https://cm.chapote.fr'
 /** Même API, servie aussi par chapote.fr. Le serveur web de cm.chapote.fr ne laisse passer qu'une partie de
@@ -36,9 +37,10 @@ export async function fetchLaunchStatus<T>(): Promise<T> {
   try {
     res = await fetch(`${API_URL}/api/cm/launch/status`, { credentials: 'omit', headers: { 'X-Chapote-App': 'cm-mobile', 'X-Chapote-Lang': getLang() } })
   } catch {
+    erreurApi('/api/cm/launch/status', 0)
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
   }
-  if (!res.ok) throw new ApiError(res.status, t('Erreur {status}', { status: res.status }))
+  if (!res.ok) { erreurApi('/api/cm/launch/status', res.status); throw new ApiError(res.status, t('Erreur {status}', { status: res.status })) }
   return await res.json() as T
 }
 
@@ -75,10 +77,11 @@ async function refresh(): Promise<string> {
       body: JSON.stringify({ refresh_token: deviceToken }),
     })
   } catch {
+    erreurApi('/api/cm/mobile/refresh', 0)
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
   }
   if (res.status === 401) { await forgetDevice(); throw new ApiError(401, t('Session terminée : reconnectez-vous.')) }
-  if (!res.ok) throw new ApiError(res.status, t('Erreur {status}', { status: res.status }))
+  if (!res.ok) { erreurApi('/api/cm/mobile/refresh', res.status); throw new ApiError(res.status, t('Erreur {status}', { status: res.status })) }
   const body = await res.json() as { session: string; expires_in: number }
   session = { token: body.session, until: Date.now() + body.expires_in * 1000 }
   return body.session
@@ -115,10 +118,13 @@ export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ bo
       })
     } catch (e) {
       if (e instanceof ApiError) throw e
+      erreurApi(path, 0)
       throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
     }
     if (res.status === 401 && attempt === 0 && deviceToken) continue
     if (!res.ok) {
+      // Mesure d'audience : 5xx et réseau seulement, chemin sans requête ni identifiant (lib/analytics.ts).
+      erreurApi(path, res.status)
       const access = res.headers.get('X-Cm-Access')
       if (access) accessListeners.forEach(fn => fn(access))
       throw await readError(res)
@@ -148,8 +154,9 @@ export async function callPublic<T>(path: string, body: unknown, include = false
       body: JSON.stringify(body),
     })
   } catch {
+    erreurApi(path, 0)
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
   }
-  if (!res.ok) throw await readError(res)
+  if (!res.ok) { erreurApi(path, res.status); throw await readError(res) }
   return await res.json() as T
 }

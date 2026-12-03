@@ -16,6 +16,7 @@ import privacyEn from '../legal/privacy.en.md?raw'
 import termsEn from '../legal/terms.en.md?raw'
 import { getLang, locale, t } from '../i18n'
 import { useSession } from '../session'
+import { ConsentSettings } from '../components/ConsentBanner'
 
 // Ancres stables des titres (#instagram…), déclarées chez les plateformes : « 8. Instagram » -> instagram.
 function slug(children: unknown): string {
@@ -99,6 +100,7 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
             <p>{t('Aucune version n’est publiée pour l’instant.')} <Link to="/terms">{t('Conditions d’utilisation')}</Link></p>
           </>
         )}
+        {doc === 'privacy' && <ConsentSettings />}
         {me && pub && <AcceptBar doc={pub} />}
       </main>
       <LegalFooter />

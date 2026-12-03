@@ -14,6 +14,7 @@ import { space } from '../ui/theme'
 import { t } from '../lib/i18n'
 import { current, finished, recordFailure, recordReturn } from '../features/accounts/reconnect-logic'
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
+import { compteConnecte, connexionEchec } from '../lib/analytics'
 
 type P = Platform | 'drive'
 const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
@@ -53,6 +54,7 @@ export default function OAuthReturn() {
     const failed = () => { if (p !== 'drive') loadQueue().then(qq => (qq && !finished(qq) ? saveQueue(recordFailure(qq, Date.now())) : undefined)) }
     if (error || !code || !state) {
       failed()
+      if (p !== 'drive') connexionEchec(p, error === 'access_denied' ? 'refus' : error ? 'interrompue' : 'reponse_incomplete')
       setErr(error === 'access_denied' ? t('Vous avez refusé l’accès : aucun compte n’a été connecté.')
         : t('Connexion {plateforme} interrompue ({raison}).', { plateforme: LABEL(p), raison: q.error_description || error || t('réponse incomplète') }))
       return
@@ -63,6 +65,7 @@ export default function OAuthReturn() {
     const run = p === 'drive' ? exchangeDriveOAuth(code, state) : exchangeOAuth(p, code, state)
     // Le compte (ou le Drive) est dans le tiroir de son propriétaire : la sélection « Afficher » ne change pas.
     run.then(async r => {
+      if (p !== 'drive') compteConnecte(p)
       const qq = p !== 'drive' ? await loadQueue() : null
       if (qq && !finished(qq) && p !== 'drive') {
         const expected = current(qq)
@@ -76,6 +79,7 @@ export default function OAuthReturn() {
     })
       .catch(e => {
         failed()
+        if (p !== 'drive') connexionEchec(p, e)
         const ae = e as ApiError & { data?: any }
         setErr(ae.message || t('Connexion impossible'))
         if (ae.data?.code === 'account_taken' && ae.data.claim_token) setClaim(ae.data.claim_token)
