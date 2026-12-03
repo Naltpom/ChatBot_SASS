@@ -1,7 +1,7 @@
 // Liste d'attente de la bêta privée (CM_APP_AVAILABLE=false, services/cm_launch.py) : ce que voit une personne
 // connectée qui n'a pas encore l'accès. La place est réservée dès l'arrivée (numéro côté API), mais le ticket ne
-// s'affiche qu'une fois le questionnaire finalisé : intro animée en mode story (« Salut Camille, tu es la 1 244ᵉ personne »,
-// passe seule à la suite), puis
+// s'affiche qu'une fois le questionnaire finalisé : intro animée en mode story (« Salut Camille. Tu as une minute ? », passe
+// seule à la suite), puis
 // une question par écran (logique : waitlist-wizard.ts), passage automatique sur les choix uniques, brouillon
 // enregistré à chaque étape (reprise au même endroit, progression visible dans /admin/beta), et enfin le ticket doré
 // avec le récap modifiable. Sans finalisation, l'API relance par e-mail une semaine après l'inscription.
@@ -161,14 +161,11 @@ function Sparks({ n = 10, className = '' }: { n?: number; className?: string }) 
    prénom connu (inscription par e-mail), il est demandé à la fin, pour le ticket. — */
 const STORY_MS = 6000
 const HOLD_MS = 220                       // au-delà, le doigt posé est une pause, pas un toucher
-function Intro({ name, position, hold, onGo }: {
-  name: string; position: number | null; hold: boolean; onGo: () => void
-}) {
+function Intro({ name, hold, onGo }: { name: string; hold: boolean; onGo: () => void }) {
   const [skip, setSkip] = useState(false)
   const [held, setHeld] = useState(false)
   const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden')
   const press = useRef<{ at: number; timer: number } | null>(null)
-  const count = useCountUp(position || 0, !!position && !skip)
   const first = greetName(name)
   const goRef = useRef(onGo)
   goRef.current = onGo
@@ -185,19 +182,14 @@ function Intro({ name, position, hold, onGo }: {
     return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', vis) }
   }, [])
   useEffect(() => () => { if (press.current) window.clearTimeout(press.current.timer) }, [])
-  // Bande-son de l'intro, calée sur les animations : souffle sous les lettres, coup sourd au prénom, tics du compteur,
-  // « ding » avec les étincelles. Rien si l'appareil demande moins d'animations.
+  // Bande-son de l'intro, calée sur les animations : souffle sous les lettres, coup sourd au prénom. Rien si l'appareil
+  // demande moins d'animations. (Le numéro dans la bêta n'est plus ici mais sur le ticket, une fois la demande finie.)
   const skipRef = useRef(false)
   skipRef.current = skip
   useEffect(() => {
     if (reducedMotion()) return
     const at = (ms: number, fn: () => void) => window.setTimeout(() => { if (!skipRef.current) fn() }, ms)
     const hs = [at(80, () => play('rise')), at(first ? 470 : 300, () => play('thump'))]
-    if (position) {
-      // Le compteur défile de 650 ms à 1 950 ms en ralentissant : des tics de plus en plus espacés.
-      for (let i = 0; i < 14; i++) hs.push(at(650 + 1300 * (1 - Math.pow(1 - i / 14, 1 / 3)), () => play('tick')))
-      hs.push(at(1960, () => play('ding')))
-    }
     return () => hs.forEach(h => window.clearTimeout(h))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -230,11 +222,7 @@ function Intro({ name, position, hold, onGo }: {
           <span className="wz-hi" aria-label={first ? t('Salut') : t('Salut !')}><Letters text={first ? t('Salut') : t('Salut !')} from={100} /></span>{' '}
           {first && <span className="wz-name" style={{ '--d': '420ms' } as React.CSSProperties}>{first}.</span>}
         </h1>
-        {position ? (
-          <p className="wz-rise wz-count" style={{ '--d': '520ms' } as React.CSSProperties}>
-            {t('Tu es la')} <b className="wz-num">{numFmt(count)}<sup>{getLang() === 'en' ? ordinal(count) : count === 1 ? 're' : 'e'}</sup>{!skip && <Sparks n={12} className="intro" />}</b> {t('personne à rejoindre la bêta.')}
-          </p>
-        ) : null}
+        <p className="wz-rise wz-count" style={{ '--d': '520ms' } as React.CSSProperties}>{t('Tu as une minute ?')}</p>
         <p className="wz-rise wz-sub" style={{ '--d': '900ms' } as React.CSSProperties}>
           {t('Quelques petites questions, une minute chrono')}<sup className="wz-star">*</sup>{t(', et ton ticket est à toi.')}
           <small className="wz-star-note">{t('* Si tu es rapide. Sinon deux, trois…')}</small>
@@ -613,7 +601,7 @@ export default function Waitlist() {
     return (
       <div className="lw wz wz-dark">
         {Top}
-        <Intro name={name} position={position} hold={menu} onGo={startWizard} />
+        <Intro name={name} hold={menu} onGo={startWizard} />
       </div>
     )
   }
@@ -772,6 +760,11 @@ export default function Waitlist() {
             <section className="lw-hero" aria-labelledby="lw-title">
               <p className="lw-eyebrow"><i aria-hidden="true" />{t('Bêta privée')}</p>
               <h1 id="lw-title"><Words text={first ? t('C’est validé, {name} !', { name: first }) : t('C’est validé !')} /></h1>
+              {position ? (
+                <p className="wz-rank">
+                  {t('Tu es la')} <b>{numFmt(celebrate ? ticketN : position)}<sup>{getLang() === 'en' ? ordinal(celebrate ? ticketN : position) : position === 1 ? 're' : 'e'}</sup></b> {t('personne à rejoindre la bêta.')}
+                </p>
+              ) : null}
               <p className="lw-lead">{t('J’ouvre la bêta par petits groupes, pour écouter chaque retour. Tu reçois un e-mail dès que ton accès est prêt.')}</p>
 
               <div className={`wz-ticket${celebrate ? ' wz-drop' : ''}`} aria-label={t('Ton ticket')}>

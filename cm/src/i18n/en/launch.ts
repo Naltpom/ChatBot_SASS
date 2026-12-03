@@ -137,6 +137,7 @@ const EN: Record<string, string> = {
   'personne à rejoindre la bêta.': 'person to join the beta.',
   'Ton prénom': 'Your first name',
   'Quel prénom sur ton ticket ?': 'What name goes on your ticket?',
+  'Tu as une minute ?': 'Got a minute?',
   'Touche l’écran pour passer': 'Tap the screen to skip',
   'Questionnaire': 'Questions',
   'Ton ticket': 'Your ticket',
