@@ -146,13 +146,14 @@ export function groupOf(items: CalendarItem[], groups: Group[]): Group | null {
 
 /** Résumé d'une ligne (à droite) : échecs, « à publier » (TikTok, à la main), ou vues. Rien pour une publication
  *  simplement programmée : la place va au titre et aux logos. */
-export function rowSide(g: PlanGroup, fmt: (n: number) => string = String): { text: string; err: boolean } {
+export function rowSide(g: PlanGroup, fmt: (n: number) => string = String): { text: string; err: boolean; views?: string } {
   const states = g.items.map(stateOf)
   const failed = states.filter(s => s === 'failed').length
   if (failed) return { text: `${failed} échec${failed > 1 ? 's' : ''}`, err: true }
   if (states.every(s => s === 'planned')) return { text: g.items.some(i => pillOf(i) === 'draft' || pillOf(i) === 'manual') ? 'à publier' : '', err: false }
   const views = g.items.reduce((s, i) => s + (i.kind === 'video' ? i.views || 0 : 0), 0)
-  return { text: views ? `${fmt(views)} vues` : '', err: false }
+  // Vues : affichées en œil + nombre dans la colonne de droite (pas de texte « vues »).
+  return views ? { text: '', err: false, views: fmt(views) } : { text: '', err: false }
 }
 
 /** Petite note sous la ligne : raison de l'échec, ou brouillon TikTok à publier. */

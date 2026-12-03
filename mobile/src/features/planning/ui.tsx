@@ -86,7 +86,15 @@ export function PlanRow({ g, group, onPress, onMenu }: { g: PlanGroup; group: Gr
         {note ? <Txt size={12} color={note.tone === 'danger' ? c.danger : c.warn} numberOfLines={2}>{t(note.text)}</Txt> : null}
       </View>
       {side.text ? <Txt size={12} bold={side.err} color={side.err ? c.danger : c.muted} style={{ maxWidth: 84, textAlign: 'right' }}>{t(side.text)}</Txt> : null}
-      <Icon name="right" size={16} color={c.faint} />
+      <View style={{ alignSelf: 'stretch', alignItems: 'center', justifyContent: side.views ? 'space-between' : 'center', minWidth: 32 }}>
+        <Icon name="right" size={16} color={c.faint} />
+        {side.views ? (
+          <View accessible accessibilityLabel={t('{n} vues', { n: side.views })} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+            <Icon name="eye" size={12} color={c.muted} />
+            <Txt size={11} color={c.muted} style={{ fontVariant: ['tabular-nums'] }}>{side.views}</Txt>
+          </View>
+        ) : null}
+      </View>
     </Pressable>
   )
 }
