@@ -596,9 +596,23 @@ class IdentityIn(BaseModel):
     accept_terms: bool
 
 
+def _name_guess(user: User) -> tuple[Optional[str], Optional[str]]:
+    """Prénom et nom proposés tant que l'étape n'est pas faite : le nom du compte (Google : « Prénom Nom »), coupé
+    au premier espace. Rien si le nom n'est que le début de l'adresse e-mail (repli de la création du compte)."""
+    name = " ".join((user.name or "").split())
+    if not name or name.lower() == (user.email or "").split("@")[0].lower():
+        return None, None
+    first, _, last = name.partition(" ")
+    return first[:80] or None, last[:80] or None
+
+
 @router.get("/identity")
 async def get_identity(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    return _identity_out(await db.get(CmUserIdentity, user.id))
+    row = await db.get(CmUserIdentity, user.id)
+    out = _identity_out(row)
+    if row is None:                       # pré-remplissage (pas enregistré : la personne confirme ou corrige)
+        out["first_name"], out["last_name"] = _name_guess(user)
+    return out
 
 
 @router.put("/identity")
