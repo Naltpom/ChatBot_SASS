@@ -162,7 +162,7 @@ function useSettings() {
   return [s, setS] as const
 }
 
-const optionsOf = (s: Settings): Options => ({ review: s.review, clips: s.clips, min_sec: s.min_sec, max_sec: s.max_sec, style: s.style, layout: s.layout, instructions: s.instructions, model: s.model })
+const optionsOf = (s: Settings): Options => ({ montage: s.montage_auto ? 'ai' : 'simple', review: s.review, clips: s.clips, min_sec: s.min_sec, max_sec: s.max_sec, style: s.style, layout: s.layout, instructions: s.instructions, model: s.model })
 
 function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
   const run = useAdmin()

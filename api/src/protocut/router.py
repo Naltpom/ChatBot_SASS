@@ -333,6 +333,8 @@ class Options(BaseModel):
     whisper_model: Optional[str] = None
     model: Optional[str] = None
     instructions: Optional[str] = Field(None, max_length=1000)
+    montage: Optional[Literal["ai", "simple"]] = None          # « Clips + montage par l'IA » ou « Clips seulement »
+    montage_instructions: Optional[str] = Field(None, max_length=800)
 
 
 class JobIn(Options):
@@ -346,6 +348,7 @@ def _options(o: Options) -> dict:
     s = store.raw_settings()
     out = {k: s.get(k) for k in ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "instructions", "review")}
     out["model"] = s.get("model")
+    out["montage"] = "ai" if s.get("montage_auto") else "simple"
     out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids"}))
     if out["min_sec"] >= out["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
@@ -572,42 +575,65 @@ class DraftIn(BaseModel):
     clips: list[DraftClip] = Field(..., max_length=30)
 
 
-def _save_draft(job_id: str, j: dict, clips: list[DraftClip], strict: bool = False) -> dict:
-    """Remplace les moments du projet par ceux de l'éditeur (bornes vérifiées) ; ids gardés, nouveaux numérotés."""
-    old = {c["id"]: c for c in j.get("clips") or []}
-    used = {int(c["id"][1:]) for c in old.values() if c["id"][1:].isdigit()}
-    out = []
-    for c in clips:
-        if c.start is None or c.end is None:
-            raise _err(422, "Chaque moment a un début et une fin.")
-        _check_bounds(j, c.start, c.end)
-        data = c.model_dump(exclude_none=True)
-        cid = data.pop("id", None)
-        if cid not in old:
-            n = max(used, default=0) + 1
-            used.add(n)
-            cid = f"c{n}"
-        base = {k: v for k, v in old.get(cid, {}).items() if k not in ("crop_x", "target", "sub_bottom", "hook_top", "composition")}
-        if "composition" in data:
-            data["composition"] = _check_composition(data["composition"])
-        clip = {"title": "Clip", "hook": "", "reason": "Choisi à la main", "score": None, "caption": "", "hashtags": [],
-                "style": j["options"].get("style") or "karaoke", "layout": j["options"].get("layout") or "auto",
-                **base, **data, "id": cid, "start": round(c.start, 2), "end": round(c.end, 2), "status": "draft"}
-        if strict and clip.get("layout") == "track" and not clip.get("target"):
-            raise _err(422, "Cadrage « suivre une cible » : touchez la cible sur l'image.")
-        if strict and clip.get("layout") == "compose" and not (clip.get("composition") or {}).get("layers"):
-            raise _err(422, "Mise en page par calques : ajoutez au moins un calque (ou choisissez un modèle).")
-        out.append(clip)
-    out.sort(key=lambda c: c["start"])
-    for c in out:
-        if c["id"] in old and old[c["id"]].get("status") == "done":
-            # Moment déjà rendu et inchangé : on garde son rendu.
-            if all(old[c["id"]].get(k) == c.get(k) for k in ("start", "end", "hook", "style", "layout", "crop_x", "target",
-                                                                "sub_bottom", "hook_top", "composition")):
-                c["status"] = "done"
-                c.update({k: old[c["id"]][k] for k in ("file", "size", "rendered_at") if k in old[c["id"]]})
-    store.update_job(job_id, lambda jj: jj.update(clips=out))
-    for cid in set(old) - {c["id"] for c in out}:
+VISUAL = ("start", "end", "hook", "style", "layout", "crop_x", "target", "sub_bottom", "hook_top", "composition")
+LOCKED = ("todo", "running")      # clip validé, en file ou en rendu : l'éditeur ne peut plus le changer
+
+
+def _merge_clip(j: dict, old: Optional[dict], c: DraftClip, cid: str, strict: bool) -> dict:
+    """Clip de l'éditeur fusionné avec celui du serveur (notes, KPIs, rendu gardés). Statut décidé par le serveur :
+    rendu et inchangé → « done » (le rendu reste) ; sinon « draft » (à valider)."""
+    if c.start is None or c.end is None:
+        raise _err(422, "Chaque moment a un début et une fin.")
+    _check_bounds(j, c.start, c.end)
+    data = c.model_dump(exclude_none=True)
+    data.pop("id", None)
+    base = {k: v for k, v in (old or {}).items() if k not in ("crop_x", "target", "sub_bottom", "hook_top", "composition")}
+    if "composition" in data:
+        data["composition"] = _check_composition(data["composition"])
+    clip = {"title": "Clip", "hook": "", "reason": "Choisi à la main", "score": None, "caption": "", "hashtags": [],
+            "style": j["options"].get("style") or "karaoke", "layout": j["options"].get("layout") or "auto",
+            **base, **data, "id": cid, "start": round(c.start, 2), "end": round(c.end, 2), "status": "draft"}
+    if strict and clip.get("layout") == "track" and not clip.get("target"):
+        raise _err(422, "Cadrage « suivre une cible » : touchez la cible sur l'image.")
+    if strict and clip.get("layout") == "compose" and not (clip.get("composition") or {}).get("layers"):
+        raise _err(422, "Mise en page par calques : ajoutez au moins un calque (ou choisissez un modèle).")
+    if old and old.get("status") == "done" and all(old.get(k) == clip.get(k) for k in VISUAL):
+        clip["status"] = "done"
+        clip.update({k: old[k] for k in ("file", "size", "rendered_at") if k in old})
+    return clip
+
+
+def _save_draft(job_id: str, j: dict, clips: list[DraftClip], strict: bool = False, validate: Optional[set] | bool = None) -> dict:
+    """Remplace les moments du projet par ceux de l'éditeur (bornes vérifiées) ; ids gardés, nouveaux numérotés.
+    Fait sous le verrou du projet : le rendu clip par clip écrit les statuts en même temps. Un clip validé (en file ou
+    en rendu) n'est jamais modifié ni retiré par l'éditeur. `validate` : ids (de l'éditeur) à passer « à rendre »."""
+    def fn(jj: dict) -> None:
+        old = {c["id"]: c for c in jj.get("clips") or []}
+        used = {int(k[1:]) for k in old if k[1:].isdigit()}
+        out, seen = [], set()
+        for c in clips:
+            cid = c.id if c.id in old else None
+            if cid is None:
+                want = c.id if c.id and c.id[:1] == "c" and c.id[1:].isdigit() and int(c.id[1:]) not in used else None
+                n = int(want[1:]) if want else max(used, default=0) + 1
+                used.add(n)
+                cid = f"c{n}"
+            seen.add(cid)
+            if cid in old and old[cid].get("status") in LOCKED:
+                out.append(old[cid])
+                continue
+            go = validate is True or bool(validate and c.id in validate)
+            clip = _merge_clip(jj, old.get(cid), c, cid, strict or go)
+            if go and clip["status"] != "done":
+                clip.update(status="todo", error=None, validated_at=store.now())
+            out.append(clip)
+        out += [c for k, c in old.items() if k not in seen and c.get("status") in LOCKED]
+        out.sort(key=lambda c: c["start"])
+        removed.extend(k for k in old if k not in {c["id"] for c in out})
+        jj["clips"] = out
+    removed: list[str] = []
+    store.update_job(job_id, fn)
+    for cid in removed:
         shutil.rmtree(store.job_dir(job_id) / "clips" / cid, ignore_errors=True)
     return store.read_job(job_id)
 
@@ -623,15 +649,50 @@ async def save_draft(job_id: str, body: DraftIn, user: User = Admin):
 
 @router.post("/jobs/{job_id}/finalize")
 async def finalize(job_id: str, body: DraftIn, user: User = Admin):
-    """Valide les moments de l'éditeur et lance le rendu des clips."""
-    from . import pipeline
+    """Valide tous les moments restants de l'éditeur : chacun est créé à son tour (le projet reste ouvert dans l'éditeur
+    jusqu'au dernier clip)."""
     j = _job_or_404(job_id)
     if j["status"] != "review":
         raise _err(409, "Ce projet n'attend pas de validation.")
     if not body.clips:
         raise _err(422, "Gardez au moins un moment.")
-    _save_draft(job_id, j, body.clips, strict=True)
-    pipeline.launch(job_id, "finalize", "Rendu des clips validés")
+    _save_draft(job_id, j, body.clips, strict=True, validate=True)
+    return _start_review_render(job_id)
+
+
+class ValidateIn(BaseModel):
+    clip: DraftClip
+    clips: Optional[list[DraftClip]] = Field(None, max_length=30)   # état complet de l'éditeur (enregistré avec)
+
+
+@router.post("/jobs/{job_id}/clips/{cid}/validate")
+async def validate_clip(job_id: str, cid: str, body: ValidateIn, user: User = Admin):
+    """Valide UN clip de l'éditeur : enregistré, vérifié, puis créé tout de suite (rendu en arrière-plan, l'éditeur reste
+    ouvert ; les clips validés passent les uns après les autres)."""
+    j = _job_or_404(job_id)
+    if j["status"] != "review":
+        raise _err(409, "Ce projet n'attend pas de validation.")
+    clip = body.clip.model_copy(update={"id": cid})
+    clips = [c for c in (body.clips or []) if c.id != cid] + [clip]
+    if not body.clips:
+        clips = [DraftClip(**{k: v for k, v in c.items() if k in DraftClip.model_fields}) for c in j["clips"] if c["id"] != cid] + [clip]
+    _save_draft(job_id, j, clips, validate={cid})
+    return _start_review_render(job_id)
+
+
+def _start_review_render(job_id: str) -> dict:
+    """Lance le rendu des clips validés, sauf si un rendu de ce projet tourne déjà (il prendra les nouveaux)."""
+    from . import pipeline
+    go = {}
+
+    def fn(jj: dict) -> None:
+        alive = jj.get("render_active") and store.now() - jj.get("heartbeat", 0) <= store.STALE_AFTER
+        if not alive and any(c.get("status") == "todo" for c in jj["clips"]):
+            jj.update(render_active=True, heartbeat=store.now())
+            go["yes"] = True
+    store.update_job(job_id, fn)
+    if go:
+        pipeline.launch_review(job_id)
     return store.read_job(job_id)
 
 
@@ -670,6 +731,10 @@ def _check_composition(c) -> dict:
            "background": {"type": bg.get("type") if bg.get("type") in ("blur", "fill", "color") else "blur",
                           "color": str(bg.get("color") or "#000000")[:9]},
            "layers": [], "reason": str(c.get("reason") or "")[:300], "by": str(c.get("by") or "")[:10]}
+    if isinstance(c.get("score"), (int, float)):
+        out["score"] = max(0, min(100, int(c["score"])))
+    if isinstance(c.get("advice"), list):
+        out["advice"] = [str(a)[:200] for a in c["advice"][:3]]
     for i, l in enumerate((c.get("layers") or [])[:6]):
         tr = l.get("track")
         track = None
@@ -740,8 +805,12 @@ async def clip_template(job_id: str, cid: str, body: TemplateIn, user: User = Ad
     return {"composition": compose.apply_template(body.name, ratio, found or None)}
 
 
+class MontageIn(BaseModel):
+    instructions: str = Field("", max_length=800)
+
+
 @router.post("/jobs/{job_id}/clips/{cid}/montage")
-async def clip_montage(job_id: str, cid: str, user: User = Admin):
+async def clip_montage(job_id: str, cid: str, body: Optional[MontageIn] = None, user: User = Admin):
     """Montage par calques proposé par Claude pour ce moment (images, visages, transcription) ; rendu dans la réponse,
     pas enregistré : l'éditeur l'applique et l'enregistre avec le reste."""
     from . import costs, montage, pipeline
@@ -760,7 +829,8 @@ async def clip_montage(job_id: str, cid: str, user: User = Admin):
     s = store.raw_settings()
     try:
         comp, usage = await asyncio.to_thread(montage.for_clip, key, s.get("model_montage") or "claude-sonnet-5-5",
-                                              "medium", j, clip, video, words, montage.template_list())
+                                              "medium", j, clip, video, words, montage.template_list(),
+                                              (body.instructions if body else "") or "")
     except Exception as e:
         raise _err(502, str(e)[:300])
     entry = costs.record("montage", usage, job_id)

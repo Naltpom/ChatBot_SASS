@@ -9,7 +9,7 @@ import { Icon, Msg, Seg } from '../components/ui'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Box, Clip, Composition, Effect, Layer, Shape } from './api'
-import { fmtTime, fmtUsd } from './logic'
+import { fmtTime } from './logic'
 
 export const OUT_W = 1080, OUT_H = 1920
 const EFFECT_S = 0.3, SLIDE_FRAC = 0.15
@@ -214,10 +214,10 @@ export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, tone }:
 }
 
 /** Panneau des calques du moment. `flush` enregistre le brouillon avant un appel au serveur (modèle, IA). */
-export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLayerSel, onChange, flush, drawing, onDrawing }: {
+export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLayerSel, onChange, flush, drawing, onDrawing, onAi, readOnly }: {
   jobId: string; clip: Clip; ratio: number; t: number; templates: { id: string; label: string }[]
   layerSel: string | null; onLayerSel: (id: string | null) => void; onChange: (c: Composition) => void
-  flush: () => Promise<void>; drawing: boolean; onDrawing: (v: boolean) => void
+  flush: () => Promise<void>; drawing: boolean; onDrawing: (v: boolean) => void; onAi: () => void; readOnly?: boolean
 }) {
   const run = useAdmin()
   const [busy, setBusy] = useState<string | null>(null)
@@ -237,11 +237,6 @@ export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLay
   const useTemplate = (name: string) => call(name, async () => {
     const r = await run(() => api.clipTemplate(jobId, clip.id, name))
     onChange(r.composition); onLayerSel(r.composition.layers[r.composition.layers.length - 1]?.id || null)
-  })
-  const askAi = () => call('ia', async () => {
-    const r = await run(() => api.clipMontage(jobId, clip.id))
-    onChange(r.composition); onLayerSel(r.composition.layers[0]?.id || null)
-    setNote(`${r.composition.reason || 'Montage proposé.'} (${fmtUsd(r.cost.usd)})`)
   })
   const track = (l: Layer) => call('track', async () => {
     const at = clamp(t, clip.start, clip.end)
@@ -269,16 +264,20 @@ export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLay
     <div className="col" style={{ gap: 10 }}>
       {err && <Msg kind="err">{err}</Msg>}
       {note && <Msg kind="ok">{note}</Msg>}
-      <div className="row" style={{ gap: 6 }}>
-        <button type="button" className="btn btn-sm btn-primary" disabled={!!busy} onClick={askAi}>
-          <Icon name="star" size={15} />{busy === 'ia' ? 'Claude regarde le moment…' : 'Proposer un montage (IA)'}
-        </button>
-        {comp?.by === 'claude' && comp.reason && !note && <span className="tiny muted">IA : {comp.reason}</span>}
+      <div className="pc-ai-card">
+        <span className="pc-ai-ico" aria-hidden="true"><Icon name="star" size={16} /></span>
+        <span className="col" style={{ gap: 2, minWidth: 0, flex: 1 }}>
+          <b className="small">{comp?.by === 'claude' ? 'Montage proposé par l’IA' : 'Montage par l’IA'}</b>
+          <span className="tiny muted pc-clamp2">{comp?.by === 'claude' && comp.reason ? comp.reason : 'Claude regarde le moment et place les calques (tête, jeu, élément suivi). Une consigne est possible.'}</span>
+        </span>
+        <button type="button" className="btn btn-sm" disabled={readOnly} onClick={onAi}>{comp?.by === 'claude' ? 'Refaire' : 'Monter'}</button>
       </div>
-      <div className="pc-ed-chips" role="group" aria-label="Modèles">
+      <span className="pc-label">Modèles</span>
+      <div className="pc-tpls" role="group" aria-label="Modèles">
         {templates.map(tp => (
-          <button key={tp.id} type="button" className="chip" aria-pressed={comp?.template === tp.id} disabled={!!busy} onClick={() => useTemplate(tp.id)}>
-            {busy === tp.id ? '…' : tp.label}
+          <button key={tp.id} type="button" className="pc-tpl" aria-pressed={comp?.template === tp.id} disabled={!!busy || readOnly} onClick={() => useTemplate(tp.id)}>
+            <TemplateIcon id={tp.id} />
+            <span>{busy === tp.id ? '…' : tp.label}</span>
           </button>
         ))}
       </div>
@@ -368,4 +367,18 @@ function LayerProps({ layer, dur, relNow, busy, onPatch, onTrack }: {
       <Row label="Sortie"><Seg label="Effet de sortie" value={layer.exit} options={EFFECTS} onChange={exit => onPatch({ exit })} /></Row>
     </div>
   )
+}
+
+/** Pictogramme 9:16 d'un modèle (où vont la tête et le jeu). */
+function TemplateIcon({ id }: { id: string }) {
+  const r = (x: number, y: number, w: number, h: number, k = '') => <rect key={`${x}${y}${k}`} x={x} y={y} width={w} height={h} rx={1.5} className={k} />
+  const parts: Record<string, ReactNode[]> = {
+    plein: [r(1, 1, 16, 30, 'g')],
+    facecam_haut: [r(1, 1, 16, 12, 'f'), r(1, 13, 16, 18, 'g')],
+    facecam_bas: [r(1, 1, 16, 18, 'g'), r(1, 19, 16, 12, 'f')],
+    incrustation: [r(1, 1, 16, 30, 'g'), <circle key="c" cx={6} cy={6} r={4} className="f" />],
+    duo: [r(1, 1, 16, 15, 'f'), r(1, 16, 16, 15, 'f2')],
+    flou_centre: [r(1, 1, 16, 30, 'b'), r(1, 11, 16, 10, 'g')],
+  }
+  return <svg className="pc-tpl-ico" viewBox="0 0 18 32" aria-hidden="true">{parts[id] || parts.plein}</svg>
 }

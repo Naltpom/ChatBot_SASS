@@ -19,6 +19,7 @@ export interface Layer {
   start: number | null; end: number | null; enter: Effect; exit: Effect
 }
 export interface Composition {
+  score?: number; advice?: string[]
   template: string; background: { type: 'blur' | 'fill' | 'color'; color: string }; layers: Layer[]
   reason?: string; by?: string
 }
@@ -47,12 +48,25 @@ export interface Options {
   review?: boolean
   clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout
   language?: string; whisper_model?: string; model?: string; instructions?: string
+  /** « ai » : chaque clip arrive monté par l'IA ; « simple » : clips seulement (montage à la demande). */
+  montage?: 'ai' | 'simple'; montage_instructions?: string
 }
+/** Notes d'un moment (0-100) : accroche, rythme, chute, émotion, partage… (api/src/protocut/analyze.py). */
+export interface ClipScores { hook?: number; flow?: number; payoff?: number; emotion?: number; share?: number; trend?: number; why?: string; estimated?: boolean }
+export type PlatformId = 'tiktok' | 'reels' | 'shorts'
+/** Indicateurs par réseau (api/src/protocut/kpis.py) : adéquation, vues estimées (fourchette), conseils. */
+export interface Kpis {
+  platforms?: { id: PlatformId; fit: number; why?: string }[]
+  views?: Partial<Record<PlatformId, { low: number; mid: number; high: number }>>
+  basis?: string; confidence?: string; advice?: string[]
+}
+export interface MontageKpi { score: number; details?: Record<string, number | string | boolean>; advice?: string[] }
 export interface Clip {
   id: string; start: number; end: number; title: string; hook: string; reason: string; score: number | null
   caption: string; hashtags: string[]; status: 'draft' | 'todo' | 'running' | 'done' | 'error'; error?: string | null
   crop_x?: number; target?: { t: number; x: number; y: number; w?: number; h?: number }; sub_bottom?: number; hook_top?: number
   composition?: Composition | null
+  scores?: ClipScores; advice?: string[]; kpis?: Kpis; montage_kpi?: MontageKpi; validated_at?: number
   style?: Style; layout?: Layout; size?: number; shots?: number | null; manual?: boolean; rendered_at?: number
 }
 export interface Step { status: 'todo' | 'running' | 'done' | 'error'; progress: number; detail?: string; started_at?: number; ended_at?: number }
@@ -63,6 +77,7 @@ export interface Job {
   usage: { model: string; input_tokens: number; output_tokens: number; cache_read: number } | null
   media?: { width: number; height: number; duration: number; has_audio: boolean }; language?: string; words?: number
   costs?: CostSummary; resumes?: number
+  render_active?: boolean
 }
 export interface JobSummary {
   id: string; created_at: number; status: JobStatus; step: StepName; message: string | null; title: string | null
@@ -118,8 +133,11 @@ export const fileUrl = (id: string, cid: string, name: 'clip.mp4' | 'poster.jpg'
 export const templates = () => call<{ items: { id: string; label: string }[] }>(`${BASE}/templates`)
 export const clipTemplate = (id: string, cid: string, name: string) =>
   send<{ composition: Composition }>('POST', `/jobs/${id}/clips/${cid}/template`, { name })
-export const clipMontage = (id: string, cid: string) =>
-  send<{ composition: Composition; cost: SuggestCost }>('POST', `/jobs/${id}/clips/${cid}/montage`)
+export const clipMontage = (id: string, cid: string, instructions = '') =>
+  send<{ composition: Composition; cost: SuggestCost }>('POST', `/jobs/${id}/clips/${cid}/montage`, { instructions })
+/** Valide UN clip de l'éditeur : enregistré puis créé tout de suite (l'éditeur reste ouvert). */
+export const validateClip = (id: string, cid: string, clip: Partial<Clip>, clips: Partial<Clip>[]) =>
+  send<Job>('POST', `/jobs/${id}/clips/${cid}/validate`, { clip, clips })
 export const trackZone = (id: string, body: { t: number; box: Box; start: number; end: number }) =>
   send<{ points: [number, number, number][]; window: [number, number] | null }>('POST', `/jobs/${id}/track`, body)
 export const thumbUrl = (id: string) => `${BASE}/jobs/${id}/thumb.jpg`

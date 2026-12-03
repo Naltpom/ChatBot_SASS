@@ -4,14 +4,13 @@
 // la transcription, nouvelle sélection avec une autre consigne.
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { giveToComposer } from '../composer/handoff'
 import { confirmDialog } from '../components/confirm'
 import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { BackTo, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Clip, Job, Layout, Options, Segment, Style } from './api'
 import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, postText, scoreTone } from './logic'
-import { CostCard, Heatmap, OptionsForm, SourceCard, StylePreview, usePoll } from './parts'
+import { CostCard, Heatmap, OptionsForm, ScheduleButton, SourceCard, StylePreview, usePoll } from './parts'
 import { STATUS_PILL } from './ProtoCut'
 import Editor from './Editor'
 import './protocut.css'
@@ -28,7 +27,7 @@ export default function ProtoCutJob() {
   useEffect(() => { run(api.getSettings).then(s => setPlace({ sub_bottom: s.sub_bottom, sub_side: s.sub_side, hook_top: s.hook_top })).catch(() => {}) }, [run])
   const load = useCallback(() => run(() => api.getJob(id)).then(j => { setJob(j); setErr('') }).catch(e => setErr(errorText(e))), [run, id])
   useEffect(() => { load() }, [load])
-  usePoll(load, !!job && (busy(job.status) || job.clips.some(c => c.status === 'running')), 2000)
+  usePoll(load, !!job && (busy(job.status) || !!job.render_active || job.clips.some(c => c.status === 'running' || c.status === 'todo')), 2000)
 
   const act = async (fn: () => Promise<Job>) => {
     setActionErr('')
@@ -44,6 +43,8 @@ export default function ProtoCutJob() {
   const [label, tone] = STATUS_PILL[job.status] || [job.status, 'muted']
   const working = busy(job.status)
   const canEdit = !working && job.steps.transcribe.status === 'done'
+  // Studio : revue clip par clip (à valider), et lecture des clips créés (terminé).
+  const studio = job.status === 'review' || (job.status === 'done' && job.clips.length > 0)
   return (
     <div className="pc col" style={{ gap: 16 }}>
       <BackTo to="/admin/proto-cut?onglet=projets" label="Proto Cut" />
@@ -57,7 +58,9 @@ export default function ProtoCutJob() {
       {(working || job.status === 'error' || job.status === 'interrupted') && <StepsCard job={job} onRetry={() => act(() => api.retryJob(id))} />}
       {actionErr && <Msg kind="err">{actionErr}</Msg>}
 
-      <Heatmap source={job.source} clips={job.clips} onPick={c => document.getElementById(`clip-${c.id}`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })} />
+      {studio && <Editor key={job.id} job={job} onJob={setJob} defaults={place} />}
+
+      {!studio && <Heatmap source={job.source} clips={job.clips} onPick={c => document.getElementById(`clip-${c.id}`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })} />}
 
       {job.analysis && (
         <div className="card col" style={{ gap: 6 }}>
@@ -74,9 +77,8 @@ export default function ProtoCutJob() {
 
       <CostCard costs={job.costs} />
 
-      {job.status === 'review' && <Editor key={job.id + (job.updated_at || '')} job={job} onJob={setJob} defaults={place} />}
 
-      {job.status !== 'review' && job.clips.length > 0 && (
+      {!studio && job.clips.length > 0 && (
         <section className="col" style={{ gap: 10 }} aria-labelledby="pc-clips">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h2 id="pc-clips" className="pc-h2">{job.clips.length} clip{job.clips.length > 1 ? 's' : ''}</h2>
@@ -90,9 +92,6 @@ export default function ProtoCutJob() {
       )}
 
       <div className="pc-actions">
-        {job.status === 'done' && job.clips.length > 0 && (
-          <button type="button" className="btn btn-primary" onClick={() => act(() => api.reopenReview(id))}><Icon name="edit" />Ajuster les moments</button>
-        )}
         <button type="button" className="btn" disabled={!canEdit} onClick={() => setSheet('analyze')}><Icon name="refresh" />Nouvelle sélection</button>
         {job.status !== 'review' && <button type="button" className="btn" disabled={!canEdit} onClick={() => setSheet('manual')}><Icon name="plus" />Clip à la main</button>}
         <button type="button" className="btn btn-ghost btn-danger" disabled={working} onClick={remove}><Icon name="trash" />Supprimer le projet</button>
@@ -313,27 +312,3 @@ function ManualSheet({ job, onClose, onRun }: { job: Job; onClose: () => void; o
 
 /** « Programmer » : le clip part dans le formulaire de publication de cm (vidéo, titre, légende + hashtags pré-remplis) ;
  *  on y choisit les comptes et l'heure comme pour toute publication. */
-function ScheduleButton({ job, clip, disabled }: { job: Job; clip: Clip; disabled: boolean }) {
-  const nav = useNavigate()
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const go = async () => {
-    setBusy(true); setErr('')
-    try {
-      const r = await fetch(api.fileUrl(job.id, clip.id, 'clip.mp4', clip.rendered_at), { credentials: 'same-origin' })
-      if (!r.ok) throw new Error(`Clip indisponible (${r.status})`)
-      const name = `${(clip.title || 'clip').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'clip'}.mp4`
-      giveToComposer({ file: new File([await r.blob()], name, { type: 'video/mp4' }), title: clip.title || 'Clip',
-                       caption: postText(clip.caption || '', clip.hashtags || []) })
-      nav('/nouvelle?depuis=proto-cut')
-    } catch (e) { setErr((e as Error).message); setBusy(false) }
-  }
-  return (
-    <>
-      <button type="button" className="btn btn-sm" disabled={disabled || busy} onClick={go} title="Ouvrir dans « Nouvelle publication » pour choisir les comptes et l’heure">
-        <Icon name="calendar" size={16} />{busy ? 'Préparation…' : 'Programmer'}
-      </button>
-      {err && <span className="tiny field-err">{err}</span>}
-    </>
-  )
-}

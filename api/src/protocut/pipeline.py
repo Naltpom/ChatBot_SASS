@@ -36,6 +36,66 @@ def launch(job_id: str, mode: str = "full", message: str = "Démarrage…") -> N
     log.close()
 
 
+def launch_review(job_id: str) -> None:
+    """Rendu des clips validés dans l'éditeur, sans quitter l'éditeur : le projet reste « à valider »."""
+    d = store.job_dir(job_id)
+    log_fh = open(d / "log.txt", "a")
+    api_root = Path(__file__).resolve().parents[2]
+    subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.protocut.worker", job_id, "review-render"],
+                     cwd=api_root, stdout=log_fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                     start_new_session=True, env={**os.environ, "PYTHONUNBUFFERED": "1"})
+    log_fh.close()
+
+
+def run_review(job_id: str) -> None:
+    """Crée un à un les clips validés (statut « todo ») tant qu'il y en a ; le projet passe « terminé » quand plus aucun
+    moment n'attend de validation. Les clips validés pendant le rendu sont pris à la suite."""
+    job = Job(job_id)
+    stop = threading.Event()
+    threading.Thread(target=_heartbeat, args=(job, stop), daemon=True).start()
+    config.ensure_dirs()
+    made = 0
+    try:
+        with open(config.HEAVY_LOCK, "a+") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                job.update(lambda j: j.update(message="Clips validés : en attente, un autre projet est en cours"))
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            while True:
+                pick: dict = {}
+
+                def choose(j: dict) -> None:
+                    todo = [c for c in j["clips"] if c.get("status") == "todo"]
+                    j["heartbeat"] = store.now()
+                    if not todo:
+                        j["render_active"] = False
+                        if j.get("status") == "review" and j["clips"] and all(c.get("status") in ("done", "error") for c in j["clips"]):
+                            j.update(status="done", message="Terminé", finished_at=store.now())
+                            pick["finished"] = True
+                        return
+                    j["render_active"] = True
+                    pick["cid"] = todo[0]["id"]
+                job.update(choose)
+                if "cid" not in pick:
+                    break
+                try:
+                    step_render(job, only=pick["cid"])
+                    made += 1
+                except Exception as e:  # noqa: BLE001  un clip raté n'arrête pas les autres
+                    traceback.print_exc()
+
+                    def fail(j: dict, cid: str = pick["cid"], msg: str = str(e)[:300]) -> None:
+                        for c in j["clips"]:
+                            if c["id"] == cid and c.get("status") != "done":
+                                c.update(status="error", error=msg)
+                    job.update(fail)
+        if pick.get("finished"):
+            notify.send(job.get(), "done", wait=True)
+    finally:
+        stop.set()
+
+
 # --------------------------------------------------------------------------- reprise après un redémarrage
 
 MAX_RESUMES = 3
@@ -51,6 +111,24 @@ def resume_stale() -> list[str]:
     resumed = []
     for d in config.JOBS.iterdir():
         raw = store.raw_job(d.name) if (d / "job.json").exists() else None
+        if raw and raw.get("status") == "review" and raw.get("render_active") \
+                and store.now() - raw.get("heartbeat", 0) > store.STALE_AFTER:
+            # Rendu clip par clip coupé (déploiement) : les clips validés reprennent, le projet reste dans l'éditeur.
+            again = {}
+
+            def reclaim(j: dict) -> None:
+                if not j.get("render_active") or store.now() - j.get("heartbeat", 0) <= store.STALE_AFTER:
+                    return
+                j["heartbeat"] = store.now()
+                for c in j.get("clips") or []:
+                    if c.get("status") == "running":
+                        c["status"] = "todo"
+                again["yes"] = True
+            store.update_job(d.name, reclaim)
+            if again:
+                launch_review(d.name)
+                resumed.append(d.name)
+            continue
         if not raw or raw.get("status") not in ("running", "queued") or store.now() - raw.get("heartbeat", 0) <= store.STALE_AFTER:
             continue
         decision = {}
@@ -359,7 +437,10 @@ def step_montage(job: Job) -> None:
     key = store.secret("anthropic_key")
     settings = store.raw_settings()
     j = job.get()
-    if not key or not settings.get("montage_auto") or not j.get("clips") or all(c.get("composition") for c in j["clips"]):
+    # Choix du lancement (« Clips + montage par l'IA » / « Clips seulement »), sinon le réglage par défaut.
+    wanted = j["options"].get("montage")
+    auto = wanted == "ai" if wanted in ("ai", "simple") else bool(settings.get("montage_auto"))
+    if not key or not auto or not j.get("clips") or all(c.get("composition") for c in j["clips"]):
         return
     video = job.dir / "proxy.mp4" if (job.dir / "proxy.mp4").exists() else source_file(job.dir)
     if not video:
@@ -370,7 +451,8 @@ def step_montage(job: Job) -> None:
     for n, clip in enumerate(clips):
         job.step("analyze", "running", 0.6 + 0.4 * n / len(clips), f"Montage IA : moment {n + 1}/{len(clips)}")
         try:
-            comp, usage = montage.for_clip(key, model, "medium", j, clip, video, words, montage.template_list())
+            comp, usage = montage.for_clip(key, model, "medium", j, clip, video, words, montage.template_list(),
+                                           j["options"].get("montage_instructions") or "")
         except Exception as e:  # noqa: BLE001
             print(f"[montage] {clip['id']} : {e}", flush=True)
             continue
