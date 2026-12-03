@@ -254,7 +254,6 @@ export default function People() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reload(); await Promise.all([reloadGroups(), reloadInvitations()]); setRefreshing(false) }}>
-      <Txt muted>{t('Choisissez qui peut voir ou publier sur vos comptes.')}</Txt>
       {canGive && !nothing ? <Button kind="primary" icon="plus" title={t('Donner accès')} onPress={() => setGiving(true)} /> : null}
       {note ? <Msg kind={note.kind}>{note.text}</Msg> : null}
       {people.error ? <Msg kind="err">{people.error}</Msg> : null}

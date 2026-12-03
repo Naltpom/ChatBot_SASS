@@ -18,7 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
-  creatorInfo, createPost, getCalendar, sendFeedback, type AbandonReason, isRisky, RIGHTS_LABEL, RIGHTS_WARNING, type Rights, deletePost, getAccounts, getAsset, getProposal, getRobot, submitPost, PLATFORM_LABEL,
+  creatorInfo, createPost as createPostApi, getCalendar, sendFeedback, type AbandonReason, isRisky, RIGHTS_LABEL, RIGHTS_WARNING, type Rights, deletePost, getAccounts, getAsset, getProposal, getRobot, submitPost, PLATFORM_LABEL,
   type Account, type Asset, type PostKind,
 } from '../lib/api'
 import { fmtDuration, fmtSize, TIKTOK_PRIVACY } from '../lib/format'
@@ -387,7 +387,7 @@ export default function NewPost() {
         const body = vid ? buildBody(postOrg(chosen, org).org, one, { kind: 'file', name: vid.name, size: vid.size })
           : asset ? buildBody(postOrg(chosen, org).org, one, { kind: 'asset', id: asset.id }) : null
         if (!body) continue
-        const made = await createPost({ ...body, variant_of: mainId })
+        const made = await createPostApi({ ...body, variant_of: mainId })
         if (vid) await uploadParts(made.post_id, vid.uri, vid.size, made.part_size || vid.size, () => {}, 0)
         const cv = v.cover || cover
         if (cv) await uploadCover(made.post_id, cv.uri, cv.mime)
@@ -396,7 +396,7 @@ export default function NewPost() {
     }
   }
 
-  const publish = async () => {
+  const publish = async (asDraft = false) => {
     if (problems.length || busy) return
     if (isVideo && isRisky(rights || null) && n) {
       const names = [...new Set(chosen.map(a => PLATFORM_LABEL[a.platform]))].join(', ')
@@ -408,6 +408,8 @@ export default function NewPost() {
     setReview(false); setErr(''); setErrCode(null); setProgress(0)
     const s = { ...state, caption, rights: isVideo ? rights || undefined : undefined, rightsNote }
     const file = isVideo ? video : kind === 'image' ? image : null
+    // Brouillon : la publication est envoyée mais rien ne part (cibles DRAFT), elle attend dans Brouillons.
+    const createPost = (body: unknown) => createPostApi(asDraft ? { ...(body as object), draft: true } : body)
     try {
       if (kind === 'text') {
         // Texte seul : rien à envoyer, la publication est prête tout de suite.
@@ -435,7 +437,7 @@ export default function NewPost() {
       } else if (asset && isVideo) {
         const made = await createPost(buildBody(postOrg(chosen, org).org, s, { kind: 'asset', id: asset.id }))
         if (cover) await uploadCover(made.post_id, cover.uri, cover.mime)
-        await sendVersions(made.post_id, s)
+        if (!asDraft) await sendVersions(made.post_id, s)
       } else if (file) {
         const body = buildBody(postOrg(chosen, org).org, s, { kind: 'file', name: file.name, size: file.size })
         const sig = JSON.stringify({ ...body, uri: file.uri })
@@ -454,11 +456,15 @@ export default function NewPost() {
         if (cover && isVideo) await uploadCover(j.postId, cover.uri, cover.mime)
         await submitPost(j.postId)
         sent.current = null
-        if (isVideo) await sendVersions(j.postId, s)
+        if (isVideo && !asDraft) await sendVersions(j.postId, s)
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
       clearDraft()
       published.current = true
+      if (asDraft) {
+        router.replace('/drafts')
+        return
+      }
       const flash = asset && isVideo
         ? (when === 'now' ? t('Publication lancée depuis la bibliothèque.') : t('Publication programmée : la vidéo sera récupérée dans le Drive à l’heure prévue.'))
         : (when === 'now' ? t('Publication lancée.') : t('Publication programmée.'))
@@ -783,7 +789,7 @@ export default function NewPost() {
 
       <ReviewSheet visible={review} onClose={() => setReview(false)} accounts={chosen} busy={busy} finalLabel={finalLabel}
         when={a => (when === 'now' ? null : timeOf(accKey(a)))} recap={recap} problems={accProblems} renderEdit={panel}
-        onRemove={a => remove(accKey(a))} onDone={publish} />
+        onRemove={a => remove(accKey(a))} onDone={() => publish()} onDraft={() => publish(true)} />
       <AccountSheet visible={picking} onClose={() => setPicking(false)} picked={picked} detail={accountDetail} why={a => kindProblem(config, kind, a.platform)}
         onChange={(keys, added) => {
           if (busy) return

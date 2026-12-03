@@ -1527,7 +1527,7 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
     rows = (await db.execute(
         select(CmTarget, CmPost).join(CmPost, CmPost.id == CmTarget.post_id)
         .where(tenant.where(CmPost), _account_filter(CmTarget, accounts), CmPost.status != POST_RECEIVING,
-               CmTarget.status != T_CANCELLED,
+               CmTarget.status != T_CANCELLED, CmTarget.status != T_DRAFT,     # brouillons : page Brouillons
                func.coalesce(CmTarget.published_at, CmTarget.scheduled_at) >= start,
                func.coalesce(CmTarget.published_at, CmTarget.scheduled_at) < end,
                *([or_(CmPost.title.ilike(pattern, escape="\\"), CmPost.caption.ilike(pattern, escape="\\"))]
@@ -2118,6 +2118,8 @@ class PostIn(BaseModel):
     variant_of: Optional[int] = None
     # Références de la publication ({clé: valeur} : clés du tiroir, GET /references), citées par les mots-clés.
     references: Optional[dict[str, Optional[str]]] = Field(None, max_length=30)
+    # Brouillon (page Brouillons) : rien ne part ; les cibles restent DRAFT jusqu'à POST /posts/{id}/schedule.
+    draft: bool = False
     targets: list[TargetIn] = Field(min_length=1, max_length=MAX_TARGETS)
 
 
@@ -2145,6 +2147,7 @@ def _post_out(post: CmPost, targets: list[CmTarget], names: dict, uid: Optional[
         "has_media": bool(post.media_path), "has_cover": bool(post.cover_path and os.path.exists(post.cover_path)),
         "asset_id": post.asset_id, "created_at": cm.iso(post.created_at), "variant_of": post.variant_of,
         "kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
+        "draft_at": cm.iso(post.draft_at) if post.draft_at else None,
         "archive": cm_archive.archive_out(post),
         "references": {},          # rempli par _with_refs (une requête par page)
         "targets": [_target_out(t, names) for t in sorted(targets, key=lambda x: (x.scheduled_at, x.id))],
@@ -2249,7 +2252,7 @@ async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned
 
 async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset: CmAsset, title: str,
                              caption: str, planned: list, ref: Optional[str] = None, rights: Optional[dict] = None,
-                             variant_of: Optional[int] = None) -> dict:
+                             variant_of: Optional[int] = None, draft: bool = False) -> dict:
     """Publication d'une vidéo de la bibliothèque : rien à envoyer, prête tout de suite. Le
     fichier sera téléchargé depuis le Drive à l'heure de la 1re publication."""
     await _check_daily_posts(db, tenant)
@@ -2257,13 +2260,15 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
                   title=title, caption=caption or None, file_name=asset.name[:255], video_size=asset.size or 0,
                   received_bytes=asset.size or 0, mime_type=asset.mime_type, duration_sec=asset.duration_sec,
                   media_path=None, asset_id=asset.id, status=POST_READY, ref=ref, variant_of=variant_of, **(rights or {}))
+    now = utcnow()
+    if draft:
+        post.draft_at = now
     db.add(post)
     await db.flush()
-    now = utcnow()
     targets, due = [], []
     for t, options, when in planned:
         row = CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id, scheduled_at=max(when, now),
-                       options=options, status=T_SCHEDULED)
+                       options=options, status=T_DRAFT if draft else T_SCHEDULED)
         db.add(row)
         targets.append(row)
     # Brouillon automatique de cette vidéo : utilisé.
@@ -2272,9 +2277,10 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
     await db.execute(sa_update(CmProposal).where(CmProposal.asset_id == asset.id, CmProposal.status == "open")
                      .values(status="used"))
     await db.commit()
-    await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
+    if not draft:
+        await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
     for row in targets:
-        if row.scheduled_at <= now:
+        if row.scheduled_at <= now and not draft:
             due.append(row.id)
     for target_id in due:
         cm_jobs.launch(target_id)
@@ -2409,9 +2415,10 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
         return out
     if asset is not None:
         return await _refs_on(await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights,
-                                                       body.variant_of))
+                                                       body.variant_of, draft=body.draft))
     if body.kind == POST_KIND_TEXT:
-        return await _refs_on(await _create_text(db, tenant, user, title, body.caption, planned, ref, rights))
+        return await _refs_on(await _create_text(db, tenant, user, title, body.caption, planned, ref, rights,
+                                                 draft=body.draft))
     receiving = (await db.execute(select(func.count()).select_from(CmPost).where(
         tenant.where(CmPost), CmPost.status == POST_RECEIVING))).scalar() or 0
     if receiving >= MAX_RECEIVING:
@@ -2437,7 +2444,7 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
                   title=title, caption=body.caption or None, kind=body.kind, items=items,
                   file_name=os.path.basename(body.file_name)[:255] or None, video_size=body.video_size,
                   received_bytes=0, media_path=path, status=POST_RECEIVING, ref=ref, **rights,
-                  variant_of=body.variant_of,
+                  variant_of=body.variant_of, draft_at=utcnow() if body.draft else None,
                   asset_id=await _asset_by_ref(db, tenant, ref),
                   # Publication de l'outil : archivée dans le Drive de l'espace (cm_archive).
                   archive_state="pending" if ref and body.kind == POST_KIND_VIDEO else None,
@@ -2456,26 +2463,29 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
 
 
 async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str, caption: str, planned: list,
-                       ref: Optional[str], rights: dict) -> dict:
+                       ref: Optional[str], rights: dict, draft: bool = False) -> dict:
     """Publication texte (Threads, Facebook) : rien à envoyer, prête tout de suite (comme une vidéo de la bibliothèque)."""
     await _check_daily_posts(db, tenant)
     post = CmPost(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id, user_id=user.id,
                   title=title, caption=caption or None, kind=POST_KIND_TEXT, video_size=0, received_bytes=0,
                   media_path=None, status=POST_READY, ref=ref, **rights)
+    now = utcnow()
+    if draft:
+        post.draft_at = now
     db.add(post)
     await db.flush()
-    now = utcnow()
     targets = []
     for t, options, when in planned:
         row = CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id, scheduled_at=max(when, now),
-                       options=options, status=T_SCHEDULED)
+                       options=options, status=T_DRAFT if draft else T_SCHEDULED)
         db.add(row)
         targets.append(row)
     await db.commit()
-    await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
-    for row in targets:
-        if row.scheduled_at <= now:
-            cm_jobs.launch(row.id)
+    if not draft:
+        await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
+        for row in targets:
+            if row.scheduled_at <= now:
+                cm_jobs.launch(row.id)
     _, names = await _tenant_index(db, tenant)
     return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names, user.id)}
 
@@ -2854,12 +2864,15 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
     now = utcnow()
     due = []
     for t in targets:
+        if post.draft_at is not None:         # brouillon : rien ne part (page Brouillons)
+            continue
         t.status = T_SCHEDULED
         if t.scheduled_at <= now:
             t.scheduled_at = now
             due.append(t.id)
     await db.commit()
-    await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
+    if post.draft_at is None:
+        await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
     for target_id in due:
         cm_jobs.launch(target_id)
     _, names = await _tenant_index(db, tenant)
@@ -2917,11 +2930,11 @@ async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: As
                                   post.duration_sec or (asset.duration_sec if asset else None), post.video_size or 0,
                                   post.rights, post.kind or POST_KIND_VIDEO)
     now = utcnow()
-    ready = post.status == POST_READY
+    ready = post.status == POST_READY and post.draft_at is None      # brouillon : la cible ajoutée attend aussi
     added = []
     for t, options, when in planned:
         row = CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id,
-                       scheduled_at=max(when, now) if ready else when, options=options,
+                       scheduled_at=max(when, now) if post.status == POST_READY else when, options=options,
                        status=T_SCHEDULED if ready else T_DRAFT)
         db.add(row)
         added.append(row)
@@ -2962,6 +2975,8 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
         tenants = [await _tenant(db, user, org_id)]
     tenant = tenants[0]
     conds = [or_(*[t.where(CmPost) for t in tenants]), CmPost.status != POST_RECEIVING]
+    if not by_ref:
+        conds.append(CmPost.draft_at.is_(None))     # brouillons : GET /drafts (une référence les retrouve toujours)
     # Par référence de l'outil (« compte/ » : toutes les publications d'un compte) : sans fenêtre de dates par défaut.
     if ref:
         conds.append(CmPost.ref == ref.strip())
@@ -3255,6 +3270,121 @@ async def delete_post(post_id: int, request: Request, only_targets: Optional[str
             post.status = POST_CANCELLED
     await db.commit()
     return {"ok": True, "deleted": deleted}
+
+
+# --------------------------------------------------------------------------
+# Brouillons (page Brouillons) : publication prête dont les cibles restent DRAFT (le répartiteur ne prend que les
+# SCHEDULED : rien ne part) ; CmPost.draft_at = mise de côté le …
+# --------------------------------------------------------------------------
+
+async def _draft_scope(db: AsyncSession, user: User, org_id: Optional[int], group_id: Optional[int]):
+    tenant = await _tenant(db, user, org_id)
+    accounts, names = await _tenant_index(db, tenant, group_id)
+    return tenant, accounts, names
+
+
+def _draft_conds(tenant: Tenant, accounts) -> list:
+    return [tenant.where(CmPost), CmPost.draft_at.is_not(None), CmPost.status == POST_READY,
+            CmTarget.status == T_DRAFT, _account_filter(CmTarget, accounts)]
+
+
+@router.get("/drafts")
+async def list_drafts(org_id: Optional[int] = Query(None), group_id: Optional[int] = Query(None),
+                      limit: int = Query(100, ge=1, le=200),
+                      db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Brouillons du périmètre (le plus récent d'abord) : publications mises de côté, avec leurs cibles DRAFT visibles."""
+    tenant, accounts, names = await _draft_scope(db, user, org_id, group_id)
+    if not accounts:
+        return {"items": []}
+    ids = [r[0] for r in (await db.execute(
+        select(CmPost.id).join(CmTarget, CmTarget.post_id == CmPost.id).where(*_draft_conds(tenant, accounts))
+        .group_by(CmPost.id, CmPost.draft_at).order_by(CmPost.draft_at.desc(), CmPost.id.desc()).limit(limit))).all()]
+    if not ids:
+        return {"items": []}
+    posts = {p.id: p for p in (await db.execute(select(CmPost).where(CmPost.id.in_(ids)))).scalars()}
+    targets = await _targets_of(db, ids)
+    keep = {(p, a.id) for p, a in accounts}
+    out = [_post_out(posts[i], [t for t in targets.get(i, []) if (t.platform, t.account_id) in keep and t.status == T_DRAFT],
+                     names, user.id) for i in ids if i in posts]
+    return {"items": await _with_refs(db, out)}
+
+
+@router.get("/drafts/count")
+async def count_drafts(org_id: Optional[int] = Query(None), group_id: Optional[int] = Query(None),
+                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    tenant, accounts, _ = await _draft_scope(db, user, org_id, group_id)
+    if not accounts:
+        return {"n": 0}
+    n = (await db.execute(select(func.count(func.distinct(CmPost.id))).select_from(CmPost)
+                          .join(CmTarget, CmTarget.post_id == CmPost.id).where(*_draft_conds(tenant, accounts)))).scalar() or 0
+    return {"n": n}
+
+
+@router.post("/posts/{post_id}/hold")
+async def hold_post(post_id: int, only_targets: Optional[str] = Query(None, max_length=2000),
+                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Met une publication programmée en brouillon : ses cibles SCHEDULED (que la personne peut modifier ;
+    `only_targets` : seulement celles-ci) repassent DRAFT, rien ne part. 409 : plus rien à mettre de côté (déjà
+    parti, en cours d'envoi) ou vidéo pas encore reçue."""
+    only = _only_targets(only_targets)
+    post, tenant = await _get_post(db, user, post_id, lock=True)
+    cm_access.require(tenant, "edit")
+    if post.status != POST_READY:
+        raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est pas encore prête : réessayez dans un instant.")
+    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
+    held = 0
+    for t in targets:
+        if t.status == T_SCHEDULED and cm_access.can_edit_account(tenant, t.platform, t.account_id) \
+                and (only is None or t.id in only):
+            t.status = T_DRAFT
+            held += 1
+    if not held:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie ou en cours d'envoi : rien à mettre en brouillon.")
+    post.draft_at = utcnow()
+    await db.commit()
+    _, names = await _tenant_index(db, tenant)
+    visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
+    return (await _with_refs(db, [_post_out(post, visible, names, user.id)]))[0]
+
+
+class ScheduleIn(BaseModel):
+    scheduled_at: Optional[datetime] = None
+    now: bool = False
+
+
+@router.post("/posts/{post_id}/schedule")
+async def schedule_draft(post_id: int, body: ScheduleIn, db: AsyncSession = Depends(get_db),
+                         user: User = Depends(get_cm_user)):
+    """Programme un brouillon : ses cibles DRAFT (que la personne peut modifier) passent SCHEDULED, à `scheduled_at`,
+    tout de suite (`now`), ou sinon chacune à son heure si elle est encore à venir (400 sinon : choisir une heure)."""
+    post, tenant = await _get_post(db, user, post_id, lock=True)
+    cm_access.require(tenant, "edit")
+    if post.status != POST_READY or post.draft_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas un brouillon.")
+    now = utcnow()
+    when = now if body.now else (cm.check_schedule(body.scheduled_at) if body.scheduled_at is not None else None)
+    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
+    mine = [t for t in targets if t.status == T_DRAFT and cm_access.can_edit_account(tenant, t.platform, t.account_id)]
+    if not mine:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Rien à programmer dans ce brouillon.")
+    if when is None and any(t.scheduled_at <= now for t in mine):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "L'heure prévue est passée : choisissez une nouvelle heure.")
+    due = []
+    for t in mine:
+        t.status = T_SCHEDULED
+        if when is not None:
+            t.scheduled_at = max(when, now)
+        if t.scheduled_at <= now:
+            due.append(t.id)
+    if not any(t.status == T_DRAFT for t in targets):
+        post.draft_at = None
+    await db.commit()
+    await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
+    for target_id in due:
+        cm_jobs.launch(target_id)
+    _, names = await _tenant_index(db, tenant)
+    visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
+    return (await _with_refs(db, [_post_out(post, visible, names, user.id)]))[0]
 
 
 class TargetPatch(BaseModel):

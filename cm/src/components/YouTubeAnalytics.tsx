@@ -49,7 +49,7 @@ function Unavailable({ a }: { a: VideoAnalytics }) {
   return (
     <div className="card col" style={{ gap: 8 }}>
       <p className="small" style={{ margin: 0 }}>{text}</p>
-      {(a.reason === 'scope' || a.reason === 'reconnect') && <Link to="/comptes" className="btn btn-sm" style={{ alignSelf: 'flex-start' }}>{t('Comptes')}</Link>}
+      {(a.reason === 'scope' || a.reason === 'reconnect') && <Link to="/comptes" className="btn btn-sm" style={{ alignSelf: 'flex-start' }}>{t('Mes réseaux')}</Link>}
     </div>
   )
 }

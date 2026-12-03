@@ -14,12 +14,11 @@ import { PlanningNudge } from '../../features/PlanningNudge'
 import { AttentionBar } from '../../features/Attention'
 import { ExampleWeek, useNoPostYet } from '../../features/ExampleWeek'
 import { useNoAccount } from '../../features/steps'
-import { Select } from '../../features/library/ui'
 import { Button, Chip, Delta, Empty, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import {
   byDay, dayKey, filterByStatus, filterItems, fromKey, groupItems, groupOf, openTarget, periodSummary, searchRange, searchSections,
-  shiftKey, weekKeys, weekRange, type PlanGroup, type StatusFilter,
+  shiftKey, weekKeys, weekRange, parseStatusFilter, STATUS_CHOICES, STATUS_CHOICE_LABEL, type PlanGroup, type StatusFilter,
 } from '../../features/planning/calendar'
 import { PlanRow } from '../../features/planning/ui'
 import { usePlanMenu, type Notice } from '../../features/planning/PlanMenu'
@@ -44,13 +43,13 @@ export default function Planning() {
   const today = dayKey(new Date())
   const [selected, setSelected] = useState(today)
   const [platforms, setPlatforms] = useState<Platform[]>([])
-  // Filtre d'état (Tout / Action requise / Publié / Non publié), retenu sur l'appareil.
-  const [status, setStatusState] = useState<StatusFilter>('all')
+  // Filtre d'état à choix multiple (Échec, À finir dans l'app, Publié, Non publié ; aucun = tout), retenu sur l'appareil.
+  const [status, setStatusState] = useState<StatusFilter[]>([])
   useEffect(() => {
-    AsyncStorage.getItem(STATUS_KEY).then(v => { if (v === 'action' || v === 'done' || v === 'planned') setStatusState(v) }).catch(() => {})
+    AsyncStorage.getItem(STATUS_KEY).then(v => setStatusState(parseStatusFilter(v))).catch(() => {})
   }, [])
-  const setStatus = (v: StatusFilter) => { setStatusState(v); AsyncStorage.setItem(STATUS_KEY, v).catch(() => {}) }
-  const statusOptions: [StatusFilter, string][] = [['all', t('Tout')], ['action', t('Action requise')], ['done', t('Publié')], ['planned', t('Non publié')]]
+  const setStatus = (v: StatusFilter[]) => { setStatusState(v); AsyncStorage.setItem(STATUS_KEY, v.join(',')).catch(() => {}) }
+  const toggleStatus = (v: StatusFilter) => setStatus(status.includes(v) ? status.filter(x => x !== v) : STATUS_CHOICES.filter(x => x === v || status.includes(x)))
   const [flash, setFlash] = useState<string | null>(null)
   // Retour de « Nouvelle publication » : le jour programmé et un message.
   useEffect(() => {
@@ -154,7 +153,10 @@ export default function Planning() {
       {!search ? <AttentionBar /> : null}
       {!search ? <PlanningNudge /> : null}
       <SearchField value={input} onChangeText={setInput} placeholder={t('Rechercher (titre, légende)')} />
-      <Select label="" value={status} onChange={setStatus} options={statusOptions} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} accessibilityLabel={t('Afficher')}>
+        <Chip label={t('Tout')} selected={!status.length} onPress={() => setStatus([])} />
+        {STATUS_CHOICES.map(x => <Chip key={x} label={t(STATUS_CHOICE_LABEL[x])} selected={status.includes(x)} onPress={() => toggleStatus(x)} />)}
+      </ScrollView>
       {connected.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} accessibilityLabel={t('Réseaux')}>
           {connected.map(p => (
@@ -211,8 +213,8 @@ export default function Planning() {
       </Empty>
     )
     : !isPast && canEdit && noPostYet && summary.planned + summary.done === 0 ? <ExampleWeek canEdit={canEdit} />
-    : status !== 'all' ? (
-      <Empty title={t('Rien pour ce filtre ce jour-là')} icon="calendar" action={<Button title={t('Tout afficher')} onPress={() => setStatus('all')} />} />
+    : status.length ? (
+      <Empty title={t('Rien pour ce filtre ce jour-là')} icon="calendar" action={<Button title={t('Tout afficher')} onPress={() => setStatus([])} />} />
     ) : (
       <Animated.View style={[{ flex: 1, minHeight: 260, justifyContent: 'center', borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.borderStrong }, face]}>
       <Empty bare title={isPast ? t('Aucune publication ce jour-là') : t('Rien de prévu ce jour-là')} icon="calendar"

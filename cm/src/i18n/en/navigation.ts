@@ -136,6 +136,22 @@ const EN: Record<string, string> = {
   'Vous avez aussi vos propres comptes ? Connectez-les': 'Do you also have your own accounts? Connect them',
   // Threads et Pages Facebook
   'Profil Threads': 'Threads profile',
+  '{n} brouillon': '{n} draft',
+  '{n} brouillons': '{n} drafts',
+  'Enregistrer en brouillon': 'Save as draft',
+  'Mes réseaux': 'My networks',
+  'Brouillon enregistré : rien ne part.': 'Draft saved: nothing goes out.',
+  'Envoi lancé.': 'Sending started.',
+  'Programmée pour le {when}.': 'Scheduled for {when}.',
+  'Programmer « {title} »': 'Schedule “{title}”',
+  'Prévue le {when} (passé)': 'Planned for {when} (past)',
+  'Prévue le {when}': 'Planned for {when}',
+  'Supprimer ce brouillon ? Il ne partira sur aucun compte.': 'Delete this draft? It won’t go out on any account.',
+  'Brouillon supprimé.': 'Draft deleted.',
+  'Aucun brouillon': 'No drafts',
+  '« Enregistrer en brouillon » dans Nouvelle publication, ou « Mettre en brouillon » sur une publication du planning : elle attend ici sans partir.': '“Save as draft” in New post, or “Save as draft” on a post in the planning: it waits here without going out.',
+  'Mes brouillons': 'My drafts',
+  'Proposés depuis le Drive': 'Suggested from Drive',
 }
 
 export default EN

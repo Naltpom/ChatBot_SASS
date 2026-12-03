@@ -29,7 +29,7 @@ import {
 
 // Registre commun, repris ici (sauf PLATFORMS, qui dans api.ts désigne la liste des identifiants : PLATFORM_IDS).
 export {
-  ACCOUNT_KEY_RE, can, configEnabled, isPlatform, isPlatformWith, oauthPath, platformDef, PLATFORM_IDS, platformOfKey, platformsWhere,
+  ACCOUNT_KEY_RE, can, commentUrl, configEnabled, isPlatform, isPlatformWith, oauthPath, platformDef, PLATFORM_IDS, platformOfKey, platformsWhere,
   type Capability, type ConfigFlag, type Platform, type PlatformDef, type PlatformWith, type PostKind, type ProfileRef, type TextKey,
 } from './core/platforms.ts'
 

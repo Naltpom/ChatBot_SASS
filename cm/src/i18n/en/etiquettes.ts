@@ -127,5 +127,17 @@ const EN: Record<string, string> = {
   'Où : {list}': 'Where: {list}',
   'valeur : {v}': 'value: {v}',
   'Une étiquette de ce nom existe déjà : « {label} ».': 'A label with this name already exists: “{label}”.',
+  'Voir le commentaire sur {platform}': 'See the comment on {platform}',
+  'Étiquettes pas encore ouvertes pour {n} comptes': 'Labels not open yet for {n} accounts',
+  'Étiquettes pas encore ouvertes pour {name}': 'Labels not open yet for {name}',
+  'Les étiquettes sont en bêta : elles s’ouvrent espace par espace, d’après la personne à qui appartient le compte (pas d’après la personne qui trie).': 'Labels are in beta: they open space by space, based on the person who owns the account (not the person sorting).',
+  'Ce qui manque : l’accès bêta pour l’espace de ce propriétaire. Rien à régler de votre côté.': 'What’s missing: beta access for this owner’s space. Nothing to change on your side.',
+  'Demander l’accès (Aide et avis)': 'Ask for access (Help and feedback)',
+  'Traités MCP': 'Handled by MCP',
+  'Comptes dont les étiquettes ne sont pas encore ouvertes : on peut lire leurs commentaires, pas les classer.': 'Accounts whose labels aren’t open yet: you can read their comments, not sort them.',
+  'Comptes sans étiquettes': 'Accounts without labels',
+  'Classer ({n})': 'Sort ({n})',
+  'Rien à signaler (Entrée ou 0)': 'Nothing to flag (Enter or 0)',
+  'Clavier : 1 à 9 étiquettes, Entrée classer (ou rien à signaler), 0 rien à signaler, S passer, ← précédent, R répondre.': 'Keyboard: 1 to 9 labels, Enter sort (or nothing to flag), 0 nothing to flag, S skip, ← previous, R reply.',
 }
 export default EN

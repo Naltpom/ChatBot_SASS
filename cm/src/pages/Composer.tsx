@@ -339,7 +339,8 @@ export default function Composer() {
     }
   }
 
-  const publish = async () => {
+  // draft : « Enregistrer en brouillon » : rien ne part, la publication attend dans Brouillons (sans versions d'essai).
+  const publish = async (draft = false) => {
     if ((!file && !asset) || problems.length) return
     if ((rights === 'protected' || rights === 'unknown') && chosen.length
         && !await confirmDialog({
@@ -347,12 +348,13 @@ export default function Composer() {
           message: t(RIGHTS_WARNING), confirmLabel: t('Publier quand même'), danger: true,
         })) return
     setReview(false); setErr(''); setProgress(0)
-    const rightsBody = rights ? { rights, rights_note: rightsNote.trim() || undefined } : {}
+    const rightsBody = { ...(rights ? { rights, rights_note: rightsNote.trim() || undefined } : {}), ...(draft ? { draft: true } : {}) }
+    const done = (flash: string) => nav(draft ? '/brouillons' : '/planning', { state: { flash: draft ? t('Brouillon enregistré : rien ne part.') : flash } })
     try {
       if (kind === 'text') {
         // Texte seul (Threads, Facebook) : rien à envoyer, la publication est prête tout de suite.
         await createPost({ org_id: org, kind, title: title.trim(), caption, video_size: 0, ...rightsBody, targets: chosen.map(buildTarget) })
-        nav('/planning', { state: { flash: when === 'now' ? t('Publication lancée.') : t('Publication programmée.') } })
+        done(when === 'now' ? t('Publication lancée.') : t('Publication programmée.'))
         return
       }
       if (kind === 'carousel') {
@@ -370,14 +372,14 @@ export default function Composer() {
           }
         }
         await submitPost(plan.post_id)
-        nav('/planning', { state: { flash: when === 'now' ? t('Publication lancée.') : t('Publication programmée.') } })
+        done(when === 'now' ? t('Publication lancée.') : t('Publication programmée.'))
         return
       }
       if (asset) {
         const made = await createPost({ org_id: org, title: title.trim(), caption, asset_id: asset.id, ...rightsBody, targets: chosen.map(buildTarget) })
         if (cover) await putCover(made.post_id, cover)
-        await sendVersions(made.post_id, rightsBody)
-        nav('/planning', { state: { flash: when === 'now' ? t('Publication lancée depuis la bibliothèque.') : t('Publication programmée : la vidéo sera récupérée dans le Drive à l’heure prévue.') } })
+        if (!draft) await sendVersions(made.post_id, rightsBody)
+        done(when === 'now' ? t('Publication lancée depuis la bibliothèque.') : t('Publication programmée : la vidéo sera récupérée dans le Drive à l’heure prévue.'))
         return
       }
       if (!file) return
@@ -390,8 +392,8 @@ export default function Composer() {
       }
       if (cover && kind === 'video') await putCover(plan.post_id, cover)
       await submitPost(plan.post_id)
-      await sendVersions(plan.post_id, rightsBody)
-      nav('/planning', { state: { flash: when === 'now' ? t('Publication lancée.') : t('Publication programmée.') } })
+      if (!draft) await sendVersions(plan.post_id, rightsBody)
+      done(when === 'now' ? t('Publication lancée.') : t('Publication programmée.'))
     } catch (e) {
       setErr((e as Error).message)
       setProgress(null)
@@ -650,7 +652,7 @@ export default function Composer() {
       {review && (
         <ReviewSheet onClose={() => setReview(false)} accounts={chosen} busy={busy} finalLabel={when === 'now' ? t('Valider et publier') : t('Valider et planifier')}
                      when={a => (when === 'now' ? null : timeOf(a))} recap={recap} problems={accProblems} renderEdit={panel}
-                     onRemove={a => toggle(a)} onDone={publish} />
+                     onRemove={a => toggle(a)} onDone={() => publish()} onDraft={() => publish(true)} />
       )}
       {picking && (
         <Sheet title={t('Choisir dans la bibliothèque')} onClose={() => setPicking(false)}>

@@ -47,5 +47,12 @@ const EN: Record<string, string> = {
   'Voir l’image en grand': 'View full-size image',
   'Copiez le texte, publiez vous-même dans {name}, puis revenez ici.': 'Copy the text, post it yourself in {name}, then come back here.',
   'Lien de la publication {name}': '{name} post link',
+  'Mettre en brouillon': 'Save as draft',
+  'Plus rien ne part sur {platforms} : la publication attend dans Brouillons, à programmer plus tard ou à supprimer.': 'Nothing goes out on {platforms}: the post waits in Drafts, to schedule later or delete.',
+  'Mettre en brouillon ?': 'Save as draft?',
+  'Mise en brouillon : retrouvez-la dans Brouillons.': 'Saved as draft: find it in Drafts.',
+  'État : {label}': 'Status: {label}',
+  'États affichés': 'Statuses shown',
+  'À finir dans l’app': 'To finish in the app',
 }
 export default EN

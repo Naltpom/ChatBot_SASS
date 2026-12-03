@@ -25,18 +25,18 @@ test('execWith : chaque étape appelle la fonction d\'API existante', async () =
   const calls: string[] = []
   const rec = (name: string) => async (id: number) => { calls.push(`${name}:${id}`) }
   const exec = execWith({ cancelTarget: rec('cancel'), publishNow: rec('publishNow'), publishedByHand: rec('byHand'), deletePost: rec('delete'),
-    removePublished: rec('removePublished'), removeVideo: rec('removeVideo') })
+    holdPost: rec('hold'), removePublished: rec('removePublished'), removeVideo: rec('removeVideo') })
   const steps: Step[] = [{ op: 'cancel', id: 1 }, { op: 'publishNow', id: 2 }, { op: 'publishedByHand', id: 3 },
-    { op: 'removePublished', id: 4 }, { op: 'removeVideo', id: 5 }, { op: 'deletePost', id: 7 }]
+    { op: 'removePublished', id: 4 }, { op: 'removeVideo', id: 5 }, { op: 'hold', id: 6, targets: [1] }, { op: 'deletePost', id: 7 }]
   for (const s of steps) await exec(s)
-  assert.deepEqual(calls, ['cancel:1', 'publishNow:2', 'byHand:3', 'removePublished:4', 'removeVideo:5', 'delete:7'])
+  assert.deepEqual(calls, ['cancel:1', 'publishNow:2', 'byHand:3', 'removePublished:4', 'removeVideo:5', 'hold:6', 'delete:7'])
 })
 
 test('rightsOf : un compte « viewer » ne donne aucune action ; rôle sans édition : seulement Ouvrir', () => {
   const subject = { postId: 7, kind: 'video', targets: [tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'threads', 'SCHEDULED')], published: [], complete: true }
   const roleOf = (p: string) => (p === 'threads' ? 'viewer' : 'editor')
   const acts = planningActions(subject, rightsOf(true, roleOf))
-  assert.deepEqual(acts.map(a => a.id), ['open', 'publishNow', 'markPublished', 'remove'])
+  assert.deepEqual(acts.map(a => a.id), ['open', 'publishNow', 'markPublished', 'hold', 'remove'])
   assert.ok(acts.every(a => a.targets.every(x => x.platform === 'tiktok')))
   const none = planningActions(subject, rightsOf(false, () => 'admin'))
   assert.deepEqual(none.map(a => a.id), ['open'])
@@ -51,6 +51,7 @@ test('menuItemsOf : libellés traduits, plateformes nommées (sauf Ouvrir), Supp
     ['open', 'Ouvrir', null, false],
     ['publishNow', 'Publier maintenant', 'Threads', false],
     ['markPublished', 'Marquer comme publiée', 'Threads et Facebook', false],
+    ['hold', 'Mettre en brouillon', 'Threads', false],
     ['remove', 'Supprimer', 'Threads et Facebook', true],
   ])
 })

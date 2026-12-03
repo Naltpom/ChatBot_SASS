@@ -5,7 +5,7 @@
 import * as Haptics from 'expo-haptics'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, ActivityIndicator, Pressable, View } from 'react-native'
-import { cancelTarget, deletePost, getPost, publishNow, publishedByHand, removePublished, removeVideo } from '../../lib/api'
+import { cancelTarget, deletePost, getPost, holdPost, publishNow, publishedByHand, removePublished, removeVideo } from '../../lib/api'
 import { t } from '../../lib/i18n'
 import { useRole, useSession } from '../../lib/session'
 import { Divider, Icon, Sheet, Txt } from '../../ui/kit'
@@ -21,7 +21,7 @@ import { confirm } from './PlatformCard'
 /** Message après une action (déjà traduit : ne pas le repasser dans t()). */
 export type Notice = { kind: 'ok' | 'err'; text: string }
 
-const exec = execWith({ cancelTarget, publishNow, publishedByHand: id => publishedByHand(id), deletePost: (id, only) => deletePost(id, only),
+const exec = execWith({ cancelTarget, publishNow, publishedByHand: id => publishedByHand(id), deletePost: (id, only) => deletePost(id, only), holdPost: (id, only) => holdPost(id, only),
   removePublished, removeVideo })
 /** La feuille (Modal) doit avoir fini de descendre avant la fenêtre de confirmation (autre Modal) : sinon iOS ne
  *  l'affiche pas. */

@@ -74,7 +74,7 @@ export default function Library() {
               <Txt size={13} bold color={c.onPrimary}>{drafts > 99 ? '99+' : drafts}</Txt>
             </View>
             <View style={{ flex: 1 }}>
-              <Txt bold>{t('À valider')}</Txt>
+              <Txt bold>{t('Brouillons')}</Txt>
               <Txt small muted>{drafts > 1 ? t('Brouillons préparés depuis vos dossiers : vérifiez et planifiez.') : t('Brouillon préparé depuis vos dossiers : vérifiez et planifiez.')}</Txt>
             </View>
             <Icon name="right" size={18} color={c.muted} />

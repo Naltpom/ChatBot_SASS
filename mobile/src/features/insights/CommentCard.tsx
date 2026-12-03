@@ -1,4 +1,5 @@
-// Un commentaire (onglet Commentaires, fiche vidéo) : avatar, @pseudo, plateforme et heure, texte ;
+// Un commentaire (onglet Commentaires, fiche vidéo) : avatar, « @pseudo · date heure », lien « Voir » vers le
+// commentaire chez sa plateforme (son app si elle est installée), texte ;
 // une action visible (Répondre, ou Réponse privée en mode mot-clé), le reste dans « … ».
 // La réponse s'écrit sous le commentaire ; envoyée, elle s'affiche en bulle « Vous ».
 import * as Clipboard from 'expo-clipboard'
@@ -6,7 +7,8 @@ import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { commentAction, PLATFORM_LABEL, type Comment } from '../../lib/api'
-import { fmtAgo, fmtDateTime } from '../../lib/format'
+import { commentUrl } from '../../lib/platforms'
+import { fmtDateTime } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { Avatar, Button, Field, Icon, IconButton, Msg, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
@@ -69,7 +71,9 @@ export function CommentCard({ c, onChanged, canEdit, template }:
   }
   const items: MenuItem[] = more.map(a => ({ label: a.id === 'copy' && copied ? t('Copié ✓') : t(a.label), danger: a.danger, onPress: () => act(a.id) }))
   const who = c.author ? `@${c.author.replace(/^@/, '')}` : t('Anonyme')
-  const meta = `${PLATFORM_LABEL[c.platform]} · ${fmtAgo(c.published_at)}${c.count && c.count > 1 ? ` · ${t('{n} commentaires', { n: c.count })}` : ''}`
+  // Date ET heure (pas « il y a ») ; la plateforme est déjà dite par la ligne du compte (fil) ou par la vidéo.
+  const meta = `${c.published_at ? fmtDateTime(c.published_at) : ''}${c.count && c.count > 1 ? ` · ${t('{n} commentaires', { n: c.count })}` : ''}`
+  const link = commentUrl(c)
   const doneFr = c.status !== 'new' && !c.pending ? STATUS_DONE[c.status] : undefined
   const done = doneFr ? t(doneFr) : undefined
 
@@ -77,13 +81,20 @@ export function CommentCard({ c, onChanged, canEdit, template }:
     <View style={{ flexDirection: 'row', gap: space.md, paddingVertical: space.md }}>
       <Avatar src={null} name={c.author} size={36} />
       <View style={{ flex: 1, gap: 6 }}>
-        <View accessible accessibilityLabel={`${who}, ${meta}. ${c.text || ''}`}>
-          <Row gap={6} wrap>
-            <Txt bold numberOfLines={1}>{who}</Txt>
-            <Txt small muted>{meta}</Txt>
-          </Row>
-          <Txt selectable style={{ marginTop: 2 }}>{c.text}</Txt>
-        </View>
+        <Row gap={6} style={{ alignItems: 'flex-start' }}>
+          <View accessible accessibilityLabel={`${who}, ${PLATFORM_LABEL[c.platform]}, ${meta}`} style={{ flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', columnGap: 6 }}>
+            <Txt bold numberOfLines={1} style={{ flexShrink: 1 }}>{who}</Txt>
+            {meta ? <Txt small muted>· {meta}</Txt> : null}
+          </View>
+          {link ? (
+            <Pressable onPress={() => openApp(link)} accessibilityRole="link" accessibilityLabel={t('Voir le commentaire sur {platform}', { platform: PLATFORM_LABEL[c.platform] })}
+              hitSlop={8} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 3, opacity: pressed ? 0.6 : 1 })}>
+              <Txt small color={col.primary}>{t('Voir')}</Txt>
+              <Icon name="external" size={13} color={col.primary} />
+            </Pressable>
+          ) : null}
+        </Row>
+        <Txt selectable>{c.text}</Txt>
         {c.reply_text ? (
           <View style={{ backgroundColor: col.surface2, borderRadius: radius.md, padding: space.sm, paddingHorizontal: space.md, gap: 2 }}>
             <Txt small bold>{t('Vous')}</Txt>

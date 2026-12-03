@@ -358,7 +358,6 @@ export default function People() {
       <div className="page-head">
         <div>
           <h1>{t('Partage')}</h1>
-          <p>{t('Choisissez qui peut voir ou publier sur vos comptes.')}</p>
         </div>
         {canGive && !nothing && <button type="button" className="btn btn-primary" onClick={() => setGiving({})}><Icon name="plus" />{t('Donner accès')}</button>}
       </div>

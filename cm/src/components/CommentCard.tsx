@@ -7,9 +7,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
-import { can, cmPlatform } from '../platforms'
+import { can, cmPlatform, commentUrl } from '../platforms'
 import { PlatformLogo } from './PlatformLogo'
-import { fmtAgo, fmtDateTime } from '../format'
+import { fmtAgo, fmtDateTime, fmtDayTime } from '../format'
 import { useSession } from '../session'
 import { Icon, Msg } from './ui'
 import { confirmDialog } from './confirm'
@@ -57,8 +57,10 @@ export function MoreMenu({ items }: { items: { label: string; onClick?: () => vo
   )
 }
 
-/** Contexte d'un commentaire dans le fil : plateforme, compte, vidéo (lien vers sa fiche). */
+/** Contexte d'un commentaire dans le fil : le compte (en entier) et le lien vers le commentaire chez la plateforme
+ *  (son app si elle est installée), puis la vidéo dessous (lien vers sa fiche). */
 function Context({ c }: { c: Comment }) {
+  const url = commentUrl(c)
   const video = (
     <>
       {c.video_thumb ? <img className="cctx-thumb" src={c.video_thumb} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}
@@ -67,9 +69,12 @@ function Context({ c }: { c: Comment }) {
   )
   return (
     <div className="cctx">
-      <PlatformLogo platform={c.platform} size={14} />
-      <span className="strong ellipsis" style={{ maxWidth: '40%' }}>{c.account_name || PLATFORM_LABEL[c.platform]}</span>
-      <span aria-hidden="true">·</span>
+      <div className="cctx-acc">
+        <PlatformLogo platform={c.platform} size={14} />
+        <span className="strong cctx-name">{c.account_name || PLATFORM_LABEL[c.platform]}</span>
+        {url && <a className="cctx-open" href={url} target="_blank" rel="noreferrer"
+                   title={t('Voir le commentaire sur {platform}', { platform: PLATFORM_LABEL[c.platform] })}>{t('Voir')}<Icon name="external" size={13} /></a>}
+      </div>
       {c.video_id ? <Link className="cctx-video" to={`/videos/${c.video_id}`}>{video}</Link> : <span className="cctx-video">{video}</span>}
     </div>
   )
@@ -153,7 +158,7 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
         {feed && <Context c={c} />}
         <div className="ccard-head">
           {c.profile_url ? <a className="strong" href={c.profile_url} target="_blank" rel="noreferrer">@{c.author}</a> : <span className="strong">{c.author || t('Anonyme')}</span>}
-          <span className="muted">{PLATFORM_LABEL[c.platform]} · {fmtAgo(c.published_at)}{c.count && c.count > 1 ? ` · ${t('{n} commentaires', { n: c.count })}` : ''}</span>
+          <span className="muted">{feed ? '' : `${PLATFORM_LABEL[c.platform]} · `}<time dateTime={c.published_at || undefined} title={c.published_at ? fmtAgo(c.published_at) : undefined}>{fmtDayTime(c.published_at)}</time>{c.count && c.count > 1 ? ` · ${t('{n} commentaires', { n: c.count })}` : ''}</span>
         </div>
         {feed && c.parent_id && <span className="tiny muted">{t('Réponse à un commentaire')}</span>}
         <p className="ccard-text">{c.text}</p>

@@ -8,13 +8,15 @@ import {
   type ActionRights, type PlanningAction, type PlanningActionId, type PlanningSubject, type Step,
 } from '../../core/planning-actions.ts'
 
-/** Fonctions d'API qui font les étapes (lib/api : cancelTarget, publishNow, publishedByHand, deletePost,
+/** Fonctions d'API qui font les étapes (lib/api : cancelTarget, publishNow, publishedByHand, deletePost, holdPost,
  *  removePublished, removeVideo). */
 export interface StepApi {
   cancelTarget: (id: number) => Promise<unknown>
   publishNow: (id: number) => Promise<unknown>
   publishedByHand: (id: number) => Promise<unknown>
   deletePost: (id: number, onlyTargets?: readonly number[]) => Promise<unknown>
+  /** Mettre en brouillon : POST /posts/{id}/hold?only_targets=… */
+  holdPost: (id: number, onlyTargets?: readonly number[]) => Promise<unknown>
   removePublished: (targetId: number) => Promise<unknown>
   removeVideo: (videoId: number) => Promise<unknown>
 }
@@ -25,7 +27,8 @@ export const execWith = (api: StepApi) => (s: Step): Promise<unknown> =>
       : s.op === 'publishedByHand' ? api.publishedByHand(s.id)
         : s.op === 'removePublished' ? api.removePublished(s.id)
           : s.op === 'removeVideo' ? api.removeVideo(s.id)
-            : api.deletePost(s.id, s.targets ?? [])
+            : s.op === 'hold' ? api.holdPost(s.id, s.targets ?? [])
+              : api.deletePost(s.id, s.targets ?? [])
 
 /** Droits : rôle (useRole().canEdit) et rôle sur chaque compte (useSession().accounts[].role ; inconnu : admin,
  *  le serveur revérifie). */
@@ -46,7 +49,7 @@ export function rowMenu(g: RowLike, rights: ActionRights, openable = true): { su
 export const hasMore = (actions: readonly PlanningAction[]) => actions.some(a => a.id !== 'open')
 
 /** Icône de chaque action de la feuille. */
-export const MENU_ICON: Record<PlanningActionId, IconName> = { open: 'right', publishNow: 'bolt', markPublished: 'check', remove: 'close' }
+export const MENU_ICON: Record<PlanningActionId, IconName> = { open: 'right', publishNow: 'bolt', markPublished: 'check', hold: 'clock', remove: 'close' }
 
 /** Nature d'une carte (post_kind des éléments, donné par GET /calendar) ; null : inconnue (vidéo par défaut). */
 export function rowKind(g: RowLike): { kind: string; itemCount: number | null } | null {

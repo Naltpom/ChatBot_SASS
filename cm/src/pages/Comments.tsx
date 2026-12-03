@@ -223,7 +223,7 @@ export default function Comments() {
   const nothing = accountsReady && (!mine.length ? 'none' : mine.every(a => !can(a.platform, 'comments', true)) ? 'no_api' : null)
   if (nothing) return (
     <>
-      <div className="page-head"><div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer un lien par mot-clé.')}</p></div></div>
+      <div className="page-head"><div><h1>{t('Commentaires')}</h1></div></div>
       {nothing === 'none' ? (
         <NoAccount title={t('Connectez un compte pour recevoir vos commentaires')} icon="comment">
           {t('Cette page rassemble les commentaires et les messages de vos publications YouTube, Instagram, Threads et Facebook, pour y répondre au même endroit.')}
@@ -238,7 +238,7 @@ export default function Comments() {
   return (
     <>
       <div className="page-head">
-        <div><h1>{t('Commentaires')}</h1><p>{t('Tous vos comptes au même endroit : répondre, remercier, envoyer un lien par mot-clé.')}</p></div>
+        <div><h1>{t('Commentaires')}</h1></div>
         <div className="row-nw" style={{ gap: 8 }}>
           {flagsOn && <Link className="btn btn-sm btn-ghost" to="/commentaires/etiquettes"><Icon name="tag" size={16} />{t('Étiquettes')}</Link>}
           <button type="button" className="btn btn-sm" onClick={sync}><Icon name="refresh" size={16} />{t('Relire')}</button>

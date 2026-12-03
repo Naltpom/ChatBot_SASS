@@ -24,7 +24,7 @@ import { useNoAccount } from '../../features/steps'
 import { CommentCard, GroupHead } from '../../features/insights/CommentCard'
 import { errText, openApp, useDebounced, useListState, usePages, useStored } from '../../features/insights/hooks'
 import { applyChanges, byVideo, dmName, ruleName, type CommentGroup } from '../../features/insights/logic'
-import { ChipRow, SortChips } from '../../features/insights/parts'
+import { ChipRow, SortChips, Thumb } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
 import { APP_PLATFORMS, can } from '../../lib/platforms'
 import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
@@ -80,21 +80,25 @@ function VideoGroup({ g, canEdit, template, onChanged }: { g: CommentGroup; canE
   )
 }
 
-/** Une carte du fil « À traiter » : plateforme, compte et vidéo au-dessus du commentaire. */
+/** Une carte du fil « À traiter » : le compte (en entier), puis la vidéo, au-dessus du commentaire. */
 function FeedItem({ cm, canEdit, onChanged }: { cm: Comment; canEdit: boolean; onChanged: (c: Comment | null) => void }) {
   const { c } = useTheme()
   const router = useRouter()
   return (
     <Card style={{ paddingVertical: space.md, gap: space.xs }}>
-      <Pressable disabled={!cm.video_id} onPress={() => router.push(`/video/${cm.video_id}`)} accessibilityRole={cm.video_id ? 'link' : undefined}
-        accessibilityLabel={`${PLATFORM_NAME[cm.platform]}, ${cm.account_name || ''}, ${cm.video_title || t('Vidéo')}`}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: space.md }}>
-        <PlatformLogo platform={cm.platform} size={14} />
-        <Txt size={12} bold color={c.muted} numberOfLines={1} style={{ maxWidth: '40%' }}>{cm.account_name || PLATFORM_NAME[cm.platform]}</Txt>
-        <Txt size={12} color={c.muted}>·</Txt>
-        <Txt size={12} color={c.muted} numberOfLines={1} style={{ flex: 1 }}>{cm.video_title || t('Vidéo')}</Txt>
-        {cm.video_id ? <Icon name="right" size={14} color={c.faint} /> : null}
-      </Pressable>
+      <View style={{ paddingHorizontal: space.md, gap: 4 }}>
+        <Row gap={6}>
+          <PlatformLogo platform={cm.platform} size={16} />
+          <Txt small bold numberOfLines={1} style={{ flex: 1 }}>{cm.account_name || PLATFORM_NAME[cm.platform]}</Txt>
+        </Row>
+        <Pressable disabled={!cm.video_id} onPress={() => router.push(`/video/${cm.video_id}`)} accessibilityRole={cm.video_id ? 'link' : undefined}
+          accessibilityLabel={`${cm.video_title || t('Vidéo')}${cm.video_id ? `. ${t('Ouvrir la fiche vidéo')}` : ''}`}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, opacity: pressed ? 0.6 : 1 })}>
+          {cm.video_thumb ? <Thumb uri={cm.video_thumb} w={20} h={28} /> : null}
+          <Txt size={12} color={c.muted} numberOfLines={1} style={{ flex: 1 }}>{cm.video_title || t('Vidéo')}</Txt>
+          {cm.video_id ? <Icon name="right" size={14} color={c.faint} /> : null}
+        </Pressable>
+      </View>
       {cm.parent_id ? <Txt size={12} muted style={{ paddingHorizontal: space.md }}>{t('Réponse à un commentaire')}</Txt> : null}
       <CommentCard c={cm} canEdit={canEdit} onChanged={onChanged} />
     </Card>
@@ -421,7 +425,7 @@ export default function Comments() {
       <Row style={{ justifyContent: 'space-between' }}>
         <View style={{ flex: 1 }}>
           <Txt size={26} bold accessibilityRole="header">{t('Commentaires')}</Txt>
-          <Txt small muted>{fresh ? `${fresh > 1 ? t('{n} nouveaux', { n: fresh }) : t('{n} nouveau', { n: fresh })} · ` : ''}{t('Tous vos comptes au même endroit.')}</Txt>
+          {fresh ? <Txt small muted>{fresh > 1 ? t('{n} nouveaux', { n: fresh }) : t('{n} nouveau', { n: fresh })}</Txt> : null}
         </View>
         <Button small icon="refresh" title={t('Relire')} onPress={sync} accessibilityLabel={t('Relire les commentaires')} />
       </Row>
