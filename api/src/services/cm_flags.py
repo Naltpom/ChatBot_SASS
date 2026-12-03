@@ -13,8 +13,9 @@
 - Mode de réponse d'un commentaire = le plus strict de ses étiquettes (never > suggest > auto).
 - Jamais d'étiquette sur un commentaire écrit par l'un des comptes connectés du tiroir (toutes plateformes : un
   commentaire d'une plateforme est comparé aux comptes de cette plateforme, par author_id et pseudo en minuscules).
-- Porte : CM_FLAGS_OPEN, sinon propriétaire du tiroir « staff » (cm_launch.is_staff) ou dans CM_FLAGS_EMAILS. Toujours
-  le propriétaire du tiroir, jamais la personne du jeton de service.
+- Porte : fonctionnalité « flags » du propriétaire du tiroir (Administration → Utilisateurs, services/cm_features.py :
+  exception de la personne, réglage global, sinon équipe Chapote). Toujours le propriétaire du tiroir, jamais la
+  personne du jeton de service.
 """
 import logging
 import re
@@ -27,7 +28,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmCommentFlag, CmFlag, CmFlagSettings, CmGroup, CmGroupAccount
 from src.models.user import User
@@ -228,26 +228,17 @@ async def drawer_owner(db: AsyncSession, drawer: tuple) -> Optional[User]:
     return await db.get(User, owner) if owner is not None else None
 
 
-def _emails(raw: Optional[str]) -> set[str]:
-    return {e.strip().lower() for e in (raw or "").split(",") if e.strip()}
-
-
-def user_open(user: Optional[User]) -> bool:
-    """Porte pour une personne propriétaire d'un tiroir."""
-    from src.services import cm_launch
-    if settings.CM_FLAGS_OPEN:
-        return True
-    if user is None:
-        return False
-    return cm_launch.is_staff(user) or (user.email or "").strip().lower() in _emails(settings.CM_FLAGS_EMAILS)
+async def user_open(db: AsyncSession, user: Optional[User]) -> bool:
+    """Porte pour une personne propriétaire d'un tiroir : fonctionnalité « flags » (services/cm_features.py :
+    exception de la personne, réglage global de l'administration, sinon équipe Chapote)."""
+    from src.services import cm_features
+    return await cm_features.has(db, user, "flags")
 
 
 async def drawer_open(db: AsyncSession, drawer: tuple, cache: Optional[dict] = None) -> bool:
-    if settings.CM_FLAGS_OPEN:
-        return True
     if cache is not None and drawer in cache:
         return cache[drawer]
-    ok = user_open(await drawer_owner(db, drawer))
+    ok = await user_open(db, await drawer_owner(db, drawer))
     if cache is not None:
         cache[drawer] = ok
     return ok
@@ -268,7 +259,7 @@ async def require_feature(db: AsyncSession, tenant) -> None:
 
 async def features_for(db: AsyncSession, user: User) -> bool:
     """GET /api/cm/config → features.flags : mon tiroir, ou l'un des tiroirs partagés avec moi, est ouvert."""
-    if user_open(user):
+    if await user_open(db, user):
         return True
     for t in await cm_access._all_tenants(db, user):
         if await drawer_open(db, drawer_key(t)):

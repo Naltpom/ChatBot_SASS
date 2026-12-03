@@ -370,3 +370,45 @@
 .adm-staged-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .adm-staged-main .input { min-height: 36px; padding: 6px 10px; font-size: 14px; }
 .adm-composer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+
+/* Utilisateurs (/admin/utilisateurs) : fonctionnalités, recherche, cartes (téléphone) ou tableau (≥ 900px), fiche */
+.adm-feat-info > summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; }
+.adm-feat-info > summary::-webkit-details-marker { display: none; }
+.adm-feat-info[open] { display: flex; flex-direction: column; gap: 4px; }
+.adm-users-tools { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 12px; }
+.adm-users-search { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--muted); }
+.adm-users-search > input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; min-height: 42px; }
+.adm-users-search:focus-within { border-color: var(--accent); }
+.adm-users-empty { padding: 4px 16px 16px; margin: 0; }
+.adm-users-cards { list-style: none; margin: 0; padding: 0; }
+.adm-users-cards > li { border-top: 1px solid var(--border); }
+.adm-user-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.adm-user-card:hover { background: var(--surface-2); }
+.adm-user-card > svg { flex: none; color: var(--faint); }
+.adm-user-main { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.adm-user-feats { display: flex; flex-wrap: wrap; gap: 4px; }
+.adm-feat-chip { padding: 1px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; line-height: 18px; background: var(--ok-bg); color: var(--ok); }
+.adm-feat-chip.own { box-shadow: inset 0 0 0 1.5px currentColor; }
+.adm-users-table { display: none; }
+.adm-users-more { display: flex; justify-content: center; padding: 12px 16px 16px; border-top: 1px solid var(--border); }
+@media (min-width: 900px) {
+  .adm-users-tools { flex-direction: row; align-items: center; padding: 0 20px 12px; }
+  .adm-users-search { flex: 1; max-width: 360px; }
+  .adm-users-cards { display: none; }
+  .adm-users-table { display: block; overflow-x: auto; border-top: 1px solid var(--border); }
+  .adm-users-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .adm-users-table th { text-align: left; padding: 10px 12px; font-size: 12px; font-weight: 650; color: var(--muted); white-space: nowrap; border-bottom: 1px solid var(--border); }
+  .adm-users-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .adm-users-table th:first-child, .adm-users-table td:first-child { padding-left: 20px; }
+  .adm-users-table td:first-child { display: flex; flex-direction: column; gap: 6px; max-width: 340px; }
+  .adm-users-table tbody tr { cursor: pointer; }
+  .adm-users-table tbody tr:hover { background: var(--surface-2); }
+}
+.adm-user-cell { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.adm-user-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0; }
+.adm-user-facts > div { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.adm-user-facts dt { font-size: 12px; color: var(--muted); }
+.adm-user-facts dd { margin: 2px 0 0; font-weight: 600; font-size: 14px; }
+.adm-sheet-h { margin: 6px 0 0; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.adm-user-feat { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; border: 1px solid var(--border); }
+@media (min-width: 768px) { .adm-user-sheet { max-width: 560px; } }

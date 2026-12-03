@@ -85,6 +85,7 @@ const AdminStories = lazyPage(() => import('./pages/admin/Stories'))
 const Waitlist = lazyPage(() => import('./pages/Waitlist'))
 const Maintenance = lazyPage(() => import('./pages/Maintenance'))
 const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
+const AdminUsers = lazyPage(() => import('./pages/admin/Users'))
 const AdminRgpd = lazyPage(() => import('./pages/admin/Rgpd'))
 // Proto Cut : prototype à part (src/protocut/), superadmins seulement.
 const AdminProtoCut = lazyPage(() => import('./protocut/ProtoCut'))
@@ -110,7 +111,7 @@ const TITLES: Record<string, string> = {
   '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Mes réseaux', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'Brouillons', '/brouillons': 'Brouillons', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
-  '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/beta': 'Bêta et lancement',
+  '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
 }
 
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
@@ -300,7 +301,9 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="notifications" element={<AdminNotifications />} />
           <Route path="legal/:kind?" element={<AdminLegal />} />
           <Route path="nouveautes/:id?" element={<AdminNews />} />
-          <Route path="beta" element={<AdminBeta />} />
+          <Route path="utilisateurs" element={<AdminUsers />} />
+          <Route path="utilisateurs/attente" element={<AdminBeta />} />
+          <Route path="beta" element={<Navigate to="/admin/utilisateurs/attente" replace />} />
           <Route path="user-stories/:id?" element={<AdminStories />} />
           <Route path="rgpd" element={<AdminRgpd />} />
           <Route path="proto-cut" element={<AdminProtoCut />} />

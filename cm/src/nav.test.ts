@@ -37,7 +37,7 @@ test('pastille de l’avatar : seulement un point pour les nouveautés, jamais c
 
 test('bandeau et fenêtre Google Drive : seulement sur les pages où le Drive compte', () => {
   for (const p of ['/', '/planning', '/nouvelle', '/brouillon/3', '/a-valider', '/bibliotheque', '/comptes']) assert.equal(driveMatters(p), true, p)
-  for (const p of ['/reglages', '/reglages/aide', '/reglages/preferences', '/partage', '/admin', '/admin/beta', '/quoi-de-neuf', '/stats', '/commentaires', '/planningx']) assert.equal(driveMatters(p), false, p)
+  for (const p of ['/reglages', '/reglages/aide', '/reglages/preferences', '/partage', '/admin', '/admin/utilisateurs', '/quoi-de-neuf', '/stats', '/commentaires', '/planningx']) assert.equal(driveMatters(p), false, p)
 })
 
 test('étiquettes des commentaires : titre propre, retour à la page Commentaires', () => {
@@ -63,8 +63,10 @@ test('administration : titre de chaque rubrique, retour au tableau de bord ; nou
   assert.equal(pageTitle('/admin/user-stories/12'), 'User stories')
   assert.deepEqual(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 3 }), { kind: 'dot' })
   assert.deepEqual(avatarBadge({ invitations: 1, reconnect: 0, drafts: 0, news: 3 }), { kind: 'dot' })
-  assert.equal(pageTitle('/admin/beta'), 'Bêta et lancement')
-  assert.equal(backTo('/admin/beta'), '/admin')
+  assert.equal(pageTitle('/admin/utilisateurs'), 'Utilisateurs')
+  assert.equal(pageTitle('/admin/utilisateurs/attente'), 'Utilisateurs')
+  assert.equal(backTo('/admin/utilisateurs'), '/admin')
+  assert.equal(backTo('/admin/utilisateurs/attente'), '/admin/utilisateurs')
   // Ordinateur : la barre latérale montre le reste, seul « Quoi de neuf » (menu de l'avatar) donne un point.
   assert.deepEqual(desktopAvatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 2 }), { kind: 'dot' })
   assert.equal(desktopAvatarBadge({ invitations: 3, reconnect: 1, drafts: 2, news: 0 }), null)

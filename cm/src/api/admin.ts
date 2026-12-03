@@ -41,6 +41,8 @@ export interface AdminDashboard {
   stories: Record<StoryStatus, number>
   /** Plateformes sans publication programmée (Administration → Diffusion). Absent : API plus ancienne. */
   diffusion?: { manual: string[] }
+  /** Utilisateurs : inscrits, en liste d'attente, exceptions de fonctionnalités. Absent : API plus ancienne. */
+  users?: { total: number; waitlist: number; overrides: number }
 }
 export const getAdminDashboard = () => call<AdminDashboard>('/api/cm/admin')
 
@@ -174,3 +176,35 @@ export const rgpdEraseAccount = (a: Pick<RgpdAccount, 'platform' | 'id'>) =>
   send<{ ok: boolean; targets_deleted: number; posts_deleted: number; archives_deleted: number }>('POST', `/api/cm/admin/rgpd/accounts/${a.platform}/${a.id}/erase`, { confirm: 'EFFACER' })
 export const rgpdEraseArchive = (id: number) =>
   send<{ ok: boolean; targets_deleted: number; posts_deleted: number }>('POST', `/api/cm/admin/rgpd/archives/${id}/erase`, { confirm: 'EFFACER' })
+
+// ---------- Utilisateurs et fonctionnalités (/admin/utilisateurs) ----------
+/** Une fonctionnalité du registre (api : services/cm_features.py). `default` : réglage global choisi dans la page
+ *  (null = règle automatique `auto`). */
+export interface AdminFeature {
+  key: string; label: string; description: string; auto: string; default: boolean | null
+  users_on: number; users_off: number
+}
+export type FeatureSource = 'user' | 'default' | 'auto'
+/** État d'une fonctionnalité pour une personne : `on` = ce qui s'applique ; `override` = son exception (null : aucune). */
+export interface FeatureState { on: boolean; source: FeatureSource; override: boolean | null; note: string | null }
+export interface AdminUser {
+  id: number; email: string; name: string; avatar_url: string | null; created_at: string; last_login: string | null
+  is_active: boolean; is_superadmin: boolean; is_staff: boolean; cm_access: 'beta' | 'actif' | null
+  access: 'ok' | 'waitlist' | 'maintenance'; waitlist: boolean; features: Record<string, FeatureState>
+}
+export type UsersFilter = 'all' | 'superadmin' | 'waitlist' | 'beta' | 'override'
+export interface AdminUsers { total: number; offset: number; limit: number; items: AdminUser[]; features: AdminFeature[] }
+export const getAdminFeatures = () => call<{ features: AdminFeature[] }>('/api/cm/admin/features')
+export const setFeatureDefault = (key: string, value: boolean | null) =>
+  send<AdminFeature>('PUT', `/api/cm/admin/features/${encodeURIComponent(key)}`, { default: value })
+export function getAdminUsers(p: { q?: string; filter?: UsersFilter; offset?: number } = {}) {
+  const qs = new URLSearchParams()
+  if (p.q) qs.set('q', p.q)
+  if (p.filter && p.filter !== 'all') qs.set('filter', p.filter)
+  if (p.offset) qs.set('offset', String(p.offset))
+  const s = qs.toString()
+  return call<AdminUsers>(`/api/cm/admin/users${s ? `?${s}` : ''}`)
+}
+export const setUserFeature = (userId: number, key: string, enabled: boolean | null, note?: string | null) =>
+  send<AdminUser>('PUT', `/api/cm/admin/users/${userId}/features/${encodeURIComponent(key)}`,
+    note === undefined ? { enabled } : { enabled, note })

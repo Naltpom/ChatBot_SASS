@@ -287,9 +287,9 @@ le reste de cm. Cookie de session **ou** jeton de service (Bearer).
 
 ## 6. Ouverture et droits
 
-- Porte du lot 1 : `settings.CM_FLAGS_OPEN` (faux par défaut) ouvre à tous ; sinon la fonction est ouverte aux tiroirs dont le
-  propriétaire est « staff » (`cm_launch.is_staff` : superadmin, `CM_ACCESS_EMAILS`, compte de service) ou figure dans
-  `CM_FLAGS_EMAILS`. La porte teste le **propriétaire du tiroir**, jamais l'utilisateur du jeton de service. Fermée →
+- Porte : fonctionnalité « flags » du propriétaire du tiroir, réglée dans Administration → Utilisateurs
+  (`services/cm_features.py` : exception de la personne, sinon réglage global, sinon équipe Chapote `cm_launch.is_staff`).
+  `CM_FLAGS_OPEN` et `CM_FLAGS_EMAILS` sont supprimées (03/12/2026). La porte teste le **propriétaire du tiroir**, jamais l'utilisateur du jeton de service. Fermée →
   `403` `feature_off` sur les routes d'étiquettes. Les champs ajoutés aux commentaires restent présents, mais vides.
 - Voir une étiquette = voir le commentaire (`account_allowed`). Poser, retirer, confirmer = `require(tenant, "edit")` et
   `require_account(…, "edit")`. Catalogue et réglages = `require(tenant, "admin")` (étiquettes de tiroir), cookie

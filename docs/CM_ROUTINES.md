@@ -500,7 +500,7 @@ word|exact, flags: [clés d'étiquettes], per_post, messages, public_replies?, p
 auto}` ; messages avec `{pseudo}` et les références (§3 bis ; référence inconnue → `400 unknown_reference`) ;
 `GET /inbox/keyword-rules/{id}/preview` → `{will_send, skipped}` avant d'activer `auto`.
 
-Porte : `CM_FLAGS_OPEN` faux et propriétaire du tiroir ni « staff » ni dans `CM_FLAGS_EMAILS` → `403 {"code":
+Porte : fonctionnalité « flags » fermée pour le propriétaire du tiroir (Administration → Utilisateurs) → `403 {"code":
 "feature_off"}` sur les routes d'étiquettes (la porte teste le propriétaire du tiroir, jamais la personne du jeton) ;
 le reste de la boîte marche comme avant. Un périmètre combiné (`?scope=`) est en lecture seule : étiqueter avec
 `scope` → 403.
