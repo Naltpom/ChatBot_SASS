@@ -83,6 +83,9 @@
 }
 .pc-clip-video { position: relative; aspect-ratio: 9 / 16; border-radius: 14px; overflow: hidden; background: #000; }
 .pc-clip-video video { width: 100%; height: 100%; display: block; object-fit: cover; background: #000; }
+/* Plein écran : la vidéo verticale entière (sinon « cover » la recadre en paysage sur un écran large). */
+.pc-clip-video video:fullscreen, .pc-clip-video video:-webkit-full-screen { object-fit: contain; width: 100%; height: 100%; }
+video.pc-vertical:fullscreen, video.pc-vertical:-webkit-full-screen { object-fit: contain; }
 .pc-clip-wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #ddd; padding: 16px; text-align: center; }
 .pc-rank { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 999px; background: rgb(0 0 0 / 60%); color: #fff; font-size: 12px; font-weight: 700; pointer-events: none; }
 .pc-spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgb(255 255 255 / 25%); border-top-color: #fff; animation: pc-rot .9s linear infinite; }
@@ -187,11 +190,12 @@
 /* Calques (Compose.tsx) : zones prises (sur la source) et places (sur l'aperçu), déplaçables et redimensionnables. */
 .pc-boxes { position: absolute; inset: 0; touch-action: none; }
 .pc-boxes.draw { cursor: crosshair; background: rgb(0 0 0 / 25%); }
+.pc-boxes.draw .pc-box { pointer-events: none; opacity: .55; }   /* en traçant, les zones existantes ne captent rien */
 .pc-boxes-dst { z-index: 3; pointer-events: none; }
 .pc-boxes-dst .pc-box { pointer-events: auto; }
 .pc-box { position: absolute; border: 2px dashed rgb(255 255 255 / 75%); border-radius: 4px; cursor: move; touch-action: none; }
 .pc-box.circle { border-radius: 50%; }
-.pc-box.on { border: 2px solid var(--primary); box-shadow: 0 0 0 1px rgb(0 0 0 / 50%); }
+.pc-box.on { border: 2px solid var(--primary); box-shadow: 0 0 0 1px rgb(0 0 0 / 50%); z-index: 2; }
 .pc-box.draft { border: 2px solid var(--primary); background: rgb(255 255 255 / 12%); pointer-events: none; }
 .pc-box-label { position: absolute; left: 2px; top: 2px; padding: 1px 6px; border-radius: 6px; background: rgb(0 0 0 / 65%); color: #fff;
   font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis; }

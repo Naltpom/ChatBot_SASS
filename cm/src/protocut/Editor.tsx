@@ -7,7 +7,7 @@
 //   l'objet : suivi au rendu), fond flou, ou calques (Compose.tsx : modèles, zones prises et posées, suivi, effets, IA).
 // Enregistré tout seul (PUT /draft) ; « Créer les clips » valide et lance le rendu.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { BoxEditor, ComposePanel, TEMPLATES_FALLBACK, drawComposition, newLayer, srcAt } from './Compose'
+import { BoxEditor, ComposePanel, TEMPLATES_FALLBACK, drawComposition, fitSrc, newLayer, srcAspect, srcAt } from './Compose'
 import { Icon, Msg, Seg } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
@@ -189,7 +189,7 @@ export default function Editor({ job, onJob, defaults }: {
           {clip?.layout === 'fixed' && <span className="pc-ed-hint">Faites glisser le cadre</span>}
           {composing && clip!.composition && (
             <BoxEditor tone="src" selected={layerSel} onSelect={setLayerSel}
-                       boxes={clip!.composition.layers.map(l => ({ id: l.id, box: srcAt(l, t), label: l.name, shape: l.shape }))}
+                       boxes={clip!.composition.layers.map(l => ({ id: l.id, box: srcAt(l, t), label: l.name, shape: l.shape, aspect: srcAspect(l.dst, ratio) }))}
                        onChange={(id, box) => setComposition({ ...clip!.composition!, layers: clip!.composition!.layers.map(l => l.id === id
                          ? { ...l, src: box, track: l.track ? { ...l.track, points: l.track.points.map(([pt, px, py]) => [pt, px + (box.x - srcAt(l, t).x) + (box.w - l.src.w) / 2, py + (box.y - srcAt(l, t).y) + (box.h - l.src.h) / 2] as [number, number, number]) } : null }
                          : l) })}
@@ -212,7 +212,7 @@ export default function Editor({ job, onJob, defaults }: {
           {composing && clip!.composition && layerSel && (
             <BoxEditor tone="dst" selected={layerSel} onSelect={setLayerSel}
                        boxes={clip!.composition.layers.filter(l => l.id === layerSel).map(l => ({ id: l.id, box: l.dst, label: 'Place', shape: l.shape }))}
-                       onChange={(id, box) => setComposition({ ...clip!.composition!, layers: clip!.composition!.layers.map(l => l.id === id ? { ...l, dst: box } : l) })} />
+                       onChange={(id, box) => setComposition({ ...clip!.composition!, layers: clip!.composition!.layers.map(l => l.id === id ? { ...l, dst: box, src: l.track ? l.src : fitSrc(l.src, box, ratio) } : l) })} />
           )}
           {safe.map(p => SAFE_ZONES[p].zones.map((z, i) => (
             <span key={`${p}${i}`} className={`pc-safe pc-safe-${p}`} style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%` }} />
