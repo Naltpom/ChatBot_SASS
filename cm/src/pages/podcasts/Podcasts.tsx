@@ -1,4 +1,4 @@
-// Écran « Podcasts » (user story 57) : une émission = un flux RSS servi par cm (https://cm.chapote.fr/podcast/<slug>.xml),
+// Écran « Podcasts » : une émission = un flux RSS servi par cm (https://cm.chapote.fr/podcast/<slug>.xml),
 // inscrit une fois à la main sur Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music et Podcast Index.
 // - /podcasts : mes émissions, « Nouvelle émission » ;
 // - /podcasts/:id : l'émission (adresse du flux à copier, ce qui manque pour l'inscription), ses épisodes (depuis un
@@ -60,9 +60,7 @@ function imageSide(file: File): Promise<{ w: number; h: number }> {
   })
 }
 
-// --------------------------------------------------------------------------
 // Émission : création et modification
-// --------------------------------------------------------------------------
 
 const LANGS: [string, string][] = [['fr', 'Français'], ['en', 'Anglais'], ['es', 'Espagnol'], ['de', 'Allemand'], ['it', 'Italien'], ['pt', 'Portugais']]
 
@@ -212,9 +210,7 @@ function ShowSheet({ show, onClose, onDone }: { show: PodcastShow | null; onClos
   )
 }
 
-// --------------------------------------------------------------------------
 // Épisode : ajout (fichier ou vidéo) et modification
-// --------------------------------------------------------------------------
 
 type When = 'now' | 'later' | 'draft'
 
@@ -349,9 +345,7 @@ function EpisodeSheet({ show, ep, onClose, onDone }: { show: PodcastShow; ep: Po
   )
 }
 
-// --------------------------------------------------------------------------
 // Inscrire mon podcast, aperçu du flux
-// --------------------------------------------------------------------------
 
 function DirectoriesSheet({ show, canEdit, onClose, onSaved }: { show: PodcastShow; canEdit: boolean; onClose: () => void; onSaved: (s: PodcastShow) => void }) {
   const [urls, setUrls] = useState<Partial<Record<DirectoryId, string>>>(show.listings || {})
@@ -420,9 +414,7 @@ function FeedSheet({ id, onClose }: { id: number; onClose: () => void }) {
   )
 }
 
-// --------------------------------------------------------------------------
 // Pages
-// --------------------------------------------------------------------------
 
 function Cover({ url, size = 72 }: { url: string | null; size?: number }) {
   return url ? <img className="pod-cover" src={url} alt="" width={size} height={size} loading="lazy" />

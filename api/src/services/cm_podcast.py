@@ -1,4 +1,4 @@
-"""Podcasts par flux RSS (user story 57) : règles des émissions et des épisodes, audio, images, transcriptions.
+"""Podcasts par flux RSS : règles des émissions et des épisodes, audio, images, transcriptions.
 
 Pas un réseau connecté : aucun compte OAuth, rien dans services/platforms/. Une émission vit dans un tiroir comme les
 autres données de cm ; cm héberge l'audio et sert un flux RSS par émission (services/cm_podcast_feed.py) que la
@@ -41,9 +41,7 @@ from src.services import cm_sources
 
 logger = logging.getLogger("cm.podcast")
 
-# --------------------------------------------------------------------------
 # Règles (mêmes valeurs que shared/cm-core/podcast.ts)
-# --------------------------------------------------------------------------
 
 TITLE_MAX = 255
 SUBTITLE_MAX = 255
@@ -127,9 +125,7 @@ def slugify(text: str) -> str:
     return s if len(s) >= 3 else (s + "-podcast")[:60]
 
 
-# --------------------------------------------------------------------------
 # Validation
-# --------------------------------------------------------------------------
 
 def _text(value, field: str, maximum: int, required: bool = False) -> Optional[str]:
     v = (value or "").strip() if isinstance(value, str) or value is None else None
@@ -315,9 +311,7 @@ def apply_episode(ep: CmPodcastEpisode, data: dict, *, creating: bool) -> None:
         ep.ref = ref
 
 
-# --------------------------------------------------------------------------
 # États et sorties
-# --------------------------------------------------------------------------
 
 def episode_state(ep: CmPodcastEpisode, now: Optional[datetime] = None) -> str:
     """deleted | error | receiving | processing | draft | scheduled | published."""
@@ -402,10 +396,8 @@ def episode_out(show: CmPodcastShow, ep: CmPodcastEpisode, now: Optional[datetim
     return out
 
 
-# --------------------------------------------------------------------------
 # Visibilité : une émission n'appartient à aucun groupe de comptes. On la voit dans un tiroir où l'on voit tout
 # (le sien, ou une équipe dont on est membre), jamais par un partage limité à des groupes.
-# --------------------------------------------------------------------------
 
 def full_tenants(tenant) -> list:
     ts = tenant.tenants if getattr(tenant, "multi", False) else [tenant]
@@ -418,9 +410,7 @@ def visible(tenant):
     return or_(*conds) if conds else false()
 
 
-# --------------------------------------------------------------------------
 # Fichiers
-# --------------------------------------------------------------------------
 
 def show_dir(show_id: int) -> Path:
     from src.services import cm_service as cm
@@ -507,9 +497,7 @@ def save_transcript(data: bytes, fmt: str, dest_base: Path) -> tuple[str, str]:
     return path, TRANSCRIPT_TYPES[fmt]
 
 
-# --------------------------------------------------------------------------
 # Audio (ffmpeg / ffprobe)
-# --------------------------------------------------------------------------
 
 _SLOTS = asyncio.Semaphore(2)          # préparations simultanées au plus
 FFMPEG_TIMEOUT = 1800
@@ -710,9 +698,7 @@ def stale(ep: CmPodcastEpisode, now: datetime) -> bool:
     return ep.audio_state == AUDIO_PROCESSING and (now - (ep.updated_at or now)).total_seconds() > STALE_PROCESSING_MIN * 60
 
 
-# --------------------------------------------------------------------------
 # Planning : source « podcast » (services/cm_sources.py)
-# --------------------------------------------------------------------------
 
 async def _calendar(db: AsyncSession, tenant, start: datetime, end: datetime, pattern: Optional[str]) -> list[dict]:
     rows = (await db.execute(

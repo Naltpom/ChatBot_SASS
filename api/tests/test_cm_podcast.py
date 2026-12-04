@@ -1,4 +1,4 @@
-"""Podcasts par flux RSS (user story 57) : émission et épisodes (site et jeton de service), préparation du son par
+"""Podcasts par flux RSS : émission et épisodes (site et jeton de service), préparation du son par
 ffmpeg (MP3 128 kb/s, 44,1 kHz, −16 LUFS, tags ID3), flux RSS validé (champs obligatoires d'Apple et de Spotify,
 espaces de noms itunes / podcast / content), service des fichiers (HEAD, Range, Content-Length exact), écoutes
 comptées sans IP en clair, planning (GET /calendar → extras) et GET /config. Vraie base jetable, vrai ffmpeg."""
@@ -164,9 +164,7 @@ def validate_feed(xml: bytes, *, feed_url: str) -> ET.Element:
     return ch
 
 
-# --------------------------------------------------------------------------
 # Règles sans base
-# --------------------------------------------------------------------------
 
 def test_categories_match_the_shared_module():
     text = SHARED_TS.read_text()
@@ -217,9 +215,7 @@ def test_listen_rules():
     assert stats.counts_as_listen("GET", 0, stats.MIN_BYTES, size)
 
 
-# --------------------------------------------------------------------------
 # Parcours complet
-# --------------------------------------------------------------------------
 
 @needs_ffmpeg
 @pytest.mark.real_db

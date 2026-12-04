@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Podcasts (user story 57) : écran pages/podcasts/, Stats → Podcasts, carte du planning (components/PlanningExtra.tsx),
+// Podcasts : écran pages/podcasts/, Stats → Podcasts, carte du planning (components/PlanningExtra.tsx),
 // et textes de core/podcast.ts passés à t() par variable (libellés, problèmes, étapes d'inscription, contrôlés par
 // podcast-i18n.test.ts) ; messages « ce qui manque » du serveur (api/src/services/cm_podcast_feed.py).
 const EN: Record<string, string> = {

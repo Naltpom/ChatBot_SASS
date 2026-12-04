@@ -1,4 +1,4 @@
-"""Podcasts de cm.chapote.fr (user story 57) : une émission = un flux RSS hébergé par cm, inscrit une fois à la main
+"""Podcasts de cm.chapote.fr : une émission = un flux RSS hébergé par cm, inscrit une fois à la main
 sur Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music et Podcast Index ; chaque épisode y paraît tout seul
 à sa date de publication.
 

@@ -1,4 +1,4 @@
-// Stats → Podcasts (user story 57) : écoutes comptées par cm (Spotify, Apple et les autres n'ont pas d'API de
+// Stats → Podcasts : écoutes comptées par cm (Spotify, Apple et les autres n'ont pas d'API de
 // statistiques pour un flux hébergé ailleurs). Une écoute = un téléchargement d'épisode, une fois par personne et par
 // épisode sur 24 h, robots exclus, sans IP gardée en clair (api/src/services/cm_podcast_stats.py).
 // Par émission : écoutes par jour (barres), par épisode (total, 7 jours, période), par appli.

@@ -25,7 +25,7 @@ test('adresse du flux : tirée du titre, mêmes règles que le serveur', () => {
 
 test('émission : champs obligatoires d’Apple et Spotify', () => {
   assert.deepEqual(showProblems(SHOW), [])
-  assert.deepEqual(showProblems({ ...SHOW, title: ' ', owner_email: 'nathan', categories: [] }),
+  assert.deepEqual(showProblems({ ...SHOW, title: ' ', owner_email: 'pas-un-mail', categories: [] }),
     ['title', 'owner_email', 'categories_empty'])
   assert.deepEqual(showProblems({ ...SHOW, slug: 'A B' }), ['slug'])
   assert.deepEqual(showProblems({ ...SHOW, website: 'javascript:alert(1)' }), ['website'])

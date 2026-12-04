@@ -1,4 +1,4 @@
-// Appels de l'API pour les podcasts par flux RSS (user story 57) : émissions, épisodes, envoi du son par morceaux,
+// Appels de l'API pour les podcasts par flux RSS : émissions, épisodes, envoi du son par morceaux,
 // image, transcription, aperçu du flux, écoutes. Contrat : api/src/routers/cm_podcast.py (docs/CM_ROUTINES.md §13).
 import { ApiError, call, scopeQuery } from '../api'
 import type { Category, DirectoryId, EpisodeType, PodcastEpisode, PodcastShow, PodcastStats, ShowType } from '../core/podcast.ts'

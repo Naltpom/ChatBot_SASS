@@ -3,7 +3,7 @@
 Clé = texte français exact produit par le code ; ``{}`` = une valeur (f-string), dans l'ordre du français.
 """
 EN = {
-    # ---- Accès et routes
+    # Accès et routes
     "Émission introuvable": "Show not found",
     "Épisode introuvable": "Episode not found",
     "Podcast introuvable": "Podcast not found",
@@ -33,7 +33,7 @@ EN = {
     "Le fichier envoyé n'est plus sur le serveur : créez un autre épisode.":
         "The uploaded file is no longer on the server: create another episode.",
 
-    # ---- Règles d'une émission et d'un épisode
+    # Règles d'une émission et d'un épisode
     "{} : texte attendu.": "{}: text expected.",
     "{} : obligatoire.": "{}: required.",
     "{} : {} caractères au plus.": "{}: {} characters max.",
@@ -56,7 +56,7 @@ EN = {
     "Description HTML : {} caractères au plus.": "HTML description: {} characters max.",
     "Référence : « compte/id » attendu.": "Reference: “account/id” expected.",
 
-    # ---- Fichiers
+    # Fichiers
     "Choisissez une image.": "Choose an image.",
     "Image trop lourde (8 Mo au plus).": "Image too large (8 MB max).",
     "Image illisible : JPEG ou PNG attendu.": "Unreadable image: JPEG or PNG expected.",
@@ -72,7 +72,7 @@ EN = {
     "Envoi impossible pour le moment (capacité temporairement atteinte). Réessayez plus tard.":
         "Upload not possible right now (capacity temporarily reached). Try again later.",
 
-    # ---- Son (états d'erreur d'un épisode)
+    # Son (états d'erreur d'un épisode)
     "Fichier illisible : envoyez un MP3, un M4A ou une vidéo.": "Unreadable file: send an MP3, an M4A or a video.",
     "Ce fichier n'a pas de son.": "This file has no audio.",
     "Son trop court ou durée illisible.": "Audio too short or unreadable duration.",

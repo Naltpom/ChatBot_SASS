@@ -1,5 +1,5 @@
 // FICHIER COPIÉ depuis shared/cm-core/podcast.ts : ne le modifiez pas ici (node shared/sync.mjs).
-// Podcasts par flux RSS (user story 57 ; docs/CM_ROUTINES.md §13) : règles communes au site (cm/) et à l'app (mobile/).
+// Podcasts par flux RSS (docs/CM_ROUTINES.md §13) : règles communes au site (cm/) et à l'app (mobile/).
 // Ne modifiez que shared/cm-core/ : `node shared/sync.mjs` recopie ce fichier dans cm/src/core/ et mobile/src/core/.
 // Sans interface : types renvoyés par /api/cm/podcasts, catégories officielles d'Apple Podcasts (mêmes que le serveur :
 // api/src/services/cm_podcast.py, comparées par api/tests/test_cm_podcast.py), plateformes où inscrire le flux (liens
@@ -174,9 +174,7 @@ export function categoriesProblems(cats: readonly Category[]): string[] {
   return out
 }
 
-// --------------------------------------------------------------------------
 // Adresse du flux
-// --------------------------------------------------------------------------
 
 /** Adresse lisible tirée d'un titre (« Contes d'automne » → « contes-d-automne »), même règle que le serveur. */
 export function slugify(text: string): string {
@@ -190,9 +188,7 @@ export const slugOk = (slug: string) => SLUG_RE.test((slug || '').trim().toLower
 /** Adresse publique du flux : https://cm.chapote.fr/podcast/<slug>.xml (`base` : adresse du site de cm). */
 export const feedUrl = (base: string, slug: string) => `${base.replace(/\/+$/, '')}/podcast/${slug}.xml`
 
-// --------------------------------------------------------------------------
 // Contrôles (avant l'envoi ; le serveur refait les mêmes)
-// --------------------------------------------------------------------------
 
 export interface ShowDraft {
   title: string
@@ -287,9 +283,7 @@ export function audioFileKind(f: { name: string; type?: string }): 'audio' | 'vi
 /** Image d'émission acceptée : carré de 1 400 à 3 000 px. */
 export const imageSideOk = (w: number, h: number) => w === h && w >= IMAGE_MIN && w <= IMAGE_MAX
 
-// --------------------------------------------------------------------------
 // Libellés
-// --------------------------------------------------------------------------
 
 export const EPISODE_STATE_LABEL: Record<EpisodeState, string> = {
   draft: 'Brouillon', scheduled: 'Programmé', published: 'Publié', receiving: 'Envoi du fichier',
@@ -317,9 +311,7 @@ export function formatDuration(sec: number | null | undefined): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`
 }
 
-// --------------------------------------------------------------------------
 // Inscrire le flux sur les plateformes (une fois, à la main)
-// --------------------------------------------------------------------------
 
 export interface Directory {
   id: DirectoryId

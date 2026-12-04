@@ -1,4 +1,4 @@
-"""cm.chapote.fr — podcasts par flux RSS (user story 57 ; services/cm_podcast.py, docs/CM_ROUTINES.md §13).
+"""cm.chapote.fr — podcasts par flux RSS (services/cm_podcast.py, docs/CM_ROUTINES.md §13).
 
 Gestion (session du site, ou jeton de service des routines : `Authorization: Bearer <CM_SERVICE_TOKEN>`) :
   GET    /api/cm/podcasts                              mes émissions (dans le tiroir demandé)
@@ -76,9 +76,7 @@ def _err(e: pod.PodcastError) -> HTTPException:
     return HTTPException(e.http, {"code": e.code, "message": e.message} if e.code not in ("invalid",) else e.message)
 
 
-# --------------------------------------------------------------------------
 # Accès
-# --------------------------------------------------------------------------
 
 async def _show(db: AsyncSession, user: User, show_id: int, *, edit: bool = False,
                 lock: bool = False) -> tuple[CmPodcastShow, Tenant]:
@@ -144,9 +142,7 @@ def _check_publish_at(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.replace(microsecond=0) if dt else None
 
 
-# --------------------------------------------------------------------------
 # Émissions
-# --------------------------------------------------------------------------
 
 class ShowIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -336,9 +332,7 @@ async def show_stats(show_id: int, days: int = Query(30, ge=7, le=365), db: Asyn
     return {"days": days, **_stats_out(summ, await _episodes_of(db, show.id))}
 
 
-# --------------------------------------------------------------------------
 # Épisodes
-# --------------------------------------------------------------------------
 
 class SourceIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -602,9 +596,7 @@ async def delete_transcript(eid: int, db: AsyncSession = Depends(get_db), user: 
     return pod.episode_out(show, ep)
 
 
-# --------------------------------------------------------------------------
 # Service des fichiers : HEAD, Range (une plage), Content-Length exact
-# --------------------------------------------------------------------------
 
 _RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
@@ -667,9 +659,7 @@ def serve_file(request: Request, path: str, mime: str, *, cache: str, rng=None) 
     return StreamingResponse(_iter(path, start, end), status_code=code, headers=headers, media_type=mime)
 
 
-# --------------------------------------------------------------------------
 # Public : flux et fichiers (domaine de cm, sans connexion)
-# --------------------------------------------------------------------------
 
 async def _public_show(db: AsyncSession, slug: str) -> CmPodcastShow:
     show = (await db.execute(select(CmPodcastShow).where(CmPodcastShow.slug == slug.lower()))).scalar_one_or_none() \

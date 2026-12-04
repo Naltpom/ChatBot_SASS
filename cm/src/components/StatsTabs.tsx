@@ -1,4 +1,4 @@
-// Onglets de Stats (ancien Accueil fusionné dedans) : vue d'ensemble, liste de toutes les vidéos, écoutes des podcasts.
+// Onglets de Stats : vue d'ensemble, liste de toutes les vidéos, écoutes des podcasts.
 import { NavLink } from 'react-router-dom'
 import { t } from '../i18n'
 
