@@ -444,8 +444,8 @@ Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto C
 - **Lanceur** (à partir de deux espaces, app ouverte cochée) : ordinateur, en haut de la barre latérale ; téléphone
   (site), le logo de l'en-tête avec une flèche ouvre la feuille « Tes apps » ; app, l'icône de l'app ouverte et sa
   flèche, à gauche du titre des onglets (`mobile/src/features/apps/Launcher.tsx`). Destinations : Content →
-  `/planning` (app : Planning), Community → `/commentaires` (app : Commentaires), Clip → `/admin/proto-cut` (app : page
-  du site ouverte déjà connectée, `openOnSite`), Chain → `/chain` (app : écran `chain`). Chain présente « Quand / Et si
+  `/planning` (app : Planning), Community → `/commentaires` (app : Commentaires), Clip → `/admin/proto-cut` (app : écran
+  `clip`), Chain → `/chain` (app : écran `chain`). Chain présente « Quand / Et si
   / Alors faire » avec un message « bientôt », sans API ; ouvert sans `apps.chain` : « Page introuvable » sur le site,
   retour en arrière dans l'app.
 - **Préférences**, synchronisées entre le site et l'app : `GET /api/cm/profile/apps` → `{open, last, seen,
@@ -460,7 +460,7 @@ Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto C
   préférences 4 s au plus avant d'ouvrir la maison ; app, seulement un démarrage à froid sur Planning, une fois par
   lancement. Un lien profond, une notification touchée ou une autre redirection du lancement ne sont jamais détournés.
   Ordre : le portail s'il est dû, sinon l'app épinglée, sinon la dernière app choisie, sinon la maison ; une app
-  indisponible, ou Clip dans l'app, ouvre la maison.
+  indisponible ouvre la maison.
 - **Portail** (site `/apps`, app écran `portal`) : à partir de deux espaces, la première fois (`seen` vide), à chaque
   ouverture si `open = "portal"`, ou quand une app disponible n'est pas encore vue et que `portal_new` est vrai (elle y
   porte « Nouveau »). Choisir une app l'ouvre, la note dans `last` et met dans `seen` les apps disponibles (une app

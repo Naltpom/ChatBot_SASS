@@ -35,15 +35,15 @@ test('barre du bas : la maison complète, Content seul, Community seul', () => {
   assert.deepEqual(shownTabs(visibleTabs('community', { comments: false, assistant: false })), ['index', 'stats', 'publish', 'library'])
 })
 
-test('ouvrir une app : onglet de la maison, écran Chain, page du site pour Clip', () => {
+test('ouvrir une app : onglet de la maison, écrans Chain et Clip', () => {
   assert.deepEqual(appTarget('content', ADMIN), { tab: '/' })
   assert.deepEqual(appTarget('community', ADMIN), { tab: '/comments' })
   assert.deepEqual(appTarget('community', { ...ADMIN, content: false }), { tab: '/inbox' })
   assert.deepEqual(appTarget('chain', ADMIN), { screen: '/chain' })
-  assert.deepEqual(appTarget('clip', ADMIN), { site: '/admin/proto-cut' })
+  assert.deepEqual(appTarget('clip', ADMIN), { screen: '/clip' })
 })
 
-test('ouverture : rien pour un membre, portail la première fois, puis la dernière app (Clip : la maison)', () => {
+test('ouverture : rien pour un membre, portail la première fois, puis la dernière app', () => {
   assert.equal(openingTarget(prefs({}), MEMBER), null)
   assert.equal(openingTarget(prefs({}), undefined), null)
   const seen = ['content', 'community', 'clip', 'chain'] as AppsPrefs['seen']
@@ -51,7 +51,7 @@ test('ouverture : rien pour un membre, portail la première fois, puis la derni�
   assert.deepEqual(openingTarget(prefs({ seen, open: 'portal' }), ADMIN), { screen: '/portal' })
   assert.deepEqual(openingTarget(prefs({ seen, last: 'community' }), ADMIN), { tab: '/comments' })
   assert.deepEqual(openingTarget(prefs({ seen, last: 'chain' }), ADMIN), { screen: '/chain' })
-  assert.equal(openingTarget(prefs({ seen, last: 'clip' }), ADMIN), null)
+  assert.deepEqual(openingTarget(prefs({ seen, last: 'clip' }), ADMIN), { screen: '/clip' })
   assert.equal(openingTarget(prefs({ seen, last: 'content' }), ADMIN), null)
   assert.deepEqual(openingTarget(prefs({ seen, open: 'community', last: 'chain' }), ADMIN), { tab: '/comments' })
 })

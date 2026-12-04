@@ -1,0 +1,233 @@
+// Clip Maker : règles des écrans de projets, communes au site et à l'app (recherche de vidéos, page d'un projet, clip
+// à la main, programmation d'une série, coûts et réglages). Sans interface ; libellés en français comme dans clip.ts.
+import { THEMES, busy, themeQuery, MODEL_LABEL } from './clip.ts'
+import type { Clip, CostSummary, Job, JobStatus, JobSummary, Lang, Options, SearchQuery, Segment, Settings, Source, Tone } from './clip.ts'
+
+// --------------------------------------------------------------------------- recherche
+
+export type Region = 'FR' | 'US' | 'GB'
+export const REGION_LABEL: Record<Region, string> = { FR: 'France', US: 'États-Unis', GB: 'Royaume-Uni' }
+export type Filters = Omit<SearchQuery, 'q'> & { lang: Lang; region: Region }
+export const DEFAULT_FILTERS: Readonly<Filters> = { sort: 'views', cc: true, duration: 'any', upload: 'any', lang: 'fr', region: 'FR' }
+
+const ALLOWED: { [K in keyof Filters]: readonly Filters[K][] } = {
+  sort: ['views', 'relevance', 'date'], cc: [true, false], duration: ['any', 'short', 'medium', 'long'],
+  upload: ['any', 'today', 'week', 'month', 'year'], lang: ['fr', 'world'], region: ['FR', 'US', 'GB'],
+}
+
+const parseJson = (raw: string | null): unknown => {
+  try { return raw ? JSON.parse(raw) : null } catch { return null }
+}
+
+/** Filtres gardés sur l'appareil : chaque valeur illisible prend sa valeur par défaut. */
+export function parseFilters(raw: string | null): Filters {
+  const r = parseJson(raw)
+  const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
+  const out = { ...DEFAULT_FILTERS } as Record<string, unknown>
+  for (const k of Object.keys(ALLOWED) as (keyof Filters)[]) {
+    if ((ALLOWED[k] as readonly unknown[]).includes(o[k])) out[k] = o[k]
+  }
+  return out as Filters
+}
+
+/** Dernière liste ouverte de l'onglet « Nouveau » : un thème ou une recherche. Le site a aussi gardé la forme
+ *  `{kind: 'theme', id}` / `{kind: 'search', q}`, relue pareil. */
+export type Current = { theme: string } | { q: string }
+export function parseCurrent(raw: string | null): Current {
+  const r = parseJson(raw) as Record<string, unknown> | null
+  if (r && typeof r === 'object') {
+    const theme = r.kind === 'theme' ? r.id : r.theme
+    if (typeof theme === 'string' && THEMES.some(t => t.id === theme)) return { theme }
+    if ((r.kind === undefined || r.kind === 'search') && typeof r.q === 'string' && r.q.trim()) return { q: r.q.trim() }
+  }
+  return { theme: 'trend' }
+}
+
+export type SearchPlan =
+  | { kind: 'search'; query: SearchQuery }
+  | { kind: 'trending'; region: Region; category: '0'; longOnly: boolean }
+
+/** Requête de la liste en cours : recherche libre, thème (les plus vues, « cette semaine » si aucune date n'est
+ *  choisie), ou tendances du pays. */
+export function searchPlan(current: Current, f: Filters): SearchPlan {
+  const base = { sort: f.sort, cc: f.cc, duration: f.duration, upload: f.upload }
+  if ('q' in current) return { kind: 'search', query: { q: current.q, ...base } }
+  const tq = themeQuery(current.theme, f.lang)
+  if (tq) return { kind: 'search', query: { q: tq, ...base, sort: 'views', upload: f.upload === 'any' ? 'week' : f.upload } }
+  return { kind: 'trending', region: f.region, category: '0', longOnly: f.duration !== 'short' }
+}
+
+/** Identifiant d'une vidéo YouTube dans un lien (watch, youtu.be, shorts), pour relier un résultat à son projet. */
+export const videoKey = (url?: string | null, id?: string | null): string =>
+  id || (url || '').match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{6,})/)?.[1] || url || ''
+
+// --------------------------------------------------------------------------- projet
+
+export const optionsOf = (s: Settings): Options => ({
+  montage: s.montage_auto ? 'ai' : 'simple', review: s.review, clips: s.clips, min_sec: s.min_sec, max_sec: s.max_sec,
+  style: s.style, layout: s.layout, instructions: s.instructions, model: s.model,
+})
+
+/** Vidéo plus longue que la limite des réglages. */
+export const tooLong = (source: Source | null | undefined, settings: Settings | null | undefined): boolean =>
+  !!(settings && source?.duration && source.duration > settings.max_source_min * 60)
+
+export const STATUS_PILL: Record<JobStatus, { label: string; tone: Tone }> = {
+  queued: { label: 'En attente', tone: 'muted' }, running: { label: 'En cours', tone: 'info' }, done: { label: 'Terminé', tone: 'ok' },
+  error: { label: 'Erreur', tone: 'danger' }, interrupted: { label: 'Reprise…', tone: 'warn' }, review: { label: 'À valider', tone: 'info' },
+}
+export const TOOL_LABEL: Record<string, string> = { ffmpeg: 'ffmpeg', yt_dlp: 'yt-dlp', deno: 'Deno (YouTube)', whisper: 'Whisper', opencv: 'OpenCV (visages)', anthropic: 'SDK Anthropic' }
+export const WHISPER_LABEL: Record<string, string> = { base: 'base (rapide)', small: 'small', medium: 'medium (lent)', 'large-v3-turbo': 'large-v3-turbo (très lent)' }
+
+/** Nouvelle sélection ou clip à la main : il faut la transcription, et que le projet ne travaille plus. */
+export const canEdit = (job: Job): boolean => !busy(job.status) && job.steps.transcribe.status === 'done'
+/** Studio : revue clip par clip (à valider), et lecture des clips créés (terminé). */
+export const isStudio = (job: Job): boolean => job.status === 'review' || (job.status === 'done' && job.clips.length > 0)
+export const jobPollActive = (job: Job | null | undefined): boolean =>
+  !!job && (busy(job.status) || !!job.render_active || job.clips.some(c => c.status === 'running' || c.status === 'todo'))
+export const listPollActive = (items: JobSummary[] | null | undefined): boolean => !!items?.some(j => busy(j.status))
+
+// --------------------------------------------------------------------------- clip à la main, retouche
+
+export const CLIP_MIN_SEC = 3
+export const CLIP_MAX_SEC = 180
+
+/** Phrases choisies dans la transcription : le 1er toucher fixe le début, le 2e la fin (dans l'ordre), un 3e recommence. */
+export function rangePick(a: number | null, b: number | null, i: number): [number | null, number | null] {
+  if (a == null || b != null) return [i, null]
+  return i < a ? [i, a] : [a, i]
+}
+
+/** Début, fin et durée des phrases `lo` à `hi` (une seule phrase si `hi` manque). */
+export function segmentSpan(segments: Segment[], lo: number | null, hi: number | null): { start: number; end: number; len: number } | null {
+  if (lo == null || !segments[lo]) return null
+  const last = segments[hi ?? lo]
+  if (!last) return null
+  const start = segments[lo].s, end = last.e
+  return { start, end, len: end - start }
+}
+
+/** Clip à créer, avec une marge pour ne pas couper le premier ni le dernier mot ; null hors 3 s - 3 min. */
+export function manualClip(segments: Segment[], lo: number | null, hi: number | null, title: string): { start: number; end: number; title?: string } | null {
+  const span = segmentSpan(segments, lo, hi)
+  if (!span || span.len < CLIP_MIN_SEC || span.len > CLIP_MAX_SEC) return null
+  return { start: Math.max(0, span.start - 0.08), end: span.end + 0.15, title: title.trim() || undefined }
+}
+
+/** Phrase déjà couverte par un clip (marquée dans la transcription). */
+export const segInClip = (seg: Segment, clips: Pick<Clip, 'start' | 'end'>[]): boolean =>
+  clips.some(c => seg.s >= c.start - 0.2 && seg.e <= c.end + 0.3)
+
+/** Fin maximale d'une retouche : la durée de la vidéo, sinon une minute après le clip. */
+export const editLimit = (job: Job, clip: Pick<Clip, 'end'>): number => job.source.duration || job.media?.duration || clip.end + 60
+
+/** Borne retouchée au bouton : 3 s au moins entre début et fin, dans la vidéo, au dixième. */
+export function stepperClamp(kind: 'start' | 'end', value: number, clip: Pick<Clip, 'start' | 'end'>, duration: number): number {
+  const [min, max] = kind === 'start' ? [0, clip.end - CLIP_MIN_SEC] : [clip.start + CLIP_MIN_SEC, duration]
+  return Math.round(Math.min(max, Math.max(min, value)) * 10) / 10
+}
+
+// --------------------------------------------------------------------------- programmation d'une série
+
+export interface SeriesPrefs { from: string; to: string; perDay: number; order: 'score' | 'video'; mode: 'after' | 'fill'; picked: string[] }
+export const DEFAULT_SERIES_PREFS: Readonly<SeriesPrefs> = { from: '07:00', to: '21:00', perDay: 5, order: 'score', mode: 'after', picked: [] }
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/** Préférences gardées sur l'appareil : chaque valeur illisible prend sa valeur par défaut. « chrono », valeur
+ *  gardée par le site, vaut « video ». */
+export function parseSeriesPrefs(raw: string | null): SeriesPrefs {
+  const r = parseJson(raw)
+  const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
+  const d = DEFAULT_SERIES_PREFS
+  const perDay = typeof o.perDay === 'number' && Number.isInteger(o.perDay) && o.perDay >= 1 && o.perDay <= 24 ? o.perDay : d.perDay
+  return {
+    from: typeof o.from === 'string' && HHMM.test(o.from) ? o.from : d.from,
+    to: typeof o.to === 'string' && HHMM.test(o.to) ? o.to : d.to,
+    perDay,
+    order: o.order === 'score' || o.order === 'video' ? o.order : o.order === 'chrono' ? 'video' : d.order,
+    mode: o.mode === 'after' || o.mode === 'fill' ? o.mode : d.mode,
+    picked: Array.isArray(o.picked) ? o.picked.filter((x): x is string => typeof x === 'string') : [],
+  }
+}
+
+/** « 07:30 » → 450 minutes depuis minuit. */
+export const toMin = (v: string): number => { const [h, m] = v.split(':').map(Number); return (h || 0) * 60 + (m || 0) }
+const pad = (n: number) => String(n).padStart(2, '0')
+/** Date locale au format d'un champ `datetime-local` (« AAAA-MM-JJTHH:MM »). */
+export const localInput = (d: Date): string =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+
+/** Nom de fichier d'un clip (sans extension) tiré de son titre. */
+export function clipFileName(title: string | null | undefined): string {
+  return (title || '').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase().slice(0, 60).replace(/^-+|-+$/g, '') || 'clip'
+}
+
+/** Meilleures notes d'abord, ou ordre de la vidéo. */
+export function orderClips<T extends Pick<Clip, 'score' | 'start'>>(clips: readonly T[], order: SeriesPrefs['order']): T[] {
+  return [...clips].sort((a, b) => order === 'score' ? (b.score ?? -1) - (a.score ?? -1) : a.start - b.start)
+}
+
+/** Délai minimal avant la première publication d'une série. */
+export const SERIES_LEAD_MIN = 20
+export const notBefore = (now: Date): Date => new Date(now.getTime() + SERIES_LEAD_MIN * 60000)
+export const SERIES_MIN_RANGE_MIN = 30
+
+export const SERIES_PROBLEM = {
+  noAccount: 'Choisissez au moins un compte.',
+  noClip: 'Aucun clip à programmer.',
+  range: 'La plage horaire doit durer au moins 30 minutes.',
+  spaces: 'Ces comptes sont dans des espaces différents : choisissez des comptes d’un même espace.',
+  noSlot: 'Un clip n’a pas de créneau : élargissez la plage horaire ou ajoutez des vidéos par jour.',
+  tooSoon: 'Une heure de publication est trop proche : 20 minutes au moins après maintenant.',
+} as const
+
+/** Ce qui empêche d'envoyer la série (hors réglages des réseaux) ; `from`/`to` en minutes depuis minuit. Une
+ *  publication appartient à un seul espace : tous les comptes choisis doivent être du même. Avec `now`, une heure à
+ *  moins de SERIES_LEAD_MIN minutes est refusée : à ne passer que par un écran qui recalcule son plan avec l'heure. */
+export function seriesProblems(o: {
+  chosenOrgs: readonly (number | string | null | undefined)[]
+  rows: readonly { at: Date | null | undefined }[]
+  from: number; to: number; now?: Date
+}): string[] {
+  const out: string[] = []
+  if (!o.chosenOrgs.length) out.push(SERIES_PROBLEM.noAccount)
+  if (!o.rows.length) out.push(SERIES_PROBLEM.noClip)
+  if (o.to - o.from < SERIES_MIN_RANGE_MIN) out.push(SERIES_PROBLEM.range)
+  if (new Set(o.chosenOrgs.map(x => x ?? null)).size > 1) out.push(SERIES_PROBLEM.spaces)
+  if (o.rows.some(r => !r.at)) out.push(SERIES_PROBLEM.noSlot)
+  if (o.now) {
+    const first = notBefore(o.now)
+    if (o.rows.some(r => r.at && r.at < first)) out.push(SERIES_PROBLEM.tooSoon)
+  }
+  return out
+}
+
+/** Référence d'une publication de clip : une seconde programmation du même clip est refusée (409 duplicate_ref). */
+export const postRef = (jobId: string, clipId: string): string => `proto-cut/${jobId}/${clipId}`
+
+// --------------------------------------------------------------------------- coûts et réglages
+
+const TOOL_COST_LABEL: Record<string, string> = { selection: 'Sélection des moments', idees: 'Idées de consignes' }
+
+export interface CostRow {
+  kind: 'model' | 'tool'; key: string; label: string; usd: number; calls: number
+  /** Jetons lus et écrits (lignes par modèle). */
+  input?: number; output?: number
+}
+
+/** Détail d'un coût : une ligne par modèle, puis une par outil (libellés de l'API d'abord). */
+export function costRows(costs: CostSummary, tools?: Record<string, string>): CostRow[] {
+  const toolLabel: Record<string, string> = { ...TOOL_COST_LABEL, ...(tools || {}) }
+  return [
+    ...Object.entries(costs.by_model).map(([m, v]): CostRow => ({
+      kind: 'model', key: m, label: MODEL_LABEL[m] || m, usd: v.usd, calls: v.calls, input: v.input, output: v.output,
+    })),
+    ...Object.entries(costs.by_tool).map(([k, v]): CostRow => ({ kind: 'tool', key: k, label: toolLabel[k] || k, usd: v.usd, calls: v.calls })),
+  ]
+}
+
+/** Cookies d'un fichier cookies.txt : lignes non vides et non commentées. « #HttpOnly_ » marque un cookie (format
+ *  Netscape), pas un commentaire. */
+export const cookieLines = (text: string): string[] =>
+  text.split(/\r?\n/).filter(l => l.trim() && (!l.startsWith('#') || l.startsWith('#HttpOnly_')))

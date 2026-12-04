@@ -6,6 +6,7 @@ import Constants from 'expo-constants'
 import * as SecureStore from 'expo-secure-store'
 import { errorMessage, sessionIsFresh } from './session-logic'
 import { erreurApi } from './analytics'
+import { sessionStore } from './session-events'
 
 export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl || 'https://cm.chapote.fr'
 /** Même API, servie aussi par chapote.fr. Le serveur web de cm.chapote.fr ne laisse passer qu'une partie de
@@ -22,11 +23,15 @@ export class ApiError extends Error {
 }
 
 let deviceToken: string | null = (globalThis as { __CM_DEMO__?: { signedIn: boolean } }).__CM_DEMO__?.signedIn ? 'demo' : null
-let session: { token: string; until: number } | null = null
+const session = sessionStore()
 let refreshing: Promise<string> | null = null
 const signedOutListeners = new Set<() => void>()
 
 export const onSignedOut = (fn: () => void) => { signedOutListeners.add(fn); return () => { signedOutListeners.delete(fn) } }
+/** Nouvelle session (renouvelée ou re-vérifiée) : les en-têtes déjà remis (lecteur vidéo, page web) sont à refaire. */
+export const onSessionChange = (fn: () => void) => session.onChange(fn)
+/** Fin de la session courante (ms depuis l'epoch), null sans session. */
+export const sessionExpiresAt = (): number | null => session.expiresAt()
 // Bêta privée ou maintenance (en-tête X-Cm-Access d'un refus, api/src/services/cm_launch.py) : la session relit l'état.
 const accessListeners = new Set<(access: string) => void>()
 export const onAccessChange = (fn: (access: string) => void) => { accessListeners.add(fn); return () => { accessListeners.delete(fn) } }
@@ -56,12 +61,12 @@ export const currentDevice = () => deviceToken
 export async function saveDevice(token: string, sessionToken?: string, expiresIn?: number) {
   deviceToken = token
   await SecureStore.setItemAsync(DEVICE_KEY, token)
-  if (sessionToken && expiresIn) session = { token: sessionToken, until: Date.now() + expiresIn * 1000 }
+  if (sessionToken && expiresIn) session.set(sessionToken, expiresIn)
 }
 
 export async function forgetDevice() {
   deviceToken = null
-  session = null
+  session.set(null)
   await SecureStore.deleteItemAsync(DEVICE_KEY).catch(() => {})
   signedOutListeners.forEach(fn => fn())
 }
@@ -83,19 +88,20 @@ async function refresh(): Promise<string> {
   if (res.status === 401) { await forgetDevice(); throw new ApiError(401, t('Session terminée : reconnectez-vous.')) }
   if (!res.ok) { erreurApi('/api/cm/mobile/refresh', res.status); throw new ApiError(res.status, t('Erreur {status}', { status: res.status })) }
   const body = await res.json() as { session: string; expires_in: number }
-  session = { token: body.session, until: Date.now() + body.expires_in * 1000 }
+  session.renew(body.session, body.expires_in)
   return body.session
 }
 
 /** Session re-vérifiée par le second facteur (administration : POST /api/cm/mobile/step-up) : elle remplace la
  *  session courante jusqu'à son expiration ; le renouvellement suivant rend une session ordinaire. */
 export function setVerifiedSession(token: string, expiresIn: number) {
-  session = { token, until: Date.now() + expiresIn * 1000 }
+  session.renew(token, expiresIn)
 }
 
 /** Cookie de session valide (renouvelé si besoin, une seule requête à la fois). */
 export async function sessionCookie(force = false): Promise<string> {
-  if (!force && session && sessionIsFresh(session.until, Date.now())) return session.token
+  const s = session.get()
+  if (!force && s && sessionIsFresh(s.until, Date.now())) return s.token
   if (!refreshing) refreshing = refresh().finally(() => { refreshing = null })
   return refreshing
 }

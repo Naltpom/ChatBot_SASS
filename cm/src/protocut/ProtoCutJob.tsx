@@ -9,9 +9,13 @@ import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { BackTo, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Clip, Job, Layout, Options, Segment, Style } from './api'
-import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, originLabel, postText, scoreTone } from './logic'
+import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, originLabel, postText, scoreTone } from '../core/clip.ts'
+import {
+  CLIP_MAX_SEC, CLIP_MIN_SEC, STATUS_PILL, canEdit as canEditJob, editLimit, isStudio, jobPollActive, manualClip, rangePick,
+  segInClip, segmentSpan, stepperClamp,
+} from '../core/clip-jobs.ts'
+import { DEFAULT_PLACEMENT } from '../core/clip-editor.ts'
 import { CostCard, Heatmap, OptionsForm, ScheduleButton, SourceCard, StylePreview, usePoll } from './parts'
-import { STATUS_PILL } from './ProtoCut'
 import Editor from './Editor'
 import './protocut.css'
 
@@ -23,11 +27,11 @@ export default function ProtoCutJob() {
   const [err, setErr] = useState('')
   const [actionErr, setActionErr] = useState('')
   const [sheet, setSheet] = useState<null | 'analyze' | 'manual' | { edit: Clip }>(null)
-  const [place, setPlace] = useState({ sub_bottom: 0.71, sub_side: 0.14, hook_top: 0.13 })
+  const [place, setPlace] = useState<{ sub_bottom: number; sub_side: number; hook_top: number }>(DEFAULT_PLACEMENT)
   useEffect(() => { run(api.getSettings).then(s => setPlace({ sub_bottom: s.sub_bottom, sub_side: s.sub_side, hook_top: s.hook_top })).catch(() => {}) }, [run])
   const load = useCallback(() => run(() => api.getJob(id)).then(j => { setJob(j); setErr('') }).catch(e => setErr(errorText(e))), [run, id])
   useEffect(() => { load() }, [load])
-  usePoll(load, !!job && (busy(job.status) || !!job.render_active || job.clips.some(c => c.status === 'running' || c.status === 'todo')), 2000)
+  usePoll(load, jobPollActive(job), 2000)
 
   const act = async (fn: () => Promise<Job>) => {
     setActionErr('')
@@ -40,11 +44,10 @@ export default function ProtoCutJob() {
 
   if (err && !job) return <div className="pc col"><BackTo to="/admin/proto-cut?onglet=projets" label="Proto Cut" /><Msg kind="err">{err}</Msg></div>
   if (!job) return <div className="pc col"><Skeleton h={120} /><Skeleton h={300} /></div>
-  const [label, tone] = STATUS_PILL[job.status] || [job.status, 'muted']
+  const { label, tone } = STATUS_PILL[job.status] ?? { label: job.status, tone: 'muted' }
   const working = busy(job.status)
-  const canEdit = !working && job.steps.transcribe.status === 'done'
-  // Studio : revue clip par clip (à valider), et lecture des clips créés (terminé).
-  const studio = job.status === 'review' || (job.status === 'done' && job.clips.length > 0)
+  const canEdit = canEditJob(job)
+  const studio = isStudio(job)
   return (
     <div className="pc col" style={{ gap: 16 }}>
       <BackTo to="/admin/proto-cut?onglet=projets" label="Proto Cut" />
@@ -167,7 +170,7 @@ function ClipCard({ job, clip, rank, locked, onEdit, onDelete }: { job: Job; cli
           </button>
         )}
         <div className="pc-clip-actions">
-          <a className={`btn btn-sm btn-primary${done ? '' : ' pc-off'}`} href={done ? api.fileUrl(job.id, clip.id, 'clip.mp4', v) + `${v ? '&' : '?'}dl=1` : undefined} aria-disabled={!done}>
+          <a className={`btn btn-sm btn-primary${done ? '' : ' pc-off'}`} href={done ? api.fileUrl(job.id, clip.id, 'clip.mp4', v, true) : undefined} aria-disabled={!done}>
             <Icon name="download" size={16} />MP4
           </a>
           <a className={`btn btn-sm${done ? '' : ' pc-off'}`} href={done ? api.fileUrl(job.id, clip.id, 'hyperframes.zip', v) : undefined} aria-disabled={!done}
@@ -183,23 +186,22 @@ function ClipCard({ job, clip, rank, locked, onEdit, onDelete }: { job: Job; cli
   )
 }
 
-function Stepper({ label, value, onChange, min, max }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number }) {
-  const set = (v: number) => onChange(Math.round(Math.min(max, Math.max(min, v)) * 10) / 10)
+function Stepper({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   return (
     <div className="field">{label}
       <div className="pc-stepper">
-        <button type="button" className="btn btn-sm" onClick={() => set(value - 2)} aria-label={`${label} : 2 s plus tôt`}>−2</button>
-        <button type="button" className="btn btn-sm" onClick={() => set(value - 0.5)} aria-label={`${label} : 0,5 s plus tôt`}>−½</button>
+        <button type="button" className="btn btn-sm" onClick={() => onChange(value - 2)} aria-label={`${label} : 2 s plus tôt`}>−2</button>
+        <button type="button" className="btn btn-sm" onClick={() => onChange(value - 0.5)} aria-label={`${label} : 0,5 s plus tôt`}>−½</button>
         <span className="pc-stepper-val">{fmtTime(value, true)}</span>
-        <button type="button" className="btn btn-sm" onClick={() => set(value + 0.5)} aria-label={`${label} : 0,5 s plus tard`}>+½</button>
-        <button type="button" className="btn btn-sm" onClick={() => set(value + 2)} aria-label={`${label} : 2 s plus tard`}>+2</button>
+        <button type="button" className="btn btn-sm" onClick={() => onChange(value + 0.5)} aria-label={`${label} : 0,5 s plus tard`}>+½</button>
+        <button type="button" className="btn btn-sm" onClick={() => onChange(value + 2)} aria-label={`${label} : 2 s plus tard`}>+2</button>
       </div>
     </div>
   )
 }
 
 function EditSheet({ job, clip, onClose, onRun }: { job: Job; clip: Clip; onClose: () => void; onRun: (c: Partial<Clip>) => Promise<boolean> }) {
-  const dur = job.source.duration || job.media?.duration || clip.end + 60
+  const dur = editLimit(job, clip)
   const [c, setC] = useState({ start: clip.start, end: clip.end, title: clip.title, hook: clip.hook, caption: clip.caption,
                                style: (clip.style || 'karaoke') as Style, layout: (clip.layout || 'auto') as Layout })
   const [sending, setSending] = useState(false)
@@ -208,9 +210,9 @@ function EditSheet({ job, clip, onClose, onRun }: { job: Job; clip: Clip; onClos
   return (
     <Sheet title="Retoucher le clip" onClose={onClose} className="pc-sheet">
       <div className="col" style={{ gap: 14 }}>
-        <Stepper label="Début" value={c.start} min={0} max={c.end - 3} onChange={start => set({ start })} />
-        <Stepper label="Fin" value={c.end} min={c.start + 3} max={dur} onChange={end => set({ end })} />
-        <span className={`tiny ${len > 180 || len < 3 ? 'field-err' : 'muted'}`}>Durée : {len.toFixed(1)} s</span>
+        <Stepper label="Début" value={c.start} onChange={v => set({ start: stepperClamp('start', v, c, dur) })} />
+        <Stepper label="Fin" value={c.end} onChange={v => set({ end: stepperClamp('end', v, c, dur) })} />
+        <span className={`tiny ${len > CLIP_MAX_SEC || len < CLIP_MIN_SEC ? 'field-err' : 'muted'}`}>Durée : {len.toFixed(1)} s</span>
         <label className="field">Accroche (3 premières secondes)
           <input className="input" maxLength={90} value={c.hook} onChange={e => set({ hook: e.target.value })} />
         </label>
@@ -228,7 +230,7 @@ function EditSheet({ job, clip, onClose, onRun }: { job: Job; clip: Clip; onClos
           <Seg<Layout> label="Cadrage" value={c.layout} options={(['auto', 'left', 'center', 'right', 'blur'] as Layout[]).map(l => [l, LAYOUT_LABEL[l]])} onChange={layout => set({ layout })} />
         </div>
         <div className="pc-sheet-actions">
-          <button type="button" className="btn btn-primary btn-block btn-lg" disabled={sending || len < 3 || len > 180}
+          <button type="button" className="btn btn-primary btn-block btn-lg" disabled={sending || len < CLIP_MIN_SEC || len > CLIP_MAX_SEC}
                   onClick={async () => { setSending(true); if (!await onRun(c)) setSending(false) }}>
             {sending ? 'Envoi…' : 'Enregistrer'}
           </button>
@@ -265,15 +267,11 @@ function ManualSheet({ job, onClose, onRun }: { job: Job; onClose: () => void; o
   const [title, setTitle] = useState('')
   const [sending, setSending] = useState(false)
   useEffect(() => { run(() => api.getTranscript(job.id)).then(t => setSegs(t.segments)).catch(e => setErr(errorText(e))) }, [run, job.id])
-  const pick = (i: number) => {
-    if (a == null || b != null) { setA(i); setB(null) }
-    else if (i < a) { setB(a); setA(i) }
-    else setB(i)
-  }
-  const lo = a == null ? null : a, hi = b ?? a
-  const start = lo != null && segs ? segs[lo].s : null
-  const end = hi != null && segs ? segs[hi].e : null
-  const len = start != null && end != null ? end - start : 0
+  const pick = (i: number) => { const [na, nb] = rangePick(a, b, i); setA(na); setB(nb) }
+  const lo = a, hi = b ?? a
+  const span = segs ? segmentSpan(segs, a, b) : null
+  const len = span?.len ?? 0
+  const clip = segs ? manualClip(segs, a, b, title) : null
   return (
     <Sheet title="Clip à la main" onClose={onClose} className="pc-sheet">
       <div className="col" style={{ gap: 12 }}>
@@ -284,7 +282,7 @@ function ManualSheet({ job, onClose, onRun }: { job: Job; onClose: () => void; o
           <ol className="pc-transcript">
             {segs.map((s, i) => {
               const on = lo != null && hi != null && i >= lo && i <= hi
-              const inClip = job.clips.some(c => s.s >= c.start - 0.2 && s.e <= c.end + 0.3)
+              const inClip = segInClip(s, job.clips)
               return (
                 <li key={i}>
                   <button type="button" className={`pc-seg${on ? ' on' : ''}${inClip ? ' in-clip' : ''}`} onClick={() => pick(i)} aria-pressed={on}>
@@ -299,16 +297,13 @@ function ManualSheet({ job, onClose, onRun }: { job: Job; onClose: () => void; o
           <input className="input" maxLength={120} value={title} onChange={e => setTitle(e.target.value)} />
         </label>
         <div className="pc-sheet-actions">
-          <button type="button" className="btn btn-primary btn-block btn-lg" disabled={sending || start == null || len < 3 || len > 180}
-                  onClick={async () => { setSending(true); if (!await onRun({ start: Math.max(0, start! - 0.08), end: end! + 0.15, title: title || undefined })) setSending(false) }}>
-            {start == null ? 'Choisissez les phrases' : `Créer le clip (${Math.round(len)} s)`}
+          <button type="button" className="btn btn-primary btn-block btn-lg" disabled={sending || !clip}
+                  onClick={async () => { setSending(true); if (!clip || !await onRun(clip)) setSending(false) }}>
+            {!span ? 'Choisissez les phrases' : `Créer le clip (${Math.round(len)} s)`}
           </button>
-          {len > 180 && <span className="tiny field-err">3 minutes au plus.</span>}
+          {len > CLIP_MAX_SEC && <span className="tiny field-err">3 minutes au plus.</span>}
         </div>
       </div>
     </Sheet>
   )
 }
-
-/** « Programmer » : le clip part dans le formulaire de publication de cm (vidéo, titre, légende + hashtags pré-remplis) ;
- *  on y choisit les comptes et l'heure comme pour toute publication. */

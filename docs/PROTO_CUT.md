@@ -65,6 +65,30 @@ repris après un redémarrage, clips prêts ; cloche, téléphone et navigateur 
 Sur la fiche d'une vidéo, « J'ai déjà le fichier de cette vidéo » : la vidéo téléchargée ailleurs sert de source, la fiche
 YouTube (vues, courbe d'audience, idées) est gardée.
 
+## App mobile
+
+Clip Maker dans l'app « Chapote CM » : écran `/clip` (onglets Nouveau, Projets, Réglages, choisis par `?onglet=`), page
+d'un projet `/clip/<id>` et studio, mêmes actions que le site. Les notifications et les liens `/admin/proto-cut[/<id>]`
+ouvrent ces écrans. Code : `mobile/src/app/clip/`, `mobile/src/features/clip/` ; logique et types communs au site et à
+l'app dans `shared/cm-core/clip*.ts`.
+
+- **Accès** : `apps.clip` de `GET /api/cm/config` (admin de cm avec l'app Clip ouverte) ; sinon l'écran revient en
+  arrière. Chaque appel passe par la re-vérification de l'administration (`adminCall` : code ou biométrie, session
+  vérifiée d'1 h) ; vérification annulée : message et « Réessayer ».
+- **Rafraîchissement** : liste toutes les 3 s tant qu'un projet est en attente ou en cours, projet toutes les 2 s tant
+  qu'il travaille ; seulement quand l'app est au premier plan.
+- **Médias** (vignettes, posters, clips) : en-têtes de session (`authHeaders()`), jamais de jeton dans l'adresse ;
+  sources recréées quand la session est renouvelée ou re-vérifiée.
+- **Aperçu 9:16 du studio** : WebView réduite à une page embarquée (`<video>` caché qui lit `proxy.mp4`, `<canvas>`
+  dessiné comme l'éditeur du site), sans script distant ni navigation. Le cookie `chapote_session` y est posé avec
+  `Path=/api/cm/admin/proto-cut/jobs/<id>/; Secure; SameSite=Strict` et une durée au plus égale au reste de la session
+  vérifiée, reposé après une re-vérification, effacé à la sortie du studio. Sous-titres, accroche, zones des applis et
+  poignées : couche native posée au-dessus. Sans le module WebView (web de démo) : aperçu simplifié
+  et « Aperçu des calques indisponible sur cette version de l'app ».
+- **Import d'une vidéo du téléphone** : même protocole par morceaux que le site, lus un à un dans le fichier (jamais la
+  vidéo entière en mémoire) ; chaque morceau passe par la re-vérification ; après une coupure ou une re-vérification,
+  l'import reprend à l'octet reçu par le serveur.
+
 ## Données
 
 Volume `proto_cut` monté sur `PROTO_CUT_DIR=/app/proto_cut` : `settings.json`, `jobs/<id>/` (source, transcript.json,

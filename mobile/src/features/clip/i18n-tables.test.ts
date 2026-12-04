@@ -1,0 +1,117 @@
+// Libellés des tables de Clip Maker (shared/cm-core/clip*.ts) affichés par t(variable) : `npm run i18n:check` ne voit
+// que les appels littéraux, ce test vérifie qu'ils ont tous leur traduction.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import {
+  DURATIONS, LAYOUT_LABEL, MODEL_LABEL, SAFE_ZONES, STEPS, STYLE_LABEL, THEMES, ago, licenseLabel, modelOption, originLabel,
+} from '../../core/clip.ts'
+import {
+  DEFAULT_FILTERS, REGION_LABEL, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, costRows, seriesProblems,
+} from '../../core/clip-jobs.ts'
+import { BGS, EFFECTS, SHAPES, TEMPLATES_FALLBACK, TRACK_NOTE, trackPatch } from '../../core/clip-compose.ts'
+import { CLIP_STATE, EDIT_LAYOUTS, IDEAS, PLATFORM, SUB, durationHint } from '../../core/clip-editor.ts'
+import type { Layer } from '../../core/clip.ts'
+
+const dir = new URL('../../i18n/en/', import.meta.url)
+const dicts = new Map<string, Record<string, string>>()
+// clip.ts ne fait que réunir les clip-*.ts (imports sans extension, illisibles par Node).
+for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && f !== 'clip.ts')) {
+  dicts.set(f, (await import(new URL(f, dir).href)).default as Record<string, string>)
+}
+const EN: Record<string, string> = Object.assign({}, ...dicts.values())
+
+// Même règle que `lookup` de lib/i18n.ts : texte exact, sinon modèle {nom} avec au moins 12 caractères fixes.
+const patterns = Object.keys(EN)
+  .filter(k => /\{\w+\}/.test(k) && k.replace(/\{\w+\}/g, '').trim().length >= 12)
+  .map(k => new RegExp(`^${k.split(/(\{\w+\})/).map(p => (/^\{\w+\}$/.test(p) ? '[\\s\\S]+?' : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('')}$`))
+const translated = (fr: string) => fr in EN || patterns.some(rx => rx.test(fr))
+
+const check = (label: string, texts: Iterable<string>) => {
+  const missing = [...texts].filter(s => !translated(s))
+  assert.deepEqual(missing, [], `${label} : sans traduction`)
+}
+
+test('libellés des tables de clip.ts', () => {
+  check('STEPS', STEPS.map(s => s[1]))
+  check('THEMES', THEMES.map(x => x.label))
+  check('STYLE_LABEL', Object.values(STYLE_LABEL))
+  check('LAYOUT_LABEL', Object.values(LAYOUT_LABEL))
+  check('DURATIONS', DURATIONS.map(d => d[0]))
+  check('SAFE_ZONES', Object.values(SAFE_ZONES).map(z => z.label))
+  check('originLabel', [originLabel('https://www.youtube.com/watch?v=abc'), originLabel('https://vimeo.com/1')])
+  check('licenseLabel', [licenseLabel('https://creativecommons.org/licenses/by-sa/4.0/')!, licenseLabel('Creative Commons')!])
+  check('modelOption', Object.keys(MODEL_LABEL).map(modelOption))
+  check('ago', [ago(new Date(Date.now() - 60000).toISOString())])
+})
+
+test('libellés des tables de clip-jobs.ts', () => {
+  check('STATUS_PILL', Object.values(STATUS_PILL).map(p => p.label))
+  check('TOOL_LABEL', Object.values(TOOL_LABEL))
+  check('WHISPER_LABEL', Object.values(WHISPER_LABEL))
+  check('REGION_LABEL', Object.values(REGION_LABEL))
+  const cost = { usd: 0, calls: 0, by_model: {}, by_tool: { selection: { usd: 0, calls: 1 }, idees: { usd: 0, calls: 1 } } }
+  check('costRows', costRows(cost).map(r => r.label))
+  const now = new Date(2026, 0, 10, 12)
+  check('seriesProblems', [
+    ...seriesProblems({ chosenOrgs: [], rows: [], from: 600, to: 610, now }),
+    ...seriesProblems({ chosenOrgs: [1, 2], rows: [{ at: null }, { at: now }], from: 420, to: 1260, now }),
+  ])
+  assert.ok(DEFAULT_FILTERS.region in REGION_LABEL)
+})
+
+test('libellés des tables de clip-compose.ts et clip-editor.ts', () => {
+  check('TEMPLATES_FALLBACK', TEMPLATES_FALLBACK.map(x => x.label))
+  check('SHAPES', SHAPES.map(s => s[1]))
+  check('EFFECTS', EFFECTS.map(s => s[1]))
+  check('BGS', BGS.map(s => s[1]))
+  check('CLIP_STATE', Object.values(CLIP_STATE).map(s => s.label))
+  check('EDIT_LAYOUTS', EDIT_LAYOUTS.map(s => s[1]))
+  check('PLATFORM', Object.values(PLATFORM))
+  check('SUB', SUB.flatMap(s => [s[1], s[2]]))
+  check('IDEAS', IDEAS)
+  check('durationHint', [5, 30, 75, 120].map(s => durationHint(s).label))
+})
+
+test('phrases à valeur de trackPatch : un modèle {nom} chacune', () => {
+  const layer = { start: null, end: null, enter: 'cut', exit: 'cut' } as unknown as Layer
+  const box = { x: 0, y: 0, w: 0.5, h: 0.5 }
+  const clip = { start: 10, end: 40 }
+  const phrases = [
+    trackPatch(layer, { points: [[12, 0.5, 0.5]], window: [12, 20] }, 12, box, clip)[1],
+    trackPatch(layer, { points: [[12, 0.5, 0.5]], window: [12, 20], quality: 0.8 }, 12, box, clip)[1],
+    trackPatch(layer, { points: [[12, 0.5, 0.5]], window: null }, 12, box, clip)[1],
+    trackPatch(layer, { points: [[12, 0.5, 0.5]], window: null, quality: 0.8 }, 12, box, clip)[1],
+  ]
+  check('trackPatch', phrases)
+  for (const k of Object.values(TRACK_NOTE)) {
+    if (/\{\w+\}/.test(k)) assert.ok(k.replace(/\{\w+\}/g, '').trim().length >= 12, k)
+    assert.ok(k in EN, k)
+  }
+})
+
+test('dictionnaire de Clip Maker : 11 parties, chargé dans l’app, sans traduction contraire à une autre', () => {
+  const agg = readFileSync(new URL('clip.ts', dir), 'utf8')
+  const parts = [...dicts.keys()].filter(f => /^clip-.+\.ts$/.test(f))
+  assert.equal(parts.length, 11)
+  for (const f of parts) assert.ok(agg.includes(`from './${f.replace(/\.ts$/, '')}'`), f)
+  const lib = readFileSync(new URL('../../lib/i18n.ts', import.meta.url), 'utf8')
+  assert.ok(lib.includes("import clip from '../i18n/en/clip'"))
+  const clash: string[] = []
+  for (const f of parts) {
+    for (const [k, v] of Object.entries(dicts.get(f)!)) {
+      for (const [g, other] of dicts) {
+        if (!/^clip-/.test(g) && k in other && other[k] !== v) clash.push(`${f} / ${g} : ${k}`)
+      }
+    }
+  }
+  assert.deepEqual(clash, [])
+})
+
+test('aperçu en échec : message, bouton « Réessayer » et son libellé traduits', () => {
+  const src = readFileSync(new URL('./preview/Preview.tsx', import.meta.url), 'utf8')
+  const texts = ['Lecture impossible pour le moment.', 'Réessayer', 'Recharger la vidéo de l’aperçu']
+  for (const s of texts) assert.ok(src.includes(`('${s}')`), s)
+  check('Preview', texts)
+  assert.ok('Recharger la vidéo de l’aperçu' in dicts.get('clip-preview.ts')!)
+})

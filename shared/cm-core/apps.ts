@@ -32,10 +32,9 @@ export const APPS: Readonly<Record<AppId, AppDef>> = {
     id: 'community', name: 'Community Manager', color: '#1d4ed8', icon: 'comment', siteHome: '/commentaires',
     appHome: { route: '/comments' }, featureKey: 'app_community', kind: 'app', maison: true, access: 'members',
   },
-  // Proto Cut n'a pas d'écran dans l'app : on ouvre sa page du site.
   clip: {
     id: 'clip', name: 'Clip Maker', color: '#7e22ce', icon: 'video', siteHome: '/admin/proto-cut',
-    appHome: { site: '/admin/proto-cut' }, featureKey: 'app_clip', kind: 'app', maison: false, access: 'cm_admins',
+    appHome: { route: '/clip' }, featureKey: 'app_clip', kind: 'app', maison: false, access: 'cm_admins',
   },
   chain: {
     id: 'chain', name: 'Chain Maker', color: '#047857', icon: 'bolt', siteHome: '/chain',
@@ -109,7 +108,7 @@ export const showLauncher = (apps?: Partial<AppsConfig> | null): boolean => home
 const PATHS: Record<Runtime, [string, AppId][]> = {
   site: [['/commentaires', 'community'], ['/admin/proto-cut', 'clip'], ['/chain', 'chain'], ['/planning', 'content']],
   app: [['/comments', 'community'], ['/inbox', 'community'], ['/messages', 'community'], ['/keyword', 'community'],
-    ['/chain', 'chain']],
+    ['/chain', 'chain'], ['/clip', 'clip']],
 }
 
 /** App ouverte d'après l'adresse du site ou la route de l'app ; toute autre page appartient à la maison. */
@@ -120,7 +119,7 @@ export function launcherCurrentApp(path: string, apps?: Partial<AppsConfig> | nu
 }
 
 /** App à ouvrir au lancement : app épinglée, sinon dernière app choisie, sinon la maison. Une app indisponible, ou
- *  Clip dans l'app mobile (il n'y a pas d'écran), ouvre la maison. */
+ *  une app dont l'accueil mobile est une page du site, ouvre la maison. */
 export function openingApp(prefs: AppsPrefs, apps: Partial<AppsConfig> | null | undefined, runtime: Runtime): AppId {
   const home = homeApp(apps)
   if (!showLauncher(apps)) return home
