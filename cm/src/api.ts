@@ -6,7 +6,7 @@ import { webClient } from './version'
 // (compte partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
+import type { AccountStatus, CalendarExtra, GroupColor, Platform } from './core/types.ts'
 import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, platformsWhere, type PlatformWith, type PostKind } from './core/platforms.ts'
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
@@ -138,12 +138,7 @@ export type CalendarItem =
 /** KPI prédictif d'une publication (GET /calendar?predictions=1 → `forecast`) : types communs du site et de l'app. */
 export type { Forecast, ForecastKpi, ForecastMetric } from './core/forecast'
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
-/** Publication d'une source hors réseaux (api/src/services/cm_sources.py, ex. épisode de podcast) : carte générique du
- *  planning, sans logique propre à la source (titre, heure, état, page qui l'ouvre). */
-export interface CalendarExtra {
-  source: string; id: number; at: string | null; title: string; subtitle: string | null
-  state: 'planned' | 'done' | 'failed'; kind_label: string; icon: string; href: string; detail: string | null; group: string
-}
+export type { CalendarExtra } from './core/types.ts'
 export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[]; extras?: CalendarExtra[] }
 
 export type Metric = 'followers' | 'views' | 'likes' | 'comments' | 'shares' | 'saves'
