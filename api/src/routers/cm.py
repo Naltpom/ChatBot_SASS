@@ -315,6 +315,9 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         # ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs, services/cm_features.py).
         "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True,
                      "dm_routine": True, "stats_v2": True, "copyright_check": True,
+                     # predictions : KPI prédictifs (GET/POST /predictions, calendar?predictions=1, relevés datés
+                     # GET /videos/snapshots ; docs/CM_ROUTINES.md §12).
+                     "predictions": True,
                      "ig_trials_unlimited": await cm_features.has(db, user, "ig_trials_unlimited")},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
@@ -1548,12 +1551,14 @@ METRICS = {a.name: list(a.stats_metrics) for a in platforms.ALL if a.stats_metri
 @router.get("/calendar")
 async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] = Query(None),
                    start: Optional[datetime] = None, end: Optional[datetime] = None,
-                   q: Optional[str] = Query(None, max_length=100),
+                   q: Optional[str] = Query(None, max_length=100), predictions: bool = False,
                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Calendrier : vidéos réellement publiées sur les comptes (relevées chez TikTok,
     YouTube et Instagram, publiées ou non depuis Chapote, avec leurs chiffres),
     publications Chapote programmées, et évolution des abonnés jour par jour.
-    `q` : recherche dans les titres et légendes (en SQL), sur une période jusqu'à CALENDAR_SEARCH_DAYS."""
+    `q` : recherche dans les titres et légendes (en SQL), sur une période jusqu'à CALENDAR_SEARCH_DAYS.
+    `predictions=1` : chaque élément qui a une prévision porte `forecast` (KPI prédictifs et réel,
+    services/cm_predictions.py ; lecture seule, écrite par les routines ou le MCP)."""
     tenant = await _tenant(db, user, org_id)
     now = utcnow()
     start = cm.to_utc_naive(start) or now - timedelta(days=30)
@@ -1616,6 +1621,8 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
                       "post_kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
                       **_target_out(t, names)})
     items.sort(key=lambda i: i["at"] or "")
+    if predictions and items:
+        await _attach_forecasts(db, items, videos, [t for t, _p in rows])
 
     first, last = start.date(), min(end, now).date()
     days = []
@@ -1628,6 +1635,26 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
                 "views_delta": cm._delta(pt["views"], prev["views"]),
             })
     return {"start": cm.iso(start), "end": cm.iso(end), "items": items, "days": days}
+
+
+async def _attach_forecasts(db: AsyncSession, items: list[dict], videos, targets) -> None:
+    """`forecast` sur les éléments du calendrier qui ont une prévision (vidéo relevée : par sa publication cm ou par
+    elle-même ; publication programmée : par sa cible)."""
+    from src.services import cm_predictions as pred
+    subjects = await pred.subjects_for_targets(db, [t for t in targets])
+    subjects += [pred.subject_for_video(v) for v in videos]
+    fc = await pred.forecasts(db, subjects)
+    if not fc:
+        return
+    by_video = {v.id: v for v in videos}
+    for it in items:
+        if it["kind"] == "video":
+            v = by_video.get(it["id"])
+            f = fc.get(f"v{it['id']}") or (fc.get(f"t{v.target_id}") if v is not None and v.target_id else None)
+        else:
+            f = fc.get(f"t{it['id']}")
+        if f:
+            it["forecast"] = f
 
 
 def _blank() -> dict:

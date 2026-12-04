@@ -112,7 +112,17 @@ autorisé ; un alias inconnu renvoie « aucun compte de ce nom dans votre périm
 | `top_videos` | `period` ; `metric` : `views` · `engagement` · `shares` ; `limit` (1 à 10) ; `account?` | classement : date, réseau, alias du compte, chiffres ; **titre seulement si « titres et légendes » est autorisé** | statistiques (+ titres) |
 | `my_accounts` | aucun | comptes et groupes autorisés, sous leurs alias : réseau, nombre de vidéos suivies, date du dernier relevé | comptes (alias) |
 
-Pas d'outil d'écriture (programmer, supprimer, modifier) dans cette version.
+Pas d'outil pour programmer, supprimer ou modifier une publication. Actions trouvées par `search_actions` et lancées
+par `execute_action` (services/cm_assistant.py) : `library_search`, `suggest_slots`, `account_style`, `create_draft`
+(brouillon « à valider », jamais publié) et, depuis le 04/12/2026, les **KPI prédictifs** (docs/CM_ROUTINES.md §12) :
+
+| Action | Paramètres | Effet | Type de données |
+|---|---|---|---|
+| `predictions` | `day` (today, yesterday, tomorrow, AAAA-MM-JJ) ; `account?` | publications du jour (10 au plus) : identifiant `publication`, heure, réseau, alias, statut, titre si autorisé, prévision (étape, source, fourchettes 24 h / 72 h / 7 j, révision, réel et « dans la fourchette ») | statistiques |
+| `add_prediction` | `publication` ; `stage` (`pre` avant la sortie, `early` après) ; `kpis` [{horizon_h, metric, low, mid, high}] ; `note?` | **ajoute** une prévision (source `mcp:<prestataire>`) : jamais de réécriture ni d'effacement, la plus récente est affichée. Il faut la permission « statistiques » du compte et « Peut publier » | statistiques (écriture d'une prévision seulement) |
+
+C'est la seule écriture de l'assistant hors brouillon : les pages du site et de l'appli n'écrivent jamais de prévision
+(`POST /api/cm/predictions` refuse une session : 403 `read_only`).
 
 ### Comment chaque outil décide de ce qu'il renvoie
 

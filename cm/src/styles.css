@@ -1345,3 +1345,25 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 @media (max-width: 760px) {
   .consent { right: 12px; max-width: none; bottom: calc(78px + var(--chapote-widget-lift, 0px) + env(safe-area-inset-bottom)); }
 }
+
+/* Planning, vue Jour : KPI prédictifs sous chaque publication (bouton « Prévisions », lecture seule). */
+.fc-toggle.is-on { border-color: var(--primary); color: var(--primary); }
+.fc-block, .fc-none { margin: -2px 0 10px 16px; }
+.fc-none { padding: 2px 4px; }
+.fc-block { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
+.fc-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.fc-table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+.fc-table th { font-weight: 600; color: var(--muted); text-align: left; padding: 2px 4px; }
+.fc-table thead th { text-align: center; }
+.fc-table tbody th { width: 30%; line-height: 1.25; }
+.fc-one + .fc-one { border-top: 1px solid var(--border); padding-top: 8px; }
+.fc-cell { text-align: center; padding: 3px 4px; vertical-align: top; }
+.fc-cell > span { display: block; line-height: 1.3; }
+.fc-mid { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.fc-range, .fc-rev { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.fc-actual { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fc-actual.hit { color: var(--ok); }
+.fc-actual.over { color: var(--primary); }
+.fc-actual.under { color: var(--danger); }
+.fc-note { margin: 2px 0 0; }
+@media (max-width: 520px) { .fc-block, .fc-none { margin-left: 6px; } .fc-table tbody th { width: 26%; } }

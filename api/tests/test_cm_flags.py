@@ -603,7 +603,8 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
         assert (await h.get("/api/cm/inbox/flags/summary")).status_code == 403
         assert (await h.get("/api/cm/config")).json()["features"] == {"flags": False, "references": True, "agent_status": True,
                                                                     "dm_routine": True, "stats_v2": True,
-                                                                    "copyright_check": True, "ig_trials_unlimited": False}
+                                                                    "copyright_check": True, "ig_trials_unlimited": False,
+                                                                        "predictions": True}
         # Le jeton de service (staff) ne décide pas : c'est le propriétaire du tiroir, b, qui compte.
         s = _service(c.http)
         r = await s.post(f"/api/cm/inbox/comments/{xb.id}/flags", json={"flags": [{"key": "spam"}]})
@@ -627,7 +628,8 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
         h = _as(c, staff)
         assert (await h.get("/api/cm/config")).json()["features"] == {"flags": True, "references": True, "agent_status": True,
                                                                     "dm_routine": True, "stats_v2": True,
-                                                                    "copyright_check": True, "ig_trials_unlimited": False}
+                                                                    "copyright_check": True, "ig_trials_unlimited": False,
+                                                                        "predictions": True}
         await cm_features.set_user(pg_session, b.id, "flags", True, None)       # exception : ouvert pour b
         s = _service(c.http)
         r = await s.post(f"/api/cm/comments/{xb.id}/reply?org_id=-{b.id}", json={"text": "Merci"})
@@ -637,7 +639,8 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
         assert _keys((await h.get("/api/cm/inbox/comments")).json()[0]) == ["spam"]
         assert (await h.get("/api/cm/config")).json()["features"] == {"flags": True, "references": True, "agent_status": True,
                                                                     "dm_routine": True, "stats_v2": True,
-                                                                    "copyright_check": True, "ig_trials_unlimited": False}
+                                                                    "copyright_check": True, "ig_trials_unlimited": False,
+                                                                        "predictions": True}
         await cm_features.set_user(pg_session, b.id, "flags", None)
         await _flags_for_all(pg_session, True)
         assert (await h.get("/api/cm/flags")).status_code == 200

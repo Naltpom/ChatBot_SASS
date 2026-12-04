@@ -716,6 +716,119 @@ TOOLS.update({
 })
 
 
+# KPI prédictifs (services/cm_predictions.py, docs/CM_ROUTINES.md §12) : lire les prévisions d'un jour, en ajouter une.
+# Une prévision n'est jamais réécrite ni effacée : chaque appel en AJOUTE une (la plus récente fait foi).
+METRIC_FR = {"views": "vues", "likes": "j'aime", "comments": "commentaires", "shares": "partages",
+             "saves": "enregistrements", "reach": "comptes touchés", "followers": "abonnés du compte"}
+
+
+def _kpi_out(k: dict) -> dict:
+    out = {"horizon": f"{k['horizon_h']} h", "mesure": METRIC_FR.get(k["metric"], k["metric"]),
+           "bas": round(k["low"]), "mediane": round(k["mid"]), "haut": round(k["high"])}
+    if k.get("revised"):
+        out["revisee"] = {"bas": round(k["revised"]["low"]), "mediane": round(k["revised"]["mid"]),
+                          "haut": round(k["revised"]["high"])}
+    if k.get("actual"):
+        out["reel"] = round(k["actual"]["value"])
+        out["dans_la_fourchette"] = k.get("hit")
+    return out
+
+
+async def tool_predictions(db, refs, consent, day: str = "today", account: Optional[str] = None) -> dict:
+    """Publications d'un jour (heure de Paris) de MES comptes, avec leur prévision et le réel quand il est connu."""
+    from src.services import cm_predictions as pred
+    picked = _pick(refs, consent, "stats", account, None)
+    if not picked:
+        return {"jour": day, "publications": [], "note": "Aucun compte avec les statistiques autorisées."}
+    by_key = {r.key: r for r in picked}
+    start, end = _day_window(day)
+    at = func.coalesce(CmTarget.published_at, CmTarget.scheduled_at)
+    rows = (await db.execute(select(CmTarget, CmPost.title).join(CmPost, CmPost.id == CmTarget.post_id)
+                             .where(_cond(CmTarget, picked), at >= start, at < end,
+                                    CmTarget.status.in_(UPCOMING + (T_PUBLISHED, T_INBOX, T_MANUAL)))
+                             .order_by(at).limit(200))).all()
+    targets = [t for t, _ in rows]
+    fc = await pred.forecasts(db, await pred.subjects_for_targets(db, targets))
+    items = []
+    for t, title in rows:
+        ref = by_key.get(f"{t.platform}:{t.account_id}")
+        if ref is None or len(items) >= MAX_ITEMS:
+            continue
+        dt = _paris(t.published_at or t.scheduled_at)
+        item = {"publication": t.id, "heure": dt.strftime("%H:%M"), "reseau": _registry.get(t.platform).label,
+                "compte": ref.alias, "statut": STATUS_FR.get(t.status, "autre")}
+        if allowed(ref, consent, "captions") and title:
+            item["titre"] = str(title)[:80]
+        f = fc.get(f"t{t.id}")
+        item["prevision"] = ({"etape": f["stage"], "source": f["source"], "kpis": [_kpi_out(k) for k in f["kpis"]][:9]}
+                             if f else None)
+        items.append(item)
+    return {"jour": _jour(_paris(start)), "publications": items,
+            "note": "publication = identifiant à donner à add_prediction."}
+
+
+async def tool_add_prediction(db, user, refs, consent, publication: int = 0, stage: str = "pre",
+                              kpis: Optional[list] = None, note: Optional[str] = None) -> dict:
+    """Ajoute une prévision à une publication de MES comptes (il faut « Peut publier » sur le compte)."""
+    from src.services import cm_predictions as pred
+    t = await db.get(CmTarget, int(publication or 0))
+    ref = next((r for r in refs if t is not None and r.platform == t.platform and r.id == t.account_id), None)
+    if t is None or ref is None or not allowed(ref, consent, "stats"):
+        raise AssistantDenied("Publication introuvable dans votre périmètre autorisé (voir l'action predictions).",
+                              "not_found")
+    if cm_access.LEVEL.get(ref.role, 0) < 1:
+        raise AssistantDenied("Il faut le droit « Peut publier » sur ce compte pour y ajouter une prévision.", "forbidden")
+    if stage not in ("pre", "early"):
+        raise AssistantDenied("`stage` : pre (avant la sortie) ou early (après).", "invalid")
+    video = (await db.execute(select(CmVideo).where(CmVideo.target_id == t.id).limit(1))).scalar_one_or_none()
+    prov = await provider(db)
+    try:
+        rows = await pred.add(db, target=t, video=video, stage=stage, as_of=None, source=f"mcp:{prov or 'ia'}",
+                              model="assistant", note=note, basis=None, kpis=kpis or [])
+    except pred.PredictionError as e:
+        raise AssistantDenied(e.message, e.code)
+    await db.commit()
+    return {"ajoutee": True, "publication": t.id, "mesures": len(rows),
+            "note": "Prévision ajoutée (lecture seule dans l'app ; une nouvelle prévision remplacera l'affichage)."}
+
+
+_KPI_SCHEMA = {"type": "array", "maxItems": 21, "description": (
+    "Mesures : [{horizon_h: 24|72|168, metric: views|likes|comments|shares|saves|reach|followers, low, mid, high}] "
+    "(bas ≤ médiane ≤ haut ; followers = abonnés gagnés par le compte)."),
+    "items": {"type": "object", "properties": {
+        "horizon_h": {"type": "integer", "enum": [24, 72, 168]},
+        "metric": {"type": "string", "enum": ["views", "likes", "comments", "shares", "saves", "reach", "followers"]},
+        "low": {"type": "number"}, "mid": {"type": "number"}, "high": {"type": "number"}},
+        "required": ["horizon_h", "metric", "low", "mid", "high"]}}
+
+TOOLS.update({
+    "predictions": {
+        "fn": tool_predictions, "kind": "stats",
+        "tags": "prévision prédiction kpi estimer combien vues abonnés futur forecast prediction estimate expected",
+        "description": ("Prévisions (KPI prédictifs) des publications d'un jour de MES comptes : vues, j'aime, "
+                        "abonnés à 24 h, 72 h et 7 jours en fourchette (bas, médiane, haut), révision après la "
+                        "sortie et chiffre réel quand il est connu. Donne l'identifiant `publication`."),
+        "schema": {"type": "object", "properties": {
+            "day": {"type": "string", "description": "today, yesterday, tomorrow ou AAAA-MM-JJ (heure de Paris)."},
+            "account": {"type": "string", "description": "Alias d'un compte, facultatif."}},
+            "additionalProperties": False},
+    },
+    "add_prediction": {
+        "fn": tool_add_prediction, "kind": "stats", "user": True,
+        "tags": "ajouter prévision prédiction kpi estimer poser add prediction forecast estimate",
+        "description": ("Ajoute une prévision à une publication (identifiant `publication` de l'action predictions) : "
+                        "mesures en fourchette par horizon. Jamais de réécriture : une nouvelle prévision s'ajoute et "
+                        "devient celle affichée. stage pre avant la sortie, early après."),
+        "schema": {"type": "object", "properties": {
+            "publication": {"type": "integer", "description": "Identifiant donné par l'action predictions."},
+            "stage": {"type": "string", "enum": ["pre", "early"]},
+            "kpis": _KPI_SCHEMA,
+            "note": {"type": "string", "description": "Explication courte (300 caractères au plus)."}},
+            "required": ["publication", "kpis"], "additionalProperties": False},
+    },
+})
+
+
 # Deux niveaux d'outils : le modèle ne voit au départ que search_actions et execute_action (et les outils
 # de lecture courants) ; il cherche l'action utile, lit son schéma, puis l'exécute. Le catalogue peut grandir
 # sans alourdir chaque conversation (recherche par mots, sans accents, sur le nom, les mots-clés et la description).
@@ -763,7 +876,8 @@ def _categories(name: str, result: dict) -> list[str]:
     cats = {"stats_summary": ["stats", "accounts"], "schedule": ["planning", "accounts"],
             "top_videos": ["stats", "accounts"], "my_accounts": ["accounts"], "library_search": ["captions"],
             "suggest_slots": ["planning", "accounts"], "account_style": ["captions", "accounts"],
-            "create_draft": ["planning", "accounts"]}.get(name, ["accounts"])
+            "create_draft": ["planning", "accounts"], "predictions": ["stats", "planning", "accounts"],
+            "add_prediction": ["stats", "accounts"]}.get(name, ["accounts"])
     text = json.dumps(result, ensure_ascii=False)
     if '"titre"' in text:
         cats = cats + ["captions"]

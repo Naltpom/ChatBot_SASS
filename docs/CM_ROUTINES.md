@@ -827,3 +827,39 @@ ou `?media_id=<id du média>` (une vidéo du compte, quel que soit son âge) →
 - Correspondance avec `instagram.py droits` : `controle` ← `check_status` (`"inconnu (champ absent)"` si
   `field_present` est faux), `correspondances` ← `matches_found`, `titres` ← `titles`, `actions`, `sourdine` ← `muted`,
   `bloquee` ← `blocked`, `publie_le` ← `published_at`.
+
+## 12. KPI prédictifs des publications (04/12/2026, user story 55)
+Sonde : `GET /config` → `features.predictions`. Code : `services/cm_predictions.py`, `routers/cm_predictions.py` ;
+tests `api/tests/test_cm_predictions.py`. Une **prévision** = une mesure (`views`, `likes`, `comments`, `shares`,
+`saves`, `reach`, `followers` = abonnés gagnés par le COMPTE) à un horizon (`24`, `72`, `168` h) en fourchette `low ≤
+mid ≤ high`. Écrite **seulement** par le jeton de service (ici) ou l'assistant MCP (actions `predictions` /
+`add_prediction`, docs/CM_MCP.md) ; jamais par une page du site ou de l'appli (session → `403 read_only`). Jamais
+réécrite ni effacée : chaque envoi **ajoute** des lignes, la plus récente d'une étape fait foi (l'historique sert à
+noter les prévisions). Effacée seulement avec sa publication ou sa vidéo.
+- **Étapes** (`stage`) : `pre` avant la sortie (refusée une fois sortie : `too_late`) ; `early` après la sortie, avec
+  les premiers chiffres (refusée avant : `not_published`) ; `backtest` calculée après coup pour une vidéo passée, avec
+  `as_of` = dernière donnée utilisée, **au plus tard à la date de publication** (sinon `leak` : aucune donnée
+  postérieure à la sortie).
+- **Écrire** : `POST /predictions` `{org_id?, items: [{cible, stage, as_of?, model?, note? (300), basis? (objet, 4 000
+  car.), kpis: [{horizon_h, metric, low, mid, high, observed?: {value, age_h, source: cm|historique|instagram|export|autre}}]}]}`
+  (≤ 200 éléments, ≤ 30 mesures). Cible : `target_id`, OU `post_id` / `ref` (+ `platform` : toutes les cibles actives
+  sinon), OU `video_id`, OU `account` (« instagram:@pseudo ») + `external_id` (vidéo relevée sans publication cm).
+  Résultat par élément : `{index, ok, rows, targets?, videos?, error?: invalid | not_found | forbidden | too_late |
+  not_published | leak, message?}`. Droits : « Peut publier » sur le compte. `source` = `routine:<CM_SERVICE_CLIENT>`.
+- **Réel** : cm garde des relevés datés de chaque vidéo de moins de 31 jours (`cm_video_snapshots`, à chaque relevé :
+  au plus 1 par heure les 2 premiers jours, toutes les 6 h jusqu'à 8 jours, puis 1 par jour ; gardés 180 jours). Le
+  chiffre à l'horizon est interpolé entre les deux relevés qui l'encadrent (tolérance 6 h à 24 h, 12 h à 72 h, 24 h à
+  7 j), sinon le plus proche dans la tolérance, sinon inconnu (jamais inventé). Abonnés : évolution du compte entre
+  la veille de la sortie et le jour de l'horizon (relevé quotidien, tous posts confondus). Sans relevé : `observed`
+  envoyé avec un backtest (chiffre historique et son âge).
+- **Lire** : `GET /predictions?ref_prefix=&platform=&account_id=&days=60&limit=&cursor=` → `[{target_id, video_id,
+  platform, account_id, published_at, scheduled_at, ref, title, forecast}]` ; `forecast` = `{stage (pre, sinon
+  backtest, sinon early), made_at, as_of, source, model, note, kpis: [{horizon_h, metric, low, mid, high, revised
+  (dernière « early ») | null, actual: {value, age_h, source: cm | cm_compte | <observed>} | null, hit}]}`.
+  `GET /predictions/history?target_id=|video_id=` : toutes les lignes. `GET /calendar?…&predictions=1` : `forecast`
+  sur chaque élément qui en a une (planning, vue Jour : bouton « Prévisions », éteint par défaut, retenu sur
+  l'appareil). `GET /videos/snapshots?video_id=|external_id=|platform=&account_id=&days=10` : relevés datés.
+  `GET /predictions/followers?platform=&account_id=&days=365` : abonnés du compte jour par jour (`[{day, followers}]`, le jour J
+  n'est complet qu'à la fin de J : un modèle « à l'instant T » ne lit que les jours d'avant).
+- Côté claude-cloud : `scripts/predictions.py` (modèle statistique, backtest sans fuite, prévisions des vidéos
+  programmées, révision après la sortie).
