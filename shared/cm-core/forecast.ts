@@ -130,15 +130,31 @@ export function signed(metric: ForecastMetric, v: number, fmt: (n: number) => st
 
 /** Réseaux suivis par les prévisions (les autres n'ont pas de chiffres de vues exploitables). */
 export const FORECAST_PLATFORMS = ['instagram', 'tiktok', 'youtube']
-/** Début des prévisions : avant, une vidéo n'en a qu'avec assez de chiffres datés d'avant sa sortie. */
-export const FORECAST_SINCE = '2026-12-04T00:00:00Z'
 
 /** Pourquoi une publication n'a pas de prévision (clé française) : réseau non suivi, pas encore calculée (à venir),
- *  sortie avant les prévisions sans chiffres datés pour la refaire honnêtement, ou pas assez d'historique. */
+ *  ou pas assez de vidéos avant elle (les vidéos passées ont toutes une prévision après coup, reconstituée au besoin). */
 export function missingReason(platforms: string[], at: string | null | undefined, now = Date.now()): string {
   if (!platforms.some(p => FORECAST_PLATFORMS.includes(p))) return 'Pas de prévision sur ce réseau : il n’y a pas assez de chiffres de vues pour en faire.'
   const t0 = at ? Date.parse(at) : NaN
   if (Number.isFinite(t0) && t0 > now) return 'Pas encore de prévision : elle est calculée chaque soir à 20 h pour les vidéos programmées par les routines (pas pour une publication ajoutée à la main).'
-  if (Number.isFinite(t0) && t0 < Date.parse(FORECAST_SINCE)) return 'Pas de prévision : vidéo sortie avant le lancement des prévisions, sans assez de chiffres datés d’avant sa sortie pour la refaire sans tricher.'
-  return 'Pas de prévision : pas assez de vidéos passées sur ce compte pour en faire une.'
+  return 'Pas de prévision : pas assez de vidéos sorties avant elle sur ce compte (3 au moins).'
+}
+
+/** Chiffre réel du moment d'une publication sortie (vues de cm, relevées d'heure en heure) et son âge en jours :
+ *  le réel des jours suivants même quand l'horizon n'a pas de relevé à lui (vidéos d'avant les prévisions). */
+export function today(item: { at?: string | null; views?: number | null }, now = Date.now()): { views: number; days: number } | null {
+  const t0 = item.at ? Date.parse(item.at) : NaN
+  if (!Number.isFinite(t0) || t0 > now || item.views == null) return null
+  return { views: item.views, days: Math.floor((now - t0) / 86_400_000) }
+}
+
+/** Prévision reconstituée après coup (vidéo sortie avant les relevés datés : vidéos d'avant avec leurs derniers chiffres). */
+export const rebuilt = (f: Forecast): boolean => !!f.model?.includes('reconstituee')
+
+/** Pied de carte (clé française, {date}) : quand et comment la prévision a été faite. */
+export function footKey(f: Forecast): string {
+  if (f.stage === 'backtest') return rebuilt(f)
+    ? 'Reconstituée après coup : les vidéos sorties avant elle comptent avec leurs derniers chiffres,'
+    : 'Calculée après coup avec les seuls chiffres d’avant la sortie,'
+  return f.made_at ? 'Prévu le {date}' : 'Prévision'
 }

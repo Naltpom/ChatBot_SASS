@@ -9,7 +9,7 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { fmtDateTime, short } from '../format'
 import { t } from '../i18n'
 import {
-  basis, grid, missingReason, HORIZON_LABEL, HORIZON_LONG, HORIZONS, METRIC_LABEL, overall, pct, range, scale, signed, sourceLabel, tone,
+  basis, footKey, grid, missingReason, today, HORIZON_LABEL, HORIZON_LONG, HORIZONS, METRIC_LABEL, overall, pct, range, scale, signed, sourceLabel, tone,
   TONE_LABEL, until, type Tone,
 } from '../forecast-logic'
 
@@ -69,6 +69,7 @@ function One({ item, f }: { item: CalendarItem; f: Forecast }) {
   const notOut = !!until(item.at, 0)
   const b = basis(f.note)
   const first = views?.cells[0], last = views?.cells[2] || views?.cells[1]
+  const now = today({ at: item.at, views: item.kind === 'video' ? item.views : null })
   return (
     <section className="pv-card" aria-label={t('Prévision {platform}', { platform: PLATFORM_LABEL[item.platform] })}>
       <div className="pv-head">
@@ -84,6 +85,12 @@ function One({ item, f }: { item: CalendarItem; f: Forecast }) {
       {views && (
         <div className="pv-sect">
           <span className="pv-label">{t('Vues')}</span>
+          {now && (
+            <p className="pv-now">
+              {t('Aujourd’hui')} : <b>{t('{n} vues', { n: short(now.views) })}</b>{' '}
+              <span className="muted">({now.days ? t('J+{n}', { n: now.days }) : t('sortie aujourd’hui')})</span>
+            </p>
+          )}
           <div className="pv-tiles">{views.cells.map((k, i) => <ViewTile key={i} k={k} max={max} at={item.at} />)}</div>
         </div>
       )}
@@ -97,7 +104,7 @@ function One({ item, f }: { item: CalendarItem; f: Forecast }) {
         </div>
       )}
       <p className="pv-foot">
-        {f.made_at ? t('Prévu le {date}', { date: fmtDateTime(f.made_at) }) : t('Prévision')}
+        {t(footKey(f), { date: f.made_at ? fmtDateTime(f.made_at) : '' })}
         {b ? ` ${t(b.key, { n: b.n })}` : ''}
         {f.source.startsWith('mcp:') ? ` · ${t(sourceLabel(f.source))}` : ''}
       </p>
