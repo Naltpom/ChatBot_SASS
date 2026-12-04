@@ -20,7 +20,7 @@ import {
   getAccounts, getFunnel, getOverview, getStats, getVideos, syncAccount, PLATFORM_LABEL,
   type AccountStats, type DetailedStats, type GroupStats, type Metric, type Platform,
 } from '../api'
-import ViewsChart, { type ChartMode } from '../components/ViewsChart'
+import ViewsChart, { chartTitle, type ChartMetric, type ChartMode } from '../components/ViewsChart'
 import { StatsTabs } from '../components/StatsTabs'
 import { ExportSheet, FunnelCard, useImportableTikTok } from '../components/TikTokExport'
 import { NoAccount } from '../components/NoAccount'
@@ -216,7 +216,7 @@ export default function Stats() {
   const ovDays = overviewDays(days)
   const ov = useLoad(s => getOverview(s, ovDays), [ovDays])
   const { current: series, previous } = useMemo(() => splitPeriods(ov.data?.series || [], days), [ov.data, days])
-  const [metric, setMetric] = useState<'views' | 'followers'>('views')
+  const [metric, setMetric] = useState<ChartMetric>('views')
   const [chartMode, setChartMode] = useState<ChartMode>('daily')
   const { gains, total: gainedTotal } = useMemo(() => gainsByPlatform(series), [series])
   const viewsNow = sumGained(series, 'views_gained', true)
@@ -369,11 +369,9 @@ export default function Stats() {
           {ov.data && (
             <section className="card col" aria-labelledby="t-courbe">
               <div className="card-head">
-                <h2 id="t-courbe">{metric === 'views'
-                  ? (chartMode === 'daily' ? t('Vues gagnées par jour') : t('Vues cumulées'))
-                  : (chartMode === 'daily' ? t('Abonnés gagnés par jour') : t('Abonnés'))}</h2>
+                <h2 id="t-courbe">{chartTitle(metric, chartMode)}</h2>
                 <div className="row" style={{ gap: 8 }}>
-                  <Seg label={t('Mesure')} value={metric} onChange={setMetric} options={[['views', t('Vues')], ['followers', t('Abonnés')]]} />
+                  <Seg label={t('Mesure')} value={metric} onChange={setMetric} options={[['views', t('Vues')], ['followers', t('Abonnés')], ['posts', t('Vidéos publiées')]]} />
                   <Seg label={t('Lecture')} value={chartMode} onChange={setChartMode} options={[['daily', t('Par jour')], ['total', t('Cumul')]]} />
                 </div>
               </div>
