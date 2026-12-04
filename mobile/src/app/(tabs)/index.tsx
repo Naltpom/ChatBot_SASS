@@ -21,6 +21,7 @@ import {
   shiftKey, weekKeys, weekRange, parseStatusFilter, STATUS_CHOICES, STATUS_CHOICE_LABEL, type PlanGroup, type StatusFilter,
 } from '../../features/planning/calendar'
 import { PlanRow } from '../../features/planning/ui'
+import { ForecastBlock, useForecastShown } from '../../features/planning/Forecast'
 import { usePlanMenu, type Notice } from '../../features/planning/PlanMenu'
 import { allVideos, countKey } from '../../features/planning/menu'
 import { useLegalBannerInset } from '../../features/LegalBanner'
@@ -77,13 +78,15 @@ function PlanningScreen() {
   // Semaine du jour choisi (la bande des 7 jours a ses points).
   const week = useMemo(() => weekKeys(selected), [selected])
   const weekStart = week[0]
-  const cal = useLoad(s => { const [a, b] = weekRange(weekStart); return getCalendar(s, a, b) }, [weekStart], 'planning-week')
+  // Bouton « Prévisions » (KPI prédictifs sous chaque publication) : éteint par défaut, retenu sur l'appareil.
+  const [showFc, setShowFc] = useForecastShown()
+  const cal = useLoad(s => { const [a, b] = weekRange(weekStart); return getCalendar(s, a, b, undefined, showFc) }, [weekStart, showFc], 'planning-week')
 
   // Recherche (titre, légende) faite par le serveur, sur environ un an en arrière et six mois devant.
   const [input, setInput] = useState('')
   const [search, setSearch] = useState('')
   useEffect(() => { const t = setTimeout(() => setSearch(input.trim()), 300); return () => clearTimeout(t) }, [input])
-  const found = useLoad(s => { if (!search) return Promise.resolve(null); const [a, b] = searchRange(); return getCalendar(s, a, b, search) }, [search], 'planning-search')
+  const found = useLoad(s => { if (!search) return Promise.resolve(null); const [a, b] = searchRange(); return getCalendar(s, a, b, search, showFc) }, [search, showFc], 'planning-search')
 
   // Retour sur l'onglet (fiche modifiée, publication programmée) : relu sans bloquer l'affichage.
   const first = useRef(true)
@@ -191,7 +194,11 @@ function PlanningScreen() {
                 {dayStats?.followers_delta ? <Row gap={4}><Delta value={dayStats.followers_delta} /><Txt small muted>{t('abonnés')}</Txt></Row> : null}
               </Row>
             </View>
-            {selected !== today ? <Button small kind="ghost" icon="calendar" title={t('Aujourd’hui')} onPress={() => setSelected(today)} /> : null}
+            <Row gap={4}>
+              {selected !== today ? <Button small kind="ghost" icon="calendar" title={t('Aujourd’hui')} onPress={() => setSelected(today)} /> : null}
+              <Chip label={t('Prévisions')} icon="trend" selected={showFc}
+                onPress={() => { Haptics.selectionAsync().catch(() => {}); setShowFc(!showFc) }} />
+            </Row>
           </Row>
           {cal.data ? (
             <Txt small muted>
@@ -247,8 +254,8 @@ function PlanningScreen() {
             ? <Txt bold size={15} style={{ marginTop: space.sm }} accessibilityRole="header">
                 {fromKey(r.day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^./, x => x.toUpperCase())}
               </Txt>
-            : search ? <PlanRow g={r.g} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} onMenu={menu.menuFor(r.g)} />
-            : <Animated.View style={face}><PlanRow g={r.g} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} onMenu={menu.menuFor(r.g)} /></Animated.View>}
+            : search ? <PlanEntry g={r.g} forecast={showFc} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} onMenu={menu.menuFor(r.g)} />
+            : <Animated.View style={face}><PlanEntry g={r.g} forecast={showFc} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} onMenu={menu.menuFor(r.g)} /></Animated.View>}
           ListHeaderComponent={header}
           ListEmptyComponent={empty}
           ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
@@ -267,6 +274,12 @@ function PlanningScreen() {
   )
 }
 
+
+/** Une ligne du planning, avec ses prévisions dessous quand le bouton « Prévisions » est allumé. */
+function PlanEntry({ g, forecast, ...rest }: Parameters<typeof PlanRow>[0] & { forecast: boolean }) {
+  if (!forecast) return <PlanRow g={g} {...rest} />
+  return <View style={{ gap: 0 }}><PlanRow g={g} {...rest} /><ForecastBlock items={g.items} /></View>
+}
 
 /** Bande des jours : une page par semaine, qui glisse et se cale (comme un carrousel de photos). */
 function WeekStrip({ touchRef, selected, today, counts, videos, onSelect }: {

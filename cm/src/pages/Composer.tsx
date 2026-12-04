@@ -15,7 +15,7 @@ import {
   type Proposal,
 } from '../api'
 import {
-  availableKinds, isImageFile, kindAccepts, KIND_LABEL, mediaProblems, type MediaProblem,
+  accountAccepts, availableKinds, isImageFile, isVideoFile, KIND_LABEL, mediaProblems, type MediaProblem,
 } from '../compose-kinds'
 import { Avatar, GroupDot, Icon, Loading, Msg, Seg, Sheet } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
@@ -65,10 +65,12 @@ const STEP_LABELS = ['Votre vidéo', 'Comptes et date', 'Réglages']
 /** Problème du contenu (compose-kinds.ts) → phrase. */
 function mediaText(m: MediaProblem, l: { imageMax: number; carouselMax: number; carouselImageMax: number }): string {
   if (m === 'need_image') return t('Choisissez une image.')
-  if (m === 'image_type') return t('Image JPEG ou PNG seulement.')
+  if (m === 'image_type') return t('Image JPEG, PNG ou WebP seulement.')
+  if (m === 'need_story') return t('Choisissez une photo ou une vidéo.')
+  if (m === 'story_type') return t('Story : une photo (JPEG, PNG, WebP) ou une vidéo (MP4, MOV).')
   if (m === 'image_size') return t('Image trop lourde ({max} au plus).', { max: fmtSize(l.imageMax) })
   if (m === 'carousel_count') return t('Un carrousel compte de 2 à {max} images ou vidéos.', { max: l.carouselMax })
-  if (m === 'carousel_type') return t('Carrousel : images JPEG ou PNG et vidéos MP4 ou MOV seulement.')
+  if (m === 'carousel_type') return t('Carrousel : images JPEG, PNG ou WebP et vidéos MP4 ou MOV seulement.')
   return t('Carrousel : chaque image fait {max} au plus.', { max: fmtSize(l.carouselImageMax) })
 }
 
@@ -185,11 +187,14 @@ export default function Composer() {
   const baseOrg = fixed !== undefined ? fixed : home
   const org = chosen.length ? chosen[0].org_id ?? null : draft && draft.org_id !== undefined ? draft.org_id ?? null : baseOrg
   const sameOrg = (a: Account) => (a.org_id ?? null) === org
-  const accepts = (a: Pick<Account, 'platform'>, k: PostKind = kind) => kindAccepts(config?.post_kinds, k, a.platform)
+  // Nature acceptée par ce compte (Instagram géré par la routine : le Reel seulement).
+  const accepts = (a: Pick<Account, 'platform' | 'mode'>, k: PostKind = kind) => accountAccepts(config?.post_kinds, k, a)
   const why = (a: Account): string | null => {
     if (!a.can_publish) return a.needs_reconnect ? t('Indisponible : à reconnecter') : t('Indisponible')
     if (a.role === 'viewer') return t('Lecture seule')
-    if (!accepts(a)) return t('Pas de « {kind} » sur {platform}', { kind: t(KIND_LABEL[kind]), platform: PLATFORM_LABEL[a.platform] })
+    if (!accepts(a)) return a.platform === 'instagram' && a.mode === 'routine' && kind !== 'video'
+      ? t('Reel seulement : compte géré par la routine')
+      : t('Pas de « {kind} » sur {platform}', { kind: t(KIND_LABEL[kind]), platform: PLATFORM_LABEL[a.platform] })
     if ((chosen.length || asset || draft) && !sameOrg(a)) return t('Autre propriétaire : publication à part')
     return null
   }
@@ -251,7 +256,7 @@ export default function Composer() {
     if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, '').slice(0, 100))
   }
   // Natures proposées : celles qu'acceptent les plateformes de mes comptes (Threads, Facebook : image, texte…).
-  const kinds = availableKinds(config?.post_kinds, [...new Set(all.filter(a => a.can_publish && a.role !== 'viewer').map(a => a.platform))])
+  const kinds = availableKinds(config?.post_kinds, all.filter(a => a.can_publish && a.role !== 'viewer'))
   // Autre nature : le contenu choisi ne vaut plus, et les comptes qui ne l'acceptent pas sont retirés.
   const changeKind = (k: PostKind) => {
     if (busy || k === kind) return
@@ -274,14 +279,14 @@ export default function Composer() {
   }, [kids, ai])
   // Contenu choisi (vidéo, image, éléments du carrousel ; texte seul : rien à choisir) : la carte du titre et de la
   // légende apparaît, la page descend jusqu'à elle.
-  const hasVideo = kind === 'text' || (kind === 'carousel' ? items.length > 0 : !!file || !!asset)
+  const hasVideo = kind === 'text' || (kind === 'carousel' ? items.length > 0 : !!file || !!asset)   // story : le fichier
   useEffect(() => { if (hasVideo) setTimeout(() => textCard.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150) }, [hasVideo])
 
   // Problèmes bloquants : contenu (étape 1), comptes et heure (étape 2), puis réglages de chaque compte.
   const accProblems = (a: Account): string[] => {
     const k = key(a), o = opts[k]
     if (!o) return []
-    return COMPOSER[a.platform].problems(o, { ci: creators[k], duration, config, kind, file, title, caption })
+    return COMPOSER[a.platform].problems(o, { ci: creators[k], duration, config, kind, file, title, caption, items })
   }
   const contentProblems = useMemo(() => {
     const out: string[] = []
@@ -316,6 +321,7 @@ export default function Composer() {
   // Versions d'essai (Reels d'essai Instagram : capacité `trials`) : une publication chacune, reliée à la principale
   // (variant_of), en Reel d'essai sur le même compte ; vidéo de l'étape 1 si aucune autre n'est choisie.
   const sendVersions = async (mainId: number, rightsBody: Record<string, unknown>) => {
+    if (kind !== 'video') return            // Reels d'essai : vidéo seulement
     let n = 1
     for (const a of chosen) {
       const i = opts[key(a)] as InstaOpts
@@ -459,15 +465,30 @@ export default function Composer() {
               <Seg<PostKind> label={t('Nature de la publication')} value={kind} onChange={changeKind}
                              options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
             )}
+            {kind === 'story' && (
+              <>
+                {file && <span className="small"><span className="strong">{file.name}</span> <span className="muted">· {fmtSize(file.size)}{isVideoFile(file) ? ` · ${fmtDuration(duration)}` : ''}</span></span>}
+                {preview && file && isImageFile(file) && <img src={preview} alt={t('Photo choisie')} style={{ width: '100%', maxHeight: 420, objectFit: 'contain', borderRadius: 12, background: 'var(--surface-2)' }} />}
+                {preview && file && !isImageFile(file) && (
+                  <video src={preview} controls muted playsInline preload="metadata" onLoadedMetadata={e => setDuration(e.currentTarget.duration)}
+                         style={{ width: '100%', maxHeight: 420, borderRadius: 12, background: '#000' }} />
+                )}
+                <label className="btn">
+                  <Icon name="upload" />{file ? t('Autre fichier') : t('Choisir une photo ou une vidéo')}
+                  <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.jpg,.jpeg,.png,.webp,.mp4,.mov" disabled={busy} className="sr-only" onChange={e => onFile(e.target.files?.[0] || null)} />
+                </label>
+                <span className="tiny muted" style={{ textAlign: 'center' }}>{t('Story (Instagram, Facebook) : une photo ou une vidéo de 3 à 60 s, verticale de préférence. Visible 24 h, sans légende ni sticker.')}</span>
+              </>
+            )}
             {kind === 'image' && (
               <>
                 {file && <span className="small"><span className="strong">{file.name}</span> <span className="muted">· {fmtSize(file.size)}</span></span>}
                 {preview && <img src={preview} alt={t('Image choisie')} style={{ width: '100%', maxHeight: 420, objectFit: 'contain', borderRadius: 12, background: 'var(--surface-2)' }} />}
                 <label className="btn">
                   <Icon name="upload" />{file ? t('Autre image') : t('Choisir une image')}
-                  <input type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" disabled={busy} className="sr-only" onChange={e => onFile(e.target.files?.[0] || null)} />
+                  <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={busy} className="sr-only" onChange={e => onFile(e.target.files?.[0] || null)} />
                 </label>
-                {!file && <span className="tiny muted" style={{ textAlign: 'center' }}>{t('JPEG ou PNG, une image (Threads : 8 Mo, Facebook : 10 Mo au plus).')}</span>}
+                {!file && <span className="tiny muted" style={{ textAlign: 'center' }}>{t('Une image JPEG ou PNG (WebP : Instagram seulement), 8 Mo au plus sur Instagram et Threads, 10 Mo sur Facebook.')}</span>}
               </>
             )}
             {kind === 'carousel' && (
@@ -488,11 +509,11 @@ export default function Composer() {
                 {items.length < mediaLimits(config).carouselMax && (
                   <label className="btn">
                     <Icon name="plus" />{items.length ? t('Ajouter des éléments') : t('Choisir les images et vidéos')}
-                    <input type="file" multiple accept="image/jpeg,image/png,video/mp4,video/quicktime,.jpg,.jpeg,.png,.mp4,.mov" disabled={busy} className="sr-only"
+                    <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.jpg,.jpeg,.png,.webp,.mp4,.mov" disabled={busy} className="sr-only"
                            onChange={e => { addItems(e.target.files); e.target.value = '' }} />
                   </label>
                 )}
-                <span className="tiny muted" style={{ textAlign: 'center' }}>{t('De 2 à {max} images (JPEG, PNG) ou vidéos (MP4, MOV), dans l’ordre d’affichage. Threads seulement.', { max: mediaLimits(config).carouselMax })}</span>
+                <span className="tiny muted" style={{ textAlign: 'center' }}>{t('De 2 à {max} images (JPEG, PNG) ou vidéos (MP4, MOV), dans l’ordre d’affichage. Instagram : 10 éléments au plus ; Facebook : 10 photos, sans vidéo.', { max: mediaLimits(config).carouselMax })}</span>
               </>
             )}
             {kind === 'text' && <p className="small muted" style={{ margin: 0 }}>{t('Publication de texte seul, sans fichier : le texte est la légende ci-dessous (modifiable pour chaque compte, avec un lien si besoin).')}</p>}

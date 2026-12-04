@@ -1,0 +1,124 @@
+/* Page publique /fonctionnalites (pages/Fonctionnalites.tsx) : maquette Claude Design « Main.dc.html », avec les
+   variables du site (styles.css : couleurs, --radius, --shadow, polices --display / --sans) et l'en-tête de la landing
+   (landing.css). Pas de palette ni de police à part. */
+.fx-wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+@media (min-width: 640px) { .fx-wrap { padding: 0 24px; } }
+.fx-block { padding-top: 28px; }
+
+/* En-tête : un seul lien, visible aussi sur téléphone */
+.lp-nav.fx-nav { display: flex; margin-left: 12px; }
+.fx-nav a[aria-current="page"] { color: var(--text); background: var(--surface-2); border-radius: 999px; font-weight: 600; }
+@media (max-width: 420px) { .lp-nav.fx-nav { margin-left: 4px; } .lp-nav.fx-nav a { padding: 0 10px; font-size: 14px; } }
+
+/* Titre et bascule */
+.fx-hero-in { display: flex; flex-wrap: wrap; gap: 24px 32px; align-items: flex-end; justify-content: space-between; padding-top: 32px; padding-bottom: 8px; }
+@media (min-width: 960px) { .fx-hero-in { padding-top: 40px; } }
+.fx-hero-text { flex: 999 1 560px; min-width: 0; }
+.fx-kicker { margin: 0 0 14px; font-weight: 600; color: var(--primary); font-size: 15px; }
+.fx h1 { margin: 0; font-size: clamp(36px, 5vw, 60px); line-height: 1.04; letter-spacing: -0.035em; max-width: 15ch; }
+.fx-lead { margin: 18px 0 0; font-size: 18px; line-height: 1.55; color: var(--muted); max-width: 62ch; }
+.fx-hero-side { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.fx-seg { display: flex; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--shadow); max-width: 100%; }
+.fx-seg button { font: 600 15px var(--sans); border: 0; border-radius: 999px; padding: 0 20px; min-height: 44px; cursor: pointer; background: transparent; color: var(--muted); white-space: nowrap; }
+.fx-seg button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.fx-seg button:not([aria-pressed="true"]):hover { color: var(--text); }
+.fx-seg button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 400px) { .fx-seg button { padding: 0 13px; font-size: 14px; } }
+.fx-view-note { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); max-width: 44ch; }
+
+/* États (pastilles, points de la légende) */
+.fx-chip, .fx-dot { --c: var(--muted); }
+.fx-disponible { --c: var(--ok); }
+.fx-en_partie { --c: var(--warn); }
+.fx-validation { --c: var(--g-orange); }
+.fx-developpement { --c: var(--g-purple); }
+.fx-pas_prevu { --c: var(--faint); }
+.fx-impossible { --c: var(--border-strong); }
+.fx-inexistant { --c: var(--border-strong); }
+.fx-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-weight: 600; font-size: 12.5px; line-height: 1.35;
+  white-space: nowrap; color: color-mix(in srgb, var(--c) 72%, var(--text)); background: color-mix(in srgb, var(--c) 12%, transparent); border: 1px solid transparent; }
+.fx-chip > i, .fx-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+.fx-chip.fx-impossible { color: var(--muted); background: var(--surface-2); }
+.fx-chip.fx-inexistant { color: var(--faint); background: transparent; border-color: var(--border); }
+.fx-chip.fx-pas_prevu { color: var(--muted); background: transparent; border-color: var(--border-strong); }
+.fx-chip-l { align-self: flex-start; padding: 4px 11px; font-weight: 700; font-size: 13px; white-space: normal; }
+.fx-chip-l > i { display: none; }
+
+/* Cartes des réseaux */
+.fx-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.fx-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fx-card-name { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.fx-card-name i { width: 12px; height: 12px; border-radius: 4px; background: var(--pf); flex: none; }
+.fx-card-detail { font-size: 13px; line-height: 1.45; color: var(--muted); }
+
+/* Légende et grille */
+.fx-legend { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13.5px; color: var(--muted); }
+.fx-legend li { display: inline-flex; align-items: center; gap: 7px; }
+.fx-gridbox { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; box-shadow: var(--shadow); -webkit-overflow-scrolling: touch; }
+.fx-gridbox:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.fx-gridbox table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 880px; }
+.fx-gridbox th, .fx-gridbox td { border-top: 1px solid var(--border); padding: 12px; vertical-align: top; text-align: left; }
+.fx-gridbox thead th { border-top: 0; font-size: 14px; font-weight: 700; color: var(--text); }
+.fx-gridbox thead th.fx-col-f { font-size: 13px; color: var(--muted); font-weight: 600; width: 22%; }
+.fx-gridbox tbody th { font-weight: 600; font-size: 14.5px; color: var(--text); }
+/* Colonne des fonctions collée à gauche pendant le défilement (téléphone) */
+.fx-gridbox thead th.fx-col-f, .fx-gridbox tbody th { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+@media (max-width: 759px) { .fx-gridbox thead th.fx-col-f, .fx-gridbox tbody th { width: 132px; min-width: 132px; box-shadow: 1px 0 0 var(--border); } }
+.fx-gridbox td { font-size: 13px; line-height: 1.4; }
+.fx-hint { display: block; font-weight: 400; font-size: 12.5px; color: var(--faint); margin-top: 2px; }
+.fx-cell-note { display: block; color: var(--muted); margin-top: 5px; font-size: 12.5px; }
+.fx-all th, .fx-all td { background: color-mix(in srgb, var(--surface-2) 45%, var(--surface)); }
+.fx-all td { vertical-align: middle; }
+.fx-all .fx-cell-note { display: inline; margin: 0 0 0 10px; }
+
+/* Face aux autres outils */
+.fx-compare { padding-top: 56px; }
+.fx h2 { margin: 0; font-size: clamp(28px, 3.4vw, 40px); letter-spacing: -0.03em; line-height: 1.08; }
+.fx-sub { margin: 12px 0 22px; color: var(--muted); font-size: 16px; line-height: 1.55; max-width: 70ch; }
+.fx-cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.fx-col { flex: 1 1 460px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; }
+.fx-col-behind { background: var(--surface-2); }
+@media (max-width: 480px) { .fx-col { padding: 18px 16px; } }
+.fx-col h3 { margin: 0 0 4px; font-family: var(--sans); font-size: 18px; font-weight: 700; letter-spacing: 0; line-height: 1.3; }
+.fx-col-sub { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
+.fx-item { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 0; border-top: 1px solid var(--border); }
+.fx-col-behind .fx-item { border-top-color: var(--border-strong); }
+.fx-item strong { font-size: 15px; }
+.fx-item .fx-chip { margin-top: 6px; }
+.fx-item-ahead { flex-direction: row; gap: 14px; }
+.fx-item-ahead > div { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.fx-count { flex: none; min-width: 52px; text-align: center; font-family: var(--display); font-weight: 800; font-size: 22px; color: var(--primary); }
+.fx-count small { font-size: 13px; font-weight: 700; color: var(--faint); }
+.fx-item-detail { display: block; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.fx-src { display: block; font-size: 12px; color: var(--faint); line-height: 1.5; overflow-wrap: anywhere; }
+.fx-src a { color: var(--primary); }
+.fx-col-foot { margin: 6px 0 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+
+/* Appel final (bandeau sombre, dans les deux thèmes), sources et liens */
+.fx-end { padding-top: 56px; padding-bottom: 48px; }
+.fx-cta { background: var(--phone); color: #fff; border-radius: var(--radius); padding: 32px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; }
+@media (max-width: 480px) { .fx-cta { padding: 26px 20px; } .fx-cta .lp-cta { width: 100%; } }
+.fx-cta > div { flex: 999 1 420px; min-width: 0; }
+.fx-cta h2 { color: #fff; font-size: clamp(26px, 3vw, 36px); line-height: 1.1; }
+.fx-cta p { margin: 10px 0 0; color: #d9d2ca; font-size: 16px; line-height: 1.55; }
+.fx-cta .lp-cta { flex: none; }
+.fx-sources { margin: 18px 0 0; font-size: 12.5px; color: var(--faint); }
+.fx-foot { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 8px; font-size: 13px; }
+.fx-foot a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); }
+
+/* Grille : les pastilles passent à la ligne plutôt que d'élargir les colonnes ; colonne des fonctions de largeur fixe. */
+.fx-gridbox table { table-layout: fixed; }
+.fx-gridbox thead th.fx-col-f { width: 200px; }
+.fx-gridbox .fx-chip { white-space: normal; align-items: flex-start; }
+.fx-gridbox .fx-chip > i { margin-top: 4px; }
+@media (max-width: 759px) { .fx-gridbox thead th.fx-col-f { width: 132px; } .fx-gridbox table { min-width: 900px; } }
+
+/* En-tête sur téléphone : marque, lien et connexion tiennent sur une ligne */
+.fx .lp-brand, .fx .lp-login, .fx-nav a { white-space: nowrap; }
+/* Deux liens (Fonctionnalités, Vision) : sous 480 px, la marque garde son logo seul (le lien a son aria-label). */
+@media (max-width: 480px) { .fx .lp-brand > span { display: none; } }
+@media (max-width: 420px) {
+  .fx .lp-top-row { gap: 6px; }
+  .fx .lp-brand { gap: 8px; font-size: 15px; }
+  .fx .lp-login { padding: 0 12px; font-size: 14px; }
+}

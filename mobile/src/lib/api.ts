@@ -11,6 +11,7 @@ export { ApiError, type Page }
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
 import type { AccountStatus, GroupColor, Platform } from '../core/types.ts'
 import type { CommentAgent } from '../core/references.ts'
+import type { Forecast } from '../core/forecast.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
 import { profileAppsPath } from '../core/api-paths.ts'
 import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
@@ -122,7 +123,11 @@ export interface Scope { org: number | null; group: number | null; account?: str
 
 /** Nature de la publication d'un élément du calendrier (absente : serveur plus ancien, ou vidéo publiée hors Chapote)
  *  et nombre d'éléments d'un carrousel : marque de nature sur les cartes du planning. */
-interface CalendarKind { post_kind?: PostKind | null; item_count?: number | null }
+interface CalendarKind {
+  post_kind?: PostKind | null; item_count?: number | null
+  /** KPI prédictifs (GET /calendar?predictions=1) : lecture seule, écrits par les routines ou le MCP (core/forecast.ts). */
+  forecast?: Forecast | null
+}
 export type CalendarItem =
   | (Video & CalendarKind & { kind: 'video'; at: string; group?: string })
   | (Target & CalendarKind & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null })
@@ -244,8 +249,9 @@ export const getPosts = (s: ScopeArg, start: Date, end: Date, opts: { q?: string
   call<Post[]>(`/api/cm/posts${q(s, { start: start.toISOString(), end: end.toISOString(), ...opts })}`)
 export const getVideosPage = (s: ScopeArg, opts: { platform?: string; sort?: string; order?: Order; q?: string; limit?: number; cursor?: string | null }) =>
   callPage<Video>(`/api/cm/videos${q(s, { ...opts, cursor: opts.cursor || undefined })}`)
-export const getCalendar = (s: ScopeArg, start: Date, end: Date, search?: string) =>
-  call<Calendar>(`/api/cm/calendar${q(s, { start: start.toISOString(), end: end.toISOString(), ...(search ? { q: search } : {}) })}`)
+/** `predictions` : joint la prévision de chaque publication qui en a une (`forecast`, bouton « Prévisions »). */
+export const getCalendar = (s: ScopeArg, start: Date, end: Date, search?: string, predictions?: boolean) =>
+  call<Calendar>(`/api/cm/calendar${q(s, { start: start.toISOString(), end: end.toISOString(), ...(search ? { q: search } : {}), ...(predictions ? { predictions: 1 } : {}) })}`)
 export const getStats = (s: ScopeArg, days: number, opts: ListOpts = {}) => call<DetailedStats>(`/api/cm/stats${q(s, { days, ...opts })}`)
 
 // Groupes de comptes

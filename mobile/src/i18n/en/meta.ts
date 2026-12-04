@@ -39,6 +39,7 @@ const EN: Record<string, string> = {
   'Texte': 'Text',
   'Carrousel': 'Carousel',
   'Carrousel · {n} éléments': 'Carousel · {n} items',
+  'Story': 'Story',
   'Votre image': 'Your image',
   'Votre texte': 'Your text',
   'Votre carrousel': 'Your carousel',

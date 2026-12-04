@@ -29,7 +29,9 @@ export interface PanelExtras {
 export type PanelProps<O> = PanelBase<O> & PanelExtras
 
 /** Contexte des problèmes d'un compte (étape 3, fenêtre de validation). */
-export interface ProblemCtx { ci: CreatorState | undefined; duration: number | null; config: Config | null; kind: PostKind; file: File | null; title: string; caption: string }
+export interface ProblemCtx { ci: CreatorState | undefined; duration: number | null; config: Config | null; kind: PostKind; file: File | null; title: string; caption: string
+  /** Éléments d'un carrousel (limite propre à chaque réseau : Instagram 10, Threads 20). */
+  items?: readonly { name: string; size: number; type?: string }[] }
 /** Contexte du récapitulatif d'un compte (fenêtre de validation). */
 export interface RecapCtx { kind: PostKind; duration: number | null; config: Config | null; title: string; caption: string; hasCover: boolean }
 /** Problème d'un compte dans les parcours (chaque parcours a ses phrases). */

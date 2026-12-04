@@ -28,7 +28,8 @@ export function kindAllows(config: Pick<Config, 'post_kinds'> | null | undefined
 export function offeredKinds(config: Pick<Config, 'post_kinds'> | null | undefined, accounts: Pick<Account, 'platform'>[]): PostKind[] {
   return (['video', 'image', 'text', 'carousel'] as PostKind[]).filter(k => k === 'video' || accounts.some(a => kindAllows(config, k, a.platform)))
 }
-export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel' }
+// Story (Instagram) : connue pour l'affichage, pas encore proposée par l'app (offeredKinds garde sa liste).
+export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story' }
 /** Pourquoi ce compte ne peut pas recevoir cette nature de publication (ou null). */
 export function kindProblem(config: Pick<Config, 'post_kinds'> | null | undefined, kind: PostKind, platform: Platform): string | null {
   if (kindAllows(config, kind, platform)) return null

@@ -78,7 +78,7 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
 
 /** Liste des rubriques : sommaire sur téléphone, colonne de gauche sur ordinateur (rubrique ouverte en gras). */
 function Summary({ status }: { status: ReturnType<typeof useStatus> }) {
-  const { me, signOut, signOutAll } = useSession()
+  const { me, signOut } = useSession()
   return (
     <nav className="col set-sum" aria-label={t('Rubriques des réglages')}>
       <NavLink to="/reglages/compte" className="card set-me">
@@ -103,13 +103,6 @@ function Summary({ status }: { status: ReturnType<typeof useStatus> }) {
         ))}
       </div>
       <button type="button" className="btn" onClick={() => signOut()}><Icon name="logout" />{t('Se déconnecter')}</button>
-      <button type="button" className="btn btn-ghost set-logout-all" onClick={() => signOutAll()}>
-        <Icon name="logout" />
-        <span className="col" style={{ gap: 0, alignItems: 'flex-start', textAlign: 'left' }}>
-          <span>{t('Se déconnecter de partout')}</span>
-          <span className="tiny muted">{t('chapote.fr, music et cm sur cet appareil')}</span>
-        </span>
-      </button>
     </nav>
   )
 }

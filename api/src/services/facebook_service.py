@@ -14,7 +14,10 @@ Contrats Meta (https://developers.facebook.com/docs/pages-api/, …/facebook-log
   télécharge) -> POST /{page-id}/video_reels upload_phase=finish video_state=PUBLISHED (3 à 90 s, 30 Reels par
   24 h). Vidéo classique : POST graph-video.facebook.com/{version}/{page-id}/videos (file_url). Suivi :
   GET /{video-id}?fields=status. Texte (+ lien) : POST /{page-id}/feed (message, link). Photo :
-  POST /{page-id}/photos (url, caption).
+  POST /{page-id}/photos (url, caption). Plusieurs photos : chacune par POST /{page-id}/photos published=false,
+  puis POST /{page-id}/feed attached_media[i]={"media_fbid": id}. Story (Page Stories API) : photo envoyée
+  published=false puis POST /{page-id}/photo_stories (photo_id) ; vidéo (3 à 60 s) par POST
+  /{page-id}/video_stories upload_phase=start -> rupload (file_url) -> upload_phase=finish, suivie comme un Reel.
 - Commentaires : GET /{object-id}/comments ; répondre : POST /{comment-id}/comments ; masquer : POST /{comment-id}
   is_hidden ; réponse privée : POST /{page-id}/messages recipient={comment_id}.
 - Messenger (pages_messaging) : GET /{page-id}/conversations?platform=messenger, POST /{page-id}/messages
@@ -67,6 +70,11 @@ MAX_VIDEO_SIZE = 1024 * 1024 * 1024
 ALLOWED_MIME = {"video/mp4", "video/quicktime"}
 IMAGE_MIME = {"image/jpeg", "image/png"}
 MAX_IMAGE_SIZE = 10 * 1024 * 1024
+# Post à plusieurs photos (kind « carousel ») : 2 à 10 photos, pas de vidéo (limite de cm : la documentation de
+# attached_media n'en donne pas). Story : photo (10 Mo), ou vidéo de 3 à 60 s.
+CAROUSEL_MAX = 10
+STORY_MIN_SEC = 3
+STORY_MAX_SEC = 60
 DESCRIPTION_MAX = 5000
 TITLE_MAX = 255
 FORMATS = ("auto", "reel", "video")
@@ -279,6 +287,49 @@ async def publish_photo(page_token: str, page_id: str, image_url: str, caption: 
     if not body.get("id"):
         raise FacebookError("invalid_response", "Identifiant de photo absent")
     return body
+
+
+async def upload_unpublished_photo(page_token: str, page_id: str, image_url: str) -> str:
+    """Photo envoyée sans être publiée (published=false) : id de la photo, pour un post à plusieurs photos
+    (attached_media) ou une story (photo_stories)."""
+    body = await _request("POST", _graph(f"/{page_id}/photos"), token=page_token,
+                          data={"url": image_url, "published": "false"})
+    if not body.get("id"):
+        raise FacebookError("invalid_response", "Identifiant de photo absent")
+    return str(body["id"])
+
+
+async def publish_photos(page_token: str, page_id: str, photo_ids: list[str], message: str) -> str:
+    """Post à plusieurs photos (déjà envoyées non publiées) : {id: "<page_id>_<post_id>"}."""
+    data = {"message": message or "", "published": "true",
+            **{f"attached_media[{i}]": json.dumps({"media_fbid": pid}) for i, pid in enumerate(photo_ids)}}
+    body = await _request("POST", _graph(f"/{page_id}/feed"), token=page_token, data=data)
+    if not body.get("id"):
+        raise FacebookError("invalid_response", "Identifiant de publication absent")
+    return str(body["id"])
+
+
+async def publish_photo_story(page_token: str, page_id: str, photo_id: str) -> str:
+    """Story photo (Page Stories API) : photo envoyée non publiée, puis /photo_stories → post_id."""
+    body = await _request("POST", _graph(f"/{page_id}/photo_stories"), token=page_token, data={"photo_id": photo_id})
+    if not body.get("post_id"):
+        raise FacebookError("invalid_response", "Identifiant de story absent")
+    return str(body["post_id"])
+
+
+async def start_video_story(page_token: str, page_id: str) -> tuple[str, Optional[str]]:
+    """Story vidéo, étape 1 : session d'envoi (video_id, upload_url sur rupload.facebook.com)."""
+    body = await _request("POST", _graph(f"/{page_id}/video_stories"), token=page_token, data={"upload_phase": "start"})
+    if not body.get("video_id"):
+        raise FacebookError("invalid_response", "Identifiant de vidéo absent")
+    return str(body["video_id"]), body.get("upload_url")
+
+
+async def finish_video_story(page_token: str, page_id: str, video_id: str) -> Optional[str]:
+    """Story vidéo, étape 3 (après l'envoi par upload_reel_from_url) : publication → post_id."""
+    body = await _request("POST", _graph(f"/{page_id}/video_stories"), token=page_token,
+                          data={"upload_phase": "finish", "video_id": video_id})
+    return str(body["post_id"]) if body.get("post_id") else None
 
 
 async def post_permalink(page_token: str, object_id: str) -> Optional[str]:

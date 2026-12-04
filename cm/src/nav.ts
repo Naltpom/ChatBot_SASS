@@ -11,6 +11,7 @@ const TITLES: [string, string][] = [
   ['/apps', 'Tes apps'], ['/chain', 'Chain Maker'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
   ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'], ['/admin/proto-cut', 'Proto Cut'],
+  ['/admin/fonctionnalites', 'Fonctionnalités'], ['/admin/vision', 'Notre vision'],
   ['/admin', 'Administration'],
 ]
 const under = (path: string, p: string) => path === p || path.startsWith(`${p}/`)

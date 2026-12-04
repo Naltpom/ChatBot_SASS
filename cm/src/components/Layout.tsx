@@ -184,7 +184,7 @@ function MeList({ items, waiting, onPick }: { items: NavItem[]; waiting: Waiting
  *  « Quoi de neuf » n'est que dans ce menu). */
 function HeaderActions({ waiting, mode }: { waiting: Waiting; mode: HomeMode }) {
   const desktop = useDesktop()
-  const { me, signOut, signOutAll } = useSession()
+  const { me, signOut } = useSession()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const { pathname } = useLocation()
@@ -199,9 +199,9 @@ function HeaderActions({ waiting, mode }: { waiting: Waiting; mode: HomeMode }) 
   const superadmin = !!me?.is_superadmin
   const badge = desktop ? desktopAvatarBadge(waiting) : avatarBadge(waiting)
   const what = badgeKeys(desktop).filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
-  // Se déconnecter : tout de suite, sans question (rien n'est perdu ; c'est l'usage).
+  // Se déconnecter : tout de suite, sans question (rien n'est perdu ; c'est l'usage). « De partout » est dans
+  // Réglages → Mon compte seulement (Nathan, 04/12/2026), plus dans ce menu.
   const logout = () => { setOpen(false); signOut() }
-  const logoutAll = () => { setOpen(false); signOutAll() }
   return (
     <span className="row-nw" style={{ gap: 2, position: 'relative' }} ref={box}>
       <NotificationBell />
@@ -224,13 +224,6 @@ function HeaderActions({ waiting, mode }: { waiting: Waiting; mode: HomeMode }) 
           <MeList items={ME_MENU(superadmin)} waiting={waiting} onPick={() => setOpen(false)} />
           <button type="button" className="gearmenu-item me-logout" onClick={logout}>
             <span className="gearmenu-ic"><Icon name="logout" size={18} /></span><span className="strong">{t('Se déconnecter')}</span>
-          </button>
-          <button type="button" className="gearmenu-item me-logout me-logout-all" onClick={logoutAll}>
-            <span className="gearmenu-ic"><Icon name="logout" size={18} /></span>
-            <span className="col" style={{ gap: 0, minWidth: 0 }}>
-              <span className="strong">{t('Se déconnecter de partout')}</span>
-              <span className="tiny muted">{t('chapote.fr, music et cm sur cet appareil')}</span>
-            </span>
           </button>
         </div>
       )}

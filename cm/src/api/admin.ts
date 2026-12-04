@@ -1,8 +1,9 @@
 // Appels de l'administration de la plateforme (superadmin, /api/cm/admin/…) et de ce qu'elle publie pour tout le
 // monde : textes légaux versionnés (lecture publique, acceptation) et « Quoi de neuf ». Contrats :
-// api/src/routers/cm_admin.py et cm_admin_public.py.
+// api/src/routers/cm_admin.py et cm_admin_public.py ; « Notre vision » : api/src/routers/cm_vision.py.
 import { ApiError, call, type Platform } from '../api'
 import { getLang, t } from '../i18n'
+import type { LigneVisionAdmin, VisionPublique } from '../core/vision.ts'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -43,6 +44,8 @@ export interface AdminDashboard {
   diffusion?: { manual: string[] }
   /** Utilisateurs : inscrits, en liste d'attente, exceptions de fonctionnalités. Absent : API plus ancienne. */
   users?: { total: number; waitlist: number; overrides: number }
+  /** « Notre vision » : réseaux de la feuille de route, dont ceux affichés sur /vision. Absent : API plus ancienne. */
+  vision?: { total: number; public: number }
 }
 export const getAdminDashboard = () => call<AdminDashboard>('/api/cm/admin')
 
@@ -224,3 +227,15 @@ export const setUserFeature = (userId: number, key: string, enabled: boolean | n
  *  `role` member ou admin. 409 (message en clair) : propriétaire de la plateforme, ou son propre rôle d'admin. */
 export const setUserMembership = (userId: number, body: { status?: MemberStatus; role?: Exclude<MemberRole, 'service'> }) =>
   send<AdminUser>('PUT', `/api/cm/admin/users/${userId}/membership`, body)
+
+// ---------- « Notre vision » : feuille de route des réseaux ----------
+/** Lignes publiques (sans compte) : la page /vision les affiche à la place de son contenu de repli. */
+export const getVision = () => call<VisionPublique>('/api/cm/vision')
+/** Champs modifiables d'une ligne (`position` : rang voulu, à la création seulement ; ensuite le rang se change par l'ordre). */
+export type VisionFields = Partial<Omit<LigneVisionAdmin, 'id' | 'position' | 'created_at' | 'updated_at' | 'updated_by'>> & { position?: number }
+export const getAdminVision = () => call<LigneVisionAdmin[]>('/api/cm/admin/vision')
+export const createAdminVision = (fields: VisionFields) => send<LigneVisionAdmin>('POST', '/api/cm/admin/vision', fields)
+export const updateAdminVision = (id: number, fields: VisionFields) => send<LigneVisionAdmin>('PATCH', `/api/cm/admin/vision/${id}`, fields)
+/** Nouvel ordre complet (chaque ligne une seule fois) ; rend la liste renumérotée. */
+export const orderAdminVision = (ids: number[]) => send<LigneVisionAdmin[]>('PUT', '/api/cm/admin/vision/order', { ids })
+export const deleteAdminVision = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/admin/vision/${id}`)

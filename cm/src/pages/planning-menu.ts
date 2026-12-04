@@ -3,7 +3,7 @@
 //   - execWith : branche chaque étape (stepsOf) sur la fonction d'API du site ;
 //   - rightsOf : droits du menu (rôle + rôle du compte, comme le reste du site) ;
 //   - menuItemsOf : éléments du menu (libellé traduit, plateformes concernées, icône, rouge pour Retirer) ;
-//   - kindMarkOf : marque de nature d'une carte (image, texte, carrousel ; jamais pour une vidéo).
+//   - kindMarkOf : marque de nature d'une carte (image, texte, carrousel, story ; jamais pour une vidéo).
 import {
   listNames, mediaPreview, namesOf, type ActionRights, type PlanningAction, type PlanningActionId, type Step, type Translate,
 } from '../core/planning-actions.ts'
@@ -57,10 +57,10 @@ export const hasMenu = (actions: readonly PlanningAction[]) => actions.some(a =>
 /** Nature d'une carte (champ `post_kind` du calendrier : cibles et vidéos relevées d'une publication Chapote) :
  *  marque à afficher, jamais pour une vidéo. */
 export function kindMarkOf(items: readonly { kind: string; post_kind?: string | null; item_count?: number | null }[]):
-  { kind: 'image' | 'text' | 'carousel'; badge: string; n: number | null } | null {
+  { kind: 'image' | 'text' | 'carousel' | 'story'; badge: string; n: number | null } | null {
   const it = items.find(i => i.post_kind)
   const k = it?.post_kind
-  if (k !== 'image' && k !== 'text' && k !== 'carousel') return null
+  if (k !== 'image' && k !== 'text' && k !== 'carousel' && k !== 'story') return null
   const p = mediaPreview({ kind: k, itemCount: it?.item_count })
   return p.badge ? { kind: k, badge: p.badge, n: it?.item_count ?? null } : null
 }

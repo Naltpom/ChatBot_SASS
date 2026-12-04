@@ -833,9 +833,23 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   `add_prediction`) seulement. Le site et l'appli les affichent en lecture seule (`POST /predictions` refuse une
   session : `403 read_only`). Contrat complet : docs/CM_ROUTINES.md §12.
 - **Où on les voit** : Planning, vue Jour (ordinateur) et Agenda (téléphone), bouton « Prévisions » (éteint par défaut,
-  retenu sur l'appareil comme le thème, `localStorage` `cm.planning.forecast`) : sous chaque publication, un tableau
-  mesures × horizons (médiane en gras, fourchette, révision après la sortie, réel ✓ dans la fourchette, ↑ au-dessus,
-  ↓ en dessous) (`pages/PlanningForecast.tsx`, `forecast-logic.ts`). Pas encore dans l'appli mobile.
+  retenu sur l'appareil comme le thème, `localStorage` `cm.planning.forecast`) : sous chaque publication, une carte par
+  plateforme. **Lecture** (refonte du 04/12/2026, le tableau noir et blanc était illisible) : le **réel** est le gros
+  chiffre coloré, **vert** mieux que prévu (au-dessus de la fourchette), **bleu** comme prévu (dedans), **rouge** moins
+  bien (en dessous) ; la **prévision** est en **violet** (barre de la fourchette, trait du chiffre le plus probable,
+  « prévu ≈ N ») ; un horizon pas encore atteint dit « dans 2 j » ; pastille de bilan en haut (vues au dernier horizon
+  connu, sinon « Pas encore sortie » / « Chiffres à venir ») ; avant la sortie, une phrase (« On attend environ … ») ;
+  j'aime et nouveaux abonnés en « réel / prévu » ; légende sous le bloc ; pied « Prévu le … d'après N vidéos du compte »
+  (`pages/PlanningForecast.tsx`, `forecast-logic.ts`). **Appli mobile** : même bouton « Prévisions » dans la vue du jour
+  du Planning (et les résultats de recherche), retenu sur le téléphone (AsyncStorage, même clé), même carte, une ligne par
+  horizon (`mobile/src/features/planning/Forecast.tsx`). Règles communes au site et à l'app : `shared/cm-core/forecast.ts`
+  (types, tableau, verdict, ton, bilan, échelle des barres, temps restant, valeur du bouton).
+  **Toutes les publications** en ont une (04/12/2026) : à venir, la prévision « pre » (routine de 20 h, publications
+  ajoutées à la main et Proto Cut comprises) ; passées, une prévision « après coup » faite comme juste avant la sortie,
+  **reconstituée** quand cm n'avait pas encore de relevés datés (vidéos d'avant avec leurs derniers chiffres, rien de la
+  vidéo elle-même ; marquée au pied de la carte, hors score). Sur la carte d'une vidéo sortie : « Aujourd'hui : N vues
+  (J+n) », le réel du moment. **Sans prévision**, la carte dit pourquoi (`missingReason`) : réseau non suivi (Threads,
+  Facebook : pas de vues exploitables), calculée ce soir à 20 h, ou moins de 3 vidéos avant elle sur le compte.
 
 ## Commentaires et messages (page Commentaires)
 

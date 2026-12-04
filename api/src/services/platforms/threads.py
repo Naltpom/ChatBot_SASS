@@ -94,6 +94,7 @@ class Adapter(PlatformAdapter):
     model = ThreadsAccount
     service = th
     kinds = ("video", "image", "text", "carousel")
+    carousel_max = th.CAROUSEL_MAX
     error_name = "ThreadsError"
 
     oauth_state_scope = "threads_oauth"
