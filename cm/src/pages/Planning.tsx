@@ -2,13 +2,15 @@
 // YouTube et Instagram, publiées ou non depuis Chapote, avec leurs chiffres) et l'évolution des
 // abonnés jour par jour ; le futur montre les publications programmées.
 // Mobile : vue Agenda (bande des 7 jours + liste). Ordinateur : vue Semaine en 7 colonnes. Mois partout.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { SearchBox } from '../components/list'
 import { NoAccount, useNoAccount } from '../components/NoAccount'
 import { ExampleWeek, PlanningNudge } from '../components/StartChecklist'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { PlanRow, PublicationSheet, useGroupOf, type Group_ } from './PlanningParts'
 import { usePlanningMenu } from './PlanningMenu'
+import { ForecastBlock } from './PlanningForecast'
+import { readShown, saveShown } from '../forecast-logic'
 import { Link, useLocation } from 'react-router-dom'
 import {
   cancelTarget, getCalendar, patchTarget, publishNow, retryTarget, PLATFORM_LABEL,
@@ -141,7 +143,11 @@ export default function Planning() {
   useEffect(() => { setView(v => (desktop && v === 'agenda' ? 'week' : !desktop && (v === 'week' || v === 'day') ? 'agenda' : v)) }, [desktop])
 
   const [start, end] = useMemo(() => range(view, anchor), [view, anchor])
-  const cal = useLoad(s => getCalendar(s, start, end), [start.getTime(), end.getTime()])
+  // KPI prédictifs sous chaque publication (vue Jour et Agenda) : bouton éteint par défaut, retenu sur l'appareil.
+  const [showFc, setShowFcState] = useState(() => readShown(typeof localStorage === 'undefined' ? null : localStorage))
+  const setShowFc = (on: boolean) => { setShowFcState(on); saveShown(typeof localStorage === 'undefined' ? null : localStorage, on) }
+  const fcOn = showFc && (view === 'day' || view === 'agenda')
+  const cal = useLoad(s => getCalendar(s, start, end, undefined, fcOn), [start.getTime(), end.getTime(), fcOn])
   // Recherche (titre, légende) faite par le serveur, sur environ un an en arrière et six mois devant.
   const [input, setInput] = useState('')
   const [search, setSearch] = useState('')
@@ -223,7 +229,12 @@ export default function Planning() {
         </div>
         {list.length === 0
           ? <p className="tiny muted" style={{ padding: '2px 2px 4px' }}>{date < today && !sameDay(date, today) ? t('Aucune publication') : t('Rien de prévu')}</p>
-          : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />)}
+          : groupItems(list).map(gx => (
+            <Fragment key={gx.key}>
+              <PlanRow g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />
+              {fcOn && <ForecastBlock items={gx.items} />}
+            </Fragment>
+          ))}
       </section>
     )
   }
@@ -260,6 +271,12 @@ export default function Planning() {
         </div>
         <div className="cal-search"><SearchBox value={input} onChange={setInput} label={t('Rechercher une vidéo')} placeholder={t('Rechercher (titre, légende)')} /></div>
         <div className="row" style={{ gap: 8 }}>
+          {(view === 'day' || view === 'agenda') && (
+            <button type="button" className={`btn btn-sm fc-toggle${showFc ? ' is-on' : ''}`} aria-pressed={showFc}
+                    title={t('KPI prédictifs sous chaque publication (lecture seule)')} onClick={() => setShowFc(!showFc)}>
+              <Icon name="trend" size={14} />{t('Prévisions')}
+            </button>
+          )}
           <StatusFilter value={kind} onChange={setKind} />
           <button type="button" className="btn icon-btn btn-sm only-desktop" aria-label={t('Actualiser')} onClick={cal.reload}><Icon name="refresh" /></button>
         </div>

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { THEMES, ago, captionAt, captionHits, cropFrac, snapTime, fmtUsd, modelOption, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, postText, scoreTone } from './logic.ts'
+import { THEMES, ago, captionAt, captionHits, cropFrac, snapTime, fmtUsd, modelOption, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, originLabel, postText, scoreTone } from './logic.ts'
 
 test('fmtTime', () => {
   assert.equal(fmtTime(75), '1:15')
@@ -109,4 +109,12 @@ test('programmation : créneaux, à la suite, compléter, couverture', async () 
   assert.equal(dayKey(cov.fullUntil!), '2026-12-11')
   assert.equal(dayKey(cov.last!), '2026-12-12')
   assert.equal(cov.total, 5)
+})
+
+test('originLabel', () => {
+  assert.equal(originLabel('https://www.youtube.com/watch?v=abc123'), 'Voir sur YouTube')
+  assert.equal(originLabel('https://youtu.be/abc123'), 'Voir sur YouTube')
+  assert.equal(originLabel('https://m.youtube.com/shorts/abc123'), 'Voir sur YouTube')
+  assert.equal(originLabel('https://vimeo.com/123'), "Voir l'originale")
+  assert.equal(originLabel(null), "Voir l'originale")
 })

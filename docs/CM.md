@@ -780,6 +780,19 @@ Couverture personnalisée : `PUT /posts/{id}/cover` (JPEG/PNG ≤ 8 Mo) ou image
 envoyée à Instagram en `cover_url` (lien signé `/api/cm/cover/…`), téléchargeable par la routine. Après une erreur
 Instagram, cm cherche le Reel parmi les dernières publications (même légende) avant de conclure à l'échec.
 
+## Prévisions (KPI prédictifs des publications, 04/12/2026)
+- **Quoi** : pour chaque publication, vues, j'aime et abonnés du compte prévus à 24 h, 72 h et 7 jours, en fourchette
+  (bas, médiane, haut), comparés au réel. Tables `cm_predictions` (une ligne par mesure et horizon, on ajoute sans
+  jamais réécrire) et `cm_video_snapshots` (chiffres datés des vidéos récentes, gardés à chaque relevé des
+  plateformes : `cm_service.upsert_video` → `cm_predictions.record_snapshot` ; purge horaire au-delà de 180 jours).
+- **Qui écrit** : le jeton de service (routines claude-cloud, `scripts/predictions.py`) et l'assistant MCP (action
+  `add_prediction`) seulement. Le site et l'appli les affichent en lecture seule (`POST /predictions` refuse une
+  session : `403 read_only`). Contrat complet : docs/CM_ROUTINES.md §12.
+- **Où on les voit** : Planning, vue Jour (ordinateur) et Agenda (téléphone), bouton « Prévisions » (éteint par défaut,
+  retenu sur l'appareil comme le thème, `localStorage` `cm.planning.forecast`) : sous chaque publication, un tableau
+  mesures × horizons (médiane en gras, fourchette, révision après la sortie, réel ✓ dans la fourchette, ↑ au-dessus,
+  ↓ en dessous) (`pages/PlanningForecast.tsx`, `forecast-logic.ts`). Pas encore dans l'appli mobile.
+
 ## Commentaires et messages (page Commentaires)
 
 - `cm_comments` : commentaires de toutes les vidéos (filtrés par la barre de comptes), statut new / replied / hidden /

@@ -9,7 +9,7 @@ import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { BackTo, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Clip, Job, Layout, Options, Segment, Style } from './api'
-import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, postText, scoreTone } from './logic'
+import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, originLabel, postText, scoreTone } from './logic'
 import { CostCard, Heatmap, OptionsForm, ScheduleButton, SourceCard, StylePreview, usePoll } from './parts'
 import { STATUS_PILL } from './ProtoCut'
 import Editor from './Editor'
@@ -51,7 +51,7 @@ export default function ProtoCutJob() {
       <SourceCard source={job.source} thumb={job.has_thumb ? api.thumbUrl(job.id) : null}>
         <span className="row" style={{ gap: 8 }}>
           <Pill tone={tone} dot>{label}</Pill>
-          {job.source.url && <a className="small" href={job.source.url} target="_blank" rel="noreferrer">Voir l'originale <Icon name="external" size={13} /></a>}
+          {job.source.url && <a className="small" href={job.source.url} target="_blank" rel="noreferrer">{originLabel(job.source.url)} <Icon name="external" size={13} /></a>}
         </span>
       </SourceCard>
 

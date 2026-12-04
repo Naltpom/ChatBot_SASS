@@ -66,6 +66,8 @@ export const busy = (status: string) => status === 'queued' || status === 'runni
 
 /** Lien YouTube ou autre adresse de vidéo collée dans le champ de recherche. */
 export const looksLikeUrl = (s: string) => /^https?:\/\/\S+\.\S+/i.test(s.trim())
+/** Texte du lien vers la vidéo d'origine : « Voir sur YouTube » pour un lien YouTube, sinon « Voir l'originale ». */
+export const originLabel = (url?: string | null) => /^https?:\/\/([\w-]+\.)*(youtube\.com|youtu\.be)\//i.test(url || '') ? 'Voir sur YouTube' : "Voir l'originale"
 
 /** Texte prêt à coller pour publier : légende + hashtags. */
 export const postText = (caption: string, hashtags: string[]) => [caption.trim(), hashtags.join(' ')].filter(Boolean).join('\n\n')

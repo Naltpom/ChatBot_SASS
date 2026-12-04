@@ -29,7 +29,7 @@ import os
 import secrets
 import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal, Optional
 
 import httpx
@@ -72,6 +72,7 @@ from src.models.cm import (
     T_SCHEDULED,
     CmAccountStat,
     CmAsset,
+    CmExportDay,
     CmGroup,
     CmGroupAccount,
     CmGroupShare,
@@ -327,6 +328,9 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         # ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs, services/cm_features.py).
         "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True,
                      "dm_routine": True, "stats_v2": True, "copyright_check": True,
+                     # predictions : KPI prédictifs (GET/POST /predictions, calendar?predictions=1, relevés datés
+                     # GET /videos/snapshots ; docs/CM_ROUTINES.md §12).
+                     "predictions": True,
                      "ig_trials_unlimited": await cm_features.has(db, user, "ig_trials_unlimited")},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
@@ -969,19 +973,44 @@ async def video_analytics(video_id: int, org_id: Optional[int] = Query(None), re
 async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
     """Série jour par jour (du `since` au `until` inclus) : dernière valeur connue de
     chaque compte (report des jours sans relevé), totalisée et par plateforme.
-    `views_gained` / `followers_gained` : gain du jour, calculé compte par compte (valeur du jour moins
-    celle de la veille) ; un compte qui apparaît ce jour-là (pas de valeur la veille) n'y compte pas,
-    sinon tout son historique passerait pour un pic. Un jour sans vrai relevé (aucune ligne, ou chiffres d'un
-    export simplement repris par un relevé en échec) n'a pas de gain : inconnu, pas zéro ; le relevé suivant
-    porte tout l'écart. Vues jamais négatives (vidéo supprimée) ; abonnés oui (désabonnements)."""
+    `views_gained` / `followers_gained` : gain du jour, calculé compte par compte.
+    - Jour couvert par un export TikTok Studio importé (CmExportDay) : le chiffre DU JOUR de l'export (vues du jour,
+      écart d'abonnés), le plus juste, même si le relevé de l'API de ce jour-là a échoué.
+    - Sinon : valeur du jour moins celle de la veille ; un compte qui apparaît ce jour-là (pas de valeur la veille),
+      ou qui passe des chiffres d'un export à ceux de l'API (base différente), n'y compte pas, sinon tout son
+      historique passerait pour un pic.
+    Un jour sans vrai relevé (aucune ligne, relevé en échec, ou chiffre d'un export simplement repris d'un jour
+    précédent) n'a pas de gain : inconnu, pas zéro ; le relevé suivant porte tout l'écart. Vues jamais négatives
+    (vidéo supprimée) ; abonnés oui (désabonnements)."""
+    lo = since - timedelta(days=7)
     stats = (await db.execute(
         select(CmAccountStat).where(_account_filter(CmAccountStat, accounts), CmAccountStat.day <= until)
-        .where(CmAccountStat.day >= since - timedelta(days=7))
+        .where(CmAccountStat.day >= lo)
         .order_by(CmAccountStat.day)
+    )).scalars().all()
+    exported = (await db.execute(
+        select(CmExportDay).where(_account_filter(CmExportDay, accounts), CmExportDay.day <= until,
+                                  CmExportDay.day >= lo)
     )).scalars().all()
     by_account: dict = {}
     for s in stats:
         by_account.setdefault((s.platform, s.account_id), {})[s.day] = s
+    # Un export couvre un an : les jours d'avant la création du compte (tout à zéro) ne comptent pas
+    # (même règle que cm_exports._fill_snapshots).
+    started = dict(((p, a), d) for p, a, d in (await db.execute(
+        select(CmExportDay.platform, CmExportDay.account_id, func.min(CmExportDay.day))
+        .where(_account_filter(CmExportDay, accounts), CmExportDay.day <= until,
+               or_(CmExportDay.views > 0, CmExportDay.likes > 0, CmExportDay.profile_views > 0,
+                   CmExportDay.followers.is_not(None)))
+        .group_by(CmExportDay.platform, CmExportDay.account_id)
+    )).all())
+    export_days: dict = {}
+    for e in exported:
+        first = started.get((e.platform, e.account_id))
+        if first is not None and e.day >= first:
+            export_days.setdefault((e.platform, e.account_id), {})[e.day] = e
+    # Chiffre du jour de l'export, par champ de la série.
+    export_gain = {"views": "views", "followers": "followers_gained"}
     series = []
     last_known: dict = {}
     # Report des valeurs relevées juste avant `since` (jusqu'à 7 jours).
@@ -990,35 +1019,79 @@ async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
         if before:
             last_known[key] = per_day[max(before)]
     fields = ("views", "followers")
+    keys = set(by_account) | set(export_days)
     day = since
     while day <= until:
         point = {"day": day.isoformat(), **{f: None for f in fields}, **{f"{f}_gained": None for f in fields},
                  "by_platform": {}}
-        for key, per_day in by_account.items():
+        for key in keys:
+            per_day = by_account.get(key, {})
             prev = last_known.get(key)
             row = per_day.get(day)
-            fresh = (row is not None and (row.views is not None or row.followers is not None)
-                     and not (row.source == STATS_EXPORT and row.error))
+            exp = export_days.get(key, {}).get(day)
+            has_values = row is not None and (row.views is not None or row.followers is not None)
+            # Relevé en échec sans export de ce jour : chiffres repris, pas mesurés.
+            fresh = has_values and (exp is not None or not (row.source == STATS_EXPORT and row.error))
             if fresh:
                 last_known[key] = row
             s = last_known.get(key)
-            if s is None:
+            if s is None and exp is None:
                 continue
             bp = point["by_platform"].setdefault(
                 key[0], {**{f: None for f in fields}, **{f"{f}_gained": None for f in fields}})
             for field in fields:
-                v = getattr(s, field)
+                v = getattr(s, field) if s is not None else None
                 if v is not None:
                     point[field] = (point[field] or 0) + v
                     bp[field] = (bp[field] or 0) + v
-                before = getattr(prev, field) if prev is not None else None
-                if fresh and v is not None and before is not None:
+                gain = getattr(exp, export_gain[field]) if exp is not None else None
+                if gain is not None:
+                    gain = gain if field == "followers" else max(0, gain)
+                elif fresh and exp is None and v is not None:
+                    before = getattr(prev, field) if prev is not None else None
+                    if before is None:
+                        continue                                  # le compte apparaît : pas un gain
+                    if row.source != STATS_EXPORT and prev.source == STATS_EXPORT:
+                        continue                                  # export → API : pas la même base
+                    if row.source == STATS_EXPORT and v == before:
+                        continue                                  # chiffre d'un export repris tel quel
                     gain = v - before if field == "followers" else max(0, v - before)
+                if gain is not None:
                     point[f"{field}_gained"] = (point[f"{field}_gained"] or 0) + gain
                     bp[f"{field}_gained"] = (bp[f"{field}_gained"] or 0) + gain
         series.append(point)
         day += timedelta(days=1)
+    await _add_posts(db, accounts, since, until, series)
     return series
+
+
+async def _add_posts(db: AsyncSession, accounts, since, until, series: list[dict]) -> None:
+    """Vidéos publiées : `posts_gained` = vidéos mises en ligne ce jour-là (jour UTC de `published_at`, toutes les
+    vidéos relevées du compte, passées par Chapote ou non), `posts` = cumul depuis le début de la série. Une
+    plateforme sans aucune vidéo sur la période n'apparaît pas (pas de ligne plate à zéro)."""
+    day_col = func.date(CmVideo.published_at)
+    rows = (await db.execute(
+        select(CmVideo.platform, day_col, func.count(CmVideo.id))
+        .where(_account_filter(CmVideo, accounts), CmVideo.published_at.is_not(None),
+               CmVideo.published_at >= datetime.combine(since, datetime.min.time()),
+               CmVideo.published_at < datetime.combine(until + timedelta(days=1), datetime.min.time()))
+        .group_by(CmVideo.platform, day_col)
+    )).all()
+    counts: dict = {}
+    for platform, d, n in rows:
+        counts.setdefault(platform, {})[d if isinstance(d, date) else date.fromisoformat(str(d))] = int(n)
+    running = {p: 0 for p in counts}
+    for point in series:
+        d = date.fromisoformat(point["day"])
+        point["posts"] = point["posts_gained"] = None
+        for platform, per_day in counts.items():
+            n = per_day.get(d, 0)
+            running[platform] += n
+            bp = point["by_platform"].setdefault(platform, {
+                **{f: None for f in ("views", "followers")}, **{f"{f}_gained": None for f in ("views", "followers")}})
+            bp["posts_gained"], bp["posts"] = n, running[platform]
+            point["posts_gained"] = (point["posts_gained"] or 0) + n
+            point["posts"] = (point["posts"] or 0) + running[platform]
 
 
 def _gained(series: list[dict], field: str) -> Optional[int]:
@@ -1491,12 +1564,14 @@ METRICS = {a.name: list(a.stats_metrics) for a in platforms.ALL if a.stats_metri
 @router.get("/calendar")
 async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] = Query(None),
                    start: Optional[datetime] = None, end: Optional[datetime] = None,
-                   q: Optional[str] = Query(None, max_length=100),
+                   q: Optional[str] = Query(None, max_length=100), predictions: bool = False,
                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Calendrier : vidéos réellement publiées sur les comptes (relevées chez TikTok,
     YouTube et Instagram, publiées ou non depuis Chapote, avec leurs chiffres),
     publications Chapote programmées, et évolution des abonnés jour par jour.
-    `q` : recherche dans les titres et légendes (en SQL), sur une période jusqu'à CALENDAR_SEARCH_DAYS."""
+    `q` : recherche dans les titres et légendes (en SQL), sur une période jusqu'à CALENDAR_SEARCH_DAYS.
+    `predictions=1` : chaque élément qui a une prévision porte `forecast` (KPI prédictifs et réel,
+    services/cm_predictions.py ; lecture seule, écrite par les routines ou le MCP)."""
     tenant = await _tenant(db, user, org_id)
     now = utcnow()
     start = cm.to_utc_naive(start) or now - timedelta(days=30)
@@ -1559,6 +1634,8 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
                       "post_kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
                       **_target_out(t, names)})
     items.sort(key=lambda i: i["at"] or "")
+    if predictions and items:
+        await _attach_forecasts(db, items, videos, [t for t, _p in rows])
 
     first, last = start.date(), min(end, now).date()
     days = []
@@ -1571,6 +1648,26 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
                 "views_delta": cm._delta(pt["views"], prev["views"]),
             })
     return {"start": cm.iso(start), "end": cm.iso(end), "items": items, "days": days}
+
+
+async def _attach_forecasts(db: AsyncSession, items: list[dict], videos, targets) -> None:
+    """`forecast` sur les éléments du calendrier qui ont une prévision (vidéo relevée : par sa publication cm ou par
+    elle-même ; publication programmée : par sa cible)."""
+    from src.services import cm_predictions as pred
+    subjects = await pred.subjects_for_targets(db, [t for t in targets])
+    subjects += [pred.subject_for_video(v) for v in videos]
+    fc = await pred.forecasts(db, subjects)
+    if not fc:
+        return
+    by_video = {v.id: v for v in videos}
+    for it in items:
+        if it["kind"] == "video":
+            v = by_video.get(it["id"])
+            f = fc.get(f"v{it['id']}") or (fc.get(f"t{v.target_id}") if v is not None and v.target_id else None)
+        else:
+            f = fc.get(f"t{it['id']}")
+        if f:
+            it["forecast"] = f
 
 
 def _blank() -> dict:

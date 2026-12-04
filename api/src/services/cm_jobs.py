@@ -436,6 +436,10 @@ async def housekeeping(db: AsyncSession) -> None:
     # « Supprimer les données » : copies masquées arrivées au bout de la durée légale.
     from src.services import cm_account_data
     await cm_account_data.purge_expired(db)
+    # Relevés datés des vidéos (prévisions, services/cm_predictions.py) au-delà de leur durée de conservation.
+    from src.services import cm_predictions
+    await cm_predictions.purge(db)
+    await db.commit()
 
 
 async def waitlist_reminders(db: AsyncSession) -> None:

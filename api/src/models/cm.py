@@ -962,3 +962,64 @@ class CmMigratedTeam(Base):
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True)
     owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)   # au moment de la migration
     migrated_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmVideoSnapshot(Base):
+    """Chiffres d'une vidéo à un instant (relevé des plateformes) : sert à connaître le vrai chiffre 24 h, 72 h et
+    7 jours après la sortie et à noter les prévisions (services/cm_predictions.py). Gardé pour les vidéos de moins de
+    31 jours au moment du relevé, au plus un par heure les 2 premiers jours, toutes les 6 h jusqu'à 8 jours, puis un
+    par jour ; effacé au bout de SNAPSHOT_RETENTION (cm_predictions.purge)."""
+    __tablename__ = "cm_video_snapshots"
+    __table_args__ = (
+        Index("ix_cm_video_snapshots_video_at", "video_id", "at"),
+        Index("ix_cm_video_snapshots_at", "at"),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    video_id = Column(Integer, ForeignKey("cm_videos.id", ondelete="CASCADE"), nullable=False)
+    at = Column(DateTime, nullable=False)
+    views = Column(BigInteger, nullable=True)
+    likes = Column(BigInteger, nullable=True)
+    comments = Column(BigInteger, nullable=True)
+    shares = Column(BigInteger, nullable=True)
+    saves = Column(BigInteger, nullable=True)
+    reach = Column(BigInteger, nullable=True)
+
+
+class CmPrediction(Base):
+    """Prévision d'une publication (KPI prédictifs, docs/CM_ROUTINES.md §12) : une mesure à un horizon, en fourchette
+    (bas, médiane, haut). Écrite seulement par le jeton de service (routines) ou l'assistant MCP, jamais par une page
+    du site ou de l'appli ; jamais modifiée ni effacée par une API : une nouvelle prévision s'AJOUTE (la plus récente
+    d'une étape fait foi). Cible : une publication cm sur un compte (target_id), sinon une vidéo relevée (video_id :
+    anciens Reels sans publication cm). platform / account_id recopiés pour le périmètre.
+    stage : pre (avant la sortie), early (révisée après la sortie, avec ses premiers chiffres), backtest (calculée
+    après coup pour une vidéo passée, avec seulement les données d'avant `as_of`). observed_* : chiffre réel fourni
+    avec un backtest (âge de l'observation en heures, source) ; sinon le réel vient des relevés de cm."""
+    __tablename__ = "cm_predictions"
+    __table_args__ = (
+        CheckConstraint("(target_id IS NOT NULL) OR (video_id IS NOT NULL)", name="ck_cm_predictions_target"),
+        Index("ix_cm_predictions_target", "target_id", "made_at"),
+        Index("ix_cm_predictions_video", "video_id", "made_at"),
+        Index("ix_cm_predictions_account", "platform", "account_id", "made_at"),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    target_id = Column(Integer, ForeignKey("cm_targets.id", ondelete="CASCADE"), nullable=True)
+    video_id = Column(Integer, ForeignKey("cm_videos.id", ondelete="CASCADE"), nullable=True)
+    platform = Column(String(20), nullable=False)
+    account_id = Column(Integer, nullable=False)
+    stage = Column(String(10), nullable=False)               # pre | early | backtest
+    horizon_h = Column(Integer, nullable=False)              # 24 | 72 | 168
+    metric = Column(String(12), nullable=False)              # views | likes | comments | shares | saves | reach | followers
+    low = Column(Float, nullable=False)
+    mid = Column(Float, nullable=False)
+    high = Column(Float, nullable=False)
+    as_of = Column(DateTime, nullable=False)                 # dernières données utilisées par le calcul
+    made_at = Column(DateTime, default=utcnow, nullable=False)
+    source = Column(String(48), nullable=False)              # routine:<client> | mcp:<prestataire>
+    model = Column(String(48), nullable=True)
+    note = Column(String(300), nullable=True)
+    basis = Column(JSON, nullable=True)                      # bornée : comparables, facteurs…
+    observed = Column(Float, nullable=True)
+    observed_age_h = Column(Float, nullable=True)
+    observed_source = Column(String(24), nullable=True)

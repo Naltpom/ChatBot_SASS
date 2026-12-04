@@ -8,7 +8,7 @@ import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { AdminHead, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Costs, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status } from './api'
-import { MODEL_LABEL, STEPS, THEMES, ago, fmtUsd, modelOption, themeQuery, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl } from './logic'
+import { MODEL_LABEL, STEPS, THEMES, ago, fmtUsd, modelOption, themeQuery, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl, originLabel } from './logic'
 import { CostCard, Heatmap, OptionsForm, PlacementFrame, SourceCard, usePoll } from './parts'
 import './protocut.css'
 import '../pages/settings/notifications.css'   // interrupteur .nt-switch
@@ -162,11 +162,14 @@ function NewTab() {
                       {it.license && isTrend && <span className="pc-cc">CC</span>}</span>
                   </span>
                 </button>
-                {job && (
-                  <Link className="pc-has-job tiny" to={`/admin/proto-cut/${job.id}`}>
-                    <Icon name="layers" size={13} />Déjà un projet · {(STATUS_PILL[job.status] || [job.status])[0]}{job.done ? ` · ${job.done} clip${job.done > 1 ? 's' : ''}` : ''} · ouvrir
-                  </Link>
-                )}
+                <span className="pc-result-links">
+                  <a className="pc-origin tiny" href={it.url} target="_blank" rel="noreferrer">{originLabel(it.url)}<Icon name="external" size={13} /></a>
+                  {job && (
+                    <Link className="pc-has-job tiny" to={`/admin/proto-cut/${job.id}`}>
+                      <Icon name="layers" size={13} />Déjà un projet · {(STATUS_PILL[job.status] || [job.status])[0]}{job.done ? ` · ${job.done} clip${job.done > 1 ? 's' : ''}` : ''} · ouvrir
+                    </Link>
+                  )}
+                </span>
               </li>
               )
             })}
@@ -230,11 +233,13 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
     } catch (e) { setErr(errorText(e)); setSending(null) }
   }
   const item = pick.kind === 'url' ? pick.item : undefined
+  const originUrl = pick.kind === 'url' ? source?.url || pick.url : null
+  const origin = originUrl && <a className="small" href={originUrl} target="_blank" rel="noreferrer">{originLabel(originUrl)} <Icon name="external" size={13} /></a>
   return (
     <Sheet title="Nouveau projet" onClose={onClose} className="pc-sheet">
       <div className="col" style={{ gap: 16 }}>
-        {source ? <SourceCard source={source} />
-          : item ? <SourceCard source={{ kind: 'url', title: item.title, channel: item.channel, duration: item.duration, views: item.views, thumbnail: item.thumbnail, license: item.license }} />
+        {source ? <SourceCard source={source}>{origin}</SourceCard>
+          : item ? <SourceCard source={{ kind: 'url', title: item.title, channel: item.channel, duration: item.duration, views: item.views, thumbnail: item.thumbnail, license: item.license }}>{origin}</SourceCard>
           : !err && <Skeleton h={90} />}
         {pick.kind === 'url' && !source && !err && <span className="small muted">Lecture de la fiche (vues, licence, moments les plus revus)…</span>}
         {source && <Heatmap source={source} />}

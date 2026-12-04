@@ -51,5 +51,16 @@ const EN: Record<string, string> = {
   'Abonnés gagnés chaque jour, désabonnements déduits.': 'Followers gained each day, minus unfollows.',
   'Total depuis la création de chaque compte : Instagram, YouTube, Threads et Facebook comptent aussi leurs anciennes publications.': 'Total since each account was created: Instagram, YouTube, Threads and Facebook also count their older posts.',
   'Nombre d’abonnés de chaque compte, jour par jour.': 'Followers of each account, day by day.',
+  'Plateformes affichées': 'Platforms shown',
+  'pas de relevé': 'no reading',
+  'Pointillé : jour sans relevé (le jour suivant porte tout l’écart) ou journée en cours.': 'Dotted: a day without a reading (the next day carries the whole difference) or the day in progress.',
+  'en cours': 'in progress',
+  'Vidéos publiées': 'Videos posted',
+  'Vidéos publiées par jour': 'Videos posted per day',
+  'Vidéos publiées sur la période': 'Videos posted over the period',
+  'Aucune vidéo publiée sur la période.': 'No videos posted over the period.',
+  'Vidéos mises en ligne chaque jour sur chaque plateforme, programmées par Chapote ou non.': 'Videos posted each day on each platform, scheduled with Chapote or not.',
+  'Vidéos mises en ligne depuis le début de la période, cumulées jour après jour.': 'Videos posted since the start of the period, added up day by day.',
+  'Pointillé : journée en cours.': 'Dotted: the day in progress.',
 }
 export default EN

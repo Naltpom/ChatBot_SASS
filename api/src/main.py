@@ -43,6 +43,7 @@ from src.routers import cm_passkey
 from src.routers import cm_biometric
 from src.routers import cm_manual
 from src.routers import cm_references as cm_references_router
+from src.routers import cm_predictions as cm_predictions_router
 from src.routers import cm_exports as cm_exports_router
 from src.routers import cm_admin, cm_admin_public
 from src.routers import cm_analytics as cm_analytics_router
@@ -396,6 +397,7 @@ app.include_router(cm_library.router)
 app.include_router(cm_flags_router.router)
 app.include_router(cm_inbox.router)
 app.include_router(cm_references_router.router)
+app.include_router(cm_predictions_router.router)
 app.include_router(cm_meta.router)
 app.include_router(cm_meta.public_router)
 app.include_router(cm_team.router)
