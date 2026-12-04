@@ -7,24 +7,49 @@ import { API_URL, ApiError, authHeaders } from './http'
 import { partPlan } from './upload-logic'
 import { t } from './i18n'
 
-async function put(path: string, body: Uint8Array, contentType: string): Promise<void> {
-  for (let attempt = 0; ; attempt++) {
+/** PUT d'un morceau `body` sur `path` (relatif à API_URL) ; rend le corps JSON de la réponse (null si vide ou non JSON).
+ *  `retries` : nouveaux essais après une erreur réseau ou une 5xx (attente 1,5 s × essai) ; 0 quand l'appelant gère
+ *  lui-même l'attente. Un 401 est relancé une fois avec une session renouvelée. Autre refus : ApiError avec le détail
+ *  du serveur (un 403 `twofa_session_required` reste reconnaissable par la re-vérification). */
+export async function putBytes<T = unknown>(path: string, body: Uint8Array, contentType = 'application/octet-stream',
+  o: { retries?: number } = {}): Promise<T | null> {
+  const retries = o.retries ?? 4
+  let fails = 0
+  let renewed = false
+  let force = false
+  for (;;) {
     let res: Response
     try {
       res = await expoFetch(API_URL + path, {
         method: 'PUT', body: body as unknown as BodyInit, credentials: 'omit',
-        headers: { 'Content-Type': contentType, ...(await authHeaders(attempt > 0)) },
+        headers: { 'Content-Type': contentType, ...(await authHeaders(force)) },
       }) as unknown as Response
     } catch {
-      if (attempt < 4) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue }
+      if (fails < retries) { fails++; await new Promise(r => setTimeout(r, 1500 * fails)); continue }
       throw new ApiError(0, t('Envoi interrompu : vérifiez votre connexion et relancez.'))
     }
-    if (res.ok) return
-    if ((res.status >= 500 || res.status === 401) && attempt < 4) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue }
+    force = false
+    if (res.ok) {
+      const text = await res.text().catch(() => '')
+      if (!text) return null
+      try { return JSON.parse(text) as T } catch { return null }
+    }
+    if (res.status === 401 && !renewed) { renewed = force = true; continue }
+    if (res.status >= 500 && fails < retries) { fails++; await new Promise(r => setTimeout(r, 1500 * fails)); continue }
     let message = t('Envoi refusé ({status})', { status: res.status })
-    try { const b = await res.json(); if (typeof b?.detail === 'string') message = b.detail } catch { /* corps non JSON */ }
-    throw new ApiError(res.status, message)
+    let data: Record<string, any> | undefined
+    try {
+      const b = await res.json()
+      const d = b?.detail
+      if (typeof d === 'string') message = d
+      else if (d && typeof d === 'object' && !Array.isArray(d) && typeof d.message === 'string') { message = d.message; data = d }
+    } catch { /* corps non JSON */ }
+    throw new ApiError(res.status, message, data)
   }
+}
+
+async function put(path: string, body: Uint8Array, contentType: string): Promise<void> {
+  await putBytes(path, body, contentType)
 }
 
 /** Envoie la vidéo (ou l'image) `uri` au post `postId` ; `onProgress(octets envoyés, total)`. `startAt` : reprise. */

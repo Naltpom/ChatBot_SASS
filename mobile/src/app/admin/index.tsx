@@ -103,7 +103,7 @@ export default function AdminHome() {
             ))}
           </Tile>
           <Tile k="rgpd"><Txt small muted>{t('Effacer tout ce que Chapote garde sur un compte réseau (demande à rgpd@chapote.fr).')}</Txt></Tile>
-          <Tile k="proto-cut"><Txt small muted>{t('Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).')} {t('Sur le site.')}</Txt></Tile>
+          <Tile k="proto-cut"><Txt small muted>{t('Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).')}</Txt></Tile>
         </View>
       ) : null}
     </Screen>

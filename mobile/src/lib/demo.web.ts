@@ -140,11 +140,53 @@ const legal = [
 ]
 const diffusion = [['tiktok', 'TikTok', true], ['youtube', 'YouTube', true], ['instagram', 'Instagram', false], ['facebook', 'Facebook', true]]
   .map(([platform, label, scheduled]) => ({ platform, label, scheduled, updated_at: scheduled ? null : iso(now - 2 * D) }))
+// Clip Maker (?demo=admin) : api/src/protocut/router.py, un projet à valider avec un clip monté par calques.
+const clipJobId = '20261204-141530-a1b2c3'
+const clipSec = Math.floor((now - 2 * H) / 1000)
+const clipStep = (detail?: string) => ({ status: 'done', progress: 1, detail, started_at: clipSec, ended_at: clipSec + 60 })
+const clipSource = { kind: 'url', url: 'https://www.youtube.com/watch?v=demo', id: 'demo', extractor: 'youtube', title: 'Les contes du soir en direct',
+  channel: 'Contes du soir', duration: 1860, views: 48200, likes: 2100, comments: 140, license: 'Creative Commons', language: 'fr', thumbnail: null,
+  heatmap: Array.from({ length: 40 }, (_, i) => [i * 46.5, (i + 1) * 46.5, Math.round(30 + 60 * Math.abs(Math.sin(i / 4))) / 100]), peaks: [{ t: 312, value: 0.9 }, { t: 1104, value: 0.84 }] }
+const clipBox = (x: number, y: number, w: number, h: number) => ({ x, y, w, h })
+const clipLayer = (id: string, name: string, src: ReturnType<typeof clipBox>, dst: ReturnType<typeof clipBox>) => ({ id, name, src, dst, shape: 'rect', border: false,
+  border_color: '#ffffff', track: null, start: null, end: null, enter: 'cut', exit: 'cut' })
+const clipClips = [
+  { id: 'c1', start: 298, end: 341, title: 'Le loup frappe à la porte', hook: 'Il n’aurait jamais dû ouvrir…', reason: 'Pic d’audience et chute nette.', score: 86,
+    caption: 'La suite ce soir en direct.', hashtags: ['conte', 'histoire'], status: 'draft', style: 'karaoke', layout: 'center', sub_bottom: 0.71, hook_top: 0.13,
+    scores: { hook: 88, flow: 80, payoff: 84, emotion: 78, share: 70 } },
+  { id: 'c2', start: 1090, end: 1138, title: 'Deux voix, une histoire', hook: 'Qui raconte le mieux ?', reason: 'Échange vif entre les deux conteurs.', score: 79,
+    caption: 'Votez en commentaire.', hashtags: ['conte', 'duo'], status: 'draft', style: 'pop', layout: 'compose', sub_bottom: 0.71, hook_top: 0.13,
+    composition: { template: 'duo', background: { type: 'blur', color: '#000000' }, by: 'claude', reason: 'Deux personnes face caméra.',
+      layers: [clipLayer('l1', 'Conteur', clipBox(0.05, 0.1, 0.4, 0.8), clipBox(0, 0, 1, 0.5)), clipLayer('l2', 'Conteuse', clipBox(0.55, 0.1, 0.4, 0.8), clipBox(0, 0.5, 1, 0.5))] } },
+]
+const clipJob = { id: clipJobId, created_at: clipSec, updated_at: clipSec + 300, status: 'review', step: 'analyze', message: 'À valider', error: null,
+  steps: { source: clipStep(), download: clipStep(), transcribe: clipStep('Whisper base'), analyze: clipStep('2 moments'), render: { status: 'todo', progress: 0 } },
+  source: clipSource, options: { review: true, clips: 0, min_sec: 20, max_sec: 60, style: 'karaoke', layout: 'auto', montage: 'ai' }, clips: clipClips, progress: 0.8,
+  has_thumb: false, analysis: { by: 'claude', summary: 'Deux moments forts : l’arrivée du loup et le duo des conteurs.', model: 'claude-opus-5-5' },
+  usage: { model: 'claude-opus-5-5', input_tokens: 18200, output_tokens: 1400, cache_read: 0 }, media: { width: 1920, height: 1080, duration: 1860, has_audio: true },
+  language: 'fr', words: 5200, costs: { usd: 0.42, calls: 3, by_model: {}, by_tool: {} }, resumes: 0 }
+const clipSummary = { id: clipJobId, created_at: clipSec, status: 'review', step: 'analyze', message: 'À valider', title: clipSource.title, channel: clipSource.channel,
+  duration: clipSource.duration, thumbnail: null, has_thumb: false, clips: 2, done: 0, progress: 0.8, url: clipSource.url, video_id: 'demo' }
+const clipWords = 'Il était une fois un loup qui frappait à la porte de la petite maison au fond du bois'.split(' ')
+  .flatMap((w, i) => [[w, 298 + i * 0.45, 298 + i * 0.45 + 0.4], [w, 1090 + i * 0.45, 1090 + i * 0.45 + 0.4]] as [string, number, number][])
+  .sort((a, b) => a[1] - b[1])
+const clipSettings = { model: 'claude-opus-5-5', model_suggest: 'claude-haiku-5-5', model_montage: 'claude-sonnet-5-5', montage_auto: true, effort: 'medium',
+  whisper_model: 'base', language: 'auto', max_source_min: 120, clips: 0, min_sec: 20, max_sec: 60, style: 'karaoke', layout: 'auto', instructions: '', review: true,
+  sub_bottom: 0.71, sub_side: 0.14, hook_top: 0.13, pc_url: '', pc_always: false, has_key: true, key_hint: 'sk-ant-…demo', has_cookies: false, has_proxy: false,
+  has_pc_token: false, models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], whisper_models: ['base', 'small', 'medium', 'large-v3-turbo'] }
+const clipTemplates = [{ id: 'plein', label: 'Plein cadre' }, { id: 'facecam_haut', label: 'Tête en haut, jeu en bas' }, { id: 'duo', label: 'Deux personnes haut / bas' }]
 const adminRoutes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = state !== 'admin' ? [] : [
   [/\/api\/cm\/admin$/, () => ({ notifications: { types: levelTypes.length, overridden: 2 },
     legal: legal.map(l => ({ kind: l.kind, title: l.title, current: l.current, upcoming: l.upcoming, draft: !!l.draft })),
     changelog: { published: 2, drafts: 1, last: iso(now - 4 * D) }, stories: { idea: 2, planned: 1, in_progress: 1, done: 1, dropped: 1 },
     diffusion: { manual: ['instagram'] }, users: { total: 214, waitlist: 37, overrides: 3 } })],
+  [/\/api\/cm\/admin\/proto-cut\/status$/, () => ({ tools: { ffmpeg: true, yt_dlp: true, deno: true, whisper: true, opencv: true, anthropic: true }, ready: true,
+    disk: { free_gb: 182.4, total_gb: 250 }, dir: '/data/protocut' })],
+  [/\/api\/cm\/admin\/proto-cut\/settings$/, () => clipSettings],
+  [/\/api\/cm\/admin\/proto-cut\/templates$/, () => ({ items: clipTemplates })],
+  [/\/api\/cm\/admin\/proto-cut\/jobs$/, () => ({ items: [clipSummary] })],
+  [/\/api\/cm\/admin\/proto-cut\/jobs\/[A-Za-z0-9-]+\/words$/, () => ({ words: clipWords })],
+  [/\/api\/cm\/admin\/proto-cut\/jobs\/[A-Za-z0-9-]+$/, () => clipJob],
   [/\/api\/cm\/admin\/user-stories\/(\d+)$/, m => storyDetail(Number(m[1]))],
   [/\/api\/cm\/admin\/user-stories$/, () => stories],
   [/\/api\/cm\/admin\/changelog/, () => news],
@@ -170,7 +212,8 @@ const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
   [/\/api\/auth\/2fa\/status$/, () => ({ totp_enabled: false, passkeys: [], recovery_left: 0 })],
   [/\/api\/auth\/2fa\/totp\/setup$/, () => ({ secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: 'otpauth://totp/Chapote:nathan@exemple.fr?secret=JBSWY3DPEHPK3PXP&issuer=Chapote' })],
   [/\/api\/cm\/public-config$/, () => ({ google_client_id: null, app_url: 'https://cm.chapote.fr' })],
-  [/\/api\/cm\/config$/, () => ({ tiktok: true, youtube: true, instagram_api: true, max_upload_bytes: 4e9, part_size: 8e6, tiktok_title_max: 2200, youtube_title_max: 100, youtube_max_duration_sec: 180, youtube_daily_posts: 50, instagram_caption_max: 2200, instagram_max_duration_sec: 90, tiktok_stats: true })],
+  [/\/api\/cm\/config$/, () => ({ tiktok: true, youtube: true, instagram_api: true, max_upload_bytes: 4e9, part_size: 8e6, tiktok_title_max: 2200, youtube_title_max: 100, youtube_max_duration_sec: 180, youtube_daily_posts: 50, instagram_caption_max: 2200, instagram_max_duration_sec: 90, tiktok_stats: true,
+    ...(state === 'admin' ? { apps: { content: true, community: true, clip: true, chain: false } } : {}) })],
   [/\/api\/cm\/spaces$/, () => [{ org_id: null, name: null, role: 'owner', cm_role: 'admin', owner: true, accounts: own.length, storage: storage ? { ...storage } : { connected: false, state: 'missing', email: null, quota_gb: null, used_bytes: null, drive_free_bytes: null, retention: 'keep', delete_after_days: null } }]],
   [/\/api\/cm\/accounts/, () => own],
   [/\/api\/cm\/groups\/\d+\/shares/, () => []],
