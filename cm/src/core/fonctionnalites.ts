@@ -161,16 +161,16 @@ export const CASES: Record<Fonction, Record<Platform, Case>> = {
     tiktok: { interne: [p('attente_a_faire')], note: 'JPEG ou WebP, 20 Mo (en carrousel)', ticket: 48,
       technique: 'Prévu avec le carrousel photo, après l’audit TikTok', ...PAS_PREVU },
     youtube: IMPOSSIBLE,
-    instagram: { interne: [p('obtenu_a_faire')], note: 'JPEG, 8 Mo, format 4:5 à 1,91:1', ticket: 48, ...META_DEV },
+    instagram: { interne: [p('obtenu_fait')], note: 'JPEG, 8 Mo, format 4:5 à 1,91:1', ticket: 48, ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], note: 'JPEG ou PNG, 8 Mo', ...META_FAIT },
     facebook: { interne: [p('obtenu_fait')], ...META_FAIT },
   },
   carrousel: {
     tiktok: { interne: [p('attente_a_faire')], note: 'Photos', technique: '2 à 35* photos', ticket: 48, ...PAS_PREVU },
     youtube: INEXISTANT,
-    instagram: { interne: [p('obtenu_a_faire')], note: '2 à 10 éléments, une seule publication', ticket: 48, ...META_DEV },
+    instagram: { interne: [p('obtenu_fait')], note: '2 à 10 éléments, une seule publication', ticket: 48, ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], note: '2 à 20 éléments', ...META_FAIT },
-    facebook: { interne: [p('obtenu_a_faire')], note: 'Plusieurs photos', ticket: 48, ...META_DEV },
+    facebook: { interne: [p('obtenu_fait')], note: 'Plusieurs photos', ticket: 48, ...META_FAIT },
   },
   texte: {
     tiktok: INEXISTANT,
@@ -189,10 +189,10 @@ export const CASES: Record<Fonction, Record<Platform, Case>> = {
   story: {
     tiktok: IMPOSSIBLE,
     youtube: INEXISTANT,
-    instagram: { interne: [p('obtenu_a_faire')], note: 'Photo, ou vidéo de 3 à 60 s (100 Mo)', ticket: 48, ...META_DEV },
+    instagram: { interne: [p('obtenu_fait')], note: 'Photo, ou vidéo de 3 à 60 s (100 Mo)', ticket: 48, ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], note: 'Partage du post en story Instagram',
       technique: 'threads_share_to_instagram', ...META_FAIT },
-    facebook: { interne: [p('obtenu_a_faire')], note: 'Photo, ou vidéo jusqu’à 60 s', ticket: 48, ...META_DEV },
+    facebook: { interne: [p('obtenu_fait')], note: 'Photo, ou vidéo jusqu’à 60 s', ticket: 48, ...META_FAIT },
   },
   sticker_story: {
     tiktok: INEXISTANT,
