@@ -9,7 +9,7 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { fmtDateTime, short } from '../format'
 import { t } from '../i18n'
 import {
-  basis, grid, HORIZON_LABEL, HORIZON_LONG, HORIZONS, METRIC_LABEL, overall, pct, range, scale, signed, sourceLabel, tone,
+  basis, grid, missingReason, HORIZON_LABEL, HORIZON_LONG, HORIZONS, METRIC_LABEL, overall, pct, range, scale, signed, sourceLabel, tone,
   TONE_LABEL, until, type Tone,
 } from '../forecast-logic'
 
@@ -121,7 +121,7 @@ function Legend() {
 /** Bloc des prévisions d'une ligne du planning (une vidéo sur une ou plusieurs plateformes). */
 export function ForecastBlock({ items }: { items: CalendarItem[] }) {
   const withF = items.filter(i => i.forecast)
-  if (!withF.length) return <p className="tiny muted fc-none">{t('Pas encore de prévision pour cette publication.')}</p>
+  if (!withF.length) return <p className="pv-none">{t(missingReason(items.map(i => i.platform), items[0]?.at))}</p>
   return (
     <div className="pv-block" role="group" aria-label={t('Prévisions')}>
       {withF.map(i => <One key={`${i.kind}-${i.id}`} item={i} f={i.forecast!} />)}

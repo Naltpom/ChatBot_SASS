@@ -127,3 +127,18 @@ export function signed(metric: ForecastMetric, v: number, fmt: (n: number) => st
   const r = Math.round(v)
   return metric === 'followers' && r >= 0 ? `+${fmt(r)}` : fmt(r)
 }
+
+/** Réseaux suivis par les prévisions (les autres n'ont pas de chiffres de vues exploitables). */
+export const FORECAST_PLATFORMS = ['instagram', 'tiktok', 'youtube']
+/** Début des prévisions : avant, une vidéo n'en a qu'avec assez de chiffres datés d'avant sa sortie. */
+export const FORECAST_SINCE = '2026-12-04T00:00:00Z'
+
+/** Pourquoi une publication n'a pas de prévision (clé française) : réseau non suivi, pas encore calculée (à venir),
+ *  sortie avant les prévisions sans chiffres datés pour la refaire honnêtement, ou pas assez d'historique. */
+export function missingReason(platforms: string[], at: string | null | undefined, now = Date.now()): string {
+  if (!platforms.some(p => FORECAST_PLATFORMS.includes(p))) return 'Pas de prévision sur ce réseau : il n’y a pas assez de chiffres de vues pour en faire.'
+  const t0 = at ? Date.parse(at) : NaN
+  if (Number.isFinite(t0) && t0 > now) return 'Pas encore de prévision : elle est calculée chaque soir à 20 h pour les vidéos programmées par les routines (pas pour une publication ajoutée à la main).'
+  if (Number.isFinite(t0) && t0 < Date.parse(FORECAST_SINCE)) return 'Pas de prévision : vidéo sortie avant le lancement des prévisions, sans assez de chiffres datés d’avant sa sortie pour la refaire sans tricher.'
+  return 'Pas de prévision : pas assez de vidéos passées sur ce compte pour en faire une.'
+}
