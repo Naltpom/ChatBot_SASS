@@ -124,6 +124,7 @@ mobile/src/
     (community)/videos.tsx video/[id].tsx
     (espace)/accounts.tsx account-sheet/[key].tsx people.tsx settings/… activity.tsx whats-new.tsx
     (admin)/admin/…
+    (clip)/clip/index.tsx clip/[id].tsx
     (chain)/chain/index.tsx
     login.tsx auth.tsx oauth-return.tsx +native-intent.tsx onboarding.tsx welcome.tsx join.tsx …
   core/                         COPIE GÉNÉRÉE de shared/cm-core
@@ -136,7 +137,7 @@ mobile/src/
     define.ts index.ts          export const APPS = [content, community, clip, chain, espace, admin]
     content/                    manifest.ts api.ts planning/ composer/ drafts/ library/ storage/ setup/
     community/                  manifest.ts api.ts inbox/ keywords/ references/ insights/
-    clip/                       manifest.ts (tuile web vers cm.chapote.fr/clip-maker)
+    clip/                       manifest.ts api.ts jobs/ editor/
     chain/                      manifest.ts api.ts rules/
     espace/                     accounts/ sharing/ settings/ notifications/ news/ assistant/
     admin/
