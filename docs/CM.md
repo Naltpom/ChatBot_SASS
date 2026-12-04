@@ -800,6 +800,12 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   du Planning (et les résultats de recherche), retenu sur le téléphone (AsyncStorage, même clé), même carte, une ligne par
   horizon (`mobile/src/features/planning/Forecast.tsx`). Règles communes au site et à l'app : `shared/cm-core/forecast.ts`
   (types, tableau, verdict, ton, bilan, échelle des barres, temps restant, valeur du bouton).
+  **Toutes les publications** en ont une (04/12/2026) : à venir, la prévision « pre » (routine de 20 h, publications
+  ajoutées à la main et Proto Cut comprises) ; passées, une prévision « après coup » faite comme juste avant la sortie,
+  **reconstituée** quand cm n'avait pas encore de relevés datés (vidéos d'avant avec leurs derniers chiffres, rien de la
+  vidéo elle-même ; marquée au pied de la carte, hors score). Sur la carte d'une vidéo sortie : « Aujourd'hui : N vues
+  (J+n) », le réel du moment. **Sans prévision**, la carte dit pourquoi (`missingReason`) : réseau non suivi (Threads,
+  Facebook : pas de vues exploitables), calculée ce soir à 20 h, ou moins de 3 vidéos avant elle sur le compte.
 
 ## Commentaires et messages (page Commentaires)
 

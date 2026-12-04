@@ -42,5 +42,14 @@ const EN: Record<string, string> = {
   'mieux': 'better',
   'comme prévu': 'as expected',
   'moins bien': 'worse',
+  'Pas de prévision sur ce réseau : il n’y a pas assez de chiffres de vues pour en faire.': 'No forecast on this network: there are not enough view figures to make one.',
+  'Pas encore de prévision : elle est calculée chaque soir à 20 h pour les vidéos programmées par les routines (pas pour une publication ajoutée à la main).': 'No forecast yet: it is computed every evening at 8 pm for videos scheduled by the routines (not for posts added by hand).',
+  'Aujourd’hui': 'Today',
+  '{n} vues': '{n} views',
+  'J+{n}': 'D+{n}',
+  'sortie aujourd’hui': 'out today',
+  'Reconstituée après coup : les vidéos sorties avant elle comptent avec leurs derniers chiffres,': 'Rebuilt afterwards: videos released before it count with their latest figures,',
+  'Calculée après coup avec les seuls chiffres d’avant la sortie,': 'Computed afterwards with only the figures from before release,',
+  'Pas de prévision : pas assez de vidéos sorties avant elle sur ce compte (3 au moins).': 'No forecast: not enough videos released before it on this account (at least 3).',
 }
 export default EN

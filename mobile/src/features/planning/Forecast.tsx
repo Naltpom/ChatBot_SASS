@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
-  basis, FORECAST_KEY, grid, HORIZON_LABEL, HORIZONS, METRIC_LABEL, overall, parseShown, pct, range, scale, shownValue,
+  basis, footKey, FORECAST_KEY, grid, missingReason, today, HORIZON_LABEL, HORIZONS, METRIC_LABEL, overall, parseShown, pct, range, scale, shownValue,
   signed, sourceLabel, tone, TONE_LABEL, until, withForecast, type Forecast, type ForecastKpi, type Tone,
 } from '../../core/forecast.ts'
 import { PLATFORM_LABEL, type CalendarItem } from '../../lib/api'
@@ -101,6 +101,7 @@ function One({ item, f }: { item: CalendarItem; f: Forecast }) {
   const notOut = !!until(item.at, 0)
   const b = basis(f.note)
   const first = views?.cells[0], last = views?.cells[2] || views?.cells[1]
+  const now = today({ at: item.at, views: item.kind === 'video' ? item.views : null })
   return (
     <View style={[st.card, { backgroundColor: c.surface, borderColor: c.border }]}
       accessibilityLabel={t('Prévision {platform}', { platform: PLATFORM_LABEL[item.platform] })}>
@@ -116,6 +117,10 @@ function One({ item, f }: { item: CalendarItem; f: Forecast }) {
       {views ? (
         <View style={{ gap: 8 }}>
           <Txt size={11} bold muted style={{ letterSpacing: 0.5 }}>{t('Vues').toUpperCase()}</Txt>
+          {now ? (
+            <Txt size={13}>{t('Aujourd’hui')} : <Txt size={13} bold style={st.num}>{t('{n} vues', { n: short(now.views) })}</Txt>{' '}
+              <Txt size={13} muted>({now.days ? t('J+{n}', { n: now.days }) : t('sortie aujourd’hui')})</Txt></Txt>
+          ) : null}
           {views.cells.map((k, i) => k ? <ViewLine key={HORIZONS[i]} k={k} max={max} at={item.at} /> : null)}
         </View>
       ) : null}
@@ -125,7 +130,7 @@ function One({ item, f }: { item: CalendarItem; f: Forecast }) {
         </View>
       ) : null}
       <Txt size={11} faint>
-        {f.made_at ? t('Prévu le {date}', { date: fmtDateTime(f.made_at) }) : t('Prévision')}
+        {t(footKey(f), { date: f.made_at ? fmtDateTime(f.made_at) : '' })}
         {b ? ` ${t(b.key, { n: b.n })}` : ''}{f.source.startsWith('mcp:') ? ` · ${t(sourceLabel(f.source))}` : ''}
       </Txt>
     </View>
@@ -148,6 +153,16 @@ function Legend() {
   )
 }
 
+/** Pas de prévision : pourquoi (réseau non suivi, calculée ce soir, sortie avant les prévisions, pas assez d'historique). */
+function NoForecast({ items }: { items: CalendarItem[] }) {
+  const { c } = useTheme()
+  return (
+    <View style={{ padding: space.sm, borderRadius: radius.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: c.borderStrong }}>
+      <Txt size={12} muted style={{ lineHeight: 17 }}>{t(missingReason(items.map(i => i.platform), items[0]?.at))}</Txt>
+    </View>
+  )
+}
+
 /** Prévisions d'une ligne du planning (une vidéo sur une ou plusieurs plateformes). */
 export function ForecastBlock({ items }: { items: CalendarItem[] }) {
   const list = withForecast(items)
@@ -155,7 +170,7 @@ export function ForecastBlock({ items }: { items: CalendarItem[] }) {
     <View accessibilityRole="summary" accessibilityLabel={t('Prévisions')} style={{ marginLeft: space.md, marginBottom: space.sm, gap: space.sm }}>
       {list.length
         ? <>{list.map(i => <One key={`${i.kind}-${i.id}`} item={i} f={i.forecast} />)}<Legend /></>
-        : <Txt size={12} muted>{t('Pas encore de prévision pour cette publication.')}</Txt>}
+        : <NoForecast items={items} />}
     </View>
   )
 }
