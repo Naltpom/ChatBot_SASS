@@ -791,7 +791,10 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - **Où on les voit** : Planning, vue Jour (ordinateur) et Agenda (téléphone), bouton « Prévisions » (éteint par défaut,
   retenu sur l'appareil comme le thème, `localStorage` `cm.planning.forecast`) : sous chaque publication, un tableau
   mesures × horizons (médiane en gras, fourchette, révision après la sortie, réel ✓ dans la fourchette, ↑ au-dessus,
-  ↓ en dessous) (`pages/PlanningForecast.tsx`, `forecast-logic.ts`). Pas encore dans l'appli mobile.
+  ↓ en dessous) (`pages/PlanningForecast.tsx`, `forecast-logic.ts`). **Appli mobile** (04/12/2026) : même bouton
+  « Prévisions » dans la vue du jour du Planning (et les résultats de recherche), retenu sur le téléphone (AsyncStorage, même
+  clé), même tableau sous chaque publication (`mobile/src/features/planning/Forecast.tsx`). Règles communes au site et
+  à l'app : `shared/cm-core/forecast.ts` (types, tableau, verdict, fourchette, valeur du bouton).
 
 ## Commentaires et messages (page Commentaires)
 

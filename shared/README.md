@@ -5,6 +5,7 @@
 - `types.ts` : plateformes, couleurs de groupe, états d'un compte et du Drive ;
 - `accounts.ts` : liste des comptes (états affichés, tri, filtres, sections, sélection en lot, groupes) ;
 - `spaces.ts` : espace affiché par défaut, espace de mes comptes, Drive à montrer et à signaler ;
+- `forecast.ts` : KPI prédictifs du planning (types, tableau mesures × horizons, verdict, fourchette, bouton retenu) ;
 - `api-paths.ts` : adresses de l'API partagées (chaque projet garde son client HTTP : cookies / jeton).
 
 Chaque projet se construit seul (l'image Docker du site ne voit que `cm/`) : on modifie `shared/cm-core/`, puis
