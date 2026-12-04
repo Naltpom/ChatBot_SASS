@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
-  basis, FORECAST_KEY, grid, HORIZON_LABEL, HORIZONS, METRIC_LABEL, overall, parseShown, pct, range, scale, shownValue,
+  basis, FORECAST_KEY, grid, missingReason, HORIZON_LABEL, HORIZONS, METRIC_LABEL, overall, parseShown, pct, range, scale, shownValue,
   signed, sourceLabel, tone, TONE_LABEL, until, withForecast, type Forecast, type ForecastKpi, type Tone,
 } from '../../core/forecast.ts'
 import { PLATFORM_LABEL, type CalendarItem } from '../../lib/api'
@@ -148,6 +148,16 @@ function Legend() {
   )
 }
 
+/** Pas de prévision : pourquoi (réseau non suivi, calculée ce soir, sortie avant les prévisions, pas assez d'historique). */
+function NoForecast({ items }: { items: CalendarItem[] }) {
+  const { c } = useTheme()
+  return (
+    <View style={{ padding: space.sm, borderRadius: radius.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: c.borderStrong }}>
+      <Txt size={12} muted style={{ lineHeight: 17 }}>{t(missingReason(items.map(i => i.platform), items[0]?.at))}</Txt>
+    </View>
+  )
+}
+
 /** Prévisions d'une ligne du planning (une vidéo sur une ou plusieurs plateformes). */
 export function ForecastBlock({ items }: { items: CalendarItem[] }) {
   const list = withForecast(items)
@@ -155,7 +165,7 @@ export function ForecastBlock({ items }: { items: CalendarItem[] }) {
     <View accessibilityRole="summary" accessibilityLabel={t('Prévisions')} style={{ marginLeft: space.md, marginBottom: space.sm, gap: space.sm }}>
       {list.length
         ? <>{list.map(i => <One key={`${i.kind}-${i.id}`} item={i} f={i.forecast} />)}<Legend /></>
-        : <Txt size={12} muted>{t('Pas encore de prévision pour cette publication.')}</Txt>}
+        : <NoForecast items={items} />}
     </View>
   )
 }

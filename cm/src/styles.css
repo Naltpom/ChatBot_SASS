@@ -1344,8 +1344,8 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 /* Planning, vue Jour : KPI prédictifs sous chaque publication (bouton « Prévisions », lecture seule). */
 .fc-toggle.is-on { border-color: var(--primary); color: var(--primary); }
 /* Prévisions (vue Jour) : réel coloré (vert mieux, bleu comme prévu, rouge moins bien), prévision en violet. */
-.pv-block, .fc-none { margin: 0 0 12px 16px; }
-.fc-none { padding: 2px 4px; }
+.pv-block, .pv-none { margin: 0 0 12px 16px; }
+.pv-none { padding: 8px 12px; font-size: 12px; line-height: 1.4; color: var(--muted); border: 1px dashed var(--border-strong); border-radius: 10px; }
 .pv-block { --pv-fc: var(--g-purple); --pv-good: var(--ok); --pv-normal: var(--g-blue); --pv-bad: var(--danger);
   display: flex; flex-direction: column; gap: 10px; }
 .pv-card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
@@ -1390,7 +1390,7 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .pv-k-mid { width: 2px; height: 12px; background: var(--g-purple); }
 .pv-k-dot { width: 10px; height: 10px; border-radius: 50%; }
 @media (max-width: 620px) {
-  .pv-block, .fc-none { margin-left: 6px; }
+  .pv-block, .pv-none { margin-left: 6px; }
   .pv-card { padding: 12px; }
   /* Une ligne par horizon : horizon | barre | réel ; dessous, le prévu et la fourchette. */
   .pv-tiles { grid-template-columns: minmax(0, 1fr); gap: 4px; }

@@ -58,3 +58,12 @@ test('lecture : ton du réel, bilan, échelle, temps restant, origine, signe', a
   assert.equal(signed('followers', 2.4, String), '+2')
   assert.equal(signed('views', 2.4, String), '2')
 })
+
+test('raison d’une prévision absente', async () => {
+  const { missingReason } = await import('./forecast.ts')
+  const now = Date.parse('2026-12-04T12:00:00Z')
+  assert.match(missingReason(['threads', 'facebook'], '2026-12-05T10:00:00Z', now), /ce réseau/)
+  assert.match(missingReason(['instagram'], '2026-12-05T10:00:00Z', now), /^Pas encore de prévision/)
+  assert.match(missingReason(['youtube'], '2026-11-27T10:00:00Z', now), /avant le lancement/)
+  assert.match(missingReason(['instagram'], '2026-12-04T10:00:00Z', now), /pas assez de vidéos/)
+})
