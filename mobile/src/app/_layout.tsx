@@ -33,6 +33,8 @@ import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { PageTitle } from '../ui/ScopeBar'
 import { LegalBanner } from '../features/LegalBanner'
+import { useLaunchWatch } from '../features/apps/prefs'
+import { APPS } from '../core/apps.ts'
 import { t } from '../lib/i18n'
 
 loadFonts()
@@ -105,6 +107,11 @@ function Gate() {
     if (ready && me && !closed && shared.file && segments[0] !== 'new') router.push({ pathname: '/new', params: { shared: '1' } })
   }, [ready, me, shared.file]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Aucun compte, ni à moi ni partagé avec moi : écran d'accueil (sauf pages utiles pour en connecter un).
+  const empty = !!me && spaces.length > 0 && spaces.every(s => !(s.accounts || 0))
+  // Ouverture d'une autre app au lancement : seulement une fois la porte d'entrée passée.
+  useLaunchWatch(segments as readonly string[], ready && !!me && onboarded === true && explored !== null && !blocked && !closed && !(empty && !explored))
+
   useEffect(() => { SystemUI.setBackgroundColorAsync(c.bg).catch(() => {}) }, [c.bg])
   useEffect(() => {
     if (!ready || (me && (onboarded === null || explored === null))) return
@@ -115,8 +122,6 @@ function Gate() {
     hideSplash()
     const onLogin = segments[0] === 'login'
     const isPublic = onLogin || segments[0] === 'reset-password' || segments[0] === 'join'
-    // Aucun compte, ni à moi ni partagé avec moi : écran d'accueil (sauf pages utiles pour en connecter un).
-    const empty = !!me && spaces.length > 0 && spaces.every(s => !(s.accounts || 0))
     const free = ['welcome', 'accounts', 'settings', 'people', 'reset-password', 'account', 'onboarding', 'oauth-return', 'setup', 'join']
     if (!me && !isPublic) router.replace('/login')
     else if (me && onboarded === false && !['onboarding', 'account', 'reset-password', 'oauth-return', 'setup', 'join'].includes(segments[0] as string)) router.replace('/onboarding')
@@ -126,7 +131,7 @@ function Gate() {
     else if (me && segments[0] === 'waitlist') router.replace('/')
     else if (me && empty && !explored && !free.includes(segments[0] as string)) router.replace('/welcome')
     else if (me && onLogin) router.replace('/')
-  }, [me, ready, spaces, segments, router, onboarded, blocked, explored, closed])
+  }, [me, ready, spaces, segments, router, onboarded, blocked, explored, closed, empty])
 
   return (
     <>
@@ -152,6 +157,9 @@ function Gate() {
         <Stack.Screen name="settings/notifications" options={{ title: t('Notifications') }} />
         <Stack.Screen name="settings/security" options={{ title: t('Sécurité et connexion') }} />
         <Stack.Screen name="settings/help" options={{ title: t('Aide et avis') }} />
+        <Stack.Screen name="settings/apps" options={{ title: t('Apps') }} />
+        <Stack.Screen name="portal" options={{ title: '' }} />
+        <Stack.Screen name="chain" options={{ title: APPS.chain.name }} />
         <Stack.Screen name="assistant-settings" options={{ title: t('Assistant IA') }} />
         <Stack.Screen name="activity" options={{ title: t('Activité') }} />
         <Stack.Screen name="account" options={{ title: t('Mon compte') }} />

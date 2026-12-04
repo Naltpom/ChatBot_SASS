@@ -2,7 +2,7 @@
 // recherche faite par le serveur, tirer pour actualiser. Passé : vidéos publiées (avec chiffres) ;
 // futur : publications programmées. Comme cm/src/pages/Planning.tsx (vue Agenda).
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
@@ -25,6 +25,11 @@ import { usePlanMenu, type Notice } from '../../features/planning/PlanMenu'
 import { allVideos, countKey } from '../../features/planning/menu'
 import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t, locale } from '../../lib/i18n'
+import { FEATURES } from '../../lib/features'
+import { assistantAvailable } from '../../lib/assistant'
+import { visibleTabs } from '../../lib/nav-logic'
+import { useAppsOpening } from '../../features/apps/prefs'
+import { homeMode } from '../../core/apps.ts'
 
 const STATUS_KEY = 'planning-status'
 type ListRow = { type: 'head'; day: string } | { type: 'row'; g: PlanGroup }
@@ -32,6 +37,14 @@ type ListRow = { type: 'head'; day: string } | { type: 'row'; g: PlanGroup }
 const longDay = (k: string) => fromKey(k).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
 
 export default function Planning() {
+  const { config } = useSession()
+  useAppsOpening()
+  // Community seul : Planning n'a pas d'onglet mais reste la route d'arrivée des onglets.
+  if (!visibleTabs(homeMode(config?.apps), { comments: FEATURES.comments, assistant: assistantAvailable }).index) return <Redirect href="/inbox" />
+  return <PlanningScreen />
+}
+
+function PlanningScreen() {
   const bannerInset = useLegalBannerInset()   // bandeau des conditions : rien ne reste caché dessous
   const { c } = useTheme()
   const router = useRouter()

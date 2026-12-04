@@ -12,6 +12,8 @@ export { ApiError, type Page }
 import type { AccountStatus, GroupColor, Platform } from '../core/types.ts'
 import type { CommentAgent } from '../core/references.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
+import { profileAppsPath } from '../core/api-paths.ts'
+import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
 export type { AccountStatus, GroupColor, Platform }
 // Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
 /** Les plateformes, dans l'ordre du registre. */
@@ -158,6 +160,8 @@ export interface Config {
   stats_metrics?: Partial<Record<Platform, Metric[]>>
   /** Fonctions ouvertes à la personne ; ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs). */
   features?: { flags?: boolean; ig_trials_unlimited?: boolean }
+  /** Apps de cm ouvertes à la personne ; absent (API sans lanceur) : la maison seule. */
+  apps?: AppsConfig
 }
 export interface Creator {
   nickname: string | null; username: string | null; avatar_url: string | null; privacy_level_options: string[]
@@ -572,6 +576,9 @@ export const declineInvitation = (id: number) => send<{ ok: boolean }>('POST', `
 export interface Profile { perso_name: string | null; palette?: 'warm' | 'ocean' | 'forest'; theme?: 'system' | 'light' | 'dark'; language?: 'system' | 'fr' | 'en'; prefs_rev?: number }
 export const getProfile = () => call<Profile>('/api/cm/profile')
 export const patchAppearance = (body: { palette?: Profile['palette']; theme?: Profile['theme']; language?: Profile['language'] }) => send<Profile>('PATCH', '/api/cm/profile', body)
+/** Choix de l'app ouverte au lancement, commun au site et à l'app (PATCH partiel). */
+export const getAppsPrefs = () => call<AppsPrefs>(profileAppsPath())
+export const patchAppsPrefs = (body: Partial<AppsPrefs>) => send<AppsPrefs>('PATCH', profileAppsPath(), body)
 
 // Inscription dans l'app : informations, conditions, âge minimum (api/src/routers/cm_mobile.py)
 export interface Identity {
