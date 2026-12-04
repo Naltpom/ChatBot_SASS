@@ -157,6 +157,8 @@ export interface Config {
   instagram_caption_max: number; instagram_max_duration_sec: number; tiktok_stats: boolean
   threads?: boolean; facebook?: boolean; threads_text_max?: number; threads_max_duration_sec?: number
   threads_image_max_bytes?: number; threads_carousel_max?: number; facebook_description_max?: number
+  // Photos, carrousels et stories Instagram (absents d'une API plus ancienne : replis 8 Mo, 10 éléments, 60 s).
+  instagram_image_max_bytes?: number; instagram_carousel_max?: number; instagram_story_max_sec?: number
   facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
   /** Nature de publication → plateformes qui l'acceptent. */
   post_kinds?: Partial<Record<PostKind, Platform[]>>

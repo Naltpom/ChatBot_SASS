@@ -53,6 +53,7 @@ from src.models.cm import (
     POST_CANCELLED,
     POST_KIND_CAROUSEL,
     POST_KIND_IMAGE,
+    POST_KIND_STORY,
     POST_KIND_TEXT,
     POST_KIND_VIDEO,
     POST_READY,
@@ -148,6 +149,13 @@ STATE_SCOPE = _IG.oauth_state_scope      # "instagram_oauth"
 STATE_TTL_SECONDS = 600
 MAX_TARGETS = 12
 MAX_RECEIVING = 3
+CAROUSEL_MIN = 2
+
+
+def carousel_max() -> int:
+    """Éléments d'un carrousel au plus, toutes plateformes (Threads : 20) ; chaque plateforme vérifie sa limite
+    (`carousel_max` de son adaptateur, Instagram : 10) dans _plan_targets."""
+    return max((a.carousel_max or 0 for a in platforms.ALL), default=0) or CAROUSEL_MIN
 
 state_store = SingleUseTokens("rl:igstate:", STATE_TTL_SECONDS)
 oauth_limiter = RateLimiter("rl:igoauth:", 20, 3600)
@@ -287,6 +295,10 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "youtube_daily_posts": settings.YOUTUBE_DAILY_POSTS,
         "instagram_caption_max": ig.CAPTION_MAX,
         "instagram_max_duration_sec": ig.MAX_DURATION_SEC,
+        # Photos, carrousels et stories Instagram (user story 48).
+        "instagram_image_max_bytes": ig.MAX_IMAGE_SIZE,
+        "instagram_carousel_max": ig.CAROUSEL_MAX,
+        "instagram_story_max_sec": ig.STORY_MAX_SEC,
         "threads": th.is_enabled(),
         "facebook": fb.is_enabled(),
         "threads_text_max": th.TEXT_MAX,
@@ -296,7 +308,8 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "facebook_description_max": fb.DESCRIPTION_MAX,
         "facebook_reel_max_sec": fb.REEL_MAX_SEC,
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
-        # Nature de publication -> plateformes qui l'acceptent (video, image, text, carousel).
+        # Nature de publication -> plateformes qui l'acceptent (video, image, text, carousel, story). Une app qui ne
+        # connaît pas une nature (story) l'ignore : elle ne la propose pas.
         "post_kinds": {k: list(v) for k, v in platforms.kind_platforms().items()},
         # Chiffres relevés par plateforme (les mêmes que GET /stats → metrics) : cartes du planning du site et de l'app.
         "stats_metrics": METRICS,
@@ -2103,8 +2116,9 @@ class PostIn(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     caption: str = Field(default="", max_length=5000)
     file_name: str = Field(default="", max_length=255)
-    # video (défaut) | image (Threads, Facebook) | text (Threads, Facebook : sans fichier) | carousel (Threads).
-    kind: Literal["video", "image", "text", "carousel"] = "video"
+    # video (défaut) | image (Instagram, Threads, Facebook) | text (Threads, Facebook : sans fichier) | carousel
+    # (Instagram : 2 à 10, Threads : 2 à 20 éléments) | story (Instagram : une photo, ou une vidéo de 3 à 60 s).
+    kind: Literal["video", "image", "text", "carousel", "story"] = "video"
     items: list[ItemIn] = Field(default_factory=list, max_length=20)
     # Vidéo envoyée depuis l'appareil (video_size) OU vidéo de la bibliothèque Drive (asset_id).
     video_size: int = Field(default=0, ge=0)
@@ -2317,7 +2331,7 @@ async def _account_by_slug(db: AsyncSession, tenant: Tenant, platform: str, slug
 
 async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: str, caption: str,
                         mime: Optional[str], duration: Optional[float], size: int, rights: Optional[str] = None,
-                        kind: str = POST_KIND_VIDEO) -> list:
+                        kind: str = POST_KIND_VIDEO, item_count: Optional[int] = None) -> list:
     """Règles communes des cibles (POST /posts et POST /posts/{id}/targets) : compte (slug ou id), publication
     possible, options normalisées, vidéo compatible si connue, heure. Tout est vérifié avant d'écrire."""
     seen = set()
@@ -2342,6 +2356,13 @@ async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: 
         if adapter.rights_refused(acc, rights):          # chaîne YouTube « domaine public seulement »
             raise _rights_refused(acc)
         options = cm.normalize_options(t.platform, acc, t.options, title, caption or "")
+        err = adapter.kind_refused(acc, kind, options)   # Instagram : routine, Reel d'essai, story
+        if err:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
+        if kind == POST_KIND_CAROUSEL and item_count is not None and adapter.carousel_max \
+                and not (CAROUSEL_MIN <= item_count <= adapter.carousel_max):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{adapter.label} : un carrousel compte de {CAROUSEL_MIN} "
+                                                             f"à {adapter.carousel_max} images ou vidéos.")
         if kind == POST_KIND_TEXT:                       # texte vide (Threads, Facebook)
             err = adapter.check_text_post(options)
             if err:
@@ -2369,13 +2390,15 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
         if asset.removed_at is not None:
             raise HTTPException(status.HTTP_409_CONFLICT, "Cette vidéo n'est plus dans le dossier Drive.")
     elif body.kind == POST_KIND_CAROUSEL:
-        if not (th.CAROUSEL_MIN <= len(body.items) <= th.CAROUSEL_MAX):
+        # Bornes larges ici (la plus grande des plateformes) ; celles de chaque plateforme dans _plan_targets.
+        if not (CAROUSEL_MIN <= len(body.items) <= carousel_max()):
             raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                                f"Un carrousel compte de {th.CAROUSEL_MIN} à {th.CAROUSEL_MAX} images ou vidéos.")
+                                f"Un carrousel compte de {CAROUSEL_MIN} à {carousel_max()} images ou vidéos.")
         body.video_size = sum(i.size for i in body.items)
     elif body.kind != POST_KIND_TEXT and body.video_size <= 0:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "Choisissez une image." if body.kind == POST_KIND_IMAGE else "Choisissez une vidéo.")
+                            {POST_KIND_IMAGE: "Choisissez une image.",
+                             POST_KIND_STORY: "Choisissez une photo ou une vidéo."}.get(body.kind, "Choisissez une vidéo."))
     if asset is not None and body.kind != POST_KIND_VIDEO:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Une vidéo de la bibliothèque se publie en vidéo.")
     if body.kind == POST_KIND_TEXT:
@@ -2391,7 +2414,7 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
         await _check_ref_free(db, tenant, ref)
     planned = await _plan_targets(db, tenant, body.targets, title, body.caption,
                                   asset.mime_type if asset else None, asset.duration_sec if asset else None, size,
-                                  body.rights, body.kind)
+                                  body.rights, body.kind, len(body.items) if body.kind == POST_KIND_CAROUSEL else None)
     if body.variant_of is not None:
         await _check_variant(db, tenant, body.variant_of, planned, illimite=await cm_features.has(db, user, "ig_trials_unlimited"))
     # Stockage : un Drive relié obligatoire ; la vidéo envoyée doit tenir dans le stockage choisi pour ses comptes.
@@ -2796,17 +2819,35 @@ async def _reject(db: AsyncSession, post: CmPost, message: str, http: int = 400)
 
 
 def _final_path(path: str, mime: Optional[str]) -> str:
-    ext = {"image/jpeg": ".jpg", "image/png": ".png"}.get(mime or "", ".mp4")
+    ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(mime or "", ".mp4")
     return path[:-5] + ext if path.endswith(".part") else path
 
 
 async def _check_file(db: AsyncSession, post: CmPost, path: str, size: int, kind: str, targets, tenant) -> tuple:
-    """(type MIME, durée) d'un fichier reçu, vérifié pour chaque compte ; sinon la publication est refusée."""
+    """(type MIME, durée) d'un fichier reçu, vérifié pour chaque compte ; sinon la publication est refusée.
+    Story : une photo ou une vidéo (reconnue à ses premiers octets), vérifiée par les règles de story."""
+    if kind == POST_KIND_STORY:
+        with open(path, "rb") as f:
+            k = cm.media_image_kind(f.read(16))
+        if k is not None:
+            mime, duration = f"image/{k}", None
+        else:
+            try:
+                video = probe(path)
+            except ProbeError as e:
+                await _reject(db, post, f"Fichier refusé : {e}.")
+            mime, duration = video.mime_type, video.duration_sec
+        for t in targets:
+            acc = await cm.get_account(db, tenant, t.platform, t.account_id)
+            err = cm.check_story_for(t.platform, acc, mime, duration, size)
+            if err:
+                await _reject(db, post, err)
+        return mime, duration
     if kind == POST_KIND_IMAGE:
         with open(path, "rb") as f:
-            k = cm.image_kind(f.read(16))
+            k = cm.media_image_kind(f.read(16))
         if k is None:
-            await _reject(db, post, "Image refusée : JPEG ou PNG seulement.")
+            await _reject(db, post, "Image refusée : JPEG, PNG ou WebP seulement.")
         mime = f"image/{k}"
         for t in targets:
             err = cm.check_image_for(t.platform, mime, size)
@@ -2834,7 +2875,13 @@ async def _check_carousel(db: AsyncSession, tenant, post: CmPost, targets) -> No
         if os.path.getsize(it["path"]) != it["size"]:
             await _reject(db, post, "Taille d'un fichier reçu incorrecte : relancez la publication.")
         with open(it["path"], "rb") as f:
-            is_image = cm.image_kind(f.read(16)) is not None
+            is_image = cm.media_image_kind(f.read(16)) is not None
+        if not is_image:
+            # Plusieurs photos (Facebook) : pas de vidéo parmi les éléments.
+            for t in targets:
+                a = platforms.find(t.platform)
+                if a is not None and not a.carousel_videos:
+                    await _reject(db, post, f"{a.label} : photos seulement dans un carrousel (pas de vidéo).")
         mime, duration = await _check_file(db, post, it["path"], it["size"],
                                            POST_KIND_IMAGE if is_image else POST_KIND_VIDEO, targets, tenant)
         final = _final_path(it["path"], mime)
@@ -2931,7 +2978,8 @@ async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: As
     planned = await _plan_targets(db, tenant, wanted, post.title, post.caption or "",
                                   post.mime_type or (asset.mime_type if asset else None),
                                   post.duration_sec or (asset.duration_sec if asset else None), post.video_size or 0,
-                                  post.rights, post.kind or POST_KIND_VIDEO)
+                                  post.rights, post.kind or POST_KIND_VIDEO,
+                                  len(post.items or []) if post.kind == POST_KIND_CAROUSEL else None)
     now = utcnow()
     ready = post.status == POST_READY and post.draft_at is None      # brouillon : la cible ajoutée attend aussi
     added = []
@@ -3100,8 +3148,9 @@ async def _thumbnail_file(db: AsyncSession, post: CmPost, targets: list[CmTarget
     (extraite par ffmpeg, gardée une heure sur le serveur). None : miniature choisie par la plateforme."""
     if post.cover_path and os.path.exists(post.cover_path):
         return post.cover_path
-    # Image (Threads, Facebook) : l'image elle-même ; carrousel : sa première image.
-    if post.kind == POST_KIND_IMAGE and post.media_path and os.path.exists(post.media_path):
+    # Image (Instagram, Threads, Facebook) ou story en photo : l'image elle-même ; carrousel : sa première image.
+    if (post.kind == POST_KIND_IMAGE or post.kind == POST_KIND_STORY and (post.mime_type or "").startswith("image/")) \
+            and post.media_path and os.path.exists(post.media_path):
         return post.media_path
     if post.kind == POST_KIND_CAROUSEL:
         first = next((it for it in post.items or [] if (it.get("mime") or "").startswith("image/")
@@ -3501,11 +3550,14 @@ async def retry_target(target_id: int, body: RetryIn = RetryIn(), db: AsyncSessi
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status != T_FAILED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Seule une publication en échec peut être relancée.")
-    if post.status != POST_READY or not (post.media_path or post.asset_id or (post.archive or {}).get("video_id")):
+    if post.status != POST_READY or not (post.media_path or post.asset_id or (post.archive or {}).get("video_id")
+                                         or cm.item_paths(post)):
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")
     acc = await cm.get_account(db, tenant, t.platform, t.account_id)
     if not cm.can_publish(t.platform, acc):
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte doit d'abord être reconnecté.")
+    if "children" in (t.options or {}):          # carrousel : éléments renvoyés au nouvel essai
+        t.options = {k: v for k, v in t.options.items() if k != "children"}
     t.status = T_SCHEDULED
     t.scheduled_at = cm.check_schedule(body.scheduled_at)
     t.fail_reason = t.error_message = t.notice = None

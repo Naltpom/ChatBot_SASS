@@ -6,8 +6,9 @@
 // Ajouter une plateforme côté front : une entrée dans DEFS (l'ordre du tableau est l'ordre affiché partout),
 // puis une entrée dans chacun des deux registres de projet.
 
-/** Nature d'une publication : vidéo, image, texte, carrousel. */
-export type PostKind = 'video' | 'image' | 'text' | 'carousel'
+/** Nature d'une publication : vidéo, image, texte, carrousel, story (Instagram : une photo ou une vidéo de 3 à
+ *  60 s). Une nature inconnue de ce front (serveur plus récent) est ignorée : jamais proposée. */
+export type PostKind = 'video' | 'image' | 'text' | 'carousel' | 'story'
 /** Option d'une cible qui porte son texte propre (légende, titre, texte, description). */
 export type TextKey = 'caption' | 'title' | 'text' | 'description'
 /** Chiffre relevé par les API officielles (GET /api/cm/stats → metrics ; `followers` : du compte, les autres : par

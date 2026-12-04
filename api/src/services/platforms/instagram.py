@@ -1,4 +1,10 @@
-"""Adaptateur Instagram (Reels) : ce qui distingue Instagram des autres plateformes de Chapote CM.
+"""Adaptateur Instagram (Reels, photos, carrousels, stories) : ce qui distingue Instagram des autres plateformes de
+Chapote CM.
+
+Natures (user story 48) : video (Reel), image (photo du fil), carousel (2 à 10 photos et vidéos : un conteneur par
+élément, puis le conteneur CAROUSEL créé par le suivi quand ils sont tous prêts, comme Threads), story (photo, ou
+vidéo de 3 à 60 s ; ni légende ni sticker par l'API). Les images sont converties en JPEG avant l'envoi
+(cm_service.ensure_jpeg_media). Photos, carrousels et stories demandent la connexion officielle (pas la routine).
 
 Deux modes de compte : API officielle (IG_MODE_API) et « routine » (IG_MODE_ROUTINE, compte géré par l'outil
 de bureau, sans jeton : publication, chiffres, commentaires et actions passent par la routine).
@@ -40,11 +46,16 @@ from src.core.time import utcnow
 from src.models.cm import (
     IG_MODE_API,
     IG_MODE_ROUTINE,
+    POST_KIND_CAROUSEL,
+    POST_KIND_IMAGE,
+    POST_KIND_STORY,
+    POST_KIND_VIDEO,
     T_AWAITING_ROUTINE,
     T_CANCELLED,
     T_PUBLISHED,
     T_PUBLISHING,
     CmAccountStat,
+    CmPost,
     CmTarget,
     CmVideo,
     InstagramAccount,
@@ -101,10 +112,14 @@ async def _instagram_history(db, acc: InstagramAccount, token: str, media: list[
     await db.commit()
 
 
-async def _already_online(token: str, acc, t) -> bool:
+async def _already_online(token: str, acc, t, kind: Optional[str] = POST_KIND_VIDEO) -> bool:
     """Instagram a répondu par une erreur mais le Reel est peut-être en ligne quand même (cas
-    connu) : on le cherche parmi les dernières publications (même légende, publiée depuis l'envoi)."""
+    connu) : on le cherche parmi les dernières publications (même légende, publiée depuis l'envoi).
+    Photo : media_type IMAGE ; carrousel : CAROUSEL_ALBUM. Story : jamais (absente de /media, et sans légende)."""
     from src.services import cm_service as cm
+    kind = kind or POST_KIND_VIDEO
+    if kind == POST_KIND_STORY:
+        return False
     caption = ((t.options or {}).get("caption") or "").strip()
     since = (t.updated_at or utcnow()) - timedelta(minutes=30)
     try:
@@ -113,15 +128,46 @@ async def _already_online(token: str, acc, t) -> bool:
         return False
     for m in items:
         when = cm._parse_time(m.get("timestamp"))
-        if (m.get("caption") or "").strip() == caption and when and when >= since \
-                and (m.get("media_product_type") in (None, "REELS") or m.get("media_type") == "VIDEO"):
+        if kind == POST_KIND_IMAGE:
+            same_kind = m.get("media_type") == "IMAGE"
+        elif kind == POST_KIND_CAROUSEL:
+            same_kind = m.get("media_type") == "CAROUSEL_ALBUM"
+        else:
+            same_kind = m.get("media_product_type") in (None, "REELS") or m.get("media_type") == "VIDEO"
+        if (m.get("caption") or "").strip() == caption and when and when >= since and same_kind:
             t.external_id = m.get("id")
             t.url = m.get("permalink")
             return True
     return False
 
 
-DM_WINDOW_MESSAGE = "Instagram n'autorise une réponse que dans les 24 h qui suivent le dernier message de la personne."
+def _media_error(kind: Optional[str]) -> str:
+    """Message d'un conteneur refusé : la vidéo d'un Reel, sinon le fichier (photo, carrousel, story)."""
+    return ig.ERROR_MESSAGES["container_error" if (kind or POST_KIND_VIDEO) == POST_KIND_VIDEO else "media_error"]
+
+
+async def _instagram_carousel(db, t, acc, now) -> None:
+    """Carrousel : quand tous les éléments sont prêts (FINISHED), création du conteneur CAROUSEL avec la légende
+    (suivi ensuite comme un Reel : publié quand il est prêt). Repris de platforms/threads._threads_carousel."""
+    from src.services import cm_jobs
+    o = t.options or {}
+    token = await ig.valid_token(db, acc)
+    states = [(await ig.container_status(token, c)) for c in o.get("children") or []]
+    bad_state = next((st for st in states if st.get("status_code") in ("ERROR", "EXPIRED")), None)
+    if bad_state is not None:
+        cm_jobs.fail_target(t, "container_error", ig.ERROR_MESSAGES["media_error"]
+                            + (f" ({bad_state.get('status')})" if bad_state.get("status") else ""))
+        return
+    if not all(st.get("status_code") == "FINISHED" for st in states):
+        if now - t.updated_at > cm_jobs.CONTAINER_TIMEOUT:
+            cm_jobs.fail_target(t, "container_timeout", ig.ERROR_MESSAGES["container_timeout"])
+        return
+    t.ig_container_id = await ig.create_media_container(
+        token, acc.ig_user_id, media_type="CAROUSEL", children=list(o["children"]), caption=o.get("caption") or "",
+        collaborators=o.get("collaborators") or None)
+
+
+DM_WINDOW_MESSAGE ="Instagram n'autorise une réponse que dans les 24 h qui suivent le dernier message de la personne."
 
 
 def window_closed() -> HTTPException:
@@ -208,7 +254,8 @@ class Adapter(PlatformAdapter):
     name_cols = ("username", "name", "ig_user_id")
     model = InstagramAccount
     service = ig
-    kinds = ("video",)
+    kinds = ("video", "image", "carousel", "story")
+    carousel_max = ig.CAROUSEL_MAX
     error_name = "InstagramError"
 
     health_key = "instagram_api"
@@ -315,6 +362,71 @@ class Adapter(PlatformAdapter):
             return "Instagram : vidéo trop volumineuse (300 Mo maximum)."
         return None
 
+    def check_image(self, mime: Optional[str], size: int) -> Optional[str]:
+        # Photo du fil, image d'un carrousel ou d'une story : JPEG (PNG et WebP convertis avant l'envoi), 8 Mo.
+        if mime not in ig.IMAGE_MIME:
+            return "Instagram : image au format JPEG, PNG ou WebP seulement."
+        if size > ig.MAX_IMAGE_SIZE:
+            return "Instagram : image trop lourde (8 Mo maximum)."
+        return None
+
+    def image_max_bytes(self) -> Optional[int]:
+        return ig.MAX_IMAGE_SIZE
+
+    def check_story(self, acc, mime: Optional[str], duration: Optional[float], size: int) -> Optional[str]:
+        if (mime or "").startswith("image/"):
+            return self.check_image(mime, size)
+        if mime not in ig.ALLOWED_MIME:
+            return "Instagram : format de story non pris en charge (photo, ou vidéo MP4 ou MOV)."
+        if duration is None or duration < ig.STORY_MIN_SEC or duration > ig.STORY_MAX_SEC:
+            return f"Instagram : une story vidéo dure de {ig.STORY_MIN_SEC} à {ig.STORY_MAX_SEC} s."
+        if size > ig.STORY_MAX_VIDEO_SIZE:
+            return "Instagram : vidéo de story trop volumineuse (100 Mo maximum)."
+        return None
+
+    def kind_refused(self, acc, kind: str, options: dict) -> Optional[str]:
+        """Photos, carrousels et stories : connexion officielle seulement (la routine ne publie que des Reels) ;
+        Reel d'essai : vidéo seulement ; story : ni collaborateurs (refusés par Instagram)."""
+        if kind == POST_KIND_VIDEO:
+            return None
+        if getattr(acc, "mode", None) != IG_MODE_API:
+            return ("Instagram : les photos, carrousels et stories demandent un compte connecté officiellement "
+                    "(pas la routine).")
+        o = options or {}
+        if o.get("trial"):
+            return "Instagram : seul un Reel peut être un Reel d'essai."
+        if kind == POST_KIND_STORY and o.get("collaborators"):
+            return "Instagram : pas de collaborateurs sur une story."
+        return None
+
+    async def _send_media(self, db, t, post, token: str, acc, o: dict) -> Optional[str]:
+        """Photo, carrousel ou story (images converties en JPEG d'abord) : conteneur créé, rendu ; carrousel :
+        conteneurs des éléments rangés dans les options (`children`), le CAROUSEL est créé par le suivi (None)."""
+        from src.services import cm_service as cm
+        try:
+            await cm.ensure_jpeg_media(db, post)
+        except Exception as e:
+            _jobs_logger.info("cm : image de la publication %s non convertie en JPEG (%s)", post.id, type(e).__name__)
+            raise Fail("invalid_image", "Instagram : image illisible, impossible de la convertir en JPEG.")
+        if post.kind == POST_KIND_CAROUSEL:
+            children = []
+            for i, it in enumerate(post.items or []):
+                image = (it.get("mime") or "").startswith("image/")
+                url = cm.media_url(t, it.get("mime"), i)
+                children.append(await ig.create_media_container(
+                    token, acc.ig_user_id, carousel_item=True, media_type=None if image else "VIDEO",
+                    image_url=url if image else None, video_url=None if image else url))
+            t.options = {**o, "children": children}
+            return None
+        image = (post.mime_type or "").startswith("image/")
+        url = cm.media_url(t, post.mime_type)
+        if post.kind == POST_KIND_STORY:
+            return await ig.create_media_container(token, acc.ig_user_id, media_type="STORIES",
+                                                   image_url=url if image else None,
+                                                   video_url=None if image else url)
+        return await ig.create_media_container(token, acc.ig_user_id, image_url=url, caption=o.get("caption") or "",
+                                               collaborators=o.get("collaborators") or None)
+
     async def dispatch(self, db, t, post) -> None:
         """Ancien cm_jobs._dispatch_instagram : compte testé AVANT `is_enabled` ; routine -> « à publier par la
         routine » avant tout ; conteneur créé avec le lien signé (Meta télécharge la vidéo), publié au suivi."""
@@ -323,6 +435,10 @@ class Adapter(PlatformAdapter):
         acc = await db.get(InstagramAccount, t.account_id)
         if acc is None or acc.revoked_at is not None:
             raise Fail("account_removed", "Ce compte Instagram a été déconnecté.")
+        kind = post.kind or POST_KIND_VIDEO
+        if acc.mode != IG_MODE_API and kind != POST_KIND_VIDEO:
+            # Compte passé à la routine après la programmation : elle ne publie que des Reels.
+            raise Fail("routine_kind", self.kind_refused(acc, kind, {}))
         if acc.mode != IG_MODE_API:
             t.status = T_AWAITING_ROUTINE
             await db.commit()
@@ -346,6 +462,18 @@ class Adapter(PlatformAdapter):
             # Le conteneur est créé avec le lien signé : Meta télécharge la vidéo.
             t.status = T_PUBLISHING
             await db.commit()
+            if kind != POST_KIND_VIDEO:
+                container = await self._send_media(db, t, post, token, acc, o)
+                if container is None:          # carrousel : éléments envoyés, CAROUSEL créé par le suivi
+                    if t.notice and "Nouvel essai automatique" in t.notice:
+                        t.notice = None
+                    await db.commit()
+                    return
+                t.ig_container_id = container
+                if t.notice and "Nouvel essai automatique" in t.notice:
+                    t.notice = None
+                await db.commit()
+                return
             await cm_library.ensure_cover(db, post)
             await cm.ensure_jpeg_cover(db, post)          # Instagram n'accepte que le JPEG pour cover_url
             cover = cm.cover_url(t) if post.cover_path and os.path.exists(post.cover_path) else None
@@ -371,6 +499,26 @@ class Adapter(PlatformAdapter):
         """Ancien cm_jobs._follow_instagram (sans commit : follow_target commite après). Le NameError latent
         sur `token` (InstagramError levée par valid_token puis `_already_online(token, …)`) est conservé."""
         from src.services import cm_jobs
+        kind = (post.kind if post is not None else None) or POST_KIND_VIDEO
+        if not t.ig_container_id and (t.options or {}).get("children"):
+            # Carrousel : éléments envoyés, conteneur CAROUSEL créé quand ils sont tous prêts.
+            acc = await db.get(InstagramAccount, t.account_id)
+            if acc is None or acc.revoked_at is not None:
+                cm_jobs.fail_target(t, "account_removed", "Ce compte Instagram a été déconnecté.")
+                return
+            try:
+                await _instagram_carousel(db, t, acc, now)
+            except ig.ReconnectRequired:
+                cm_jobs.fail_target(t, "reconnect_required", ig.ERROR_MESSAGES["invalid_token"])
+            except ig.InstagramError as e:
+                if e.code == "invalid_token":
+                    acc.needs_reconnect = True
+                    cm_jobs.fail_target(t, e.code, e.describe())
+                elif not e.transient and e.code != "network":
+                    cm_jobs.fail_target(t, e.code, e.describe())
+                else:
+                    _jobs_logger.info("cm : carrousel Instagram de la cible %s en attente (%s)", t.id, e.log_ref())
+            return
         if not t.ig_container_id:
             if now - t.updated_at > cm_jobs.DISPATCHING_TIMEOUT:
                 cm_jobs.fail_target(t, "container_missing", "L'envoi à Instagram a été interrompu. Réessayez.")
@@ -394,10 +542,10 @@ class Adapter(PlatformAdapter):
             elif code == "PUBLISHED":
                 await cm_jobs._record_published(db, t, post)
             elif code == "ERROR":
-                if await _already_online(token, acc, t):
+                if await _already_online(token, acc, t, kind):
                     await cm_jobs._record_published(db, t, post)
                     return
-                cm_jobs.fail_target(t, "container_error", ig.ERROR_MESSAGES["container_error"]
+                cm_jobs.fail_target(t, "container_error", _media_error(kind)
                                     + (f" ({st.get('status')})" if st.get("status") else ""))
             elif code == "EXPIRED":
                 cm_jobs.fail_target(t, "container_expired", ig.ERROR_MESSAGES["container_expired"])
@@ -410,12 +558,12 @@ class Adapter(PlatformAdapter):
                 acc.needs_reconnect = True
                 cm_jobs.fail_target(t, e.code, e.describe())
             elif e.code in ("publish_limit",):
-                if await _already_online(token, acc, t):
+                if await _already_online(token, acc, t, kind):
                     await cm_jobs._record_published(db, t, post)
                     return
                 cm_jobs.fail_target(t, e.code, e.describe())
             else:
-                if await _already_online(token, acc, t):
+                if await _already_online(token, acc, t, kind):
                     await cm_jobs._record_published(db, t, post)
                     return
                 _jobs_logger.info("cm : suivi Instagram de la cible %s en attente (%s)", t.id, e.log_ref())
@@ -446,9 +594,12 @@ class Adapter(PlatformAdapter):
             await db.execute(delete(CmVideo).where(CmVideo.platform == "instagram", CmVideo.account_id == acc.id,
                                                    CmVideo.external_id.not_in(live)))
             # Publications de Chapote supprimées depuis Instagram : retirées du calendrier (historique gardé).
+            # Stories : jamais dans /media (et effacées au bout de 24 h) : elles restent publiées.
+            stories = select(CmPost.id).where(CmPost.kind == POST_KIND_STORY)
             await db.execute(update(CmTarget).where(
                 CmTarget.platform == "instagram", CmTarget.account_id == acc.id, CmTarget.status == T_PUBLISHED,
-                CmTarget.external_id.is_not(None), CmTarget.external_id.not_in(live))
+                CmTarget.external_id.is_not(None), CmTarget.external_id.not_in(live),
+                CmTarget.post_id.not_in(stories))
                 .values(status=T_CANCELLED, notice="Supprimée sur Instagram."))
         # Vues (insights) : une requête par Reel, donc par tournées. D'abord ceux qui n'ont encore aucun
         # chiffre, puis les 15 plus récents, puis ceux dont le relevé est le plus ancien.

@@ -14,6 +14,12 @@ Contrats Meta (https://developers.facebook.com/docs/instagram-platform/) :
   PUBLIQUE que Meta télécharge), suivi du conteneur (status_code IN_PROGRESS ->
   FINISHED | ERROR | EXPIRED), puis POST /{ig-user-id}/media_publish.
   100 publications par 24 h et par compte.
+- Photo : même chemin avec image_url (JPEG seulement, 8 Mo). Carrousel : un
+  conteneur par élément (is_carousel_item=true, image_url, ou media_type=VIDEO +
+  video_url), chacun attendu jusqu'à FINISHED, puis media_type=CAROUSEL avec
+  children (ids séparés par des virgules) et caption ; un carrousel compte pour une
+  seule publication. Story : media_type=STORIES avec image_url ou video_url (vidéo
+  de 3 à 60 s, 100 Mo), sans légende ni sticker (lien, sondage, lieu) par l'API.
 - Erreurs : {"error": {message, type, code, error_subcode, fbtrace_id}} ;
   code 190 = jeton invalide (à reconnecter) ; 4, 17, 32, 613 = trop de requêtes.
 - Désautorisation / suppression des données : `signed_request` signé
@@ -87,6 +93,17 @@ MAX_VIDEO_SIZE = 300 * 1024 * 1024
 ALLOWED_MIME = {"video/mp4", "video/quicktime"}
 CAPTION_MAX = 2200
 HASHTAGS_MAX = 30
+# Photo (et image d'un carrousel ou d'une story) : Instagram n'accepte que le JPEG, 8 Mo au plus. PNG et WebP sont
+# reçus puis convertis en JPEG par Chapote avant l'envoi (cm_service.ensure_jpeg_media).
+IMAGE_MIME = {"image/jpeg", "image/png", "image/webp"}
+MAX_IMAGE_SIZE = 8 * 1024 * 1024
+# Carrousel : 2 à 10 éléments (photos et vidéos mélangées ; les Reels n'en sont pas). La documentation récente de
+# Meta parle de 20 : on garde 10, la limite sûre retenue pour cm (user story 48).
+CAROUSEL_MIN, CAROUSEL_MAX = 2, 10
+# Story vidéo : 3 à 60 s, 100 Mo au plus.
+STORY_MIN_SEC = 3
+STORY_MAX_SEC = 60
+STORY_MAX_VIDEO_SIZE = 100 * 1024 * 1024
 # Reel d'essai : partagé aux abonnés automatiquement s'il marche, ou à la main dans l'app Instagram.
 TRIAL_STRATEGY = {"auto": "SS_PERFORMANCE", "manual": "MANUAL"}
 MENTIONS_MAX = 20
@@ -103,6 +120,8 @@ ERROR_MESSAGES = {
     "not_professional": "Ce compte Instagram n'est pas un compte professionnel (Créateur ou Entreprise). Passez-le en compte professionnel dans l'app Instagram, puis reconnectez-le.",
     "publish_limit": "Ce compte a atteint la limite de 100 publications par 24 h.",
     "container_error": "Instagram n'a pas pu traiter la vidéo (format, durée ou dimensions refusés).",
+    # Photo, carrousel, story : le fichier n'est pas forcément une vidéo.
+    "media_error": "Instagram n'a pas pu traiter le fichier (format, durée, dimensions ou proportions refusés).",
     "container_expired": "Instagram a abandonné le traitement de la vidéo. Relancez la publication.",
     "container_timeout": "Instagram n'a pas fini de traiter la vidéo dans l'heure. Relancez la publication.",
     "scope_missing": "Chapote n'a pas reçu l'autorisation de publier sur ce compte : reconnectez-le en acceptant toutes les autorisations.",
@@ -337,6 +356,36 @@ async def create_reel_container(token: str, ig_user_id: str, video_url: str, cap
         data["cover_url"] = cover_url              # image personnalisée (prioritaire sur thumb_offset)
     elif thumb_offset_ms is not None:
         data["thumb_offset"] = str(int(thumb_offset_ms))
+    body = await _request("POST", _graph(f"/{ig_user_id}/media"), token=token, data=data)
+    if not body.get("id"):
+        raise InstagramError("invalid_response", "Identifiant de conteneur absent")
+    return str(body["id"])
+
+
+async def create_media_container(token: str, ig_user_id: str, *, media_type: Optional[str] = None,
+                                 image_url: Optional[str] = None, video_url: Optional[str] = None,
+                                 caption: Optional[str] = None, carousel_item: bool = False,
+                                 children: Optional[list[str]] = None,
+                                 collaborators: Optional[list] = None) -> str:
+    """Conteneur d'une photo (image_url), d'un élément de carrousel (carousel_item ; vidéo : media_type=VIDEO),
+    d'un carrousel (media_type=CAROUSEL + children) ou d'une story (media_type=STORIES + image_url ou video_url).
+    Ni légende ni collaborateurs sur un élément de carrousel ou une story (Instagram ne les prend pas)."""
+    data: dict = {}
+    if media_type:
+        data["media_type"] = media_type
+    if carousel_item:
+        data["is_carousel_item"] = "true"
+    if image_url:
+        data["image_url"] = image_url
+    if video_url:
+        data["video_url"] = video_url
+    if children:
+        data["children"] = ",".join(children)
+    if not carousel_item and media_type != "STORIES":
+        if caption is not None:
+            data["caption"] = caption
+        if collaborators:
+            data["collaborators"] = json.dumps(list(collaborators)[:3])
     body = await _request("POST", _graph(f"/{ig_user_id}/media"), token=token, data=data)
     if not body.get("id"):
         raise InstagramError("invalid_response", "Identifiant de conteneur absent")

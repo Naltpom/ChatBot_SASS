@@ -1,6 +1,7 @@
 """Adaptateur Pages Facebook : ce qui distingue les Pages Facebook des autres plateformes de Chapote CM.
 
-Textes (+ lien), photos et vidéos (Reel ou vidéo classique) publiés sur une Page ; commentaires de la Page (lire,
+Textes (+ lien), photos, posts à plusieurs photos (kind « carousel », 2 à 10 photos), stories (photo, ou vidéo de 3 à
+60 s) et vidéos (Reel ou vidéo classique) publiés sur une Page ; commentaires de la Page (lire,
 répondre, masquer, réponse privée Messenger) ; messages Messenger ; rappels Meta (désautorisation, suppression des
 données) vérifiés avec la clé de l'app Facebook (META_APP_SECRET, via fb.parse_signed_request), jamais celle d'une
 autre app. Jetons de Page : sans expiration (pas de rafraîchissement planifié).
@@ -28,7 +29,14 @@ from typing import Any, Optional
 from fastapi import HTTPException, status
 
 from src.core.config import settings
-from src.models.cm import POST_KIND_IMAGE, POST_KIND_TEXT, T_PUBLISHING, FacebookPage
+from src.models.cm import (
+    POST_KIND_CAROUSEL,
+    POST_KIND_IMAGE,
+    POST_KIND_STORY,
+    POST_KIND_TEXT,
+    T_PUBLISHING,
+    FacebookPage,
+)
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services.platforms.base import Fail, PlatformAdapter, _link, _slugify, _with_hashtags, bad, meta_fail
@@ -48,7 +56,8 @@ def _fb_item(c: dict) -> dict:
 
 
 async def _publish_facebook_now(db, t, post, acc: FacebookPage) -> None:
-    """Texte (+ lien) ou photo sur une Page : publiés en un appel (pas de traitement à suivre)."""
+    """Texte (+ lien), photo, plusieurs photos ou story photo sur une Page : publiés tout de suite (pas de traitement
+    à suivre). Plusieurs photos et story : photos envoyées d'abord sans être publiées (published=false)."""
     from src.services import cm_jobs
     from src.services import cm_service as cm
     o = t.options or {}
@@ -58,6 +67,13 @@ async def _publish_facebook_now(db, t, post, acc: FacebookPage) -> None:
         await db.commit()
         if post.kind == POST_KIND_TEXT:
             t.external_id = await fb.publish_feed(token, acc.page_id, o.get("description") or "", o.get("link"))
+        elif post.kind == POST_KIND_CAROUSEL:
+            ids = [await fb.upload_unpublished_photo(token, acc.page_id, cm.media_url(t, it.get("mime"), i))
+                   for i, it in enumerate(post.items or [])]
+            t.external_id = await fb.publish_photos(token, acc.page_id, ids, o.get("description") or "")
+        elif post.kind == POST_KIND_STORY:
+            photo = await fb.upload_unpublished_photo(token, acc.page_id, cm.media_url(t, post.mime_type))
+            t.external_id = await fb.publish_photo_story(token, acc.page_id, photo)
         else:
             body = await fb.publish_photo(token, acc.page_id, cm.media_url(t, post.mime_type), o.get("description") or "")
             t.external_id = str(body.get("post_id") or body["id"])
@@ -82,7 +98,9 @@ class Adapter(PlatformAdapter):
     name_cols = ("name", "username", "page_id")
     model = FacebookPage
     service = fb
-    kinds = ("video", "image", "text")
+    kinds = ("video", "image", "text", "carousel", "story")
+    carousel_max = fb.CAROUSEL_MAX
+    carousel_videos = False          # plusieurs photos seulement
     error_name = "FacebookError"
 
     oauth_state_scope = "facebook_oauth"
@@ -162,6 +180,17 @@ class Adapter(PlatformAdapter):
     def image_max_bytes(self) -> Optional[int]:
         return fb.MAX_IMAGE_SIZE
 
+    def check_story(self, acc, mime: Optional[str], duration: Optional[float], size: int) -> Optional[str]:
+        if (mime or "").startswith("image/"):
+            return self.check_image(mime, size)
+        if mime not in fb.ALLOWED_MIME:
+            return "Facebook : format de story non pris en charge (photo, ou vidéo MP4 ou MOV)."
+        if duration is None or duration < fb.STORY_MIN_SEC or duration > fb.STORY_MAX_SEC:
+            return f"Facebook : une story vidéo dure de {fb.STORY_MIN_SEC} à {fb.STORY_MAX_SEC} s."
+        if size > fb.MAX_VIDEO_SIZE:
+            return "Facebook : vidéo trop volumineuse (1 Go maximum)."
+        return None
+
     def check_text_post(self, options: dict) -> Optional[str]:
         # routers/cm._plan_targets (publication de nature « text ») : options déjà normalisées.
         if not (options.get("description") or options.get("link")):
@@ -180,8 +209,13 @@ class Adapter(PlatformAdapter):
         if not fb.can_publish(acc):
             raise Fail("scope_missing", fb.ERROR_MESSAGES["scope_missing"])
         o = t.options or {}
-        if post.kind in (POST_KIND_TEXT, POST_KIND_IMAGE):
+        story_video = post.kind == POST_KIND_STORY and not (post.mime_type or "").startswith("image/")
+        if post.kind in (POST_KIND_TEXT, POST_KIND_IMAGE, POST_KIND_CAROUSEL) or (
+                post.kind == POST_KIND_STORY and not story_video):
             await _publish_facebook_now(db, t, post, acc)
+            return
+        if story_video:
+            await self._send_video_story(db, t, post, acc)
             return
         fmt = fb.pick_format(o.get("format"), post.duration_sec)
         if fmt == "reel" and not fb.reel_ok(post.duration_sec):
@@ -207,6 +241,30 @@ class Adapter(PlatformAdapter):
             raise Fail("reconnect_required", fb.ERROR_MESSAGES["invalid_token"])
         except fb.FacebookError as e:
             _jobs_logger.info("cm : envoi Facebook de la cible %s refusé (%s)", t.id, e.log_ref())
+            raise meta_fail("facebook", acc.id, e)
+        if t.notice and "Nouvel essai automatique" in t.notice:
+            t.notice = None
+        await db.commit()
+
+    async def _send_video_story(self, db, t, post, acc) -> None:
+        """Story vidéo (Page Stories API) : session d'envoi, vidéo téléchargée par Meta (lien signé), publication ;
+        le traitement est suivi par `follow` (comme un Reel)."""
+        from src.services import cm_service as cm
+        o = t.options or {}
+        try:
+            token = await fb.valid_token(db, acc)
+            t.status = T_PUBLISHING
+            t.options = {**o, "published_as": "story"}
+            await db.commit()
+            video_id, upload_url = await fb.start_video_story(token, acc.page_id)
+            t.ig_container_id = video_id
+            await db.commit()
+            await fb.upload_reel_from_url(token, video_id, cm.media_url(t, post.mime_type), upload_url)
+            await fb.finish_video_story(token, acc.page_id, video_id)
+        except fb.ReconnectRequired:
+            raise Fail("reconnect_required", fb.ERROR_MESSAGES["invalid_token"])
+        except fb.FacebookError as e:
+            _jobs_logger.info("cm : story Facebook de la cible %s refusée (%s)", t.id, e.log_ref())
             raise meta_fail("facebook", acc.id, e)
         if t.notice and "Nouvel essai automatique" in t.notice:
             t.notice = None

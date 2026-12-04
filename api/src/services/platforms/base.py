@@ -166,7 +166,7 @@ def meta_fail(platform: str, acc_id: int, e) -> Exception:
 # --------------------------------------------------------------------------
 
 # Natures de publication connues (= models.cm.POST_KINDS, répété ici pour ne pas importer les modèles).
-KNOWN_KINDS = ("video", "image", "text", "carousel")
+KNOWN_KINDS = ("video", "image", "text", "carousel", "story")
 
 INBOX_SYNC_EVERY = timedelta(minutes=15)   # = cm_inbox.SYNC_EVERY
 
@@ -191,6 +191,10 @@ class PlatformAdapter(ABC):
     model: ClassVar[type] = None             # classe SQLAlchemy du compte (cm_service.MODELS)
     service: ClassVar[ModuleType] = None     # module client (cm_service.SERVICES) : alias de module, appelé par attribut
     kinds: ClassVar[tuple[str, ...]] = ("video",)  # natures acceptées (models.cm.KIND_PLATFORMS), parmi KNOWN_KINDS
+    # Carrousel (kind « carousel ») : nombre d'éléments au plus (None : pas de carrousel), et vidéos acceptées parmi
+    # les éléments (False : photos seulement).
+    carousel_max: ClassVar[Optional[int]] = None
+    carousel_videos: ClassVar[bool] = True
     error_name: ClassVar[str] = ""           # nom de l'exception de base du client : "TikTokError", "InstagramError"…
 
     # ---- Drapeaux et textes (valeurs par défaut = cas le plus courant) ------------------------------------
@@ -328,6 +332,16 @@ class PlatformAdapter(ABC):
         """Taille maximale d'une image (routers/cm._plan_targets). Défaut : None (pas d'image ; ce contrôle
         n'est jamais atteint car check_kind refuse l'image avant). Le garde `kind == POST_KIND_IMAGE and size`
         reste dans le routeur ; au-delà, le message est celui de `check_image("image/jpeg", size)`."""
+        return None
+
+    def check_story(self, acc, mime: Optional[str], duration: Optional[float], size: int) -> Optional[str]:
+        """Message d'erreur pour le fichier d'une story (image si `mime` commence par « image/ », sinon vidéo de
+        `duration` secondes), sinon None. Défaut : stories non prises en charge (check_kind les refuse avant)."""
+        return f"{self.label} : publication de stories non prise en charge."
+
+    def kind_refused(self, acc, kind: str, options: dict) -> Optional[str]:
+        """Message d'erreur quand ce compte ne peut pas publier cette nature avec ces options (déjà normalisées),
+        sinon None (routers/cm._plan_targets, après check_kind). Défaut : rien de plus que `kinds`."""
         return None
 
     def check_text_post(self, options: dict) -> Optional[str]:

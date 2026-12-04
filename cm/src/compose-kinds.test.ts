@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { availableKinds, facebookFormat, isImageFile, kindAccepts, linkOk, mediaProblems, threadsLength, topicOk } from './compose-kinds.ts'
+import { accountAccepts, availableKinds, facebookFormat, isImageFile, isWebpFile, kindAccepts, linkOk, mediaProblems, storyDurationOk, threadsLength, topicOk } from './compose-kinds.ts'
 
 const KINDS = { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] }
 const LIMITS = { imageMax: 10 * 2 ** 20, carouselMax: 20, carouselImageMax: 8 * 2 ** 20 }
@@ -55,4 +55,32 @@ test('Facebook : Reel de 3 à 90 s en automatique, sinon vidéo', () => {
   assert.equal(facebookFormat('auto', 120), 'video')
   assert.equal(facebookFormat('auto', null), null)
   assert.equal(facebookFormat('video', 30), 'video')
+})
+
+// Instagram : photo, carrousel et story (user story 48).
+const KINDS_IG = { ...KINDS, image: ['instagram', 'threads', 'facebook'], carousel: ['instagram', 'threads'], story: ['instagram'] }
+
+test('Instagram : photo, carrousel et story annoncés par /config ; la routine garde le Reel seulement', () => {
+  assert.deepEqual(availableKinds(KINDS_IG, ['instagram']), ['video', 'image', 'carousel', 'story'])
+  assert.deepEqual(availableKinds(KINDS_IG, ['tiktok', 'youtube']), ['video'])
+  // Serveur plus ancien (post_kinds sans story) : jamais proposée.
+  assert.deepEqual(availableKinds(KINDS, ['instagram', 'threads']), ['video', 'image', 'text', 'carousel'])
+  assert.equal(accountAccepts(KINDS_IG, 'story', { platform: 'instagram', mode: 'api' }), true)
+  assert.equal(accountAccepts(KINDS_IG, 'story', { platform: 'instagram', mode: 'routine' }), false)
+  assert.equal(accountAccepts(KINDS_IG, 'video', { platform: 'instagram', mode: 'routine' }), true)
+  assert.equal(accountAccepts(KINDS_IG, 'story', { platform: 'threads' }), false)
+  assert.deepEqual(availableKinds(KINDS_IG, [{ platform: 'instagram', mode: 'routine' }]), ['video'])
+})
+
+test('story : une photo ou une vidéo ; WebP reconnu (Instagram seulement)', () => {
+  assert.deepEqual(mediaProblems('story', null, [], LIMITS), ['need_story'])
+  assert.deepEqual(mediaProblems('story', f('a.gif', 10, 'image/gif'), [], LIMITS), ['story_type'])
+  assert.deepEqual(mediaProblems('story', f('a.webp', 10, 'image/webp'), [], LIMITS), [])
+  assert.deepEqual(mediaProblems('story', f('a.mov', 10, 'video/quicktime'), [], LIMITS), [])
+  assert.equal(isWebpFile(f('a.WEBP')), true)
+  assert.equal(isImageFile(f('a.webp')), true)
+  assert.equal(storyDurationOk(null), true)
+  assert.equal(storyDurationOk(2), false)
+  assert.equal(storyDurationOk(60), true)
+  assert.equal(storyDurationOk(61), false)
 })
