@@ -71,6 +71,7 @@ from src.models.cm import (
     T_SCHEDULED,
     CmAccountStat,
     CmAsset,
+    CmExportDay,
     CmGroup,
     CmGroupAccount,
     CmGroupShare,
@@ -956,19 +957,44 @@ async def video_analytics(video_id: int, org_id: Optional[int] = Query(None), re
 async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
     """Série jour par jour (du `since` au `until` inclus) : dernière valeur connue de
     chaque compte (report des jours sans relevé), totalisée et par plateforme.
-    `views_gained` / `followers_gained` : gain du jour, calculé compte par compte (valeur du jour moins
-    celle de la veille) ; un compte qui apparaît ce jour-là (pas de valeur la veille) n'y compte pas,
-    sinon tout son historique passerait pour un pic. Un jour sans vrai relevé (aucune ligne, ou chiffres d'un
-    export simplement repris par un relevé en échec) n'a pas de gain : inconnu, pas zéro ; le relevé suivant
-    porte tout l'écart. Vues jamais négatives (vidéo supprimée) ; abonnés oui (désabonnements)."""
+    `views_gained` / `followers_gained` : gain du jour, calculé compte par compte.
+    - Jour couvert par un export TikTok Studio importé (CmExportDay) : le chiffre DU JOUR de l'export (vues du jour,
+      écart d'abonnés), le plus juste, même si le relevé de l'API de ce jour-là a échoué.
+    - Sinon : valeur du jour moins celle de la veille ; un compte qui apparaît ce jour-là (pas de valeur la veille),
+      ou qui passe des chiffres d'un export à ceux de l'API (base différente), n'y compte pas, sinon tout son
+      historique passerait pour un pic.
+    Un jour sans vrai relevé (aucune ligne, relevé en échec, ou chiffre d'un export simplement repris d'un jour
+    précédent) n'a pas de gain : inconnu, pas zéro ; le relevé suivant porte tout l'écart. Vues jamais négatives
+    (vidéo supprimée) ; abonnés oui (désabonnements)."""
+    lo = since - timedelta(days=7)
     stats = (await db.execute(
         select(CmAccountStat).where(_account_filter(CmAccountStat, accounts), CmAccountStat.day <= until)
-        .where(CmAccountStat.day >= since - timedelta(days=7))
+        .where(CmAccountStat.day >= lo)
         .order_by(CmAccountStat.day)
+    )).scalars().all()
+    exported = (await db.execute(
+        select(CmExportDay).where(_account_filter(CmExportDay, accounts), CmExportDay.day <= until,
+                                  CmExportDay.day >= lo)
     )).scalars().all()
     by_account: dict = {}
     for s in stats:
         by_account.setdefault((s.platform, s.account_id), {})[s.day] = s
+    # Un export couvre un an : les jours d'avant la création du compte (tout à zéro) ne comptent pas
+    # (même règle que cm_exports._fill_snapshots).
+    started = dict(((p, a), d) for p, a, d in (await db.execute(
+        select(CmExportDay.platform, CmExportDay.account_id, func.min(CmExportDay.day))
+        .where(_account_filter(CmExportDay, accounts), CmExportDay.day <= until,
+               or_(CmExportDay.views > 0, CmExportDay.likes > 0, CmExportDay.profile_views > 0,
+                   CmExportDay.followers.is_not(None)))
+        .group_by(CmExportDay.platform, CmExportDay.account_id)
+    )).all())
+    export_days: dict = {}
+    for e in exported:
+        first = started.get((e.platform, e.account_id))
+        if first is not None and e.day >= first:
+            export_days.setdefault((e.platform, e.account_id), {})[e.day] = e
+    # Chiffre du jour de l'export, par champ de la série.
+    export_gain = {"views": "views", "followers": "followers_gained"}
     series = []
     last_known: dict = {}
     # Report des valeurs relevées juste avant `since` (jusqu'à 7 jours).
@@ -977,30 +1003,44 @@ async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
         if before:
             last_known[key] = per_day[max(before)]
     fields = ("views", "followers")
+    keys = set(by_account) | set(export_days)
     day = since
     while day <= until:
         point = {"day": day.isoformat(), **{f: None for f in fields}, **{f"{f}_gained": None for f in fields},
                  "by_platform": {}}
-        for key, per_day in by_account.items():
+        for key in keys:
+            per_day = by_account.get(key, {})
             prev = last_known.get(key)
             row = per_day.get(day)
-            fresh = (row is not None and (row.views is not None or row.followers is not None)
-                     and not (row.source == STATS_EXPORT and row.error))
+            exp = export_days.get(key, {}).get(day)
+            has_values = row is not None and (row.views is not None or row.followers is not None)
+            # Relevé en échec sans export de ce jour : chiffres repris, pas mesurés.
+            fresh = has_values and (exp is not None or not (row.source == STATS_EXPORT and row.error))
             if fresh:
                 last_known[key] = row
             s = last_known.get(key)
-            if s is None:
+            if s is None and exp is None:
                 continue
             bp = point["by_platform"].setdefault(
                 key[0], {**{f: None for f in fields}, **{f"{f}_gained": None for f in fields}})
             for field in fields:
-                v = getattr(s, field)
+                v = getattr(s, field) if s is not None else None
                 if v is not None:
                     point[field] = (point[field] or 0) + v
                     bp[field] = (bp[field] or 0) + v
-                before = getattr(prev, field) if prev is not None else None
-                if fresh and v is not None and before is not None:
+                gain = getattr(exp, export_gain[field]) if exp is not None else None
+                if gain is not None:
+                    gain = gain if field == "followers" else max(0, gain)
+                elif fresh and exp is None and v is not None:
+                    before = getattr(prev, field) if prev is not None else None
+                    if before is None:
+                        continue                                  # le compte apparaît : pas un gain
+                    if row.source != STATS_EXPORT and prev.source == STATS_EXPORT:
+                        continue                                  # export → API : pas la même base
+                    if row.source == STATS_EXPORT and v == before:
+                        continue                                  # chiffre d'un export repris tel quel
                     gain = v - before if field == "followers" else max(0, v - before)
+                if gain is not None:
                     point[f"{field}_gained"] = (point[f"{field}_gained"] or 0) + gain
                     bp[f"{field}_gained"] = (bp[f"{field}_gained"] or 0) + gain
         series.append(point)
