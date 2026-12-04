@@ -57,6 +57,36 @@ REGISTRY: tuple[Feature, ...] = (
         auto_text="Admins de CM",
         auto=lambda u: _cm_admin(u),
     ),
+    # Apps du lanceur (GET /api/cm/config → apps). Elles ne règlent que l'interface : l'API ne les fait pas respecter.
+    Feature(
+        key="app_content",
+        label="App Content",
+        description="Planning, publication et statistiques des vidéos.",
+        auto_text="Tout le monde",
+        auto=lambda u: True,
+    ),
+    Feature(
+        key="app_community",
+        label="App Community",
+        description="Commentaires, messages privés et mots-clés.",
+        auto_text="Tout le monde",
+        auto=lambda u: True,
+    ),
+    Feature(
+        key="app_clip",
+        label="App Clip",
+        description="Découpe de vidéos (Proto Cut). Réservée aux admins de CM : la donner à une autre personne "
+                    "ne l'ouvre pas.",
+        auto_text="Admins de CM",
+        auto=_cm_admin,
+    ),
+    Feature(
+        key="app_chain",
+        label="App Chain",
+        description="Automatisations « Quand / Et si / Alors faire ».",
+        auto_text="Admins de CM",
+        auto=_cm_admin,
+    ),
 )
 BY_KEY = {f.key: f for f in REGISTRY}
 

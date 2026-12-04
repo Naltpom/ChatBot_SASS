@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 
 from src.core.config import settings
@@ -18,6 +19,7 @@ from src.core.security import AUTH_COOKIE_NAME
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmPost, CmProfile, CmTarget
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
+from src.routers.cm_mobile import _check_connect
 from src.services import cm_push
 
 from test_cm import _ig_routine, cmenv  # noqa: F401  (fixture)
@@ -105,6 +107,35 @@ async def test_connect_page_and_pkce_exchange(pg_session, cmenv):
         v2, ch2 = _pkce()
         h = c.as_(a)
         await _login_by_browser(h, v2, ch2, redirect="exp://192.168.1.2:8081/--/auth")
+        # Préversion installée à côté : son propre schéma, le code s'échange comme en production.
+        v3, ch3 = _pkce()
+        h = c.as_(a)
+        code = await _login_by_browser(h, v3, ch3, redirect="chapotecmpreview://auth")
+        r = await anon.post("/api/cm/mobile/token", json={"code": code, "verifier": v3, "name": "Pixel", "platform": "android"})
+        assert r.status_code == 200, r.text
+
+
+_CHALLENGE = "a" * 43
+
+
+@pytest.mark.parametrize("uri", ["chapotecm://auth", "chapotecmpreview://auth", "exp://192.168.1.2:8081/--/auth",
+                                 "exps://u.expo.dev/abc/--/auth?channel-name=preview"])
+def test_redirect_accepts_app_schemes(uri):
+    _check_connect(uri, _CHALLENGE, "s")
+
+
+@pytest.mark.parametrize("uri", ["https://evil.test/x", "chapotecmpreviewx://auth", "xchapotecm://auth",
+                                 "chapotecmpreview:auth", "chapotecmpreview://", "chapotecmpreview://a b",
+                                 "chapotecmpreview://auth\n", "chapotecm://auth\n"])
+def test_redirect_refuses_other_schemes(uri):
+    with pytest.raises(HTTPException) as e:
+        _check_connect(uri, _CHALLENGE, "s")
+    assert e.value.status_code == 400
+
+
+def test_challenge_refuses_trailing_newline():
+    with pytest.raises(HTTPException):
+        _check_connect("chapotecm://auth", _CHALLENGE + "\n", "s")
 
 
 @pytest.mark.real_db

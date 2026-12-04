@@ -30,7 +30,8 @@ import { APP_PLATFORMS, can } from '../../lib/platforms'
 import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
 import { drawerChoices } from '../../core/accounts.ts'
 
-type Tab = 'todo' | 'keyword' | 'messages'
+export type CommentsView = 'todo' | 'keyword' | 'messages'
+type Tab = CommentsView
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
 const PLATFORM_NAME = PLATFORM_LABEL
 
@@ -401,10 +402,18 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
 }
 
 export default function Comments() {
+  return <CommentsScreen />
+}
+
+const VIEW_TITLE: Record<Tab, string> = { todo: 'Boîte', keyword: 'Mot-clé', messages: 'Messages' }
+
+/** `view` : vue fixée (onglets de Community seul), sans le choix « Vue ». */
+export function CommentsScreen({ view }: { view?: CommentsView }) {
   const { c } = useTheme()
   const { org, orgOf } = useSession()
   const { canEdit } = useRole()
-  const [tab, setTab] = useState<Tab>('todo')
+  const [chosen, setTab] = useState<Tab>('todo')
+  const tab = view ?? chosen
   const accounts = useLoad(s => getInboxAccounts(s), [], 'inbox-accounts')
   const [syncMsg, setSyncMsg] = useState<{ kind: 'info' | 'err'; text: string } | null>(null)
   const sync = async () => {
@@ -424,7 +433,7 @@ export default function Comments() {
     <View style={{ gap: space.md }}>
       <Row style={{ justifyContent: 'space-between' }}>
         <View style={{ flex: 1 }}>
-          <Txt size={26} bold accessibilityRole="header">{t('Commentaires')}</Txt>
+          <Txt size={26} bold accessibilityRole="header">{view ? t(VIEW_TITLE[view]) : t('Commentaires')}</Txt>
           {fresh ? <Txt small muted>{fresh > 1 ? t('{n} nouveaux', { n: fresh }) : t('{n} nouveau', { n: fresh })}</Txt> : null}
         </View>
         <Button small icon="refresh" title={t('Relire')} onPress={sync} accessibilityLabel={t('Relire les commentaires')} />
@@ -432,7 +441,7 @@ export default function Comments() {
       {syncMsg ? <Msg kind={syncMsg.kind}>{syncMsg.text}</Msg> : null}
       {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
       {accounts.data ? <Notices accounts={accounts.data} /> : null}
-      <Seg<Tab> value={tab} onChange={setTab} label={t('Vue')} options={[['todo', t('À traiter')], ['keyword', t('Mot-clé')], ['messages', t('Messages')]]} />
+      {view ? null : <Seg<Tab> value={tab} onChange={setTab} label={t('Vue')} options={[['todo', t('À traiter')], ['keyword', t('Mot-clé')], ['messages', t('Messages')]]} />}
 
     </View>
   )

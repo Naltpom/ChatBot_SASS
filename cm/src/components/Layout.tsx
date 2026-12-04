@@ -6,7 +6,8 @@
 // Pages de suivi (Planning, Stats, Vidéos, Commentaires, Brouillons) : barre de filtres (Tous, groupes, comptes) ;
 // sur téléphone, une puce « Afficher : … ».
 // L'assistant n'est pas dans la navigation : c'est la bulle en bas à droite (ChapoteAssistant, monté dans main.tsx).
-// Pas d'« espaces » visibles.
+// À partir de 2 espaces, le lanceur des apps (Launcher.tsx) remplace le logo. Une seule app de la maison ouverte
+// (`homeMode`, core/apps.ts) : barres de cette app seulement.
 import { StorageGate } from './Storage'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -26,14 +27,11 @@ import { takeWelcomeReturn } from '../onboarding'
 import { t } from '../i18n'
 import { AppVersion } from './AppVersion'
 import { GroupAvatar } from './GroupAvatar'
+import { Launcher, useLauncherUpkeep } from './Launcher'
+import { useFlagsOn } from './Flags'
+import { APPS, homeApp, homeMode, showLauncher, type HomeMode } from '../core/apps.ts'
+import { commentsView, mainNav, type MainItem } from '../home-nav'
 
-// Barre du bas (téléphone) : Planning · Stats · « + » · Commentaires (compteur) · Bibliothèque.
-// Le reste est rangé dans la feuille « Moi » de l'avatar.
-const NAV: { to: string; label: string; icon: IconName; also?: string[] }[] = [
-  { to: '/planning', label: 'Planning', icon: 'calendar' },
-  { to: '/stats', label: 'Stats', icon: 'chart', also: ['/videos'] },
-  { to: '/commentaires', label: 'Commentaires', icon: 'comment' },
-]
 type NavItem = { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }
 const MANAGE: NavItem[] = [
   { to: '/comptes', label: 'Mes réseaux', icon: 'users', wait: 'reconnect' },
@@ -47,16 +45,15 @@ const ME_MENU = (superadmin: boolean): NavItem[] => [
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
-/** Feuille « Moi » sur téléphone : ce qui n'est pas dans la barre du bas (Bibliothèque y est toujours : elle n'est
- *  pas répétée ici). Mêmes libellés que l'app. */
-const ME_SHEET = (superadmin: boolean): NavItem[] => [
+/** Feuille « Moi » sur téléphone : ce qui n'est pas dans la barre du bas. Bibliothèque n'y est jamais (barre du bas,
+ *  ou Community seul) ; Brouillons seulement avec la maison complète. Mêmes libellés que l'app. */
+const ME_SHEET = (superadmin: boolean, mode: HomeMode): NavItem[] => [
   ...MANAGE.filter(n => n.to !== '/bibliotheque'),
-  { to: '/brouillons', label: 'Brouillons', icon: 'clock', wait: 'drafts', hint: 'À programmer plus tard ou à supprimer' },
+  ...(mode === 'both' ? [{ to: '/brouillons', label: 'Brouillons', icon: 'clock', wait: 'drafts', hint: 'À programmer plus tard ou à supprimer' } as NavItem] : []),
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
 const FILTERED = (path: string) => ['/planning', '/brouillons', '/stats', '/videos', '/commentaires'].some(p => path.startsWith(p))
-const isOn = (path: string, n: { to: string; also?: string[] }) => [n.to, ...(n.also || [])].some(p => path.startsWith(p))
 /** Ce qui attend, en clair (sous-titres de la feuille « Moi » et lecteurs d'écran). */
 const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))
   : k === 'reconnect' ? (n > 1 ? t('{n} comptes à reconnecter', { n }) : t('{n} compte à reconnecter', { n }))
@@ -185,7 +182,7 @@ function MeList({ items, waiting, onPick }: { items: NavItem[]; waiting: Waiting
 /** En haut à droite : la cloche, puis l'avatar (menu sur ordinateur, feuille « Moi » sur téléphone). La pastille
  *  de l'avatar dit ce qui attend ; sur ordinateur, seulement les nouveautés (le reste est dans la barre latérale,
  *  « Quoi de neuf » n'est que dans ce menu). */
-function HeaderActions({ waiting }: { waiting: Waiting }) {
+function HeaderActions({ waiting, mode }: { waiting: Waiting; mode: HomeMode }) {
   const desktop = useDesktop()
   const { me, signOut } = useSession()
   const [open, setOpen] = useState(false)
@@ -230,7 +227,7 @@ function HeaderActions({ waiting }: { waiting: Waiting }) {
           </button>
         </div>
       )}
-      {open && !desktop && <Sheet title={t('Moi')} onClose={() => setOpen(false)}><MeList items={ME_SHEET(superadmin)} waiting={waiting} onPick={() => setOpen(false)} /></Sheet>}
+      {open && !desktop && <Sheet title={t('Moi')} onClose={() => setOpen(false)}><MeList items={ME_SHEET(superadmin, mode)} waiting={waiting} onPick={() => setOpen(false)} /></Sheet>}
     </span>
   )
 }
@@ -274,8 +271,15 @@ class PageBoundary extends Component<{ children: ReactNode; path: string }, { fa
 }
 
 export default function Layout({ fallback }: { fallback?: ReactNode }) {
-  const { pathname } = useLocation()
-  const { invitations, accounts, scope, me, identity, signOut } = useSession()
+  const { pathname, search } = useLocation()
+  const { invitations, accounts, scope, me, identity, signOut, config } = useSession()
+  const apps = config?.apps
+  const mode = homeMode(apps)
+  const launcher = showLauncher(apps)
+  const home = APPS[homeApp(apps)].siteHome
+  const nav = mainNav(mode, useFlagsOn())
+  const view = commentsView(search)
+  useLauncherUpkeep()
   const composing = pathname === '/nouvelle'
   const filtered = FILTERED(pathname)
   // Sans être superadmin, l'administration se présente comme une adresse inconnue (ni titre ni retour).
@@ -301,6 +305,13 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const unread = useUnread(pathname)
   const unreadLabel = unread > 1 ? t('{n} commentaires ou messages non lus', { n: unread }) : t('{n} commentaire ou message non lu', { n: unread })
 
+  const tab = (n: MainItem) => (
+    <NavLink key={n.to} to={n.to} className={() => (n.on(pathname, view) ? 'active' : '')}>
+      {n.unread ? <span className="tab-ic"><Icon name={n.icon} size={22} /><Count n={unread} label={unreadLabel} /></span> : <Icon name={n.icon} size={22} />}
+      {t(n.label)}
+    </NavLink>
+  )
+
   // Étape d'identité (même règle que l'app) : sous l'âge minimum, le site reste fermé jusqu'à l'anniversaire ;
   // étape pas faite (nom, date de naissance, conditions), retour à /bienvenue. /compte reste ouvert.
   if (identity?.blocked_until) return <TooYoungScreen id={identity} onSignOut={signOut} />
@@ -310,19 +321,19 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
     <div className="app">
       <a href="#contenu" className="skip">{t('Aller au contenu')}</a>
       <aside className="sidebar" aria-label={t('Navigation')}>
-        <Brand to="/planning" />
-        <Link to="/nouvelle" className="btn btn-primary btn-block" style={{ margin: '8px 0 10px' }}><Icon name="plus" />{t('Nouvelle publication')}</Link>
+        {launcher ? <Launcher variant="side" /> : <Brand to={home} />}
+        {nav.fab && <Link to="/nouvelle" className="btn btn-primary btn-block" style={{ margin: '8px 0 10px' }}><Icon name="plus" />{t('Nouvelle publication')}</Link>}
         <nav className="side-nav" aria-label={t('Navigation principale')}>
-          {NAV.map(n => (
-            <NavLink key={n.to} to={n.to} className={() => (isOn(pathname, n) ? 'active' : '')}><Icon name={n.icon} />{t(n.label)}
-              {n.to === '/commentaires' && unread > 0 && <span className="nav-badge" aria-label={unreadLabel}>{badgeText(unread)}</span>}
+          {nav.side.map(n => (
+            <NavLink key={n.to} to={n.to} className={() => (n.on(pathname, view) ? 'active' : '')}><Icon name={n.icon} />{t(n.label)}
+              {n.unread && unread > 0 && <span className="nav-badge" aria-label={unreadLabel}>{badgeText(unread)}</span>}
             </NavLink>
           ))}
           <div className="side-label">{t('Gérer')}</div>
-          <NavLink to="/brouillons"><Icon name="clock" />{t('Brouillons')}
+          {mode !== 'community' && <NavLink to="/brouillons"><Icon name="clock" />{t('Brouillons')}
             {drafts > 0 && <span className="nav-badge" aria-label={waitLabel('drafts', drafts)}>{badgeText(drafts)}</span>}
-          </NavLink>
-          {MANAGE.map(n => {
+          </NavLink>}
+          {MANAGE.filter(n => mode !== 'community' || n.to !== '/bibliotheque').map(n => {
             const w = n.wait ? waiting[n.wait] : 0
             return (
               <NavLink key={n.to} to={n.to}><Icon name={n.icon} />{t(n.label)}
@@ -339,10 +350,10 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
         <header className="appbar">
           {back
             ? <Link to={back} className="btn btn-ghost icon-btn only-mobile" aria-label={back === '/reglages' ? t('Retour aux réglages') : back === '/admin' ? t('Retour à l’administration') : back.startsWith('/admin/') ? t('Retour à la liste') : t('Retour au planning')}><Icon name="left" /></Link>
-            : <span className="only-mobile row-nw" style={{ flex: 'none' }}><Brand to="/planning" /></span>}
+            : <span className="only-mobile row-nw" style={{ flex: 'none' }}>{launcher ? <Launcher variant="header" /> : <Brand to={home} />}</span>}
           {title && <span className="appbar-title ellipsis">{title}</span>}
           <span className="grow" />
-          {!composing && <HeaderActions waiting={waiting} />}
+          {!composing && <HeaderActions waiting={waiting} mode={mode} />}
         </header>
         {filtered && <ScopeBar />}
         <main id="contenu" className={`content${composing ? ' no-tabbar' : ''}`}>
@@ -354,14 +365,12 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
       </div>
 
       {!composing && (
-        <nav className="tabbar" aria-label={t('Navigation principale')}>
-          {NAV.slice(0, 2).map(n => <NavLink key={n.to} to={n.to} className={() => (isOn(pathname, n) ? 'active' : '')}><Icon name={n.icon} size={22} />{t(n.label)}</NavLink>)}
-          {/* Toujours là, comme sur ordinateur : /nouvelle explique quoi faire sans compte ou en « Lecture seule ». */}
-          <Link to="/nouvelle" className="fab" aria-label={t('Nouvelle publication')}><Icon name="plus" size={26} /></Link>
-          <NavLink to="/commentaires" className={() => (pathname.startsWith('/commentaires') ? 'active' : '')}>
-            <span className="tab-ic"><Icon name="comment" size={22} /><Count n={unread} label={unreadLabel} /></span>{t('Commentaires')}
-          </NavLink>
-          <NavLink to="/bibliotheque" className={() => (pathname.startsWith('/bibliotheque') ? 'active' : '')}><Icon name="folder" size={22} />{t('Bibliothèque')}</NavLink>
+        <nav className="tabbar" aria-label={t('Navigation principale')}
+             style={nav.fab ? undefined : { gridTemplateColumns: `repeat(${nav.left.length}, 1fr)` }}>
+          {nav.left.map(tab)}
+          {/* Avec Content, toujours là comme sur ordinateur : /nouvelle explique quoi faire sans compte ou en « Lecture seule ». */}
+          {nav.fab && <Link to="/nouvelle" className="fab" aria-label={t('Nouvelle publication')}><Icon name="plus" size={26} /></Link>}
+          {nav.right.map(tab)}
         </nav>
       )}
     </div>

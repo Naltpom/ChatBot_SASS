@@ -69,8 +69,8 @@ CODE_TTL = timedelta(minutes=3)
 SESSION_TTL = timedelta(hours=1)
 # Appareil gardé connecté tant que l'app est ouverte au moins une fois tous les 7 jours (prévenu la veille).
 IDLE_LIMIT = timedelta(days=7)
-# Schémas de retour acceptés : l'app (build) et Expo Go (développement).
-REDIRECT_RE = re.compile(r"^(chapotecm|exp|exps)://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$")
+# Schémas de retour acceptés : l'app de production, sa préversion installable à côté et Expo Go (développement).
+REDIRECT_RE = re.compile(r"^(chapotecm|chapotecmpreview|exp|exps)://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$")
 CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 PUSH_RE = re.compile(r"^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$")
 
@@ -181,7 +181,8 @@ def _page(body: str, code: int = 200, google: bool = False, head: str = "", lang
 
 
 def _check_connect(redirect_uri: str, challenge: str, state: str) -> None:
-    if not REDIRECT_RE.match(redirect_uri or "") or not CHALLENGE_RE.match(challenge or "") or len(state or "") > 200:
+    # fullmatch : avec match, « $ » accepterait aussi un saut de ligne final.
+    if not REDIRECT_RE.fullmatch(redirect_uri or "") or not CHALLENGE_RE.fullmatch(challenge or "") or len(state or "") > 200:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lien de connexion invalide : relancez la connexion depuis l'app.")
 
 

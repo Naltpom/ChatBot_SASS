@@ -1,0 +1,590 @@
+# Architecture de cm
+
+cm est une famille d'apps servie par une même API, un même site (cm.chapote.fr) et une même app mobile (« Chapote CM ») :
+
+| id | nom | rôle | accès |
+|---|---|---|---|
+| `content` | Content Manager | planning, rédaction, publication, bibliothèque, statistiques | membres |
+| `community` | Community Manager | commentaires, messages, mots-clés, étiquettes, références | membres |
+| `clip` | Clip Maker | découpe de vidéos longues en clips | admins de CM (feature `app_clip`) |
+| `chain` | Chain Maker | automatisations « Quand / Et si / Alors » | admins de CM par défaut (feature `app_chain`) |
+
+Content et Community forment une seule **maison** : mêmes onglets, même espace de comptes. Clip et Chain ont chacune leur
+entrée dans le **lanceur**, qui n'apparaît qu'à partir de deux espaces (la maison compte pour un). Les features
+`app_content` et `app_community` (tout le monde) ne règlent que l'interface ; `app_clip` n'ouvre Clip qu'à un admin de
+CM, l'API de Proto Cut leur étant réservée.
+
+Le site (`cm/`) et l'app (`mobile/`) sont deux interfaces distinctes. La logique pure, les types de l'API, les chemins
+d'API et les textes communs vivent dans `shared/cm-core/`, recopié dans chaque projet par `shared/sync.mjs`.
+
+Objectif de la structure : **une feature tient dans un préfixe par couche**. Une PR de feature se relit en regardant les
+chemins de son app ; le socle commun est l'exception, annoncée comme telle.
+
+## 1. Vocabulaire
+
+| terme | sens |
+|---|---|
+| app | une des quatre entrées du lanceur (`content`, `community`, `clip`, `chain`) |
+| zone | partie de l'interface qui n'est pas une app : `espace` (comptes, partage, réglages, notifications), `admin` (administration de la plateforme), `accueil` (pages hors connexion) |
+| feature | sous-dossier d'une app ou d'une zone (`community/inbox`, `content/planning`) ; même nom dans toutes les couches |
+| socle | ce que toutes les apps utilisent : `core/` (copie de shared), `lib/`, `ui/`, `shell/` côté front ; `src/cm/core/`, `src/cm/platforms/` côté API (dossiers cibles ; avant leur étape, voir §6 pour classer un fichier actuel) |
+| registre | la liste des manifestes d'un runtime : `cm/src/apps/index.ts`, `mobile/src/apps/index.ts`, `api/src/cm/apps/registry.py` (créés aux étapes 4, 6 et 7) |
+| superadmin | admin de cm : `memberships.require_admin("cm")` |
+
+Noms de feature (anglais, kebab-case, identiques partout) :
+
+- `content/` : `planning`, `composer`, `drafts`, `library`, `storage`, `setup`
+- `community/` : `inbox`, `keywords`, `flags`, `references`, `messages`, `insights` (statistiques et vidéos)
+- `clip/` : `jobs`, `editor`
+- `chain/` : `rules`
+- `espace/` : `accounts`, `sharing`, `settings`, `notifications`, `news`, `assistant`
+- `admin/` : `users`, `beta`, `legal`, `news`, `stories`, `analytics`, `journeys`
+- `accueil/` : `landing`, `promo`, `legal`, `auth`, `waitlist`, `parcours`
+
+## 2. Arborescence cible
+
+Arborescence cible : seules les étapes « fait » du §7 existent. Avant, le code est aux emplacements actuels listés dans
+[CONVENTIONS.md](CONVENTIONS.md#état-de-la-migration).
+
+### shared/
+
+```
+shared/
+  cm-core/                      source unique, pur TypeScript : ni React, ni fetch, ni window, ni API native
+    socle/                      types.ts api-paths.ts platforms.ts accounts.ts spaces.ts groups.ts stats.ts (+ *.test.ts)
+      i18n.en.ts                textes communs au site et à l'app
+    apps/
+      content/app.ts            identité : { id, label, kind: 'app', maison: 'cm', feature, access }
+      content/planning/         planning-actions.ts planning-card-scope.test.ts i18n.en.ts
+      community/app.ts
+      community/flags/          flags.ts (+ test)
+      community/references/     references.ts (+ test)
+      clip/app.ts
+      chain/app.ts
+  sync.mjs                      copie récursive shared/cm-core/** → cm/src/core/** et mobile/src/core/** ; --check
+  tools/
+    check-arch.mjs              règles d'import, routes minces, préfixes de PR, commentaires des lignes ajoutées
+    arch-baseline.json          écarts tolérés ; la liste ne peut que diminuer
+```
+
+### cm/src/ (site)
+
+```
+cm/src/
+  main.tsx                      démarrage seul : createRoot(<Shell/>)
+  prerender.tsx
+  core/                         COPIE GÉNÉRÉE de shared/cm-core (jamais éditée)
+  lib/                          socle technique sans écran
+    http.ts                     fetch, erreurs, jeton
+    session.tsx hooks.ts format.ts analytics.ts version.ts features.ts
+    webpush.ts webauthn.ts qr.ts palette.ts appearance-logic.ts
+    i18n/index.ts               t() ; fusionne lib/i18n/en/*.ts, core/**/i18n.en.ts et APPS[].i18n
+    i18n/en/common.ts navigation.ts
+  ui/                           composants sans métier : ui.tsx confirm.tsx list.tsx ActionMenu MoreMenu
+                                PlatformLogo GroupAvatar DateParts Sheet Icon
+  shell/                        Shell.tsx Layout.tsx routes.tsx nav.ts (+ test) Launcher.tsx ScopeBar.tsx
+                                NotificationBell.tsx StorageGate.tsx LegalBanner.tsx
+  apps/
+    define.ts                   type AppManifest, defineApp()
+    index.ts                    export const APPS = [content, community, clip, chain, espace, admin, accueil]
+    content/
+      manifest.ts
+      api.ts                    appels de l'app (posts, brouillons, Drive, bibliothèque)
+      planning/                 index.ts PlanningPage.tsx PlanningParts.tsx PlanningMenu.tsx planning-menu.ts (+ test) i18n.en.ts
+      composer/                 index.ts ComposerPage.tsx compose.ts compose-kinds.ts (+ test) manual.ts handoff.ts parts.tsx i18n.en.ts
+      drafts/                   index.ts DraftsPage.tsx DraftLink.tsx RecipeSheet.tsx ReviewSheet.tsx
+      library/                  index.ts LibraryPage.tsx FramePicker.tsx drive-return.ts (+ test) StoragePage.tsx
+    community/
+      manifest.ts
+      api.ts                    inbox, messages, mots-clés, références, étiquettes
+      inbox/                    index.ts CommentsPage.tsx CommentCard.tsx comment-merge.ts (+ test) InboxViews.tsx InboxSort.tsx i18n.en.ts
+      keywords/                 index.ts KeywordRules.tsx keyword-text.ts
+      flags/                    index.ts EtiquettesPage.tsx Flags.tsx i18n.en.ts
+      insights/                 index.ts StatsPage.tsx VideosPage.tsx VideoSheet.tsx ViewsChart.tsx StatsTabs.tsx youtube-analytics.ts (+ test)
+    clip/
+      manifest.ts api.ts
+      jobs/                     index.ts ProtoCutPage.tsx i18n.en.ts
+      editor/                   index.ts Editor.tsx clip-logic.ts (+ test)
+    chain/
+      manifest.ts api.ts
+      rules/                    index.ts RulesPage.tsx RulePage.tsx i18n.en.ts
+    espace/                     zone : accounts/ sharing/ settings/ news/ notifications/
+    admin/                      zone : users/ beta/ legal/ news/ stories/ analytics/ journeys/ admin.css
+    accueil/                    zone : landing/ promo/ legal/ auth/ waitlist/ parcours/ maintenance/
+```
+
+### mobile/src/ (app Expo)
+
+```
+mobile/src/
+  app/                          expo-router : routes MINCES uniquement
+    _layout.tsx                 Stack racine ; Stack.Screen générés depuis APPS[].screens
+    (tabs)/_layout.tsx index.tsx stats.tsx publish.tsx comments.tsx assistant.tsx library.tsx
+    (content)/new.tsx post/[id].tsx drafts.tsx asset/[id].tsx storage.tsx setup/drive.tsx setup/first-video.tsx
+    (community)/videos.tsx video/[id].tsx
+    (espace)/accounts.tsx account-sheet/[key].tsx people.tsx settings/… activity.tsx whats-new.tsx
+    (admin)/admin/…
+    (chain)/chain/index.tsx
+    login.tsx auth.tsx oauth-return.tsx +native-intent.tsx onboarding.tsx welcome.tsx join.tsx …
+  core/                         COPIE GÉNÉRÉE de shared/cm-core
+  lib/                          socle technique : http.ts session.tsx auth.ts route-logic.ts push.ts upload.ts
+                                analytics.ts app-update.tsx store-update.tsx app-info.ts features.ts nav-logic.ts
+                                i18n/index.ts i18n/en/*.ts
+  ui/                           kit, thème, icônes, dialogues
+  shell/                        Gate.tsx TabsLayout.tsx Launcher.tsx ScopeBar.tsx Attention.tsx
+  apps/
+    define.ts index.ts          export const APPS = [content, community, clip, chain, espace, admin]
+    content/                    manifest.ts api.ts planning/ composer/ drafts/ library/ storage/ setup/
+    community/                  manifest.ts api.ts inbox/ keywords/ references/ insights/
+    clip/                       manifest.ts (tuile web vers cm.chapote.fr/clip-maker)
+    chain/                      manifest.ts api.ts rules/
+    espace/                     accounts/ sharing/ settings/ notifications/ news/ assistant/
+    admin/
+```
+
+Un fichier de route ne contient qu'un réexport et ses options de navigation :
+
+```tsx
+export { default } from '../../apps/content/composer/ComposerScreen'
+```
+
+Les groupes `(content)`, `(community)`… rangent les routes sans changer les adresses : `+native-intent.tsx` et les
+`intentFilters` d'`app.json` restent valables. Les noms de `Stack.Screen` prennent le groupe (`(content)/new`).
+
+### api/
+
+```
+api/src/
+  main.py                       monte le socle, puis for r in registry.routers(): app.include_router(r)
+  cm/
+    core/                       deps.py (get_cm_user, get_cm_actor, get_routine_user, capture_account_scope, launch_gate)
+                                tenant.py (Tenant, tenant, tenant_of) access.py features.py launch.py identity.py
+                                push.py notif_catalog.py notif_prefs.py notif_email.py paging.py storage.py
+                                temp_storage.py oauth.py account_data.py
+    platforms/                  base.py instagram.py youtube.py tiktok.py threads.py facebook.py registre
+    apps/
+      define.py                 @dataclass CmApp(id, kind, routers, feature, model_modules, jobs, notif_kinds)
+      registry.py               APPS = (content.APP, community.APP, clip.APP, chain.APP, espace.APP, admin.APP)
+      content/                  __init__.py (APP) posts/ calendar/ drafts/ stats/ archive/ library/ manual/ exports/ recipe/
+      community/                __init__.py inbox/ flags/ keywords/ references/ meta/
+      clip/                     __init__.py jobs/ … worker.py (python -m src.cm.apps.clip.worker)
+      chain/                    __init__.py router.py service.py schemas.py models.py engine.py
+      espace/                   team/ sharing/ invite_links/ account_requests/ mobile/ passkey/ biometric/ notifications/ assistant/
+      admin/                    admin/ admin_public/ analytics/ user_stories/ changelog/ legal/ journeys/
+  models/                       modèles existants (enregistrés par models/__init__.py)
+api/alembic/versions/           une seule head ; nom <date>_<rev>_<app>_<sujet>.py, <date> postérieure à la dernière
+api/tests/
+  cm/conftest.py                fixtures communes (cmenv, service, client, user)
+  cm/core/  cm/apps/<app>/<feature>/test_*.py
+  test_architecture.py          règles d'import Python (ast) + architecture_baseline.json
+  test_routes_snapshot.py       liste ordonnée (méthodes, chemin) de app.routes = routes_snapshot.txt
+```
+
+Chaque feature API contient `router.py` (FastAPI, minces), `service.py` (règles, accès base), `schemas.py` (Pydantic),
+et au besoin `jobs.py`, `models.py`.
+
+## 3. Règles de dépendance
+
+### Front (site et app)
+
+| depuis | peut importer |
+|---|---|
+| `core/` (copie de shared) | `core/` seulement |
+| `lib/` | `core/`, bibliothèques |
+| `ui/` | `core/`, bibliothèques ; jamais `lib/session`, `apps/`, `shell/` |
+| `apps/<app>/<feature>/` | `core/`, `lib/`, `ui/`, son app, `apps/espace/<f>/index.ts` |
+| `apps/espace/` | `core/`, `lib/`, `ui/` ; aucune app |
+| `shell/` | `apps/index.ts`, `core/`, `lib/`, `ui/` |
+| `mobile/src/app/**` | un seul réexport depuis `apps/` ou `shell/` |
+
+- **Aucun import entre deux apps.** Un besoin commun descend dans `ui/` (composant sans métier), `lib/` (technique) ou
+  `shared/cm-core/socle/` (règle pure).
+- **Entre features d'une même app**, on importe seulement l'`index.ts` de la feature ; le reste du dossier est privé.
+- Les zones `admin` et `accueil` ont les mêmes droits qu'une app.
+- Imports relatifs, sans alias. Un fichier de logique testé par `node --test` importe avec l'extension `.ts`.
+
+### API
+
+- `router.py → service.py → models`. Un service n'importe jamais un routeur ; un routeur n'importe jamais un autre
+  routeur.
+- Les dépendances FastAPI communes viennent de `src/cm/core/deps.py`, le tenant de `src/cm/core/tenant.py`.
+- `src/cm/apps/<A>` n'importe jamais `src/cm/apps/<B>`. Un besoin commun va dans `src/cm/core` ou `src/cm/platforms`.
+- Pas de nouvel import à l'intérieur d'une fonction. Les cycles existants sont dans la baseline, qui ne peut que diminuer.
+- Toute route d'une app garde ses propres contrôles. Noms du socle cible (étapes 4 et 12) : `Depends(launch_gate)`,
+  `require_feature('app_<id>')`, `require_admin('cm')`. Aujourd'hui : `Depends(cm_launch_gate)`
+  (`src/services/cm_launch.py: gate`) au niveau du routeur, `memberships.require_admin("cm")` pour l'admin, et la porte
+  propre au module quand il en a une (ex. `cm_flags.require_feature`). L'API ne fait jamais confiance au filtrage du
+  front.
+
+### Vérification
+
+À partir de l'étape 0, qui crée ces outils :
+
+- `node shared/tools/check-arch.mjs` (jobs CI `cm-web` et `mobile`) : sens des imports web et mobile, routes minces,
+  préfixes touchés par la PR, commentaires des lignes ajoutées.
+- `api/tests/test_architecture.py` (pytest) : service → routeur, import dans une fonction, app → autre app.
+- Les deux lisent une baseline. Un écart corrigé retire sa ligne ; une ligne ajoutée fait échouer la CI.
+
+Jusque-là, ces règles se vérifient à la relecture (agent `review`).
+
+## 4. Registre des apps
+
+Cible créée aux étapes 4 (API), 6 (site) et 7 (app). Chaque app (ou zone) déclare un manifeste dans son dossier. Un registre par runtime liste les manifestes ; la coque, la
+navigation, les droits, les notifications et les traductions en sont tous dérivés. Aucun fichier du socle ne nomme une app.
+
+### Identité commune
+
+```ts
+// shared/cm-core/apps/chain/app.ts
+export const CHAIN = {
+  id: 'chain', label: 'Chain Maker', kind: 'app', maison: null, feature: 'app_chain', access: 'cm_admins',
+} as const
+```
+
+`kind: 'app'` pour les quatre apps du lanceur, `kind: 'zone'` pour `espace`, `admin`, `accueil`. Le lanceur, `config.apps`
+et les droits ne lisent que les `kind: 'app'`.
+
+### Site
+
+```ts
+// cm/src/apps/chain/manifest.ts
+export default defineApp({
+  ...CHAIN, icon: 'bolt',
+  routes: [
+    { path: '/chain', page: () => import('./rules/RulesPage.tsx'), title: 'Chaînes' },
+    { path: '/chain/:id', page: () => import('./rules/RulePage.tsx'), title: 'Chaîne', back: '/chain' },
+  ],
+  nav: [{ to: '/chain', label: 'Chain Maker', icon: 'bolt', zone: 'launcher' }],
+  notifKinds: { chain_failed: { icon: 'bolt', to: id => `/chain/${id}` } },
+  i18n: [rulesEn],
+})
+```
+
+Dérivés : `shell/routes.tsx` construit les `<Route>` ; `shell/nav.ts` construit `pageTitle()` et `backTo()` (une seule
+table de titres) ; `Layout.tsx` et `Launcher.tsx` lisent `nav` par zone (`main`, `manage`, `me`, `launcher`) ;
+`NotificationBell` lit `notifKinds` ; `lib/i18n` fusionne `i18n`. Une app est visible si `config.apps[id]` est vrai.
+
+### App mobile
+
+```ts
+// mobile/src/apps/chain/manifest.ts
+export default defineApp({
+  ...CHAIN, icon: 'bolt', home: '/chain',
+  screens: [{ name: '(chain)/chain/index', options: { title: 'Chaînes' } }],
+  tabs: [], notifKinds: { chain_failed: { icon: 'bolt' } }, i18n: [rulesEn],
+})
+```
+
+Metro n'a pas de glob : écrans et dictionnaires passent par des imports explicites dans le manifeste. Les onglets
+restent ceux de la maison (Content + Community).
+
+### API
+
+```python
+# api/src/cm/apps/chain/__init__.py
+APP = CmApp(
+    id="chain", kind="app", routers=[router.router],
+    feature=Feature(key="app_chain", label="Chain Maker", description="Automatisations", auto_text="Admins de CM", auto=_cm_admin),
+    model_modules=("src.cm.apps.chain.models",), jobs=(engine.tick,), notif_kinds=("chain_failed",),
+)
+```
+
+Dérivés : `main.py` monte `registry.routers()` dans l'ordre déclaré (Community déclare `flags` avant `inbox`) ;
+`cm/core/features.py` construit `REGISTRY` = features du socle + features des apps (réglables dans Administration →
+Utilisateurs) ; `GET /api/cm/config` renvoie `apps: {id: bool}` ; le tick de `cm_jobs` appelle les `jobs` ;
+`notif_catalog` accepte les `notif_kinds` ; `alembic/env.py` importe le registre après `src.models`, ce qui charge les
+`model_modules` (contrôle : `alembic check` sans différence).
+
+### Ajouter une app
+
+Une PR de Chain Maker touche :
+
+- `shared/cm-core/apps/chain/**` et ses copies générées ;
+- `cm/src/apps/chain/**`, `mobile/src/apps/chain/**`, `mobile/src/app/(chain)/**` ;
+- `api/src/cm/apps/chain/**`, `api/tests/cm/apps/chain/**`, une migration alembic ;
+- une ligne dans chacun des trois registres.
+
+`check-arch` (à partir de l'étape 0) vérifie ces préfixes : si la PR touche `shell/`, `main.py`, `nav.ts`, `features.py` ou `notif_catalog.py`,
+le registre est incomplet et doit être corrigé dans une PR de socle séparée.
+
+Cohérence des registres : `cm/src/apps/apps.test.ts` vérifie que chaque route a une page existante (`fs.existsSync`),
+chaque entrée de nav une route, chaque route un titre, aucun chemin en double ; `api/tests/cm/core/test_registry.py`
+vérifie que les id du registre Python sont ceux de `shared/cm-core/apps/*/app.ts` (lus par expression régulière).
+
+## 5. Tests
+
+| couche | emplacement | commande |
+|---|---|---|
+| shared | `*.test.ts` à côté du fichier, exécutés dans cm et mobile via la copie | `npm test` (cm, mobile) |
+| site | `*.test.ts` à côté du fichier | `cd cm && npm test` |
+| app | `*.test.ts` à côté du fichier | `cd mobile && npm test` |
+| API | cible (étape 11) : `api/tests/cm/apps/<app>/<feature>/test_*.py`, fixtures dans `api/tests/cm/conftest.py` ; aujourd'hui : `api/tests/test_*.py` à plat, fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py` | `cd api && python -m pytest -q` |
+
+Aucun import entre fichiers de test ; les fixtures communes sont dans `api/tests/cm/conftest.py` (étape 11). Toute
+logique testable sort du composant dans un `*-logic.ts`.
+
+## 6. Une PR = une feature
+
+- Une PR de feature touche seulement les préfixes de son app : `shared/cm-core/apps/<app>/`, `cm/src/apps/<app>/`,
+  `mobile/src/apps/<app>/`, `mobile/src/app/(<app>)/`, `api/src/cm/apps/<app>/`, `api/tests/cm/apps/<app>/`, les copies
+  générées et ses migrations.
+- Toucher `core/`, `lib/`, `ui/`, `shell/`, `shared/cm-core/socle/`, un registre ou `main.py` fait une **PR de socle**,
+  séparée et annoncée comme telle dans son titre, sauf la ligne d'enregistrement d'une nouvelle app
+  (`cm/src/apps/index.ts`, `mobile/src/apps/index.ts`, `api/src/cm/apps/registry.py`), qui fait partie de la PR de
+  l'app.
+- Avant l'étape qui crée le dossier d'une app, un fichier actuel appartient à la feature que lui attribuent les étapes
+  9, 10 ou 13 ; un fichier qu'elles ne citent pas est du socle.
+- Une PR = une user story cm, passée `idea → planned → in_progress → done`. Branche dédiée, PR ouverte quand Nathan la
+  demande, jamais de réécriture d'historique.
+- Une PR de déplacement contient un commit de déplacement pur (`git diff -M --stat` : renommages ≥ 90 %), puis un commit
+  qui nettoie les commentaires des fichiers déplacés.
+- Avant un déplacement, `git diff --name-only master...origin/<branche>` pour chaque branche ouverte : on déplace d'abord
+  les fichiers qu'aucune branche ne touche.
+- Checklist de `.github/pull_request_template.md` (créé à l'étape 0) : user story, type (feature ou socle), préfixes touchés,
+  `node shared/sync.mjs --check`, snapshot des routes, baseline mise à jour.
+
+## 7. Plan de migration
+
+Chaque étape est une PR (ou une série de PR courtes), mergeable seule, CI verte. Sa ligne `Statut : à faire |
+en cours (<branche>) | fait` est tenue à jour par la PR de l'étape. Chaque étape qui déplace un fichier
+supprime aussi ses commentaires d'historique (voir [CONVENTIONS.md](CONVENTIONS.md#commentaires)) et retire de la
+baseline les écarts qu'elle corrige.
+
+Vérifications communes : `node shared/sync.mjs --check` ; cm : `npm test`, `npm run i18n:check`, `npm run build` ;
+mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; API : `python -m pytest -q` avec `REQUIRE_REAL_DB=1` ;
+`node shared/tools/check-arch.mjs` à partir de l'étape 0.
+
+### Compatibilité pendant la migration
+
+- **API** : un module Python déplacé laisse à son ancien chemin un alias de module complet
+  (`sys.modules[__name__] = nouveau_module`), pour que les monkeypatch et les branches ouvertes continuent de marcher.
+  Chaque alias est listé dans `architecture_baseline.json` et retiré à l'étape 15.
+- **Web** : un fichier déplacé que des branches ouvertes importent garde un réexport (`export * from`) à l'ancien
+  chemin, listé dans `arch-baseline.json`, retiré à l'étape 15.
+- Aucun autre fichier de compatibilité.
+
+### Étape 0 — Garde-fous
+
+- Statut : en cours (docs écrits ; outils, baselines et modèle de PR à faire)
+- Fichiers : `docs/ARCHITECTURE.md`, `docs/CONVENTIONS.md`, `shared/tools/check-arch.mjs`, `shared/tools/arch-baseline.json`,
+  `api/tests/test_architecture.py`, `api/tests/architecture_baseline.json`, `api/tests/test_routes_snapshot.py`,
+  `api/tests/routes_snapshot.txt`, `.github/pull_request_template.md`, `.github/workflows/ci.yml` (étape check-arch dans
+  `cm-web` et `mobile`), `CLAUDE.md` (check-arch dans le tableau « Vérifications »).
+- Baseline API des imports service → routeur : `cm_access`, `cm_archive`, `cm_account_data`, `cm_oauth`, `cm_push`,
+  `cm_jobs`, `cm_share`, `cm_provisional`, `platforms/tiktok`, `platforms/youtube`, `action_executor`, `bot_service`,
+  `tiktok_jobs`.
+- Le snapshot fige l'ordre `cm_flags` avant `cm_inbox`.
+- La règle des commentaires ne lit que les lignes ajoutées ; elle avertit jusqu'à l'étape 15, puis bloque.
+- Vérification : les deux checkers et pytest passent sur `master` avant d'ouvrir la PR.
+- Fin : CI verte, baselines complètes, user story « Architecture cm » créée.
+
+### Étape 1 — Variante mobile « preview »
+
+- Statut : en cours
+- Fichiers : `mobile/app.config.js`, `mobile/eas.json`, `mobile/README.md`, `mobile/src/lib/app-config.test.ts` ;
+  retour de connexion vers le schéma de la build et préversion hors PostHog, d'après l'identifiant natif de la build :
+  `mobile/src/lib/auth.ts`, `mobile/src/lib/session-logic.ts` (+ test), `mobile/src/lib/analytics.ts`,
+  `mobile/src/app/auth.tsx`, `mobile/src/app/+native-intent.tsx`, `api/src/routers/cm_mobile.py`,
+  `api/tests/test_cm_mobile.py`.
+- `APP_VARIANT=preview` (`app.config.js`) : nom « Chapote CM Préversion », package Android et bundle iOS
+  `fr.chapote.cm.preview`, schéma `chapotecmpreview`, icône adaptative distinguée par sa couleur de fond (fond uni
+  `#5E4AE3` à la place de l'image), `google-services.json` propre (`GOOGLE_SERVICES_JSON_PREVIEW`, aucun sinon),
+  `intentFilters` vides, pas de clé PostHog. Sans la variable, la config de production est inchangée.
+- `eas.json` : profil de build `preview-store` (`APP_VARIANT=preview`, environnement `preview`, canal
+  `preview-store`) et profil de soumission `preview-store` (piste interne, `releaseStatus: draft`). Le profil
+  `preview` (APK interne, canal `preview-build`) construit `fr.chapote.cm` et ne s'installe pas à côté du store.
+- Hors dépôt : liste « À faire hors du dépôt » de
+  [mobile/README.md, « Préversion installable à côté »](../mobile/README.md#préversion-installable-à-côté).
+- Vérification : `npx expo config --type public` avec et sans `APP_VARIANT=preview` ; sans la variable, la config de
+  production est identique. Build `preview-store` installé à côté de la version du store.
+- Fin : les deux apps coexistent sur un téléphone, notifications comprises.
+
+### Étape 2 — shared/cm-core rangé, sync récursif
+
+- Statut : à faire
+- Fichiers : `shared/sync.mjs`, `shared/cm-core/**` (`git mv` vers `socle/` et `apps/<app>/`), copies `cm/src/core/**`
+  et `mobile/src/core/**`, imports qui lisent `core/`, `mobile/tsconfig.json` (alias `@/*` retiré).
+- Identités `shared/cm-core/apps/*/app.ts` tirées du registre `shared/cm-core/apps.ts`, règles du lanceur dans `socle/`.
+- Vérification : `--check` signale aussi les sous-dossiers en trop ; tests cm et mobile au même nombre (+ nouveaux) ; tsc.
+- Fin : aucun fichier `.ts` à la racine de `shared/cm-core/`.
+
+### Étape 3 — i18n par dossier
+
+- Statut : à faire
+- Fichiers : `cm/src/i18n/**` → `cm/src/lib/i18n/**`, `mobile/src/i18n/**` et `mobile/src/lib/i18n.ts` →
+  `mobile/src/lib/i18n/**`, `cm/scripts/i18n-check.mjs`, `mobile/scripts/i18n-check.mjs`.
+- Le chargeur fusionne `lib/i18n/en/*.ts`, `core/**/i18n.en.ts` et les dictionnaires des manifestes ; les deux
+  `i18n-check` lisent tous les `i18n.en.ts`.
+- Vérification : `npm run i18n:check` (« Toutes les traductions sont là. ») ; le pré-rendu charge les dictionnaires.
+
+### Étape 4 — Registre API (socle)
+
+- Statut : à faire
+- Fichiers : `api/src/cm/apps/{define,registry}.py`, `api/src/cm/apps/*/__init__.py` (référencent les routeurs actuels),
+  `api/src/main.py`, `api/src/services/cm_features.py` → `api/src/cm/core/features.py`, `api/src/routers/cm.py`
+  (`/config` seulement), `api/src/services/cm_notif_catalog.py`, `api/alembic/env.py`, `api/tests/cm/core/test_registry.py`.
+- Features `app_content`, `app_community`, `app_clip` et `app_chain` reprises telles quelles de `services/cm_features.py`
+  (étape 8) : aucun changement de droits visible.
+- Vérification : `routes_snapshot.txt` inchangé ; `alembic check` sans différence.
+
+### Étape 5 — Socle web
+
+- Statut : à faire
+- Fichiers : `cm/src/*.ts` du socle → `cm/src/lib/` (`http.ts` tiré de `api.ts`, session, hooks, format, analytics,
+  webpush, webauthn, palette, appearance, features, version, qr) ; `cm/src/components/{ui,confirm,list,ActionMenu,
+  PlatformLogo,GroupAvatar,DateParts}.tsx` → `cm/src/ui/` ; `MoreMenu` extrait de `CommentCard.tsx` vers `ui/` ;
+  `StepUp` ne dépend plus de `pages/auth/TwoFactor`.
+- Vérification : build complet (tsc, vite, ssr, prerender), aucun changement de rendu.
+
+### Étape 6 — Coque et registre web
+
+- Statut : à faire
+- Fichiers : `cm/src/main.tsx`, `cm/src/nav.ts` → `cm/src/shell/nav.ts` (+ test), `cm/src/components/Layout.tsx` →
+  `cm/src/shell/Layout.tsx`, `cm/src/components/Launcher.tsx` → `cm/src/shell/Launcher.tsx`, `cm/src/shell/routes.tsx`,
+  `NotificationBell`, `cm/src/apps/{define,index}.ts`, `cm/src/apps/*/manifest.ts` (pointent encore vers `pages/…`),
+  `cm/src/apps/apps.test.ts`.
+- Une seule table de titres.
+- Vérification : test d'équivalence — chaque adresse actuelle (dont `/accounts`, `/a-valider`, `/admin/proto-cut`) a le
+  même titre, le même retour et la même page ; tour manuel des menus ordinateur et téléphone.
+
+### Étape 7 — Socle et registre mobile
+
+- Statut : à faire
+- Fichiers : `mobile/src/ui/ScopeBar.tsx` et `mobile/src/features/apps/Launcher.tsx` → `mobile/src/shell/`, `Gate` →
+  `shell/`, logique d'espaces lue dans `core/socle/spaces.ts`, `mobile/src/apps/{define,index}.ts` et manifestes,
+  `mobile/src/app/_layout.tsx`, `mobile/src/app/(tabs)/_layout.tsx`.
+- `ui/` n'importe plus `lib/session` ni `features/`.
+- Vérification : typecheck, tests ; sur un build du profil `preview` (`fr.chapote.cm`, seul à avoir les liens
+  vérifiés) : modales `new` et `post/[id]`, liens profonds, retour OAuth.
+
+### Étape 8 — Lanceur (US cm 42)
+
+- Statut : en cours (`claude/eloquent-tesla-573wkq`)
+- Livrée avant les étapes 2 à 7, donc aux emplacements actuels ; les étapes 2, 4, 6 et 7 déplacent ces fichiers.
+- Fichiers :
+  - shared : `shared/cm-core/apps.ts` (registre, préférences, règles du lanceur et du portail) + `apps.test.ts`,
+    chemin `profileAppsPath()` dans `shared/cm-core/api-paths.ts`, copies générées ;
+  - API : `api/src/services/cm_features.py` (clés `app_*`), `api/src/routers/cm.py` (`/config` → `apps`),
+    `api/src/routers/cm_team.py` (`GET`/`PATCH /profile/apps`), `api/src/models/cm.py` (`CmProfile.apps_prefs`),
+    migration `2027_01_21_c1a0de5e5541_espace_apps_prefs.py`, `api/tests/test_cm_apps.py` ;
+  - site : `cm/src/api.ts`, `cm/src/components/Launcher.tsx`, `cm/src/components/Layout.tsx`, `cm/src/main.tsx`
+    (accueil `/`, routes `/apps`, `/chain`, `/reglages/apps`), `cm/src/nav.ts`, `cm/src/pages/AppsPortalPage.tsx`,
+    `cm/src/pages/ChainSoonPage.tsx`, `cm/src/pages/settings/AppsSettingsPage.tsx`, `cm/src/pages/settings/sections.ts`,
+    `cm/src/pages/Settings.tsx`, `cm/src/pages/Comments.tsx` (`?vue=`), `cm/src/i18n/en/apps.ts` ;
+  - app : `mobile/src/lib/api.ts`, `mobile/src/features/apps/{Launcher.tsx,prefs.ts}`, `mobile/src/app/_layout.tsx`,
+    `mobile/src/app/(tabs)/{_layout,index,comments,inbox,messages,keyword}.tsx`, `mobile/src/app/portal.tsx`,
+    `mobile/src/app/chain.tsx`, `mobile/src/app/settings/{index,apps}.tsx`, `mobile/src/lib/nav-logic.ts`,
+    `mobile/src/i18n/en/apps.ts`, `mobile/src/lib/i18n.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` :
+    il lit la session.
+- Content + Community en une maison ; Clip visible des admins de CM qui ont `app_clip` ; Chain visible quand
+  `app_chain` est ouverte (admins de CM par défaut). Chain n'a qu'un écran « bientôt », sans API (moteur : étape 14).
+- Une seule app de la maison (une des clés `app_content`, `app_community` retirée) : barre de cette app seule.
+- Vérification : préproduction avec un compte non admin (maison seule : rien ne change) et un compte admin (portail,
+  lanceur, ouverture sur la dernière app) ; un lien profond n'est jamais détourné.
+
+### Étape 9 — Web, une PR par feature
+
+- Statut : à faire
+- Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 6) ; ensuite une PR par
+  feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
+  (`planning`, `composer`, `drafts`, `library`), community (`inbox`, `keywords`, `flags`, `insights`), clip (`jobs`,
+  `editor` : `cm/src/protocut/` → `cm/src/apps/clip/`, adresse `/clip-maker`, redirection de `/admin/proto-cut` et des
+  liens de notification), espace, admin et accueil (une PR par sous-dossier de §2).
+- Fichiers : ceux de la feature dans `cm/src/pages/**`, `cm/src/components/**`, `cm/src/protocut/**` ; ses appels tirés
+  de `cm/src/api.ts` et `cm/src/api/*.ts` vers `cm/src/apps/<app>/api.ts` ; le manifeste de l'app pointe vers ses
+  nouveaux fichiers dans la même PR.
+- Ordre des apps choisi d'après les branches ouvertes ; clip seulement quand aucune branche ne touche `protocut/`.
+- Fin : `cm/src/pages/`, `cm/src/components/` et `cm/src/api.ts` n'existent plus.
+
+### Étape 10 — Mobile, une PR par feature
+
+- Statut : à faire
+- Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 7) ; ensuite une PR par
+  feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
+  (`planning`, `library`, `storage`, `ExampleWeek`, `PlanningNudge`, `StartChecklist`, écran `new` découpé dans
+  `composer/`, `post/[id]`, `drafts`, `asset/[id]`, `setup/*`), community (`insights`, `ReferencesBox`, `videos`,
+  `video/[id]`), espace (comptes, partage, réglages, notifications, activité, nouveautés, assistant), admin.
+- Chaque PR déplace les fichiers de sa feature depuis `mobile/src/features/` et `mobile/src/app/`, laisse dans
+  `mobile/src/app/(<app>)/` des routes minces et met à jour le manifeste de l'app.
+- Vérification : `nav-logic` testé sur les noms générés ; liens listés dans `+native-intent.tsx` essayés sur un build
+  du profil `preview` (`fr.chapote.cm`, seul à avoir les liens vérifiés).
+- Fin : `mobile/src/features/` n'existe plus ; `mobile/src/app/**` ne contient que des réexports.
+
+### Étape 11 — Fixtures de test API
+
+- Statut : à faire
+- Fichiers : `api/tests/cm/__init__.py`, `api/tests/cm/conftest.py`, `api/tests/test_cm.py`, `api/tests/test_tiktok.py`,
+  `api/tests/test_youtube.py`, `api/tests/test_twofa.py`, `api/tests/test_auth_sessions.py`, les `test_cm_*.py` importés
+  par d'autres tests (`team`, `library`, `archive`, `mobile`, `notifications`, `rights`, `admin`, `meta`, `journeys`,
+  `review`, `assistant`, `sharing`, `journey_discussion`), et les imports des 63 fichiers de test qui en importent un
+  autre (`grep -rlE "(from|import) (tests\.)?test_[a-z_]+" api/tests | wc -l`).
+- Fin : aucun import entre fichiers de test.
+
+### Étape 12 — Socle API
+
+- Statut : à faire
+- Fichiers : `api/src/cm/core/deps.py` (tiré de `routers/cm.py`), `api/src/cm/core/tenant.py` (tiré de
+  `routers/tiktok.py`), `api/src/services/platforms/**` → `api/src/cm/platforms/**`, services qui importaient un routeur,
+  cibles de monkeypatch des tests.
+- Modules déplacés en entier, alias de module à l'ancien chemin.
+- Vérification : snapshot des routes inchangé ; pytest complet ; baseline service → routeur vide.
+
+### Étape 13 — API, une PR par feature
+
+- Statut : à faire
+- Ordre : pour chaque app, la PR qui crée son dossier et son manifeste (`api/src/cm/apps/<app>/__init__.py`) passe
+  d'abord (étape 4) ; ensuite une PR par feature, ou par petit groupe de features nommé dans le titre et justifié dans
+  la description. Chaque PR déplace le routeur et le service de sa feature dans `api/src/cm/apps/<app>/<feature>/` et
+  met à jour l'`__init__.py` de l'app.
+- community : `community/inbox+flags` en une PR (`cm_inbox`, `cm_flags`), car `cm_flags` doit rester monté avant
+  `cm_inbox` (ordre des routes) ; puis `keywords` (`cm_keywords`), `references` (`cm_references`), `meta` (`cm_meta`,
+  `ig_live`) ; cycles `cm_flags ↔ cm_keywords` et `cm_access ↔ cm_flags` cassés par une fonction de `cm/core`.
+- content : `posts` (posts + targets), `calendar` (calendar + stats + videos), `drafts` (drafts + cover + archive),
+  tirés de `routers/cm.py` ; `library` (`cm_library`), `manual` (`cm_manual`), `exports` (`cm_exports`), `recipe`
+  (`cm_recipe`) ; comptes et groupes vont vers espace.
+- clip : `src/protocut` → `src/cm/apps/clip` ; chemin du module worker dans `api/src/protocut/pipeline.py`
+  (`-m src.protocut.worker`, deux `Popen`) et dans la docstring de `worker.py`, qui passent à
+  `src.cm.apps.clip.worker` ; montage `app.include_router(protocut_router)` de `api/src/main.py`.
+- espace, admin : une PR par sous-dossier de §2.
+- Les tests suivent dans `api/tests/cm/apps/<app>/<feature>/`.
+- Vérification : snapshot des routes, pytest complet à chaque PR.
+- Fin : `api/src/routers/cm*.py` et `api/src/services/cm_*.py` ne contiennent plus que des alias.
+
+### Étape 14 — Chain Maker
+
+- Statut : à faire
+- Fichiers : `shared/cm-core/apps/chain/**`, `cm/src/apps/chain/**`, `mobile/src/apps/chain/**`,
+  `mobile/src/app/(chain)/**`, `api/src/cm/apps/chain/**` (tables `cm_chain_*`), migration
+  `<date>_<rev>_chain_init.py` (`<date>` postérieure à celle de la dernière migration, `down_revision` = head actuelle), `api/tests/cm/apps/chain/**`, une ligne par registre. User story dédiée.
+- Critère : `check-arch` confirme que le diff ne sort pas de ces préfixes ; `test_alembic_single_head` passe.
+
+### Étape 15 — Nettoyage final
+
+- Statut : à faire
+- Retrait des alias `sys.modules` et des réexports web encore listés dans les baselines.
+- Règle des commentaires bloquante ; nettoyage des commentaires restants, un dossier par PR, en commençant par les
+  fichiers qu'aucune branche ne touche (en-têtes de `ci.yml` et `deploy.sh` compris).
+- `docs/CI.md` réécrit d'après `ci.yml`, `ETAT_AVANCEMENT.md` supprimé ou réécrit comme état courant.
+- Fin : baselines vides (sauf cycles API documentés), aucune ligne signalée par la règle des commentaires.
+
+## 8. Ce qui ne change pas
+
+- Les modèles SQLAlchemy existants restent dans `api/src/models/`. Seules les nouvelles apps gardent leurs tables dans
+  leur dossier.
+- Pas de workspaces npm : `shared/sync.mjs` reste le mécanisme de partage.
+- Pas d'ESLint, dependency-cruiser ni ruff pour l'instant : un script node et un test pytest suffisent, sans dépendance.
+- Les adresses publiques du site et de l'API ne changent pas, sauf une nouvelle adresse décidée dans sa PR, livrée avec
+  la redirection de l'ancienne.
+
+## 9. Deux versions de l'app sur un téléphone
+
+Les pistes de la Play Console (interne, fermée, production) portent un même package : un téléphone n'en installe
+qu'une. Pour comparer deux versions côte à côte, on installe la préversion `fr.chapote.cm.preview` (étape 1),
+construite par le profil EAS `preview-store` et envoyée sur la piste interne de sa propre fiche Play, à côté de
+`fr.chapote.cm`. Le profil `preview` (APK interne) construit `fr.chapote.cm` : il remplace la version du store au lieu
+de s'installer à côté.
+
+Les mises à jour OTA restent liées à la version native (`runtimeVersion` = `appVersion`) et séparées par canal :
+`preview-store` pour la préversion, `preview-build` pour l'APK du profil `preview`, `production`. `eas update` ne lit pas
+l'`env` d'un profil de build : une mise à jour de la préversion se publie avec `APP_VARIANT=preview` dans la commande,
+sans quoi elle porterait l'identité de la production.

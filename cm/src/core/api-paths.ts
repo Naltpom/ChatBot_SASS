@@ -20,3 +20,5 @@ export const storagePath = (org: number | null) => `/api/cm/drive/storages${qs({
 /** « Supprimer les données » d'un compte déconnecté : aperçu (GET), suppression (POST), code par e-mail (`/code`). */
 export const erasePath = (a: AccRef, tail: '' | '/code' = '', posts?: 'future' | 'all') =>
   `/api/cm/accounts/${a.platform}/${a.id}/erase${tail}${qs({ org_id: a.org_id ?? null, posts })}`
+/** Préférences d'ouverture des apps (GET, PATCH partiel). */
+export const profileAppsPath = () => '/api/cm/profile/apps'

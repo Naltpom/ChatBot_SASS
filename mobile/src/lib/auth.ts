@@ -3,13 +3,14 @@
 // d'appareil gardé dans le coffre du téléphone (voir api/src/routers/cm_mobile.py).
 import { isChallenge } from './session-logic'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import * as Application from 'expo-application'
 import * as Crypto from 'expo-crypto'
 import * as Device from 'expo-device'
 import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import { Platform } from 'react-native'
 import { API_URL, ApiError, callPublic, currentDevice, forgetDevice, saveDevice } from './http'
-import { base64url, parseReturn } from './session-logic'
+import { appReturnUrl, base64url, parseReturn } from './session-logic'
 import { JUST_SIGNED_IN } from './auth-flag'
 export { JUST_SIGNED_IN }
 import type { Me, TwoFAChallenge } from './api'
@@ -35,10 +36,10 @@ export async function loginWithBrowser(): Promise<Me | null> {
   const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new TextEncoder().encode(verifier))
   const challenge = base64url(new Uint8Array(digest))
   const state = base64url(Crypto.getRandomBytes(12))
-  // Toujours chapotecm:// (jamais exp://) : dans Expo Go, un lien exp:// rechargeait tout le projet (page
-  // blanche). Sur iPhone, la page de connexion se ferme d'elle-même sur ce lien ; sinon l'app reprend la
-  // connexion quand on revient (pickUp).
-  const redirect = 'chapotecm://auth'
+  // Toujours le schéma de la build (chapotecm dans Expo Go, jamais exp://) : dans Expo Go, un lien exp:// recharge
+  // tout le projet (page blanche). Sur iPhone, la page de connexion se ferme d'elle-même sur ce lien ; sinon l'app
+  // reprend la connexion quand on revient (pickUp).
+  const redirect = appReturnUrl(Application.applicationId, 'auth')
   const url = `${API_URL}/api/cm/mobile/connect?` + new URLSearchParams({ redirect_uri: redirect, challenge, state }).toString()
   // Gardé sur le téléphone : si l'app redémarre au retour (Expo Go), la connexion se termine à l'ouverture.
   await SecureStore.setItemAsync(PENDING_KEY, JSON.stringify({ verifier, at: Date.now() })).catch(() => {})

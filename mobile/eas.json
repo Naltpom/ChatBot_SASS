@@ -24,10 +24,23 @@
     "production": {
       "channel": "production",
       "environment": "production"
+    },
+    "preview-store": {
+      "channel": "preview-store",
+      "environment": "preview",
+      "env": {
+        "APP_VARIANT": "preview"
+      }
     }
   },
   "submit": {
     "production": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
+    },
+    "preview-store": {
       "android": {
         "track": "internal",
         "releaseStatus": "draft"

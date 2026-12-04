@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, useEffect , type ComponentType } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
@@ -13,6 +13,8 @@ import { SECTIONS } from './pages/settings/sections'
 import { isNewAccount } from './onboarding'
 import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
 import { PLATFORM_IDS } from './core/platforms.ts'
+import { APPS, homeApp, openingApp, showLauncher, showPortal } from './core/apps.ts'
+import { useAppsPrefs } from './components/Launcher'
 import { initAnalytics, setUser } from './analytics'
 import ConsentBanner from './components/ConsentBanner'
 
@@ -80,6 +82,9 @@ const Security = lazyPage(() => import('./pages/settings/Security'))
 const StorageSettings = lazyPage(() => import('./pages/settings/Storage'))
 const AssistantSettings = lazyPage(() => import('./pages/AssistantSettings'))
 const Help = lazyPage(() => import('./pages/settings/Help'))
+const AppsSettings = lazyPage(() => import('./pages/settings/AppsSettingsPage'))
+const AppsPortal = lazyPage(() => import('./pages/AppsPortalPage'))
+const ChainSoon = lazyPage(() => import('./pages/ChainSoonPage'))
 const AiPolicy = lazyPage(() => import('./pages/AiPolicy'))
 const Promo = lazyPage(() => import('./pages/Promo'))
 const WhatsNew = lazyPage(() => import('./pages/WhatsNew'))
@@ -123,6 +128,7 @@ const TITLES: Record<string, string> = {
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
   '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision',
+  '/apps': 'Tes apps', '/chain': 'Chain Maker',
 }
 
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
@@ -137,9 +143,35 @@ function AfterLogin() {
   return <Navigate to={n.startsWith('/') && !n.startsWith('//') ? n : '/'} replace />
 }
 
-/** Accueil : le planning, ou /bienvenue juste après une inscription (une seule fois). */
+/** Délai au-delà duquel l'accueil n'attend plus la configuration ni les préférences d'apps : la maison s'ouvre. */
+const OPENING_WAIT_MS = 4000
+
+/** Accueil (`/` seulement : un lien direct n'est jamais détourné) : /bienvenue juste après une inscription (une
+ *  seule fois), sinon le portail des apps s'il est dû, sinon l'app à l'ouverture ; la maison seule : son accueil,
+ *  sans requête de plus. */
 function Home() {
-  return <Navigate to={isNewAccount() ? '/bienvenue' : '/planning'} replace />
+  const { config } = useSession()
+  const apps = config?.apps
+  const { prefs, failed } = useAppsPrefs()
+  const [late, setLate] = useState(false)
+  useEffect(() => { const id = window.setTimeout(() => setLate(true), OPENING_WAIT_MS); return () => window.clearTimeout(id) }, [])
+  if (isNewAccount()) return <Navigate to="/bienvenue" replace />
+  const home = APPS[homeApp(apps)].siteHome
+  if (!config && !late) return <PageLoading />
+  if (!showLauncher(apps) || failed || (!prefs && late)) return <Navigate to={home} replace />
+  if (!prefs) return <PageLoading />
+  if (showPortal(prefs, apps)) return <Navigate to="/apps" replace />
+  return <Navigate to={APPS[openingApp(prefs, apps, 'site')].siteHome} replace />
+}
+
+function NotFound() {
+  return <div className="col"><h1>{t('Page introuvable')}</h1><Link to="/">{t('Retour à l’accueil')}</Link></div>
+}
+
+/** Chain Maker : une adresse inconnue pour qui n'y a pas accès. */
+function ChainRoute() {
+  const { config } = useSession()
+  return config?.apps?.chain === true ? <ChainSoon /> : <NotFound />
 }
 
 /** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
@@ -295,6 +327,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
       <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
+      <Route path="/apps" element={<Suspense fallback={<Splash />}><AppsPortal /></Suspense>} />
       <Route element={<Layout fallback={<PageLoading />} />}>
         <Route path="/" element={<Home />} />
         <Route path="/planning" element={<Planning />} />
@@ -307,6 +340,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route index element={<SettingsHome />} />
           <Route path="compte" element={<Account />} />
           <Route path="preferences" element={<Preferences />} />
+          <Route path="apps" element={<AppsSettings />} />
           <Route path="notifications" element={<NotificationSettings />} />
           <Route path="securite" element={<Security />} />
           <Route path="stockage" element={<StorageSettings />} />
@@ -326,6 +360,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/commentaires" element={<Comments />} />
         <Route path="/commentaires/etiquettes" element={<Etiquettes />} />
         <Route path="/quoi-de-neuf" element={<WhatsNew />} />
+        <Route path="/chain" element={<ChainRoute />} />
         <Route path="/admin" element={<Admin />}>
           <Route index element={<AdminHome />} />
           <Route path="diffusion" element={<AdminDiffusion />} />
@@ -350,7 +385,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
         {PLATFORM_IDS.map(p => <Route key={p} path={`/${p}/callback`} element={<Callback platform={p} />} />)}
         <Route path="/drive/callback" element={<DriveCallback />} />
-        <Route path="*" element={<div className="col"><h1>{t('Page introuvable')}</h1><Link to="/">{t('Retour à l’accueil')}</Link></div>} />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   )
