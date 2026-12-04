@@ -2929,6 +2929,33 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
     return _post_out(post, targets, names, user.id)
 
 
+async def _media_refused(db: AsyncSession, tenant, post: CmPost, targets) -> Optional[str]:
+    """Fichiers déjà reçus (post READY) d'une photo, d'une story ou d'un carrousel, vérifiés pour des cibles ajoutées
+    ensuite (POST /posts/{id}/targets) : message d'erreur, sinon None. La vidéo garde ses contrôles (_plan_targets)."""
+    for t in targets:
+        if post.kind == POST_KIND_IMAGE and post.mime_type:
+            err = cm.check_image_for(t.platform, post.mime_type, post.video_size or 0)
+        elif post.kind == POST_KIND_STORY and post.mime_type:
+            acc = await cm.get_account(db, tenant, t.platform, t.account_id)
+            err = cm.check_story_for(t.platform, acc, post.mime_type, post.duration_sec, post.video_size or 0)
+        elif post.kind == POST_KIND_CAROUSEL:
+            a = platforms.find(t.platform)
+            err = None
+            for it in post.items or []:
+                mime = it.get("mime") or ""
+                if not mime.startswith("image/") and a is not None and not a.carousel_videos:
+                    err = f"{a.label} : photos seulement dans un carrousel (pas de vidéo)."
+                elif mime.startswith("image/"):
+                    err = cm.check_image_for(t.platform, mime, int(it.get("size") or 0))
+                if err:
+                    break
+        else:
+            err = None
+        if err:
+            return err
+    return None
+
+
 class TargetsAddIn(BaseModel):
     targets: list[TargetIn] = Field(min_length=1, max_length=MAX_TARGETS)
 
@@ -2980,6 +3007,10 @@ async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: As
                                   post.duration_sec or (asset.duration_sec if asset else None), post.video_size or 0,
                                   post.rights, post.kind or POST_KIND_VIDEO,
                                   len(post.items or []) if post.kind == POST_KIND_CAROUSEL else None)
+    if post.status == POST_READY:
+        err = await _media_refused(db, tenant, post, [t for t, _, _ in planned])
+        if err:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
     now = utcnow()
     ready = post.status == POST_READY and post.draft_at is None      # brouillon : la cible ajoutée attend aussi
     added = []

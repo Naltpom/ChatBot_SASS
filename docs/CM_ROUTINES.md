@@ -96,7 +96,8 @@ Une ancienne app qui ne connaît pas une nature (`story`) l'ignore. Limites Inst
 | `story` | comme `image` : un seul fichier, photo **ou** vidéo (reconnue à ses premiers octets) | photo : 8 Mo ; vidéo MP4/MOV de **3 à 60 s**, 100 Mo. **Pas de légende ni de sticker** (lien, sondage, lieu, mention) : l'API ne le permet pas, `caption` est ignorée. Pas de `collaborators` (400). Visible 24 h. |
 
 - **Page Facebook** : `carousel` = post à **plusieurs photos** (2 à 10 photos JPEG ou PNG de 10 Mo, **pas de vidéo** :
-  400 « Facebook : photos seulement dans un carrousel (pas de vidéo). » au `submit`), texte dans `description` (sinon la
+  400 « Facebook : photos seulement dans un carrousel (pas de vidéo). » au `submit`, ou à l'ajout de la Page par
+  `POST /posts/{id}/targets` : les fichiers déjà reçus sont revérifiés pour la cible ajoutée), texte dans `description` (sinon la
   `caption` commune) ; envoyées sans être publiées puis un post avec `attached_media`, publié tout de suite.
   `story` = photo (JPEG ou PNG, 10 Mo) ou vidéo MP4/MOV de **3 à 60 s**, sans texte (Page Stories API) ; la photo part
   tout de suite, la vidéo est suivie comme un Reel (`options.published_as: "story"`). WebP refusé par Facebook (et

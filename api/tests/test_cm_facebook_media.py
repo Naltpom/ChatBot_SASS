@@ -5,22 +5,25 @@ réel. Vraie base jetable (`real_db`).
 
 Couvre : plusieurs photos (envoyées published=false puis un post /feed avec attached_media) ; vidéo refusée dans un
 post à plusieurs photos ; story photo (photo non publiée puis /photo_stories) ; story vidéo (video_stories start →
-rupload → finish, suivie jusqu'à « publié ») ; story vidéo de plus de 60 s refusée.
+rupload → finish, suivie jusqu'à « publié ») ; story vidéo de plus de 60 s refusée ; Page ajoutée après coup
+(POST /posts/{id}/targets) à un carrousel avec une vidéo ou à une photo WebP : refusée.
 """
 import json
+from datetime import timedelta
 
 import httpx
 import pytest
 from urllib.parse import parse_qs
 
 from src.core.config import settings
+from src.core.time import utcnow
 from src.models.cm import CmTarget, CmVideo
 from src.services import cm_jobs
 from src.services import meta_graph
 from sqlalchemy import select
 
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_cm_instagram_media import JPEG, PNG, _upload, _upload_items
+from test_cm import _ig_api, cmenv  # noqa: F401  (fixture)
+from test_cm_instagram_media import JPEG, PNG, WEBP, _upload, _upload_items, igenv  # noqa: F401  (fixture)
 from test_cm_meta import PAGE_A, FakeMeta, _follow_until_done, _page
 from test_tiktok import Client, _user, mp4_bytes
 
@@ -127,3 +130,29 @@ async def test_facebook_story_photo_and_video(pg_session, cmenv, fbenv):
 
         _, r = await _upload(h, {"title": "Trop long", "kind": "story", "targets": [target]}, mp4_bytes(70_000))
         assert r.status_code == 400 and r.json()["detail"] == "Facebook : une story vidéo dure de 3 à 60 s."
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_facebook_added_later_checks_the_received_files(pg_session, cmenv, fbenv, igenv):
+    u = await _user(pg_session, "a@t.dev")
+    page = await _page(pg_session, u)
+    acc = await _ig_api(pg_session, u)
+    await pg_session.commit()
+    later = (utcnow() + timedelta(days=30)).isoformat() + "Z"           # pas encore parti : cible ajoutable
+    ig_target = {"platform": "instagram", "account_id": acc.id, "scheduled_at": later}
+    fb_target = {"platform": "facebook", "account_id": page.id}
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        pid, r = await _upload_items(h, {"title": "Mix", "kind": "carousel", "targets": [ig_target]},
+                                     [JPEG, mp4_bytes(5000)])
+        assert r.status_code == 200, r.text
+        r = await h.post(f"/api/cm/posts/{pid}/targets", json={"targets": [fb_target]})
+        assert r.status_code == 400 and r.json()["detail"] == "Facebook : photos seulement dans un carrousel (pas de vidéo)."
+        pid, r = await _upload(h, {"title": "Photo", "kind": "image", "targets": [ig_target]}, WEBP)
+        assert r.status_code == 200, r.text
+        r = await h.post(f"/api/cm/posts/{pid}/targets", json={"targets": [fb_target]})
+        assert r.status_code == 400 and r.json()["detail"] == "Facebook : image au format JPEG ou PNG seulement."
+        pid, r = await _upload(h, {"title": "Photo 2", "kind": "image", "targets": [ig_target]}, JPEG)
+        r = await h.post(f"/api/cm/posts/{pid}/targets", json={"targets": [fb_target]})
+        assert r.status_code == 200 and len(r.json()["added"]) == 1, r.text
