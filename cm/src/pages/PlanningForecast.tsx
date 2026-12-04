@@ -5,10 +5,8 @@ import { PLATFORM_LABEL } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { fmtDateTime, short } from '../format'
 import { t } from '../i18n'
-import { grid, HORIZON_LABEL, HORIZONS, METRIC_LABEL, range, sourceLabel, STAGE_LABEL, verdict } from '../forecast-logic'
+import { grid, HORIZON_LABEL, HORIZONS, METRIC_LABEL, range, sourceLabel, STAGE_LABEL, verdict, VERDICT_LABEL, VERDICT_MARK } from '../forecast-logic'
 
-const VERDICT_MARK = { hit: '✓', over: '↑', under: '↓' } as const
-const VERDICT_LABEL = { hit: 'dans la fourchette', over: 'au-dessus de la fourchette', under: 'en dessous de la fourchette' } as const
 
 function Cell({ k }: { k: ForecastKpi | null }) {
   if (!k) return <td className="fc-cell muted">—</td>
