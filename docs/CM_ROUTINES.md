@@ -81,6 +81,43 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
 3. `PUT /posts/{id}/cover` (facultatif ; JPEG/PNG ≤ 8 Mo) → couverture Instagram (`cover_url`) ; gardée sur le serveur jusqu'à la publication (`GET /posts/{id}` → `has_cover`), renvoyable tant que la cible Instagram n'est pas partie
 4. `POST /posts/{id}/submit` → vérifie la vidéo pour chaque compte, puis programme.
 
+## 2 bis. Photo, carrousel ou story (Instagram, Page Facebook) (`kind`, user story 48, 04/12/2026)
+`POST /posts` prend `kind` : `"video"` (défaut, tout ce qui précède), `"image"`, `"carousel"`, `"story"` (et `"text"`
+pour Threads et Facebook). **Lire d'abord `GET /config` → `post_kinds`** (`{nature: [plateformes]}`) : une plateforme
+absente de la liste d'une nature la refuse (400 « Instagram : impossible de publier … »). Aujourd'hui :
+`image: [instagram, threads, facebook]`, `carousel: [instagram, threads, facebook]`, `story: [instagram, facebook]`.
+Une ancienne app qui ne connaît pas une nature (`story`) l'ignore. Limites Instagram dans `GET /config` :
+`instagram_image_max_bytes` (8 Mo), `instagram_carousel_max` (10), `instagram_story_max_sec` (60).
+
+| nature | envoi | règles Instagram |
+|---|---|---|
+| `image` (photo du fil) | comme une vidéo : `file_name`, `video_size` (taille de l'image), `PUT /posts/{id}/parts/{n}`, `submit` | JPEG, PNG ou WebP, 8 Mo au plus (PNG et WebP convertis en JPEG par cm avant l'envoi ; transparence → fond blanc). Proportions 4:5 à 1.91:1 (sinon Instagram refuse : cible `FAILED`). Options : `caption`, `hashtags`, `collaborators` (`share_to_feed`, `thumb_offset_ms`, `PUT /cover` ignorés). |
+| `carousel` | `items: [{file_name, size}, …]` (pas de `video_size`) → réponse `{post_id, part_size, items: [{index, part_count}]}` ; chaque élément par `PUT /posts/{id}/items/{index}/parts/{n}` ; puis `submit` | 2 à **10** éléments pour Instagram (Threads : 20), photos et vidéos mélangées, dans l'ordre d'affichage ; photos comme ci-dessus ; vidéos MP4/MOV de 3 s à 15 min, 300 Mo. Une seule publication pour la limite de 100 par 24 h. Instagram recadre toutes les images comme la première. Options : `caption`, `hashtags`, `collaborators`. |
+| `story` | comme `image` : un seul fichier, photo **ou** vidéo (reconnue à ses premiers octets) | photo : 8 Mo ; vidéo MP4/MOV de **3 à 60 s**, 100 Mo. **Pas de légende ni de sticker** (lien, sondage, lieu, mention) : l'API ne le permet pas, `caption` est ignorée. Pas de `collaborators` (400). Visible 24 h. |
+
+- **Page Facebook** : `carousel` = post à **plusieurs photos** (2 à 10 photos JPEG ou PNG de 10 Mo, **pas de vidéo** :
+  400 « Facebook : photos seulement dans un carrousel (pas de vidéo). » au `submit`, ou à l'ajout de la Page par
+  `POST /posts/{id}/targets` : les fichiers déjà reçus sont revérifiés pour la cible ajoutée), texte dans `description` (sinon la
+  `caption` commune) ; envoyées sans être publiées puis un post avec `attached_media`, publié tout de suite.
+  `story` = photo (JPEG ou PNG, 10 Mo) ou vidéo MP4/MOV de **3 à 60 s**, sans texte (Page Stories API) ; la photo part
+  tout de suite, la vidéo est suivie comme un Reel (`options.published_as: "story"`). WebP refusé par Facebook (et
+  Threads).
+- Comptes Instagram en mode « routine » (sans connexion officielle) : photo, carrousel et story refusés (400 « …
+  demandent un compte connecté officiellement (pas la routine) ») ; le Reel part comme avant.
+- Reel d'essai (`trial`) : vidéo seulement (400 « Instagram : seul un Reel peut être un Reel d'essai. »).
+- Erreurs : `kind` inconnu → 422 ; sans fichier → 400 « Choisissez une image. » / « Choisissez une photo ou une vidéo. » ;
+  nombre d'éléments hors limites → 400 « Instagram : un carrousel compte de 2 à 10 images ou vidéos. » ; photo trop
+  lourde (connue dès `POST /posts` pour `image`) → 400 « Instagram : image trop lourde (8 Mo maximum). » ; fichier
+  refusé au `submit` (format, durée de story, poids) → 400 avec le message, et le post est annulé (cibles `FAILED`,
+  `fail_reason: invalid_video`) : le recréer. Élément ou photo refusé par Instagram après l'envoi → cible `FAILED`,
+  « Instagram n'a pas pu traiter le fichier (format, durée, dimensions ou proportions refusés). ».
+- Suivi comme un Reel (`GET /posts/{id}`, section 3). Carrousel : la cible reste `PUBLISHING` tant que chaque élément
+  n'est pas prêt chez Instagram (`options.children` = conteneurs des éléments), puis cm crée le carrousel et le publie.
+- Après publication : la photo et le carrousel ont leur carte dans le planning (`GET /videos`, chiffres de la carte non
+  relevés pour l'instant : seuls les Reels ont des statistiques) ; la story n'en a pas (24 h, absente de la liste des
+  publications d'Instagram) : sa cible reste `PUBLISHED` avec son `url`. Ni archivage Drive ni `infos.json` pour ces
+  natures (vidéo seulement).
+
 ## 3. Suivre
 `GET /posts/{id}` → `targets[]` : `status` (`SCHEDULED`, `DISPATCHING`, `PUBLISHING`, `AWAITING_ROUTINE`,
 `MANUAL`, `PUBLISHED`, `INBOX`, `FAILED`, `CANCELLED`), `url`, `external_id`, `error_message`. Après une erreur Instagram,

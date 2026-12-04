@@ -1,11 +1,11 @@
-// Nature d'une publication (Nouvelle publication) : vidéo, image, texte seul ou carrousel. Logique pure, testée par
-// compose-kinds.test.ts. Les plateformes qui acceptent chaque nature viennent de /config (post_kinds) :
-// vidéo partout, image et texte sur Threads et Facebook, carrousel sur Threads. Les problèmes sont rendus en codes,
-// traduits par l'écran.
+// Nature d'une publication (Nouvelle publication) : vidéo, image, texte seul, carrousel ou story. Logique pure, testée
+// par compose-kinds.test.ts. Les plateformes qui acceptent chaque nature viennent de /config (post_kinds) :
+// vidéo partout, image sur Instagram, Threads et Facebook, texte sur Threads et Facebook, carrousel sur Instagram et
+// Threads, story sur Instagram. Les problèmes sont rendus en codes, traduits par l'écran.
 import type { PostKind } from './api'
 
-export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel']
-export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel' }
+export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story']
+export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story' }
 type PostKinds = Partial<Record<PostKind, string[]>> | null | undefined
 
 /** Cette plateforme accepte-t-elle cette nature ? Sans `post_kinds` (ancienne API) : la vidéo seulement. */
@@ -15,14 +15,25 @@ export function kindAccepts(postKinds: PostKinds, kind: PostKind, platform: stri
   return list ? list.includes(platform) : kind === 'video'
 }
 
-/** Natures proposées : celles qu'au moins une des plateformes de mes comptes accepte (la vidéo toujours). */
-export function availableKinds(postKinds: PostKinds, platforms: string[]): PostKind[] {
-  return KINDS.filter(k => k === 'video' || platforms.some(p => kindAccepts(postKinds, k, p)))
+/** Ce compte peut-il recevoir cette nature ? Instagram géré par la routine : le Reel seulement (photos, carrousels
+ *  et stories demandent la connexion officielle). */
+export function accountAccepts(postKinds: PostKinds, kind: PostKind, a: { platform: string; mode?: string | null }): boolean {
+  if (a.platform === 'instagram' && a.mode === 'routine' && kind !== 'video') return false
+  return kindAccepts(postKinds, kind, a.platform)
+}
+
+/** Natures proposées : celles qu'au moins un de mes comptes accepte (la vidéo toujours). Une liste de plateformes
+ *  (sans mode) suffit aussi. */
+export function availableKinds(postKinds: PostKinds, accounts: (string | { platform: string; mode?: string | null })[]): PostKind[] {
+  const list = accounts.map(a => (typeof a === 'string' ? { platform: a } : a))
+  return KINDS.filter(k => k === 'video' || list.some(a => accountAccepts(postKinds, k, a)))
 }
 
 const ext = (name: string) => (/\.([a-z0-9]+)$/i.exec(name)?.[1] || '').toLowerCase()
+// WebP : accepté par Instagram seulement (converti en JPEG par cm) ; Threads et Facebook le refusent (isWebpFile).
 export const isImageFile = (f: { type?: string; name: string }) =>
-  f.type ? f.type === 'image/jpeg' || f.type === 'image/png' : ['jpg', 'jpeg', 'png'].includes(ext(f.name))
+  f.type ? f.type === 'image/jpeg' || f.type === 'image/png' || f.type === 'image/webp' : ['jpg', 'jpeg', 'png', 'webp'].includes(ext(f.name))
+export const isWebpFile = (f: { type?: string; name: string }) => (f.type ? f.type === 'image/webp' : ext(f.name) === 'webp')
 export const isVideoFile = (f: { type?: string; name: string }) =>
   f.type ? f.type === 'video/mp4' || f.type === 'video/quicktime' : ['mp4', 'mov'].includes(ext(f.name))
 
@@ -37,6 +48,7 @@ export function threadsLength(text: string): number {
 }
 
 export type MediaProblem = 'need_image' | 'image_type' | 'image_size' | 'carousel_count' | 'carousel_type' | 'carousel_image_size'
+  | 'need_story' | 'story_type'
 export interface MediaLimits { imageMax: number; carouselMax: number; carouselImageMax: number }
 type FileLike = { type?: string; name: string; size: number }
 
@@ -53,6 +65,11 @@ export function mediaProblems(kind: PostKind, file: FileLike | null, items: File
     if (items.some(f => !isImageFile(f) && !isVideoFile(f))) out.push('carousel_type')
     else if (items.some(f => isImageFile(f) && f.size > limits.carouselImageMax)) out.push('carousel_image_size')
   }
+  if (kind === 'story') {
+    // Story : une photo ou une vidéo ; la durée (3 à 60 s) et le poids sont vérifiés par le panneau Instagram.
+    if (!file) out.push('need_story')
+    else if (!isImageFile(file) && !isVideoFile(file)) out.push('story_type')
+  }
   return out
 }
 
@@ -64,6 +81,9 @@ export function topicOk(topic: string): boolean {
 
 /** Lien joint (publication texte) : vide, ou adresse complète en https. */
 export const linkOk = (s: string) => !s.trim() || /^https:\/\/[^\s/$.?#][^\s]*$/i.test(s.trim())
+
+/** Story Instagram : vidéo de 3 à `max` secondes (durée inconnue : pas encore lue, rien à signaler). */
+export const storyDurationOk = (duration: number | null, max = 60) => duration == null || (duration >= 3 && duration <= max)
 
 /** Format d'une vidéo Facebook : « auto » = Reel de 3 à 90 s, sinon vidéo classique. */
 export function facebookFormat(format: 'auto' | 'reel' | 'video', duration: number | null, reelMax = 90): 'reel' | 'video' | null {

@@ -206,13 +206,15 @@ export function listNames(names: readonly string[], t: Translate): string {
 }
 const platformNames = (ps: readonly string[], t: Translate) => listNames(namesOf(ps.map(platform => ({ platform }))), t)
 
-type KindKey = 'video' | 'image' | 'text' | 'carousel' | 'other'
-const kindKey = (k: string | null | undefined): KindKey => (k === 'video' || k === 'image' || k === 'text' || k === 'carousel' ? k : 'other')
+type KindKey = 'video' | 'image' | 'text' | 'carousel' | 'story' | 'other'
+const kindKey = (k: string | null | undefined): KindKey =>
+  (k === 'video' || k === 'image' || k === 'text' || k === 'carousel' || k === 'story' ? k : 'other')
 const WONT_LEAVE: Record<KindKey, string> = {
   video: 'La vidéo ne partira pas sur {platforms}.',
   image: 'L’image ne partira pas sur {platforms}.',
   text: 'Le texte ne partira pas sur {platforms}.',
   carousel: 'Le carrousel ne partira pas sur {platforms}.',
+  story: 'La story ne partira pas sur {platforms}.',
   other: 'La publication ne partira pas sur {platforms}.',
 }
 const LEAVES_NOW: Record<KindKey, string> = {
@@ -220,6 +222,7 @@ const LEAVES_NOW: Record<KindKey, string> = {
   image: 'L’image part tout de suite sur {platforms}.',
   text: 'Le texte part tout de suite sur {platforms}.',
   carousel: 'Le carrousel part tout de suite sur {platforms}.',
+  story: 'La story part tout de suite sur {platforms}.',
   other: 'La publication part tout de suite sur {platforms}.',
 }
 
@@ -426,6 +429,8 @@ export function mediaPreview(x: { kind?: string | null; platform?: string | null
   const k = x.kind
   if (k === 'image') return { look: 'image', badge: 'Image', excerpt, playable: false }
   if (k === 'carousel') return { look: 'image', badge: x.itemCount ? 'Carrousel · {n} éléments' : 'Carrousel', excerpt, playable: false }
+  // Story (Instagram) : photo, ou image de la vidéo (/thumbnail) ; elle disparaît au bout de 24 h, rien à lire.
+  if (k === 'story') return { look: 'image', badge: 'Story', excerpt: null, playable: false }
   if (k === 'text') return { look: 'text', badge: 'Texte', excerpt, playable: false }
   if (k === 'video') return { look: 'video', badge: null, excerpt, playable: true }
   const videoOnly = x.platform && isPlatform(x.platform) ? platformDef(x.platform).kinds.every(v => v === 'video') : true
@@ -457,7 +462,7 @@ export const PLANNING_TEXTS: readonly string[] = [
   'Retirée du planning (toujours en ligne sur {platforms}).',
   'Publication supprimée du planning.', 'Envoi lancé sur {platforms}.', 'C’est noté : publié sur {platforms}.',
   'Plus rien ne partira sur {platforms}.', 'Déjà parti ou en cours d’envoi sur {platforms} : rien n’a changé là.',
-  'Action interrompue : {message}', 'Image', 'Carrousel', 'Carrousel · {n} éléments', 'Texte',
+  'Action interrompue : {message}', 'Image', 'Carrousel', 'Carrousel · {n} éléments', 'Texte', 'Story',
   'Le reste de la publication, sur {platforms}, ne change pas.',
   'Elle vise aussi des comptes que vous ne gérez pas : rien n’y change.',
   'Plus rien ne part sur {platforms} : la publication attend dans Brouillons, à programmer plus tard ou à supprimer.',
