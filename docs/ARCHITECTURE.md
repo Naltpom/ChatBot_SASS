@@ -6,11 +6,13 @@ cm est une famille d'apps servie par une même API, un même site (cm.chapote.fr
 |---|---|---|---|
 | `content` | Content Manager | planning, rédaction, publication, bibliothèque, statistiques | membres |
 | `community` | Community Manager | commentaires, messages, mots-clés, étiquettes, références | membres |
-| `clip` | Clip Maker | découpe de vidéos longues en clips | superadmins |
-| `chain` | Chain Maker | automatisations « Quand / Et si / Alors » | feature `app_chain` |
+| `clip` | Clip Maker | découpe de vidéos longues en clips | admins de CM (feature `app_clip`) |
+| `chain` | Chain Maker | automatisations « Quand / Et si / Alors » | admins de CM par défaut (feature `app_chain`) |
 
 Content et Community forment une seule **maison** : mêmes onglets, même espace de comptes. Clip et Chain ont chacune leur
-entrée dans le **lanceur**.
+entrée dans le **lanceur**, qui n'apparaît qu'à partir de deux espaces (la maison compte pour un). Les features
+`app_content` et `app_community` (tout le monde) ne règlent que l'interface ; `app_clip` n'ouvre Clip qu'à un admin de
+CM, l'API de Proto Cut leur étant réservée.
 
 Le site (`cm/`) et l'app (`mobile/`) sont deux interfaces distinctes. La logique pure, les types de l'API, les chemins
 d'API et les textes communs vivent dans `shared/cm-core/`, recopié dans chaque projet par `shared/sync.mjs`.
@@ -235,7 +237,7 @@ navigation, les droits, les notifications et les traductions en sont tous dériv
 ```ts
 // shared/cm-core/apps/chain/app.ts
 export const CHAIN = {
-  id: 'chain', label: 'Chain Maker', kind: 'app', maison: null, feature: 'app_chain', access: 'members',
+  id: 'chain', label: 'Chain Maker', kind: 'app', maison: null, feature: 'app_chain', access: 'cm_admins',
 } as const
 ```
 
@@ -282,7 +284,7 @@ restent ceux de la maison (Content + Community).
 # api/src/cm/apps/chain/__init__.py
 APP = CmApp(
     id="chain", kind="app", routers=[router.router],
-    feature=Feature(key="app_chain", label="Chain Maker", description="Automatisations", auto_text="Équipe Chapote", auto=staff),
+    feature=Feature(key="app_chain", label="Chain Maker", description="Automatisations", auto_text="Admins de CM", auto=_cm_admin),
     model_modules=("src.cm.apps.chain.models",), jobs=(engine.tick,), notif_kinds=("chain_failed",),
 )
 ```
@@ -402,7 +404,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; API : `python -
 - Statut : à faire
 - Fichiers : `shared/sync.mjs`, `shared/cm-core/**` (`git mv` vers `socle/` et `apps/<app>/`), copies `cm/src/core/**`
   et `mobile/src/core/**`, imports qui lisent `core/`, `mobile/tsconfig.json` (alias `@/*` retiré).
-- Ajout des identités `shared/cm-core/apps/*/app.ts`.
+- Identités `shared/cm-core/apps/*/app.ts` tirées du registre `shared/cm-core/apps.ts`, règles du lanceur dans `socle/`.
 - Vérification : `--check` signale aussi les sous-dossiers en trop ; tests cm et mobile au même nombre (+ nouveaux) ; tsc.
 - Fin : aucun fichier `.ts` à la racine de `shared/cm-core/`.
 
@@ -421,7 +423,8 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; API : `python -
 - Fichiers : `api/src/cm/apps/{define,registry}.py`, `api/src/cm/apps/*/__init__.py` (référencent les routeurs actuels),
   `api/src/main.py`, `api/src/services/cm_features.py` → `api/src/cm/core/features.py`, `api/src/routers/cm.py`
   (`/config` seulement), `api/src/services/cm_notif_catalog.py`, `api/alembic/env.py`, `api/tests/cm/core/test_registry.py`.
-- Features `app_clip` (superadmins) et `app_chain` (fermée) : aucun changement de droits visible.
+- Features `app_content`, `app_community`, `app_clip` et `app_chain` reprises telles quelles de `services/cm_features.py`
+  (étape 8) : aucun changement de droits visible.
 - Vérification : `routes_snapshot.txt` inchangé ; `alembic check` sans différence.
 
 ### Étape 5 — Socle web
@@ -437,8 +440,9 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; API : `python -
 
 - Statut : à faire
 - Fichiers : `cm/src/main.tsx`, `cm/src/nav.ts` → `cm/src/shell/nav.ts` (+ test), `cm/src/components/Layout.tsx` →
-  `cm/src/shell/Layout.tsx`, `cm/src/shell/routes.tsx`, `NotificationBell`, `cm/src/apps/{define,index}.ts`,
-  `cm/src/apps/*/manifest.ts` (pointent encore vers `pages/…`), `cm/src/apps/apps.test.ts`.
+  `cm/src/shell/Layout.tsx`, `cm/src/components/Launcher.tsx` → `cm/src/shell/Launcher.tsx`, `cm/src/shell/routes.tsx`,
+  `NotificationBell`, `cm/src/apps/{define,index}.ts`, `cm/src/apps/*/manifest.ts` (pointent encore vers `pages/…`),
+  `cm/src/apps/apps.test.ts`.
 - Une seule table de titres.
 - Vérification : test d'équivalence — chaque adresse actuelle (dont `/accounts`, `/a-valider`, `/admin/proto-cut`) a le
   même titre, le même retour et la même page ; tour manuel des menus ordinateur et téléphone.
@@ -446,20 +450,37 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; API : `python -
 ### Étape 7 — Socle et registre mobile
 
 - Statut : à faire
-- Fichiers : `mobile/src/ui/ScopeBar.tsx` → `mobile/src/shell/`, `Gate` → `shell/`, logique d'espaces lue dans
-  `core/socle/spaces.ts`, `mobile/src/apps/{define,index}.ts` et manifestes, `mobile/src/app/_layout.tsx`,
-  `mobile/src/app/(tabs)/_layout.tsx`.
+- Fichiers : `mobile/src/ui/ScopeBar.tsx` et `mobile/src/features/apps/Launcher.tsx` → `mobile/src/shell/`, `Gate` →
+  `shell/`, logique d'espaces lue dans `core/socle/spaces.ts`, `mobile/src/apps/{define,index}.ts` et manifestes,
+  `mobile/src/app/_layout.tsx`, `mobile/src/app/(tabs)/_layout.tsx`.
 - `ui/` n'importe plus `lib/session` ni `features/`.
 - Vérification : typecheck, tests ; sur un build du profil `preview` (`fr.chapote.cm`, seul à avoir les liens
   vérifiés) : modales `new` et `post/[id]`, liens profonds, retour OAuth.
 
 ### Étape 8 — Lanceur (US cm 42)
 
-- Statut : à faire
-- Fichiers : `cm/src/shell/Launcher.tsx`, `cm/src/shell/Layout.tsx`, `mobile/src/shell/Launcher.tsx`,
-  `mobile/src/app/(tabs)/_layout.tsx`, `i18n.en.ts` du shell.
-- Content + Community en une maison ; Clip visible des superadmins ; Chain visible quand `app_chain` est ouverte.
-- Vérification : maquettes ; préproduction avec un compte non admin (pas de Clip) et un compte admin.
+- Statut : en cours (`claude/eloquent-tesla-573wkq`)
+- Livrée avant les étapes 2 à 7, donc aux emplacements actuels ; les étapes 2, 4, 6 et 7 déplacent ces fichiers.
+- Fichiers :
+  - shared : `shared/cm-core/apps.ts` (registre, préférences, règles du lanceur et du portail) + `apps.test.ts`,
+    chemin `profileAppsPath()` dans `shared/cm-core/api-paths.ts`, copies générées ;
+  - API : `api/src/services/cm_features.py` (clés `app_*`), `api/src/routers/cm.py` (`/config` → `apps`),
+    `api/src/routers/cm_team.py` (`GET`/`PATCH /profile/apps`), `api/src/models/cm.py` (`CmProfile.apps_prefs`),
+    migration `2027_01_21_c1a0de5e5541_espace_apps_prefs.py`, `api/tests/test_cm_apps.py` ;
+  - site : `cm/src/api.ts`, `cm/src/components/Launcher.tsx`, `cm/src/components/Layout.tsx`, `cm/src/main.tsx`
+    (accueil `/`, routes `/apps`, `/chain`, `/reglages/apps`), `cm/src/nav.ts`, `cm/src/pages/AppsPortalPage.tsx`,
+    `cm/src/pages/ChainSoonPage.tsx`, `cm/src/pages/settings/AppsSettingsPage.tsx`, `cm/src/pages/settings/sections.ts`,
+    `cm/src/pages/Settings.tsx`, `cm/src/pages/Comments.tsx` (`?vue=`), `cm/src/i18n/en/apps.ts` ;
+  - app : `mobile/src/lib/api.ts`, `mobile/src/features/apps/{Launcher.tsx,prefs.ts}`, `mobile/src/app/_layout.tsx`,
+    `mobile/src/app/(tabs)/{_layout,index,comments,inbox,messages,keyword}.tsx`, `mobile/src/app/portal.tsx`,
+    `mobile/src/app/chain.tsx`, `mobile/src/app/settings/{index,apps}.tsx`, `mobile/src/lib/nav-logic.ts`,
+    `mobile/src/i18n/en/apps.ts`, `mobile/src/lib/i18n.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` :
+    il lit la session.
+- Content + Community en une maison ; Clip visible des admins de CM qui ont `app_clip` ; Chain visible quand
+  `app_chain` est ouverte (admins de CM par défaut). Chain n'a qu'un écran « bientôt », sans API (moteur : étape 14).
+- Une seule app de la maison (une des clés `app_content`, `app_community` retirée) : barre de cette app seule.
+- Vérification : préproduction avec un compte non admin (maison seule : rien ne change) et un compte admin (portail,
+  lanceur, ouverture sur la dernière app) ; un lien profond n'est jamais détourné.
 
 ### Étape 9 — Web, une PR par feature
 
