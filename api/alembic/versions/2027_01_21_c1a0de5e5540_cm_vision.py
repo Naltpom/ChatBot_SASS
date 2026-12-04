@@ -1,7 +1,7 @@
 """cm : « Notre vision », feuille de route des réseaux à ajouter (cm_vision_entries, user story 62)
 
-Revision ID: c1a0de5e5539
-Revises: c1a0de5e5538
+Revision ID: c1a0de5e5540
+Revises: c1a0de5e5539
 Create Date: 2027-01-20 10:00:00.000000
 
 Une ligne par réseau, dans l'ordre de priorité (`position`), modifiable seulement depuis l'administration
@@ -19,8 +19,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = 'c1a0de5e5539'
-down_revision: Union[str, None] = 'c1a0de5e5538'
+revision: str = 'c1a0de5e5540'
+down_revision: Union[str, None] = 'c1a0de5e5539'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

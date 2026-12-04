@@ -4,7 +4,7 @@
 // Ce module donne leurs types, les libellés des états, le déplacement d'une ligne (administration) et le CONTENU DE
 // REPLI de la page publique /vision : les lignes publiques de départ, affichées au pré-rendu du build (qui ne peut
 // pas appeler l'API) et tant que l'API n'a pas répondu. Elles doivent rester identiques à celles que pose la
-// migration api/alembic/versions/2027_01_20_c1a0de5e5539_cm_vision.py (api/tests/test_cm_vision.py le vérifie).
+// migration api/alembic/versions/2027_01_21_c1a0de5e5540_cm_vision.py (api/tests/test_cm_vision.py le vérifie).
 // Les textes des lignes sont des données (français et anglais) : jamais passés à la fonction de traduction.
 
 /** États d'un réseau : idée → prévu → en cours → fait, ou écarté. */

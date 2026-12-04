@@ -25,7 +25,7 @@ SERVICE = "svc-vision-token"
 PUBLIC = "/api/cm/vision"
 ADMIN = "/api/cm/admin/vision"
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "api/alembic/versions/2027_01_20_c1a0de5e5539_cm_vision.py"
+MIGRATION = ROOT / "api/alembic/versions/2027_01_21_c1a0de5e5540_cm_vision.py"
 FALLBACK_TS = ROOT / "shared/cm-core/vision.ts"
 INTERNAL = {"effort", "story_ref", "note", "public", "position", "created_at", "updated_by"}
 
