@@ -1,12 +1,15 @@
 """cm.chapote.fr : apps du lanceur (Content, Community, Clip, Chain) dans GET /api/cm/config → apps, réglées par les
-clés app_* de services/cm_features.py. Vraie base jetable ; aucune API externe."""
+clés app_* de services/cm_features.py, et préférences d'ouverture GET/PATCH /api/cm/profile/apps.
+Vraie base jetable ; aucune API externe."""
 import httpx
 import pytest
+from sqlalchemy import select
 
 from app_admins import make_admin
 from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
+from src.models.cm import CmProfile
 from src.models.user import User, UserApp
 from src.services import cm_admin_levels
 from src.services import cm_notif_catalog as catalog
@@ -14,6 +17,7 @@ from src.services import cm_notif_catalog as catalog
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
 APP_KEYS = {"app_content", "app_community", "app_clip", "app_chain"}
+APPS_DEFAULT = {"open": "last", "last": None, "seen": [], "portal_new": True}
 MEMBER_FEATURES = {"flags": False, "references": True, "agent_status": True, "dm_routine": True, "stats_v2": True,
                    "copyright_check": True, "predictions": True, "ig_trials_unlimited": False}
 
@@ -118,3 +122,61 @@ async def test_global_default_off_closes_the_app_for_everyone_without_override(d
         assert (await c.put("/api/cm/admin/features/app_community", json={"default": False})).status_code == 200
     assert (await _config(anna))["apps"]["community"] is False
     assert (await _config(boss))["apps"]["community"] is False
+
+
+async def test_apps_prefs_default_without_profile(db_app):
+    anna = await _user(db_app, "anna@t.dev")
+    await db_app.commit()
+    async with _client(anna) as c:
+        r = await c.get("/api/cm/profile/apps")
+    assert r.status_code == 200 and r.json() == APPS_DEFAULT
+    assert await db_app.get(CmProfile, anna.id) is None
+
+
+async def test_apps_prefs_patch_creates_profile_and_is_read_back(db_app):
+    anna = await _user(db_app, "anna@t.dev")
+    await db_app.commit()
+    async with _client(anna) as c:
+        r = await c.patch("/api/cm/profile/apps", json={"open": "community"})
+        assert r.status_code == 200 and r.json() == {**APPS_DEFAULT, "open": "community"}
+        assert (await c.get("/api/cm/profile/apps")).json() == {**APPS_DEFAULT, "open": "community"}
+    prefs_rev = (await db_app.execute(select(CmProfile.prefs_rev).where(CmProfile.user_id == anna.id))).scalar_one()
+    assert prefs_rev == 0
+
+
+async def test_apps_prefs_partial_patch_keeps_other_fields(db_app):
+    anna = await _user(db_app, "anna@t.dev")
+    await db_app.commit()
+    async with _client(anna) as c:
+        await c.patch("/api/cm/profile/apps", json={"open": "portal", "last": "clip"})
+        r = await c.patch("/api/cm/profile/apps", json={"seen": ["content", "chain", "content"]})
+        assert r.json() == {"open": "portal", "last": "clip", "seen": ["content", "chain"], "portal_new": True}
+        r = await c.patch("/api/cm/profile/apps", json={"last": None, "portal_new": False})
+        assert r.json() == {"open": "portal", "last": None, "seen": ["content", "chain"], "portal_new": False}
+        assert (await c.get("/api/cm/profile/apps")).json() == r.json()
+
+
+@pytest.mark.parametrize("body", [
+    {"open": "foo"}, {"last": "foo"}, {"seen": ["foo"]}, {"seen": "content"}, {"portal_new": "maybe"},
+    {"open": None}, {"seen": None}, {"portal_new": None}, {"pinned": "content"},
+])
+async def test_apps_prefs_rejects_unknown_values(db_app, body):
+    anna = await _user(db_app, "anna@t.dev")
+    await db_app.commit()
+    async with _client(anna) as c:
+        await c.patch("/api/cm/profile/apps", json={"open": "chain"})
+        assert (await c.patch("/api/cm/profile/apps", json=body)).status_code == 422
+        assert (await c.get("/api/cm/profile/apps")).json() == {**APPS_DEFAULT, "open": "chain"}
+
+
+async def test_apps_prefs_leave_profile_untouched(db_app):
+    anna = await _user(db_app, "anna@t.dev")
+    await db_app.commit()
+    async with _client(anna) as c:
+        assert (await c.patch("/api/cm/profile", json={"theme": "dark"})).json()["prefs_rev"] == 1
+        before = (await c.get("/api/cm/profile")).json()
+        await c.patch("/api/cm/profile/apps", json={"open": "community", "seen": ["content", "community"]})
+        after = (await c.get("/api/cm/profile")).json()
+    assert after == before
+    assert set(after) == {"perso_name", "display_name", "palette", "theme", "language", "prefs_rev"}
+    assert after["prefs_rev"] == 1 and "apps_prefs" not in after
