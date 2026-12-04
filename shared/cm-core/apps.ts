@@ -152,7 +152,7 @@ const hasAllApps = (apps?: Partial<AppsConfig> | null): apps is AppsConfig =>
   !!apps && APP_IDS.every(id => typeof apps[id] === 'boolean')
 
 /** `seen` nettoyé quand une app hors maison déjà vue n'est plus disponible (`seen` ∩ apps disponibles), sinon null.
- *  Sans `apps` complet (API ancienne), null : on n'efface rien. */
+ *  Sans `apps` complet (réponse de /config sans ce champ), null : on n'efface rien. */
 export function launcherPrunedSeen(prefs: AppsPrefs, apps?: Partial<AppsConfig> | null): AppId[] | null {
   if (!hasAllApps(apps)) return null
   const available = launcherApps(apps)
