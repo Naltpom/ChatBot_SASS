@@ -31,7 +31,7 @@ datée).
 | Carrousel photo TikTok | 🟡 audit TikTok | Metricool (≤ 35), Buffer, Iconosquare, Publer, Repurpose.io ; payant chez Later, Vista Social | 48 |
 | Story Facebook | ⚪ | Metricool, Buffer, Publer, Repurpose.io ; payant chez Hootsuite, Agorapulse | 48 |
 | Fil Threads | ⚪ | Metricool (≤ 80 posts, gratuit), Buffer (≤ 25), Publer (payant) | 49 |
-| Premier commentaire programmé | absent (la routine sait commenter, pas l'interface) | quasiment tous (souvent payant) | à créer |
+| Premier commentaire programmé | absent (la routine sait commenter, pas l'interface) | quasiment tous (souvent payant) | 56 |
 | Lien en bio | absent | gratuit chez Buffer, Publer, Repurpose.io ; payant ailleurs | 52 |
 | Assistant IA / MCP | codé, désactivé (`CM_MCP_ENABLED`) | gratuit chez Metricool et Buffer ; payant chez Hootsuite, Planable, Iconosquare, Publer, Vista Social | — |
 | Ouvrir tous les comptes Meta aux clients | bloqué (vérification d'entreprise, App Review) | tous | — |
