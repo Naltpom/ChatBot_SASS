@@ -1,0 +1,48 @@
+// Page d'un projet de Clip Maker, rafraîchie toutes les 2 s tant qu'un traitement ou un rendu tourne.
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { useCallback, useEffect, useState } from 'react'
+import { t } from '../../lib/i18n'
+import { IconButton } from '../../ui/kit'
+import { jobPollActive } from '../../core/clip-jobs.ts'
+import { clipError, getJob, getSettings, type Job, type Settings } from '../../features/clip/api'
+import { useClipAccess } from '../../features/clip/guard'
+import { usePoll } from '../../features/clip/poll'
+import { ProjectScreen } from '../../features/clip/project/ProjectScreen'
+
+export default function ClipProject() {
+  const router = useRouter()
+  const open = useClipAccess()
+  const { id = '' } = useLocalSearchParams<{ id: string }>()
+  const [job, setJob] = useState<Job | null>(null)
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [err, setErr] = useState('')
+
+  const load = useCallback(() =>
+    getJob(id)
+      .then(j => { setJob(j); setErr(''); return true })
+      .catch(e => { setErr(clipError(e)); return false }), [id])
+  // Les réglages passent eux aussi par la vérification : demandés après un échec du projet, ils rouvriraient la fenêtre
+  // que la personne vient de fermer.
+  const loadSettings = useCallback(() => getSettings().then(setSettings).catch(() => {}), [])
+  const loadAll = useCallback(() => load().then(ok => { if (ok) loadSettings() }), [load, loadSettings])
+  useEffect(() => {
+    if (!open || !id) return
+    loadAll()
+  }, [open, id, loadAll])
+  // Après une erreur (vérification annulée comprise), seul « Réessayer » relance : sinon la demande de vérification
+  // reviendrait toutes les 2 s.
+  usePoll(() => load().then(() => {}), open && !err && jobPollActive(job), 2000)
+
+  if (!open) return null
+  const title = job?.source.title || job?.source.file_name || t('Projet')
+  // Ouverte depuis une notification ou un lien, la page n'a pas d'écran précédent : la flèche mène aux projets.
+  const headerLeft = router.canGoBack()
+    ? undefined
+    : () => <IconButton icon="left" label={t('Projets de Clip Maker')} onPress={() => router.replace('/clip?onglet=projets')} />
+  return (
+    <>
+      <Stack.Screen options={{ title, headerLeft }} />
+      <ProjectScreen job={job} settings={settings} onJob={setJob} reload={loadAll} error={err} />
+    </>
+  )
+}
