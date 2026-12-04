@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appPathFor, appRoute } from './web-route.ts'
+import { appPathFor, appRoute, clipNotifPath } from './web-route.ts'
 
 test('pages du site vers les écrans de l’app, paramètres compris', () => {
   assert.equal(appRoute('https://cm.chapote.fr/partage'), '/people')
@@ -22,4 +22,35 @@ test('pages du site vers les écrans de l’app, paramètres compris', () => {
   assert.equal(appRoute('https://cm.chapote.fr/?x=1'), '/')
   assert.equal(appRoute('https://cm.chapote.fr/promo'), null)
   assert.equal(appRoute('https://chapote.fr/partage'), null)
+})
+
+test('pages Proto Cut du site vers les écrans Clip de l’app', () => {
+  const id = '20261204-141530-a1b2c3'
+  assert.equal(appPathFor('/admin/proto-cut'), '/clip')
+  assert.equal(appPathFor('/admin/proto-cut/'), '/clip')
+  assert.equal(appPathFor('/admin/proto-cut?onglet=projets'), '/clip?onglet=projets')
+  assert.equal(appPathFor('/admin/proto-cut?onglet=reglages'), '/clip?onglet=reglages')
+  assert.equal(appPathFor('/admin/proto-cut?onglet=inconnu'), '/clip')
+  assert.equal(appPathFor('/admin/proto-cut/12'), '/clip/12')
+  assert.equal(appPathFor(`/admin/proto-cut/${id}`), `/clip/${id}`)
+  assert.equal(appPathFor(`/admin/proto-cut/${id}?onglet=projets`), `/clip/${id}`)
+  assert.equal(appPathFor('/admin/proto-cut/a_b'), null)
+  assert.equal(appPathFor('/admin/proto-cut/12/clips'), null)
+  assert.equal(appRoute(`https://cm.chapote.fr/admin/proto-cut/${id}`), `/clip/${id}`)
+  assert.equal(appRoute('https://cm.chapote.fr/admin/proto-cut/12'), '/clip/12')
+})
+
+test('notification Clip Maker : projet, lien, sinon la liste', () => {
+  const id = '20261204-141530-a1b2c3'
+  assert.equal(clipNotifPath({ job_id: id }), `/clip/${id}`)
+  assert.equal(clipNotifPath({ job_id: 12 }), '/clip/12')
+  assert.equal(clipNotifPath({ job_id: 0 }), '/clip')
+  assert.equal(clipNotifPath({ job_id: 1.5 }), '/clip')
+  assert.equal(clipNotifPath({ job_id: '../x' }), '/clip')
+  assert.equal(clipNotifPath({ job_id: '' }), '/clip')
+  assert.equal(clipNotifPath({ link: `/admin/proto-cut/${id}` }), `/clip/${id}`)
+  assert.equal(clipNotifPath({ job_id: '../x', link: '/admin/proto-cut/7' }), '/clip/7')
+  assert.equal(clipNotifPath({ link: '/partage' }), '/clip')
+  assert.equal(clipNotifPath({ link: 42 }), '/clip')
+  assert.equal(clipNotifPath({}), '/clip')
 })

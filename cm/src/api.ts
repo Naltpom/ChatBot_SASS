@@ -10,6 +10,8 @@ import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
 import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, platformsWhere, type PlatformWith, type PostKind } from './core/platforms.ts'
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
+import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
+import { profileAppsPath } from './core/api-paths.ts'
 import { cleanPath, track } from './analytics'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
@@ -186,6 +188,8 @@ export interface Config {
     /** Essais Instagram sans limite (Administration → Utilisateurs) : pas de plafond de versions d'essai. */
     ig_trials_unlimited?: boolean
   }
+  /** Apps du lanceur ouvertes à la personne ; absent : la maison seule (core/apps.ts). */
+  apps?: AppsConfig
 }
 export interface Creator {
   nickname: string | null; username: string | null; avatar_url: string | null; privacy_level_options: string[]
@@ -373,6 +377,9 @@ export const publicConfig = () => call<{ google_client_id: string | null; app_ur
 // cm
 export const getConfig = () => call<Config>('/api/cm/config')
 export const getSpaces = () => call<Space[]>('/api/cm/spaces')
+/** Préférences d'ouverture des apps, communes au site et à l'app ; `patchAppsPrefs` n'envoie que les champs changés. */
+export const getAppsPrefs = () => call<unknown>(profileAppsPath()).then(launcherPrefs)
+export const patchAppsPrefs = (patch: Partial<AppsPrefs>) => send<unknown>('PATCH', profileAppsPath(), patch).then(launcherPrefs)
 export type Order = 'asc' | 'desc'
 /** Recherche et tri faits par l'API (jamais en mémoire côté navigateur). */
 export interface ListOpts { q?: string; sort?: string; order?: Order }

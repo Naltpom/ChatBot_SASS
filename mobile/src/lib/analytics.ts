@@ -13,6 +13,7 @@ import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 import type { PostHog } from 'posthog-react-native'
 import { cleanPath, connectedSince, isApiFailure, makeThrottle, shortReason } from './analytics-logic'
+import { isPreviewBuild } from './session-logic'
 export { screenName, shortReason } from './analytics-logic'
 
 type Props = Record<string, string | number | boolean | null | string[]>
@@ -26,7 +27,8 @@ let ph: PostHog | null = null
 let staff = false
 
 const isDemo = () => !!(globalThis as { __CM_DEMO__?: unknown }).__CM_DEMO__
-const allowed = () => !!KEY && (FORCE || (!__DEV__ && Platform.OS !== 'web' && !isDemo()))
+// Préversion jamais comptée, même si une mise à jour lui apporte la clé de production.
+const allowed = () => !!KEY && !isPreviewBuild(Application.applicationId) && (FORCE || (!__DEV__ && Platform.OS !== 'web' && !isDemo()))
 
 /** Au démarrage de l'app (layout racine) : PostHog anonyme, en mémoire. */
 export function initAnalytics() {

@@ -41,10 +41,10 @@ npm test                # logique pure (node --test)
 
 ## Publier une version de test (Expo Go)
 ```bash
-EXPO_TOKEN=… eas update --branch preview --environment preview --message "…" --non-interactive
+EXPO_GO=1 EXPO_TOKEN=… eas update --branch preview --environment preview --message "…" --non-interactive
 ```
-`runtimeVersion` vaut `exposdk:58.0.0` pour qu'Expo Go (SDK 58) ouvre les mises à jour. Pour une build
-(notifications Android, partage depuis la galerie, stores), passer à `{ "policy": "appVersion" }` et `eas build`.
+`runtimeVersion` vaut `{ policy: 'appVersion' }` (`app.config.js`) : une mise à jour ne va qu'aux builds de même
+`version`. `EXPO_GO=1` le passe à `exposdk:58.0.0` pour qu'Expo Go (SDK 58) ouvre la mise à jour.
 
 ## Nouvelle version sur le store
 `src/lib/store-update.tsx` (module `expo-in-app-updates`) : peu après l'ouverture puis au retour dans l'app (1×/heure),
@@ -54,6 +54,45 @@ l'app demande au store s'il y a une version plus récente et affiche « Une mise
 - iOS : la page App Store de l'app s'ouvre par-dessus l'app (Apple ne permet pas de télécharger ni de rouvrir l'app).
 - « Plus tard » : plus proposée pendant 24 h. Ne marche que pour une app installée depuis le store (piste de test
   interne comprise) ; module natif, donc actif à partir de la prochaine build (désactivé sans erreur avant).
+
+## Préversion installable à côté
+Google Play n'installe qu'une app par package : pour comparer deux versions sur le même téléphone, la préversion est une
+2ᵉ app Android, `fr.chapote.cm.preview` (« Chapote CM Préversion », icône à fond violet), construite avec `APP_VARIANT=preview`
+(`app.config.js`, profil `preview-store` d'`eas.json`). Même projet EAS ; mises à jour sur son propre canal `preview-store`.
+```bash
+APP_VARIANT=preview eas build -p android --profile preview-store --auto-submit
+APP_VARIANT=preview eas update --channel preview-store --environment preview --message "…" --non-interactive
+```
+`eas update` ne lit pas l'`env` du profil de build : sans `APP_VARIANT=preview` tapé dans la commande, une mise à jour
+porterait la config de la production. Le retour de connexion et l'absence de PostHog n'en dépendent pas : ils suivent
+l'identifiant natif de la build (`Application.applicationId`, `src/lib/session-logic.ts`).
+Différences de la préversion : schéma `chapotecmpreview`, aucun lien https (pas d'intent filter), pas de PostHog,
+Firebase par `GOOGLE_SERVICES_JSON_PREVIEW` (sans lui, pas de notifications Android). Les deux apps s'enregistrent comme
+deux appareils : couper « Recevoir ici » sur l'une pour ne pas recevoir chaque notification en double.
+La connexion par le navigateur revient dans l'app qui l'a demandée (`chapotecmpreview://auth`, accepté par
+`api/src/routers/cm_mobile.py`). Restent partagés avec la production : les invitations (`chapotecm://join`) et les liens
+vérifiés `/…/callback`, `/reset-password` et `/api/cm/join`, qu'Android ouvre dans la production. Les connexions de
+plateformes (TikTok, YouTube, Instagram, Drive) lancées depuis la préversion ne sont pas prises en charge.
+
+**À faire hors du dépôt** :
+- Play Console : app « Chapote CM Préversion » (`fr.chapote.cm.preview`), testeurs de la piste « Test interne »,
+  déclarations demandées, **premier AAB envoyé à la main** (l'envoi par EAS ne marche qu'ensuite) ; l'envoi reste en
+  brouillon (`releaseStatus: draft`), à déployer depuis la Console. Relever SHA-1 et SHA-256 de la clé de signature
+  (Intégrité de l'application → Signature de l'application).
+- EAS : `eas credentials` pour `fr.chapote.cm.preview` (keystore d'envoi, clé de compte de service FCM V1).
+- Firebase (« chapote-cm-push ») : app Android `fr.chapote.cm.preview`, son `google-services.json` en variable fichier
+  `GOOGLE_SERVICES_JSON_PREVIEW` de l'environnement EAS `preview`.
+- Google Cloud (client `55021064822`) : client OAuth **Android** `fr.chapote.cm.preview` avec le SHA-1 de la clé de
+  signature Play (sans lui, la connexion Google échoue).
+- Passkeys : l'API n'accepte que les empreintes de `CM_ANDROID_CERT_SHA256` (`api/src/routers/cm_passkey.py` ; sans
+  la variable, sa liste par défaut, celle de `fr.chapote.cm`) et `app/public/.well-known/assetlinks.json` ne déclare
+  que `fr.chapote.cm`. Pour la connexion par passkey dans la préversion : `CM_ANDROID_CERT_SHA256` avec les SHA-256 de
+  la production et de la préversion (la variable remplace la liste par défaut), et une entrée `fr.chapote.cm.preview`
+  (`get_login_creds`) dans ce fichier.
+- Pour ouvrir les liens https dans la préversion : ajouter `fr.chapote.cm.preview` et ses SHA-256 en 2ᵉ entrée des
+  `assetlinks.json` de chapote.fr et cm.chapote.fr, puis lui rendre les intent filters de la production dans
+  `app.config.js`.
+- iOS : hors préversion tant qu'il n'y a ni App ID, ni app App Store Connect, ni client OAuth iOS dédiés.
 
 ## Mesure d'audience (PostHog)
 `src/lib/analytics.ts` (règles testées : `analytics-logic.ts`) : PostHog, serveur UE (`https://eu.i.posthog.com`), mêmes noms

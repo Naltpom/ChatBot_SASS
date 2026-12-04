@@ -1,6 +1,7 @@
+// FICHIER COPIÉ depuis shared/cm-core/clip.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { THEMES, ago, captionAt, captionHits, cropFrac, snapTime, fmtUsd, modelOption, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, originLabel, postText, scoreTone } from './logic.ts'
+import { CLIP_BASE, IMPORT_MAX_FAILS, THEMES, ago, clipFilePath, importRetryDelay, proxyPath, thumbPath, captionAt, captionHits, cropFrac, snapTime, fmtUsd, modelOption, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, originLabel, postText, scoreTone } from './clip.ts'
 
 test('fmtTime', () => {
   assert.equal(fmtTime(75), '1:15')
@@ -84,7 +85,7 @@ test('éditeur : calage, sous-titres, zones, cadre', () => {
 })
 
 test('programmation : créneaux, à la suite, compléter, couverture', async () => {
-  const { daySlots, planSeries, coverage, dayKey } = await import('./logic.ts')
+  const { daySlots, planSeries, coverage, dayKey } = await import('./clip.ts')
   // 5 par jour entre 7 h et 21 h : répartis, jamais à l'heure pile.
   const s = daySlots(420, 1260, 5)
   assert.equal(s.length, 5)
@@ -117,4 +118,24 @@ test('originLabel', () => {
   assert.equal(originLabel('https://m.youtube.com/shorts/abc123'), 'Voir sur YouTube')
   assert.equal(originLabel('https://vimeo.com/123'), "Voir l'originale")
   assert.equal(originLabel(null), "Voir l'originale")
+})
+
+test('chemins des fichiers : version du rendu et téléchargement', () => {
+  const id = '20261204-141530-a1b2c3'
+  assert.equal(CLIP_BASE, '/api/cm/admin/proto-cut')
+  assert.equal(proxyPath(id), `${CLIP_BASE}/jobs/${id}/proxy.mp4`)
+  assert.equal(thumbPath(id), `${CLIP_BASE}/jobs/${id}/thumb.jpg`)
+  assert.equal(clipFilePath(id, 'c1', 'clip.mp4'), `${CLIP_BASE}/jobs/${id}/clips/c1/clip.mp4`)
+  assert.equal(clipFilePath(id, 'c1', 'poster.jpg', 1733312345.6), `${CLIP_BASE}/jobs/${id}/clips/c1/poster.jpg?v=1733312346`)
+  assert.equal(clipFilePath(id, 'c1', 'clip.mp4', 1733312345, true), `${CLIP_BASE}/jobs/${id}/clips/c1/clip.mp4?v=1733312345&dl=1`)
+  assert.equal(clipFilePath(id, 'c1', 'clip.mp4', null, true), `${CLIP_BASE}/jobs/${id}/clips/c1/clip.mp4?dl=1`)
+  assert.equal(clipFilePath(id, 'c1', 'hyperframes.zip', 0), `${CLIP_BASE}/jobs/${id}/clips/c1/hyperframes.zip`)
+  assert.equal(clipFilePath(id, 'c1', 'clip.mp4', 'abc'), `${CLIP_BASE}/jobs/${id}/clips/c1/clip.mp4?v=abc`)
+})
+
+test('import par morceaux : attente qui grandit jusqu’à 15 s', () => {
+  assert.equal(IMPORT_MAX_FAILS, 40)
+  assert.equal(importRetryDelay(1), 1000)
+  assert.equal(importRetryDelay(15), 15000)
+  assert.equal(importRetryDelay(40), 15000)
 })

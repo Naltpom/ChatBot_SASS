@@ -15,16 +15,22 @@ import { useSession } from '../session'
 import { currentSubscription, pushPermission, pushSupported } from '../webpush'
 import { legacyTarget, SECTIONS, type SectionId } from './settings/sections'
 import { myDrawer } from '../core/spaces.ts'
+import { APPS, showLauncher, type AppsPrefs } from '../core/apps.ts'
+import { useAppsPrefs } from '../components/Launcher'
 
 // Ligne d'état des Préférences : chaque valeur dit ce qu'elle règle (« Langue automatique · Thème automatique ·
 // Orange »), sinon trois « Automatique » à la suite ne veulent rien dire.
 const LANG_LABEL = { system: 'Langue automatique', fr: 'Français', en: 'English' } as const
 const THEME_LABEL = { system: 'Thème automatique', light: 'Thème clair', dark: 'Thème sombre' } as const
+const openLabel = (open: AppsPrefs['open']) =>
+  open === 'last' ? t('Dernière app utilisée') : open === 'portal' ? t('Choisir à chaque ouverture') : APPS[open].name
 
 /** État de chaque rubrique en une ligne (« Français · Automatique · Orange », « 2,3 Go utilisés »…). */
-/** `ai` : l'assistant IA est-il proposé (null tant que l'API n'a pas répondu) ; sinon sa rubrique n'existe pas. */
-function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null } {
-  const { me, spaces } = useSession()
+/** `ai` : l'assistant IA est-il proposé (null tant que l'API n'a pas répondu) ; sinon sa rubrique n'existe pas.
+ *  `launcher` : la rubrique Apps n'existe qu'avec le lanceur. */
+function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null; launcher: boolean } {
+  const { me, spaces, config } = useSession()
+  const { prefs: appsPrefs } = useAppsPrefs()
   const { pathname } = useLocation()
   const [look, setLook] = useState(getAppearance)
   const [push, setPush] = useState<'on' | 'off' | 'none' | null>(null)
@@ -59,8 +65,10 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null 
   const palette = PALETTES.find(x => x.id === look.palette)!.label
   return {
     ai,
+    launcher: showLauncher(config?.apps),
     compte: me?.email,
     preferences: `${t(LANG_LABEL[look.language])} · ${t(theme)} · ${t(palette)}`,
+    apps: appsPrefs ? openLabel(appsPrefs.open) : undefined,
     notifications: push === 'on' ? t('Activées sur ce navigateur') : push === 'off' ? t('Désactivées sur ce navigateur') : push === 'none' ? t('Non disponibles sur ce navigateur') : undefined,
     securite: twofa == null ? undefined : twofa ? t('Vérification en deux étapes activée') : t('Vérification en deux étapes désactivée'),
     stockage: storage,
@@ -82,7 +90,7 @@ function Summary({ status }: { status: ReturnType<typeof useStatus> }) {
         <Icon name="right" />
       </NavLink>
       <div className="card set-card set-list">
-        {SECTIONS.filter(s => s.id !== 'compte' && (s.id !== 'assistant-ia' || status.ai)).map(s => (
+        {SECTIONS.filter(s => s.id !== 'compte' && (s.id !== 'assistant-ia' || status.ai) && (s.id !== 'apps' || status.launcher)).map(s => (
           <NavLink key={s.id} to={`/reglages/${s.id}`} className="set-row">
             <Icon name={s.icon} />
             <span className="grow col" style={{ gap: 0, minWidth: 0 }}>

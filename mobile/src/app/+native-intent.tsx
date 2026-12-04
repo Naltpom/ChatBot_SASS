@@ -1,5 +1,5 @@
 // Liens système :
-// - partage depuis la galerie (« chapotecm://dataUrl=… ») → nouvelle publication ;
+// - partage depuis la galerie (« <schéma de la build>://dataUrl=… ») → nouvelle publication ;
 // - retour d'une connexion TikTok / YouTube / Instagram / Drive (lien Android sur
 //   cm.chapote.fr/<plateforme>/callback ou chapote.fr/<plateforme>/callback) → écran de l'app qui
 //   termine la connexion avec la session de l'app.

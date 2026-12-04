@@ -22,13 +22,16 @@ import adminApp from '../i18n/en/admin-app'
 import launch from '../i18n/en/launch'
 import meta from '../i18n/en/meta'
 import planningMenu from '../i18n/en/planning-menu'
+import apps from '../i18n/en/apps'
 import predictions from '../i18n/en/predictions'
+import clip from '../i18n/en/clip'
 
 export type Lang = 'fr' | 'en'
 export type LangPref = 'system' | Lang
 
-const EN: Record<string, string> = { ...common, ...part1, ...part2, ...part3, ...part4, ...part5,
-  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...adminApp, ...launch, ...meta, ...planningMenu, ...predictions }
+// Clip Maker en premier : un texte déjà traduit ailleurs dans l'app garde cette traduction.
+const EN: Record<string, string> = { ...clip, ...common, ...part1, ...part2, ...part3, ...part4, ...part5,
+  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...adminApp, ...launch, ...meta, ...planningMenu, ...apps, ...predictions }
 
 // Langue du téléphone : donnée par ui/theme.tsx (expo-localization) au démarrage. Ce fichier n'importe rien de
 // natif pour rester utilisable dans les tests (node --test), où tout est en français.

@@ -1,6 +1,5 @@
 // Proto Cut : mise en page par calques d'un moment (cadrage « compose », rendu par api/src/protocut/compose.py).
-// - drawComposition : même image que le rendu ffmpeg, dessinée en direct sur l'aperçu 9:16 (fond, calques empilés,
-//   formes, bords, suivi, effets d'entrée et de sortie).
+// - drawFrame : dessine sur l'aperçu 9:16 le plan d'image de core/clip-compose.ts (même image que le rendu ffmpeg).
 // - BoxEditor : zones déplaçables (milieu) et redimensionnables (coin), sur la source (zone prise) ou sur l'aperçu (place).
 // - ComposePanel : modèles, montage proposé par l'IA, liste des calques (ordre = empilement), forme, bord, suivi,
 //   fenêtre d'affichage et effets.
@@ -8,206 +7,52 @@ import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } 
 import { Icon, Msg, Seg } from '../components/ui'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
-import type { Box, Clip, Composition, Effect, Layer, Shape } from './api'
-import { fmtTime } from './logic'
+import type { Box, Clip, Composition, Layer, Shape, Template } from './api'
+import { fmtTime } from '../core/clip.ts'
+import {
+  BGS, EFFECTS, SHAPES, borderShape, boxDrawn, clamp, drawBox, moveBox, resizeBox, srcAt, trackPatch, windowOf,
+  type Frame, type Rect,
+} from '../core/clip-compose.ts'
 
-export const OUT_W = 1080, OUT_H = 1920
-const EFFECT_S = 0.3, SLIDE_FRAC = 0.15
-export const TEMPLATES_FALLBACK = [
-  { id: 'plein', label: 'Plein cadre' }, { id: 'facecam_haut', label: 'Tête en haut, jeu en bas' },
-  { id: 'facecam_bas', label: 'Jeu en haut, tête en bas' }, { id: 'incrustation', label: 'Tête en incrustation' },
-  { id: 'duo', label: 'Deux personnes haut / bas' }, { id: 'flou_centre', label: 'Fond flou, vidéo au centre' },
-]
-const SHAPES: [Shape, string][] = [['rect', 'Carré'], ['round', 'Arrondi'], ['circle', 'Rond']]
-const EFFECTS: [Effect, string][] = [['cut', 'Net'], ['fade', 'Fondu'], ['slide', 'Glissé'], ['pop', 'Rebond']]
-const BGS: [Composition['background']['type'], string][] = [['blur', 'Flou'], ['fill', 'Image'], ['color', 'Couleur']]
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
-const r3 = (v: number) => Math.round(v * 1000) / 1000
-
-/** Centre suivi à l'instant absolu t (interpolation linéaire des points ; constant avant et après). */
-export function trackCenter(points: number[][], t: number): [number, number] | null {
-  const v = trackAt(points, t)
-  return v ? [v[1], v[2]] : null
-}
-
-/** Point suivi interpolé à l'instant t : [t, cx, cy, (w, h)] (constant avant et après). */
-export function trackAt(points: number[][], t: number): number[] | null {
-  if (!points.length) return null
-  if (t <= points[0][0]) return points[0]
-  for (let i = 1; i < points.length; i++) {
-    const b = points[i]
-    if (t < b[0]) {
-      const a = points[i - 1]
-      const k = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0
-      return a.map((v, j) => j === 0 ? t : v + ((b[j] ?? v) - v) * k)
-    }
-  }
-  return points[points.length - 1]
-}
-
-/** Facteur de taille suivie (compose.follow_scale) : √(w·h(t) / w·h(track.t)), borné à [0,25 ; 4]. */
-export function followScale(l: Layer, t: number): number {
-  const pts = l.track?.points || []
-  if (!l.follow_size || !pts.length || pts[0].length < 5) return 1
-  const now = trackAt(pts, t), ref = trackAt(pts, l.track!.t)
-  if (!now || !ref || !(ref[3] > 0) || !(ref[4] > 0)) return 1
-  return clamp(Math.sqrt((now[3] * now[4]) / (ref[3] * ref[4])), 0.25, 4)
-}
-
-/** Zone prise dans la source, en pixels (compose.taken_area) : « cover » à la forme de la place, puis zoom et taille
- *  suivie, gardée dans l'image, centrée sur le point suivi (sinon sur la zone src). */
-export function takenPx(l: Layer, t: number, sw: number, sh: number): [number, number, number, number] {
-  let cw = l.src.w * sw, ch = l.src.h * sh
-  const a = (l.dst.w * OUT_W) / (l.dst.h * OUT_H)
-  if (cw / ch > a) cw = ch * a; else ch = cw / a
-  const k = followScale(l, t) / clamp(l.zoom || 1, 0.5, 4)
-  let aw = cw * k, ah = ch * k
-  if (aw > sw) { ah *= sw / aw; aw = sw }
-  if (ah > sh) { aw *= sh / ah; ah = sh }
-  const p = l.track?.points?.length ? trackAt(l.track.points, t) : null
-  const cx = p ? p[1] * sw : (l.src.x + l.src.w / 2) * sw
-  const cy = p ? p[2] * sh : (l.src.y + l.src.h / 2) * sh
-  return [clamp(cx - aw / 2, 0, sw - aw), clamp(cy - ah / 2, 0, sh - ah), aw, ah]
-}
-
-/** Zone de la source à l'instant t (suivie : même taille, centrée sur le point suivi). */
-export function srcAt(l: Layer, t: number): Box {
-  const c = l.track?.points?.length ? trackCenter(l.track.points, t) : null
-  if (!c) return l.src
-  return { ...l.src, x: clamp(c[0] - l.src.w / 2, 0, 1 - l.src.w), y: clamp(c[1] - l.src.h / 2, 0, 1 - l.src.h) }
-}
-
-/** Fenêtre d'affichage (s depuis le début du moment), comme compose._window. */
-export function windowOf(l: Layer, dur: number): [number, number] {
-  const a = l.start == null ? 0 : clamp(l.start, 0, dur)
-  const b = l.end == null ? dur : clamp(l.end, 0, dur)
-  return b > a ? [a, b] : [0, dur]
-}
-
-/** Opacité, échelle et décalage vertical (part de la hauteur) d'un calque à l'instant rel du moment ; null = caché. */
-export function effectAt(l: Layer, rel: number, dur: number): { alpha: number; scale: number; dy: number } | null {
-  const [a, b] = windowOf(l, dur)
-  if (rel < a || rel > b) return null
-  const e = EFFECT_S
-  let alpha = 1, scale = 1, dy = 0
-  if (l.enter === 'fade') alpha *= clamp((rel - a) / e, 0, 1)
-  if (l.exit === 'fade') alpha *= clamp((b - rel) / e, 0, 1)
-  if (l.enter === 'pop') {
-    const u = rel - a
-    scale *= u < e * 0.65 ? 0.6 + 0.48 * u / (e * 0.65) : u < e ? 1.08 - 0.08 * (u - e * 0.65) / (e * 0.35) : 1
-  }
-  if (l.exit === 'pop' && rel > b - 0.2) scale *= Math.max(0.6, 1 - 0.4 * (rel - (b - 0.2)) / 0.2)
-  if (l.enter === 'slide') dy += SLIDE_FRAC * (1 - clamp((rel - a) / e, 0, 1))
-  if (l.exit === 'slide') dy += SLIDE_FRAC * clamp((rel - (b - e)) / e, 0, 1)
-  return { alpha, scale, dy }
-}
-
-function shapePath(ctx: CanvasRenderingContext2D, shape: Shape, x: number, y: number, w: number, h: number, path?: [number, number][]) {
+function shapePath(ctx: CanvasRenderingContext2D, shape: Shape, [x, y, w, h]: Rect, radius: number, path: [number, number][] | null) {
   ctx.beginPath()
-  if (shape === 'free' && path && path.length >= 3) {
+  if (shape === 'free' && path) {
     path.forEach(([px, py], i) => i ? ctx.lineTo(x + px * w, y + py * h) : ctx.moveTo(x + px * w, y + py * h))
     ctx.closePath()
   } else if (shape === 'circle' || shape === 'free') ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
-  else if (shape === 'round') ctx.roundRect(x, y, w, h, Math.max(2, Math.min(w, h) * 0.08))
+  else if (shape === 'round') ctx.roundRect(x, y, w, h, radius)
   else ctx.rect(x, y, w, h)
 }
 
-/** Dessine la composition sur un canvas 9:16 (W×H) : fond puis calques, comme le rendu. */
-export function drawComposition(ctx: CanvasRenderingContext2D, v: HTMLVideoElement, comp: Composition, abs: number,
-                                clipStart: number, dur: number, W: number, H: number) {
-  const vw = v.videoWidth, vh = v.videoHeight
-  const bg = comp.background || { type: 'blur', color: '#000000' }
+/** Dessine un plan d'image sur le canvas : fond, vidéo principale, puis calques. */
+export function drawFrame(ctx: CanvasRenderingContext2D, v: HTMLVideoElement, f: Frame) {
   ctx.save()
-  if (bg.type === 'color') { ctx.fillStyle = bg.color || '#000'; ctx.fillRect(0, 0, W, H) }
-  else {
-    const k = Math.max(W / vw, H / vh)
-    if (bg.type === 'blur') ctx.filter = 'blur(10px) brightness(0.93)'
-    ctx.drawImage(v, (W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k)
+  const bg = f.background
+  if (bg?.kind === 'color') { ctx.fillStyle = bg.color; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height) }
+  else if (bg) {
+    if (bg.blur || bg.brightness !== 1) ctx.filter = `blur(${bg.blur}px) brightness(${bg.brightness})`
+    ctx.drawImage(v, ...bg.src, ...bg.dst)
     ctx.filter = 'none'
   }
-  const rel = abs - clipStart
-  for (const l of comp.layers) {
-    const fx = effectAt(l, rel, dur)
-    if (!fx || fx.alpha <= 0) continue
-    const [sx, sy, sw, sh] = takenPx(l, abs, vw, vh)
-    let dw = l.dst.w * W, dh = l.dst.h * H
-    let dx = l.dst.x * W, dy = l.dst.y * H
-    if (fx.scale !== 1) { const cx = dx + dw / 2, cy = dy + dh / 2; dw *= fx.scale; dh *= fx.scale; dx = cx - dw / 2; dy = cy - dh / 2 }
-    dy += fx.dy * H
+  if (f.video) ctx.drawImage(v, ...f.video.src, ...f.video.dst)
+  for (const l of f.layers) {
     ctx.save()
-    ctx.globalAlpha = fx.alpha
-    shapePath(ctx, l.shape, dx, dy, dw, dh, l.path)
+    ctx.globalAlpha = l.alpha
+    shapePath(ctx, l.shape, l.dst, l.radius, l.path)
     ctx.clip()
-    ctx.drawImage(v, sx, sy, sw, sh, dx, dy, dw, dh)
+    ctx.drawImage(v, ...l.src, ...l.dst)
     ctx.restore()
     if (l.border) {
       ctx.save()
-      ctx.globalAlpha = fx.alpha
-      const bw = 6 * W / OUT_W
-      ctx.lineWidth = bw; ctx.strokeStyle = l.border_color || '#fff'
-      if (l.shape === 'free') shapePath(ctx, l.shape, dx, dy, dw, dh, l.path)
-      else shapePath(ctx, l.shape, dx + bw / 2, dy + bw / 2, dw - bw, dh - bw)
+      ctx.globalAlpha = l.alpha
+      ctx.lineWidth = l.borderWidth; ctx.strokeStyle = l.border
+      const b = borderShape(l)
+      shapePath(ctx, l.shape, b.rect, b.radius, l.path)
       ctx.stroke()
       ctx.restore()
     }
   }
   ctx.restore()
-}
-
-/** Largeur / hauteur (en parts de la source) d'une zone prise qui a la forme de sa place `dst` sur l'image 9:16. */
-export function srcAspect(dst: Box, ratio: number): number {
-  return (dst.w * OUT_W) / (dst.h * OUT_H) / ratio
-}
-
-/** Zone prise remise à la forme de sa place (même centre, même largeur si possible), gardée dans l'image. */
-export function fitSrc(src: Box, dst: Box, ratio: number): Box {
-  const a = srcAspect(dst, ratio)
-  let w = src.w, h = w / a
-  if (h > 1) { h = 1; w = h * a }
-  if (w > 1) { w = 1; h = w / a }
-  const cx = src.x + src.w / 2, cy = src.y + src.h / 2
-  return { x: r3(clamp(cx - w / 2, 0, 1 - w)), y: r3(clamp(cy - h / 2, 0, 1 - h)), w: r3(w), h: r3(h) }
-}
-
-/** Calque neuf : zone `src` de la source, posée au milieu de l'image verticale à la même forme. */
-export function newLayer(src: Box, ratio: number, n: number): Layer {
-  const aspectPx = src.w * ratio / src.h               // largeur / hauteur en pixels de la zone prise
-  let w = 0.6, h = w * OUT_W / aspectPx / OUT_H
-  if (h > 0.6) { h = 0.6; w = h * OUT_H * aspectPx / OUT_W }
-  return {
-    id: `l${Date.now().toString(36)}`, name: `Calque ${n}`, src, dst: { x: r3((1 - w) / 2), y: r3((1 - h) / 2), w: r3(w), h: r3(h) },
-    shape: 'round', border: false, border_color: '#ffffff', track: null, start: null, end: null, enter: 'cut', exit: 'cut',
-  }
-}
-
-/** Résultat d'un suivi appliqué à un calque : zone suivie, et si l'élément ne passe qu'un moment, calque montré
- *  seulement là (rebond à l'entrée, fondu à la sortie). Rend (modification, phrase pour l'utilisateur). */
-export function trackPatch(l: Layer, r: { points: number[][]; window: [number, number] | null; quality?: number; method?: string },
-                           at: number, box: Box, clip: { start: number; end: number }): [Partial<Layer>, string] {
-  const dur = clip.end - clip.start
-  const patch: Partial<Layer> = { track: { t: Math.round(at * 100) / 100, points: r.points, quality: r.quality, method: r.method }, src: box,
-    follow_size: l.follow_size ?? (r.points[0]?.length >= 5) }
-  const q = r.quality != null ? ` (fiabilité ${Math.round(r.quality * 100)} %)` : ''
-  if (r.window && l.start == null && l.end == null && r.window[1] - r.window[0] < dur - 0.5) {
-    Object.assign(patch, { start: Math.round((r.window[0] - clip.start) * 100) / 100, end: Math.round((r.window[1] - clip.start) * 100) / 100,
-      enter: l.enter === 'cut' ? 'pop' : l.enter, exit: l.exit === 'cut' ? 'fade' : l.exit })
-    return [patch, `Élément suivi${q}, visible de ${fmtTime(r.window[0] - clip.start, true)} à ${fmtTime(r.window[1] - clip.start, true)} : le calque n’apparaît que là.`]
-  }
-  return [patch, `Élément suivi sur tout le moment${q}.`]
-}
-
-/** Calque tracé à main levée : zone prise = rectangle englobant, contour gardé (en parts de la place). */
-export function lassoLayer(pts: [number, number][], ratio: number, n: number): Layer | null {
-  if (pts.length < 6) return null
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1])
-  const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys)
-  if (x1 - x0 < 0.03 || y1 - y0 < 0.03) return null
-  const src = { x: r3(x0), y: r3(y0), w: r3(x1 - x0), h: r3(y1 - y0) }
-  // Contour simplifié (un point tous les ~1 % du périmètre) : 200 points au plus.
-  const step = Math.max(1, Math.ceil(pts.length / 120))
-  const path = pts.filter((_, i) => i % step === 0).map(([x, y]) => [r3((x - x0) / (x1 - x0)), r3((y - y0) / (y1 - y0))] as [number, number])
-  return { ...newLayer(src, ratio, n), name: `Détourage ${n}`, shape: 'free', path, border: false }
 }
 
 /** Zones déplaçables et redimensionnables dans un cadre (coordonnées en parts 0-1). Dessiner : glisser sur le vide. */
@@ -242,16 +87,11 @@ export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, onLasso
     if (d.kind === 'draw' && onLasso) {
       setLasso(l => [...(l || [[d.x0, d.y0]]), [p.x, p.y]])
     } else if (d.kind === 'draw') {
-      setDraft({ x: Math.min(d.x0, p.x), y: Math.min(d.y0, p.y), w: Math.abs(dx), h: Math.abs(dy) })
+      setDraft(drawBox(d.x0, d.y0, p.x, p.y))
     } else if (d.kind === 'move' && d.id) {
-      onChange(d.id, { ...d.b0, x: r3(clamp(d.b0.x + dx, 0, 1 - d.b0.w)), y: r3(clamp(d.b0.y + dy, 0, 1 - d.b0.h)) })
-    } else if (d.id && d.aspect) {
-      // Proportions gardées : la zone prise a toujours la forme de sa place (ce qu'on voit = ce qui sort).
-      let w = Math.max(d.b0.w + dx, (d.b0.h + dy) * d.aspect, 0.04)
-      w = Math.min(w, 1 - d.b0.x, (1 - d.b0.y) * d.aspect)
-      onChange(d.id, { ...d.b0, w: r3(w), h: r3(w / d.aspect) })
+      onChange(d.id, moveBox(d.b0, dx, dy))
     } else if (d.id) {
-      onChange(d.id, { ...d.b0, w: r3(clamp(d.b0.w + dx, 0.04, 1 - d.b0.x)), h: r3(clamp(d.b0.h + dy, 0.04, 1 - d.b0.y)) })
+      onChange(d.id, resizeBox(d.b0, dx, dy, d.aspect))
     }
   }
   const up = () => {
@@ -259,7 +99,7 @@ export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, onLasso
     drag.current = null
     if (d?.kind === 'draw' && onLasso && lasso) onLasso(lasso)
     setLasso(null)
-    if (d?.kind === 'draw' && draft && draft.w > 0.03 && draft.h > 0.03 && onDraw) onDraw({ x: r3(draft.x), y: r3(draft.y), w: r3(draft.w), h: r3(draft.h) })
+    if (d?.kind === 'draw' && draft && boxDrawn(draft) && onDraw) onDraw(draft)
     setDraft(null)
   }
   const pct = (b: Box) => ({ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` })
@@ -289,7 +129,7 @@ export type Drawing = false | 'rect' | 'lasso'
 
 export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLayerSel, onChange, flush, drawing, onDrawing, onAi, readOnly,
                                candidates, onCandidates, onPick }: {
-  jobId: string; clip: Clip; ratio: number; t: number; templates: { id: string; label: string }[]
+  jobId: string; clip: Clip; ratio: number; t: number; templates: Template[]
   layerSel: string | null; onLayerSel: (id: string | null) => void; onChange: (c: Composition) => void
   flush: () => Promise<void>; drawing: Drawing; onDrawing: (v: Drawing) => void; onAi: () => void; readOnly?: boolean
   candidates: api.Candidate[] | null; onCandidates: (c: api.Candidate[] | null) => void; onPick: (c: api.Candidate) => void

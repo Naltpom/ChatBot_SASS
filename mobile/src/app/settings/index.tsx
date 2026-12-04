@@ -1,9 +1,9 @@
 import { t, locale } from '../../lib/i18n'
 // Réglages : un sommaire de rubriques, comme sur le site (/reglages). Chaque ligne dit l'état en une ligne et
-// ouvre sa rubrique : Mon compte, Préférences, Notifications, Sécurité et connexion, Stockage Google Drive,
-// Assistant IA (si proposé), Aide et avis ; « Se déconnecter » en bas, bouton neutre. Comptes, Partage et
-// À valider n'y sont pas : ils sont dans la feuille « Moi » de l'avatar. Admins de CM : « Administration » (app/admin/*). Les anciennes adresses
-// (/settings?section=…, ?passkey=1) mènent à la bonne rubrique.
+// ouvre sa rubrique : Mon compte, Préférences, Apps (à partir de 2 espaces), Notifications, Sécurité et connexion,
+// Stockage Google Drive, Assistant IA (si proposé), Aide et avis ; « Se déconnecter » en bas, bouton neutre. Comptes,
+// Partage et À valider n'y sont pas : ils sont dans la feuille « Moi » de l'avatar. Admins de CM : « Administration »
+// (app/admin/*). Les adresses /settings?section=… et ?passkey=1 mènent à la bonne rubrique.
 import { myDrawer } from '../../core/spaces.ts'
 import Constants from 'expo-constants'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -18,6 +18,7 @@ import { PALETTE_PREVIEW, radius, space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { NavRow } from '../../features/settings'
 import { isSuperadmin } from '../../lib/api-comptes'
+import { openLabel, useAppsPrefs } from '../../features/apps/prefs'
 
 // Ligne d'état des Préférences (comme le site) : chaque valeur dit ce qu'elle règle, « Langue automatique ·
 // Thème automatique · Orange », sinon trois « Automatique » à la suite ne veulent rien dire.
@@ -29,6 +30,7 @@ export default function SettingsHome() {
   const { me, spaces, signOut } = useSession()
   const router = useRouter()
   const params = useLocalSearchParams<{ section?: string; passkey?: string }>()
+  const apps = useAppsPrefs()
   useEffect(() => {
     const to = settingsTarget(params)
     if (to) router.replace(to as never)
@@ -67,6 +69,7 @@ export default function SettingsHome() {
       <Card>
         <NavRow icon="settings" label={t('Préférences')} onPress={() => router.push('/settings/preferences')}
           value={`${t(AUTO_FR_EN[langPref])} · ${t(THEME[pref])} · ${t(PALETTE_PREVIEW[palette].label)}`} />
+        {apps.enabled ? <><Divider /><NavRow icon="grid" label={t('Apps')} value={openLabel(apps.prefs)} onPress={() => router.push('/settings/apps')} /></> : null}
         <Divider />
         <NavRow icon="bell" label={t('Notifications')} value={notif} onPress={() => router.push('/settings/notifications')} />
         <Divider />

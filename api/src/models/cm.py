@@ -949,6 +949,9 @@ class CmProfile(Base):
     notif_accounts = Column(JSON, nullable=True)
     locale = Column(String(10), nullable=True)           # fr | en
     web_seen_at = Column(DateTime, nullable=True)
+    # App ouverte au lancement : {open: "last" | "portal" | <id d'app>, last, seen: [<id d'app>…], portal_new: bool} ;
+    # NULL = {open: "last", last: null, seen: [], portal_new: true}.
+    apps_prefs = Column(JSON, nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 

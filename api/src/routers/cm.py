@@ -89,6 +89,7 @@ from src.services import cm_access
 from src.services import cm_sources
 from src.services import cm_account_data
 from src.services import cm_features
+from src.services import memberships
 from src.services import cm_debug
 from src.services import cm_diffusion
 from src.services import cm_archive
@@ -285,6 +286,8 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
     # Dictionnaire explicite gardé (contrat du registre, routers/cm:256) : clés par plateforme entrelacées avec
     # leurs limites (ordre JSON lu par le site et l'app), pas une boucle sur le registre.
     from src.services import cm_features, cm_flags
+    app_states = (await cm_features.states_for(db, [user]))[user.id]
+    is_cm_admin = await memberships.is_admin_db(db, user, "cm")
     return {
         "tiktok": tt.is_enabled(),
         "youtube": yt.is_enabled(),
@@ -333,9 +336,15 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # predictions : KPI prédictifs (GET/POST /predictions, calendar?predictions=1, relevés datés
                      # GET /videos/snapshots ; docs/CM_ROUTINES.md §12).
                      "predictions": True,
-                     "ig_trials_unlimited": await cm_features.has(db, user, "ig_trials_unlimited"),
+                     "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
                      # Drapeaux des sources hors réseaux (podcasts : docs/CM_ROUTINES.md §13).
                      **cm_sources.features()},
+        # Apps du lanceur (services/cm_features.py, clés app_*). clip exige aussi d'être admin de CM : l'API de
+        # Proto Cut est réservée aux admins de CM, la fonctionnalité donnée à quelqu'un d'autre n'ouvrirait rien.
+        "apps": {"content": app_states["app_content"]["on"],
+                 "community": app_states["app_community"]["on"],
+                 "clip": is_cm_admin and app_states["app_clip"]["on"],
+                 "chain": app_states["app_chain"]["on"]},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
         "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),

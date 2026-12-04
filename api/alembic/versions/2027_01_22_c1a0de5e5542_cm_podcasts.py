@@ -1,7 +1,7 @@
-"""cm : podcasts par flux RSS (émissions, épisodes, écoutes, sels du jour ; user story 57)
+"""cm : podcasts par flux RSS (émissions, épisodes, écoutes, sels du jour)
 
-Revision ID: c1a0de5e5541
-Revises: c1a0de5e5540
+Revision ID: c1a0de5e5542
+Revises: c1a0de5e5541
 Create Date: 2027-01-22 10:00:00.000000
 
 - cm_podcast_shows : une émission par flux RSS (/podcast/<slug>.xml), rangée dans un tiroir (personne XOR organisation).
@@ -15,8 +15,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = 'c1a0de5e5541'
-down_revision: Union[str, None] = 'c1a0de5e5540'
+revision: str = 'c1a0de5e5542'
+down_revision: Union[str, None] = 'c1a0de5e5541'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

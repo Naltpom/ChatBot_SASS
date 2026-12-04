@@ -78,6 +78,16 @@ test('administration : titre de chaque rubrique, retour au tableau de bord ; nou
   assert.equal(pageTitle('/planning', false), 'Planning')
 })
 
+test('apps : portail, Chain Maker et Réglages › Apps', () => {
+  assert.equal(pageTitle('/apps'), 'Tes apps')
+  assert.equal(pageTitle('/chain'), 'Chain Maker')
+  assert.equal(pageTitle('/chainx'), null)
+  assert.equal(pageTitle('/reglages/apps'), 'Apps')
+  assert.equal(backTo('/reglages/apps'), '/reglages')
+  assert.equal(backTo('/apps'), null)
+  assert.equal(backTo('/chain'), null)
+})
+
 test('anciennes adresses de /reglages : vers la bonne rubrique', () => {
   assert.equal(legacyTarget('#notifications', ''), '/reglages/notifications')
   assert.equal(legacyTarget('#2fa', ''), '/reglages/securite')

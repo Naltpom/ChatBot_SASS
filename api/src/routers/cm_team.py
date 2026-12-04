@@ -15,7 +15,7 @@ from datetime import timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -614,3 +614,55 @@ async def set_profile(body: ProfileIn, db: AsyncSession = Depends(get_db), user:
         p.prefs_rev = (p.prefs_rev or 0) + 1
     await db.commit()
     return _profile_out(p, user)
+
+
+AppId = Literal["content", "community", "clip", "chain"]
+APPS_PREFS_DEFAULT = {"open": "last", "last": None, "seen": [], "portal_new": True}
+
+
+class AppsPrefsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    open: Optional[Literal["last", "portal"] | AppId] = None
+    last: Optional[AppId] = None
+    seen: Optional[list[AppId]] = None
+    portal_new: Optional[bool] = None
+
+    @model_validator(mode="after")
+    def _only_last_is_nullable(self):
+        # PATCH partiel : un champ absent garde sa valeur ; seul `last` peut être remis à null.
+        for k in ("open", "seen", "portal_new"):
+            if k in self.model_fields_set and getattr(self, k) is None:
+                raise ValueError(f"{k} ne peut pas être null")
+        return self
+
+
+def _apps_prefs_out(p: Optional[CmProfile]) -> dict:
+    stored = (p.apps_prefs if p else None) or {}
+    out = {k: stored.get(k, v) for k, v in APPS_PREFS_DEFAULT.items()}
+    out["seen"] = list(out["seen"])
+    return out
+
+
+@router.get("/profile/apps")
+async def get_apps_prefs(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Choix de l'app ouverte au lancement, commun au site et à l'app : `open` = "last" | "portal" | id d'app,
+    `last` = dernière app choisie (ou null), `seen` = apps déjà présentées par le portail, `portal_new` = portail
+    quand une app arrive."""
+    return _apps_prefs_out(await db.get(CmProfile, user.id))
+
+
+@router.patch("/profile/apps")
+async def set_apps_prefs(body: AppsPrefsIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Champs envoyés seulement, fusionnés avec l'existant. Ne change pas `prefs_rev` (numéro de l'apparence)."""
+    p = await db.get(CmProfile, user.id)
+    if p is None:
+        p = CmProfile(user_id=user.id, prefs_rev=0)
+        db.add(p)
+    prefs = _apps_prefs_out(p)
+    for k in body.model_fields_set:
+        value = getattr(body, k)
+        prefs[k] = list(dict.fromkeys(value)) if k == "seen" else value
+    p.apps_prefs = prefs
+    await db.commit()
+    return _apps_prefs_out(p)

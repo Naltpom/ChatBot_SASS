@@ -18,7 +18,7 @@ import { notificationsRead } from '../lib/notifBus'
 import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
-import { appPathFor } from '../lib/web-route'
+import { appPathFor, clipNotifPath } from '../lib/web-route'
 import { upgradeOf } from '../lib/platforms'
 
 type Kind = 'published' | 'failed' | 'draft' | 'manual'
@@ -66,6 +66,7 @@ export default function Activity() {
     else if (n.kind === 'invitation') router.push((typeof d.link === 'string' && appPathFor(d.link)) || '/people')
     else if (n.kind === 'new_login') router.push('/settings/security?bloc=appareils')
     else if (n.kind === 'drafts_ready') router.push('/drafts')
+    else if (n.kind === 'protocut') router.push(clipNotifPath(d))
     else if (d.video_id) router.push(`/video/${d.video_id}`)
     else if (d.post_id) router.push({ pathname: '/post/[id]', params: { id: String(d.post_id) } })
   }

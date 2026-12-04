@@ -419,14 +419,58 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
   Puce « Afficher : … » sous le titre seulement sur Planning, Stats, Commentaires et À valider.
   « Quoi de neuf » et « Administration » n'apparaissent qu'une fois leur page livrée (`cm/src/features.ts`,
   `FEATURES.whatsNew` dans l'app).
-- **Réglages** = sommaire de rubriques, chacune avec son adresse : web `/reglages/compte|preferences|notifications|
+- **Réglages** = sommaire de rubriques, chacune avec son adresse : web `/reglages/compte|preferences|apps|notifications|
   securite|stockage|assistant-ia|aide` (sommaire à gauche sur ordinateur, `/reglages` ouvre « Mon compte ») ; app
-  `/settings` (sommaire), `/settings/preferences|notifications|security|help`, `/account`, `/storage`,
-  `/assistant-settings`. Les anciennes adresses (`/reglages#notifications`, `?avis=1`, `/avis`, `/settings?section=…`,
+  `/settings` (sommaire), `/settings/preferences|apps|notifications|security|help`, `/account`, `/storage`,
+  `/assistant-settings`. La rubrique Apps n'apparaît qu'à partir de deux espaces (voir « Apps et lanceur »). Les anciennes adresses (`/reglages#notifications`, `?avis=1`, `/avis`, `/settings?section=…`,
   `?passkey=1`) mènent à la bonne rubrique.
 - **Préférences** : la langue et la couleur sont enregistrées sur le compte (`/api/cm/profile`, `prefs_rev`) ; le
   thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `cm/src/appearance-logic.ts`,
   `mobile/src/lib/appearance-logic.ts`). App Android : interrupteur « Icône assortie à la couleur » (module natif).
+
+## Apps et lanceur
+
+Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto Cut) et Chain Maker s'y ajoutent
+(structure : docs/ARCHITECTURE.md). Registre, préférences et règles communes au site et à l'app :
+`shared/cm-core/apps.ts` (`node shared/sync.mjs`).
+
+- **Droits** : `GET /api/cm/config` → `apps: {content, community, clip, chain}` (booléens, champ de premier niveau, hors
+  de `features`). Fonctionnalités de `services/cm_features.py`, réglables par personne dans Administration →
+  Utilisateurs : `app_content` et `app_community` (tout le monde), `app_clip` et `app_chain` (admins de CM). `clip`
+  n'est vrai que pour un admin de CM qui a `app_clip` : l'API de Proto Cut leur est réservée. Ces clés ne règlent que
+  l'interface, l'API ne les fait pas respecter. Sans champ `apps` : la maison seule.
+- **Espaces** : la maison compte pour un, Clip et Chain pour un chacune. Avec un seul espace (cas d'un membre), rien
+  ne change à l'écran et aucune requête n'est ajoutée : ni lanceur, ni portail, ni rubrique Apps.
+- **Lanceur** (à partir de deux espaces, app ouverte cochée) : ordinateur, en haut de la barre latérale ; téléphone
+  (site), le logo de l'en-tête avec une flèche ouvre la feuille « Tes apps » ; app, l'icône de l'app ouverte et sa
+  flèche, à gauche du titre des onglets (`mobile/src/features/apps/Launcher.tsx`). Destinations : Content →
+  `/planning` (app : Planning), Community → `/commentaires` (app : Commentaires), Clip → `/admin/proto-cut` (app : écran
+  `clip`), Chain → `/chain` (app : écran `chain`). Chain présente « Quand / Et si
+  / Alors faire » avec un message « bientôt », sans API ; ouvert sans `apps.chain` : « Page introuvable » sur le site,
+  retour en arrière dans l'app.
+- **Préférences**, synchronisées entre le site et l'app : `GET /api/cm/profile/apps` → `{open, last, seen,
+  portal_new}`, par défaut `{open: "last", last: null, seen: [], portal_new: true}`. `PATCH /api/cm/profile/apps` est
+  partiel : seuls les champs envoyés changent. `open` = `"last"`, `"portal"` ou un id d'app (app épinglée) ; `last` =
+  id d'app ou `null` ; `seen` = ids d'apps déjà présentées par le portail ; `portal_new` = booléen. Toute autre valeur,
+  un champ inconnu ou `null` ailleurs que dans `last` → 422. Rangées dans `cm_profiles.apps_prefs` (JSON, vide = valeurs
+  par défaut) ; `GET /api/cm/profile` et `prefs_rev` ne changent pas. `last` n'est écrit que quand on choisit une app
+  dans le lanceur ou le portail, pas à chaque navigation. Réglages › Apps : « Dernière app utilisée », une app
+  épinglée, « Choisir à chaque ouverture », et l'interrupteur du portail des nouvelles apps (`portal_new`).
+- **Ouverture** : site, seulement `/` (et le retour de connexion sans `suite`), qui attend la configuration et les
+  préférences 4 s au plus avant d'ouvrir la maison ; app, seulement un démarrage à froid sur Planning, une fois par
+  lancement. Un lien profond, une notification touchée ou une autre redirection du lancement ne sont jamais détournés.
+  Ordre : le portail s'il est dû, sinon l'app épinglée, sinon la dernière app choisie, sinon la maison ; une app
+  indisponible ouvre la maison.
+- **Portail** (site `/apps`, app écran `portal`) : à partir de deux espaces, la première fois (`seen` vide), à chaque
+  ouverture si `open = "portal"`, ou quand une app disponible n'est pas encore vue et que `portal_new` est vrai (elle y
+  porte « Nouveau »). Choisir une app l'ouvre, la note dans `last` et met dans `seen` les apps disponibles (une app
+  retirée puis rendue revient en « Nouveau »). Case « aller directement à la dernière app utilisée » décochée :
+  `open = "portal"`.
+- **Une seule app de la maison** (un admin retire `app_content` ou `app_community`) : Content seul, sans Commentaires
+  (barre du bas du site : Planning, Stats, +, Bibliothèque, Brouillons ; onglet Commentaires masqué dans l'app) ;
+  Community seul, accueil `/commentaires` et entrées Boîte (`/commentaires`), Messages (`?vue=messages`), Mot-clé
+  (`?vue=keyword`) et Étiquettes si ouvertes, onglets Boîte, Messages et Mot-clé dans l'app (écran Commentaires, vue
+  fixée). Les deux retirées : la maison complète.
 
 ## Parcours d'un nouvel utilisateur et états vides
 
