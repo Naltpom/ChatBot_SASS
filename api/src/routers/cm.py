@@ -29,7 +29,7 @@ import os
 import secrets
 import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal, Optional
 
 import httpx
@@ -1045,7 +1045,37 @@ async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
                     bp[f"{field}_gained"] = (bp[f"{field}_gained"] or 0) + gain
         series.append(point)
         day += timedelta(days=1)
+    await _add_posts(db, accounts, since, until, series)
     return series
+
+
+async def _add_posts(db: AsyncSession, accounts, since, until, series: list[dict]) -> None:
+    """Vidéos publiées : `posts_gained` = vidéos mises en ligne ce jour-là (jour UTC de `published_at`, toutes les
+    vidéos relevées du compte, passées par Chapote ou non), `posts` = cumul depuis le début de la série. Une
+    plateforme sans aucune vidéo sur la période n'apparaît pas (pas de ligne plate à zéro)."""
+    day_col = func.date(CmVideo.published_at)
+    rows = (await db.execute(
+        select(CmVideo.platform, day_col, func.count(CmVideo.id))
+        .where(_account_filter(CmVideo, accounts), CmVideo.published_at.is_not(None),
+               CmVideo.published_at >= datetime.combine(since, datetime.min.time()),
+               CmVideo.published_at < datetime.combine(until + timedelta(days=1), datetime.min.time()))
+        .group_by(CmVideo.platform, day_col)
+    )).all()
+    counts: dict = {}
+    for platform, d, n in rows:
+        counts.setdefault(platform, {})[d if isinstance(d, date) else date.fromisoformat(str(d))] = int(n)
+    running = {p: 0 for p in counts}
+    for point in series:
+        d = date.fromisoformat(point["day"])
+        point["posts"] = point["posts_gained"] = None
+        for platform, per_day in counts.items():
+            n = per_day.get(d, 0)
+            running[platform] += n
+            bp = point["by_platform"].setdefault(platform, {
+                **{f: None for f in ("views", "followers")}, **{f"{f}_gained": None for f in ("views", "followers")}})
+            bp["posts_gained"], bp["posts"] = n, running[platform]
+            point["posts_gained"] = (point["posts_gained"] or 0) + n
+            point["posts"] = (point["posts"] or 0) + running[platform]
 
 
 def _gained(series: list[dict], field: str) -> Optional[int]:

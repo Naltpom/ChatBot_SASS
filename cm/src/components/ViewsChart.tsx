@@ -16,6 +16,14 @@ const color = (p: Platform) => `var(--chart-${p})`
 const PAD_L = 44, PAD_T = 16, PAD_B = 30
 
 export type ChartMode = 'daily' | 'total'
+export type ChartMetric = 'views' | 'followers' | 'posts'
+
+// Titre de la carte et nom du graphique (lecteurs d'écran).
+export function chartTitle(metric: ChartMetric, mode: ChartMode): string {
+  if (metric === 'posts') return mode === 'daily' ? t('Vidéos publiées par jour') : t('Vidéos publiées sur la période')
+  if (metric === 'views') return mode === 'daily' ? t('Vues gagnées par jour') : t('Vues cumulées')
+  return mode === 'daily' ? t('Abonnés gagnés par jour') : t('Abonnés')
+}
 
 type Pt = { x: number; y: number }
 
@@ -43,8 +51,8 @@ function smooth(pts: Pt[]): string {
 }
 
 export default function ViewsChart({ series: all, metric = 'views', mode = 'daily' }:
-  { series: SeriesPoint[]; metric?: 'views' | 'followers'; mode?: ChartMode }) {
-  const field: keyof SeriesValues = mode === 'daily' ? (metric === 'views' ? 'views_gained' : 'followers_gained') : metric
+  { series: SeriesPoint[]; metric?: ChartMetric; mode?: ChartMode }) {
+  const field: keyof SeriesValues = mode === 'daily' ? `${metric}_gained` : metric
   // La courbe commence au premier jour qui a une valeur (pas de faux départ à zéro).
   const first = all.findIndex(pt => Object.values(pt.by_platform).some(v => v?.[field] != null))
   const series = first > 0 ? all.slice(first) : all
@@ -95,9 +103,11 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
   if (!platforms.length) {
     return (
       <div className="muted small" style={{ height: 200, display: 'grid', placeItems: 'center', textAlign: 'center' }}>
-        {mode === 'daily'
-          ? t('La courbe apparaîtra après deux jours de relevés des chiffres de vos comptes.')
-          : t('La courbe apparaîtra après le premier relevé des chiffres de vos comptes.')}
+        {metric === 'posts'
+          ? t('Aucune vidéo publiée sur la période.')
+          : mode === 'daily'
+            ? t('La courbe apparaîtra après deux jours de relevés des chiffres de vos comptes.')
+            : t('La courbe apparaîtra après le premier relevé des chiffres de vos comptes.')}
       </div>
     )
   }
@@ -147,16 +157,15 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
     const i = Math.round(((px - PAD_L) / iw) * (series.length - 1))
     setHover(Math.min(series.length - 1, Math.max(0, i)))
   }
-  const label = metric === 'views'
-    ? (mode === 'daily' ? t('Vues gagnées par jour') : t('Vues cumulées'))
-    : (mode === 'daily' ? t('Abonnés gagnés par jour') : t('Abonnés'))
+  const label = chartTitle(metric, mode)
   const ticks = Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => bottom + i * step)
   const fmtDay = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
   const fmtLong = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
-  // Dates sous l'axe : une tous les ~90 px, la première et la dernière comprises.
+  // Dates sous l'axe : un pas régulier (en jours) d'au moins ~90 px, compté depuis le dernier jour.
   const nx = Math.max(2, Math.min(series.length, Math.floor(iw / 90) + 1))
-  const xTicks = series.length <= 1 ? [0]
-    : Array.from(new Set(Array.from({ length: nx }, (_, k) => Math.round((k * (series.length - 1)) / (nx - 1)))))
+  const xStep = Math.max(1, Math.ceil((series.length - 1) / (nx - 1)))
+  const xTicks: number[] = []
+  for (let i = series.length - 1; i >= 0; i -= xStep) xTicks.unshift(i)
   const anim = `${metric}-${mode}-${shown.join(',')}`
   const tipRows = hover == null ? [] : shown
     .map(p => ({ p, v: get(series[hover], p) }))
@@ -206,9 +215,9 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
                 <text x={PAD_L - 10} y={y(tk) + 4} textAnchor="end" className="chart-axis">{short(tk)}</text>
               </g>
             ))}
-            {xTicks.map((i, k) => (
+            {xTicks.map(i => (
               <text key={i} x={x(i)} y={H - 8} className="chart-axis"
-                    textAnchor={k === 0 && series.length > 1 ? 'start' : k === xTicks.length - 1 && series.length > 1 ? 'end' : 'middle'}>
+                    textAnchor={i === 0 && series.length > 1 ? 'start' : i === series.length - 1 && series.length > 1 ? 'end' : 'middle'}>
                 {fmtDay(series[i].day)}
               </text>
             ))}
@@ -263,14 +272,18 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
         </div>
       )}
       <p className="tiny muted" style={{ margin: 0 }}>
-        {mode === 'daily'
+        {metric === 'posts'
+          ? (mode === 'daily'
+            ? t('Vidéos mises en ligne chaque jour sur chaque plateforme, programmées par Chapote ou non.')
+            : t('Vidéos mises en ligne depuis le début de la période, cumulées jour après jour.'))
+          : mode === 'daily'
           ? (metric === 'views'
             ? t('Vues faites chaque jour, toutes vidéos confondues (écart entre deux relevés). Un compte ajouté n’apporte pas son historique.')
             : t('Abonnés gagnés chaque jour, désabonnements déduits.'))
           : (metric === 'views'
             ? t('Total depuis la création de chaque compte : Instagram, YouTube, Threads et Facebook comptent aussi leurs anciennes publications.')
             : t('Nombre d’abonnés de chaque compte, jour par jour.'))}
-        {mode === 'daily' ? ` ${t('Pointillé : jour sans relevé (le jour suivant porte tout l’écart) ou journée en cours.')}` : ''}
+        {mode === 'daily' ? ` ${metric === 'posts' ? t('Pointillé : journée en cours.') : t('Pointillé : jour sans relevé (le jour suivant porte tout l’écart) ou journée en cours.')}` : ''}
         {since ? ` ${t('Chiffres relevés par Chapote depuis le {day} : rien avant cette date.', { day: since })}` : ''}
       </p>
     </div>
