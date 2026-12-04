@@ -800,6 +800,11 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   du Planning (et les résultats de recherche), retenu sur le téléphone (AsyncStorage, même clé), même carte, une ligne par
   horizon (`mobile/src/features/planning/Forecast.tsx`). Règles communes au site et à l'app : `shared/cm-core/forecast.ts`
   (types, tableau, verdict, ton, bilan, échelle des barres, temps restant, valeur du bouton).
+  **Sans prévision**, la carte dit pourquoi (`missingReason`) : réseau non suivi (Threads, Facebook : pas de vues
+  exploitables) ; à venir : calculée chaque soir à 20 h pour les vidéos programmées par les routines (pas une
+  publication ajoutée à la main) ; sortie avant le 04/12/2026 sans assez de relevés datés d'avant sa sortie pour la
+  refaire sans tricher (TikTok, YouTube, contes : les relevés horaires de cm n'existaient pas) ; sinon, pas assez de
+  vidéos passées sur le compte (3 au moins).
 
 ## Commentaires et messages (page Commentaires)
 
