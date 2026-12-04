@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { base64url, errorMessage, isChallenge, normalizeSel, parseReturn, selectionDrawer, sessionIsFresh } from './session-logic.ts'
+import { appReturnUrl, base64url, errorMessage, isChallenge, isPreviewBuild, normalizeSel, parseReturn, PREVIEW_APP_ID, selectionDrawer, sessionIsFresh } from './session-logic.ts'
 
 test('base64url matches Node for every padding length', () => {
   for (let n = 0; n < 70; n++) {
@@ -64,4 +64,18 @@ test('tiroir des écritures : celui de la sélection, sinon le mien', () => {
   // Plusieurs tiroirs mélangés, ou un groupe inconnu : le mien.
   assert.equal(selectionDrawer(['group:2', 'group:5'], accounts, groups), null)
   assert.equal(selectionDrawer(['group:99'], accounts, groups), null)
+})
+
+test('lien de retour : schéma de la build installée, production par défaut', () => {
+  assert.equal(appReturnUrl('fr.chapote.cm', 'auth'), 'chapotecm://auth')
+  assert.equal(appReturnUrl(PREVIEW_APP_ID, 'auth'), 'chapotecmpreview://auth')
+  for (const other of [undefined, null, '', 'host.exp.Exponent', 'fr.chapote.cm.preview.x']) {
+    assert.equal(appReturnUrl(other, 'auth'), 'chapotecm://auth')
+  }
+  assert.deepEqual(parseReturn(appReturnUrl(PREVIEW_APP_ID, 'auth') + '?code=c&state=s'), { code: 'c', state: 's' })
+})
+
+test('préversion reconnue par son identifiant natif seulement', () => {
+  assert.equal(isPreviewBuild(PREVIEW_APP_ID), true)
+  for (const other of [undefined, null, '', 'fr.chapote.cm', 'host.exp.Exponent']) assert.equal(isPreviewBuild(other), false)
 })

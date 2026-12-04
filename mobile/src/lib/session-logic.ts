@@ -38,7 +38,19 @@ export function base64url(bytes: Uint8Array): string {
   return out
 }
 
-/** Lit `code` et `state` d'un lien de retour (chapotecm://auth?code=…&state=…). */
+export const PREVIEW_APP_ID = 'fr.chapote.cm.preview'
+
+/** Vrai pour la préversion installable à côté de la production. Lu sur l'identifiant natif de la build, pas sur
+ *  `Constants.expoConfig` : une mise à jour publiée sans APP_VARIANT=preview y apporterait la config de production. */
+export const isPreviewBuild = (applicationId: string | null | undefined) => applicationId === PREVIEW_APP_ID
+
+/** Lien de retour vers la build installée (`<schéma>://<chemin>`) : le retour ouvre l'app qui l'a demandé. Expo Go,
+ *  web et identifiant inconnu : schéma de production. */
+export function appReturnUrl(applicationId: string | null | undefined, path: string): string {
+  return `${isPreviewBuild(applicationId) ? 'chapotecmpreview' : 'chapotecm'}://${path}`
+}
+
+/** Lit `code` et `state` d'un lien de retour (<schéma>://auth?code=…&state=…). */
 export function parseReturn(url: string): { code: string | null; state: string | null } {
   const q = url.includes('?') ? url.slice(url.indexOf('?') + 1).split('#')[0] : ''
   const params: Record<string, string> = {}
