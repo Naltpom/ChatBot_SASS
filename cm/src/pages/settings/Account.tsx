@@ -1,5 +1,5 @@
 // Réglages → Mon compte : nom, e-mail, mot de passe (ou création d'un mot de passe pour un compte Google),
-// confidentialité et données, puis « Supprimer mon compte » tout en bas. Même compte que chapote.fr : les
+// « Se déconnecter de partout » (seulement ici, plus dans le menu de l'avatar), confidentialité et données, puis « Supprimer mon compte » tout en bas. Même compte que chapote.fr : les
 // changements valent partout. La vérification en deux étapes et les clés d'accès sont dans « Sécurité et
 // connexion » (l'ancienne ancre #2fa y mène).
 import { useEffect, useState, type FormEvent } from 'react'
@@ -15,7 +15,7 @@ const PRIVACY_EMAIL = 'rgpd@chapote.fr'
 type Note = { kind: 'ok' | 'err'; text: string } | null
 
 export default function Account() {
-  const { me, refresh } = useSession()
+  const { me, refresh, signOutAll } = useSession()
   const { hash } = useLocation()
   const [note, setNote] = useState<Note>(null)
   const [name, setName] = useState(me?.name || '')
@@ -82,6 +82,12 @@ export default function Account() {
           <p className="small muted" style={{ margin: 0 }}>{t('Vous vous connectez avec Google ({email}).', { email: me?.email })}</p>
         </section>
       )}
+
+      <section id="sessions" className="card col set-card" aria-labelledby="t-sessions">
+        <h2 id="t-sessions">{t('Se déconnecter de partout')}</h2>
+        <p className="small muted" style={{ margin: 0 }}>{t('chapote.fr, music et cm sur cet appareil')}</p>
+        <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => signOutAll()}><Icon name="logout" />{t('Se déconnecter de partout')}</button>
+      </section>
 
       <section id="supprimer" className="card col set-card" aria-labelledby="t-data">
         <h2 id="t-data">{t('Confidentialité et données')}</h2>
