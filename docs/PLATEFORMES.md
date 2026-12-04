@@ -1,0 +1,81 @@
+# Ce que cm peut publier, plateforme par plateforme
+
+Relevé du 04/12/2026 : consoles Meta, TikTok et Google (lecture seule), code de cm (`api/src/services/platforms/*.py`,
+`GET /config`) et documentation officielle des API. À tenir à jour à chaque changement de droits ou de fonction.
+La version lue par les routines est `comptes/plateformes.json` du dépôt claude-cloud ; `GET /config` (`post_kinds`)
+la corrige chaque jour. Ticket de la page admin et de la page publique : user story 51.
+
+## Code couleur
+
+| | droits | cm |
+|---|---|---|
+| 🟢 | obtenus | le fait |
+| ⚪ | obtenus | ne le fait pas encore |
+| 🟠 | demandés, en attente | le fait déjà (prêt dès l'accord) |
+| 🟡 | demandés, en attente | ne le fait pas encore |
+| 🟣 | pas demandés | le fait déjà |
+| 🔵 | pas demandés | ne le fait pas encore |
+| ❌ | impossible par l'API officielle | |
+| – | n'existe pas sur la plateforme | |
+
+\* = chiffre pas trouvé dans la documentation officielle, à revérifier.
+
+**Pour NOS comptes.** Meta n'accorde à l'app « Chapote Publisher » que l'accès **Standard** : il suffit pour les comptes
+qui ont un rôle sur l'app (les nôtres). **Pour un client de cm, Instagram, Threads et Facebook restent bloqués** tant que
+la vérification d'entreprise (refusée le 02/12 : pas de SIREN) et l'App Review (brouillon de 23 permissions, non soumis)
+ne sont pas passées.
+
+## Tableau
+
+| règle | Instagram | TikTok | YouTube | Threads | Facebook |
+|---|---|---|---|---|---|
+| **Vidéo verticale** | 🟢 Reel 3 s → 15 min (après ~90 s, absent de l'onglet Reels) | 🟠 3 s → plafond du compte (souvent 3 min, 10 min max) ; public bloqué par l'audit | 🟢 Short ≤ 3 min | 🟢 > 0 s → 5 min | 🟢 Reel 3 → 90 s |
+| **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟠 mêmes durées | 🟢 ≤ 15 min (12 h si chaîne vérifiée) | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) |
+| **Taille vidéo max** | 300 Mo | 4 Go | 256 Go | 1 Go | 1 Go\* |
+| **Image seule** | ⚪ JPEG 8 Mo, 4:5 → 1.91:1 | 🟡 JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 |
+| **Carrousel** | ⚪ 2 à 10 éléments (= 1 publication) | 🟡 photos (2 à 35\*) | – | 🟢 2 à 20 | ⚪ plusieurs photos |
+| **Texte seul** | – | – | ❌ (posts Communauté sans API) | 🟢 500 car. | 🟢 |
+| **Texte long** | – | – | – | ⚪ 10 000 car. + 1 lien\* | 🟢 |
+| **Story** | ⚪ photo, vidéo 3-60 s, 100 Mo | ❌ | – | 🟢 partage du post en story Instagram (`threads_share_to_instagram`) | ⚪ photo, vidéo ≤ 60 s |
+| **Sticker de story (lien, sondage, lieu)** | ❌ | – | – | – | ❌ |
+| **Sondage** | ❌ | ❌ | ❌ | ⚪ 2 à 4 choix, post texte\* | ❌ |
+| **Fil de posts** | – | – | – | ⚪ | – |
+| **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | ⚪ vidéos longues · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien |
+| **Légende** | 🟢 2 200 car., 30 hashtags | 🟠 2 200 car. (règle maison : 5 hashtags) | 🟢 titre 100, description 5 000 | 🟢 500 car., 1 sujet | 🟢 |
+| **Couverture** | 🟢 | 🟠 image de la vidéo seulement | ⚪ vidéos longues | ❌ | ⚪ |
+| **Collaborateurs** | 🟢 | ❌ | ❌ | ❌ | ❌ |
+| **Musique de la plateforme** | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **Commentaires** | 🟢 | ❌ | 🟢 lecture · 🟠 réponse (`youtube.force-ssl` en revue) | 🟢 | 🟢 |
+| **Réponse privée à un commentaire** | 🟢 | ❌ | ❌ | ❌ | 🟢 |
+| **Messages privés** | 🟢 fenêtre de 24 h | ❌ | ❌ | ❌ | 🟢 |
+| **Réponse auto par mot-clé** | 🟢 | ❌ | 🟡 en public | ⚪ en public | ⚪ |
+| **Statistiques** | 🟢 | 🟠 en revue (relevé en échec, normal) | 🟢 publiques · 🔵 Analytics (`yt-analytics.readonly` jamais déclaré) | 🟢 | 🟢 |
+| **Veille (comptes similaires)** | 🔵 Business Discovery (`instagram_manage_insights` + `pages_read_engagement`, voie Facebook Login) | ❌ (Research API réservée) | ⚪ recherche publique, 100 req./jour | 🔵 `threads_keyword_search`, `threads_profile_discovery` | ❌ |
+| **Limite d'envois** | 100 / 24 h par compte | ≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé | 100 envois / jour pour tout le projet (cm : `youtube_daily_posts`) | 250 / 24 h par profil | 30 Reels / 24 h par Page |
+| **Blocage actuel** | clients : accès Avancé | audit Direct Post en revue | aucun | clients : accès Avancé | clients : accès Avancé |
+
+## Dates de revue
+
+| plateforme | élément | état | source |
+|---|---|---|---|
+| TikTok | `user.info.basic`, `video.upload`, `video.publish` | Live depuis le 16/11/2026 | console + mail du 16/11 |
+| TikTok | Publication directe (Direct Post) | en revue, 2ᵉ dépôt du 01/12 ; réponse annoncée par TikTok **entre le 15 et le 29/12** | mail du 01/12 + console |
+| TikTok | `user.info.profile`, `user.info.stats`, `video.list` | en revue depuis le 01/12 (aucune date donnée ; estimation 7-12/12 d'après les revues précédentes) | historique de la console |
+| Google | audit de conformité YouTube API Services | **accepté le 01/12/2026** (100 envois/jour, plus de vidéos forcées en privé) | mail du 01/12 |
+| Google | `youtube.upload`, `youtube.readonly` | validés le 26/11 | console |
+| Google | `youtube.force-ssl` | en revue (relance de Google le 03/12) | mails |
+| Meta | vérification d'entreprise | refusée le 02/12 | console |
+| Meta | App Review (23 permissions) | brouillon, non soumis | console |
+
+## Sources
+- Instagram : [Content Publishing](https://developers.facebook.com/docs/instagram-platform/content-publishing/),
+  [stories (2023)](https://developers.facebook.com/blog/post/2023/05/16/introducing-stories-publishing-to-the-content-publishing-api-on-instagram/),
+  [limite de publication](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit),
+  [business_discovery](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/business_discovery)
+- Threads : [overview](https://developers.facebook.com/docs/threads/overview), [sondages](https://developers.facebook.com/documentation/threads/create-posts/polls),
+  [texte long](https://developers.facebook.com/documentation/threads/create-posts/text-attachments), [publication](https://developers.facebook.com/documentation/threads/reference/publishing)
+- Facebook : [Reels Publishing](https://developers.facebook.com/docs/video-api/guides/reels-publishing), [Page Stories](https://developers.facebook.com/docs/page-stories-api)
+- TikTok : [posts photo](https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post),
+  [Content Sharing Guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines),
+  [Media Transfer Guide](https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide)
+- YouTube : [videos.insert](https://developers.google.com/youtube/v3/docs/videos/insert)
