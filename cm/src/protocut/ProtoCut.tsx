@@ -8,7 +8,11 @@ import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { AdminHead, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Costs, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status } from './api'
-import { MODEL_LABEL, STEPS, THEMES, ago, fmtUsd, modelOption, themeQuery, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl, originLabel } from './logic'
+import { STEPS, THEMES, ago, fmtUsd, modelOption, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl, originLabel } from '../core/clip.ts'
+import {
+  REGION_LABEL, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, cookieLines, costRows, listPollActive, optionsOf, parseCurrent,
+  parseFilters, searchPlan, tooLong as isTooLong, videoKey, type Current, type Region,
+} from '../core/clip-jobs.ts'
 import { CostCard, Heatmap, OptionsForm, PlacementFrame, SourceCard, usePoll } from './parts'
 import './protocut.css'
 import '../pages/settings/notifications.css'   // interrupteur .nt-switch
@@ -34,27 +38,17 @@ export default function ProtoCut() {
 // --------------------------------------------------------------------------- Nouveau
 
 const FILTERS_KEY = 'pc.filters'
-type Filters = Omit<SearchQuery, 'q'> & { lang: Lang; region: 'FR' | 'US' | 'GB' }
-const DEFAULT_FILTERS: Filters = { sort: 'views', cc: true, duration: 'any', upload: 'any', lang: 'fr', region: 'FR' }
-function loadFilters(): Filters {
-  try { return { ...DEFAULT_FILTERS, ...JSON.parse(localStorage.getItem(FILTERS_KEY) || '{}') } }
-  catch { return DEFAULT_FILTERS }
-}
+const stored = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
+const loadFilters = () => parseFilters(stored(FILTERS_KEY))
 
 type Pick = { kind: 'url'; url: string; item?: SearchItem } | { kind: 'file'; file: File }
 
-type Current = { kind: 'theme'; id: string } | { kind: 'search'; q: string }
 const CURRENT_KEY = 'pc.current'
-function loadCurrent(): Current {
-  try { const c = JSON.parse(localStorage.getItem(CURRENT_KEY) || 'null'); if (c && (c.kind === 'theme' || (c.kind === 'search' && c.q))) return c } catch { /* privé */ }
-  return { kind: 'theme', id: 'trend' }
-}
-/** Identifiant d'une vidéo YouTube dans un lien (watch, youtu.be, shorts), pour relier un résultat à son projet. */
-const videoKey = (url?: string | null, id?: string | null) => id || (url || '').match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{6,})/)?.[1] || url || ''
+const loadCurrent = () => parseCurrent(stored(CURRENT_KEY))
 
 function NewTab() {
   const run = useAdmin()
-  const [q, setQ] = useState(() => { const c = loadCurrent(); return c.kind === 'search' ? c.q : '' })
+  const [q, setQ] = useState(() => { const c = loadCurrent(); return 'q' in c ? c.q : '' })
   const [f, setF] = useState(loadFilters)
   // Dernière liste ouverte (thème ou recherche) : on la retrouve en revenant d'un projet.
   const [current, setCurrent] = useState<Current>(loadCurrent)
@@ -75,12 +69,8 @@ function NewTab() {
   useEffect(() => {
     let off = false
     setLoading(true); setErr(''); setItems(null)
-    const { lang: _l, region, ...sf } = f
-    const tq = current.kind === 'theme' ? themeQuery(current.id, f.lang) : null
-    // Thèmes : « du moment » = cette semaine si aucune date n'est choisie.
-    const fetch = current.kind === 'search' ? () => api.search({ q: current.q, ...sf })
-      : tq ? () => api.search({ q: tq, ...sf, sort: 'views', upload: f.upload === 'any' ? 'week' : f.upload })
-      : () => api.trending(region, '0', f.duration !== 'short')
+    const plan = searchPlan(current, f)
+    const fetch = plan.kind === 'search' ? () => api.search(plan.query) : () => api.trending(plan.region, plan.category, plan.longOnly)
     run(fetch).then(r => { if (!off) setItems(r.items) }).catch(e => { if (!off) setErr(errorText(e)) }).finally(() => { if (!off) setLoading(false) })
     return () => { off = true }
   }, [current, f, run])
@@ -90,11 +80,12 @@ function NewTab() {
     const text = q.trim()
     if (!text) return
     if (looksLikeUrl(text)) { setPick({ kind: 'url', url: text }); return }
-    setCurrent({ kind: 'search', q: text })
+    setCurrent({ q: text })
   }
   const setFilter = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(prev => ({ ...prev, [k]: v }))
-  const isTrend = current.kind === 'theme' && current.id === 'trend'
-  const themeLabel = current.kind === 'theme' ? THEMES.find(x => x.id === current.id)?.label : `« ${current.q} »`
+  const theme = 'theme' in current ? current.theme : null
+  const isTrend = theme === 'trend'
+  const themeLabel = 'q' in current ? `« ${current.q} »` : THEMES.find(x => x.id === current.theme)?.label
 
   return (
     <div className="col" style={{ gap: 14 }}>
@@ -106,17 +97,17 @@ function NewTab() {
       </form>
       <div className="pc-themes" role="group" aria-label="Thèmes">
         {THEMES.map(th => (
-          <button key={th.id} type="button" className="chip" aria-pressed={current.kind === 'theme' && current.id === th.id}
-                  onClick={() => { setQ(''); setCurrent({ kind: 'theme', id: th.id }) }}>{th.label}</button>
+          <button key={th.id} type="button" className="chip" aria-pressed={theme === th.id}
+                  onClick={() => { setQ(''); setCurrent({ theme: th.id }) }}>{th.label}</button>
         ))}
       </div>
       <div className="pc-filters" role="group" aria-label="Filtres">
         {isTrend
-          ? <select className="chip" aria-label="Pays" value={f.region} onChange={e => setFilter('region', e.target.value as Filters['region'])}>
-              <option value="FR">France</option><option value="US">États-Unis</option><option value="GB">Royaume-Uni</option>
+          ? <select className="chip" aria-label="Pays" value={f.region} onChange={e => setFilter('region', e.target.value as Region)}>
+              {(Object.keys(REGION_LABEL) as Region[]).map(r => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
             </select>
           : <>
-              {current.kind === 'theme' && (
+              {theme && (
                 <select className="chip" aria-label="Langue" value={f.lang} onChange={e => setFilter('lang', e.target.value as Lang)}>
                   <option value="fr">Français</option><option value="world">Monde (anglais)</option>
                 </select>
@@ -125,7 +116,7 @@ function NewTab() {
                 {f.cc && <Icon name="check" size={15} />}Creative Commons
               </button>
             </>}
-        {!isTrend && current.kind === 'search' && (
+        {!isTrend && 'q' in current && (
           <select className="chip" aria-label="Tri" value={f.sort} onChange={e => setFilter('sort', e.target.value as SearchQuery['sort'])}>
             <option value="views">Plus vues</option><option value="relevance">Pertinence</option><option value="date">Plus récentes</option>
           </select>
@@ -135,7 +126,7 @@ function NewTab() {
         </select>
         {!isTrend && (
           <select className="chip" aria-label="Date de mise en ligne" value={f.upload} onChange={e => setFilter('upload', e.target.value as SearchQuery['upload'])}>
-            <option value="any">{current.kind === 'theme' ? 'Cette semaine' : 'Toutes dates'}</option><option value="today">Aujourd'hui</option>
+            <option value="any">{theme ? 'Cette semaine' : 'Toutes dates'}</option><option value="today">Aujourd'hui</option>
             <option value="week">Cette semaine</option><option value="month">Ce mois-ci</option><option value="year">Cette année</option>
           </select>
         )}
@@ -144,7 +135,7 @@ function NewTab() {
         <Icon name="upload" />Importer une vidéo du téléphone
       </button>
       <input ref={fileInput} type="file" accept="video/*" hidden onChange={e => { const file = e.target.files?.[0]; if (file) setPick({ kind: 'file', file }); e.target.value = '' }} />
-      <span className="small muted">{themeLabel}{isTrend ? ` · vidéos populaires du moment (${({ FR: 'France', US: 'États-Unis', GB: 'Royaume-Uni' })[f.region]}), toutes licences : vérifiez-la avant de publier` : ' · les plus vues'}</span>
+      <span className="small muted">{themeLabel}{isTrend ? ` · vidéos populaires du moment (${REGION_LABEL[f.region]}), toutes licences : vérifiez-la avant de publier` : ' · les plus vues'}</span>
       {err && <Msg kind="err">{err}</Msg>}
       {loading && <div className="pc-results"><Skeleton h={92} n={5} /></div>}
       {!loading && items && (items.length
@@ -166,7 +157,7 @@ function NewTab() {
                   <a className="pc-origin tiny" href={it.url} target="_blank" rel="noreferrer">{originLabel(it.url)}<Icon name="external" size={13} /></a>
                   {job && (
                     <Link className="pc-has-job tiny" to={`/admin/proto-cut/${job.id}`}>
-                      <Icon name="layers" size={13} />Déjà un projet · {(STATUS_PILL[job.status] || [job.status])[0]}{job.done ? ` · ${job.done} clip${job.done > 1 ? 's' : ''}` : ''} · ouvrir
+                      <Icon name="layers" size={13} />Déjà un projet · {STATUS_PILL[job.status]?.label ?? job.status}{job.done ? ` · ${job.done} clip${job.done > 1 ? 's' : ''}` : ''} · ouvrir
                     </Link>
                   )}
                 </span>
@@ -186,8 +177,6 @@ function useSettings() {
   useEffect(() => { run(api.getSettings).then(setS).catch(() => {}) }, [run])
   return [s, setS] as const
 }
-
-const optionsOf = (s: Settings): Options => ({ montage: s.montage_auto ? 'ai' : 'simple', review: s.review, clips: s.clips, min_sec: s.min_sec, max_sec: s.max_sec, style: s.style, layout: s.layout, instructions: s.instructions, model: s.model })
 
 function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
   const run = useAdmin()
@@ -214,7 +203,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
   }, [pick, run])
   useEffect(() => () => abort.current?.abort(), [])
 
-  const tooLong = !!(settings && source?.duration && source.duration > settings.max_source_min * 60)
+  const tooLong = isTooLong(source, settings)
   const start = async () => {
     if (!opts) return
     setErr('')
@@ -287,24 +276,20 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
 
 // --------------------------------------------------------------------------- Projets
 
-export const STATUS_PILL: Record<string, [string, 'ok' | 'warn' | 'danger' | 'info' | 'muted']> = {
-  queued: ['En attente', 'muted'], running: ['En cours', 'info'], done: ['Terminé', 'ok'], error: ['Erreur', 'danger'], interrupted: ['Reprise…', 'warn'], review: ['À valider', 'info'],
-}
-
 function JobsTab() {
   const run = useAdmin()
   const [jobs, setJobs] = useState<JobSummary[] | null>(null)
   const [err, setErr] = useState('')
   const load = () => run(api.listJobs).then(r => setJobs(r.items)).catch(e => setErr(errorText(e)))
   useEffect(() => { load() }, [run]) // eslint-disable-line react-hooks/exhaustive-deps
-  usePoll(load, !!jobs?.some(j => busy(j.status)), 3000)
+  usePoll(load, listPollActive(jobs), 3000)
   if (err) return <Msg kind="err">{err}</Msg>
   if (!jobs) return <Skeleton h={88} n={4} />
   if (!jobs.length) return <Msg>Aucun projet pour l'instant : lancez-en un depuis l'onglet « Nouveau ».</Msg>
   return (
     <ul className="pc-jobs">
       {jobs.map(j => {
-        const [label, tone] = STATUS_PILL[j.status] || [j.status, 'muted']
+        const { label, tone } = STATUS_PILL[j.status] ?? { label: j.status, tone: 'muted' }
         const step = STEPS.find(([k]) => k === j.step)?.[1]
         return (
           <li key={j.id}>
@@ -330,9 +315,6 @@ function JobsTab() {
 }
 
 // --------------------------------------------------------------------------- Réglages
-
-const TOOL_LABEL: Record<string, string> = { ffmpeg: 'ffmpeg', yt_dlp: 'yt-dlp', deno: 'Deno (YouTube)', whisper: 'Whisper', opencv: 'OpenCV (visages)', anthropic: 'SDK Anthropic' }
-const WHISPER_LABEL: Record<string, string> = { base: 'base (rapide)', small: 'small', medium: 'medium (lent)', 'large-v3-turbo': 'large-v3-turbo (très lent)' }
 
 function SettingsTab() {
   const run = useAdmin()
@@ -447,7 +429,7 @@ function SettingsTab() {
         <label className="field">Fichier cookies.txt
           <input className="input" type="file" accept=".txt,text/plain" onChange={e => readCookies(e.target.files?.[0])} />
         </label>
-        {cookies && <span className="tiny muted">{cookies.split('\n').filter(l => l && !l.startsWith('#')).length} cookies lus.</span>}
+        {cookies && <span className="tiny muted">{cookieLines(cookies).length} cookies lus.</span>}
         <div className="row" style={{ gap: 8 }}>
           <button className="btn btn-sm" type="button" disabled={!cookies} onClick={async () => { if (await save({ cookies }, 'Cookies enregistrés.')) setCookies('') }}>Enregistrer les cookies</button>
           {s.has_cookies && <button className="btn btn-sm btn-ghost btn-danger" type="button" onClick={() => save({ cookies: '' }, 'Cookies retirés.')}>Retirer</button>}
@@ -546,7 +528,7 @@ function CostsSection() {
             <ul className="pc-cost-jobs">
               {c.jobs.map(j => (
                 <li key={j.id}><Link to={`/admin/proto-cut/${j.id}`} className="ellipsis">{j.title || j.id}</Link>
-                  <span className="tiny muted">{Object.keys(j.by_model).map(m => MODEL_LABEL[m] || m).join(', ')}</span><b className="small">{fmtUsd(j.usd)}</b></li>
+                  <span className="tiny muted">{costRows(j).filter(r => r.kind === 'model').map(r => r.label).join(', ')}</span><b className="small">{fmtUsd(j.usd)}</b></li>
               ))}
             </ul>
           )}

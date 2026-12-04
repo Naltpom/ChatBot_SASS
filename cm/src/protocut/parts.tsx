@@ -5,8 +5,13 @@ import { useNavigate } from 'react-router-dom'
 import { giveToComposer } from '../composer/handoff'
 import { Icon, Seg } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
-import { fileUrl, suggest, type Clip, type CostSummary, type Layout, type Options, type Source, type Style, type SuggestCost } from './api'
-import { DURATIONS, LAYOUT_LABEL, MODEL_LABEL, SAFE_ZONES, STYLE_LABEL, autoClips, captionHits, fmtUsd, type Platform9x16, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, postText } from './logic'
+import { suggest } from './api'
+import {
+  DURATIONS, LAYOUT_LABEL, SAFE_ZONES, STYLE_LABEL, autoClips, captionHits, clipFilePath, fmtUsd, type Platform9x16, durationIndex,
+  fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, postText,
+  type Clip, type CostSummary, type Layout, type Options, type Source, type Style, type SuggestCost,
+} from '../core/clip.ts'
+import { clipFileName, costRows } from '../core/clip-jobs.ts'
 
 /** Rappelle `fn` toutes les `ms` tant que `active` (et l'onglet visible). */
 export function usePoll(fn: () => void, active: boolean, ms = 2000) {
@@ -187,7 +192,6 @@ function Ideas({ source, onPick, jobId, onCost }: { source: Source; onPick: (ins
 /** Coût de Claude pour un projet (ou au total) : montant, et détail par modèle et par outil. */
 export function CostCard({ costs, tools, title = 'Coût IA de ce projet' }: { costs?: CostSummary | null; tools?: Record<string, string>; title?: string }) {
   if (!costs || !costs.calls) return null
-  const TOOL: Record<string, string> = { selection: 'Sélection des moments', idees: 'Idées de consignes', ...(tools || {}) }
   return (
     <div className="card col pc-cost" style={{ gap: 8 }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -195,12 +199,9 @@ export function CostCard({ costs, tools, title = 'Coût IA de ce projet' }: { co
         <span className="pc-cost-total">{fmtUsd(costs.usd)}</span>
       </div>
       <div className="pc-cost-rows">
-        {Object.entries(costs.by_model).map(([m, v]) => (
-          <span key={m} className="pc-cost-row"><span>{MODEL_LABEL[m] || m}</span><span className="muted tiny">{v.calls} appel{v.calls > 1 ? 's' : ''} · {Math.round(v.input / 1000)} k + {Math.round(v.output / 1000)} k jetons</span><b>{fmtUsd(v.usd)}</b></span>
-        ))}
-        {Object.entries(costs.by_tool).map(([k, v]) => (
-          <span key={k} className="pc-cost-row muted"><span>{TOOL[k] || k}</span><span className="tiny">{v.calls} appel{v.calls > 1 ? 's' : ''}</span><span>{fmtUsd(v.usd)}</span></span>
-        ))}
+        {costRows(costs, tools).map(r => r.kind === 'model'
+          ? <span key={`m${r.key}`} className="pc-cost-row"><span>{r.label}</span><span className="muted tiny">{r.calls} appel{r.calls > 1 ? 's' : ''} · {Math.round((r.input ?? 0) / 1000)} k + {Math.round((r.output ?? 0) / 1000)} k jetons</span><b>{fmtUsd(r.usd)}</b></span>
+          : <span key={`t${r.key}`} className="pc-cost-row muted"><span>{r.label}</span><span className="tiny">{r.calls} appel{r.calls > 1 ? 's' : ''}</span><span>{fmtUsd(r.usd)}</span></span>)}
       </div>
     </div>
   )
@@ -261,9 +262,9 @@ export function ScheduleButton({ job, clip, disabled }: { job: { id: string }; c
   const go = async () => {
     setBusy(true); setErr('')
     try {
-      const r = await fetch(fileUrl(job.id, clip.id, 'clip.mp4', clip.rendered_at), { credentials: 'same-origin' })
+      const r = await fetch(clipFilePath(job.id, clip.id, 'clip.mp4', clip.rendered_at), { credentials: 'same-origin' })
       if (!r.ok) throw new Error(`Clip indisponible (${r.status})`)
-      const name = `${(clip.title || 'clip').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'clip'}.mp4`
+      const name = `${clipFileName(clip.title)}.mp4`
       giveToComposer({ file: new File([await r.blob()], name, { type: 'video/mp4' }), title: clip.title || 'Clip',
                        caption: postText(clip.caption || '', clip.hashtags || []) })
       nav('/nouvelle?depuis=proto-cut')

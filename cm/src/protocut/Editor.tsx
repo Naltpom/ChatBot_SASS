@@ -11,32 +11,25 @@ import { confirmDialog } from '../components/confirm'
 import { Icon, Msg, Seg, Sheet } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
-import type { Candidate, Clip, Composition, Job, Layout, PlatformId, Style } from './api'
-import { BoxEditor, ComposePanel, TEMPLATES_FALLBACK, drawComposition, fitSrc, lassoLayer, newLayer, srcAspect, srcAt, trackPatch, type Drawing } from './Compose'
-import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, cropFrac, fmtCount, fmtTime, fmtUsd, snapTime, type Platform9x16, type Word } from './logic'
+import type { Candidate, Clip, Composition, Job, Layout, Style, Tone } from './api'
+import { BoxEditor, ComposePanel, drawFrame, type Drawing } from './Compose'
+import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, cropFrac, fmtCount, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/clip.ts'
+import {
+  TEMPLATES_FALLBACK, cropBox, fitSrc, lassoLayer, newLayer, screenFrame, srcAspect, srcAt, trackPatch,
+} from '../core/clip-compose.ts'
+import {
+  CLIP_STATE, EDIT_LAYOUTS, HASHTAGS_TIKTOK, HOOK_SECONDS, IDEAS, LOCKED, PLATFORM, SUB, adviceOf, applyPatch, bestPlatform,
+  captionGroupSize, clampBounds, durationHint, mergeServerClips, montageChecks, montageScore, newMoment, nextClipId, nextDraft,
+  parseHashtags, payload, platformsByFit, sameSubStyleForAll, scoreToneStrict,
+} from '../core/clip-editor.ts'
 import { Detail, Timeline } from './Moments'
 import { ScheduleButton } from './parts'
 import ScheduleSheet from './Schedule'
 
 type Draft = Clip
 type Tab = 'montage' | 'moment' | 'texte' | 'analyse'
-const EDIT_LAYOUTS: [Layout, string][] = [['auto', 'Visage'], ['fixed', 'Fixe'], ['track', 'Cible'], ['blur', 'Flou'], ['compose', 'Calques']]
-const MIN_LEN = 3, MAX_LEN = 180
 const SAFE_KEY = 'pc.safe'
-const LOCKED = new Set(['todo', 'running'])
-/** Champs que le serveur fait évoluer (rendu, notes) : repris de chaque réponse sans toucher aux réglages en cours. */
-const SERVER_FIELDS = ['status', 'error', 'rendered_at', 'size', 'shots', 'validated_at', 'scheduled', 'scores', 'advice', 'kpis', 'montage_kpi', 'score', 'reason'] as const
-
-export const CLIP_STATE: Record<string, [string, 'info' | 'warn' | 'ok' | 'danger' | 'muted']> = {
-  draft: ['À valider', 'info'], todo: ['Validé · en file', 'warn'], running: ['Création…', 'warn'], done: ['Créé', 'ok'], error: ['Erreur', 'danger'],
-}
-const PLATFORM: Record<PlatformId, string> = { tiktok: 'TikTok', reels: 'Reels', shorts: 'Shorts' }
-
-const payload = (c: Draft) => ({
-  id: c.id, start: c.start, end: c.end, title: c.title, hook: c.hook, caption: c.caption, hashtags: c.hashtags,
-  style: c.style, layout: c.layout, crop_x: c.crop_x, target: c.target, sub_bottom: c.sub_bottom, hook_top: c.hook_top,
-  composition: c.composition ?? undefined, reason: c.reason, score: c.score ?? undefined,
-})
+const clipState = (c: Clip): { label: string; tone: Tone } => CLIP_STATE[c.status] ?? { label: c.status, tone: 'muted' }
 
 export default function Editor({ job, onJob, defaults }: {
   job: Job; onJob: (j: Job) => void; defaults: { sub_bottom: number; sub_side: number; hook_top: number }
@@ -79,21 +72,7 @@ export default function Editor({ job, onJob, defaults }: {
 
   // ---- réponses du serveur (rendu clip par clip, notes) : on reprend ses champs, pas les réglages en cours
   const deleted = useRef(new Set<string>())    // clips retirés ici : une réponse plus ancienne ne les ramène pas
-  useEffect(() => {
-    const srv = new Map(job.clips.map(c => [c.id, c]))
-    setClips(local => {
-      const known = new Set(local.map(c => c.id))
-      const merged = local.map(c => {
-        const s = srv.get(c.id)
-        if (!s) return c
-        if (LOCKED.has(s.status)) return { ...s }                       // validé : la version du serveur fait foi
-        const out: Draft = { ...c }
-        for (const k of SERVER_FIELDS) (out as unknown as Record<string, unknown>)[k] = (s as unknown as Record<string, unknown>)[k]
-        return out
-      })
-      return [...merged, ...job.clips.filter(c => !known.has(c.id) && !deleted.current.has(c.id))].sort((a, b) => a.start - b.start)
-    })
-  }, [job])
+  useEffect(() => { setClips(local => mergeServerClips(local, job.clips, deleted.current)) }, [job])
 
   // ---- enregistrement automatique (seulement après une modification de l'utilisateur)
   const [rev, setRev] = useState(0)
@@ -112,12 +91,10 @@ export default function Editor({ job, onJob, defaults }: {
   const flush = useCallback(async () => { if (!readOnly) await run(() => api.saveDraft(job.id, clipsRef.current.map(payload))) }, [run, job.id, readOnly])
 
   const edit = (fn: (cs: Draft[]) => Draft[]) => { if (readOnly) return; setClips(fn); setRev(r => r + 1) }
-  const update = (id: string, patch: Partial<Draft>) => edit(cs => cs.map(c => c.id === id && !LOCKED.has(c.status) ? { ...c, ...patch, status: c.status === 'done' || c.status === 'error' ? 'draft' : c.status } : c))
+  const update = (id: string, patch: Partial<Draft>) => edit(cs => cs.map(c => c.id === id ? applyPatch(c, patch) : c))
   const setBounds = (id: string, start: number, end: number) => {
-    start = Math.max(0, Math.min(start, duration - MIN_LEN))
-    end = Math.min(duration || end, Math.max(end, start + MIN_LEN))
-    if (end - start > MAX_LEN) end = start + MAX_LEN
-    update(id, { start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100 })
+    const [s, e] = clampBounds(start, end, duration)
+    update(id, { start: s, end: e })
   }
   const setComposition = (c: Composition) => clip && update(clip.id, { composition: c, layout: 'compose' })
 
@@ -175,38 +152,24 @@ export default function Editor({ job, onJob, defaults }: {
 
   // ---- aperçu 9:16 (canvas), même image que le rendu
   const frac = cropFrac(ratio)
-  const centerX = (c: Draft | null) => !c ? 0.5 : c.layout === 'fixed' ? (c.crop_x ?? 0.5) : c.layout === 'track' && c.target ? c.target.x
-    : c.layout === 'left' ? 0.3 : c.layout === 'right' ? 0.7 : 0.5
   const rendered = !!clip && clip.status === 'done' && showRender
   useEffect(() => {
     let raf = 0
     const draw = () => {
       const v = video.current, cv = canvas.current
-      if (v && cv && v.readyState >= 2 && !rendered) {
+      if (v && cv && clip && v.readyState >= 2 && !rendered) {
         const ctx = cv.getContext('2d')!
-        const vw = v.videoWidth, vh = v.videoHeight
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height)
-        if (clip?.layout === 'compose' && clip.composition) {
-          drawComposition(ctx, v, clip.composition, v.currentTime, clip.start, clip.end - clip.start, cv.width, cv.height)
-        } else if (clip?.layout === 'blur' || ratio < 0.75) {
-          const h = cv.width / (vw / vh)
-          ctx.filter = 'blur(12px) brightness(0.8)'; ctx.drawImage(v, 0, 0, vw, vh, -cv.height * 0.4, 0, cv.height * (vw / vh), cv.height); ctx.filter = 'none'
-          ctx.drawImage(v, 0, 0, vw, vh, 0, (cv.height - h) / 2, cv.width, h)
-        } else {
-          const sw = vh * 9 / 16
-          const half = frac / 2
-          const cx = Math.min(Math.max(centerX(clip), half), 1 - half)
-          ctx.drawImage(v, cx * vw - sw / 2, 0, sw, vh, 0, 0, cv.width, cv.height)
-        }
+        drawFrame(ctx, v, screenFrame(clip, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height))
       }
       raf = requestAnimationFrame(draw)
     }
     raf = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(raf)
-  }, [clip, ratio, frac, rendered]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [clip, rendered])
 
   const inClip = clip && t >= clip.start - 0.05 && t <= clip.end + 0.05
-  const cap = inClip ? captionAt(words, t, clip!.style === 'pop' ? 2 : clip!.style === 'sobre' ? 6 : 3) : null
+  const cap = inClip ? captionAt(words, t, captionGroupSize(clip!.style)) : null
   const subBottom = clip?.sub_bottom ?? defaults.sub_bottom
   const hookTop = clip?.hook_top ?? defaults.hook_top
   const hits = safe.filter(p => captionHits(subBottom, defaults.sub_side, p))
@@ -223,10 +186,7 @@ export default function Editor({ job, onJob, defaults }: {
 
   // ---- ajouter / retirer / valider
   const add = () => {
-    const start = snapTime(Math.max(0, Math.min(t, duration - 30)), words, 'start')
-    const ids = clips.map(c => Number(c.id.slice(1))).filter(n => !isNaN(n))
-    const c: Draft = { id: `c${Math.max(0, ...ids) + 1}`, start, end: Math.min(duration, start + 30), title: 'Moment', hook: '', reason: 'Ajouté à la main',
-      score: null, caption: '', hashtags: [], status: 'draft', style: (job.options.style || 'karaoke') as Style, layout: (job.options.layout || 'auto') as Layout }
+    const c = newMoment(t, duration, words, job.options, nextClipId(clips))
     edit(cs => [...cs, c].sort((a, b) => a.start - b.start)); setSel(c.id); setTab('moment')
   }
   const remove = async () => {
@@ -235,17 +195,13 @@ export default function Editor({ job, onJob, defaults }: {
     deleted.current.add(clip.id)
     edit(cs => cs.filter(c => c.id !== clip.id)); setSel(next?.id || null)
   }
-  const nextDraft = (after: string, list: Draft[]) => {
-    const i = list.findIndex(c => c.id === after)
-    return [...list.slice(i + 1), ...list.slice(0, i)].find(c => c.status === 'draft')
-  }
   const validate = async () => {
     if (!clip) return
     setBusy('validate'); setErr(''); setNote('')
     try {
       const j = await run(() => api.validateClip(job.id, clip.id, payload(clip), clipsRef.current.map(payload)))
       onJob(j)
-      const n = nextDraft(clip.id, j.clips)
+      const n = j.clips[nextDraft(j.clips.findIndex(c => c.id === clip.id), j.clips)]
       setNote(n ? 'Clip validé : il se crée pendant que vous passez au suivant.' : 'Clip validé : il se crée. C’était le dernier à valider.')
       if (n) setTimeout(() => go(clipsRef.current.findIndex(c => c.id === n.id)), 350)
     } catch (e) { setErr(errorText(e)) } finally { setBusy('') }
@@ -295,7 +251,7 @@ export default function Editor({ job, onJob, defaults }: {
       </section>
     )
   }
-  const [stLabel, stTone] = CLIP_STATE[clip.status] || [clip.status, 'muted']
+  const st = clipState(clip)
   const v = clip.rendered_at
 
   return (
@@ -316,7 +272,7 @@ export default function Editor({ job, onJob, defaults }: {
         </div>
         <ol className="pc-st-strip" aria-label="Clips du projet">
           {clips.map((c, i) => {
-            const [l, tone] = CLIP_STATE[c.status] || [c.status, 'muted']
+            const { label: l, tone } = clipState(c)
             return (
               <li key={c.id}>
                 <button type="button" className={`pc-st-chip${c.id === clip.id ? ' on' : ''}`} onClick={() => go(i)} aria-current={c.id === clip.id}>
@@ -339,7 +295,7 @@ export default function Editor({ job, onJob, defaults }: {
         {/* ---- aperçu, notes, actions */}
         <div className="pc-st-stage">
           <div className="pc-st-title">
-            <Pill tone={stTone} dot>{stLabel}</Pill>
+            <Pill tone={st.tone} dot>{st.label}</Pill>
             <span className="strong pc-clamp2">{clip.title || 'Moment'}</span>
           </div>
           <div className="pc-st-screen" onPointerDown={onSwipeStart} onPointerUp={onSwipeEnd} onPointerCancel={() => { swipe.current = null }}>
@@ -347,7 +303,7 @@ export default function Editor({ job, onJob, defaults }: {
               ? <video key={`${clip.id}-${v}`} className="pc-vertical" src={api.fileUrl(job.id, clip.id, 'clip.mp4', v)} poster={api.fileUrl(job.id, clip.id, 'poster.jpg', v)} controls playsInline preload="metadata" />
               : <>
                   <canvas ref={canvas} width={360} height={640} aria-label="Aperçu 9:16" />
-                  {inClip && clip.hook && t - clip.start < 3.2 && <span className="pc-ed-hook" style={{ top: `${hookTop * 100}%` }}>{clip.hook}</span>}
+                  {inClip && clip.hook && t - clip.start < HOOK_SECONDS && <span className="pc-ed-hook" style={{ top: `${hookTop * 100}%` }}>{clip.hook}</span>}
                   {cap && (
                     <span className={`pc-ed-cap pc-style-${clip.style || 'karaoke'}`} style={{ bottom: `${(1 - subBottom) * 100}%`, left: `${defaults.sub_side * 100}%`, right: `${defaults.sub_side * 100}%` }}>
                       {cap.text.map((w, i) => <span key={i} className={i === cap.active ? 'on' : ''}>{clip.style === 'sobre' ? w : w.toUpperCase()} </span>)}
@@ -381,7 +337,7 @@ export default function Editor({ job, onJob, defaults }: {
           <div className="pc-st-bar">
             {clip.status === 'done' ? (
               <>
-                <a className="btn btn-primary" href={api.fileUrl(job.id, clip.id, 'clip.mp4', v) + `${v ? '&' : '?'}dl=1`}><Icon name="download" size={16} />MP4</a>
+                <a className="btn btn-primary" href={api.fileUrl(job.id, clip.id, 'clip.mp4', v, true)}><Icon name="download" size={16} />MP4</a>
                 <ScheduleButton job={job} clip={clip} disabled={false} />
                 <a className="btn btn-sm icon-btn" href={api.fileUrl(job.id, clip.id, 'hyperframes.zip', v)} title="Projet HyperFrames (HTML + GSAP)" aria-label="Projet HyperFrames"><Icon name="layers" size={16} /></a>
                 {readOnly
@@ -424,7 +380,7 @@ export default function Editor({ job, onJob, defaults }: {
               <video ref={video} src={api.proxyUrl(job.id)} playsInline preload="auto" muted={false} />
               {!composing && clip.layout !== 'blur' && ratio >= 0.75 && (
                 <span className={`pc-ed-crop${clip.layout === 'fixed' ? ' drag' : ''}`}
-                      style={{ left: `${(Math.min(Math.max(centerX(clip), frac / 2), 1 - frac / 2) - frac / 2) * 100}%`, width: `${frac * 100}%` }} />
+                      style={{ left: `${cropBox(clip, ratio).x * 100}%`, width: `${frac * 100}%` }} />
               )}
               {clip.layout === 'track' && clip.target && (
                 <span className="pc-ed-target" style={{ left: `${clip.target.x * 100}%`, top: `${clip.target.y * 100}%` }} title={`Cible à ${fmtTime(clip.target.t)}`} />
@@ -516,9 +472,9 @@ export default function Editor({ job, onJob, defaults }: {
               <label className="field">Légende
                 <textarea className="textarea" rows={3} maxLength={2200} value={clip.caption} onChange={e => update(clip.id, { caption: e.target.value })} />
               </label>
-              <label className="field">Hashtags <span className={`field-hint${clip.hashtags.length > 5 ? ' field-err' : ''}`}>{clip.hashtags.length > 5 ? 'TikTok en garde 5 au plus.' : '5 au plus pour TikTok.'}</span>
+              <label className="field">Hashtags <span className={`field-hint${clip.hashtags.length > HASHTAGS_TIKTOK ? ' field-err' : ''}`}>{clip.hashtags.length > HASHTAGS_TIKTOK ? 'TikTok en garde 5 au plus.' : '5 au plus pour TikTok.'}</span>
                 <input className="input" value={clip.hashtags.join(' ')} placeholder="#astuce #cuisine"
-                       onChange={e => update(clip.id, { hashtags: e.target.value.split(/[\s,]+/).filter(Boolean).map(h => h.startsWith('#') ? h : `#${h}`).slice(0, 10) })} />
+                       onChange={e => update(clip.id, { hashtags: parseHashtags(e.target.value) })} />
               </label>
               <div className="field">Sous-titres
                 <Seg<Style> label="Style des sous-titres" value={(clip.style || 'karaoke') as Style} options={Object.entries(STYLE_LABEL) as [Style, string][]} onChange={style => update(clip.id, { style })} />
@@ -537,7 +493,7 @@ export default function Editor({ job, onJob, defaults }: {
                 {hits.length > 0 && <Pill tone="warn" dot>Sous-titres sous l’interface {hits.map(p => SAFE_ZONES[p].label).join(', ')}</Pill>}
               </div>
               <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }}
-                      onClick={() => edit(cs => cs.map(c => LOCKED.has(c.status) ? c : ({ ...c, sub_bottom: clip.sub_bottom, style: clip.style, status: c.status === 'done' && (c.sub_bottom !== clip.sub_bottom || c.style !== clip.style) ? 'draft' : c.status })))}>
+                      onClick={() => edit(cs => sameSubStyleForAll(cs, clip))}>
                 Même style et hauteur de sous-titres pour tous
               </button>
             </fieldset>
@@ -553,21 +509,20 @@ export default function Editor({ job, onJob, defaults }: {
   )
 }
 
-/** Durée idéale selon les réseaux (repères publics : moins de 60 s pour la plupart des Shorts et Reels qui marchent). */
 function DurationHint({ seconds }: { seconds: number }) {
-  const [label, tone] = seconds < 15 ? ['Très court', 'warn'] : seconds <= 60 ? ['Durée idéale', 'ok'] : seconds <= 90 ? ['Un peu long', 'warn'] : ['Long : à couper', 'danger']
-  return <Pill tone={tone as 'ok' | 'warn' | 'danger'}>{label}</Pill>
+  const { label, tone } = durationHint(seconds)
+  return <Pill tone={tone}>{label}</Pill>
 }
 
 /** Bandeau des notes sous l'aperçu : moment, montage, meilleur réseau et vues estimées. */
 function ScoreStrip({ clip, onOpen }: { clip: Clip; onOpen: () => void }) {
-  const mont = clip.montage_kpi?.score ?? clip.composition?.score
-  const best = [...(clip.kpis?.platforms || [])].sort((a, b) => b.fit - a.fit)[0]
+  const mont = montageScore(clip)
+  const best = bestPlatform(clip.kpis)
   const views = best && clip.kpis?.views?.[best.id]
   return (
     <button type="button" className="pc-st-scores" onClick={onOpen} aria-label="Voir l’analyse du clip">
       <Score label="Moment" value={clip.score} />
-      <Score label="Montage" value={mont ?? null} />
+      <Score label="Montage" value={mont} />
       <span className="pc-st-kpi"><span className="tiny muted">Réseau</span><b>{best ? PLATFORM[best.id] : '—'}</b></span>
       <span className="pc-st-kpi"><span className="tiny muted">Vues estimées</span><b>{views ? `~${fmtCount(views.mid)}` : '—'}</b></span>
     </button>
@@ -575,7 +530,7 @@ function ScoreStrip({ clip, onOpen }: { clip: Clip; onOpen: () => void }) {
 }
 
 function Score({ label, value }: { label: string; value: number | null | undefined }) {
-  const tone = value == null ? 'muted' : value >= 75 ? 'ok' : value >= 55 ? 'warn' : 'danger'
+  const tone = scoreToneStrict(value)
   return (
     <span className="pc-st-kpi">
       <span className="tiny muted">{label}</span>
@@ -584,23 +539,13 @@ function Score({ label, value }: { label: string; value: number | null | undefin
   )
 }
 
-const SUB: [keyof NonNullable<Clip['scores']>, string, string][] = [
-  ['hook', 'Accroche', 'Les 3 premières secondes donnent envie de rester'],
-  ['flow', 'Rythme', 'Pas de temps mort, on suit jusqu’au bout'],
-  ['payoff', 'Chute', 'Une fin qui récompense (réponse, punchline, révélation)'],
-  ['emotion', 'Émotion', 'Rire, surprise, colère, émerveillement'],
-  ['share', 'Partage', 'Donne envie d’envoyer à quelqu’un ou de commenter'],
-  ['trend', 'Tendance', 'Colle à un sujet ou un format du moment'],
-]
-
 /** Onglet Analyse : notes détaillées du moment et du montage, réseaux, vues estimées, conseils. */
 function Analysis({ clip }: { clip: Clip }) {
   const sc = clip.scores || {}
   const subs = SUB.filter(([k]) => typeof sc[k] === 'number')
   const k = clip.kpis
   const m = clip.montage_kpi
-  const advice = [...(clip.advice || []), ...(m?.advice || []), ...(k?.advice || []), ...(clip.composition?.advice || [])]
-  const uniq = advice.filter((a, i) => advice.indexOf(a) === i)
+  const uniq = adviceOf(clip)
   return (
     <div className="col" style={{ gap: 16 }}>
       <AnalysisBlock title="Moment" score={clip.score} hint={sc.estimated ? 'Estimé sans IA (pics d’audience, débit, questions).' : undefined}>
@@ -609,24 +554,21 @@ function Analysis({ clip }: { clip: Clip }) {
           : <span className="tiny muted">Notes détaillées : disponibles sur les nouveaux projets.</span>}
         {(sc.why || clip.reason) && <p className="small">{sc.why || clip.reason}</p>}
       </AnalysisBlock>
-      <AnalysisBlock title="Montage" score={m?.score ?? clip.composition?.score ?? null}>
+      <AnalysisBlock title="Montage" score={montageScore(clip)}>
         {m?.details
-          ? <ul className="pc-checks">{Object.entries(m.details).filter(([, val]) => typeof val === 'object' && val !== null && 'note' in val).map(([key, val]) => {
-              const c = val as api.MontageCheck
-              return (
-                <li key={key} className={`pc-check ${c.ok ? 'ok' : 'ko'}`}>
-                  <span className="pc-check-ico" aria-hidden="true">{c.ok ? '✓' : '!'}</span>
-                  <span className="small">{c.note}</span>
-                  <span className="tiny muted pc-check-pts">{Math.round(c.points)}/{c.max}</span>
-                </li>
-              )
-            })}</ul>
+          ? <ul className="pc-checks">{montageChecks(m).map(([key, c]) => (
+              <li key={key} className={`pc-check ${c.ok ? 'ok' : 'ko'}`}>
+                <span className="pc-check-ico" aria-hidden="true">{c.ok ? '✓' : '!'}</span>
+                <span className="small">{c.note}</span>
+                <span className="tiny muted pc-check-pts">{Math.round(c.points)}/{c.max}</span>
+              </li>
+            ))}</ul>
           : <span className="tiny muted">Le montage est noté à la création du projet et après chaque retouche.</span>}
       </AnalysisBlock>
       {k?.platforms && k.platforms.length > 0 && (
         <section className="col" style={{ gap: 8 }}>
           <span className="pc-label">Réseaux et vues estimées</span>
-          {[...k.platforms].sort((a, b) => b.fit - a.fit).map(p => {
+          {platformsByFit(k).map(p => {
             const v = k.views?.[p.id]
             return (
               <div key={p.id} className="pc-plat">
@@ -652,7 +594,7 @@ function Analysis({ clip }: { clip: Clip }) {
 }
 
 function AnalysisBlock({ title, score, hint, children }: { title: string; score: number | null | undefined; hint?: string; children: ReactNode }) {
-  const tone = score == null ? 'muted' : score >= 75 ? 'ok' : score >= 55 ? 'warn' : 'danger'
+  const tone = scoreToneStrict(score)
   return (
     <section className="pc-an card col" style={{ gap: 8 }}>
       <div className="row-nw" style={{ justifyContent: 'space-between' }}>
@@ -666,7 +608,7 @@ function AnalysisBlock({ title, score, hint, children }: { title: string; score:
 }
 
 function Bar({ label, help, value }: { label: string; help: string; value: number }) {
-  const tone = value >= 75 ? 'ok' : value >= 55 ? 'warn' : 'danger'
+  const tone = scoreToneStrict(value)
   return (
     <div className="pc-barrow" title={help}>
       <span className="small">{label}</span>
@@ -675,9 +617,6 @@ function Bar({ label, help, value }: { label: string; help: string; value: numbe
     </div>
   )
 }
-
-const IDEAS = ['Mets la personne qui parle en haut et l’action en bas', 'Incruste le visage en rond dans un coin',
-  'Suis l’objet qui bouge et montre-le seulement quand il passe', 'Fond flou, vidéo entière au centre']
 
 /** Montage par l'IA d'un clip, avec une consigne facultative. */
 function AiSheet({ clip, onClose, onRun }: { clip: Clip; onClose: () => void; onRun: (instructions: string) => Promise<void> }) {

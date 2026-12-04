@@ -15,28 +15,27 @@ import { useSession } from '../session'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Clip, Job } from './api'
-import { coverage, dayKey, planSeries, postText } from './logic'
+import { coverage, dayKey, planSeries, postText } from '../core/clip.ts'
+import {
+  SERIES_MIN_RANGE_MIN, SERIES_PROBLEM, clipFileName, localInput, notBefore, orderClips, parseSeriesPrefs, postRef, seriesProblems, toMin,
+  type SeriesPrefs,
+} from '../core/clip-jobs.ts'
 
 const PREFS = 'pc.series'
 const VIDEO_PLATFORMS = new Set(['tiktok', 'youtube', 'instagram', 'facebook'])
 const keyOf = (a: Account) => `${a.platform}:${a.id}`
 const nameOf = (a: Account) => a.name || (a.handle ? `@${a.handle}` : a.username ? `@${a.username}` : `${PLATFORM_LABEL[a.platform]} ${a.id}`)
-const toMin = (v: string) => { const [h, m] = v.split(':').map(Number); return (h || 0) * 60 + (m || 0) }
-const pad = (n: number) => String(n).padStart(2, '0')
-const localInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 const fmtDay = (d: Date) => d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
 const fmtHour = (d: Date) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 
-interface Prefs { from: string; to: string; perDay: number; order: 'score' | 'chrono'; mode: 'after' | 'fill'; picked: string[] }
-const DEFAULT_PREFS: Prefs = { from: '07:00', to: '21:00', perDay: 5, order: 'score', mode: 'after', picked: [] }
-function readPrefs(): Prefs { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS) || '{}') } } catch { return DEFAULT_PREFS } }
+function readPrefs(): SeriesPrefs { try { return parseSeriesPrefs(localStorage.getItem(PREFS)) } catch { return parseSeriesPrefs(null) } }
 
 export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job; clips: Clip[]; onClose: () => void; onJob: (j: Job) => void }) {
   const run = useAdmin()
   const { config } = useSession()
-  const [prefs, setPrefs] = useState<Prefs>(readPrefs)
+  const [prefs, setPrefs] = useState<SeriesPrefs>(readPrefs)
   useEffect(() => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)) } catch { /* privé */ } }, [prefs])
-  const set = (p: Partial<Prefs>) => setPrefs(x => ({ ...x, ...p }))
+  const set = (p: Partial<SeriesPrefs>) => setPrefs(x => ({ ...x, ...p }))
   const tomorrow = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + 1); return dayKey(d) }, [])
   const [startDay, setStartDay] = useState(tomorrow)
 
@@ -90,16 +89,15 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
 
   const ready = clips.filter(c => c.status === 'done')
   const pending = clips.filter(c => c.status !== 'done').length
-  const ordered = useMemo(() => [...ready].sort((a, b) => prefs.order === 'score' ? (b.score ?? -1) - (a.score ?? -1) : a.start - b.start), [ready, prefs.order])
+  const ordered = useMemo(() => orderClips(ready, prefs.order), [ready, prefs.order])
   const todo = ordered.filter(c => !skip.has(c.id))
   const lists = Object.values(existing)
   const from = toMin(prefs.from), to = toMin(prefs.to)
-  const rangeOk = to - from >= 30
   const plan = useMemo(() => {
-    if (!rangeOk) return []
+    if (to - from < SERIES_MIN_RANGE_MIN) return []
     const [y, m, d] = startDay.split('-').map(Number)
     return planSeries(todo.length, { start: new Date(y, m - 1, d), from, to, perDay: prefs.perDay, mode: prefs.mode,
-                                     existing: lists.length ? lists : [[]], notBefore: new Date(Date.now() + 20 * 60000) })
+                                     existing: lists.length ? lists : [[]], notBefore: notBefore(new Date()) })
   }, [todo.length, startDay, from, to, prefs.perDay, prefs.mode, existing]) // eslint-disable-line react-hooks/exhaustive-deps
   const rows = todo.map((c, i) => ({ clip: c, at: moved[c.id] ? new Date(moved[c.id]) : plan[i] }))
   const startDate = useMemo(() => { const [y, m, d] = startDay.split('-').map(Number); return new Date(y, m - 1, d) }, [startDay])
@@ -112,8 +110,8 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
     return COMPOSER[a.platform].problems(o, { ci: creators[keyOf(a)], duration: maxDur, config, kind: 'video',
       file: new File([], 'clip.mp4', { type: 'video/mp4' }), title: 'Clip', caption: '' }).map(p => `${nameOf(a)} : ${p}`)
   })
-  const orgs = new Set(chosen.map(a => a.org_id ?? null))
-  const blocked = !chosen.length || !rows.length || problems.length > 0 || orgs.size > 1 || !rangeOk || rows.some(r => !r.at)
+  const series = seriesProblems({ chosenOrgs: chosen.map(a => a.org_id), rows, from, to })
+  const blocked = series.length > 0 || problems.length > 0
 
   const send = async () => {
     setErr(''); setResult(null)
@@ -124,14 +122,13 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
         const r = await fetch(api.fileUrl(job.id, clip.id, 'clip.mp4', clip.rendered_at), { credentials: 'same-origin' })
         if (!r.ok) throw new Error(`clip indisponible (${r.status})`)
         const blob = await r.blob()
-        const slug = (clip.title || 'clip').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 60) || 'clip'
         const targets = chosen.map(a => {
           // Le texte de chaque clip vaut pour tous les réseaux ; miniature choisie par le réseau (une image par vidéo).
           const o = { ...opts[keyOf(a)], text: '', coverMs: null } as Opts
           return { platform: a.platform, account_id: a.id, scheduled_at: at.toISOString(), options: COMPOSER[a.platform].toApi(o, false, 'video') }
         })
         const made = await createPost({ org_id: org, title: (clip.title || 'Clip').slice(0, 200), caption: postText(clip.caption || '', clip.hashtags || []),
-                                        file_name: `${slug}.mp4`, video_size: blob.size, ref: `proto-cut/${job.id}/${clip.id}`, targets })
+                                        file_name: `${clipFileName(clip.title)}.mp4`, video_size: blob.size, ref: postRef(job.id, clip.id), targets })
         const parts = made.part_count || 0, size = made.part_size || blob.size
         for (let i = 0; i < parts; i++) {
           await putPart(made.post_id, i, blob.slice(i * size, Math.min(blob.size, (i + 1) * size)))
@@ -198,9 +195,9 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
               <input className="input" type="number" min={1} max={24} value={prefs.perDay} onChange={e => set({ perDay: Math.max(1, Math.min(24, Number(e.target.value) || 1)) })} />
             </label>
           </div>
-          {!rangeOk && <span className="tiny field-err">La plage horaire doit durer au moins 30 minutes.</span>}
+          {series.includes(SERIES_PROBLEM.range) && <span className="tiny field-err">{SERIES_PROBLEM.range}</span>}
           <div className="field">Ordre
-            <Seg label="Ordre" value={prefs.order} options={[['score', 'Meilleures notes d’abord'], ['chrono', 'Ordre de la vidéo']]} onChange={order => set({ order })} />
+            <Seg label="Ordre" value={prefs.order} options={[['score', 'Meilleures notes d’abord'], ['video', 'Ordre de la vidéo']]} onChange={order => set({ order })} />
           </div>
           {chosen.length > 0 && (
             <div className="pc-cov">
@@ -259,7 +256,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
           </section>
         )}
 
-        {orgs.size > 1 && <Msg kind="err">Ces comptes sont dans des espaces différents : choisissez des comptes d’un même espace.</Msg>}
+        {series.includes(SERIES_PROBLEM.spaces) && <Msg kind="err">{SERIES_PROBLEM.spaces}</Msg>}
         {problems.map(p => <span key={p} className="tiny field-err">{p}</span>)}
         {chosen.map(a => a.platform).filter((p, i, l) => l.indexOf(p) === i).map(p => {
           const l = COMPOSER[p].legal

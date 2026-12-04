@@ -2,7 +2,8 @@
 // glisser déplace ou étire le moment choisi). Detail : ±20 s autour du moment, mots visibles, bornes au dixième.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import type { Clip } from './api'
-import { fmtTime, heatmapPath, snapTime, type Word } from './logic'
+import { fmtTime, heatmapPath, snapTime, type Word } from '../core/clip.ts'
+import { DETAIL_PAD, dragBounds, pxToTime, visibleWords } from '../core/clip-editor.ts'
 
 type Draft = Clip
 
@@ -13,7 +14,7 @@ export function Timeline({ duration, clips, sel, t, heatmap, words, onSelect, on
 }) {
   const box = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: string; kind: 'start' | 'end' | 'move'; x0: number; s0: number; e0: number; moved: boolean } | null>(null)
-  const toT = useCallback((dx: number) => dx / (box.current?.getBoundingClientRect().width || 1) * duration, [duration])
+  const toT = useCallback((dx: number) => pxToTime(dx, box.current?.getBoundingClientRect().width ?? 0, duration), [duration])
   // Un moment non sélectionné : un clic le sélectionne seulement. Déplacer et étirer : sur le moment sélectionné, et après
   // un vrai glissé (6 px), pour qu'un simple clic ne décale rien.
   const down = (e: RPointerEvent, c: Draft, kind: 'start' | 'end' | 'move') => {
@@ -27,10 +28,7 @@ export function Timeline({ duration, clips, sel, t, heatmap, words, onSelect, on
     if (!d) return
     if (!d.moved && Math.abs(e.clientX - d.x0) < 6) return
     d.moved = true
-    const dt = toT(e.clientX - d.x0)
-    if (d.kind === 'start') onBounds(d.id, d.s0 + dt, d.e0)
-    else if (d.kind === 'end') onBounds(d.id, d.s0, d.e0 + dt)
-    else onBounds(d.id, d.s0 + dt, d.e0 + dt)
+    onBounds(d.id, ...dragBounds(d.kind, d.s0, d.e0, toT(e.clientX - d.x0), duration))
   }
   const up = () => {
     const d = drag.current
@@ -64,8 +62,7 @@ export function Timeline({ duration, clips, sel, t, heatmap, words, onSelect, on
 export function Detail({ clip, words, t, onBounds, onSeek }: {
   clip: Draft; words: Word[]; t: number; onBounds: (id: string, s: number, e: number) => void; onSeek: (t: number) => void
 }) {
-  const pad = 20
-  const from = Math.max(0, clip.start - pad), to = clip.end + pad
+  const from = Math.max(0, clip.start - DETAIL_PAD), to = clip.end + DETAIL_PAD
   const span = to - from
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(360)
@@ -76,23 +73,13 @@ export function Detail({ clip, words, t, onBounds, onSeek }: {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  // Mots lisibles seulement : on saute ceux qui tomberaient à moins de ~44 px du précédent sur la même ligne.
-  const shown = useMemo(() => {
-    const out: Word[] = []
-    let lastPx = -1e9
-    for (const w of words) {
-      if (w[2] <= from || w[1] >= to) continue
-      const px = (w[1] - from) / span * width
-      if (px - lastPx >= 44) { out.push(w); lastPx = px }
-    }
-    return out
-  }, [words, from, to, span, width])
+  const shown = useMemo(() => visibleWords(words, from, to, width), [words, from, to, width])
   const drag = useRef<{ kind: 'start' | 'end'; x0: number; v0: number } | null>(null)
   const pct = (v: number) => `${((v - from) / span) * 100}%`
   const move = (e: RPointerEvent) => {
     const d = drag.current
     if (!d) return
-    const v = d.v0 + (e.clientX - d.x0) / (box.current?.getBoundingClientRect().width || 1) * span
+    const v = d.v0 + pxToTime(e.clientX - d.x0, box.current?.getBoundingClientRect().width ?? 0, span)
     if (d.kind === 'start') onBounds(clip.id, v, clip.end); else onBounds(clip.id, clip.start, v)
   }
   const up = () => {
