@@ -59,6 +59,8 @@ const Accounts = lazyPage(() => import('./pages/Accounts'))
 const Library = lazyPage(() => import('./pages/Library'))
 const People = lazyPage(() => import('./pages/People'))
 const Drafts = lazyPage(() => import('./pages/Drafts'))
+const Podcasts = lazyPage(() => import('./pages/podcasts/Podcasts'))
+const PodcastStats = lazyPage(() => import('./pages/podcasts/PodcastStats'))
 const Comments = lazyPage(() => import('./pages/Comments'))
 const Etiquettes = lazyPage(() => import('./pages/Etiquettes'))
 const VideoSheet = lazyPage(() => import('./pages/VideoSheet'))
@@ -119,6 +121,7 @@ function PageLoading() {
 
 const TITLES: Record<string, string> = {
   '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Mes réseaux', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'Brouillons', '/brouillons': 'Brouillons', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
+  '/podcasts': 'Podcasts', '/stats/podcasts': 'Écoutes des podcasts',
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
@@ -322,6 +325,9 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/invitations" element={<Navigate to="/partage" replace />} />
         <Route path="/personnes" element={<Navigate to="/partage" replace />} />
         <Route path="/brouillons" element={<Drafts />} />
+        <Route path="/podcasts" element={<Podcasts />} />
+        <Route path="/podcasts/:id" element={<Podcasts />} />
+        <Route path="/stats/podcasts" element={<PodcastStats />} />
         <Route path="/a-valider" element={<Navigate to="/brouillons" replace />} />
         <Route path="/commentaires" element={<Comments />} />
         <Route path="/commentaires/etiquettes" element={<Etiquettes />} />

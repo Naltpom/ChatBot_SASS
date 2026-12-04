@@ -86,6 +86,7 @@ from src.models.cm import (
 from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
+from src.services import cm_sources
 from src.services import cm_account_data
 from src.services import cm_features
 from src.services import cm_debug
@@ -311,7 +312,8 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
         # Nature de publication -> plateformes qui l'acceptent (video, image, text, carousel, story). Une app qui ne
         # connaît pas une nature (story) l'ignore : elle ne la propose pas.
-        "post_kinds": {k: list(v) for k, v in platforms.kind_platforms().items()},
+        # Les sources hors réseaux (services/cm_sources.py : podcasts) y ajoutent leur nature.
+        "post_kinds": {**{k: list(v) for k, v in platforms.kind_platforms().items()}, **cm_sources.post_kinds()},
         # Chiffres relevés par plateforme (les mêmes que GET /stats → metrics) : cartes du planning du site et de l'app.
         "stats_metrics": METRICS,
         "tiktok_stats": bool({tt.SCOPE_STATS, tt.SCOPE_VIDEO_LIST} & set(tt.scopes().split(","))),
@@ -331,7 +333,9 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # predictions : KPI prédictifs (GET/POST /predictions, calendar?predictions=1, relevés datés
                      # GET /videos/snapshots ; docs/CM_ROUTINES.md §12).
                      "predictions": True,
-                     "ig_trials_unlimited": await cm_features.has(db, user, "ig_trials_unlimited")},
+                     "ig_trials_unlimited": await cm_features.has(db, user, "ig_trials_unlimited"),
+                     # Drapeaux des sources hors réseaux (podcasts : docs/CM_ROUTINES.md §13).
+                     **cm_sources.features()},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
         "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),
@@ -1647,7 +1651,11 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
                 "followers_delta": cm._delta(pt["followers"], prev["followers"]),
                 "views_delta": cm._delta(pt["views"], prev["views"]),
             })
-    return {"start": cm.iso(start), "end": cm.iso(end), "items": items, "days": days}
+    # Publications des sources hors réseaux (services/cm_sources.py : épisodes de podcast), cartes génériques ;
+    # absentes d'un planning filtré sur un groupe ou un compte (elles n'en font pas partie).
+    extras = await cm_sources.calendar_items(db, tenant, start, end, pattern,
+                                             scoped=group_id is not None or _ACCOUNT_SCOPE.get() is not None)
+    return {"start": cm.iso(start), "end": cm.iso(end), "items": items, "days": days, "extras": extras}
 
 
 async def _attach_forecasts(db: AsyncSession, items: list[dict], videos, targets) -> None:

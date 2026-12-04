@@ -39,6 +39,7 @@ const MANAGE: NavItem[] = [
   { to: '/comptes', label: 'Mes réseaux', icon: 'users', wait: 'reconnect' },
   { to: '/partage', label: 'Partage', icon: 'share', wait: 'invitations' },
   { to: '/bibliotheque', label: 'Bibliothèque', icon: 'folder' },
+  { to: '/podcasts', label: 'Podcasts', icon: 'mic' },
 ]
 const WHATS_NEW: NavItem[] = WHATS_NEW_ENABLED ? [{ to: '/quoi-de-neuf', label: 'Quoi de neuf', icon: 'star', wait: 'news' }] : []
 const ADMIN: NavItem[] = ADMIN_ENABLED ? [{ to: '/admin', label: 'Administration', icon: 'shield' }] : []
@@ -55,7 +56,8 @@ const ME_SHEET = (superadmin: boolean): NavItem[] => [
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
-const FILTERED = (path: string) => ['/planning', '/brouillons', '/stats', '/videos', '/commentaires'].some(p => path.startsWith(p))
+const FILTERED = (path: string) => !path.startsWith('/stats/podcasts')
+  && ['/planning', '/brouillons', '/stats', '/videos', '/commentaires'].some(p => path.startsWith(p))
 const isOn = (path: string, n: { to: string; also?: string[] }) => [n.to, ...(n.also || [])].some(p => path.startsWith(p))
 /** Ce qui attend, en clair (sous-titres de la feuille « Moi » et lecteurs d'écran). */
 const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))

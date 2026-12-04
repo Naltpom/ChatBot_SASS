@@ -1407,3 +1407,10 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
   .pv-range { grid-area: 3 / 2 / 4 / 4; }
   .pv-grid { grid-template-columns: 96px repeat(3, minmax(0, 1fr)); font-size: 12px; }
 }
+
+/* Planning : carte d'une publication hors réseaux (components/PlanningExtra.tsx, GET /calendar → extras). */
+.pl-extra { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface); color: var(--text); text-decoration: none; min-width: 0; }
+.pl-extra:hover { filter: brightness(.98); }
+.pl-extra .pl-extra-ico { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: var(--surface-3); flex: none; }
+.pl-extra-failed .pl-extra-ico { color: var(--danger); }
+.pl-extra-done .pl-extra-ico { color: var(--ok); }
