@@ -58,3 +58,40 @@ async def test_series_gains_per_day_and_platform(pg_session, cmenv, tiktok):
     assert today_pt["views_gained"] == 500 and today_pt["views"] == 1_001_640   # cumul inchangé
     # Total de la période : somme des gains du jour (et non dernier total moins premier).
     assert ov["totals"]["views_gained"] == 850 and ov["totals"]["followers_gained"] == 1
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_series_export_days_fill_failed_and_carried_readings(pg_session, cmenv, tiktok):
+    """Relevés de l'API en échec (J-3, J-2) remplis ensuite par un export TikTok Studio : les vues du jour de
+    l'export, pas un trou suivi d'un pic. Jour après l'export (J0) : chiffre de l'export repris par le relevé,
+    inconnu (pas zéro). Jours d'avant la création du compte (tout à zéro dans l'export) : rien."""
+    from src.models.cm import CmExportDay
+    me = await _user(pg_session, "serie-export@t.dev")
+    tt = await _account(pg_session, owner=me, open_id="se3")
+    today = utcnow().date()
+    daily = {6: 0, 5: 100, 4: 200, 3: 1500, 2: 1700, 1: 600}         # vues DU JOUR de l'export (J-6 : avant le compte)
+    cumul = 0
+    for n in sorted(daily, reverse=True):
+        d = today - timedelta(days=n)
+        pg_session.add(CmExportDay(platform="tiktok", account_id=tt.id, day=d, views=daily[n],
+                                   followers_gained=1 if daily[n] else 0, followers=(10 - n) if daily[n] else None))
+        if daily[n]:
+            cumul += daily[n]
+            # J-3 et J-2 : relevé de l'API en échec, chiffres de l'export posés ensuite (erreur restée).
+            pg_session.add(CmAccountStat(platform="tiktok", account_id=tt.id, day=d, views=cumul, followers=10 - n,
+                                         source=STATS_EXPORT, error="échec" if n in (3, 2) else None))
+    # Aujourd'hui : le relevé n'a que les abonnés (+2), les vues de l'export sont reprises telles quelles.
+    pg_session.add(CmAccountStat(platform="tiktok", account_id=tt.id, day=today, views=cumul, followers=11,
+                                 source=STATS_EXPORT))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ov = (await c.as_(me).get("/api/cm/overview?days=7")).json()
+    by_day = {pt["day"]: pt for pt in ov["series"]}
+    tk = lambda n: by_day[(today - timedelta(days=n)).isoformat()]["by_platform"].get("tiktok")  # noqa: E731
+
+    assert tk(6) is None                                           # avant le compte : pas de zéro inventé
+    assert [tk(n)["views_gained"] for n in (5, 4, 3, 2, 1)] == [100, 200, 1500, 1700, 600]
+    assert tk(3)["views"] == 1800 and tk(2)["views"] == 3500       # cumul suivi même les jours en échec
+    assert tk(0)["views_gained"] is None                           # vues reprises : inconnu, pas 0
+    assert tk(0)["followers_gained"] == 2                          # abonnés relevés par l'API
