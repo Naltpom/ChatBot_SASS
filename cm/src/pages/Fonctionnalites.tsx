@@ -60,6 +60,7 @@ export default function Fonctionnalites() {
           <Link to="/" className="lp-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={32} /><span>Chapote CM</span></Link>
           <nav className="lp-nav fx-nav" aria-label={t('Sections')}>
             <Link to="/fonctionnalites" aria-current="page">{t('Fonctionnalités')}</Link>
+            <Link to="/vision">{t('Vision')}</Link>
           </nav>
           <Link to="/connexion" className="lp-login">{t('Se connecter')}</Link>
         </div>
@@ -167,6 +168,7 @@ export default function Fonctionnalites() {
                   <Pastille a={affichage(statutCm(c, vue))} />
                 </div>
               ))}
+              <p className="fx-col-foot"><Link to="/vision">{t('Les réseaux qui arrivent : notre ordre de priorité')} →</Link></p>
             </div>
           </div>
         </section>
@@ -182,6 +184,7 @@ export default function Fonctionnalites() {
           <p className="fx-sources">{t('Sources : documentation des API de TikTok, YouTube, Instagram, Threads et Facebook ; consoles développeur des plateformes ; pages publiques des outils cités, lues le {date}. Mise à jour : {date}.', { date })}</p>
           <nav className="fx-foot" aria-label={t('Légal')}>
             <Link to="/">{t('Accueil')}</Link>
+            <Link to="/vision">{t('Notre vision')}</Link>
             <Link to="/avis">{t('Donner mon avis')}</Link>
             <Link to="/privacy">{t('Confidentialité')}</Link>
             <Link to="/terms">{t('Conditions d’utilisation')}</Link>

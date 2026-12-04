@@ -25,6 +25,8 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   `file`, `caption?`, `comment_id?`) ; `GET|DELETE /api/cm/admin/user-stories/{id}/media/{media_id}`. Chaque
   changement est noté dans l'historique (auteur « human ») ; la routine a les mêmes routes sous
   /api/cm/routine/user-stories (routers/cm.py, auteur « service »).
+- « Notre vision », feuille de route des réseaux : routes à part, routers/cm_vision.py (le tableau de bord donne
+  `vision {total, public}`).
 - Utilisateurs et fonctionnalités (services/cm_features.py) : `GET /api/cm/admin/features` (registre, réglage
   global, nombre d'exceptions) ; `PUT /api/cm/admin/features/{key} {default}` (vrai, faux, ou null = règle
   automatique) ; `GET /api/cm/admin/users[?q=&filter=all|superadmin|waitlist|beta|override&offset=]` (50 par page,
@@ -45,7 +47,7 @@ from src.i18n import lang_of
 from src.models.cm_admin import CmChangelogEntry, CmUserFeature, CmUserStory
 from src.models.user import User
 from src.services import (cm_admin_levels, cm_changelog, cm_diffusion, cm_features, cm_launch, cm_legal, cm_user_stories,
-                          memberships, platforms)
+                          cm_vision, memberships, platforms)
 from src.services.platforms import PlatformName
 from src.services.cm_changelog import ChangelogError
 from src.services.cm_legal import LegalError
@@ -85,7 +87,8 @@ async def dashboard(request: Request, db: AsyncSession = Depends(get_db), user: 
             "changelog": {"published": counts.get(True, 0), "drafts": counts.get(False, 0), "last": cm_changelog.iso(last)},
             "stories": await cm_user_stories.counts(db),
             "diffusion": {"manual": sorted(await cm_diffusion.manual_platforms(db))},
-            "users": await _users_counts(db)}
+            "users": await _users_counts(db),
+            "vision": await cm_vision.counts(db)}
 
 
 # --------------------------------------------------------------------------

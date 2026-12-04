@@ -115,6 +115,8 @@
 
 /* En-tête sur téléphone : marque, lien et connexion tiennent sur une ligne */
 .fx .lp-brand, .fx .lp-login, .fx-nav a { white-space: nowrap; }
+/* Deux liens (Fonctionnalités, Vision) : sous 480 px, la marque garde son logo seul (le lien a son aria-label). */
+@media (max-width: 480px) { .fx .lp-brand > span { display: none; } }
 @media (max-width: 420px) {
   .fx .lp-top-row { gap: 6px; }
   .fx .lp-brand { gap: 8px; font-size: 15px; }

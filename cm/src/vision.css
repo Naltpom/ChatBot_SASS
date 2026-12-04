@@ -1,0 +1,23 @@
+/* Page publique /vision (pages/Vision.tsx) : en-tête, titres, pastilles, bandeau final et pied de page de
+   /fonctionnalites (fonctionnalites.css, variables du site) ; ici seulement la liste des réseaux par rang et la
+   teinte « prévu ». Pas de palette ni de police à part. */
+.fx-prevu { --c: var(--primary); }
+
+.vx-link { font-size: 14.5px; font-weight: 600; color: var(--primary); }
+.vx-link:hover { text-decoration: underline; }
+
+.vx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.vx-item { display: flex; gap: 16px; align-items: flex-start; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px; min-width: 0; }
+@media (max-width: 480px) { .vx-item { gap: 12px; padding: 16px; } }
+.vx-rank { flex: none; min-width: 44px; text-align: center; font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 1.15; color: var(--primary); }
+@media (max-width: 480px) { .vx-rank { min-width: 30px; font-size: 22px; } }
+.vx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.vx-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.vx h3 { margin: 0; font-family: var(--sans); font-size: 18px; font-weight: 700; letter-spacing: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.vx-detail { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.vx-facts { margin: 6px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 20px; }
+@media (min-width: 760px) { .vx-facts { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+.vx-facts > div { min-width: 0; }
+.vx-facts dt { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--faint); }
+.vx-facts dd { margin: 2px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+.vx .fx-legend { margin-bottom: 14px; }
