@@ -128,23 +128,13 @@ export const ALL: Scope = { org: null, group: null, scope: 'all' }
 
 /** `post_kind` / `item_count` : nature de la publication Chapote (image, texte, carrousel…) et nombre d'éléments,
  *  quand l'API les donne (absent : inconnue ; vidéo relevée hors Chapote : absent). */
+import type { Forecast } from './core/forecast'
 export type CalendarItem =
   | (Video & { kind: 'video'; at: string; group?: string; post_kind?: PostKind | null; item_count?: number | null; forecast?: Forecast })
   | (Target & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null
       post_kind?: PostKind | null; item_count?: number | null; forecast?: Forecast })
-/** KPI prédictif d'une publication (GET /calendar?predictions=1 → `forecast`) : fourchette par horizon et mesure,
- *  révision après la sortie, réel quand il est connu. Lecture seule : écrit par les routines ou le MCP. */
-export type ForecastMetric = 'views' | 'likes' | 'comments' | 'shares' | 'saves' | 'reach' | 'followers'
-export interface ForecastKpi {
-  horizon_h: number; metric: ForecastMetric; low: number; mid: number; high: number
-  revised: { low: number; mid: number; high: number; made_at: string | null } | null
-  actual: { value: number; age_h: number | null; source: string | null } | null
-  hit: boolean | null
-}
-export interface Forecast {
-  stage: 'pre' | 'early' | 'backtest'; made_at: string | null; as_of: string | null
-  source: string; model: string | null; note: string | null; kpis: ForecastKpi[]
-}
+/** KPI prédictif d'une publication (GET /calendar?predictions=1 → `forecast`) : types communs du site et de l'app. */
+export type { Forecast, ForecastKpi, ForecastMetric } from './core/forecast'
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
 export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[] }
 

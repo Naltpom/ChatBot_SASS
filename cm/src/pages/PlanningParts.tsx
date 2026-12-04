@@ -98,16 +98,17 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
               : <span key={`${i.kind}-${i.id}`} className={`ppill ${states[n]}`}><PlatformLogo platform={i.platform} size={14} /></span>)}
             {trialCount > 1 && <span className="chip chip-sm trial-chip">{t('essai ×{n}', { n: trialCount })}</span>}
             {mark && <span className="chip chip-sm prow-kind"><Icon name={KIND_ICON[mark.kind]} size={12} />{markText}</span>}
+            {/* Vues : sur la ligne des plateformes, à droite (plus dans le coin de la carte, où « 20,4 k » débordait). */}
+            {!failed && !planned && views > 0 && (
+              <span className="prow-views" title={t('{n} vues', { n: short(views) })}>
+                <Icon name="eye" size={13} /><span>{short(views)}</span>
+              </span>
+            )}
           </span>
         </span>
         <span className={`prow-side${failed ? ' err' : ''}`}>
           {failed ? (failed > 1 ? t('{n} échecs', { n: failed }) : t('{n} échec', { n: failed })) : ''}
         </span>
-        {!failed && !planned && views > 0 && (
-          <span className="prow-views" title={t('{n} vues', { n: short(views) })}>
-            <Icon name="eye" size={12} /><span>{short(views)}</span>
-          </span>
-        )}
       </button>
       {withMenu && (
         <button ref={more} id={moreId} type="button" className="prow-more" aria-haspopup="menu" aria-expanded={expanded}
