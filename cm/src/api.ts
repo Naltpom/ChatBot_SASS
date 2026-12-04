@@ -57,7 +57,9 @@ export interface Video {
 }
 /** Un jour : cumul (`views`, `followers`) et gain du jour (`*_gained`, calculé compte par compte : null le jour où un
  *  compte apparaît, abonnés négatifs possibles). */
-export interface SeriesValues { views: number | null; followers: number | null; views_gained: number | null; followers_gained: number | null }
+export interface SeriesValues { views: number | null; followers: number | null; views_gained: number | null; followers_gained: number | null
+  // Vidéos publiées : ce jour-là, et cumul depuis le début de la série (absent : plateforme sans vidéo sur la période).
+  posts?: number | null; posts_gained?: number | null }
 export interface SeriesPoint extends SeriesValues { day: string; by_platform: Partial<Record<Platform, SeriesValues>> }
 export interface Overview {
   days: number

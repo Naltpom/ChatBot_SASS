@@ -95,3 +95,29 @@ async def test_series_export_days_fill_failed_and_carried_readings(pg_session, c
     assert tk(3)["views"] == 1800 and tk(2)["views"] == 3500       # cumul suivi même les jours en échec
     assert tk(0)["views_gained"] is None                           # vues reprises : inconnu, pas 0
     assert tk(0)["followers_gained"] == 2                          # abonnés relevés par l'API
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_series_published_videos_per_day(pg_session, cmenv, tiktok):
+    """Vidéos publiées : par jour et par plateforme (zéro les jours sans vidéo), cumul depuis le début de la série ;
+    une vidéo d'avant la période ne compte pas, une plateforme sans vidéo n'a pas de ligne."""
+    from datetime import datetime, time
+    from src.models.cm import CmVideo
+    me = await _user(pg_session, "serie-videos@t.dev")
+    tt = await _account(pg_session, owner=me, open_id="se4")
+    await _ig_routine(pg_session, owner=me, username="serie.videos")
+    today = utcnow().date()
+    at = lambda n, h=12: datetime.combine(today - timedelta(days=n), time(h))  # noqa: E731
+    for k, when in enumerate((at(30), at(3), at(3, 20), at(1), at(0, 1))):
+        pg_session.add(CmVideo(platform="tiktok", account_id=tt.id, external_id=f"v{k}", published_at=when))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ov = (await c.as_(me).get("/api/cm/overview?days=7")).json()
+    by_day = {pt["day"]: pt for pt in ov["series"]}
+    tk = lambda n: by_day[(today - timedelta(days=n)).isoformat()]["by_platform"]["tiktok"]  # noqa: E731
+
+    assert [tk(n)["posts_gained"] for n in (4, 3, 2, 1, 0)] == [0, 2, 0, 1, 1]
+    assert [tk(n)["posts"] for n in (4, 3, 2, 1, 0)] == [0, 2, 2, 3, 4]
+    assert by_day[today.isoformat()]["posts_gained"] == 1
+    assert "posts_gained" not in by_day[today.isoformat()]["by_platform"].get("instagram", {})
