@@ -1357,6 +1357,8 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .pv-pill.wait { color: var(--muted); background: var(--surface-2); }
 .pv-say { margin: 0; font-size: 14px; line-height: 1.5; }
 .pv-sect { display: flex; flex-direction: column; gap: 6px; }
+.pv-now { margin: 0; font-size: 13px; }
+.pv-now b { font-variant-numeric: tabular-nums; }
 .pv-label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .pv-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .pv-tile { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); min-width: 0; }
