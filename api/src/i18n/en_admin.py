@@ -1,7 +1,7 @@
 """Administration de la plateforme (niveaux des notifications, textes légaux versionnés, « Quoi de neuf »), en anglais.
 
 Clé = texte français exact du code (routers/cm_admin.py, routers/cm_admin_public.py, services/cm_legal.py,
-services/cm_changelog.py, services/cm_admin_levels.py, services/cm_user_stories.py) ; ``{}`` = une valeur, dans l'ordre du français.
+services/cm_changelog.py, services/cm_admin_levels.py, services/cm_user_stories.py, services/cm_vision.py) ; ``{}`` = une valeur, dans l'ordre du français.
 """
 EN = {
     # ---- Erreurs (routers/cm_admin*.py)
@@ -65,4 +65,19 @@ EN = {
         "A banner will ask for your agreement in Chapote CM (website or app).",
     "Vous n’avez rien à faire.": "You don't need to do anything.",
     "Lire la nouvelle version": "Read the new version",
+
+    # ---- « Notre vision » : feuille de route des réseaux (services/cm_vision.py)
+    "Réseau introuvable dans la feuille de route.": "Network not found in the roadmap.",
+    "Ordre invalide : donnez chaque ligne de la feuille de route une seule fois.":
+        "Invalid order: give each roadmap row exactly once.",
+    "La feuille de route est pleine (200 lignes au plus).": "The roadmap is full (200 rows at most).",
+    "Numéro de user story invalide.": "Invalid user story number.",
+    "Réseau obligatoire.": "Network required.",
+    "Réseau : {} caractères au plus.": "Network: {} characters at most.",
+    "Précision : {} caractères au plus.": "Detail: {} characters at most.",
+    "Audience : {} caractères au plus.": "Audience: {} characters at most.",
+    "Concurrents : {} caractères au plus.": "Competitors: {} characters at most.",
+    "Accès à l’API : {} caractères au plus.": "API access: {} characters at most.",
+    "Effort : {} caractères au plus.": "Effort: {} characters at most.",
+    "Note : {} caractères au plus.": "Note: {} characters at most.",
 }

@@ -14,6 +14,7 @@ import MentionsLegales from './pages/MentionsLegales'
 import AiPolicy from './pages/AiPolicy'
 import Contact from './pages/Contact'
 import Fonctionnalites from './pages/Fonctionnalites'
+import Vision from './pages/Vision'
 
 /** Route → page et module source (pour retrouver ses CSS dans le manifeste de Vite). */
 export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
@@ -25,6 +26,8 @@ export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
   '/avis': { el: () => <Contact />, src: 'src/pages/Contact.tsx' },
   // Vue « Aujourd'hui » (celle affichée par défaut) : ce qu'un client peut faire maintenant.
   '/fonctionnalites': { el: () => <Fonctionnalites />, src: 'src/pages/Fonctionnalites.tsx' },
+  // Contenu de repli (core/vision.ts → VISION_DEPART) : le pré-rendu n'appelle pas l'API ; la page la lit ensuite.
+  '/vision': { el: () => <Vision />, src: 'src/pages/Vision.tsx' },
 }
 
 export function render(url: string): string {

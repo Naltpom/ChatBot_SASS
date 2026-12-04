@@ -2,7 +2,8 @@
 // utilisateurs de Chapote CM. Coque = onglets des rubriques (shared.tsx) au-dessus de chaque page ; tableau de
 // bord = une tuile par rubrique avec son état : diffusion par plateforme (/admin/diffusion), niveaux des notifications (/admin/notifications), textes légaux
 // (/admin/legal), nouveautés de « Quoi de neuf » (/admin/nouveautes), utilisateurs et fonctionnalités, liste d'attente comprise (/admin/utilisateurs), carnet des
-// user stories (/admin/user-stories), fonctionnalités par plateforme (/admin/fonctionnalites). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
+// user stories (/admin/user-stories), fonctionnalités par plateforme (/admin/fonctionnalites), feuille de route des
+// réseaux de la page publique /vision (/admin/vision). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
 // Le plan de lancement (/promo) n'est pas de l'administration : il n'est pas ici.
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
@@ -138,6 +139,11 @@ export function AdminHome() {
               {AUDIT_TIKTOK !== 'accepte' && <Pill tone="warn" dot>{t('TikTok : audit en revue')}</Pill>}
               {ACCES_META === 'avance' && AUDIT_TIKTOK === 'accepte' && <span className="small muted">{t('Aucune validation en attente')}</span>}
             </span>
+          </Tile>
+          <Tile to="/admin/vision" metric={d.vision?.total} unit={d.vision ? t('réseaux') : undefined}>
+            {d.vision
+              ? <span className="small muted">{t('{n} sur la page publique', { n: d.vision.public })}</span>
+              : <span className="small muted">{t('Les réseaux qui arrivent, par ordre de priorité')}</span>}
           </Tile>
           <Tile to="/admin/utilisateurs" metric={d.users?.total} unit={d.users ? t('membres') : undefined}>
             {d.users
