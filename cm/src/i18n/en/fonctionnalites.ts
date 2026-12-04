@@ -155,6 +155,7 @@ const EN: Record<string, string> = {
   'Archivage automatique de chaque vidéo publiée dans votre Google Drive': "Automatic archiving of every posted video in your Google Drive",
   'Groupes de comptes et partage en équipe (administrateur, éditeur, lecteur)': "Account groups and team sharing (admin, editor, viewer)",
   'Lien en bio et liens suivis': "Link in bio and tracked links",
+  'Podcasts : un flux RSS pour Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music': "Podcasts: one RSS feed for Spotify, Apple Podcasts, Deezer, Amazon Music and YouTube Music",
   'Assistant IA relié à vos comptes (MCP)': "AI assistant connected to your accounts (MCP)",
   'Développé, pas encore ouvert': "Built, not open yet",
 

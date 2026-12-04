@@ -138,7 +138,13 @@ export type CalendarItem =
 /** KPI prédictif d'une publication (GET /calendar?predictions=1 → `forecast`) : types communs du site et de l'app. */
 export type { Forecast, ForecastKpi, ForecastMetric } from './core/forecast'
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
-export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[] }
+/** Publication d'une source hors réseaux (api/src/services/cm_sources.py, ex. épisode de podcast) : carte générique du
+ *  planning, sans logique propre à la source (titre, heure, état, page qui l'ouvre). */
+export interface CalendarExtra {
+  source: string; id: number; at: string | null; title: string; subtitle: string | null
+  state: 'planned' | 'done' | 'failed'; kind_label: string; icon: string; href: string; detail: string | null; group: string
+}
+export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[]; extras?: CalendarExtra[] }
 
 export type Metric = 'followers' | 'views' | 'likes' | 'comments' | 'shares' | 'saves'
 export interface StatRow {

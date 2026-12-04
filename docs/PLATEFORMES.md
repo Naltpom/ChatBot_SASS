@@ -54,6 +54,22 @@ ne sont pas passées.
 | **Limite d'envois** | 100 / 24 h par compte | ≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé | 100 envois / jour pour tout le projet (cm : `youtube_daily_posts`) | 250 / 24 h par profil | 30 Reels / 24 h par Page |
 | **Blocage actuel** | clients : accès Avancé | audit Direct Post en revue | aucun | clients : accès Avancé | clients : accès Avancé |
 
+## Podcasts (flux RSS, hors réseaux ; user story 57)
+
+Pas un réseau connecté : cm sert **un flux RSS par émission** (`https://cm.chapote.fr/podcast/<slug>.xml`), inscrit une
+fois à la main sur chaque plateforme, qui relève ensuite seule chaque épisode (docs/CM_ROUTINES.md §13).
+
+| règle | Spotify | Apple Podcasts | Deezer | Amazon Music | YouTube Music | Podcast Index |
+|---|---|---|---|---|---|---|
+| **Inscription** | 🟢 Spotify for Creators, code à l'e-mail du flux | 🟢 Apple Podcasts Connect, revue 1-5 j | 🟢 Deezer for Podcasters, revue | 🟢 Amazon Music for Podcasters, code à l'e-mail | 🟡 YouTube Studio → flux RSS (pas encore dans tous les pays) | 🟢 sans compte |
+| **Audio** | 🟢 MP3 / M4A | 🟢 MP3 / M4A (Range obligatoire) | 🟢 MP3 | 🟢 MP3 / M4A | 🟢 devient une vidéo (image fixe) | 🟢 |
+| **Image** | 🟢 carré 1 400-3 000 px | 🟢 carré 1 400-3 000 px, RVB | 🟢 | 🟢 | 🟢 | 🟢 |
+| **Programmation** | 🟢 l'épisode entre dans le flux à son heure ; relevé en minutes ou heures (pas d'API d'envoi) | 🟢 idem | 🟢 idem | 🟢 idem | 🟢 idem | 🟢 idem |
+| **Statistiques** | 🟢 écoutes comptées par cm (téléchargements dédoublonnés, robots exclus) ; pas d'API des plateformes | 🟢 idem | 🟢 idem | 🟢 idem | 🟢 idem | 🟢 idem |
+| **Transcription** | ⚪ | 🟢 `podcast:transcript` | ⚪ | ⚪ | ⚪ | 🟢 |
+| **Limite d'envois** | aucune (flux) | aucune | aucune | aucune | aucune | aucune |
+| **Blocage actuel** | aucun (déploiement de cm) | aucun | aucun | aucun | disponibilité par pays | aucun |
+
 ## Dates de revue
 
 | plateforme | élément | état | source |
