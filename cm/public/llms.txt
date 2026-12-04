@@ -22,6 +22,8 @@ Community managers, content managers, freelances et agences social media, créat
 ## Pages
 
 - [Accueil Chapote CM](https://cm.chapote.fr/): fonctionnalités, démonstration interactive, étapes et FAQ.
+- [Fonctionnalités](https://cm.chapote.fr/fonctionnalites): ce que Chapote CM sait publier sur TikTok, YouTube, Instagram, Threads et Facebook, disponible aujourd'hui ou en cours de finalisation (validations des plateformes), et comparatif daté avec 11 outils de programmation.
+- [Notre vision](https://cm.chapote.fr/vision): les réseaux que Chapote CM veut ajouter ensuite (podcasts, Pinterest, LinkedIn, X, Snapchat, Telegram, Discord, Bluesky…), dans son ordre de priorité, sans date promise.
 - [Créer un compte](https://cm.chapote.fr/inscription)
 - [Politique de confidentialité](https://cm.chapote.fr/privacy)
 - [Conditions d'utilisation](https://cm.chapote.fr/terms)

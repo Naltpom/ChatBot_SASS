@@ -1,7 +1,7 @@
 // Threads dans la Nouvelle publication : texte (500 caractères, un emoji compte pour plusieurs), qui peut répondre,
 // sujet, lien (texte seul), texte alternatif (image, carrousel), partage en story Instagram (crossreshare_to_ig).
 import { fmtDuration, fmtSize } from '../format'
-import { KIND_LABEL, linkOk, threadsLength, topicOk } from '../compose-kinds'
+import { isWebpFile, KIND_LABEL, linkOk, threadsLength, topicOk } from '../compose-kinds'
 import { t } from '../i18n'
 import { bool, Check, MB, OwnText, Section, str, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
@@ -63,7 +63,7 @@ export const threadsComposer: ComposerDef<ThreadsOpts> = {
     ...(kind === 'text' && th.link.trim() ? { link: th.link.trim() } : {}),
     ...((kind === 'image' || kind === 'carousel') && th.alt.trim() ? { alt_text: th.alt.trim() } : {}),
     ...(th.igStory ? { crossreshare_to_ig: true } : {}) }),
-  problems: (th, { kind, file, duration, config, caption, title }) => {
+  problems: (th, { kind, file, duration, config, caption, title, items }) => {
     const out: string[] = [], max = config?.threads_text_max || 500
     if (threadsLength(th.text || caption || title) > max) out.push(t('texte trop long ({max} caractères au plus, un emoji compte pour plusieurs).', { max }))
     if (!topicOk(th.topic)) out.push(t('sujet invalide (50 caractères au plus, sans point ni « & »).'))
@@ -71,6 +71,8 @@ export const threadsComposer: ComposerDef<ThreadsOpts> = {
     const maxSec = config?.threads_max_duration_sec || 300
     if (kind === 'video' && duration != null && duration > maxSec) out.push(t('vidéo trop longue ({max} au plus sur Threads).', { max: fmtDuration(maxSec) }))
     if (kind === 'image' && file && file.size > (config?.threads_image_max_bytes || 8 * MB)) out.push(t('image trop lourde ({max} au plus sur Threads).', { max: fmtSize(config?.threads_image_max_bytes || 8 * MB) }))
+    // WebP : Instagram seulement.
+    if ((kind === 'image' && file && isWebpFile(file)) || (kind === 'carousel' && items?.some(isWebpFile))) out.push(t('images JPEG ou PNG seulement sur Threads (pas de WebP).'))
     return out
   },
   recap: (th, { kind, caption, title }) => [[t('Nature'), t(KIND_LABEL[kind])], [t('Texte'), (th.text || caption || title).trim() || '—'],

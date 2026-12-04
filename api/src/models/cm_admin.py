@@ -28,6 +28,10 @@ légaux et acceptations, « Quoi de neuf ».
 - `CmPlatformSetting` : diffusion d'une plateforme (Administration → Diffusion) : `scheduled` faux = cm n'envoie
   plus rien à cette plateforme à l'heure prévue, la cible passe « à publier à la main » (services/cm_diffusion.py).
   Sans ligne : publication programmée active.
+- `CmVisionEntry` : une ligne de la feuille de route des réseaux (page publique /vision, Administration → Vision) :
+  réseau, rang (`position`), état, audience, ce qu'en font les concurrents, accès à l'API, effort, user story,
+  note interne, et `public` (affichée ou non sur la page publique). Textes publics en français et en anglais
+  (`*_en`, vide : le français). Écrite seulement par l'administration (services/cm_vision.py).
 """
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, text
 
@@ -219,3 +223,33 @@ class CmUserFeature(Base):
     note = Column(String(300), nullable=True)
     set_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmVisionEntry(Base):
+    """Un réseau de la feuille de route (« Notre vision », /vision) : l'ordre de priorité des réseaux que cm va
+    ajouter. `position` = rang (1, 2…, renuméroté à chaque changement) ; seules les lignes `public` sont lues par
+    tout le monde, sans les champs internes (effort, user story, note, auteur)."""
+    __tablename__ = "cm_vision_entries"
+    __table_args__ = (Index("ix_cm_vision_entries_position", "position", "id"),)
+
+    id = Column(Integer, primary_key=True)
+    position = Column(Integer, nullable=False)
+    network = Column(String(120), nullable=False)          # « Pinterest », « Podcasts »…
+    network_en = Column(String(120), nullable=True)
+    detail = Column(String(300), nullable=True)            # précision sous le nom (services couverts, formats…)
+    detail_en = Column(String(300), nullable=True)
+    status = Column(String(12), nullable=False, default="idea")   # idea | planned | in_progress | done | dropped
+    audience = Column(String(200), nullable=True)          # ordre de grandeur
+    audience_en = Column(String(200), nullable=True)
+    competitors = Column(String(300), nullable=True)       # ce qu'en font les concurrents
+    competitors_en = Column(String(300), nullable=True)
+    api_access = Column(String(400), nullable=True)        # accès à l'API (audit, coût, partenaires…)
+    api_access_en = Column(String(400), nullable=True)
+    effort = Column(String(80), nullable=True)             # interne : faible, moyen + attente…
+    story_ref = Column(Integer, nullable=True)             # interne : numéro de la user story (/admin/user-stories)
+    note = Column(Text, nullable=True)                     # interne
+    public = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_via = Column(String(10), nullable=True)        # human (session) | service (jeton de la routine)

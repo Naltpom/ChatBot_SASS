@@ -5,8 +5,8 @@
     du moment), copie la vidéo dans le dossier temporaire du module, crée la
     publication du module (tiktok_posts / youtube_posts) et la lance : le module
     fait l'envoi comme depuis l'Espace client.
-  * Instagram (connexion officielle) : crée le conteneur du Reel avec un lien
-    signé vers la vidéo, que Meta télécharge ; le suivi publie quand il est prêt.
+  * Instagram (connexion officielle) : crée le conteneur du Reel (ou de la photo, de la story, des éléments du
+    carrousel) avec un lien signé vers le fichier, que Meta télécharge ; le suivi publie quand il est prêt.
   * Instagram (géré par la routine) : passe en « à publier par la routine ».
   * Threads : conteneur VIDEO avec le lien signé ; le suivi publie quand il est prêt (comme Instagram).
   * Page Facebook : Reel (video_reels, Meta télécharge la vidéo par le lien signé) ou vidéo classique
@@ -41,6 +41,7 @@ from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.models.cm import (
     POST_KIND_CAROUSEL,
+    POST_KIND_STORY,
     POST_KIND_TEXT,
     CmComment,
     POST_CANCELLED,
@@ -248,7 +249,8 @@ async def _record_published(db: AsyncSession, t: CmTarget, post: Optional[CmPost
     t.published_at = t.published_at or utcnow()
     if post is not None and post.user_id:      # parcours d'inscription : « première publication partie »
         await cm_journeys.milestone(db, post.user_id, cm_journeys.FIRST_PUBLISHED, commit=False)
-    if t.external_id:
+    # Story (24 h, sans chiffres relevés ni commentaires) : pas de carte de vidéo, la cible publiée suffit au planning.
+    if t.external_id and not (post is not None and post.kind == POST_KIND_STORY):
         o = t.options or {}
         await cm.upsert_video(db, t.platform, t.account_id, t.external_id, target_id=t.id, url=t.url,
                               title=o.get("title") or o.get("caption") or o.get("text") or o.get("description")

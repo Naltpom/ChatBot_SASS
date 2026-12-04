@@ -61,14 +61,18 @@ POST_KIND_VIDEO = "video"
 POST_KIND_IMAGE = "image"
 POST_KIND_TEXT = "text"
 POST_KIND_CAROUSEL = "carousel"
-POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL)
+# Story (Instagram, Page Facebook) : une photo, ou une vidéo de 3 à 60 s ; visible 24 h, sans légende ni sticker par
+# l'API.
+POST_KIND_STORY = "story"
+POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL, POST_KIND_STORY)
 # Plateformes qui acceptent chaque nature de publication (les autres : vidéo seulement).
 # Littéral gardé (même raison que PLATFORMS) ; égalité avec platforms.kind_platforms() vérifiée par les tests.
 KIND_PLATFORMS = {
     POST_KIND_VIDEO: ("tiktok", "youtube", "instagram", "threads", "facebook"),
-    POST_KIND_IMAGE: ("threads", "facebook"),
+    POST_KIND_IMAGE: ("instagram", "threads", "facebook"),
     POST_KIND_TEXT: ("threads", "facebook"),
-    POST_KIND_CAROUSEL: ("threads",),
+    POST_KIND_CAROUSEL: ("instagram", "threads", "facebook"),
+    POST_KIND_STORY: ("instagram", "facebook"),
 }
 
 # Cible : DRAFT (vidéo pas encore reçue), SCHEDULED (attend son heure),
@@ -220,8 +224,10 @@ class CmPost(Base):
     # POST /posts {draft: true} (les cibles restent DRAFT à la fin de l'envoi) ou POST /posts/{id}/hold ; effacé par
     # POST /posts/{id}/schedule. NULL : publication ordinaire.
     draft_at = Column(DateTime, nullable=True)
-    # Nature de la publication : video (Reel, Short, TikTok, vidéo Threads / Facebook), image (Threads, Facebook),
-    # text (Threads, Facebook : texte, lien éventuel dans les options), carousel (Threads : 2 à 20 images / vidéos).
+    # Nature de la publication : video (Reel, Short, TikTok, vidéo Threads / Facebook), image (Instagram, Threads,
+    # Facebook), text (Threads, Facebook : texte, lien éventuel dans les options), carousel (Instagram : 2 à 10,
+    # Threads : 2 à 20 images / vidéos, Facebook : 2 à 10 photos), story (Instagram, Facebook : une photo, ou une
+    # vidéo de 3 à 60 s ; fichier unique, comme image et video : media_path, mime_type et duration_sec disent lequel).
     kind = Column(String(12), nullable=False, default=POST_KIND_VIDEO, server_default=POST_KIND_VIDEO)
     # Carrousel : un fichier par élément, dans l'ordre : [{name, size, received, path, mime, duration}].
     items = Column(JSON(none_as_null=True), nullable=True)

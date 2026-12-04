@@ -373,6 +373,10 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
         trial: v.trial === 'auto' || v.trial === 'manual' ? v.trial : b.trial }),
       toApi: (i: InstaOpts, s) => {
         const collaborators = parseCollaborators(i.collaborators)
+        // Photo ou carrousel (cm les accepte depuis la user story 48) : légende et collaborateurs seulement.
+        if (s.kind === 'image' || s.kind === 'carousel') {
+          return { ...(i.text.trim() ? { caption: i.text } : {}), ...(collaborators.length ? { collaborators } : {}) }
+        }
         return {
           share_to_feed: i.feed, ...(i.coverMs != null && !s.coverImage ? { thumb_offset_ms: Math.round(i.coverMs) } : {}),
           ...(i.text.trim() ? { caption: i.text } : {}), ...(collaborators.length ? { collaborators } : {}),

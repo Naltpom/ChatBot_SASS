@@ -315,7 +315,7 @@ def _sign(target_id: int, exp: int, item: Optional[int] = None) -> str:
     return hmac.new(settings.JWT_SECRET_KEY.encode(), msg, hashlib.sha256).hexdigest()[:40]
 
 
-MEDIA_EXT = {"video/quicktime": "mov", "image/jpeg": "jpg", "image/png": "png"}
+MEDIA_EXT = {"video/quicktime": "mov", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
 
 def media_url(target: CmTarget, mime: Optional[str], item: Optional[int] = None) -> str:
@@ -397,6 +397,59 @@ def image_kind(data: bytes) -> Optional[str]:
     return None
 
 
+def media_image_kind(data: bytes) -> Optional[str]:
+    """jpeg | png | webp : image d'une publication (photo, élément de carrousel, story). Le WebP n'est accepté que
+    par Instagram (converti en JPEG avant l'envoi) ; Threads et Facebook le refusent dans leur check_image. Les
+    couvertures et les avatars gardent image_kind (JPEG ou PNG)."""
+    kind = image_kind(data)
+    if kind is None and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return kind
+
+
+def _to_jpeg_file(path: str) -> Optional[str]:
+    """Copie JPEG d'une image PNG ou WebP (même dossier, nouveau nom) ; None si elle l'est déjà."""
+    with open(path, "rb") as f:
+        if image_kind(f.read(16)) == "jpeg":
+            return None
+    dest = str(media_dir() / f"{uuid.uuid4().hex}.jpg")
+    try:
+        _png_to_jpeg(path, dest)          # Pillow lit aussi le WebP ; transparence -> fond blanc
+    except Exception:
+        unlink_quiet(dest)
+        raise
+    os.chmod(dest, 0o600)
+    return dest
+
+
+async def ensure_jpeg_media(db, post: CmPost) -> None:
+    """Instagram n'accepte que le JPEG : l'image de la publication (photo, story) et les images d'un carrousel sont
+    converties en JPEG s'il le faut, à la place du fichier reçu (Threads et Facebook acceptent aussi le JPEG). Sans
+    effet si tout est déjà en JPEG. Lève une exception si une image est illisible (l'envoi échoue alors)."""
+    changed = False
+    if post.media_path and (post.mime_type or "").startswith("image/") and post.mime_type != "image/jpeg":
+        dest = await asyncio.to_thread(_to_jpeg_file, post.media_path)
+        if dest:
+            old, post.media_path, post.mime_type = post.media_path, dest, "image/jpeg"
+            post.video_size = post.received_bytes = os.path.getsize(dest)
+            unlink_quiet(old)
+            changed = True
+    if post.items:
+        items = [dict(it) for it in post.items if isinstance(it, dict)]
+        for it in items:
+            if it.get("path") and (it.get("mime") or "").startswith("image/") and it.get("mime") != "image/jpeg":
+                dest = await asyncio.to_thread(_to_jpeg_file, it["path"])
+                if dest:
+                    unlink_quiet(it["path"])
+                    n = os.path.getsize(dest)
+                    it.update(path=dest, mime="image/jpeg", size=n, received=n)
+                    changed = True
+        if changed:
+            post.items = items
+    if changed:
+        await db.commit()
+
+
 def check_media_link(target_id: int, exp: int, sig: str, item: Optional[int] = None) -> bool:
     if exp < utcnow().replace(tzinfo=timezone.utc).timestamp():
         return False
@@ -415,8 +468,18 @@ def check_kind(platform: str, kind: str) -> Optional[str]:
     a = platforms.find(platform)
     if a is not None and kind in a.kinds:      # natures acceptées (= models.cm.KIND_PLATFORMS, égalité testée)
         return None
-    what = {"image": "une image", "text": "un texte seul", "carousel": "un carrousel"}.get(kind, kind)
-    return f"{a.label if a is not None else platform} : impossible de publier {what} (vidéo seulement)."
+    what = {"image": "une image", "text": "un texte seul", "carousel": "un carrousel",
+            "story": "une story"}.get(kind, kind)
+    only = " (vidéo seulement)" if a is None or tuple(a.kinds) == ("video",) else ""
+    return f"{a.label if a is not None else platform} : impossible de publier {what}{only}."
+
+
+def check_story_for(platform: str, acc, mime: Optional[str], duration: Optional[float], size: int) -> Optional[str]:
+    """Message d'erreur si le fichier d'une story (photo ou vidéo) ne convient pas à la plateforme, sinon None."""
+    a = platforms.find(platform)
+    if a is None:
+        return f"{platform} : publication de stories non prise en charge."
+    return a.check_story(acc, mime, duration, size)
 
 
 # --------------------------------------------------------------------------

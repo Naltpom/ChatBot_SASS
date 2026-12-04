@@ -1,9 +1,13 @@
-// Instagram (Reels) dans la Nouvelle publication : légende, Reel dans le fil, Reel d'essai (versions montrées
-// d'abord aux non-abonnés), couverture (image de la vidéo ou image envoyée à part).
+// Instagram dans la Nouvelle publication. Reel : légende, Reel dans le fil, Reel d'essai (versions montrées d'abord
+// aux non-abonnés), couverture (image de la vidéo ou image envoyée à part). Photo et carrousel (2 à 10 photos et
+// vidéos) : la légende seulement. Story (photo, ou vidéo de 3 à 60 s) : ni légende ni sticker par l'API.
+import type { PostKind } from '../api'
+import { isImageFile, storyDurationOk } from '../compose-kinds'
+import { fmtSize } from '../format'
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
 import { useSession } from '../session'
-import { bool, Check, frameAt, num, OwnText, Section, str, Thumb, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
+import { bool, Check, frameAt, MB, num, OwnText, Section, str, Thumb, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 // Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; versions = vidéos / couvertures / légendes en plus.
 export interface TrialVersion { file: File | null; cover: File | null; text: string }
@@ -60,9 +64,30 @@ function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; 
   )
 }
 
-export function InstaPanel({ account, o, busy, set, media, common, image, mainCaption }: PanelBase<InstaOpts> & Pick<PanelExtras, 'media' | 'image' | 'mainCaption'>) {
+/** Ce qui part sur ce compte, selon la nature (en-tête du panneau). */
+function asideOf(kind: PostKind | undefined, account: PanelBase<InstaOpts>['account']): string {
+  if (kind === 'image') return t('Photo sur {name}', { name: account.name })
+  if (kind === 'carousel') return t('Carrousel sur {name}', { name: account.name })
+  if (kind === 'story') return t('Story sur {name}', { name: account.name })
+  return account.mode === 'routine' ? t('Reel publié par la routine sur {name}', { name: account.name }) : t('Reel sur {name}', { name: account.name })
+}
+
+export function InstaPanel({ account, o, busy, set, media, common, image, mainCaption, kind }: PanelBase<InstaOpts> & Pick<PanelExtras, 'media' | 'image' | 'mainCaption'> & { kind?: PostKind }) {
+  if (kind === 'story') return (
+    <Section title="Instagram" aside={asideOf(kind, account)}>
+      <p className="small muted" style={{ margin: 0 }}>
+        {t('La story reste visible 24 h. Instagram ne permet ni légende ni sticker (lien, sondage, lieu, mention) par une application : ajoutez-les depuis l’app Instagram si besoin.')}
+      </p>
+    </Section>
+  )
+  if (kind === 'image' || kind === 'carousel') return (
+    <Section title="Instagram" aside={asideOf(kind, account)}>
+      <OwnText label={t('Légende Instagram')} value={o.text} common={common.caption} onChange={v => set({ text: v })} busy={busy} max={2200} />
+      {kind === 'carousel' && <span className="field-hint">{t('Instagram recadre toutes les images du carrousel comme la première.')}</span>}
+    </Section>
+  )
   return (
-    <Section title="Instagram" aside={account.mode === 'routine' ? t('Reel publié par la routine sur {name}', { name: account.name }) : t('Reel sur {name}', { name: account.name })}>
+    <Section title="Instagram" aside={asideOf(kind, account)}>
       <OwnText label={t('Légende Instagram')} value={o.text} common={common.caption} onChange={v => set({ text: v })} busy={busy} max={2200} />
       <Check label={t('Afficher aussi le Reel dans le fil')} checked={o.feed} disabled={busy} onChange={v => set({ feed: v })} />
       {account.mode !== 'routine' && <TrialBox o={o} busy={busy} set={set} mainCaption={mainCaption} />}
@@ -90,13 +115,40 @@ export const instagramComposer: ComposerDef<InstaOpts> = {
   defaults: () => ({ text: '', feed: true }),
   fromApi: (v, b) => ({ ...b, text: str(v.caption) ?? b.text, feed: bool(v.share_to_feed) ?? b.feed, coverMs: num(v.thumb_offset_ms) ?? b.coverMs,
     trial: v.trial === 'auto' || v.trial === 'manual' ? v.trial : b.trial }),
-  toApi: (i, hasCover) => ({ share_to_feed: i.feed,
-    ...(i.coverMs != null && !hasCover ? { thumb_offset_ms: i.coverMs } : {}), ...(i.text.trim() ? { caption: i.text } : {}),
-    ...(i.trial ? { trial: i.trial } : {}) }),
-  problems: (_, { duration, config }) =>
-    (duration != null && (duration < 3 || duration > (config?.instagram_max_duration_sec || 900)) ? [t('un Reel dure de 3 s à 15 min.')] : []),
-  recap: (i, { caption, hasCover }) => [[t('Légende'), (i.text || caption).trim() || '—'], [t('Fil'), i.feed ? t('Reel + fil') : t('Reel seulement')],
+  // Story : rien (ni légende ni réglage) ; photo et carrousel : la légende ; Reel : tous ses réglages.
+  toApi: (i, hasCover, kind) => (kind === 'story' ? {} : kind === 'image' || kind === 'carousel'
+    ? (i.text.trim() ? { caption: i.text } : {})
+    : { share_to_feed: i.feed,
+      ...(i.coverMs != null && !hasCover ? { thumb_offset_ms: i.coverMs } : {}), ...(i.text.trim() ? { caption: i.text } : {}),
+      ...(i.trial ? { trial: i.trial } : {}) }),
+  problems: (_, { duration, config, kind, file, items }) => {
+    const imgMax = config?.instagram_image_max_bytes || 8 * MB
+    const tooBig = t('image trop lourde ({max} au plus sur Instagram).', { max: fmtSize(imgMax) })
+    if (kind === 'image') return file && file.size > imgMax ? [tooBig] : []
+    if (kind === 'carousel') {
+      const out: string[] = [], max = config?.instagram_carousel_max || 10
+      if (items && items.length > max) out.push(t('un carrousel Instagram compte {max} éléments au plus.', { max }))
+      if (items?.some(f => isImageFile(f) && f.size > imgMax)) out.push(tooBig)
+      return out
+    }
+    if (kind === 'story') {
+      if (!file) return []
+      if (isImageFile(file)) return file.size > imgMax ? [tooBig] : []
+      const max = config?.instagram_story_max_sec || 60
+      return [...(!storyDurationOk(duration, max) ? [t('une story vidéo dure de 3 à {max} s.', { max })] : []),
+        ...(file.size > 100 * MB ? [t('vidéo de story trop lourde (100 Mo au plus).')] : [])]
+    }
+    return duration != null && (duration < 3 || duration > (config?.instagram_max_duration_sec || 900)) ? [t('un Reel dure de 3 s à 15 min.')] : []
+  },
+  recap: (i, { caption, hasCover, kind }) => kind === 'story'
+    ? [[t('Nature'), t('Story (24 h, sans légende)')]]
+    : kind === 'image' || kind === 'carousel'
+      ? [[t('Nature'), kind === 'image' ? t('Photo') : t('Carrousel')], [t('Légende'), (i.text || caption).trim() || '—']]
+      : [[t('Légende'), (i.text || caption).trim() || '—'], [t('Fil'), i.feed ? t('Reel + fil') : t('Reel seulement')],
     [t('Couverture'), hasCover ? t('image envoyée à part') : frameAt(i.coverMs)],
     ...(i.trial ? [[t('Reel d’essai'), `${t('{n} version(s), montrées d’abord aux non-abonnés', { n: 1 + (i.versions || []).length })} · ${i.trial === 'auto' ? t('partage automatique s’il marche') : t('partage depuis Instagram')}`] as [string, string]] : [])],
+  // Photo (8 Mo) et carrousel (10 éléments, images de 8 Mo).
+  limits: config => ({ imageMax: config?.instagram_image_max_bytes || 8 * MB, carouselMax: config?.instagram_carousel_max || 10,
+    carouselImageMax: config?.instagram_image_max_bytes || 8 * MB }),
   Panel: InstaPanel,
 }
