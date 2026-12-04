@@ -2,7 +2,7 @@
 // utilisateurs de Chapote CM. Coque = onglets des rubriques (shared.tsx) au-dessus de chaque page ; tableau de
 // bord = une tuile par rubrique avec son état : diffusion par plateforme (/admin/diffusion), niveaux des notifications (/admin/notifications), textes légaux
 // (/admin/legal), nouveautés de « Quoi de neuf » (/admin/nouveautes), utilisateurs et fonctionnalités, liste d'attente comprise (/admin/utilisateurs), carnet des
-// user stories (/admin/user-stories). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
+// user stories (/admin/user-stories), fonctionnalités par plateforme (/admin/fonctionnalites). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
 // Le plan de lancement (/promo) n'est pas de l'administration : il n'est pas ici.
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
@@ -13,6 +13,7 @@ import { locale, t } from '../../i18n'
 import { useSession } from '../../session'
 import { AdminGate, AdminHead, AdminTabs, Pill, SECTIONS, SectionIcon, errorText, toneColor, useAdmin } from './shared'
 import { STORY_STATUSES, STORY_STATUS_LABEL, STORY_STATUS_TONE } from './stories-meta'
+import { ACCES_META, AUDIT_TIKTOK, compteEtats } from '../../core/fonctionnalites.ts'
 
 /** Sous-onglets d'une rubrique (pas des éditeurs) : les onglets des rubriques restent au-dessus. */
 const TAB_PAGES = ['/admin/utilisateurs/attente']
@@ -130,6 +131,13 @@ export function AdminHome() {
           </Tile>
           <Tile to="/admin/proto-cut">
             <span className="small muted">{t('Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).')}</span>
+          </Tile>
+          <Tile to="/admin/fonctionnalites" metric={compteEtats().obtenu_fait} unit={t('cases 🟢')}>
+            <span className="row" style={{ gap: 6 }}>
+              {ACCES_META !== 'avance' && <Pill tone="warn" dot>{t('Meta : accès Standard')}</Pill>}
+              {AUDIT_TIKTOK !== 'accepte' && <Pill tone="warn" dot>{t('TikTok : audit en revue')}</Pill>}
+              {ACCES_META === 'avance' && AUDIT_TIKTOK === 'accepte' && <span className="small muted">{t('Aucune validation en attente')}</span>}
+            </span>
           </Tile>
           <Tile to="/admin/utilisateurs" metric={d.users?.total} unit={d.users ? t('membres') : undefined}>
             {d.users

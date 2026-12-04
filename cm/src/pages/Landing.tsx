@@ -191,7 +191,7 @@ export default function Landing() {
       <footer className="lp-foot">
         <div className="lp-wrap lp-foot-in">
           <div><p className="lp-foot-brand"><BrandMark size={24} />Chapote CM</p><p>{t('Planification et statistiques pour TikTok, YouTube et Instagram.')}</p></div>
-          <div><h2>Chapote</h2><ul><li><a href={chapote}>chapote.fr</a></li><li><Link to="/connexion">{t('Se connecter')}</Link></li><li><Link to={FEEDBACK}>{t('Donner mon avis')}</Link></li></ul></div>
+          <div><h2>Chapote</h2><ul><li><a href={chapote}>chapote.fr</a></li><li><Link to="/fonctionnalites">{t('Fonctionnalités par réseau')}</Link></li><li><Link to="/connexion">{t('Se connecter')}</Link></li><li><Link to={FEEDBACK}>{t('Donner mon avis')}</Link></li></ul></div>
           <div><h2>{t('Légal')}</h2><ul><li><Link to="/privacy">{t('Confidentialité')}</Link></li><li><Link to="/terms">{t('Conditions d’utilisation')}</Link></li><li><Link to="/mentions-legales">{t('Mentions légales')}</Link></li></ul></div>
           <div><h2>{t('Plateformes')}</h2><ul><li><a href={`${chapote}/legal/tiktok-confidentialite`}>TikTok</a></li><li><a href={`${chapote}/legal/youtube-confidentialite`}>YouTube</a></li><li><a href={`${chapote}/legal/instagram-confidentialite`}>Instagram</a></li></ul></div>
         </div>

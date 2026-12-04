@@ -414,3 +414,21 @@
 .adm-sheet-h { margin: 6px 0 0; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .adm-user-feat { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; border: 1px solid var(--border); }
 @media (min-width: 768px) { .adm-user-sheet { max-width: 560px; } }
+
+/* Fonctionnalités par plateforme (/admin/fonctionnalites) : tableau large qui défile, une case = code couleur, notes,
+   ticket et ce que voit un client dans chaque vue de la page publique. */
+.afx-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px 18px; font-size: 13px; }
+@media (min-width: 900px) { .afx-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.afx-legend li { display: flex; gap: 8px; align-items: baseline; }
+.afx-table { min-width: 1180px; }
+table.data.afx-table th, table.data.afx-table td { vertical-align: top; }
+table.data.afx-table tbody th { font-size: 13.5px; color: var(--text); white-space: normal; width: 150px; background: transparent; }
+table.data.afx-table td { width: 206px; font-size: 13.5px; line-height: 1.4; }
+.afx-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 600; }
+.afx-block { display: block; margin-top: 4px; }
+.afx-client { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 6px; }
+.afx-client > .tiny:first-child { min-width: 70px; }
+.afx-client .adm-pill { white-space: normal; }
+.afx-wrap .adm-pill { white-space: normal; }
+/* Les textes pour lecteurs d’écran (.sr-only, en absolu) restent dans la boîte qui défile. */
+.afx-table th, .afx-table td { position: relative; }

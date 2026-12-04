@@ -13,6 +13,7 @@ import Legal from './pages/Legal'
 import MentionsLegales from './pages/MentionsLegales'
 import AiPolicy from './pages/AiPolicy'
 import Contact from './pages/Contact'
+import Fonctionnalites from './pages/Fonctionnalites'
 
 /** Route → page et module source (pour retrouver ses CSS dans le manifeste de Vite). */
 export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
@@ -22,6 +23,8 @@ export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
   '/mentions-legales': { el: () => <MentionsLegales />, src: 'src/pages/MentionsLegales.tsx' },
   '/politique-ia': { el: () => <AiPolicy />, src: 'src/pages/AiPolicy.tsx' },
   '/avis': { el: () => <Contact />, src: 'src/pages/Contact.tsx' },
+  // Vue « Aujourd'hui » (celle affichée par défaut) : ce qu'un client peut faire maintenant.
+  '/fonctionnalites': { el: () => <Fonctionnalites />, src: 'src/pages/Fonctionnalites.tsx' },
 }
 
 export function render(url: string): string {

@@ -67,6 +67,8 @@ const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
 const Legal = lazyPage(() => import('./pages/Legal'))
 const MentionsLegales = lazyPage(() => import('./pages/MentionsLegales'))
 const Contact = lazyPage(() => import('./pages/Contact'))
+// Page publique « Fonctionnalités » (pré-rendue) et son pendant technique de l'administration (user story 51).
+const Fonctionnalites = lazyPage(() => import('./pages/Fonctionnalites'))
 const Settings = lazyPage(() => import('./pages/Settings'))
 const SettingsHome = lazyPage(() => import('./pages/Settings').then(m => ({ default: m.SettingsHome })))
 const Account = lazyPage(() => import('./pages/settings/Account'))
@@ -91,6 +93,7 @@ const Maintenance = lazyPage(() => import('./pages/Maintenance'))
 const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
 const AdminUsers = lazyPage(() => import('./pages/admin/Users'))
 const AdminRgpd = lazyPage(() => import('./pages/admin/Rgpd'))
+const AdminFonctionnalites = lazyPage(() => import('./pages/admin/Fonctionnalites'))
 // Proto Cut : prototype à part (src/protocut/), superadmins seulement.
 const AdminProtoCut = lazyPage(() => import('./protocut/ProtoCut'))
 const AdminProtoCutJob = lazyPage(() => import('./protocut/ProtoCutJob'))
@@ -99,7 +102,7 @@ const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
 const JourneyCallback = lazyPage(() => import('./pages/parcours/shared').then(m => ({ default: m.JourneyCallback })))
 
-const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales',
+const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites',
   ...Object.values(JOURNEY_PATHS)]
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
@@ -116,6 +119,7 @@ const TITLES: Record<string, string> = {
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
+  '/admin/fonctionnalites': 'Fonctionnalités par plateforme',
 }
 
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
@@ -151,7 +155,7 @@ function Shell() {
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname.startsWith("/promo")) return   // la landing, les pages légales et /promo posent leur titre
+    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname.startsWith("/promo")) return   // la landing, les pages légales, /fonctionnalites et /promo posent leur titre
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
@@ -216,6 +220,7 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
+        <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         {PLATFORM_IDS.map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
         <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
         <Route path="*" element={<Navigate to={JOURNEY_PATHS[journey]} replace />} />
@@ -234,6 +239,8 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
+        {/* Page publique sans appel à l'API : lisible pendant la liste d'attente et la maintenance (référencement). */}
+        <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         {mode === 'waitlist' && <Route path="/avis" element={<Contact />} />}
         {mode === 'maintenance' && !me && <Route path="/connexion" element={<Login />} />}
         {mode === 'maintenance' && !me && <Route path="/mot-de-passe-oublie" element={<Forgot />} />}
@@ -259,6 +266,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
+        <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/avis" element={<Contact />} />
         <Route path="*" element={ready ? <ToLogin /> : <Splash />} />
       </Routes>
@@ -275,6 +283,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/mentions-legales" element={<Suspense fallback={<Splash />}><MentionsLegales /></Suspense>} />
       <Route path="/cgv" element={<Suspense fallback={<Splash />}><Legal doc="sales" /></Suspense>} />
       <Route path="/politique-ia" element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
+      <Route path="/fonctionnalites" element={<Suspense fallback={<Splash />}><Fonctionnalites /></Suspense>} />
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
       <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
@@ -320,6 +329,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="beta" element={<Navigate to="/admin/utilisateurs/attente" replace />} />
           <Route path="user-stories/:id?" element={<AdminStories />} />
           <Route path="rgpd" element={<AdminRgpd />} />
+          <Route path="fonctionnalites" element={<AdminFonctionnalites />} />
           <Route path="proto-cut" element={<AdminProtoCut />} />
           <Route path="proto-cut/:id" element={<AdminProtoCutJob />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
