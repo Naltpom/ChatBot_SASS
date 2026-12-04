@@ -1,0 +1,178 @@
+// Lanceur des apps (Content, Community, Clip, Chain) : affiché seulement à partir de 2 espaces (core/apps.ts).
+// Ordinateur : l'app ouverte en haut de la barre latérale, qui ouvre le menu des apps. Téléphone : le logo de l'en-tête
+// avec une flèche, qui ouvre la feuille « Tes apps ».
+// Préférences d'ouverture (GET/PATCH /api/cm/profile/apps) : lues seulement quand le lanceur existe, pour qu'un compte
+// avec la maison seule ne fasse aucune requête de plus.
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { getAppsPrefs, patchAppsPrefs } from '../api'
+import {
+  APPS, homeCount, launcherApps, launcherCurrentApp, launcherPrunedSeen, launcherRecheckSeen, showLauncher,
+  type AppId, type AppsPrefs,
+} from '../core/apps.ts'
+import { useSession } from '../session'
+import { t } from '../i18n'
+import { BrandMark, Icon, Sheet } from './ui'
+
+type PrefsState = { user: number; prefs: AppsPrefs | null; failed: boolean }
+let state: PrefsState | null = null
+/** Personne dont la lecture est en cours ; remis à null par un enregistrement, pour ignorer une lecture plus ancienne. */
+let loading: number | null = null
+const listeners = new Set<() => void>()
+const emit = (next: PrefsState) => { state = next; listeners.forEach(l => l()) }
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
+const snapshot = () => state
+
+function loadPrefs(user: number) {
+  if (state?.user === user || loading === user) return
+  loading = user
+  getAppsPrefs()
+    .then(prefs => { if (loading === user) emit({ user, prefs, failed: false }) })
+    .catch(() => { if (loading === user) emit({ user, prefs: null, failed: true }) })
+    .finally(() => { if (loading === user) loading = null })
+}
+
+async function savePrefs(user: number | null, patch: Partial<AppsPrefs>) {
+  if (user == null) return
+  if (loading === user) loading = null
+  const cur = state?.user === user ? state.prefs : null
+  if (cur) emit({ user, prefs: { ...cur, ...patch }, failed: false })
+  try {
+    emit({ user, prefs: await patchAppsPrefs(patch), failed: false })
+  } catch (e) {
+    if (cur) emit({ user, prefs: cur, failed: false })
+    throw e
+  }
+}
+
+/** Préférences d'ouverture de la personne connectée : null tant qu'elles ne sont pas lues, et toujours null sans
+ *  lanceur. `failed` : lecture impossible, l'ouverture retombe sur la maison. */
+export function useAppsPrefs() {
+  const { me, config } = useSession()
+  const user = me?.id ?? null
+  const on = user != null && showLauncher(config?.apps)
+  const snap = useSyncExternalStore(subscribe, snapshot)
+  useEffect(() => { if (on && user != null) loadPrefs(user) }, [on, user])
+  const mine = on && snap?.user === user ? snap : null
+  return { prefs: mine?.prefs ?? null, failed: !!mine?.failed, save: (patch: Partial<AppsPrefs>) => savePrefs(user, patch) }
+}
+
+const COUNT_KEY = 'cm.apps.count'
+function readCount(user: number): number | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(COUNT_KEY) || 'null')
+    return v && v.user === user && typeof v.n === 'number' ? v.n : null
+  } catch { return null }
+}
+function writeCount(user: number, n: number) {
+  try { localStorage.setItem(COUNT_KEY, JSON.stringify({ user, n })) } catch { /* stockage indisponible */ }
+}
+
+/** Retire de `seen` une app qui n'est plus disponible : rendue plus tard, elle revient en « Nouveau » au portail.
+ *  Sans lanceur, les préférences ne sont relues qu'une fois, si cet appareil l'affichait à la session précédente. */
+export function useLauncherUpkeep() {
+  const { me, config } = useSession()
+  const apps = config?.apps
+  const user = me?.id ?? null
+  const { prefs, save } = useAppsPrefs()
+  const tried = useRef('')
+  useEffect(() => {
+    if (user == null || !config) return
+    const previous = readCount(user)
+    writeCount(user, homeCount(apps))
+    if (!launcherRecheckSeen(previous, apps)) return
+    getAppsPrefs()
+      .then(p => { const seen = launcherPrunedSeen(p, apps); if (seen) return patchAppsPrefs({ seen }) })
+      .catch(() => {})
+  }, [user, config]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const seen = prefs && launcherPrunedSeen(prefs, apps)
+    // Une seule tentative par valeur : un échec remet l'ancienne valeur et relancerait l'effet sans fin.
+    if (!seen || tried.current === seen.join()) return
+    tried.current = seen.join()
+    save({ seen }).catch(() => {})
+  }, [prefs, apps]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** Pastille d'une app : sa couleur et son icône. */
+export function AppMark({ id, size = 34 }: { id: AppId; size?: number }) {
+  return (
+    <span aria-hidden="true" style={{ width: size, height: size, borderRadius: Math.round(size * 0.3), background: APPS[id].color,
+      color: '#fff', display: 'grid', placeItems: 'center', flex: 'none' }}>
+      <Icon name={APPS[id].icon} size={Math.round(size * 0.55)} />
+    </span>
+  )
+}
+
+const ROW_RESET = { width: '100%', border: 0, background: 'none', font: 'inherit', textAlign: 'left', cursor: 'pointer' } as const
+
+function AppList({ ids, current, onPick, onClose }: { ids: AppId[]; current: AppId; onPick: (id: AppId) => void; onClose: () => void }) {
+  return (
+    <nav className="gearmenu" aria-label={t('Tes apps')}>
+      {ids.map(id => (
+        <button key={id} type="button" className="gearmenu-item" style={ROW_RESET} aria-current={id === current ? 'true' : undefined}
+                onClick={() => onPick(id)}>
+          <AppMark id={id} />
+          <span className="grow strong ellipsis">{APPS[id].name}</span>
+          {id === current && <><Icon name="check" /><span className="sr-only">{t('(ouverte)')}</span></>}
+        </button>
+      ))}
+      <Link to="/reglages/apps" className="gearmenu-item" onClick={onClose}>
+        <span className="gearmenu-ic"><Icon name="settings" size={18} /></span>
+        <span className="grow">{t('Réglages des apps')}</span>
+      </Link>
+    </nav>
+  )
+}
+
+/** `side` : haut de la barre latérale (ordinateur) ; `header` : logo de l'en-tête (téléphone). Rien sous 2 espaces. */
+export function Launcher({ variant }: { variant: 'side' | 'header' }) {
+  const { config } = useSession()
+  const apps = config?.apps
+  const { pathname } = useLocation()
+  const go = useNavigate()
+  const { save } = useAppsPrefs()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => {
+    if (!open || variant !== 'side') return
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
+  }, [open, variant])
+  if (!showLauncher(apps)) return null
+
+  const current = launcherCurrentApp(pathname, apps, 'site')
+  const pick = (id: AppId) => {
+    setOpen(false)
+    go(APPS[id].siteHome)
+    save({ last: id }).catch(() => {})
+  }
+  const list = <AppList ids={launcherApps(apps)} current={current} onPick={pick} onClose={() => setOpen(false)} />
+  const label = t('Changer d’app (ouverte : {app})', { app: APPS[current].name })
+
+  if (variant === 'header') {
+    return (
+      <>
+        <button type="button" className="btn btn-ghost row-nw" style={{ gap: 2, padding: '4px 6px', minHeight: 44 }}
+                aria-haspopup="dialog" aria-expanded={open} aria-label={label} onClick={() => setOpen(true)}>
+          <BrandMark size={28} /><Icon name="down" size={14} />
+        </button>
+        {open && <Sheet title={t('Tes apps')} onClose={() => setOpen(false)}>{list}</Sheet>}
+      </>
+    )
+  }
+  return (
+    <div ref={box} style={{ position: 'relative', marginBottom: 6 }}>
+      <button type="button" className="gearmenu-item" style={ROW_RESET} aria-haspopup="menu" aria-expanded={open}
+              aria-label={label} onClick={() => setOpen(o => !o)}>
+        <AppMark id={current} />
+        <span className="grow strong ellipsis">{APPS[current].name}</span>
+        <Icon name="down" size={14} />
+      </button>
+      {open && <div className="menu-pop" style={{ left: 0, right: 'auto', width: '100%' }}>{list}</div>}
+    </div>
+  )
+}

@@ -200,11 +200,16 @@ export default function Comments() {
   const { accounts: mine, accountsReady } = useSession()
   const { canEdit } = useRole()
   const flagsOn = useFlagsOn()
-  // ?vue=messages (notification d'un message privé) ouvre directement l'onglet Messages.
-  const [params] = useSearchParams()
+  // La vue suit ?vue= (notification d'un message privé, liens Boîte, Messages et Mot-clé de la barre) ; changer de vue
+  // met l'adresse à jour, pour que la barre montre la bonne entrée.
+  const [params, setParams] = useSearchParams()
   const vue = params.get('vue')
   const [tab, setTab] = useState<Tab>(vue === 'messages' || vue === 'keyword' ? vue : 'todo')
-  useEffect(() => { if (vue === 'messages' || vue === 'keyword') setTab(vue) }, [vue])
+  useEffect(() => { setTab(vue === 'messages' || vue === 'keyword' ? vue : 'todo') }, [vue])
+  const pickTab = (v: Tab) => {
+    setTab(v)
+    setParams(prev => { const p = new URLSearchParams(prev); if (v === 'todo') p.delete('vue'); else p.set('vue', v); return p }, { replace: true })
+  }
   const accounts = useLoad(s => getInboxAccounts(s))
   const [syncMsg, setSyncMsg] = useState('')
   const sync = async () => {
@@ -246,7 +251,7 @@ export default function Comments() {
       </div>
       {syncMsg && <Msg>{syncMsg}</Msg>}
       {accounts.data && <Notices accounts={accounts.data} />}
-      <Seg<Tab> value={tab} onChange={setTab} label={t('Vue')}
+      <Seg<Tab> value={tab} onChange={pickTab} label={t('Vue')}
            options={[['todo', t('À traiter')], ['keyword', t('Mot-clé')], ['messages', t('Messages')]]} />
       {tab === 'todo' && <Todo canEdit={canEdit} total={accounts.data ? accounts.data.reduce((n, a) => n + (a.new || 0), 0) : null} onRead={accounts.reload} />}
       {tab === 'keyword' && <KeywordRules canEdit={canEdit} />}
