@@ -10,7 +10,7 @@ export { ApiError, type Page }
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
 import type { AccountStatus, CalendarExtra, GroupColor, Platform } from '../core/types.ts'
-import type { CommentAgent } from '../core/references.ts'
+import { REF_VALUES_PATH, refSlotsPath, type CommentAgent, type RefSlots, type RefSlotsQuery, type RefValueItem, type RefValueResult } from '../core/references.ts'
 import type { Forecast } from '../core/forecast.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
 import { profileAppsPath } from '../core/api-paths.ts'
@@ -165,7 +165,7 @@ export interface Config {
   /** Chiffres que l'API relève pour chaque plateforme (comme GET /stats → metrics) ; absent : ceux du registre. */
   stats_metrics?: Partial<Record<Platform, Metric[]>>
   /** Fonctions ouvertes à la personne ; ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs). */
-  features?: { flags?: boolean; ig_trials_unlimited?: boolean }
+  features?: { flags?: boolean; ig_trials_unlimited?: boolean; references?: boolean }
   /** Apps de cm ouvertes à la personne ; absent (API sans lanceur) : la maison seule. */
   apps?: AppsConfig
 }
@@ -520,6 +520,10 @@ export const updateKeywordRule = (org: number | null, id: number, body: Partial<
   send<KeywordRule>('PATCH', `/api/cm/inbox/keyword-rules/${id}${q(org)}`, body)
 export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/inbox/keyword-rules/${id}${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
+export const getRefSlots = (org: number | null, query: RefSlotsQuery) => call<RefSlots>(refSlotsPath({ ...query, org_id: org }))
+/** Une liste vide n'est pas envoyée : le serveur la refuse (422). */
+export const putRefValues = async (org: number | null, items: RefValueItem[]): Promise<RefValueResult[]> =>
+  items.length ? send<RefValueResult[]>('PUT', REF_VALUES_PATH, { org_id: org, items }) : []
 /** Messages privés : Instagram (par défaut) ou Messenger d'une Page Facebook (capacité `dm` du registre partagé). */
 export type DmPlatform = PlatformWith<'dm'>
 /** Messages d'Instagram par défaut : valeur par défaut du paramètre `platform` de l'API des messages, pas une règle
