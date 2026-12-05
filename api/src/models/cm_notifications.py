@@ -2,7 +2,8 @@
 
 - `CmNotification` : une notification pour une personne (types : services/cm_notif_catalog.py ; `kind` garde les
   valeurs lues par les apps déjà installées, `data.pref` donne le type exact). Même texte que la notification du
-  téléphone. Lue ou non. Effacée après 30 jours (services/cm_push.py).
+  téléphone. Lue ou non. Effacée après 30 jours (services/cm_push.py). Regroupée par `group_key`, fermée
+  `resolved` | `expired` (`closed_at`, `closed_state`).
 - `CmWebPushSubscription` : un navigateur qui accepte les notifications (même onglet fermé), avec « Recevoir
   ici » (`enabled`) ; les réglages par type sont ceux de la personne (services/cm_notif_prefs.py).
 """

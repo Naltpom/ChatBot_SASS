@@ -24,7 +24,7 @@ from src.services.cm_notif_prefs import PersonPrefs, PrefsError, account_types, 
 
 from test_cm import _ig_api, _ig_routine, cmenv  # noqa: F401  (fixture)
 from test_cm_notifications import FCM, _browser_keys, vapid  # noqa: F401  (fixture)
-from test_tiktok import Client, _org, _user
+from test_tiktok import Client, _org, _shared_group, _user
 from test_tiktok import _account as _tt_account
 
 PHONE = "ExponentPushToken[aaaaaaaaaaaa]"
@@ -539,6 +539,97 @@ async def test_notify_person_failure_keeps_caller_changes(pg_session, cmenv, mai
     db.expunge_all()
     assert (await db.get(CmProfile, a.id)).perso_name == "Chez moi"
     assert (await db.execute(select(CmNotification))).scalars().all() == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_explicit_link_goes_to_the_email(pg_session, cmenv, mails):
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    await db.commit()
+    await cm_push.notify_person(db, a.id, "keyword_blocked", title="SHEET", body="Lien manquant",
+                                data={"link": "/videos/12"}, ref="kw-12")
+    await cm_push.notify_person(db, a.id, "keyword_blocked", title="AUTRE", body="Refus", link="/videos/13", ref="kw-13")
+    base = settings.CM_URL.rstrip("/")
+    assert [m["subject"] for m in mails] == ["SHEET", "AUTRE"]
+    assert f"{base}/videos/12" in mails[0]["text"] and f"{base}/videos/13" in mails[1]["text"]
+    rows = (await db.execute(select(CmNotification).order_by(CmNotification.id))).scalars().all()
+    assert [r.data["link"] for r in rows] == ["/videos/12", "/videos/13"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_failed_and_reconnect_email_links_unchanged(pg_session, cmenv, mails):
+    """Sans lien donné par l'appelant, l'e-mail garde sa page, différente de celle de la cloche."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    acc = await _tt_account(db, owner=a, open_id="oid-1")
+    broken = await _tt_account(db, owner=a, open_id="oid-2")
+    await _post(db, a, acc, "FAILED", error_message="Refusée.")
+    broken.needs_reconnect = True
+    await db.commit()
+    await cm_push.collect(db)
+    base = settings.CM_URL.rstrip("/")
+    by_subject = {m["subject"]: m["text"] for m in mails}
+    assert set(by_subject) == {"Échec sur TikTok", "TikTok à reconnecter"}
+    assert f"{base}/planning" in by_subject["Échec sur TikTok"]
+    assert f"{base}/comptes?compte=tiktok:{broken.id}" in by_subject["TikTok à reconnecter"]
+    assert "reconnect=" not in by_subject["TikTok à reconnecter"]
+    rows = {r.kind: r for r in (await db.execute(select(CmNotification))).scalars()}
+    assert rows["failed"].data["link"] == "/planning"
+    assert rows["reconnect"].data["link"].startswith(f"/comptes?reconnect=tiktok:{broken.id}")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_notify_account_follows_audience_prefs_and_account_mode(pg_session, cmenv, vapid, mails):
+    """Les personnes qui voient le compte, chacune selon ses réglages ; une seule fois par groupe ouvert ; rien pour
+    un compte Instagram en mode routine (le type n'en vient pas)."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    b = await _user(db, "b@t.dev")
+    outsider = await _user(db, "o@t.dev")
+    acc = await _ig_api(db, a)
+    routine = await _ig_routine(db, owner=a, username="routine")
+    await _shared_group(db, a, b, acc, routine)
+    db.add(CmProfile(user_id=b.id, notif_accounts={f"instagram:{acc.id}": {"mode": "custom", "off": ["keyword_blocked"]}}))
+    other_phone = "ExponentPushToken[bbbbbbbbbbbb]"
+    for user, token, name in ((a, PHONE, "a"), (b, other_phone, "b"), (outsider, "ExponentPushToken[cccccccccccc]", "o")):
+        db.add(CmMobileDevice(user_id=user.id, token_hash=secrets.token_hex(32), push_token=token))
+        _, keys, _ = _browser_keys()
+        db.add(CmWebPushSubscription(user_id=user.id, endpoint=FCM + name, p256dh=keys["p256dh"], auth=keys["auth"],
+                                     created_at=utcnow()))
+    await db.commit()
+    expo = []
+
+    def handler(request: httpx.Request):
+        body = json.loads(request.content)
+        expo.extend(body)
+        return httpx.Response(200, json={"data": [{"status": "ok"} for _ in body]})
+    cm_push._transport = httpx.MockTransport(handler)
+    try:
+        sent = []
+        for _ in range(2):
+            sent.append(await cm_push.notify_account(
+                db, "instagram", acc, "keyword_blocked", title="SHEET", body="Lien manquant",
+                data={"post_id": 5}, link="/videos/5", group_key="keyword_blocked:post:5:missing"))
+        assert await cm_push.notify_account(db, "instagram", routine, "keyword_blocked", title="SHEET", body="x",
+                                            group_key="keyword_blocked:post:6:missing") == 0
+    finally:
+        cm_push._transport = None
+    assert sent == [1, 0] and [(m["to"], m["title"]) for m in expo] == [(PHONE, "SHEET")]
+    assert expo[0]["data"] == {"type": "keyword_blocked", "post_id": 5}
+    assert [(m["endpoint"], m["payload"]["url"], m["payload"]["tag"]) for m in vapid.sent] == [
+        (FCM + "a", "/videos/5", "keyword_blocked:post:5:missing")]
+    assert [m["to"] for m in mails] == [["a@t.dev"]] and f"{settings.CM_URL.rstrip('/')}/videos/5" in mails[0]["text"]
+    rows = (await db.execute(select(CmNotification).order_by(CmNotification.user_id))).scalars().all()
+    # La cloche garde tout (b : hors pastille) ; jamais l'inconnu, jamais le compte en mode routine.
+    assert [(r.user_id, r.group_key) for r in rows] == [(a.id, "keyword_blocked:post:5:missing"),
+                                                       (b.id, "keyword_blocked:post:5:missing")]
+    assert rows[0].data["platform"] == "instagram" and rows[0].data["account_id"] == acc.id
+    async with Client(db) as c:
+        r = (await c.as_(b).get("/api/cm/notifications")).json()
+    assert r["unread"] == 0 and r["items"][0]["muted"] is True
 
 
 @pytest.mark.real_db

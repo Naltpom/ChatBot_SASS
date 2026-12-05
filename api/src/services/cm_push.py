@@ -8,6 +8,8 @@ Lit ce qui vient de se passer (15 dernières minutes) sans toucher au code de pu
 - brouillons préparés depuis le Drive → « Nouvelles vidéos à valider » ;
 - stockage Drive à 90 % / 100 %, compte à reconnecter, nouvelles permissions à accorder.
 Chaque événement est réservé dans `cm_push_events` (clé unique) avant l'envoi : jamais deux fois.
+Clé de groupe (`group_key`, une par vidéo et par cause) : une seule ligne ouverte par personne et par groupe ;
+`close_group` la ferme pour toutes les personnes (`resolved` ou `expired`).
 Destinataires : les personnes qui voient le compte (son propriétaire, et les personnes à qui un groupe qui le
 contient est partagé, selon leur périmètre cm).
 
@@ -24,10 +26,10 @@ import logging
 import time
 import zlib
 from datetime import timedelta
-from typing import Callable, Iterable, Optional
+from typing import Awaitable, Callable, Iterable, Optional
 
 import httpx
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -329,16 +331,20 @@ class _Fanout:
 
     def add(self, uids: Iterable[int], *, key: str, title, body, data: dict, bell_data: dict,
             phone: bool, bell: bool, platform: Optional[str] = None, account_id: Optional[int] = None,
-            tag: Optional[str] = None, group: Optional[str] = None, email: bool = True) -> None:
+            tag: Optional[str] = None, group: Optional[str] = None, email: bool = True,
+            group_key: Optional[str] = None) -> None:
         """`key` : type du catalogue ; `title` et `body` en français, ou fonctions de la langue (texte composé).
         `group` : ce qui distingue deux e-mails du même type (défaut : le compte). `email=False` : l'appelant
-        envoie lui-même son e-mail (invitation : texte complet de services/cm_share.py)."""
+        envoie lui-même son e-mail (invitation : texte complet de services/cm_share.py). `bell_data.link` donné
+        par l'appelant : page de la cloche, du navigateur et de l'e-mail ; sinon l'e-mail garde `_email_link`.
+        `group_key` : rien de plus pour une personne qui a encore une ligne ouverte de ce groupe."""
         if phone or bell:
             kind = catalog.TYPES[key].bell_kind
             self.events.append({"uids": list(uids), "key": key, "kind": kind, "title": title, "body": body,
                                 "data": data, "phone": phone, "bell": bell, "platform": platform,
                                 "account_id": account_id, "tag": tag or kind,
                                 "bell_data": {**bell_data, "pref": key, "link": bell_data.get("link") or _link(kind, bell_data)},
+                                "email_link": bell_data.get("link"), "group_key": group_key,
                                 "group": group or (f"{platform}:{account_id}" if platform else ""), "email": email})
 
     def comment(self, c, uids: Iterable[int], phone: bool, bell: bool) -> None:
@@ -354,15 +360,29 @@ class _Fanout:
                                      "kind": data.get("kind"), "pref": data.get("pref"),
                                      "platform": data.get("platform")}})
 
-    def _bell(self, uid: int, kind: str, title: str, body: str, data: dict) -> None:
+    def _bell(self, uid: int, kind: str, title: str, body: str, data: dict, group_key: Optional[str] = None) -> None:
         self.db.add(CmNotification(user_id=uid, kind=kind, title=_short(title, 200), body=body, data=data,
-                                   created_at=utcnow()))
+                                   created_at=utcnow(), group_key=group_key))
+
+    async def _open_groups(self, uids: set[int]) -> set[tuple[int, str]]:
+        """(personne, clé de groupe) qui ont déjà une ligne ouverte, pour les clés des événements à envoyer."""
+        keys = {e["group_key"] for e in self.events if e["group_key"]}
+        if not keys or not uids:
+            return set()
+        # Deux émissions simultanées d'une même clé ne créent qu'une ligne ouverte : la seconde attend la validation.
+        for k in sorted(keys):
+            await self.db.execute(select(func.pg_advisory_xact_lock(func.hashtext(k))))
+        rows = (await self.db.execute(select(CmNotification.user_id, CmNotification.group_key).where(
+            CmNotification.group_key.in_(keys), CmNotification.closed_at.is_(None),
+            CmNotification.user_id.in_(uids)))).all()
+        return {(uid, key) for uid, key in rows}
 
     async def finish(self) -> None:
         uids: set[int] = set(self.bell_comments) | set(self.phone_comments)
         for e in self.events:
             uids.update(e["uids"])
         people = await cm_notif_prefs.people(self.db, uids, self.levels)
+        open_groups = await self._open_groups(uids)
         now = utcnow()
         alerts: list[cm_notif_email.Alert] = []
         cache: dict[tuple[int, Optional[str]], tuple[str, str]] = {}
@@ -377,6 +397,8 @@ class _Fanout:
             key, t = e["key"], catalog.TYPES[e["key"]]
             where = (e["platform"], e["account_id"])
             for uid in e["uids"]:
+                if e["group_key"] and (uid, e["group_key"]) in open_groups:
+                    continue
                 person = people[uid]
                 prefs = person.prefs
                 if e["phone"] and not (t.quiet_when_on_site and person.on_site(now)) and prefs.wants(key, "phone", *where):
@@ -388,13 +410,15 @@ class _Fanout:
                     continue
                 title, body = text(i, e, person.lang())
                 data = {**e["bell_data"], "kind": e["kind"]}
-                self._bell(uid, e["kind"], title, body, data)
+                self._bell(uid, e["kind"], title, body, data, e["group_key"])
+                if e["group_key"]:
+                    open_groups.add((uid, e["group_key"]))
                 if prefs.wants(key, "web", *where):
                     for s in self.subs_by_user.get(uid, []):
                         self._web(s, *text(i, e, person.lang(s.locale)), data, e["tag"])
                 if t.email and e["email"] and prefs.wants(key, "email", *where):
                     alerts.append(cm_notif_email.Alert(uid, key, e["group"], title, body,
-                                                       _email_link(key, *where)))
+                                                       e["email_link"] or _email_link(key, *where)))
         for uid, items in self.phone_comments.items():
             person = people[uid]
             mine = [c for c in items if person.prefs.wants("comments", "phone", c.platform, c.account_id)]
@@ -614,26 +638,58 @@ async def _drafts_ready(db: AsyncSession, fan: _Fanout, audience: _Audience, sin
 
 async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body, data: Optional[dict] = None,
                         link: Optional[str] = None, ref: Optional[str] = None, ref_id: Optional[int] = None,
-                        email: bool = True) -> int:
+                        email: bool = True, group_key: Optional[str] = None) -> int:
     """Événement propre à une personne (« Nouvelle connexion »…), envoyé tout de suite selon ses réglages :
     cloche, téléphones, navigateurs et e-mail (si le type en a un). `title` / `body` : français (traduits par
     src/i18n) ou fonctions de la langue. `ref` : identifiant de l'événement (jamais envoyé deux fois, et un
     seul e-mail par `ref` dans la fenêtre du type). `ref_id` : identifiant entier unique de l'événement pour ce
     type (id de la session pour `new_login`), réservé tel quel au lieu d'un CRC de `ref` : deux personnes ne se
     volent jamais leur alerte par collision. `email=False` : pas d'e-mail d'alerte (l'appelant envoie le
-    sien selon `wants(key, "email")`). Rend le nombre de téléphones servis. Ne lève jamais.
+    sien selon `wants(key, "email")`). `link` (ou `data.link`) : page ouverte depuis la cloche, le navigateur et
+    l'e-mail. `group_key` : rien de plus tant que la personne a une ligne ouverte de ce groupe. Rend le nombre de
+    téléphones servis. Ne lève jamais.
     Valide (commit) la session `db` : ce que l'appelant y a ajouté part avec ; en cas d'erreur, seul ce que cette
     fonction a écrit est annulé (point de sauvegarde), jamais les changements de l'appelant. Appels réseau (Expo,
     navigateurs) faits ici : depuis une requête, préférer une tâche de fond si la latence compte."""
+    async def emit() -> _Fanout:
+        fan = await _Fanout.load(db, user_ids=[user_id])
+        rid = ref_id if ref_id is not None else (_crc(f"{user_id}:{ref}") if ref else None)
+        phone, bell = (await fan.reserve(key, rid)) if rid is not None else (bool(fan.devices), True)
+        payload = {"type": key, **(data or {})}
+        fan.add([user_id], key=key, title=title, body=body, data=payload,
+                bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=ref or "",
+                email=email, group_key=group_key)
+        return fan
+    return await _deliver(db, key, emit)
+
+
+async def notify_account(db: AsyncSession, platform: str, account, key: str, *, title, body,
+                         data: Optional[dict] = None, link: Optional[str] = None,
+                         group_key: Optional[str] = None) -> int:
+    """Événement d'un compte (`account` : ligne du modèle de `platform`), envoyé tout de suite aux personnes qui
+    le voient, selon les réglages de chacune (type, canal, exception du compte) : cloche, téléphones, navigateurs
+    et e-mail (si le type en a un). Rien si le type ne vient pas de ce compte (plateforme, mode Instagram).
+    `title`, `body`, `link`, `group_key`, valeur rendue et validation de la session : comme `notify_person`."""
+    t, adapter = catalog.TYPES.get(key), platforms.find(platform)
+    if t is None or adapter is None or not t.applies(platform, adapter.notif_mode(account)):
+        return 0
+
+    async def emit() -> _Fanout:
+        uids = await _Audience(db).users(account, platform, account.id)
+        fan = await _Fanout.load(db, user_ids=uids)
+        payload = {"type": key, **(data or {})}
+        fan.add(uids, key=key, title=title, body=body, data=payload,
+                bell_data={**payload, "platform": platform, "account_id": account.id, **({"link": link} if link else {})},
+                phone=bool(fan.devices), bell=True, platform=platform, account_id=account.id, tag=group_key,
+                group_key=group_key)
+        return fan
+    return await _deliver(db, key, emit)
+
+
+async def _deliver(db: AsyncSession, key: str, emit: Callable[[], Awaitable[_Fanout]]) -> int:
     try:
         async with db.begin_nested():
-            fan = await _Fanout.load(db, user_ids=[user_id])
-            rid = ref_id if ref_id is not None else (_crc(f"{user_id}:{ref}") if ref else None)
-            phone, bell = (await fan.reserve(key, rid)) if rid is not None else (bool(fan.devices), True)
-            payload = {"type": key, **(data or {})}
-            fan.add([user_id], key=key, title=title, body=body, data=payload,
-                    bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=ref or "",
-                    email=email)
+            fan = await emit()
             await fan.finish()
     except Exception:
         logger.exception("cm notifications : %s en échec", key)
@@ -654,6 +710,22 @@ async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body
     except Exception:
         logger.exception("cm notifications : envoi de %s en échec", key)
         return 0
+
+
+CLOSED_STATES = ("resolved", "expired")
+
+
+async def close_group(db: AsyncSession, group_key: str, state: str) -> int:
+    """Ferme (`resolved` ou `expired`) les lignes encore ouvertes de ce groupe, pour toutes les personnes ; une ligne
+    déjà fermée garde sa date. Rend le nombre de lignes fermées. Ne valide pas la session : à l'appelant."""
+    if state not in CLOSED_STATES:
+        raise ValueError(f"état de fermeture inconnu : {state}")
+    if not group_key:
+        raise ValueError("clé de groupe vide")
+    res = await db.execute(update(CmNotification).where(
+        CmNotification.group_key == group_key, CmNotification.closed_at.is_(None))
+        .values(closed_at=utcnow(), closed_state=state))
+    return res.rowcount
 
 
 async def send(db: AsyncSession, messages: list[dict]) -> int:
