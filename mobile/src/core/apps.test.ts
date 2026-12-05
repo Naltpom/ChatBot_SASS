@@ -160,7 +160,7 @@ test('clip et chain retirés puis rendus : portail « Nouveau » une fois', () =
   assert.equal(launcherRecheckSeen(homeCount(admin), member), false)
   const pruned = launcherPrunedSeen(seen, member)
   assert.deepEqual(pruned, ['content', 'community'])
-  const after = prefs({ seen: pruned! })
+  const after = prefs({ seen: pruned })
   assert.equal(launcherPrunedSeen(after, member), null)
   // Rendus : portail avec les deux apps en « Nouveau », sauf si `portal_new` est faux.
   assert.equal(showPortal(after, admin), true)

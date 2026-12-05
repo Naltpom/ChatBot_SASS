@@ -87,7 +87,8 @@ test('une seule rubrique de Clip active ; un projet ouvert allume Projets', () =
 })
 
 test('Brouillons actif sur la liste et sur un brouillon ouvert', () => {
-  const drafts = mainNav('content', false).side.find(i => i.drafts)!
+  const drafts = mainNav('content', false).side.find(i => i.drafts)
+  assert.ok(drafts)
   assert.ok(drafts.on('/brouillons', ''))
   assert.ok(drafts.on('/brouillon/7', ''))
   assert.ok(!drafts.on('/planning', ''))
