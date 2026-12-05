@@ -3,7 +3,7 @@
 // légende à copier, retouche des bornes / accroche / style / cadrage puis nouveau rendu), clip choisi à la main dans
 // la transcription, nouvelle sélection avec une autre consigne.
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { confirmDialog } from '../components/confirm'
 import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { BackTo, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
@@ -11,13 +11,16 @@ import * as api from './api'
 import type { Clip, Job, Layout, Options, Segment, Style } from './api'
 import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, originLabel, postText, scoreTone } from '../core/clip.ts'
 import {
-  CLIP_MAX_SEC, CLIP_MIN_SEC, STATUS_PILL, canEdit as canEditJob, editLimit, isStudio, jobPollActive, manualClip, rangePick,
-  segInClip, segmentSpan, stepperClamp,
+  CLIP_MAX_SEC, CLIP_MIN_SEC, STATUS_PILL, canEdit as canEditJob, editLimit, isStudio, jobPollActive, manualClip, publicationLine,
+  publicationPill, publicationShown, rangePick, segInClip, segmentSpan, stepperClamp,
 } from '../core/clip-jobs.ts'
 import { DEFAULT_PLACEMENT } from '../core/clip-editor.ts'
 import { CostCard, Heatmap, OptionsForm, ScheduleButton, SourceCard, StylePreview, usePoll } from './parts'
 import Editor from './Editor'
 import './protocut.css'
+
+const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 export default function ProtoCutJob() {
   const { id = '' } = useParams()
@@ -140,6 +143,9 @@ function ClipCard({ job, clip, rank, locked, onEdit, onDelete }: { job: Job; cli
   const [copied, setCopied] = useState(false)
   const done = clip.status === 'done'
   const v = clip.rendered_at
+  const pub = publicationShown(clip) ? clip.publication : undefined
+  const pill = pub && publicationPill(pub)
+  const line = publicationLine(pub)
   const copy = async () => {
     try { await navigator.clipboard.writeText(postText(clip.caption, clip.hashtags)); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { /* refusé */ }
   }
@@ -160,6 +166,13 @@ function ClipCard({ job, clip, rank, locked, onEdit, onDelete }: { job: Job; cli
           {clip.score != null && <Pill tone={scoreTone(clip.score)}>{clip.score}/100</Pill>}
         </div>
         <span className="tiny muted">{fmtTime(clip.start)} → {fmtTime(clip.end)} · {Math.round(clip.end - clip.start)} s · {STYLE_LABEL[clip.style || 'karaoke']} · {LAYOUT_LABEL[clip.layout || 'auto']}{clip.size ? ` · ${fmtSize(clip.size)}` : ''}</span>
+        {pill && <span className="row"><Pill tone={pill.tone} dot>{fill(pill.text, pill.vars)}</Pill></span>}
+        {line && (
+          <span className="row" style={{ gap: 6 }}>
+            <span className={`tiny ${line.tone === 'danger' ? 'status-danger' : 'muted'}`}>{fill(line.text, { ...line.vars, date: line.at ? fmtWhen(line.at) : '' })}</span>
+            <Link to="/planning" className="tiny">Planning</Link>
+          </span>
+        )}
         {clip.hook && <span className="small">« {clip.hook} »</span>}
         {clip.reason && <span className="small muted">{clip.reason}</span>}
         {(clip.caption || clip.hashtags.length > 0) && (
