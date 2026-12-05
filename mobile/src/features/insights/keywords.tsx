@@ -1,4 +1,4 @@
-// Onglet Commentaires → Mot-clé : réponses automatiques par mot-clé (comme cm/src/components/KeywordRules.tsx).
+// Onglet Mots‑clés de Community Manager : réponses automatiques par mot-clé (comme cm/src/components/KeywordRules.tsx).
 // Une règle = des mots (BETA, bêta…), des variantes du message privé et des réponses publiques (conversation déjà
 // ouverte / premier contact), tirées au hasard ; les comptes et groupes visés (toujours choisis) ; « Auto ».
 // Accès partagé sans la permission « Peut modifier les mots-clés » : lecture seule (rule.can_edit).

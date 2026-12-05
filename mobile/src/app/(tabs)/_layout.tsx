@@ -4,7 +4,7 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs'
 import { useEffect } from 'react'
 import { PageTitle, HeaderActions } from '../../ui/ScopeBar'
 import { AppTabBar } from '../../ui/AppTabBar'
-import { activeHref, appBar, reachableTabs, SCOPED_TABS, type TabName } from '../../lib/nav-logic'
+import { activeHref, appBar, barApp, reachableTabs, SCOPED_TABS, type TabName } from '../../lib/nav-logic'
 import { useTheme } from '../../ui/theme'
 import { useRole, useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
@@ -26,8 +26,8 @@ function Bar({ state, insets }: BottomTabBarProps) {
   const unread = useUnread()
   const opened = useOpenedApp()
   const route = state.routes[state.index]
-  const app = launcherCurrentApp(`/${route.name}`, config?.apps, 'app', opened)
-  useEffect(() => { rememberOpenedApp(app) }, [app])
+  const { app, remember } = barApp(route.name, config, opened)
+  useEffect(() => { if (remember && app !== opened) rememberOpenedApp(app) }, [app, opened, remember])
   const entries = appBar(app, BAR_OPTS)
   return (
     <AppTabBar entries={entries} active={activeHref(entries, route.name, route.params)} counts={{ drafts, unread }} canEdit={canEdit}
@@ -47,7 +47,7 @@ export default function TabsLayout() {
   const href = (name: TabName) => (!reachable || reachable.includes(name) ? undefined : null)
   return (
     // Un seul navigateur pour toutes les apps (une seule conversation de l'Assistant) ; le retour d'Android quitte
-    // l'app au lieu de rouvrir l'onglet, donc l'app, d'avant.
+    // l'app sans rouvrir l'onglet précédent, donc l'app précédente.
     <Tabs backBehavior="none" tabBar={props => <Bar {...props} />} screenOptions={({ route }) => ({
       headerStyle: { backgroundColor: c.bg }, headerShadowVisible: false, headerTitleAlign: 'left',
       headerLeft: launcher ? () => <Launcher current={launcherCurrentApp(`/${route.name}`, apps, 'app', opened)} /> : undefined,

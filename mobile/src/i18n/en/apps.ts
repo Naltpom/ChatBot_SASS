@@ -28,6 +28,12 @@ const EN: Record<string, string> = {
   'Une action : répondre, prévenir quelqu’un, programmer une publication…': 'An action: reply, notify someone, schedule a post…',
   'Mots‑clés': 'Keywords',
   '{onglet}, {n} non lus': '{onglet}, {n} unread',
-  '{onglet}, {n} à valider': '{onglet}, {n} to review',
+  '{onglet}, 1 non lu': '{onglet}, 1 unread',
+  '{onglet}, {n} en attente': '{onglet}, {n} pending',
+  '{app}. Changer d’app. 1 non lu dans {community}': '{app}. Switch app. 1 unread in {community}',
+  '{app}. Changer d’app. {n} non lus dans {community}': '{app}. Switch app. {n} unread in {community}',
+  '{app}. {usage}. 1 non lu': '{app}. {usage}. 1 unread',
+  '{app}. {usage}. {n} non lus': '{app}. {usage}. {n} unread',
+  '{app}. {usage}': '{app}. {usage}',
 }
 export default EN

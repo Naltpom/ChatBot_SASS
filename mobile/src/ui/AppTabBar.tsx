@@ -1,7 +1,7 @@
 // Barre du bas commune aux apps : les entrées de `appBar` (lib/nav-logic.ts) pour l'app ouverte, avec leur pastille
-// (vidéos à valider, commentaires non lus) ; l'entrée « Planifier » est le bouton « + », absent en lecture seule.
+// (brouillons en attente, commentaires non lus) ; l'entrée « Planifier » est le bouton « + », absent en lecture seule.
 import { Pressable, StyleSheet, View } from 'react-native'
-import type { BarEntry } from '../lib/nav-logic'
+import { tabA11y, type BarEntry } from '../lib/nav-logic'
 import { t } from '../lib/i18n'
 import { Icon, Txt } from './kit'
 import { useTheme } from './theme'
@@ -16,7 +16,8 @@ export interface AppTabBarProps {
   onOpen: (entry: BarEntry) => void
 }
 
-const countText = (n: number) => (n > 99 ? '99+' : String(n))
+/** Nombre d'une pastille, plafonné à « 99+ ». */
+export const countText = (n: number) => (n > 99 ? '99+' : String(n))
 
 export function AppTabBar({ entries, active, counts, canEdit, bottomInset, onOpen }: AppTabBarProps) {
   const { c } = useTheme()
@@ -39,8 +40,8 @@ export function AppTabBar({ entries, active, counts, canEdit, bottomInset, onOpe
         const color = on ? c.primary : c.muted
         const label = t(e.label)
         const n = (e.badge && counts[e.badge]) || 0
-        const a11y = n <= 0 ? label
-          : e.badge === 'unread' ? t('{onglet}, {n} non lus', { onglet: label, n }) : t('{onglet}, {n} à valider', { onglet: label, n })
+        const phrase = tabA11y(label, e.badge, n)
+        const a11y = phrase ? t(phrase.key, phrase.vars) : label
         return (
           <Pressable key={e.href} onPress={() => onOpen(e)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={a11y}
             style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, opacity: pressed ? 0.6 : 1 })}>

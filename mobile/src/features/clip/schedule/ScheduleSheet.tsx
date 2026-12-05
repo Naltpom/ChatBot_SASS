@@ -13,6 +13,7 @@ import { coverage, dayKey, type Clip } from '../../../core/clip.ts'
 import { creatorInfo, getAccounts, getPosts, PLATFORM_LABEL, type Account } from '../../../lib/api'
 import { fmtDuration, fmtSize } from '../../../lib/format'
 import { locale, t } from '../../../lib/i18n'
+import { openHref } from '../../../lib/nav-logic'
 import { APP_PLATFORMS, type CreatorState, type Opts } from '../../../lib/platforms'
 import { composerUi } from '../../../lib/platforms-ui'
 import { useSession } from '../../../lib/session'
@@ -153,7 +154,7 @@ export function ScheduleSheet({ visible, job, clips, onClose, onJob }: ScheduleS
       <Sheet visible={visible} title={t('Clips programmés')} onClose={onClose}
         footer={(
           <View style={{ gap: space.sm }}>
-            <Button kind="primary" icon="calendar" title={t('Voir le planning')} onPress={() => { onClose(); router.push('/') }} />
+            <Button kind="primary" icon="calendar" title={t('Voir le planning')} onPress={() => { onClose(); openHref(router, '/', false) }} />
             <Button title={t('Fermer')} onPress={onClose} />
           </View>
         )}>

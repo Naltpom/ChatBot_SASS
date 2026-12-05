@@ -1,22 +1,22 @@
 // En-tête des pages (même rangement que le site) : le titre de la page, avec sous lui la puce « Afficher : … »
-// (Tous, un ou plusieurs groupes, un seul compte) seulement sur Planning, Stats, Commentaires et À valider ; à
-// droite la cloche (Activité) et l'avatar, qui ouvre la feuille « Moi » (Mes réseaux, Partage, Podcasts, Brouillons,
-// Réglages, Aide et avis ; Bibliothèque seulement si elle n'est pas dans la barre du bas).
+// (Tous, un ou plusieurs groupes, un seul compte) seulement sur les onglets de SCOPED_TABS ; à droite la cloche
+// (Activité) et l'avatar, qui ouvre la feuille « Moi » (réseaux, partage, réglages, aide, et Bibliothèque quand
+// Content est disponible).
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { acceptInvitation, declineInvitation, PLATFORM_LABEL, type Invitation } from '../lib/api'
 import { listTools, SECTION_PAGE } from '../features/accounts/logic'
 import { FEATURES } from '../lib/features'
-import { avatarBadge, BADGE_KEYS, type Waiting } from '../lib/nav-logic'
-import { assistantAvailable } from '../lib/assistant'
+import { avatarBadge, BADGE_KEYS, meItems, type MeWait, type Waiting } from '../lib/nav-logic'
 import { useCounters } from '../lib/counters'
 import { groupToken, useSession } from '../lib/session'
-import { Avatar, Button, Card, Chip, Icon, IconButton, Label, Row, SearchField, Sheet, Txt, type IconName } from './kit'
+import { Avatar, Button, Card, Chip, Icon, IconButton, Label, Row, SearchField, Sheet, Txt } from './kit'
 import { space, useTheme } from './theme'
 import { showDialog } from './dialog'
 import { t } from '../lib/i18n'
 import { GroupAvatar, GroupAvatarOf } from './GroupAvatar'
+import { launcherHas } from '../core/apps.ts'
 
 /** Texte de la sélection : « Tous », nom du groupe, « 3 groupes », nom du compte. */
 function useSelLabel(): string {
@@ -55,28 +55,16 @@ export function PageTitle({ title, scoped }: { title: string; scoped?: boolean }
   )
 }
 
-/** Feuille « Moi » : ce qui n'est pas dans la barre du bas (Bibliothèque y est quand l'assistant n'est pas
- *  proposé : elle n'est alors pas répétée ici). Mêmes libellés que le site. */
-const ME: { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }[] = [
-  { to: '/accounts', label: 'Mes réseaux', icon: 'users', wait: 'reconnect' },
-  { to: '/people', label: 'Partage', icon: 'share', wait: 'invitations' },
-  { to: '/podcasts', label: 'Podcasts', icon: 'mic' },
-  ...(assistantAvailable ? [{ to: '/library', label: 'Bibliothèque', icon: 'folder' as IconName }] : []),
-  { to: '/drafts', label: 'Brouillons', icon: 'clock', wait: 'drafts' },
-  { to: '/settings', label: 'Réglages', icon: 'settings' },
-  ...(FEATURES.whatsNew ? [{ to: '/whats-new', label: 'Quoi de neuf', icon: 'star' as IconName, wait: 'news' as const }] : []),
-  { to: '/settings/help', label: 'Aide et avis', icon: 'info' },
-]
-const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))
+const waitLabel = (k: MeWait, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))
   : k === 'reconnect' ? (n > 1 ? t('{n} comptes à reconnecter', { n }) : t('{n} compte à reconnecter', { n }))
-  : k === 'news' ? (n > 1 ? t('{n} nouveautés', { n }) : t('{n} nouveauté', { n }))
-  : (n > 1 ? t('{n} brouillons', { n }) : t('{n} brouillon', { n }))
+  : (n > 1 ? t('{n} nouveautés', { n }) : t('{n} nouveauté', { n }))
 
 export function HeaderActions() {
   const router = useRouter()
   const { c } = useTheme()
-  const { me, invitations, accounts } = useSession()
+  const { me, invitations, accounts, config } = useSession()
   const [open, setOpen] = useState(false)
+  const items = meItems(launcherHas(config?.apps, 'content'), FEATURES.whatsNew)
   const go = (to: string) => { setOpen(false); router.push(to as never) }
   // Pastille de la cloche, vidéos à valider, nouveautés : un seul relevé pour toute l'app (lib/counters.tsx).
   const { unread, drafts, news } = useCounters()
@@ -109,7 +97,7 @@ export function HeaderActions() {
       </Pressable>
       <Sheet visible={open} title={t('Moi')} onClose={() => setOpen(false)}>
         <View style={{ gap: 2 }}>
-          {ME.map(it => {
+          {items.map(it => {
             const n = it.wait ? waiting[it.wait] : 0
             const sub = it.wait && n > 0 ? waitLabel(it.wait, n) : it.hint ? t(it.hint) : null
             return (

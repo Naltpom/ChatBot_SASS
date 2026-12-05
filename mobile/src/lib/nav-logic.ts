@@ -1,20 +1,68 @@
 // Règles de l'en-tête et de la barre du bas, sans React (testées : nav-logic.test.ts ; mêmes règles que cm/src/nav.ts
 // et cm/src/home-nav.ts).
-import { APPS, homeApp, openingApp, showPortal, type AppId, type AppsConfig, type AppsPrefs } from '../core/apps.ts'
+import {
+  APPS, homeApp, launcherCurrentApp, launcherHas, openingApp, showPortal, type AppId, type AppsConfig, type AppsPrefs,
+} from '../core/apps.ts'
 
 /** Ce qui attend, par ligne de la feuille « Moi » ; `news` : nouveautés de « Quoi de neuf » pas encore vues. */
 export interface Waiting { invitations: number; reconnect: number; drafts: number; news: number }
 export type Badge = { kind: 'count'; n: number } | { kind: 'dot' } | null
 
-/** Pastille de l'avatar : un simple point quand une nouveauté de « Quoi de neuf » n'est pas lue, rien d'autre.
- *  Invitations, comptes à reconnecter et vidéos à valider sont déjà dans la cloche (Activité) : les répéter sur
- *  l'avatar mettait deux pastilles rouges côte à côte. Leur détail reste sur les lignes de la feuille « Moi ». */
+/** Pastille de l'avatar : un point quand une nouveauté de « Quoi de neuf » n'est pas lue. Invitations et comptes à
+ *  reconnecter sont dans la cloche et sur leur ligne de la feuille « Moi » ; les vidéos à valider sur l'onglet
+ *  Brouillons. */
 export function avatarBadge(w: Waiting): Badge {
   return (w.news ?? 0) > 0 ? { kind: 'dot' } : null
 }
 
+/** Lignes de la feuille « Moi » qui peuvent attendre quelque chose ; les brouillons ont leur onglet et leur pastille
+ *  dans la barre de Content. */
+export type MeWait = Exclude<keyof Waiting, 'drafts'>
+
 /** Ce que la pastille couvre (libellé accessible de l'avatar). */
-export const BADGE_KEYS: (keyof Waiting)[] = ['news']
+export const BADGE_KEYS: readonly MeWait[] = ['news']
+
+/** Icônes de la feuille « Moi », toutes présentes dans `IconName` (ui/icons.ts). */
+export type MeIcon = 'users' | 'share' | 'mic' | 'folder' | 'settings' | 'star' | 'info'
+
+/** Une ligne de la feuille « Moi » : adresse, libellé français (clé de traduction), icône, ce qu'elle attend. */
+export interface MeItem { to: string; label: string; icon: MeIcon; wait?: MeWait; hint?: string }
+
+/** Feuille « Moi » : pages hors des barres d'app, mêmes libellés que le site. La Bibliothèque n'est dans aucune
+ *  barre, même sans Assistant : elle est ici dès que Content est disponible. */
+export const meItems = (content: boolean, whatsNew: boolean): MeItem[] => [
+  { to: '/accounts', label: 'Mes réseaux', icon: 'users', wait: 'reconnect' },
+  { to: '/people', label: 'Partage', icon: 'share', wait: 'invitations' },
+  { to: '/podcasts', label: 'Podcasts', icon: 'mic' },
+  ...(content ? [{ to: '/library', label: 'Bibliothèque', icon: 'folder' as const }] : []),
+  { to: '/settings', label: 'Réglages', icon: 'settings' },
+  ...(whatsNew ? [{ to: '/whats-new', label: 'Quoi de neuf', icon: 'star' as const, wait: 'news' as const }] : []),
+  { to: '/settings/help', label: 'Aide et avis', icon: 'info' },
+]
+
+/** Phrase à traduire : clé française et ses variables (`t(key, vars)`). */
+export interface Phrase { key: string; vars: Record<string, string | number> }
+
+/** Libellé accessible d'une entrée de la barre avec sa pastille ; null sans pastille (le libellé seul). La pastille de
+ *  Brouillons additionne brouillons et propositions du Drive : « en attente » couvre les deux. */
+export function tabA11y(onglet: string, badge: BarEntry['badge'], n: number): Phrase | null {
+  if (!badge || n <= 0) return null
+  if (badge === 'drafts') return { key: '{onglet}, {n} en attente', vars: { onglet, n } }
+  return n === 1 ? { key: '{onglet}, 1 non lu', vars: { onglet } } : { key: '{onglet}, {n} non lus', vars: { onglet, n } }
+}
+
+/** Libellé accessible de la tuile du lanceur ; `dot` : le point des non lus de Community y est affiché. */
+export function launcherTileA11y(app: string, community: string, unread: number, dot: boolean): Phrase {
+  if (!dot || unread <= 0) return { key: '{app}. Changer d’app', vars: { app } }
+  return unread === 1 ? { key: '{app}. Changer d’app. 1 non lu dans {community}', vars: { app, community } }
+    : { key: '{app}. Changer d’app. {n} non lus dans {community}', vars: { app, community, n: unread } }
+}
+
+/** Libellé accessible d'une ligne de « Tes apps » : nom, usage et non lus de la ligne. */
+export function launcherRowA11y(app: string, usage: string, n: number): Phrase {
+  if (n <= 0) return { key: '{app}. {usage}', vars: { app, usage } }
+  return n === 1 ? { key: '{app}. {usage}. 1 non lu', vars: { app, usage } } : { key: '{app}. {usage}. {n} non lus', vars: { app, usage, n } }
+}
 
 /** Écrans où le Drive compte (Planning, Bibliothèque, Nouvelle publication, Brouillons, Comptes) : seuls à ouvrir
  *  l'écran « Connecter votre Google Drive ». Ailleurs (Réglages, Aide, Partage…), rien. Même règle que le site
@@ -28,8 +76,10 @@ export function drivePromptHere(segments: readonly string[]): boolean {
 /** Onglets où la puce « Afficher : … » apparaît sous le titre (les autres pages montrent tout). */
 export const SCOPED_TABS = ['index', 'stats', 'drafts', 'comments', 'inbox', 'messages', 'keyword'] as const
 
-export type TabName = 'index' | 'stats' | 'publish' | 'drafts' | 'comments' | 'inbox' | 'messages' | 'keyword' | 'assistant'
-  | 'library' | 'clip'
+/** Routes du groupe (tabs) : un fichier chacune dans app/(tabs)/. */
+export const TAB_NAMES = ['index', 'stats', 'publish', 'drafts', 'clip', 'inbox', 'comments', 'keyword', 'messages', 'assistant',
+  'library'] as const
+export type TabName = typeof TAB_NAMES[number]
 
 /** Icônes de la barre, toutes présentes dans `IconName` (ui/icons.ts). */
 export type BarIcon = 'calendar' | 'chart' | 'plus' | 'clock' | 'star' | 'comment' | 'search' | 'users' | 'video' | 'grid'
@@ -96,7 +146,7 @@ export function reachableTabs(apps: readonly AppId[], opts: { assistant: boolean
 export type AppTarget = { tab: string } | { screen: string } | { site: string }
 
 /** Content, Community et Clip sont des onglets ; Community s'ouvre sur la Boîte. */
-export function appTarget(id: AppId, _apps?: Partial<AppsConfig> | null): AppTarget {
+export function appTarget(id: AppId): AppTarget {
   const home = APPS[id].appHome
   if ('site' in home) return { site: home.site }
   if (id === 'community') return { tab: '/inbox' }
@@ -108,7 +158,52 @@ export function appTarget(id: AppId, _apps?: Partial<AppsConfig> | null): AppTar
 export function openingTarget(prefs: AppsPrefs, apps?: Partial<AppsConfig> | null): AppTarget | null {
   if (showPortal(prefs, apps)) return { screen: '/portal' }
   const id = openingApp(prefs, apps, 'app')
-  return id === homeApp(apps) ? null : appTarget(id, apps)
+  return id === homeApp(apps) ? null : appTarget(id)
+}
+
+/** Apps ouvertes en onglet, seules à devenir l'app ouverte : Chain, écran poussé, n'en est jamais une. */
+export const opensInTab = (id: AppId): boolean => 'tab' in appTarget(id)
+
+/** App dont la barre s'affiche sur la route `route` du groupe (tabs), et si elle devient l'app ouverte. Tant que
+ *  /config n'a pas répondu (ou s'il échoue), la barre suit les apps de la maison et n'est pas retenue : un lien vers
+ *  Clip montrerait la barre de Content, Clip étant encore inconnu. */
+export function barApp(route: string, config: { apps?: Partial<AppsConfig> | null } | null | undefined, opened: AppId | null):
+  { app: AppId; remember: boolean } {
+  return { app: launcherCurrentApp(`/${route}`, config?.apps, 'app', opened), remember: !!config }
+}
+
+/** Point sur la tuile du lanceur : des non lus, et l'app ouverte n'est pas Community, où la pastille de la Boîte
+ *  les montre déjà. */
+export const launcherDot = (unread: number, current: AppId, apps: Partial<AppsConfig> | null | undefined): boolean =>
+  unread > 0 && current !== 'community' && launcherHas(apps, 'community')
+
+const TAB_PATHS = new Set(['/', ...TAB_NAMES.map(n => `/${n}`)])
+
+/** Vrai pour l'adresse d'un onglet du groupe (tabs) (`/inbox`, `/clip?onglet=projets`…) ; `/clip/<id>` est un écran. */
+export function isTabHref(href: string): boolean {
+  return TAB_PATHS.has(href.split(/[?#]/)[0].replace(/(.)\/+$/, '$1'))
+}
+
+/** Comment ouvrir une adresse sans créer un deuxième groupe d'onglets : depuis les onglets, `navigate` ; depuis un
+ *  écran posé dessus, `dismissTo`, qui revient au groupe existant (dans expo-router, `navigate` y empilerait un
+ *  nouveau groupe, et `dismissTo` lancé depuis les onglets est ignoré par leur navigateur). Un écran s'empile. */
+export function hrefMove(href: string, inTabs: boolean): 'navigate' | 'dismissTo' | 'push' {
+  if (!isTabHref(href)) return 'push'
+  return inTabs ? 'navigate' : 'dismissTo'
+}
+
+/** Ouverture d'une notification : comme `hrefMove`, sauf sur le compositeur (Nouvelle publication), qui ne se ferme
+ *  pas pendant un envoi : tout s'y empile. `segments` : ceux d'expo-router. */
+export function notifMove(href: string, segments: readonly string[]): 'navigate' | 'dismissTo' | 'push' {
+  return segments[0] === 'new' ? 'push' : hrefMove(href, segments[0] === '(tabs)')
+}
+
+/** Ce que `openHref` utilise du routeur d'expo-router. */
+interface HrefRouter { navigate(href: never): void; dismissTo(href: never): void; push(href: never): void }
+
+/** Ouvre une adresse de l'app selon `hrefMove`. */
+export function openHref(router: HrefRouter, href: string, inTabs: boolean) {
+  router[hrefMove(href, inTabs)](href as never)
 }
 
 /** Route d'arrivée d'un lancement normal : l'onglet Planning, ou la Boîte en Community seul. `/comments` n'en est

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { getAppsPrefs, patchAppsPrefs } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
-import { appTarget, launchHome, launchNeutral, openingTarget } from '../../lib/nav-logic'
+import { launchHome, launchNeutral, openingTarget, opensInTab } from '../../lib/nav-logic'
 import {
   APP_IDS, APPS, homeCount, launcherPrefs, launcherPrunedSeen, launcherRecheckSeen, showLauncher, type AppId, type AppsConfig,
   type AppsPrefs,
@@ -61,7 +61,11 @@ export function useAppsPrefs() {
   const state = useSyncExternalStore(subscribe, () => store)
   const key = user == null || !config ? null : `${user}:${APP_IDS.map(id => (apps?.[id] ? 1 : 0)).join('')}`
   useEffect(() => {
-    if (store.user !== user) { emit({ user, prefs: null, fresh: false }); syncedFor = null }
+    if (store.user !== user) {
+      emit({ user, prefs: null, fresh: false }); syncedFor = null
+      // L'app ouverte de la personne précédente ne sert pas de repli à la suivante.
+      if (opened) setOpened(null)
+    }
     if (key == null || user == null || syncedFor === key) return
     syncedFor = key
     sync(user, apps)
@@ -138,16 +142,14 @@ export function useAppsOpening() {
 }
 
 // App ouverte : celle de la dernière route d'une app affichée. L'Assistant, la Bibliothèque et les autres écrans
-// partagés gardent sa barre et sa tuile. Seules les apps ouvertes en onglet comptent : Chain, écran poussé, n'en est
-// jamais une.
+// partagés gardent sa barre et sa tuile. Seules les apps ouvertes en onglet comptent (`opensInTab`).
 let opened: AppId | null = null
 const openedListeners = new Set<() => void>()
 const subscribeOpened = (l: () => void) => { openedListeners.add(l); return () => { openedListeners.delete(l) } }
+const setOpened = (id: AppId | null) => { opened = id; openedListeners.forEach(l => l()) }
 
 export function rememberOpenedApp(id: AppId) {
-  if (id === opened || !('tab' in appTarget(id))) return
-  opened = id
-  openedListeners.forEach(l => l())
+  if (id !== opened && opensInTab(id)) setOpened(id)
 }
 
 /** App ouverte, repli de `launcherCurrentApp` pour les écrans partagés ; null avant la première route d'une app. */

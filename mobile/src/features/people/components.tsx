@@ -73,7 +73,7 @@ export function KeywordsCheck({ role, value, onChange, disabled, compact }: { ro
   if (role === 'viewer') return null
   const admin = role === 'admin'
   return <Choice label={t('Peut modifier les mots-clés') + (admin ? ` · ${t('inclus en Admin')}` : '')} checked={admin || value} disabled={disabled || admin}
-    hint={compact ? undefined : t('Réponses automatiques de l’onglet Commentaires → Mot-clé, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.')}
+    hint={compact ? undefined : t('Réponses automatiques de l’onglet Mots‑clés de Community Manager, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.')}
     onPress={() => onChange(!value)} />
 }
 
