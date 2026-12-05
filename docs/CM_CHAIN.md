@@ -33,7 +33,7 @@ b.trigger("twitch.stream.online", version=1, provider="twitch",
 | `kind` | `trigger`, `condition` ou `action` |
 | `version` | entier ≥ 1 ; au-delà de 1, `migrate` obligatoire |
 | `label`, `label_en`, `summary`, `summary_en` | non vides ; chaque `{x}` d'un résumé est un paramètre |
-| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `title` et `title_en` (libellé du champ en français et en anglais, textes non vides, l'un ne va pas sans l'autre), `format` (`date-time` : date ISO ; `duration` : entier en secondes), `x-source`, `x-show-if`, `x-kinds`, `x-labels` et `x-labels_en` (texte de chaque valeur d'`enum`, dans son ordre et de même longueur, textes non vides, l'un ne va pas sans l'autre) ; noms de paramètres en `snake_case` ; `x-source` = source enregistrée par `b.source()` ou clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
+| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `title` et `title_en` (libellé du champ en français et en anglais, textes non vides, l'un ne va pas sans l'autre), `format` (`date-time` : date ISO ; `duration` : entier en secondes), `x-source`, `x-show-if`, `x-kinds`, `x-labels` et `x-labels_en` (texte de chaque valeur d'`enum`, dans son ordre et de même longueur, textes non vides, l'un ne va pas sans l'autre), `x-var` et `x-filter` (« Variables ») ; noms de paramètres en `snake_case` ; `x-source` = source enregistrée par `b.source()` ou clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` ; `x-var` = un type de variable (types d'`outputs`), sur un champ `integer` (pas dans `items`) ; `x-filter` vise un paramètre voisin, sur un champ `x-source: accounts` |
 | `outputs` | `{nom.pointé: type}`, type parmi `text`, `number`, `integer`, `bool`, `datetime`, `duration`, `url`, `platform`, `account`, `group`, `post`, `target`, `video`, `comment`, `clip_job`, `clip`, `file`, `json` |
 | `cost` | `Cost({ressource: unités ≥ 0})`, ressources `youtube_upload`, `ig_publish`, `reply`, `dm`, `http_out`, `claude_eur`, `clip_job` |
 | `effect` | `none`, `notify`, `write`, `publish`, `external` |
@@ -62,20 +62,22 @@ Toutes les fonctions d'exécution sont des coroutines.
 | condition | `evaluate(ctx, params) -> bool` |
 | action | `run(ctx, params) -> Outcome` ; `dry_run(ctx, params) -> Outcome` décrit ce que `run` ferait, sans rien écrire ni envoyer |
 
-- `ctx` : `RunContext(db, tenant, owner, rule_id, run_id, depth=0, vars={}, dry=False, deadline=None, again=None)`.
-  `tenant` est le tiroir (`cm_tenant.Tenant`), `owner` la personne à qui l'automatisation appartient, `depth` le
-  nombre d'automatisations enchaînées avant celle-ci, `vars` les variables du déclencheur et des étapes déjà jouées,
-  `dry` vrai pendant un essai, `deadline` l'échéance du budget du tick (`time.monotonic()` ; déjà passée pour un
-  webhook reçu, None en essai), `again` l'état rendu par l'action rejouée (voir « Attente et reprise »).
+- `ctx` : `RunContext(db, tenant, owner, rule_id, run_id, depth=0, vars={}, dry=False, deadline=None, again=None,
+  path=())`. `tenant` est le tiroir (`cm_tenant.Tenant`), `owner` la personne à qui l'automatisation appartient,
+  `depth` le nombre d'automatisations enchaînées avant celle-ci, `vars` les variables du déclencheur et des étapes
+  déjà jouées, `dry` vrai pendant un essai, `deadline` l'échéance du budget du tick (`time.monotonic()` ; déjà passée
+  pour un webhook reçu, None en essai), `again` l'état rendu par l'action rejouée (« Attente et reprise »), `path` le
+  chemin de l'action jouée (`(0,)`, `(2, "then", 0)`, `(1, "steps", 3, 0)`), vide hors d'un appel.
 - `Outcome(status, reason=None, output={}, produced=(), again=None, attempts=1)` : `status` parmi `ok`, `skipped`,
   `failed`, `waiting` (`ValueError` sinon) ; `output` porte les sorties déclarées ; `produced` les objets créés,
   `(type, id)` ; `again`, avec `waiting`, l'état à rendre à l'action quand elle sera rejouée ; `attempts` les essais
   faits pendant cet appel (une action qui réessaie sur place), comptés au journal.
 - Raisons nommées (`cm_bricks.Reason`) : `already_present`, `removed`, `access_removed`, `not_found`, `no_post`,
   `no_target`, `not_draft`, `nothing_to_schedule`, `schedule_passed`, `not_failed`, `already_retried`,
-  `no_free_slot`, `options_missing`, `options_refused`, `cannot_publish`, `target_refused`, `invalid`,
-  `unknown_reference`, `brick_cut`, `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`,
-  `hourly_cap`. `reason` reste un texte libre : un échec peut porter le code d'erreur de la plateforme.
+  `no_free_slot`, `storage_required`, `options_missing`, `options_refused`, `cannot_publish`, `target_refused`,
+  `invalid`, `unknown_reference`, `brick_cut`, `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`,
+  `hourly_cap`, chacune avec son texte dans `REASON_TEXT` (`shared/cm-core/chain.ts`). `reason` reste un texte libre
+  (code d'erreur de la plateforme, message de l'adaptateur, que `reasonLabel` affiche en entier).
 - `event` : `Emitted(key, drawer, subject=None, data={}, dedup=None)`, mêmes champs que `cm_events.emit` ;
   `Emitted.from_row(row)` le tire d'une ligne `cm_events`.
 - **Tiroir** : chaque `evaluate` de déclencheur commence par `cm_bricks.in_drawer(ctx.tenant, event)` (même
@@ -128,16 +130,14 @@ produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée,
 
 | clé | plateformes | paramètres |
 |---|---|---|
-| `content.post.publish` | toutes | `platform` (enum, `x-kinds` = natures de chaque plateforme), `kind` (natures offertes), options de chaque plateforme à plat (`<plateforme>_<clé>`) |
+| `content.post.publish` | toutes | `platform` (enum, `x-kinds` = natures de chaque plateforme), `kind` (natures offertes), compte, contenu, heure, options de chaque plateforme à plat (`<plateforme>_<clé>`) : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md) §7 |
 | `community.comment.reply` | `has_inbox` | `platform`, `text` |
 | `community.comment.hide`, `community.comment.unhide` | `has_inbox` | `platform` |
 | `community.comment.private_reply` | `supports_private_reply` | `platform`, `text` |
 | `community.dm.send` | `supports_dm` | `platform`, `text` |
 
-Toutes en version 1, sans `run`, `available` faux : inutilisables tant que leur service n'est pas branché.
-`platform` est une énumération tirée du registre, pas une `x-source`.
-Options de publication (`options_schema`, mise à plat, `options_from_params`, `unattended_options`) et réglages repris
-par `content.post.add_platforms` (`reusable_options`) : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md).
+Toutes en version 1 ; celles de `community`, sans `run` et `available` faux, attendent leur service. `platform` est
+une énumération du registre. Options et réglages repris : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md).
 
 ### Briques de Content, des comptes et du stockage
 
@@ -150,17 +150,18 @@ par `content.post.add_platforms` (`reusable_options`) : [CM_CHAIN_PLATFORMS.md](
 | `account.followers.threshold` | déclencheur | `Poll` 1 h | `<plateforme>_account` | palier d'abonnés au-dessus du plus haut des jours précédents |
 | `account.reconnect.needed` | déclencheur | `Poll` 15 min | `<plateforme>_account` | compte à reconnecter, une fois par jour au plus |
 | `storage.drive.almost_full` | déclencheur | `Outbox` | `drive` | Drive presque plein ou plein |
+| `library.asset.added` | déclencheur | `Outbox` | `asset` | nouvelle vidéo ordinaire d'un dossier relié (`CmAsset.kind` vide : pas une vidéo qu'`infos.json` dit déjà publiée, programmée par l'outil, en réserve ou en attente), encore visible par la personne ; `source` : un dossier (source `library_sources` : dossiers reliés du tiroir, non révoqués, d'un groupe visible par la personne ; sans variable), absent : tous ; sorties `asset.id` (`file`), `asset.name`, `source.id` |
 | `content.post.on_platform`, `content.target.status`, `content.video.metric` | condition | | | publication sur une plateforme, état d'une cible, chiffre d'une vidéo |
 | `content.post.add_platforms` | action `publish` | | `post` | ajoute des comptes ; réglages (`reusable_options` de la plateforme) repris de la dernière cible non annulée du compte, ramenés à `unattended_options` (TikTok : brouillon) ; compte refusé ignoré avec son message (`options_missing`, `options_refused`, `cannot_publish`, `target_refused` : refus de `cm_posts.target_refusal`, mêmes contrôles qu'`add_targets`, ou nombre de comptes de la publication atteint), à l'essai comme à l'exécution |
 | `content.post.schedule_draft`, `content.target.retry` | action `publish` | | `post`, `target` | programme un brouillon, relance une fois une cible en échec |
 | `content.post.set_reference`, `content.post.clear_reference` | action `write` | | `post` | pose ou efface une référence |
 
-Les trois actions `publish` déclarent le majorant `Cost({"ig_publish": 1, "youtube_upload": 1})`. Un compte est
-désigné par `<plateforme>:<id>` (sorties de type `account`). Filtres communs des déclencheurs : `platforms`,
-`accounts`, `groups`.
+Les actions `publish` déclarent le majorant `Cost({"ig_publish": 1, "youtube_upload": 1})`. Sujet `post` : `post.id`
+de la dernière étape jouée qui en rend un (même vide pendant un essai), sinon du déclencheur. Compte :
+`<plateforme>:<id>` (sorties `account`). Filtres communs des déclencheurs : `platforms`, `accounts`, `groups`.
 
 Sources enregistrées (`services/bricks/content_sources.py`) : `platforms`, `accounts` (comptes du tiroir), `groups`
-(groupes visibles par la personne), `ref_keys` (clés de référence du tiroir).
+(groupes visibles par la personne), `ref_keys` (clés de référence du tiroir) ; `library_sources` dans `library.py`.
 
 ### Versionnage
 
@@ -169,7 +170,7 @@ Paramètre retiré, sortie retirée ou retypée : version + 1 et `migrate(params
 d'une version plus haute que celle de la brique est refusé.
 
 Une brique sans `run` (inutilisable) peut changer ses paramètres sans changer de version : aucune règle ne peut
-l'enregistrer. Quand le moteur des règles existera, il refusera d'enregistrer une brique inutilisable.
+l'enregistrer (422 `brick_unavailable`).
 
 ### Droit `brick.<clé>`
 
@@ -214,6 +215,7 @@ b.template("content.trend_repost", provider="content", jobs=("video_creator",),
   | `account.reconnect_me` | Compte à reconnecter | `video_creator` | `account.reconnect.needed` : `chain.notify.me` |
   | `account.reconnect_member` | Compte à reconnecter : prévenir le chargé de compte | `agency` | `account.reconnect.needed` : `chain.notify.member` [membre] |
   | `account.storage_full` | Drive presque plein | `agency` | `storage.drive.almost_full` : `chain.notify.me` |
+  | `content.library_autopost` | Nouvelle vidéo dans un dossier Drive → brouillon | `video_creator`, `social_media_manager` | `library.asset.added` [dossier] : `content.post.publish` [plateforme], vidéo, [compte], `source` = `asset` `{{trigger.asset.id}}`, [titre], `when` = `draft`, `tiktok_mode` = `draft` |
 
 - `announce(key, kind, provider, reason)` : brique prévue que les modèles peuvent citer ; `check_announcement` refuse
   une clé déjà déclarée.
@@ -323,7 +325,8 @@ Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `c
 - `HOURLY_CAP` (60) exécutions jouées (`running`, `waiting`, `succeeded`, `failed`) par heure et par règle ; les
   exécutions `skipped` (conditions non remplies…) ne comptent pas ; au-delà : `skipped`, `hourly_cap`.
 - Anti-boucle : un événement sur un objet produit par une règle (`cm_chain_produced`) ne la redéclenche pas ;
-  profondeur = celle de l'exécution qui a produit l'objet + 1, refusée à `MAX_DEPTH` (3) : `depth_max`.
+  profondeur = celle de l'exécution qui a produit l'objet + 1, refusée à `MAX_DEPTH` (3) : `depth_max`. Les objets
+  produits par une action `publish` sont commités dès son retour, même si la suite échoue ou est annulée.
 - `MAX_FAILURES` (5) échecs de suite : règle `stopped`, une notification ; une réussite remet le compte à zéro.
 - Brique manquante ou changée sans `migrate` (y compris dans les sous-étapes) : règle `blocked`, une notification
   par blocage ; « Réactiver » seulement quand toutes ses briques sont revenues.
@@ -366,6 +369,12 @@ les conditions et les étapes. À l'enregistrement, une variable `hook.<nom>` no
 l'exécution, leurs valeurs viennent de `data.vars` de l'événement, déclarées seulement, et sont gardées dans
 `ctx.vars["hook"]` ; relues de l'événement à la reprise (de `run.vars` si ses données ont été coupées) et pendant
 l'essai.
+
+Pilotes (`cm_chain_vars.pilots`) : `kind`, un champ porteur d'`x-kinds`, un champ nommé dans le `x-show-if` d'un
+autre, une `enum` à une seule valeur. Leur valeur décide des champs montrés ou des valeurs permises : ils refusent
+toute variable (422 `variable_type`). Un champ `"x-var": "<type>"` accepte une variable de ce type ou un entier.
+Le formulaire commun (`shared/cm-core/chain-form.ts`) suit ces règles ; `x-filter` et `changeParam` :
+[CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md) §2.
 
 ### Attente et reprise
 
