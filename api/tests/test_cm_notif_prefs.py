@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
+from src.i18n import EN
 from src.models.cm import CmAsset, CmPost, CmProfile, CmProposal, CmSource, CmTarget
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
@@ -21,7 +22,7 @@ from src.services import cm_notif_catalog as catalog
 from src.services import cm_notif_email, cm_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError, account_types, resolve_lang
 
-from test_cm import _ig_routine, cmenv  # noqa: F401  (fixture)
+from test_cm import _ig_api, _ig_routine, cmenv  # noqa: F401  (fixture)
 from test_cm_notifications import FCM, _browser_keys, vapid  # noqa: F401  (fixture)
 from test_tiktok import Client, _org, _user
 from test_tiktok import _account as _tt_account
@@ -39,11 +40,16 @@ def test_catalog_platforms_and_channels():
     assert {"comments", "permissions"} <= set(account_types("youtube")) and "messages" not in account_types("youtube")
     assert {"comments", "messages", "permissions"} <= set(account_types("instagram", "api"))
     assert not {"messages", "permissions"} & set(account_types("instagram", "routine"))
+    # La règle de mot-clé n'envoie que depuis un compte Instagram connecté par l'API officielle.
+    assert "keyword_blocked" in account_types("instagram", "api")
+    assert "keyword_blocked" not in account_types("instagram", "routine")
+    assert not any("keyword_blocked" in account_types(p) for p in ("tiktok", "youtube", "threads", "facebook"))
+    assert catalog.BELL_KINDS["keyword_blocked"] == "keyword_blocked"
     assert "storage" not in account_types("tiktok") and "new_login" not in account_types("youtube")
     t = catalog.TYPES
     # E-mail : seulement les alertes qui demandent une action, jamais commentaires ni messages.
-    assert [k for k in t if catalog.email_offered(t[k], t[k].level)] == ["failed", "reconnect", "permissions", "storage", "invitation",
-                                                                          "new_login"]
+    assert [k for k in t if catalog.email_offered(t[k], t[k].level)] == ["failed", "reconnect", "permissions", "storage",
+                                                                          "keyword_blocked", "invitation", "new_login"]
     assert catalog.defaults(t["comments"], "critique")["email"] is False
     assert t["reconnect"].always == ("bell", "email") and t["reconnect"].key != t["failed"].key
     assert t["new_login"].always == ("bell", "email")             # alerte de sécurité : jamais coupée
@@ -51,6 +57,10 @@ def test_catalog_platforms_and_channels():
     assert catalog.LEGACY_KEYS["draft"] == "tiktok_inbox" and "reconnect" not in catalog.LEGACY_KEYS.values()
     out = {e["key"]: e for e in catalog.catalog_out("en", {k: v.level for k, v in t.items()})}
     assert out["tiktok_inbox"]["label"] == "Finish in TikTok" and out["comments"]["platforms"] == ["youtube", "instagram", "threads", "facebook"]
+    kw = out["keyword_blocked"]
+    assert kw["label"] == "Keyword: message not sent" and kw["category"] == "communaute" and kw["level"] == "important"
+    assert kw["platforms"] == ["instagram"] and kw["email_offered"] and kw["defaults"]["email"] is True
+    assert {e["key"]: e for e in catalog.catalog_out(None, {})}["keyword_blocked"]["label"] == "Mot-clé : message non envoyé"
     assert catalog.catalog_out(None, {})[0]["label"] == "Une publication a échoué"
 
 
@@ -300,6 +310,17 @@ async def test_settings_page_filtered_by_accounts(pg_session, cmenv, vapid):
             assert (await h.patch("/api/cm/notifications/settings", json=bad)).status_code == code, bad
         r = await h.patch("/api/cm/notifications/settings", json={"accounts": {f"tiktok:{tt.id}": None}})
         assert {x["key"]: x for x in r.json()["accounts"]}[f"tiktok:{tt.id}"]["mode"] == "default"
+        assert "keyword_blocked" not in [t["key"] for t in r.json()["types"]]
+        # Un compte Instagram connecté par l'API : « Mot-clé : message non envoyé » apparaît, avec son e-mail.
+        api = await _ig_api(db, owner=a)
+        await db.commit()
+        s = (await h.get("/api/cm/notifications/settings")).json()
+        kw = next(t for t in s["types"] if t["key"] == "keyword_blocked")
+        assert kw["category"] == "communaute" and set(kw["channels"]) == {"phone", "web", "email"}
+        accs = {x["key"]: x for x in s["accounts"]}
+        assert "keyword_blocked" in accs[f"instagram:{api.id}"]["types"]
+        assert "keyword_blocked" not in accs[f"instagram:{ig.id}"]["types"]
+        assert "keyword_blocked" not in accs[f"tiktok:{tt.id}"]["types"]
     await db.refresh(bdev)
     assert bdev.enabled is True
 
@@ -431,6 +452,20 @@ async def test_alert_emails_deduplicated_and_localised(pg_session, cmenv, mails)
     await cm_push.collect(db)
     assert len(mails) == 2 and "Encore" in mails[1]["text"]
     assert len((await db.execute(select(CmNotification).where(CmNotification.user_id == a.id))).scalars().all()) == 4
+
+
+def test_keyword_blocked_email_text_in_both_languages():
+    assert cm_notif_email.WINDOW["keyword_blocked"] == cm_notif_email.WINDOW["failed"] == timedelta(hours=3)
+    assert all(v in EN for v in cm_notif_email.INTRO.values())    # jamais de repli silencieux sur le français
+    intro = cm_notif_email.INTRO["keyword_blocked"]
+    alert = cm_notif_email.Alert(user_id=1, key="keyword_blocked", group="instagram:9", title="SHEET", body="url_music",
+                                 link="/planning")
+    subject, text = cm_notif_email.build("keyword_blocked", [alert], "Ana", "en")
+    assert subject == "SHEET" and text.startswith("Hi Ana,")
+    assert EN[intro] in text and intro not in text and "règle de mot-clé" not in text
+    assert "• SHEET — url_music" in text
+    _, fr = cm_notif_email.build("keyword_blocked", [alert], "Ana", None)
+    assert fr.startswith("Bonjour Ana,") and intro in fr
 
 
 @pytest.mark.real_db

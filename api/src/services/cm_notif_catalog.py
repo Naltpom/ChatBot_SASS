@@ -14,7 +14,7 @@ Niveaux (fixés par un admin de la plateforme, l'utilisateur garde le dernier mo
 - important : téléphone, navigateur et e-mail activés (si le type a un e-mail) ;
 - info      : téléphone et navigateur activés ; pas d'e-mail proposé.
 L'e-mail n'existe que pour les alertes qui demandent une action (échec, compte à reconnecter, permissions,
-stockage, nouvelle connexion, invitation à un groupe — celui-ci écrit par services/cm_share.py, plus complet) : jamais pour les commentaires ni les messages privés (spam, et le texte d'un
+stockage, nouvelle connexion, message de mot-clé non envoyé, invitation à un groupe — celui-ci écrit par services/cm_share.py, plus complet) : jamais pour les commentaires ni les messages privés (spam, et le texte d'un
 message privé n'a rien à faire dans une boîte mail). Exception par compte « L'important seulement » : les types
 de niveau critique ou important.
 
@@ -129,6 +129,11 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "Comptes Instagram connectés officiellement.", "Instagram accounts connected officially.",
               "communaute", "info", platforms=("instagram",), instagram_api_only=True, bell_kind="messages",
               legacy="messages"),
+    NotifType("keyword_blocked", "Mot-clé : message non envoyé", "Keyword: message not sent",
+              "Une règle de mot-clé n’a pas pu envoyer son message : information manquante ou refus d’Instagram.",
+              "A keyword rule couldn't send its message: missing information or refused by Instagram.",
+              "communaute", "important", platforms=("instagram",), email=True, instagram_api_only=True,
+              bell_kind="keyword_blocked"),
     NotifType("invitation", "Invitation à un groupe", "Invitation to a group",
               "Quelqu’un vous donne accès à ses comptes : acceptez ou refusez dans Partage.",
               "Someone gives you access to their accounts: accept or decline in Sharing.",
@@ -153,7 +158,8 @@ LEGACY_KEYS: dict[str, str] = {t.legacy: t.key for t in TYPES.values() if t.lega
 BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "draft": "tiktok_inbox", "manual": "manual_due",
                               "comments": "comments", "messages": "messages", "storage": "storage",
                               "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
-                              "invitation": "invitation", "beta_signup": "beta_signup", "protocut": "protocut"}
+                              "invitation": "invitation", "beta_signup": "beta_signup", "protocut": "protocut",
+                              "keyword_blocked": "keyword_blocked"}
 
 
 def email_offered(t: NotifType, level: str) -> bool:
