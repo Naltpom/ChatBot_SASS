@@ -11,13 +11,15 @@ import type { Costs, JobSummary, Options, SearchItem, SearchQuery, Settings, Sou
 import { STEPS, THEMES, ago, fmtUsd, modelOption, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl, originLabel } from '../core/clip.ts'
 import {
   REGION_LABEL, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, cookieLines, costRows, listPollActive, optionsOf, parseCurrent,
-  parseFilters, searchPlan, tooLong as isTooLong, videoKey, type Current, type Region,
+  parseFilters, publicationParts, searchPlan, tooLong as isTooLong, videoKey, type Current, type Region,
 } from '../core/clip-jobs.ts'
 import { CostCard, Heatmap, OptionsForm, PlacementFrame, SourceCard, usePoll } from './parts'
 import './protocut.css'
 import '../pages/settings/notifications.css'   // interrupteur .nt-switch
 
 type Tab = 'nouveau' | 'projets' | 'reglages'
+
+const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 
 export default function ProtoCut() {
   const [params, setParams] = useSearchParams()
@@ -301,6 +303,9 @@ function JobsTab() {
                   <Pill tone={tone} dot>{label}</Pill>
                   {busy(j.status) && step && <span className="tiny muted">{step}</span>}
                   {j.clips > 0 && <span className="tiny muted">{j.done}/{j.clips} clips</span>}
+                  {publicationParts(j.publications).map(p => (
+                    <span key={p.text} className={`tiny ${p.tone === 'danger' ? 'status-danger' : 'muted'}`}>· {fill(p.text, p.vars)}</span>
+                  ))}
                   {j.duration != null && <span className="tiny muted">{fmtTime(j.duration)}</span>}
                 </span>
                 {busy(j.status) && <Progress value={Math.round(j.progress * 100)} max={100} label="Avancement" />}
