@@ -1,9 +1,4 @@
 {
-  "src/api.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
   "src/components/AccountPager.tsx": {
     "react-hooks/immutability": {
       "count": 1
@@ -103,11 +98,6 @@
       "count": 1
     }
   },
-  "src/composer/platforms.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/landing/Demo.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -158,14 +148,8 @@
     }
   },
   "src/pages/Composer.tsx": {
-    "react-hooks/immutability": {
-      "count": 5
-    },
     "react-hooks/purity": {
       "count": 1
-    },
-    "react-hooks/rules-of-hooks": {
-      "count": 2
     },
     "react-hooks/set-state-in-effect": {
       "count": 5
@@ -268,9 +252,6 @@
     }
   },
   "src/pages/parcours/Discussion.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 2
-    },
     "react-hooks/purity": {
       "count": 1
     },
@@ -296,11 +277,6 @@
   },
   "src/pages/settings/Notifications.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/platforms.ts": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },

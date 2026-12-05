@@ -11,6 +11,7 @@ import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { getCommentsPage, getVideoSheet, PLATFORM_LABEL, type Comment, type Platform, type SheetVideo } from '../../lib/api'
 import { fmtDate, num } from '../../lib/format'
 import { API_URL, authHeaders } from '../../lib/http'
+import { errorInfo } from '../../lib/session-logic'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { Button, Card, Chip, Divider, Empty, Msg, PlatformLogo, Row, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
@@ -80,7 +81,7 @@ export default function VideoSheetScreen() {
     const tries = [org, ...spaces.map(s => s.org_id).filter(o => o !== org)]
     let last: unknown = null
     for (const o of tries) {
-      try { return await getVideoSheet(o, Number(id)) } catch (e: any) { last = e; if (e?.status !== 404 && e?.status !== 403) throw e }
+      try { return await getVideoSheet(o, Number(id)) } catch (e) { last = e; const { status } = errorInfo(e); if (status !== 404 && status !== 403) throw e }
     }
     throw last
   }, [id, org], 'video-sheet')

@@ -70,7 +70,7 @@ export type TargetStatus = 'DRAFT' | 'SCHEDULED' | 'DISPATCHING' | 'PUBLISHING' 
   | 'PUBLISHED' | 'INBOX' | 'FAILED' | 'CANCELLED' | 'MANUAL'
 export interface Target {
   id: number; post_id: number; platform: Platform; account_id: number; account_name: string | null
-  scheduled_at: string; options: Record<string, any>; status: TargetStatus; external_id: string | null
+  scheduled_at: string; options: Record<string, unknown>; status: TargetStatus; external_id: string | null
   url: string | null; fail_reason: string | null; error_message: string | null; notice: string | null
   published_at: string | null; can_edit: boolean; can_retry: boolean; can_cancel?: boolean; is_draft?: boolean; is_manual?: boolean
 }
