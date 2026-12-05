@@ -132,6 +132,32 @@ test('chemins des fichiers : version du rendu et téléchargement', () => {
   assert.equal(clipFilePath(id, 'c1', 'clip.mp4', null, true), `${CLIP_BASE}/jobs/${id}/clips/c1/clip.mp4?dl=1`)
   assert.equal(clipFilePath(id, 'c1', 'hyperframes.zip', 0), `${CLIP_BASE}/jobs/${id}/clips/c1/hyperframes.zip`)
   assert.equal(clipFilePath(id, 'c1', 'clip.mp4', 'abc'), `${CLIP_BASE}/jobs/${id}/clips/c1/clip.mp4?v=abc`)
+  assert.equal(clipFilePath(id, 'c1', 'cover.jpg', 1733312345), `${CLIP_BASE}/jobs/${id}/clips/c1/cover.jpg?v=1733312345`)
+})
+
+test('programmation automatique : compléter chaque jour avec les seuls clips déjà prévus', async () => {
+  const { daySlots, planSeries, dayKey } = await import('./clip.ts')
+  const d = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m)
+  const hm = (x: Date) => `${dayKey(x)} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`
+  // 3 par jour de 9 h à 21 h : 11 h 07, 15 h 07, 19 h 07.
+  assert.deepEqual(daySlots(540, 1260, 3), [667, 907, 1147])
+  // Compte A : un clip demain à 11 h 07 et une vidéo qui n'est pas un clip à 15 h 07 ; compte B : rien.
+  const planned = [
+    { account: 'A', ref: 'proto-cut/20261210-090000-a1b2c3/c2', at: d(11, 11, 7) },
+    { account: 'A', ref: null, at: d(11, 15, 7) },
+  ]
+  const clipsOf = (acc: string) => planned.filter(p => p.account === acc && p.ref?.startsWith('proto-cut/')).map(p => p.at)
+  const now = d(10, 22)
+  const base = { start: now, from: 540, to: 1260, perDay: 3, mode: 'fill' as const, notBefore: new Date(now.getTime() + 20 * 60000) }
+  const five = planSeries(5, { ...base, existing: [clipsOf('A'), clipsOf('B')] })
+  assert.deepEqual(five.map(hm), ['2026-12-11 15:07', '2026-12-11 19:07', '2026-12-12 11:07', '2026-12-12 15:07', '2026-12-12 19:07'])
+  // La vidéo de 15 h 07 comptée par erreur aurait pris son créneau.
+  const wrong = planSeries(5, { ...base, existing: [planned.map(p => p.at), []] })
+  assert.notDeepEqual(wrong.map(hm), five.map(hm))
+  // Clips prêts à 14 h 55 : 15 h 07 est à moins de 20 min, premier clip à 19 h 07 le jour même.
+  const at1455 = d(11, 14, 55)
+  const late = planSeries(1, { ...base, start: at1455, notBefore: new Date(at1455.getTime() + 20 * 60000), existing: [[], []] })
+  assert.deepEqual(late.map(hm), ['2026-12-11 19:07'])
 })
 
 test('import par morceaux : attente qui grandit jusqu’à 15 s', () => {

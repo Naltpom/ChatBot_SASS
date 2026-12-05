@@ -1,6 +1,6 @@
 """Notifications de Proto Cut (cloche, téléphone, navigateur de la personne qui a lancé le projet) : projet lancé, bloqué,
-repris après un redémarrage, terminé. Type « protocut » du catalogue (services/cm_notif_catalog.py), réservé aux
-superadmins, réglable dans Réglages → Notifications.
+repris après un redémarrage, terminé, clips programmés automatiquement, programmation ratée. Type « protocut » du
+catalogue (services/cm_notif_catalog.py), réservé aux superadmins, réglable dans Réglages → Notifications.
 
 Appelé depuis l'API (requête, fil de reprise) et depuis le processus de travail : chaque envoi ouvre sa propre connexion
 à la base (moteur jetable), dans sa propre boucle asyncio. Ne lève jamais : une notification ratée ne bloque pas un projet.
@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+import zlib
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +20,8 @@ EVENTS = {
     "resumed": "Projet repris",
     "review": "Moments à valider",
     "done": "Clips prêts",
+    "scheduled": "Clips programmés",
+    "schedule_failed": "Programmation ratée",
 }
 
 
@@ -30,12 +33,23 @@ def _body(job: dict, event: str, detail: str = "") -> str:
         return f"« {title} » : {n} clip{'s' if n > 1 else ''} prêt{'s' if n > 1 else ''}"
     if event == "blocked":
         return f"« {title} » : {detail or job.get('error') or 'erreur'}"[:180]
+    if event in ("scheduled", "schedule_failed"):
+        return f"« {title} » : {detail}"[:180]
     if event == "review":
         n = len(job.get("clips") or [])
         return f"« {title} » : {n} moment{'s' if n > 1 else ''} proposé{'s' if n > 1 else ''}, à ajuster puis valider"
     if event == "resumed":
         return f"« {title} » reprend après un redémarrage du serveur"
     return f"« {title} » : téléchargement, transcription, sélection, rendu"
+
+
+def _ref(job: dict, event: str, detail: str) -> str:
+    """Identifiant de l'envoi (jamais envoyé deux fois). Les clips validés un à un sont programmés pendant une même
+    exécution : le texte de l'avis distingue leurs envois."""
+    ref = f"protocut:{job['id']}:{event}:{job.get('resumes', 0)}:{job.get('runs', 0)}"
+    if event in ("scheduled", "schedule_failed"):
+        ref += f":{zlib.crc32(detail.encode()):08x}"
+    return ref
 
 
 async def _send(user_id: int, job: dict, event: str, detail: str) -> None:
@@ -49,7 +63,7 @@ async def _send(user_id: int, job: dict, event: str, detail: str) -> None:
             await cm_push.notify_person(
                 db, user_id, "protocut", title=EVENTS[event], body=_body(job, event, detail),
                 data={"job_id": job["id"], "event": event}, link=f"/admin/proto-cut/{job['id']}",
-                ref=f"protocut:{job['id']}:{event}:{job.get('resumes', 0)}:{job.get('runs', 0)}", email=False)
+                ref=_ref(job, event, detail), email=False)
     finally:
         await engine.dispose()
 

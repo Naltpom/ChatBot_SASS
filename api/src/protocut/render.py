@@ -2,6 +2,8 @@
 
 Rendu : `clip.mp4` (sous-titres et accroche brûlés, à publier) et son affiche `poster.jpg`. Le projet HyperFrames
 (`hyperframes.zip` : la même vidéo sans texte + la composition HTML) n'est fabriqué qu'à la première demande.
+Programmation automatique : miniature `cover.jpg` (image du clip + texte court, `cover_frame` puis `cover_image`) et
+fichier publié avec la miniature collée à la fin (`with_cover_end`, TikTok ne prend qu'une image de la vidéo).
 """
 from __future__ import annotations
 
@@ -129,6 +131,7 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
     progress = progress or (lambda *_: None)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "hyperframes.zip").unlink(missing_ok=True)
+    (out_dir / "cover.jpg").unlink(missing_ok=True)
     start, end = float(clip["start"]), float(clip["end"])
     dur = end - start
     cw = words_between(words, start, end)
@@ -182,3 +185,99 @@ def hyperframes_project(src: Path, out_dir: Path, clip: dict, words: list[dict],
     tmp.replace(zpath)
     base.unlink(missing_ok=True)
     return zpath
+
+
+def cover_frame(clip_dir: Path, clip: dict, src: Optional[Path], t: float, dest: Path) -> None:
+    """Image à `t` s du clip en 1080×1920, sans sous-titres ni accroche quand le cadrage du rendu est gardé (frame.txt),
+    sinon prise dans clip.mp4."""
+    W, H = config.OUT_W, config.OUT_H
+    graph = clip_dir / "frame.txt"
+    if src and graph.exists():
+        start, end = float(clip["start"]), float(clip["end"])
+        try:
+            extra = json.loads((clip_dir / "frame_inputs.json").read_text("utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            extra = []
+        # -ss après -map : les expressions du cadrage comptent le temps depuis le début du clip, comme au rendu.
+        r = subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}",
+                            "-i", str(src), *extra, "-filter_complex", graph.read_text("utf-8"), "-map", "[v0]",
+                            "-ss", f"{t:.3f}", "-frames:v", "1", str(dest)], cwd=clip_dir, capture_output=True)
+        if r.returncode == 0 and dest.exists() and dest.stat().st_size:
+            return
+    r = subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{t:.3f}", "-i", "clip.mp4", "-frames:v", "1",
+                        "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}", str(dest)],
+                       cwd=clip_dir, capture_output=True)
+    if r.returncode != 0 or not dest.exists() or not dest.stat().st_size:
+        raise RenderError("Image de la miniature illisible.")
+
+
+def _wrap(draw, text: str, font, width: int) -> list[str]:
+    lines: list[str] = []
+    for word in text.split():
+        if lines and draw.textlength(f"{lines[-1]} {word}", font=font) <= width:
+            lines[-1] = f"{lines[-1]} {word}"
+        else:
+            lines.append(word)
+    return lines
+
+
+def cover_image(frame: Path, text: str, band: tuple[float, float], dest: Path) -> None:
+    """Miniature 1080×1920 JPEG : l'image et le texte, en blanc cerné de noir, le plus grand possible dans la bande
+    `band` (parts de la hauteur depuis le haut) et dans 86 % de la largeur, 3 lignes au plus."""
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    W, H = config.OUT_W, config.OUT_H
+    with Image.open(frame) as im:
+        img = ImageOps.fit(im.convert("RGB"), (W, H))
+    text = " ".join((text or "").split())
+    if text:
+        draw = ImageDraw.Draw(img)
+        top, bottom = int(band[0] * H), int(band[1] * H)
+        font_path = str(config.FONTS_DIR / "Montserrat-ExtraBold.ttf")
+        for size in range(132, 47, -6):
+            font = ImageFont.truetype(font_path, size)
+            lines = _wrap(draw, text, font, int(W * 0.86))
+            line_h = int(size * 1.15)
+            if len(lines) <= 3 and len(lines) * line_h <= bottom - top \
+                    and all(draw.textlength(line, font=font) <= W * 0.86 for line in lines):
+                break
+        lines = lines[:3]
+        y = top + (bottom - top - len(lines) * line_h) // 2
+        stroke = max(4, size // 11)
+        for line in lines:
+            draw.text((W / 2, y), line, font=font, fill="white", anchor="ma", stroke_width=stroke, stroke_fill="black")
+            y += line_h
+    img.save(dest, "JPEG", quality=90)
+
+
+def _fps(path: Path) -> str:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate",
+                          "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+    rate = (out.stdout or "").strip()
+    try:
+        num, _, den = rate.partition("/")
+        if float(num) / float(den or 1) > 0:
+            return rate
+    except (ValueError, ZeroDivisionError):
+        pass
+    return "30"
+
+
+COVER_TAIL = 0.2   # s de miniature collées à la fin du fichier publié
+
+
+def with_cover_end(clip_file: Path, cover: Path, dest: Path) -> float:
+    """`dest` = le clip suivi de la miniature pendant COVER_TAIL s (son prolongé par du silence) ; rend l'instant (s)
+    où la miniature commence."""
+    media = probe_media(clip_file)
+    w, h, dur, fps = media["width"], media["height"], media["duration"], _fps(clip_file)
+    total = dur + COVER_TAIL
+    graph = (f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={fps},format=yuv420p[c];"
+             f"[0:v]setsar=1,fps={fps},format=yuv420p[m];[m][c]concat=n=2:v=1:a=0[v]")
+    audio: list[str] = []
+    if media.get("has_audio"):
+        graph += f";[0:a]apad=whole_dur={total:.3f}[a]"
+        audio = ["-map", "[a]", "-c:a", "aac", "-b:a", "160k"]
+    run_ffmpeg(["-i", str(clip_file), "-loop", "1", "-framerate", fps, "-t", f"{COVER_TAIL}", "-i", str(cover),
+                "-filter_complex", graph, "-map", "[v]", *audio, *ENC, "-t", f"{total:.3f}", "-movflags", "+faststart",
+                str(dest)], total)
+    return dur

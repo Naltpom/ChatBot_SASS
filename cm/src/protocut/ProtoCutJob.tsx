@@ -1,7 +1,7 @@
 // Proto Cut : page d'un projet (/admin/proto-cut/:id). Avancement étape par étape (rafraîchi toutes les 2 s),
 // fiche et courbe d'audience de la vidéo, résumé de Claude, clips (lecture, téléchargement MP4, projet HyperFrames,
 // légende à copier, retouche des bornes / accroche / style / cadrage puis nouveau rendu), clip choisi à la main dans
-// la transcription, nouvelle sélection avec une autre consigne.
+// la transcription, nouvelle sélection avec une autre consigne ; relecture, miniature et programmation automatique.
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { confirmDialog } from '../components/confirm'
@@ -11,11 +11,11 @@ import * as api from './api'
 import type { Clip, Job, Layout, Options, Segment, Style } from './api'
 import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, originLabel, postText, scoreTone } from '../core/clip.ts'
 import {
-  CLIP_MAX_SEC, CLIP_MIN_SEC, STATUS_PILL, canEdit as canEditJob, editLimit, isStudio, jobPollActive, manualClip, publicationLine,
-  publicationPill, publicationShown, rangePick, segInClip, segmentSpan, stepperClamp,
+  CLIP_MAX_SEC, CLIP_MIN_SEC, STATUS_PILL, canEdit as canEditJob, editLimit, isStudio, jobPollActive, launchMode, launchOptions, manualClip,
+  publicationLine, publicationPill, publicationShown, rangePick, segInClip, segmentSpan, stepperClamp,
 } from '../core/clip-jobs.ts'
 import { DEFAULT_PLACEMENT } from '../core/clip-editor.ts'
-import { CostCard, Heatmap, OptionsForm, ScheduleButton, SourceCard, StylePreview, usePoll } from './parts'
+import { AiClipStatus, CostCard, Heatmap, OptionsForm, ScheduleButton, SourceCard, StylePreview, useAutoSchedule, usePoll } from './parts'
 import Editor from './Editor'
 import './protocut.css'
 
@@ -31,7 +31,10 @@ export default function ProtoCutJob() {
   const [actionErr, setActionErr] = useState('')
   const [sheet, setSheet] = useState<null | 'analyze' | 'manual' | { edit: Clip }>(null)
   const [place, setPlace] = useState<{ sub_bottom: number; sub_side: number; hook_top: number }>(DEFAULT_PLACEMENT)
-  useEffect(() => { run(api.getSettings).then(s => setPlace({ sub_bottom: s.sub_bottom, sub_side: s.sub_side, hook_top: s.hook_top })).catch(() => {}) }, [run])
+  const [hasKey, setHasKey] = useState(true)
+  useEffect(() => {
+    run(api.getSettings).then(s => { setPlace({ sub_bottom: s.sub_bottom, sub_side: s.sub_side, hook_top: s.hook_top }); setHasKey(s.has_key) }).catch(() => {})
+  }, [run])
   const load = useCallback(() => run(() => api.getJob(id)).then(j => { setJob(j); setErr('') }).catch(e => setErr(errorText(e))), [run, id])
   useEffect(() => { load() }, [load])
   usePoll(load, jobPollActive(job), 2000)
@@ -103,7 +106,7 @@ export default function ProtoCutJob() {
         <button type="button" className="btn btn-ghost btn-danger" disabled={working} onClick={remove}><Icon name="trash" />Supprimer le projet</button>
       </div>
 
-      {sheet === 'analyze' && <AnalyzeSheet job={job} onClose={() => setSheet(null)} onRun={o => act(() => api.reanalyze(id, o))} />}
+      {sheet === 'analyze' && <AnalyzeSheet job={job} hasKey={hasKey} onClose={() => setSheet(null)} onRun={o => act(() => api.reanalyze(id, o))} />}
       {sheet === 'manual' && <ManualSheet job={job} onClose={() => setSheet(null)} onRun={c => act(() => api.addClip(id, c))} />}
       {sheet && typeof sheet === 'object' && <EditSheet job={job} clip={sheet.edit} onClose={() => setSheet(null)} onRun={c => act(() => api.editClip(id, sheet.edit.id, c))} />}
     </div>
@@ -173,6 +176,7 @@ function ClipCard({ job, clip, rank, locked, onEdit, onDelete }: { job: Job; cli
             <Link to="/planning" className="tiny">Planning</Link>
           </span>
         )}
+        <AiClipStatus jobId={job.id} clip={clip} />
         {clip.hook && <span className="small">« {clip.hook} »</span>}
         {clip.reason && <span className="small muted">{clip.reason}</span>}
         {(clip.caption || clip.hashtags.length > 0) && (
@@ -254,17 +258,19 @@ function EditSheet({ job, clip, onClose, onRun }: { job: Job; clip: Clip; onClos
   )
 }
 
-function AnalyzeSheet({ job, onClose, onRun }: { job: Job; onClose: () => void; onRun: (o: Partial<Options>) => Promise<boolean> }) {
+function AnalyzeSheet({ job, hasKey, onClose, onRun }: { job: Job; hasKey: boolean; onClose: () => void; onRun: (o: Partial<Options>) => Promise<boolean> }) {
   const [o, setO] = useState<Options>({ ...job.options, instructions: '' })
   const [sending, setSending] = useState(false)
+  const auto = useAutoSchedule(launchMode(o, hasKey) === 'ai')
   return (
     <Sheet title="Nouvelle sélection" onClose={onClose} className="pc-sheet">
       <div className="col" style={{ gap: 14 }}>
         <p className="small muted">Les clips actuels sont remplacés. La transcription est gardée : seule la sélection et le rendu recommencent.</p>
-        <OptionsForm value={o} onChange={setO} duration={job.source.duration || job.media?.duration} source={job.source.kind === 'url' ? job.source : null} jobId={job.id} />
+        <OptionsForm value={o} onChange={setO} hasKey={hasKey} auto={auto} duration={job.source.duration || job.media?.duration}
+                     source={job.source.kind === 'url' ? job.source : null} jobId={job.id} />
         <div className="pc-sheet-actions">
-          <button type="button" className="btn btn-primary btn-block btn-lg" disabled={sending}
-                  onClick={async () => { setSending(true); if (!await onRun(o)) setSending(false) }}><Icon name="bolt" />{sending ? 'Envoi…' : 'Relancer la sélection'}</button>
+          <button type="button" className="btn btn-primary btn-block btn-lg" disabled={sending || auto.problems.length > 0}
+                  onClick={async () => { setSending(true); if (!await onRun(launchOptions(o, { hasKey, auto: auto.payload() }))) setSending(false) }}><Icon name="bolt" />{sending ? 'Envoi…' : 'Relancer la sélection'}</button>
         </div>
       </div>
     </Sheet>

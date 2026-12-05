@@ -1,6 +1,8 @@
 // Studio d'un projet « À valider » (ou terminé, en lecture) : un clip à la fois. Bande des clips, aperçu 9:16 (balayer à
-// gauche ou à droite pour changer de clip), lecture du moment, notes, actions, puis les onglets Montage, Moment, Texte et
-// Analyse. Tout s'enregistre seul ; un clip validé se crée sur le serveur pendant qu'on passe aux suivants.
+// gauche ou à droite pour changer de clip), lecture du moment, notes, relecture par l'IA, miniature et programmation
+// automatique, actions, puis les onglets Montage, Moment, Texte (avec les textes par plateforme de l'IA) et Analyse (avec
+// les réglages choisis par l'IA). Tout s'enregistre seul ; un clip validé se crée sur le serveur pendant qu'on passe aux
+// suivants.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
@@ -14,6 +16,7 @@ import type { MontageProps, MontageTool, PreviewFrame, PreviewHandle, PreviewMod
 import { clipError, clipMontage, getWords } from '../api'
 import { loadPref, savePref } from '../prefs'
 import { ClipPlayer } from '../parts/ClipPlayer'
+import { AiClipStatus } from '../project/ClipCard'
 import { Slider } from '../parts/Slider'
 import { Preview } from '../preview/Preview'
 import { AiSheet } from '../montage/AiSheet'
@@ -173,6 +176,8 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
     sub_side: settings?.sub_side ?? DEFAULT_PLACEMENT.sub_side,
     hook_top: clip.hook_top ?? settings?.hook_top ?? DEFAULT_PLACEMENT.hook_top,
   }
+  // Relecture, textes, miniature et programmation arrivent après le rendu : lus sur le clip du serveur, jamais sur le brouillon.
+  const srv = job.clips.find(x => x.id === clip.id)
   const state = CLIP_STATE[clip.status] ?? { label: clip.status, tone: 'muted' as const }
   const rendered = clip.status === 'done' && showRender && mode === 'clip'
   const draftCount = clips.filter(x => x.status === 'draft').length
@@ -223,6 +228,7 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
             options={[['rendu', t('Clip créé')], ['apercu', t('Aperçu')]]} />
         ) : null}
         <ScoreStrip clip={clip} onOpen={() => setTab('analyse')} />
+        {srv ? <AiClipStatus jobId={job.id} clip={srv} /> : null}
         <ActionBar job={job} clip={clip} readOnly={readOnly} locked={locked} draftCount={draftCount}
           payloads={() => drafts.current().map(payload)} onJob={onJob} onValidated={onValidated}
           onReopened={() => setShowRender(false)} onRemove={remove} onAi={montage.openAi}
@@ -234,8 +240,8 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
         {readOnly ? <Msg kind="info">{t('Projet terminé : « Modifier » rouvre le studio pour retoucher un clip.')}</Msg> : null}
         {tab === 'montage' ? <MontageTab {...montage} /> : null}
         {tab === 'moment' ? <MomentTab {...tabProps} /> : null}
-        {tab === 'texte' ? <TextTab key={clip.id} {...tabProps} safe={safe} setSafe={setSafe} editAll={drafts.edit} /> : null}
-        {tab === 'analyse' ? <AnalysisTab clip={clip} /> : null}
+        {tab === 'texte' ? <TextTab key={clip.id} {...tabProps} safe={safe} setSafe={setSafe} editAll={drafts.edit} texts={srv?.texts} /> : null}
+        {tab === 'analyse' ? <AnalysisTab clip={clip} aiSettings={srv?.ai_settings} /> : null}
         {footer ? <View style={{ height: 1, backgroundColor: c.border, marginVertical: space.xs }} /> : null}
         {footer}
       </ScrollView>

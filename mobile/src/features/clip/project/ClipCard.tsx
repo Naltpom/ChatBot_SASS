@@ -1,20 +1,25 @@
-// Carte d'un clip hors studio : lecture du rendu, note, état de publication, accroche, raison, légende à copier,
-// fichiers, programmation, retouche et suppression.
+// Carte d'un clip hors studio : lecture du rendu, note, état de publication, relecture par l'IA, miniature et
+// programmation automatique, accroche, raison, légende à copier, fichiers, programmation, retouche et suppression.
 import * as Clipboard from 'expo-clipboard'
+import { Image } from 'expo-image'
 import { router } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
-import { LAYOUT_LABEL, STYLE_LABEL, fmtSize, fmtTime, postText, scoreTone, type Clip, type Job } from '../../../core/clip.ts'
-import { publicationLine, publicationPill, publicationShown } from '../../../core/clip-jobs.ts'
+import { LAYOUT_LABEL, STYLE_LABEL, clipFilePath, fmtSize, fmtTime, postText, scoreTone, type Clip, type Job } from '../../../core/clip.ts'
+import {
+  autoScheduleLine, hasCover, publicationLine, publicationPill, publicationShown, reviewBadge, reviewProblems,
+} from '../../../core/clip-jobs.ts'
 import { locale, t } from '../../../lib/i18n'
 import { openHref } from '../../../lib/nav-logic'
 import { Button, Card, Icon, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
 import { Pill } from '../../admin/ui'
+import { mediaSource, onMediaError, useMediaHeaders } from '../media'
 import { ClipFileButtons } from '../parts/ClipFileButtons'
 import { ClipPlayer } from '../parts/ClipPlayer'
 
 const PLAYER_W = 220
+const COVER_W = 54
 const COPIED_MS = 1500
 
 export function ClipCard({ job, clip, rank, locked, onEdit, onDelete, onSchedule }: {
@@ -92,6 +97,7 @@ export function ClipCard({ job, clip, rank, locked, onEdit, onDelete, onSchedule
           ) : null}
         </View>
       ) : null}
+      <AiClipStatus jobId={job.id} clip={clip} />
       {clip.hook ? <Txt small>{`« ${clip.hook} »`}</Txt> : null}
       {clip.reason ? <Txt small muted>{clip.reason}</Txt> : null}
 
@@ -115,6 +121,38 @@ export function ClipCard({ job, clip, rank, locked, onEdit, onDelete, onSchedule
           accessibilityLabel={t('Supprimer le clip')} />
       </Row>
     </Card>
+  )
+}
+
+/** Relecture par l'IA, miniature et programmation automatique d'un clip (carte du projet et studio). `clip` : celui du
+ *  serveur, ces champs arrivent après le rendu. */
+export function AiClipStatus({ jobId, clip }: { jobId: string; clip: Clip }) {
+  const { c } = useTheme()
+  const headers = useMediaHeaders()
+  const badge = reviewBadge(clip.ai_review)
+  const problems = reviewProblems(clip.ai_review)
+  const line = autoScheduleLine(clip.auto_schedule)
+  const cover = hasCover(clip) ? clip.cover : null
+  if (!badge && !line && !cover) return null
+  const lineText = line ? t(line.text, { ...line.vars, reason: t(String(line.vars.reason ?? '')), date: line.at ? fmtDate(line.at) : '' }) : ''
+  return (
+    <Row gap={space.sm} style={{ alignItems: 'flex-start' }}>
+      {cover && headers ? (
+        <View style={{ width: COVER_W, aspectRatio: 9 / 16, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: '#000' }}>
+          <Image source={mediaSource(clipFilePath(jobId, clip.id, 'cover.jpg', clip.rendered_at), headers)} style={{ width: '100%', height: '100%' }}
+            contentFit="cover" accessibilityLabel={t('Miniature : {text}', { text: cover.text })} onError={e => onMediaError(e.error)} />
+        </View>
+      ) : null}
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        {badge ? <Pill tone={badge.tone} dot>{t(badge.label)}</Pill> : null}
+        {problems.map((x, i) => (
+          <Txt key={i} size={12}>{x.detail ? t('{label} : {detail}', { label: t(x.label), detail: x.detail }) : t(x.label)}</Txt>
+        ))}
+        {line ? (
+          <Txt size={12} color={line.tone === 'danger' ? c.danger : line.tone === 'warn' ? c.warn : c.muted}>{lineText}</Txt>
+        ) : null}
+      </View>
+    </Row>
   )
 }
 
