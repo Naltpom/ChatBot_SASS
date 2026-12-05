@@ -1,0 +1,31 @@
+// Choix d'une brique du catalogue de la personne pour un déclencheur, une condition ou une action.
+import { useEffect, useState } from 'react'
+import { t } from '../../../lib/i18n'
+import { Card, Empty, SearchField, Sheet, Txt } from '../../../ui/kit'
+import type { Brick, BrickKind, Catalog } from '../../../core/chain.ts'
+import { PICKER_TITLE, pickable } from './editor-logic.ts'
+
+const matches = (b: Brick, q: string) => !q || `${b.label} ${b.summary} ${b.provider}`.toLowerCase().includes(q.toLowerCase())
+
+export function BlockPickerSheet({ kind, catalog, onPick, onClose }: {
+  kind: BrickKind | null
+  catalog: Catalog
+  onPick: (brick: Brick) => void
+  onClose: () => void
+}) {
+  const [q, setQ] = useState('')
+  useEffect(() => { if (kind) setQ('') }, [kind])
+  const bricks = kind ? pickable(catalog, kind).filter(b => matches(b, q.trim())) : []
+  return (
+    <Sheet visible={!!kind} title={kind ? t(PICKER_TITLE[kind]) : ''} onClose={onClose}>
+      <SearchField value={q} onChangeText={setQ} />
+      {!bricks.length ? <Empty title={t('Aucune brique disponible')} icon="bolt" bare /> : null}
+      {bricks.map(b => (
+        <Card key={b.key} onPress={() => onPick(b)} accessibilityLabel={b.label} style={{ gap: 2 }}>
+          <Txt bold>{b.label}</Txt>
+          <Txt small muted>{b.summary.replace(/\{\w+\}/g, '…')}</Txt>
+        </Card>
+      ))}
+    </Sheet>
+  )
+}
