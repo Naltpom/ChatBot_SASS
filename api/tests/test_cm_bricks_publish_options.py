@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from src.models.cm import IG_MODE_API
 from src.services import cm_bricks, platforms
-from src.services.bricks._platform_made import options_from_params
+from src.services.bricks._platform_made import COMMON_PARAMS, options_from_params
 from src.services.cm_bricks_check import check
 from src.services.cm_chain_vars import check_params, variables
 from src.services.platforms import base
@@ -22,6 +22,8 @@ PATH = "steps.0.params"
 
 # Options obligatoires sans défaut : fournies pour que normalize_options accepte la cible.
 WITHOUT_DEFAULT = {"youtube": {"youtube_made_for_kids": "no"}}
+# Paramètres communs requis d'un bloc texte, posés par chaque contrôle de ce fichier.
+COMMON = {"source": "text", "title": "Titre", "when": "draft"}
 # Mises à plat autrement que dans le schéma de l'adaptateur : Non/Oui, valeurs d'une exécution automatique.
 RESHAPED = {"youtube_made_for_kids", "tiktok_mode"}
 
@@ -81,7 +83,8 @@ def _known() -> dict[str, str]:
 
 
 def _check(params: dict) -> None:
-    check_params(_publish(), params, _known(), activating=True, path=PATH)
+    common = {**COMMON, "account": f"{params['platform']}:1"}
+    check_params(_publish(), {**common, **params}, _known(), activating=True, path=PATH)
 
 
 def _refused(params: dict) -> dict:
@@ -131,7 +134,7 @@ def test_publish_brick_carries_flat_options():
     publish = _publish()
     props = publish.params["properties"]
     assert check(publish) == []
-    assert publish.version == 1 and publish.run is None
+    assert publish.version == 1 and publish.run is not None
     assert "tiktok_privacy_level" not in props
     assert props["tiktok_mode"]["x-show-if"] == {"platform": "tiktok"}
     assert (props["tiktok_mode"]["enum"], props["tiktok_mode"]["default"]) == (["draft"], "draft")
@@ -141,7 +144,8 @@ def test_publish_brick_carries_flat_options():
     assert props["facebook_title"]["x-show-if"] == {"platform": "facebook", "kind": ["video"],
                                                     "facebook_format": ["auto", "video"]}
     assert props["youtube_category_id"]["default"] == "22"
-    assert set(publish.params["required"]) == {"platform", "kind", "tiktok_mode", "youtube_made_for_kids",
+    assert set(publish.params["required"]) == {"platform", "kind", "account", "source", "asset", "post", "title",
+                                               "when", "scheduled_at", "tiktok_mode", "youtube_made_for_kids",
                                                "facebook_format"}
 
 
@@ -178,15 +182,15 @@ def test_every_option_of_every_adapter_is_flat():
                 {k: v for k, v in schema.items() if k != "x-show-if"}, (name, key)
             assert flat["x-show-if"]["platform"] == name
             assert kind in flat["x-show-if"].get("kind", [kind]), (name, key)
-    assert {k for k in props if k not in ("platform", "kind")} == {
+    assert {k for k in props if k not in COMMON_PARAMS} == {
         f"{name}_{key}" for name, kind in CASES for key in platforms.get(name).options_schema(kind)["properties"]
         if key not in _direct_only(name, kind)}
 
 
-def test_publish_brick_not_usable():
+def test_publish_brick_usable():
     publish = _publish()
-    assert not cm_bricks.usable(publish)
-    assert publish.key not in {b.key for b in cm_bricks.catalog() if cm_bricks.usable(b)}
+    assert cm_bricks.usable(publish)
+    assert publish.key in {b.key for b in cm_bricks.catalog() if cm_bricks.usable(b)}
 
 
 # --------------------------------------------------------------------------

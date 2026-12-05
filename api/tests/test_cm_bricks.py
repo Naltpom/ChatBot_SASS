@@ -469,7 +469,9 @@ def test_platform_bricks_follow_registry():
     assert set(PLATFORM_KEYS) <= set(by_key)
     for key in PLATFORM_KEYS:
         assert check(by_key[key]) == [], key
-        assert not cm_bricks.usable(by_key[key]) and by_key[key].run is None
+    assert cm_bricks.usable(by_key["content.post.publish"]) and by_key["content.post.publish"].run is not None
+    for key in PLATFORM_KEYS[1:]:
+        assert not cm_bricks.usable(by_key[key]) and by_key[key].run is None, key
     assert _platform_enum("community.comment.private_reply") == [
         a.name for a in platforms.ALL if a.supports_private_reply]
 

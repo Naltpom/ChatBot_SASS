@@ -277,7 +277,7 @@ class _Play:
             if brick.effect == "external" and not self.ctx.dry and self.ctx.deadline is not None \
                     and time.monotonic() >= self.ctx.deadline:
                 return self.defer(path, again or {})
-            outcome = await self.call(brick, params, again)
+            outcome = await self.call(brick, params, again, path)
             self.journal(node, brick, outcome.status, outcome.reason, params, outcome.output, outcome.attempts)
             for kind, object_id in outcome.produced:
                 self.db.add(CmChainProduced(object_kind=str(kind)[:20], object_id=int(object_id), run_id=self.run.id,
@@ -313,15 +313,15 @@ class _Play:
                 return end
         return None
 
-    async def call(self, brick: cm_bricks.Brick, params: dict, again: Optional[dict]) -> Outcome:
-        self.ctx.again = again
+    async def call(self, brick: cm_bricks.Brick, params: dict, again: Optional[dict], path: list) -> Outcome:
+        self.ctx.again, self.ctx.path = again, tuple(path)
         try:
             return await (brick.dry_run if self.ctx.dry else brick.run)(self.ctx, params)
         except Exception as e:  # noqa: BLE001 - une brique qui lève échoue seule, le moteur continue
             logger.exception("Chain : brique %s en échec (règle %s)", brick.key, self.run.rule_id)
             return Outcome("failed", reason=type(e).__name__)
         finally:
-            self.ctx.again = None
+            self.ctx.again, self.ctx.path = None, ()
 
     def state(self, path: list) -> dict:
         event = {**_event_json(self.event), "data": bounded(self.event.data)}

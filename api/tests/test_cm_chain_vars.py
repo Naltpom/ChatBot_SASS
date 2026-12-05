@@ -256,14 +256,17 @@ SOURCED = cm_bricks.Brick(
         "post": {"type": "integer", "x-var": "post"},
         "caption": {"type": "string", "x-show-if": {"source": "text"}}}},
     outputs={"post.id": "post"}, run=lambda ctx, params: None, effect="write", dry_run=lambda ctx, params: None)
+# Paramètres communs requis de `content.post.publish` pour un bloc texte.
+COMMON = {"account": "tiktok:1", "source": "text", "title": "Titre", "when": "draft"}
 PILOT_KNOWN = {"trigger.post.title": "text", "trigger.target.platform": "platform", "trigger.asset.id": "file",
                "trigger.hook.id": "integer", "steps.1.post.id": "post"}
 VALUE_IN = CHAIN["chain.value.in"]
 PILOT_CASES = [
     (PUBLISH, {"platform": "{{trigger.target.platform}}", "kind": "video"}, "platform"),
     (PUBLISH, {"platform": "tiktok", "kind": "{{trigger.post.title}}"}, "kind"),
-    (PUBLISH, {"platform": "tiktok", "kind": "video", "tiktok_mode": "{{trigger.post.title}}"}, "tiktok_mode"),
-    (PUBLISH, {"platform": "facebook", "kind": "video", "facebook_format": "{{trigger.post.title}}"},
+    (PUBLISH, {**COMMON, "platform": "tiktok", "kind": "video", "tiktok_mode": "{{trigger.post.title}}"},
+     "tiktok_mode"),
+    (PUBLISH, {**COMMON, "platform": "facebook", "kind": "video", "facebook_format": "{{trigger.post.title}}"},
      "facebook_format"),
     (ADD_PLATFORMS, {"accounts": ["tiktok:1"], "when": "{{trigger.post.title}}"}, "when"),
     (VALUE_IN, {"of": "{{trigger.post.title}}", "platform": "tiktok", "platforms": ["tiktok"]}, "of"),
@@ -280,8 +283,8 @@ def test_variable_in_a_pilot_is_refused(brick, params, name):
 
 
 @pytest.mark.parametrize("brick, params", [
-    (PUBLISH, {"platform": "tiktok", "kind": "video", "tiktok_mode": "draft"}),
-    (PUBLISH, {"platform": "facebook", "kind": "video", "facebook_format": "reel"}),
+    (PUBLISH, {**COMMON, "platform": "tiktok", "kind": "video", "tiktok_mode": "draft"}),
+    (PUBLISH, {**COMMON, "platform": "facebook", "kind": "video", "facebook_format": "reel"}),
     (ADD_PLATFORMS, {"accounts": ["tiktok:1"], "when": "delay", "delay_minutes": 30}),
     (VALUE_IN, {"of": "platform", "platform": "{{trigger.target.platform}}", "platforms": ["tiktok"]}),
     (SOURCED, {"source": "text", "caption": "{{trigger.post.title}}", "post": 3}),

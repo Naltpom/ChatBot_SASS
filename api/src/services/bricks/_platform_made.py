@@ -22,7 +22,8 @@ from src.services.platforms.base import PlatformAdapter
 
 Adapters = tuple[PlatformAdapter, ...]
 # Noms réservés aux paramètres communs de la brique : aucune option à plat ne doit se lire comme l'un d'eux.
-COMMON_PARAMS = ("platform", "kind", "account", "source", "asset", "post", "media_url", "title", "caption", "when")
+COMMON_PARAMS = ("platform", "kind", "account", "source", "asset", "post", "media_url", "title", "caption", "when",
+                 "delay_minutes", "scheduled_at")
 YES_NO = {"no": False, "yes": True}
 WORDS = {False: "no", True: "yes"}
 
