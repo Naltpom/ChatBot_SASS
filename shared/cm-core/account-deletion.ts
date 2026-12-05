@@ -15,6 +15,14 @@ export const PRIVACY_EMAIL = 'rgpd@chapote.fr'
 export const deletionNeedsPassword = (authSource: string | null | undefined): boolean =>
   passwordSection(authSource) === 'form'
 
+/** `methode` de l'événement `compte_supprime` (docs/ANALYTICS.md). */
+export type DeletionMethod = 'email' | 'google' | 'apple'
+
+export function deletionMethod(authSource: string | null | undefined): DeletionMethod {
+  const section = passwordSection(authSource)
+  return section === 'form' ? 'email' : section
+}
+
 export const deletionWarning = (t: Translate): string =>
   t('Votre compte sera fermé tout de suite et toutes vos données Chapote supprimées sous {jours} jours (comptes connectés, planning, bibliothèque, commentaires). C’est le même compte que sur chapote.fr et music : il y sera fermé aussi. C’est définitif.', { jours: DELETION_DAYS })
 
@@ -58,4 +66,24 @@ export function deletionOutcome(status: number, code: string | null | undefined)
   if (code === 'twofa_session_required') return 'stepup'
   if (deletionFallsBackToEmail(status)) return 'mailto'
   return 'message'
+}
+
+/** Réponse de DELETE /api/auth/me. */
+export interface AccountDeleted { deleted: true; purge_within_days: number }
+
+/** Code d'une erreur de DELETE /api/auth/me levée par le client HTTP du site ou de l'app (ApiError) : `data.code` d'un
+ *  refus de la suppression (`detail = {code, message}`), ou `twofa_session_required`, que le serveur envoie en `detail`
+ *  chaîne (`message`) ; null sinon. */
+export function deletionErrorCode(e: unknown): string | null {
+  const x = (typeof e === 'object' && e !== null ? e : {}) as { message?: unknown; data?: { code?: unknown } | null }
+  if (typeof x.data?.code === 'string') return x.data.code
+  return x.message === 'twofa_session_required' ? x.message : null
+}
+
+/** Suite d'une erreur levée par `deleteAccount`. Les deux clients HTTP lèvent une ApiError de statut 0 quand le réseau
+ *  manque : une erreur sans statut vient d'ailleurs (re-vérification du second facteur) et s'affiche telle quelle. */
+export function deletionErrorOutcome(e: unknown): DeletionOutcome {
+  const status = (e as { status?: unknown } | null)?.status
+  if (typeof status !== 'number') return 'message'
+  return deletionOutcome(status, deletionErrorCode(e))
 }

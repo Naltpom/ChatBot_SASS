@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DELETION_DAYS, PRIVACY_EMAIL, REAUTH_MINUTES, deletionDone, deletionFallback, deletionFallsBackToEmail,
-  deletionNeedsPassword, deletionOutcome, deletionReauthHint, deletionRequest, deletionWarning,
+  DELETION_DAYS, PRIVACY_EMAIL, REAUTH_MINUTES, deletionDone, deletionErrorCode, deletionErrorOutcome, deletionFallback,
+  deletionFallsBackToEmail, deletionMethod, deletionNeedsPassword, deletionOutcome, deletionReauthHint, deletionRequest,
+  deletionWarning,
 } from './account-deletion.ts'
 import type { Translate } from './planning-actions.ts'
 
@@ -21,6 +22,14 @@ test('mot de passe redemandé seulement pour un compte à mot de passe', () => {
   assert.equal(deletionNeedsPassword(undefined), true)
   assert.equal(deletionNeedsPassword('google'), false)
   assert.equal(deletionNeedsPassword('apple'), false)
+})
+
+test('méthode de compte_supprime : google et apple tels quels, tout le reste en email', () => {
+  assert.equal(deletionMethod('google'), 'google')
+  assert.equal(deletionMethod('apple'), 'apple')
+  assert.equal(deletionMethod('local'), 'email')
+  assert.equal(deletionMethod(null), 'email')
+  assert.equal(deletionMethod(undefined), 'email')
 })
 
 test('avertissement exact, avec le délai', () => {
@@ -84,4 +93,34 @@ test('suite d’un échec : second facteur, repli par e-mail ou message du serve
   assert.equal(deletionOutcome(409, 'subscription_active'), 'message')
   assert.equal(deletionOutcome(429, null), 'message')
   assert.equal(deletionOutcome(401, null), 'message')
+})
+
+class ApiError extends Error {
+  status: number
+  data?: Record<string, unknown>
+  constructor(status: number, message: string, data?: Record<string, unknown>) { super(message); this.status = status; this.data = data }
+}
+
+test('code d’une erreur : refus structuré ou détail en chaîne', () => {
+  assert.equal(deletionErrorCode(new ApiError(403, 'Mot de passe incorrect.', { code: 'reauth_failed', message: 'Mot de passe incorrect.' })), 'reauth_failed')
+  assert.equal(deletionErrorCode(new ApiError(403, 'twofa_session_required')), 'twofa_session_required')
+  assert.equal(deletionErrorCode(new ApiError(409, 'Erreur 409', { message: 'sans code' })), null)
+  assert.equal(deletionErrorCode(new ApiError(429, 'Trop de tentatives.')), null)
+  assert.equal(deletionErrorCode(null), null)
+  assert.equal(deletionErrorCode('texte'), null)
+})
+
+test('suite d’une erreur levée par le client HTTP', () => {
+  assert.equal(deletionErrorOutcome(new ApiError(403, 'twofa_session_required')), 'stepup')
+  assert.equal(deletionErrorOutcome(new ApiError(403, 'Message', { code: 'account_admin', message: 'Message' })), 'message')
+  assert.equal(deletionErrorOutcome(new ApiError(409, 'Message', { code: 'subscription_active', message: 'Message' })), 'message')
+  assert.equal(deletionErrorOutcome(new ApiError(0, 'Connexion impossible : vérifiez votre réseau.')), 'mailto')
+  assert.equal(deletionErrorOutcome(new ApiError(405, 'Erreur 405')), 'mailto')
+  assert.equal(deletionErrorOutcome(new ApiError(502, 'Erreur 502')), 'mailto')
+})
+
+test('erreur sans statut HTTP (re-vérification du second facteur) : son message, pas de repli par e-mail', () => {
+  assert.equal(deletionErrorOutcome(new Error('Activez d’abord la vérification en deux étapes.')), 'message')
+  assert.equal(deletionErrorOutcome(new TypeError('Failed to fetch')), 'message')
+  assert.equal(deletionErrorOutcome(undefined), 'message')
 })
