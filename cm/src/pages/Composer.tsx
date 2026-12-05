@@ -10,7 +10,7 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { AccountPicker } from '../components/AccountPicker'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ALL, creatorInfo, createPost, getAccounts, getAsset, getProposal, getRobot, putCover, putPart, submitPost, PLATFORM_LABEL,
+  ALL, ApiError, creatorInfo, createPost, deletePost, getAccounts, getAsset, getProposal, getRobot, putCover, putPart, submitPost, PLATFORM_LABEL,
   RIGHTS_LABEL, RIGHTS_WARNING, type Account, type Asset, type Platform, type PostKind, type Rights,
   type Proposal,
 } from '../api'
@@ -135,11 +135,14 @@ export default function Composer() {
     getAsset(baseOrg, id).then(a => { if (accounts.data) useAsset(a); else setPendingAsset(a) }).catch(e => setErr((e as Error).message))
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
   // Vidéo passée par une autre page (Proto Cut, « Programmer » : ?depuis=proto-cut) : fichier, titre et légende pré-remplis.
+  // Sa référence ne vaut que pour ce fichier-là : une autre vidéo choisie ensuite part sans référence.
+  const [handoff, setHandoff] = useState<{ file: File; ref: string } | null>(null)
   useEffect(() => {
     if (!params.get('depuis')) return
     const h = takeFromHandoff()
     if (!h) return
     onFile(h.file)
+    setHandoff(h.ref ? { file: h.file, ref: h.ref } : null)
     setTitle(h.title.slice(0, 200))
     setCaption(h.caption)
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -360,6 +363,9 @@ export default function Composer() {
       track(draft ? 'brouillon_cree' : 'video_programmee', { type: kind, nb: chosen.length, plateformes: [...new Set(chosen.map(a => a.platform))], maintenant: when === 'now' })
       nav(draft ? '/brouillons' : '/planning', { state: { flash: draft ? t('Brouillon enregistré : rien ne part.') : flash } })
     }
+    // Publication qui porte la référence du clip, tant qu'elle n'est pas validée : annulée si l'envoi échoue,
+    // sinon elle garderait la référence pendant toute sa réception et bloquerait un nouvel envoi du clip.
+    let unsubmittedRef: number | null = null
     try {
       if (kind === 'text') {
         // Texte seul (Threads, Facebook) : rien à envoyer, la publication est prête tout de suite.
@@ -393,8 +399,11 @@ export default function Composer() {
         return
       }
       if (!file) return
+      // Référence sur la publication principale seulement : une version d'essai qui la porterait serait refusée (409).
+      const ref = kind === 'video' && handoff?.file === file ? handoff.ref : undefined
       const plan = await createPost({ org_id: org, kind, title: title.trim(), caption, file_name: file.name, video_size: file.size, ...rightsBody,
-        targets: chosen.map(buildTarget) })
+        ...(ref ? { ref } : {}), targets: chosen.map(buildTarget) })
+      if (ref) unsubmittedRef = plan.post_id
       const parts = plan.part_count || 0, partSize = plan.part_size || file.size
       for (let i = 0; i < parts; i++) {
         await putPart(plan.post_id, i, file.slice(i * partSize, Math.min(file.size, (i + 1) * partSize)))
@@ -402,10 +411,13 @@ export default function Composer() {
       }
       if (cover && kind === 'video') await putCover(plan.post_id, cover)
       await submitPost(plan.post_id)
+      unsubmittedRef = null
       if (!draft) await sendVersions(plan.post_id, rightsBody)
       done(when === 'now' ? t('Publication lancée.') : t('Publication programmée.'))
     } catch (e) {
-      setErr((e as Error).message)
+      if (unsubmittedRef !== null) await deletePost(unsubmittedRef).catch(() => undefined)
+      setErr(e instanceof ApiError && e.status === 409 && e.data?.code === 'duplicate_ref'
+        ? t('Ce clip est déjà programmé dans le planning.') : (e as Error).message)
       setProgress(null)
     }
   }
