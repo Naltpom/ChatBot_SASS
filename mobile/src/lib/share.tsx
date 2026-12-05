@@ -9,7 +9,7 @@ interface ShareCtx { file: SharedFile | null; reset: () => void }
 const Ctx = createContext<ShareCtx>({ file: null, reset: () => {} })
 export const shareAvailable = Constants.executionEnvironment !== ExecutionEnvironment.StoreClient
 
-function Inner({ children, mod }: { children: ReactNode; mod: any }) {
+function Inner({ children, mod }: { children: ReactNode; mod: typeof import('expo-share-intent') }) {
   const { shareIntent, resetShareIntent } = mod.useShareIntentContext()
   const files = (shareIntent?.files || []) as SharedFile[]
   const file = files.find(f => (f.mimeType || '').startsWith('video/')) || null

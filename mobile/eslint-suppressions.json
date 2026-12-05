@@ -46,9 +46,6 @@
     }
   },
   "src/app/account.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "@typescript-eslint/no-invalid-void-type": {
       "count": 1
     },
@@ -124,17 +121,11 @@
     }
   },
   "src/app/join.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/app/login.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
     "preserve-caught-error": {
       "count": 1
     },
@@ -174,17 +165,11 @@
     }
   },
   "src/app/oauth-return.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/app/onboarding.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
@@ -207,11 +192,6 @@
       "count": 2
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/app/reset-password.tsx": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -246,22 +226,11 @@
     }
   },
   "src/app/setup/drive.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },
-  "src/app/setup/first-video.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/app/storage.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -285,11 +254,6 @@
       "count": 2
     }
   },
-  "src/app/welcome.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/app/whats-new.tsx": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
@@ -309,9 +273,6 @@
     }
   },
   "src/features/TwoFASheet.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -350,11 +311,6 @@
   },
   "src/features/accounts/reconnect-logic.ts": {
     "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
-  "src/features/admin/logic.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 2
     }
   },
@@ -616,19 +572,9 @@
       "count": 2
     }
   },
-  "src/features/planning/RightsBox.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/features/planning/menu.test.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 4
-    }
-  },
-  "src/features/planning/meta.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
     }
   },
   "src/features/planning/planning.test.ts": {
@@ -698,9 +644,6 @@
     }
   },
   "src/lib/auth.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -711,11 +654,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/lib/demo.web.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 11
     }
   },
   "src/lib/http.ts": {
@@ -729,12 +667,6 @@
     }
   },
   "src/lib/identity.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -774,31 +706,13 @@
       "count": 1
     }
   },
-  "src/lib/session-logic.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
   "src/lib/session.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 3
     }
   },
-  "src/lib/share.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/lib/store-update.tsx": {
     "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
-  "src/lib/upload.ts": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
