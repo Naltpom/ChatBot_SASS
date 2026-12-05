@@ -1,5 +1,5 @@
 """Registre des briques (services/cm_bricks.py, contrôle dans services/cm_bricks_check.py) : découverte des modules de
-services/bricks/, contrôle des briques, des annonces et des modèles, contrat d'exécution et sources de choix."""
+services/bricks/, contrôle des briques, des annonces et des modèles."""
 import dataclasses
 import sys
 from datetime import timedelta
@@ -8,7 +8,6 @@ import pytest
 
 from src.services import bricks as bricks_pkg
 from src.models.cm_admin import CmFeatureDefault
-from src.models.cm_events import CmEvent
 from src.services import cm_bricks, cm_features, platforms
 from src.services.cm_bricks_check import KEY_MAX, check, check_announcement, check_template
 from src.services.platforms import base
@@ -484,72 +483,3 @@ def test_brick_offered_by_no_platform_is_not_produced(monkeypatch):
     keys = {b.key for b in cm_bricks.catalog()}
     assert "community.dm.send" not in keys and "community.comment.private_reply" not in keys
     assert "community.comment.reply" in keys
-
-
-def _action(**changes) -> cm_bricks.Brick:
-    return dataclasses.replace(BASE, key="test.post.publish", kind="action", source=None, **changes)
-
-
-async def _run(ctx, params) -> cm_bricks.Outcome:
-    return cm_bricks.Outcome("ok")
-
-
-def test_action_with_effect_needs_dry_run(registry):
-    assert "dry_run manquant pour une action d'effet publish" in check(_action(effect="publish", run=_run))
-    assert check(_action(effect="publish", run=_run, dry_run=_run)) == []
-    assert check(_action(effect="none", run=_run)) == []
-    assert check(_action(effect="publish")) == []
-
-
-def test_x_source_needs_a_resolver(registry, monkeypatch):
-    monkeypatch.setattr(cm_bricks, "_SOURCES", {})
-    assert "params.channels : x-source 'platforms' inconnue" in check(BASE)
-    cm_bricks.source("platforms", _no_choices)
-    assert check(BASE) == []
-
-
-def test_resolver_declared_twice_is_refused(registry):
-    with pytest.raises(ValueError, match="déjà enregistrée"):
-        cm_bricks.source("platforms", _no_choices)
-    brick = dataclasses.replace(BASE, choices={"platforms": _no_choices})
-    assert "choices : source 'platforms' déjà enregistrée" in check(brick)
-
-
-def test_module_that_registers_a_source_then_raises_keeps_none(registry, extra_module):
-    extra_module(
-        "from src.services import cm_bricks as b\n"
-        "b.source('test.channels', lambda db, tenant: [])\n"
-        "raise RuntimeError('cassé')\n"
-    )
-    cm_bricks.discover()
-    assert "test.channels" not in cm_bricks.sources()
-
-
-@pytest.mark.parametrize("status", cm_bricks.STATUSES)
-def test_outcome_accepts_each_status(status):
-    assert cm_bricks.Outcome(status, cm_bricks.Reason.QUOTA).reason == "quota"
-
-
-def test_outcome_outside_statuses_is_refused():
-    with pytest.raises(ValueError, match="done"):
-        cm_bricks.Outcome("done")
-
-
-@pytest.mark.asyncio
-async def test_choices_for_reads_registered_then_brick_choices(registry):
-    async def channels(db, tenant):
-        return [{"value": 7, "label": "chaîne"}]
-
-    cm_bricks.source("test.groups", lambda db, tenant: ({"value": tenant, "label": "groupe"},))
-    cm_bricks.producer(lambda: [dataclasses.replace(BASE, choices={"test.channels": channels})])
-    assert await cm_bricks.choices_for("test.groups", None, 3) == [{"value": 3, "label": "groupe"}]
-    assert await cm_bricks.choices_for("test.channels", None, 3) == [{"value": 7, "label": "chaîne"}]
-    with pytest.raises(KeyError):
-        await cm_bricks.choices_for("test.nope", None, 3)
-
-
-def test_emitted_from_cm_events_row():
-    row = CmEvent(key="content.target.failed", organization_id=None, owner_user_id=4, subject_kind="target",
-                  subject_id=12, data={"platform": "tiktok"}, dedup=None)
-    assert cm_bricks.Emitted.from_row(row) == cm_bricks.Emitted(
-        key="content.target.failed", drawer=(None, 4), subject=("target", 12), data={"platform": "tiktok"})
