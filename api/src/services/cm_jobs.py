@@ -66,6 +66,7 @@ from src.models.cm import (
 )
 from src.services import cm_archive
 from src.services import cm_diffusion
+from src.services import cm_events
 from src.services import cm_inbox
 from src.services import cm_keywords
 from src.services import cm_legal
@@ -439,6 +440,7 @@ async def housekeeping(db: AsyncSession) -> None:
     # Relevés datés des vidéos (prévisions, services/cm_predictions.py) au-delà de leur durée de conservation.
     from src.services import cm_predictions
     await cm_predictions.purge(db)
+    await cm_events.purge(db)
     await db.commit()
 
 
