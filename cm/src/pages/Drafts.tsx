@@ -52,9 +52,10 @@ function Card({ p, onDismiss, canEdit }: { p: Proposal; onDismiss: () => void; c
 /** Programmer un brouillon : une heure (par défaut celle prévue si elle est à venir, sinon dans une heure) ou tout
  *  de suite. */
 function ScheduleSheet({ p, onClose, onDone }: { p: Post; onClose: () => void; onDone: (msg: string) => void }) {
-  const planned = p.targets.map(x => new Date(x.scheduled_at)).sort((a, b) => a.getTime() - b.getTime())[0]
-  const start = planned && planned.getTime() > Date.now() + 60_000 ? planned : new Date(Date.now() + 3600_000)
-  const [when, setWhen] = useState(toLocalInput(start))
+  const [when, setWhen] = useState(() => {
+    const planned = p.targets.map(x => new Date(x.scheduled_at)).sort((a, b) => a.getTime() - b.getTime())[0]
+    return toLocalInput(planned && planned.getTime() > Date.now() + 60_000 ? planned : new Date(Date.now() + 3600_000))
+  })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const go = async (now: boolean) => {

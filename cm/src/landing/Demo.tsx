@@ -71,13 +71,16 @@ export default function Demo({ autoOnly = false }: { autoOnly?: boolean }) {
 
   /** Lecture automatique : les gestes d'un utilisateur, en boucle. */
   const autoplay = useCallback(() => {
-    reset()
-    const all: Platform[] = ['tiktok', 'youtube', 'instagram']
-    all.forEach((p, i) => at(700 + i * 550, () => { setTap(p); setNets(s => [...s, p]) }))
-    at(2500, () => { setTap('soir'); setWhen('soir') })
-    at(3300, () => setTap('go'))
-    run(all, 'soir', 3700)
-    at(3700 + 2400 + 3 * 550 + 3600, () => { if (visible.current) autoplay() })
+    const loop = () => {
+      reset()
+      const all: Platform[] = ['tiktok', 'youtube', 'instagram']
+      all.forEach((p, i) => at(700 + i * 550, () => { setTap(p); setNets(s => [...s, p]) }))
+      at(2500, () => { setTap('soir'); setWhen('soir') })
+      at(3300, () => setTap('go'))
+      run(all, 'soir', 3700)
+      at(3700 + 2400 + 3 * 550 + 3600, () => { if (visible.current) loop() })
+    }
+    loop()
   }, [reset, run])
 
   useEffect(() => {

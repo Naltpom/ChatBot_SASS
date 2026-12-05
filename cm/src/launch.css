@@ -531,10 +531,11 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-name {
   display: inline-block; opacity: 0;
   background: linear-gradient(100deg, #ffd36e 0%, #ff6a3d 45%, #ff3d77 70%, #ffd36e 100%); background-size: 220% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  -webkit-background-clip: text; color: transparent;
   animation: wz-name-in 1s cubic-bezier(.2, 1.35, .3, 1) forwards, wz-sheen 4s linear 1.6s infinite;
   animation-delay: var(--d, 0ms), 1.6s;
 }
+@supports (background-clip: text) { .wz-name { background-clip: text; } }
 @keyframes wz-name-in {
   0% { opacity: 0; transform: scale(2.4) translateY(-.1em); filter: blur(22px); letter-spacing: .2em; }
   55% { opacity: 1; filter: blur(0); }
@@ -649,8 +650,9 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-time-sheet .wz-time-head { position: relative; }
 .wz-time-sheet .wz-time-ico { width: 56px; height: 56px; border-radius: 16px; }
 .wz-time-sheet .wz-time-n {
-  font-size: 52px; background: linear-gradient(100deg, #f6c945, var(--primary)); -webkit-background-clip: text; background-clip: text; color: transparent;
+  font-size: 52px; background: linear-gradient(100deg, #f6c945, var(--primary)); -webkit-background-clip: text; color: transparent;
 }
+@supports (background-clip: text) { .wz-time-sheet .wz-time-n { background-clip: text; } }
 .wz-time-sheet[open] .wz-time-ico { animation: wz-bump .6s cubic-bezier(.2, 1.8, .4, 1) .2s both; }
 .wz-time-sheet li { animation: wz-remark .55s cubic-bezier(.2, 1.4, .4, 1) both; animation-delay: calc(1.3s + var(--i, 0) * .45s); }
 @keyframes wz-remark { from { opacity: 0; transform: translateX(40px) scale(.95); } to { opacity: 1; transform: none; } }

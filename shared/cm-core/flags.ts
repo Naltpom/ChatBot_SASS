@@ -130,8 +130,8 @@ export function flagForKey<F extends Pick<Flag, 'position' | 'label' | 'status' 
 /** Sélection en cours d'un commentaire (clé → valeur) : bascule une étiquette. */
 export function toggleFlag(sel: Readonly<Record<string, string>>, key: string): Record<string, string> {
   const next = { ...sel }
-  if (key in next) delete next[key]
-  else next[key] = ''
+  if (key in next) return Object.fromEntries(Object.entries(next).filter(([k]) => k !== key))
+  next[key] = ''
   return next
 }
 
