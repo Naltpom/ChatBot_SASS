@@ -18,7 +18,8 @@ import { Pill, SECTIONS, SectionIcon, StackBar, day, openOnSite, useAdminData, u
 function Tile({ k, metric, unit, children }: { k: string; metric?: ReactNode; unit?: string; children?: ReactNode }) {
   const { c } = useTheme()
   const router = useRouter()
-  const s = SECTIONS.find(x => x.key === k)!
+  const s = SECTIONS.find(x => x.key === k)
+  if (!s) return null
   return (
     <Pressable onPress={() => (s.web ? openOnSite(s.to) : openHref(router, s.to, false))} accessibilityRole="button" accessibilityLabel={t(s.label)}
       style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.lg,

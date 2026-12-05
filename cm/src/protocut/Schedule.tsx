@@ -257,7 +257,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
               ))}
             </ol>
             {skip.size > 0 && <button type="button" className="linkbtn tiny" style={{ alignSelf: 'flex-start' }} onClick={() => setSkip(new Set())}>Remettre les {skip.size} clip{skip.size > 1 ? 's' : ''} retirés</button>}
-            {rows[0]?.at && lastRow && <span className="tiny muted">Du {fmtDay(rows[0].at)} {fmtHour(rows[0].at)} au {fmtDay(lastRow.at!)} {fmtHour(lastRow.at!)} · heures de votre appareil.</span>}
+            {rows[0]?.at && lastRow && <span className="tiny muted">Du {fmtDay(rows[0].at)} {fmtHour(rows[0].at)} au {fmtDay(lastRow.at)} {fmtHour(lastRow.at)} · heures de votre appareil.</span>}
           </section>
         )}
 

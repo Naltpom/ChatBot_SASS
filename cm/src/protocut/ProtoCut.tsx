@@ -214,7 +214,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
       if (file) {
         abort.current = new AbortController()
         setSending(0)
-        uploadId = await run(() => api.upload(file, (d, t) => setSending(d / t), abort.current!.signal, setWaiting))
+        uploadId = await run(() => api.upload(file, (d, t) => setSending(d / t), abort.current?.signal, setWaiting))
       } else setSending(1)
       const job = pick.kind === 'file'
         ? await run(() => api.createJob({ ...opts, upload_id: uploadId }))
@@ -235,7 +235,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
         {source && <Heatmap source={source} />}
         {source && pick.kind === 'url' && !source.heatmap?.length && <span className="tiny muted">Pas de courbe d'audience pour cette vidéo (trop peu vue, ou hors YouTube) : Claude s'appuiera sur le texte seul.</span>}
         {err && <Msg kind="err">{err}</Msg>}
-        {tooLong && <Msg kind="err">Vidéo plus longue que la limite ({settings!.max_source_min} min, onglet Réglages).</Msg>}
+        {tooLong && settings && <Msg kind="err">Vidéo plus longue que la limite ({settings.max_source_min} min, onglet Réglages).</Msg>}
         {settings && !settings.has_key && <Msg>Sans clé Anthropic (onglet Réglages), les clips sont choisis aux pics d'audience, sans IA.</Msg>}
         {opts && <OptionsForm value={opts} onChange={setOpts} withInstructions={!!settings?.has_key} duration={source?.duration}
                               source={pick.kind === 'url' ? source : null} onCost={c => setCostIds(ids => [...ids, c.id])} />}
@@ -295,7 +295,7 @@ function JobsTab() {
         return (
           <li key={j.id}>
             <Link to={`/admin/proto-cut/${j.id}`} className="pc-job">
-              <span className="pc-job-img">{(j.has_thumb || j.thumbnail) ? <img src={j.has_thumb ? api.thumbUrl(j.id) : j.thumbnail!} alt="" loading="lazy" /> : <Icon name="video" />}</span>
+              <span className="pc-job-img">{(j.has_thumb || j.thumbnail) ? <img src={j.has_thumb ? api.thumbUrl(j.id) : j.thumbnail ?? undefined} alt="" loading="lazy" /> : <Icon name="video" />}</span>
               <span className="col" style={{ gap: 6, minWidth: 0, flex: 1 }}>
                 <span className="strong pc-clamp2">{j.title || 'Sans titre'}</span>
                 <span className="row" style={{ gap: 6 }}>

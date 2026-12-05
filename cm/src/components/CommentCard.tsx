@@ -171,7 +171,7 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
           <span className="tiny muted ccard-agent" title={[fmtDateTime(c.agent.processed_at), c.agent.note].filter(Boolean).join(' · ')}>{agentText(c.agent)}</span>
         )}
         {c.keyword && !keyword && <span className="tiny muted">{t('Mot-clé : {state}', { state: keywordStateText(c.keyword.state) })}</span>}
-        {blocked && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : la publication n’a pas de valeur pour {keys}.', { keys: missingRefs!.map(k => `{${k}}`).join(', ') })}</span>}
+        {blocked && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : la publication n’a pas de valeur pour {keys}.', { keys: missingRefs.map(k => `{${k}}`).join(', ') })}</span>}
         {tooLong && <span className="tiny" style={{ color: 'var(--warn)' }}>{t('Rien à envoyer : message trop long une fois rempli.')}</span>}
         {c.error && <Msg kind="err">{c.error}</Msg>}
         {err && <Msg kind="err">{err}</Msg>}

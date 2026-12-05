@@ -39,7 +39,7 @@ export function GroupAvatar({ group, size = 18, uri }: { group: GroupLook | null
   if (!group) return null
   const r = Math.max(4, Math.round(size / 4))
   if (src && !broken.includes(src) && (!api || headers)) {
-    return <Image key={src} source={api ? { uri: API_URL + src, headers: headers! } : { uri: src }} onError={() => setBroken(b => (b.includes(src) ? b : [...b, src]))}
+    return <Image key={src} source={api && headers ? { uri: API_URL + src, headers } : { uri: src }} onError={() => setBroken(b => (b.includes(src) ? b : [...b, src]))}
       style={{ width: size, height: size, borderRadius: r }} contentFit="cover" accessibilityIgnoresInvertColors />
   }
   return (

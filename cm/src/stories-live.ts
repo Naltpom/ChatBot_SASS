@@ -64,9 +64,10 @@ export function timeline(d: Pick<UserStoryDetail, 'comments' | 'media' | 'histor
   // retrait restent visibles, le 2e ajout est montré par sa vignette.
   const hidden = new Set<number>()
   for (let i = d.history.length - 1; i >= 0; i--) {
-    const e = d.history[i]!
-    if (e.kind === 'media' && e.field === 'added' && e.new_value && present.get(e.new_value)) {
-      present.set(e.new_value, present.get(e.new_value)! - 1)
+    const e = d.history[i]
+    const n = e.kind === 'media' && e.field === 'added' && e.new_value ? present.get(e.new_value) : undefined
+    if (e.new_value && n) {
+      present.set(e.new_value, n - 1)
       hidden.add(e.id)
     }
   }
@@ -86,7 +87,7 @@ export function timeline(d: Pick<UserStoryDetail, 'comments' | 'media' | 'histor
   return out.sort((a, b) => time(a.at) - time(b.at) || rank[a.type] - rank[b.type] || a.key.localeCompare(b.key, 'en', { numeric: true }))
 }
 
-export const extOf = (name: string) => (name.includes('.') ? name.split('.').pop()!.toLowerCase() : '')
+export const extOf = (name: string) => (name.includes('.') ? (name.split('.').pop() ?? '').toLowerCase() : '')
 
 /** Problème d'un fichier avant l'envoi : null s'il peut partir. */
 export function fileProblem(name: string, size: number): 'type' | 'size' | 'empty' | null {

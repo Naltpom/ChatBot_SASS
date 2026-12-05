@@ -105,7 +105,7 @@ export function recordReturn(q: ReconnectQueue, platform: Platform, accountId: n
   const k = accountId != null ? `${platform}:${accountId}` : null
   const inQueue = k != null && q.items.some(i => itemKey(i) === k)
   if (!inQueue) return touch(q, now, { pending: null, note: 'other' })
-  const results = q.results[k!] ? q.results : { ...q.results, [k!]: 'done' as Outcome }
+  const results = q.results[k] ? q.results : { ...q.results, [k]: 'done' as Outcome }
   const stillWaiting = q.pending !== null && q.pending !== k && !results[q.pending]
   return touch(q, now, { results, pending: null, note: stillWaiting ? 'other' : null })
 }

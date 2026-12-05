@@ -69,7 +69,7 @@ export default function NotificationSettings() {
   }
   const setChannel = (x: NotifType, ch: Channel, on: boolean) => {
     if (!data) return
-    const types = data.types.map(y => (y.key === x.key ? { ...y, channels: { ...y.channels, [ch]: { ...y.channels[ch]!, on } } } : y))
+    const types = data.types.map(y => (y.key === x.key ? { ...y, channels: { ...y.channels, [ch]: { ...y.channels[ch], on } } } : y))
     save({ prefs: { [x.key]: { [ch]: on } } }, { ...data, types })
   }
   const setDevice = (kind: 'phone' | 'browser', id: number, enabled: boolean) => {

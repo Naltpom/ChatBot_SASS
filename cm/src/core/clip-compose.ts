@@ -44,8 +44,8 @@ export function trackCenter(points: number[][], t: number): [number, number] | n
 /** Facteur de taille suivie (compose.follow_scale) : √(w·h(t) / w·h(track.t)), borné à [0,25 ; 4]. */
 export function followScale(l: Layer, t: number): number {
   const pts = l.track?.points || []
-  if (!l.follow_size || !pts.length || pts[0].length < 5) return 1
-  const now = trackAt(pts, t), ref = trackAt(pts, l.track!.t)
+  if (!l.track || !l.follow_size || !pts.length || pts[0].length < 5) return 1
+  const now = trackAt(pts, t), ref = trackAt(pts, l.track.t)
   if (!now || !ref || !(ref[3] > 0) || !(ref[4] > 0)) return 1
   return clamp(Math.sqrt((now[3] * now[4]) / (ref[3] * ref[4])), 0.25, 4)
 }

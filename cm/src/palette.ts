@@ -47,8 +47,10 @@ export function applyAppearance(a: Pick<Appearance, 'palette' | 'theme'>) {
   const root = document.documentElement
   if (a.palette === 'warm') delete root.dataset.palette; else root.dataset.palette = a.palette
   if (a.theme === 'system') delete root.dataset.theme; else root.dataset.theme = a.theme
-  if (a.palette !== 'warm') favicon(PALETTES.find(x => x.id === a.palette)!.color)
-  else { const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]'); if (link) link.href = '/favicon.svg' }
+  if (a.palette !== 'warm') {
+    const p = PALETTES.find(x => x.id === a.palette)
+    if (p) favicon(p.color)
+  } else { const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]'); if (link) link.href = '/favicon.svg' }
   window.dispatchEvent(new CustomEvent('cm-appearance'))
 }
 /** Compatibilité : ancien appel au démarrage. */
