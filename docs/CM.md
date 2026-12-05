@@ -418,11 +418,11 @@ sur un détail (publication, projet de clip, fiche vidéo…).
   · Partage (nombre d'invitations) · Bibliothèque (si Content est disponible) · Podcasts. Menus : Content
   [+ Nouvelle publication] Planning · Stats · Brouillons (pastille : vidéos à valider et propositions du Drive) ;
   Community Boîte (pastille : non lus) · Mots-clés · Messages · Étiquettes (si ouvertes) ; Clip Nouveau · Projets ·
-  Réglages (`/admin/proto-cut?onglet=projets|reglages`) ; Chain Automatisations (`/chain`). Barre du haut : titre de la page ·
+  Réglages (`/clip-maker?onglet=projets|reglages`) ; Chain Automatisations (`/chain`). Barre du haut : titre de la page ·
   cloche · avatar ▾ (Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin · Se déconnecter, sans
   question).
 - **Téléphone, site** : en-tête = tuile de l'app ouverte ▾ (le logo avec une seule app ; flèche retour sur un détail,
-  dont `/admin/proto-cut/<id>` vers la liste des projets) · titre · cloche · avatar ; barre du bas = menu de l'app
+  dont `/clip-maker/<id>` vers la liste des projets) · titre · cloche · avatar ; barre du bas = menu de l'app
   ouverte (Content : Planning · Stats · + · Brouillons). L'avatar ouvre la feuille « Moi » : Mes réseaux · Partage ·
   Bibliothèque (si Content) · Podcasts · Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin ;
   jamais Brouillons, qui est dans le menu de Content.
@@ -472,8 +472,10 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
 - **Droits** : `GET /api/cm/config` → `apps: {content, community, clip, chain}` (booléens, champ de premier niveau, hors
   de `features`). Fonctionnalités de `services/cm_features.py`, réglables par personne dans Administration →
   Utilisateurs : `app_content` et `app_community` (tout le monde), `app_clip` et `app_chain` (admins de CM). `clip`
-  et `chain` ne sont vrais que pour un admin de CM qui a `app_clip` / `app_chain` : ce sont des apps d'admins de CM. Ces clés ne règlent que
-  l'interface, l'API ne les fait pas respecter. Sans champ `apps` : la maison seule.
+  suit `app_clip`, donnée à qui l'on veut (Clip Maker sur invitation) ; `chain` n'est vrai que pour un admin de CM qui
+  a `app_chain`. `clip_relay` (« Clip Maker : recherche et liens », admins de CM) ouvre en plus la recherche YouTube,
+  les tendances et le téléchargement par lien : `features.clip_relay` vaut `app_clip` et `clip_relay`. Ces clés ne
+  règlent que l'interface, l'API ne les fait pas respecter. Sans champ `apps` : la maison seule.
 - **Nombre d'apps** : chaque app disponible compte pour une ; Content et Community en font deux. Avec une seule app
   (Content seul ou Community seul, sans Clip ni Chain), ni lanceur, ni portail, ni rubrique Apps, et les préférences
   ne sont pas lues (sauf une relecture quand le lanceur vient de disparaître, pour nettoyer `seen`). Sans champ `apps` :
@@ -483,9 +485,11 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   (`cm/src/components/Launcher.tsx`, `mobile/src/features/apps/Launcher.tsx`). Commentaires non lus : un point sur la
   tuile quand l'app ouverte n'est pas Community (la pastille de la Boîte suffit là), et leur nombre sur la ligne
   Community Manager. Destinations : Content → `/planning` (app : Planning), Community → `/commentaires` (app : Boîte,
-  `/inbox`), Clip → `/admin/proto-cut` (app : onglet `/clip`), Chain → `/chain` (app : écran `chain`). Dans l'app,
+  `/inbox`), Clip → `/clip-maker` (app : onglet `/clip`), Chain → `/chain` (app : écran `chain`). Dans l'app,
   changer d'app remplace l'app affichée sans rien empiler. Ouvert sans `apps.chain` : « Page introuvable »
-  sur le site, retour en arrière dans l'app.
+  sur le site, retour en arrière dans l'app ; sans `apps.clip`, `/clip-maker` mène à l'accueil du site.
+  `/admin/proto-cut[/<id>]` (avec `?onglet=`) redirige vers `/clip-maker[/<id>]` ; l'app ouvre `/clip-maker[/<id>]`
+  et `/admin/proto-cut[/<id>]` sur `/clip[/<id>]`.
 - **Chain Maker** (contrat : docs/CM_CHAIN.md ; types, phrase et état de carte communs : `shared/cm-core/chain.ts`) :
   sur le site, `/chain` liste les automatisations (`cm/src/pages/chain/`) : bloquées, arrêtées, actives puis
   inactives, les plus récemment modifiées en tête. Chaque carte donne la phrase « Quand … · si … · alors … » (première
@@ -765,8 +769,11 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   - *keyword_blocked* (« Mot-clé : message non envoyé ») : catégorie Communauté, niveau important, e-mail possible,
     Instagram seulement et `instagram_api_only` (comptes Instagram connectés par l'API officielle ; rien pour un
     compte en mode routine), `kind` de la cloche `keyword_blocked`.
-  - *beta_signup* (« Nouvel inscrit sur la bêta ») et *protocut* (« Proto Cut : projets ») : catégorie
-    Administration, niveau info, sans compte, proposés aux seuls administrateurs de cm (`staff_only`).
+  - *beta_signup* (« Nouvel inscrit sur la bêta ») : catégorie Administration, niveau info, sans compte, proposé aux
+    seuls administrateurs de cm (`staff_only`).
+  - *protocut* (« Clip Maker : projets ») : catégorie Clip Maker, niveau info, sans compte, proposé à qui a l'app Clip
+    (`feature="app_clip"`). Une catégorie dont tous les types sont réservés (`staff_only`, `feature`) n'apparaît
+    qu'avec un de ses types.
   - *chain* (« Automatisations (Chain Maker) ») : catégorie Administration, niveau important, e-mail possible, sans
     compte, `staff_only` ; une exécution qui échoue, une automatisation arrêtée après plusieurs échecs de suite ou
     une étape « Me prévenir ». `kind` de la cloche `chain`.

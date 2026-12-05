@@ -6,14 +6,14 @@ cm est une famille d'apps servie par une même API, un même site (cm.chapote.fr
 |---|---|---|---|
 | `content` | Content Manager | planning, rédaction, publication, brouillons, bibliothèque, statistiques | membres |
 | `community` | Community Manager | commentaires, messages, mots-clés, étiquettes, références | membres |
-| `clip` | Clip Maker | découpe de vidéos longues en clips | admins de CM (feature `app_clip`) |
+| `clip` | Clip Maker | découpe de vidéos longues en clips | sur invitation, admins de CM par défaut (feature `app_clip`) |
 | `chain` | Chain Maker | automatisations « Quand / Et si / Alors » | admins de CM par défaut (feature `app_chain`) |
 
 Content et Community forment une seule **maison** : même espace de comptes, même puce « Afficher », mais chacune sa
 barre (app) et son menu (site). Les quatre apps ont chacune leur entrée dans le **lanceur**, qui apparaît dès que la
 personne a au moins deux apps : Content et Community comptent pour deux. Les features `app_content` et `app_community`
-(tout le monde) ne règlent que l'interface ; `app_clip` n'ouvre Clip qu'à un admin de CM, l'API de Proto Cut leur
-étant réservée.
+(tout le monde) ne règlent que l'interface ; `app_clip` ouvre Clip à la personne qui l'a, `clip_relay` y ajoute la
+recherche et les liens YouTube.
 
 Le site (`cm/`) et l'app (`mobile/`) sont deux interfaces distinctes. La logique pure, les types de l'API, les chemins
 d'API et les textes communs vivent dans `shared/cm-core/`, recopié dans chaque projet par `shared/sync.mjs`.
@@ -490,9 +490,9 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
     `mobile/src/lib/nav-logic.ts` (+ test), `mobile/src/ui/AppTabBar.tsx`, `mobile/src/ui/ScopeBar.tsx`,
     `mobile/src/lib/unread.ts`, `mobile/src/lib/unread-store.ts` (+ test), `mobile/src/i18n/en/apps.ts`,
     `mobile/src/lib/i18n.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` : il lit la session.
-- Chaque app disponible compte pour une, Content et Community en font deux : lanceur dès deux apps. Clip visible des
-  admins de CM qui ont `app_clip` ; Chain visible quand `app_chain` est ouverte (admins de CM par défaut). Chain n'a
-  qu'un écran « bientôt », sans API (moteur : étape 14).
+- Chaque app disponible compte pour une, Content et Community en font deux : lanceur dès deux apps. Clip visible de
+  qui a `app_clip` ; Chain visible quand `app_chain` est ouverte (admins de CM par défaut). Chain n'a qu'un écran
+  « bientôt », sans API (moteur : étape 14).
 - Même cadre pour toutes les apps : en-tête tuile ▾ du lanceur, titre, puce « Afficher » là où elle sert, cloche,
   avatar. Une barre du bas par app dans l'app (Chain : écran posé tant que sa barre n'existe pas), un menu par app sur
   le site ; un seul groupe d'onglets `(tabs)` pour toutes les apps (groupes `(content)`, `(clip)`… des écrans posés :
@@ -509,8 +509,8 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 6) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `composer`, `drafts`, `library`, `insights`), community (`inbox`, `keywords`, `flags`), clip (`jobs`,
-  `editor` : `cm/src/protocut/` → `cm/src/apps/clip/`, adresse `/clip-maker`, redirection de `/admin/proto-cut` et des
-  liens de notification), espace, admin et accueil (une PR par sous-dossier de §2).
+  `editor` : `cm/src/protocut/` → `cm/src/apps/clip/`, adresse `/clip-maker` gardée), espace, admin et accueil (une
+  PR par sous-dossier de §2).
 - La fiche vidéo de `insights` affiche les commentaires de la vidéo avec le composant de community `inbox` : la PR de
   `insights` règle ce besoin commun sans import entre les deux apps (§3).
 - Fichiers : ceux de la feature dans `cm/src/pages/**`, `cm/src/components/**`, `cm/src/protocut/**` ; ses appels tirés

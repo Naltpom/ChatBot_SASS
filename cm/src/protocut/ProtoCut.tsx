@@ -1,4 +1,4 @@
-// Proto Cut (/admin/proto-cut, superadmins) : une vidéo longue → des clips verticaux sous-titrés.
+// Proto Cut (/clip-maker, app Clip) : une vidéo longue → des clips verticaux sous-titrés.
 // Onglets : « Nouveau » (recherche YouTube triée par vues, Creative Commons par défaut, lien collé ou fichier importé),
 // « Projets » (en cours et finis), « Réglages » (clé Anthropic, Whisper, cookies YouTube…). La page d'un projet est
 // ProtoCutJob.tsx. Prototype pour des démos : textes en français seulement.
@@ -158,7 +158,7 @@ function NewTab() {
                 <span className="pc-result-links">
                   <a className="pc-origin tiny" href={it.url} target="_blank" rel="noreferrer">{originLabel(it.url)}<Icon name="external" size={13} /></a>
                   {job && (
-                    <Link className="pc-has-job tiny" to={`/admin/proto-cut/${job.id}`}>
+                    <Link className="pc-has-job tiny" to={`/clip-maker/${job.id}`}>
                       <Icon name="layers" size={13} />Déjà un projet · {STATUS_PILL[job.status]?.label ?? job.status}{job.done ? ` · ${job.done} clip${job.done > 1 ? 's' : ''}` : ''} · ouvrir
                     </Link>
                   )}
@@ -222,7 +222,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
       const job = pick.kind === 'file'
         ? await run(() => api.createJob({ ...sent, upload_id: uploadId }))
         : await run(() => api.createJob({ ...sent, url: source?.url || pick.url, source: source || undefined, cost_ids: costIds, upload_id: uploadId }))
-      nav(`/admin/proto-cut/${job.id}`)
+      nav(`/clip-maker/${job.id}`)
     } catch (e) { setErr(errorText(e)); setSending(null) }
   }
   const item = pick.kind === 'url' ? pick.item : undefined
@@ -297,7 +297,7 @@ function JobsTab() {
         const step = STEPS.find(([k]) => k === j.step)?.[1]
         return (
           <li key={j.id}>
-            <Link to={`/admin/proto-cut/${j.id}`} className="pc-job">
+            <Link to={`/clip-maker/${j.id}`} className="pc-job">
               <span className="pc-job-img">{(j.has_thumb || j.thumbnail) ? <img src={j.has_thumb ? api.thumbUrl(j.id) : j.thumbnail ?? undefined} alt="" loading="lazy" /> : <Icon name="video" />}</span>
               <span className="col" style={{ gap: 6, minWidth: 0, flex: 1 }}>
                 <span className="strong pc-clamp2">{j.title || 'Sans titre'}</span>
@@ -539,7 +539,7 @@ function CostsSection() {
           {c.jobs.length > 0 && (
             <ul className="pc-cost-jobs">
               {c.jobs.map(j => (
-                <li key={j.id}><Link to={`/admin/proto-cut/${j.id}`} className="ellipsis">{j.title || j.id}</Link>
+                <li key={j.id}><Link to={`/clip-maker/${j.id}`} className="ellipsis">{j.title || j.id}</Link>
                   <span className="tiny muted">{costRows(j).filter(r => r.kind === 'model').map(r => r.label).join(', ')}</span><b className="small">{fmtUsd(j.usd)}</b></li>
               ))}
             </ul>

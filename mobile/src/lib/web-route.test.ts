@@ -40,6 +40,23 @@ test('pages Proto Cut du site vers les écrans Clip de l’app', () => {
   assert.equal(appRoute('https://cm.chapote.fr/admin/proto-cut/12'), '/clip/12')
 })
 
+test('pages Clip Maker du site (/clip-maker) vers les écrans Clip de l’app', () => {
+  const id = '20261204-141530-a1b2c3'
+  assert.equal(appPathFor('/clip-maker'), '/clip')
+  assert.equal(appPathFor('/clip-maker/'), '/clip')
+  assert.equal(appPathFor('/clip-maker?onglet=projets'), '/clip?onglet=projets')
+  assert.equal(appPathFor('/clip-maker?onglet=reglages'), '/clip?onglet=reglages')
+  assert.equal(appPathFor('/clip-maker?onglet=inconnu'), '/clip')
+  assert.equal(appPathFor(`/clip-maker/${id}`), `/clip/${id}`)
+  assert.equal(appPathFor(`/clip-maker/${id}/`), `/clip/${id}`)
+  assert.equal(appPathFor('/clip-maker/a_b'), null)
+  assert.equal(appPathFor('/clip-maker/12/clips'), null)
+  assert.equal(appPathFor('/clip-makers'), null)
+  assert.equal(appRoute(`https://cm.chapote.fr/clip-maker/${id}`), `/clip/${id}`)
+  assert.equal(clipNotifPath({ link: `/clip-maker/${id}` }), `/clip/${id}`)
+  assert.equal(clipNotifPath({ link: '/clip-maker?onglet=projets' }), '/clip?onglet=projets')
+})
+
 test('pages Podcasts du site : Mes réseaux, fiche de l’émission, Stats', () => {
   assert.equal(appPathFor('/podcasts'), '/accounts')
   assert.equal(appPathFor('/podcasts/'), '/accounts')

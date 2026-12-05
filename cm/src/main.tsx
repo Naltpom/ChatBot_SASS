@@ -12,7 +12,7 @@ import { t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
 import { isNewAccount } from './onboarding'
 import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
-import { podcastShowPath } from './nav'
+import { clipMakerPath, podcastShowPath } from './nav'
 import { isOAuth, PLATFORM_IDS } from './core/platforms.ts'
 import { APPS, homeApp, openingApp, showLauncher, showPortal } from './core/apps.ts'
 import { useAppsPrefs } from './components/Launcher'
@@ -105,9 +105,11 @@ const AdminUsers = lazyPage(() => import('./pages/admin/Users'))
 const AdminRgpd = lazyPage(() => import('./pages/admin/Rgpd'))
 const AdminFonctionnalites = lazyPage(() => import('./pages/admin/Fonctionnalites'))
 const AdminVision = lazyPage(() => import('./pages/admin/Vision'))
-// Proto Cut : prototype à part (src/protocut/), superadmins seulement.
-const AdminProtoCut = lazyPage(() => import('./protocut/ProtoCut'))
-const AdminProtoCutJob = lazyPage(() => import('./protocut/ProtoCutJob'))
+// Clip Maker : pages à part (src/protocut/), pour qui a l'app Clip (`apps.clip` de /config).
+const ClipMaker = lazyPage(() => import('./protocut/ProtoCut'))
+const ClipMakerJob = lazyPage(() => import('./protocut/ProtoCutJob'))
+// Re-vérification par le second facteur quand l'API de Proto Cut la demande, comme dans l'administration.
+const ClipGate = lazyPage(() => import('./pages/admin/shared').then(m => ({ default: m.AdminGate })))
 const ChainTemplatesCatalog = lazyPage(() => import('./pages/chain/TemplatesCatalogPage'))
 const JourneyClassique = lazyPage(() => import('./pages/parcours/Classique'))
 const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
@@ -132,7 +134,7 @@ const TITLES: Record<string, string> = {
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
   '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision', '/admin/automates': 'Catalogue des automates',
-  '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation',
+  '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation', '/clip-maker': 'Clip Maker',
 }
 
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
@@ -181,6 +183,20 @@ function NotFound() {
 function ChainRoute({ page: Page = ChainRules }: { page?: ComponentType }) {
   const { config } = useSession()
   return config?.apps?.chain === true ? <Page /> : <NotFound />
+}
+
+/** Clip Maker : ses pages pour qui a l'app Clip, l'accueil pour les autres. */
+function ClipRoute({ page: Page }: { page: ComponentType }) {
+  const { config } = useSession()
+  if (!config) return <PageLoading />
+  if (config.apps?.clip !== true) return <Navigate to="/" replace />
+  return <ClipGate><div className="admin"><Page /></div></ClipGate>
+}
+
+/** /admin/proto-cut[/<id>] : la même page sous /clip-maker. */
+function ClipMakerRedirect() {
+  const { pathname, search, hash } = useLocation()
+  return <Navigate to={clipMakerPath(pathname, search, hash)} replace />
 }
 
 /** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
@@ -376,6 +392,10 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/chain/:id" element={<ChainRoute page={ChainRule} />} />
         <Route path="/chain/new" element={<ChainRoute page={ChainEditor} />} />
         <Route path="/chain/:id/edit" element={<ChainRoute page={ChainEditor} />} />
+        <Route path="/clip-maker" element={<ClipRoute page={ClipMaker} />} />
+        <Route path="/clip-maker/:id" element={<ClipRoute page={ClipMakerJob} />} />
+        <Route path="/admin/proto-cut" element={<ClipMakerRedirect />} />
+        <Route path="/admin/proto-cut/:id" element={<ClipMakerRedirect />} />
         <Route path="/admin" element={<Admin />}>
           <Route index element={<AdminHome />} />
           <Route path="diffusion" element={<AdminDiffusion />} />
@@ -389,8 +409,6 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="rgpd" element={<AdminRgpd />} />
           <Route path="fonctionnalites" element={<AdminFonctionnalites />} />
           <Route path="vision" element={<AdminVision />} />
-          <Route path="proto-cut" element={<AdminProtoCut />} />
-          <Route path="proto-cut/:id" element={<AdminProtoCutJob />} />
           <Route path="automates" element={<ChainTemplatesCatalog />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
