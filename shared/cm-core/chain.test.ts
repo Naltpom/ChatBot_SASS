@@ -127,6 +127,15 @@ test('raisons et statuts : libellés, détail, code inconnu', () => {
   assert.equal(failureReason('failed', null, CATALOG, t), null)
 })
 
+test('raisons des appels d’URL : adresse refusée, appel en échec, secret introuvable, avec leur détail', () => {
+  assert.equal(reasonLabel('url_refused:Adresse non publique', t), 'adresse refusée')
+  assert.equal(reasonText('url_refused:Adresse non publique', CATALOG, t), 'adresse refusée (Adresse non publique)')
+  assert.equal(reasonText('http_failed:503', CATALOG, t), 'appel en échec (503)')
+  assert.equal(reasonLabel('secret_missing', t), 'secret introuvable')
+  assert.equal(failureReason('failed', 'secret_missing', CATALOG, t), 'secret introuvable')
+  assert.ok(['adresse refusée', 'appel en échec', 'secret introuvable'].every(k => CHAIN_TEXTS.includes(k)))
+})
+
 test('carte : phrase avec la première condition et la première étape, le reste en « +N »', () => {
   const c = ruleCard(rule(), CATALOG, t)
   assert.equal(c.summary, "Quand une vidéo a 48 h · si ≥ 100 j'aime · alors ajouter TikTok et YouTube")

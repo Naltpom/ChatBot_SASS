@@ -169,7 +169,8 @@ export const RUNS_PAGE = 50
 
 export type ReasonCode =
   | 'already_present' | 'removed' | 'access_removed' | 'brick_cut' | 'brick_missing' | 'brick_outdated' | 'quota'
-  | 'timeout' | 'depth_max' | 'hourly_cap' | 'plan_limit' | 'condition_false' | 'internal'
+  | 'timeout' | 'depth_max' | 'hourly_cap' | 'plan_limit' | 'condition_false' | 'internal' | 'url_refused' | 'http_failed'
+  | 'secret_missing'
 const TEXT = {
   unknownReason: 'raison inconnue ({code})',
   reasonDetail: '{reason} ({detail})',
@@ -206,6 +207,9 @@ const REASON_TEXT: Record<ReasonCode, string> = {
   plan_limit: 'plafond du plan',
   condition_false: 'conditions non remplies',
   internal: 'erreur interne',
+  url_refused: 'adresse refusée',
+  http_failed: 'appel en échec',
+  secret_missing: 'secret introuvable',
 }
 /** « brick_missing:content.video.age » → { code: 'brick_missing', detail: 'content.video.age' }. */
 export function parseReason(reason: string | null | undefined): { code: string; detail: string | null } {

@@ -1,0 +1,37 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  CHAIN_HOOK_TEXTS, HOOK_BODY_MAX, HOOK_TOLERANCE_S, chainRuleHookCallsPath, chainRuleHookPath, chainRuleHookRotatePath,
+  chainSecretPath, chainSecretsPath, hookPublicPath, hookUrl, secretNameError, tokenUrl,
+} from './chain-hooks.ts'
+
+test('chemins de l’API des webhooks et des secrets', () => {
+  assert.equal(chainRuleHookPath(7), '/api/cm/chain/rules/7/hook')
+  assert.equal(chainRuleHookRotatePath(7), '/api/cm/chain/rules/7/hook/rotate')
+  assert.equal(chainRuleHookCallsPath(7), '/api/cm/chain/rules/7/hook/calls')
+  assert.equal(chainRuleHookCallsPath(7, 120), '/api/cm/chain/rules/7/hook/calls?before=120')
+  assert.equal(chainSecretsPath(), '/api/cm/chain/secrets')
+  assert.equal(chainSecretPath('discord_key'), '/api/cm/chain/secrets/discord_key')
+  assert.equal(hookPublicPath('Ab_9-x'), '/api/cm/hooks/Ab_9-x')
+})
+
+test('adresses à coller : origine sans barre finale, jeton encodé dans ?token=', () => {
+  assert.equal(hookUrl('https://cm.chapote.fr/', 'Ab_9-x'), 'https://cm.chapote.fr/api/cm/hooks/Ab_9-x')
+  assert.equal(hookUrl('https://cm.chapote.fr', 'Ab_9-x'), 'https://cm.chapote.fr/api/cm/hooks/Ab_9-x')
+  assert.equal(tokenUrl('https://cm.chapote.fr', 'Ab_9-x', 'a+b/c=d&e'),
+    'https://cm.chapote.fr/api/cm/hooks/Ab_9-x?token=a%2Bb%2Fc%3Dd%26e')
+})
+
+test('plafonds du corps et de l’horodatage', () => {
+  assert.equal(HOOK_BODY_MAX, 65536)
+  assert.equal(HOOK_TOLERANCE_S, 300)
+})
+
+test('nom d’un secret : vide, majuscule, 41 caractères, tiret, chiffre en tête refusés', () => {
+  assert.equal(secretNameError(''), 'Champ obligatoire.')
+  for (const bad of ['Discord', 'a'.repeat(41), 'discord-key', '1key', 'clé']) {
+    assert.equal(secretNameError(bad), CHAIN_HOOK_TEXTS[1], bad)
+  }
+  for (const ok of ['a', 'discord_key', 'k2', 'a'.repeat(40)]) assert.equal(secretNameError(ok), null, ok)
+  assert.equal(new Set(CHAIN_HOOK_TEXTS).size, CHAIN_HOOK_TEXTS.length)
+})
