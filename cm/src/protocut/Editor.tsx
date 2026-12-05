@@ -3,7 +3,8 @@
 // - à gauche (en haut sur téléphone), l'aperçu 9:16 dessiné en direct (ou le clip créé), les notes et la barre d'action du
 //   clip : Valider ce clip (créé tout de suite, on passe au suivant), Monter avec l'IA (consigne possible), Supprimer ;
 // - à droite (en dessous sur téléphone), les onglets Montage (cadrage, calques, zones), Moment (frises), Texte (accroche,
-//   sous-titres, légende) et Analyse (notes, réseaux, vues estimées, conseils).
+//   sous-titres, légende, textes par plateforme de l'IA) et Analyse (notes, réseaux, vues estimées, conseils, réglages
+//   choisis par l'IA) ; relecture, miniature et programmation automatique sous l'aperçu.
 // Tout s'enregistre seul (PUT /draft) ; un clip validé est rendu en arrière-plan (POST /clips/{id}/validate) pendant qu'on
 // passe aux suivants. Le serveur décide des statuts : un clip validé ne bouge plus tant qu'il est en création.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
@@ -24,7 +25,7 @@ import {
 } from '../core/clip-editor.ts'
 import { PUBLICATION_MARK, publicationLine, publicationPill, publicationShown } from '../core/clip-jobs.ts'
 import { Detail, Timeline } from './Moments'
-import { ScheduleButton } from './parts'
+import { AiClipStatus, AiSettingsList, PlatformTexts, ScheduleButton } from './parts'
 import ScheduleSheet from './Schedule'
 
 type Draft = Clip
@@ -262,6 +263,8 @@ export default function Editor({ job, onJob, defaults }: {
   const v = clip.rendered_at
   const line = publicationLine(clip.publication)
   const pubPill = publicationShown(clip) && clip.publication ? publicationPill(clip.publication) : null
+  // Relecture, textes, miniature et programmation arrivent après le rendu : lus sur le clip du serveur, jamais sur le brouillon.
+  const srv = job.clips.find(c => c.id === clip.id)
 
   return (
     <section className="pc-studio" aria-label="Studio des clips">
@@ -370,6 +373,7 @@ export default function Editor({ job, onJob, defaults }: {
           {line && (
             <a className={`pc-st-sched small ${line.tone}`} href="/planning"><Icon name="calendar" size={15} />{fill(line.text, { ...line.vars, date: line.at ? fmtWhen(line.at) : '' })}</a>
           )}
+          {srv && <AiClipStatus jobId={job.id} clip={srv} />}
           {!readOnly && drafts.length > 1 && (
             <button type="button" className="linkbtn tiny pc-st-all" disabled={!!busy} onClick={validateAll}>{busy === 'all' ? 'Envoi…' : `Tout valider tel quel (${drafts.length} clips)`}</button>
           )}
@@ -473,6 +477,7 @@ export default function Editor({ job, onJob, defaults }: {
             </div>
           )}
 
+          {tab === 'texte' && <PlatformTexts texts={srv?.texts} />}
           {tab === 'texte' && (
             <fieldset className="col pc-st-fields" style={{ gap: 14 }} disabled={!editable}>
               <label className="field">Accroche <span className="field-hint">À l’écran les 3 premières secondes. Courte : 8 mots au plus.</span>
@@ -511,6 +516,7 @@ export default function Editor({ job, onJob, defaults }: {
             </fieldset>
           )}
 
+          {tab === 'analyse' && srv && <AiSettingsList clip={srv} />}
           {tab === 'analyse' && <Analysis clip={clip} />}
         </div>
       </div>

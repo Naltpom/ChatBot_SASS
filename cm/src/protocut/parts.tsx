@@ -1,17 +1,28 @@
-// Proto Cut : pièces partagées par l'accueil et la page d'un projet (courbe d'audience, réglages d'un découpage,
-// fiche d'une vidéo, rafraîchissement).
+// Proto Cut : pièces partagées par l'accueil et la page d'un projet (courbe d'audience, réglages d'un découpage et
+// programmation automatique, fiche d'une vidéo, relecture et textes de l'IA, rafraîchissement).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ALL, PLATFORM_LABEL, creatorInfo, getAccounts, type Account, type CreatorInfo } from '../api'
 import { giveToComposer } from '../composer/handoff'
-import { Icon, Seg } from '../components/ui'
+import { Check } from '../composer/parts'
+import { TikTokLegal } from '../composer/tiktok'
+import { Avatar, Icon, Seg } from '../components/ui'
+import { TIKTOK_PRIVACY } from '../format'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import { suggest } from './api'
 import {
   DURATIONS, LAYOUT_LABEL, SAFE_ZONES, STYLE_LABEL, autoClips, captionHits, clipFilePath, fmtUsd, type Platform9x16, durationIndex,
   fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, postText,
-  type Clip, type CostSummary, type Layout, type Options, type Source, type Style, type SuggestCost,
+  type Clip, type ClipTexts, type CostSummary, type Layout, type Options, type Source, type Style, type SuggestCost, type TikTokPrivacy,
 } from '../core/clip.ts'
-import { clipFileName, costRows, postRef } from '../core/clip-jobs.ts'
+import {
+  AI_PICKED, AI_PICKED_FIELDS, AUTO_PLATFORMS, NO_KEY, SERIES_PROBLEM, accountKey, aiSettingRows, autoScheduleLine, autoSchedulePayload,
+  autoScheduleProblems, clipFileName, costRows, deviceTimeZone, hasCover, launchMode, parseAutoPrefs, platformTexts, postRef,
+  reviewBadge, reviewProblems, storedAutoPrefs, tiktokChoices, type AutoPrefs,
+} from '../core/clip-jobs.ts'
+
+const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** Rappelle `fn` toutes les `ms` tant que `active` (et l'onglet visible). */
 export function usePoll(fn: () => void, active: boolean, ms = 2000) {
@@ -77,9 +88,13 @@ export function SourceCard({ source, thumb, children }: { source: Source; thumb?
   )
 }
 
-/** Réglages d'un découpage : nombre de clips, durées, style des sous-titres, cadrage, consigne pour Claude. */
-export function OptionsForm({ value, onChange, withInstructions = true, duration, source, jobId, onCost }: {
+/** Réglages d'un découpage : ce que fait l'IA, nombre de clips, durées, style des sous-titres, cadrage, consignes pour
+ *  Claude ; en « Clips + montage », réglages choisis par l'IA et case « Programmer automatiquement » (`auto`). */
+export function OptionsForm({ value, onChange, withInstructions = true, hasKey = true, auto, duration, source, jobId, onCost }: {
   value: Options; onChange: (o: Options) => void; withInstructions?: boolean; duration?: number | null
+  /** Sans clé Anthropic, « Clips + montage » et la programmation automatique sont indisponibles. */
+  hasKey?: boolean
+  auto?: AutoState
   /** Fiche de la vidéo : bouton « Idées de l'IA » pour la consigne. */
   source?: Source | null
   /** Projet déjà créé (« Nouvelle sélection ») : le coût des idées lui est rattaché. */
@@ -88,20 +103,23 @@ export function OptionsForm({ value, onChange, withInstructions = true, duration
 }) {
   const set = (p: Partial<Options>) => onChange({ ...value, ...p })
   const di = durationIndex(value.min_sec, value.max_sec)
+  const mode = launchMode(value, hasKey)
+  const byAi = withInstructions && mode === 'ai'
   return (
     <div className="col" style={{ gap: 14 }}>
       {withInstructions && (
         <div className="col" style={{ gap: 8 }}>
           <span className="pc-label">Ce que fait l’IA</span>
           <div className="pc-modes" role="radiogroup" aria-label="Ce que fait l’IA">
-            {([['ai', 'Clips + montage', 'Chaque clip arrive monté (calques, tête, élément suivi), noté et prêt à valider.'],
+            {([['ai', 'Clips + montage', 'L’IA fait tout : moments, durée, sous-titres, cadrage ou calques, suivi, relecture du rendu.'],
                ['simple', 'Clips seulement', 'Les meilleurs moments, cadrés simplement ; montage par l’IA à la demande, clip par clip.']] as const).map(([k, title, text]) => (
-              <button key={k} type="button" role="radio" aria-checked={(value.montage || 'ai') === k} className="pc-mode" onClick={() => set({ montage: k })}>
+              <button key={k} type="button" role="radio" aria-checked={mode === k} className="pc-mode" disabled={k === 'ai' && !hasKey} onClick={() => set({ montage: k })}>
                 <b className="small">{title}</b><span className="tiny muted">{text}</span>
               </button>
             ))}
           </div>
-          {(value.montage || 'ai') === 'ai' && (
+          {!hasKey && <span className="tiny muted">{NO_KEY}</span>}
+          {mode === 'ai' && (
             <label className="field">Consigne de montage <span className="field-hint">Facultatif, pour tous les clips. Ex. : « tête en rond dans un coin, jeu en plein écran ».</span>
               <input className="input" maxLength={800} value={value.montage_instructions || ''} onChange={e => set({ montage_instructions: e.target.value })} />
             </label>
@@ -114,6 +132,8 @@ export function OptionsForm({ value, onChange, withInstructions = true, duration
           ? 'Revue clip par clip dans le studio : vous validez, modifiez ou supprimez chaque clip ; il est créé dès qu’il est validé.'
           : 'Tout automatique : les clips sont rendus directement.'}</span></span>
       </label>
+      {byAi && <AiPicked />}
+      {!byAi && <>
       <div className="field">Nombre de clips
         <Seg label="Nombre de clips" value={value.clips} options={[[0, 'Auto'], [3, '3'], [5, '5'], [8, '8'], [12, '12']]} onChange={clips => set({ clips })} />
         {value.clips === 0 && (
@@ -134,12 +154,148 @@ export function OptionsForm({ value, onChange, withInstructions = true, duration
       <div className="field">Cadrage 9:16
         <Seg<Layout> label="Cadrage" value={value.layout} options={(['auto', 'center', 'blur'] as Layout[]).map(l => [l, LAYOUT_LABEL[l]])} onChange={layout => set({ layout })} />
       </div>
-      {withInstructions && (
+      </>}
+      {withInstructions && hasKey && (
         <label className="field">Consigne pour Claude <span className="field-hint">Facultatif. Ex. : « les moments drôles », « les conseils concrets », « en anglais ».</span>
           <textarea className="textarea" rows={2} maxLength={1000} value={value.instructions || ''} onChange={e => set({ instructions: e.target.value })} />
         </label>
       )}
-      {withInstructions && source && <Ideas source={source} jobId={jobId} onCost={onCost} onPick={instructions => set({ instructions })} />}
+      {withInstructions && hasKey && source && <Ideas source={source} jobId={jobId} onCost={onCost} onPick={instructions => set({ instructions })} />}
+      {withInstructions && auto && (mode === 'ai' || !hasKey) && <AutoScheduleBox a={auto} hasKey={hasKey} license={source?.license} />}
+    </div>
+  )
+}
+
+/** « Clips + montage » : ces réglages sont décidés par l'IA, clip par clip. */
+function AiPicked() {
+  return (
+    <div className="pc-ai-picks" role="group" aria-label="Réglages choisis par l’IA">
+      {AI_PICKED_FIELDS.map(l => <span key={l} className="pc-ai-pick"><span className="small">{l}</span><Pill tone="info">{AI_PICKED}</Pill></span>)}
+      <span className="tiny muted">Pour chaque clip, l’IA regarde ce qui est affiché (texte incrusté, score, visages…) et choisit, puis relit le rendu. Vos consignes priment.</span>
+    </div>
+  )
+}
+
+const AUTO_PREFS = 'pc.auto'
+type CreatorState = CreatorInfo | { error: string }
+const accountName = (a: Account) => a.name || (a.handle ? `@${a.handle}` : a.username ? `@${a.username}` : `${PLATFORM_LABEL[a.platform]} ${a.id}`)
+
+/** État de la case « Programmer automatiquement » : préférences gardées sur l'appareil, comptes vidéo qui peuvent publier
+ *  (lus quand la case est cochée), options des créateurs TikTok choisis, problèmes, option à envoyer. `enabled` :
+ *  « Clips + montage » avec une clé, seul cas où la case compte. */
+export function useAutoSchedule(enabled: boolean) {
+  const run = useAdmin()
+  const [prefs, setPrefs] = useState<AutoPrefs>(() => { try { return parseAutoPrefs(localStorage.getItem(AUTO_PREFS)) } catch { return parseAutoPrefs(null) } })
+  useEffect(() => { try { localStorage.setItem(AUTO_PREFS, storedAutoPrefs(prefs)) } catch { /* privé */ } }, [prefs])
+  const [accounts, setAccounts] = useState<Account[] | null>(null)
+  const [err, setErr] = useState('')
+  const [creators, setCreators] = useState<Record<number, CreatorState>>({})
+  const asked = useRef(new Set<number>())
+  const active = enabled && prefs.on
+  useEffect(() => {
+    if (!active || accounts) return
+    run(() => getAccounts(ALL))
+      .then(list => setAccounts(list.filter(a => (AUTO_PLATFORMS as readonly string[]).includes(a.platform) && a.can_publish && !a.needs_reconnect)))
+      .catch(e => setErr(errorText(e)))
+  }, [active, accounts, run])
+  const chosen = active ? (accounts || []).filter(a => prefs.picked.includes(accountKey(a))) : []
+  // Comptes TikTok comparés par valeur : un tableau neuf aux mêmes comptes ne relit rien.
+  const tiktokKey = chosen.filter(a => a.platform === 'tiktok').map(a => a.id).join(',')
+  useEffect(() => {
+    for (const id of tiktokKey.split(',').filter(Boolean).map(Number)) {
+      if (asked.current.has(id)) continue
+      asked.current.add(id)
+      creatorInfo(id).then(ci => setCreators(c => ({ ...c, [id]: ci }))).catch(e => setCreators(c => ({ ...c, [id]: { error: errorText(e) } })))
+    }
+  }, [tiktokKey])
+  const creatorProblems = chosen.filter(a => a.platform === 'tiktok').flatMap(a => {
+    const ci = creators[a.id]
+    if (!ci) return []
+    if ('error' in ci) return [`${accountName(a)} : ${ci.error}`]
+    return ci.can_post && ci.creator ? [] : [`${accountName(a)} : ${ci.message || 'publication impossible pour le moment.'}`]
+  })
+  return {
+    prefs, set: (p: Partial<AutoPrefs>) => setPrefs(x => ({ ...x, ...p })), active, accounts, err, chosen, creators,
+    problems: active ? [...autoScheduleProblems(prefs, chosen), ...creatorProblems] : [],
+    payload: () => active ? autoSchedulePayload(prefs, chosen, deviceTimeZone()) : null,
+  }
+}
+export type AutoState = ReturnType<typeof useAutoSchedule>
+
+/** Case « Programmer automatiquement » : comptes d'un même espace, rythme, visibilité TikTok choisie à la main. */
+function AutoScheduleBox({ a, hasKey, license }: { a: AutoState; hasKey: boolean; license?: string | null }) {
+  const p = a.prefs
+  const head = (
+    <label className="row-nw" style={{ gap: 10 }}>
+      <input type="checkbox" role="switch" className="nt-switch" checked={hasKey && p.on} disabled={!hasKey} onChange={e => a.set({ on: e.target.checked })} />
+      <span className="small"><b>Programmer automatiquement</b><br /><span className="muted">{!hasKey ? NO_KEY : p.on
+        ? 'Relus et bons, les clips sont programmés dans les créneaux de clips libres de ces comptes, avec textes et miniature de l’IA.'
+        : 'Les clips restent à programmer à la main.'}</span></span>
+    </label>
+  )
+  if (!hasKey || !p.on) return <div className="pc-auto">{head}</div>
+  const org = a.chosen[0]?.org_id ?? null
+  const tiktoks = a.chosen.filter(x => x.platform === 'tiktok')
+  const ready = tiktoks.map(x => a.creators[x.id]).flatMap(ci => ci && !('error' in ci) && ci.creator ? [ci.creator] : [])
+  const tk = tiktokChoices(ready)
+  const inline = new Set<string>([SERIES_PROBLEM.range])
+  return (
+    <div className="pc-auto col" style={{ gap: 12 }}>
+      {head}
+      <section className="col" style={{ gap: 8 }} aria-label="Comptes">
+        <span className="pc-label">Comptes</span>
+        {a.err && <span className="tiny field-err">{a.err}</span>}
+        {!a.accounts && !a.err && <span className="tiny muted">Lecture des comptes…</span>}
+        {a.accounts && !a.accounts.length && <span className="tiny muted">Aucun compte vidéo connecté : connectez TikTok, YouTube, Instagram ou Facebook dans « Comptes ».</span>}
+        <div className="pc-accs">
+          {(a.accounts || []).map(x => {
+            const k = accountKey(x), on = p.picked.includes(k)
+            const other = !on && a.chosen.length > 0 && (x.org_id ?? null) !== org
+            return (
+              <button key={k} type="button" className="pc-acc" aria-pressed={on} disabled={other}
+                      onClick={() => a.set({ picked: on ? p.picked.filter(y => y !== k) : [...p.picked, k] })}
+                      title={other ? 'Autre espace : une publication appartient à un seul espace' : undefined}>
+                <Avatar src={x.avatar_url} name={accountName(x)} platform={x.platform} size="sm" />
+                <span className="col" style={{ minWidth: 0 }}><b className="small pc-ellipsis">{accountName(x)}</b><span className="tiny muted">{PLATFORM_LABEL[x.platform]}{x.owner && !x.mine ? ` · ${x.owner}` : ''}</span></span>
+                {on && <Icon name="check" size={16} />}
+              </button>
+            )
+          })}
+        </div>
+      </section>
+      <section className="col" style={{ gap: 8 }} aria-label="Rythme">
+        <span className="pc-label">Rythme</span>
+        <div className="pc-rhythm pc-auto-rhythm">
+          <label className="field">Clips par jour
+            <input className="input" type="number" inputMode="numeric" min={1} max={24} value={p.perDay} onChange={e => a.set({ perDay: Math.max(1, Math.min(24, Number(e.target.value) || 1)) })} />
+          </label>
+          <label className="field">De<input className="input" type="time" value={p.from} onChange={e => a.set({ from: e.target.value })} /></label>
+          <label className="field">À<input className="input" type="time" value={p.to} onChange={e => a.set({ to: e.target.value })} /></label>
+        </div>
+        {a.problems.includes(SERIES_PROBLEM.range) && <span className="tiny field-err">{SERIES_PROBLEM.range}</span>}
+        <span className="tiny muted">Heures de cet appareil ({deviceTimeZone()}). Seuls les clips déjà programmés sur ces comptes comptent pour trouver les créneaux libres.</span>
+      </section>
+      {tiktoks.length > 0 && (
+        <section className="col" style={{ gap: 8 }} aria-label="TikTok">
+          <span className="pc-label">TikTok</span>
+          {tiktoks.some(x => !a.creators[x.id]) && <span className="tiny muted">Lecture des options du compte TikTok…</span>}
+          <label className="field">Qui peut voir les clips
+            <select className="select" value={p.privacy} onChange={e => a.set({ privacy: e.target.value as TikTokPrivacy })}>
+              <option value="" disabled>Choisir…</option>
+              {tk.privacy.map(v => <option key={v} value={v}>{TIKTOK_PRIVACY[v] || v}</option>)}
+            </select>
+          </label>
+          <div className="row" style={{ gap: 4, columnGap: 20 }}>
+            <Check label="Commentaires" checked={!tk.commentOff && p.comment} disabled={tk.commentOff} onChange={comment => a.set({ comment })} />
+            <Check label="Duos" checked={!tk.duetOff && p.duet} disabled={tk.duetOff} onChange={duet => a.set({ duet })} />
+            <Check label="Collages" checked={!tk.stitchOff && p.stitch} disabled={tk.stitchOff} onChange={stitch => a.set({ stitch })} />
+          </div>
+          <Check label="Contenu généré par IA" hint="TikTok affiche l’étiquette « Généré par IA »." checked={p.aigc} onChange={aigc => a.set({ aigc })} />
+          <span className="tiny muted"><TikTokLegal branded={false} /></span>
+        </section>
+      )}
+      {license !== undefined && !isFreeLicense(license) && <span className="tiny muted">Vidéo d’un tiers ({licenseLabel(license) || 'licence inconnue'}) : vérifiez que vous avez le droit de la publier.</span>}
+      {a.problems.filter(x => !inline.has(x)).map(x => <span key={x} className="tiny field-err">{x}</span>)}
     </div>
   )
 }
@@ -277,5 +433,61 @@ export function ScheduleButton({ job, clip, disabled }: { job: { id: string }; c
       </button>
       {err && <span className="tiny field-err">{err}</span>}
     </>
+  )
+}
+
+/** Relecture par l'IA, miniature et programmation automatique d'un clip (carte du projet et studio). */
+export function AiClipStatus({ jobId, clip }: { jobId: string; clip: Clip }) {
+  const badge = reviewBadge(clip.ai_review)
+  const problems = reviewProblems(clip.ai_review)
+  const line = autoScheduleLine(clip.auto_schedule)
+  const cover = hasCover(clip) ? clip.cover : null
+  if (!badge && !line && !cover) return null
+  return (
+    <div className="pc-ai-status">
+      {cover && (
+        <a className="pc-cover" href={clipFilePath(jobId, clip.id, 'cover.jpg', clip.rendered_at)} target="_blank" rel="noreferrer" title="Miniature choisie par l’IA">
+          <img src={clipFilePath(jobId, clip.id, 'cover.jpg', clip.rendered_at)} alt={`Miniature : ${cover.text}`} width={54} height={96} loading="lazy" />
+        </a>
+      )}
+      <div className="col" style={{ gap: 4, minWidth: 0 }}>
+        {badge && <span className="row"><Pill tone={badge.tone} dot>{badge.label}</Pill></span>}
+        {problems.length > 0 && (
+          <ul className="pc-review">{problems.map((x, i) => <li key={i} className="tiny"><b>{x.label}</b>{x.detail ? ` : ${x.detail}` : ''}</li>)}</ul>
+        )}
+        {line && <span className={`tiny ${line.tone === 'danger' ? 'status-danger' : line.tone === 'warn' ? 'status-warn' : 'muted'}`}>{fill(line.text, { ...line.vars, date: line.at ? fmtWhen(line.at) : '' })}</span>}
+      </div>
+    </div>
+  )
+}
+
+/** Réglages choisis par l'IA pour un clip, avec leur raison. */
+export function AiSettingsList({ clip }: { clip: Clip }) {
+  const rows = aiSettingRows(clip.ai_settings)
+  if (!rows.length) return null
+  return (
+    <section className="pc-an card col" style={{ gap: 8 }} aria-label="Réglages choisis par l’IA">
+      <span className="strong">Réglages choisis par l’IA</span>
+      <ul className="pc-ai-rows">
+        {rows.map(r => <li key={r.key}><span className="small"><b>{r.label}</b> : {fill(r.value.text, r.value.vars)}</span>{r.reason && <span className="tiny muted">{r.reason}</span>}</li>)}
+      </ul>
+    </section>
+  )
+}
+
+/** Textes de chaque plateforme écrits par l'IA (programmation automatique). */
+export function PlatformTexts({ texts }: { texts?: ClipTexts }) {
+  const list = platformTexts(texts)
+  if (!list.length) return null
+  return (
+    <section className="col" style={{ gap: 8 }} aria-label="Textes par plateforme">
+      <span className="pc-label">Textes par plateforme (IA)</span>
+      {list.map(x => (
+        <div key={x.platform} className="pc-texts card col" style={{ gap: 4 }}>
+          <b className="small">{x.label}</b>
+          {x.fields.map(f => <span key={f.label} className="small"><span className="muted">{f.label} : </span>{f.value}</span>)}
+        </div>
+      ))}
+    </section>
   )
 }
