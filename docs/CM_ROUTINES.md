@@ -38,6 +38,8 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
    - `ref` (recommandé) : « compte/id » de la vidéo (le même que `infos.json` → `compte` + `id`). Relie la publication à
      sa vidéo du Drive (bibliothèque : « Programmée », fiche vidéo : lien Drive) et **refuse un doublon** : tant qu'une
      publication non annulée porte cette référence, `409 {"code": "duplicate_ref", "post_id": …}` (réutiliser ce post).
+     Une publication retirée par une personne garde sa référence (section 3, `POST /posts/{id}/targets`), sauf une
+     référence `proto-cut/…` (clip de Clip Maker) : retirée ou annulée, elle la libère et le clip peut être reprogrammé.
    - `archive` (contes seulement) : `{dossier: "KHM-040 — Le Voleur", partie: "2"|"longue", id: "khm-040", titre: "Le Voleur"}`
      → rangé dans `contes/<dossier>/` (voir section 8). Pour les autres comptes, rien à donner.
    - `rights` : droits d'auteur de l'œuvre jouée, `"public_domain"` | `"protected"` | `"unknown"` (absent = non précisés),
@@ -252,7 +254,8 @@ POST /api/cm/posts/412/targets
 - Une plateforme **retirée par une personne** dans le planning (« Supprimer », cible `removed_at`) n'est **jamais**
   rajoutée par le jeton : `skipped` avec `"status": "REMOVED"`. Ne pas insister ni recréer la publication : ce
   qu'une personne supprime ne revient pas. De même, une publication qu'une personne a entièrement retirée garde sa
-  référence (`POST /posts` → 409 `duplicate_ref`).
+  référence (`POST /posts` → 409 `duplicate_ref`), sauf une référence `proto-cut/…` (clip de Clip Maker, qu'aucune
+  routine ne recrée) : un retrait ou une annulation la libère.
 - Post encore en envoi (avant `submit`) : les cibles ajoutées attendent le `submit` (`DRAFT`), comme les autres.
 - Post annulé, ou vidéo plus disponible : 409, recréer la publication.
 
