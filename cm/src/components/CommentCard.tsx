@@ -139,7 +139,7 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
     setBusy(true); setErr('')
     try { changed(await fn()); setMode(null); setText(''); refreshUnread() } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
-  useEffect(() => { if (openReply && readable && canEdit && c.status !== 'replied') { setMode('reply'); setText('') } }, [openReply]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (openReply && readable && canEdit && c.status !== 'replied') { setMode('reply'); setText('') } }, [openReply]) // eslint-disable-line react-hooks/exhaustive-deps -- ouvre la réponse à chaque R (openReply compte les appuis) ; readable, canEdit et le statut sont lus à ce moment
   const copy = async () => {
     try { await navigator.clipboard.writeText(personal); setCopied(true); window.setTimeout(() => setCopied(false), 1500) }
     catch { setErr(t('Copie impossible : sélectionnez le message à la main.')) }

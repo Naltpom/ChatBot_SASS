@@ -49,8 +49,7 @@ export default function Assistant() {
       </View>
     )
   }
-  // Chargé seulement ici : le module natif n'existe pas dans les versions plus anciennes de l'app.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- chargé seulement quand assistantAvailable a trouvé le module natif : une build sans react-native-webview planterait sur un import statique
   const { WebView } = require('react-native-webview') as typeof import('react-native-webview')
   const theme = dark ? 'dark' : 'light'
   const html = assistantHtml(c.primary, c.onPrimary, theme, c.bg)

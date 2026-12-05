@@ -234,7 +234,7 @@ export function useLoad<T>(fn: (scope: Scope) => Promise<T>, deps: unknown[] = [
       .catch(e => { if (alive) setError(e?.message || t('Erreur')) })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [k, tick, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [k, tick, me]) // eslint-disable-line react-hooks/exhaustive-deps -- fn, recréée à chaque rendu, est identifiée par key (ou son texte) et scope par son JSON, dans la clé k comparée par valeur
   return { data, error, loading, reload: () => setTick(t => t + 1), setData }
 }
 

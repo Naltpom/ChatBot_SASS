@@ -26,6 +26,7 @@ export default defineConfig(
       'react-hooks/unsupported-syntax': 'error',
       'depend/ban-dependencies': 'error',
       '@eslint-community/eslint-comments/require-description': 'error',
+      '@eslint-community/eslint-comments/no-unlimited-disable': 'error',
       'unicorn/prefer-at': 'error',
       'unicorn/prefer-string-replace-all': 'error',
       'unicorn/prefer-includes': 'error',

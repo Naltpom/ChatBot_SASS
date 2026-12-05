@@ -98,7 +98,7 @@ export default function Welcome() {
     // Tout est déjà en place (connexion Google d'un compte existant, par exemple) : rien à guider.
     if (id.done && !id.blocked_until && own.length && drive) { nav('/planning', { replace: true }); return }
     setStep(!id.done ? 1 : !own.length ? 2 : !drive ? 3 : 4)
-  }, [id, accountsReady, drive]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, accountsReady, drive]) // eslint-disable-line react-hooks/exhaustive-deps -- lancé quand identité, comptes et Drive sont lus ; step sert de garde, own.length et nav sont lus à ce moment
 
   const leave = async (start: () => Promise<{ authorize_url: string }>) => {
     setErr('')

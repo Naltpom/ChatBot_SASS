@@ -39,7 +39,7 @@ export function usePaged<T extends { id: number }>(fetchPage: (cursor: string | 
     }
   }, [])
 
-  useEffect(() => { setItems(null); setNext(null); load(false) }, deps) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setItems(null); setNext(null); load(false) }, deps) // eslint-disable-line react-hooks/exhaustive-deps -- hook générique : deps fournies par l'appelant ; fetchPage est lu par fetchRef et load est stable
 
   const more = useCallback(async () => {
     if (!next || loadingMore) return

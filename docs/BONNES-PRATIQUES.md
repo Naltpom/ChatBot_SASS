@@ -211,6 +211,7 @@ lu aussi : ses usages `RN.X` comptent pour X. Dépendances = `dependencies` + `d
 | `eslint-plugin-react-hooks` `configs.flat.recommended`, plus `exhaustive-deps`, `incompatible-library` et `unsupported-syntax` passées en erreur | hook hors composant (`rules-of-hooks`), dépendances d'effet (`exhaustive-deps`), bibliothèque incompatible avec la mémoïsation (`incompatible-library`), syntaxe que le React Compiler ne sait pas compiler (`unsupported-syntax`), et règles du React Compiler : `static-components`, `use-memo`, `preserve-manual-memoization`, `immutability`, `globals`, `refs`, `set-state-in-effect`, `error-boundaries`, `purity`, `set-state-in-render`, `config`, `gating` ([doc](https://react.dev/reference/eslint-plugin-react-hooks), [pas besoin d'effet](https://react.dev/learn/you-might-not-need-an-effect)) |
 | `depend/ban-dependencies` | une dépendance remplaçable par du natif ([e18e](https://github.com/es-tooling/eslint-plugin-depend)) |
 | `@eslint-community/eslint-comments/require-description` | un `eslint-disable` sans `-- pourquoi` (§8.6) |
+| `@eslint-community/eslint-comments/no-unlimited-disable` | un `eslint-disable` sans règle nommée, de ligne ou de fichier (§8.6) |
 | `unicorn/prefer-at`, `prefer-string-replace-all`, `prefer-includes`, `prefer-object-from-entries`, `prefer-date-now`, `prefer-keyboard-event-key`, `prefer-query-selector`, `prefer-dom-node-append`, `prefer-add-event-listener`, `prefer-modern-dom-apis` | les API anciennes quand une API moderne existe ([unicorn](https://github.com/sindresorhus/eslint-plugin-unicorn)) |
 
 Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
@@ -223,6 +224,7 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
   pas « Widely available » est une erreur, sauf dans un `@supports` qui la teste ([doc](https://github.com/eslint/css/blob/main/docs/rules/use-baseline.md)).
   Exceptions : §8.7.
 - `tsconfig.json` en `lib: ES2022` (pour `.at()` et `.replaceAll()`), `target` inchangé : aucun effet sur le code produit.
+- Directive `eslint-disable` inutile (aucune violation sur la ligne) : avertissement d'ESLint, sans bloquer (§7).
 
 ### App (`mobile/eslint.config.mjs`)
 
@@ -231,6 +233,9 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 - `no-restricted-imports` : `Animated` (→ Reanimated), `TouchableOpacity`, `TouchableHighlight`,
   `TouchableWithoutFeedback`, `TouchableNativeFeedback` (→ `Pressable`), `Image` (→ `expo-image`) de `react-native`.
 - `no-restricted-syntax` : `forwardRef(…)` et `React.forwardRef(…)` (React 19 : `ref` est une prop).
+- `linterOptions: { reportUnusedDisableDirectives: 'error' }` : une directive `eslint-disable` inutile (aucune violation
+  sur la ligne) fait échouer `npm run lint`. Elle ne se gèle pas (ESLint ne gèle que les messages d'une règle) : on la
+  retire.
 
 ## 7. Stock gelé
 
@@ -245,8 +250,8 @@ Violations existantes au moment du gel, enregistrées par `eslint --suppress-all
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 1, 0 et 0 violations gelées ; app 3, 0 et 0.
-- Directives `eslint-disable` devenues inutiles (aucune violation sur la ligne) : signalées en avertissement par
-  `npm run lint`, sans bloquer (site 6, app 5). Elles se retirent dans un lot (§8.9).
+- Directives `eslint-disable` devenues inutiles (aucune violation sur la ligne) : site 4, signalées en avertissement par
+  `npm run lint` sans bloquer, à retirer dans un lot (§8.9) ; app 0, une nouvelle fait échouer le lint (§6).
 - On ne gèle jamais une violation nouvelle : `--suppress-all` n'est permis que sur le chemin d'un fichier déplacé
   (§8.5), jamais sur tout l'arbre.
 - On n'édite jamais un fichier de suppressions à la main.
@@ -358,8 +363,11 @@ avant l'étape (§8.9), ou l'étape corrige les violations du code extrait.
 - La description après `--` est obligatoire et suit [CONVENTIONS « Commentaires »](CONVENTIONS.md#commentaires) : le
   « pourquoi » non évident, sans date ni historique. `require-description` la vérifie dans les `.ts` et `.tsx` ; dans
   le CSS, elle se contrôle en relecture.
-- Jamais de `/* eslint-disable */` de fichier entier ni de directive sans règle nommée : contrôlé en relecture (aucune
-  règle ne l'interdit).
+- Directive sans règle nommée (`// eslint-disable-line`, `/* eslint-disable */`) : bloquée par `no-unlimited-disable`
+  dans les `.ts` et `.tsx` ; dans le CSS, contrôlée en relecture.
+- Jamais de `/* eslint-disable <règle> */` de fichier entier, même avec sa règle : contrôlé en relecture (aucune règle
+  ne l'interdit).
+- Directive devenue inutile : on la retire (app : le lint échoue ; site : avertissement, §7).
 
 ### 8.7 `css/use-baseline` : exceptions et `@supports`
 

@@ -26,7 +26,7 @@ export default function Portal() {
     if (!prefs || marked.current) return
     marked.current = true
     if (seen.length !== prefs.seen.length || seen.some(id => !prefs.seen.includes(id))) save({ seen }).catch(() => {})
-  }, [prefs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prefs]) // eslint-disable-line react-hooks/exhaustive-deps -- seen recalculé à chaque rendu et save omis : marked limite l'écriture à la première lecture des préférences
 
   const choose = (id: AppId) => {
     const open: AppsOpen = !keepChoice ? 'portal' : !prefs || prefs.open === 'portal' ? 'last' : prefs.open

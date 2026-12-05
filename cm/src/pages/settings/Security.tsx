@@ -111,7 +111,7 @@ export default function Security() {
     if (!hash || !devs) return
     const id = hash.slice(1) === '2fa' ? 'verification' : hash.slice(1)
     if (id) setTimeout(() => document.querySelector('#' + CSS.escape(id))?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50)
-  }, [hash, !devs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hash, !devs]) // eslint-disable-line react-hooks/exhaustive-deps -- devs compte par sa présence (!devs) : défile une fois la liste chargée, pas à chaque relecture
 
   /** Action avec re-vérification si l'API la demande ; message d'erreur sinon (annulation : rien). */
   const run = async (fn: () => Promise<string | void>) => {
