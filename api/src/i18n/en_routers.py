@@ -298,6 +298,11 @@ EN = {
         "Admin account: email rgpd@chapote.fr to delete it.",
     "Abonnement en cours : résiliez-le avant de supprimer votre compte.":
         "You have an active subscription. Cancel it before deleting your account.",
+    "Paiement d'abonnement en cours : réessayez au bout de 24 h, ou résiliez l'abonnement une fois le paiement abouti.":
+        "A subscription payment is in progress. Try again after 24 hours, or cancel the subscription once the payment "
+        "goes through.",
+    "Abonnement music impayé ou en pause : écrivez à rgpd@chapote.fr pour le résilier avant de supprimer votre compte.":
+        "Your music subscription is unpaid or paused. Email rgpd@chapote.fr to cancel it before deleting your account.",
     "Vous êtes propriétaire d'une équipe qui a d'autres membres : retirez-les avant de supprimer votre compte.":
         "You own a team that has other members. Remove them before deleting your account.",
     "Mot de passe incorrect.": "Incorrect password.",

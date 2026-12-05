@@ -4,8 +4,9 @@ compte et révocation de l'accès chez Apple.
 - Revérification d'abord : mot de passe pour tout compte, sauf Google et Apple (sans mot de passe utilisable) qui
   doivent s'être connectés il y a moins de REAUTH_MINUTES minutes. Même règle que `deletionNeedsPassword` de
   shared/cm-core/account-deletion.ts.
-- Puis refus, sans rien changer : compte administrateur (une app Chapote ou la plateforme), abonnement en cours
-  (facturation chapote.fr ou music), propriétaire d'une équipe qui a d'autres membres.
+- Puis refus, sans rien changer : compte administrateur (une app Chapote ou la plateforme), abonnement en cours dont
+  la résiliation n'est pas programmée (facturation chapote.fr ou music), propriétaire d'une équipe qui a d'autres
+  membres.
 - Fermeture (`close_account`) : compte désactivé, sessions, téléphones et appareils de confiance fermés, comptes réseau
   possédés (tiroir et équipes dont la personne est seule) déconnectés, publications à venir annulées ; son tiroir
   n'est plus ouvert à celles et ceux à qui elle l'avait partagé (cm_access). Les jetons ne sont pas effacés : ils
@@ -21,7 +22,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import HTTPException, Request, status
-from sqlalchemy import and_, false, func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.security import verify_password
@@ -41,16 +42,25 @@ DELETION_DAYS = 7
 PRIVACY_EMAIL = "rgpd@chapote.fr"
 REAUTH_MINUTES = 15
 PASSWORDLESS_SOURCES = ("google", "apple")
-LIVE_SUBSCRIPTION = ("active", "trialing", "past_due")
-# Abonnement music en cours de paiement (onglet Stripe ouvert) : la session Checkout, créée sans `expires_at`, vit
-# 24 h chez Stripe. Au-delà, une ligne restée « incomplete » (webhook d'expiration perdu) ne bloque plus.
-PENDING_MUSIC_SUBSCRIPTION = "incomplete"
-PENDING_MUSIC_HOURS = 24
+# Statuts Stripe d'un abonnement qui peut encore facturer ou reprendre.
+LIVE_SUBSCRIPTION = ("active", "trialing", "past_due", "unpaid", "paused")
+# Premier paiement en cours : la session Checkout de music, créée sans `expires_at`, vit 24 h chez Stripe, et un
+# abonnement chapote.fr « incomplete » y passe « incomplete_expired » au bout de 23 h. Au-delà, une ligne restée
+# « incomplete » (webhook perdu) ne bloque plus.
+PENDING_SUBSCRIPTION = "incomplete"
+PENDING_SUBSCRIPTION_HOURS = 24
+# music ne laisse résilier soi-même qu'un abonnement en essai ou actif (`_active_sub` de routers/music.py) : dans ces
+# statuts-là, seule l'équipe peut le résilier. chapote.fr se résilie dans tous les cas par le portail Stripe.
+MUSIC_TEAM_CANCELS = ("past_due", "unpaid", "paused")
 # Sessions ouvertes sans que la personne se connecte : leur heure d'ouverture ne prouve pas une connexion récente.
 _NOT_A_LOGIN = ("mobile_link", "provisional")
 
 ADMIN_REFUSED = f"Compte administrateur : écrivez à {PRIVACY_EMAIL} pour le supprimer."
 SUBSCRIPTION_REFUSED = "Abonnement en cours : résiliez-le avant de supprimer votre compte."
+PAYMENT_PENDING_REFUSED = ("Paiement d'abonnement en cours : réessayez au bout de 24 h, ou résiliez l'abonnement une "
+                           "fois le paiement abouti.")
+MUSIC_SUBSCRIPTION_REFUSED = (f"Abonnement music impayé ou en pause : écrivez à {PRIVACY_EMAIL} pour le résilier "
+                              "avant de supprimer votre compte.")
 ORGANIZATION_REFUSED = ("Vous êtes propriétaire d'une équipe qui a d'autres membres : retirez-les avant de supprimer "
                         "votre compte.")
 REAUTH_FAILED = "Mot de passe incorrect."
@@ -65,12 +75,18 @@ async def refuse_if_blocked(db: AsyncSession, user: User) -> None:
     """403 `account_admin`, 409 `subscription_active` ou 409 `organization_has_members`."""
     if user.is_superadmin or memberships.is_owner(user) or await memberships.is_any_admin(db, user):
         raise _refused(status.HTTP_403_FORBIDDEN, "account_admin", ADMIN_REFUSED)
-    pending_music = and_(MusicSubscription.status == PENDING_MUSIC_SUBSCRIPTION,
-                         MusicSubscription.created_at > utcnow() - timedelta(hours=PENDING_MUSIC_HOURS))
-    for model, extra in ((BillingSubscription, false()), (MusicSubscription, pending_music)):
-        live = (await db.execute(select(model.id).where(
-            model.user_id == user.id, or_(model.status.in_(LIVE_SUBSCRIPTION), extra)).limit(1))).first()
-        if live is not None:
+    pending_since = utcnow() - timedelta(hours=PENDING_SUBSCRIPTION_HOURS)
+    for model in (BillingSubscription, MusicSubscription):
+        pending = and_(model.status == PENDING_SUBSCRIPTION, model.created_at > pending_since)
+        # Résiliation déjà programmée : Stripe ne renouvellera pas.
+        live = set((await db.execute(select(model.status).where(
+            model.user_id == user.id, model.cancel_at_period_end.is_(False),
+            or_(model.status.in_(LIVE_SUBSCRIPTION), pending)))).scalars())
+        if model is MusicSubscription and live & set(MUSIC_TEAM_CANCELS):
+            raise _refused(status.HTTP_409_CONFLICT, "subscription_active", MUSIC_SUBSCRIPTION_REFUSED)
+        if live == {PENDING_SUBSCRIPTION}:
+            raise _refused(status.HTTP_409_CONFLICT, "subscription_active", PAYMENT_PENDING_REFUSED)
+        if live:
             raise _refused(status.HTTP_409_CONFLICT, "subscription_active", SUBSCRIPTION_REFUSED)
     others = (await db.execute(
         select(func.count()).select_from(Membership)

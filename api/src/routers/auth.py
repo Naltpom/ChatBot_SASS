@@ -524,7 +524,7 @@ async def delete_me(request: Request, response: Response, body: Optional[DeleteA
     `{password}` pour un compte à mot de passe ; Google ou Apple : connexion de moins de 15 minutes, sans corps.
     Refus, dans cet ordre : 429, 403 `twofa_session_required` (appareil de confiance sans second facteur), 403
     `reauth_failed`, 403 `reauth_required`, puis 403 `account_admin`, 409 `subscription_active`, 409
-    `organization_has_members`. Contrat : services/account_deletion.py."""
+    `organization_has_members`. Contrat : docs/ACCOUNT_DELETION.md."""
     await _check_auth_rate(request)
     await require_verified_session(request, db, user)
     # Revérification avant les refus : qui n'a que le cookie n'apprend rien du compte (admin, abonnement, équipe).

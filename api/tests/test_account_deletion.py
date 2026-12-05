@@ -1,34 +1,30 @@
-"""« Supprimer mon compte » : DELETE /api/auth/me (routers/auth.py, services/account_deletion.py). Refus, revérification
-(mot de passe, connexion récente, second facteur), fermeture immédiate du compte partout, révocation chez Apple,
-connexions refusées ensuite, comptes réseau sortis des tâches planifiées. DB réelle."""
+"""« Supprimer mon compte » : DELETE /api/auth/me (routers/auth.py, services/account_deletion.py). Fermeture immédiate
+du compte partout, révocation chez Apple, connexions refusées ensuite, comptes réseau sortis des tâches planifiées.
+Revérification : test_account_deletion_reauth.py ; refus : test_account_deletion_refusals.py. DB réelle."""
 import hashlib
 import logging
 import re
-import secrets
 import uuid
 from datetime import timedelta
 from pathlib import Path
 
 import pyotp
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import select, update
 
 from src.core.security import AUTH_COOKIE_NAME, _encode, create_twofa_challenge_token
 from src.core.time import utcnow
 from src.i18n import tr
 from src.models.apple_identity import AppleIdentity
 from src.models.auth_session import TrustedDevice, UserSession
-from src.models.billing import BillingSubscription
 from src.models.cm import (
     IG_MODE_API, POST_READY, T_AWAITING_ROUTINE, T_CANCELLED, T_PUBLISHED, T_SCHEDULED, CmKeywordRule, CmPost,
     CmTarget, InstagramAccount,
 )
 from src.models.cm_mobile import CmBiometricKey, CmMobileDevice
-from src.models.music import MusicSubscription
 from src.models.tiktok import TikTokAccount
-from src.models.user import Membership, Organization, User, WebAuthnCredential
+from src.models.user import User, WebAuthnCredential
 from src.models.youtube import YouTubeAccount
-from src.routers import auth as auth_router
 from src.services import (
     account_deletion, account_purge, auth_sessions, cm_access, cm_inbox, cm_jobs, cm_keywords, instagram_service,
     tiktok_jobs, youtube_jobs,
@@ -38,10 +34,9 @@ from src.services import youtube_service as yt
 from src.services.cm_account_data import DISCONNECTED
 from src.services.crypto import encrypt_secret
 
-from app_admins import make_admin
+from deletion_helpers import CHROME, _delete, _fresh, _phone, apple_revoke, google  # noqa: F401  (fixtures)
 from test_auth_apple import BUNDLE, _apple_login, apple, configured, token as apple_token  # noqa: F401  (fixtures)
-from test_auth_sessions import _browser, _claims, _login, _login_2fa, _totp_user, db_app, mails  # noqa: F401
-from test_auth_stepup_guards import _trusted_only
+from test_auth_sessions import _browser, _login, _login_2fa, _totp_user, db_app, mails  # noqa: F401
 from test_cm import cmenv  # noqa: F401  (fixture)
 from test_cm_drawer import _group, _share
 from test_tiktok import Client, _account, _state, tiktok  # noqa: F401  (fixture)
@@ -49,67 +44,6 @@ from test_tiktok import _user as _cm_user
 from test_twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
 
 ROOT = Path(__file__).resolve().parents[2]
-CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36"
-
-
-@pytest.fixture
-def apple_revoke(monkeypatch, pg_engine):
-    """Révocation chez Apple simulée : note chaque appel et l'état du compte en base vu d'une autre connexion."""
-    class Fake:
-        accept = True
-        calls: list[tuple[str, str]] = []
-        seen_closed: list[bool] = []
-
-    async def revoke(tok: str, client_id: str) -> bool:
-        Fake.calls.append((tok, client_id))
-        async with pg_engine.connect() as conn:
-            row = (await conn.execute(text("SELECT is_active, deletion_requested_at FROM users WHERE id = "
-                                           "(SELECT user_id FROM apple_identities WHERE client_id = :c LIMIT 1)"),
-                                      {"c": client_id})).first()
-        Fake.seen_closed.append(row is not None and row[0] is False and row[1] is not None)
-        return Fake.accept
-
-    Fake.calls, Fake.seen_closed = [], []
-    monkeypatch.setattr(account_deletion.apple_oauth, "revoke_refresh_token", revoke)
-    return Fake
-
-
-@pytest.fixture
-def google(monkeypatch):
-    """Connexion Google simulée : le jeton est l'adresse."""
-    async def claims(credential: str) -> dict:
-        return {"email": credential, "name": "Test"}
-
-    async def no_avatar(_url):
-        return None
-
-    monkeypatch.setattr(auth_router, "verify_google_id_token", claims)
-    monkeypatch.setattr(auth_router, "fetch_and_store_avatar", no_avatar)
-
-
-async def _delete(client, password=None, **headers):
-    body = {"password": password} if password is not None else None
-    return await client.request("DELETE", "/api/auth/me", json=body, headers=headers)
-
-
-async def _fresh(db, model, pk):
-    return (await db.execute(select(model).where(model.id == pk).execution_options(populate_existing=True))).scalar_one()
-
-
-async def _assert_open(db, user_id: int) -> None:
-    user = await _fresh(db, User, user_id)
-    assert user.is_active is True and user.deletion_requested_at is None
-
-
-def _code(r) -> str:
-    return r.json()["detail"]["code"]
-
-
-async def _phone(browser, db) -> tuple[dict, object]:
-    dev = (await browser.post("/api/cm/mobile/devices", json={"name": "Pixel", "platform": "android"})).json()
-    phone = _browser("okhttp/4.12.0", "10.0.0.4", "cm-mobile")
-    phone.cookies.set(AUTH_COOKIE_NAME, dev["session"])
-    return dev, phone
 
 
 # ------------------------------------------------------------------ CA1 ---
@@ -145,285 +79,6 @@ async def test_password_account_is_closed_everywhere(db_app, mails, apple_revoke
     trusted = (await db.execute(select(TrustedDevice).execution_options(populate_existing=True))).scalar_one()
     assert trusted.revoked_at is not None
     assert apple_revoke.calls == []
-
-
-# ------------------------------------------------------------------ CA2 ---
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_wrong_or_missing_password_changes_nothing_and_is_rate_limited(db_app, mails):
-    db = db_app
-    user = await _seed_user(db, email="bob@test.dev")
-    async with _browser() as a:
-        await _login(a, "bob@test.dev")
-        for attempt in (await _delete(a, "pas-le-bon"), await _delete(a), await _delete(a, "")):
-            assert attempt.status_code == 403 and _code(attempt) == "reauth_failed"
-            assert attempt.json()["detail"]["message"] == "Mot de passe incorrect."
-        await _assert_open(db, user.id)
-        assert (await a.get("/api/auth/me")).status_code == 200
-        statuses = [(await _delete(a, "pas-le-bon")).status_code for _ in range(8)]
-        assert statuses[-1] == 429 and set(statuses) <= {403, 429}
-        r = await _delete(a, _PW)
-        assert r.status_code == 429
-    await _assert_open(db, user.id)
-
-
-# ------------------------------------------------------------------ CA3 ---
-
-async def _age_session(db, client, minutes: int) -> None:
-    sid = _claims(client)["sid"]
-    await db.execute(update(UserSession).where(UserSession.sid == sid)
-                     .values(created_at=utcnow() - timedelta(minutes=minutes)))
-    await db.commit()
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_google_account_needs_a_login_less_than_15_minutes_old(db_app, mails, google, apple_revoke):
-    db = db_app
-    user = User(email="gaby@test.dev", name="Gaby", hashed_password="x", auth_source="google", email_verified=True)
-    db.add(user)
-    await db.commit()
-    async with _browser() as a:
-        assert (await a.post("/api/auth/google", json={"credential": "gaby@test.dev"})).status_code == 200
-        await _age_session(db, a, 16)
-        r = await _delete(a)
-        assert r.status_code == 403 and _code(r) == "reauth_required"
-        assert r.json()["detail"]["message"] == (
-            "Pour confirmer, déconnectez-vous puis reconnectez-vous, et recommencez dans les 15 minutes.")
-        await _assert_open(db, user.id)
-        # Session ouverte par le lien de l'app vers le navigateur : pas une connexion.
-        row = UserSession(user_id=user.id, sid=secrets.token_urlsafe(16), created_at=utcnow(), last_seen_at=utcnow(),
-                          expires_at=utcnow() + timedelta(hours=1), method="mobile_link", app="cm")
-        db.add(row)
-        await db.commit()
-        async with _browser() as linked:
-            linked.cookies.set(AUTH_COOKIE_NAME, auth_sessions._token_for(row)[0])
-            r = await _delete(linked)
-            assert r.status_code == 403 and _code(r) == "reauth_required"
-        await _age_session(db, a, 14)
-        r = await _delete(a)
-        assert r.status_code == 200, r.text
-    assert (await _fresh(db, User, user.id)).is_active is False
-
-
-async def _age_login_and_phone(db, user_id: int, login_minutes: int, phone_minutes: int) -> None:
-    await db.execute(update(UserSession).where(UserSession.user_id == user_id)
-                     .values(created_at=utcnow() - timedelta(minutes=login_minutes)))
-    await db.execute(update(CmMobileDevice).where(CmMobileDevice.user_id == user_id)
-                     .values(created_at=utcnow() - timedelta(minutes=phone_minutes)))
-    await db.commit()
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_a_new_phone_does_not_make_an_old_login_recent(db_app, mails, google, apple_revoke):
-    db = db_app
-    user = User(email="hugo@test.dev", name="Hugo", hashed_password="x", auth_source="google", email_verified=True)
-    db.add(user)
-    await db.commit()
-    async with _browser() as a:
-        assert (await a.post("/api/auth/google", json={"credential": "hugo@test.dev"})).status_code == 200
-        await _age_session(db, a, 16)
-        _, phone = await _phone(a, db)
-        async with phone:
-            assert (await phone.get("/api/auth/me")).status_code == 200
-            r = await _delete(phone)
-            assert r.status_code == 403 and _code(r) == "reauth_required", r.text
-    await _assert_open(db, user.id)
-    assert apple_revoke.calls == []
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_a_phone_link_session_before_the_phone_is_not_a_login(db_app, mails, google, apple_revoke):
-    db = db_app
-    user = User(email="ines@test.dev", name="Ines", hashed_password="x", auth_source="google", email_verified=True)
-    db.add(user)
-    await db.commit()
-    async with _browser() as a:
-        assert (await a.post("/api/auth/google", json={"credential": "ines@test.dev"})).status_code == 200
-        await _age_session(db, a, 16)
-        link = UserSession(user_id=user.id, sid=secrets.token_urlsafe(16), created_at=utcnow() - timedelta(minutes=1),
-                           last_seen_at=utcnow(), expires_at=utcnow() + timedelta(hours=1), method="mobile_link",
-                           app="cm")
-        db.add(link)
-        await db.commit()
-        _, phone = await _phone(a, db)
-        async with phone:
-            r = await _delete(phone)
-            assert r.status_code == 403 and _code(r) == "reauth_required", r.text
-            await _assert_open(db, user.id)
-            # Même session vue comme une vraie connexion : c'est bien son `method` qui l'écartait.
-            await db.execute(update(UserSession).where(UserSession.id == link.id).values(method="google"))
-            await db.commit()
-            r = await _delete(phone)
-            assert r.status_code == 200, r.text
-    assert (await _fresh(db, User, user.id)).is_active is False
-    assert apple_revoke.calls == []
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_apple_account_on_the_phone_right_after_signing_in_in_the_app(db_app, mails, apple, apple_revoke):
-    db = db_app
-    user = User(email="alix@test.dev", name="Alix", hashed_password="x", auth_source="apple", email_verified=True)
-    db.add(user)
-    await db.flush()
-    db.add(AppleIdentity(user_id=user.id, sub="s-alix", email="alix@test.dev", is_private_email=False))
-    await db.commit()
-    r, cookie = await _apple_login(apple_token(sub="s-alix", email="alix@test.dev"))
-    assert r.status_code == 200, r.text
-    async with _browser() as a:
-        a.cookies.set(AUTH_COOKIE_NAME, cookie)
-        _, phone = await _phone(a, db)
-        # Comme finishCookieLogin de mobile/src/lib/auth.ts : le cookie de la connexion est rendu aussitôt.
-        assert (await a.post("/api/auth/logout")).status_code == 200
-        async with phone:
-            await _age_login_and_phone(db, user.id, login_minutes=17, phone_minutes=16)
-            r = await _delete(phone)
-            assert r.status_code == 403 and _code(r) == "reauth_required"
-            await _assert_open(db, user.id)
-            await _age_login_and_phone(db, user.id, login_minutes=3, phone_minutes=2)
-            r = await _delete(phone)
-            assert r.status_code == 200, r.text
-    assert (await _fresh(db, User, user.id)).is_active is False
-
-
-# ------------------------------------------------------------------ CA4 ---
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_trusted_device_session_needs_the_second_factor_first(db_app, mails):
-    db = db_app
-    user, secret = await _totp_user(db, "tess@test.dev")
-    async with _browser() as a:
-        await _trusted_only(a, "tess@test.dev", secret)
-        r = await _delete(a, _PW)
-        assert r.status_code == 403 and r.json()["detail"] == "twofa_session_required"
-        await _assert_open(db, user.id)
-        r = await a.post("/api/auth/2fa/step-up")
-        r = await a.post("/api/auth/2fa/login/totp", json={"challenge": r.json()["challenge"],
-                                                            "code": pyotp.TOTP(secret).now()})
-        assert r.status_code == 200 and _claims(a)["mfa"] is True
-        r = await _delete(a, _PW)
-        assert r.status_code == 200, r.text
-    assert (await _fresh(db, User, user.id)).is_active is False
-
-
-# ------------------------------------------------------------------ CA5 ---
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["superadmin", "platform_owner", "app_admin"])
-async def test_admin_accounts_are_refused_without_touching_anything(db_app, mails, apple_revoke, kind):
-    db = db_app
-    user = await _seed_user(db, email="admin@test.dev")
-    if kind == "superadmin":
-        user.is_superadmin = True
-    elif kind == "platform_owner":
-        user.is_platform_owner = True
-    else:
-        await make_admin(db, user, ["cm"])
-    db.add(AppleIdentity(user_id=user.id, sub="s-admin", is_private_email=False, client_id=BUNDLE,
-                         refresh_token=encrypt_secret("rt-admin")))
-    await db.commit()
-    async with _browser() as a:
-        await _login(a, "admin@test.dev")
-        # Sans le mot de passe, rien n'apprend que le compte est administrateur.
-        r = await _delete(a, "pas-le-bon")
-        assert r.status_code == 403 and _code(r) == "reauth_failed", r.text
-        r = await _delete(a, _PW)
-        assert r.status_code == 403 and _code(r) == "account_admin", r.text
-        assert (await a.get("/api/auth/me")).status_code == 200
-    await _assert_open(db, user.id)
-    assert apple_revoke.calls == []
-    assert (await db.execute(select(AppleIdentity.refresh_token))).scalar_one() is not None
-
-
-# ------------------------------------------------------------------ CA6 ---
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-@pytest.mark.parametrize("blocker", ["billing", "music", "music_paying", "team"])
-async def test_subscriptions_and_teams_with_members_are_refused(db_app, mails, blocker):
-    db = db_app
-    user = await _seed_user(db, email="paul@test.dev")
-    other = await _seed_user(db, email="other@test.dev")
-    alone = Organization(name="Seul", owner_user_id=user.id)
-    db.add(alone)
-    db.add(BillingSubscription(user_id=user.id, stripe_subscription_id="sub_old", grouping="total",
-                               scope_kind="user_all", status="canceled"))
-    await db.flush()
-    db.add(Membership(user_id=user.id, organization_id=alone.id, role="admin", permissions={}))
-    if blocker == "billing":
-        db.add(BillingSubscription(user_id=user.id, stripe_subscription_id="sub_live", grouping="total",
-                                   scope_kind="user_all", status="past_due"))
-    elif blocker == "music":
-        db.add(MusicSubscription(user_id=user.id, status="trialing", weekly_cents=199, consent_at=utcnow()))
-    elif blocker == "music_paying":
-        db.add(MusicSubscription(user_id=user.id, status="incomplete", weekly_cents=199, consent_at=utcnow(),
-                                 created_at=utcnow() - timedelta(hours=2)))
-    else:
-        team = Organization(name="Équipe", owner_user_id=user.id)
-        db.add(team)
-        await db.flush()
-        db.add_all([Membership(user_id=user.id, organization_id=team.id, role="admin", permissions={}),
-                    Membership(user_id=other.id, organization_id=team.id, role="member", permissions={})])
-    await db.commit()
-    async with _browser() as a:
-        await _login(a, "paul@test.dev")
-        r = await _delete(a, "pas-le-bon")
-        assert r.status_code == 403 and _code(r) == "reauth_failed", r.text
-        r = await _delete(a, _PW)
-        assert r.status_code == 409, r.text
-        assert _code(r) == ("organization_has_members" if blocker == "team" else "subscription_active")
-    await _assert_open(db, user.id)
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_ended_subscription_and_team_of_one_do_not_block(db_app, mails):
-    db = db_app
-    user = await _seed_user(db, email="zoe@test.dev")
-    boss = await _seed_user(db, email="boss@test.dev")
-    org = Organization(name="Seule", owner_user_id=user.id)
-    elsewhere = Organization(name="Ailleurs", owner_user_id=boss.id)
-    db.add_all([org, elsewhere])
-    db.add(MusicSubscription(user_id=user.id, status="canceled", weekly_cents=199, consent_at=utcnow()))
-    # Paiement abandonné il y a plus de 24 h (session Checkout expirée chez Stripe) : ne bloque plus.
-    db.add(MusicSubscription(user_id=user.id, status="incomplete", weekly_cents=199, consent_at=utcnow(),
-                             created_at=utcnow() - timedelta(hours=25)))
-    await db.flush()
-    db.add_all([Membership(user_id=user.id, organization_id=org.id, role="admin", permissions={}),
-                Membership(user_id=boss.id, organization_id=elsewhere.id, role="admin", permissions={}),
-                Membership(user_id=user.id, organization_id=elsewhere.id, role="member", permissions={})])
-    now = utcnow()
-    team_tk = TikTokAccount(organization_id=org.id, open_id="oid-team-zoe", display_name="zoe", scopes=tt.SCOPES,
-                            access_token_enc=encrypt_secret("act"), refresh_token_enc=encrypt_secret("rft"),
-                            access_token_expires_at=now + timedelta(hours=1),
-                            refresh_token_expires_at=now + timedelta(days=300))
-    other_tk = TikTokAccount(organization_id=elsewhere.id, open_id="oid-boss", display_name="boss", scopes=tt.SCOPES,
-                             access_token_enc=encrypt_secret("act"), refresh_token_enc=encrypt_secret("rft"),
-                             access_token_expires_at=now + timedelta(hours=1),
-                             refresh_token_expires_at=now + timedelta(days=300))
-    db.add_all([team_tk, other_tk])
-    await db.flush()
-    post = CmPost(organization_id=org.id, user_id=user.id, title="Équipe", video_size=10, status=POST_READY)
-    db.add(post)
-    await db.flush()
-    later = CmTarget(post_id=post.id, platform="tiktok", account_id=team_tk.id, status=T_SCHEDULED,
-                     scheduled_at=now + timedelta(days=1), options={})
-    db.add(later)
-    await db.commit()
-    async with _browser() as a:
-        await _login(a, "zoe@test.dev")
-        assert (await _delete(a, _PW)).status_code == 200
-    team_tk = await _fresh(db, TikTokAccount, team_tk.id)
-    assert team_tk.revoked_at is not None and team_tk.access_token_enc is not None
-    later = await _fresh(db, CmTarget, later.id)
-    assert (later.status, later.fail_reason) == (T_CANCELLED, DISCONNECTED)
-    assert (await _fresh(db, TikTokAccount, other_tk.id)).revoked_at is None
 
 
 # ------------------------------------------------------------------ CA7 ---
@@ -728,7 +383,9 @@ async def test_english_client_gets_english_messages_with_the_same_codes(db_app, 
     assert tr(account_deletion.REAUTH_REQUIRED.format(15), "en") == (
         "To confirm, sign out, sign back in, and try again within 15 minutes.")
     for fr in (account_deletion.ADMIN_REFUSED, account_deletion.SUBSCRIPTION_REFUSED,
-               account_deletion.ORGANIZATION_REFUSED, account_deletion.REAUTH_FAILED):
+               account_deletion.MUSIC_SUBSCRIPTION_REFUSED, account_deletion.PAYMENT_PENDING_REFUSED,
+               account_deletion.ORGANIZATION_REFUSED,
+               account_deletion.REAUTH_FAILED):
         assert tr(fr, "en") != fr, fr
 
 
