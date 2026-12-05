@@ -233,8 +233,9 @@ function HeaderActions({ waiting, content }: { waiting: Waiting; content: boolea
   )
 }
 
-/** Compteur de l'onglet Commentaires : commentaires à traiter + messages privés non lus (relu toutes les 60 s,
- *  au retour sur l'onglet, à chaque notification reçue et après une action sur un commentaire : UNREAD_EVENT). */
+/** Commentaires à traiter + messages privés non lus de Community : pastille de la Boîte, point et nombre du
+ *  lanceur (relu toutes les 60 s, au retour sur l'onglet, à chaque notification reçue et après une action sur un
+ *  commentaire : UNREAD_EVENT). */
 function useUnread(pathname: string) {
   const [n, setN] = useState(0)
   useEffect(() => {

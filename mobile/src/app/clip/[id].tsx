@@ -1,5 +1,5 @@
 // Page d'un projet de Clip Maker, rafraîchie toutes les 2 s tant qu'un traitement ou un rendu tourne.
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useCallback, useRef, useState } from 'react'
 import { t } from '../../lib/i18n'
 import { IconButton } from '../../ui/kit'
@@ -11,6 +11,7 @@ import { ProjectScreen } from '../../features/clip/project/ProjectScreen'
 
 export default function ClipProject() {
   const router = useRouter()
+  const navigation = useNavigation()
   const open = useClipAccess()
   const { id = '' } = useLocalSearchParams<{ id: string }>()
   const [job, setJob] = useState<Job | null>(null)
@@ -48,8 +49,19 @@ export default function ClipProject() {
     : () => <IconButton icon="left" label={t('Projets de Clip Maker')} onPress={() => router.replace('/clip?onglet=projets')} />
   return (
     <>
-      <Stack.Screen options={{ title, headerLeft }} />
+      <Stack.Screen options={{ title, headerLeft, headerBackTitle: backTitle(navigation.getState()) }} />
       <ProjectScreen job={job} settings={settings} onJob={setJob} reload={loadAll} error={err} />
     </>
   )
+}
+
+type StackState = { index: number; routes: { name: string; state?: { index?: number; routes: { name: string; params?: object }[] } }[] }
+
+/** Sous la page, le groupe d'onglets a pour titre son nom de route, « (tabs) » : la flèche dit plutôt où elle mène. */
+function backTitle(stack: StackState | undefined): string | undefined {
+  const below = stack?.routes[stack.index - 1]
+  if (below?.name !== '(tabs)') return undefined
+  const tab = below.state?.routes[below.state.index ?? 0]
+  const projects = tab?.name === 'clip' && (tab.params as { onglet?: string } | undefined)?.onglet === 'projets'
+  return projects ? t('Projets de Clip Maker') : t('Retour')
 }

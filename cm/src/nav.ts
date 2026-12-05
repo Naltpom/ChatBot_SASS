@@ -51,10 +51,9 @@ export function backTo(path: string, superadmin = true): string | null {
 export interface Waiting { invitations: number; reconnect: number; drafts: number; news: number }
 export type Badge = { kind: 'count'; n: number } | { kind: 'dot' } | null
 
-/** Pastille de l'avatar (téléphone et ordinateur) : un simple point quand une nouveauté de « Quoi de neuf » n'est
- *  pas lue, rien d'autre. Invitations, comptes à reconnecter et vidéos à valider sont déjà dans la cloche (son
- *  compteur et « À faire ») : les répéter sur l'avatar mettait deux pastilles rouges côte à côte. Leur détail
- *  reste sur les lignes du menu « Moi ». Même règle dans l'app (mobile/src/lib/nav-logic.ts). */
+/** Pastille de l'avatar (téléphone et ordinateur) : un point quand une nouveauté de « Quoi de neuf » n'est pas lue.
+ *  Invitations et comptes à reconnecter sont dans la cloche et sur leur ligne du menu « Moi » ; les vidéos à valider
+ *  sur Brouillons. Même règle dans l'app (mobile/src/lib/nav-logic.ts). */
 export function avatarBadge(w: Waiting): Badge {
   return (w.news ?? 0) > 0 ? { kind: 'dot' } : null
 }
