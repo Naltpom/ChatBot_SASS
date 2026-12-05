@@ -1,6 +1,6 @@
 """socle : table cm_events du bus d'événements
 
-Revision ID: c1a0de5e5544
+Revision ID: e7b2c9d41a35
 Revises: c1a0de5e5542
 Create Date: 2027-01-24 10:00:00.000000
 
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = 'c1a0de5e5544'
+revision: str = 'e7b2c9d41a35'
 down_revision: Union[str, None] = 'c1a0de5e5542'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

@@ -116,7 +116,7 @@ class _Audience:
     async def _tenant(self, user: User, org_id: Optional[int]):
         key = (user.id, org_id)
         if key not in self._tenants:
-            from src.routers.tiktok import _tenant
+            from src.services.cm_tenant import tenant as _tenant
             try:
                 self._tenants[key] = await _tenant(self.db, user, org_id)
             except Exception:

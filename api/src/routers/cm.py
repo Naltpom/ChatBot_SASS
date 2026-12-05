@@ -2374,7 +2374,7 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
         db.add(row)
         targets.append(row)
         if not draft:
-            cm_events.emit_target(row, "scheduled", attempt=0)
+            cm_events.emit_target(row, "scheduled")
     # Brouillon automatique de cette vidéo : utilisé.
     from sqlalchemy import update as sa_update
     from src.models.cm import CmProposal
@@ -2530,7 +2530,7 @@ async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str,
         db.add(row)
         targets.append(row)
         if not draft:
-            cm_events.emit_target(row, "scheduled", attempt=0)
+            cm_events.emit_target(row, "scheduled")
     await db.commit()
     if not draft:
         await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
@@ -2869,7 +2869,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
         if post.draft_at is not None:         # brouillon : rien ne part (page Brouillons)
             continue
         t.status = T_SCHEDULED
-        cm_events.emit_target(t, "scheduled", attempt=t.attempts or 0)
+        cm_events.emit_target(t, "scheduled")
         if t.scheduled_at <= now:
             t.scheduled_at = now
             due.append(t.id)
@@ -3499,6 +3499,7 @@ async def resend_draft(target_id: int, db: AsyncSession = Depends(get_db), user:
     t.status, t.scheduled_at = T_SCHEDULED, utcnow()
     t.fail_reason = t.error_message = t.notice = None
     t.tiktok_post_id, t.attempts = None, 0
+    cm_events.emit_target(t, "scheduled")
     await db.commit()
     cm_jobs.launch(t.id)
     _, names = await _tenant_index(db, tenant)

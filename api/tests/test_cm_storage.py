@@ -175,8 +175,31 @@ async def test_alerts_emit_almost_full_once_per_threshold(pg_session, cmenv, wdr
         rows = (await pg_session.execute(select(CmEvent).order_by(CmEvent.id))).scalars().all()
         return [(e.key, e.subject_kind, e.subject_id, e.owner_user_id, e.data, e.dedup) for e in rows]
 
-    first = [("storage.almost_full", "drive", link_id, u.id, {"state": "almost_full"}, f"drive:{link_id}:1")]
+    first = [("storage.drive.almost_full", "drive", link_id, u.id, {"state": "almost_full"}, f"drive:{link_id}:1")]
     assert await run(14 * GB) == first
     assert await run(14 * GB) == first
-    assert (await run(15 * GB))[1:] == [("storage.almost_full", "drive", link_id, u.id, {"state": "full"},
+    assert (await run(15 * GB))[1:] == [("storage.drive.almost_full", "drive", link_id, u.id, {"state": "full"},
                                          f"drive:{link_id}:2")]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_alerts_emit_again_after_going_back_under_the_threshold(pg_session, cmenv, wdrive, required):
+    from src.models.cm_events import CmEvent
+    u = await _user(pg_session, "a@t.dev")
+    await pg_session.commit()
+    link = await _linked(pg_session, u, wdrive)
+    link_id = link.id
+
+    async def run(usage):
+        wdrive.quota = {"limit": 15 * GB, "usage": usage}
+        await pg_session.refresh(link)
+        link.drive_checked_at = None
+        await pg_session.commit()
+        await cm_storage.alerts(pg_session)
+        rows = (await pg_session.execute(select(CmEvent).order_by(CmEvent.id))).scalars().all()
+        return [(e.data["state"], e.dedup) for e in rows]
+
+    assert await run(14 * GB) == [("almost_full", f"drive:{link_id}:1")]
+    assert await run(1 * GB) == [("almost_full", f"drive:{link_id}:1")]
+    assert await run(14 * GB) == [("almost_full", f"drive:{link_id}:1"), ("almost_full", f"drive:{link_id}:2")]

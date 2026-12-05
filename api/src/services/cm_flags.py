@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, case, delete, false, func, not_, or_, select, update
+from sqlalchemy import and_, case, delete, false, func, literal_column, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -653,6 +653,11 @@ async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source
     flags = resolve(cat if cat is not None else await comment_catalog(db, c), [it["key"] for it in items])
     human = source == "human"
     now = utcnow()
+    table = CmCommentFlag.__tablename__
+    inserted = literal_column(f"{table}.xmax = 0")
+    # Sous-requête du RETURNING : elle voit la ligne d'avant l'upsert (instantané de la requête).
+    was_removed = literal_column(f"(SELECT b.removed_at IS NOT NULL FROM {table} b WHERE b.id = {table}.id)")
+    posted = []
     for it in items:
         f = flags[it["key"]]
         value = it["value"] if f.value_label else None
@@ -672,17 +677,19 @@ async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source
                 "confidence": x.confidence, "client": x.client,
                 "value": func.coalesce(x.value, cur.value), "value_norm": func.coalesce(x.value_norm, cur.value_norm)},
                 where=and_(cur.source == "ai", cur.confirmed_at.is_(None), cur.removed_at.is_(None)))
-        await db.execute(stmt)
+        got = (await db.execute(stmt.returning(inserted, was_removed))).first()
+        if got is not None and (got[0] or got[1]):
+            posted.append(it["key"])
     if replace and human:
         keep = [flags[it["key"]].id for it in items]
         await db.execute(update(CmCommentFlag).where(
             CmCommentFlag.comment_id == c.id, CmCommentFlag.removed_at.is_(None),
             CmCommentFlag.flag_id.not_in(keep or [-1])).values(removed_at=now, removed_by_user_id=user_id, removed_source="human")
             .execution_options(synchronize_session=False))
-    if items:
+    if posted:
         await cm_events.emit(db, "community.comment.flagged", drawer=c, subject=("comment", c.id),
                              data={"platform": c.platform, "account_id": c.account_id, "source": source,
-                                   "flags": [it["key"] for it in items]})
+                                   "flags": posted})
     if items or none or (replace and human):
         await classify(db, c.id, source, client)
     if not human and (items or none):

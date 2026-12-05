@@ -368,6 +368,7 @@ async def scan_source(db: AsyncSession, src: CmSource) -> dict:
     existing = {a.file_id: a for a in (await db.execute(select(CmAsset).where(CmAsset.source_id == src.id))).scalars()}
     seen = set()
     added = 0
+    first_scan = src.last_scan_at is None         # dossier qui vient d'être lié : ses vidéos ne sont pas « ajoutées »
     for path, f in videos:
         seen.add(f["id"])
         a = existing.get(f["id"])
@@ -375,8 +376,9 @@ async def scan_source(db: AsyncSession, src: CmSource) -> dict:
             a = CmAsset(source_id=src.id, file_id=f["id"], name=f.get("name") or f["id"])
             db.add(a)
             added += 1
-            cm_events.emit_sync(a, "library.asset.added", kind="asset", drawer=src, dedup="asset:{id}:added",
-                                data={"source_id": src.id, "file_id": f["id"], "name": a.name})
+            if not first_scan:
+                cm_events.emit_sync(a, "library.asset.added", kind="asset", drawer=src, dedup="asset:{id}:added",
+                                    data={"source_id": src.id, "file_id": f["id"], "name": a.name})
         vm = f.get("videoMediaMetadata") or {}
         a.name = (f.get("name") or a.name)[:500]
         a.mime_type = f.get("mimeType")

@@ -7,7 +7,7 @@ personne O, vu par moi, est restreint aux groupes que O m'a partagés (partages 
 « Peut publier »). Dans l'API, `org_id` désigne un tiroir : null = le mien, -N = celui de la personne N ; un
 `org_id` > 0 (équipe : anciens clients, cm.json des routines) est traduit pour toujours en son propriétaire
 (org_drawer_owner). Les équipes ne servent plus qu'à l'Espace client chapote.fr (modules TikTok / YouTube,
-`teams=True` dans routers/tiktok._tenant) : un administrateur de l'équipe y est admin, un autre membre « Peut publier ».
+`teams=True` dans services/cm_tenant.tenant) : un administrateur de l'équipe y est admin, un autre membre « Peut publier ».
 
 Rôles (mon tiroir : toujours « admin ») :
 - admin  : connecte / retire les comptes et dossiers, gère groupes et partages.

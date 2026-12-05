@@ -164,7 +164,7 @@ Données communes aux cibles : `platform`, `account_id`, `post_id`, `ref`.
 | `community.keyword.sent` | réponse d'une règle de mot-clé envoyée | `comment` | `rule_id`, `platform`, `account_id` | `keyword:<envoi>:sent` |
 | `library.asset.added` | fichier nouveau d'une source déjà scannée (rien au premier scan) | `asset` | `source_id`, `file_id`, `name` | `asset:<id>:added` |
 | `library.proposal.created` | brouillon proposé pour une date à venir | `proposal` | `source_id`, `asset_id` | `proposal:<id>:created` |
-| `storage.almost_full` | Drive qui passe à 90 % (`almost_full`) ou plein (`full`) | `drive` | `state` | `drive:<lien>:<storage_alert_seq>` |
+| `storage.drive.almost_full` | Drive qui passe à 90 % (`almost_full`) ou plein (`full`) | `drive` | `state` | `drive:<lien>:<storage_alert_seq>` |
 
 Un module ajoute ses clés `<fournisseur>.<objet>.<verbe>` ; un webhook externe est reçu par la route du module, qui
 vérifie sa signature puis émet.

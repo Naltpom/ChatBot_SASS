@@ -308,7 +308,7 @@ async def alerts(db: AsyncSession) -> None:
             if link.storage_alert != state:
                 link.storage_alert, link.storage_alert_at = state, utcnow()
                 link.storage_alert_seq = (link.storage_alert_seq or 0) + 1
-                await cm_events.emit(db, "storage.almost_full", drawer=link, subject=("drive", link.id),
+                await cm_events.emit(db, "storage.drive.almost_full", drawer=link, subject=("drive", link.id),
                                      data={"state": state}, dedup=f"drive:{link.id}:{link.storage_alert_seq}")
         elif link.storage_alert is not None:
             link.storage_alert = None

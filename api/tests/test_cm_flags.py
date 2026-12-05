@@ -907,3 +907,31 @@ async def test_set_flags_emits_flagged(pg_session, flagsenv):
         [("community.comment.flagged", "comment", c.id, u.id)]
     assert events[0].data == {"platform": "instagram", "account_id": acc.id, "source": "ai",
                               "flags": ["question", "remerciement"]}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_flagged_only_for_newly_posted_flags(pg_session, flagsenv):
+    from src.models.cm_events import CmEvent
+    await fl.ensure_system_flags(pg_session)
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    (c,) = await _add(pg_session, _c(u, acc, "c1"))
+
+    async def put(keys, source):
+        human = source == "human"
+        await fl.set_flags(pg_session, c, [{"key": k} for k in keys], source=source,
+                           client=None if human else "routine", user_id=u.id if human else None)
+        await pg_session.commit()
+
+    await put(["question"], "ai")
+    await put(["question"], "ai")                                  # même étiquette reposée
+    await put(["question"], "human")                               # confirmée : déjà posée
+    await fl.remove_flag(pg_session, c, "question", source="human", user_id=u.id)
+    await pg_session.commit()
+    await put(["question"], "ai")                                  # retirée par une personne : l'IA ne la repose pas
+    await put(["question"], "human")                               # remise par une personne
+    await put(["question", "remerciement"], "human")
+    events = (await pg_session.execute(select(CmEvent).order_by(CmEvent.id))).scalars().all()
+    assert [(e.data["source"], e.data["flags"]) for e in events] == \
+        [("ai", ["question"]), ("human", ["question"]), ("human", ["remerciement"])]

@@ -345,7 +345,7 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
         db.add(row)
         added.append(row)
         if ready:
-            cm_events.emit_target(row, "scheduled", attempt=0)
+            cm_events.emit_target(row, "scheduled")
     await db.commit()
     if ready:
         for row in added:
@@ -376,6 +376,7 @@ async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPo
     t.tiktok_post_id = t.youtube_post_id = None
     t.ig_container_id = None
     t.attempts = 0
+    cm_events.emit_target(t, "scheduled")
     await db.commit()
     if t.scheduled_at <= utcnow() + timedelta(seconds=5):
         cm_jobs.launch(t.id)
@@ -400,7 +401,7 @@ async def schedule_draft(db: AsyncSession, tenant: Tenant, post: CmPost, *, imme
     due = []
     for t in mine:
         t.status = T_SCHEDULED
-        cm_events.emit_target(t, "scheduled", attempt=t.attempts or 0)
+        cm_events.emit_target(t, "scheduled")
         if when is not None:
             t.scheduled_at = max(when, now)
         if t.scheduled_at <= now:

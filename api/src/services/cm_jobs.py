@@ -112,15 +112,16 @@ _meta_fail = _platform_base.meta_fail
 
 
 def _tenant_of_post(post: CmPost):
-    from src.routers.tiktok import Tenant
+    from src.services.cm_tenant import Tenant
     return Tenant(post.organization_id, post.owner_user_id, None)
 
 
 def fail_target(t: CmTarget, code: str, message: str) -> None:
+    if t.status != T_FAILED:
+        cm_events.emit_target(t, "failed", fail_reason=code)
     t.status = T_FAILED
     t.fail_reason = code
     t.error_message = message
-    cm_events.emit_target(t, "failed", attempt=t.attempts or 0, fail_reason=code)
 
 
 # --------------------------------------------------------------------------
