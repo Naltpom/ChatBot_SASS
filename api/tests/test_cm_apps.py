@@ -111,7 +111,33 @@ async def test_app_clip_given_to_a_member_stays_closed(db_app):
         for key in ("app_clip", "app_chain"):
             r = await c.put(f"/api/cm/admin/users/{anna.id}/features/{key}", json={"enabled": True})
             assert r.status_code == 200 and r.json()["features"][key]["on"] is True
-    assert (await _config(anna))["apps"] == {"content": True, "community": True, "clip": False, "chain": True}
+    assert (await _config(anna))["apps"] == {"content": True, "community": True, "clip": False, "chain": False}
+
+
+async def test_app_chain_given_to_a_member_stays_closed(db_app):
+    boss = await _cm_admin(db_app, "boss@t.dev")
+    anna = await _user(db_app, "anna@t.dev")
+    await db_app.commit()
+    async with _client(boss) as c:
+        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/app_chain", json={"enabled": True})
+        assert r.status_code == 200 and r.json()["features"]["app_chain"]["on"] is True
+    assert (await _config(anna))["apps"]["chain"] is False
+
+
+async def test_app_chain_closed_for_cm_admin_without_the_feature(db_app):
+    boss = await _cm_admin(db_app, "boss@t.dev")
+    other = await _cm_admin(db_app, "other@t.dev")
+    await db_app.commit()
+    async with _client(boss) as c:
+        r = await c.put(f"/api/cm/admin/users/{other.id}/features/app_chain", json={"enabled": False})
+        assert r.status_code == 200 and r.json()["features"]["app_chain"]["on"] is False
+    assert (await _config(other))["apps"]["chain"] is False
+
+
+async def test_app_chain_open_for_cm_admin(db_app):
+    boss = await _cm_admin(db_app, "boss@t.dev")
+    await db_app.commit()
+    assert (await _config(boss))["apps"]["chain"] is True
 
 
 async def test_global_default_off_closes_the_app_for_everyone_without_override(db_app):
