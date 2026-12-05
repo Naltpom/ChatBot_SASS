@@ -40,7 +40,7 @@ export interface Variable { name: string; type: string }
 const KINDS_PARAM = 'kind'
 const TEXT_VARS: VarType[] = ['text', 'number', 'integer', 'bool', 'datetime', 'duration', 'url', 'platform']
 const SOURCE_VARS: Record<string, VarType[]> = {
-  accounts: ['account'], groups: ['group'], platforms: ['platform'], 'chain.secrets': [],
+  accounts: ['account'], groups: ['group'], platforms: ['platform'], 'chain.secrets': [], library_sources: [],
 }
 const SCALARS = ['string', 'number', 'integer']
 

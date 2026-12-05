@@ -16,7 +16,8 @@ from src.services import cm_bricks, platforms
 VAR_RE = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
 WHOLE_VAR_RE = re.compile(r"^\{\{\s*([\w.]+)\s*\}\}$")
 TEXT_VARS = ("text", "number", "integer", "bool", "datetime", "duration", "url", "platform")
-SOURCE_VARS = {"accounts": ("account",), "groups": ("group",), "platforms": ("platform",), "chain.secrets": ()}
+SOURCE_VARS = {"accounts": ("account",), "groups": ("group",), "platforms": ("platform",), "chain.secrets": (),
+               "library_sources": ()}
 KINDS_PARAM = "kind"
 VAR_MARK = "x-var"
 _SCALARS = ("string", "number", "integer")
