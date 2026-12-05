@@ -43,7 +43,7 @@ def test_catalog_platforms_and_channels():
     t = catalog.TYPES
     # E-mail : seulement les alertes qui demandent une action, jamais commentaires ni messages.
     assert [k for k in t if catalog.email_offered(t[k], t[k].level)] == ["failed", "reconnect", "permissions", "storage", "invitation",
-                                                                          "new_login"]
+                                                                          "new_login", "chain"]
     assert catalog.defaults(t["comments"], "critique")["email"] is False
     assert t["reconnect"].always == ("bell", "email") and t["reconnect"].key != t["failed"].key
     assert t["new_login"].always == ("bell", "email")             # alerte de sécurité : jamais coupée
@@ -52,6 +52,23 @@ def test_catalog_platforms_and_channels():
     out = {e["key"]: e for e in catalog.catalog_out("en", {k: v.level for k, v in t.items()})}
     assert out["tiktok_inbox"]["label"] == "Finish in TikTok" and out["comments"]["platforms"] == ["youtube", "instagram", "threads", "facebook"]
     assert catalog.catalog_out(None, {})[0]["label"] == "Une publication a échoué"
+
+
+def test_chain_type_for_cm_admins_with_email():
+    t = catalog.TYPES["chain"]
+    assert t.staff_only and t.category == "admin" and not t.account and t.platforms is None
+    assert catalog.email_offered(t, t.level) and catalog.defaults(t, t.level) == {"phone": True, "web": True, "email": True}
+    assert catalog.BELL_KINDS["chain"] == "chain" and t.bell_kind == "chain"
+    assert "chain" not in account_types("tiktok") and "chain" not in account_types("instagram", "api")
+    out = {e["key"]: e for e in catalog.catalog_out("en", {k: v.level for k, v in catalog.TYPES.items()})}
+    assert out["chain"]["label"] == "Automations (Chain Maker)" and out["chain"]["email_offered"] is True
+    assert cm_notif_email.WINDOW["chain"] > timedelta(0) and cm_notif_email.INTRO["chain"]
+    alert = cm_notif_email.Alert(1, "chain", "chain:7", "Automation stopped", "", "/chain/7")
+    _, fr = cm_notif_email.build("chain", [alert], "Léa", None)
+    _, en = cm_notif_email.build("chain", [alert], "Léa", "en")
+    assert cm_notif_email.INTRO["chain"] in fr and "A Chain Maker automation needs your attention." in en
+    assert cm_notif_email.INTRO["chain"] not in en
+    assert cm_push._email_link("chain", None, None) == "/chain"
 
 
 @pytest.mark.asyncio
@@ -302,6 +319,31 @@ async def test_settings_page_filtered_by_accounts(pg_session, cmenv, vapid):
         assert {x["key"]: x for x in r.json()["accounts"]}[f"tiktok:{tt.id}"]["mode"] == "default"
     await db.refresh(bdev)
     assert bdev.enabled is True
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_chain_settings_only_for_cm_admins(pg_session, cmenv, vapid):
+    from app_admins import make_admin
+    db = pg_session
+    cm_admin = await _user(db, "cm@t.dev")
+    chapote_admin = await _user(db, "site@t.dev")
+    plain = await _user(db, "plain@t.dev")
+    await make_admin(db, cm_admin, ("cm",))
+    await make_admin(db, chapote_admin, ("chapote", "music", "emails"))
+    await db.commit()
+    async with Client(db) as c:
+        s = (await c.as_(cm_admin).get("/api/cm/notifications/settings")).json()
+        chain = next(t for t in s["types"] if t["key"] == "chain")
+        assert chain["category"] == "admin" and set(chain["channels"]) == {"phone", "web", "email"}
+        assert all(ch["on"] and not ch["locked"] for ch in chain["channels"].values())
+        r = await c.as_(cm_admin).patch("/api/cm/notifications/settings", json={"prefs": {"chain": {"email": False}}})
+        assert r.status_code == 200, r.text
+        chain = next(t for t in r.json()["types"] if t["key"] == "chain")
+        assert chain["channels"]["email"]["on"] is False and chain["channels"]["phone"]["on"] is True
+        for who in (chapote_admin, plain):
+            s = (await c.as_(who).get("/api/cm/notifications/settings")).json()
+            assert "chain" not in [t["key"] for t in s["types"]], who.email
 
 
 # --------------------------------------------------------------------------

@@ -260,7 +260,8 @@ def _email_link(key: str, platform: Optional[str], account_id: Optional[int]) ->
     """Page ouverte depuis l'e-mail d'une alerte importante."""
     if key in ("reconnect", "permissions") and platform and account_id is not None:
         return f"/comptes?compte={platform}:{int(account_id)}"
-    return {"failed": "/planning", "storage": "/reglages/stockage", "new_login": "/reglages/securite#appareils"}.get(key, "/comptes")
+    return {"failed": "/planning", "storage": "/reglages/stockage", "new_login": "/reglages/securite#appareils",
+            "chain": "/chain"}.get(key, "/comptes")
 
 
 def _comments_text(items: list, lang: Optional[str]) -> tuple[str, str]:
