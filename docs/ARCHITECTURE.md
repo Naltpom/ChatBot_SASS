@@ -339,7 +339,12 @@ logique testable sort du composant dans un `*-logic.ts`.
   demande, jamais de réécriture d'historique.
 - Une PR de déplacement contient un commit de déplacement pur : les `git mv` et la mise à jour des
   `eslint-suppressions.json` de [BONNES-PRATIQUES §8.5](BONNES-PRATIQUES.md#85-fichier-déplacé), sans autre modification
-  (`git diff -M --stat` : renommages ≥ 90 %), puis un commit qui nettoie les commentaires des fichiers déplacés.
+  (`git diff -M --stat` : renommages ≥ 90 %), puis un commit qui nettoie les commentaires des fichiers déplacés. Le
+  découpage d'un fichier et la correction des violations gelées du code extrait
+  ([BONNES-PRATIQUES §8.5 bis](BONNES-PRATIQUES.md#85-bis-code-extrait-vers-un-autre-fichier)) vont dans ce commit de
+  nettoyage, après le commit de déplacement pur, si le cliquet reconnaît encore le déplacement entre la base et l'arbre
+  final (fichier semblable à 50 % au moins, ou paire de nom de base unique) ; sinon le découpage passe dans la PR
+  suivante.
 - Avant un déplacement, `git diff --name-only master...origin/<branche>` pour chaque branche ouverte : on déplace d'abord
   les fichiers qu'aucune branche ne touche.
 - Checklist de `.github/pull_request_template.md` (créé à l'étape 0) : user story, type (feature ou socle), préfixes touchés,

@@ -257,11 +257,14 @@ Violations existantes au moment du gel, enregistrées par `eslint --suppress-all
 
 - Une branche corrige **ses** violations, jamais celles des autres fichiers : pas de nettoyage au passage, qui crée des
   conflits avec les branches en cours.
+- Comptent comme les siennes : une violation qui apparaît dans un composant ou une fonction que la branche modifie (par
+  exemple révélée par une règle du React Compiler qui analyse tout le composant), et les violations gelées du code
+  qu'elle extrait vers un autre fichier ([§8.5 bis](#85-bis-code-extrait-vers-un-autre-fichier)).
 - `npm run lint` ne bloque pas une branche qui corrige par hasard une violation gelée (`--pass-on-unpruned-suppressions`).
   L'étape CI « Suppressions à jour » le signale sans échouer.
 - Le compteur d'une règle a monté dans un fichier qui avait déjà des violations gelées : ESLint liste **toutes** les
   occurrences de cette règle dans le fichier, il ne sait pas laquelle est nouvelle. On retire seulement celle qu'on a
-  ajoutée (voir `git diff`).
+  ajoutée ou révélée (voir `git diff` et le composant touché).
 
 ### 8.2 Corriger une violation gelée
 
@@ -321,10 +324,32 @@ Les clés sont des chemins : un `git mv` laisse les violations gelées sous l'an
 
 Le cliquet compare la base à l'arbre de la branche en un seul diff : le déplacement passe si le fichier reste
 semblable à 50 % au moins (renommage reconnu par git) ou si la paire de même nom de base s'applique (§8.3). Sinon, faire
-la réécriture dans une autre PR que le déplacement, ou corriger les violations du nouveau fichier au lieu de les geler.
+la réécriture dans une autre PR que le déplacement (un découpage : dans la PR suivante, §8.5 bis), ou corriger les
+violations du nouveau fichier au lieu de les geler.
 Mettre le déplacement dans son propre commit, sans autre modification que la mise à jour des fichiers de suppressions,
 garde un historique lisible (`git log --follow`), sans effet sur le cliquet.
 Les étapes de migration d'ARCHITECTURE §7 qui déplacent des fichiers suivent cette procédure.
+
+### 8.5 bis Code extrait vers un autre fichier
+
+Découpage d'un composant, sous-composant sorti dans son fichier : les violations gelées du code extrait ne le suivent
+pas (compteurs par chemin), le nouveau fichier échoue au lint et le cliquet refuse de les y geler, hors déplacement
+reconnu dans la même PR, où git peut apparier l'ancien fichier au code extrait. Vers un fichier existant qui a déjà des
+violations gelées de la même règle, son compteur monte : mêmes règles, on les corrige. Elles comptent comme celles de
+la branche :
+
+1. Les corriger dans le fichier d'arrivée.
+2. `npm run lint:prune` : baisse les compteurs du fichier d'origine.
+3. `npm run lint` et le cliquet passent ; le fichier de suppressions se commite avec la correction (§8.2).
+
+Déplacer et découper dans la même PR n'est permis que si le cliquet reconnaît encore le déplacement entre la base et
+l'arbre final (§8.3 : fichier semblable à 50 % au moins, ou paire de nom de base unique) ; sinon le découpage passe
+dans la PR suivante.
+
+Si la correction est trop large, ne pas extraire : le code reste dans le fichier d'origine (déplacé tel quel par §8.5
+si besoin) ; le découpage se fait dans le lot qui corrige la règle (§8.9) ou dans la PR qui suit ce lot. Une
+extraction exigée par une étape d'ARCHITECTURE §7 (`MoreMenu` à l'étape 5) ne se reporte pas : le lot de la règle passe
+avant l'étape (§8.9), ou l'étape corrige les violations du code extrait.
 
 ### 8.6 `eslint-disable`
 
