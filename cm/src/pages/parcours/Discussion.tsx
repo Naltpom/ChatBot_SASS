@@ -135,7 +135,8 @@ export default function Discussion() {
       setStarting(true)
       try {
         const r = await startJourney('discussion')
-        if (r.redirect || (r.journey && r.journey !== 'discussion')) { window.location.assign(r.redirect || JOURNEY_PATHS[r.journey!]); return }
+        if (r.redirect) { window.location.assign(r.redirect); return }
+        if (r.journey && r.journey !== 'discussion') { window.location.assign(JOURNEY_PATHS[r.journey]); return }
         await saveDiscussionChat(at, next).catch(() => { /* gardé dans l'onglet */ })
         await refresh()
       } catch (e) { setErr((e as Error).message); setStarting(false) }
@@ -199,7 +200,7 @@ function Chat({ st, answers: a, step, skew, busy, answer, reload, setSt, err, se
   const pendingId = typing ? items[shown].id : null
   useEffect(() => {
     if (!pendingId) return
-    const h = window.setTimeout(() => { seen.current!.add(pendingId); tick(n => n + 1) }, reducedMotion() ? 120 : 650)
+    const h = window.setTimeout(() => { seen.current?.add(pendingId); tick(n => n + 1) }, reducedMotion() ? 120 : 650)
     return () => window.clearTimeout(h)
   }, [pendingId])
 
@@ -259,48 +260,48 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
 
     bot('hello', t('Bonjour ! Je suis l’assistant de Chapote. En quelques minutes, on publie ensemble une vraie vidéo sur votre compte, et vous verrez comment tout fonctionne.'))
     bot('who', t('Pour commencer : c’est pour vos propres comptes, ou pour gérer ceux d’autres personnes (agence, community manager) ?'))
-    if (!past('who')) return out
-    me('who-a', t(WHO[a.who!]))
+    if (!past('who') || !a.who) return out
+    me('who-a', t(WHO[a.who]))
     bot('count', a.who === 'own' ? t('Parfait. Combien de comptes connecteriez-vous, à peu près ?')
       : t('Très bien : Chapote range les comptes de chaque client dans son groupe. Combien de comptes connecteriez-vous, à peu près ?'))
-    if (!past('count')) return out
-    me('count-a', t(COUNT[a.count!]))
+    if (!past('count') || !a.count) return out
+    me('count-a', t(COUNT[a.count]))
     if (a.count === '6-20' || a.count === '20+') bot('count-r', t('Bon à savoir : avec beaucoup de comptes, vous aurez des filtres, la recherche et des actions en lot.'))
     bot('platforms', t('Sur quelles plateformes publiez-vous ? Choisissez-en une ou plusieurs.'))
     if (!past('platforms')) return out
     me('platforms-a', (a.platforms || []).map(p => PLATFORM_LABEL[p]).join(', '))
     bot('drive', t('Chapote range vos vidéos programmées dans votre propre Google Drive, pas sur ses serveurs. Combien de place pourriez-vous y laisser libre pour elles ?'))
-    if (!past('drive')) return out
-    me('drive-a', t(DRIVE[a.drive!]))
+    if (!past('drive') || !a.drive) return out
+    me('drive-a', t(DRIVE[a.drive]))
     if (offerPlan(a.drive)) bot('plan', <PlanOffer initial={!!st?.plan_notify} />)
     if (limits) bot('sizes', <Sizes limits={limits} platforms={a.platforms || []} />)
     bot('per_time', t('Combien de vidéos aimeriez-vous avoir programmées en même temps, environ ?'))
-    if (!past('per_time')) return out
-    me('per_time-a', t('Environ {n}', { n: a.per_time! }))
+    if (!past('per_time') || !a.per_time) return out
+    me('per_time-a', t('Environ {n}', { n: a.per_time }))
     const free = driveGb(a.drive)
-    const first = estimate(a.per_time!)
-    bot('estimate', <Estimate n={a.per_time!} gb={first.gb} free={free} note={t('pour des vidéos d’environ {s} secondes en 1080p', { s: DEFAULT_SECONDS })} />)
+    const first = estimate(a.per_time)
+    bot('estimate', <Estimate n={a.per_time} gb={first.gb} free={free} note={t('pour des vidéos d’environ {s} secondes en 1080p', { s: DEFAULT_SECONDS })} />)
     bot('video', t('Faisons un essai pour de vrai. Choisissez une vidéo courte, sur votre téléphone ou votre ordinateur.'))
     if (!past('video')) return out
     const size = v?.video_size ?? 0
     const seconds = a.video_seconds ?? v?.duration_sec ?? null
     me('video-a', <span className="row-nw" style={{ gap: 8 }}><Icon name="video" size={16} />{v?.file_name || t('Vidéo')} · {fmtSize(size)}{seconds ? ` · ${fmtDuration(seconds)}` : ''}</span>)
     bot('typical', t('Bien reçue : {size}{duration}. C’est typique de ce que vous publiez ?', { size: fmtSize(size), duration: seconds ? `, ${fmtDuration(seconds)}` : '' }))
-    if (!past('typical')) return out
-    me('typical-a', t(TYPICAL[a.typical!]))
-    const adjusted = estimate(a.per_time!, typicalSeconds(seconds, a.typical), measuredRate(size, seconds))
+    if (!past('typical') || !a.typical) return out
+    me('typical-a', t(TYPICAL[a.typical]))
+    const adjusted = estimate(a.per_time, typicalSeconds(seconds, a.typical), measuredRate(size, seconds))
     const fit = limits && size ? platformFit(limits, size, seconds) : null
     // Plateformes dont l'API donne les limites seulement (fit[p] absent : rien à signaler).
-    const over = (a.platforms || []).filter(p => fit && fit[p] && fit[p] !== 'ok')
+    const over = (a.platforms || []).flatMap(p => { const f = fit?.[p]; return f && f !== 'ok' ? [{ p, f }] : [] })
     bot('adjusted', (
       <>
-        <p>{t('Merci. D’après votre vidéo, avec environ {n} vidéos à la fois, comptez plutôt {size}.', { n: a.per_time!, size: gbText(adjusted.gb) })}</p>
-        {limits && over.map(p => <p key={p}>{overText(p, fit![p]!, limits)}</p>)}
+        <p>{t('Merci. D’après votre vidéo, avec environ {n} vidéos à la fois, comptez plutôt {size}.', { n: a.per_time, size: gbText(adjusted.gb) })}</p>
+        {limits && over.map(({ p, f }) => <p key={p}>{overText(p, f, limits)}</p>)}
       </>
     ))
     bot('caption', t('Avez-vous déjà une idée de titre, de légende et de hashtags ?'))
-    if (!past('caption')) return out
-    me('caption-a', t(CAPTION[a.caption!]))
+    if (!past('caption') || !a.caption) return out
+    me('caption-a', t(CAPTION[a.caption]))
     bot('caption_edit', a.caption === 'own'
       ? t('Écrivez-les ici. Si vous voulez, je corrige seulement l’orthographe, sans toucher à vos mots.')
       : t('Dites-moi en quelques mots de quoi parle la vidéo : je vous propose un titre, une légende et des hashtags, que vous pourrez modifier.'))
@@ -338,16 +339,16 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
       if (!ended) bot('waiting', t('Merci ! Je vous préviens ici dès que la vidéo part.'))
     }
     if (!ended) return out
-    if (test!.status === 'PUBLISHED') {
+    if (test.status === 'PUBLISHED') {
       bot('published', (
         <>
-          <p>{t('C’est en ligne ! Votre vidéo est publiée sur {account}.', { account: acc?.name || PLATFORM_LABEL[test!.platform] })}</p>
-          {test!.url && <p><a href={test!.url} target="_blank" rel="noreferrer" className="strong">{t('Voir la publication')} <Icon name="external" size={14} /></a></p>}
-          <p className="small muted">{t('Vous pourrez la supprimer quand vous voulez, directement sur {platform}.', { platform: PLATFORM_LABEL[test!.platform] })}</p>
+          <p>{t('C’est en ligne ! Votre vidéo est publiée sur {account}.', { account: acc?.name || PLATFORM_LABEL[test.platform] })}</p>
+          {test.url && <p><a href={test.url} target="_blank" rel="noreferrer" className="strong">{t('Voir la publication')} <Icon name="external" size={14} /></a></p>}
+          <p className="small muted">{t('Vous pourrez la supprimer quand vous voulez, directement sur {platform}.', { platform: PLATFORM_LABEL[test.platform] })}</p>
         </>
       ))
       if (a.comment === 'unsupported' || comments?.state === 'unsupported') {
-        bot('comment-u', t('{platform} ne donne pas encore les commentaires à Chapote : on passe à la suite.', { platform: PLATFORM_LABEL[test!.platform] }))
+        bot('comment-u', t('{platform} ne donne pas encore les commentaires à Chapote : on passe à la suite.', { platform: PLATFORM_LABEL[test.platform] }))
       } else if (a.comment || comments?.state === 'ready') {
         bot('comment', t('Allez écrire un commentaire sous votre vidéo, depuis votre compte : je le guette ici quelques minutes.'))
       }
@@ -362,15 +363,15 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
       }
       if (a.comment === 'none') bot('comment-none', t('Pas encore de commentaire : il apparaîtra dans Commentaires. On passe à la suite.'))
       if (a.comment === 'skipped') me('comment-skip', t('Passer'))
-    } else if (test!.status === 'INBOX') {
+    } else if (test.status === 'INBOX') {
       bot('inbox', t('Votre vidéo vous attend dans l’app TikTok : ouvrez-la pour terminer la publication.'))
-    } else if (test!.status === 'FAILED') {
-      bot('failed', t('La publication n’est pas partie : {error} Pas d’inquiétude : terminez votre inscription, vous pourrez réessayer depuis votre planning.', { error: test!.error || '' }))
+    } else if (test.status === 'FAILED') {
+      bot('failed', t('La publication n’est pas partie : {error} Pas d’inquiétude : terminez votre inscription, vous pourrez réessayer depuis votre planning.', { error: test.error || '' }))
     }
     if (step !== 'finalise') return out
     bot('finalise', t('Dernière étape : créez votre compte pour garder tout ça. Votre vidéo de test partira dans votre Google Drive.'))
     return out
-  }, [st, a, step, skew, comments, now]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [st, a, step, skew, comments, now])
 }
 
 function overText(p: Platform, fit: string, limits: PlatformLimits): string {
@@ -390,7 +391,8 @@ function Sizes({ limits, platforms }: { limits: PlatformLimits; platforms: Platf
       <p>{t('Les limites de chaque plateforme :')}</p>
       <ul className="dc-limits">
         {order.map(p => {
-          const l = limits[p]!
+          const l = limits[p]
+          if (!l) return null
           return (
             <li key={p}><PlatformLogo platform={p} size={16} />
               <span>{l.min_duration_sec
@@ -411,8 +413,8 @@ function Estimate({ n, gb, free, note }: { n: number; gb: number; free: number |
     <>
       <p>{t('Avec environ {n} vidéos programmées en même temps, il vous faut à peu près {size} dans votre Drive ({note}).', { n, size: gbText(gb), note })}</p>
       <p className="small">{t('C’est une estimation : tout dépend de l’encodage de vos vidéos. Elle deviendra plus précise au fil de vos publications.')}</p>
-      {fit === 'ok' && <p>{t('Vos {free} suffisent largement.', { free: gbText(free!) })}</p>}
-      {fit === 'tight' && <p>{t('C’est un peu juste avec {free} : pensez à faire un peu de place.', { free: gbText(free!) })}</p>}
+      {fit === 'ok' && free != null && <p>{t('Vos {free} suffisent largement.', { free: gbText(free) })}</p>}
+      {fit === 'tight' && free != null && <p>{t('C’est un peu juste avec {free} : pensez à faire un peu de place.', { free: gbText(free) })}</p>}
       {(fit === 'none' || fit === 'unknown') && <p>{t('Et Chapote vous prévient quand votre Drive se remplit.')}</p>}
     </>
   )
@@ -708,7 +710,7 @@ function Connect({ st, a, answer, setErr }: ActionProps) {
 
 function Schedule(props: ActionProps) {
   const { st, a, reload, setErr } = props
-  const accounts = st!.accounts.filter(x => x.can_publish)
+  const accounts = st?.accounts.filter(x => x.can_publish) ?? []
   const preferred = accounts.find(x => x.platform === a.test_platform) || accounts[0]
   const [key, setKey] = useState(preferred ? keyOf(preferred) : '')
   const acc = accounts.find(x => keyOf(x) === key)
@@ -740,7 +742,8 @@ function Schedule(props: ActionProps) {
       await reload()
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
-  const v = st!.video!
+  const v = st?.video
+  if (!st || !v) return null
   const common = { title: v.title, caption: v.caption || '' }
   // Panneau du parcours (TikTok, YouTube) et conditions à accepter (TikTok) : registre du Composer.
   const Panel = acc ? COMPOSER[acc.platform].journey?.Panel : undefined
@@ -762,7 +765,7 @@ function Schedule(props: ActionProps) {
       )}
       <div className="dc-chips">
         <button type="button" className="dc-chip" aria-pressed="true" disabled={busy || !!problem} onClick={go}>
-          {busy ? <span className="spin" aria-hidden="true" /> : <Icon name="clock" size={16} />}{t('D’accord, dans {n} minutes', { n: st!.test_lead_minutes })}
+          {busy ? <span className="spin" aria-hidden="true" /> : <Icon name="clock" size={16} />}{t('D’accord, dans {n} minutes', { n: st.test_lead_minutes })}
         </button>
       </div>
       {problem && <p className="tiny muted" style={{ margin: 0 }}>{t('Il manque : {items}.', { items: problem })}</p>}

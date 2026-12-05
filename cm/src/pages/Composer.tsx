@@ -170,7 +170,8 @@ export default function Composer() {
     // Limite d'âge : lue dans les options du premier compte d'un réseau qui la demande (YouTube).
     const kidsOf = (k: string) => { const p = platformOfKey(k); return p ? COMPOSER[p].kidsFromApi : undefined }
     const withKids = Object.entries(o).find(([k]) => kidsOf(k))
-    const draftKids = withKids && kidsOf(withKids[0])!(withKids[1])
+    const fromApi = withKids ? kidsOf(withKids[0]) : undefined
+    const draftKids = withKids && fromApi?.(withKids[1])
     if (draftKids) setKids(draftKids)
     const anyAi = Object.values(o).some(v => v.is_aigc === true || v.synthetic_media === true)
     if (anyAi) setAi(true)
@@ -251,7 +252,7 @@ export default function Composer() {
   useEffect(() => {
     if (preset || !accounts.data || (!currentGroup && !currentAccount)) return
     setPreset(true)
-    add(currentAccount ? accounts.data.filter(a => key(a) === currentAccount) : groupAccounts(currentGroup!.id))
+    add(currentAccount ? accounts.data.filter(a => key(a) === currentAccount) : currentGroup ? groupAccounts(currentGroup.id) : [])
   }, [accounts.data, currentGroup, currentAccount]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = <T extends Opts>(k: string, patch: Partial<T>) => setOpts(o => ({ ...o, [k]: { ...(o[k] as T), ...patch } }))
 
@@ -315,7 +316,7 @@ export default function Composer() {
     if (when === 'at' && !sameTime) for (const a of chosen) if (times[key(a)] && soon(times[key(a)])) out.push(t('{account} : choisissez une heure au moins 15 minutes plus tard.', { account: a.name }))
     if (chosen.some(a => COMPOSER[a.platform].requiresKids) && !kids) out.push(t('Indiquez la limite d’âge à l’étape 1 (YouTube le demande).'))
     return out
-  }, [chosen, when, at, sameTime, times, kids]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chosen, when, at, sameTime, times, kids])
   const problems = [...contentProblems, ...targetProblems, ...chosen.flatMap(a => accProblems(a).map(p => t('{account} : {problem}', { account: a.name || PLATFORM_LABEL[a.platform], problem: p })))]
   // Réglages compte par compte seulement si un réseau en demande (TikTok direct : visibilité à choisir à la main).
   const needSettings = chosen.some(a => COMPOSER[a.platform].needsSettings?.(opts[key(a)]))

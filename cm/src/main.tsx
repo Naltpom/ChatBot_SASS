@@ -407,7 +407,9 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
   )
 }
 
-createRoot(document.getElementById('root')!).render(
+const root = document.querySelector('#root')
+if (!root) throw new Error('#root')
+createRoot(root).render(
   <StrictMode>
     <SessionProvider>
       <BrowserRouter>

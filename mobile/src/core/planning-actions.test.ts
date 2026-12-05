@@ -8,6 +8,7 @@ import {
 
 // t de test : remplace {nom} comme le t des projets (le français est la langue source).
 const t: Translate = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
+const defined = <T>(x: T | null | undefined): T => { assert.ok(x); return x }
 const tg = (id: number, platform: string, status: string, extra: Partial<ActionTarget> = {}): ActionTarget =>
   ({ id, platform, account_id: id, account_name: `Compte ${id}`, status, post_id: 7, ...extra })
 const subject = (targets: ActionTarget[], extra: Partial<PlanningSubject> = {}): PlanningSubject =>
@@ -47,15 +48,15 @@ test('droits : rôle « viewer » → seulement ouvrir ; compte en lecture seule
   assert.deepEqual(ids(s, { canEdit: false }), ['open'])
   const r = { canEdit: true, canEditAccount: (p: string) => p !== 'instagram' }
   const acts = planningActions(s, r)
-  assert.deepEqual(acts.find(a => a.id === 'publishNow')!.targets.map(x => x.id), [1])
-  const rm = acts.find(a => a.id === 'remove')!
+  assert.deepEqual(acts.find(a => a.id === 'publishNow')?.targets.map(x => x.id), [1])
+  const rm = defined(acts.find(a => a.id === 'remove'))
   assert.equal(rm.deletesPost, false)                     // la cible Instagram reste : pas de suppression
-  assert.match(confirmationOf(rm, s, t)!.message, /Rien ne change sur Instagram/)
+  assert.match(defined(confirmationOf(rm, s, t)).message, /Rien ne change sur Instagram/)
   assert.deepEqual(ids(subject([tg(2, 'instagram', 'SCHEDULED')]), r), ['open'])
 })
 
 test('supprimer : supprime la publication seulement si plus rien n\'en reste (rien en cours) et si elle est complète', () => {
-  const rm = (s: PlanningSubject) => planningActions(s, editor).find(a => a.id === 'remove')!
+  const rm = (s: PlanningSubject) => defined(planningActions(s, editor).find(a => a.id === 'remove'))
   assert.equal(rm(subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'threads', 'FAILED')])).deletesPost, true)
   assert.equal(rm(subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'youtube', 'PUBLISHED')])).deletesPost, true)
   assert.equal(rm(subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'youtube', 'PUBLISHED')]), ).targets.map(x => x.id).join(), '1,2')
@@ -76,31 +77,31 @@ test('confirmations : phrases et plateformes nommées (exemple du propriétaire)
   })
   // À venir seulement : confirmation simple.
   const up = subject([tg(1, 'tiktok', 'SCHEDULED')])
-  assert.deepEqual(confirmationOf(planningActions(up, editor).find(a => a.id === 'remove')!, up, t), {
+  assert.deepEqual(confirmationOf(defined(planningActions(up, editor).find(a => a.id === 'remove')), up, t), {
     title: 'Supprimer du planning ?', message: 'La vidéo ne partira pas sur TikTok. Rien n’est encore publié : la publication est supprimée.',
     confirmLabel: 'Supprimer', cancelLabel: 'Garder', danger: true,
   })
   // Déjà passée : retirée du calendrier seulement, rien n'est supprimé chez les plateformes.
   const past = subject([tg(1, 'tiktok', 'PUBLISHED'), tg(2, 'instagram', 'PUBLISHED'), tg(3, 'threads', 'PUBLISHED')])
-  assert.equal(confirmationOf(planningActions(past, editor).find(a => a.id === 'remove')!, past, t)!.message,
+  assert.equal(confirmationOf(defined(planningActions(past, editor).find(a => a.id === 'remove')), past, t)?.message,
     'Elle disparaît du planning et des statistiques, pour de bon. Elle reste en ligne sur TikTok, Instagram et Threads : '
     + 'rien n’y est supprimé.')
-  assert.equal(confirmationOf(now, s, t)!.message, 'La vidéo part tout de suite sur TikTok et Instagram. Impossible de l’annuler ensuite.')
-  assert.equal(confirmationOf(hand, s, t)!.message, 'À faire seulement si vous avez déjà publié vous-même sur TikTok et Instagram. '
+  assert.equal(confirmationOf(now, s, t)?.message, 'La vidéo part tout de suite sur TikTok et Instagram. Impossible de l’annuler ensuite.')
+  assert.equal(confirmationOf(hand, s, t)?.message, 'À faire seulement si vous avez déjà publié vous-même sur TikTok et Instagram. '
     + 'La publication programmée sur TikTok et Instagram est retirée : rien ne partira en double. Vous pourrez ajouter le lien dans la fiche.')
   assert.equal(confirmationOf(planningActions(s, editor)[0], s, t), null)          // Ouvrir : sans confirmation
   // Nature : image, texte, carrousel ; brouillon TikTok ; envoi en cours ; suppression.
   const img = subject([tg(4, 'threads', 'SCHEDULED'), tg(5, 'facebook', 'SCHEDULED'), tg(6, 'instagram', 'PUBLISHING')], { kind: 'image' })
-  const rmImg = planningActions(img, editor).find(a => a.id === 'remove')!
-  assert.equal(confirmationOf(rmImg, img, t)!.message, 'L’image ne partira pas sur Threads et Facebook. L’envoi déjà commencé sur Instagram continue.')
+  const rmImg = defined(planningActions(img, editor).find(a => a.id === 'remove'))
+  assert.equal(confirmationOf(rmImg, img, t)?.message, 'L’image ne partira pas sur Threads et Facebook. L’envoi déjà commencé sur Instagram continue.')
   const txt = subject([tg(4, 'threads', 'SCHEDULED'), tg(7, 'tiktok', 'INBOX')], { kind: 'text' })
-  const rmTxt = planningActions(txt, editor).find(a => a.id === 'remove')!
-  assert.equal(confirmationOf(rmTxt, txt, t)!.message,
+  const rmTxt = defined(planningActions(txt, editor).find(a => a.id === 'remove'))
+  assert.equal(confirmationOf(rmTxt, txt, t)?.message,
     'Le texte ne partira pas sur Threads. Le brouillon reste dans l’app TikTok : supprimez-le vous-même. Rien n’est encore publié : la publication est supprimée.')
   const car = subject([tg(4, 'threads', 'SCHEDULED')], { kind: 'carousel' })
-  assert.match(confirmationOf(planningActions(car, editor)[1], car, t)!.message, /^Le carrousel part tout de suite sur Threads\./)
+  assert.match(defined(confirmationOf(planningActions(car, editor)[1], car, t)).message, /^Le carrousel part tout de suite sur Threads\./)
   const unknown = subject([tg(4, 'threads', 'SCHEDULED')], { kind: null })
-  assert.match(confirmationOf(planningActions(unknown, editor)[1], unknown, t)!.message, /^La publication part/)
+  assert.match(defined(confirmationOf(planningActions(unknown, editor)[1], unknown, t)).message, /^La publication part/)
 })
 
 test('noms : registre, ordre du registre, deux comptes d\'une même plateforme', () => {
@@ -133,17 +134,17 @@ test('carte du planning → publication relue (Reels d\'essai : les variantes re
   assert.equal(solo.complete, true)
   assert.equal(solo.kind, 'video')                         // serveur plus ancien sans `kind` : vidéo
   // L'action choisie sur la carte, recalculée : disparue si la publication a changé.
-  const pub = planningActions(card, editor).find(a => a.id === 'publishNow')!
-  assert.deepEqual(refreshAction(pub, solo, editor)!.targets.map(x => x.id), [1])
+  const pub = defined(planningActions(card, editor).find(a => a.id === 'publishNow'))
+  assert.deepEqual(refreshAction(pub, solo, editor)?.targets.map(x => x.id), [1])
   assert.equal(refreshAction(pub, withPost(card, { id: 7, targets: [tg(1, 'tiktok', 'PUBLISHED')] }), { canEdit: true, canEditAccount: (p) => p !== 'instagram' }), null)
 })
 
 test('étapes : ordre des appels, 409 sauté, erreur qui arrête, suppression jamais après un 409', async () => {
   const s = subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'threads', 'FAILED')])
-  const rm = planningActions(s, editor).find(a => a.id === 'remove')!
+  const rm = defined(planningActions(s, editor).find(a => a.id === 'remove'))
   const steps = stepsOf(rm, 7)
   assert.deepEqual(steps.map(x => `${x.op}:${x.id}`), ['cancel:1', 'cancel:2', 'deletePost:7'])
-  assert.deepEqual(stepsOf(planningActions(s, editor).find(a => a.id === 'markPublished')!, 7).map(x => `${x.op}:${x.id}`), ['publishedByHand:1', 'publishedByHand:2'])
+  assert.deepEqual(stepsOf(defined(planningActions(s, editor).find(a => a.id === 'markPublished')), 7).map(x => `${x.op}:${x.id}`), ['publishedByHand:1', 'publishedByHand:2'])
   assert.deepEqual(stepsOf(planningActions(s, editor)[0], 7), [])
 
   const calls: string[] = []
@@ -165,7 +166,7 @@ test('étapes : ordre des appels, 409 sauté, erreur qui arrête, suppression ja
   assert.equal(r403.error, 'Accès refusé')
   assert.deepEqual(resultMessage(rm, r403, t), { kind: 'err', text: 'Plus rien ne partira sur TikTok. Action interrompue : Accès refusé' })
 
-  const now = planningActions(s, editor).find(a => a.id === 'publishNow')!
+  const now = defined(planningActions(s, editor).find(a => a.id === 'publishNow'))
   const all409 = await runSteps(stepsOf(now, 7), async () => { throw conflict })
   assert.equal(resultMessage(now, all409, t).kind, 'err')
   const sent: Step[] = []
@@ -175,7 +176,7 @@ test('étapes : ordre des appels, 409 sauté, erreur qui arrête, suppression ja
 test('supprimer ce qui est en ligne : retiré du calendrier seulement, étapes et message', async () => {
   const s = subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'threads', 'PUBLISHED')],
     { published: [{ platform: 'instagram', account_id: 5, id: 40, account_name: 'Compte 5' }] })
-  const rm = planningActions(s, editor).find(a => a.id === 'remove')!
+  const rm = defined(planningActions(s, editor).find(a => a.id === 'remove'))
   assert.deepEqual(rm.platforms, ['tiktok', 'instagram', 'threads'])
   const steps = stepsOf(rm, 7)
   assert.deepEqual(steps.map(x => `${x.op}:${x.id}`), ['cancel:1', 'removePublished:2', 'removeVideo:40', 'deletePost:7'])
@@ -185,9 +186,9 @@ test('supprimer ce qui est en ligne : retiré du calendrier seulement, étapes e
     + 'Retirée du planning (toujours en ligne sur Instagram et Threads).' })
   // Carte d'une vidéo publiée hors Chapote.
   const other = { postId: null, targets: [], published: [{ platform: 'youtube', account_id: 2, id: 9 }] }
-  const rmo = planningActions(other, editor).find(a => a.id === 'remove')!
+  const rmo = defined(planningActions(other, editor).find(a => a.id === 'remove'))
   assert.deepEqual(stepsOf(rmo, null).map(x => `${x.op}:${x.id}`), ['removeVideo:9'])
-  assert.equal(confirmationOf(rmo, other, t)!.confirmLabel, 'Supprimer du planning')
+  assert.equal(confirmationOf(rmo, other, t)?.confirmLabel, 'Supprimer du planning')
 })
 
 test('chiffres d\'une carte : ceux que l\'API déclare (Facebook : ni partages ni enregistrements)', () => {
@@ -229,7 +230,7 @@ test('aperçu par nature : jamais d\'icône vidéo pour une image, un texte ou u
   assert.equal(mediaPreview({ platform: 'threads', thumb: 'https://cdn/x.jpg' }).look, 'image')
   assert.equal(mediaPreview({ platform: 'threads', text: 'Un fil' }).look, 'text')
   assert.equal(mediaPreview({ platform: 'facebook' }).look, 'logo')
-  assert.equal(textExcerpt('a'.repeat(200))!.length, 140)
+  assert.equal(textExcerpt('a'.repeat(200))?.length, 140)
   assert.equal(textExcerpt('   '), null)
 })
 
@@ -242,10 +243,10 @@ test('textes : clés françaises sans doublon, paramètres attendus', () => {
 
 test('Mettre en brouillon : cibles programmées seulement, un seul appel avec les cibles confirmées', () => {
   const s = subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'instagram', 'FAILED')])
-  const hold = planningActions(s, editor).find(a => a.id === 'hold')!
+  const hold = defined(planningActions(s, editor).find(a => a.id === 'hold'))
   assert.deepEqual(hold.targets.map(x => x.id), [1])
   assert.deepEqual(stepsOf(hold, 9), [{ op: 'hold', id: 9, platform: 'tiktok', account_name: 'Compte 1', targets: [1] }])
   assert.equal(stepsOf(hold, null).length, 0)
   assert.ok(!planningActions(subject([tg(3, 'tiktok', 'FAILED')]), editor).some(a => a.id === 'hold'))
-  assert.equal(confirmationOf(hold, s, (k, p) => k.replace('{platforms}', String(p?.platforms ?? '')))!.danger, false)
+  assert.equal(confirmationOf(hold, s, (k, p) => k.replace('{platforms}', String(p?.platforms ?? '')))?.danger, false)
 })

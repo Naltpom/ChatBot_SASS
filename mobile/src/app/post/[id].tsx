@@ -99,6 +99,7 @@ export default function PublicationScreen() {
       showDialog(t('Téléchargement impossible'), (e as Error).message)
     }
   }
+  const folderUrl = asset.data?.folder_url
   const stream = !isVideo ? null : asset.data?.stream ? apiUrl(asset.data.stream, org) : p.status === 'READY' ? apiUrl(`/api/cm/posts/${p.id}/video`, null) : null
 
   return (
@@ -117,8 +118,8 @@ export default function PublicationScreen() {
               <Txt small bold color={c.accent}>{t('Stats et commentaires')}</Txt><Icon name="right" size={16} color={c.accent} />
             </Pressable>
           ) : null}
-          {asset.data?.folder_url ? (
-            <Pressable onPress={() => openLink(asset.data!.folder_url!)} accessibilityRole="link" accessibilityLabel={t('Ouvrir le dossier Drive')}
+          {folderUrl ? (
+            <Pressable onPress={() => openLink(folderUrl)} accessibilityRole="link" accessibilityLabel={t('Ouvrir le dossier Drive')}
               style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Txt small color={c.muted}>{t('Dossier Drive')}</Txt><Icon name="external" size={14} color={c.muted} />
             </Pressable>
