@@ -50,7 +50,8 @@ test('exec : chaque étape appelle la bonne fonction d’API', async () => {
   const rights = rightsOf(true, [])
   const { subject } = rowMenu({ key: 'p7', items: [target(11, 'tiktok', 'SCHEDULED'), target(12, 'threads', 'FAILED')] }, rights)
   const fresh = withPost(subject, { id: 7, kind: 'image', targets: [target(11, 'tiktok', 'SCHEDULED'), target(12, 'threads', 'FAILED')] })
-  const remove = planningActions(fresh, rights).find(a => a.id === 'remove')!
+  const remove = planningActions(fresh, rights).find(a => a.id === 'remove')
+  assert.ok(remove)
   const r = await runSteps(stepsOf(remove, fresh.postId), exec)
   assert.equal(r.error, null)
   assert.deepEqual(calls, ['cancel 11', 'cancel 12', 'delete 7'])
@@ -61,7 +62,7 @@ test('droits : compte en lecture seule exclu, rôle « viewer » → seulement O
   const accounts = [{ platform: 'threads' as const, id: 2, role: 'viewer' as const }]
   const { actions } = rowMenu(g, rightsOf(true, accounts))
   assert.deepEqual(actions.map(a => a.id), ['open', 'publishNow', 'markPublished', 'hold', 'remove'])
-  assert.deepEqual(actions.find(a => a.id === 'publishNow')!.platforms, ['tiktok'])
+  assert.deepEqual(actions.find(a => a.id === 'publishNow')?.platforms, ['tiktok'])
   assert.equal(hasMore(actions), true)
 
   const viewer = rowMenu(g, rightsOf(false, accounts)).actions
@@ -77,8 +78,10 @@ test('confirmation Threads image : la phrase nomme la nature et les plateformes'
   // Les deux cibles sur la carte : les actions ne portent que sur les cibles de la carte (withPost).
   const { subject } = rowMenu({ key: 'p7', items: [target(12, 'threads', 'SCHEDULED'), target(13, 'facebook', 'SCHEDULED')] }, rights)
   const fresh = withPost(subject, { id: 7, kind: 'image', targets: [target(12, 'threads', 'SCHEDULED'), target(13, 'facebook', 'SCHEDULED')] })
-  const a = planningActions(fresh, rights).find(x => x.id === 'publishNow')!
-  const c = confirmationOf(a, fresh, fr)!
+  const a = planningActions(fresh, rights).find(x => x.id === 'publishNow')
+  assert.ok(a)
+  const c = confirmationOf(a, fresh, fr)
+  assert.ok(c)
   assert.equal(c.message, 'L’image part tout de suite sur Threads et Facebook. Impossible de l’annuler ensuite.')
 })
 
