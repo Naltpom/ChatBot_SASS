@@ -6,19 +6,15 @@
 // - Dessiné ici selon les règles d'Apple (logo, titre autorisé, noir sur thème clair, blanc sur thème sombre) : il suit
 //   notre forme de bouton et la langue du site, et s'affiche avant le script, désactivé jusqu'à ce qu'il soit prêt.
 import { useEffect, useRef, useState } from 'react'
-import { appleLogin } from '../api'
+import { ApiError, appleLogin } from '../api'
 import { appleCancelled } from '../core/sso.ts'
 import { Msg } from './ui'
 import { getLang, t } from '../i18n'
 import {
-  appleInitConfig, appleScriptUrl, prepareAppleRequest, readAppleResponse, type AppleInitConfig, type AppleRequest,
+  appleInitConfig, appleScriptUrl, prepareAppleRequest, readAppleResponse, startAppleSignIn, type AppleIdAuth,
+  type AppleRequest,
 } from './apple-button-logic.ts'
 import './apple-button.css'
-
-type AppleIdAuth = {
-  init: (config: AppleInitConfig) => void
-  signIn: () => Promise<unknown>
-}
 
 declare global {
   interface Window { AppleID?: { auth?: AppleIdAuth }; __appleLoading?: Promise<void> }
@@ -73,24 +69,19 @@ export default function AppleButton({ clientId, onResult, signup = false }:
     if (!request || !auth || busy) return
     const req = request
     setRequest(null); setErr(''); setBusy(true)
-    // Sans attente depuis le clic : Safari bloque une fenêtre ouverte plus tard. Une exception levée ici passe par la
-    // même suite que les refus, sinon le bouton resterait désactivé sans message.
-    let pending: Promise<unknown>
-    try {
-      auth.init(appleInitConfig(clientId, window.location.origin, req))
-      pending = auth.signIn()
-    } catch (e) {
-      pending = Promise.reject(e)
-    }
-    pending
+    startAppleSignIn(auth, appleInitConfig(clientId, window.location.origin, req))
       .then(async response => {
         const cred = readAppleResponse(response, req.state)
-        if (!cred) throw new Error(t('Réponse d’Apple inattendue : réessayez.'))
+        if (!cred) {
+          if (mounted.current) setErr(t('Réponse d’Apple inattendue : réessayez.'))
+          return
+        }
         await onResult(await appleLogin(cred.idToken, req.rawNonce, cred.name, cred.code))
       })
       .catch((e: unknown) => {
         if (!mounted.current || appleCancelled(e)) return
-        setErr(e instanceof Error && e.message ? e.message : t('Connexion avec Apple impossible : réessayez ou utilisez votre e-mail.'))
+        // Seul le message de notre API s'adresse à la personne ; celui d'une exception du script d'Apple est technique.
+        setErr(e instanceof ApiError && e.message ? e.message : t('Connexion avec Apple impossible : réessayez ou utilisez votre e-mail.'))
       })
       .finally(() => {
         if (!mounted.current) return

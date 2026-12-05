@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import {
-  APPLE_REDIRECT_PATH, appleInitConfig, appleScriptUrl, prepareAppleRequest, readAppleResponse, type AppleRequest,
+  APPLE_REDIRECT_PATH, appleInitConfig, appleScriptUrl, prepareAppleRequest, readAppleResponse, startAppleSignIn,
+  type AppleInitConfig, type AppleRequest,
 } from './apple-button-logic.ts'
 
 test('script d’Apple dans la langue du site', () => {
@@ -51,4 +52,33 @@ test('réponse inattendue : state différent ou absent, jeton absent, forme inco
   assert.equal(readAppleResponse({ authorization: { id_token: 42, state: 'etat-1' } }, 'etat-1'), null)
   assert.equal(readAppleResponse(null, 'etat-1'), null)
   assert.equal(readAppleResponse('jwt', 'etat-1'), null)
+})
+
+const config = appleInitConfig('com.exemple.web', 'https://cm.chapote.fr', req)
+
+test('démarrage : init avec la config, puis signIn appelé sans attente, son résultat rendu', async () => {
+  const calls: string[] = []
+  let received: AppleInitConfig | null = null
+  const response = { authorization: { id_token: 'jwt', state: 'etat-1' } }
+  const pending = startAppleSignIn({
+    init: c => { calls.push('init'); received = c },
+    signIn: () => { calls.push('signIn'); return Promise.resolve(response) },
+  }, config)
+  assert.deepEqual(calls, ['init', 'signIn'])
+  assert.equal(received, config)
+  assert.equal(await pending, response)
+})
+
+test('démarrage : une exception d’init ou de signIn devient une promesse rejetée, sans lever', async () => {
+  const boom = new Error('AppleID init failed')
+  let signedIn = false
+  const fromInit = startAppleSignIn({
+    init: () => { throw boom },
+    signIn: () => { signedIn = true; return Promise.resolve(null) },
+  }, config)
+  await assert.rejects(fromInit, e => e === boom)
+  assert.equal(signedIn, false)
+
+  const fromSignIn = startAppleSignIn({ init: () => {}, signIn: () => { throw boom } }, config)
+  await assert.rejects(fromSignIn, e => e === boom)
 })

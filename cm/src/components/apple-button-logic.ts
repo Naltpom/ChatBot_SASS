@@ -47,6 +47,22 @@ export function appleInitConfig(clientId: string, origin: string, req: AppleRequ
   }
 }
 
+export interface AppleIdAuth {
+  init: (config: AppleInitConfig) => void
+  signIn: () => Promise<unknown>
+}
+
+/** Ouvre la fenêtre d'Apple sans attente, à appeler dans le clic : Safari bloque une fenêtre ouverte plus tard. Une
+ *  exception du script d'Apple devient un refus, pour que le bouton sorte de l'attente avec un message. */
+export function startAppleSignIn(auth: AppleIdAuth, config: AppleInitConfig): Promise<unknown> {
+  try {
+    auth.init(config)
+    return auth.signIn()
+  } catch (e) {
+    return Promise.reject(e)
+  }
+}
+
 export interface AppleCredential {
   idToken: string
   name: string | null

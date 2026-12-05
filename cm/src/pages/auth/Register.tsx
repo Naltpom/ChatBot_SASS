@@ -44,7 +44,10 @@ export default function Register() {
   const saveAi = async () => { if (askAi && aiOk) await putAiConsent({ enabled: true, source: 'inscription' }).catch(() => { /* réglable ensuite */ }) }
   const suite = window.location.search
   const legal = appUrl.replace(/\/$/, '') + '/legal'
-  const googleSignup = googleClientId && <GoogleButton clientId={googleClientId} onResult={async r => { markNewAccount(); track('inscription_terminee', { methode: 'google' }); await saveAi(); return done(r) }} text="signup_with" />
+  const ssoSignedUp = (methode: 'google' | 'apple') => async (r: unknown) => {
+    markNewAccount(); track('inscription_terminee', { methode }); await saveAi(); return done(r)
+  }
+  const googleSignup = googleClientId && <GoogleButton clientId={googleClientId} onResult={ssoSignedUp('google')} text="signup_with" />
 
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr('')
@@ -96,7 +99,7 @@ export default function Register() {
               {appleWebClientId ? (
                 <div className="col" style={{ gap: 10 }}>
                   {googleSignup}
-                  <AppleButton clientId={appleWebClientId} signup onResult={async r => { markNewAccount(); track('inscription_terminee', { methode: 'apple' }); await saveAi(); return done(r) }} />
+                  <AppleButton clientId={appleWebClientId} signup onResult={ssoSignedUp('apple')} />
                 </div>
               ) : googleSignup}
               <div className="divider">{t('ou avec ton e-mail')}</div>
