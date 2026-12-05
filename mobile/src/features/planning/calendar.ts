@@ -1,6 +1,6 @@
 // Planning : logique pure (testée avec node --test), même règles que cm/src/pages/Planning.tsx et PlanningParts.tsx.
 // Aucun import à l'exécution (seulement des types) : le fichier se lit tel quel par Node.
-import type { CalendarItem, Group, Platform } from '../../lib/api'
+import type { CalendarExtra, CalendarItem, Group, Platform } from '../../lib/api'
 
 export type State = 'done' | 'planned' | 'failed'
 /** Style de la pastille d'une plateforme : plein, pointillé, rouge, ou orange pointillé (brouillon TikTok). */
@@ -104,6 +104,17 @@ export function byDay(list: CalendarItem[]): Map<string, CalendarItem[]> {
   for (const i of list) { const k = dayKey(new Date(i.at)); const l = m.get(k); if (l) l.push(i); else m.set(k, [i]) }
   return m
 }
+
+/** Publications hors réseaux (GET /calendar → extras) rangées par jour local ; sans heure, elles n'ont pas de jour. */
+export function extrasByDay(extras: CalendarExtra[] | undefined): Map<string, CalendarExtra[]> {
+  const m = new Map<string, CalendarExtra[]>()
+  for (const x of extras || []) {
+    if (!x.at) continue
+    const k = dayKey(new Date(x.at)); const l = m.get(k); if (l) l.push(x); else m.set(k, [x])
+  }
+  return m
+}
+export const EXTRA_STATE_LABEL: Record<CalendarExtra['state'], string> = { planned: 'Programmé', done: 'Publié', failed: 'Erreur' }
 
 /** Regroupe : même publication (ou même titre le même jour, 6 h d'écart au plus), jamais deux fois le même compte. */
 /** Version d'un Reel d'essai Instagram : les versions d'une même publication restent sur une seule ligne. */
