@@ -34,11 +34,13 @@ from src.models.cm import (
     POST_KIND_IMAGE,
     POST_KIND_STORY,
     POST_KIND_TEXT,
+    POST_KIND_VIDEO,
     T_PUBLISHING,
     FacebookPage,
 )
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
+from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, PlatformAdapter, _link, _slugify, _with_hashtags, bad, meta_fail
 
 # Même logger que l'ancien code d'envoi et de suivi (cm_jobs) : mêmes lignes de journal, même filtrage.
@@ -161,6 +163,18 @@ class Adapter(PlatformAdapter):
         if len(title) > fb.TITLE_MAX:
             raise bad(f"Facebook : titre trop long ({fb.TITLE_MAX} caractères maximum).")
         return {"description": desc, "format": fmt, "title": title or None, "link": _link(o.get("link"), "Facebook")}
+
+    def options_schema(self, kind: str) -> dict:
+        return opt.assemble(kind, self.kinds, {
+            "description": opt.text("Texte Facebook", "Facebook text", fb.DESCRIPTION_MAX),
+            "format": opt.choice("Format", "Format", opt.labelled(fb.FORMATS, {
+                "auto": ("Automatique", "Automatic"), "reel": ("Reel", "Reel"),
+                "video": ("Vidéo classique", "Regular video")}), "auto"),
+            # Un Reel ignore le titre : seulement en vidéo classique, ou en automatique si la durée l'impose.
+            **opt.when({"format": ["auto", "video"]}, title=opt.text("Titre de la vidéo", "Video title", fb.TITLE_MAX)),
+            "link": opt.text("Lien", "Link"),
+        }, only={"description": (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL),
+                 "format": (POST_KIND_VIDEO,), "title": (POST_KIND_VIDEO,), "link": (POST_KIND_TEXT,)})
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in fb.ALLOWED_MIME:

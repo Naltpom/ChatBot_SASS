@@ -1,5 +1,6 @@
-"""Briques de Content : publication tirée du registre des plateformes (voir `_platform_made`), déclencheurs
-`content.target.<quoi>` lus dans `cm_events` et conditions sur une publication ou une cible.
+"""Briques de Content : publication tirée du registre des plateformes, options de chaque plateforme à plat (voir
+`_platform_made`), déclencheurs `content.target.<quoi>` lus dans `cm_events` et conditions sur une publication ou une
+cible.
 
 Une condition lit son sujet dans les variables du déclencheur : `ctx.vars["trigger"]["post.id"]` ou
 `["target.id"]`.
@@ -13,7 +14,7 @@ from sqlalchemy import select
 from src.models.cm import T_CANCELLED, T_FAILED, T_FINAL, T_PUBLISHED, CmPost, CmTarget
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
-from src.services.bricks._platform_made import Adapters, platform_param, producer, unavailable
+from src.services.bricks._platform_made import Adapters, platform_options, platform_param, producer, unavailable
 from src.services.bricks.content_sources import FILTERS, account_value, groups_of, matches
 from src.services.platforms.base import KNOWN_KINDS
 
@@ -26,15 +27,17 @@ def _publish(adapters: Adapters) -> Optional[b.Brick]:
     if not adapters:
         return None
     kinds = [k for k in KNOWN_KINDS if any(k in a.kinds for a in adapters)]
+    options, required = platform_options(adapters)
     return b.Brick(
         key="content.post.publish", kind="action", version=1, provider="content",
         label="Publier", label_en="Publish",
         summary="publier sur {platform}", summary_en="publish on {platform}",
-        params={"type": "object", "required": ["platform", "kind"], "properties": {
+        params={"type": "object", "required": ["platform", "kind", *required], "properties": {
             "platform": {**platform_param(adapters), "x-kinds": {a.name: list(a.kinds) for a in adapters}},
             "kind": {"type": "string", "enum": kinds, "title": "Format", "title_en": "Format",
                      "x-labels": [KIND_LABELS.get(k, (k, k))[0] for k in kinds],
-                     "x-labels_en": [KIND_LABELS.get(k, (k, k))[1] for k in kinds]}}},
+                     "x-labels_en": [KIND_LABELS.get(k, (k, k))[1] for k in kinds]},
+            **options}},
         outputs={"post.id": "post", "target.id": "target", "target.platform": "platform"},
         effect="publish", available=unavailable,
     )
