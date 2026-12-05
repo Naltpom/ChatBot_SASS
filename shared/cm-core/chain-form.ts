@@ -234,7 +234,7 @@ export function validateParams(schema: ParamSchema, params: Record<string, unkno
   const errors: FieldError[] = []
   for (const field of fieldsOf(schema, params, opts.choices)) {
     const v = params[field.name]
-    let err: Check = null
+    let err: Check
     if (field.toFill) err = opts.activating ? { code: 'to_fill' } : null
     else if (isEmpty(v)) err = field.required ? { code: 'required' } : null
     else if (field.multiple && !Array.isArray(v)) {
@@ -266,7 +266,10 @@ export function definitionToSend(def: Definition, catalog: Catalog): Definition 
   const block = (b: Block): Block => {
     const brick = catalog.bricks.find(x => x.key === b.key)
     const out: Block = { key: b.key, version: b.version, params: brick ? paramsToSend(brick.params, b.params ?? {}) : b.params ?? {} }
-    for (const s of SLOTS) if (Array.isArray(b[s])) out[s] = b[s]!.map(block)
+    for (const s of SLOTS) {
+      const children = b[s]
+      if (Array.isArray(children)) out[s] = children.map(block)
+    }
     return out
   }
   const node = (n: ConditionNode): ConditionNode => {

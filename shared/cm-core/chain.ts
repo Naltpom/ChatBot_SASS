@@ -282,7 +282,7 @@ export function blockSentence(block: Block, catalog: Catalog, t: Translate): str
   const brick = catalog.bricks.find(b => b.key === block.key)
   if (!brick) return t(TEXT.missingBrick, { key: block.key })
   const props = brick.params.properties ?? {}
-  return brick.summary.replace(PLACEHOLDER, (m, name: string) =>
+  return brick.summary.replaceAll(PLACEHOLDER, (m, name: string) =>
     name in props ? valueText(props[name], block.params[name], catalog.choices, t) : m)
 }
 
@@ -290,7 +290,7 @@ function conditionSentence(n: ConditionNode, catalog: Catalog, t: Translate): st
   if ('all' in n) return listNames(n.all.map(c => conditionSentence(c, catalog, t)), t)
   if ('any' in n) {
     const parts = n.any.map(c => conditionSentence(c, catalog, t))
-    return parts.length <= 1 ? parts[0] || '' : t(TEXT.or, { list: parts.slice(0, -1).join(', '), last: parts[parts.length - 1] })
+    return parts.length <= 1 ? parts[0] || '' : t(TEXT.or, { list: parts.slice(0, -1).join(', '), last: parts.at(-1) ?? '' })
   }
   if ('not' in n) return t(TEXT.not, { x: conditionSentence(n.not, catalog, t) })
   return blockSentence(n, catalog, t)

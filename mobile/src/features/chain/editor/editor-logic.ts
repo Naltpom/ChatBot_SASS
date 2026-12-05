@@ -66,7 +66,7 @@ export function appendAt<T>(root: T, listPath: Path, value: unknown): T {
 
 /** Retire le bloc ou le nœud à `path` ; sous un « non », retire le « non » entier ; le déclencheur repasse à null. */
 export function removeAt<T>(root: T, path: Path): T {
-  const k = path[path.length - 1]
+  const k = path.at(-1)
   const parentPath = path.slice(0, -1)
   if (k === 'not') return removeAt(root, parentPath)
   const parent = getAt(root, parentPath)
@@ -75,7 +75,7 @@ export function removeAt<T>(root: T, path: Path): T {
 }
 
 export function moveAt<T>(root: T, path: Path, delta: number): T {
-  const i = path[path.length - 1]
+  const i = path.at(-1)
   const parentPath = path.slice(0, -1)
   const list = getAt(root, parentPath)
   if (!Array.isArray(list) || typeof i !== 'number' || i + delta < 0 || i + delta >= list.length) return root

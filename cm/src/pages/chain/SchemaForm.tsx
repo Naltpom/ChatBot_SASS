@@ -134,7 +134,7 @@ function FieldInput({ field, value, vars, error, onChange }: {
 
 /** Monter, descendre (dans une liste) et retirer le bloc. */
 function BlockActions({ ed, path }: { ed: EditorState; path: Path }) {
-  const inList = typeof path[path.length - 1] === 'number'
+  const inList = typeof path.at(-1) === 'number'
   const btn = 'btn btn-ghost btn-sm'
   return (
     <span className="row-nw" style={{ gap: 2 }}>
@@ -152,9 +152,9 @@ export default function SchemaForm({ ed, path, actions, children }: { ed: Editor
   const vars = blockVariables(ed.def, ed.catalog, path)
   const blockError = serverAt(ed.server, apiPath(path))
   const set = (name: string, value: unknown) => {
-    const next = { ...params }
-    if (value === undefined) delete next[name]
-    else next[name] = value
+    const next = value === undefined
+      ? Object.fromEntries(Object.entries(params).filter(([k]) => k !== name))
+      : { ...params, [name]: value }
     ed.change(setParams(ed.def, path, next))
   }
   return (

@@ -16,7 +16,7 @@ import {
 const dir = new URL('../../../i18n/en/', import.meta.url).pathname
 const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
 const keys = new Set<string>()
-for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
 
 const brick = (key: string, kind: Brick['kind'], properties: NonNullable<Brick['params']['properties']>,
   outputs: Record<string, string> = {}, extra: Partial<Brick> = {}): Brick =>
@@ -47,7 +47,7 @@ const CATALOG: Catalog = {
   }],
   choices: { accounts: [{ value: 12, label: '@kiwi' }] },
 }
-const byKey = (k: string) => CATALOG.bricks.find(b => b.key === k)!
+const byKey = (k: string) => CATALOG.bricks.find(b => b.key === k) ?? assert.fail(k)
 
 test('textes du formulaire commun et de l’éditeur : tous traduits en anglais', () => {
   assert.deepEqual([...CHAIN_FORM_TEXTS, ...EDITOR_TEXTS].filter(k => !keys.has(k)), [])
@@ -93,7 +93,7 @@ test('conditions : groupe « au moins une », « non » posé puis retiré, retr
 })
 
 test('modèle pré-rempli : champ à compléter (x-fill) permis tant que l’automatisation est inactive', () => {
-  const draft = templateDraft(CATALOG, 'content.catch_up')!
+  const draft = templateDraft(CATALOG, 'content.catch_up') ?? assert.fail('content.catch_up')
   assert.equal(draft.title, 'Rattrapage')
   assert.deepEqual(draft.definition.trigger?.params.accounts, { 'x-fill': true })
   assert.notEqual(draft.definition, CATALOG.templates[0].definition)
@@ -115,7 +115,7 @@ test('brique absente du catalogue (coupée comprise) : jamais proposée, signal�
 })
 
 test('type inconnu → champ JSON, gardé à l’envoi', () => {
-  const extra = fieldsOf(byKey('content.post.add_platforms').params, {}, CATALOG.choices).find(f => f.name === 'extra')!
+  const extra = fieldsOf(byKey('content.post.add_platforms').params, {}, CATALOG.choices).find(f => f.name === 'extra') ?? assert.fail('extra')
   assert.equal(extra.kind, 'json')
   const def: Definition = { trigger: null, conditions: [], steps: [{ key: 'content.post.add_platforms', version: 1, params: { slot: 'next_free', extra: [1, 'a'] } }] }
   assert.deepEqual(definitionToSend(def, CATALOG).steps[0].params, { slot: 'next_free', extra: [1, 'a'] })

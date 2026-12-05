@@ -104,7 +104,7 @@ export function appendRuns(runs: readonly Run[], page: readonly Run[]): Run[] {
   const seen = new Set(runs.map(r => r.id))
   return [...runs, ...page.filter(r => !seen.has(r.id))]
 }
-export const nextBefore = (runs: readonly Run[]): number | undefined => runs[runs.length - 1]?.id
+export const nextBefore = (runs: readonly Run[]): number | undefined => runs.at(-1)?.id
 
 export interface VersionView { version: number; label: string; at: string; current: boolean; summary: string }
 

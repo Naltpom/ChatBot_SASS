@@ -51,8 +51,9 @@ function StepCard({ step, n, catalog }: { step: Step; n: number; catalog: Catalo
 export function RunSheet({ run, catalog, onClose }: { run: Run | null; catalog: Catalog; onClose: () => void }) {
   const [detail, setDetail] = useState<Run | null>(null)
   const [err, setErr] = useState('')
+  const [shown, setShown] = useState(run)
+  if (shown !== run) { setShown(run); setDetail(null); setErr('') }
   useEffect(() => {
-    setDetail(null); setErr('')
     if (!run) return
     let live = true
     getChainRun(run.id)

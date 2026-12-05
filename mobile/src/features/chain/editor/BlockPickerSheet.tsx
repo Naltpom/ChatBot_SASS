@@ -1,5 +1,5 @@
 // Choix d'une brique du catalogue de la personne pour un déclencheur, une condition ou une action.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { t } from '../../../lib/i18n'
 import { Card, Empty, SearchField, Sheet, Txt } from '../../../ui/kit'
 import type { Brick, BrickKind, Catalog } from '../../../core/chain.ts'
@@ -14,7 +14,8 @@ export function BlockPickerSheet({ kind, catalog, onPick, onClose }: {
   onClose: () => void
 }) {
   const [q, setQ] = useState('')
-  useEffect(() => { if (kind) setQ('') }, [kind])
+  const [shown, setShown] = useState(kind)
+  if (shown !== kind) { setShown(kind); if (kind) setQ('') }
   const bricks = kind ? pickable(catalog, kind).filter(b => matches(b, q.trim())) : []
   return (
     <Sheet visible={!!kind} title={kind ? t(PICKER_TITLE[kind]) : ''} onClose={onClose}>
@@ -23,7 +24,7 @@ export function BlockPickerSheet({ kind, catalog, onPick, onClose }: {
       {bricks.map(b => (
         <Card key={b.key} onPress={() => onPick(b)} accessibilityLabel={b.label} style={{ gap: 2 }}>
           <Txt bold>{b.label}</Txt>
-          <Txt small muted>{b.summary.replace(/\{\w+\}/g, '…')}</Txt>
+          <Txt small muted>{b.summary.replaceAll(/\{\w+\}/g, '…')}</Txt>
         </Card>
       ))}
     </Sheet>

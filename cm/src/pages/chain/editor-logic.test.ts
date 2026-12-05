@@ -9,7 +9,7 @@ import {
   withVariable,
 } from './editor-logic.ts'
 
-const t: Translate = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
+const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 
 const brick = (key: string, kind: Brick['kind'], params: Brick['params'] = { type: 'object', properties: {} },
   over: Partial<Brick> = {}): Brick =>
@@ -45,7 +45,7 @@ const CATALOG: Catalog = {
   choices: { accounts: [{ value: 12, label: '@ghosthands.music' }] },
 }
 
-const block = (key: string) => blockFor(CATALOG, key)!
+const block = (key: string) => blockFor(CATALOG, key) ?? assert.fail(key)
 
 test('blocs imbriqués : ajout et retrait à tout niveau, sous-étapes des blocs de contrôle', () => {
   let def = blankDraft().definition
@@ -91,11 +91,11 @@ test('déplacement dans une liste, sans effet au bord', () => {
 })
 
 test('modèle : pré-rempli, champ x-fill à compléter seulement à l’activation', () => {
-  const draft = templateDraft(CATALOG, 'content.catch_up')!
+  const draft = templateDraft(CATALOG, 'content.catch_up') ?? assert.fail('content.catch_up')
   assert.equal(draft.title, 'Rattrapage')
   assert.deepEqual(draft.definition.trigger?.params, { hours: 48, account: { 'x-fill': true } })
   assert.notEqual(draft.definition, CATALOG.templates[0].definition)
-  const account = fieldsOf(AGE.params, draft.definition.trigger!.params, CATALOG.choices).find(f => f.name === 'account')!
+  const account = fieldsOf(AGE.params, (draft.definition.trigger ?? assert.fail('trigger')).params, CATALOG.choices).find(f => f.name === 'account') ?? assert.fail('account')
   assert.equal(account.toFill, true)
   assert.deepEqual(fieldErrors(draft.definition, CATALOG, t, false), {})
   assert.deepEqual(fieldErrors(draft.definition, CATALOG, t, true), { 'trigger.params.account': 'À compléter avant d’activer.' })
@@ -169,8 +169,8 @@ test('saisie : nombres, variables, brouillon modifié, exemples de l’essai', (
   assert.equal(parseScalar('integer', '12'), 12)
   assert.equal(parseScalar('integer', ''), undefined)
   assert.equal(parseScalar('text', '12'), '12')
-  const text = fieldsOf(ADD.params, {}, {}).find(f => f.name === 'note')!
-  const mode = fieldsOf(ADD.params, {}, {}).find(f => f.name === 'mode')!
+  const text = fieldsOf(ADD.params, {}, {}).find(f => f.name === 'note') ?? assert.fail('note')
+  const mode = fieldsOf(ADD.params, {}, {}).find(f => f.name === 'mode') ?? assert.fail('mode')
   assert.equal(withVariable(text, 'Vidéo ', 'trigger.video'), 'Vidéo {{trigger.video}}')
   assert.equal(withVariable(mode, 'now', 'trigger.video'), '{{trigger.video}}')
   assert.equal(sameDraft(blankDraft(), blankDraft()), true)
