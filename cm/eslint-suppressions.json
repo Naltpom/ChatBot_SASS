@@ -74,9 +74,6 @@
     }
   },
   "src/components/Layout.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -91,11 +88,6 @@
       "count": 1
     }
   },
-  "src/components/ViewsChart.tsx": {
-    "unicorn/prefer-at": {
-      "count": 6
-    }
-  },
   "src/components/YouTubeAnalytics.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -104,11 +96,6 @@
   "src/components/list.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "src/components/platform-parts.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/components/ui.tsx": {
@@ -121,50 +108,13 @@
       "count": 1
     }
   },
-  "src/core/planning-actions.test.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/core/planning-actions.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "unicorn/prefer-at": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/core/podcast.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 4
-    }
-  },
   "src/landing/Demo.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/main.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    }
-  },
-  "src/nav.test.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/nav.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -174,26 +124,14 @@
     }
   },
   "src/pages/Accounts.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
     "react-hooks/purity": {
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    },
-    "unicorn/prefer-query-selector": {
-      "count": 1
     }
   },
   "src/pages/AccountsBulk.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     },
@@ -220,12 +158,6 @@
     }
   },
   "src/pages/Composer.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
     "react-hooks/immutability": {
       "count": 5
     },
@@ -283,12 +215,6 @@
     }
   },
   "src/pages/Planning.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 12
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -296,9 +222,6 @@
   "src/pages/PlanningParts.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 2
     }
   },
   "src/pages/Promo.tsx": {
@@ -312,9 +235,6 @@
     }
   },
   "src/pages/VideoSheet.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 4
     }
@@ -348,9 +268,6 @@
     }
   },
   "src/pages/parcours/Discussion.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 5
-    },
     "react-hooks/preserve-manual-memoization": {
       "count": 2
     },
@@ -362,36 +279,19 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
-    },
-    "unicorn/prefer-add-event-listener": {
-      "count": 2
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/pages/parcours/Planifier.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 3
-    },
     "react-hooks/purity": {
       "count": 2
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/pages/parcours/shared.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/pages/planning-menu.test.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 2
     }
   },
   "src/pages/settings/Notifications.tsx": {
@@ -401,11 +301,6 @@
   },
   "src/platforms.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/podcast-i18n.test.ts": {
-    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
@@ -451,11 +346,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 3
-    }
-  },
-  "src/styles.css": {
-    "css/use-baseline": {
-      "count": 6
     }
   }
 }
