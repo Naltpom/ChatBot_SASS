@@ -36,6 +36,8 @@ export interface Settings {
   model: string; model_suggest: string; model_montage: string; model_review: string; montage_auto: boolean; effort: string; whisper_model: string; language: string; max_source_min: number
   clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout; instructions: string
   review: boolean; sub_bottom: number; sub_side: number; hook_top: number
+  /** Dérush appliqué par défaut à chaque moment trouvé au lancement. */
+  derush?: DerushChoice
   has_key: boolean; key_hint: string | null; has_cookies: boolean; has_proxy: boolean
   pc_url: string; pc_always: boolean; has_pc_token: boolean
   models: string[]; whisper_models: string[]
@@ -60,6 +62,27 @@ export interface Options {
   auto_settings?: boolean
   /** Programmation automatique des clips relus et bons ; seulement avec `auto_settings`. */
   auto_schedule?: AutoSchedule
+  /** Dérush de chaque moment trouvé (défaut : celui des réglages). */
+  derush?: DerushChoice
+}
+export type DerushRhythm = 'none' | 'light' | 'normal' | 'nervous' | 'custom'
+/** Choix du lancement et des réglages : un rythme de la table, ou aucun dérush. */
+export type DerushChoice = Exclude<DerushRhythm, 'custom'>
+/** Réglages du dérush d'un clip (docs/PROTO_CUT.md, « Dérush des clips ») ; `rhythm: 'none'` vient seul. `silence_min` et
+ *  `breath` en secondes. */
+export interface Derush {
+  rhythm: DerushRhythm
+  silence_min?: number; breath?: number; fillers?: boolean; false_starts?: boolean; off_topic?: boolean; keep_reactions?: boolean
+}
+export type CutKind = 'silence' | 'filler' | 'false_start' | 'off_topic'
+/** Coupe du dérush, en secondes de la source ; seules les coupes actives d'un clip dont le rythme n'est pas `none` sont
+ *  appliquées. Une coupe `off_topic` arrive inactive : c'est une proposition. */
+export interface Cut { start: number; end: number; kind: CutKind; reason: string; active: boolean }
+/** Réponse de POST /jobs/{id}/derush : `duration` = durée finale ; `ai` dit d'où viennent faux départs et hors sujet ;
+ *  `notice` = message à afficher ; `cost` = appel à Claude relevé. */
+export interface DerushResult {
+  derush: Derush; cuts: Cut[]; duration: number; ai: 'off' | 'cache' | 'claude' | 'local' | 'error'; notice: string | null
+  cost: SuggestCost | null
 }
 export type TikTokPrivacy = 'PUBLIC_TO_EVERYONE' | 'MUTUAL_FOLLOW_FRIENDS' | 'FOLLOWER_OF_CREATOR' | 'SELF_ONLY'
 export type AutoPlatform = 'tiktok' | 'youtube' | 'instagram' | 'facebook'
@@ -133,11 +156,12 @@ export interface Clip {
   publication?: ClipPublication
   style?: Style; layout?: Layout; size?: number; shots?: number | null; manual?: boolean; rendered_at?: number
   ai_settings?: AiSettings; ai_review?: AiReview; texts?: ClipTexts; cover?: ClipCover; auto_schedule?: ClipAutoSchedule
+  derush?: Derush; cuts?: Cut[]
 }
 export type ClipStatus = Clip['status']
 /** Champs d'un clip envoyés par le studio (brouillon, validation, finalisation). */
 export type DraftClip = Pick<Clip, 'id' | 'start' | 'end' | 'title' | 'hook' | 'caption' | 'hashtags' | 'style' | 'layout'
-  | 'crop_x' | 'target' | 'sub_bottom' | 'hook_top' | 'composition' | 'reason' | 'score'>
+  | 'crop_x' | 'target' | 'sub_bottom' | 'hook_top' | 'composition' | 'reason' | 'score' | 'derush' | 'cuts'>
 export interface Step { status: 'todo' | 'running' | 'done' | 'error'; progress: number; detail?: string; started_at?: number; ended_at?: number }
 export interface Job {
   id: string; created_at: number; updated_at: number; status: JobStatus; step: StepName; message: string | null; error: string | null
@@ -180,6 +204,8 @@ export const CLIP_BASE = '/api/cm/admin/proto-cut'
 const seg = (s: string) => encodeURIComponent(s)
 export const proxyPath = (id: string) => `${CLIP_BASE}/jobs/${seg(id)}/proxy.mp4`
 export const thumbPath = (id: string) => `${CLIP_BASE}/jobs/${seg(id)}/thumb.jpg`
+/** Calcul des coupes du dérush d'une plage (POST, corps `derushBody` de clip-derush.ts). */
+export const derushPath = (id: string) => `${CLIP_BASE}/jobs/${seg(id)}/derush`
 /** Fichier d'un clip créé ; `v` (date du rendu) change l'adresse à chaque nouveau rendu, `dl` demande un téléchargement.
  *  `cover.jpg` : miniature de la programmation automatique. */
 export function clipFilePath(id: string, cid: string, name: 'clip.mp4' | 'poster.jpg' | 'cover.jpg' | 'hyperframes.zip',

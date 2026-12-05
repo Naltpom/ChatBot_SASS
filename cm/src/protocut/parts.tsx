@@ -10,6 +10,7 @@ import { Avatar, Icon, Seg } from '../components/ui'
 import { TIKTOK_PRIVACY } from '../format'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import { suggest } from './api'
+import { DerushChoiceField } from './Derush'
 import {
   DURATIONS, LAYOUT_LABEL, SAFE_ZONES, STYLE_LABEL, autoClips, captionHits, clipFilePath, fmtUsd, type Platform9x16, durationIndex,
   fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, postText,
@@ -88,8 +89,8 @@ export function SourceCard({ source, thumb, children }: { source: Source; thumb?
   )
 }
 
-/** Réglages d'un découpage : ce que fait l'IA, nombre de clips, durées, style des sous-titres, cadrage, consignes pour
- *  Claude ; en « Clips + montage », réglages choisis par l'IA et case « Programmer automatiquement » (`auto`). */
+/** Réglages d'un découpage : ce que fait l'IA, nombre de clips, durées, style des sous-titres, cadrage, dérush, consignes
+ *  pour Claude ; en « Clips + montage », réglages choisis par l'IA et case « Programmer automatiquement » (`auto`). */
 export function OptionsForm({ value, onChange, withInstructions = true, hasKey = true, auto, duration, source, jobId, onCost }: {
   value: Options; onChange: (o: Options) => void; withInstructions?: boolean; duration?: number | null
   /** Sans clé Anthropic, « Clips + montage » et la programmation automatique sont indisponibles. */
@@ -132,6 +133,7 @@ export function OptionsForm({ value, onChange, withInstructions = true, hasKey =
           ? 'Revue clip par clip dans le studio : vous validez, modifiez ou supprimez chaque clip ; il est créé dès qu’il est validé.'
           : 'Tout automatique : les clips sont rendus directement.'}</span></span>
       </label>
+      <DerushChoiceField value={value.derush} onChange={derush => set({ derush })} />
       {byAi && <AiPicked />}
       {!byAi && <>
       <div className="field">Nombre de clips

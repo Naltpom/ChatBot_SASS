@@ -69,7 +69,7 @@ export const videoKey = (url?: string | null, id?: string | null): string =>
 
 export const optionsOf = (s: Settings): Options => ({
   montage: s.montage_auto ? 'ai' : 'simple', review: s.review, clips: s.clips, min_sec: s.min_sec, max_sec: s.max_sec,
-  style: s.style, layout: s.layout, instructions: s.instructions, model: s.model,
+  style: s.style, layout: s.layout, instructions: s.instructions, model: s.model, ...(s.derush ? { derush: s.derush } : {}),
 })
 
 /** Vidéo plus longue que la limite des réglages. */
@@ -279,7 +279,7 @@ export function scheduleHint(p: ClipPublication | null | undefined): { text: str
 
 const TOOL_COST_LABEL: Record<string, string> = {
   selection: 'Sélection des moments', idees: 'Idées de consignes', montage: 'Montage par calques', reglages: 'Réglages choisis par l’IA',
-  relecture: 'Relecture des clips', textes: 'Textes par plateforme', miniature: 'Miniature',
+  relecture: 'Relecture des clips', textes: 'Textes par plateforme', miniature: 'Miniature', derush: 'Dérush',
 }
 
 export interface CostRow {
