@@ -16,6 +16,23 @@ HOOK = next(b for b in CHAIN if b.key == "chain.hook.received")
 ADD = brick("test.post.add", "action", params={"type": "object", "properties": {
     "account": {"type": "integer", "x-source": "accounts"}}}, outputs={"post.id": "post"}, effect="write",
     run=NOTE.run, dry_run=NOTE.dry_run)
+SEEN: list = []
+
+
+async def _seen_condition(ctx, params):
+    SEEN.append(("condition", ctx.vars.get("hook")))
+    return True
+
+
+async def _seen_action(ctx, params):
+    SEEN.append(("action", ctx.vars.get("hook")))
+    return cm_bricks.Outcome("ok")
+
+
+SEEN_IF = brick("test.hook.seen_if", "condition", params={"type": "object", "properties": {}}, outputs={},
+                evaluate=_seen_condition)
+SEEN_DO = brick("test.hook.seen", "action", params={"type": "object", "properties": {}}, outputs={},
+                effect="notify", run=_seen_action, dry_run=_seen_action)
 BRICKS = {b.key: b for b in (*CHAIN, NOTE, ADD)}
 
 
@@ -39,6 +56,18 @@ def test_declared_text_variable_accepted_in_a_text():
         _definition(_hook(text_vars=["titre"]), [block("test.thing.note", text="Nouveau : {{hook.titre}}")]),
         BRICKS, activating=True)
     assert checked["steps"][0]["params"]["text"] == "Nouveau : {{hook.titre}}"
+
+
+@pytest.mark.parametrize("step", [
+    {**block("chain.flow.if", value="1", op="=", than="1"),
+     "then": [block("test.thing.note", text="Si : {{hook.titre}}")]},
+    {**block("chain.flow.for_each", items=[{"a": 1}]),
+     "steps": [block("test.thing.note", text="Pour : {{hook.titre}}")]},
+])
+def test_declared_variable_accepted_in_a_sub_step(step):
+    checked = cm_chain.check_definition(_definition(_hook(text_vars=["titre"]), [step]), BRICKS, activating=True)
+    children = checked["steps"][0].get("then") or checked["steps"][0].get("steps")
+    assert "{{hook.titre}}" in children[0]["params"]["text"]
 
 
 def test_undeclared_hook_variable_refused():
@@ -65,6 +94,14 @@ def test_number_variable_refused_in_an_account_param():
 def test_bad_hook_variable_names_refused(names):
     detail = _refused(_definition(_hook(**names), [block("test.thing.note", text="x")]))
     assert detail["code"] in ("type", "max_length") and detail["path"].startswith("trigger.params.")
+
+
+def test_hook_variables_limited_to_twenty_in_total():
+    names = {"text_vars": [f"t{i}" for i in range(10)], "number_vars": [f"n{i}" for i in range(10)]}
+    cm_chain.check_definition(_definition(_hook(**names), [block("test.thing.note", text="x")]), BRICKS,
+                              activating=True)
+    detail = _refused(_definition(_hook(**names, url_vars=["lien"]), [block("test.thing.note", text="x")]))
+    assert detail["code"] == "type" and detail["path"] == "trigger.params.url_vars"
 
 
 def test_hook_vars_and_values():
@@ -146,3 +183,32 @@ async def test_trial_counts_passages_with_hook_variables(pg_session, registry):
     assert result["count"] == 2 and NOTES == []
     assert [e["steps"][0]["input"]["text"] for e in result["examples"]] == ["t2 300", "t1 150"]
     assert await runs_of(pg_session) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_declared_variable_missing_from_the_call_renders_empty_or_none(pg_session, registry):
+    u = await make_user(pg_session, "a@example.test")
+    rule = await make_rule(pg_session, u, _hook(text_vars=["titre", "absent"]), [
+        block("test.thing.note", text="[{{hook.absent}}] {{hook.titre}}"),
+        block("test.thing.note", text="{{hook.absent}}")])
+    await _receive(pg_session, u.id, rule.id, vars={"titre": "Live"})
+    await cm_chain_engine.tick(pg_session)
+    (run,) = await runs_of(pg_session, rule.id)
+    assert run.status == "succeeded" and NOTES == ["[] Live", None]
+    assert run.vars["hook"] == {"titre": "Live"}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_trial_gives_hook_values_to_conditions_and_examples(pg_session, monkeypatch):
+    use_bricks(monkeypatch, [*CHAIN, NOTE, SEEN_IF, SEEN_DO])
+    SEEN.clear()
+    u = await make_user(pg_session, "a@example.test")
+    rule = await make_rule(pg_session, u, _hook(text_vars=["titre"]), [block("test.hook.seen")],
+                           conditions=[block("test.hook.seen_if")])
+    await _receive(pg_session, u.id, rule.id, vars={"titre": "Live"})
+    tenant = await cm_tenant.tenant(pg_session, u, None)
+    result = await cm_chain_trial.trial(pg_session, u, tenant, rule.id)
+    assert result["count"] == 1
+    assert SEEN == [("condition", {"titre": "Live"}), ("action", {"titre": "Live"})]

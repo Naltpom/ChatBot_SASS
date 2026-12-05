@@ -384,7 +384,7 @@ l'exécution).
 | `chain.clock.at` | déclencheur `Clock` | `at` (`AAAA-MM-JJTHH:MM`) | une fois ; sortie `at` |
 | `chain.clock.daily` | déclencheur `Clock` | `time` | chaque jour |
 | `chain.clock.weekly` | déclencheur `Clock` | `days` (`mon` … `sun`), `time` | jours choisis |
-| `chain.hook.received` | déclencheur `Hook` | `text_vars`, `number_vars`, `url_vars` : noms des variables `hook.<nom>` (`^[a-z][a-z0-9_]{0,39}$`, 20 par liste au plus, chacun déclaré une fois ; sinon 422 `type`) | événement `chain.hook.received` dont `data.rule_id` est la règle (`data` : `rule_id`, `hook_id`, `vars`, et `at`, l'instant de réception en ISO) ; sorties `hook.id`, `received_at` (`data.at`, sinon l'instant de l'exécution) |
+| `chain.hook.received` | déclencheur `Hook` | `text_vars`, `number_vars`, `url_vars` : noms des variables `hook.<nom>` (`^[a-z][a-z0-9_]{0,39}$`, 20 au plus sur les trois listes ensemble, chacun déclaré une fois ; sinon 422 `type` ou `max_length`, le dépassement refusé sur la liste qui fait passer au-delà de 20) | événement `chain.hook.received` dont `data.rule_id` est la règle (`data` : `rule_id`, `hook_id`, `vars`, et `at`, l'instant de réception en ISO) ; sorties `hook.id`, `received_at` (`data.at`, sinon l'instant de l'exécution) |
 | `chain.time.window` | condition | `start`, `end`, `days` | maintenant dans la plage (elle peut passer minuit) |
 | `chain.runs.daily_max` | condition | `max` | moins de `max` exécutions jouées aujourd'hui (`running`, `waiting`, `succeeded`, `failed`) |
 | `chain.value.compare` | condition | `value`, `op` (`=`, `!=`, `>`, `>=`, `<`, `<=`), `than` | seuil d'un chiffre |

@@ -129,8 +129,8 @@ test('raisons et statuts : libellés, détail, code inconnu', () => {
 })
 
 test('raisons des appels d’URL : adresse refusée, appel en échec, secret introuvable, avec leur détail', () => {
-  assert.equal(reasonLabel('url_refused:Adresse non publique', t), 'adresse refusée')
-  assert.equal(reasonText('url_refused:Adresse non publique', CATALOG, t), 'adresse refusée (Adresse non publique)')
+  assert.equal(reasonLabel('url_refused:private_ip', t), 'adresse refusée')
+  assert.equal(reasonText('url_refused:private_ip', CATALOG, t), 'adresse refusée (private_ip)')
   assert.equal(reasonText('http_failed:503', CATALOG, t), 'appel en échec (503)')
   assert.equal(reasonLabel('secret_missing', t), 'secret introuvable')
   assert.equal(failureReason('failed', 'secret_missing', CATALOG, t), 'secret introuvable')

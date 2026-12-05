@@ -474,3 +474,20 @@ async def test_signed_post_reserved_extra_headers_ignored_even_when_not_set(monk
         "Content-Type": "application/json",
         "Host": "hooks.example.com",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extra", [
+    {"X-Chapote-Chain-Depth": 2},
+    {"X-Note": "café"},
+    {"X-Note": "a\r\nX-Injected: 1"},
+    {"X-Bad\nName": "v"},
+    {"Host": 1},
+])
+async def test_signed_post_invalid_extra_header_raises_fetch_error_before_sending(monkeypatch, extra):
+    captures = []
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client(captures, _PostResp(200)))
+    with pytest.raises(FetchError, match="En-tête invalide"):
+        await signed_post("https://hooks.example.com/p", b"{}", "k", ip="93.184.216.34", headers=extra)
+    assert captures == []

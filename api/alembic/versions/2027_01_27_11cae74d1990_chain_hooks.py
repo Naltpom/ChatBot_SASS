@@ -46,6 +46,7 @@ def upgrade() -> None:
         sa.UniqueConstraint('hook_id', 'nonce', name='uq_cm_chain_hook_calls_hook_nonce'),
     )
     op.create_index('ix_cm_chain_hook_calls_hook_at', 'cm_chain_hook_calls', ['hook_id', 'at'])
+    op.create_index('ix_cm_chain_hook_calls_at', 'cm_chain_hook_calls', ['at'])
 
     op.create_table(
         'cm_chain_secrets',
@@ -67,6 +68,7 @@ def downgrade() -> None:
     op.drop_index('uq_cm_chain_secrets_owner_name', table_name='cm_chain_secrets')
     op.drop_index('uq_cm_chain_secrets_org_name', table_name='cm_chain_secrets')
     op.drop_table('cm_chain_secrets')
+    op.drop_index('ix_cm_chain_hook_calls_at', table_name='cm_chain_hook_calls')
     op.drop_index('ix_cm_chain_hook_calls_hook_at', table_name='cm_chain_hook_calls')
     op.drop_table('cm_chain_hook_calls')
     op.drop_table('cm_chain_hooks')

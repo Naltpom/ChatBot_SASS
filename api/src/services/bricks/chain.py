@@ -84,7 +84,7 @@ def _bad_hook_param(params: dict) -> Optional[str]:
         names = params.get(name)
         if not isinstance(names, list):
             continue
-        if len(names) > HOOK_VARS_MAX:
+        if len(seen) + len(names) > HOOK_VARS_MAX:
             return name
         for var in names:
             if not isinstance(var, str) or not HOOK_VAR_RE.match(var) or var in seen:
@@ -95,8 +95,8 @@ def _bad_hook_param(params: dict) -> Optional[str]:
 
 def bad_param(key: str, params: dict) -> Optional[str]:
     """Nom du premier paramètre mal formé : heure (`HH:MM`) ou date d'une brique d'horloge ou de plage horaire,
-    variables de `chain.hook.received` (nom hors HOOK_VAR_RE, déclaré deux fois, plus de HOOK_VARS_MAX par liste) ;
-    sinon None. Une variable `{{…}}` ou un champ à compléter n'est pas vérifié ici."""
+    variables de `chain.hook.received` (nom hors HOOK_VAR_RE, déclaré deux fois, plus de HOOK_VARS_MAX en tout :
+    la liste qui fait dépasser) ; sinon None. Une heure ou une date en `{{…}}` ou à compléter n'est pas vérifiée ici."""
     if key == HOOK_RECEIVED:
         return _bad_hook_param(params)
     checks = [(name, _hm) for name in TIMES.get(key, ())]
@@ -131,7 +131,7 @@ def occurrences(key: str, params: dict, since: datetime, until: datetime) -> lis
     return out
 
 
-async def _own_clock(ctx: b.RunContext, params: dict, event: b.Emitted) -> bool:
+async def _own_rule(ctx: b.RunContext, params: dict, event: b.Emitted) -> bool:
     return event.data.get("rule_id") == ctx.rule_id
 
 
@@ -159,15 +159,15 @@ b.trigger("chain.clock.at", version=1, provider="chain", label="À une date", la
           params={"type": "object", "required": ["at"], "properties": {"at": {
               "type": "string", "maxLength": 16, "title": "Date et heure (AAAA-MM-JJTHH:MM)",
               "title_en": "Date and time (YYYY-MM-DDTHH:MM)"}}},
-          outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_clock, run=_clock_vars)
+          outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_rule, run=_clock_vars)
 b.trigger("chain.clock.daily", version=1, provider="chain", label="Chaque jour", label_en="Every day",
           summary="chaque jour à {time}", summary_en="every day at {time}",
           params={"type": "object", "required": ["time"], "properties": {"time": _TIME}},
-          outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_clock, run=_clock_vars)
+          outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_rule, run=_clock_vars)
 b.trigger("chain.clock.weekly", version=1, provider="chain", label="Jours choisis", label_en="Chosen days",
           summary="le {days} à {time}", summary_en="on {days} at {time}",
           params={"type": "object", "required": ["days", "time"], "properties": {"days": _WEEK, "time": _TIME}},
-          outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_clock, run=_clock_vars)
+          outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_rule, run=_clock_vars)
 
 _NAMES = {"type": "array", "items": {"type": "string", "maxLength": 40}}
 b.trigger(HOOK_RECEIVED, version=1, provider="chain", label="Webhook reçu", label_en="Webhook received",
@@ -176,7 +176,7 @@ b.trigger(HOOK_RECEIVED, version=1, provider="chain", label="Webhook reçu", lab
               "text_vars": {**_NAMES, "title": "Variables texte", "title_en": "Text variables"},
               "number_vars": {**_NAMES, "title": "Variables nombre", "title_en": "Number variables"},
               "url_vars": {**_NAMES, "title": "Variables lien (https)", "title_en": "Link variables (https)"}}},
-          outputs={"hook.id": "integer", "received_at": "datetime"}, source=b.Hook(), evaluate=_own_clock,
+          outputs={"hook.id": "integer", "received_at": "datetime"}, source=b.Hook(), evaluate=_own_rule,
           run=_hook_trigger_vars)
 
 

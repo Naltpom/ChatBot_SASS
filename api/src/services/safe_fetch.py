@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import re
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -225,6 +226,12 @@ async def safe_post_json(url: str, payload: dict) -> None:
 _SIGNED_POST_TOTAL_S = 10
 _SIGNED_POST_RESERVED = {"host", "content-type", "content-length", "transfer-encoding",
                          "x-chapote-timestamp", "x-chapote-signature", "x-chapote-delivery"}
+_HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+
+
+def _valid_header(name: Any, value: Any) -> bool:
+    return (isinstance(name, str) and _HEADER_NAME.fullmatch(name) is not None
+            and isinstance(value, str) and value.isascii() and value.isprintable())
 
 
 @dataclass(frozen=True)
@@ -248,7 +255,8 @@ async def signed_post(url: str, body: bytes, secret: Optional[str], *,
     Sans secret, aucune signature. Le texte de la reponse est coupe a `max_chars`.
     `headers` s'ajoutent tels quels ; Host, Content-Type, Content-Length, Transfer-Encoding et les
     X-Chapote-Timestamp, -Signature et -Delivery qu'ils contiendraient sont ignores, quelle que soit la casse.
-    Leve FetchError (https, IP invalide ou non publique, hote injoignable, delai depasse) ou RedirectRefused."""
+    Leve FetchError (https, IP invalide ou non publique, en-tete hors ASCII imprimable, hote injoignable,
+    delai depasse) ou RedirectRefused."""
     if urlparse(url).scheme != "https":
         raise FetchError("URL invalide (https:// requis)")
     if ip is None:
@@ -274,6 +282,8 @@ async def signed_post(url: str, body: bytes, secret: Optional[str], *,
         digest = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
         final_headers["X-Chapote-Signature"] = f"sha256={digest}"
     for name, value in (headers or {}).items():
+        if not _valid_header(name, value):
+            raise FetchError("En-tête invalide")
         if name.lower() not in _SIGNED_POST_RESERVED:
             final_headers[name] = value
 

@@ -139,6 +139,7 @@ class CmChainHookCall(Base):
     __table_args__ = (
         UniqueConstraint("hook_id", "nonce", name="uq_cm_chain_hook_calls_hook_nonce"),
         Index("ix_cm_chain_hook_calls_hook_at", "hook_id", "at"),
+        Index("ix_cm_chain_hook_calls_at", "at"),
     )
 
     id = Column(BigInteger, primary_key=True)
