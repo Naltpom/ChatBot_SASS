@@ -1,4 +1,5 @@
-"""Publications de cm : règles des cibles, « compléter un post », relance d'une cible, programmation d'un brouillon.
+"""Publications de cm : règles des cibles, « compléter un post », relance d'une cible, programmation d'un brouillon,
+créneaux libres.
 
 - `_plan_targets` : règles communes des cibles de POST /posts et POST /posts/{id}/targets (compte, publication
   possible, options, droits, nature, fichier connu, heure), tout vérifié avant d'écrire.
@@ -8,13 +9,17 @@
 - `schedule_draft` : les cibles DRAFT d'un brouillon passent SCHEDULED.
 - `_check_file` / `_check_carousel` / `_media_refused` : fichiers reçus vérifiés pour chaque compte.
 - `_check_daily_posts` / `_check_variant` : garde-fous de création d'un post.
+- `free_slots` / `next_free_slot` : créneaux à une heure au moins des autres publications du compte, 15 minutes
+  d'avance, meilleures heures du compte d'abord.
 Les erreurs sont des HTTPException (messages en français), rendues telles quelles par les routes.
 """
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Optional
+from collections import Counter
+from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING, Iterator, Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -37,6 +42,7 @@ from src.models.cm import (
     CmAsset,
     CmPost,
     CmTarget,
+    CmVideo,
 )
 from src.services import cm_access
 from src.services import cm_jobs
@@ -49,6 +55,12 @@ if TYPE_CHECKING:
 
 MAX_TARGETS = 12
 CAROUSEL_MIN = 2
+PARIS = ZoneInfo("Europe/Paris")
+UTC = ZoneInfo("UTC")
+LEAD = timedelta(minutes=15)
+GAP = timedelta(minutes=60)
+DEFAULT_HOURS = (12 * 60 + 30, 18 * 60 + 30, 20 * 60 + 30)
+SLOT_SEARCH_DAYS = 60
 
 
 def _rights_refused(acc) -> HTTPException:
@@ -395,3 +407,75 @@ async def schedule_draft(db: AsyncSession, tenant: Tenant, post: CmPost, *, imme
     for target_id in due:
         cm_jobs.launch(target_id)
     return targets
+
+
+async def _best_minutes(db: AsyncSession, platform: str, account_id: int) -> list[int]:
+    """Heures (minutes après minuit, Paris) des publications du compte qui ont fait le plus de vues."""
+    rows = (await db.execute(select(CmVideo.published_at, CmVideo.views).where(
+        CmVideo.platform == platform, CmVideo.account_id == account_id, CmVideo.published_at.is_not(None),
+        CmVideo.views.is_not(None)).order_by(CmVideo.published_at.desc()).limit(60))).all()
+    by: Counter = Counter()
+    for at, views in rows:
+        p = at.replace(tzinfo=UTC).astimezone(PARIS)
+        by[(p.hour * 60 + (p.minute // 15) * 15)] += views or 0
+    return [m for m, _ in by.most_common(3)] or list(DEFAULT_HOURS)
+
+
+async def _slot_minutes(db: AsyncSession, accounts: list[tuple[str, int]]) -> list[int]:
+    """Heures à essayer chaque jour, dans l'ordre : meilleures heures de chaque compte, puis DEFAULT_HOURS."""
+    minutes: list[int] = []
+    for platform, account_id in accounts:
+        minutes += [m for m in await _best_minutes(db, platform, account_id) if m not in minutes]
+    return minutes + [m for m in DEFAULT_HOURS if m not in minutes]
+
+
+async def _busy(db: AsyncSession, accounts: list[tuple[str, int]], since: datetime, until: datetime, *,
+                live_only: bool) -> list[datetime]:
+    """Heures des cibles des comptes entre `since` et `until` ; `live_only` écarte les cibles annulées ou retirées et
+    celles d'une publication annulée."""
+    out: list[datetime] = []
+    for platform, account_id in accounts:
+        q = select(CmTarget.scheduled_at).where(
+            CmTarget.platform == platform, CmTarget.account_id == account_id, CmTarget.scheduled_at.is_not(None),
+            CmTarget.scheduled_at >= since, CmTarget.scheduled_at <= until)
+        if live_only:
+            q = q.join(CmPost, CmPost.id == CmTarget.post_id).where(
+                CmTarget.status != T_CANCELLED, CmTarget.removed_at.is_(None), CmPost.status != POST_CANCELLED)
+        out += (await db.execute(q)).scalars()
+    return out
+
+
+def _open_slots(first_day: date, days: int, minutes: list[int], busy: list[datetime],
+                earliest: datetime) -> Iterator[tuple[datetime, bool]]:
+    """(heure de Paris, parmi les 3 premières heures ?) des créneaux libres, jour par jour, dans l'ordre de
+    `minutes` : pas avant `earliest`, à une heure au moins de chaque heure de `busy`."""
+    for d in range(days):
+        day = first_day + timedelta(days=d)
+        for m in minutes:
+            local = datetime(day.year, day.month, day.day, m // 60, m % 60, tzinfo=PARIS)
+            utc = local.astimezone(UTC).replace(tzinfo=None)
+            if utc >= earliest and not any(abs(b - utc) < GAP for b in busy):
+                yield local, m in minutes[:3]
+
+
+async def free_slots(db: AsyncSession, accounts: list[tuple[str, int]], *, first_day: date, days: int,
+                     now: datetime) -> list[tuple[datetime, bool]]:
+    """Créneaux libres communs aux comptes `(plateforme, id)` sur `days` jours à partir de `first_day` (Paris) : 15
+    minutes d'avance sur `now`, une heure d'écart avec toute cible datée des comptes jusqu'à `days` + 15 jours après
+    `now`, annulées comprises. Rend (heure de Paris, parmi les 3 premières heures essayées ?)."""
+    busy = await _busy(db, accounts, now - GAP, now + timedelta(days=days + 15), live_only=False)
+    return list(_open_slots(first_day, days, await _slot_minutes(db, accounts), busy, now + LEAD))
+
+
+async def next_free_slot(db: AsyncSession, platform: str, account_id: int, *, after: datetime) -> Optional[datetime]:
+    """Premier créneau libre du compte (UTC) à 15 minutes au moins de `after` et de maintenant, à une heure au moins
+    de ses cibles qui ne sont ni annulées ni retirées et dont la publication n'est pas annulée ; jour après jour,
+    meilleures heures du compte d'abord, puis DEFAULT_HOURS. None si aucun sur SLOT_SEARCH_DAYS jours. `after` et le
+    résultat sont en UTC naïf, comme les colonnes DateTime."""
+    start = max(after, utcnow())
+    accounts = [(platform, account_id)]
+    busy = await _busy(db, accounts, start - GAP, start + timedelta(days=SLOT_SEARCH_DAYS + 1), live_only=True)
+    first_day = start.replace(tzinfo=UTC).astimezone(PARIS).date()
+    for local, _ in _open_slots(first_day, SLOT_SEARCH_DAYS, await _slot_minutes(db, accounts), busy, start + LEAD):
+        return local.astimezone(UTC).replace(tzinfo=None)
+    return None
