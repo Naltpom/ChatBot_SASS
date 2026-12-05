@@ -213,9 +213,9 @@ export function Calendrier() {
 
       <Panel className="pr-cal-panel" titre={<>
         <button type="button" className="pr-icone-btn" disabled={sem === 0} onClick={() => setSem(sem - 1)} aria-label="Semaine précédente"><Icone n="gauche" /></button>
-        <span>{s ? s.titre : `Semaine ${p!.n} · ${p!.titre}`}</span>
+        <span>{s ? s.titre : p && `Semaine ${p.n} · ${p.titre}`}</span>
         <button type="button" className="pr-icone-btn" disabled={sem === total - 1} onClick={() => setSem(sem + 1)} aria-label="Semaine suivante"><Icone n="droite" /></button>
-      </>} droite={<span className="pr-muted">{s ? s.dates : `${fmt(dateDu((p!.n - 1) * 7))} – ${fmt(dateDu((p!.n - 1) * 7 + 6))} · prévisionnel`}</span>}>
+      </>} droite={<span className="pr-muted">{s ? s.dates : p && `${fmt(dateDu((p.n - 1) * 7))} – ${fmt(dateDu((p.n - 1) * 7 + 6))} · prévisionnel`}</span>}>
         {s ? (
           <div className="pr-cal">
             {s.jours.map((j, ji) => {
@@ -224,27 +224,27 @@ export function Calendrier() {
               return (
                 <div key={j.date} className={`pr-cal-j ${jour === auj ? 'auj' : ''}`}>
                   <div className="pr-cal-jh"><b>{j.date}</b><small>{j.theme}</small></div>
-                  {es.map(e => <Link key={e.id} to={`/promo/p/${e.id}`} className="pr-cal-e" style={{ borderLeftColor: STATUTS[e.statut].couleur }}>
+                  {es.map(e => { const note = noteActuelle(e); return <Link key={e.id} to={`/promo/p/${e.id}`} className="pr-cal-e" style={{ borderLeftColor: STATUTS[e.statut].couleur }}>
                     <span className="pr-cal-h">{e.heure}<Reseaux ps={e.plateformes} /></span>
                     <span className="pr-cal-t">{e.titre}</span>
-                    <em>{e.format}<b className={`pr-cal-badge ${noteActuelle(e) !== undefined ? couleur(noteActuelle(e)!) : ''}`}>{versionActuelle(e).v}{noteActuelle(e) !== undefined ? ` · ${noteActuelle(e)}` : ''}</b></em>
-                  </Link>)}
+                    <em>{e.format}<b className={`pr-cal-badge ${note !== undefined ? couleur(note) : ''}`}>{versionActuelle(e).v}{note !== undefined ? ` · ${note}` : ''}</b></em>
+                  </Link> })}
                   {!es.length && <span className="pr-vide">—</span>}
                 </div>
               )
             })}
           </div>
-        ) : (
+        ) : p && (
           <div className="pr-prev">
             <div>
-              <p className="pr-prev-but">{p!.but}</p>
+              <p className="pr-prev-but">{p.but}</p>
               <h3>Idées de publications</h3>
-              <ul className="pr-pb">{p!.idees.map(i => <li key={i}>{i}</li>)}</ul>
+              <ul className="pr-pb">{p.idees.map(i => <li key={i}>{i}</li>)}</ul>
               <p className="pr-muted">À écrire : cette semaine n'a pas encore de publications détaillées.</p>
             </div>
             <div>
               <h3>Volume prévu</h3>
-              <ul className="pr-pipe">{Object.entries(p!.prevu).map(([k, v]) => <li key={k}><span className="pr-pipe-li">
+              <ul className="pr-pipe">{Object.entries(p.prevu).map(([k, v]) => <li key={k}><span className="pr-pipe-li">
                 <i className={k === 'story' ? 'pr-story-b' : `pr-${k}`} /><span>{NOM_PLAT[k]}</span><b>{v}</b></span></li>)}</ul>
             </div>
           </div>
@@ -345,10 +345,10 @@ export function Fiche() {
               <p className="pr-muted">Évaluation par Claude, à confirmer. ✓ respecté · ✗ non · ? non vérifié.</p>
               <div className="pr-table-wrap">
                 <table className="pr-table pr-versions pr-slop">
-                  <thead><tr><th>Point</th>{avecSlop.map(v => <th key={v.v} className="num">{v.v}<small className="pr-muted"> {scoreSlop(v.slop)!.ok}/{ANTI_SLOP.length}</small></th>)}</tr></thead>
+                  <thead><tr><th>Point</th>{avecSlop.map(v => <th key={v.v} className="num">{v.v}<small className="pr-muted"> {scoreSlop(v.slop)?.ok}/{ANTI_SLOP.length}</small></th>)}</tr></thead>
                   <tbody>{ANTI_SLOP.map(it => <tr key={it.id}>
                     <td><small className="pr-muted">{it.groupe} · </small>{it.texte}</td>
-                    {avecSlop.map(v => { const x = v.slop![it.id]; return <td key={v.v} className={`num ${x === true ? 'pr-plus' : x === false ? 'pr-moins' : 'pr-muted'}`}>{x === true ? '✓' : x === false ? '✗' : '?'}</td> })}</tr>)}</tbody>
+                    {avecSlop.map(v => { const x = v.slop?.[it.id]; return <td key={v.v} className={`num ${x === true ? 'pr-plus' : x === false ? 'pr-moins' : 'pr-muted'}`}>{x === true ? '✓' : x === false ? '✗' : '?'}</td> })}</tr>)}</tbody>
                 </table>
               </div>
             </Panel>

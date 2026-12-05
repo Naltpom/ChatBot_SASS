@@ -124,7 +124,7 @@ export function actorName(a: StoryActor): string {
 
 function ActorBadge({ actor }: { actor: StoryActor }) {
   if (actor.kind === 'service') return <span className="adm-actor adm-actor-bot" aria-hidden="true"><Icon name="bolt" size={14} /></span>
-  const initials = (actor.name || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('')
+  const initials = (actor.name || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
   return <span className="adm-actor" aria-hidden="true">{initials || '?'}</span>
 }
 

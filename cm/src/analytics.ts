@@ -169,7 +169,7 @@ function loadClarity() {
   clarityOn = true
   type Clarity = ((...a: unknown[]) => void) & { q?: unknown[][] }
   const w = window as Window & { clarity?: Clarity }
-  w.clarity = w.clarity || (((...a: unknown[]) => { (w.clarity!.q = w.clarity!.q || []).push(a) }) as Clarity)
+  w.clarity = w.clarity || (((...a: unknown[]) => { const c = w.clarity; if (c) (c.q = c.q || []).push(a) }) as Clarity)
   // Accord donné (Clarity attend ce signal pour les visiteurs de l'UE) ; pas de publicité.
   w.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' })
   const s = document.createElement('script')

@@ -40,11 +40,12 @@ export default function AdminLayout() {
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
-const sec = (to: string) => SECTIONS.find(s => s.to === to)!
+const sec = (to: string) => SECTIONS.find(s => s.to === to)
 
 /** Tuile d'une rubrique : icône, titre, chiffre clé, état ; toute la tuile mène à la rubrique. */
 function Tile({ to, metric, unit, children }: { to: string; metric?: ReactNode; unit?: string; children?: ReactNode }) {
   const s = sec(to)
+  if (!s) return null
   return (
     <Link to={to} className="adm-tile" style={{ '--tone': s.tone } as CSSProperties}>
       <span className="adm-tile-top">
