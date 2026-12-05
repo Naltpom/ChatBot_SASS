@@ -2691,12 +2691,20 @@ async def upload_part(post_id: int, index: int, request: Request, db: AsyncSessi
     return {"ok": True, "received_bytes": post.received_bytes}
 
 
+# Aucune routine ne recrée un clip de Clip Maker : la personne qui l'a retiré du planning doit pouvoir le reprogrammer.
+_RELEASED_REF_PREFIX = "proto-cut/"
+
+
 async def _check_ref_free(db: AsyncSession, tenant: Tenant, ref: str, post_id: Optional[int] = None) -> None:
-    """409 duplicate_ref si une autre publication active (non annulée) porte déjà cette référence."""
-    # Une publication retirée par une personne (cible `removed_at`) garde sa référence : la routine ne la recrée pas.
+    """409 duplicate_ref si une autre publication non annulée porte déjà cette référence avec une cible non annulée
+    ou retirée par une personne (`removed_at`) ; une référence `proto-cut/…` (clip de Clip Maker) n'est gardée que
+    par une cible non annulée."""
+    # Une publication retirée par une personne garde sa référence : la routine ne la recrée pas.
+    kept = CmTarget.status != T_CANCELLED
+    if not ref.startswith(_RELEASED_REF_PREFIX):
+        kept = or_(kept, CmTarget.removed_at.is_not(None))
     stmt = (select(CmPost.id).join(CmTarget, CmTarget.post_id == CmPost.id).where(
-        tenant.where(CmPost), CmPost.ref == ref, CmPost.status != POST_CANCELLED,
-        or_(CmTarget.status != T_CANCELLED, CmTarget.removed_at.is_not(None))))
+        tenant.where(CmPost), CmPost.ref == ref, CmPost.status != POST_CANCELLED, kept))
     if post_id is not None:
         stmt = stmt.where(CmPost.id != post_id)
     dup = (await db.execute(stmt.limit(1))).scalar_one_or_none()

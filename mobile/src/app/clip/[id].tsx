@@ -1,6 +1,6 @@
 // Page d'un projet de Clip Maker, rafraîchie toutes les 2 s tant qu'un traitement ou un rendu tourne.
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { useCallback, useEffect, useState } from 'react'
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useCallback, useRef, useState } from 'react'
 import { t } from '../../lib/i18n'
 import { IconButton } from '../../ui/kit'
 import { jobPollActive } from '../../core/clip-jobs.ts'
@@ -25,10 +25,17 @@ export default function ClipProject() {
   // que la personne vient de fermer.
   const loadSettings = useCallback(() => getSettings().then(setSettings).catch(() => {}), [])
   const loadAll = useCallback(() => load().then(ok => { if (ok) loadSettings() }), [load, loadSettings])
-  useEffect(() => {
-    if (!open || !id) return
+  // Au retour du planning, l'état de publication des clips a pu changer : chaque retour relit le projet, les réglages
+  // seulement à la première lecture. Après une erreur, seul « Réessayer » relance.
+  const loadedId = useRef('')
+  const errRef = useRef(err)
+  errRef.current = err
+  useFocusEffect(useCallback(() => {
+    if (!open || !id || errRef.current) return
+    if (loadedId.current === id) { load(); return }
+    loadedId.current = id
     loadAll()
-  }, [open, id, loadAll])
+  }, [open, id, load, loadAll]))
   // Après une erreur (vérification annulée comprise), seul « Réessayer » relance : sinon la demande de vérification
   // reviendrait toutes les 2 s.
   usePoll(() => load().then(() => {}), open && !err && jobPollActive(job), 2000)

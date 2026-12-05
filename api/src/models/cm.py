@@ -261,7 +261,8 @@ class CmTarget(Base):
     claimed_at = Column(DateTime, nullable=True)
     published_at = Column(DateTime, nullable=True)
     # Retirée par une personne (« Supprimer » du planning, session et pas jeton de service) : définitif. La routine ne
-    # la recrée pas (POST /posts/{id}/targets saute la plateforme) et sa référence reste prise (_check_ref_free).
+    # la recrée pas (POST /posts/{id}/targets saute la plateforme) et sa référence reste prise, sauf une
+    # référence proto-cut/… (_check_ref_free).
     removed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
