@@ -1,37 +1,57 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commentsView, INBOX, LABELS, mainNav, type MainItem } from './home-nav.ts'
+import { CLIP, clipTab, commentsView, INBOX, LABELS, mainNav, manageNav, type MainItem } from './home-nav.ts'
+import EN from './i18n/en/apps.ts'
 
 const labels = (items: MainItem[]) => items.map(i => i.label)
 /** Barre du bas lue de gauche à droite, « + » compris. */
 const bottom = (n: ReturnType<typeof mainNav>) => [...labels(n.left), ...(n.fab ? ['+'] : []), ...labels(n.right)]
+const all = (n: ReturnType<typeof mainNav>) => [...n.side, ...n.left, ...n.right]
+const KEYWORDS = 'Mots‑clés'
 
-test('maison complète : barres de Content et de Community réunies', () => {
-  for (const flags of [false, true]) {
-    const n = mainNav('both', flags)
-    assert.deepEqual(labels(n.side), ['Planning', 'Stats', 'Commentaires'])
-    assert.deepEqual(bottom(n), ['Planning', 'Stats', '+', 'Commentaires', 'Bibliothèque'])
-  }
-})
-
-test('Content seul : pas de Commentaires, Brouillons dans la barre du bas', () => {
+test('Content : Planning, Stats, Brouillons avec « + », sans Commentaires ni Bibliothèque', () => {
   for (const flags of [false, true]) {
     const n = mainNav('content', flags)
-    assert.deepEqual(labels(n.side), ['Planning', 'Stats'])
-    assert.deepEqual(bottom(n), ['Planning', 'Stats', '+', 'Bibliothèque', 'Brouillons'])
-    assert.ok(![...n.side, ...n.left, ...n.right].some(i => i.to.startsWith('/commentaires')))
+    assert.deepEqual(labels(n.side), ['Planning', 'Stats', 'Brouillons'])
+    assert.deepEqual(bottom(n), ['Planning', 'Stats', '+', 'Brouillons'])
+    assert.ok(!all(n).some(i => i.to.startsWith('/commentaires') || i.to === '/bibliotheque'))
+    assert.deepEqual(n.side.filter(i => i.drafts).map(i => i.label), ['Brouillons'])
+    assert.deepEqual(n.side.filter(i => i.unread), [])
   }
 })
 
-test('Community seul : Boîte, Messages, Mot-clé, et Étiquettes avec les étiquettes', () => {
+test('Community : Boîte, Mots-clés, Messages, et Étiquettes avec les étiquettes ; ni Planning ni Stats', () => {
   const plain = mainNav('community', false)
   assert.equal(plain.fab, false)
-  assert.deepEqual(labels(plain.side), ['Boîte', 'Messages', 'Mot-clé'])
-  assert.deepEqual(bottom(plain), ['Boîte', 'Messages', 'Mot-clé'])
+  assert.deepEqual(labels(plain.side), ['Boîte', KEYWORDS, 'Messages'])
+  assert.deepEqual(bottom(plain), ['Boîte', KEYWORDS, 'Messages'])
   const flagged = mainNav('community', true)
-  assert.deepEqual(labels(flagged.side), ['Boîte', 'Messages', 'Mot-clé', 'Étiquettes'])
-  assert.deepEqual(bottom(flagged), ['Boîte', 'Messages', 'Mot-clé', 'Étiquettes'])
+  assert.deepEqual(labels(flagged.side), ['Boîte', KEYWORDS, 'Messages', 'Étiquettes'])
+  assert.deepEqual(bottom(flagged), ['Boîte', KEYWORDS, 'Messages', 'Étiquettes'])
   assert.deepEqual(flagged.side.filter(i => i.unread).map(i => i.label), ['Boîte'])
+  assert.ok(!all(flagged).some(i => i.to === '/planning' || i.to === '/stats' || i.drafts))
+})
+
+test('Clip : Nouveau, Projets, Réglages sur /admin/proto-cut, sans « + »', () => {
+  for (const flags of [false, true]) {
+    const n = mainNav('clip', flags)
+    assert.equal(n.fab, false)
+    assert.deepEqual(labels(n.side), ['Nouveau', 'Projets', 'Réglages'])
+    assert.deepEqual(bottom(n), ['Nouveau', 'Projets', 'Réglages'])
+    assert.deepEqual(n.side.map(i => i.to),
+      ['/admin/proto-cut', '/admin/proto-cut?onglet=projets', '/admin/proto-cut?onglet=reglages'])
+  }
+})
+
+test('Chain : Automatisations seulement', () => {
+  const n = mainNav('chain', false)
+  assert.equal(n.fab, false)
+  assert.deepEqual(n.side.map(i => [i.label, i.to]), [['Automatisations', '/chain']])
+  assert.ok(n.side[0].on('/chain/12', ''))
+})
+
+test('maison complète passée par homeMode : menu de Content', () => {
+  assert.deepEqual(mainNav('both', true), mainNav('content', true))
 })
 
 test('vue de /commentaires lue dans ?vue=', () => {
@@ -42,20 +62,48 @@ test('vue de /commentaires lue dans ?vue=', () => {
   assert.equal(commentsView('?filtre=x&vue=keyword'), 'keyword')
 })
 
+test('rubrique de Clip lue dans ?onglet=', () => {
+  assert.equal(clipTab(''), 'nouveau')
+  assert.equal(clipTab('?onglet=projets'), 'projets')
+  assert.equal(clipTab('?onglet=reglages'), 'reglages')
+  assert.equal(clipTab('?onglet=autre'), 'nouveau')
+  assert.equal(clipTab('?x=1&onglet=projets'), 'projets')
+})
+
 test('une seule entrée de Community active par vue, aucune sur Étiquettes', () => {
   const items = [...INBOX, LABELS]
-  const active = (path: string, search: string) => items.filter(i => i.on(path, commentsView(search))).map(i => i.label)
+  const active = (path: string, search: string) => items.filter(i => i.on(path, search)).map(i => i.label)
   assert.deepEqual(active('/commentaires', ''), ['Boîte'])
   assert.deepEqual(active('/commentaires', '?vue=messages'), ['Messages'])
-  assert.deepEqual(active('/commentaires', '?vue=keyword'), ['Mot-clé'])
+  assert.deepEqual(active('/commentaires', '?vue=keyword'), [KEYWORDS])
   assert.deepEqual(active('/commentaires/etiquettes', ''), ['Étiquettes'])
-  assert.deepEqual(INBOX.filter(i => i.on('/commentaires/etiquettes', 'todo')), [])
+  assert.deepEqual(INBOX.filter(i => i.on('/commentaires/etiquettes', '')), [])
   assert.deepEqual(active('/planning', ''), [])
 })
 
-test('maison complète : Commentaires actif sur toutes ses vues et ses étiquettes', () => {
-  const comments = mainNav('both', true).side.find(i => i.to === '/commentaires')!
-  for (const search of ['', '?vue=messages', '?vue=keyword']) assert.ok(comments.on('/commentaires', commentsView(search)))
-  assert.ok(comments.on('/commentaires/etiquettes', 'todo'))
-  assert.ok(!comments.on('/planning', 'todo'))
+test('une seule rubrique de Clip active ; un projet ouvert allume Projets', () => {
+  const active = (path: string, search: string) => CLIP.filter(i => i.on(path, search)).map(i => i.label)
+  assert.deepEqual(active('/admin/proto-cut', ''), ['Nouveau'])
+  assert.deepEqual(active('/admin/proto-cut', '?onglet=projets'), ['Projets'])
+  assert.deepEqual(active('/admin/proto-cut', '?onglet=reglages'), ['Réglages'])
+  assert.deepEqual(active('/admin/proto-cut/42', ''), ['Projets'])
+  assert.deepEqual(active('/admin/utilisateurs', ''), [])
+})
+
+test('Brouillons actif sur la liste et sur un brouillon ouvert', () => {
+  const drafts = mainNav('content', false).side.find(i => i.drafts)!
+  assert.ok(drafts.on('/brouillons', ''))
+  assert.ok(drafts.on('/brouillon/7', ''))
+  assert.ok(!drafts.on('/planning', ''))
+})
+
+test('« Gérer » : jamais Brouillons, Bibliothèque seulement avec Content', () => {
+  const items = [{ to: '/comptes' }, { to: '/partage' }, { to: '/bibliotheque' }, { to: '/brouillons' }]
+  assert.deepEqual(manageNav(items, true).map(i => i.to), ['/comptes', '/partage', '/bibliotheque'])
+  assert.deepEqual(manageNav(items, false).map(i => i.to), ['/comptes', '/partage'])
+})
+
+test('libellés propres aux menus des apps traduits', () => {
+  assert.equal(EN[KEYWORDS], 'Keywords')
+  assert.equal(EN['Projets'], 'Projects')
 })
