@@ -92,6 +92,7 @@ from src.services import cm_features
 from src.services import memberships
 from src.services import cm_debug
 from src.services import cm_diffusion
+from src.services import cm_events
 from src.services import cm_archive
 from src.services import cm_storage
 from src.services import cm_paging as paging
@@ -2372,6 +2373,8 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
                        options=options, status=T_DRAFT if draft else T_SCHEDULED)
         db.add(row)
         targets.append(row)
+        if not draft:
+            cm_events.emit_target(row, "scheduled")
     # Brouillon automatique de cette vidéo : utilisé.
     from sqlalchemy import update as sa_update
     from src.models.cm import CmProposal
@@ -2526,6 +2529,8 @@ async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str,
                        options=options, status=T_DRAFT if draft else T_SCHEDULED)
         db.add(row)
         targets.append(row)
+        if not draft:
+            cm_events.emit_target(row, "scheduled")
     await db.commit()
     if not draft:
         await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
@@ -2864,6 +2869,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
         if post.draft_at is not None:         # brouillon : rien ne part (page Brouillons)
             continue
         t.status = T_SCHEDULED
+        cm_events.emit_target(t, "scheduled")
         if t.scheduled_at <= now:
             t.scheduled_at = now
             due.append(t.id)
@@ -3209,6 +3215,7 @@ async def delete_post(post_id: int, request: Request, only_targets: Optional[str
         if t.status in T_EDITABLE and cm_access.can_edit_account(tenant, t.platform, t.account_id) \
                 and (only is None or t.id in only):
             t.status = T_CANCELLED
+            cm_events.emit_target(t, "cancelled")
             if person:
                 t.removed_at = t.removed_at or utcnow()
     deleted = all(t.status in T_FINAL for t in targets)
@@ -3368,6 +3375,7 @@ async def cancel_target(target_id: int, request: Request, db: AsyncSession = Dep
     if t.status not in CANCELLABLE:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie : elle ne peut plus être annulée.")
     t.status = T_CANCELLED
+    cm_events.emit_target(t, "cancelled")
     if _bearer(request) is None:
         t.removed_at = t.removed_at or utcnow()
     await db.commit()
@@ -3491,6 +3499,7 @@ async def resend_draft(target_id: int, db: AsyncSession = Depends(get_db), user:
     t.status, t.scheduled_at = T_SCHEDULED, utcnow()
     t.fail_reason = t.error_message = t.notice = None
     t.tiktok_post_id, t.attempts = None, 0
+    cm_events.emit_target(t, "scheduled")
     await db.commit()
     cm_jobs.launch(t.id)
     _, names = await _tenant_index(db, tenant)
@@ -3813,6 +3822,7 @@ async def routine_done(target_id: int, body: RoutineDoneIn, db: AsyncSession = D
     t.external_id = body.external_id or (body.url.rstrip("/").rsplit("/", 1)[-1] if body.url else None)
     t.published_at = cm.to_utc_naive(body.published_at) or utcnow()
     t.status = T_PUBLISHED
+    cm_events.emit_target(t, "published", url=t.url, external_id=t.external_id)
     if t.external_id:
         await cm.upsert_video(db, "instagram", acc.id, t.external_id, target_id=t.id, url=t.url,
                               title=(t.options or {}).get("caption") or post.title, published_at=t.published_at,

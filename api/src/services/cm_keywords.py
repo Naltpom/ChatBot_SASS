@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmKeywordRule, CmKeywordSend, InstagramAccount
+from src.services import cm_events
 from src.services import cm_inbox as inbox
 from src.services import cm_references as refs_svc
 from src.services import cm_service as cm
@@ -855,6 +856,10 @@ async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: Instag
     row = await db.get(CmKeywordSend, send_id)
     if row is not None:
         row.error, row.first_contact = err, first
+        if err is None:
+            await cm_events.emit(db, "community.keyword.sent", drawer=c, subject=("comment", row.comment_id),
+                                 data={"rule_id": row.rule_id, "platform": row.platform, "account_id": row.account_id},
+                                 dedup=f"keyword:{send_id}:sent")
     await db.commit()
     return err
 

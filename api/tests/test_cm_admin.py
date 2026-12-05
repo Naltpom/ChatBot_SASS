@@ -586,3 +586,68 @@ async def test_features_decide_user_then_default_then_auto(db_app):
         # Réglage global « activé pour tous » : vaut aussi quand la personne est inconnue (tiroir sans propriétaire).
         await c.put("/api/cm/admin/features/flags", json={"default": True})
     assert await cm_features.has(db, None, "flags") and await cm_flags.user_open(db, listed)
+
+
+async def test_bricks_are_dynamic_features_listed_apart(db_app):
+    from src.models.cm_admin import CmFeatureDefault
+    from src.services import cm_features
+    db = db_app
+    boss = await _user(db, "boss@t.dev", superadmin=True)
+    anna = await _user(db, "anna@t.dev")
+    await db.commit()
+    key = "brick.content.post.publish"
+    socle = {f.key for f in cm_features.REGISTRY}
+    assert await cm_features.has(db, boss, key) and not await cm_features.has(db, anna, key)
+    async with _client(boss) as c:
+        body = (await c.get("/api/cm/admin/features")).json()
+        assert [f["key"] for f in body["features"]] == [f.key for f in cm_features.REGISTRY]
+        assert all(set(f) == {"key", "label", "description", "auto", "default", "users_on", "users_off"}
+                   for f in body["features"])
+        brick = next(f for f in body["bricks"] if f["key"] == key)
+        assert (brick["group"], brick["label"], brick["label_en"], brick["default"]) == (
+            "content", "Publier", "Publish", None)
+        assert (brick["description"], brick["description_en"]) == ("Publier sur …", "Publish on …")
+        assert not any("{" in f["description"] or "{" in (f["description_en"] or "") for f in body["bricks"])
+        width = CmFeatureDefault.key.type.length
+        assert all(f["key"].startswith("brick.") and len(f["key"]) <= width for f in body["bricks"])
+
+        r = await c.put(f"/api/cm/admin/features/{key}", json={"default": False})
+        assert r.status_code == 200 and r.json()["default"] is False and r.json()["group"] == "content"
+        assert not await cm_features.has(db, boss, key)
+        rows = (await c.get("/api/cm/admin/users", params={"q": "t.dev"})).json()
+        assert next(f for f in rows["bricks"] if f["key"] == key)["default"] is False
+        assert all(set(u["features"]) == socle for u in rows["items"])
+
+        r = await c.put(f"/api/cm/admin/features/{key}", json={"default": None})
+        assert r.status_code == 200 and r.json()["default"] is None
+        assert await cm_features.has(db, boss, key) and not await cm_features.has(db, anna, key)
+        r = await c.put("/api/cm/admin/features/brick.content.post.nope", json={"default": False})
+        assert r.status_code == 404
+
+        unknown = await c.put(f"/api/cm/admin/users/{anna.id}/features/nope", json={"enabled": True})
+        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/{key}", json={"enabled": True})
+        assert r.status_code == unknown.status_code == 404 and r.json() == unknown.json()
+        assert not await cm_features.has(db, anna, key)
+
+
+async def test_failing_brick_producer_leaves_features_and_config_intact(db_app, monkeypatch, caplog):
+    from src.services import cm_bricks, cm_features
+
+    def broken():
+        raise RuntimeError("registre externe injoignable")
+
+    db = db_app
+    boss = await _user(db, "boss@t.dev", superadmin=True)
+    await db.commit()
+    async with _client(boss) as c:
+        before = (await c.get("/api/cm/config")).json()
+    states = await cm_features.states_for(db, [boss])
+    monkeypatch.setattr(cm_bricks, "_PRODUCERS", [*cm_bricks._PRODUCERS, broken])
+    assert await cm_features.states_for(db, [boss]) == states
+    assert await cm_features.has(db, boss, "brick.content.post.publish")
+    async with _client(boss) as c:
+        r = await c.get("/api/cm/config")
+        assert r.status_code == 200 and r.json()["features"] == before["features"]
+        assert r.json()["apps"] == before["apps"]
+        assert (await c.get("/api/cm/admin/features")).status_code == 200
+    assert "registre externe injoignable" in caplog.text
