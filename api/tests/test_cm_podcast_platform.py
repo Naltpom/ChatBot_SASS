@@ -1,7 +1,7 @@
 """Plateforme « podcast » du registre : l'émission est un compte (GET /accounts, slug podcast:@<slug>), une cible
 podcast d'une publication vidéo devient un épisode du flux à son heure (PUBLISHING puis PUBLISHED, external_id = guid),
-relance sur le même épisode, options validées en français, natures refusées, toujours programmée (Diffusion).
-Vraie base jetable, vrai ffmpeg."""
+relance sur le même épisode, options validées en français, natures refusées, toujours programmée (Diffusion) ; GET
+/config, planning, vidéos et statistiques par les chemins communs. Vraie base jetable, vrai ffmpeg."""
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -178,7 +178,10 @@ async def test_podcast_bad_option_400_french(env, tmp_path):
     cases = [({"episode_number": 0}, "Podcast : le numéro d'épisode est un nombre entier de 1 à 100 000."),
              ({"season_number": "deux"}, "Podcast : le numéro de saison est un nombre entier de 1 à 100 000."),
              ({"episode_type": "teaser"}, "Podcast : type d'épisode inconnu (full, trailer ou bonus)."),
-             ({"title": "x" * 300}, "Podcast : titre de l'épisode trop long (255 caractères au plus).")]
+             ({"title": "x" * 300}, "Podcast : titre de l'épisode trop long (255 caractères au plus)."),
+             ({"title": 12}, "Podcast : le titre de l'épisode est un texte."),
+             ({"description": ["a"]}, "Podcast : la description de l'épisode est un texte."),
+             ({"explicit": "oui"}, "Podcast : « explicit » vaut true, false ou null.")]
     for options, message in cases:
         r = await svc.post("/api/cm/posts", json={**body, "targets": [_podcast(options=options)]})
         assert r.status_code == 400 and r.json()["detail"] == message, r.text
@@ -376,3 +379,90 @@ async def test_podcast_always_scheduled(env, tmp_path):
     await db.refresh(t)
     assert t.status == "PUBLISHING" and len(started) == 1
     assert "podcast" not in (await _client(owner).get("/api/cm/config")).json()["manual_platforms"]
+
+
+async def test_config_announces_podcast(env):
+    db, _started, _launched = env
+    cfg = (await _client(await _user(db, "owner@t.dev")).get("/api/cm/config")).json()
+    assert cfg["podcast"] is True and "podcast" in cfg["post_kinds"]["video"] and cfg["post_kinds"]["audio"] == ["podcast"]
+    assert "podcast" not in cfg["post_kinds"] and "podcasts" not in cfg["features"]
+    assert cfg["stats_metrics"]["podcast"] == ["views"]
+
+
+async def test_calendar_has_target_then_episode_items(env, tmp_path):
+    db, started, _launched = env
+    owner = await _user(db, "owner@t.dev")
+    show = await _show(owner)
+    ig = InstagramAccount(owner_user_id=owner, connected_by_user_id=owner, mode="routine", username="kiwi.signal")
+    db.add(ig)
+    await db.commit()
+    site = _client(owner)
+    gid = (await site.post("/api/cm/groups", json={"name": "Contes", "accounts": [
+        {"platform": "podcast", "account_id": show["id"]}]})).json()["id"]
+    later = (utcnow() + timedelta(hours=2)).replace(microsecond=0).isoformat() + "Z"
+    out = await _post(_client(token=SERVICE), _video(tmp_path, "v.mp4"), [_podcast(scheduled_at=later)])
+    t = await _target(db, out["id"])
+
+    async def items(query: str = "") -> list[dict]:
+        cal = (await site.get(f"/api/cm/calendar{query}")).json()
+        assert "extras" not in cal
+        return [i for i in cal["items"] if i["platform"] == "podcast"]
+    for query in ("", f"?group_id={gid}", f"?account=podcast:{show['id']}"):
+        assert [(i["kind"], i["id"], i["status"]) for i in await items(query)] == [("target", t.id, "SCHEDULED")]
+    assert await items(f"?account=instagram:{ig.id}") == []
+    t.scheduled_at = utcnow() - timedelta(minutes=1)
+    await db.commit()
+    ep = await _publish(db, started, t)
+    for query in ("", f"?group_id={gid}", f"?account=podcast:{show['id']}"):
+        got = await items(query)
+        assert [(i["kind"], i["external_id"], i["account_id"]) for i in got] == [("video", ep.guid, show["id"])]
+
+
+async def test_videos_and_stats_list_episode_as_podcast_row(env, tmp_path):
+    db, started, _launched = env
+    owner = await _user(db, "owner@t.dev")
+    show = await _show(owner)
+    site = _client(owner)
+    out = await _post(_client(token=SERVICE), _video(tmp_path, "v.mp4"), [_podcast()])
+    ep = await _publish(db, started, await _target(db, out["id"]))
+    for ua in (APPLE_UA, "Spotify/8.9.10 iOS/17.4 (iPhone15,2)", "Googlebot/2.1"):
+        await _client(ua=ua).get(f"/podcast/contes-d-automne/{ep.guid}.mp3")
+    acc = await db.get(platforms.get("podcast").model, show["id"])
+    await cm.sync_account(db, "podcast", acc)
+    videos = (await site.get("/api/cm/videos?platform=podcast")).json()
+    assert [(v["external_id"], v["views"], v["via_chapote"]) for v in videos] == [(ep.guid, 2, True)]
+    stats = (await site.get("/api/cm/stats")).json()
+    assert [(p["platform"], p["views"], p["posts"], p["metrics"]) for p in stats["platforms"]] == [
+        ("podcast", 2, 1, ["views"])]
+    assert stats["metrics"]["podcast"] == ["views"]
+    # Retiré du flux : plus de ligne, et le total de l'émission ne compte plus ses écoutes.
+    assert (await site.delete(f"/api/cm/podcasts/episodes/{ep.id}")).status_code == 200
+    assert (await site.get("/api/cm/videos?platform=podcast")).json() == []
+    row = await cm.sync_account(db, "podcast", await db.get(platforms.get("podcast").model, show["id"]))
+    assert (row.views, row.videos) == (0, 0) and (await site.get("/api/cm/videos")).json() == []
+    assert [i for i in (await site.get("/api/cm/calendar")).json()["items"] if i["platform"] == "podcast"] == []
+
+
+async def test_unpublished_episode_keeps_its_row_out_of_the_total(env, tmp_path):
+    db, started, _launched = env
+    owner = await _user(db, "owner@t.dev")
+    show = await _show(owner)
+    site = _client(owner)
+    out = await _post(_client(token=SERVICE), _video(tmp_path, "v.mp4"), [_podcast()])
+    ep = await _publish(db, started, await _target(db, out["id"]))
+    await _client(ua=APPLE_UA).get(f"/podcast/contes-d-automne/{ep.guid}.mp3")
+    acc = await db.get(platforms.get("podcast").model, show["id"])
+    row = await cm.sync_account(db, "podcast", acc)
+    assert (row.views, row.videos) == (1, 1)
+    r = await site.patch(f"/api/cm/podcasts/episodes/{ep.id}", json={"publish_at": None})
+    assert r.status_code == 200 and r.json()["in_feed"] is False
+    row = await cm.sync_account(db, "podcast", acc)
+    assert (row.views, row.videos) == (0, 0)
+    kept = (await db.execute(select(CmVideo).where(CmVideo.platform == "podcast"))).scalars().all()
+    assert [(v.external_id, v.views) for v in kept] == [(ep.guid, 1)]
+
+
+async def test_drive_archive_extension_follows_the_media_type():
+    from src.services import cm_archive
+    assert [cm_archive.media_ext(m) for m in ("audio/mpeg", "audio/x-m4a", "video/quicktime", "video/mp4", None)] == [
+        "mp3", "m4a", "mov", "mp4", "mp4"]

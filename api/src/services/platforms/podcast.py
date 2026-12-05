@@ -1,7 +1,8 @@
 """Adaptateur Podcast : le compte est une émission (CmPodcastShow) dont cm sert lui-même le flux RSS.
 
-Connexion par formulaire (POST /api/cm/podcasts), sans OAuth ni jeton. Une cible « podcast » d'une publication vidéo
-devient, à son heure, un épisode de l'émission : son tiré de la vidéo du post, textes des options de la cible (repli :
+Connexion par formulaire (POST /api/cm/podcasts), sans OAuth ni jeton ; déconnexion et reconnexion par
+routers/cm_podcast.py. Une cible « podcast » d'une publication vidéo ou audio devient, à son heure, un épisode de
+l'émission : son tiré de la vidéo du post, ou son MP3 / M4A gardé tel quel, textes des options de la cible (repli :
 titre et légende du post). L'épisode entre dans le flux dès que son son est prêt (services/cm_podcast.py) ; le suivi
 passe alors la cible en PUBLISHED. Chiffres : écoutes comptées par cm (services/cm_podcast_stats.py), rangées dans
 `views`. Ni boîte de réception, ni messages privés, ni mots-clés.
@@ -10,10 +11,10 @@ cm_jobs et cm_service sont importés dans les fonctions (cycles d'import).
 """
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 
 from src.core.time import utcnow
-from src.models.cm import T_FAILED, T_PUBLISHED, T_PUBLISHING
+from src.models.cm import T_FAILED, T_PUBLISHED, T_PUBLISHING, T_SCHEDULED, CmVideo
 from src.models.cm_podcast import CmPodcastEpisode, CmPodcastShow
 from src.services import cm_podcast as pod
 from src.services import cm_podcast_stats as listens
@@ -40,8 +41,10 @@ def _number(value, message: str) -> Optional[int]:
     return value
 
 
-def _text(value, fallback: str, maximum: int, too_long: str) -> str:
-    text = str(value).strip() if value is not None else ""
+def _text(value, fallback: str, maximum: int, too_long: str, not_text: str) -> str:
+    if value is not None and not isinstance(value, str):
+        raise bad(not_text)
+    text = (value or "").strip()
     if not text:
         return fallback.strip()[:maximum].strip()
     if len(text) > maximum:
@@ -58,7 +61,7 @@ class Adapter(PlatformAdapter):
     name_cols = ("title", "slug")
     model = CmPodcastShow
     service = pod
-    kinds = ("video",)
+    kinds = ("video", "audio")
     error_name = "PodcastError"
     stats_metrics = ("views",)
     manual_switch = False
@@ -93,17 +96,21 @@ class Adapter(PlatformAdapter):
         if episode_type not in pod.EPISODE_TYPES:
             raise bad("Podcast : type d'épisode inconnu (full, trailer ou bonus).")
         explicit = o.get("explicit")
+        if explicit is not None and not isinstance(explicit, bool):
+            raise bad("Podcast : « explicit » vaut true, false ou null.")
         too_long = f"Podcast : description de l'épisode trop longue ({pod.DESCRIPTION_MAX} caractères au plus)."
         return {
             "title": _text(o.get("title"), post_title or "", pod.TITLE_MAX,
-                           f"Podcast : titre de l'épisode trop long ({pod.TITLE_MAX} caractères au plus)."),
-            "description": _text(o.get("description"), post_caption or post_title or "", pod.DESCRIPTION_MAX, too_long),
+                           f"Podcast : titre de l'épisode trop long ({pod.TITLE_MAX} caractères au plus).",
+                           "Podcast : le titre de l'épisode est un texte."),
+            "description": _text(o.get("description"), post_caption or post_title or "", pod.DESCRIPTION_MAX, too_long,
+                                 "Podcast : la description de l'épisode est un texte."),
             "episode_number": _number(o.get("episode_number"),
                                       "Podcast : le numéro d'épisode est un nombre entier de 1 à 100 000."),
             "season_number": _number(o.get("season_number"),
                                      "Podcast : le numéro de saison est un nombre entier de 1 à 100 000."),
             "episode_type": episode_type,
-            "explicit": None if explicit is None else bool(explicit),
+            "explicit": explicit,
         }
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
@@ -129,10 +136,14 @@ class Adapter(PlatformAdapter):
             pod.start_processing(ep.id)
 
     async def follow(self, db, t, post, now) -> None:
+        """Son prêt : PUBLISHED. Préparation interrompue (redémarrage) : la cible repart à l'envoi, qui re-prépare le
+        même épisode, tant qu'il reste des essais ; ensuite, ou sur une autre erreur : FAILED avec son message."""
         from src.services import cm_jobs
         ep = await pod.episode_of_target(db, t.id)
         status, code, message = pod.target_state(ep, now)
-        if status == T_FAILED:
+        if code == pod.INTERRUPTED and (t.attempts or 0) < cm_jobs.MAX_ATTEMPTS:
+            t.status = T_SCHEDULED
+        elif status == T_FAILED:
             cm_jobs.fail_target(t, code, message)
         elif status == T_PUBLISHED:
             show = await db.get(CmPodcastShow, ep.show_id)
@@ -143,19 +154,25 @@ class Adapter(PlatformAdapter):
 
     # ---- Statistiques ------------------------------------------------------------------------------------
     async def sync_stats(self, db, acc, full: bool = False):
-        """Écoutes comptées : `views` de chaque épisode du flux et total de l'émission (`full` sans effet)."""
+        """Écoutes comptées : `views` de chaque épisode du flux et total de l'émission (`full` sans effet). Un épisode
+        retiré du flux perd sa ligne, comme une vidéo supprimée ; un épisode dépublié garde la sienne et son
+        historique, sans compter dans le total."""
         from src.services import cm_service as cm
         counted = await listens.listens_by_episode(db, acc.id)
         now = utcnow()
-        episodes = (await db.execute(select(CmPodcastEpisode).where(
-            CmPodcastEpisode.show_id == acc.id, CmPodcastEpisode.deleted_at.is_(None)))).scalars().all()
-        published = [ep for ep in episodes if pod.in_feed(ep, now)]
+        episodes = (await db.execute(select(CmPodcastEpisode).where(CmPodcastEpisode.show_id == acc.id))).scalars().all()
+        published = [ep for ep in episodes if ep.deleted_at is None and pod.in_feed(ep, now)]
+        withdrawn = [ep.guid for ep in episodes if ep.deleted_at is not None]
         url = public_url(acc)
+        if withdrawn:
+            await db.execute(delete(CmVideo).where(CmVideo.platform == self.name, CmVideo.account_id == acc.id,
+                                                   CmVideo.external_id.in_(withdrawn)))
         for ep in published:
             await cm.upsert_video(db, self.name, acc.id, ep.guid, title=ep.title, url=url,
                                   thumbnail_url=pod.episode_image_url(acc, ep) or pod.show_image_url(acc),
                                   published_at=ep.publish_at, duration_sec=ep.duration_sec, views=counted.get(ep.id, 0))
-        row = await cm.save_snapshot(db, self.name, acc.id, views=sum(counted.values()), videos=len(published))
+        row = await cm.save_snapshot(db, self.name, acc.id, views=sum(counted.get(ep.id, 0) for ep in published),
+                                     videos=len(published))
         await db.commit()
         return row
 
@@ -171,6 +188,17 @@ class Adapter(PlatformAdapter):
     # ---- Divers ------------------------------------------------------------------------------------------
     def own_ids(self, acc) -> tuple[set, set]:
         return set(), set()
+
+    async def hosted_files(self, db, acc) -> list[str]:
+        return await pod.show_files(db, acc)
+
+    def remove_hosted(self, acc_id: int, paths: list[str]) -> None:
+        pod.remove_files(acc_id, paths)
+
+    async def hosted_counts(self, db, acc) -> dict[str, int]:
+        episodes = (await db.execute(select(func.count()).select_from(CmPodcastEpisode).where(
+            CmPodcastEpisode.show_id == acc.id, CmPodcastEpisode.deleted_at.is_(None)))).scalar() or 0
+        return {"episodes": episodes, "files": len(await pod.show_files(db, acc))}
 
     def assistant_draft_options(self, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
         return {k: o[k] for k in ("title", "description", "episode_number", "season_number", "episode_type") if k in o}

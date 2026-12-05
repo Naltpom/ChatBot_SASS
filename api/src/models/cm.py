@@ -64,7 +64,9 @@ POST_KIND_CAROUSEL = "carousel"
 # Story (Instagram, Page Facebook) : une photo, ou une vidéo de 3 à 60 s ; visible 24 h, sans légende ni sticker par
 # l'API.
 POST_KIND_STORY = "story"
-POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL, POST_KIND_STORY)
+# Son seul (MP3 ou M4A) : un épisode de podcast, gardé tel quel.
+POST_KIND_AUDIO = "audio"
+POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL, POST_KIND_STORY, POST_KIND_AUDIO)
 # Plateformes qui acceptent chaque nature de publication (les autres : vidéo seulement).
 # Littéral gardé (même raison que PLATFORMS) ; égalité avec platforms.kind_platforms() vérifiée par les tests.
 KIND_PLATFORMS = {
@@ -73,6 +75,7 @@ KIND_PLATFORMS = {
     POST_KIND_TEXT: ("threads", "facebook"),
     POST_KIND_CAROUSEL: ("instagram", "threads", "facebook"),
     POST_KIND_STORY: ("instagram", "facebook"),
+    POST_KIND_AUDIO: ("podcast",),
 }
 
 # Cible : DRAFT (vidéo pas encore reçue), SCHEDULED (attend son heure),

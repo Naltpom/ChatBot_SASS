@@ -19,7 +19,7 @@ API_DIR = Path(__file__).resolve().parents[1]
 MIG_DB = os.getenv("TEST_MIGRATION_DB_NAME", "chatbot_saas_mig_podcast")
 BEFORE, AFTER = "c1a0de5e5542", "c1a0de5e5544"
 NEW_COLUMNS = {("cm_podcast_shows", "revoked_at"), ("cm_podcast_shows", "needs_reconnect"),
-               ("cm_podcast_episodes", "target_id")}
+               ("cm_podcast_episodes", "target_id"), ("cm_mobile_devices", "platforms")}
 
 SHOWS = ("SELECT id, slug, guid, title, owner_user_id, image_path, image_mime, image_at, listings "
          "FROM cm_podcast_shows ORDER BY id")
@@ -70,7 +70,7 @@ async def _snapshot() -> dict:
         downloads = [dict(r) for r in await conn.fetch(DOWNLOADS)]
         cols = {(r["table_name"], r["column_name"]) for r in await conn.fetch(
             "SELECT table_name, column_name FROM information_schema.columns "
-            "WHERE table_name IN ('cm_podcast_shows', 'cm_podcast_episodes')")}
+            "WHERE table_name IN ('cm_podcast_shows', 'cm_podcast_episodes', 'cm_mobile_devices')")}
     finally:
         await conn.close()
     by_show = {s["id"]: s for s in shows}
@@ -106,6 +106,8 @@ async def _seed() -> None:
             await conn.execute("INSERT INTO cm_podcast_downloads (episode_id, show_id, at, day, visitor, client) "
                                "VALUES ($1, $2, $3, $4, $5, $6)", ep, sid, at, date(2027, 1, 20), "f" * 64, client)
         await conn.execute("INSERT INTO cm_podcast_salts (day, salt) VALUES ($1, $2)", date(2027, 1, 20), "a" * 64)
+        await conn.execute("INSERT INTO cm_mobile_devices (user_id, token_hash, platform, enabled, created_at) "
+                           "VALUES ($1, $2, 'ios', true, $3)", uid, "e" * 64, at)
     finally:
         await conn.close()
 
@@ -132,6 +134,7 @@ async def test_migration_podcast_platform_up_down_keeps_data():
         try:
             assert await conn.fetchval("SELECT bool_and(NOT needs_reconnect AND revoked_at IS NULL) FROM cm_podcast_shows")
             assert await conn.fetchval("SELECT count(*) FROM cm_podcast_episodes WHERE target_id IS NOT NULL") == 0
+            assert await conn.fetchval("SELECT count(*) FROM cm_mobile_devices WHERE platforms IS NULL") == 1
         finally:
             await conn.close()
 

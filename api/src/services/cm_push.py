@@ -2,14 +2,15 @@
 navigateurs (Web Push) et e-mails des alertes importantes.
 
 Lit ce qui vient de se passer (15 dernières minutes) sans toucher au code de publication :
-- cible passée `PUBLISHED` → « Vidéo publiée » ; `FAILED` → « Échec de publication » ;
+- cible passée `PUBLISHED` → « Vidéo publiée » (podcast : « Épisode publié ») ; `FAILED` → « Échec de publication » ;
   `INBOX` → « À terminer dans TikTok » ;
 - commentaires `new` arrivés → « N nouveaux commentaires » (un message par téléphone) ;
 - brouillons préparés depuis le Drive → « Nouvelles vidéos à valider » ;
 - stockage Drive à 90 % / 100 %, compte à reconnecter, nouvelles permissions à accorder.
 Chaque événement est réservé dans `cm_push_events` (clé unique) avant l'envoi : jamais deux fois.
 Destinataires : les personnes qui voient le compte (son propriétaire, et les personnes à qui un groupe qui le
-contient est partagé, selon leur périmètre cm).
+contient est partagé, selon leur périmètre cm). Un téléphone ne reçoit rien d'une plateforme que son app ne sait pas
+afficher (CmMobileDevice.platforms, services/cm_clients.py).
 
 Types et règles : services/cm_notif_catalog.py ; réglages de chaque personne (les mêmes sur tous ses
 appareils, exceptions par compte) : services/cm_notif_prefs.py. La cloche reçoit tout (une ligne
@@ -39,7 +40,7 @@ from src.models.cm import T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, CmComment, C
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.services import cm_notif_catalog as catalog
-from src.services import cm_notif_email, cm_notif_prefs, platforms, web_push
+from src.services import cm_clients, cm_notif_email, cm_notif_prefs, platforms, web_push
 from src.models.user import Membership, User
 from src.services.rate_limit import SingleUseTokens
 
@@ -381,6 +382,8 @@ class _Fanout:
                 prefs = person.prefs
                 if e["phone"] and not (t.quiet_when_on_site and person.on_site(now)) and prefs.wants(key, "phone", *where):
                     for d in self.by_user.get(uid, []):
+                        if e["platform"] and not cm_clients.knows(d.platforms, e["platform"]):
+                            continue           # app qui ne sait pas afficher cette plateforme : écran vide à l'ouverture
                         title, body = text(i, e, person.lang(d.locale))
                         self.mobile.append({"to": d.push_token, "title": title, "body": body, "data": e["data"],
                                             "sound": "default", "_device": d.id})
@@ -401,9 +404,12 @@ class _Fanout:
             if not mine or person.on_site(now):
                 continue
             for d in self.by_user.get(uid, []):
-                title, body = _comments_text(mine, person.lang(d.locale))
+                known = [c for c in mine if cm_clients.knows(d.platforms, c.platform)]
+                if not known:
+                    continue
+                title, body = _comments_text(known, person.lang(d.locale))
                 self.mobile.append({"to": d.push_token, "title": title, "body": body,
-                                    "data": {"type": "comment", "comment_id": mine[0].id}, "sound": "default",
+                                    "data": {"type": "comment", "comment_id": known[0].id}, "sound": "default",
                                     "_device": d.id})
         for uid, items in self.bell_comments.items():
             person = people[uid]
@@ -456,7 +462,12 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
             if video_id:
                 bell_data["video_id"] = video_id
         common = dict(key=key, phone=phone, bell=bell, platform=t.platform, account_id=t.account_id, tag=f"{kind}-{t.id}")
-        if key == "published" and post.rights in ("protected", "unknown"):
+        if key == "published" and t.platform == "podcast":
+            # Un épisode n'est pas une vidéo : il entre dans le flux, que les applis de podcast relèvent d'elles-mêmes.
+            fan.add(uids, title="Épisode publié",
+                    body=lambda lang, title=title: _colon(title, _t("dans le flux du podcast", lang), lang),
+                    data={**data, "url": t.url}, bell_data={**bell_data, "url": t.url}, **common)
+        elif key == "published" and post.rights in ("protected", "unknown"):
             # Œuvre protégée (ou droits inconnus) : publiée, mais à surveiller (réclamations de droits d'auteur).
             extra = {"url": t.url, "rights": post.rights}
             fan.add(uids, title="⚠️ Œuvre protégée publiée",

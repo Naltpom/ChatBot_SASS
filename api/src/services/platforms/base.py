@@ -1,4 +1,5 @@
-"""Interface commune des plateformes branchées sur Chapote CM (TikTok, YouTube, Instagram, Threads, Pages Facebook).
+"""Interface commune des plateformes branchées sur Chapote CM (TikTok, YouTube, Instagram, Threads, Pages Facebook,
+Podcast).
 
 Chaque plateforme fournit UN adaptateur (sous-classe de `PlatformAdapter`, un module par plateforme dans ce paquet).
 Le code générique (cm_service, cm_jobs, cm_inbox, routeurs…) ne teste plus `platform == "…"` : il demande à
@@ -166,7 +167,7 @@ def meta_fail(platform: str, acc_id: int, e) -> Exception:
 # --------------------------------------------------------------------------
 
 # Natures de publication connues (= models.cm.POST_KINDS, répété ici pour ne pas importer les modèles).
-KNOWN_KINDS = ("video", "image", "text", "carousel", "story")
+KNOWN_KINDS = ("video", "image", "text", "carousel", "story", "audio")
 
 INBOX_SYNC_EVERY = timedelta(minutes=15)   # = cm_inbox.SYNC_EVERY
 
@@ -497,6 +498,20 @@ class PlatformAdapter(ABC):
     def disconnect_warning(self, acc) -> Optional[str]:
         """Avertissement renvoyé par la déconnexion quand l'accès reste ouvert côté plateforme. Défaut : aucun."""
         return None
+
+    async def hosted_files(self, db, acc) -> list[str]:
+        """Fichiers que cm sert lui-même pour ce compte (podcast : image, sons, transcriptions), relevés avant que
+        « Supprimer les données » efface le compte (cm_account_data.erase). Défaut : aucun."""
+        return []
+
+    def remove_hosted(self, acc_id: int, paths: list[str]) -> None:
+        """Efface ces fichiers, après le commit de l'effacement du compte. Défaut : rien."""
+        return None
+
+    async def hosted_counts(self, db, acc) -> dict[str, int]:
+        """Ce que « Supprimer les données » effacerait en plus chez cm (aperçu, cm_account_data.preview) ; podcast :
+        {episodes, files}. Défaut : rien."""
+        return {}
 
     # ---- Divers (assistant, parcours, saisie manuelle) ----------------------------------------------------
     def discussion_limits(self, upload_max: int) -> Optional[dict]:

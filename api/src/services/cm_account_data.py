@@ -14,7 +14,8 @@ plateforme partent au ménage horaire (règles des API Meta, TikTok, Google), pa
 Supprimer les données (`preview` puis `erase`), propriétaire du compte seulement, compte déconnecté seulement :
   - `posts="future"` : publications pas encore parties (légende, réglages, couverture, vidéo sur le serveur) ;
     `posts="all"` : en plus tout l'historique de ce compte (publiées, échouées, annulées) ;
-  - toujours : chiffres, vidéos relevées, commentaires, réglages (mots-clés, assistant), le compte lui-même ;
+  - toujours : chiffres, vidéos relevées, commentaires, réglages (mots-clés, assistant), le compte lui-même et les
+    fichiers que cm sert pour lui (émission de podcast : flux, épisodes, sons, écoutes) ;
     il quitte ses groupes, et un groupe qui n'a plus aucun compte est supprimé avec ses partages ; les liens suivis
     de music.chapote.fr que ses mots-clés ont déclarés perdent le pseudo de la personne (code et groupe A/B gardés) ;
   - une publication commune à plusieurs comptes ne perd que la part de ce compte ;
@@ -252,6 +253,7 @@ async def preview(db: AsyncSession, platform: str, acc, posts: str) -> dict:
         "groups": [{"id": g.id, "name": g.name, "deleted": empty} for g, empty in groups],
         "drive": drive,
         "drive_files": sum(len(d["files"]) for d in drive),
+        "hosted": await platforms.get(platform).hosted_counts(db, acc),
     }
 
 
@@ -408,8 +410,11 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
     from src.services import cm_assistant
     await cm_assistant.erase_for_account(db, acc)
     name = cm.account_name(platform, acc)
+    adapter, acc_id = platforms.get(platform), acc.id
+    hosted = await adapter.hosted_files(db, acc)
     await db.delete(acc)                      # historique TikTok / YouTube du module : supprimé avec (clé étrangère)
     await db.commit()
+    adapter.remove_hosted(acc_id, hosted)
     logger.info("cm : données du compte %s supprimées (%s cibles, %s publications, %s fichiers Drive, %s groupes)",
                 key, len(ids), len(whole), trashed, len(dropped))
     return {"ok": True, "account": name, "kept_days": settings.CM_ERASED_RETENTION_DAYS if keep else 0,
