@@ -47,7 +47,8 @@ jobs:
   #   api      api/**                                   → pytest + e2e (l'API sert chapote.fr)
   #   chapote  app/**, widget/**, demo/**, e2e/**,
   #            docker-compose.yml                       → e2e-full + e2e-billing
-  #   cm       cm/**, shared/**                         → cm-web
+  #   cm       cm/**, shared/**,
+  #            docs/BONNES-PRATIQUES.md                 → cm-web
   #   mobile   mobile/**, shared/**                     → mobile
   #   music    music/**                                 → music-front
   #   emails   emails/**                                → emails-front

@@ -278,8 +278,8 @@ base (`git show <base>:…`) et refuse :
 - une entrée nouvelle (fichier ou règle absent de la base) ;
 - un compteur en hausse, règle par règle.
 
-Il cite le fichier, la règle et les deux compteurs. Il accepte une baisse et un fichier de suppressions absent de la
-base, ou absent de l'arbre (le lint échoue alors sur tout le stock).
+Pour ces deux refus, il cite le fichier, la règle et les deux compteurs. Il accepte une baisse et un fichier de
+suppressions absent de la base, ou absent de l'arbre (le lint échoue alors sur tout le stock).
 
 Fichier renommé :
 
@@ -294,7 +294,8 @@ Fichier renommé :
 - sinon : refus. Faire la réécriture dans une autre PR que le déplacement, ou corriger les violations du nouveau
   fichier au lieu de les geler (§8.5) ;
 - l'ancien chemin d'un fichier renommé ou d'une paire est resté dans le fichier de suppressions à côté du nouveau :
-  refus « entrée d'un fichier renommé » (`npm run lint:prune` le retire).
+  refus « entrée d'un fichier renommé » (il cite les deux chemins, la règle et le compteur gelé sous l'ancien chemin ;
+  `npm run lint:prune` le retire).
 
 Étape CI « Cliquet » : bloquante.
 
@@ -388,7 +389,7 @@ Jobs `cm-web` et `mobile` de `.github/workflows/ci.yml`, après l'installation d
 | étape | commande | bloquante |
 |---|---|---|
 | Lint | `npm run lint` | oui |
-| Cliquet | `node shared/bonnes-pratiques.mjs cliquet --base <base>` (base de la PR ; push sur master : le commit d'avant ; push d'une autre branche, lancement manuel ou hebdomadaire : `origin/master`) | oui |
+| Cliquet | `node shared/bonnes-pratiques.mjs cliquet --base <base>` (base de la PR ; push sur master : le commit d'avant ; lancement manuel ou hebdomadaire : `origin/master`) | oui |
 | Suppressions à jour | `npm run lint:prune` puis `git diff --exit-code eslint-suppressions.json` | non : signale l'écart dans le résumé du run |
 | Test du script | `node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs` | oui (`cm-web` seulement) |
 | Score | `node shared/bonnes-pratiques.mjs score`, dans le résumé du run | non |
