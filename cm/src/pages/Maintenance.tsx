@@ -46,7 +46,7 @@ export default function Maintenance() {
     const tick = window.setInterval(() => setNow(Date.now()), 30_000)
     const poll = window.setInterval(check, 60_000)
     return () => { window.clearInterval(tick); window.clearInterval(poll) }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])
 
   const e = endText(end, now)
 

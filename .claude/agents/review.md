@@ -42,9 +42,11 @@ Sans liste de fichiers attendus, tu ne peux pas juger du périmètre : signale-l
 7. Conventions (`docs/CONVENTIONS.md`) : nommage, taille, i18n (clé française, pas de concaténation), constantes.
 8. Bonnes pratiques (`docs/BONNES-PRATIQUES.md`), pour un diff dans `cm/` ou `mobile/` :
    - points de grille dont la vérification dit « relecture » (§4.1, §5.1), sur le code ajouté ou modifié ;
-   - `eslint-disable` ajouté (§8.6) sans règle nommée, de fichier entier, ou sans `-- <pourquoi>` dans le CSS (le lint
-     ne les voit pas) : point important ; sans `-- <pourquoi>` dans un `.ts` ou `.tsx`, le lint échoue : point
-     bloquant ;
+   - `eslint-disable` ajouté (§8.6) de fichier entier avec sa règle, ou, dans le CSS, sans règle nommée ou sans
+     `-- <pourquoi>` (le lint ne les voit pas) : point important ; dans un `.ts` ou `.tsx`, sans règle nommée ou sans
+     `-- <pourquoi>`, ou directive inutile dans l'app, le lint échoue : point bloquant ; directive inutile ajoutée au
+     site (simple avertissement du lint, que ni le lint ni le cliquet n'arrêtent ; §8.6 : on la retire) : point
+     important ;
    - hausse d'un `eslint-suppressions.json` (entrée nouvelle, compteur en hausse), lue dans
      `git diff <base> -- cm/eslint-suppressions.json mobile/eslint-suppressions.json` et par
      `node shared/bonnes-pratiques.mjs cliquet --base <base>` : une violation gelée au lieu d'être corrigée est un point

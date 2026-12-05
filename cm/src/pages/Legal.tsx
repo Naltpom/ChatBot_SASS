@@ -61,7 +61,7 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
   const version = Number(new URLSearchParams(loc.search).get('version')) || null
   // undefined : en cours de lecture ; null : aucune version publiée (texte d'origine).
   const [pub, setPub] = useState<LegalDoc | null | undefined>(undefined)
-  useEffect(() => { document.title = `${t(d.title)} · Chapote CM`; if (!loc.hash) window.scrollTo(0, 0) }, [d]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { document.title = `${t(d.title)} · Chapote CM`; if (!loc.hash) window.scrollTo(0, 0) }, [d]) // eslint-disable-line react-hooks/exhaustive-deps -- loc.hash lu à l'arrivée sur le document : changer d'ancre dans la page ne remonte pas en haut
   useEffect(() => {
     let alive = true
     getLegal(d.kind, version).then(r => { if (alive) setPub(r) }).catch(() => { if (alive) setPub(null) })

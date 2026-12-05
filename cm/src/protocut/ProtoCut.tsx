@@ -282,7 +282,7 @@ function JobsTab() {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null)
   const [err, setErr] = useState('')
   const load = () => run(api.listJobs).then(r => setJobs(r.items)).catch(e => setErr(errorText(e)))
-  useEffect(() => { load() }, [run]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [run]) // eslint-disable-line react-hooks/exhaustive-deps -- load, recréée à chaque rendu, ne lit que run, déjà dans le tableau
   usePoll(load, listPollActive(jobs), 3000)
   if (err) return <Msg kind="err">{err}</Msg>
   if (!jobs) return <Skeleton h={88} n={4} />

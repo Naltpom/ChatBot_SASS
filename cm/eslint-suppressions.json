@@ -15,9 +15,6 @@
     }
   },
   "src/components/AccountPager.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/immutability": {
       "count": 1
     }
@@ -41,9 +38,6 @@
     }
   },
   "src/components/CommentCard.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     },
@@ -52,9 +46,6 @@
     }
   },
   "src/components/DateParts.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -73,9 +64,6 @@
     }
   },
   "src/components/InboxSort.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-dynamic-delete": {
       "count": 1
     },
@@ -90,9 +78,6 @@
     }
   },
   "src/components/InboxViews.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
@@ -104,9 +89,6 @@
     }
   },
   "src/components/KeywordRules.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 2
-    },
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
@@ -121,9 +103,6 @@
     }
   },
   "src/components/Launcher.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -140,9 +119,6 @@
     }
   },
   "src/components/RecipeSheet.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 2
-    },
     "@typescript-eslint/no-dynamic-delete": {
       "count": 1
     },
@@ -169,25 +145,16 @@
     }
   },
   "src/components/YouTubeAnalytics.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/components/groups.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/purity": {
       "count": 1
     }
   },
   "src/components/list.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
     },
@@ -201,9 +168,6 @@
     }
   },
   "src/components/ui.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     }
@@ -398,9 +362,6 @@
     }
   },
   "src/pages/AppsPortalPage.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -411,25 +372,16 @@
     }
   },
   "src/pages/BetaAdmin.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 4
     }
   },
   "src/pages/Callback.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/pages/Comments.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 3
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
@@ -480,25 +432,16 @@
     }
   },
   "src/pages/DriveCallback.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/pages/EraseAccount.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
   },
   "src/pages/Etiquettes.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 3
     }
@@ -508,15 +451,7 @@
       "count": 1
     }
   },
-  "src/pages/Legal.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
   "src/pages/Library.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
@@ -525,17 +460,11 @@
     }
   },
   "src/pages/Maintenance.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/pages/People.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 3
-    },
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
     },
@@ -606,9 +535,6 @@
     }
   },
   "src/pages/Waitlist.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 5
-    },
     "@typescript-eslint/no-dynamic-delete": {
       "count": 1
     },
@@ -623,9 +549,6 @@
     }
   },
   "src/pages/Welcome.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
@@ -674,20 +597,12 @@
       "count": 2
     }
   },
-  "src/pages/admin/Users.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
   "src/pages/auth/Register.tsx": {
     "react-hooks/use-memo": {
       "count": 1
     }
   },
   "src/pages/parcours/Classique.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -736,9 +651,6 @@
     }
   },
   "src/pages/parcours/shared.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -792,9 +704,6 @@
     }
   },
   "src/pages/settings/Security.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-invalid-void-type": {
       "count": 1
     },
@@ -854,9 +763,6 @@
     }
   },
   "src/protocut/Editor.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 3
-    },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 9
     },
@@ -873,9 +779,6 @@
     }
   },
   "src/protocut/ProtoCut.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 3
     },
@@ -884,9 +787,6 @@
     }
   },
   "src/protocut/Schedule.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 3
-    },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
     },
@@ -895,9 +795,6 @@
     }
   },
   "src/protocut/parts.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     },
@@ -921,9 +818,6 @@
     }
   },
   "src/session.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 2
-    },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     },
