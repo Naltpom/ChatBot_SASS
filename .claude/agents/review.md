@@ -40,10 +40,26 @@ Sans liste de fichiers attendus, tu ne peux pas juger du périmètre : signale-l
    fonction, service qui importe un routeur. Si `shared/tools/check-arch.mjs` existe, lance-le. Les règles d'import
    entre `apps/` ne s'appliquent qu'aux dossiers migrés ; ailleurs, signale seulement un nouveau couplage évitable.
 7. Conventions (`docs/CONVENTIONS.md`) : nommage, taille, i18n (clé française, pas de concaténation), constantes.
-8. Commentaires des lignes ajoutées : dates, noms, numéros d'US/PR/audit, « avant », « depuis », « désormais »,
+8. Bonnes pratiques (`docs/BONNES-PRATIQUES.md`), pour un diff dans `cm/` ou `mobile/` :
+   - points de grille dont la vérification dit « relecture » (§4.1, §5.1), sur le code ajouté ou modifié ;
+   - `eslint-disable` ajouté (§8.6) sans règle nommée, de fichier entier, ou sans `-- <pourquoi>` dans le CSS (le lint
+     ne les voit pas) : point important ; sans `-- <pourquoi>` dans un `.ts` ou `.tsx`, le lint échoue : point
+     bloquant ;
+   - hausse d'un `eslint-suppressions.json` (entrée nouvelle, compteur en hausse), lue dans
+     `git diff <base> -- cm/eslint-suppressions.json mobile/eslint-suppressions.json` et par
+     `node shared/bonnes-pratiques.mjs cliquet --base <base>` : une violation gelée au lieu d'être corrigée est un point
+     bloquant, sauf la procédure « fichier déplacé » sans compteur par règle en hausse (§8.5) ;
+   - violations ajoutées : `npm run lint` dans la partie touchée ; un échec est un point bloquant ;
+   - violations gelées d'autres fichiers corrigées au passage (§8.1) : fichier hors liste, point de périmètre (étape 2,
+     bloquant) ; dans la liste, mineur. Violation gelée corrigée sans `npm run lint:prune` alors que le fichier de
+     suppressions est dans la liste : mineur ; hors liste : pas de point, le prune revient à la livraison (étape CI
+     « Suppressions à jour » informative) ;
+   - violations gelées du code extrait (§8.5 bis) ou révélées dans un composant modifié (§8.1) : ce sont celles de la
+     branche, pas de point ; découpage reporté selon §8.5 bis : attendu, pas de point.
+9. Commentaires des lignes ajoutées : dates, noms, numéros d'US/PR/audit, « avant », « depuis », « désormais »,
    « ancien », « remplacé », « plus de… », paraphrase, mention d'une chose qui n'existe pas ou plus. Vérifie par Grep que
    chaque fonction, fichier ou route cité dans un commentaire existe.
-9. Tests : chaque logique ajoutée a son test ; un bug corrigé a le test qui l'aurait attrapé.
+10. Tests : chaque logique ajoutée a son test ; un bug corrigé a le test qui l'aurait attrapé.
 
 # Garde-fous
 

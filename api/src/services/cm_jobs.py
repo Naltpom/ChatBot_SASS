@@ -66,6 +66,7 @@ from src.models.cm import (
 )
 from src.services import cm_archive
 from src.services import cm_diffusion
+from src.services import cm_events
 from src.services import cm_inbox
 from src.services import cm_keywords
 from src.services import cm_legal
@@ -111,11 +112,13 @@ _meta_fail = _platform_base.meta_fail
 
 
 def _tenant_of_post(post: CmPost):
-    from src.routers.tiktok import Tenant
+    from src.services.cm_tenant import Tenant
     return Tenant(post.organization_id, post.owner_user_id, None)
 
 
 def fail_target(t: CmTarget, code: str, message: str) -> None:
+    if t.status != T_FAILED:
+        cm_events.emit_target(t, "failed", fail_reason=code)
     t.status = T_FAILED
     t.fail_reason = code
     t.error_message = message
@@ -247,6 +250,7 @@ async def dispatch_due(db: AsyncSession) -> None:
 async def _record_published(db: AsyncSession, t: CmTarget, post: Optional[CmPost]) -> None:
     t.status = T_PUBLISHED
     t.published_at = t.published_at or utcnow()
+    cm_events.emit_target(t, "published", url=t.url, external_id=t.external_id)
     if post is not None and post.user_id:      # parcours d'inscription : « première publication partie »
         await cm_journeys.milestone(db, post.user_id, cm_journeys.FIRST_PUBLISHED, commit=False)
     # Story (24 h, sans chiffres relevés ni commentaires) : pas de carte de vidéo, la cible publiée suffit au planning.
@@ -439,6 +443,7 @@ async def housekeeping(db: AsyncSession) -> None:
     # Relevés datés des vidéos (prévisions, services/cm_predictions.py) au-delà de leur durée de conservation.
     from src.services import cm_predictions
     await cm_predictions.purge(db)
+    await cm_events.purge(db)
     await db.commit()
 
 

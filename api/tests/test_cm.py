@@ -1161,3 +1161,60 @@ async def test_reconnecting_instagram_restores_account_and_upcoming_posts(pg_ses
         assert await connect() == acc_id                       # même compte réactivé
         await pg_session.refresh(t)
         assert t.status == "SCHEDULED" and t.fail_reason is None
+
+
+async def _target_events(db) -> list[tuple]:
+    from src.models.cm_events import CmEvent
+    rows = (await db.execute(select(CmEvent).order_by(CmEvent.id))).scalars().all()
+    return [(e.key, e.subject_id, e.owner_user_id, e.data.get("platform"), e.data.get("post_id")) for e in rows]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_submit_cancel_and_delete_emit_target_events(pg_session, cmenv, tiktok, google):
+    u = await _user(pg_session, "a@t.dev")
+    tacc = await _tt_account(pg_session, owner=u)
+    yacc = await _yt_account(pg_session, owner=u)
+    await pg_session.commit()
+    when = (utcnow() + timedelta(hours=2)).isoformat() + "Z"
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        post_id, r = await _publish(h, [_tt_target(tacc.id, scheduled_at=when), _yt_target(yacc.id, scheduled_at=when)],
+                                    mp4_bytes(20_000), ref="kiwi/42")
+        assert r.status_code == 200, r.text
+        t_tt, t_yt = sorted(r.json()["targets"], key=lambda t: t["platform"])
+        assert sorted(await _target_events(pg_session)) == sorted([
+            ("content.target.scheduled", t_tt["id"], u.id, "tiktok", post_id),
+            ("content.target.scheduled", t_yt["id"], u.id, "youtube", post_id)])
+
+        assert (await h.post(f"/api/cm/targets/{t_yt['id']}/cancel")).status_code == 200
+        events = await _target_events(pg_session)
+        assert events[2:] == [("content.target.cancelled", t_yt["id"], u.id, "youtube", post_id)]
+
+        assert (await h.delete(f"/api/cm/posts/{post_id}")).status_code == 200
+        events = await _target_events(pg_session)
+        assert events[3:] == [("content.target.cancelled", t_tt["id"], u.id, "tiktok", post_id)]
+
+    from src.models.cm_events import CmEvent
+    refs = (await pg_session.execute(select(CmEvent.data))).scalars().all()
+    assert {d["ref"] for d in refs} == {"kiwi/42"}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_delete_post_emits_one_cancelled_event_per_target(pg_session, cmenv, tiktok, google):
+    u = await _user(pg_session, "a@t.dev")
+    tacc = await _tt_account(pg_session, owner=u)
+    yacc = await _yt_account(pg_session, owner=u)
+    await pg_session.commit()
+    when = (utcnow() + timedelta(hours=2)).isoformat() + "Z"
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        post_id, r = await _publish(h, [_tt_target(tacc.id, scheduled_at=when), _yt_target(yacc.id, scheduled_at=when)],
+                                    mp4_bytes(20_000))
+        assert r.status_code == 200, r.text
+        ids = sorted(t["id"] for t in r.json()["targets"])
+        assert (await h.delete(f"/api/cm/posts/{post_id}")).status_code == 200
+        assert (await h.delete(f"/api/cm/posts/{post_id}")).status_code in (200, 404)
+    cancelled = sorted(e[1] for e in await _target_events(pg_session) if e[0] == "content.target.cancelled")
+    assert cancelled == ids

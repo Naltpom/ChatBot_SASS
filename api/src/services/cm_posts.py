@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 from collections import Counter
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Iterator, Optional
 from zoneinfo import ZoneInfo
 
@@ -45,13 +46,14 @@ from src.models.cm import (
     CmVideo,
 )
 from src.services import cm_access
+from src.services import cm_events
 from src.services import cm_jobs
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.video_probe import ProbeError, probe
 
 if TYPE_CHECKING:
-    from src.routers.tiktok import Tenant
+    from src.services.cm_tenant import Tenant
 
 MAX_TARGETS = 12
 CAROUSEL_MIN = 2
@@ -303,6 +305,28 @@ def _split_wanted(tenant: Tenant, existing: list[CmTarget], targets: list,
     return active, wanted, skipped
 
 
+async def _plan_post_targets(db: AsyncSession, tenant: Tenant, post: CmPost, wanted: list) -> list:
+    asset = await db.get(CmAsset, post.asset_id) if post.asset_id and not post.mime_type else None
+    mime, duration = post.mime_type or (asset and asset.mime_type), post.duration_sec or (asset and asset.duration_sec)
+    planned = await _plan_targets(db, tenant, wanted, post.title, post.caption or "", mime, duration,
+                                  post.video_size or 0, post.rights, post.kind or POST_KIND_VIDEO,
+                                  len(post.items or []) if post.kind == POST_KIND_CAROUSEL else None)
+    err = post.status == POST_READY and await _media_refused(db, tenant, post, [t for t, _, _ in planned])
+    if err:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
+    return planned
+
+
+async def target_refusal(db: AsyncSession, tenant: Tenant, post: CmPost, platform: str, acc, options) -> Optional[str]:
+    """Message du refus qu'`add_targets` opposerait à cette seule cible, sinon None ; n'écrit rien."""
+    wanted = [SimpleNamespace(platform=platform, account_id=acc.id, account=None, options=options, scheduled_at=None)]
+    try:
+        await _plan_post_targets(db, tenant, post, wanted)
+    except HTTPException as e:
+        return e.detail["message"] if isinstance(e.detail, dict) else str(e.detail)
+    return None
+
+
 async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: list, *,
                       skip_removed: bool) -> tuple[list[CmTarget], list[dict], list[CmTarget]]:
     """Complète un post déjà créé, ligne verrouillée par l'appelant. Rend (cibles ajoutées, ignorées, cibles visibles
@@ -324,16 +348,7 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
     active, wanted, skipped = _split_wanted(tenant, existing, targets, skip_removed)
     if len(active) + len(wanted) > MAX_TARGETS:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_TARGETS} comptes au plus par publication.")
-    asset = await db.get(CmAsset, post.asset_id) if post.asset_id and not post.mime_type else None
-    planned = await _plan_targets(db, tenant, wanted, post.title, post.caption or "",
-                                  post.mime_type or (asset.mime_type if asset else None),
-                                  post.duration_sec or (asset.duration_sec if asset else None), post.video_size or 0,
-                                  post.rights, post.kind or POST_KIND_VIDEO,
-                                  len(post.items or []) if post.kind == POST_KIND_CAROUSEL else None)
-    if post.status == POST_READY:
-        err = await _media_refused(db, tenant, post, [t for t, _, _ in planned])
-        if err:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
+    planned = await _plan_post_targets(db, tenant, post, wanted)
     now = utcnow()
     ready = post.status == POST_READY and post.draft_at is None      # brouillon : la cible ajoutée attend aussi
     added = []
@@ -343,6 +358,8 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
                        status=T_SCHEDULED if ready else T_DRAFT)
         db.add(row)
         added.append(row)
+        if ready:
+            cm_events.emit_target(row, "scheduled")
     await db.commit()
     if ready:
         for row in added:
@@ -373,6 +390,7 @@ async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPo
     t.tiktok_post_id = t.youtube_post_id = None
     t.ig_container_id = None
     t.attempts = 0
+    cm_events.emit_target(t, "scheduled")
     await db.commit()
     if t.scheduled_at <= utcnow() + timedelta(seconds=5):
         cm_jobs.launch(t.id)
@@ -397,6 +415,7 @@ async def schedule_draft(db: AsyncSession, tenant: Tenant, post: CmPost, *, imme
     due = []
     for t in mine:
         t.status = T_SCHEDULED
+        cm_events.emit_target(t, "scheduled")
         if when is not None:
             t.scheduled_at = max(when, now)
         if t.scheduled_at <= now:

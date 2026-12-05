@@ -22,6 +22,11 @@ cm est une famille d'apps : Content Manager (planning, publication), Community M
 Structure, sens des imports et plan de migration : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Un dossier cible de ce
 document n'existe qu'une fois son étape du §7 au statut « fait » ; avant, on code à l'emplacement actuel.
 Règles de code, nommage, tests, i18n, git, commentaires : [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
+Grilles de bonnes pratiques du site et de l'app, lint et violations gelées :
+[docs/BONNES-PRATIQUES.md](docs/BONNES-PRATIQUES.md). Cible des navigateurs, en anglais car lue telle quelle par le
+plugin Modern Web Guidance :
+
+This project's Baseline target is Widely available.
 
 ## Vérifications
 
@@ -29,9 +34,9 @@ Celles de la CI, plus `app/` (hors CI). Pour chaque partie touchée ; `npm ci` s
 
 | partie | commandes |
 |---|---|
-| shared | `node shared/sync.mjs` après toute modification de `shared/cm-core/`, puis `node shared/sync.mjs --check` |
-| cm | `cd cm && npm ci --no-audit --no-fund && npm test && npm run i18n:check && npm run build` |
-| mobile | `cd mobile && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run i18n:check` ; si `app.config.js`, `app.json` ou `eas.json` change : `npx expo config --type public` et `APP_VARIANT=preview npx expo config --type public` (sans la variable, la config de production ne change pas) |
+| shared | `node shared/sync.mjs` après toute modification de `shared/cm-core/`, puis `node shared/sync.mjs --check` ; `node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs` ; `node shared/bonnes-pratiques.mjs cliquet --base origin/master` (aussi dès que `cm/` ou `mobile/` change) |
+| cm | `cd cm && npm ci --no-audit --no-fund && npm test && npm run i18n:check && npm run build && npm run lint` |
+| mobile | `cd mobile && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run i18n:check && npm run lint` ; si `app.config.js`, `app.json` ou `eas.json` change : `npx expo config --type public` et `APP_VARIANT=preview npx expo config --type public` (sans la variable, la config de production ne change pas) |
 | app | `cd app && npm test` ; si le build ou les dépendances changent : `bun install && bun run build` (tsc, vite, pré-rendu) |
 | api | `cd api && python -m pytest -q` (tests `real_db` sautés sans Postgres ; `REQUIRE_REAL_DB=1` en CI) |
 | music | `cd music && npm test && npm run build` |

@@ -1,0 +1,15 @@
+{
+  "extraKnownMarketplaces": {
+    "callstack-agent-skills": {
+      "source": {
+        "source": "github",
+        "repo": "callstackincubator/agent-skills"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "modern-web-guidance@claude-plugins-official": true,
+    "expo@claude-plugins-official": true,
+    "building-react-native-apps@callstack-agent-skills": true
+  }
+}

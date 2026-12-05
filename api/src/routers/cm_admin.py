@@ -28,10 +28,13 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
 - « Notre vision », feuille de route des réseaux : routes à part, routers/cm_vision.py (le tableau de bord donne
   `vision {total, public}`).
 - Utilisateurs et fonctionnalités (services/cm_features.py) : `GET /api/cm/admin/features` (registre, réglage
-  global, nombre d'exceptions) ; `PUT /api/cm/admin/features/{key} {default}` (vrai, faux, ou null = règle
-  automatique) ; `GET /api/cm/admin/users[?q=&filter=all|superadmin|waitlist|beta|override&offset=]` (50 par page,
-  état de chaque fonctionnalité et sa source) ; `PUT /api/cm/admin/users/{id}/features/{key} {enabled, note}`
-  (exception de la personne ; null = retour au défaut). L'accès bêta reste `POST /api/cm/launch/admin/{id}/access`.
+  global, nombre d'exceptions ; `bricks` : briques de Chain `brick.<clé>`, avec `group` = fournisseur) ;
+  `PUT /api/cm/admin/features/{key} {default}` (vrai, faux, ou null = règle automatique ; `brick.<clé>` accepté) ;
+  `GET /api/cm/admin/users[?q=&filter=all|superadmin|waitlist|beta|override&offset=]` (50 par page, état de chaque
+  fonctionnalité de `features` et sa source ; `bricks` comme ci-dessus) ;
+  `PUT /api/cm/admin/users/{id}/features/{key} {enabled, note}` (exception de la personne ; null = retour au défaut ;
+  clés de `features` seulement, `brick.<clé>` : 404).
+  L'accès bêta reste `POST /api/cm/launch/admin/{id}/access`.
 """
 from typing import Literal, Optional
 
@@ -504,8 +507,10 @@ async def _users_counts(db: AsyncSession) -> dict:
     return {"total": int(total), "waitlist": int(waiting), "overrides": int(overrides)}
 
 
-def _feature_or_404(key: str):
+def _feature_or_404(key: str, per_user: bool = False):
     try:
+        if per_user and key not in cm_features.BY_KEY:
+            raise cm_features.UnknownFeature(key)
         return cm_features.get(key)
     except cm_features.UnknownFeature:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Fonctionnalité inconnue.")
@@ -535,7 +540,8 @@ async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
 
 @router.get("/features")
 async def list_features(db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
-    return {"features": await cm_features.feature_out(db)}
+    return {"features": await cm_features.feature_out(db),
+            "bricks": await cm_features.feature_out(db, dynamic_only=True)}
 
 
 class FeatureDefaultIn(BaseModel):
@@ -578,7 +584,8 @@ async def list_users(q: Optional[str] = Query(None, max_length=100),
     users = list((await db.execute(select(User).where(*conds).order_by(User.created_at.desc(), User.id.desc())
                                    .offset(offset).limit(USERS_PAGE))).scalars())
     return {"total": int(total), "offset": offset, "limit": USERS_PAGE, "items": await _user_rows(db, users),
-            "features": await cm_features.feature_out(db), "counts": await _users_counts(db)}
+            "features": await cm_features.feature_out(db),
+            "bricks": await cm_features.feature_out(db, dynamic_only=True), "counts": await _users_counts(db)}
 
 
 class MembershipIn(BaseModel):
@@ -620,7 +627,7 @@ class UserFeatureIn(BaseModel):
 @router.put("/users/{user_id}/features/{key}")
 async def set_user_feature(user_id: int, key: str, body: UserFeatureIn, db: AsyncSession = Depends(get_db),
                            user: User = Depends(require_cm_admin)):
-    _feature_or_404(key)
+    _feature_or_404(key, per_user=True)
     target = await db.get(User, user_id)
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")

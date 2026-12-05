@@ -12,3 +12,11 @@ Chaque projet se construit seul (l'image Docker du site ne voit que `cm/`) : on 
 `node shared/sync.mjs` recopie les fichiers dans `cm/src/core/` et `mobile/src/core/` (copies marquées « ne pas
 modifier »). La CI (`cm-web`, `mobile`) lance `node shared/sync.mjs --check` et refuse une copie pas à jour ; les
 tests `*.test.ts` du module tournent dans les deux projets.
+
+`bonnes-pratiques.mjs cliquet --base <ref>` refuse toute suppression ESLint nouvelle ou en hausse par rapport à
+`<ref>` dans `cm/eslint-suppressions.json` et `mobile/eslint-suppressions.json` (renommage ou déplacement de même nom
+de base accepté si aucun compteur par règle ne monte) ;
+`bonnes-pratiques.mjs score [--json]` mesure les grilles du site et de l'app (points et mesures dans
+`bonnes-pratiques-grilles.mjs`) et le stock gelé par règle. Tests :
+`node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs` ; règles :
+`docs/BONNES-PRATIQUES.md`.

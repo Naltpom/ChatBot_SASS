@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm import T_CANCELLED, CmRemovedVideo, CmTarget, CmVideo
+from src.services import cm_events
 
 
 async def remove_online(db: AsyncSession, user_id: Optional[int], platform: str, account_id: int,
@@ -38,4 +39,5 @@ async def remove_online(db: AsyncSession, user_id: Optional[int], platform: str,
     for t in targets:
         t.status = T_CANCELLED
         t.removed_at = t.removed_at or now
+        cm_events.emit_target(t, "removed")
     return {"platform": platform}

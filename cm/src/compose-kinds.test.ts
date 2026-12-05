@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accountAccepts, availableKinds, facebookFormat, isImageFile, isWebpFile, kindAccepts, linkOk, mediaProblems, storyDurationOk, threadsLength, topicOk } from './compose-kinds.ts'
+import { accountAccepts, availableKinds, facebookFormat, isImageFile, isWebpFile, kindAccepts, linkOk, mediaProblems, storyDurationOk, topicOk } from './compose-kinds.ts'
 
 const KINDS = { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] }
 const LIMITS = { imageMax: 10 * 2 ** 20, carouselMax: 20, carouselImageMax: 8 * 2 ** 20 }
@@ -38,10 +38,7 @@ test('carrousel : 2 à 20 images ou vidéos', () => {
   assert.deepEqual(mediaProblems('text', null, [], LIMITS), [])
 })
 
-test('Threads : longueur (un emoji compte pour plusieurs), sujet, lien', () => {
-  assert.equal(threadsLength('Bonjour é'), 9)
-  assert.equal(threadsLength('🎹'), 4)
-  assert.equal(threadsLength('☀'), 3)
+test('Threads : sujet, lien', () => {
   assert.equal(topicOk('#cuisine'), true)
   assert.equal(topicOk('a.b'), false)
   assert.equal(topicOk('x'.repeat(51)), false)

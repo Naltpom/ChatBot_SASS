@@ -207,7 +207,7 @@ async def _ensure_source(db: AsyncSession, link: CmDriveLink, user=None) -> None
             return
         _source_tries[link.id] = time.time()
     from fastapi import HTTPException
-    from src.routers.tiktok import Tenant
+    from src.services.cm_tenant import Tenant
     from src.models.user import User
     from src.services import cm_library
     if user is None:
