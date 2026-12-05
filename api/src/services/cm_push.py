@@ -251,6 +251,8 @@ def _link(kind: str, data: dict) -> str:
         return "/reglages/securite#appareils"
     if kind == "beta_signup":
         return "/admin/beta"
+    if kind == "chain":
+        return "/chain"
     if data.get("video_id"):
         return f"/videos/{data['video_id']}"
     return "/planning"

@@ -69,6 +69,7 @@ def test_chain_type_for_cm_admins_with_email():
     assert cm_notif_email.INTRO["chain"] in fr and "A Chain Maker automation needs your attention." in en
     assert cm_notif_email.INTRO["chain"] not in en
     assert cm_push._email_link("chain", None, None) == "/chain"
+    assert cm_push._link("chain", {}) == "/chain"
 
 
 @pytest.mark.asyncio
