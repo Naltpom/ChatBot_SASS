@@ -22,7 +22,7 @@ const en: Record<string, string> = {
 
   'Ce que fait l’IA': 'What the AI does',
   'Clips + montage': 'Clips + editing',
-  'Chaque clip arrive monté (calques, tête, élément suivi), noté et prêt à valider.': 'Each clip comes edited (layers, face, tracked element), scored and ready to approve.',
+  'L’IA fait tout : moments, durée, sous-titres, cadrage ou calques, suivi, relecture du rendu.': 'The AI does it all: moments, length, subtitles, framing or layers, tracking, review of the render.',
   'Clips seulement': 'Clips only',
   'Les meilleurs moments, cadrés simplement ; montage par l’IA à la demande, clip par clip.': 'The best moments, simply framed; AI editing on demand, clip by clip.',
   'Consigne de montage': 'Editing instruction',
@@ -65,5 +65,20 @@ const en: Record<string, string> = {
   'Le partage n’est pas disponible sur cet appareil.': 'Sharing is not available on this device.',
   'Partager le clip': 'Share the clip',
   'Accès à la galerie refusé : autorisez-le dans les réglages du téléphone.': 'Gallery access denied: allow it in the phone settings.',
+
+  'Pour chaque clip, l’IA regarde ce qui est affiché (texte incrusté, score, visages…) et choisit, puis relit le rendu. Vos consignes priment.':
+    'For each clip, the AI looks at what is on screen (burned-in text, score, faces…) and picks, then reviews the render. Your instructions come first.',
+  'Programmer automatiquement': 'Schedule automatically',
+  'Relus et bons, les clips sont programmés dans les créneaux de clips libres de ces comptes, avec textes et miniature de l’IA.':
+    'Once reviewed and good, the clips are scheduled in the free clip slots of these accounts, with the AI’s texts and thumbnail.',
+  'Les clips restent à programmer à la main.': 'The clips stay to be scheduled by hand.',
+  'Clips par jour': 'Clips per day',
+  'Un clip de moins par jour': 'One clip less per day',
+  'Un clip de plus par jour': 'One clip more per day',
+  'Heures de ce téléphone ({tz}). Seuls les clips déjà programmés sur ces comptes comptent pour trouver les créneaux libres.':
+    'Times of this phone ({tz}). Only clips already scheduled on these accounts count when finding free slots.',
+  'Vidéo d’un tiers ({license}) : vérifiez que vous avez le droit de la publier.': 'Third-party video ({license}): check that you have the right to publish it.',
+  'Qui peut voir les clips (obligatoire)': 'Who can view the clips (required)',
+  'publication impossible pour le moment.': 'posting is not possible right now.',
 }
 export default en

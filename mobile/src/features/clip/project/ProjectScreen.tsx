@@ -112,7 +112,7 @@ export function ProjectScreen({ job, settings, onJob, reload, error }: ProjectSc
   )
   const sheets = (
     <>
-      <AnalyzeSheet visible={sheet === 'analyze'} job={job} onClose={() => setSheet(null)} onJob={onJob} />
+      <AnalyzeSheet visible={sheet === 'analyze'} job={job} settings={settings} onClose={() => setSheet(null)} onJob={onJob} />
       <ManualSheet visible={sheet === 'manual'} job={job} onClose={() => setSheet(null)} onJob={onJob} />
       {edit ? <EditSheet visible job={job} clip={edit} onClose={() => setEdit(null)} onJob={onJob} /> : null}
       {schedule ? <ScheduleSheet visible job={job} clips={[schedule]} onClose={() => setSchedule(null)} onJob={onJob} /> : null}
