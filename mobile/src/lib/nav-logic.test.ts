@@ -43,8 +43,10 @@ test('ouvrir une app : onglet de la maison, écrans Chain et Clip', () => {
   assert.deepEqual(appTarget('clip', ADMIN), { screen: '/clip' })
 })
 
-test('ouverture : rien pour un membre, portail la première fois, puis la dernière app', () => {
-  assert.equal(openingTarget(prefs({}), MEMBER), null)
+test('ouverture : portail la première fois dès deux apps, membre compris, puis la dernière app', () => {
+  assert.deepEqual(openingTarget(prefs({}), MEMBER), { screen: '/portal' })
+  assert.deepEqual(openingTarget(prefs({ seen: ['content', 'community'], last: 'community' }), MEMBER),
+    appTarget('community', MEMBER))
   assert.equal(openingTarget(prefs({}), undefined), null)
   const seen = ['content', 'community', 'clip', 'chain'] as AppsPrefs['seen']
   assert.deepEqual(openingTarget(prefs({}), ADMIN), { screen: '/portal' })
