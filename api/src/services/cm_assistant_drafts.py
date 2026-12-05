@@ -28,15 +28,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import CmAsset, CmProposal, CmSource, CmTarget, CmVideo, CmPost
+from src.models.cm import CmAsset, CmProposal, CmSource, CmTarget, CmPost
 from src.services import cm_access
 from src.services import platforms
+from src.services.cm_posts import LEAD, free_slots
 
 PARIS = ZoneInfo("Europe/Paris")
 EDIT_ROLES = ("admin", "editor")
-LEAD = timedelta(minutes=15)
-GAP = timedelta(minutes=60)
-DEFAULT_HOURS = (12 * 60 + 30, 18 * 60 + 30, 20 * 60 + 30)
 
 
 class DraftError(Exception):
@@ -156,19 +154,6 @@ def _resolve(refs, aliases: list[str]):
     return out
 
 
-async def _best_minutes(db, ref) -> list[int]:
-    """Heures (minutes après minuit, Paris) des publications du compte qui ont fait le plus de vues."""
-    rows = (await db.execute(select(CmVideo.published_at, CmVideo.views).where(
-        CmVideo.platform == ref.platform, CmVideo.account_id == ref.id, CmVideo.published_at.is_not(None),
-        CmVideo.views.is_not(None)).order_by(CmVideo.published_at.desc()).limit(60))).all()
-    by: Counter = Counter()
-    for at, views in rows:
-        p = _paris(at)
-        by[(p.hour * 60 + (p.minute // 15) * 15)] += views or 0
-    best = [m for m, _ in by.most_common(3)]
-    return best or list(DEFAULT_HOURS)
-
-
 async def suggest_slots(db, user, refs, consent, accounts: list[str] | None = None, start: str = "", days: int = 3,
                         count: int = 5) -> dict:
     from src.services.cm_assistant import allowed
@@ -184,31 +169,9 @@ async def suggest_slots(db, user, refs, consent, accounts: list[str] | None = No
     except ValueError:
         raise DraftError("Date de début attendue au format AAAA-MM-JJ.", "bad_date")
     days = max(1, min(int(days or 3), 14))
-    busy: dict[str, list[datetime]] = {}
-    for r in chosen:
-        busy[r.key] = list((await db.execute(select(CmTarget.scheduled_at).where(
-            CmTarget.platform == r.platform, CmTarget.account_id == r.id, CmTarget.scheduled_at.is_not(None),
-            CmTarget.scheduled_at >= now - GAP, CmTarget.scheduled_at <= now + timedelta(days=days + 15)))).scalars())
-    minutes = []
-    for r in chosen:
-        for m in await _best_minutes(db, r):
-            if m not in minutes:
-                minutes.append(m)
-    for m in DEFAULT_HOURS:
-        if m not in minutes:
-            minutes.append(m)
-    slots = []
-    for d in range(days):
-        day = first_day + timedelta(days=d)
-        for m in minutes:
-            local = datetime(day.year, day.month, day.day, m // 60, m % 60, tzinfo=PARIS)
-            utc = local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
-            if utc < now + LEAD:
-                continue
-            if any(abs(b - utc) < GAP for r in chosen for b in busy[r.key]):
-                continue
-            slots.append({"quand": local.strftime("%Y-%m-%d %H:%M"), "jour": local.strftime("%A"),
-                          "raison": "meilleure heure du compte" if m in minutes[:3] else "heure courante"})
+    found = await free_slots(db, [(r.platform, r.id) for r in chosen], first_day=first_day, days=days, now=now)
+    slots = [{"quand": local.strftime("%Y-%m-%d %H:%M"), "jour": local.strftime("%A"),
+              "raison": "meilleure heure du compte" if best else "heure courante"} for local, best in found]
     return {"fuseau": "Europe/Paris", "creneaux": slots[:max(1, min(int(count or 5), 10))]}
 
 
