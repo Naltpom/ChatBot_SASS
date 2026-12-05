@@ -81,10 +81,10 @@ vers l'adresse d'une autre application, par `safe_fetch.signed_post` (CM_CHAIN.m
 
 | paramètre | |
 |---|---|
-| `url` | adresse `https://`, 2 000 caractères au plus ; gabarits `{{…}}` acceptés, vérifiée après rendu |
-| `fields` | objet JSON de gabarits, rendu puis sérialisé par `json.dumps` (guillemets et barres obliques échappés) |
-| `sign_secret` | facultatif, nom d'un secret du tiroir (`x-source: chain.secrets`) : signature HMAC |
-| `auth_secret` | facultatif, nom d'un secret du tiroir : `Authorization: Bearer <valeur>` |
+| `url` | adresse `https://`, 2 000 caractères au plus, vérifiée après rendu ; gabarits `{{…}}` acceptés dans le chemin et la requête seulement : un gabarit dans le schéma, l'hôte ou le port est refusé à l'enregistrement (422 `type`) |
+| `fields` | objet JSON (autre valeur : 422 `type`) ; ses textes, à toute profondeur, peuvent citer toute variable connue (sinon 422 `unknown_variable`) ; rendu puis sérialisé par `json.dumps` (guillemets et barres obliques échappés) |
+| `sign_secret` | facultatif, nom d'un secret du tiroir (`x-source: chain.secrets`) : signature HMAC ; jamais de gabarit (422 `variable_type`) |
+| `auth_secret` | facultatif, nom d'un secret du tiroir : `Authorization: Bearer <valeur>` ; jamais de gabarit (422 `variable_type`) |
 
 Corps envoyé : `{"rule_id", "run_id", "delivery", "data": fields rendus}`, 64 Ko au plus. En-têtes : ceux de
 `signed_post` (`X-Chapote-Timestamp`, `X-Chapote-Delivery`, `X-Chapote-Signature: sha256=HMAC-SHA256(secret,
@@ -93,16 +93,21 @@ automatisation relit (§1), et `Authorization` si `auth_secret`.
 
 Avant tout envoi, l'adresse est refusée si elle n'est pas en `https`, si son port n'est pas 443, si son chemin (décodé
 et normalisé) est sous `/api/cm/hooks/`, quel que soit l'hôte, si elle porte un identifiant (`user:pass@`), ou si son
-IP n'est pas publique (`localhost`, IP privée, de lien local comme `169.254.169.254`…). Le nom d'hôte est résolu une
-seule fois et l'IP validée sert aux trois essais (connexion épinglée, anti-rebinding).
+IP n'est pas publique (`localhost`, IP privée, de lien local comme `169.254.169.254`…). À chaque essai, le nom d'hôte
+est résolu une fois et l'essai part sur l'IP validée (connexion épinglée, anti-rebinding).
 
-Essais : 3 au plus sur réponse 5xx, délai dépassé ou hôte injoignable, espacés de 1 puis 2 s ; 8 s au plus par essai et
-29 s pour tout l'appel, pauses comprises (un essai est raccourci au reste du budget ; sans reste après la pause, il
-n'est pas tenté). `X-Chapote-Delivery` (uuid4) est tiré une fois : le même sur les trois essais, pour que le destinataire écarte un
-doublon. Une redirection (3xx) n'est jamais suivie ni réessayée ; une réponse 4xx n'est pas réessayée.
+Essais : un seul par passage, 8 s au plus du début de l'étape à la réponse, résolution DNS comprise : une étape ne
+retient pas le tick plus longtemps. Sur réponse 5xx, délai dépassé ou hôte injoignable, l'étape passe `waiting` et
+l'exécution reprend au plus tôt 1 s puis 2 s après (en pratique au tick suivant) en rejouant l'étape, 3 essais au plus
+en tout ; le journal garde une seule ligne pour l'étape, `attempts` compte les essais. `X-Chapote-Delivery` (uuid4) est
+tiré au premier essai et gardé dans l'état de l'exécution : le même sur les trois essais, pour que le destinataire
+écarte un doublon. Une redirection (3xx) n'est jamais suivie ni réessayée ; une réponse 4xx n'est pas réessayée.
+Comme toute action à effet `external`, une étape qui commencerait après l'échéance du budget du tick attend le tick
+suivant (CM_CHAIN.md, « Attente et reprise ») ; dans une boucle, les éléments restants partent à la reprise.
 
-Sorties : `status` (entier, null sans réponse), `response` (texte de la réponse coupé à 2 048 caractères, les valeurs
-des secrets envoyés remplacées par `***`), `delivery`. Une réponse 2xx rend l'étape `ok`, sinon `failed` avec la raison :
+Sorties : `status` (entier, null sans réponse), `response` (début de la réponse lu en flux, borné ; les valeurs des
+secrets envoyés, brutes ou échappées en JSON, remplacées par `***`, puis le texte coupé à 2 048 caractères),
+`delivery`. Une réponse 2xx rend l'étape `ok`, sinon `failed` avec la raison :
 
 | raison | quand |
 |---|---|
@@ -112,6 +117,7 @@ des secrets envoyés remplacées par `***`), `delivery`. Une réponse 2xx rend l
 | `http_failed:<statut>` | réponse 4xx, ou 5xx au dernier essai |
 | `http_failed:timeout`, `:unreachable` | délai dépassé ou hôte injoignable au dernier essai |
 | `http_failed:too_large` | corps de plus de 64 Ko : rien n'est envoyé |
+| `http_failed:invalid_body` | données non sérialisables en JSON strict (`NaN`, infini) : rien n'est envoyé |
 | `secret_missing:sign_secret`, `:auth_secret` | secret absent du tiroir ou indéchiffrable, ou secret d'accès qui ne tient pas dans un en-tête (hors ASCII imprimable) : rien n'est envoyé |
 
 `dry_run` (essai sur 7 jours, CM_CHAIN.md §5) ne fait aucun appel réseau, ni envoi ni résolution DNS : il vérifie
@@ -141,9 +147,10 @@ qui ne lui est pas partagé).
 | `DELETE /chain/secrets/{name}` | — | `{ok: true}` ; 404 `secret_not_found` s'il n'existe pas |
 
 - `name` : `^[a-z][a-z0-9_]{0,39}$`, sinon 422 `secret_name`.
-- `value` : blancs des bords retirés, puis 1 à 4 096 caractères ASCII imprimables (la valeur peut partir dans un
+- `value` : blancs des bords retirés, puis 8 à 4 096 caractères ASCII imprimables (la valeur peut partir dans un
   en-tête HTTP), sinon 422 `secret_value`.
-- 50 secrets au plus par tiroir : 422 `secrets_max`.
+- 50 secrets au plus par tiroir : 422 `secrets_max` (compte fait sous un verrou du tiroir). Un même nom ajouté deux
+  fois en même temps : la dernière valeur remplace l'autre.
 - Source de choix `chain.secrets` : noms des secrets du tiroir.
 - Un secret supprimé ou indéchiffrable (`ENCRYPTION_KEY` perdue) fait échouer l'étape qui le cite
   (`secret_missing:<paramètre>`) ; le remplacer par `PUT`.

@@ -2,7 +2,8 @@
 tiroir (cm_chain_secrets), et son modèle. Contrat : docs/CM_CHAIN_HOOKS.md, « Appels sortants ».
 
 Raisons d'un échec, en codes courts : `url_refused:<not_https|port|private_ip|hooks_path|redirect|unresolvable|
-invalid>`, `http_failed:<statut|timeout|unreachable|too_large>`, `secret_missing:<sign_secret|auth_secret>`."""
+invalid>`, `http_failed:<statut|timeout|unreachable|too_large|invalid_body>`, `secret_missing:<sign_secret|
+auth_secret>`."""
 from __future__ import annotations
 
 import asyncio
@@ -11,11 +12,14 @@ import json
 import posixpath
 import re
 import uuid
+from datetime import timedelta
 from typing import Any, Optional
 from urllib.parse import unquote, urlsplit
 
+from src.core.time import utcnow
 from src.services import cm_bricks as b
 from src.services import cm_chain_secrets, safe_fetch
+from src.services.cm_chain_vars import iso
 
 KEY = "webhook.url.call"
 URL_MAX = 2000
@@ -23,12 +27,13 @@ RESPONSE_MAX = 2048
 BODY_MAX = 64 * 1024
 ATTEMPTS = 3
 BACKOFF_S = (1, 2)
-# Délai d'un essai et budget de tout l'appel, pauses comprises : 3 × 8 s + 1 s + 2 s reste sous 30 s.
+# Un essai ne retient pas le tick plus de ATTEMPT_S : la résolution DNS et la réponse comprises.
 ATTEMPT_S = 8.0
-TOTAL_S = 29.0
 HOOKS_PATH = "/api/cm/hooks"
 URL_REFUSED, HTTP_FAILED, SECRET_MISSING = "url_refused", "http_failed", "secret_missing"
 SECRET_PARAMS = ("sign_secret", "auth_secret")
+# Lu au-delà de RESPONSE_MAX : un secret à cheval sur la coupure est masqué en entier.
+_READ_MARGIN = 2 * cm_chain_secrets.VALUE_MAX
 _URL_CHARS = re.compile(r"[!-~]+")
 
 
@@ -90,14 +95,6 @@ def _url(params: dict) -> Any:
     return url.strip() if isinstance(url, str) else url
 
 
-async def _resolve(url: str) -> tuple[Optional[str], Optional[str]]:
-    """(IP publique, raison d'un refus) : une seule résolution, l'IP sert aux trois essais."""
-    try:
-        return await safe_fetch.resolve_public_ip(url), None
-    except safe_fetch.FetchError as e:
-        return None, "unresolvable" if isinstance(e, safe_fetch.HostNotFound) else "private_ip"
-
-
 def _transient(e: safe_fetch.FetchError) -> Optional[str]:
     if isinstance(e, safe_fetch.FetchTimeout):
         return "timeout"
@@ -106,53 +103,87 @@ def _transient(e: safe_fetch.FetchError) -> Optional[str]:
     return None
 
 
-async def _send(url: str, ip: str, body: bytes, secret: Optional[str], headers: dict, delivery: str
-                ) -> tuple[Optional[safe_fetch.SignedResponse], Optional[str]]:
-    """(dernière réponse, raison d'un échec) : ATTEMPTS essais au plus sur 5xx, délai ou hôte injoignable, espacés de
-    BACKOFF_S, le tout dans TOTAL_S ; 3xx et 4xx sans nouvel essai."""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + TOTAL_S
-    last: tuple[Optional[safe_fetch.SignedResponse], str] = (None, f"{HTTP_FAILED}:timeout")
-    for attempt in range(ATTEMPTS):
-        if attempt:
-            pause = BACKOFF_S[attempt - 1]
-            if deadline - loop.time() <= pause:
-                break
-            await asyncio.sleep(pause)
-        try:
-            async with asyncio.timeout(min(ATTEMPT_S, deadline - loop.time())):
-                resp = await safe_fetch.signed_post(url, body, secret, delivery=delivery, ip=ip,
-                                                    max_chars=RESPONSE_MAX, headers=headers)
-        except TimeoutError:
-            last = (None, f"{HTTP_FAILED}:timeout")
-            continue
-        except safe_fetch.RedirectRefused:
-            return None, f"{URL_REFUSED}:redirect"
-        except safe_fetch.FetchError as e:
-            code = _transient(e)
-            if code is None:
-                return None, f"{URL_REFUSED}:invalid"
-            last = (None, f"{HTTP_FAILED}:{code}")
-            continue
-        if resp.status >= 500:
-            last = (resp, f"{HTTP_FAILED}:{resp.status}")
-            continue
-        return resp, None if 200 <= resp.status < 300 else f"{HTTP_FAILED}:{resp.status}"
-    return last
-
-
-def _response(resp: Optional[safe_fetch.SignedResponse], secrets: dict) -> Optional[str]:
-    """Texte de la réponse, sans les secrets envoyés qu'un destinataire renverrait."""
-    if resp is None:
-        return None
-    text = resp.text
+def _secret_forms(secrets: dict) -> list[str]:
+    """Formes sous lesquelles un destinataire renverrait un secret : brute, et échappée en JSON (`\\/` compris)."""
+    forms: set[str] = set()
     for secret in secrets.values():
         if secret:
-            text = text.replace(secret, "***")
-    return text
+            escaped = json.dumps(secret)[1:-1]
+            forms |= {secret, escaped, escaped.replace("/", "\\/")}
+    return sorted(forms, key=len, reverse=True)
+
+
+def _tail(text: str, form: str) -> int:
+    """Longueur du plus long début de `form` qui finit `text`."""
+    for at in range(max(0, len(text) - len(form) + 1), len(text)):
+        if text[at] == form[0] and form.startswith(text[at:]):
+            return len(text) - at
+    return 0
+
+
+def _masked(text: str, forms: list[str], cut: bool) -> str:
+    """Texte sans les secrets (chaque passage remplacé par `***`), puis coupé à RESPONSE_MAX ; `cut` : texte lu en
+    partie, un début de secret à la fin est masqué aussi."""
+    hidden = [False] * len(text)
+    for form in forms:
+        at = text.find(form)
+        while at != -1:
+            hidden[at:at + len(form)] = [True] * len(form)
+            at = text.find(form, at + 1)
+        tail = _tail(text, form) if cut else 0
+        if tail:
+            hidden[-tail:] = [True] * tail
+    out: list[str] = []
+    for i, char in enumerate(text):
+        if not hidden[i]:
+            out.append(char)
+        elif i == 0 or not hidden[i - 1]:
+            out.append("***")
+    return "".join(out)[:RESPONSE_MAX]
+
+
+async def _attempt(url: str, body: bytes, secrets: dict, headers: dict, delivery: str, deadline: float
+                   ) -> tuple[Optional[safe_fetch.SignedResponse], Optional[str], bool]:
+    """(réponse, raison d'un échec, échec à réessayer) d'un essai : résolution DNS et envoi avant `deadline`."""
+    try:
+        async with asyncio.timeout_at(deadline):
+            try:
+                ip = await safe_fetch.resolve_public_ip(url)
+            except safe_fetch.FetchError as e:
+                refused = "unresolvable" if isinstance(e, safe_fetch.HostNotFound) else "private_ip"
+                return None, f"{URL_REFUSED}:{refused}", False
+            resp = await safe_fetch.signed_post(url, body, secrets["sign_secret"], delivery=delivery, ip=ip,
+                                                max_chars=RESPONSE_MAX + _READ_MARGIN, headers=headers,
+                                                max_bytes=4 * (RESPONSE_MAX + _READ_MARGIN))
+    except TimeoutError:
+        return None, f"{HTTP_FAILED}:timeout", True
+    except safe_fetch.RedirectRefused:
+        return None, f"{URL_REFUSED}:redirect", False
+    except safe_fetch.FetchError as e:
+        code = _transient(e)
+        return None, f"{HTTP_FAILED}:{code}" if code else f"{URL_REFUSED}:invalid", code is not None
+    if resp.status >= 500:
+        return resp, f"{HTTP_FAILED}:{resp.status}", True
+    return resp, None if 200 <= resp.status < 300 else f"{HTTP_FAILED}:{resp.status}", False
+
+
+def _body(ctx: b.RunContext, delivery: str, data: Any) -> Optional[bytes]:
+    """Corps JSON envoyé ; None s'il n'est pas sérialisable (NaN, infini, référence circulaire)."""
+    try:
+        return json.dumps({"rule_id": ctx.rule_id, "run_id": ctx.run_id, "delivery": delivery,
+                           "data": {} if data is None else data}, default=str, separators=(",", ":"),
+                          allow_nan=False).encode()
+    except ValueError:
+        return None
 
 
 async def _call(ctx: b.RunContext, params: dict) -> b.Outcome:
+    """Un essai par passage, ATTEMPT_S au plus de son début à la réponse ; un nouvel essai attend la reprise de
+    l'exécution, avec le même `delivery` (`ctx.again`)."""
+    deadline = asyncio.get_running_loop().time() + ATTEMPT_S
+    again = ctx.again or {}
+    attempt = int(again.get("attempts") or 0) + 1
+    delivery = str(again.get("delivery") or uuid.uuid4())
     url = _url(params)
     refusal = url_refusal(url)
     if refusal:
@@ -160,21 +191,21 @@ async def _call(ctx: b.RunContext, params: dict) -> b.Outcome:
     secrets, missing = await _secrets(ctx, params)
     if missing:
         return b.Outcome("failed", missing)
-    ip, refusal = await _resolve(url)
-    if refusal:
-        return b.Outcome("failed", f"{URL_REFUSED}:{refusal}")
-    delivery = str(uuid.uuid4())
-    data = params.get("fields")
-    body = json.dumps({"rule_id": ctx.rule_id, "run_id": ctx.run_id, "delivery": delivery,
-                       "data": {} if data is None else data}, default=str, separators=(",", ":")).encode()
-    if len(body) > BODY_MAX:
-        return b.Outcome("failed", f"{HTTP_FAILED}:too_large", {"status": None, "response": None,
-                                                                 "delivery": delivery})
+    output: dict = {"status": None, "response": None, "delivery": delivery}
+    body = _body(ctx, delivery, params.get("fields"))
+    if body is None or len(body) > BODY_MAX:
+        return b.Outcome("failed", f"{HTTP_FAILED}:{'invalid_body' if body is None else 'too_large'}", output)
     headers = {"X-Chapote-Chain-Depth": str(ctx.depth + 1)}
     if secrets["auth_secret"]:
         headers["Authorization"] = f"Bearer {secrets['auth_secret']}"
-    resp, reason = await _send(url, ip, body, secrets["sign_secret"], headers, delivery)
-    output = {"status": resp.status if resp else None, "response": _response(resp, secrets), "delivery": delivery}
+    resp, reason, transient = await _attempt(url, body, secrets, headers, delivery, deadline)
+    if resp is not None:
+        cut = len(resp.text) >= RESPONSE_MAX + _READ_MARGIN
+        output.update(status=resp.status, response=_masked(resp.text, _secret_forms(secrets), cut))
+    if transient and attempt < ATTEMPTS:
+        until = utcnow() + timedelta(seconds=BACKOFF_S[attempt - 1])
+        return b.Outcome("waiting", reason, {**output, "until": iso(until)},
+                         again={"delivery": delivery, "attempts": attempt})
     return b.Outcome("failed" if reason else "ok", reason, output)
 
 

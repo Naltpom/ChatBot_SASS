@@ -6,7 +6,8 @@ les automatisations actives qu'ils déclenchent et les fait jouer par cm_chain_r
   actif ou d'une attente sont lues. Une exécution est unique par (règle, `event:<id>`), réservée par
   INSERT … ON CONFLICT DO NOTHING : deux ticks ne la jouent jamais deux fois.
 - Lots de BATCH événements, budget BUDGET par tick ; budget atteint, le tick suivant reprend juste après le dernier
-  événement lu (curseur « events:after »), sinon une relecture plus longue que le budget ne finirait jamais.
+  événement lu (curseur « events:after »), sinon une relecture plus longue que le budget ne finirait jamais. Une
+  action à effet externe qui commencerait après l'échéance du budget attend le tick suivant (cm_chain_runner).
 - Sources `Poll` relues POLL_MARGIN avant leur dernier passage : leur `dedup` évite les doublons.
 - Anti-boucle : un événement sur un objet produit par une règle (cm_chain_produced) ne la redéclenche pas ; la
   profondeur d'une exécution est celle de l'exécution qui a produit l'objet + 1, refusée à partir de MAX_DEPTH.
@@ -148,6 +149,7 @@ async def _after(db) -> Optional[tuple[datetime, int]]:
 class _Tick:
     catalog: runner.Bricks
     last_cursor: Optional[datetime]
+    deadline: Optional[float] = None
     halted: set = field(default_factory=set)
     muted: dict = field(default_factory=dict)
     hour: dict = field(default_factory=dict)
@@ -302,7 +304,8 @@ async def _fire(db, st: _Tick, ref: RuleRef, row, makers: list[Maker]) -> None:
     await db.commit()
     if run_id is None or error:
         return
-    status = await _play(db, st, run_id, lambda run, opened_of: runner.execute(db, run, event, st.catalog, opened_of))
+    status = await _play(db, st, run_id, lambda run, opened_of: runner.execute(db, run, event, st.catalog, opened_of,
+                                                                               st.deadline))
     if status in chain_bricks.COUNTED:
         st.hour[ref.id] += 1
 
@@ -342,7 +345,8 @@ async def _wake(db, st: _Tick, run_id: int, woke: Optional[Emitted]) -> bool:
                                 .values(status="running", resume_at=utcnow()).returning(CmChainRun.id))).scalar()
     await db.commit()
     if claimed:
-        await _play(db, st, run_id, lambda run, opened_of: runner.resume(db, run, st.catalog, opened_of, woke))
+        await _play(db, st, run_id, lambda run, opened_of: runner.resume(db, run, st.catalog, opened_of, woke,
+                                                                         st.deadline))
     return bool(claimed)
 
 
@@ -439,7 +443,7 @@ async def tick(db) -> None:
     last_cursor = await _cursor(db, EVENTS_CURSOR)
     until = utcnow()
     since = (last_cursor or until) - LAG
-    st = _Tick(catalog=catalog, last_cursor=last_cursor)
+    st = _Tick(catalog=catalog, last_cursor=last_cursor, deadline=started + BUDGET.total_seconds())
     waits = await _waits(db)
     keys = {key for key, _, _ in index} | set(waits)
     events = CmEvent.__table__
