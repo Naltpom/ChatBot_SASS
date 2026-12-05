@@ -1,7 +1,8 @@
 // Threads dans la Nouvelle publication : texte (500 caractères, un emoji compte pour plusieurs), qui peut répondre,
 // sujet, lien (texte seul), texte alternatif (image, carrousel), partage en story Instagram (crossreshare_to_ig).
 import { fmtDuration, fmtSize } from '../format'
-import { isWebpFile, KIND_LABEL, linkOk, threadsLength, topicOk } from '../compose-kinds'
+import { isWebpFile, KIND_LABEL, linkOk, topicOk } from '../compose-kinds'
+import { threadsLength } from '../core/platforms'
 import { t } from '../i18n'
 import { bool, Check, MB, OwnText, Section, str, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
