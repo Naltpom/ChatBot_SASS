@@ -25,6 +25,8 @@ METRICS = ("views", "likes", "comments", "shares", "saves")
 STEPS = (10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000)
 OFFSETS = (-1440, -360, -120, -60, -30, -15, -5, 5, 15, 30, 60, 120, 360, 1440)
 MAX_HOURS = 720
+# Retard toléré du premier relevé d'une vidéo avant qu'il ne serve que de point de départ, sans palier.
+SNAPSHOT_MARGIN = timedelta(minutes=15)
 
 VIDEO_OUTPUTS = {
     "video.id": "video", "video.platform": "platform", "video.account": "account", "video.title": "text",
@@ -148,7 +150,7 @@ async def threshold_events(db, since: datetime, until: datetime) -> list[b.Emitt
                 if cur is None:
                     continue
                 prev = seen.get(m)
-                if prev is None and age > snapshot_step(age):
+                if prev is None and age > snapshot_step(age) + SNAPSHOT_MARGIN:
                     seen[m] = cur
                     continue
                 prev = prev or 0

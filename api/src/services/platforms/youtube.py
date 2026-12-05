@@ -58,6 +58,8 @@ class Adapter(PlatformAdapter):
     model = YouTubeAccount
     service = yt
     kinds = ("video",)
+    reusable_options = ("privacy_status", "made_for_kids", "category_id", "default_language",
+                        "notify_subscribers")
     error_name = "YouTubeError"
 
     oauth_state_scope = "youtube_oauth"

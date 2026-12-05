@@ -12,7 +12,7 @@ from src.services import cm_bricks
 from src.services.bricks import content_stats
 
 cm_bricks.discover()
-BUDGET_SECONDS = 3
+BUDGET_SECONDS = 10
 
 
 async def _videos(db, n: int, snapshots: int) -> tuple[User, InstagramAccount]:

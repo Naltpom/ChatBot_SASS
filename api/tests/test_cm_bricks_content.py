@@ -187,6 +187,22 @@ async def test_retry_once_and_second_failure_triggers_again(pg_session):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_retry_on_a_revoked_account_of_the_drawer_cannot_publish(pg_session):
+    db = pg_session
+    u = await _user(db, "a@t.dev")
+    ig = await _ig(db, u)
+    await _post(db, u, {"platform": "instagram", "account_id": ig.id, "status": T_FAILED})
+    t = (await db.execute(select(CmTarget))).scalar_one()
+    ig.revoked_at = utcnow()
+    await db.commit()
+    retry = _brick("content.target.retry")
+    for out in (await retry.dry_run(await _ctx(db, u, **{"target.id": t.id}), {}),
+                await retry.run(await _ctx(db, u, **{"target.id": t.id}), {})):
+        assert (out.status, out.reason) == ("skipped", "cannot_publish")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_trigger_variables_read_from_a_cm_events_row(pg_session):
     db = pg_session
     u = await _user(db, "a@t.dev")

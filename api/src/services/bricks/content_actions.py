@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from src.core.time import utcnow
 from src.models.cm import POST_READY, T_CANCELLED, T_DRAFT, T_FAILED, CmPost, CmTarget
 from src.models.cm_events import CmEvent
-from src.services import cm_access, cm_posts, cm_references
+from src.services import cm_access, cm_posts, cm_references, platforms
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
 from src.services.bricks.content import subject
@@ -21,7 +21,6 @@ from src.services.bricks.content_sources import account_value, parse_account
 
 R = b.Reason
 MAX_DELAY_MINUTES = 30 * 24 * 60
-NOT_COPIED = ("title", "caption", "hashtags", "description", "tags", "cover_timestamp_ms", "children")
 # Majorant par exécution : une cible au plus par plateforme.
 PUBLISH_COST = b.Cost({"ig_publish": 1, "youtube_upload": 1})
 
@@ -70,12 +69,14 @@ async def _slot(ctx: b.RunContext, params: dict, platform: str, account_id: int)
 
 
 async def _options(ctx: b.RunContext, post: CmPost, platform: str, acc) -> tuple[dict, Optional[dict]]:
-    """Options de la dernière cible non annulée du compte dans le tiroir, sans ses textes, et la plateforme ignorée
-    si le compte ne peut pas publier ou si ces options sont refusées."""
+    """Réglages repris (`reusable_options`) de la dernière cible non annulée du compte dans le tiroir, et la
+    plateforme ignorée si le compte ne peut pas publier, si ces options sont refusées ou si `add_targets` refuserait
+    la cible."""
     last = await ctx.db.scalar(select(CmTarget.options).join(CmPost, CmPost.id == CmTarget.post_id).where(
         CmTarget.platform == platform, CmTarget.account_id == acc.id, CmTarget.status != T_CANCELLED,
         ctx.tenant.where(CmPost)).order_by(CmTarget.id.desc()).limit(1))
-    options = {k: v for k, v in (last or {}).items() if k not in NOT_COPIED}
+    reusable = platforms.get(platform).reusable_options
+    options = {k: v for k, v in (last or {}).items() if k in reusable}
     if not cm.can_publish(platform, acc):
         return options, {"platform": platform, "reason": str(R.CANNOT_PUBLISH),
                          "message": "Compte à reconnecter ou module indisponible."}
@@ -84,6 +85,9 @@ async def _options(ctx: b.RunContext, post: CmPost, platform: str, acc) -> tuple
     except HTTPException as e:
         return options, {"platform": platform, "reason": str(R.OPTIONS_REFUSED if options else R.OPTIONS_MISSING),
                          "message": str(e.detail)}
+    message = await cm_posts.target_refusal(ctx.db, ctx.tenant, post, platform, acc, options)
+    if message:
+        return options, {"platform": platform, "reason": str(R.TARGET_REFUSED), "message": message}
     return options, None
 
 
@@ -108,6 +112,10 @@ async def _add_plan(ctx: b.RunContext, params: dict, lock: bool) \
             reason = R.REMOVED
         elif acc not in owned or not cm_access.can_edit_account(ctx.tenant, *acc):
             reason = R.ACCESS_REMOVED
+        elif len(active) + len(wanted) >= cm_posts.MAX_TARGETS:
+            skipped.append({"platform": platform, "reason": str(R.TARGET_REFUSED),
+                            "message": f"{cm_posts.MAX_TARGETS} comptes au plus par publication."})
+            continue
         else:
             options, refusal = await _options(ctx, post, platform, owned[acc])
             if refusal:
@@ -220,9 +228,9 @@ async def _retry_plan(ctx: b.RunContext, lock: bool) \
         return t, post, b.Outcome("skipped", R.NOT_FAILED, output)
     if await _retried(ctx, t.id):
         return t, post, b.Outcome("skipped", R.ALREADY_RETRIED, output)
-    try:
-        acc = await cm.get_account(ctx.db, ctx.tenant, t.platform, t.account_id)
-    except HTTPException:
+    model = platforms.get(t.platform).model
+    acc = await ctx.db.scalar(select(model).where(model.id == t.account_id, ctx.tenant.where(model)))
+    if acc is None:
         return t, post, b.Outcome("skipped", R.ACCESS_REMOVED, output)
     if not cm.can_publish(t.platform, acc):
         return t, post, b.Outcome("skipped", R.CANNOT_PUBLISH, output)

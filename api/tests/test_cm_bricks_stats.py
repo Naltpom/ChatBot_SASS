@@ -382,3 +382,30 @@ async def test_first_snapshot_of_an_old_video_is_only_a_base(pg_session):
     await db.commit()
     later = await content_stats.threshold_events(db, now, now + timedelta(minutes=15))
     assert [e.data["step"] for e in later] == [500]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_first_snapshot_a_little_late_still_crosses_steps(pg_session):
+    db, now = pg_session, utcnow()
+    u = await _user(db)
+    acc = await _ig(db, u)
+    late = await _video(db, acc, now - timedelta(minutes=72))
+    too_late = await _video(db, acc, now - timedelta(minutes=80))
+    db.add_all([CmVideoSnapshot(video_id=v.id, at=now - timedelta(minutes=2), likes=30) for v in (late, too_late)])
+    await db.commit()
+    events = await content_stats.threshold_events(db, now - timedelta(minutes=15), now)
+    assert sorted((e.subject[1], e.data["step"]) for e in events) == [(late.id, 10), (late.id, 25)]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_follower_milestone_below_an_older_best_is_not_crossed(pg_session):
+    db, now = pg_session, utcnow()
+    u = await _user(db)
+    acc = await _ig(db, u)
+    db.add_all([CmAccountStat(platform="instagram", account_id=acc.id, day=(now - timedelta(days=d)).date(),
+                              followers=n, updated_at=now - timedelta(days=d, minutes=1))
+                for d, n in ((2, 1100), (1, 990), (0, 1005))])
+    await db.commit()
+    assert await account.followers_events(db, now - timedelta(hours=1), now) == []

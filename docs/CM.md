@@ -33,7 +33,8 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
     - identité : modèle du compte, libellés FR, clé externe, colonnes de nom ;
     - affichage : nom, slug, avatar, lien du profil ;
     - état du compte : statut, permissions manquantes, chiffres disponibles, publication possible ;
-    - publication : natures acceptées, `normalize_options`, contrôles vidéo/image, `dispatch`, `follow` ;
+    - publication : natures acceptées, `normalize_options`, `reusable_options` (clés reprises par Chain d'une cible à
+      la suivante du même compte, docs/CM_CHAIN.md), contrôles vidéo/image, `dispatch`, `follow` ;
     - chiffres : `sync_stats` ;
     - jetons : `clear_tokens`, renouvellement, `valid_token` ;
     - boîte de réception : capacités, lecture des commentaires, répondre / masquer / réponse privée, messages privés

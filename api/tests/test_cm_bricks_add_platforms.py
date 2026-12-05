@@ -1,16 +1,21 @@
-"""Ajout de plateformes par une automatisation (content.post.add_platforms) : options reprises de la dernière cible
-du compte sans ses textes, plateforme refusée ignorée sans bloquer les autres, coût déclaré des actions."""
+"""Ajout de plateformes par une automatisation (content.post.add_platforms) : réglages repris de la dernière cible
+du compte (`reusable_options`), plateforme refusée ignorée sans bloquer les autres, essai d'accord avec l'exécution,
+coût déclaré des actions."""
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import select
 
 from src.core.time import utcnow
-from src.models.cm import POST_READY, T_PUBLISHED, T_SCHEDULED, CmPost, CmTarget, InstagramAccount
+from src.models.cm import (
+    POST_READY, T_PUBLISHED, T_SCHEDULED, CmPost, CmTarget, FacebookPage, InstagramAccount, ThreadsAccount,
+)
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
 from src.models.youtube import YouTubeAccount
-from src.services import cm_bricks, cm_jobs, cm_tenant, tiktok_service, youtube_service
+from src.services import (
+    cm_bricks, cm_jobs, cm_posts, cm_tenant, facebook_service, threads_service, tiktok_service, youtube_service,
+)
 from src.services.cm_bricks_check import check
 
 cm_bricks.discover()
@@ -22,6 +27,9 @@ def platforms_on(monkeypatch):
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
     monkeypatch.setattr(tiktok_service, "is_enabled", lambda: True)
     monkeypatch.setattr(youtube_service, "is_enabled", lambda: True)
+    for service in (threads_service, facebook_service):
+        monkeypatch.setattr(service, "is_enabled", lambda: True)
+        monkeypatch.setattr(service, "can_publish", lambda acc: True)
 
 
 def _brick(key: str) -> cm_bricks.Brick:
@@ -40,9 +48,9 @@ async def _accounts(db) -> tuple[User, InstagramAccount, TikTokAccount, YouTubeA
     return u, ig, tt, yt
 
 
-async def _post(db, owner: User, title: str, *targets: dict) -> CmPost:
+async def _post(db, owner: User, title: str, *targets: dict, **kw) -> CmPost:
     p = CmPost(owner_user_id=owner.id, user_id=owner.id, title=title, video_size=1, status=POST_READY,
-               media_path="/tmp/clip.mp4")
+               media_path="/tmp/clip.mp4", **kw)
     db.add(p)
     await db.flush()
     for t in targets:
@@ -146,6 +154,71 @@ async def test_refused_options_and_account_to_reconnect_are_named(pg_session):
             ("tiktok", "cannot_publish", "Compte à reconnecter ou module indisponible.")]
     assert (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()[0].platform \
         == "instagram"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_meta_platforms_take_their_settings_only(pg_session):
+    db = pg_session
+    u, ig, tt, _ = await _accounts(db)
+    th = ThreadsAccount(owner_user_id=u.id, threads_user_id="th1", username="th.a")
+    fb = FacebookPage(owner_user_id=u.id, page_id="p1", name="Page A")
+    db.add_all([th, fb])
+    await db.flush()
+    await _post(db, u, "Ancien",
+                {"platform": "threads", "account_id": th.id, "options": {
+                    "text": "Ancien", "link": "https://a.fr/x", "alt_text": "alt", "topic_tag": "vieux",
+                    "reply_control": "mentioned_only", "crossreshare_to_ig": True}},
+                {"platform": "facebook", "account_id": fb.id, "options": {
+                    "description": "vieux", "title": "Ancien", "link": "https://a.fr/x", "format": "reel"}},
+                {"platform": "instagram", "account_id": ig.id, "options": {
+                    "caption": "vieux", "thumb_offset_ms": 1500, "share_to_feed": False, "collaborators": ["ami"],
+                    "trial": "manual"}})
+    post = await _post(db, u, "Nouveau", {"platform": "tiktok", "account_id": tt.id}, caption="Nouveau texte")
+
+    dry, run = await _add(db, u, post, f"threads:{th.id}", f"facebook:{fb.id}", f"instagram:{ig.id}")
+    assert dry.status == run.status == "ok" and dry.output["skipped"] == run.output["skipped"] == []
+    o = (await _added(db, post, "threads")).options
+    assert (o["text"], o["link"], o["alt_text"], o["topic_tag"]) == ("Nouveau texte", None, None, None)
+    assert (o["reply_control"], o["crossreshare_to_ig"]) == ("mentioned_only", True)
+    o = (await _added(db, post, "facebook")).options
+    assert (o["description"], o["title"], o["link"], o["format"]) == ("Nouveau texte", "Nouveau", None, "reel")
+    o = (await _added(db, post, "instagram")).options
+    assert (o["caption"], o["thumb_offset_ms"], o["collaborators"]) == ("Nouveau texte", None, [])
+    assert o["share_to_feed"] is False and "trial" not in o
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_target_refused_by_the_video_is_skipped_in_dry_run_and_run(pg_session):
+    db = pg_session
+    u, ig, tt, yt = await _accounts(db)
+    await _post(db, u, "Ancien", {"platform": "youtube", "account_id": yt.id, "options": {"made_for_kids": False}},
+                {"platform": "tiktok", "account_id": tt.id, "options": {"privacy_level": "PUBLIC_TO_EVERYONE"}})
+    post = await _post(db, u, "Nouveau", {"platform": "instagram", "account_id": ig.id},
+                       mime_type="video/mp4", duration_sec=300)
+
+    dry, run = await _add(db, u, post, f"youtube:{yt.id}", f"tiktok:{tt.id}")
+    for out in (dry, run):
+        assert out.status == "ok"
+        assert [a["platform"] for a in out.output["added"]] == ["tiktok"]
+        assert out.output["skipped"] == [{"platform": "youtube", "reason": "target_refused", "message":
+                                          "YouTube : vidéo trop longue pour un Short (300 s pour 180 s maximum)."}]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_too_many_targets_is_a_named_refusal(pg_session, monkeypatch):
+    db = pg_session
+    monkeypatch.setattr(cm_posts, "MAX_TARGETS", 1)
+    u, ig, _, yt = await _accounts(db)
+    await _post(db, u, "Ancien", {"platform": "youtube", "account_id": yt.id, "options": {"made_for_kids": False}})
+    post = await _post(db, u, "Nouveau", {"platform": "instagram", "account_id": ig.id})
+
+    dry, run = await _add(db, u, post, f"youtube:{yt.id}")
+    for out in (dry, run):
+        assert (out.status, out.reason) == ("skipped", "target_refused")
+        assert out.output["skipped"][0]["message"] == "1 comptes au plus par publication."
 
 
 @pytest.mark.parametrize("key", PUBLISH_ACTIONS)

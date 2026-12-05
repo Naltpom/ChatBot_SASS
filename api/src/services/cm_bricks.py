@@ -98,6 +98,7 @@ class Reason(StrEnum):
     OPTIONS_MISSING = "options_missing"
     OPTIONS_REFUSED = "options_refused"
     CANNOT_PUBLISH = "cannot_publish"
+    TARGET_REFUSED = "target_refused"
     INVALID = "invalid"
     UNKNOWN_REFERENCE = "unknown_reference"
     BRICK_CUT = "brick_cut"
