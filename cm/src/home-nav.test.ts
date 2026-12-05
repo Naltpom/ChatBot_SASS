@@ -50,10 +50,6 @@ test('Chain : Automatisations seulement', () => {
   assert.ok(n.side[0].on('/chain/12', ''))
 })
 
-test('maison complète passée par homeMode : menu de Content', () => {
-  assert.deepEqual(mainNav('both', true), mainNav('content', true))
-})
-
 test('vue de /commentaires lue dans ?vue=', () => {
   assert.equal(commentsView(''), 'todo')
   assert.equal(commentsView('?vue=messages'), 'messages')

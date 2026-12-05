@@ -45,5 +45,7 @@ const EN: Record<string, string> = {
   'Boîte': 'Inbox',
   'Mots‑clés': 'Keywords',
   'Projets': 'Projects',
+  'Changer d’app (ouverte : {app}, {n} commentaires ou messages non lus)': 'Switch app (open: {app}, {n} unread comments or messages)',
+  'Changer d’app (ouverte : {app}, {n} commentaire ou message non lu)': 'Switch app (open: {app}, {n} unread comment or message)',
 }
 export default EN

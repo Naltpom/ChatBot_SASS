@@ -1,7 +1,7 @@
 // Menus de la coque selon l'app ouverte (sans React, testés : home-nav.test.ts).
 // Les libellés sont en français ; la coque les traduit avec t().
 import type { IconName } from './components/ui'
-import type { AppId, HomeMode } from './core/apps.ts'
+import type { AppId } from './core/apps.ts'
 
 /** Lien principal ; `on` reçoit le chemin et la requête (`?vue=`, `?onglet=`) ; pastille : `unread` (non lus) ou
  *  `drafts` (vidéos à valider). */
@@ -51,9 +51,8 @@ type Nav = { side: MainItem[]; left: MainItem[]; fab: boolean; right: MainItem[]
 const only = (items: MainItem[]): Nav => ({ side: items, left: items, fab: false, right: [] })
 
 /** Barre latérale et barre du bas (téléphone, avec « + » au milieu si `fab`) de l'app ouverte. `flags` : étiquettes
- *  ouvertes. Compatibilité : `mode` de `homeMode` accepté ('both' = Content) tant que la coque ne passe pas l'app
- *  ouverte ; à retirer quand elle passe `launcherCurrentApp`. */
-export function mainNav(app: AppId | HomeMode, flags: boolean): Nav {
+ *  ouvertes. */
+export function mainNav(app: AppId, flags: boolean): Nav {
   if (app === 'community') return only([...INBOX, ...(flags ? [LABELS] : [])])
   if (app === 'clip') return only(CLIP)
   if (app === 'chain') return only([CHAIN])
