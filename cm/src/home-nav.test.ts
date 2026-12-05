@@ -32,14 +32,14 @@ test('Community : Boîte, Mots-clés, Messages, et Étiquettes avec les étiquet
   assert.ok(!all(flagged).some(i => i.to === '/planning' || i.to === '/stats' || i.drafts))
 })
 
-test('Clip : Nouveau, Projets, Réglages sur /admin/proto-cut, sans « + »', () => {
+test('Clip : Nouveau, Projets, Réglages sur /clip-maker, sans « + »', () => {
   for (const flags of [false, true]) {
     const n = mainNav('clip', flags)
     assert.equal(n.fab, false)
     assert.deepEqual(labels(n.side), ['Nouveau', 'Projets', 'Réglages'])
     assert.deepEqual(bottom(n), ['Nouveau', 'Projets', 'Réglages'])
     assert.deepEqual(n.side.map(i => i.to),
-      ['/admin/proto-cut', '/admin/proto-cut?onglet=projets', '/admin/proto-cut?onglet=reglages'])
+      ['/clip-maker', '/clip-maker?onglet=projets', '/clip-maker?onglet=reglages'])
   }
 })
 
@@ -79,10 +79,10 @@ test('une seule entrée de Community active par vue, aucune sur Étiquettes', ()
 
 test('une seule rubrique de Clip active ; un projet ouvert allume Projets', () => {
   const active = (path: string, search: string) => CLIP.filter(i => i.on(path, search)).map(i => i.label)
-  assert.deepEqual(active('/admin/proto-cut', ''), ['Nouveau'])
-  assert.deepEqual(active('/admin/proto-cut', '?onglet=projets'), ['Projets'])
-  assert.deepEqual(active('/admin/proto-cut', '?onglet=reglages'), ['Réglages'])
-  assert.deepEqual(active('/admin/proto-cut/42', ''), ['Projets'])
+  assert.deepEqual(active('/clip-maker', ''), ['Nouveau'])
+  assert.deepEqual(active('/clip-maker', '?onglet=projets'), ['Projets'])
+  assert.deepEqual(active('/clip-maker', '?onglet=reglages'), ['Réglages'])
+  assert.deepEqual(active('/clip-maker/42', ''), ['Projets'])
   assert.deepEqual(active('/admin/utilisateurs', ''), [])
 })
 

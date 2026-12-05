@@ -20,7 +20,7 @@ export interface AppDef {
   featureKey: string
   kind: 'app'
   maison: boolean
-  access: 'members' | 'cm_admins'
+  access: 'members' | 'invited' | 'cm_admins'
 }
 
 export const APP_IDS: readonly AppId[] = ['content', 'community', 'clip', 'chain']
@@ -35,8 +35,8 @@ export const APPS: Readonly<Record<AppId, AppDef>> = {
     appHome: { route: '/inbox' }, featureKey: 'app_community', kind: 'app', maison: true, access: 'members',
   },
   clip: {
-    id: 'clip', name: 'Clip Maker', color: '#7e22ce', icon: 'video', siteHome: '/admin/proto-cut',
-    appHome: { route: '/clip' }, featureKey: 'app_clip', kind: 'app', maison: false, access: 'cm_admins',
+    id: 'clip', name: 'Clip Maker', color: '#7e22ce', icon: 'video', siteHome: '/clip-maker',
+    appHome: { route: '/clip' }, featureKey: 'app_clip', kind: 'app', maison: false, access: 'invited',
   },
   chain: {
     id: 'chain', name: 'Chain Maker', color: '#047857', icon: 'bolt', siteHome: '/chain',
@@ -111,7 +111,7 @@ export const homeCount = (apps?: Partial<AppsConfig> | null): number =>
 export const showLauncher = (apps?: Partial<AppsConfig> | null): boolean => homeCount(apps) >= 2
 
 const PATHS: Record<Runtime, [string, AppId][]> = {
-  site: [['/commentaires', 'community'], ['/admin/proto-cut', 'clip'], ['/chain', 'chain'], ['/planning', 'content'],
+  site: [['/commentaires', 'community'], ['/clip-maker', 'clip'], ['/chain', 'chain'], ['/planning', 'content'],
     ['/brouillons', 'content'], ['/a-valider', 'content'], ['/stats', 'content'], ['/videos', 'content'],
     ['/nouvelle', 'content'], ['/brouillon', 'content']],
   app: [['/comments', 'community'], ['/inbox', 'community'], ['/messages', 'community'], ['/keyword', 'community'],

@@ -157,6 +157,27 @@ export default function NewPost() {
   const [resumed, setResumed] = useState(false)
   type Draft = { title: string; caption: string; picked: string[]; when: 'now' | 'at'; at: string; sameTime: boolean; video: PickedVideo | null; rights: Rights | ''; rightsNote: string; savedAt: number; step?: 1 | 2 | 3; kids?: '' | 'yes' | 'no'; ai?: boolean
     kind?: PostKind; image?: PickedVideo | null; items?: PickedVideo[]; sound?: PickedVideo | null }
+  const add = (list: Account[]) => {
+    const fresh = list.filter(a => a.can_publish && a.role !== 'viewer')
+    if (!fresh.length) return
+    setKnown(k => ({ ...k, ...Object.fromEntries(fresh.map(a => [accKey(a), a])) }))
+    setPicked(p => [...p, ...fresh.map(accKey).filter(k => !p.includes(k))])
+    setOpts(o => {
+      const n = { ...o }
+      for (const a of fresh) {
+        if (n[accKey(a)]) continue
+        n[accKey(a)] = withCommon(a.platform, defaults(a), { kids, ai })
+      }
+      return n
+    })
+    for (const a of fresh) {
+      if (!APP_PLATFORMS[a.platform]?.composer.needsCreatorInfo) continue
+      const k = accKey(a)
+      setCreators(x => ({ ...x, [k]: 'loading' }))
+      creatorInfo(a.id).then(ci => setCreators(x => ({ ...x, [k]: ci })))
+        .catch(e => setCreators(x => ({ ...x, [k]: { error: (e as Error).message } })))
+    }
+  }
   useEffect(() => {
     if (!fresh || restored.current || !accounts.data) return
     restored.current = true
@@ -191,27 +212,6 @@ export default function NewPost() {
     setKind('video'); setImage(null); setItems([]); setSound(null)
   }
 
-  const add = (list: Account[]) => {
-    const fresh = list.filter(a => a.can_publish && a.role !== 'viewer')
-    if (!fresh.length) return
-    setKnown(k => ({ ...k, ...Object.fromEntries(fresh.map(a => [accKey(a), a])) }))
-    setPicked(p => [...p, ...fresh.map(accKey).filter(k => !p.includes(k))])
-    setOpts(o => {
-      const n = { ...o }
-      for (const a of fresh) {
-        if (n[accKey(a)]) continue
-        n[accKey(a)] = withCommon(a.platform, defaults(a), { kids, ai })
-      }
-      return n
-    })
-    for (const a of fresh) {
-      if (!APP_PLATFORMS[a.platform]?.composer.needsCreatorInfo) continue
-      const k = accKey(a)
-      setCreators(x => ({ ...x, [k]: 'loading' }))
-      creatorInfo(a.id).then(ci => setCreators(x => ({ ...x, [k]: ci })))
-        .catch(e => setCreators(x => ({ ...x, [k]: { error: (e as Error).message } })))
-    }
-  }
   const remove = (k: string) => setPicked(p => p.filter(x => x !== k))
   const groupList = (gid: number) => { const g = groups.find(x => x.id === gid); return g ? groupAccounts(g, all) : [] }
 
@@ -381,8 +381,10 @@ export default function NewPost() {
     const b = new Date(Math.max(...ds)); b.setHours(23, 59, 59, 999)
     return getCalendar({ org: null, group: null, sel: ['all'] }, a, b).catch(() => null)
   }, [step, dayKeys, picked.join()], 'compose-near')
+  const chosenKeys = chosen.map(accKey).join()
+  const atTime = at.getTime()
   const nearby = useMemo(() => nearbyPosts((near.data?.items || []).map(i => ({ ...i, status: (i as { status?: string }).status })), chosen, timeOf),
-    [near.data, chosen.map(accKey).join(), when, at.getTime(), sameTime, times]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen, tableau neuf à chaque rendu, comparé par ses clés, et at par getTime() ; timeOf, recréée à chaque rendu, ne lit que when, sameTime, at et times, au tableau
+    [near.data, chosenKeys, when, atTime, sameTime, times]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen, tableau neuf à chaque rendu, comparé par ses clés, et at par getTime() ; timeOf, recréée à chaque rendu, ne lit que when, sameTime, at et times, au tableau
   const close = tooClose(nearby).map(k => known[k]?.name || k)
 
   // Versions d'essai Instagram : une publication chacune, reliée à la principale (variant_of), en Reel d'essai sur

@@ -6,7 +6,7 @@ import { File } from 'expo-file-system'
 import { clipFileName, postRef } from '../../../core/clip-jobs.ts'
 import { postText, type Clip, type Job } from '../../../core/clip.ts'
 import { ApiError, createPost, deletePost, PLATFORM_LABEL, submitPost, type Account } from '../../../lib/api'
-import { APP_PLATFORMS, type Opts } from '../../../lib/platforms'
+import { appComposer, type Opts } from '../../../lib/platforms'
 import { uploadParts } from '../../../lib/upload'
 import { clipScheduled } from '../api'
 import { downloadClipFile } from '../parts/files'
@@ -40,7 +40,7 @@ export async function scheduleClip({ job, clip, at, chosen, opts, onPart, onJob 
         file_name: `${clipFileName(clip.title)}.mp4`,
         video_size: size,
         ref: postRef(job.id, clip.id),
-        targets: targetsFor(chosen, opts, at, (p, o) => APP_PLATFORMS[p].composer.toApi(o, { kind: 'video' })),
+        targets: targetsFor(chosen, opts, at, (p, o) => appComposer(p).toApi(o, { kind: 'video' })),
       })
     } catch (e) {
       if (isDuplicate(e)) return 'duplicate'

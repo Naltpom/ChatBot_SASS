@@ -9,15 +9,18 @@ import {
   buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
 } from './compose.ts'
-import type { Config } from '../../lib/api'
+import type { Account, CalendarItem, Config, CreatorInfo, Group, Post } from '../../lib/api'
 import type { PodcastOpts } from '../../lib/platforms.ts'
 
-const target = (o: Record<string, any> = {}): any => ({
+type TargetItem = Extract<CalendarItem, { kind: 'target' }>
+type VideoItem = Extract<CalendarItem, { kind: 'video' }>
+
+const target = (o: Partial<TargetItem> = {}): TargetItem => ({
   kind: 'target', id: 1, post_id: 10, platform: 'tiktok', account_id: 1, account_name: 'a', scheduled_at: '2026-11-24T18:00:00Z',
   at: '2026-11-24T18:00:00Z', options: {}, status: 'SCHEDULED', external_id: null, url: null, fail_reason: null, error_message: null,
   notice: null, published_at: null, can_edit: true, can_retry: false, title: 'Titre', group: 'p10', ...o,
 })
-const video = (o: Record<string, any> = {}): any => ({
+const video = (o: Partial<VideoItem> = {}): VideoItem => ({
   kind: 'video', id: 5, platform: 'youtube', account_id: 2, account_name: 'b', external_id: 'x', title: 'Vidéo', url: null,
   thumbnail_url: null, published_at: '2026-11-20T10:00:00Z', at: '2026-11-20T10:00:00Z', duration_sec: 30, views: 1200,
   likes: 3, comments: 1, shares: null, saves: null, via_chapote: false, group: 'tvidéo|2026-11-20', ...o,
@@ -65,7 +68,7 @@ test('filtres, jours et groupes', () => {
   // Jamais deux fois le même compte dans un groupe.
   assert.equal(groupItems([target(), target({ id: 9 })]).length, 2)
   // Sauf les versions d'un Reel d'essai Instagram (même publication) : une seule ligne.
-  const ig = { platform: 'instagram', group: 'p20', post_id: 20 }
+  const ig: Partial<TargetItem> = { platform: 'instagram', group: 'p20', post_id: 20 }
   assert.equal(groupItems([target({ ...ig, options: { trial: 'auto' } }), target({ ...ig, id: 11, post_id: 21, variant_of: 20, options: { trial: 'auto' } }),
     target({ ...ig, id: 12, post_id: 22, variant_of: 20, options: { trial: 'auto' } })]).length, 1)
   // Même titre, plus de 6 h d'écart : deux lignes.
@@ -88,14 +91,14 @@ test('résumés, notes et groupe', () => {
   const label = (p: string) => p.toUpperCase()
   const [failed] = groupItems([target({ status: 'FAILED', error_message: 'Jeton expiré' })])
   assert.deepEqual(rowSide(failed), { text: '1 échec', err: true })
-  assert.deepEqual(rowNote(failed, label as any), { text: 'TIKTOK : Jeton expiré', tone: 'danger' })
+  assert.deepEqual(rowNote(failed, label), { text: 'TIKTOK : Jeton expiré', tone: 'danger' })
   const [draft] = groupItems([target({ status: 'INBOX' })])
-  assert.equal(rowNote(draft, label as any)?.tone, 'warn')
+  assert.equal(rowNote(draft, label)?.tone, 'warn')
   assert.equal(rowSide(draft).text, 'à publier')
   const [v] = groupItems([video()])
   assert.deepEqual(rowSide(v, n => `${n}`), { text: '', err: false, views: '1200' })
   assert.deepEqual(periodSummary([video(), target()]), { done: 1, planned: 1, views: 1200 })
-  const groups: any[] = [{ id: 1, name: 'A', color: 'blue', accounts: [{ platform: 'youtube', id: 2 }] }]
+  const groups: Group[] = [{ id: 1, name: 'A', color: 'blue', accounts: [{ platform: 'youtube', id: 2 }] }]
   assert.equal(groupOf([video()], groups)?.name, 'A')
   assert.equal(groupOf([target()], groups), null)
   const s = searchSections([video(), target()])
@@ -118,8 +121,10 @@ test('fiche : légende commune et différences', () => {
 })
 
 test('fiche : éléments du post', () => {
-  const post: any = { id: 10, title: 'Titre', targets: [
-    { ...target(), kind: undefined, at: undefined },
+  const first = { ...target(), kind: undefined, at: undefined }
+  const post: Post = { id: 10, title: 'Titre', caption: null, file_name: null, video_size: 0, duration_sec: null, status: 'scheduled', has_media: true,
+    created_at: '2026-11-24T17:00:00Z', targets: [
+    first,
     { ...target({ id: 2, platform: 'youtube', account_id: 2, status: 'PUBLISHED', published_at: '2026-11-24T18:01:00Z' }) },
     { ...target({ id: 3, platform: 'instagram', account_id: 4, status: 'CANCELLED' }) },
   ] }
@@ -134,8 +139,10 @@ test('fiche : éléments du post', () => {
   assert.equal(initialOpen([video(), target()]), null)
 })
 
-const acc = (o: Record<string, any>): any => ({ platform: 'tiktok', id: 1, name: 'tt', can_publish: true, needs_reconnect: false, mode: 'api', ...o })
-const config: any = { max_upload_bytes: 1000, youtube_max_duration_sec: 180, instagram_max_duration_sec: 900 }
+const acc = (o: Partial<Account>): Account => ({ platform: 'tiktok', id: 1, name: 'tt', can_publish: true, needs_reconnect: false, mode: 'api',
+  avatar_url: null, stats_available: true, connected_at: null, stats: null, ...o })
+const config: Config = { max_upload_bytes: 1000, youtube_max_duration_sec: 180, instagram_max_duration_sec: 900, tiktok: true, youtube: true, instagram_api: true,
+  part_size: 100, tiktok_title_max: 2200, youtube_title_max: 100, youtube_daily_posts: 50, instagram_caption_max: 2200, tiktok_stats: true }
 const state = (o: Partial<ComposeState> = {}): ComposeState => ({
   hasVideo: true, size: 100, duration: 30, title: 'T', chosen: [], opts: {}, creators: {}, when: 'at',
   at: new Date('2026-12-01T10:00:00Z'), sameTime: true, times: {}, ...o,
@@ -146,8 +153,9 @@ test('nouvelle publication : problèmes', () => {
   assert.deepEqual(problems(state({ hasVideo: false, title: ' ' }), config, now),
     ['Choisissez une vidéo.', 'Donnez un titre à la publication.', 'Choisissez au moins un compte.'])
   const tt = acc({}), yt = acc({ platform: 'youtube', id: 2, name: 'yt' }), ig = acc({ platform: 'instagram', id: 3, name: 'ig' })
-  const ci: any = { can_post: true, creator: { max_video_post_duration_sec: 20, privacy_level_options: [] } }
-  const p = problems(state({ size: 5000, chosen: [tt, yt, ig], opts: { 'tiktok:1': defaults(tt), 'youtube:2': defaults(yt), 'instagram:3': { ...defaults(ig), collaborators: 'a b c d' } as any },
+  const ci: CreatorInfo = { can_post: true, creator: { nickname: null, username: null, avatar_url: null, comment_disabled: false, duet_disabled: false, stitch_disabled: false,
+    max_video_post_duration_sec: 20, privacy_level_options: [] } }
+  const p = problems(state({ size: 5000, chosen: [tt, yt, ig], opts: { 'tiktok:1': defaults(tt), 'youtube:2': defaults(yt), 'instagram:3': { ...defaults(ig), collaborators: 'a b c d' } },
     creators: { 'tiktok:1': ci }, duration: 200 }), config, now)
   assert.ok(p.includes('Vidéo trop volumineuse (1000 o au plus).'))
   assert.ok(p.includes('tt : vidéo trop longue (20 s au plus sur ce compte).'))
@@ -213,7 +221,7 @@ test('publication : espace des comptes choisis, comptes en lecture seule', () =>
 
 test('compose : problèmes par étape, réglages obligatoires, publications proches', () => {
   const now = Date.parse('2026-05-01T10:00:00Z')
-  const yt = { platform: 'youtube', id: 2, name: 'YT', can_publish: true } as any
+  const yt = acc({ platform: 'youtube', id: 2, name: 'YT' })
   const base = { hasVideo: false, size: null, duration: null, title: '', chosen: [yt], opts: { 'youtube:2': defaults(yt) }, creators: {},
     when: 'at' as const, at: new Date(now - 3600e3), sameTime: true, times: {} }
   const p = stepProblems(base, null, now)
@@ -221,7 +229,7 @@ test('compose : problèmes par étape, réglages obligatoires, publications proc
   assert.deepEqual(p.targets, ["L'heure choisie est déjà passée."])
   assert.equal(p.options.length, 1)
   assert.equal(needsOptions([yt], { 'youtube:2': defaults(yt) }), true)
-  assert.equal(needsOptions([yt], { 'youtube:2': { ...defaults(yt), kids: 'no' } as any }), false)
+  assert.equal(needsOptions([yt], { 'youtube:2': { ...defaults(yt), kids: 'no' } }), false)
   const at = new Date('2026-05-01T18:00:00')
   const items = [
     { kind: 'target', platform: 'youtube', account_id: 2, at: new Date('2026-05-01T18:40:00').toISOString(), title: 'A', status: 'scheduled' },
@@ -301,11 +309,11 @@ test('publier soi-même : lien par réseau et textes à copier', () => {
   assert.equal(linkOk('youtube', 'https://youtu.be/abcDEF12345'), true)
   assert.equal(linkOk('youtube', 'https://youtube.com/@chaine'), false)
   assert.equal(linkOk('tiktok', 'https://vm.tiktok.com/abc'), true)
-  assert.deepEqual(manualTexts({ platform: 'youtube', options: { title: 'Nocturne', description: 'Au piano' } } as any, 'commun'),
+  assert.deepEqual(manualTexts({ platform: 'youtube', options: { title: 'Nocturne', description: 'Au piano' } }, 'commun'),
     [['Titre YouTube', 'Nocturne'], ['Description', 'Au piano']])
-  assert.deepEqual(manualTexts({ platform: 'instagram', options: { caption: 'Clair', hashtags: ['piano'] } } as any, ''), [['Légende', 'Clair\n\n#piano']])
-  assert.deepEqual(manualTexts({ platform: 'tiktok', options: { title: 'Clair\n\n#piano', hashtags: ['piano'] } } as any, ''), [['Légende', 'Clair\n\n#piano']])
-  assert.deepEqual(manualTexts({ platform: 'tiktok', options: {} } as any, 'Texte commun'), [['Légende', 'Texte commun']])
+  assert.deepEqual(manualTexts({ platform: 'instagram', options: { caption: 'Clair', hashtags: ['piano'] } }, ''), [['Légende', 'Clair\n\n#piano']])
+  assert.deepEqual(manualTexts({ platform: 'tiktok', options: { title: 'Clair\n\n#piano', hashtags: ['piano'] } }, ''), [['Légende', 'Clair\n\n#piano']])
+  assert.deepEqual(manualTexts({ platform: 'tiktok', options: {} }, 'Texte commun'), [['Légende', 'Texte commun']])
 })
 
 test('postReferences : valeurs non vides triées, rien sans références', () => {

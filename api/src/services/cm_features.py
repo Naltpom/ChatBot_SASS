@@ -64,7 +64,8 @@ REGISTRY: tuple[Feature, ...] = (
         auto_text="Admins de CM",
         auto=lambda u: _cm_admin(u),
     ),
-    # Apps du lanceur (GET /api/cm/config → apps). Elles ne règlent que l'interface : l'API ne les fait pas respecter.
+    # Apps du lanceur (GET /api/cm/config → apps) et clip_relay (→ features.clip_relay). Ils ne règlent que
+    # l'interface : l'API ne les fait pas respecter.
     Feature(
         key="app_content",
         label="App Content",
@@ -82,8 +83,16 @@ REGISTRY: tuple[Feature, ...] = (
     Feature(
         key="app_clip",
         label="App Clip",
-        description="Découpe de vidéos (Proto Cut). Réservée aux admins de CM : la donner à une autre personne "
-                    "ne l'ouvre pas.",
+        description="Découpe de vidéos, import d'un fichier. La recherche et les liens demandent aussi "
+                    "“Clip Maker : recherche et liens”.",
+        auto_text="Admins de CM",
+        auto=_cm_admin,
+    ),
+    Feature(
+        key="clip_relay",
+        label="Clip Maker : recherche et liens",
+        description="Recherche YouTube, tendances, fiche et téléchargement d'une vidéo par son lien (relais du PC). "
+                    "Seulement avec l'app Clip.",
         auto_text="Admins de CM",
         auto=_cm_admin,
     ),

@@ -412,7 +412,7 @@ def test_notification_texts_and_catalog():
     from src.protocut.notify import _body
     from src.services import cm_notif_catalog as catalog
     t = catalog.TYPES["protocut"]
-    assert t.staff_only and t.category == "admin" and catalog.BELL_KINDS["protocut"] == "protocut"
+    assert t.feature == "app_clip" and t.category == "clip" and catalog.BELL_KINDS["protocut"] == "protocut"
     job = {"id": "j1", "source": {"title": "Podcast"}, "clips": [{"status": "done"}, {"status": "done"}, {"status": "error"}]}
     assert _body(job, "done") == "« Podcast » : 2 clips prêts"
     assert _body({**job, "error": "YouTube refuse"}, "blocked") == "« Podcast » : YouTube refuse"

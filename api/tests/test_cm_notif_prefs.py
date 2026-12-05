@@ -373,6 +373,43 @@ async def test_chain_settings_only_for_cm_admins(pg_session, cmenv, vapid):
             assert "chain" not in [t["key"] for t in s["types"]], who.email
 
 
+def test_protocut_type_for_people_with_clip():
+    t = catalog.TYPES["protocut"]
+    assert t.feature == "app_clip" and not t.staff_only and t.category == "clip" and not t.account
+    assert (t.label, t.label_en) == ("Clip Maker : projets", "Clip Maker: projects")
+    assert catalog.reserved_categories() == {"clip", "admin"}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_protocut_settings_only_with_clip(pg_session, cmenv, vapid):
+    from app_admins import make_admin
+    from src.services import cm_features
+    db = pg_session
+    cm_admin = await _user(db, "cm@t.dev")
+    friend = await _user(db, "friend@t.dev")
+    plain = await _user(db, "plain@t.dev")
+    await make_admin(db, cm_admin, ("cm",))
+    await db.commit()
+    await cm_features.set_user(db, friend.id, "app_clip", True, None)
+    await db.commit()
+    async with Client(db) as c:
+        for who in (cm_admin, friend):
+            s = (await c.as_(who).get("/api/cm/notifications/settings")).json()
+            pc = next(t for t in s["types"] if t["key"] == "protocut")
+            assert pc["label"] == "Clip Maker : projets" and pc["category"] == "clip", who.email
+            assert "clip" in [x["key"] for x in s["categories"]], who.email
+        s = (await c.as_(friend).get("/api/cm/notifications/settings")).json()
+        assert "admin" not in [x["key"] for x in s["categories"]] and "chain" not in [t["key"] for t in s["types"]]
+        s = (await c.as_(plain).get("/api/cm/notifications/settings")).json()
+        assert "protocut" not in [t["key"] for t in s["types"]]
+        assert not {"clip", "admin"} & {x["key"] for x in s["categories"]}
+        await cm_features.set_user(db, cm_admin.id, "app_clip", False, None)
+        await db.commit()
+        s = (await c.as_(cm_admin).get("/api/cm/notifications/settings")).json()
+        assert "protocut" not in [t["key"] for t in s["types"]] and "admin" in [x["key"] for x in s["categories"]]
+
+
 # --------------------------------------------------------------------------
 # Envoi : réglages de la personne, appareils, anti-doublon, e-mails
 # --------------------------------------------------------------------------
