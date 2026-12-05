@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Iterator, Optional
+from typing import TYPE_CHECKING, Callable, Iterator, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
@@ -218,11 +218,13 @@ async def target_refusal(db: AsyncSession, tenant: Tenant, post: CmPost, platfor
     return None
 
 
-async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: list, *,
-                      skip_removed: bool) -> tuple[list[CmTarget], list[dict], list[CmTarget]]:
+async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: list, *, skip_removed: bool,
+                      on_added: Optional[Callable[[list[CmTarget]], None]] = None
+                      ) -> tuple[list[CmTarget], list[dict], list[CmTarget]]:
     """Complète un post déjà créé, ligne verrouillée par l'appelant. Rend (cibles ajoutées, ignorées, cibles visibles
     d'avant l'ajout). `skip_removed` : une plateforme qu'une personne a retirée du planning (`removed_at`) est
-    ignorée (`status: "REMOVED"`) au lieu d'être rajoutée. Commit fait ; les cibles dues sont lancées."""
+    ignorée (`status: "REMOVED"`) au lieu d'être rajoutée. `on_added` reçoit les cibles ajoutées, ids connus, avant
+    le commit : ce qu'il écrit l'est dans la même transaction. Commit fait ; les cibles dues sont lancées."""
     cm_access.require(tenant, "edit")
     if post.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est annulée : recréez-la.")
@@ -251,6 +253,9 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
         added.append(row)
         if ready:
             cm_events.emit_target(row, "scheduled")
+    if on_added is not None and added:
+        await db.flush()
+        on_added(added)
     await db.commit()
     if ready:
         for row in added:

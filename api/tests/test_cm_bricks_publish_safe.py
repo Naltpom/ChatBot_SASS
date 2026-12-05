@@ -202,7 +202,8 @@ def test_condition_on_a_yes_no_option_reads_yes_no():
         props = publish.params["properties"]
         assert check(publish) == []
         assert props["pilotfake_detail"]["x-show-if"] == {"platform": "pilotfake", "pilotfake_confirm": "yes"}
-        params = {"platform": "pilotfake", "kind": "video", "pilotfake_confirm": "yes"}
+        params = {"platform": "pilotfake", "kind": "video", "pilotfake_confirm": "yes", "account": "pilotfake:1",
+                  "source": "text", "title": "Titre", "when": "draft"}
         with pytest.raises(HTTPException) as e:
             check_params(publish, params, {}, activating=False, path="p")
         assert (e.value.detail["code"], e.value.detail["path"]) == ("required", "p.pilotfake_detail")
@@ -309,15 +310,18 @@ def test_restriction_checked_only_when_the_option_is_shown():
             {"confirm": True, "mode": "b"}
 
 
-def test_templated_restricted_field_saved_then_refused_once_rendered():
+def test_templated_restricted_field_refused_at_save_and_once_rendered():
     bricks = {b.key: b for b in cm_bricks.catalog()}
+    params = {"platform": "tiktok", "kind": "video", "account": "tiktok:1", "source": "text", "title": "Titre",
+              "when": "draft", "tiktok_mode": "{{trigger.post.title}}"}
     definition = {"trigger": {"key": "content.target.published", "version": 1, "params": {}},
-                  "steps": [{"key": "content.post.publish", "version": 1, "params": {
-                      "platform": "tiktok", "kind": "video", "tiktok_mode": "{{trigger.post.title}}"}}]}
-    saved = check_definition(definition, bricks, activating=False)
-    assert saved["steps"][0]["params"]["tiktok_mode"] == "{{trigger.post.title}}"
-    rendered = render(saved["steps"][0]["params"], {"trigger.post.title": "direct"})
-    assert rendered["tiktok_mode"] == "direct"
+                  "steps": [{"key": "content.post.publish", "version": 1, "params": params}]}
+    with pytest.raises(HTTPException) as e:
+        check_definition(definition, bricks, activating=False)
+    assert (e.value.status_code, e.value.detail["code"], e.value.detail["path"]) == \
+        (422, "variable_type", "steps.1.params.tiktok_mode")
+    # Une définition déjà en base peut porter une variable dans ce champ : la valeur rendue reste restreinte.
+    rendered = render(params, {"trigger.post.title": "direct"})
     with pytest.raises(ValueError, match="mode"):
         options_from_params("tiktok", rendered)
 

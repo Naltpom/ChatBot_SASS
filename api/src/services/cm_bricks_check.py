@@ -21,7 +21,8 @@ _SUMMARY_VAR_RE = re.compile(r"\{(\w+)\}")
 KEY_MAX = min(CmFeatureDefault.key.type.length, CmUserFeature.key.type.length) - len(cm_bricks.FEATURE_PREFIX)
 _JSON_TYPES = ("object", "array", "string", "integer", "number", "boolean")
 _SCHEMA_WORDS = ("type", "enum", "minimum", "maximum", "maxLength", "items", "required", "properties", "default",
-                 "title", "title_en", "format", "x-source", "x-show-if", "x-kinds", "x-labels", "x-labels_en")
+                 "title", "title_en", "format", "x-source", "x-show-if", "x-kinds", "x-labels", "x-labels_en", "x-var",
+                 "x-filter")
 _LABEL_PAIRS = (("title", "title_en"), ("x-labels", "x-labels_en"))
 _FORMATS = ("date-time", "duration")
 
@@ -69,6 +70,8 @@ def _schema_errors(s: object, path: str, sources: set[str]) -> list[str]:
         errors.append(f"{path} : maxLength invalide")
     if t == "array":
         errors += _schema_errors(s.get("items"), f"{path}[]", sources)
+        if isinstance(s.get("items"), dict) and "x-var" in s["items"]:
+            errors.append(f"{path}[] : x-var réservé à un champ entier")
     elif "items" in s:
         errors.append(f"{path} : items hors d'un tableau")
     if t != "object" and ("properties" in s or "required" in s):
@@ -84,11 +87,19 @@ def _schema_errors(s: object, path: str, sources: set[str]) -> list[str]:
         show_if = sub.get("x-show-if") if isinstance(sub, dict) else None
         if show_if is not None and not (isinstance(show_if, dict) and set(show_if) <= set(props)):
             errors.append(f"{path}.{name} : x-show-if vise un paramètre absent")
+        for where in (sub, sub.get("items")) if isinstance(sub, dict) else ():
+            by = where.get("x-filter") if isinstance(where, dict) else None
+            if by is not None and not (isinstance(by, str) and by in props and by != name):
+                errors.append(f"{path}.{name} : x-filter vise un paramètre absent")
     required = s.get("required", [])
     if not (isinstance(required, list) and all(isinstance(r, str) and r in props for r in required)):
         errors.append(f"{path} : required vise un paramètre absent")
     if "x-source" in s and s["x-source"] not in sources:
         errors.append(f"{path} : x-source {s['x-source']!r} inconnue")
+    if "x-var" in s and (s["x-var"] not in VAR_TYPES or t != "integer"):
+        errors.append(f"{path} : x-var doit être un type de variable, sur un champ entier")
+    if "x-filter" in s and s.get("x-source") != "accounts":
+        errors.append(f"{path} : x-filter réservé à un choix de comptes (x-source accounts)")
     kinds = s.get("x-kinds")
     if kinds is not None and not (isinstance(kinds, dict) and all(
             isinstance(v, list) and all(isinstance(k, str) for k in v) for v in kinds.values())):

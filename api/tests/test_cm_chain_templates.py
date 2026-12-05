@@ -14,7 +14,7 @@ cm_bricks.discover()
 
 KEYS = {"content.catch_up", "content.cross_post", "content.retry_then_notify", "content.views_alert",
         "content.low_alert", "account.milestone", "account.reconnect_me", "account.reconnect_member",
-        "account.storage_full"}
+        "account.storage_full", "content.library_autopost"}
 
 
 def _declared() -> list[cm_bricks.Template]:
@@ -60,7 +60,7 @@ def _has_to_fill(node: object) -> bool:
     return isinstance(node, list) and any(_has_to_fill(v) for v in node)
 
 
-def test_the_nine_templates_are_declared_and_pass_check():
+def test_the_ten_templates_are_declared_and_pass_check():
     templates = _declared()
     assert {t.key for t in templates} == KEYS and len(templates) == len(KEYS)
     for t in templates:
@@ -125,7 +125,7 @@ def _by_key(catalog: dict) -> dict[str, dict]:
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_a_cm_admin_gets_the_nine_templates_available(pg_session):
+async def test_a_cm_admin_gets_the_ten_templates_available(pg_session):
     u, tenant = await _admin(pg_session)
     templates = _by_key(await cm_chain.catalog_for(pg_session, u, tenant, "en"))
     assert set(templates) == KEYS and all(t["missing"] == [] for t in templates.values())

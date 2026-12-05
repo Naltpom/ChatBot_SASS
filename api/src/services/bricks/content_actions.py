@@ -18,12 +18,10 @@ from src.services import cm_bricks as b
 from src.services import cm_service as cm
 from src.services.bricks._platform_made import unattended_reused
 from src.services.bricks.content import subject
+from src.services.bricks.content_publish import MAX_DELAY_MINUTES, PUBLISH_COST
 from src.services.bricks.content_sources import account_value, parse_account
 
 R = b.Reason
-MAX_DELAY_MINUTES = 30 * 24 * 60
-# Majorant par exécution : une cible au plus par plateforme.
-PUBLISH_COST = b.Cost({"ig_publish": 1, "youtube_upload": 1})
 
 
 @dataclass

@@ -9,7 +9,7 @@ import { Icon } from '../../components/ui'
 import { t } from '../../i18n'
 import {
   apiPath, brickOf, fieldKey, fromLocalInput, localInput, moveNode, nodeAt, optionValue, parseScalar, removeNode, serverAt,
-  setParams, withVariable, type EditorState,
+  setParam, withVariable, type EditorState,
 } from './editor-logic'
 import VariableMenu from './VariableMenu'
 
@@ -151,12 +151,7 @@ export default function SchemaForm({ ed, path, actions, children }: { ed: Editor
   const params = block.params ?? {}
   const vars = blockVariables(ed.def, ed.catalog, path)
   const blockError = serverAt(ed.server, apiPath(path))
-  const set = (name: string, value: unknown) => {
-    const next = value === undefined
-      ? Object.fromEntries(Object.entries(params).filter(([k]) => k !== name))
-      : { ...params, [name]: value }
-    ed.change(setParams(ed.def, path, next))
-  }
+  const set = (name: string, value: unknown) => ed.change(setParam(ed.def, ed.catalog, path, name, value))
   return (
     <div className="col" style={{ gap: 10, padding: 14, border: '1px solid var(--border)', borderRadius: 14 }}>
       <div className="row-nw" style={{ gap: 8, alignItems: 'flex-start' }}>

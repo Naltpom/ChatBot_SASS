@@ -95,6 +95,7 @@ class Reason(StrEnum):
     NOT_FAILED = "not_failed"
     ALREADY_RETRIED = "already_retried"
     NO_FREE_SLOT = "no_free_slot"
+    STORAGE_REQUIRED = "storage_required"
     OPTIONS_MISSING = "options_missing"
     OPTIONS_REFUSED = "options_refused"
     CANNOT_PUBLISH = "cannot_publish"
@@ -140,7 +141,8 @@ class RunContext:
     """Exécution d'une automatisation : `owner` est la personne à qui elle appartient, `depth` le nombre d'automatisations
     enchaînées avant elle, `vars` les variables du déclencheur et des étapes déjà jouées, `dry` vrai pendant un
     essai, `deadline` l'échéance du tick (`time.monotonic()`, None hors du tick), `again` l'état qu'une action
-    rejouée avait rendu dans `Outcome.again`."""
+    rejouée avait rendu dans `Outcome.again`, `path` le chemin de l'action jouée dans la définition (`(0,)`,
+    `(2, "then", 0)`, `(1, "steps", 3, 0)`), vide hors d'une exécution."""
     db: Any
     tenant: Tenant
     owner: User
@@ -151,6 +153,7 @@ class RunContext:
     dry: bool = False
     deadline: Optional[float] = None
     again: Optional[dict] = None
+    path: tuple = ()
 
 
 @dataclass(frozen=True)

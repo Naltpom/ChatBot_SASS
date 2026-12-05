@@ -379,6 +379,7 @@ const EN: Record<string, string> = {
   'Community : commentaires et messages': 'Community: comments and messages',
   'Comptes : abonnés et connexion': 'Accounts: followers and connection',
   'Stockage : Drive': 'Storage: Drive',
+  'Bibliothèque : nouvelles vidéos des dossiers': 'Library: new videos in folders',
   'Webhooks : appels d’URL': 'Webhooks: URL calls',
   'Équipe Chapote': 'Chapote team',
   'Règle de la brique': 'Brick rule',
