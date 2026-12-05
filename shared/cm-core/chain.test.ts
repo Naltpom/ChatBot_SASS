@@ -55,6 +55,18 @@ test('modèle rattrapage : phrase de la carte tirée des résumés du catalogue'
   assert.equal(ruleSummary(CATCH_UP, CATALOG, t), "Quand une vidéo a 48 h · si ≥ 100 j'aime · alors ajouter TikTok et YouTube")
 })
 
+test('phrase : valeur d’une énumération lue dans x-labels, liste comprise', () => {
+  const cat: Catalog = {
+    ...CATALOG,
+    bricks: [brick('chain.clock.weekly', 'trigger', 'le {days} à {time}', {
+      days: { type: 'array', items: { type: 'string', enum: ['mon', 'tue'], 'x-labels': ['lundi', 'mardi'] } },
+      time: { type: 'string' },
+    })],
+  }
+  const def: Definition = { trigger: { key: 'chain.clock.weekly', version: 1, params: { days: ['mon', 'tue'], time: '09:00' } }, conditions: [], steps: [] }
+  assert.match(ruleSummary(def, cat, t), /lundi et mardi à 09:00/)
+})
+
 test('phrase : mot d’ouverture déjà dans le résumé, sans condition, brique absente, valeur à compléter', () => {
   const cat: Catalog = { ...CATALOG, bricks: [brick('twitch.stream.online', 'trigger', 'quand {channels} passe en live', { channels: { type: 'array' } })] }
   const def: Definition = {

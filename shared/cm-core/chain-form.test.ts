@@ -121,6 +121,23 @@ test('x-kinds : les natures suivent la plateforme choisie', () => {
   assert.deepEqual(fieldsOf(s, {}, {})[0].varTypes, ['platform', 'text'])
 })
 
+test('x-labels : texte des choix d’une énumération, filtrée ou en liste, repli sur la valeur', () => {
+  const s: ParamSchema = {
+    type: 'object',
+    properties: {
+      platform: { type: 'string', enum: ['instagram', 'threads'], 'x-kinds': { instagram: ['video', 'story'], threads: ['text'] } },
+      kind: { type: 'string', enum: ['video', 'text', 'story'], title: 'Format', 'x-labels': ['vidéo', 'texte', 'story'] },
+      days: { type: 'array', items: { type: 'string', enum: ['mon', 'tue'], 'x-labels': ['lundi', 'mardi'] } },
+      op: { type: 'string', enum: ['=', '>='], 'x-labels': ['='] },
+    },
+  }
+  const byName = (params: Record<string, unknown>) => Object.fromEntries(fieldsOf(s, params, {}).map(f => [f.name, f]))
+  assert.equal(byName({}).kind.label, 'Format')
+  assert.deepEqual(byName({ platform: 'instagram' }).kind.options, [{ value: 'video', label: 'vidéo' }, { value: 'story', label: 'story' }])
+  assert.deepEqual(byName({}).days.options.map(o => o.label), ['lundi', 'mardi'])
+  assert.deepEqual(byName({}).op.options.map(o => o.label), ['=', '>='])
+})
+
 test('x-fill : permis à l’enregistrement, obligatoire avant activation', () => {
   const params = { title: 'a', count: 1, accounts: { 'x-fill': true } }
   assert.equal(fields(params).find(f => f.name === 'accounts')!.toFill, true)

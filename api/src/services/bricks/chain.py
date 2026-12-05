@@ -102,12 +102,17 @@ def clock_data(rule_id: int, at: datetime) -> dict:
     return {"rule_id": rule_id, "at": iso(at)}
 
 
-_TIME = {"type": "string", "maxLength": 5}
-_WEEK = {"type": "array", "items": {"type": "string", "enum": DAYS}}
+_TIME = {"type": "string", "maxLength": 5, "title": "Heure (HH:MM)", "title_en": "Time (HH:MM)"}
+_WEEK = {"type": "array", "title": "Jours", "title_en": "Days", "items": {
+    "type": "string", "enum": DAYS,
+    "x-labels": ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"],
+    "x-labels_en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]}}
 
 b.trigger("chain.clock.at", version=1, provider="chain", label="À une date", label_en="On a date",
           summary="le {at}", summary_en="on {at}",
-          params={"type": "object", "required": ["at"], "properties": {"at": {"type": "string", "maxLength": 16}}},
+          params={"type": "object", "required": ["at"], "properties": {"at": {
+              "type": "string", "maxLength": 16, "title": "Date et heure (AAAA-MM-JJTHH:MM)",
+              "title_en": "Date and time (YYYY-MM-DDTHH:MM)"}}},
           outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_clock, run=_clock_vars)
 b.trigger("chain.clock.daily", version=1, provider="chain", label="Chaque jour", label_en="Every day",
           summary="chaque jour à {time}", summary_en="every day at {time}",
@@ -157,9 +162,13 @@ async def _compare(ctx: b.RunContext, params: dict) -> bool:
     return compare(params.get("value"), params.get("op", ">="), params.get("than"))
 
 
+IN_KINDS = {"account": ("account", "accounts"), "group": ("group", "groups"), "platform": ("platform", "platforms")}
+
+
 async def _one_of(ctx: b.RunContext, params: dict) -> bool:
-    value = params.get("value")
-    return value is not None and str(value) in {str(v) for v in params.get("values") or []}
+    one, many = IN_KINDS.get(params.get("of"), (None, None))
+    value = params.get(one) if one else None
+    return value is not None and str(value) in {str(v) for v in params.get(many) or []}
 
 
 def _day_start() -> datetime:
@@ -174,27 +183,52 @@ async def _under_daily_max(ctx: b.RunContext, params: dict) -> bool:
     return (await ctx.db.execute(query)).scalar_one() < int(params.get("max") or 0)
 
 
-_OP = {"type": "string", "enum": OPS, "default": ">="}
+_OP = {"type": "string", "enum": OPS, "default": ">=", "title": "Comparaison", "title_en": "Comparison",
+       "x-labels": ["=", "≠", ">", "≥", "<", "≤"], "x-labels_en": ["=", "≠", ">", "≥", "<", "≤"]}
+
+
+def _in_param(of: str, schema: dict, title: str, title_en: str) -> dict:
+    return {**schema, "title": title, "title_en": title_en, "x-show-if": {"of": of}}
+
+
+_IN_PARAMS = {
+    "of": {"type": "string", "enum": list(IN_KINDS), "default": "account", "title": "Type de valeur",
+           "title_en": "Value type", "x-labels": ["compte", "groupe", "plateforme"],
+           "x-labels_en": ["account", "group", "platform"]},
+    "account": _in_param("account", {"type": "string", "x-source": "accounts"}, "Compte testé", "Tested account"),
+    "accounts": _in_param("account", {"type": "array", "items": {"type": "string"}, "x-source": "accounts"},
+                          "Comptes retenus", "Accepted accounts"),
+    "group": _in_param("group", {"type": "integer", "x-source": "groups"}, "Groupe testé", "Tested group"),
+    "groups": _in_param("group", {"type": "array", "items": {"type": "integer"}, "x-source": "groups"},
+                        "Groupes retenus", "Accepted groups"),
+    "platform": _in_param("platform", {"type": "string", "x-source": "platforms"},
+                          "Plateforme testée", "Tested platform"),
+    "platforms": _in_param("platform", {"type": "array", "items": {"type": "string"}, "x-source": "platforms"},
+                           "Plateformes retenues", "Accepted platforms"),
+}
 
 b.condition("chain.time.window", version=1, provider="chain", label="Plage horaire", label_en="Time window",
             summary="entre {start} et {end}", summary_en="between {start} and {end}",
-            params={"type": "object", "required": ["start", "end"],
-                    "properties": {"start": _TIME, "end": _TIME, "days": _WEEK}},
+            params={"type": "object", "required": ["start", "end"], "properties": {
+                "start": {**_TIME, "title": "De (HH:MM)", "title_en": "From (HH:MM)"},
+                "end": {**_TIME, "title": "À (HH:MM)", "title_en": "To (HH:MM)"}, "days": _WEEK}},
             outputs={}, evaluate=_in_window)
 b.condition("chain.runs.daily_max", version=1, provider="chain", label="Au plus N fois par jour",
             label_en="At most N times a day", summary="au plus {max} par jour", summary_en="at most {max} a day",
             params={"type": "object", "required": ["max"],
-                    "properties": {"max": {"type": "integer", "minimum": 1, "maximum": 1000}}},
+                    "properties": {"max": {"type": "integer", "minimum": 1, "maximum": 1000,
+                                           "title": "Nombre de fois", "title_en": "Number of times"}}},
             outputs={}, evaluate=_under_daily_max)
 b.condition("chain.value.compare", version=1, provider="chain", label="Seuil d'un chiffre",
             label_en="Number threshold", summary="si {value} {op} {than}", summary_en="if {value} {op} {than}",
             params={"type": "object", "required": ["value", "op", "than"],
-                    "properties": {"value": {"type": "number"}, "op": _OP, "than": {"type": "number"}}},
+                    "properties": {"value": {"type": "number", "title": "Chiffre", "title_en": "Number"}, "op": _OP,
+                                   "than": {"type": "number", "title": "Seuil", "title_en": "Threshold"}}},
             outputs={}, evaluate=_compare)
 b.condition("chain.value.in", version=1, provider="chain", label="Valeur dans une liste",
-            label_en="Value in a list", summary="si {value} est parmi {values}", summary_en="if {value} is in {values}",
-            params={"type": "object", "required": ["value", "values"], "properties": {
-                "value": {"type": "object"}, "values": {"type": "array", "items": {"type": "string"}}}},
+            label_en="Value in a list", summary="si la valeur ({of}) est dans la liste",
+            summary_en="if the value ({of}) is in the list",
+            params={"type": "object", "required": list(_IN_PARAMS), "properties": _IN_PARAMS},
             outputs={}, evaluate=_one_of)
 
 
@@ -239,7 +273,8 @@ async def _events(db, tenant) -> list[dict]:
 
 
 b.source("chain.events", _events)
-_MINUTES = {"type": "integer", "minimum": 1, "maximum": WAIT_MAX_MIN}
+_MINUTES = {"type": "integer", "minimum": 1, "maximum": WAIT_MAX_MIN, "title": "Durée en minutes",
+            "title_en": "Duration in minutes"}
 
 b.action("chain.flow.wait", version=1, provider="chain", label="Attendre", label_en="Wait",
          summary="attendre {minutes} min", summary_en="wait {minutes} min",
@@ -249,14 +284,20 @@ b.action("chain.flow.wait_event", version=1, provider="chain", label="Attendre u
          label_en="Wait for an event", summary="attendre {event} ({minutes} min au plus)",
          summary_en="wait for {event} (at most {minutes} min)",
          params={"type": "object", "required": ["event", "minutes"], "properties": {
-             "event": {"type": "string", "x-source": "chain.events"},
-             "same": {"type": "string", "enum": ["subject", "produced", "none"], "default": "subject"},
-             "minutes": _MINUTES}},
+             "event": {"type": "string", "x-source": "chain.events", "title": "Événement", "title_en": "Event"},
+             "same": {"type": "string", "enum": ["subject", "produced", "none"], "default": "subject",
+                      "title": "Sur quoi", "title_en": "On what",
+                      "x-labels": ["le même sujet que le déclencheur", "l'objet créé par une étape",
+                                   "n'importe lequel"],
+                      "x-labels_en": ["the same subject as the trigger", "the item created by a step", "any"]},
+             "minutes": {**_MINUTES, "title": "Délai en minutes", "title_en": "Time limit in minutes"}}},
          outputs={"until": "datetime", "subject.id": "integer", "data": "json"}, run=_wait, dry_run=_wait_dry)
 b.action("chain.flow.if", version=1, provider="chain", label="Si / sinon", label_en="If / else",
          summary="si {value} {op} {than}", summary_en="if {value} {op} {than}",
          params={"type": "object", "required": ["value", "op"],
-                 "properties": {"value": {"type": "string"}, "op": _OP, "than": {"type": "string"}}},
+                 "properties": {"value": {"type": "string", "title": "Valeur", "title_en": "Value"},
+                                "op": _OP,
+                                "than": {"type": "string", "title": "Comparée à", "title_en": "Compared with"}}},
          outputs={"result": "bool"}, run=_if, dry_run=_if)
 b.action("chain.flow.stop", version=1, provider="chain", label="Arrêter", label_en="Stop",
          summary="arrêter", summary_en="stop", params={"type": "object", "properties": {}},
@@ -264,7 +305,8 @@ b.action("chain.flow.stop", version=1, provider="chain", label="Arrêter", label
 b.action("chain.flow.for_each", version=1, provider="chain", label="Pour chaque élément", label_en="For each item",
          summary="pour chaque élément de {items}", summary_en="for each item of {items}",
          params={"type": "object", "required": ["items"],
-                 "properties": {"items": {"type": "array", "items": {"type": "object"}}}},
+                 "properties": {"items": {"type": "array", "items": {"type": "object"}, "title": "Éléments",
+                                          "title_en": "Items"}}},
          outputs={"count": "integer", "items": "json", "item": "json", "index": "integer"}, run=_each, dry_run=_each)
 
 
@@ -326,7 +368,8 @@ async def _notify_member_dry(ctx: b.RunContext, params: dict) -> b.Outcome:
     return b.Outcome("ok", output={"user.id": user_id})
 
 
-_MESSAGE = {"title": {"type": "string", "maxLength": 120}, "text": {"type": "string", "maxLength": 500}}
+_MESSAGE = {"title": {"type": "string", "maxLength": 120, "title": "Titre", "title_en": "Title"},
+            "text": {"type": "string", "maxLength": 500, "title": "Message", "title_en": "Message"}}
 
 b.action("chain.notify.me", version=1, provider="chain", label="Me prévenir", label_en="Notify me",
          summary="me prévenir : « {text} »", summary_en="notify me: “{text}”",
@@ -335,5 +378,6 @@ b.action("chain.notify.me", version=1, provider="chain", label="Me prévenir", l
 b.action("chain.notify.member", version=1, provider="chain", label="Prévenir un membre", label_en="Notify a member",
          summary="prévenir {member} : « {text} »", summary_en="notify {member}: “{text}”",
          params={"type": "object", "required": ["member", "text"], "properties": {
-             "member": {"type": "integer", "x-source": "members"}, **_MESSAGE}},
+             "member": {"type": "integer", "x-source": "members", "title": "Membre", "title_en": "Member"},
+             **_MESSAGE}},
          outputs={"user.id": "integer"}, effect="notify", run=_notify_member, dry_run=_notify_member_dry)

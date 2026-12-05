@@ -4,10 +4,10 @@
 // blocs adressés par leur chemin et définition envoyée. Un type que ce module ne connaît pas devient un champ JSON. Les
 // textes rendus sont des clés françaises passées au `t` du projet ; CHAIN_FORM_TEXTS les liste.
 import {
-  VAR_TYPES, isBlock, isToFill, type Block, type Brick, type Catalog, type Choice, type ConditionNode, type Definition,
+  VAR_TYPES, enumLabel, isBlock, isToFill, type Block, type Brick, type Catalog, type Choice, type ConditionNode, type Definition,
   type ParamSchema, type VarType,
 } from './chain.ts'
-import { isPlatform, platformDef } from './platforms.ts'
+import { isPlatform } from './platforms.ts'
 import type { Translate } from './planning-actions.ts'
 
 export type FieldKind = 'text' | 'number' | 'integer' | 'boolean' | 'enum' | 'choice' | 'list' | 'date' | 'duration' | 'json'
@@ -86,7 +86,7 @@ function enumOptions(name: string, one: ParamSchema, props: Record<string, Param
       if (kinds && typeof chosen === 'string' && kinds[chosen]) values = values.filter(v => kinds[chosen].includes(String(v)))
     }
   }
-  return values.map(v => ({ value: v, label: isPlatform(v) ? platformDef(v).label : String(v) }))
+  return values.map(v => ({ value: v, label: enumLabel(one, v) }))
 }
 
 /** Champs visibles d'un schéma de paramètres, dans l'ordre de `properties`. */

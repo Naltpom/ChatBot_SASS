@@ -18,7 +18,8 @@ export const VAR_TYPES: readonly VarType[] = [
 export type ShowIf = Record<string, unknown>
 
 /** Schéma d'un paramètre : sous-ensemble de JSON Schema de docs/CM_CHAIN.md. `format` : 'date-time' (texte ISO) ou
- *  'duration' (entier, en secondes). `title` : libellé dans la langue de la personne, sinon le nom du paramètre. */
+ *  'duration' (entier, en secondes). `title` : libellé dans la langue de la personne, sinon le nom du paramètre.
+ *  `x-labels` : texte de chaque valeur de `enum`, dans le même ordre et la langue de la personne. */
 export interface ParamSchema {
   type?: string
   enum?: unknown[]
@@ -34,9 +35,18 @@ export interface ParamSchema {
   'x-source'?: string
   'x-show-if'?: ShowIf
   'x-kinds'?: Record<string, string[]>
+  'x-labels'?: string[]
 }
 
 export interface Choice { value: string | number; label: string }
+
+/** Texte d'une valeur d'énumération : son `x-labels`, sinon le nom de la plateforme, sinon la valeur. */
+export function enumLabel(schema: ParamSchema | undefined, v: unknown): string {
+  const i = schema?.enum?.indexOf(v) ?? -1
+  const label = i >= 0 ? schema?.['x-labels']?.[i] : undefined
+  if (label) return label
+  return isPlatform(v) ? platformDef(v).label : String(v)
+}
 
 export interface Brick {
   key: string
@@ -261,6 +271,7 @@ function valueText(schema: ParamSchema | undefined, v: unknown, choices: Catalog
   if (Array.isArray(v)) return listNames(v.map(x => valueText({ ...schema?.items, 'x-source': source }, x, choices, t)), t)
   const choice = source ? choices[source]?.find(c => c.value === v) : undefined
   if (choice) return choice.label
+  if (schema?.enum) return enumLabel(schema, v)
   if (isPlatform(v)) return platformDef(v).label
   if (typeof v === 'boolean') return t(v ? TEXT.yes : TEXT.no)
   if (schema?.format === 'duration' && typeof v === 'number') return formatDuration(v, t)

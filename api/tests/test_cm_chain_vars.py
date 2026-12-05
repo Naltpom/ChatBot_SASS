@@ -114,12 +114,51 @@ def _chain_block(key, **params):
 
 
 def test_value_in_accepts_account_and_group_variables():
-    conditions = [_chain_block("chain.value.in", value="{{trigger.video.account}}", values=["7", "8"]),
-                  _chain_block("chain.value.in", value="{{trigger.video.group}}", values=["3"])]
+    conditions = [
+        _chain_block("chain.value.in", of="account", account="{{trigger.video.account}}",
+                     accounts=["instagram:7", "tiktok:8"]),
+        _chain_block("chain.value.in", of="group", group="{{trigger.video.group}}", groups=[3]),
+        _chain_block("chain.value.in", of="platform", platform="tiktok", platforms=["tiktok", "youtube"]),
+    ]
     cm_chain.check_definition(_definition(_chain_block("test.video.age"), conditions), BRICKS, activating=True)
     evaluate = CHAIN["chain.value.in"].evaluate
-    assert asyncio.run(evaluate(None, {"value": 7, "values": ["7", "8"]}))
-    assert not asyncio.run(evaluate(None, {"value": 3, "values": ["7"]}))
+    assert asyncio.run(evaluate(None, {"of": "account", "account": "instagram:7", "accounts": ["instagram:7"]}))
+    assert asyncio.run(evaluate(None, {"of": "group", "group": 3, "groups": [3, 4]}))
+    assert not asyncio.run(evaluate(None, {"of": "group", "group": 3, "groups": [7], "account": 3, "accounts": [3]}))
+    assert not asyncio.run(evaluate(None, {"of": "platform", "platforms": ["tiktok"]}))
+
+
+def test_value_in_refuses_a_variable_of_another_type():
+    block = _chain_block("chain.value.in", of="group", group="{{trigger.video.account}}", groups=[3])
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition(_definition(_chain_block("test.video.age"), [block]), BRICKS, activating=True)
+    assert e.value.detail["code"] == "variable_type" and e.value.detail["path"] == "conditions.0.params.group"
+
+
+def test_catalog_schema_is_localized_without_english_variants():
+    schema = {"type": "object", "properties": {
+        "same": {"type": "string", "enum": ["a", "b"], "title": "Sur quoi", "title_en": "On what",
+                 "x-labels": ["un", "deux"], "x-labels_en": ["one", "two"]},
+        "days": {"type": "array", "items": {"type": "string", "enum": ["mon"], "x-labels": ["lundi"],
+                                            "x-labels_en": ["Monday"]}},
+        "title_en": {"type": "string"}}}
+    fr, en = cm_chain.localized(schema, False), cm_chain.localized(schema, True)
+    assert fr["properties"]["same"] == {"type": "string", "enum": ["a", "b"], "title": "Sur quoi",
+                                        "x-labels": ["un", "deux"]}
+    assert (en["properties"]["same"]["title"], en["properties"]["same"]["x-labels"]) == ("On what", ["one", "two"])
+    assert en["properties"]["days"]["items"] == {"type": "string", "enum": ["mon"], "x-labels": ["Monday"]}
+    assert "title_en" in fr["properties"] and "title_en" not in fr["properties"]["same"]
+    assert schema["properties"]["same"]["title_en"] == "On what"
+
+
+@pytest.mark.parametrize("brick", [b for b in cm_bricks.catalog()
+                                   if b.provider in ("chain", "content", "account", "storage")], ids=lambda b: b.key)
+def test_every_param_has_a_label_and_every_choice_a_text(brick):
+    for name, schema in brick.params.get("properties", {}).items():
+        assert schema.get("title") and schema.get("title_en"), name
+        one = schema["items"] if schema.get("type") == "array" else schema
+        if "enum" in one:
+            assert len(one.get("x-labels", [])) == len(one["enum"]) == len(one.get("x-labels_en", [])), name
 
 
 @pytest.mark.parametrize("block, path", [

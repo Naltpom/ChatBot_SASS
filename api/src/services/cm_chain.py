@@ -91,10 +91,25 @@ def _sources(schema: dict) -> set[str]:
     return names
 
 
+def localized(schema: dict, en: bool) -> dict:
+    """Schéma de paramètres dans la langue de la personne : `title` et `x-labels` en anglais si `en`, sans les
+    variantes `title_en` et `x-labels_en`."""
+    out = {k: v for k, v in schema.items() if k not in ("title_en", "x-labels_en")}
+    if en:
+        out.update({fr: schema[f"{fr}_en"] for fr in ("title", "x-labels") if f"{fr}_en" in schema})
+    if isinstance(schema.get("items"), dict):
+        out["items"] = localized(schema["items"], en)
+    if isinstance(schema.get("properties"), dict):
+        out["properties"] = {name: localized(p, en) if isinstance(p, dict) else p
+                             for name, p in schema["properties"].items()}
+    return out
+
+
 def _brick_out(b: cm_bricks.Brick, en: bool) -> dict:
     return {"key": b.key, "kind": b.kind, "version": b.version, "provider": b.provider,
             "label": b.label_en if en else b.label, "summary": b.summary_en if en else b.summary,
-            "params": b.params, "outputs": dict(b.outputs), "effect": b.effect, "needs": list(b.needs)}
+            "params": localized(b.params, en), "outputs": dict(b.outputs), "effect": b.effect,
+            "needs": list(b.needs)}
 
 
 def _template_out(t: cm_bricks.Template, en: bool, missing: list[tuple[str, str]]) -> dict:

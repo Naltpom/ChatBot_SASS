@@ -33,7 +33,7 @@ b.trigger("twitch.stream.online", version=1, provider="twitch",
 | `kind` | `trigger`, `condition` ou `action` |
 | `version` | entier ≥ 1 ; au-delà de 1, `migrate` obligatoire |
 | `label`, `label_en`, `summary`, `summary_en` | non vides ; chaque `{x}` d'un résumé est un paramètre |
-| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `title` (libellé du champ), `format` (`date-time` : date ISO ; `duration` : entier en secondes), `x-source`, `x-show-if`, `x-kinds` ; noms de paramètres en `snake_case` ; `x-source` = source enregistrée par `b.source()` ou clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
+| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `title` et `title_en` (libellé du champ en français et en anglais, textes non vides, l'un ne va pas sans l'autre), `format` (`date-time` : date ISO ; `duration` : entier en secondes), `x-source`, `x-show-if`, `x-kinds`, `x-labels` et `x-labels_en` (texte de chaque valeur d'`enum`, dans son ordre et de même longueur, textes non vides, l'un ne va pas sans l'autre) ; noms de paramètres en `snake_case` ; `x-source` = source enregistrée par `b.source()` ou clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
 | `outputs` | `{nom.pointé: type}`, type parmi `text`, `number`, `integer`, `bool`, `datetime`, `duration`, `url`, `platform`, `account`, `group`, `post`, `target`, `video`, `comment`, `clip_job`, `clip`, `file`, `json` |
 | `cost` | `Cost({ressource: unités ≥ 0})`, ressources `youtube_upload`, `ig_publish`, `reply`, `dm`, `http_out`, `claude_eur`, `clip_job` |
 | `effect` | `none`, `notify`, `write`, `publish`, `external` |
@@ -190,8 +190,8 @@ anglais, `group` = fournisseur, règle `auto` de la brique ; la description est 
 
 ```python
 b.announce("content.video.trending", "trigger", "content", "tendance à brancher")
-b.template("content.catch_up", provider="content", jobs=("video_creator",),
-    title="Rattrapage", title_en="Catch-up", description="…", description_en="…", gain="…", gain_en="…",
+b.template("content.trend_repost", provider="content", jobs=("video_creator",),
+    title="Reprise des tendances", title_en="Trend repost", description="…", description_en="…", gain="…", gain_en="…",
     definition={
         "trigger": {"key": "content.video.trending", "version": 1, "params": {}},
         "steps": [{"key": "content.post.publish", "version": 1, "params": {"platform": b.to_fill()}}]})
@@ -204,6 +204,10 @@ b.template("content.catch_up", provider="content", jobs=("video_creator",),
 - `check_template` : clé `<fournisseur>.<nom>` unique, métiers parmi `video_creator`, `streamer`, `podcaster`,
   `community_manager`, `social_media_manager`, `clipper`, `agency`, textes FR et EN non vides, chaque bloc d'une
   brique déclarée ou annoncée, version ≤ celle de la brique, paramètres connus de la brique.
+- Modèles déclarés : `content.catch_up` (« Rattrapage », métier `video_creator`) : `content.video.age` à 48 h sur
+  Instagram, comptes à compléter ; si `content.video.metric` `likes` ≥ 100, `content.post.on_platform` `tiktok`
+  absent et `chain.runs.daily_max` 2 ; alors `content.post.add_platforms` au prochain créneau libre, comptes TikTok et
+  YouTube à compléter.
 - `announce(key, kind, provider, reason)` : brique prévue que les modèles peuvent citer ; `check_announcement` refuse
   une clé déjà déclarée.
 - `template_missing(t, keys_open)` : briques qui manquent à une personne, raison `cut` (utilisable mais pas ouverte
@@ -372,7 +376,7 @@ l'exécution).
 | `chain.time.window` | condition | `start`, `end`, `days` | maintenant dans la plage (elle peut passer minuit) |
 | `chain.runs.daily_max` | condition | `max` | moins de `max` exécutions jouées aujourd'hui (`running`, `waiting`, `succeeded`, `failed`) |
 | `chain.value.compare` | condition | `value`, `op` (`=`, `!=`, `>`, `>=`, `<`, `<=`), `than` | seuil d'un chiffre |
-| `chain.value.in` | condition | `value` (toute variable : compte, groupe, plateforme, texte…), `values` | valeur, comparée comme texte, parmi la liste |
+| `chain.value.in` | condition | `of` (`account`, `group`, `platform`) ; selon `of` (`x-show-if`) : `account` et `accounts` (source `accounts`), `group` et `groups` (source `groups`), `platform` et `platforms` (source `platforms`) | valeur testée (choix ou variable `{{…}}` du même type), comparée comme texte, parmi la liste |
 | `chain.flow.wait` | contrôle | `minutes` | attendre |
 | `chain.flow.wait_event` | contrôle | `event` (source `chain.events` : déclencheurs `Outbox` ou `Poll` ouverts à la personne, libellés dans sa langue), `same` (`subject` : même sujet que le déclencheur, `produced` : un objet produit par l'exécution, `none`), `minutes` (délai maximal) | attendre un événement |
 | `chain.flow.if` | contrôle | `value`, `op`, `than` | sous-étapes `then` si vrai, `else` sinon ; sortie `result` |
@@ -425,7 +429,7 @@ automatisation ou d'une exécution. Les dates des réponses (`created_at`, `star
 
 | méthode et chemin | corps | réponse |
 |---|---|---|
-| `GET /chain/catalog` | — | `Catalog` : `{bricks, templates, choices}`, dans la langue de `X-Chapote-Lang` |
+| `GET /chain/catalog` | — | `Catalog` : `{bricks, templates, choices}`, dans la langue de `X-Chapote-Lang` ; dans `params`, `title` et `x-labels` sont dans cette langue, sans `title_en` ni `x-labels_en` |
 | `GET /chain/rules` | — | `Rule[]`, par id croissant |
 | `POST /chain/rules` | `{title, definition, enabled?}` | 201, `Rule` |
 | `GET /chain/rules/{id}` | — | `Rule` |
