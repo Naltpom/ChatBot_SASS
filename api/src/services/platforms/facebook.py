@@ -99,6 +99,7 @@ class Adapter(PlatformAdapter):
     model = FacebookPage
     service = fb
     kinds = ("video", "image", "text", "carousel", "story")
+    reusable_options = ("format",)
     carousel_max = fb.CAROUSEL_MAX
     carousel_videos = False          # plusieurs photos seulement
     error_name = "FacebookError"

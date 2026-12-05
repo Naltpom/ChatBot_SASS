@@ -38,6 +38,7 @@ def _reset(monkeypatch, discovered: bool) -> None:
     monkeypatch.setattr(cm_bricks, "_BRICKS", [])
     monkeypatch.setattr(cm_bricks, "_TEMPLATES", [])
     monkeypatch.setattr(cm_bricks, "_ANNOUNCED", {})
+    monkeypatch.setattr(cm_bricks, "_SOURCES", {})
     monkeypatch.setattr(cm_bricks, "_FAILED", set())
     monkeypatch.setattr(cm_bricks, "_PRODUCERS", [cm_bricks._declared])
     monkeypatch.setattr(cm_bricks, "_discovered", discovered)
@@ -48,9 +49,14 @@ def _test_keys(items) -> list[str]:
     return [i.key for i in items if i.key.startswith("test.")]
 
 
+def _no_choices(db, tenant) -> list[dict]:
+    return []
+
+
 @pytest.fixture
 def registry(monkeypatch):
     _reset(monkeypatch, True)
+    cm_bricks.source("platforms", _no_choices)
 
 
 @pytest.fixture

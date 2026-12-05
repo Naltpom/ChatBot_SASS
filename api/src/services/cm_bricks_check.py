@@ -9,7 +9,7 @@ from typing import Iterable
 from src.models.cm_admin import CmFeatureDefault, CmUserFeature
 from src.services import cm_bricks
 from src.services.cm_bricks import (
-    COST_RESOURCES, EFFECTS, JOBS, KINDS, VAR_TYPES, X_SOURCES,
+    COST_RESOURCES, EFFECTS, JOBS, KINDS, VAR_TYPES,
     Announcement, Brick, Clock, Cost, Hook, Outbox, Poll, Template,
 )
 
@@ -21,7 +21,8 @@ _SUMMARY_VAR_RE = re.compile(r"\{(\w+)\}")
 KEY_MAX = min(CmFeatureDefault.key.type.length, CmUserFeature.key.type.length) - len(cm_bricks.FEATURE_PREFIX)
 _JSON_TYPES = ("object", "array", "string", "integer", "number", "boolean")
 _SCHEMA_WORDS = ("type", "enum", "minimum", "maximum", "maxLength", "items", "required", "properties", "default",
-                 "x-source", "x-show-if", "x-kinds")
+                 "title", "format", "x-source", "x-show-if", "x-kinds")
+_FORMATS = ("date-time", "duration")
 
 
 def _is_number(n: object) -> bool:
@@ -32,6 +33,8 @@ def _schema_errors(s: object, path: str, sources: set[str]) -> list[str]:
     if not isinstance(s, dict):
         return [f"{path} : schéma attendu"]
     errors = [f"{path} : mot-clé {w} hors du sous-ensemble" for w in s if w not in _SCHEMA_WORDS]
+    if "format" in s and s["format"] not in _FORMATS:
+        errors.append(f"{path} : format {s['format']} inconnu ({', '.join(_FORMATS)})")
     t = s.get("type")
     if t not in _JSON_TYPES:
         errors.append(f"{path} : type {t!r} inconnu")
@@ -96,6 +99,8 @@ def check(brick: Brick) -> list[str]:
     errors = _key_errors(key, brick.provider)
     if any(b.key == key and b is not brick for b in cm_bricks.catalog()):
         errors.append("clé en double")
+    registered = cm_bricks.sources()
+    errors += [f"choices : source {name!r} déjà enregistrée" for name in brick.choices if name in registered]
     if brick.kind not in KINDS:
         errors.append(f"type {brick.kind!r} inconnu")
     if not (type(brick.version) is int and brick.version >= 1):
@@ -110,7 +115,7 @@ def check(brick: Brick) -> list[str]:
     if not isinstance(brick.params, dict) or brick.params.get("type") != "object":
         errors.append("params : objet attendu")
     else:
-        errors += _schema_errors(brick.params, "params", {*X_SOURCES, *brick.choices})
+        errors += _schema_errors(brick.params, "params", {*registered, *brick.choices})
     props = brick.params.get("properties", {}) if isinstance(brick.params, dict) else {}
     for name in ("summary", "summary_en"):
         for var in _SUMMARY_VAR_RE.findall(str(getattr(brick, name))):
@@ -134,6 +139,8 @@ def check(brick: Brick) -> list[str]:
         errors.append("source réservée aux déclencheurs")
     if brick.kind == "condition" and brick.evaluate is None:
         errors.append("evaluate manquant pour une condition")
+    if brick.kind == "action" and brick.run is not None and brick.effect != "none" and brick.dry_run is None:
+        errors.append(f"dry_run manquant pour une action d'effet {brick.effect}")
     return errors
 
 

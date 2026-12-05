@@ -5,8 +5,8 @@ Un module déclare ses briques dans un fichier du paquet `services/bricks/`, à 
 `_` (code partagé) ; `catalog()` rend les briques.
 Le contrôle des briques et des modèles est dans `cm_bricks_check`.
 
-Les mêmes modules déclarent leurs modèles d'automatisation par `template(...)`, et par `announce(...)` les briques
-prévues que ces modèles citent déjà.
+Les mêmes modules déclarent leurs modèles d'automatisation par `template(...)`, par `announce(...)` les briques
+prévues que ces modèles citent déjà, et par `source(...)` les résolveurs des listes de choix `x-source`.
 
 Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` (réglage global
 seulement), avec la règle `auto` de la brique.
@@ -14,27 +14,36 @@ seulement), avec la règle `auto` de la brique.
 from __future__ import annotations
 
 import importlib
+import inspect
 import logging
 import pkgutil
 import re
+import sys
 from dataclasses import dataclass, field
 from datetime import timedelta
-from typing import Callable, Iterable, Literal, Optional, Union, get_args
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Literal, Optional, Union, get_args
 
 from src.services import bricks as bricks_pkg
 from src.services import cm_features, memberships
+
+if TYPE_CHECKING:
+    from src.models.cm_events import CmEvent
+    from src.models.user import User
+    from src.services.cm_tenant import Tenant
 
 logger = logging.getLogger(__name__)
 
 Kind = Literal["trigger", "condition", "action"]
 Effect = Literal["none", "notify", "write", "publish", "external"]
+Status = Literal["ok", "skipped", "failed", "waiting"]
 
 KINDS = get_args(Kind)
 EFFECTS = get_args(Effect)
+STATUSES = get_args(Status)
 COST_RESOURCES = ("youtube_upload", "ig_publish", "reply", "dm", "http_out", "claude_eur", "clip_job")
 VAR_TYPES = ("text", "number", "integer", "bool", "datetime", "duration", "url", "platform", "account", "group",
              "post", "target", "video", "comment", "clip_job", "clip", "file", "json")
-X_SOURCES = ("platforms", "accounts", "groups", "flags", "ref_keys")
 JOBS = ("video_creator", "streamer", "podcaster", "community_manager", "social_media_manager", "clipper", "agency")
 
 
@@ -55,7 +64,7 @@ class Outbox:
 
 @dataclass(frozen=True)
 class Poll:
-    """Déclencheur scruté : `fn` est appelée toutes les `every`."""
+    """Déclencheur scruté : toutes les `every`, `await fn(db, since, until)` rend les `Emitted` de la fenêtre."""
     every: timedelta
     fn: Callable
 
@@ -73,8 +82,95 @@ class Hook:
 Source = Union[Outbox, Poll, Clock, Hook]
 
 
+class Reason(StrEnum):
+    ALREADY_PRESENT = "already_present"
+    REMOVED = "removed"
+    ACCESS_REMOVED = "access_removed"
+    NOT_FOUND = "not_found"
+    NO_POST = "no_post"
+    NO_TARGET = "no_target"
+    NOT_DRAFT = "not_draft"
+    NOTHING_TO_SCHEDULE = "nothing_to_schedule"
+    SCHEDULE_PASSED = "schedule_passed"
+    NOT_FAILED = "not_failed"
+    ALREADY_RETRIED = "already_retried"
+    NO_FREE_SLOT = "no_free_slot"
+    OPTIONS_MISSING = "options_missing"
+    OPTIONS_REFUSED = "options_refused"
+    CANNOT_PUBLISH = "cannot_publish"
+    TARGET_REFUSED = "target_refused"
+    INVALID = "invalid"
+    UNKNOWN_REFERENCE = "unknown_reference"
+    BRICK_CUT = "brick_cut"
+    BRICK_MISSING = "brick_missing"
+    BRICK_OUTDATED = "brick_outdated"
+    QUOTA = "quota"
+    TIMEOUT = "timeout"
+    DEPTH_MAX = "depth_max"
+    HOURLY_CAP = "hourly_cap"
+
+
+@dataclass(frozen=True)
+class Emitted:
+    """Événement d'un déclencheur, mêmes champs que `cm_events.emit` : rendu par `Poll.fn` et `history`, et passé
+    à `evaluate` et `run` d'un déclencheur."""
+    key: str
+    drawer: tuple[Optional[int], Optional[int]]
+    subject: Optional[tuple[str, int]] = None
+    data: dict = field(default_factory=dict)
+    dedup: Optional[str] = None
+
+    @classmethod
+    def from_row(cls, row: CmEvent) -> Emitted:
+        subject = (row.subject_kind, row.subject_id) if row.subject_kind else None
+        return cls(key=row.key, drawer=(row.organization_id, row.owner_user_id), subject=subject,
+                   data=dict(row.data or {}), dedup=row.dedup)
+
+
+def in_drawer(tenant: Tenant, event: Emitted) -> bool:
+    """Vrai si l'événement est du tiroir `tenant` : même organisation, sinon même personne hors organisation."""
+    org_id, owner_user_id = event.drawer
+    if tenant.org_id:
+        return org_id == tenant.org_id
+    return org_id is None and owner_user_id == tenant.owner_user_id
+
+
+@dataclass
+class RunContext:
+    """Exécution d'une automatisation : `owner` est la personne à qui elle appartient, `depth` le nombre d'automatisations
+    enchaînées avant elle, `vars` les variables du déclencheur et des étapes déjà jouées, `dry` vrai pendant un
+    essai."""
+    db: Any
+    tenant: Tenant
+    owner: User
+    rule_id: Optional[int]
+    run_id: Optional[int]
+    depth: int = 0
+    vars: dict = field(default_factory=dict)
+    dry: bool = False
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """Résultat d'une action : `output` porte ses sorties déclarées, `produced` les objets créés `(type, id)`."""
+    status: Status
+    reason: Optional[str] = None
+    output: dict = field(default_factory=dict)
+    produced: tuple[tuple[str, int], ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.status not in STATUSES:
+            raise ValueError(f"statut {self.status!r} hors de {STATUSES}")
+
+
 @dataclass(frozen=True)
 class Brick:
+    """Fonctions d'exécution, toutes des coroutines :
+    - déclencheur : `evaluate(ctx, params, event) -> bool` filtre l'`Emitted`, `run(ctx, params, event) -> dict`
+      rend ses variables ;
+    - condition : `evaluate(ctx, params) -> bool` ;
+    - action : `run(ctx, params) -> Outcome`, et `dry_run(ctx, params) -> Outcome` qui décrit sans rien écrire ;
+    - `history(db, since, until) -> list[Emitted]` : événements passés, pour l'essai."""
     key: str
     kind: Kind
     version: int
@@ -137,6 +233,7 @@ class Announcement:
 _BRICKS: list[Brick] = []
 _TEMPLATES: list[Template] = []
 _ANNOUNCED: dict[str, Announcement] = {}
+_SOURCES: dict[str, Callable] = {}
 _FAILED: set[str] = set()
 _discovered = False
 
@@ -179,14 +276,22 @@ def discover() -> None:
         name = f"{bricks_pkg.__name__}.{info.name}"
         if info.name.startswith("_") or name in _FAILED:
             continue
-        n_bricks, n_templates, n_producers, announced = len(_BRICKS), len(_TEMPLATES), len(_PRODUCERS), dict(_ANNOUNCED)
+        n_bricks, n_templates, n_producers = len(_BRICKS), len(_TEMPLATES), len(_PRODUCERS)
+        announced, registered = dict(_ANNOUNCED), dict(_SOURCES)
+        loaded = set(sys.modules)
         try:
             importlib.import_module(name)
         except Exception:  # noqa: BLE001 - un module de briques cassé ne doit pas empêcher l'API de démarrer
             logger.exception("Module de briques %s illisible", name)
+            # Un module de briques importé par celui qui lève perd ses déclarations : il sera réimporté à son tour.
+            for other in set(sys.modules) - loaded:
+                if other.startswith(f"{bricks_pkg.__name__}."):
+                    del sys.modules[other]
             del _BRICKS[n_bricks:], _TEMPLATES[n_templates:], _PRODUCERS[n_producers:]
             _ANNOUNCED.clear()
             _ANNOUNCED.update(announced)
+            _SOURCES.clear()
+            _SOURCES.update(registered)
             _FAILED.add(name)
     _discovered = True
 
@@ -259,6 +364,31 @@ def announced() -> dict[str, Announcement]:
     if not _discovered:
         discover()
     return dict(_ANNOUNCED)
+
+
+def source(name: str, fn: Callable) -> Callable:
+    """Enregistre le résolveur de la source `x-source` `name` : `fn(db, tenant)`, fonction ou coroutine, rend les
+    choix de la personne, `[{"value": …, "label": …}]`. Un nom déjà enregistré lève `ValueError`."""
+    if name in _SOURCES:
+        raise ValueError(f"source {name!r} déjà enregistrée")
+    _SOURCES[name] = fn
+    return fn
+
+
+def sources() -> dict[str, Callable]:
+    if not _discovered:
+        discover()
+    return dict(_SOURCES)
+
+
+async def choices_for(name: str, db: Any, tenant: Tenant) -> list[dict]:
+    """Choix de la source `name` pour le tiroir : résolveur enregistré, sinon `choices` de la première brique qui la
+    déclare. Source inconnue : `KeyError`."""
+    fn = sources().get(name) or next((b.choices[name] for b in catalog() if name in b.choices), None)
+    if fn is None:
+        raise KeyError(name)
+    result = fn(db, tenant)
+    return list(await result if inspect.isawaitable(result) else result)
 
 
 def _block_keys(node: object) -> Iterable[str]:

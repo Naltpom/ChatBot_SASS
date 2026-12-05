@@ -27,8 +27,10 @@ export const featureDescription = (f: Pick<AdminFeature, 'description' | 'descri
 
 /** Nom d'un groupe de briques (fournisseur), à passer à t() ; un fournisseur sans libellé garde son identifiant. */
 export const BRICK_GROUP_LABEL: Record<string, string> = {
-  content: 'Content : publication',
+  content: 'Content : publications et vidéos',
   community: 'Community : commentaires et messages',
+  account: 'Comptes : abonnés et connexion',
+  storage: 'Stockage : Drive',
 }
 export const brickGroupLabel = (group: string): string => BRICK_GROUP_LABEL[group] ?? group
 

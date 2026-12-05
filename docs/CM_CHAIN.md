@@ -1,4 +1,4 @@
-# Chain : registre des briques et bus d'événements
+# Chain : registre des briques, contrat d'exécution et bus d'événements
 
 Contrat pour brancher un module (Twitch, podcasts…) sur Chain Maker sans toucher Chain. Code :
 `api/src/services/cm_bricks.py` (registre), `cm_bricks_check.py` (contrôle), `services/bricks/` (déclarations),
@@ -33,29 +33,80 @@ b.trigger("twitch.stream.online", version=1, provider="twitch",
 | `kind` | `trigger`, `condition` ou `action` |
 | `version` | entier ≥ 1 ; au-delà de 1, `migrate` obligatoire |
 | `label`, `label_en`, `summary`, `summary_en` | non vides ; chaque `{x}` d'un résumé est un paramètre |
-| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `x-source`, `x-show-if`, `x-kinds` ; noms de paramètres en `snake_case` ; `x-source` parmi `platforms`, `accounts`, `groups`, `flags`, `ref_keys` ou une clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
+| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `title` (libellé du champ), `format` (`date-time` : date ISO ; `duration` : entier en secondes), `x-source`, `x-show-if`, `x-kinds` ; noms de paramètres en `snake_case` ; `x-source` = source enregistrée par `b.source()` ou clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
 | `outputs` | `{nom.pointé: type}`, type parmi `text`, `number`, `integer`, `bool`, `datetime`, `duration`, `url`, `platform`, `account`, `group`, `post`, `target`, `video`, `comment`, `clip_job`, `clip`, `file`, `json` |
 | `cost` | `Cost({ressource: unités ≥ 0})`, ressources `youtube_upload`, `ig_publish`, `reply`, `dm`, `http_out`, `claude_eur`, `clip_job` |
 | `effect` | `none`, `notify`, `write`, `publish`, `external` |
 | `source` | déclencheur seulement, obligatoire : `Outbox()` (lignes de `cm_events` de même clé), `Poll(every, fn)` (`every` > 0), `Clock()`, `Hook()` |
 | `evaluate` | obligatoire pour une condition |
 | `run` | non exigé par `check` ; une action sans `run` n'est pas utilisable |
+| `dry_run` | obligatoire pour une action qui a un `run` et dont `effect` n'est pas `none` |
+| `choices` | `{source: résolveur}` ; aucune clé déjà enregistrée par `b.source()` |
 
 Champs facultatifs : `needs` (sujets requis), `feature` (droit en plus d'`app_chain`), `auto` (règle automatique du
-droit `brick.<clé>`, défaut : admins de CM), `dry_run`, `available` (défaut : toujours), `choices`, `subscribe`,
-`unsubscribe`, `history`.
+droit `brick.<clé>`, défaut : admins de CM), `available` (défaut : toujours), `subscribe`, `unsubscribe`, `history`.
 
 ### Utilisable
 
 `cm_bricks.usable(b)` : `available()` vrai et, pour une action, `run` présent. Une brique déclarée mais inutilisable
 reste au catalogue (administration, modèles) ; `check` n'appelle jamais `available()`.
 
+### Exécution
+
+Toutes les fonctions d'exécution sont des coroutines.
+
+| type | fonctions |
+|---|---|
+| déclencheur | `evaluate(ctx, params, event) -> bool` (facultatif) filtre l'événement ; `run(ctx, params, event) -> dict` rend ses variables (`outputs`) |
+| condition | `evaluate(ctx, params) -> bool` |
+| action | `run(ctx, params) -> Outcome` ; `dry_run(ctx, params) -> Outcome` décrit ce que `run` ferait, sans rien écrire ni envoyer |
+
+- `ctx` : `RunContext(db, tenant, owner, rule_id, run_id, depth=0, vars={}, dry=False)`. `tenant` est le tiroir
+  (`cm_tenant.Tenant`), `owner` la personne à qui l'automatisation appartient, `depth` le nombre d'automatisations
+  enchaînées avant celle-ci, `vars` les variables du déclencheur et des étapes déjà jouées, `dry` vrai pendant un
+  essai.
+- `Outcome(status, reason=None, output={}, produced=())` : `status` parmi `ok`, `skipped`, `failed`, `waiting`
+  (`ValueError` sinon) ; `output` porte les sorties déclarées ; `produced` les objets créés, `(type, id)`.
+- Raisons nommées (`cm_bricks.Reason`) : `already_present`, `removed`, `access_removed`, `not_found`, `no_post`,
+  `no_target`, `not_draft`, `nothing_to_schedule`, `schedule_passed`, `not_failed`, `already_retried`,
+  `no_free_slot`, `options_missing`, `options_refused`, `cannot_publish`, `target_refused`, `invalid`,
+  `unknown_reference`, `brick_cut`, `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`,
+  `hourly_cap`. `reason` reste un texte libre : un échec peut porter le code d'erreur de la plateforme.
+- `event` : `Emitted(key, drawer, subject=None, data={}, dedup=None)`, mêmes champs que `cm_events.emit` ;
+  `Emitted.from_row(row)` le tire d'une ligne `cm_events`.
+- **Tiroir** : chaque `evaluate` de déclencheur commence par `cm_bricks.in_drawer(ctx.tenant, event)` (même
+  organisation, sinon même personne hors organisation) ; un événement d'un autre tiroir est refusé. Toute lecture par
+  id (cible, publication, vidéo, Drive) dans `run` ou une condition filtre le tiroir de `ctx.tenant`.
+- `Poll.fn(db, since, until)` et `history(db, since, until)` rendent la liste des `Emitted` de la fenêtre
+  `since < t <= until` ; `history` sert à l'essai.
+- **Fenêtres qui se chevauchent** : une ligne horodatée avant son commit peut être validée après le passage qui
+  couvrait son instant. Le moteur relit donc `since - marge` à chaque passage, et `Poll.fn` doit rester idempotente :
+  chaque `Emitted` d'un `Poll` porte un `dedup` stable (même occurrence, même `dedup`), que l'unicité de `cm_events`
+  écarte à la relecture.
+
+### Sources de choix
+
+Un paramètre `x-source` est une liste de choix calculée pour la personne. Une source servie à plusieurs briques est
+enregistrée à l'import par le module qui possède la donnée (la brique de l'exemple ci-dessus perd alors ses
+`choices`) :
+
+```python
+b.source("twitch.channels", twitch_service.channels_of)   # fn(db, tenant), fonction ou coroutine
+```
+
+- Le résolveur rend `[{"value": …, "label": …}]` pour le tiroir `tenant`.
+- Un nom enregistré deux fois lève `ValueError` (le module est alors rejeté par la découverte).
+- `choices` d'une brique déclare une source propre à cette brique.
+- `await cm_bricks.choices_for(name, db, tenant)` : résolveur enregistré, sinon `choices` de la première brique qui
+  déclare ce nom ; `KeyError` pour un nom inconnu. `cm_bricks.sources()` rend les résolveurs enregistrés.
+
 ### Découverte
 
 `cm_bricks.discover()` importe chaque module de `services/bricks/` (au démarrage de l'API, et au premier `catalog()`,
-`templates()` ou `announced()`). Un module n'est importé qu'une fois. **Tout ou rien** : un module qui lève à l'import
-est journalisé, ne garde aucune de ses briques, modèles, annonces ni producteurs, et n'est plus réimporté ; l'API
-démarre quand même.
+`templates()`, `announced()` ou `sources()`). Un module n'est importé qu'une fois. **Tout ou rien** : un module qui
+lève à l'import est journalisé, ne garde aucune de ses briques, modèles, annonces, sources ni producteurs, et n'est
+plus réimporté ; un module de briques qu'il a importé est oublié avec lui et réimporté à son tour. L'API démarre quand
+même.
 
 ### Producteur
 
@@ -79,8 +130,43 @@ produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée,
 | `community.comment.private_reply` | `supports_private_reply` | `platform`, `text` |
 | `community.dm.send` | `supports_dm` | `platform`, `text` |
 
-Toutes en version 1, sans `run`, `available` faux : inutilisables tant que leur service n'est pas branché. Leurs
-paramètres sont un squelette, que le contrat d'exécution complétera avec les sources `x-source`.
+Toutes en version 1, sans `run`, `available` faux : inutilisables tant que leur service n'est pas branché.
+`platform` est une énumération tirée du registre, pas une `x-source`.
+
+Chaque adaptateur déclare aussi `reusable_options`, les clés de `normalize_options` que `content.post.add_platforms`
+reprend d'une cible à l'autre du même compte (vide par défaut : rien n'est repris). Ce sont des réglages, jamais les
+textes, la miniature ni ce qui ne vaut que pour une publication :
+
+| plateforme | `reusable_options` |
+|---|---|
+| TikTok | `mode`, `privacy_level`, `allow_comment`, `allow_duet`, `allow_stitch`, `fallback_draft` |
+| YouTube | `privacy_status`, `made_for_kids`, `category_id`, `default_language`, `notify_subscribers` |
+| Instagram | `share_to_feed` |
+| Threads | `reply_control`, `crossreshare_to_ig` |
+| Facebook | `format` |
+
+### Briques de Content, des comptes et du stockage
+
+| clé | type | source | sujet | ce qu'elle fait |
+|---|---|---|---|---|
+| `content.target.scheduled`, `.published`, `.failed`, `.cancelled`, `.removed` | déclencheur | `Outbox` | `target` | événement de cible de `cm_events` |
+| `content.target.time` | déclencheur | `Poll` 1 min | `target` | `minutes` avant ou après l'heure prévue d'une cible |
+| `content.video.age` | déclencheur | `Poll` 5 min | `video` | vidéo qui atteint `hours` h, chiffres du dernier relevé |
+| `content.video.threshold` | déclencheur | `Poll` 15 min | `video` | palier franchi au-dessus du plus haut chiffre déjà relevé |
+| `account.followers.threshold` | déclencheur | `Poll` 1 h | `<plateforme>_account` | palier d'abonnés au-dessus du plus haut des jours précédents |
+| `account.reconnect.needed` | déclencheur | `Poll` 15 min | `<plateforme>_account` | compte à reconnecter, une fois par jour au plus |
+| `storage.drive.almost_full` | déclencheur | `Outbox` | `drive` | Drive presque plein ou plein |
+| `content.post.on_platform`, `content.target.status`, `content.video.metric` | condition | | | publication sur une plateforme, état d'une cible, chiffre d'une vidéo |
+| `content.post.add_platforms` | action `publish` | | `post` | ajoute des comptes ; réglages (`reusable_options` de la plateforme) repris de la dernière cible non annulée du compte ; compte refusé ignoré avec son message (`options_missing`, `options_refused`, `cannot_publish`, `target_refused` : refus de `cm_posts.target_refusal`, mêmes contrôles qu'`add_targets`, ou nombre de comptes de la publication atteint), à l'essai comme à l'exécution |
+| `content.post.schedule_draft`, `content.target.retry` | action `publish` | | `post`, `target` | programme un brouillon, relance une fois une cible en échec |
+| `content.post.set_reference`, `content.post.clear_reference` | action `write` | | `post` | pose ou efface une référence |
+
+Les trois actions `publish` déclarent le majorant `Cost({"ig_publish": 1, "youtube_upload": 1})`. Un compte est
+désigné par `<plateforme>:<id>` (sorties de type `account`). Filtres communs des déclencheurs : `platforms`,
+`accounts`, `groups`.
+
+Sources enregistrées (`services/bricks/content_sources.py`) : `platforms`, `accounts` (comptes du tiroir), `groups`
+(groupes visibles par la personne), `ref_keys` (clés de référence du tiroir).
 
 ### Versionnage
 
@@ -103,11 +189,11 @@ anglais, `group` = fournisseur, règle `auto` de la brique ; la description est 
 ## 2. Modèles et annonces
 
 ```python
-b.announce("content.video.aged", "trigger", "content", "relevé horaire à brancher")
+b.announce("content.video.trending", "trigger", "content", "tendance à brancher")
 b.template("content.catch_up", provider="content", jobs=("video_creator",),
     title="Rattrapage", title_en="Catch-up", description="…", description_en="…", gain="…", gain_en="…",
     definition={
-        "trigger": {"key": "content.video.aged", "version": 1, "params": {"hours": 48}},
+        "trigger": {"key": "content.video.trending", "version": 1, "params": {}},
         "steps": [{"key": "content.post.publish", "version": 1, "params": {"platform": b.to_fill()}}]})
 ```
 
