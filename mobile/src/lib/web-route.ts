@@ -6,6 +6,7 @@
 //   /reglages/notifications?compte=<clé>           → /settings/notifications?account=<clé>
 //   /reglages/securite#appareils                   → /settings/security?bloc=appareils
 //   /admin/proto-cut?onglet=projets                → /clip?onglet=projets ; /admin/proto-cut/<id> → /clip/<id>
+//   /podcasts/<id>?episode=<id>                    → /podcasts/<id>?episode=<id> ; /stats/podcasts → /podcasts/stats
 
 import { ACCOUNT_KEY_RE } from '../core/platforms.ts'
 
@@ -17,6 +18,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/reglages\/preferences\/?$/, '/settings/preferences'], [/^\/reglages\/notifications\/?$/, '/settings/notifications'],
   [/^\/reglages\/securite\/?$/, '/settings/security'], [/^\/reglages\/aide\/?$/, '/settings/help'], [/^\/reglages\/stockage\/?$/, '/storage'],
   [/^\/quoi-de-neuf\/?$/, '/whats-new'], [/^\/admin\/proto-cut\/?$/, '/clip'],
+  [/^\/podcasts\/?$/, '/podcasts'], [/^\/stats\/podcasts\/?$/, '/podcasts/stats'],
 ]
 
 /** Identifiant d'un projet Clip Maker (api/src/protocut/store.py : lettres, chiffres et tirets). */
@@ -57,6 +59,11 @@ export function appPathFor(path: string): string | null {
   if (v) return `/video/${v[1]}`
   const job = /^\/admin\/proto-cut\/([^/]+)\/?$/.exec(p)
   if (job) return CLIP_JOB.test(job[1]) ? `/clip/${job[1]}` : null
+  const podcast = /^\/podcasts\/([^/]+)\/?$/.exec(p)
+  if (podcast) {
+    if (!/^\d+$/.test(podcast[1])) return null
+    return /^\d+$/.test(query.episode || '') ? `/podcasts/${podcast[1]}?episode=${query.episode}` : `/podcasts/${podcast[1]}`
+  }
   const base = ROUTES.find(([re]) => re.test(p))?.[1] ?? null
   if (!base) return null
   if (base === '/accounts' && ACCOUNT_KEY.test(query.compte || '')) return `/account-sheet/${query.compte}`
