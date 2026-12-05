@@ -30,7 +30,7 @@ export const offeredPlatforms = (config: Parameters<typeof connectEnabled>[0]): 
 export const groupsOf = <G extends Group>(groups: G[], a: Pick<Account, 'platform' | 'id'>) =>
   groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
 
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const fold = (s: string) => s.normalize('NFD').replaceAll(/[̀-ͯ]/g, '').toLowerCase()
 /** Filtre d'une liste déjà chargée (choix des comptes d'un groupe ou d'un accès). */
 export function filterAccounts<A extends Pick<Account, 'name' | 'platform'> & { username?: string; handle?: string | null }>(list: A[], q: string): A[] {
   const t = fold(q.trim())

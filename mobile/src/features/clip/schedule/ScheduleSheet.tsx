@@ -113,6 +113,7 @@ export function ScheduleSheet({ visible, job, clips, onClose, onJob }: ScheduleS
   const startDate = useMemo(() => fromDayKey(startDay), [startDay])
   const rows: SeriesRow<Clip>[] = useMemo(() => seriesRows(prefs, clips, { start: startDate, existing: lists, moved, skipped }, now),
     [prefs, clips, startDate, existing, moved, skipped, now]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lastAt = rows.at(-1)?.at
   const cov = coverage(lists.length ? lists : [[]], prefs.perDay, startDate)
 
   const series = seriesProblems({ chosenOrgs: chosen.map(a => a.org_id ?? null), rows, from: toMin(prefs.from), to: toMin(prefs.to), now })
@@ -317,9 +318,9 @@ export function ScheduleSheet({ visible, job, clips, onClose, onJob }: ScheduleS
               </Pressable>
             </Row>
           ))}
-          {rows[0]?.at && rows[rows.length - 1]?.at ? (
+          {rows[0]?.at && lastAt ? (
             <Txt size={12} muted>{t('Du {from} au {to} · heures de votre appareil.', {
-              from: `${fmtDay(rows[0].at)} ${fmtHour(rows[0].at)}`, to: `${fmtDay(rows[rows.length - 1].at!)} ${fmtHour(rows[rows.length - 1].at!)}` })}</Txt>
+              from: `${fmtDay(rows[0].at)} ${fmtHour(rows[0].at)}`, to: `${fmtDay(lastAt)} ${fmtHour(lastAt)}` })}</Txt>
           ) : null}
         </View>
       ) : null}

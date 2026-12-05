@@ -23,7 +23,7 @@ const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
 /** Contenu du state (JWT signé par le serveur : lu ici seulement pour savoir à qui il appartient). */
 function stateClaims(state: string): { sub?: string; app?: string } {
   try {
-    const b64 = state.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const b64 = state.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')
     return JSON.parse(globalThis.atob(b64 + '==='.slice((b64.length + 3) % 4)))
   } catch { return {} }
 }

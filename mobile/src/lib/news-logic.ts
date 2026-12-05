@@ -27,7 +27,7 @@ export function newsBlocks(md: string): Block[] {
   const blocks: Block[] = []
   let para: string[] = []
   const flush = () => { if (para.length) { blocks.push({ kind: 'p', spans: spans(para.join(' ')) }); para = [] } }
-  for (const raw of md.replace(/\r\n/g, '\n').split('\n')) {
+  for (const raw of md.replaceAll('\r\n', '\n').split('\n')) {
     const line = raw.trim()
     const li = /^(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line)
     const h = /^#{1,6}\s+(.*)$/.exec(line)

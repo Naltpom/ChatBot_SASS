@@ -24,7 +24,7 @@ const EN: Record<string, string> = Object.assign({}, ...dicts.values())
 
 // Même règle que `lookup` de lib/i18n.ts : texte exact, sinon modèle {nom} avec au moins 12 caractères fixes.
 const patterns = Object.keys(EN)
-  .filter(k => /\{\w+\}/.test(k) && k.replace(/\{\w+\}/g, '').trim().length >= 12)
+  .filter(k => /\{\w+\}/.test(k) && k.replaceAll(/\{\w+\}/g, '').trim().length >= 12)
   .map(k => new RegExp(`^${k.split(/(\{\w+\})/).map(p => (/^\{\w+\}$/.test(p) ? '[\\s\\S]+?' : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('')}$`))
 const translated = (fr: string) => fr in EN || patterns.some(rx => rx.test(fr))
 
@@ -120,7 +120,7 @@ test('phrases à valeur de trackPatch : un modèle {nom} chacune', () => {
   ]
   check('trackPatch', phrases)
   for (const k of Object.values(TRACK_NOTE)) {
-    if (/\{\w+\}/.test(k)) assert.ok(k.replace(/\{\w+\}/g, '').trim().length >= 12, k)
+    if (/\{\w+\}/.test(k)) assert.ok(k.replaceAll(/\{\w+\}/g, '').trim().length >= 12, k)
     assert.ok(k in EN, k)
   }
 })
