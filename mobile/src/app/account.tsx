@@ -12,7 +12,7 @@ import { NavRow } from '../features/settings'
 import { showDialog } from '../ui/dialog'
 import { t } from '../lib/i18n'
 import { errorInfo } from '../lib/session-logic'
-import { passwordSection } from '../lib/account-logic'
+import { passwordSection } from '../core/sso.ts'
 
 const PRIVACY_EMAIL = 'nathan.provost78990@gmail.com'
 const send = <T,>(method: string, path: string, body?: unknown) => call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
