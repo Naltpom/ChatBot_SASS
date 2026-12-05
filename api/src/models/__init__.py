@@ -17,3 +17,4 @@ from src.models.cm_admin import CmChangelogEntry, CmChangelogSeen, CmFeatureDefa
 from src.models.cm_journey import CmJourneyMilestone, CmProvisional  # noqa: F401
 from src.models.cm_podcast import CmPodcastDownload, CmPodcastEpisode, CmPodcastSalt, CmPodcastShow  # noqa: F401
 from src.models.cm_events import CmEvent  # noqa: F401
+from src.models.apple_identity import AppleIdentity, AppleUsedToken  # noqa: F401
