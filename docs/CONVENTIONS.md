@@ -68,6 +68,19 @@ Les textes visibles et la documentation sont en français ; les identifiants en 
   sinon les emplacements actuels ci-dessus). État serveur par les hooks de `lib/` une fois l'étape 5 faite.
 - Pas de valeur magique : constante nommée, ou valeur venue de `/api/cm/config`.
 
+## Bonnes pratiques
+
+Grilles du site et de l'app, règles ESLint, stock gelé et procédures : [BONNES-PRATIQUES.md](BONNES-PRATIQUES.md).
+
+- `npm run lint` passe dans chaque partie touchée (`cm/`, `mobile/`) avant de rendre une tâche ; le cliquet
+  (`node shared/bonnes-pratiques.mjs cliquet --base origin/master`) aussi, depuis la racine.
+- Une branche ne corrige que **ses** violations, jamais celles des autres fichiers.
+- Une violation nouvelle se corrige, elle ne se gèle pas : `--suppress-all` n'est permis que sur le chemin d'un fichier
+  déplacé ([§8.5](BONNES-PRATIQUES.md#85-fichier-déplacé)), jamais sur tout l'arbre. Un fichier de suppressions ne
+  s'édite jamais à la main.
+- `eslint-disable` en dernier recours, sur une ligne, avec sa règle et sa description :
+  `// eslint-disable-next-line <règle> -- <pourquoi>` ([§8.6](BONNES-PRATIQUES.md#86-eslint-disable)).
+
 ## Python et FastAPI
 
 Tant qu'un module n'est pas migré, `api/src/routers/cm_<x>.py` tient le rôle de `router.py` et
@@ -132,13 +145,19 @@ Tant qu'un module n'est pas migré, `api/src/routers/cm_<x>.py` tient le rôle d
 - Une branche par user story ; PR ouverte quand Nathan la demande.
 - **Jamais de réécriture d'historique** : pas de `rebase`, `push --force`, `commit --amend` d'un commit poussé, squash
   local, `filter-branch`, `reset` d'un commit poussé. On intègre `master` par merge.
+- Conflit sur `cm/eslint-suppressions.json` ou `mobile/eslint-suppressions.json` au merge de `master` : garder la
+  version de `master`, lancer `npm run lint`, corriger les violations nouvelles de la branche sans les geler, puis
+  `npm run lint:prune` ; fichiers déplacés par la branche : refaire §8.5 pour eux
+  ([BONNES-PRATIQUES §8.4](BONNES-PRATIQUES.md#84-conflit-sur-eslint-suppressionsjson-au-merge-de-master)).
 - Message : `<couche>/<app>/<feature> : résumé` en français, puis un corps qui dit ce qui change et pourquoi, puis la
   ligne `User story cm <id>` (`web/community/inbox : tri par vidéo`, `api/content/posts : refus d'une date passée`).
   PR de socle : `socle/<partie> : résumé`.
 - `<couche>` : `shared` (shared/), `web` (cm/), `mobile` (mobile/), `api` (api/) ; `multi` pour une tâche qui touche
   plusieurs couches (copies générées de `shared/cm-core` non comptées).
 - Les trailers `Co-Authored-By` et `Claude-Session` restent en fin de message.
-- Une PR de déplacement : un commit de déplacement pur, puis un commit de nettoyage.
+- Une PR de déplacement : un commit de déplacement pur : les `git mv` et la mise à jour des `eslint-suppressions.json`
+  de [BONNES-PRATIQUES §8.5](BONNES-PRATIQUES.md#85-fichier-déplacé), sans autre modification (`git diff -M --stat` :
+  renommages ≥ 90 %), puis un commit de nettoyage.
 - Chaque développement a sa user story dans cm (`/admin/user-stories`) ; la PR et ses commits la citent dans leur
   description, pas dans le code.
 

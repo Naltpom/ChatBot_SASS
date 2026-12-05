@@ -337,8 +337,9 @@ logique testable sort du composant dans un `*-logic.ts`.
   9, 10 ou 13 ; un fichier qu'elles ne citent pas est du socle.
 - Une PR = une user story cm, passée `idea → planned → in_progress → done`. Branche dédiée, PR ouverte quand Nathan la
   demande, jamais de réécriture d'historique.
-- Une PR de déplacement contient un commit de déplacement pur (`git diff -M --stat` : renommages ≥ 90 %), puis un commit
-  qui nettoie les commentaires des fichiers déplacés.
+- Une PR de déplacement contient un commit de déplacement pur : les `git mv` et la mise à jour des
+  `eslint-suppressions.json` de [BONNES-PRATIQUES §8.5](BONNES-PRATIQUES.md#85-fichier-déplacé), sans autre modification
+  (`git diff -M --stat` : renommages ≥ 90 %), puis un commit qui nettoie les commentaires des fichiers déplacés.
 - Avant un déplacement, `git diff --name-only master...origin/<branche>` pour chaque branche ouverte : on déplace d'abord
   les fichiers qu'aucune branche ne touche.
 - Checklist de `.github/pull_request_template.md` (créé à l'étape 0) : user story, type (feature ou socle), préfixes touchés,
@@ -352,7 +353,8 @@ supprime aussi ses commentaires d'historique (voir [CONVENTIONS.md](CONVENTIONS.
 baseline les écarts qu'elle corrige.
 
 Vérifications communes : `node shared/sync.mjs --check` ; cm : `npm test`, `npm run i18n:check`, `npm run build` ;
-mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; API : `python -m pytest -q` avec `REQUIRE_REAL_DB=1` ;
+mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : `npm run lint` ;
+`node shared/bonnes-pratiques.mjs cliquet --base origin/master` ; API : `python -m pytest -q` avec `REQUIRE_REAL_DB=1` ;
 `node shared/tools/check-arch.mjs` à partir de l'étape 0.
 
 ### Compatibilité pendant la migration
@@ -573,7 +575,9 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; API : `python -
 - Les modèles SQLAlchemy existants restent dans `api/src/models/`. Seules les nouvelles apps gardent leurs tables dans
   leur dossier.
 - Pas de workspaces npm : `shared/sync.mjs` reste le mécanisme de partage.
-- Pas d'ESLint, dependency-cruiser ni ruff pour l'instant : un script node et un test pytest suffisent, sans dépendance.
+- ESLint pour la qualité du code de `cm/` et `mobile/` ([BONNES-PRATIQUES.md](BONNES-PRATIQUES.md)) ; les règles
+  d'import restent celles du §3 (`check-arch` et `test_architecture.py` à partir de l'étape 0, relecture d'ici là),
+  sans dependency-cruiser ni ruff.
 - Les adresses publiques du site et de l'API ne changent pas, sauf une nouvelle adresse décidée dans sa PR, livrée avec
   la redirection de l'ancienne.
 
