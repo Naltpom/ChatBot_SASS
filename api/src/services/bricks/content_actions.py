@@ -284,6 +284,7 @@ def _ref_action(value_of):
     return dry, run
 
 
+_REF_KEY = {"type": "string", "x-source": "ref_keys", "title": "Référence", "title_en": "Reference"}
 _set_dry, _set_run = _ref_action(lambda params: params["value"])
 _clear_dry, _clear_run = _ref_action(lambda params: None)
 
@@ -292,9 +293,13 @@ b.action(
     label="Ajouter des plateformes", label_en="Add platforms",
     summary="ajouter {accounts} à la publication", summary_en="add {accounts} to the post",
     params={"type": "object", "required": ["accounts"], "properties": {
-        "accounts": {"type": "array", "items": {"type": "string"}, "x-source": "accounts"},
-        "when": {"type": "string", "enum": ["next_slot", "delay"], "default": "next_slot"},
+        "accounts": {"type": "array", "items": {"type": "string"}, "x-source": "accounts",
+                     "title": "Comptes à ajouter", "title_en": "Accounts to add"},
+        "when": {"type": "string", "enum": ["next_slot", "delay"], "default": "next_slot", "title": "Quand",
+                 "title_en": "When", "x-labels": ["au prochain créneau libre", "après un délai"],
+                 "x-labels_en": ["at the next free slot", "after a delay"]},
         "delay_minutes": {"type": "integer", "minimum": 0, "maximum": MAX_DELAY_MINUTES, "default": 0,
+                          "title": "Délai en minutes", "title_en": "Delay in minutes",
                           "x-show-if": {"when": "delay"}}}},
     outputs={"post.id": "post", "added": "json", "skipped": "json"},
     needs=("post",), effect="publish", cost=PUBLISH_COST, run=_add_run, dry_run=_add_dry,
@@ -305,7 +310,9 @@ b.action(
     label="Programmer le brouillon", label_en="Schedule the draft",
     summary="programmer le brouillon", summary_en="schedule the draft",
     params={"type": "object", "properties": {
-        "when": {"type": "string", "enum": ["planned", "now"], "default": "planned"}}},
+        "when": {"type": "string", "enum": ["planned", "now"], "default": "planned", "title": "Quand",
+                 "title_en": "When", "x-labels": ["à l'heure prévue", "tout de suite"],
+                 "x-labels_en": ["at the planned time", "right away"]}}},
     outputs={"post.id": "post"}, needs=("post",), effect="publish", cost=PUBLISH_COST,
     run=_draft_run, dry_run=_draft_dry,
 )
@@ -324,8 +331,8 @@ b.action(
     label="Poser une référence", label_en="Set a reference",
     summary="poser {key} = {value}", summary_en="set {key} = {value}",
     params={"type": "object", "required": ["key", "value"], "properties": {
-        "key": {"type": "string", "x-source": "ref_keys"},
-        "value": {"type": "string", "maxLength": cm_references.MAX_VALUE}}},
+        "key": _REF_KEY,
+        "value": {"type": "string", "maxLength": cm_references.MAX_VALUE, "title": "Valeur", "title_en": "Value"}}},
     outputs={"post.id": "post"}, needs=("post",), effect="write", run=_set_run, dry_run=_set_dry,
 )
 
@@ -333,7 +340,6 @@ b.action(
     "content.post.clear_reference", version=1, provider="content",
     label="Effacer une référence", label_en="Clear a reference",
     summary="effacer {key}", summary_en="clear {key}",
-    params={"type": "object", "required": ["key"], "properties": {
-        "key": {"type": "string", "x-source": "ref_keys"}}},
+    params={"type": "object", "required": ["key"], "properties": {"key": _REF_KEY}},
     outputs={"post.id": "post"}, needs=("post",), effect="write", run=_clear_run, dry_run=_clear_dry,
 )

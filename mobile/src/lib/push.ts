@@ -13,7 +13,7 @@ import { API_URL, ApiError, currentDevice } from './http'
 import { FEATURES } from './features'
 import { getLang, t } from './i18n'
 import { notificationOuverte } from './analytics'
-import { clipNotifPath, notifTarget } from './web-route'
+import { chainNotifPath, clipNotifPath, notifTarget } from './web-route'
 import { notifMove } from './nav-logic'
 
 export type PushPrefs = { published: boolean; failed: boolean; draft: boolean; comments: boolean; storage?: boolean; messages?: boolean
@@ -113,6 +113,7 @@ export function usePushRouting() {
     else if (data.type === 'new_login') router.push('/settings/security?bloc=appareils')
     else if (data.type === 'drafts_ready') open('/drafts')
     else if (data.type === 'protocut') open(clipNotifPath(data))
+    else if (data.type === 'chain') open(chainNotifPath(data))
     else if (data.type === 'reconnect') {
       // Fenêtre « Reconnecter / Activer » de ce compte sur la page Comptes.
       if (data.platform && data.account_id) router.push({ pathname: '/accounts', params: { reconnect: `${data.platform}:${data.account_id}` } })

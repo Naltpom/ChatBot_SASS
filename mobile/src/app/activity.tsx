@@ -22,7 +22,7 @@ import { notificationsRead } from '../lib/notifBus'
 import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
-import { appPathFor, clipNotifPath, notifTarget } from '../lib/web-route'
+import { appPathFor, chainNotifPath, clipNotifPath, notifTarget } from '../lib/web-route'
 import { openHref } from '../lib/nav-logic'
 import { upgradeOf } from '../lib/platforms'
 
@@ -35,9 +35,9 @@ const SERVER: Record<Filter, 'action' | 'failed' | 'inbox' | 'published' | undef
 const KEEP: Record<Filter, Kind[]> = { all: ['published', 'failed', 'draft', 'manual'], todo: ['failed', 'draft', 'manual'], failed: ['failed'], draft: ['draft'], published: ['published'], manual: ['manual'] }
 const FILTER_KEY = 'activity-filter'
 const isClosed = (n: Notif) => n.state === 'resolved' || n.state === 'expired'
-const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users' | 'info'>> = {
+const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users' | 'bolt' | 'info'>> = {
   published: 'check', failed: 'close', draft: 'clock', manual: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh',
-  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', protocut: 'video', keyword_blocked: 'info' }
+  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', protocut: 'video', chain: 'bolt', keyword_blocked: 'info' }
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   if (m < 60) return t('il y a {n} min', { n: Math.max(m, 1) })
@@ -78,6 +78,7 @@ export default function Activity() {
     else if (n.kind === 'new_login') router.push('/settings/security?bloc=appareils')
     else if (n.kind === 'drafts_ready') openHref(router, '/drafts', false)
     else if (n.kind === 'protocut') openHref(router, clipNotifPath(d), false)
+    else if (n.kind === 'chain') openHref(router, chainNotifPath(d), false)
     else if (linked) openHref(router, linked, false)
     else if (d.video_id) router.push(`/video/${d.video_id}`)
     else if (d.post_id) router.push({ pathname: '/post/[id]', params: { id: String(d.post_id) } })

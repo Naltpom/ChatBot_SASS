@@ -1,0 +1,191 @@
+"""Chain Maker : paramètres d'un bloc et variables `{{…}}` (services/cm_chain_vars.py), heures et dates des briques
+`chain` vérifiées à l'enregistrement. Aucune base."""
+import asyncio
+import dataclasses
+from datetime import datetime, timezone
+
+import pytest
+from fastapi import HTTPException
+
+from src.services import cm_bricks, cm_chain
+from src.services.cm_chain_vars import check_params, iso, parse_iso, render, variables
+
+TRIGGER = cm_bricks.Brick(
+    key="test.video.age", kind="trigger", version=1, provider="test", label="Vidéo", label_en="Video",
+    summary="quand une vidéo a {hours} h", summary_en="when a video is {hours} h old",
+    params={"type": "object", "properties": {"hours": {"type": "integer", "minimum": 1}}},
+    outputs={"video.views": "number", "video.account": "account", "video.title": "text"},
+    source=cm_bricks.Outbox())
+ACTION = cm_bricks.Brick(
+    key="test.post.add", kind="action", version=1, provider="test", label="Ajouter", label_en="Add",
+    summary="ajouter sur {account}", summary_en="add on {account}",
+    params={"type": "object", "required": ["account"], "properties": {
+        "account": {"type": "integer", "x-source": "accounts"},
+        "platform": {"type": "string", "enum": ["tiktok", "youtube"],
+                     "x-kinds": {"tiktok": ["video"], "youtube": ["video", "short"]}},
+        "kind": {"type": "string", "enum": ["video", "short"]},
+        "caption": {"type": "string", "maxLength": 40},
+        "delay": {"type": "integer", "format": "duration", "x-show-if": {"mode": "delay"}},
+        "mode": {"type": "string", "enum": ["next_slot", "delay"]},
+    }},
+    outputs={"post.id": "post"}, run=lambda ctx, params: None, effect="write", dry_run=lambda ctx, params: None)
+KNOWN = variables(TRIGGER, [ACTION])
+
+
+def _refused(params: dict, *, activating: bool = False) -> dict:
+    with pytest.raises(HTTPException) as e:
+        check_params(ACTION, params, KNOWN, activating=activating, path="steps.1.params")
+    assert e.value.status_code == 422
+    return e.value.detail
+
+
+def test_variables_of_trigger_and_previous_steps():
+    assert KNOWN == {"trigger.video.views": "number", "trigger.video.account": "account",
+                     "trigger.video.title": "text", "steps.1.post.id": "post"}
+    assert variables(None, [], {"body.titre": "text"}) == {"hook.body.titre": "text"}
+
+
+def test_number_variable_refused_in_account_param():
+    detail = _refused({"account": "{{trigger.video.views}}"})
+    assert detail == {"code": "variable_type", "path": "steps.1.params.account",
+                      "message": "La variable {{trigger.video.views}} (nombre) ne convient pas au champ account."}
+
+
+def test_unknown_variable_refused():
+    detail = _refused({"account": 3, "caption": "Vu {{trigger.video.likes}} fois"})
+    assert detail["code"] == "unknown_variable"
+    assert detail["message"] == "Variable inconnue dans caption : {{trigger.video.likes}}."
+
+
+def test_compatible_variables_accepted():
+    check_params(ACTION, {"account": "{{trigger.video.account}}", "caption": "{{ trigger.video.title }} : "
+                          "{{trigger.video.views}} vues"}, KNOWN, activating=True, path="p")
+
+
+def test_template_inside_text_refused_in_number_field():
+    detail = _refused({"account": "compte {{trigger.video.account}}"})
+    assert detail["code"] == "type"
+
+
+@pytest.mark.parametrize("params, code", [
+    ({"account": 1, "other": 2}, "unknown_param"),
+    ({}, "required"),
+    ({"account": True}, "type"),
+    ({"account": 1, "platform": "instagram"}, "enum"),
+    ({"account": 1, "platform": "tiktok", "kind": "short"}, "enum"),
+    ({"account": 1, "caption": "x" * 41}, "max_length"),
+    ({"account": 1, "mode": "delay", "delay": -60}, "type"),
+])
+def test_schema_subset(params, code):
+    assert _refused(params)["code"] == code
+
+
+def test_hidden_param_and_allowed_kind_pass():
+    check_params(ACTION, {"account": 1, "platform": "youtube", "kind": "short", "mode": "next_slot", "delay": "x"},
+                 KNOWN, activating=True, path="p")
+
+
+def test_to_fill_refused_only_when_activating():
+    params = {"account": cm_bricks.to_fill()}
+    check_params(ACTION, params, KNOWN, activating=False, path="p")
+    assert _refused(params, activating=True)["code"] == "to_fill"
+
+
+def test_render_without_evaluation():
+    values = {"trigger.video.views": 120, "trigger.video.title": "{{steps.1.post.id}} __import__('os')"}
+    assert render("{{trigger.video.views}}", values) == 120
+    assert render("{{ trigger.video.title }} !", values) == "{{steps.1.post.id}} __import__('os') !"
+    assert render(["{{1+1}}", "{{trigger.video.views.__class__}}", {"a": "{{absent}}x"}], values) == \
+        ["{{1+1}}", None, {"a": "x"}]
+
+
+CHAIN = {b.key: b for b in cm_bricks.catalog() if b.provider == "chain"}
+GROUPED = dataclasses.replace(TRIGGER, outputs={**TRIGGER.outputs, "video.group": "group"})
+BRICKS = {**CHAIN, GROUPED.key: GROUPED, ACTION.key: ACTION}
+
+
+def _definition(trigger, conditions=()):
+    return {"trigger": trigger, "conditions": list(conditions),
+            "steps": [{"key": "chain.flow.stop", "version": 1, "params": {}}]}
+
+
+def _chain_block(key, **params):
+    return {"key": key, "version": 1, "params": params}
+
+
+def test_value_in_accepts_account_and_group_variables():
+    conditions = [
+        _chain_block("chain.value.in", of="account", account="{{trigger.video.account}}",
+                     accounts=["instagram:7", "tiktok:8"]),
+        _chain_block("chain.value.in", of="group", group="{{trigger.video.group}}", groups=[3]),
+        _chain_block("chain.value.in", of="platform", platform="tiktok", platforms=["tiktok", "youtube"]),
+    ]
+    cm_chain.check_definition(_definition(_chain_block("test.video.age"), conditions), BRICKS, activating=True)
+    evaluate = CHAIN["chain.value.in"].evaluate
+    assert asyncio.run(evaluate(None, {"of": "account", "account": "instagram:7", "accounts": ["instagram:7"]}))
+    assert asyncio.run(evaluate(None, {"of": "group", "group": 3, "groups": [3, 4]}))
+    assert not asyncio.run(evaluate(None, {"of": "group", "group": 3, "groups": [7], "account": 3, "accounts": [3]}))
+    assert not asyncio.run(evaluate(None, {"of": "platform", "platforms": ["tiktok"]}))
+
+
+def test_value_in_refuses_a_variable_of_another_type():
+    block = _chain_block("chain.value.in", of="group", group="{{trigger.video.account}}", groups=[3])
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition(_definition(_chain_block("test.video.age"), [block]), BRICKS, activating=True)
+    assert e.value.detail["code"] == "variable_type" and e.value.detail["path"] == "conditions.0.params.group"
+
+
+def test_catalog_schema_is_localized_without_english_variants():
+    schema = {"type": "object", "properties": {
+        "same": {"type": "string", "enum": ["a", "b"], "title": "Sur quoi", "title_en": "On what",
+                 "x-labels": ["un", "deux"], "x-labels_en": ["one", "two"]},
+        "days": {"type": "array", "items": {"type": "string", "enum": ["mon"], "x-labels": ["lundi"],
+                                            "x-labels_en": ["Monday"]}},
+        "title_en": {"type": "string"}}}
+    fr, en = cm_chain.localized(schema, False), cm_chain.localized(schema, True)
+    assert fr["properties"]["same"] == {"type": "string", "enum": ["a", "b"], "title": "Sur quoi",
+                                        "x-labels": ["un", "deux"]}
+    assert (en["properties"]["same"]["title"], en["properties"]["same"]["x-labels"]) == ("On what", ["one", "two"])
+    assert en["properties"]["days"]["items"] == {"type": "string", "enum": ["mon"], "x-labels": ["Monday"]}
+    assert "title_en" in fr["properties"] and "title_en" not in fr["properties"]["same"]
+    assert schema["properties"]["same"]["title_en"] == "On what"
+
+
+@pytest.mark.parametrize("brick", [b for b in cm_bricks.catalog()
+                                   if b.provider in ("chain", "content", "account", "storage")], ids=lambda b: b.key)
+def test_every_param_has_a_label_and_every_choice_a_text(brick):
+    for name, schema in brick.params.get("properties", {}).items():
+        assert schema.get("title") and schema.get("title_en"), name
+        one = schema["items"] if schema.get("type") == "array" else schema
+        if "enum" in one:
+            assert len(one.get("x-labels", [])) == len(one["enum"]) == len(one.get("x-labels_en", [])), name
+
+
+@pytest.mark.parametrize("block, path", [
+    (_chain_block("chain.clock.daily", time="25:00"), "trigger.params.time"),
+    (_chain_block("chain.clock.weekly", days=["mon"], time="7h30"), "trigger.params.time"),
+    (_chain_block("chain.clock.at", at="2026-13-01T10:00"), "trigger.params.at"),
+])
+def test_malformed_clock_is_refused(block, path):
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition(_definition(block), BRICKS, activating=False)
+    assert e.value.status_code == 422 and e.value.detail["code"] == "type" and e.value.detail["path"] == path
+
+
+def test_malformed_window_is_refused_and_good_times_pass():
+    window = _chain_block("chain.time.window", start="22:00", end="24:30")
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition(_definition(_chain_block("test.video.age"), [window]), BRICKS, activating=False)
+    assert e.value.detail["path"] == "conditions.0.params.end"
+    good = _chain_block("chain.time.window", start="22:00", end="06:30")
+    cm_chain.check_definition(_definition(_chain_block("chain.clock.daily", time="07:30"), [good]), BRICKS,
+                              activating=True)
+    cm_chain.check_definition(_definition(_chain_block("chain.clock.at", at="2026-07-14T22:00")), BRICKS,
+                              activating=True)
+
+
+def test_dates_are_utc_iso_with_z():
+    assert iso(datetime(2026, 7, 14, 20, 0, 5)) == "2026-07-14T20:00:05Z"
+    assert iso(datetime(2026, 7, 14, 22, tzinfo=timezone.utc)) == "2026-07-14T22:00:00Z"
+    assert iso(None) is None
+    assert parse_iso("2026-07-14T20:00:05Z") == datetime(2026, 7, 14, 20, 0, 5)

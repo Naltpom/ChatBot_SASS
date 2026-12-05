@@ -28,7 +28,8 @@ BASE = cm_bricks.Brick(
     label="Mon live démarre", label_en="My stream goes live",
     summary="quand {channels} passe en live", summary_en="when {channels} goes live",
     params={"type": "object", "required": ["channels"], "properties": {
-        "channels": {"type": "array", "items": {"type": "integer"}, "x-source": "platforms"}}},
+        "channels": {"type": "array", "items": {"type": "integer"}, "x-source": "platforms", "title": "Chaînes",
+                     "title_en": "Channels"}}},
     outputs={"stream.url": "url", "started_at": "datetime"},
     source=cm_bricks.Outbox(),
 )
@@ -248,6 +249,11 @@ def test_version_above_one_with_migrate_is_valid(registry):
     ({"params": _params(channels={"type": "string", "x-source": "nope"})}, "x-source 'nope' inconnue"),
     ({"params": _params(channels={"type": "string", "x-show-if": {"zz": 1}})}, "x-show-if vise un paramètre absent"),
     ({"params": _params(channels={"type": "string", "x-kinds": {"tiktok": "video"}})}, "x-kinds invalide"),
+    ({"params": _params(channels={"type": "string", "title": "Chaînes"})}, "title et title_en vont ensemble"),
+    ({"params": _params(channels={"type": "string", "title": " ", "title_en": "Channels"})}, "title vide"),
+    ({"params": _params(channels={"type": "string", "x-labels": ["a"], "x-labels_en": ["a"]})}, "x-labels sans enum"),
+    ({"params": _params(channels={"type": "string", "enum": ["a", "b"], "x-labels": ["A", "B"], "x-labels_en": ["A"]})},
+     "x-labels_en doit donner un texte par valeur"),
     ({"outputs": {"stream.url": "date"}}, "sortie 'stream.url'"),
     ({"outputs": {"Stream URL": "url"}}, "sortie 'Stream URL'"),
     ({"cost": cm_bricks.Cost({"reply": -1})}, "coût négatif"),

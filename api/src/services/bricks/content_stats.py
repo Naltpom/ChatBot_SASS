@@ -17,7 +17,7 @@ from src.services import cm_access, platforms
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
 from src.services.bricks.content import TARGET_OUTPUTS, target_vars
-from src.services.bricks.content_sources import FILTERS, account_value, matches
+from src.services.bricks.content_sources import FILTERS, account_value, count_param, matches
 from src.services.cm_predictions import snapshot_step
 
 AGES = (1, 2, 3, 6, 12, 24, 48, 72, 96, 120, 144, 168)
@@ -35,6 +35,18 @@ VIDEO_OUTPUTS = {
     "post.id": "post", "target.id": "target",
 }
 _NO_FIGURES = {m: None for m in METRICS}
+_METRIC = {"type": "string", "enum": list(METRICS), "title": "Chiffre", "title_en": "Figure",
+           "x-labels": ["vues", "j'aime", "commentaires", "partages", "enregistrements"],
+           "x-labels_en": ["views", "likes", "comments", "shares", "saves"]}
+
+
+def _offset(minutes: int, en: bool) -> str:
+    n = abs(minutes)
+    amount = f"{n // 60} h" if n % 60 == 0 else f"{n} min"
+    if en:
+        return f"{amount} {'before' if minutes < 0 else 'after'}"
+    return f"{amount} {'avant' if minutes < 0 else 'après'}"
+
 
 
 async def _drawers(db, pairs: set[tuple[str, int]]) -> dict[tuple[str, int], tuple]:
@@ -228,7 +240,8 @@ b.trigger(
     label="Une vidéo a X heures", label_en="A video is X hours old",
     summary="quand une vidéo a {hours} h", summary_en="when a video is {hours} h old",
     params={"type": "object", "required": ["hours"], "properties": {
-        "hours": {"type": "integer", "enum": list(AGES)}, **FILTERS}},
+        "hours": {"type": "integer", "enum": list(AGES), "title": "Âge de la vidéo", "title_en": "Video age",
+                  "x-labels": [f"{h} h" for h in AGES], "x-labels_en": [f"{h} h" for h in AGES]}, **FILTERS}},
     outputs=VIDEO_OUTPUTS, source=b.Poll(every=timedelta(minutes=5), fn=age_events),
     evaluate=_age_matches, run=_video_vars, history=age_events,
 )
@@ -239,9 +252,9 @@ b.trigger(
     summary="quand une vidéo atteint {value} {metric} en {hours} h",
     summary_en="when a video reaches {value} {metric} within {hours} h",
     params={"type": "object", "required": ["metric", "value", "hours"], "properties": {
-        "metric": {"type": "string", "enum": list(METRICS)},
-        "value": {"type": "integer", "enum": list(STEPS)},
-        "hours": {"type": "integer", "minimum": 1, "maximum": MAX_HOURS}, **FILTERS}},
+        "metric": _METRIC, "value": count_param(STEPS, "Palier", "Milestone"),
+        "hours": {"type": "integer", "minimum": 1, "maximum": MAX_HOURS, "title": "En moins de (heures)",
+                  "title_en": "Within (hours)"}, **FILTERS}},
     outputs=VIDEO_OUTPUTS, source=b.Poll(every=timedelta(minutes=15), fn=threshold_events),
     evaluate=_threshold_matches, run=_video_vars, history=threshold_events,
 )
@@ -252,7 +265,9 @@ b.trigger(
     summary="à {minutes} min de l'heure prévue d'une publication",
     summary_en="{minutes} min from a post's scheduled time",
     params={"type": "object", "required": ["minutes"], "properties": {
-        "minutes": {"type": "integer", "enum": list(OFFSETS)}, **FILTERS}},
+        "minutes": {"type": "integer", "enum": list(OFFSETS), "title": "Moment", "title_en": "When",
+                    "x-labels": [_offset(m, False) for m in OFFSETS],
+                    "x-labels_en": [_offset(m, True) for m in OFFSETS]}, **FILTERS}},
     outputs=dict(TARGET_OUTPUTS), needs=("post", "target"),
     source=b.Poll(every=timedelta(minutes=1), fn=target_time_events),
     evaluate=_target_time_matches, run=target_vars, history=target_time_events,
@@ -263,6 +278,6 @@ b.condition(
     label="Chiffre d'une vidéo", label_en="Video figure",
     summary="si {metric} ≥ {value}", summary_en="if {metric} ≥ {value}",
     params={"type": "object", "required": ["metric", "value"], "properties": {
-        "metric": {"type": "string", "enum": list(METRICS)}, "value": {"type": "integer", "minimum": 0}}},
+        "metric": _METRIC, "value": {"type": "integer", "minimum": 0, "title": "Au moins", "title_en": "At least"}}},
     outputs={}, needs=("video",), evaluate=_metric_at_least,
 )

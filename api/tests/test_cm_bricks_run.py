@@ -124,11 +124,12 @@ def test_emitted_from_cm_events_row():
         key="content.target.failed", drawer=(None, 4), subject=("target", 12), data={"platform": "tiktok"})
 
 
-def test_title_and_known_formats_are_accepted(registry):
+def test_labels_and_known_formats_are_accepted(registry):
     params = {"type": "object", "required": ["channels"], "properties": {
         **BASE.params["properties"],
-        "at": {"type": "string", "format": "date-time", "title": "Heure"},
-        "wait": {"type": "integer", "format": "duration", "title": "Attente"}}}
+        "at": {"type": "string", "format": "date-time", "title": "Heure", "title_en": "Time"},
+        "wait": {"type": "integer", "format": "duration", "title": "Attente", "title_en": "Wait"},
+        "mode": {"type": "string", "enum": ["a", "b"], "x-labels": ["un", "deux"], "x-labels_en": ["one", "two"]}}}
     assert check(dataclasses.replace(BASE, params=params)) == []
     params["properties"]["at"]["format"] = "email"
     assert check(dataclasses.replace(BASE, params=params)) == [
