@@ -6,7 +6,7 @@ import {
 } from './planning-actions.ts'
 
 // t de test : remplace {nom} comme le t des projets (le français est la langue source).
-const t: Translate = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
+const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 const defined = <T>(x: T | null | undefined): T => { assert.ok(x); return x }
 const tg = (id: number, platform: string, status: string, extra: Partial<ActionTarget> = {}): ActionTarget =>
   ({ id, platform, account_id: id, account_name: `Compte ${id}`, status, post_id: 7, ...extra })

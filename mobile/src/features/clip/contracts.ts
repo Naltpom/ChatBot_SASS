@@ -1,8 +1,11 @@
 // Props des composants de Clip Maker partagés entre écrans (types seulement).
 import type { ReactNode } from 'react'
 import type {
-  Candidate, Clip, CostSummary, Job, Options, Platform9x16, Settings, Source, Style, SuggestCost, Word,
+  AutoSchedule, Candidate, Clip, CostSummary, Job, Options, Platform9x16, Settings, Source, Style, SuggestCost, Word,
 } from '../../core/clip.ts'
+import type { AutoPrefs } from '../../core/clip-jobs.ts'
+import type { Account } from '../../lib/api'
+import type { CreatorResult } from './parts/parts-logic'
 
 /** Image authentifiée (vignette, poster) ; null : pas d'image. */
 export type Thumb = { uri: string; headers?: Record<string, string> } | null
@@ -12,9 +15,23 @@ export interface HeatmapProps { source: Source | null; duration: number; clips?:
 export interface SourceCardProps { source: Source | null; thumb?: Thumb; fileName?: string | null; status?: ReactNode }
 export interface StylePreviewProps { style: Style }
 export interface CostCardProps { costs: CostSummary | null | undefined; title?: string }
+/** `settings` null (pas encore lus) : clé Anthropic supposée présente. */
 export interface OptionsFormProps {
   value: Options; onChange(o: Options): void; settings: Settings | null; duration: number | null
   withInstructions?: boolean; source?: Source | null; jobId?: string; onCost?(c: SuggestCost): void; disabled?: boolean
+  /** Case « Programmer automatiquement » (« Clips + montage » seulement). */
+  auto?: AutoScheduleState
+}
+/** Case « Programmer automatiquement » : préférences du téléphone, comptes vidéo qui peuvent publier (lus quand la case
+ *  est cochée), créateurs TikTok des comptes choisis. `problems` : règles de clip-jobs (texte français, à traduire) ;
+ *  `creatorProblems` : comptes TikTok qui ne peuvent pas publier, déjà rédigés ; `blocked` : lancement refusé. */
+export interface AutoScheduleState {
+  prefs: AutoPrefs; set(p: Partial<AutoPrefs>): void; active: boolean
+  accounts: Account[] | null; err: string; chosen: Account[]; creators: Readonly<Record<number, CreatorResult | undefined>>
+  problems: string[]; creatorProblems: string[]; blocked: boolean
+  /** Fuseau IANA du téléphone, envoyé avec la plage horaire. */
+  tz: string
+  payload(): AutoSchedule | null
 }
 export interface ClipPlayerProps { jobId: string; clip: Clip; autoPlay?: boolean }
 /** MP4 (partager ou enregistrer dans la galerie) et HyperFrames. */

@@ -9,12 +9,20 @@ Note du moment (docs/PROTO_CUT_KPIS.md) : Claude note chaque clip sur une grille
 partage, tendance, 0-100) ; la note globale `score` est CALCULÉE ici (`score_from`), jamais prise telle quelle. Sans clé,
 `heuristic` remplit la même grille à partir de signaux du texte (débit, questions, exclamations, mots d'accroche, pics
 d'audience), marquée `estimated: true`.
+
+Réglages choisis par l'IA (option `auto_settings` du projet) : la sélection choisit aussi la durée de chaque clip
+(`duration_reason`), puis `decide_settings` (images de la source prises dans chaque clip) décide style, emplacement des
+sous-titres et de l'accroche, cadrage ou montage par calques et suivi, chacun avec une raison (`clip.ai_settings`).
 """
 from __future__ import annotations
 
+import base64
+import copy
 import json
 import re
 from typing import Optional
+
+from . import kpis
 
 # Grille de la note du moment : poids (somme 1) tirés des signaux de classement publics (docs/PROTO_CUT_KPIS.md).
 WEIGHTS = {"hook": 0.25, "flow": 0.20, "payoff": 0.20, "emotion": 0.15, "share": 0.15, "trend": 0.05}
@@ -110,6 +118,9 @@ Ne donne pas de note globale : elle est calculée à partir de la grille."""
 
 
 AUTO_MAX = 15
+# Réglages choisis par l'IA : bornes de durée laissées à Claude, dans la plage « ok » de Reels (la plus courte des trois).
+AUTO_MIN_SEC = 15
+AUTO_MAX_SEC = 90
 
 
 def auto_count(duration: float, min_sec: float) -> int:
@@ -137,6 +148,17 @@ def transcript_lines(segments: list[dict]) -> str:
     return "\n".join(f"[{s['s']:.1f}-{s['e']:.1f}] {s['t']}" for s in segments if s.get("t"))
 
 
+def clip_schema(auto_settings: bool) -> dict:
+    """Schéma de la sélection ; avec les réglages choisis par l'IA, chaque clip dit aussi pourquoi il a cette durée."""
+    if not auto_settings:
+        return CLIP_SCHEMA
+    schema = copy.deepcopy(CLIP_SCHEMA)
+    item = schema["properties"]["clips"]["items"]
+    item["properties"]["duration_reason"] = {"type": "string", "description": "Pourquoi cette durée, en une phrase courte."}
+    item["required"].append("duration_reason")
+    return schema
+
+
 def build_user(source: dict, opts: dict) -> str:
     peaks = source.get("peaks") or []
     lines = [
@@ -158,6 +180,9 @@ def build_user(source: dict, opts: dict) -> str:
          if opts.get("auto") else
          f"Trouve les {opts['clips']} meilleurs clips, chacun entre {opts['min_sec']} et {opts['max_sec']} secondes."),
     ]
+    if opts.get("auto_settings"):
+        lines.append("Choisis la durée de chaque clip d'après son contenu : le temps qu'il faut à l'idée, pas plus. "
+                     "duration_reason : pourquoi cette durée.")
     if (opts.get("instructions") or "").strip():
         lines.append(f"Consigne de la personne : {opts['instructions'].strip()}")
     return "\n".join(lines)
@@ -181,7 +206,7 @@ def with_claude(api_key: str, model: str, effort: str, source: dict, segments: l
     kwargs: dict = dict(
         model=model, max_tokens=16000, system=SYSTEM,
         messages=[{"role": "user", "content": content}],
-        output_config={"effort": effort, "format": {"type": "json_schema", "schema": CLIP_SCHEMA}},
+        output_config={"effort": effort, "format": {"type": "json_schema", "schema": clip_schema(bool(opts.get("auto_settings")))}},
     )
     if model != "claude-haiku-5-5":   # repli serveur si le modèle refuse (pas de repli serveur pour Haiku 5.5)
         kwargs.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
@@ -213,6 +238,183 @@ def with_claude(api_key: str, model: str, effort: str, source: dict, segments: l
     from .costs import usage_of
     usage = usage_of(resp)
     return data, usage
+
+
+def claude_json(api_key: str, model: str, effort: str, system: str, content: list, schema: dict, max_tokens: int,
+                what: str) -> tuple[dict, dict]:
+    """Appel à Claude avec une sortie JSON imposée ; rend (résultat, usage). `what` nomme la demande dans les erreurs."""
+    import anthropic
+    from .costs import usage_of
+
+    client = anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=300)
+    kwargs: dict = dict(model=model, max_tokens=max_tokens, system=system, messages=[{"role": "user", "content": content}],
+                        output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}})
+    if model != "claude-haiku-5-5":   # pas de repli serveur pour Haiku 5.5
+        kwargs.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+    try:
+        resp = client.beta.messages.create(**kwargs)
+    except anthropic.AuthenticationError as e:
+        raise AnalyzeError("Clé Anthropic refusée : vérifiez-la dans les réglages.") from e
+    except anthropic.RateLimitError as e:
+        raise AnalyzeError("Limite de l'API Anthropic atteinte : réessayez dans une minute.") from e
+    except anthropic.APIStatusError as e:
+        raise AnalyzeError(f"API Anthropic : erreur {e.status_code}.") from e
+    except anthropic.APIConnectionError as e:
+        raise AnalyzeError("API Anthropic injoignable depuis le serveur.") from e
+    if resp.stop_reason == "refusal":
+        raise AnalyzeError(f"Claude a refusé : {what}.")
+    if resp.stop_reason == "max_tokens":
+        raise AnalyzeError(f"Réponse de Claude coupée : {what}.")
+    text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise AnalyzeError(f"Réponse de Claude illisible : {what}.") from e
+    return data, usage_of(resp)
+
+
+STYLES = ("karaoke", "pop", "sobre")
+FRAMINGS = ("compose", "auto", "center", "left", "right", "blur")
+SUB_BOTTOM_RANGE = (round(kpis.TOP_UI_Y + kpis.SUB_BAND, 2), kpis.CAPTION_Y)
+HOOK_TOP_RANGE = (kpis.TOP_UI_Y, 0.30)
+
+
+def _decision(value: dict, desc: str) -> dict:
+    return {"type": "object", "description": desc,
+            "properties": {"value": value, "reason": {"type": "string", "description": "Raison courte (12 mots au plus)."}},
+            "required": ["value", "reason"], "additionalProperties": False}
+
+
+SETTINGS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "screen": {"type": "string", "description": "Ce qui est affiché dans la vidéo et où (texte incrusté, sous-titres "
+                                                    "d'origine, score, chat, logo, jeu, visages), en parts de l'image source."},
+        "clips": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "style": _decision({"type": "string", "enum": list(STYLES)}, "Style des sous-titres."),
+                    "sub_bottom": _decision({"type": "number"}, "Bas des sous-titres, part de la hauteur depuis le haut."),
+                    "hook_top": _decision({"type": "number"}, "Haut de l'accroche, part de la hauteur depuis le haut."),
+                    "framing": _decision({"type": "string", "enum": list(FRAMINGS)}, "Cadrage, ou montage par calques (compose)."),
+                    "tracking": _decision({"type": "boolean"}, "Suivre un élément qui bouge (montage par calques)."),
+                },
+                "required": ["id", "style", "sub_bottom", "hook_top", "framing", "tracking"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["screen", "clips"],
+    "additionalProperties": False,
+}
+
+SETTINGS_SYSTEM = f"""Tu règles des clips verticaux (1080×1920, TikTok, Reels, Shorts) tirés d'une vidéo horizontale. Pour chaque
+clip, tu reçois ce qui est dit et des images de la source prises dans le clip. Regarde ce qui est affiché : texte incrusté,
+sous-titres d'origine, tableau de score, chat, logos, jeu, écran partagé, visages. Décide, clip par clip, avec une raison courte :
+
+- style des sous-titres : « karaoke » (majuscules, 3 mots, mot prononcé en jaune : divertissement, débat, énergie),
+  « pop » (1 ou 2 mots énormes : rythme très rapide, punchlines), « sobre » (phrase courte sur un bandeau : explication,
+  savoir, image déjà chargée de texte) ;
+- sub_bottom : bas de la bande des sous-titres (2 lignes, {round(kpis.SUB_BAND * 100)} % de haut), entre
+  {SUB_BOTTOM_RANGE[0]} et {SUB_BOTTOM_RANGE[1]} de la hauteur depuis le haut ; la bande ne recouvre jamais un visage
+  ni du texte affiché ;
+- hook_top : haut de l'accroche (3 premières secondes), entre {HOOK_TOP_RANGE[0]} et {HOOK_TOP_RANGE[1]} ;
+- framing : « auto » (recadrage 9:16 qui suit le visage : une personne qui parle), « center », « left », « right »
+  (recadrage fixe), « blur » (vidéo entière sur fond flou : tout le cadre compte, texte large, tableau, plan large),
+  « compose » (montage par calques : facecam et jeu, plusieurs zones utiles, élément qui traverse l'image) ;
+- tracking : vrai si un élément qui bouge doit être suivi (montage par calques seulement).
+
+Où tombe l'image source dans l'image verticale : avec un recadrage (auto, center, left, right), un point garde sa hauteur
+(y de la source = y de l'image verticale) ; avec « blur », voir le calcul donné avec la vidéo ; avec « compose », le
+montage place lui-même les zones et dégage la bande des sous-titres.
+Zones des applis : boutons à droite (au-delà de 87 % de la largeur, entre 35 % et 90 % de la hauteur), légende et pseudo
+sous 80 %, en-tête au-dessus de 7 %.
+Deux clips de natures différentes peuvent avoir des réglages différents. Les consignes de la personne priment sur tes choix.
+Écris les raisons en français."""
+
+
+def _range(v, lo: float, hi: float) -> Optional[float]:
+    try:
+        return round(min(max(float(v), lo), hi), 3)
+    except (TypeError, ValueError):
+        return None
+
+
+def clean_decisions(raw: dict, clip_ids: list[str]) -> dict:
+    """Réponse de Claude → {"screen": str, "clips": {id: {réglage: {value, reason}}}} : ids connus, valeurs bornées,
+    décisions illisibles écartées (le clip garde alors la valeur par défaut)."""
+    out: dict = {"screen": str((raw or {}).get("screen") or "")[:600], "clips": {}}
+    for c in (raw or {}).get("clips") or []:
+        cid = str((c or {}).get("id") or "")
+        if cid not in clip_ids or cid in out["clips"]:
+            continue
+        got: dict = {}
+        for key in ("style", "sub_bottom", "hook_top", "framing", "tracking"):
+            d = c.get(key)
+            if not isinstance(d, dict):
+                continue
+            v = d.get("value")
+            if key == "style":
+                v = v if v in STYLES else None
+            elif key == "framing":
+                v = v if v in FRAMINGS else None
+            elif key == "tracking":
+                v = v if isinstance(v, bool) else None
+            else:
+                v = _range(v, *(SUB_BOTTOM_RANGE if key == "sub_bottom" else HOOK_TOP_RANGE))
+            if v is not None:
+                got[key] = {"value": v, "reason": str(d.get("reason") or "")[:200]}
+        out["clips"][cid] = got
+    return out
+
+
+def apply_settings(clip: dict, decided: dict) -> dict:
+    """Réglages décidés posés sur le clip : style, emplacement des sous-titres et de l'accroche, cadrage. Un montage par
+    calques garde le recadrage « auto » jusqu'à ce que le montage soit fait (un montage raté ne laisse pas le clip sans
+    cadrage). Les décisions sont gardées dans `ai_settings`."""
+    if not decided:
+        return clip
+    if "style" in decided:
+        clip["style"] = decided["style"]["value"]
+    for k in ("sub_bottom", "hook_top"):
+        if k in decided:
+            clip[k] = decided[k]["value"]
+    if "framing" in decided:
+        clip["layout"] = "auto" if decided["framing"]["value"] == "compose" else decided["framing"]["value"]
+    clip["ai_settings"] = {**(clip.get("ai_settings") or {}), **decided}
+    return clip
+
+
+def decide_settings(api_key: str, model: str, effort: str, source: dict, clips: list[dict], segments: list[dict],
+                    images: dict, ratio: float, instructions: str = "", montage_instructions: str = "") -> tuple[dict, dict]:
+    """Réglages de chaque clip décidés par Claude d'après ce qui est dit et des images de la source prises dans le clip
+    (`images` : {id du clip: [(instant absolu, octets JPEG)]}). Rend (clean_decisions, usage)."""
+    content: list = []
+    for c in clips:
+        said = " ".join(x["t"] for x in segments if x.get("t") and x["e"] > c["start"] and x["s"] < c["end"])
+        content.append({"type": "text", "text": f"Clip {c['id']} ({c['end'] - c['start']:.0f} s), « {c.get('title') or ''} », "
+                                                f"accroche « {c.get('hook') or ''} ». Ce qui est dit : {said[:1500] or '(rien)'}"})
+        for t, jpg in images.get(c["id"]) or []:
+            content.append({"type": "text", "text": f"Image de la source à {t - c['start']:.1f} s du début du clip {c['id']} :"})
+            content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                        "data": base64.b64encode(jpg).decode()}})
+    k = min(0.5625 / max(ratio, 0.1), 1.0)   # hauteur de la vidéo entière posée en largeur 1080 sur 1920
+    lines = [f"Vidéo : {source.get('title') or '?'} ({source.get('channel') or '?'}). Rapport de la source "
+             f"(largeur/hauteur) : {ratio:.3f}.",
+             f"Avec « blur », un point à la hauteur y de la source tombe à {0.5 - k / 2:.3f} + y × {k:.3f} de l'image verticale.",
+             "Clips : " + ", ".join(c["id"] for c in clips) + "."]
+    if instructions.strip():
+        lines.append(f"Consigne de la personne (prioritaire) : {instructions.strip()[:1000]}")
+    if montage_instructions.strip():
+        lines.append(f"Consigne de montage (prioritaire) : {montage_instructions.strip()[:800]}")
+    lines.append("Décide les réglages de chaque clip.")
+    content.append({"type": "text", "text": "\n".join(lines)})
+    raw, usage = claude_json(api_key, model, effort, SETTINGS_SYSTEM, content, SETTINGS_SCHEMA, 8000,
+                             "réglages des clips")
+    return clean_decisions(raw, [c["id"] for c in clips]), usage
 
 
 SUGGEST_SCHEMA = {
@@ -475,6 +677,8 @@ def finalize(raw: dict, segments: list[dict], opts: dict, duration: float) -> li
                     "hook": (c.get("hook") or "")[:70], "reason": c.get("reason") or "", "score": int(c.get("score") or 0),
                     "caption": c.get("caption") or "", "hashtags": [t.replace(" ", "") for t in tags],
                     "status": "todo"})
+        if opts.get("auto_settings") and c.get("duration_reason"):
+            out[-1]["ai_settings"] = {"duration": {"value": round(e - s, 1), "reason": str(c["duration_reason"])[:200]}}
         if c.get("scores"):
             out[-1]["scores"] = c["scores"]
             out[-1]["advice"] = [str(a)[:240] for a in (c.get("advice") or []) if str(a).strip()][:4]

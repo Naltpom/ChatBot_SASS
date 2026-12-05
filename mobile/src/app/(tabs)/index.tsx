@@ -94,7 +94,7 @@ function PlanningScreen() {
   useFocusEffect(useCallback(() => {
     if (first.current) { first.current = false; return }
     cal.reload()
-  }, [])) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])) // eslint-disable-line react-hooks/exhaustive-deps -- rappel créé une fois : cal.reload, neuve à chaque rendu, n'appelle que le setState stable de useLoad
 
   const [pulling, setPulling] = useState(false)
   useEffect(() => { if (!cal.loading && !found.loading) setPulling(false) }, [cal.loading, found.loading])

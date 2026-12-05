@@ -9,13 +9,14 @@ import { Pill, SwitchRow } from '../../admin/ui'
 import { clipError, testKey } from '../api'
 import type { SaveSettings } from './SettingsTab'
 
-type ModelField = 'model' | 'model_suggest' | 'model_montage'
+type ModelField = 'model' | 'model_suggest' | 'model_montage' | 'model_review'
 const modelPatch = (field: ModelField, m: string): Partial<Settings> => { const p: Partial<Settings> = {}; p[field] = m; return p }
 
 const modelFields = (): [ModelField, string, string][] => [
   ['model', t('Modèle : sélection des meilleurs moments'), t('Lit toute la transcription : la qualité compte, Opus par défaut.')],
-  ['model_suggest', t('Modèle : idées de consignes'), t('Petite tâche (titre, description, miniature) : Haiku suffit et coûte ~40 fois moins.')],
+  ['model_suggest', t('Modèle : idées de consignes et textes par plateforme'), t('Petites tâches (titre, description, légendes) : Haiku suffit et coûte ~40 fois moins.')],
   ['model_montage', t('Modèle : montage par calques'), t('Regarde 5 images de chaque moment et place les calques (tête, jeu, objet suivi) : Sonnet par défaut.')],
+  ['model_review', t('Modèle : réglages choisis par l’IA, relecture et miniature'), t('Regarde des images de la vidéo et des clips rendus (« Clips + montage ») : Sonnet par défaut.')],
 ]
 
 export function KeySection({ s, save, notice }: { s: Settings; save: SaveSettings; notice: ReactNode }) {
