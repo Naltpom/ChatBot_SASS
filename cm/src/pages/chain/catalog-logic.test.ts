@@ -10,7 +10,7 @@ const dictDir = new URL('../../i18n/en/', import.meta.url).pathname
 const keys = new Set<string>()
 for (const f of readdirSync(dictDir)) {
   const s = readFileSync(join(dictDir, f), 'utf8')
-  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
 }
 const pageSource = readFileSync(new URL('./TemplatesCatalogPage.tsx', import.meta.url), 'utf8')
 
@@ -38,12 +38,12 @@ test('les sept métiers, toujours dans le même ordre, même sans modèle', () =
   const order = ['video_creator', 'streamer', 'podcaster', 'community_manager', 'social_media_manager', 'clipper', 'agency']
   assert.deepEqual(sections.map(s => s.key), order)
   assert.deepEqual(JOBS.map(j => j.key), order)
-  assert.deepEqual(sections.find(s => s.key === 'streamer')!.templates, [])
+  assert.deepEqual((sections.find(s => s.key === 'streamer') ?? assert.fail('streamer')).templates, [])
 })
 
 test('un modèle à deux métiers est rangé sous les deux', () => {
   const sections = templatesByJob(catalog([template('a', ['video_creator', 'clipper']), template('b', ['clipper'])]))
-  const keysOf = (job: string) => sections.find(s => s.key === job)!.templates.map(x => x.key)
+  const keysOf = (job: string) => (sections.find(s => s.key === job) ?? assert.fail(job)).templates.map(x => x.key)
   assert.deepEqual(keysOf('video_creator'), ['a'])
   assert.deepEqual(keysOf('clipper'), ['a', 'b'])
 })
