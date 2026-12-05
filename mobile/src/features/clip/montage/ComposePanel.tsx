@@ -43,7 +43,7 @@ export function ComposePanel(p: MontageProps) {
     const r = await clipTemplate(p.job.id, clipId, name)
     if (!stillOn(clipId)) return
     setComp(r.composition)
-    latest.current.setLayer(r.composition.layers[r.composition.layers.length - 1]?.id || null)
+    latest.current.setLayer(r.composition.layers.at(-1)?.id || null)
   })
   const scan = () => run('scan', async () => {
     const { clip } = p

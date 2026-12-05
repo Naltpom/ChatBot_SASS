@@ -30,7 +30,7 @@ export default function AppsPortalPage() {
     if (!prefs || fresh) return
     setFresh(launcherNewApps(prefs, apps))
     setDirect(prefs.open !== 'portal')
-  }, [prefs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prefs]) // eslint-disable-line react-hooks/exhaustive-deps -- fresh sert de garde ; apps est lu à ce moment
 
   if (!config) return null
   if (!showLauncher(apps)) return <Navigate to={APPS[homeApp(apps)].siteHome} replace />

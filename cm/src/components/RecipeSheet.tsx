@@ -18,7 +18,7 @@ const TITLE_FROM: Record<Recipe['title']['from'], string> = { folder: 'le nom du
 function Example({ x }: { x: RecipeExample }) {
   return (
     <div className="rx-ex">
-      <div className="rx-path"><Icon name="layers" size={14} /><span>{x.path.split('/').join(' / ')}</span></div>
+      <div className="rx-path"><Icon name="layers" size={14} /><span>{x.path.replaceAll('/', ' / ')}</span></div>
       <div className="rx-to"><span className="tiny muted">{t('devient')}</span>
         <dl className="rx-dl">
           <dt>{t('Titre')}</dt><dd className="strong">{x.title}</dd>
@@ -61,13 +61,13 @@ export function RecipeSheet({ s, onClose, onSaved }: { s: Source; onClose: () =>
     try { const a = await analyzeSource(org, s.id); setAn(a); setRecipe(s.recipe || a.recipe); setExamples(a.examples); first.current = !s.recipe }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
-  useEffect(() => { analyze() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { analyze() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule analyse à l'ouverture de la fiche ; analyze est recréée à chaque rendu
   useEffect(() => {
     if (!recipe || !an) return
     if (first.current) { first.current = false; return }
     const t = window.setTimeout(() => previewRecipe(org, s.id, recipe).then(r => setExamples(r.examples)).catch(() => {}), 350)
     return () => window.clearTimeout(t)
-  }, [recipe]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [recipe]) // eslint-disable-line react-hooks/exhaustive-deps -- seule la recette modifiée relance l'aperçu ; an, org et s.id sont lus à ce moment
 
   const set = (fn: (r: Recipe) => Recipe) => setRecipe(r => (r ? fn(structuredClone(r)) : r))
   const save = async (active: boolean) => {

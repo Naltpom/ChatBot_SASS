@@ -3,15 +3,28 @@
 /** La session reste utilisable jusqu'à 60 s avant son expiration. */
 export const sessionIsFresh = (until: number, now: number) => until - now > 60_000
 
-export function errorMessage(status: number, body: unknown): { message: string; data?: Record<string, any> } {
+/** Message, statut HTTP et code d'une erreur attrapée. Sans `instanceof` : une erreur levée par un module natif ou un
+ *  objet simple se lit comme une `Error`. */
+export function errorInfo(e: unknown): { message?: string; status?: number; code?: unknown } {
+  if (typeof e !== 'function' && (typeof e !== 'object' || e === null)) return {}
+  const message = 'message' in e ? e.message : undefined
+  const status = 'status' in e ? e.status : undefined
+  return {
+    message: typeof message === 'string' ? message : undefined,
+    status: typeof status === 'number' ? status : undefined,
+    code: 'code' in e ? e.code : undefined,
+  }
+}
+
+export function errorMessage(status: number, body: unknown): { message: string; data?: Record<string, unknown> } {
   let message = `Erreur ${status}`
-  let data: Record<string, any> | undefined
-  const b = body as any
-  const d = b?.detail
+  let data: Record<string, unknown> | undefined
+  const b = typeof body === 'object' && body !== null ? body : null
+  const d = b && 'detail' in b ? b.detail : undefined
   if (typeof d === 'string') message = d
-  else if (d && typeof d === 'object' && !Array.isArray(d) && d.message) { message = d.message; data = d }
+  else if (d && typeof d === 'object' && !Array.isArray(d) && 'message' in d && typeof d.message === 'string' && d.message) { message = d.message; data = d }
   else if (Array.isArray(d) && d[0]?.msg) message = 'Champ invalide : ' + d[0].msg
-  else if (typeof b?.message === 'string') message = b.message
+  else if (b && 'message' in b && typeof b.message === 'string') message = b.message
   else if (status === 0) message = 'Connexion impossible : vérifiez votre réseau.'
   else if (status === 429) message = 'Trop de tentatives : réessayez dans un moment.'
   else if (status >= 500) message = 'Le serveur ne répond pas : réessayez dans un moment.'
@@ -57,7 +70,7 @@ export function parseReturn(url: string): { code: string | null; state: string |
   for (const part of q.split('&')) {
     if (!part) continue
     const [k, v = ''] = part.split('=')
-    try { params[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' ')) } catch { /* lien abîmé */ }
+    try { params[decodeURIComponent(k)] = decodeURIComponent(v.replaceAll('+', ' ')) } catch { /* lien abîmé */ }
   }
   return { code: params.code ?? null, state: params.state ?? null }
 }

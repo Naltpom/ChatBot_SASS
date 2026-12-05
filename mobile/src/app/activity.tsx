@@ -23,6 +23,7 @@ import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../u
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
 import { appPathFor, chainNotifPath, clipNotifPath, notifTarget } from '../lib/web-route'
+import { openHref } from '../lib/nav-logic'
 import { upgradeOf } from '../lib/platforms'
 
 type Kind = 'published' | 'failed' | 'draft' | 'manual'
@@ -71,21 +72,21 @@ export default function Activity() {
     const linked = notifTarget(n.kind, d)
     if (n.kind === 'reconnect' && d.platform && d.account_id) router.push({ pathname: '/accounts', params: { reconnect: `${d.platform}:${d.account_id}` } })
     else if (n.kind === 'reconnect') router.push('/accounts')
-    else if (n.kind === 'comments' || n.kind === 'messages') router.push('/comments')
+    else if (n.kind === 'comments' || n.kind === 'messages') openHref(router, '/comments', false)
     else if (n.kind === 'storage') router.push('/storage')
     else if (n.kind === 'invitation') router.push((typeof d.link === 'string' && appPathFor(d.link)) || '/people')
     else if (n.kind === 'new_login') router.push('/settings/security?bloc=appareils')
-    else if (n.kind === 'drafts_ready') router.push('/drafts')
-    else if (n.kind === 'protocut') router.push(clipNotifPath(d))
-    else if (n.kind === 'chain') router.push(chainNotifPath(d))
-    else if (linked) router.push(linked)
+    else if (n.kind === 'drafts_ready') openHref(router, '/drafts', false)
+    else if (n.kind === 'protocut') openHref(router, clipNotifPath(d), false)
+    else if (n.kind === 'chain') openHref(router, chainNotifPath(d), false)
+    else if (linked) openHref(router, linked, false)
     else if (d.video_id) router.push(`/video/${d.video_id}`)
     else if (d.post_id) router.push({ pathname: '/post/[id]', params: { id: String(d.post_id) } })
   }
   const followLink = (n: Notif, l: NotifLink) => {
     markRead(n)
     const inApp = l.external ? null : appPathFor(l.url)
-    if (inApp) router.push(inApp)
+    if (inApp) openHref(router, inApp, false)
     else WebBrowser.openBrowserAsync(l.external ? l.url : `${API_URL}${l.url}`).catch(() => {})
   }
   const readAll = () => { setNotifs(l => (l || []).map(x => ({ ...x, read: true }))); setUnread(0); readNotifications().then(() => notificationsRead()).catch(() => {}) }

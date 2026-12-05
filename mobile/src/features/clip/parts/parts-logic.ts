@@ -4,7 +4,8 @@ import { DURATIONS, durationIndex, type Clip, type Peak, type Source } from '../
 /** Durée de référence de la courbe : celle donnée, sinon celle de la fiche, sinon la fin de la courbe. */
 export function heatDuration(source: Source | null | undefined, duration: number | null | undefined): number {
   const hm = source?.heatmap || []
-  return duration || source?.duration || (hm.length ? hm[hm.length - 1][1] : 0)
+  const last = hm.at(-1)
+  return duration || source?.duration || (last ? last[1] : 0)
 }
 
 /** Bandes des clips sur une courbe de `width` points ; `minWidth` : un clip très court reste visible. */

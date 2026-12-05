@@ -12,7 +12,7 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
   const [identity, setIdentity] = useState<Identity | null>(null)
   const reload = useCallback(async () => {
     try { const i = await getIdentity(); setIdentity(i); return i }
-    catch (e: any) {
+    catch {
       // Serveur pas encore à jour (404) ou hors ligne : on laisse entrer.
       const fallback = { done: true, blocked_until: null } as Identity
       setIdentity(cur => cur ?? fallback)

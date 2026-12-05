@@ -3,16 +3,17 @@ import assert from 'node:assert/strict'
 import {
   badgesOf, choiceOf, countByStatus, eraseConfirmed, filterStories, historyLine, memberActions, needsStepUp, storiesActive, withChoice,
 } from './logic.ts'
+import type { AdminUser, UserStory } from '../../lib/api-admin'
 
-const story = (id: number, over: Record<string, unknown> = {}) => ({
+const story = (id: number, over: Partial<UserStory> = {}): UserStory => ({
   id, title: `Story ${id}`, story: 'En tant que…', details: null, area: null, status: 'idea', priority: 'medium',
   created_at: '2026-12-01T10:00:00Z', updated_at: `2026-12-0${id}T10:00:00Z`, ...over,
-}) as any
+})
 
-const user = (over: Record<string, unknown> = {}) => ({
+const user = (over: Partial<AdminUser> = {}): AdminUser => ({
   id: 2, email: 'p@t.dev', name: 'P', avatar_url: null, created_at: '', last_login: null, is_active: true, is_superadmin: false,
   is_staff: false, cm_access: null, access: 'ok', waitlist: false, features: {}, role: 'member', status: 'active', ...over,
-}) as any
+})
 
 test('re-vérification demandée : 403 twofa_session_required seulement', () => {
   assert.equal(needsStepUp({ status: 403, message: 'twofa_session_required' }), true)

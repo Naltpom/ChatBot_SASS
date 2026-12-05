@@ -13,6 +13,7 @@ import {
   approveFlag, createFlag, getFlags, getFlagSettings, putFlagSettings, rejectFlag, updateFlag, type Flag, type FlagSettings,
 } from '../api/etiquettes'
 import { accountKey, drawerChoices } from '../core/accounts.ts'
+import { dayKey } from '../core/dates.ts'
 import { errText, FlagForm, FlagTag, flagValueLabel, forgetCatalogs, KIND_LABEL, REPLY_LABEL, useFlagsOn, useIsAdmin } from '../components/Flags'
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
 import { can } from '../platforms'
@@ -44,7 +45,7 @@ function toDay(iso: string | null): string {
   if (!iso) return ''
   const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`)
   if (Number.isNaN(d.getTime())) return ''
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return dayKey(d)
 }
 /** Jour choisi (minuit, heure locale) → date ISO envoyée au serveur. */
 const fromDay = (day: string) => new Date(`${day}T00:00:00`).toISOString()
@@ -89,7 +90,7 @@ export default function Etiquettes() {
   const readable = mine.filter(a => can(a.platform, 'comments', true))
   const spaces = drawerChoices(readable)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- spaces comparé par ses org joints (tableau neuf à chaque rendu) ; org, choisi parmi eux, est lu à ce moment
   const accountsHere: Account[] = readable.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org)
   const admin = isAdmin(org)

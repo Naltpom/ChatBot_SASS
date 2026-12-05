@@ -25,7 +25,7 @@ export function EraseAccountSheet({ a, onClose, onDone }: { a: ManagedAccount; o
     setPreview(null); setErr('')
     erasePreview(a, posts).then(p => { if (alive) setPreview(p) }).catch(e => { if (alive) setErr((e as Error).message) })
     return () => { alive = false }
-  }, [posts, a.platform, a.id, a.org_id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [posts, a.platform, a.id, a.org_id]) // eslint-disable-line react-hooks/exhaustive-deps -- a comparé par ses champs : un objet neuf du même compte ne relit pas l'aperçu
   useEffect(() => { setTicket(null); setCode('') }, [drive, posts])
 
   const sendCode = async () => {

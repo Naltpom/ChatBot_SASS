@@ -228,7 +228,7 @@ export function InboxOneByOne({ canEdit, onRead, agent }: { canEdit: boolean; on
   useEffect(() => {
     src.current = { vi: 0, cursor: null, started: false, loading: false, done: list.length === 0 }
     setQueue([]); setPos(0); setFate({}); setEnded(list.length === 0)
-  }, [videos.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [videos.data]) // eslint-disable-line react-hooks/exhaustive-deps -- list.length dérive de videos.data, déjà dans le tableau
 
   const loadMore = useCallback(async () => {
     const s = src.current

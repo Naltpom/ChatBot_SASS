@@ -12,7 +12,7 @@ import { loadDevice, onAccessChange, onSignedOut } from './http'
 import { logout as authLogout } from './auth'
 import { t } from './i18n'
 import { ownerName } from '../core/spaces.ts'
-import { normalizeSel, selectionDrawer } from './session-logic'
+import { errorInfo, normalizeSel, selectionDrawer } from './session-logic'
 
 interface SessionCtx {
   me: Me | null
@@ -101,8 +101,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSpaces(s)
       getCapabilities().then(setCaps).catch(() => setCaps(null))
       getInvitations().then(setInvitations).catch(() => setInvitations([]))
-    } catch (e: any) {
-      if (e?.status === 401) setMe(null)
+    } catch (e) {
+      if (errorInfo(e).status === 401) setMe(null)
     } finally {
       setReady(true)
     }
@@ -234,7 +234,7 @@ export function useLoad<T>(fn: (scope: Scope) => Promise<T>, deps: unknown[] = [
       .catch(e => { if (alive) setError(e?.message || t('Erreur')) })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [k, tick, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [k, tick, me]) // eslint-disable-line react-hooks/exhaustive-deps -- fn, recréée à chaque rendu, est identifiée par key (ou son texte) et scope par son JSON, dans la clé k comparée par valeur
   return { data, error, loading, reload: () => setTick(t => t + 1), setData }
 }
 

@@ -41,7 +41,7 @@ const PARAMS: Record<string, Record<string, string>> = {
 /** Un `%` mal formé (« %E0 », « % ») vaut null : la paire est ignorée au lieu de lever une URIError. */
 function decode(s: string): string | null {
   try {
-    return decodeURIComponent(s.replace(/\+/g, ' '))
+    return decodeURIComponent(s.replaceAll('+', ' '))
   } catch {
     return null
   }

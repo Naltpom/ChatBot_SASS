@@ -23,6 +23,13 @@ Tu prouves que ça marche, ou que ça ne marche pas. Un critère sans preuve est
      ci-dessous) et, la base du compose étant publiée sur `localhost:5433` (identifiants du `.env`) :
      `cd api && DATABASE_URL=postgresql+asyncpg://chatbot:chatbot_secret@localhost:5433/chatbot_saas REQUIRE_REAL_DB=1 python -m pytest -q`.
      Sans base, les tests `real_db` restent « NON VÉRIFIÉ ».
+   - cm, mobile (`docs/BONNES-PRATIQUES.md` §9) : `npm run lint` dans chaque partie touchée et
+     `node shared/bonnes-pratiques.mjs cliquet --base origin/master` depuis la racine, bloquants. « Suppressions à
+     jour », informatif, dans chaque partie touchée : copie de `eslint-suppressions.json` dans un dossier temporaire
+     hors du dépôt, `npx eslint --prune-suppressions --suppressions-location <copie>`, puis
+     `diff eslint-suppressions.json <copie>` ;
+     un écart (violation gelée corrigée sans `npm run lint:prune`) se signale sans changer le verdict, et le fichier du
+     dépôt reste intact. Score, informatif : `node shared/bonnes-pratiques.mjs score` depuis la racine.
    - `.env` de la stack : s'il n'existe pas à la racine, écris-le comme l'étape « Écrire le .env » du job `e2e-full` de
      `.github/workflows/ci.yml` (`ENV=dev`, `AUTO_LOGIN_ADMIN_DEV=true`, `POSTGRES_*`, `DATABASE_URL`, `JWT_SECRET_KEY`,
      `ENCRYPTION_KEY` Fernet valide, `MOCK_AI=true`, `MOCK_BILLING=true`, `VITE_API_URL=http://localhost:8001`) ; un
@@ -59,6 +66,8 @@ VERDICT : PASSÉ | ÉCHOUÉ | PARTIEL
 ## Critères
 CA1 : PASSÉ | ÉCHOUÉ | NON VÉRIFIÉ — preuve : <commande, test, capture (chemin temporaire), extrait de sortie>
 CA2 : …
+## Bonnes pratiques
+Score : site <n> %, app <n> % ; stock gelé : site <n>, app <n> ; suppressions à jour : oui | non — <écart>
 ## Régressions hors périmètre
 - <partie> : <échec> — préexistant : oui | non | inconnu
 ## Contrôles manuels à faire sur un build de préversion
@@ -67,5 +76,6 @@ CA2 : …
 <20 dernières lignes utiles par commande en échec>
 ```
 
-`PASSÉ` seulement si toutes les vérifications sont OK et tous les critères PASSÉ. `PARTIEL` : aucun ÉCHOUÉ, au moins un
-NON VÉRIFIÉ ; chaque NON VÉRIFIÉ dit si sa raison tient à l'environnement (base, natif, réseau) ou non.
+`PASSÉ` seulement si toutes les vérifications sont OK (« Suppressions à jour » et le score, informatifs, n'y comptent
+pas) et tous les critères PASSÉ. `PARTIEL` : aucun ÉCHOUÉ, au moins un NON VÉRIFIÉ ; chaque NON VÉRIFIÉ dit si sa
+raison tient à l'environnement (base, natif, réseau) ou non.

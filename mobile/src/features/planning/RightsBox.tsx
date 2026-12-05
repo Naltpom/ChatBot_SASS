@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { isRisky, patchPost, RIGHTS_LABEL, RIGHTS_WARNING, type Post, type Rights } from '../../lib/api'
 import { Button, Chip, Field, Msg, Row, Txt } from '../../ui/kit'
 import { t } from '../../lib/i18n'
+import { errorInfo } from '../../lib/session-logic'
 import { space } from '../../ui/theme'
 
 export function RightsBox({ post, canEdit, onSaved }: { post: Post; canEdit: boolean; onSaved: (p: Post) => void }) {
@@ -13,7 +14,7 @@ export function RightsBox({ post, canEdit, onSaved }: { post: Post; canEdit: boo
   const [err, setErr] = useState('')
   const save = async () => {
     setErr('')
-    try { onSaved(await patchPost(post.id, { rights, rights_note: note })); setEditing(false) } catch (e: any) { setErr(e?.message || t('Erreur')) }
+    try { onSaved(await patchPost(post.id, { rights, rights_note: note })); setEditing(false) } catch (e) { setErr(errorInfo(e).message || t('Erreur')) }
   }
   return (
     <View style={{ gap: space.sm }} accessibilityLabel={t('Droits d’auteur')}>

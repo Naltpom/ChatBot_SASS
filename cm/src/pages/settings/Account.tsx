@@ -23,7 +23,10 @@ export default function Account() {
   const [pwSent, setPwSent] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { if (hash) setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }), 50) }, [hash])
+  useEffect(() => {
+    const id = hash.slice(1)
+    if (id) setTimeout(() => document.querySelector('#' + CSS.escape(id))?.scrollIntoView({ block: 'start' }), 50)
+  }, [hash])
 
   const run = async (fn: () => Promise<string | void>) => {
     setNote(null); setBusy(true)

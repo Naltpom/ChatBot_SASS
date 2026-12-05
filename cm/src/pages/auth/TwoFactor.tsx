@@ -47,7 +47,7 @@ export function TwoFactor({ challenge, onDone, onBack, backLabel, mode = 'login'
   }
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true)
-    try { await onDone(await codeLogin(challenge.challenge, code.replace(/\s/g, ''), recovery, keep)) }
+    try { await onDone(await codeLogin(challenge.challenge, code.replaceAll(/\s/g, ''), recovery, keep)) }
     catch (e) { setErr(codeError(e)) }
     finally { setBusy(false) }
   }

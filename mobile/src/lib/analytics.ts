@@ -34,7 +34,7 @@ const allowed = () => !!KEY && !isPreviewBuild(Application.applicationId) && (FO
 export function initAnalytics() {
   if (ph || !allowed()) return
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- posthog-react-native chargé seulement si allowed() permet la mesure : ni sur le web, ni en développement, ni en démo, sauf forçage posthogDev
     const { PostHog: PH } = require('posthog-react-native') as typeof import('posthog-react-native')
     ph = new PH(KEY, {
       host: HOST,

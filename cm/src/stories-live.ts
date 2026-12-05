@@ -108,7 +108,7 @@ export function sizeParts(bytes: number): [string, 'o' | 'Ko' | 'Mo'] {
 
 /** Extrait d'un texte sur une ligne (commentaire dans le fil). */
 export function excerpt(text: string | null | undefined, max = 140): string {
-  const one = (text || '').replace(/\s+/g, ' ').trim()
+  const one = (text || '').replaceAll(/\s+/g, ' ').trim()
   return one.length > max ? `${one.slice(0, max - 1)}…` : one
 }
 

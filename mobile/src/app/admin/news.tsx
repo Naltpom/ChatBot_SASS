@@ -73,7 +73,7 @@ function NewsSheet({ item, onClose, onSaved, onDeleted }: { item: AdminNews | 'n
     setErr('')
     setF({ title: cur?.title || '', body: cur?.body || '', title_en: cur?.title_en || '', body_en: cur?.body_en || '', platform: cur?.platform || 'all' })
     setEn(!!(cur?.title_en || cur?.body_en))
-  }, [item]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [item]) // eslint-disable-line react-hooks/exhaustive-deps -- cur dérivé de item : le formulaire se remplit seulement quand la fiche ouverte change
 
   const save = async (published: boolean) => {
     setErr('')

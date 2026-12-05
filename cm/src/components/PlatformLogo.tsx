@@ -7,7 +7,7 @@ import { PLATFORM_LABEL } from '../api'
 import { cmPlatform } from '../platforms'
 
 export function PlatformLogo({ platform, size = 16, title }: { platform: Platform; size?: number; title?: boolean }) {
-  const gid = `plogo-ig-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const gid = `plogo-ig-${useId().replaceAll(/[^a-zA-Z0-9_-]/g, '')}`
   const a11y = title ? { role: 'img', 'aria-label': PLATFORM_LABEL[platform] } : { 'aria-hidden': true as const }
   const common = { width: size, height: size, viewBox: '0 0 24 24', className: `plogo plogo-${platform}`, ...a11y }
   // Valeur inconnue venue de l'API : globe neutre (avant : le logo TikTok, trompeur ; US #4).

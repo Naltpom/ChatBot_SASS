@@ -76,7 +76,7 @@ export function ProjectScreen({ job, settings, onJob, reload, error }: ProjectSc
       setActionErr('')
       try {
         await deleteJob(job.id)
-        router.replace('/clip?onglet=projets')
+        router.dismissTo('/clip?onglet=projets')
       } catch (e) { setActionErr(clipError(e)) }
     } },
   ])

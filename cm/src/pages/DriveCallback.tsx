@@ -26,7 +26,7 @@ export default function DriveCallback() {
     exchangeDriveOAuth(code, state)
       .then(() => window.location.replace(target))   // page relue : le Drive relié s'affiche
       .catch(e => setErr((e as Error).message))
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage ; target, figé par useState, ne change pas
   return (
     <div className="col" style={{ maxWidth: 560, margin: '24px auto', width: '100%' }}>
       <h1>{t('Connexion Google Drive')}</h1>

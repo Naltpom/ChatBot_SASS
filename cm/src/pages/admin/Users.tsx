@@ -61,7 +61,7 @@ function People() {
       if (n === seq.current) { setData(d); setErr('') }
     } catch (e) { if (n === seq.current) setErr(errorText(e)) }
   }
-  useEffect(() => { const h = window.setTimeout(load, q ? 250 : 0); return () => window.clearTimeout(h) }, [q, filter]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const h = window.setTimeout(load, q ? 250 : 0); return () => window.clearTimeout(h) }, [q, filter]) // eslint-disable-line react-hooks/exhaustive-deps -- load, recréée à chaque rendu : relue (avec délai à la frappe) quand q ou filter change
 
   const loadMore = async () => {
     if (!data) return

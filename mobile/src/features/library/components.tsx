@@ -101,7 +101,7 @@ export function AddFolderSheet({ visible, robot, known, onClose, onAdded }:
       } catch { /* réessai au prochain passage */ }
     }, 8000)
     return () => clearInterval(t)
-  }, [org, visible]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [org, visible]) // eslint-disable-line react-hooks/exhaustive-deps -- onAdded recréé par le parent à chaque rendu : la minuterie ne repart que si org ou visible change
   const submit = async () => {
     setErr(''); setBusy(true)
     try { onAdded(await addSource(org, url.trim(), group === '' ? null : group)); setUrl('') }
@@ -204,7 +204,7 @@ export function DriveArchiveCard() {
   const [busy, setBusy] = useState(false)
   const [hint, setHint] = useState(false)
   const load = () => getDriveArchive(org).then(setA).catch(() => {})
-  useEffect(() => { load() }, [org]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [org]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu quand org change
   if (!a) return null
   const connect = async () => {
     setErr(''); setBusy(true); setHint(true)

@@ -49,7 +49,7 @@ export function validHandle(p: BetaNetwork, value: string): boolean {
     if (!/^(@|http|www\.|youtube\.|m\.)/.test(v)) v = '@' + v
     return YOUTUBE.test(v)
   }
-  v = v.replace(/^https?:\/\/(www\.)?(instagram\.com|tiktok\.com)\/@?/, '').replace(/^\/+|\/+$/g, '').replace(/^@+/, '')
+  v = v.replace(/^https?:\/\/(www\.)?(instagram\.com|tiktok\.com)\/@?/, '').replaceAll(/^\/+|\/+$/g, '').replace(/^@+/, '')
   return HANDLE.test(v)
 }
 
