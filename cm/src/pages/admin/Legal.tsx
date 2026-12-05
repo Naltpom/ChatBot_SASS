@@ -265,7 +265,7 @@ export default function AdminLegalPage() {
       {!list && !err && <div className="adm-docs"><Skeleton h={220} n={3} /></div>}
       {list && (
         <div className="adm-docs">
-          {KINDS.map(k => list.find(d => d.kind === k)).filter(Boolean).map(d => <DocCard key={d!.kind} d={d!} />)}
+          {KINDS.map(k => list.find(d => d.kind === k)).filter(d => d !== undefined).map(d => <DocCard key={d.kind} d={d} />)}
         </div>
       )}
     </>

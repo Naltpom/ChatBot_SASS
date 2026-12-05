@@ -32,6 +32,10 @@ const check = (label: string, texts: Iterable<string>) => {
   const missing = [...texts].filter(s => !translated(s))
   assert.deepEqual(missing, [], `${label} : sans traduction`)
 }
+const defined = <T>(value: T | null | undefined): T => {
+  assert.ok(value != null)
+  return value
+}
 
 test('libellés des tables de clip.ts', () => {
   check('STEPS', STEPS.map(s => s[1]))
@@ -41,7 +45,7 @@ test('libellés des tables de clip.ts', () => {
   check('DURATIONS', DURATIONS.map(d => d[0]))
   check('SAFE_ZONES', Object.values(SAFE_ZONES).map(z => z.label))
   check('originLabel', [originLabel('https://www.youtube.com/watch?v=abc'), originLabel('https://vimeo.com/1')])
-  check('licenseLabel', [licenseLabel('https://creativecommons.org/licenses/by-sa/4.0/')!, licenseLabel('Creative Commons')!])
+  check('licenseLabel', [defined(licenseLabel('https://creativecommons.org/licenses/by-sa/4.0/')), defined(licenseLabel('Creative Commons'))])
   check('modelOption', Object.keys(MODEL_LABEL).map(modelOption))
   check('ago', [ago(new Date(Date.now() - 60000).toISOString())])
 })
@@ -134,7 +138,9 @@ test('dictionnaire de Clip Maker : 11 parties, chargé dans l’app, sans traduc
   assert.ok(lib.includes("import clip from '../i18n/en/clip'"))
   const clash: string[] = []
   for (const f of parts) {
-    for (const [k, v] of Object.entries(dicts.get(f)!)) {
+    const dict = dicts.get(f)
+    assert.ok(dict, f)
+    for (const [k, v] of Object.entries(dict)) {
       for (const [g, other] of dicts) {
         if (!/^clip-/.test(g) && k in other && other[k] !== v) clash.push(`${f} / ${g} : ${k}`)
       }
@@ -148,5 +154,7 @@ test('aperçu en échec : message, bouton « Réessayer » et son libellé tradu
   const texts = ['Lecture impossible pour le moment.', 'Réessayer', 'Recharger la vidéo de l’aperçu']
   for (const s of texts) assert.ok(src.includes(`('${s}')`), s)
   check('Preview', texts)
-  assert.ok('Recharger la vidéo de l’aperçu' in dicts.get('clip-preview.ts')!)
+  const preview = dicts.get('clip-preview.ts')
+  assert.ok(preview)
+  assert.ok('Recharger la vidéo de l’aperçu' in preview)
 })

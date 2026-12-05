@@ -161,9 +161,11 @@ export default function Editor({ job, onJob, defaults }: {
     const draw = () => {
       const v = video.current, cv = canvas.current
       if (v && cv && clip && v.readyState >= 2 && !rendered) {
-        const ctx = cv.getContext('2d')!
-        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height)
-        drawFrame(ctx, v, screenFrame(clip, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height))
+        const ctx = cv.getContext('2d')
+        if (ctx) {
+          ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height)
+          drawFrame(ctx, v, screenFrame(clip, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height))
+        }
       }
       raf = requestAnimationFrame(draw)
     }
@@ -172,7 +174,7 @@ export default function Editor({ job, onJob, defaults }: {
   }, [clip, rendered])
 
   const inClip = clip && t >= clip.start - 0.05 && t <= clip.end + 0.05
-  const cap = inClip ? captionAt(words, t, captionGroupSize(clip!.style)) : null
+  const cap = inClip ? captionAt(words, t, captionGroupSize(clip.style)) : null
   const subBottom = clip?.sub_bottom ?? defaults.sub_bottom
   const hookTop = clip?.hook_top ?? defaults.hook_top
   const hits = safe.filter(p => captionHits(subBottom, defaults.sub_side, p))
@@ -181,7 +183,9 @@ export default function Editor({ job, onJob, defaults }: {
   const frame = useRef<HTMLDivElement>(null)
   const onFramePointer = (e: RPointerEvent, kind: 'down' | 'move') => {
     if (!clip || !editable || composing || (kind === 'move' && e.buttons === 0)) return
-    const r = frame.current!.getBoundingClientRect()
+    const el = frame.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
     const p = { x: Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), y: Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1) }
     if (clip.layout === 'fixed') { if (kind === 'down') (e.target as HTMLElement).setPointerCapture?.(e.pointerId); update(clip.id, { crop_x: Math.round(p.x * 1000) / 1000 }) }
     else if (clip.layout === 'track' && kind === 'down') update(clip.id, { target: { t: Math.round(t * 100) / 100, x: p.x, y: p.y, w: 0.18, h: 0.3 } })
@@ -318,7 +322,7 @@ export default function Editor({ job, onJob, defaults }: {
                   {composing && clip.composition && layerSel && editable && (
                     <BoxEditor tone="dst" selected={layerSel} onSelect={setLayerSel}
                                boxes={clip.composition.layers.filter(l => l.id === layerSel).map(l => ({ id: l.id, box: l.dst, label: 'Place', shape: l.shape }))}
-                               onChange={(id, box) => setComposition({ ...clip.composition!, layers: clip.composition!.layers.map(l => l.id === id ? { ...l, dst: box, src: l.track ? l.src : fitSrc(l.src, box, ratio) } : l) })} />
+                               onChange={(id, box) => { const comp = clip.composition; if (comp) setComposition({ ...comp, layers: comp.layers.map(l => l.id === id ? { ...l, dst: box, src: l.track ? l.src : fitSrc(l.src, box, ratio) } : l) }) }} />
                   )}
                   {safe.map(p => SAFE_ZONES[p].zones.map((z, i) => (
                     <span key={`${p}${i}`} className={`pc-safe pc-safe-${p}`} style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%` }} />
@@ -396,15 +400,16 @@ export default function Editor({ job, onJob, defaults }: {
               {composing && clip.composition && editable && (
                 <BoxEditor tone="src" selected={layerSel} onSelect={setLayerSel}
                            boxes={clip.composition.layers.map(l => ({ id: l.id, box: srcAt(l, t), label: l.name, shape: l.shape, aspect: srcAspect(l.dst, ratio) }))}
-                           onChange={(id, box) => setComposition({ ...clip.composition!, layers: clip.composition!.layers.map(l => {
+                           onChange={(id, box) => { const comp = clip.composition; if (comp) setComposition({ ...comp, layers: comp.layers.map(l => {
                              if (l.id !== id) return l
                              if (!l.track) return { ...l, src: box }
                              const cur = srcAt(l, t)
                              const dx = box.x + box.w / 2 - (cur.x + cur.w / 2), dy = box.y + box.h / 2 - (cur.y + cur.h / 2)
                              return { ...l, src: { ...box }, track: { ...l.track, points: l.track.points.map(p => [p[0], p[1] + dx, p[2] + dy, ...p.slice(3)] as typeof p) } }
-                           }) })}
+                           }) }) }}
                            onLasso={drawing === 'lasso' ? pts => {
-                             const comp = clip.composition!
+                             const comp = clip.composition
+                             if (!comp) return
                              const l = lassoLayer(pts, ratio, comp.layers.length + 1)
                              setDrawing(false)
                              if (!l) { setErr('Détourage trop petit : entourez l’élément d’un trait continu.'); return }
@@ -418,7 +423,8 @@ export default function Editor({ job, onJob, defaults }: {
                              </button>
                            ))}
                            onDraw={drawing === 'rect' ? box => {
-                             const comp = clip.composition!
+                             const comp = clip.composition
+                             if (!comp) return
                              const l = newLayer(box, ratio, comp.layers.length + 1)
                              setComposition({ ...comp, layers: [...comp.layers, l] }); setLayerSel(l.id); setDrawing(false)
                            } : undefined} />

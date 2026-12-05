@@ -20,7 +20,7 @@ from src.core.database import get_db
 from src.i18n import lang_of
 from src.models.user import User
 from src.routers.cm import _bearer, get_cm_user, get_routine_user
-from src.services import cm_chain, cm_chain_trial, cm_tenant
+from src.services import cm_chain, cm_chain_trial
 from src.services.cm_launch import gate as cm_launch_gate
 
 router = APIRouter(prefix="/api/cm", tags=["cm-chain"], dependencies=[Depends(cm_launch_gate)])
@@ -42,20 +42,6 @@ class EnabledIn(BaseModel):
     enabled: bool
 
 
-async def _tenant(db: AsyncSession, user: User, org_id: Optional[int], refuse=cm_chain.forbidden) -> cm_tenant.Tenant:
-    """Tiroir de la requête, seulement s'il est entièrement à la personne ; sinon l'erreur `refuse()`."""
-    await cm_chain.require_access(db, user)
-    tenant = await cm_tenant.tenant(db, user, org_id)
-    if not cm_chain.own_drawer(tenant, user):
-        raise refuse()
-    return tenant
-
-
-def _person(request: Request) -> None:
-    if _bearer(request) is not None:
-        raise cm_chain.forbidden()
-
-
 def _via(request: Request) -> str:
     if _bearer(request) is not None:
         return "routine"
@@ -63,36 +49,36 @@ def _via(request: Request) -> str:
 
 
 async def _catalog(request: Request, org_id: Optional[int], db: AsyncSession, user: User) -> dict:
-    tenant = await _tenant(db, user, org_id)
+    tenant = await cm_chain.own_tenant(db, user, org_id)
     return await cm_chain.catalog_for(db, user, tenant, lang_of(request.headers))
 
 
 async def _list(org_id: Optional[int], db: AsyncSession, user: User) -> list[dict]:
-    tenant = await _tenant(db, user, org_id)
+    tenant = await cm_chain.own_tenant(db, user, org_id)
     return [cm_chain.rule_out(r) for r in await cm_chain.list_rules(db, tenant)]
 
 
 async def _create(body: RuleIn, via: str, org_id: Optional[int], db: AsyncSession, user: User) -> dict:
-    tenant = await _tenant(db, user, org_id)
+    tenant = await cm_chain.own_tenant(db, user, org_id)
     return cm_chain.rule_out(await cm_chain.create_rule(db, user, tenant, title=body.title, definition=body.definition,
                                                         enabled=body.enabled, via=via))
 
 
 async def _read(rule_id: int, org_id: Optional[int], db: AsyncSession, user: User) -> dict:
-    tenant = await _tenant(db, user, org_id, cm_chain.rule_not_found)
+    tenant = await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
     return cm_chain.rule_out(await cm_chain.get_rule(db, tenant, rule_id))
 
 
 async def _update(rule_id: int, body: RulePatch, via: str, org_id: Optional[int], db: AsyncSession, user: User
                   ) -> dict:
-    tenant = await _tenant(db, user, org_id, cm_chain.rule_not_found)
+    tenant = await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
     return cm_chain.rule_out(await cm_chain.update_rule(db, user, tenant, rule_id, title=body.title,
                                                         definition=body.definition, via=via))
 
 
 async def _runs(rule_id: int, before: Optional[int], org_id: Optional[int], db: AsyncSession, user: User
                 ) -> list[dict]:
-    tenant = await _tenant(db, user, org_id, cm_chain.rule_not_found)
+    tenant = await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
     return [cm_chain.run_out(r) for r in await cm_chain.runs(db, tenant, rule_id, before)]
 
 
@@ -129,32 +115,33 @@ async def update_rule(rule_id: int, body: RulePatch, request: Request, org_id: O
 @router.delete("/chain/rules/{rule_id}")
 async def delete_rule(rule_id: int, request: Request, org_id: Optional[int] = Query(None),
                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    _person(request)
-    await cm_chain.delete_rule(db, await _tenant(db, user, org_id, cm_chain.rule_not_found), rule_id)
+    cm_chain.person_only(_bearer(request))
+    await cm_chain.delete_rule(db, await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found), rule_id)
     return {"ok": True}
 
 
 @router.post("/chain/rules/{rule_id}/enabled")
 async def set_enabled(rule_id: int, body: EnabledIn, request: Request, org_id: Optional[int] = Query(None),
                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    _person(request)
-    tenant = await _tenant(db, user, org_id, cm_chain.rule_not_found)
+    cm_chain.person_only(_bearer(request))
+    tenant = await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
     return cm_chain.rule_out(await cm_chain.set_enabled(db, user, tenant, rule_id, body.enabled))
 
 
 @router.post("/chain/rules/{rule_id}/reactivate")
 async def reactivate(rule_id: int, request: Request, org_id: Optional[int] = Query(None),
                      db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    _person(request)
-    tenant = await _tenant(db, user, org_id, cm_chain.rule_not_found)
+    cm_chain.person_only(_bearer(request))
+    tenant = await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
     return cm_chain.rule_out(await cm_chain.reactivate(db, user, tenant, rule_id))
 
 
 @router.post("/chain/rules/{rule_id}/trial")
 async def trial(rule_id: int, request: Request, org_id: Optional[int] = Query(None),
                 db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    _person(request)
-    return await cm_chain_trial.trial(db, user, await _tenant(db, user, org_id, cm_chain.rule_not_found), rule_id)
+    cm_chain.person_only(_bearer(request))
+    tenant = await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
+    return await cm_chain_trial.trial(db, user, tenant, rule_id)
 
 
 @router.get("/chain/rules/{rule_id}/runs")
@@ -166,14 +153,14 @@ async def rule_runs(rule_id: int, before: Optional[int] = Query(None, ge=1), org
 @router.get("/chain/rules/{rule_id}/versions")
 async def rule_versions(rule_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user)):
-    tenant = await _tenant(db, user, org_id, cm_chain.rule_not_found)
+    tenant = await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
     return [cm_chain.version_out(v) for v in await cm_chain.versions(db, tenant, rule_id)]
 
 
 @router.get("/chain/runs/{run_id}")
 async def read_run(run_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                    user: User = Depends(get_cm_user)):
-    run, steps = await cm_chain.get_run(db, await _tenant(db, user, org_id, cm_chain.run_not_found), run_id)
+    run, steps = await cm_chain.get_run(db, await cm_chain.own_tenant(db, user, org_id, cm_chain.run_not_found), run_id)
     return cm_chain.run_out(run, steps)
 
 

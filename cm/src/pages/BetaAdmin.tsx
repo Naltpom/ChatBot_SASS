@@ -126,8 +126,8 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
           <h2 style={{ fontSize: 17, margin: 0 }}>{t('Où en sont les inscrits dans le questionnaire')}</h2>
           <p className="muted small" style={{ margin: 0 }}>{t('Dernière étape franchie par chaque personne. Sans finalisation, une relance part une semaine après l’inscription.')}</p>
           {(() => {
-            const max = Math.max(...s.steps!)
-            return s.steps!.map((n, i) => (
+            const max = Math.max(...s.steps)
+            return s.steps.map((n, i) => (
               <div key={i} className="row-nw" style={{ gap: 10 }}>
                 <span className="small" style={{ width: 190, flex: 'none' }}><b>{i}</b> · {t(STEPS[i])} <span className="muted">({stepPct(i)} %)</span></span>
                 <span style={{ flex: 1, height: 10, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
@@ -140,12 +140,12 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
         </div>
       )}
 
-      {s?.timing && SCREENS.some(([k]) => s.timing!.steps[k as keyof typeof s.timing.steps]?.n) && (
+      {s?.timing && SCREENS.some(([k]) => s.timing?.steps[k as keyof typeof s.timing.steps]?.n) && (
         <div className="card col" style={{ gap: 10 }}>
           <h2 style={{ fontSize: 17, margin: 0 }}>{t('Temps de réponse')}</h2>
           <p className="muted small" style={{ margin: 0 }}>{t('Médiane par question, et avant le premier geste (hésitation). Une question qui fait traîner ou hésiter mérite d’être raccourcie.')}</p>
           {(() => {
-            const tm = s.timing!
+            const tm = s.timing
             const rows = SCREENS.map(([k, l]) => [l, tm.steps[k as keyof typeof tm.steps]] as const)
             const max = Math.max(1, ...rows.map(([, v]) => v?.median_ms || 0))
             return rows.map(([l, v]) => (

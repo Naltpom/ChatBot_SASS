@@ -34,7 +34,9 @@ test('clés d’accès : base64url aller-retour et options converties pour le na
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }], excludeCredentials: [{ id: 'YQ', type: 'public-key' }],
   }))
   assert.equal(new TextDecoder().decode(create.user.id as Uint8Array), '12')
-  assert.deepEqual(Array.from(create.excludeCredentials![0].id as Uint8Array), [97])
+  const excluded = create.excludeCredentials
+  assert.ok(excluded)
+  assert.deepEqual(Array.from(excluded[0].id as Uint8Array), [97])
   assert.equal(create.rp.id, 'chapote.fr')
   const get = requestOptions(JSON.stringify({ challenge: 'YQ', rpId: 'chapote.fr', allowCredentials: [], userVerification: 'required' }))
   assert.deepEqual(get.allowCredentials, [])

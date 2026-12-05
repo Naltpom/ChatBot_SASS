@@ -7,10 +7,12 @@ TLS — verification du certificat comprise — restent le hostname d'origine),
 aucun redirect suivi, timeout 10 s, lecture bornee en stream.
 """
 import asyncio
+import codecs
 import hashlib
 import hmac
 import ipaddress
 import json
+import re
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -26,6 +28,22 @@ class FetchError(Exception):
 
 class RedirectRefused(FetchError):
     """Reponse 3xx d'un envoi qui ne suit aucune redirection."""
+
+
+class HostNotFound(FetchError):
+    """Nom d'hote sans adresse."""
+
+
+class NotPublic(FetchError):
+    """Adresse resolue ou donnee non publique."""
+
+
+class FetchTimeout(FetchError):
+    """Delai depasse."""
+
+
+class Unreachable(FetchError):
+    """Hote injoignable (connexion, TLS, protocole)."""
 
 
 _NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
@@ -62,18 +80,18 @@ async def resolve_public_ip(url: str) -> str:
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(parsed.hostname, None)
     except OSError:
-        raise FetchError("Hôte introuvable")
+        raise HostNotFound("Hôte introuvable")
     ips: list = []
     for info in infos:
         try:
             ip = ipaddress.ip_address(info[4][0])
         except ValueError:
-            raise FetchError("Adresse non publique (refusée)")
+            raise NotPublic("Adresse non publique (refusée)")
         if not _is_public_ip(ip):
-            raise FetchError("Adresse non publique (refusée)")
+            raise NotPublic("Adresse non publique (refusée)")
         ips.append(ip)
     if not ips:
-        raise FetchError("Hôte introuvable")
+        raise HostNotFound("Hôte introuvable")
     # IPv4 d'abord (chemin le plus repandu), sinon la premiere IPv6 validee
     for ip in ips:
         if ip.version == 4:
@@ -90,7 +108,8 @@ def pin_url(url: str, ip: str) -> tuple[str, str, str]:
     extensions={"sni_hostname": hostname} a httpx."""
     parsed = urlparse(url)
     hostname = parsed.hostname
-    host_header = hostname if parsed.port in (None, 443) else f"{hostname}:{parsed.port}"
+    host = f"[{hostname}]" if ":" in hostname else hostname
+    host_header = host if parsed.port in (None, 443) else f"{host}:{parsed.port}"
     netloc = f"[{ip}]" if ":" in ip else ip
     if parsed.port:
         netloc += f":{parsed.port}"
@@ -123,7 +142,7 @@ async def _pinned_stream(method: str, url: str, *, headers: Optional[dict] = Non
             ) as resp:
                 yield resp
     except httpx.HTTPError:
-        raise FetchError("hôte injoignable")
+        raise Unreachable("hôte injoignable")
 
 
 async def _read_bounded(resp: httpx.Response, max_bytes: int) -> bytes:
@@ -223,6 +242,23 @@ async def safe_post_json(url: str, payload: dict) -> None:
 
 
 _SIGNED_POST_TOTAL_S = 10
+_SIGNED_POST_RESERVED = {"host", "content-type", "content-length", "transfer-encoding",
+                         "x-chapote-timestamp", "x-chapote-signature", "x-chapote-delivery"}
+_HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+
+
+def _valid_header(name: Any, value: Any) -> bool:
+    return (isinstance(name, str) and _HEADER_NAME.fullmatch(name) is not None
+            and isinstance(value, str) and value.isascii() and value.isprintable())
+
+
+def _decoded(data: bytes, charset: Optional[str]) -> str:
+    """Texte d'un debut de corps : un caractere coupe a la fin est laisse de cote."""
+    try:
+        decoder = codecs.getincrementaldecoder(charset or "utf-8")(errors="replace")
+    except LookupError:
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    return decoder.decode(data)
 
 
 @dataclass(frozen=True)
@@ -235,15 +271,20 @@ class SignedResponse:
 
 async def signed_post(url: str, body: bytes, secret: Optional[str], *,
                       timestamped: bool = True, delivery: Optional[str] = None,
-                      ip: Optional[str] = None, max_chars: int = 2000) -> SignedResponse:
+                      ip: Optional[str] = None, max_chars: int = 2000,
+                      headers: Optional[dict] = None, max_bytes: Optional[int] = None) -> SignedResponse:
     """POST JSON signe vers une URL https publique, connexion epinglee sur `ip`
     (resolue ici si absente), aucune redirection, 10 s au total, lecture de la reponse comprise.
 
     Horodate : `X-Chapote-Timestamp: <ts>`, `X-Chapote-Delivery: <delivery>` et
     `X-Chapote-Signature: sha256=HMAC(secret, "<ts>." + corps)`.
     Corps seul (`timestamped=False`) : `X-Chapote-Signature: sha256=HMAC(secret, corps)`.
-    Sans secret, aucune signature. Le texte de la reponse est coupe a `max_chars`.
-    Leve FetchError (https, IP invalide ou non publique, hote injoignable, delai depasse) ou RedirectRefused."""
+    Sans secret, aucune signature. Le texte de la reponse est coupe a `max_chars`. Avec `max_bytes`, la reponse est
+    lue en flux et s'arrete a `max_bytes` octets : texte et JSON ne portent que sur ce debut.
+    `headers` s'ajoutent tels quels ; Host, Content-Type, Content-Length, Transfer-Encoding et les
+    X-Chapote-Timestamp, -Signature et -Delivery qu'ils contiendraient sont ignores, quelle que soit la casse.
+    Leve FetchError (https, IP invalide ou non publique, en-tete hors ASCII imprimable, hote injoignable,
+    delai depasse) ou RedirectRefused."""
     if urlparse(url).scheme != "https":
         raise FetchError("URL invalide (https:// requis)")
     if ip is None:
@@ -254,7 +295,7 @@ async def signed_post(url: str, body: bytes, secret: Optional[str], *,
         except ValueError:
             raise FetchError("Adresse invalide (refusée)")
         if not _is_public_ip(parsed_ip):
-            raise FetchError("Adresse non publique (refusée)")
+            raise NotPublic("Adresse non publique (refusée)")
     pinned_url, host_header, hostname = pin_url(url, ip)
 
     final_headers = {"Content-Type": "application/json", "Host": host_header}
@@ -268,19 +309,33 @@ async def signed_post(url: str, body: bytes, secret: Optional[str], *,
     if secret:
         digest = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
         final_headers["X-Chapote-Signature"] = f"sha256={digest}"
+    for name, value in (headers or {}).items():
+        if not _valid_header(name, value):
+            raise FetchError("En-tête invalide")
+        if name.lower() not in _SIGNED_POST_RESERVED:
+            final_headers[name] = value
 
+    request = {"content": body, "headers": final_headers, "extensions": {"sni_hostname": hostname}}
+    raw = None
     try:
         async with asyncio.timeout(_SIGNED_POST_TOTAL_S):
             async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
-                resp = await client.post(pinned_url, content=body, headers=final_headers,
-                                         extensions={"sni_hostname": hostname})
+                if max_bytes is None:
+                    resp = await client.post(pinned_url, **request)
+                    status, text = resp.status_code, resp.text
+                else:
+                    async with client.stream("POST", pinned_url, **request) as resp:
+                        status = resp.status_code
+                        raw = b"" if 300 <= status < 400 else await _read_bounded(resp, max_bytes)
+                        text = _decoded(raw, resp.charset_encoding)
     except TimeoutError:
-        raise FetchError("délai dépassé")
+        raise FetchTimeout("délai dépassé")
     except httpx.HTTPError as exc:
-        raise FetchError(f"hôte injoignable ({type(exc).__name__})")
-    if 300 <= resp.status_code < 400:
+        raise Unreachable(f"hôte injoignable ({type(exc).__name__})")
+    if 300 <= status < 400:
         raise RedirectRefused("Redirection refusée par sécurité")
     try:
-        return SignedResponse(resp.status_code, resp.text[:max_chars], True, resp.json())
+        data = resp.json() if raw is None else json.loads(raw)
     except ValueError:
-        return SignedResponse(resp.status_code, resp.text[:max_chars])
+        return SignedResponse(status, text[:max_chars])
+    return SignedResponse(status, text[:max_chars], True, data)

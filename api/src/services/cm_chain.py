@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm_chain import CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep
-from src.services import cm_bricks, cm_features, memberships
+from src.services import cm_bricks, cm_features, cm_tenant, memberships
 from src.services.bricks import chain as chain_bricks
 from src.services.cm_chain_vars import MESSAGES, check_params, invalid, iso, variables
 
@@ -60,6 +60,22 @@ def own_drawer(tenant, user) -> bool:
     son journal couvrent tout le tiroir : Chain Maker n'y lit ni n'écrit rien."""
     return (getattr(tenant, "org_id", None) is None and getattr(tenant, "owner_user_id", None) == user.id
             and getattr(tenant, "allowed", None) is None)
+
+
+async def own_tenant(db, user, org_id: Optional[int], refuse: Callable[[], HTTPException] = forbidden
+                     ) -> cm_tenant.Tenant:
+    """Tiroir de la requête, seulement s'il est entièrement à la personne ; sinon l'erreur `refuse()`."""
+    await require_access(db, user)
+    tenant = await cm_tenant.tenant(db, user, org_id)
+    if not own_drawer(tenant, user):
+        raise refuse()
+    return tenant
+
+
+def person_only(bearer: Optional[str]) -> None:
+    """Refuse le jeton de service : `bearer` est le jeton `Authorization: Bearer` de la requête, None sans lui."""
+    if bearer is not None:
+        raise forbidden()
 
 
 async def _has(db, user, key: str, cache: dict) -> bool:
@@ -188,10 +204,10 @@ def _condition(node: Any, bricks: Bricks, known: dict[str, str], activating: boo
     return _block(node, "condition", bricks, known, activating, path)[0]
 
 
-def check_definition(definition: Any, bricks: Bricks, *, activating: bool, hook: Optional[dict[str, str]] = None
-                     ) -> dict:
+def check_definition(definition: Any, bricks: Bricks, *, activating: bool) -> dict:
     """Définition vérifiée contre les briques `bricks`, blocs mis à la version de leur brique ; 422 au premier écart.
-    `activating` : aucun champ à compléter, un déclencheur et au moins une étape."""
+    `activating` : aucun champ à compléter, un déclencheur et au moins une étape. Les variables `hook.<nom>` sont
+    celles que déclare un déclencheur `chain.hook.received`."""
     if not isinstance(definition, dict):
         raise invalid("definition", "Définition invalide.")
     extra = set(definition) - {"schema_version", "trigger", "conditions", "steps"}
@@ -207,6 +223,9 @@ def check_definition(definition: Any, bricks: Bricks, *, activating: bool, hook:
         raise invalid("trigger_missing", "Choisissez un déclencheur avant d'activer.", "trigger")
     if activating and not steps:
         raise invalid("steps_missing", "Ajoutez au moins une action avant d'activer.", "steps")
+    hook = None
+    if trigger and trigger["key"] == chain_bricks.HOOK_RECEIVED:
+        hook = chain_bricks.hook_vars(trigger["params"])
     known = variables(trigger_brick, [], hook)
     out_conditions = [_condition(c, bricks, known, activating, f"conditions.{i}") for i, c in enumerate(conditions)]
     out_steps, played = [], []

@@ -43,7 +43,8 @@ test('movedSrc : zone fixe remplacée ; zone suivie décale tous les points d’
   assert.deepEqual(movedSrc(layer(), box, 0).src, box)
   const tracked = layer({ track: { t: 10, points: [[10, 0.3, 0.4], [12, 0.5, 0.4, 0.2, 0.3]] } })
   const out = movedSrc(tracked, { x: 0.3, y: 0.3, w: 0.2, h: 0.4 }, 10)
-  const pts = out.track!.points
+  assert.ok(out.track)
+  const pts = out.track.points
   assert.ok(Math.abs(pts[0][1] - 0.4) < 1e-9 && Math.abs(pts[0][2] - 0.5) < 1e-9)
   assert.ok(Math.abs(pts[1][1] - 0.6) < 1e-9 && Math.abs(pts[1][2] - 0.5) < 1e-9)
   assert.deepEqual(pts[1].slice(3), [0.2, 0.3])
@@ -61,8 +62,8 @@ test('placedDst : la zone prise prend la forme de la place, sauf si elle est sui
 
 test('pile des calques : ajout, modification, ordre et suppression', () => {
   const c = comp('a', 'b', 'c')
-  assert.deepEqual(shiftLayer(c, 'a', 1)!.layers.map(l => l.id), ['b', 'a', 'c'])
-  assert.deepEqual(shiftLayer(c, 'c', -1)!.layers.map(l => l.id), ['a', 'c', 'b'])
+  assert.deepEqual(shiftLayer(c, 'a', 1)?.layers.map(l => l.id), ['b', 'a', 'c'])
+  assert.deepEqual(shiftLayer(c, 'c', -1)?.layers.map(l => l.id), ['a', 'c', 'b'])
   assert.equal(shiftLayer(c, 'c', 1), null)
   assert.equal(shiftLayer(c, 'a', -1), null)
   assert.deepEqual(removeLayer(c, 'b').layers.map(l => l.id), ['a', 'c'])

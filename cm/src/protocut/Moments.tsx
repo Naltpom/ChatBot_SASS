@@ -39,7 +39,7 @@ export function Timeline({ duration, clips, sel, t, heatmap, words, onSelect, on
   const pct = (v: number) => `${(v / (duration || 1)) * 100}%`
   return (
     <div className="pc-tl" ref={box} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-         onPointerDown={e => { const r = box.current!.getBoundingClientRect(); onSeek((e.clientX - r.left) / r.width * duration) }}>
+         onPointerDown={e => { const el = box.current; if (!el) return; const r = el.getBoundingClientRect(); onSeek((e.clientX - r.left) / r.width * duration) }}>
       {heatmap.length > 0 && (
         <svg viewBox="0 0 600 40" preserveAspectRatio="none" aria-hidden="true"><path d={heatmapPath(heatmap, duration, 600, 40)} className="pc-heat-area" /></svg>
       )}
@@ -90,7 +90,7 @@ export function Detail({ clip, words, t, onBounds, onSeek }: {
   return (
     <div className="col" style={{ gap: 6 }}>
       <div className="pc-dt" ref={box} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-           onPointerDown={e => { const r = box.current!.getBoundingClientRect(); onSeek(from + (e.clientX - r.left) / r.width * span) }}>
+           onPointerDown={e => { const el = box.current; if (!el) return; const r = el.getBoundingClientRect(); onSeek(from + (e.clientX - r.left) / r.width * span) }}>
         {shown.map(([w, s], i) => <span key={i} className="pc-dt-w" style={{ left: pct(s) }}>{w}</span>)}
         <span className="pc-dt-sel" style={{ left: pct(clip.start), width: pct(clip.end - clip.start + from) }} />
         <i className="pc-dt-h" style={{ left: pct(clip.start) }}

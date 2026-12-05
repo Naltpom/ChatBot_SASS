@@ -272,7 +272,9 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
   const platform = acc.platform
   const org = orgOf(platform, acc.id)
   const who = dmName(conv.with, platform)
-  const dm = APP_PLATFORMS[platform].dm!     // DmPlatform : plateforme `dm` du registre, qui a ses textes de messages
+  const dm = APP_PLATFORMS[platform].dm
+  const app = dm?.app
+  const peer = conv.with
   const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null } | null>(null)
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
@@ -322,8 +324,8 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
             </Row>
           ) : (
             <View style={{ gap: space.sm }}>
-              <Txt small muted>{t(dm.windowText)}</Txt>
-              {conv.with && dm.app ? <Button small title={t(dm.app.label)} icon="external" onPress={() => openApp(dm.app!.url(conv.with!))} /> : null}
+              {dm ? <Txt small muted>{t(dm.windowText)}</Txt> : null}
+              {peer && app ? <Button small title={t(app.label)} icon="external" onPress={() => openApp(app.url(peer))} /> : null}
             </View>
           )}
         </View>

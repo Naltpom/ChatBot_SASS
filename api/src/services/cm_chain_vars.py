@@ -16,7 +16,7 @@ from src.services import cm_bricks, platforms
 VAR_RE = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
 WHOLE_VAR_RE = re.compile(r"^\{\{\s*([\w.]+)\s*\}\}$")
 TEXT_VARS = ("text", "number", "integer", "bool", "datetime", "duration", "url", "platform")
-SOURCE_VARS = {"accounts": ("account",), "groups": ("group",), "platforms": ("platform",)}
+SOURCE_VARS = {"accounts": ("account",), "groups": ("group",), "platforms": ("platform",), "chain.secrets": ()}
 KINDS_PARAM = "kind"
 _SCALARS = ("string", "number", "integer")
 
@@ -198,10 +198,20 @@ def _check_one(v: Any, kind: str, item: Optional[str], one: dict, enum: list, ac
     return None
 
 
+def _object_vars(value: Any, known: dict[str, str]) -> Error:
+    """Variables des textes d'un objet JSON, à toute profondeur : connues seulement, de tout type."""
+    if isinstance(value, str):
+        unknown = next((var for var in VAR_RE.findall(value) if var not in known), None)
+        return ("unknown_variable", {"var": unknown}) if unknown else None
+    children = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return next((e for e in (_object_vars(child, known) for child in children) if e), None)
+
+
 def check_params(brick: cm_bricks.Brick, params: Any, known: dict[str, str], *, activating: bool,
                  path: str) -> None:
     """Paramètres d'un bloc contre le schéma de sa brique et les variables `known` ; 422 au premier écart. Un champ à
-    compléter (`x-fill`) n'est refusé qu'à l'activation ; un champ masqué par `x-show-if` n'est pas vérifié."""
+    compléter (`x-fill`) n'est refusé qu'à l'activation ; un champ masqué par `x-show-if` n'est pas vérifié. Un champ
+    `object` est un objet JSON dont les textes peuvent citer toute variable connue, ou une variable seule."""
     if not isinstance(params, dict):
         raise invalid("type", MESSAGES["type"].format(name="params"), path)
     props = brick.params.get("properties", {})
@@ -221,6 +231,8 @@ def check_params(brick: cm_bricks.Brick, params: Any, known: dict[str, str], *, 
             error = ("to_fill", {}) if activating else None
         elif v is None or v == "" or v == []:
             error = ("required", {}) if name in required else None
+        elif schema.get("type") == "object" and not (isinstance(v, str) and VAR_RE.search(v)):
+            error = _object_vars(v, known) if isinstance(v, dict) else ("type", {})
         elif multiple and not isinstance(v, list):
             templated = isinstance(v, str) and VAR_RE.search(v)
             error = _check_vars(v, kind, item, accepted, known) if templated else ("type", {})

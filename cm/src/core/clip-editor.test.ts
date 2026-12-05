@@ -141,7 +141,7 @@ test('scoreToneStrict (75 / 55) plus sévère que scoreTone (75 / 50)', () => {
 
 test('bestPlatform, montageScore, montageChecks', () => {
   assert.equal(bestPlatform(undefined), null)
-  assert.equal(bestPlatform({ platforms: [{ id: 'tiktok', fit: 40 }, { id: 'shorts', fit: 90 }, { id: 'reels', fit: 60 }] })!.id, 'shorts')
+  assert.equal(bestPlatform({ platforms: [{ id: 'tiktok', fit: 40 }, { id: 'shorts', fit: 90 }, { id: 'reels', fit: 60 }] })?.id, 'shorts')
   assert.equal(montageScore(clip('a', { montage_kpi: { score: 70 }, composition: { score: 50, template: 't', background: { type: 'blur', color: '#000' }, layers: [] } })), 70)
   assert.equal(montageScore(clip('a', { composition: { score: 50, template: 't', background: { type: 'blur', color: '#000' }, layers: [] } })), 50)
   assert.equal(montageScore(clip('a')), null)

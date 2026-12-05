@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : Chain Maker (pages/chain/), textes de
-// shared/cm-core/chain.ts (CHAIN_TEXTS) et chain-form.ts (CHAIN_FORM_TEXTS) ; ceux déjà traduits ailleurs ne sont pas
-// répétés ici.
+// shared/cm-core/chain.ts (CHAIN_TEXTS), chain-form.ts (CHAIN_FORM_TEXTS) et chain-hooks.ts (CHAIN_HOOK_TEXTS) ; ceux
+// déjà traduits ailleurs ne sont pas répétés ici.
 const EN: Record<string, string> = {
   'raison inconnue ({code})': 'unknown reason ({code})',
   'ignorée : {reason}': 'skipped: {reason}',
@@ -26,6 +26,11 @@ const EN: Record<string, string> = {
   'plafond du plan': 'plan limit',
   'conditions non remplies': 'conditions not met',
   'erreur interne': 'internal error',
+  'adresse refusée': 'address refused',
+  'appel en échec': 'call failed',
+  'secret introuvable': 'secret not found',
+  'Une lettre minuscule d’abord, puis lettres minuscules, chiffres ou _, 40 caractères au plus.':
+    'A lowercase letter first, then lowercase letters, digits or _, 40 characters at most.',
   'réussie': 'succeeded',
   'en échec': 'failed',
   'ignorée': 'skipped',
@@ -91,6 +96,83 @@ const EN: Record<string, string> = {
   'Données d’entrée': 'Input',
   'Données de sortie': 'Output',
   'Aucune étape exécutée.': 'No steps run.',
+  'plus de {n} Ko': 'over {n} KB',
+  '{code} · {label}': '{code} · {label}',
+  'exécution n° {id}': 'run #{id}',
+  'accepté': 'accepted',
+  'signature ou identifiant d’événement refusé': 'signature or event id refused',
+  'webhook coupé, automatisation inactive ou jeton refusé': 'webhook off, automation off or token refused',
+  'déjà reçu': 'already received',
+  'corps trop gros': 'body too large',
+  'données refusées': 'data refused',
+  'trop d’appels': 'too many calls',
+  'Jeton': 'Token',
+  'Pour un bouton de Stream Deck ou un outil simple : l’adresse avec ?token= s’appelle en POST seulement (pas en GET).':
+    'For a Stream Deck button or a simple tool: the address with ?token= must be called with POST only (not GET).',
+  'Signature': 'Signature',
+  'Pour un outil qui sait signer : en-têtes X-Chapote-Timestamp, X-Chapote-Signature (sha256=HMAC du secret sur « horodatage.corps ») et X-Chapote-Event-Id, jamais rejoué.':
+    'For a tool that can sign: X-Chapote-Timestamp, X-Chapote-Signature (sha256=HMAC of the secret over “timestamp.body”) and X-Chapote-Event-Id headers, never replayed.',
+  'Copier : {label}': 'Copy: {label}',
+  'Copiez-les maintenant : ils ne seront plus affichés.': 'Copy them now: they won’t be shown again.',
+  'Perdus ? « Régénérer » en donne de nouveaux, et les anciens cessent de marcher.':
+    'Lost them? “Regenerate” gives you new ones, and the old ones stop working.',
+  'Jeton (mode Jeton)': 'Token (Token mode)',
+  'Adresse avec le jeton (Stream Deck), en POST seulement': 'Address with the token (Stream Deck), POST only',
+  'Secret de signature (mode Signature)': 'Signing secret (Signature mode)',
+  'Aucun appel reçu pour l’instant.': 'No calls received yet.',
+  'Une adresse secrète qu’une autre application appelle en POST pour lancer cette automatisation.':
+    'A secret address another app calls with POST to start this automation.',
+  'Mode du webhook': 'Webhook mode',
+  'Créer le webhook': 'Create the webhook',
+  'Adresse (POST)': 'Address (POST)',
+  'Webhook actif': 'Webhook on',
+  'Webhook coupé : les appels sont refusés': 'Webhook off: calls are refused',
+  'Dernier appel {at}': 'Last call {at}',
+  'Régénérer': 'Regenerate',
+  'Supprimer le webhook': 'Delete the webhook',
+  'Régénérer le jeton et le secret ? Les anciens cessent de marcher tout de suite.':
+    'Regenerate the token and the secret? The old ones stop working right away.',
+  'Supprimer le webhook et son journal ? L’adresse cessera de marcher.':
+    'Delete the webhook and its log? The address will stop working.',
+  'Webhook': 'Webhook',
+  'Automatisation inactive : ses appels sont refusés.': 'Automation off: its calls are refused.',
+  'Corps JSON accepté : {names}': 'Accepted JSON body: {names}',
+  'Appels reçus': 'Calls received',
+  'Un nom déjà pris remplace sa valeur.': 'A name already in use replaces its value.',
+  'Enregistrer le secret': 'Save the secret',
+  'Supprimer le secret « {name} » ? Les étapes qui l’utilisent échoueront.':
+    'Delete the secret “{name}”? Steps that use it will fail.',
+  'Secrets': 'Secrets',
+  'Clés gardées chiffrées pour l’action « Appeler une URL ». Leur valeur n’est jamais réaffichée.':
+    'Keys stored encrypted for the “Call a URL” action. Their value is never shown again.',
+  'Aucun secret pour l’instant.': 'No secrets yet.',
+  'modifié {at}': 'updated {at}',
+  'Supprimer le secret « {name} »': 'Delete the secret “{name}”',
+  'adresse non https': 'not an https address',
+  'port autre que 443': 'port other than 443',
+  'adresse privée': 'private address',
+  'adresse d’un webhook cm': 'a cm webhook address',
+  'redirection refusée': 'redirect refused',
+  'nom de domaine introuvable': 'domain name not found',
+  'adresse invalide': 'invalid address',
+  'délai dépassé': 'timed out',
+  'serveur injoignable': 'server unreachable',
+  'données envoyées trop grosses': 'data sent too large',
+  'corps invalide': 'invalid body',
+  'statut {n}': 'status {n}',
+  'secret de signature': 'signing secret',
+  'secret d’autorisation': 'authorization secret',
+  'Chaque nom : une lettre minuscule d’abord, puis lettres minuscules, chiffres ou _, 40 caractères au plus.':
+    'Each name: a lowercase letter first, then lowercase letters, digits or _, 40 characters at most.',
+  'Variable déjà déclarée : {name}.': 'Variable already declared: {name}.',
+  '{max} variables au plus en tout.': '{max} variables at most in total.',
+  'Automatisation bloquée : ses appels sont refusés.': 'Automation blocked: its calls are refused.',
+  'Automatisation arrêtée : ses appels sont refusés.': 'Automation stopped: its calls are refused.',
+  'Copié : {label}': 'Copied: {label}',
+  'Copie impossible : sélectionnez le texte.': 'Can’t copy: select the text.',
+  'Entre {min} et {max} caractères.': 'Between {min} and {max} characters.',
+  'Caractères ASCII imprimables seulement : ni accent, ni emoji, ni tabulation.':
+    'Printable ASCII characters only: no accents, emoji or tabs.',
   'Catalogue des automates': 'Automation catalog',
   'Automates': 'Automations',
   'Les modèles de Chain Maker par métier, et ce qui manque pour chacun à votre compte.':

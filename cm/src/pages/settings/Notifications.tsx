@@ -77,7 +77,7 @@ export default function Notifications() {
 
   const setChannel = (x: NotifType, ch: Channel, on: boolean) => {
     if (!data) return
-    const types = data.types.map(y => (y.key === x.key ? { ...y, channels: { ...y.channels, [ch]: { ...y.channels[ch]!, on } } } : y))
+    const types = data.types.map(y => (y.key === x.key ? { ...y, channels: { ...y.channels, [ch]: { ...y.channels[ch], on } } } : y))
     save({ prefs: { [x.key]: { [ch]: on } } }, { ...data, types })
   }
   const setDevice = (kind: 'phone' | 'browser', id: number, enabled: boolean) => {
@@ -105,7 +105,8 @@ export default function Notifications() {
       } else if (cur && pushPermission() === 'granted') {
         setData(await patchNotifSettings({ devices: [{ kind: 'browser', id: cur.id, enabled: true }] }, endpoint))
       } else {
-        const h = await enablePush(key!)
+        if (!key) return
+        const h = await enablePush(key)
         setEndpoint(h.endpoint)
         setData(h.receive ? await getNotifSettings(h.endpoint)
           : await patchNotifSettings({ devices: [{ kind: 'browser', id: h.id, enabled: true }] }, h.endpoint))
@@ -123,7 +124,7 @@ export default function Notifications() {
     <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={load}>{t('Réessayer')}</button></>
   if (!data) return <><SetHead title={t('Notifications')} /><Skeleton h={120} n={3} /></>
 
-  const opened = openKey ? data.accounts.find(a => a.key === openKey)! : null
+  const opened = openKey ? data.accounts.find(a => a.key === openKey) : null
   return (
     <>
       <SetHead title={t('Notifications')}>{t('Les mêmes réglages sur tous vos appareils.')}</SetHead>

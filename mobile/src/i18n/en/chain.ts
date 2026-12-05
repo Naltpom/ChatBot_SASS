@@ -1,5 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : Chain Maker, textes de shared/cm-core/chain.ts
-// (CHAIN_TEXTS ; ceux déjà traduits ailleurs ne sont pas répétés ici) et écrans de l'app.
+// (CHAIN_TEXTS), erreurs des variables du webhook de chain-form.ts (CHAIN_FORM_TEXTS ; le reste est dans
+// chain-form.ts) et écrans de l'app ; ceux déjà traduits ailleurs ne sont pas répétés ici.
 const EN: Record<string, string> = {
   'raison inconnue ({code})': 'unknown reason ({code})',
   'ignorée : {reason}': 'skipped: {reason}',
@@ -26,6 +27,9 @@ const EN: Record<string, string> = {
   'plafond du plan': 'plan limit',
   'conditions non remplies': 'conditions not met',
   'erreur interne': 'internal error',
+  'adresse refusée': 'address refused',
+  'appel en échec': 'call failed',
+  'secret introuvable': 'secret not found',
   '{reason} ({detail})': '{reason} ({detail})',
   'réussie': 'succeeded',
   'ignorée': 'skipped',
@@ -61,5 +65,23 @@ const EN: Record<string, string> = {
   'Données reçues': 'Input',
   'Résultat': 'Output',
   'Aucune étape lancée.': 'No steps run.',
+  'adresse non https': 'not an https address',
+  'port autre que 443': 'port other than 443',
+  'adresse privée': 'private address',
+  'adresse d’un webhook cm': 'a cm webhook address',
+  'redirection refusée': 'redirect refused',
+  'nom de domaine introuvable': 'domain name not found',
+  'adresse invalide': 'invalid address',
+  'délai dépassé': 'timed out',
+  'serveur injoignable': 'server unreachable',
+  'données envoyées trop grosses': 'data sent too large',
+  'corps invalide': 'invalid body',
+  'statut {n}': 'status {n}',
+  'secret de signature': 'signing secret',
+  'secret d’autorisation': 'authorization secret',
+  'Chaque nom : une lettre minuscule d’abord, puis lettres minuscules, chiffres ou _, 40 caractères au plus.':
+    'Each name: a lowercase letter first, then lowercase letters, digits or _, 40 characters at most.',
+  'Variable déjà déclarée : {name}.': 'Variable already declared: {name}.',
+  '{max} variables au plus en tout.': '{max} variables at most in total.',
 }
 export default EN

@@ -40,6 +40,12 @@ export function askConsent() {
   askListeners.forEach(fn => fn())
 }
 
+/** Zone à ne jamais capter (jeton, secret, adresse qui contient un jeton), à étaler sur son élément racine en combinant
+ *  `className` avec ses propres classes. `ph-no-capture` : PostHog n'envoie aucun clic, rageclick, dead click ni texte
+ *  d'un élément qui l'a sur lui ou un parent, et le film le remplace par un bloc vide ; `data-ph-mask` : texte masqué
+ *  par le film (maskTextSelector ci-dessous) ; `data-clarity-mask` : Clarity masque la zone. */
+export const SENSITIVE_ATTRS = { className: 'ph-no-capture', 'data-ph-mask': '', 'data-clarity-mask': 'True' } as const
+
 /** Les chemins à identifiant regroupés : /brouillon/123/lancer → /brouillon/:id/lancer. */
 export function cleanPath(path: string): string {
   return path.split('?')[0].split('#')[0]
@@ -169,7 +175,7 @@ function loadClarity() {
   clarityOn = true
   type Clarity = ((...a: unknown[]) => void) & { q?: unknown[][] }
   const w = window as Window & { clarity?: Clarity }
-  w.clarity = w.clarity || (((...a: unknown[]) => { (w.clarity!.q = w.clarity!.q || []).push(a) }) as Clarity)
+  w.clarity = w.clarity || (((...a: unknown[]) => { const c = w.clarity; if (c) (c.q = c.q || []).push(a) }) as Clarity)
   // Accord donné (Clarity attend ce signal pour les visiteurs de l'UE) ; pas de publicité.
   w.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' })
   const s = document.createElement('script')

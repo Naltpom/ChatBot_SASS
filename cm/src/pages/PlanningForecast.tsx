@@ -131,7 +131,7 @@ export function ForecastBlock({ items }: { items: CalendarItem[] }) {
   if (!withF.length) return <p className="pv-none">{t(missingReason(items.map(i => i.platform), items[0]?.at))}</p>
   return (
     <div className="pv-block" role="group" aria-label={t('Prévisions')}>
-      {withF.map(i => <One key={`${i.kind}-${i.id}`} item={i} f={i.forecast!} />)}
+      {withF.map(i => i.forecast && <One key={`${i.kind}-${i.id}`} item={i} f={i.forecast} />)}
       <Legend />
     </div>
   )
