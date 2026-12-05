@@ -60,6 +60,8 @@ export default function TabsLayout() {
           </Pressable>
         ),
       } : { title: t('Planifier'), href: null }} />
+      {/* Hors de la barre : ouvert par la feuille « Moi », la Bibliothèque et les notifications. */}
+      <Tabs.Screen name="drafts" options={{ title: t('Brouillons'), href: null }} />
       <Tabs.Screen name="comments" options={{
         title: t('Commentaires'), tabBarIcon: icon('comment'), href: href(shown.comments), ...badge,
         tabBarAccessibilityLabel: unread > 0 ? t('Commentaires, {n} non lus', { n: unread }) : t('Commentaires'),
