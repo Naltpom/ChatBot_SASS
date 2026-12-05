@@ -15,7 +15,8 @@
 - `POST /jobs/{id}/retry` (reprend où il s'est arrêté) · `POST /jobs/{id}/analyze {…options}` (nouvelle sélection).
 - `POST /jobs/{id}/clips {start,end,…}` (clip choisi à la main) · `PATCH /jobs/{id}/clips/{cid}` (re-rendu) ·
   `DELETE /jobs/{id}/clips/{cid}`.
-- `GET  /jobs/{id}/thumb.jpg` · `GET /jobs/{id}/clips/{cid}/{clip.mp4|poster.jpg|hyperframes.zip}` (lecture par plages).
+- `GET  /jobs/{id}/thumb.jpg` · `GET /jobs/{id}/clips/{cid}/{clip.mp4|poster.jpg|cover.jpg|hyperframes.zip}` (lecture
+  par plages ; `cover.jpg` : miniature de la programmation automatique).
 """
 from __future__ import annotations
 
@@ -337,6 +338,7 @@ class Options(BaseModel):
     montage: Optional[Literal["ai", "simple"]] = None          # « Clips + montage par l'IA » ou « Clips seulement »
     montage_instructions: Optional[str] = Field(None, max_length=800)
     auto_settings: Optional[bool] = None   # réglages de chaque clip choisis par l'IA (avec « Clips + montage »)
+    auto_schedule: Optional[dict] = None   # programmation automatique (autoschedule.check), avec auto_settings
 
 
 class JobIn(Options):
@@ -351,7 +353,7 @@ def _options(o: Options) -> dict:
     out = {k: s.get(k) for k in ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "instructions", "review")}
     out["model"] = s.get("model")
     out["montage"] = "ai" if s.get("montage_auto") else "simple"
-    out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids"}))
+    out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids", "auto_schedule"}))
     _auto_settings(out, o.montage)
     if out["min_sec"] >= out["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
@@ -360,6 +362,19 @@ def _options(o: Options) -> dict:
     if out.get("model") not in config.MODELS_CLAUDE:
         out["model"] = "claude-opus-5-5"
     return out
+
+
+async def _auto_schedule(db, user: User, opts: dict, raw: Optional[dict]) -> None:
+    """Programmation automatique vérifiée (422 avec le message), seulement avec les réglages choisis par l'IA."""
+    from . import autoschedule
+    if raw is None:
+        return
+    if not opts.get("auto_settings"):
+        raise _err(422, "La programmation automatique va avec « Clips + montage » (réglages choisis par l'IA).")
+    try:
+        opts["auto_schedule"] = await autoschedule.check(db, user, raw)
+    except autoschedule.Invalid as e:
+        raise _err(422, str(e))
 
 
 def _auto_settings(opts: dict, montage: Optional[str]) -> None:
@@ -384,6 +399,7 @@ SOURCE_KEYS = ("url", "id", "extractor", "title", "channel", "duration", "views"
 async def create_job(body: JobIn, user: User = Admin, db=Depends(get_db)):
     from . import pipeline
     opts = _options(body)
+    await _auto_schedule(db, user, opts, body.auto_schedule)
     upload = None
     if body.upload_id:
         d = config.UPLOADS / body.upload_id
@@ -499,10 +515,17 @@ async def reanalyze(job_id: str, body: Options, user: User = Admin, db=Depends(g
         raise _err(409, "Projet déjà en cours.")
     if j["steps"]["transcribe"]["status"] != "done":
         raise _err(409, "La transcription n'est pas finie.")
-    opts = {**j["options"], **body.model_dump(exclude_none=True)}
+    opts = {**j["options"], **body.model_dump(exclude_none=True, exclude={"auto_schedule"})}
     _auto_settings(opts, body.montage or (None if body.auto_settings else opts.get("montage")))
     if opts["min_sec"] >= opts["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
+    # Une fiche qui envoie auto_settings envoie aussi la case de programmation (absente = décochée) ; sans
+    # auto_settings, la programmation du projet est gardée.
+    if body.auto_settings is not None:
+        opts.pop("auto_schedule", None)
+    await _auto_schedule(db, user, opts, body.auto_schedule)
+    if not opts.get("auto_settings"):
+        opts.pop("auto_schedule", None)
     store.patch_job(job_id, options=opts)
     pipeline.launch(job_id, "analyze")
     return await _job_out(db, store.read_job(job_id))
@@ -952,7 +975,8 @@ async def proxy_video(job_id: str, request: Request, user: User = Admin):
 
 # --------------------------------------------------------------------------- fichiers (lecture par plages)
 
-FILES = {"clip.mp4": "video/mp4", "poster.jpg": "image/jpeg", "hyperframes.zip": "application/zip"}
+FILES = {"clip.mp4": "video/mp4", "poster.jpg": "image/jpeg", "cover.jpg": "image/jpeg",
+         "hyperframes.zip": "application/zip"}
 
 
 def parse_range(header: Optional[str], size: int) -> Optional[tuple[int, int]]:

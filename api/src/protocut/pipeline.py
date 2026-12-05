@@ -6,7 +6,8 @@ reprend là où le projet s'était arrêté. Modes :
 - « analyze »     : nouvelle sélection (autre consigne, autre nombre de clips…) puis rendu ;
 - « render:<id> » : nouveau rendu d'un seul clip (bornes, accroche, style ou cadrage changés), sans relecture.
 Réglages choisis par l'IA (option `auto_settings`) : réglages décidés à la sélection, puis chaque clip rendu est relu
-(`step_review`).
+(`step_review`). Programmation automatique (option `auto_schedule`) : clips relus et bons programmés à la fin du rendu
+du projet, ou un par un après leur validation dans l'éditeur (`step_publish`).
 Un verrou de fichier fait passer les projets un par un (Whisper et ffmpeg prennent tout le processeur).
 """
 from __future__ import annotations
@@ -84,6 +85,7 @@ def run_review(job_id: str) -> None:
                 try:
                     step_render(job, only=pick["cid"])
                     step_review(job, only=pick["cid"])
+                    step_publish(job, only=pick["cid"])
                     made += 1
                 except Exception as e:  # noqa: BLE001  un clip raté n'arrête pas les autres
                     traceback.print_exc()
@@ -246,6 +248,7 @@ def run(job_id: str, mode: str = "full") -> None:
                 job.update(lambda j: j.update(mode="finalize"))
                 step_render(job)
                 step_review(job)
+                step_publish(job)
             else:
                 if mode == "analyze":
                     job.update(lambda j: j.update(clips=[], analysis=None))
@@ -265,6 +268,7 @@ def run(job_id: str, mode: str = "full") -> None:
                 if not review:
                     step_render(job)
                     step_review(job)
+                    step_publish(job)
         if review:
             # Mode « Je valide avant » : on s'arrête sur l'éditeur (frise, cadrage, sous-titres), rien n'est rendu.
             def to_review(j: dict) -> None:
@@ -450,6 +454,8 @@ def step_render(job: Job, only: str | None = None) -> None:
                         c["status"] = status
                         if status == "running" and not (c.get("ai_review") or {}).get("pending"):
                             c.pop("ai_review", None)   # nouveau rendu : la relecture du précédent ne vaut plus
+                        if status == "running":
+                            c.pop("cover", None)       # miniature tirée de l'image du rendu précédent
                         c.update(extra or {})
             job.update(fn)
         mark("running")
@@ -597,3 +603,16 @@ def _review_clip(job: Job, cid: str, key: str, model: str) -> None:
     second, usage = review.ask(key, model, clip, j, _clip_images(job, clip))
     costs.record("relecture", usage, job.id)
     _put_review(job, cid, {**done, "ok": second["ok"], "problems": second["problems"], "reviews": 2})
+
+
+def step_publish(job: Job, only: str | None = None) -> None:
+    """Programmation automatique (option `auto_schedule`) des clips rendus, relus et bons : textes, miniature, créneau,
+    publication (autoschedule.run). Rien de ce qui rate ici n'arrête le projet : la raison reste sur le clip."""
+    j = job.get()
+    if not j["options"].get("auto_schedule") or not j["options"].get("auto_settings"):
+        return
+    from . import autoschedule
+    try:
+        autoschedule.run(job, only)
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()

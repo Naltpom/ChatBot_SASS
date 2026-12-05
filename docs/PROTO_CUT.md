@@ -76,9 +76,10 @@ Reels et Shorts (approximations) ; réglable aussi par moment dans l'éditeur.
 
 Un modèle par outil (Réglages) : **sélection des moments** (Opus 5.5 par défaut : lit toute la transcription), **idées
 de consignes** (Haiku 5.5 par défaut : petite tâche), **montage par calques** (`model_montage`) et **réglages choisis par
-l'IA et relecture** (`model_review`, Sonnet 5.5 par défaut : regardent des images) ; le modèle de la sélection se change
-aussi au lancement d'un projet. Outils des coûts (`costs.TOOLS`) : `selection`, `idees`, `montage`, `reglages`,
-`relecture`.
+l'IA, relecture et miniature** (`model_review`, Sonnet 5.5 par défaut : regardent des images) ; les **textes par
+plateforme** passent par le modèle des idées (`model_suggest`) ; le modèle de la sélection se change aussi au lancement
+d'un projet. Outils des coûts (`costs.TOOLS`) : `selection`, `idees`, `montage`, `reglages`, `relecture`, `textes`,
+`miniature`.
 Chaque appel est relevé (`costs.jsonl` : modèle, jetons d'entrée / sortie / cache, coût en $ aux prix publics) et rattaché à
 son projet : coût par projet (page du projet) et total par modèle, par outil et par jour (Réglages → Dépenses IA).
 
@@ -115,6 +116,54 @@ Absente ou fausse : comportement inchangé (réglages envoyés respectés, aucun
   relecture n'a pas pu se faire. **« À revoir »** = `ok` faux (encore mauvais après la correction, aucune correction
   possible, ou relecture impossible). Un nouveau rendu du clip retire `ai_review`.
 
+## Programmation automatique
+
+Option du projet `auto_schedule` (`POST /jobs`, `POST /jobs/{id}/analyze`), envoyée par la case « Programmer
+automatiquement » ; seulement avec `auto_settings` (sinon 422). Absente : aucune programmation. Code :
+`api/src/protocut/autoschedule.py` (contrôle, placement, création), `publish_kit.py` (textes, miniature).
+
+- **Option** : `{org_id, accounts: [{platform, account_id}], per_day, from: "HH:MM", to: "HH:MM", tz, tiktok:
+  {privacy_level, allow_comment, allow_duet, allow_stitch, is_aigc}}`. Gardée normalisée dans `job.options`, chaque
+  compte avec son `label` (« TikTok studio.demo »). Refus 422 avec un message : aucun compte, compte d'un autre espace
+  que `org_id`, plateforme autre que TikTok, YouTube, Instagram, Facebook, compte qui ne peut pas publier (à
+  reconnecter), même compte deux fois, `per_day` hors de 1 à 24, heures pas au format HH:MM, plage de moins de 30 min
+  (`to` après `from`, le même jour), fuseau IANA inconnu, `tiktok.privacy_level` absent avec un compte TikTok
+  (`PUBLIC_TO_EVERYONE`, `MUTUAL_FOLLOW_FRIENDS`, `FOLLOWER_OF_CREATOR`, `SELF_ONLY`). Nouvelle sélection : une fiche qui
+  envoie `auto_settings` envoie aussi la case (absente = décochée) ; sans `auto_settings`, l'option du projet est gardée.
+- **Quand** : à la fin du rendu du projet, tous les clips d'un coup, meilleure note (`score`) d'abord ; avec « Je valide
+  les moments avant le rendu », chaque clip dès qu'il est validé, rendu et relu. Seuls les clips relus et bons
+  (`ai_review.ok` vrai) sont programmés ; les autres restent « à revoir » (programmables à la main). Un refus ne bloque
+  ni les autres clips ni la fin du projet (« Terminé »).
+- **Placement** (règle de « Programmer les clips » : `daySlots` et `planSeries` en mode « fill » de
+  `shared/cm-core/clip.ts`, portés en Python) : `per_day` créneaux répartis dans la plage, dans le fuseau `tz` (3 par jour
+  de 9 h à 21 h : 11 h 07, 15 h 07, 19 h 07) ; « déjà prévu » = les cibles de clips (référence `proto-cut/…`, tous
+  projets, en attente ou en ligne) des comptes choisis, lues par `publications.clip_slots` ; les autres publications ne
+  comptent pas ; un créneau est pris s'il y a une cible de clip à moins de la moitié de l'écart entre créneaux ; un jour
+  est plein quand un des comptes y a `per_day` clips ; premier créneau à maintenant + 20 min au plus tôt.
+- **Publication** : une par clip (`cm_post_create.create_video_post_detached`), référence `proto-cut/<projet>/<clip>`,
+  une cible par compte, toutes à la même heure, textes de chaque réseau dans les options de sa cible ; YouTube public,
+  pas pour enfants, langue de la vidéo ; couverture de la publication = `cover.jpg` (Instagram). Avec un compte TikTok,
+  le fichier publié (pour tous les réseaux de la publication) est le clip suivi de la miniature pendant 0,2 s
+  (`render.with_cover_end`) et `cover_timestamp_ms` désigne le milieu de ces 0,2 s. Publication active de même
+  référence (relance, reprise, « Programmer les clips » fait avant) : aucune seconde publication, clip « déjà programmé ».
+- **Textes** (`clip.texts`) : `{tiktok: {caption, hashtags}, youtube: {title, description, tags}, instagram: {caption},
+  facebook: {description}}`, écrits par Claude dans la langue de la vidéo d'après ce qui est dit dans le clip, puis
+  bornés : légende TikTok sans hashtag et 5 hashtags au plus (`#mot`), titre YouTube de 100 caractères au plus,
+  description avec `#Shorts`, mots-clés sans `#` ; légende Instagram suivie de 10 hashtags au plus. Appel raté : titre,
+  légende et hashtags de la sélection.
+- **Miniature** (`clips/<cid>/cover.jpg`, 1080×1920 JPEG, `GET /jobs/{id}/clips/{cid}/cover.jpg` ; `clip.cover = {t,
+  text, position}`, `t` en s dans le clip, `position` ∈ `top` | `middle` | `bottom`) : Claude regarde 6 images du
+  `clip.mp4` avec les visages détectés et choisit l'image, un texte de 40 caractères au plus et sa place ; le serveur
+  déplace le texte s'il recouvre un visage, puis compose l'image du clip sans sous-titres (même cadrage que le rendu)
+  et le texte (Montserrat, blanc cerné de noir). Appel raté : l'image où les visages sont les plus grands et l'accroche.
+  Un nouveau rendu du clip retire la miniature.
+- **`clip.auto_schedule`** : `{state, reason, post_id, at}` ; `state` ∈ `scheduled` (publication créée, `at` = heure
+  ISO UTC en `Z`) | `already` (publication active de même référence, `post_id` la sienne) | `review` (relecture pas
+  bonne, `reason`) | `failed` (`reason` : limite de publications par 24 h, compte à reconnecter, vidéo refusée,
+  stockage plein, référence encore prise par la publication d'un clip précédent du même numéro après une nouvelle
+  sélection…). Un clip `scheduled` ou `already` n'est jamais repris ; `failed` est retenté à la relance du projet.
+  `clip.scheduled` rempli comme « Programmer les clips » (`{post_id, at, accounts, by, saved_at, auto: true}`).
+
 ## Reprise après un redémarrage
 
 Un déploiement redémarre l'API et tue le processus d'un projet en cours. Chaque worker de l'API regarde toutes les minutes les
@@ -125,7 +174,8 @@ patiente pendant la coupure (jusqu'à ~5 min) et reprend à l'octet reçu (`GET 
 ## Notifications
 
 Type « Proto Cut : projets » du catalogue (superadmins, Réglages → Notifications) : projet lancé, bloqué (avec la raison),
-repris après un redémarrage, clips prêts ; cloche, téléphone et navigateur de la personne qui a lancé le projet
+repris après un redémarrage, clips prêts, clips programmés automatiquement (nombre, premier et dernier créneau),
+programmation ratée (clips à revoir ou refusés, avec la raison) ; cloche, téléphone et navigateur de la personne qui a lancé le projet
 (`api/src/protocut/notify.py`). Lien direct vers la page du projet.
 
 ## Lien + fichier
@@ -160,7 +210,7 @@ l'app dans `shared/cm-core/clip*.ts`.
 ## Données
 
 Volume `proto_cut` monté sur `PROTO_CUT_DIR=/app/proto_cut` : `settings.json`, `jobs/<id>/` (source, transcript.json,
-analysis.json, clips/<cid>/clip.mp4, poster.jpg, hyperframes.zip, log.txt), `models/` (Whisper). Les 40 projets les
+analysis.json, clips/<cid>/clip.mp4, poster.jpg, cover.jpg, hyperframes.zip, log.txt), `models/` (Whisper). Les 40 projets les
 plus récents sont gardés (`PROTO_CUT_KEEP_JOBS`). Autres variables : `PROTO_CUT_MAX_MIN` (90), `PROTO_CUT_MAX_UPLOAD_MB` (2048).
 
 ## YouTube depuis le serveur : relais par le PC
@@ -182,7 +232,9 @@ Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence
 
 `api/tests/test_protocut.py` (sans base ni réseau), `api/tests/test_protocut_publications.py` (état de publication :
 règle sans base, routes sur une vraie base), `api/tests/test_protocut_ai_settings.py` et `api/tests/test_protocut_review.py`
-(réglages choisis par l'IA et relecture, Claude simulé) et `cm/src/protocut/logic.test.ts`.
+(réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_protocut_autoschedule.py` (programmation
+automatique : placement, contrôle de l'option, publications sur une vraie base, vraie vidéo, Claude simulé) et
+`cm/src/protocut/logic.test.ts`.
 
 ## Mise en page par calques (cadrage « compose », 02/12/2026)
 
