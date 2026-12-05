@@ -1,6 +1,6 @@
 // Webhook d'une automatisation (/chain/:id) et secrets du tiroir (/chain) : lignes du journal des appels, jeton et
 // secret montrés une seule fois, adresses à coller, liste des secrets. Types et chemins : ../../core/chain-hooks.ts.
-import type { CardTone, Definition } from '../../core/chain.ts'
+import type { CardTone, Definition, Rule } from '../../core/chain.ts'
 import {
   HOOK_BODY_MAX, HOOK_CALLS_PAGE, HOOK_TRIGGER, hookPublicPath, tokenUrl,
   type ChainSecret, type Hook, type HookCall, type HookMode, type HookSecrets,
@@ -20,8 +20,8 @@ const TEXT = {
 }
 const STATUS_TEXT: Record<number, string> = {
   202: 'accepté',
-  401: 'signature refusée',
-  404: 'webhook coupé ou jeton refusé',
+  401: 'signature ou identifiant d’événement refusé',
+  404: 'webhook coupé, automatisation inactive ou jeton refusé',
   409: 'déjà reçu',
   413: 'corps trop gros',
   422: 'données refusées',
@@ -40,6 +40,17 @@ export const MODE_TEXT: Record<HookMode, { label: string; help: string }> = {
 export const HOOK_MODES: readonly HookMode[] = ['token', 'signed']
 
 export const hasHookTrigger = (def: Definition): boolean => def.trigger?.key === HOOK_TRIGGER
+
+const REFUSED_TEXT = {
+  blocked: 'Automatisation bloquée : ses appels sont refusés.',
+  stopped: 'Automatisation arrêtée : ses appels sont refusés.',
+  off: 'Automatisation inactive : ses appels sont refusés.',
+}
+/** Avertissement quand l'API refuse les appels du webhook (automatisation pas active) ; null sinon. */
+export function refusedText(rule: Pick<Rule, 'enabled' | 'status'>): string | null {
+  if (rule.status === 'blocked' || rule.status === 'stopped') return REFUSED_TEXT[rule.status]
+  return rule.enabled && rule.status === 'active' ? null : REFUSED_TEXT.off
+}
 
 export function sizeText(bytes: number, t: Translate, num: FormatNumber): string {
   if (bytes > HOOK_BODY_MAX) return t(TEXT.tooLarge, { n: num(HOOK_BODY_MAX / 1024) })
@@ -71,13 +82,32 @@ export function callView(call: HookCall, t: Translate, fmt: FormatDate, num: For
   }
 }
 
-/** Page suivante ajoutée sans doublon (un appel reçu entre deux pages décale la liste). */
+/** Page suivante ajoutée à la liste ; un id déjà présent est écarté par précaution, une clé répétée casserait la liste
+ *  rendue par React. */
 export function appendCalls(list: HookCall[], page: HookCall[]): HookCall[] {
   const seen = new Set(list.map(c => c.id))
   return [...list, ...page.filter(c => !seen.has(c.id))]
 }
 export const nextCallsBefore = (list: HookCall[]): number | undefined => list.at(-1)?.id
 export const hasMoreCalls = (page: HookCall[]): boolean => page.length === HOOK_CALLS_PAGE
+
+export type CopyState = 'idle' | 'copied' | 'failed'
+const COPY_TEXT = {
+  copy: 'Copier',
+  copied: 'Copié',
+  copyLabel: 'Copier : {label}',
+  copiedLabel: 'Copié : {label}',
+  failed: 'Copie impossible : sélectionnez le texte.',
+}
+/** Bouton de copie : texte, nom accessible qui suit l'état, et message d'échec. */
+export function copyView(state: CopyState, label: string, t: Translate): { text: string; ariaLabel: string; error: string | null } {
+  const done = state === 'copied'
+  return {
+    text: t(done ? COPY_TEXT.copied : COPY_TEXT.copy),
+    ariaLabel: t(done ? COPY_TEXT.copiedLabel : COPY_TEXT.copyLabel, { label }),
+    error: state === 'failed' ? t(COPY_TEXT.failed) : null,
+  }
+}
 
 /** Adresse avec le jeton pour un outil qui ne sait pas ajouter d'en-tête, appelée en POST. */
 export function streamDeckUrl(hook: Hook, token: string): string {
@@ -105,4 +135,5 @@ export const removeSecret = (list: ChainSecret[], name: string): ChainSecret[] =
 
 export const HOOKS_LOGIC_TEXTS: readonly string[] = [
   ...Object.values(TEXT), ...Object.values(STATUS_TEXT), ...Object.values(MODE_TEXT).flatMap(m => [m.label, m.help]),
+  ...Object.values(REFUSED_TEXT), ...Object.values(COPY_TEXT),
 ]

@@ -197,7 +197,7 @@ export function blockPaths(def: Definition): { path: Path; block: Block }[] {
 
 export type FieldErrorCode =
   | 'required' | 'to_fill' | 'type' | 'enum' | 'minimum' | 'maximum' | 'max_length' | 'json' | 'unknown_variable'
-  | 'variable_type'
+  | 'variable_type' | 'hook_var_name' | 'hook_var_duplicate' | 'hook_vars_max'
 export interface FieldError { name: string; code: FieldErrorCode; params?: Record<string, string | number> }
 
 type Check = { code: FieldErrorCode; params?: Record<string, string | number> } | null
@@ -245,11 +245,32 @@ function checkOne(field: Field, v: unknown, vars: readonly Variable[]): Check {
   }
 }
 
+const HOOK_VAR_NAME = /^[a-z][a-z0-9_]{0,39}$/
+export const HOOK_VARS_MAX = 20
+
+/** Erreur des listes de variables d'un déclencheur « webhook reçu », comme l'API : nom mal formé, nom déjà déclaré
+ *  (dans la même liste ou une précédente), plus de HOOK_VARS_MAX en tout ; portée par la liste fautive. */
+export function hookVarsError(params: Record<string, unknown>): FieldError | null {
+  const seen = new Set<string>()
+  for (const list of Object.keys(HOOK_VAR_LISTS)) {
+    const names = params[list]
+    if (!Array.isArray(names)) continue
+    if (seen.size + names.length > HOOK_VARS_MAX) return { name: list, code: 'hook_vars_max', params: { max: HOOK_VARS_MAX } }
+    for (const n of names) {
+      if (typeof n !== 'string' || !HOOK_VAR_NAME.test(n)) return { name: list, code: 'hook_var_name' }
+      if (seen.has(n)) return { name: list, code: 'hook_var_duplicate', params: { name: n } }
+      seen.add(n)
+    }
+  }
+  return null
+}
+
 const isEmpty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
 
-/** Erreurs des champs visibles, une au plus par champ. Sans `activating`, un champ à compléter (x-fill) est permis. */
+/** Erreurs des champs visibles, une au plus par champ. Sans `activating`, un champ à compléter (x-fill) est permis.
+ *  `key` : clé de la brique, pour ses contrôles propres (variables du déclencheur « webhook reçu »). */
 export function validateParams(schema: ParamSchema, params: Record<string, unknown>,
-  opts: { choices: Catalog['choices']; vars: readonly Variable[]; activating?: boolean }): FieldError[] {
+  opts: { choices: Catalog['choices']; vars: readonly Variable[]; activating?: boolean; key?: string }): FieldError[] {
   const errors: FieldError[] = []
   for (const field of fieldsOf(schema, params, opts.choices)) {
     const v = params[field.name]
@@ -264,6 +285,8 @@ export function validateParams(schema: ParamSchema, params: Record<string, unkno
     else err = checkOne(field, v, opts.vars)
     if (err) errors.push({ name: field.name, ...err })
   }
+  const hook = opts.key === HOOK_TRIGGER ? hookVarsError(params) : null
+  if (hook && !errors.some(e => e.name === hook.name)) errors.push(hook)
   return errors
 }
 
@@ -326,6 +349,9 @@ const ERROR_TEXT: Record<FieldErrorCode, string> = {
   json: 'JSON invalide.',
   unknown_variable: 'Variable inconnue : {name}.',
   variable_type: 'La variable {name} ne convient pas à ce champ.',
+  hook_var_name: 'Chaque nom : une lettre minuscule d’abord, puis lettres minuscules, chiffres ou _, 40 caractères au plus.',
+  hook_var_duplicate: 'Variable déjà déclarée : {name}.',
+  hook_vars_max: '{max} variables au plus en tout.',
 }
 export const fieldErrorText = (e: FieldError, t: Translate): string => t(ERROR_TEXT[e.code], e.params)
 

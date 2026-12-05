@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanPath, consentNeeded, getConsent } from './analytics.ts'
+import { SENSITIVE_ATTRS, cleanPath, consentNeeded, getConsent } from './analytics.ts'
 
 test('chemins : identifiants regroupés, paramètres retirés', () => {
   assert.equal(cleanPath('/brouillon/123/lancer'), '/brouillon/:id/lancer')
@@ -13,4 +13,8 @@ test('chemins : identifiants regroupés, paramètres retirés', () => {
 test('sans clé ni navigateur : rien à demander, pas de choix', () => {
   assert.equal(consentNeeded(), false)
   assert.equal(getConsent(), null)
+})
+
+test('zone sensible : exclue des clics et du film de PostHog, masquée par Clarity', () => {
+  assert.deepEqual(SENSITIVE_ATTRS, { className: 'ph-no-capture', 'data-ph-mask': '', 'data-clarity-mask': 'True' })
 })

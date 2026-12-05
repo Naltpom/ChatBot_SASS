@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   CHAIN_HOOK_TEXTS, HOOK_BODY_MAX, HOOK_TOLERANCE_S, HOOK_TRIGGER, chainRuleHookCallsPath, chainRuleHookPath, chainRuleHookRotatePath,
-  chainSecretPath, chainSecretsPath, hookPublicPath, hookUrl, secretNameError, tokenUrl,
+  SECRET_VALUE_MAX, SECRET_VALUE_MIN, chainSecretPath, chainSecretsPath, hookPublicPath, hookUrl, secretNameError, secretValueError,
+  tokenUrl,
 } from './chain-hooks.ts'
 
 test('chemins de l’API des webhooks et des secrets', () => {
@@ -35,4 +36,14 @@ test('nom d’un secret : vide, majuscule, 41 caractères, tiret, chiffre en tê
   }
   for (const ok of ['a', 'discord_key', 'k2', 'a'.repeat(40)]) assert.equal(secretNameError(ok), null, ok)
   assert.equal(new Set(CHAIN_HOOK_TEXTS).size, CHAIN_HOOK_TEXTS.length)
+})
+
+test('valeur d’un secret : obligatoire, de 8 à 4096 caractères', () => {
+  assert.deepEqual([SECRET_VALUE_MIN, SECRET_VALUE_MAX], [8, 4096])
+  assert.deepEqual(secretValueError(''), { text: 'Champ obligatoire.' })
+  const range = { text: 'Entre {min} et {max} caractères.', params: { min: 8, max: 4096 } }
+  assert.deepEqual(secretValueError('a'.repeat(7)), range)
+  assert.deepEqual(secretValueError('a'.repeat(4097)), range)
+  assert.equal(secretValueError('a'.repeat(8)), null)
+  assert.equal(secretValueError('a'.repeat(4096)), null)
 })

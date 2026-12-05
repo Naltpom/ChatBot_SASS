@@ -6,8 +6,8 @@ import type { Definition } from '../../core/chain.ts'
 import { CHAIN_HOOK_TEXTS, HOOK_CALLS_PAGE, type Hook, type HookCall } from '../../core/chain-hooks.ts'
 import type { Translate } from '../../core/planning-actions.ts'
 import {
-  HOOKS_LOGIC_TEXTS, appendCalls, callView, closeShown, hasHookTrigger, hasMoreCalls, nextCallsBefore, removeSecret,
-  sizeText, sortSecrets, splitSecrets, streamDeckUrl, upsertSecret, type Shown,
+  HOOKS_LOGIC_TEXTS, appendCalls, callView, closeShown, copyView, hasHookTrigger, hasMoreCalls, nextCallsBefore, refusedText,
+  removeSecret, sizeText, sortSecrets, splitSecrets, streamDeckUrl, upsertSecret, type Shown,
 } from './hooks-logic.ts'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.
@@ -39,9 +39,11 @@ test('ligne du journal : date, statut, taille lisible, lien d’exécution seule
   })
   const refused = callView(call(2, { status: 401, bytes: 2048, run_id: null }), t, fmt, num)
   assert.deepEqual([refused.status, refused.tone, refused.size, refused.runId, refused.run],
-    ['401 · signature refusée', 'danger', '2 Ko', null, null])
+    ['401 · signature ou identifiant d’événement refusé', 'danger', '2 Ko', null, null])
   assert.equal(callView(call(3, { status: 202, run_id: null }), t, fmt, num).run, null)
   assert.equal(callView(call(4, { status: 500 }), t, fmt, num).status, '500 · refusé')
+  assert.equal(callView(call(5, { status: 404, run_id: null }), t, fmt, num).status,
+    '404 · webhook coupé, automatisation inactive ou jeton refusé')
   assert.deepEqual([sizeText(0, t, num), sizeText(1536, t, num), sizeText(65536, t, num), sizeText(65537, t, num)],
     ['0 o', '1,5 Ko', '64 Ko', 'plus de 64 Ko'])
 })
@@ -87,3 +89,24 @@ test('secrets : triés par nom, ajout ou remplacement, suppression', () => {
   assert.deepEqual(upsertSecret([a], { name: 'zeta', updated_at: 'x' }).map(s => s.name), ['discord', 'zeta'])
   assert.deepEqual(removeSecret([a, b], 'discord'), [b])
 })
+
+test('avertissement : appels refusés tant que l’automatisation n’est pas active', () => {
+  assert.equal(refusedText({ enabled: true, status: 'active' }), null)
+  assert.equal(refusedText({ enabled: false, status: 'active' }), 'Automatisation inactive : ses appels sont refusés.')
+  assert.equal(refusedText({ enabled: true, status: 'blocked' }), 'Automatisation bloquée : ses appels sont refusés.')
+  assert.equal(refusedText({ enabled: true, status: 'stopped' }), 'Automatisation arrêtée : ses appels sont refusés.')
+})
+
+test('copie : nom accessible qui suit l’état, échec affiché', () => {
+  assert.deepEqual(copyView('idle', 'Jeton', t), { text: 'Copier', ariaLabel: 'Copier : Jeton', error: null })
+  assert.deepEqual(copyView('copied', 'Jeton', t), { text: 'Copié', ariaLabel: 'Copié : Jeton', error: null })
+  assert.equal(copyView('failed', 'Jeton', t).error, 'Copie impossible : sélectionnez le texte.')
+})
+
+test('jeton, secret et valeur d’un secret : zone exclue de la mesure d’audience', () => {
+  const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
+  const shownOnce = src('./HookPanel.tsx').split('function ShownOnce')[1].split('\nfunction ')[0]
+  assert.match(shownOnce, /<div \{\.\.\.SENSITIVE_ATTRS\} className=\{`card col \$\{SENSITIVE_ATTRS\.className\}`\}/)
+  assert.match(src('./SecretsPanel.tsx'), /<input \{\.\.\.SENSITIVE_ATTRS\} id=\{`\$\{id\}-value`\} className=\{`input \$\{SENSITIVE_ATTRS\.className\}`\}/)
+})
+

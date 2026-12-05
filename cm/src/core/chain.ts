@@ -211,6 +211,25 @@ const REASON_TEXT: Record<ReasonCode, string> = {
   http_failed: 'appel en échec',
   secret_missing: 'secret introuvable',
 }
+/** Détail d'une raison d'échec de l'action « Appeler une URL » (`url_refused:<détail>`, `http_failed:<détail>`,
+ *  `secret_missing:<détail>`) ; un `http_failed:<statut>` numérique donne STATUS_DETAIL. */
+const REASON_DETAIL_TEXT: Record<string, string> = {
+  'url_refused:not_https': 'adresse non https',
+  'url_refused:port': 'port autre que 443',
+  'url_refused:private_ip': 'adresse privée',
+  'url_refused:hooks_path': 'adresse d’un webhook cm',
+  'url_refused:redirect': 'redirection refusée',
+  'url_refused:unresolvable': 'nom de domaine introuvable',
+  'url_refused:invalid': 'adresse invalide',
+  'http_failed:timeout': 'délai dépassé',
+  'http_failed:unreachable': 'serveur injoignable',
+  'http_failed:too_large': 'réponse trop grosse',
+  'http_failed:invalid_body': 'corps invalide',
+  'secret_missing:sign_secret': 'secret de signature',
+  'secret_missing:auth_secret': 'secret d’autorisation',
+}
+const STATUS_DETAIL = 'statut {n}'
+
 /** « brick_missing:content.video.age » → { code: 'brick_missing', detail: 'content.video.age' }. */
 export function parseReason(reason: string | null | undefined): { code: string; detail: string | null } {
   const s = reason || ''
@@ -222,12 +241,17 @@ export function reasonLabel(reason: string | null | undefined, t: Translate): st
   const text = (REASON_TEXT as Record<string, string | undefined>)[code]
   return text ? t(text) : t(TEXT.unknownReason, { code })
 }
-/** Raison lisible ; le détail d'une raison de brique (brick_missing:<clé>) donne le nom de la brique. */
+/** Raison lisible ; son détail est traduit s'il est connu (REASON_DETAIL_TEXT, statut HTTP), sinon le détail d'une
+ *  raison de brique (brick_missing:<clé>) donne le nom de la brique, et un détail inconnu reste tel quel. */
 export function reasonText(reason: string, catalog: Catalog, t: Translate): string {
-  const { detail } = parseReason(reason)
+  const { code, detail } = parseReason(reason)
   const label = reasonLabel(reason, t)
   if (!detail) return label
-  return t(TEXT.reasonDetail, { reason: label, detail: catalog.bricks.find(b => b.key === detail)?.label ?? detail })
+  const known = REASON_DETAIL_TEXT[`${code}:${detail}`]
+  const text = known ? t(known)
+    : code === 'http_failed' && /^\d{3}$/.test(detail) ? t(STATUS_DETAIL, { n: detail })
+      : catalog.bricks.find(b => b.key === detail)?.label ?? detail
+  return t(TEXT.reasonDetail, { reason: label, detail: text })
 }
 /** Raison lisible d'un échec ou d'une attente ; celle d'une exécution ou d'une étape ignorée est déjà dans son statut. */
 export const failureReason = (status: string, reason: string | null | undefined, catalog: Catalog, t: Translate): string | null =>
@@ -403,6 +427,6 @@ export function sortRules(rules: readonly Rule[], catalog: Catalog): Rule[] {
 
 /** Tous les textes rendus par ce module (clés françaises), `{list} et {last}` de planning-actions compris. */
 export const CHAIN_TEXTS: readonly string[] = [
-  ...Object.values(TEXT), ...Object.values(REASON_TEXT), ...Object.values(RUN_STATUS_TEXT), ...Object.values(CARD_LABEL),
-  '{list} et {last}',
+  ...Object.values(TEXT), ...Object.values(REASON_TEXT), ...Object.values(REASON_DETAIL_TEXT), STATUS_DETAIL,
+  ...Object.values(RUN_STATUS_TEXT), ...Object.values(CARD_LABEL), '{list} et {last}',
 ]

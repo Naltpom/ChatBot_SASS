@@ -119,7 +119,7 @@ export function fieldErrors(def: Definition, catalog: Catalog, t: Translate, act
     const brick = brickOf(catalog, block.key)
     if (!brick) continue
     const errors = validateParams(brick.params, block.params ?? {}, {
-      choices: catalog.choices, vars: blockVariables(def, catalog, path), activating,
+      choices: catalog.choices, vars: blockVariables(def, catalog, path), activating, key: block.key,
     })
     for (const e of errors) out[fieldKey(path, e.name)] = fieldErrorText(e, t)
   }

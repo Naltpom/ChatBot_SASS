@@ -2,7 +2,8 @@
 // seulement ; une valeur s'ajoute ou se remplace, elle n’est jamais réaffichée (docs/CM_CHAIN_HOOKS.md).
 import { useId, useState, type FormEvent } from 'react'
 import { deleteChainSecret, getChainSecrets, putChainSecret } from '../../api/chain'
-import { secretNameError } from '../../core/chain-hooks.ts'
+import { SECRET_VALUE_MAX, secretNameError, secretValueError } from '../../core/chain-hooks.ts'
+import { SENSITIVE_ATTRS } from '../../analytics'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtDayTime } from '../../format'
@@ -17,12 +18,15 @@ function SecretForm({ busy, onSave }: { busy: boolean; onSave: (name: string, va
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
   const [touched, setTouched] = useState(false)
+  const [valueTouched, setValueTouched] = useState(false)
   const nameError = touched ? secretNameError(name) : null
+  const valueError = valueTouched ? secretValueError(value) : null
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
-    if (secretNameError(name) || !value) return
-    onSave(name, value).then(ok => { if (ok) { setName(''); setValue(''); setTouched(false) } })
+    setValueTouched(true)
+    if (secretNameError(name) || secretValueError(value)) return
+    onSave(name, value).then(ok => { if (ok) { setName(''); setValue(''); setTouched(false); setValueTouched(false) } })
   }
   return (
     <form className="col" style={{ gap: 8 }} onSubmit={submit}>
@@ -35,8 +39,11 @@ function SecretForm({ busy, onSave }: { busy: boolean; onSave: (name: string, va
       </div>
       <div className="field">
         <label htmlFor={`${id}-value`}>{t('Valeur')}</label>
-        <input id={`${id}-value`} className="input" type="password" autoComplete="new-password" spellCheck={false}
-               value={value} onChange={e => setValue(e.target.value)} />
+        <input {...SENSITIVE_ATTRS} id={`${id}-value`} className={`input ${SENSITIVE_ATTRS.className}`} type="password"
+               autoComplete="new-password" spellCheck={false} maxLength={SECRET_VALUE_MAX} value={value}
+               aria-invalid={!!valueError} aria-describedby={valueError ? `${id}-value-error` : undefined}
+               onChange={e => setValue(e.target.value)} onBlur={() => setValueTouched(true)} />
+        {valueError && <span id={`${id}-value-error`} className="field-err">{t(valueError.text, valueError.params)}</span>}
         <span className="field-hint">{t('Un nom déjà pris remplace sa valeur.')}</span>
       </div>
       <div>

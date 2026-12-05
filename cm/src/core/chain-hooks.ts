@@ -63,15 +63,28 @@ export const HOOK_BODY_MAX = 64 * 1024
 /** Écart accepté entre `X-Chapote-Timestamp` et l'heure du serveur, en secondes. */
 export const HOOK_TOLERANCE_S = 300
 
+/** Longueurs acceptées par l'API pour la valeur d'un secret. */
+export const SECRET_VALUE_MIN = 8
+export const SECRET_VALUE_MAX = 4096
+
 const SECRET_NAME = /^[a-z][a-z0-9_]{0,39}$/
 const TEXT = {
   required: 'Champ obligatoire.',
   secretName: 'Une lettre minuscule d’abord, puis lettres minuscules, chiffres ou _, 40 caractères au plus.',
+  secretValue: 'Entre {min} et {max} caractères.',
 }
 /** Texte de l'erreur du nom d'un secret, null s'il est valide. */
 export function secretNameError(name: string): string | null {
   if (!name) return TEXT.required
   return SECRET_NAME.test(name) ? null : TEXT.secretName
+}
+
+/** Erreur de la valeur d'un secret, à passer au `t` du projet avec ses paramètres ; null si elle est valide. */
+export function secretValueError(value: string): { text: string; params?: Record<string, number> } | null {
+  if (!value) return { text: TEXT.required }
+  return value.length < SECRET_VALUE_MIN || value.length > SECRET_VALUE_MAX
+    ? { text: TEXT.secretValue, params: { min: SECRET_VALUE_MIN, max: SECRET_VALUE_MAX } }
+    : null
 }
 
 export const CHAIN_HOOK_TEXTS: readonly string[] = Object.values(TEXT)

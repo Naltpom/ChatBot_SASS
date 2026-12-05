@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hasToFill, type Brick, type Catalog, type Definition, type ParamSchema } from './chain.ts'
+import { hasToFill, type Block, type Brick, type Catalog, type Definition, type ParamSchema } from './chain.ts'
 import {
-  CHAIN_FORM_TEXTS, blockPaths, blockVariables, compatibleVars, fieldErrorText, fieldsOf, hookVariables, isVariable, newBlock,
+  CHAIN_FORM_TEXTS, HOOK_VARS_MAX, blockPaths, blockVariables, compatibleVars, fieldErrorText, fieldsOf, hookVariables, hookVarsError,
+  isVariable, newBlock,
   paramsToSend, parseJson, ruleVariables, slotsOf, splitDuration, validateParams, varTypeLabel, type Variable,
 } from './chain-form.ts'
 import type { Translate } from './planning-actions.ts'
@@ -230,6 +231,38 @@ test('variables du webhook : déclarées par le déclencheur « webhook reçu »
   assert.deepEqual(check({ tags: ['{{hook.autre}}'] }), ['tags:unknown_variable:hook.autre'])
   assert.deepEqual(check({ account: '{{hook.vues}}' }), ['account:variable_type:hook.vues'])
   assert.deepEqual(check({ count: '{{hook.titre}}' }), ['count:variable_type:hook.titre'])
+  assert.deepEqual(check({ title: '{{hook.lien}}', tags: ['voir {{hook.lien}}'] }), [])
+  assert.deepEqual(check({ ratio: '{{hook.lien}}' }), ['ratio:variable_type:hook.lien'])
+  assert.deepEqual(check({ count: '{{hook.lien}}' }), ['count:variable_type:hook.lien'])
+  assert.deepEqual(hookVariables({ key: 'chain.hook.received', version: 1 } as Block), [])
+  assert.deepEqual(hookVariables({ key: 'chain.hook.received', version: 1, params: {} }), [])
+})
+
+test('variables du webhook : noms, doublons et nombre contrôlés comme l’API, erreur sur la liste fautive', () => {
+  assert.equal(hookVarsError({}), null)
+  assert.equal(hookVarsError({ text_vars: ['titre', 'nb_2'], number_vars: ['vues'], url_vars: { 'x-fill': true } }), null)
+  assert.deepEqual(hookVarsError({ text_vars: ['Titre'] }), { name: 'text_vars', code: 'hook_var_name' })
+  assert.deepEqual(hookVarsError({ number_vars: ['2vues'] }), { name: 'number_vars', code: 'hook_var_name' })
+  assert.deepEqual(hookVarsError({ url_vars: [3] }), { name: 'url_vars', code: 'hook_var_name' })
+  assert.deepEqual(hookVarsError({ text_vars: ['a'.repeat(41)] }), { name: 'text_vars', code: 'hook_var_name' })
+  assert.deepEqual(hookVarsError({ text_vars: ['vues'], number_vars: ['vues'] }),
+    { name: 'number_vars', code: 'hook_var_duplicate', params: { name: 'vues' } })
+  assert.deepEqual(hookVarsError({ url_vars: ['lien', 'lien'] }), { name: 'url_vars', code: 'hook_var_duplicate', params: { name: 'lien' } })
+  const names = (n: number, p: string) => Array.from({ length: n }, (_, i) => `${p}${i}`)
+  assert.equal(hookVarsError({ text_vars: names(15, 't'), url_vars: names(5, 'u') }), null)
+  assert.deepEqual(hookVarsError({ text_vars: names(15, 't'), url_vars: names(6, 'u') }),
+    { name: 'url_vars', code: 'hook_vars_max', params: { max: HOOK_VARS_MAX } })
+
+  const schema: ParamSchema = {
+    type: 'object',
+    properties: { text_vars: { type: 'array', items: { type: 'string', maxLength: 40 } }, number_vars: { type: 'array', items: { type: 'string', maxLength: 40 } } },
+  }
+  const validate = (params: Record<string, unknown>, key = 'chain.hook.received') =>
+    validateParams(schema, params, { choices: {}, vars: [], key }).map(e => `${e.name}:${e.code}`)
+  assert.deepEqual(validate({ text_vars: ['vues'], number_vars: ['vues'] }), ['number_vars:hook_var_duplicate'])
+  assert.deepEqual(validate({ text_vars: ['vues'], number_vars: ['vues'] }, 'a.b.c'), [])
+  assert.deepEqual(validate({ text_vars: ['a'.repeat(41)] }), ['text_vars:max_length'])
+  assert.equal(fieldErrorText({ name: 'number_vars', code: 'hook_var_duplicate', params: { name: 'vues' } }, t), 'Variable déjà déclarée : vues.')
 })
 
 test('variable : valeur entière reconnue, type lisible', () => {
