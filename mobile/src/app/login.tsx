@@ -66,7 +66,7 @@ export default function Login() {
     tryResume()
     const sub = AppState.addEventListener('change', s => { if (s === 'active') tryResume() })
     return () => sub.remove()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois au montage : done est recréé à chaque rendu, l'écoute du retour au premier plan reste posée
 
   const compact = !!challenge || mode === 'email'
   const run = async (fn: () => Promise<void>) => {
@@ -118,7 +118,7 @@ export default function Login() {
   }, [challenge?.challenge])
   const [useCode, setUseCode] = useState(false)
   // Sans application d'authentification (clé d'accès ajoutée sur le site) : le code demandé est un code de secours.
-  useEffect(() => { if (challenge) setRecovery(recoveryFirst(challenge.methods)) }, [challenge?.challenge]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (challenge) setRecovery(recoveryFirst(challenge.methods)) }, [challenge?.challenge]) // eslint-disable-line react-hooks/exhaustive-deps -- suivi par le jeton du défi : le code de secours se choisit une fois par défi, la personne peut ensuite basculer
   const keyOnly = !!challenge && challenge.methods.passkey && !challenge.methods.totp
   const viaPasskey = () => run(async () => {
     if (!challenge) return
@@ -129,7 +129,7 @@ export default function Login() {
   const asked = useRef<string | null>(null)
   useEffect(() => {
     if (canPasskey && challenge && asked.current !== challenge.challenge) { asked.current = challenge.challenge; setUseCode(false); viaPasskey() }
-  }, [challenge?.challenge, canPasskey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [challenge?.challenge, canPasskey]) // eslint-disable-line react-hooks/exhaustive-deps -- viaPasskey recréé à chaque rendu : l'empreinte se demande une fois par défi, dès que le téléphone la permet
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: c.bg }}>

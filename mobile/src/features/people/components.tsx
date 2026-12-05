@@ -256,7 +256,7 @@ type PhotoChoice = { kind: 'keep' } | { kind: 'reset' } | { kind: 'file'; uri: s
 export function GroupEditor({ group, initialAccounts, onClose, onSaved }: { group: ManagedGroup | null; initialAccounts?: string[]; onClose: () => void; onSaved: (g: { id: number; name: string }) => void }) {
   const { accounts, reloadGroups } = useSession()
   const shareable = useMemo(() => shareableAccounts(accounts), [accounts])
-  const start = useMemo(() => (initialAccounts || []).filter(k => shareable.some(a => accKey(a) === k)), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const start = useMemo(() => (initialAccounts || []).filter(k => shareable.some(a => accKey(a) === k)), []) // eslint-disable-line react-hooks/exhaustive-deps -- calculé une fois à l'ouverture de l'éditeur : une relecture des comptes ne change pas les cases cochées au départ
   // Groupe créé ici mais dont la photo n'a pas pu partir : l'éditeur passe en modification de CE groupe (un nouvel
   // appui renvoie la photo au lieu de créer un deuxième groupe identique).
   const [created, setCreated] = useState<Group | null>(null)
@@ -371,7 +371,7 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
   const [role, setRole] = useState<CmRole>('editor')
   const [linkRole, setLinkRole] = useState<CmRole>('viewer')
   const load = () => { if (g.can_share) getShares(g.id).then(setShares).catch(e => setErr((e as Error).message)) }
-  useEffect(load, [g.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [g.id]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : partages relus quand le groupe change
   const byKey = new Map(accounts.map(a => [accKey(a), a]))
   const members = g.accounts.map(x => byKey.get(accKey(x))).filter(Boolean) as Account[]
   const addable = addableToGroup(accounts, g)

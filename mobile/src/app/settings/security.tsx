@@ -76,7 +76,7 @@ export default function Security() {
       if (here && !list.some(k => k.id === here)) { await forgetPasskey(id); setBio(false); setHereId(null) }
     } catch { setBioKeys(null) }
   }
-  useEffect(() => { if (me) loadBio() }, [me?.id, bio]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (me) loadBio() }, [me?.id, bio]) // eslint-disable-line react-hooks/exhaustive-deps -- loadBio recréé à chaque rendu : relu quand le compte ou l'état de l'empreinte change
   const activateBio = () => run(async () => {
     if (!me) return
     try { const r = await enablePasskey(me.id); setBio(true); if (r?.length) setCodes(r) } catch (e) { throw new Error(passkeyError(e)) }
@@ -98,7 +98,7 @@ export default function Security() {
     if (autoPk !== '1' || started.current || !me || !passkeyAvailable) return
     started.current = true
     passkeyDone(me.id).then(d => { if (!d) activateBio() })
-  }, [autoPk, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [autoPk, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- activateBio recréé à chaque rendu : started limite l'activation à une par arrivée
 
   // ---- Clés d'accès, codes de secours
   const removeKey = (k: TwoFAStatus['passkeys'][number]) => {
@@ -240,7 +240,7 @@ export default function Security() {
     scrolled.current = true
     setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, (devicesY.current ?? 0) - 12), animated: true }), 150)
   }
-  useEffect(toDevices, [bloc, devs, tf]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(toDevices, [bloc, devs, tf])
   useEffect(() => { scrolled.current = false }, [bloc])
 
   return (

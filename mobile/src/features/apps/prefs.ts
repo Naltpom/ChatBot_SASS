@@ -64,7 +64,7 @@ export function useAppsPrefs() {
     if (key == null || user == null || syncedFor === key) return
     syncedFor = key
     sync(user, apps)
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- user et apps résumés par key : synchronisé une fois par personne et par jeu d'apps actives, pas à chaque objet config neuf
 
   const save = useCallback(async (patch: Partial<AppsPrefs>) => {
     if (user == null) return
@@ -110,7 +110,7 @@ export function useLaunchWatch(segments: readonly string[], settled: boolean) {
     if (launch === 'done') return
     if (!launchHome(segments)) { if (!launchNeutral(segments)) setLaunch('done'); return }
     if (settled && launch === 'waiting') setLaunch('settled')
-  }, [path, settled]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, settled]) // eslint-disable-line react-hooks/exhaustive-deps -- segments comparé par son chemin joint : un tableau neuf pour la même route ne relance pas
 }
 
 /** Ouverture de l'app (onglet d'accueil) : portail, ou l'app choisie à l'ouverture. */
@@ -133,5 +133,5 @@ export function useAppsOpening() {
     if (!target) return
     if ('tab' in target) router.navigate(target.tab as never)
     else if ('screen' in target) router.push(target.screen as never)
-  }, [state, enabled, fresh, waited]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state, enabled, fresh, waited]) // eslint-disable-line react-hooks/exhaustive-deps -- prefs, apps et router lus au moment où l'ouverture se décide : une relecture des préférences ne relance pas la navigation
 }

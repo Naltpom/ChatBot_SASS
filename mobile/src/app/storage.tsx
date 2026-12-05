@@ -32,7 +32,7 @@ export default function StorageScreen() {
       setDays(String(x.delete_after_days || 30))
     } catch (e: any) { if (e?.status !== 409) setMsg({ kind: 'err', text: e?.message || t('Erreur') }) }
   }
-  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [])
 
   const connect = async () => {
     setMsg(null)

@@ -114,7 +114,7 @@ export async function sendPasswordLink(email: string): Promise<void> {
 
 /** Second facteur par l'empreinte (clé de ce téléphone, lue après l'empreinte), à la place du code. */
 export async function loginWithPasskey(challenge: string): Promise<Me> {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- sans effet sur le chargement : app/_layout importe déjà lib/passkey au démarrage, sur toutes les plateformes ; un import statique ferait de même
   const { challengeUser, readPasskey } = require('./passkey') as typeof import('./passkey')
   const uid = challengeUser(challenge)
   if (!uid) throw new Error('NoKey')

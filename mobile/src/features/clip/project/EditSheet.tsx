@@ -43,7 +43,7 @@ export function EditSheet({ visible, job, clip, onClose, onJob }: {
   const [d, setD] = useState<Draft>(() => draftOf(clip))
   const [sending, setSending] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => { if (visible) { setD(draftOf(clip)); setErr('') } }, [visible, clip.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (visible) { setD(draftOf(clip)); setErr('') } }, [visible, clip.id]) // eslint-disable-line react-hooks/exhaustive-deps -- clip suivi par id : une relecture du même clip n'efface pas la saisie en cours
   const set = (p: Partial<Draft>) => setD(prev => ({ ...prev, ...p }))
   const limit = editLimit(job, clip)
   const len = d.end - d.start

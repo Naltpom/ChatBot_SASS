@@ -20,7 +20,7 @@ function Inner({ children, mod }: { children: ReactNode; mod: any }) {
 
 export function ShareProvider({ children }: { children: ReactNode }) {
   if (!shareAvailable) return <>{children}</>
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- expo-share-intent absent d'Expo Go : chargé seulement quand shareAvailable le permet, un import statique planterait au chargement
   const mod = require('expo-share-intent')
   return <mod.ShareIntentProvider options={{ resetOnBackground: false }}><Inner mod={mod}>{children}</Inner></mod.ShareIntentProvider>
 }

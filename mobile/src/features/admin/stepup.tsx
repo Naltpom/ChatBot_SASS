@@ -75,12 +75,12 @@ export function StepUpHost() {
   // Empreinte de ce téléphone pour ce compte (pas sur la version web).
   useEffect(() => {
     if (!p || Platform.OS === 'web') { setBio(false); return }
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- sans effet sur le chargement : app/_layout importe déjà lib/passkey au démarrage ; un import statique ferait de même
     const { challengeUser, passkeyAvailable, passkeyDone } = require('../../lib/passkey') as typeof import('../../lib/passkey')
     const uid = challengeUser(p.challenge.challenge)
     if (!uid || !passkeyAvailable) { setBio(false); return }
     passkeyDone(uid).then(setBio).catch(() => setBio(false))
-  }, [p?.challenge.challenge]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p?.challenge.challenge]) // eslint-disable-line react-hooks/exhaustive-deps -- p suivi par son défi : l'empreinte de ce téléphone se cherche une fois par demande
 
   const finish = (s: { session: string; expires_in: number }) => {
     setVerifiedSession(s.session, s.expires_in)
@@ -99,7 +99,7 @@ export function StepUpHost() {
   const viaBio = async () => {
     if (!p) return
     setErr('')
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- même cas que l'effet plus haut : lib/passkey est déjà chargé au démarrage par app/_layout
     const { challengeUser, readPasskey, passkeyError } = require('../../lib/passkey') as typeof import('../../lib/passkey')
     try {
       const key = await readPasskey(challengeUser(p.challenge.challenge)!)

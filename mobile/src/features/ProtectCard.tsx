@@ -28,7 +28,7 @@ export function useProtect(enabled = true) {
       if (alive) setShow(s ? s.passkeys.length === 0 : false)
     })
     return () => { alive = false }
-  }, [enabled, own, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, own, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- me suivi par id : un objet me neuf pour la même personne ne relit pas le stockage ; key, chaîne tirée de me.id, change en même temps que lui
   const later = () => { setShow(false); AsyncStorage.setItem(key, String(Date.now())).catch(() => {}) }
   return { needed: show, later }
 }

@@ -87,7 +87,7 @@ export default function OAuthReturn() {
         setErr(ae.message || t('Connexion impossible'))
         if (ae.data?.code === 'account_taken' && ae.data.claim_token) setClaim(ae.data.claim_token)
       })
-  }, [me]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [me]) // eslint-disable-line react-hooks/exhaustive-deps -- q, p et les fonctions lus dès que la personne est connue : once limite le traitement du retour d'autorisation à une fois
 
   // Compte déjà géré par quelqu'un d'autre : une demande, pas une reprise immédiate.
   const [asked, setAsked] = useState<string | null>(null)

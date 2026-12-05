@@ -87,7 +87,7 @@ export function RuleSheet({ visible, rule, igAccounts, groups, onSave, onClose }
     setPublics(rule.public_replies?.length ? rule.public_replies : ['']); setPublicsNew(rule.public_replies_new?.length ? rule.public_replies_new : [''])
     setPicked(rule.accounts?.length || rule.groups?.length ? rule.accounts || [] : igAccounts.length === 1 ? [`${igAccounts[0].platform}:${igAccounts[0].id}`] : [])
     setPickedGroups(rule.groups || []); setAuto(rule.auto ?? true); setErr('')
-  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- rule et igAccounts lus à l'ouverture seulement : une relecture de la règle n'efface pas la saisie en cours
   const clean = (l: string[]) => l.map(x => x.trim()).filter(Boolean)
   const save = async () => {
     const list = words.split(/[,;\n]/).map(w => w.trim()).filter(Boolean)
