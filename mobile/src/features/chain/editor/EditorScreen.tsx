@@ -13,8 +13,8 @@ import { blockPaths, definitionToSend, type Path, type Variable } from '../../..
 import { BlockPickerSheet } from './BlockPickerSheet'
 import { ConditionTree } from './ConditionTree'
 import {
-  appendAt, blockFor, checkDraft, draftOk, emptyDefinition, locateApiError, moveAt, pathKey, removeAt, ruleDraft, setAt,
-  switchGroup, templateDraft, toggleNot, type Draft,
+  appendAt, blockFor, checkDraft, draftOk, emptyDefinition, locateApiError, moveAt, pathKey, removeAt, ruleDraft,
+  setParamAt, switchGroup, templateDraft, toggleNot, type Draft,
 } from './editor-logic.ts'
 import { BlockCard, EditorContext, type EditorApi } from './SchemaFields'
 import { StepList } from './StepList'
@@ -81,7 +81,7 @@ export function EditorScreen({ id, modele }: { id: number | null; modele?: strin
   const api: EditorApi | null = catalog && draft ? {
     catalog, definition: draft.definition, gen, apiError: apiErr,
     errors: checked && check ? check.fields : {},
-    change: (path: Path, value: unknown) => onDef(def => setAt(def, path, value)),
+    setParam: (path: Path, name: string, value: unknown) => onDef(def => setParamAt(def, catalog, path, name, value)),
     append: (path: Path, value: unknown) => onDef(def => appendAt(def, path, value), true),
     remove: (path: Path) => onDef(def => removeAt(def, path), true),
     move: (path: Path, delta: number) => onDef(def => moveAt(def, path, delta), true),
