@@ -35,7 +35,7 @@ sont en anglais avec l'en-tête `X-Chapote-Lang: en`.
 | 3 | 403 | `reauth_failed` | compte à mot de passe : mot de passe absent ou faux |
 | 3 | 403 | `reauth_required` | compte Google ou Apple : dernière vraie connexion trop ancienne (section 3) |
 | 4 | 403 | `account_admin` | superadmin, propriétaire de la plateforme ou admin d'une app Chapote : suppression à la main, par rgpd@chapote.fr |
-| 5 | 409 | `subscription_active` | abonnement chapote.fr (`billing_subscriptions`) ou music (`music_subscriptions`) actif, en essai ou en retard de paiement, ou paiement music en cours depuis moins de 24 h |
+| 5 | 409 | `subscription_active` | abonnement chapote.fr (`billing_subscriptions`) ou music (`music_subscriptions`) actif, en essai, en retard de paiement, impayé ou en pause chez Stripe (`active`, `trialing`, `past_due`, `unpaid`, `paused`), ou premier paiement en cours (`incomplete`) depuis moins de 24 h ; une ligne dont la résiliation est programmée (`cancel_at_period_end`) ne bloque pas. Message « résiliez-le d'abord », sauf un premier paiement en cours seul (« réessayez au bout de 24 h, ou résiliez l'abonnement une fois le paiement abouti ») et un abonnement music `past_due`, `unpaid` ou `paused`, que music ne laisse pas résilier soi-même : « écrivez à rgpd@chapote.fr pour le résilier » (même code) |
 | 6 | 409 | `organization_has_members` | propriétaire d'une équipe chapote.fr qui a un autre membre |
 
 La revérification passe avant les refus 4 à 6 : qui n'a que le cookie n'apprend rien du compte (admin, abonnement,
@@ -65,8 +65,9 @@ En une transaction, avant la réponse :
 - toutes les sessions des navigateurs, tous les téléphones et tous les appareils de confiance fermés ;
 - comptes réseau du tiroir de la personne et des équipes dont elle est propriétaire : déconnectés (`revoked_at`), plus
   aucune publication, relevé, synchronisation des commentaires ni réponse automatique ; publications à venir annulées.
-  Leurs jetons restent chiffrés en base jusqu'à la purge, qui en a besoin pour révoquer l'accès chez chaque
-  plateforme ;
+  Leurs jetons restent chiffrés en base jusqu'à la purge, qui en a besoin pour révoquer l'accès chez TikTok et
+  YouTube ; Instagram, Facebook et Threads n'ont pas de révocation par l'API (`revoke_remote` par défaut) : leurs
+  jetons sont effacés et l'accès de « Chapote Publisher » se retire dans l'app de Meta ;
 - son tiroir n'est plus ouvert aux personnes à qui elle l'avait partagé.
 
 Après le commit, sans tenir de verrou pendant l'appel : révocation du jeton « Se connecter avec Apple » chez Apple.
@@ -110,15 +111,20 @@ fermeture bloque la purge : c'est un échec comme un autre.
 
 | quoi | pourquoi |
 |---|---|
-| commandes music (`music_orders`), détachées du compte | pièces comptables, à conserver 10 ans (article L123-22 du Code de commerce) |
-| abonnements music (`music_subscriptions`) : lien vers le compte vidé, adresse e-mail et identifiants Stripe gardés | pièces comptables, comme les commandes music |
+| commandes music (`music_orders`), détachées du compte | pièces comptables, 10 ans (article L123-22 du Code de commerce) |
+| abonnements music (`music_subscriptions`) : lien vers le compte vidé, adresse e-mail et identifiants Stripe gardés | pièces comptables, 10 ans (article L123-22 du Code de commerce) |
 | publications qu'elle a créées dans l'équipe d'une autre personne, sans auteur (`user_id` vide) | elles appartiennent à cette équipe |
 | comptes réseau qu'elle a connectés dans le tiroir d'une autre personne | ils appartiennent à ce tiroir |
 | journaux d'audit (assistant, accès MCP…), lien vers le compte vidé (`SET NULL`) | traces d'usage et de sécurité du service, qui ne désignent plus personne |
 | fichiers rangés dans son propre Google Drive | ils sont à elle ; seul l'accès de Chapote est révoqué |
 
-Les abonnements chapote.fr (`billing_subscriptions`) sont effacés avec le compte ; leurs factures restent chez Stripe.
-Hors de cette route : résiliation des abonnements Stripe (refus 409 avant), suppression dans PostHog et Clarity.
+Les abonnements chapote.fr (`billing_subscriptions`) sont effacés avec le compte ; leurs factures restent chez Stripe,
+pièces comptables gardées 10 ans (article L123-22 du Code de commerce).
+Un abonnement à résiliation programmée (`cancel_at_period_end`) ne bloque pas la suppression : il vit chez Stripe
+jusqu'à la fin de sa période, sans remboursement de ce qui reste. Une fois le compte purgé, ses événements
+`customer.subscription.*` sont ignorés (`_payer_account_deleted` de `api/src/services/stripe_webhook_service.py` :
+aucune ligne recréée, réponse 200) ; un abonnement music détaché du compte suit encore Stripe, sans compte lié.
+Hors de cette route : suppression dans PostHog et Clarity.
 
 ## 7. Repli par e-mail (site et app)
 
@@ -137,3 +143,4 @@ la connexion. Pas d'e-mail non plus.
 - Une vieille session peut créer un téléphone dans les 15 minutes qui suivent une vraie connexion faite ailleurs : ce
   téléphone passe alors la revérification.
 - Le délai de 7 jours suppose que le ménage horaire tourne.
+- Aucune purge n'efface encore `music_orders` et `music_subscriptions` au bout des 10 ans.
