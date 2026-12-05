@@ -1099,7 +1099,7 @@
   },
   "src/lib/web-route.ts": {
     "unicorn/prefer-string-replace-all": {
-      "count": 2
+      "count": 1
     }
   },
   "src/ui/GroupAvatar.tsx": {
