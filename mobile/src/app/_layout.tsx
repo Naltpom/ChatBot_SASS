@@ -82,29 +82,29 @@ function Gate() {
     // Seulement là où le Drive compte (lib/nav-logic.ts, même règle que le site) : jamais sur Réglages, Aide, Partage.
     if (!ready || !me || noAccount || closed || storageState !== 'missing' || !drivePromptHere(segments as readonly string[])) return
     laterAt().then(t => { if (Date.now() - t > 86_400_000) router.push(storageHref()) })
-  }, [ready, me, storageState, noAccount, segments.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me, storageState, noAccount, segments.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps -- segments suivi par son chemin : un changement de paramètres seul ne relance pas l'effet ; closed suit me (une réouverture relit la session) ; router stable
   // Lien d'invitation ouvert avant la connexion : on y revient une fois connecté et inscrit.
   useEffect(() => {
     if (!ready || !me || !onboarded || closed || segments[0] === 'join') return
     AsyncStorage.getItem('cm.pending-join').then(t => { if (t) router.push({ pathname: '/join', params: { t } }) }).catch(() => {})
-  }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps -- me suivi par son id : une relecture de la session ne relance pas l'effet ; segments et closed lus sans relancer (ni changement de page ni réouverture) ; router stable
   // Juste après une connexion : proposer l'empreinte (une fois ; « Plus tard » = pas avant 30 jours).
   useEffect(() => {
     if (!ready || !me || !onboarded || closed) return
     const id = me.id, twofa = !!me.twofa_enabled
     const t = setTimeout(() => offerPasskey(id, () => router.push({ pathname: '/settings/security', params: { passkey: '1' } }), twofa), 1200)
     return () => clearTimeout(t)
-  }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps -- me suivi par son id : une relecture de la session ne relance pas l'effet ; closed lu sans relancer (une réouverture ne relance pas l'effet) ; router stable
   // Changement d'icône : si le téléphone a relancé l'app, on revient sur la page où l'on était (Réglages).
   useEffect(() => {
     if (!ready || !me || !onboarded || closed) return
     takeResume().then(path => { if (path) router.push(path as never) })
-  }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me?.id, onboarded]) // eslint-disable-line react-hooks/exhaustive-deps -- me suivi par son id : une relecture de la session ne relance pas l'effet ; closed lu sans relancer (une réouverture ne relance pas l'effet) ; router stable
   // Vidéo partagée depuis la galerie : nouvelle publication avec ce fichier (une fois connecté).
   const shared = useSharedVideo()
   useEffect(() => {
     if (ready && me && !closed && shared.file && segments[0] !== 'new') router.push({ pathname: '/new', params: { shared: '1' } })
-  }, [ready, me, shared.file]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me, shared.file]) // eslint-disable-line react-hooks/exhaustive-deps -- relancé par la session (connexion, relecture) ou un nouveau fichier partagé, pas par un changement de page ; closed suit me (une réouverture relit la session) ; router stable
 
   // Aucun compte, ni à moi ni partagé avec moi : écran d'accueil (sauf pages utiles pour en connecter un).
   const empty = !!me && spaces.length > 0 && spaces.every(s => !(s.accounts || 0))
