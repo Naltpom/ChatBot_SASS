@@ -1,10 +1,11 @@
-"""Chain Maker : automatisations (règles), leurs versions, exécutions, étapes, objets produits et curseurs.
+"""Chain Maker : automatisations (règles), leurs versions, exécutions, étapes, objets produits, curseurs, webhooks
+entrants et secrets du tiroir.
 
 Une règle est rangée dans un tiroir (personne XOR organisation) ; ses exécutions recopient le tiroir pour compter
 celles du mois sans jointure. `event_id` n'a pas de clé étrangère : cm_events est purgée au bout de 8 jours.
 """
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, JSON,
-                        String, Text, UniqueConstraint)
+                        String, Text, UniqueConstraint, text)
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -111,4 +112,61 @@ class CmChainCursor(Base):
 
     source = Column(String(120), primary_key=True)
     cursor = Column(String(200), nullable=True)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class CmChainHook(Base):
+    """Webhook entrant d'une automatisation : le jeton n'est gardé que haché (sha256), le secret de signature chiffré
+    (crypto.encrypt_secret)."""
+    __tablename__ = "cm_chain_hooks"
+
+    id = Column(Integer, primary_key=True)
+    rule_id = Column(Integer, ForeignKey("cm_chain_rules.id", ondelete="CASCADE"), nullable=False, unique=True)
+    public_id = Column(String(32), nullable=False, unique=True)
+    token_hash = Column(String(64), nullable=False)
+    secret_enc = Column(Text, nullable=False)
+    mode = Column(String(10), nullable=False, default="token")              # token | signed
+    enabled = Column(Boolean, nullable=False, default=True)
+    rotated_at = Column(DateTime, nullable=True)
+    last_called_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class CmChainHookCall(Base):
+    """Journal des appels d'un webhook connu : ni jeton, ni secret, ni signature, ni corps. L'unicité de
+    (hook_id, nonce) refuse un identifiant d'événement rejoué ; un nonce nul ne se compare pas."""
+    __tablename__ = "cm_chain_hook_calls"
+    __table_args__ = (
+        UniqueConstraint("hook_id", "nonce", name="uq_cm_chain_hook_calls_hook_nonce"),
+        Index("ix_cm_chain_hook_calls_hook_at", "hook_id", "at"),
+        Index("ix_cm_chain_hook_calls_at", "at"),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    hook_id = Column(Integer, ForeignKey("cm_chain_hooks.id", ondelete="CASCADE"), nullable=False)
+    at = Column(DateTime, nullable=False, default=utcnow)
+    ip_hash = Column(String(64), nullable=True)
+    status = Column(Integer, nullable=False)
+    bytes = Column(Integer, nullable=False, default=0)
+    nonce = Column(String(100), nullable=True)
+    run_id = Column(BigInteger, ForeignKey("cm_chain_runs.id", ondelete="SET NULL"), nullable=True)
+
+
+class CmChainSecret(Base):
+    """Secret d'un tiroir (valeur chiffrée par crypto.encrypt_secret), désigné par son nom dans les étapes. Le nom est
+    unique par tiroir : deux index partiels, Postgres ne comparant pas les NULL."""
+    __tablename__ = "cm_chain_secrets"
+    __table_args__ = (
+        CheckConstraint("(owner_user_id IS NULL) <> (organization_id IS NULL)", name="ck_cm_chain_secrets_owner_xor_org"),
+        Index("uq_cm_chain_secrets_org_name", "organization_id", "name", unique=True,
+              postgresql_where=text("organization_id IS NOT NULL")),
+        Index("uq_cm_chain_secrets_owner_name", "owner_user_id", "name", unique=True,
+              postgresql_where=text("organization_id IS NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    name = Column(String(40), nullable=False)
+    value_enc = Column(Text, nullable=False)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

@@ -108,5 +108,6 @@ test('nom d’un groupe de briques, repli sur l’identifiant du fournisseur', (
   assert.equal(brickGroupLabel('community'), 'Community : commentaires et messages')
   assert.equal(brickGroupLabel('account'), 'Comptes : abonnés et connexion')
   assert.equal(brickGroupLabel('storage'), 'Stockage : Drive')
+  assert.equal(brickGroupLabel('webhook'), 'Webhooks : appels d’URL')
   assert.equal(brickGroupLabel('twitch'), 'twitch')
 })

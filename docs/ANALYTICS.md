@@ -58,6 +58,10 @@ Réglages PostHog conseillés : projet hébergé dans l'UE ; Project settings �
 
 ## Vie privée
 
+- Zones sensibles masquées : un élément qui porte `SENSITIVE_ATTRS` (`cm/src/analytics.ts` : classe `ph-no-capture`,
+  `data-ph-mask`, `data-clarity-mask="True"`) n'envoie à PostHog ni clic ni texte (lui et ses enfants), il est remplacé
+  par un bloc vide dans le film, et Clarity le masque ; posé sur le bloc du jeton et du secret d'un webhook montrés une
+  fois et sur le champ de valeur d'un secret de Chain Maker.
 - Sans accord : mesure d'audience anonyme sans rien écrire sur l'appareil (exemptée de consentement selon la CNIL quand elle
   reste anonyme et limitée à la mesure) ; pas de film, pas de Clarity.
 - La page Confidentialité (texte dans `/admin/legal`) doit citer PostHog (UE) et Microsoft Clarity, les finalités (mesure

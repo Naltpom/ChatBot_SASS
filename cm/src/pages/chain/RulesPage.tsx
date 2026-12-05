@@ -1,4 +1,5 @@
-// Chain Maker (/chain) : les automatisations de la personne, activables d'ici ; liste vide : les modèles utilisables.
+// Chain Maker (/chain) : les automatisations de la personne, activables d'ici ; liste vide : les modèles utilisables ;
+// secrets du tiroir en bas de page.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getChainCatalog, getRules, reactivateRule, setRuleEnabled } from '../../api/chain'
@@ -9,6 +10,7 @@ import { Empty, Icon, Msg, Skeleton } from '../../components/ui'
 import { useLoad } from '../../session'
 import { t } from '../../i18n'
 import RuleCard from './RuleCard'
+import SecretsPanel from './SecretsPanel'
 import { offeredTemplates, replaceRule, templateHref } from './rules-logic'
 
 const loadAll = () => Promise.all([getRules(), getChainCatalog()]).then(([rules, catalog]) => ({ rules, catalog }))
@@ -80,6 +82,7 @@ export default function RulesPage() {
           ))}
         </div>
       )}
+      {data && <SecretsPanel />}
     </>
   )
 }

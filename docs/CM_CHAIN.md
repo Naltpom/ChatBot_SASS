@@ -61,12 +61,14 @@ Toutes les fonctions d'exécution sont des coroutines.
 | condition | `evaluate(ctx, params) -> bool` |
 | action | `run(ctx, params) -> Outcome` ; `dry_run(ctx, params) -> Outcome` décrit ce que `run` ferait, sans rien écrire ni envoyer |
 
-- `ctx` : `RunContext(db, tenant, owner, rule_id, run_id, depth=0, vars={}, dry=False)`. `tenant` est le tiroir
-  (`cm_tenant.Tenant`), `owner` la personne à qui l'automatisation appartient, `depth` le nombre d'automatisations
-  enchaînées avant celle-ci, `vars` les variables du déclencheur et des étapes déjà jouées, `dry` vrai pendant un
-  essai.
-- `Outcome(status, reason=None, output={}, produced=())` : `status` parmi `ok`, `skipped`, `failed`, `waiting`
-  (`ValueError` sinon) ; `output` porte les sorties déclarées ; `produced` les objets créés, `(type, id)`.
+- `ctx` : `RunContext(db, tenant, owner, rule_id, run_id, depth=0, vars={}, dry=False, deadline=None, again=None)`.
+  `tenant` est le tiroir (`cm_tenant.Tenant`), `owner` la personne à qui l'automatisation appartient, `depth` le
+  nombre d'automatisations enchaînées avant celle-ci, `vars` les variables du déclencheur et des étapes déjà jouées,
+  `dry` vrai pendant un essai, `deadline` l'échéance du budget du tick (`time.monotonic()` ; déjà passée pour un
+  webhook reçu, None en essai), `again` l'état rendu par l'action rejouée (voir « Attente et reprise »).
+- `Outcome(status, reason=None, output={}, produced=(), again=None)` : `status` parmi `ok`, `skipped`, `failed`,
+  `waiting` (`ValueError` sinon) ; `output` porte les sorties déclarées ; `produced` les objets créés, `(type, id)` ;
+  `again`, avec `waiting`, l'état à rendre à l'action quand elle sera rejouée.
 - Raisons nommées (`cm_bricks.Reason`) : `already_present`, `removed`, `access_removed`, `not_found`, `no_post`,
   `no_target`, `not_draft`, `nothing_to_schedule`, `schedule_passed`, `not_failed`, `already_retried`,
   `no_free_slot`, `options_missing`, `options_refused`, `cannot_publish`, `target_refused`, `invalid`,
@@ -285,7 +287,8 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
 
 ## 4. Appel sortant signé
 
-`await safe_fetch.signed_post(url, body, secret, *, timestamped=True, delivery=None, ip=None, max_chars=2000)` :
+`await safe_fetch.signed_post(url, body, secret, *, timestamped=True, delivery=None, ip=None, max_chars=2000, headers=None,
+max_bytes=None)` :
 
 - `https://` seulement, IP publique résolue puis épinglée (SNI conservé), ou `ip` fournie et vérifiée publique ;
 - aucune redirection (`RedirectRefused`), 10 s au total ; `FetchError` sinon ;
@@ -293,12 +296,16 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
   essais), `X-Chapote-Signature: sha256=HMAC-SHA256(secret, "<ts>." + corps)` ;
 - corps seul (`timestamped=False`) : `X-Chapote-Signature: sha256=HMAC-SHA256(secret, corps)` ;
 - sans secret, aucune signature ;
+- `headers` : en-têtes ajoutés tels quels (ex. `X-Chapote-Chain-Depth`, `Authorization`) ; ceux nommés `Host`,
+  `Content-Type`, `Content-Length`, `Transfer-Encoding`, `X-Chapote-Timestamp`, `X-Chapote-Signature` ou `X-Chapote-Delivery` (casse indifférente) sont
+  ignorés, jamais remplacés ; sans `headers`, seuls les en-têtes ci-dessus partent ;
+- `max_bytes` : réponse lue en flux, arrêtée à `max_bytes` octets ; texte et JSON ne portent que sur ce début ;
 - rend `SignedResponse(status, text coupé à max_chars, is_json, data)`.
 
 ## 5. Moteur
 
 Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `cm_chain_runner.py` (exécution),
-`services/bricks/chain.py` (horloge, conditions générales, blocs de contrôle, notifications).
+`services/bricks/chain.py` (horloge, webhook reçu, conditions générales, blocs de contrôle, notifications).
 
 ### Tick
 
@@ -313,7 +320,8 @@ Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `c
 4. Événements : fenêtre glissante d'`occurred_at`, relue à partir de `LAG` (10 min) avant la borne du tick précédent
    (curseur `events`), car un événement peut être validé après un plus récent ; seules les clés d'un déclencheur
    actif ou d'une attente sont lues. Lots de `BATCH` (500), budget `BUDGET` (40 s) ; budget atteint, le tick suivant
-   reprend juste après le dernier événement lu (curseur `events:after`).
+   reprend juste après le dernier événement lu (curseur `events:after`). Une action à effet `external` qui
+   commencerait après l'échéance du budget attend le tick suivant (« Attente et reprise »).
 5. Reprise des exécutions en attente : événement attendu trouvé dans les lots, ou `resume_at` passé.
 
 ### Exécution unique et garde-fous
@@ -359,13 +367,27 @@ cours. Une sous-étape (`then`, `else`, `steps`) peut citer les sorties de son b
 `{"truncated": true}`). Une variable `datetime` rendue par une brique `chain` est en ISO UTC avec « Z »
 (`2026-07-14T20:00:00Z`).
 
+Webhook reçu (déclencheur `chain.hook.received`) : ses paramètres `text_vars`, `number_vars` et `url_vars`
+déclarent les variables `hook.<nom>` (types `text`, `number`, `url`), citées comme les autres (`{{hook.titre}}`) dans
+les conditions et les étapes. À l'enregistrement, une variable `hook.<nom>` non déclarée est refusée (422
+`unknown_variable`), comme une variable d'un type que le paramètre n'accepte pas (422 `variable_type`). À
+l'exécution, leurs valeurs viennent de `data.vars` de l'événement, déclarées seulement, et sont gardées dans
+`ctx.vars["hook"]` ; relues de l'événement à la reprise (de `run.vars` si ses données ont été coupées) et pendant
+l'essai.
+
 ### Attente et reprise
 
 - Une brique qui rend `Outcome("waiting", output={"until": <ISO>})` met l'exécution en `waiting`, `resume_at` = `until`.
+- Avec `again` (`Outcome("waiting", …, again={…})`), la reprise rejoue l'action au lieu de passer à la suivante :
+  `ctx.again` lui rend cet état, et sa ligne du journal est mise à jour (`attempts` + 1) au lieu d'une nouvelle.
+- Pendant un tick, une action à effet `external` qui commencerait après l'échéance du budget n'est pas jouée :
+  l'exécution passe `waiting`, `resume_at` = maintenant, et l'action est rejouée à la reprise (au tick suivant), avec
+  son état `again` s'il y en avait un. Dans une boucle, les éléments restants partent à la reprise.
 - `resume_on` garde le chemin du bloc qui attend (`[2]`, `[1, "then", 0]`, `[0, "steps", <élément>, 1]`), le numéro
   de la dernière étape du journal, les listes des boucles, l'événement déclencheur et, pour `chain.flow.wait_event`,
-  l'attente : `{"key", "since", "subjects"}`. Seules les listes des boucles et les données de l'événement sont
-  bornées à 20 000 caractères ; le chemin, le numéro et l'attente jamais.
+  l'attente : `{"key", "since", "subjects"}`, ou pour une action à rejouer son état `again`. Seules les listes des
+  boucles et les données de l'événement sont bornées à 20 000 caractères ; le chemin, le numéro, l'attente et
+  `again` jamais.
 - Reprise : définition de la version qui a commencé (`rule_version`), variables du déclencheur relues par son `run`
   (une cible « toujours en échec » se lit après l'attente ; données de l'événement coupées : celles gardées dans
   `run.vars`), puis le bloc qui suit celui qui attendait.
@@ -386,6 +408,7 @@ l'exécution).
 | `chain.clock.at` | déclencheur `Clock` | `at` (`AAAA-MM-JJTHH:MM`) | une fois ; sortie `at` |
 | `chain.clock.daily` | déclencheur `Clock` | `time` | chaque jour |
 | `chain.clock.weekly` | déclencheur `Clock` | `days` (`mon` … `sun`), `time` | jours choisis |
+| `chain.hook.received` | déclencheur `Hook` | `text_vars`, `number_vars`, `url_vars` : noms des variables `hook.<nom>` (`^[a-z][a-z0-9_]{0,39}$`, 20 au plus sur les trois listes ensemble, chacun déclaré une fois ; sinon 422 `type` ou `max_length`, le dépassement refusé sur la liste qui fait passer au-delà de 20) | événement `chain.hook.received` dont `data.rule_id` est la règle (`data` : `rule_id`, `hook_id`, `vars`, et `at`, l'instant de réception en ISO) ; sorties `hook.id`, `received_at` (`data.at`, sinon l'instant de l'exécution) |
 | `chain.time.window` | condition | `start`, `end`, `days` | maintenant dans la plage (elle peut passer minuit) |
 | `chain.runs.daily_max` | condition | `max` | moins de `max` exécutions jouées aujourd'hui (`running`, `waiting`, `succeeded`, `failed`) |
 | `chain.value.compare` | condition | `value`, `op` (`=`, `!=`, `>`, `>=`, `<`, `<=`), `than` | seuil d'un chiffre |
@@ -469,3 +492,7 @@ automatisation ou d'une exécution. Les dates des réponses (`created_at`, `star
   `unknown_variable`, `to_fill`, `brick_unavailable`, `brick_outdated`… ; 403 `chain_forbidden` aussi pour une
   écriture ou un essai quand le rôle de la personne dans le tiroir n'est pas admin.
 - Routine : mêmes données par `/routine/automations` (docs/CM_ROUTINES.md, « Automatisations (routine) »).
+
+## 7. Webhooks entrants, appels sortants et secrets
+
+Voir [CM_CHAIN_HOOKS.md](CM_CHAIN_HOOKS.md).

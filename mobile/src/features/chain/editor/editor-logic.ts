@@ -115,7 +115,7 @@ export function checkDraft(draft: Draft, catalog: Catalog, activating: boolean):
     const brick = catalog.bricks.find(b => b.key === block.key)
     if (!brick) continue
     const errors = validateParams(brick.params, block.params ?? {},
-      { choices: catalog.choices, vars: blockVariables(def, catalog, path), activating })
+      { choices: catalog.choices, vars: blockVariables(def, catalog, path), activating, key: block.key })
     if (errors.length) fields[pathKey(path)] = errors
   }
   return {

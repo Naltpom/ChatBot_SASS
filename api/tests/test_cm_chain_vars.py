@@ -189,3 +189,57 @@ def test_dates_are_utc_iso_with_z():
     assert iso(datetime(2026, 7, 14, 22, tzinfo=timezone.utc)) == "2026-07-14T22:00:00Z"
     assert iso(None) is None
     assert parse_iso("2026-07-14T20:00:05Z") == datetime(2026, 7, 14, 20, 0, 5)
+
+
+CALL = next(b for b in cm_bricks.catalog() if b.key == "webhook.url.call")
+HOOK_DEFINITION_BRICKS = {b.key: b for b in cm_bricks.catalog() if b.key in ("chain.hook.received", CALL.key)}
+HOOK_KNOWN = {"hook.titre": "text", "hook.vues": "number", "trigger.hook.id": "integer"}
+
+
+def _call_refused(params: dict) -> dict:
+    with pytest.raises(HTTPException) as e:
+        check_params(CALL, params, HOOK_KNOWN, activating=False, path="steps.1.params")
+    return e.value.detail
+
+
+@pytest.mark.parametrize("fields", ["texte", 12, ["{{hook.titre}}"], "Titre : {{hook.titre}}"])
+def test_object_param_must_be_an_object(fields):
+    detail = _call_refused({"url": "https://a.example.test/x", "fields": fields})
+    assert (detail["code"], detail["path"]) == ("type", "steps.1.params.fields")
+
+
+def test_object_param_leaves_cite_known_variables_of_any_type():
+    fields = {"titre": "{{hook.titre}}", "n": "{{hook.vues}}", "liste": [{"id": "n° {{trigger.hook.id}}"}], "x": 3}
+    check_params(CALL, {"url": "https://a.example.test/x", "fields": fields}, HOOK_KNOWN, activating=True,
+                 path="steps.1.params")
+    check_params(CALL, {"url": "https://a.example.test/x", "fields": "{{hook.titre}}"}, HOOK_KNOWN, activating=True,
+                 path="steps.1.params")
+    detail = _call_refused({"url": "https://a.example.test/x", "fields": {"a": {"b": ["{{hook.absent}}"]}}})
+    assert (detail["code"], detail["path"]) == ("unknown_variable", "steps.1.params.fields")
+    assert detail["message"] == "Variable inconnue dans fields : {{hook.absent}}."
+
+
+@pytest.mark.parametrize("param", ["sign_secret", "auth_secret"])
+def test_secret_names_never_take_a_variable(param):
+    detail = _call_refused({"url": "https://a.example.test/x", param: "{{hook.titre}}"})
+    assert (detail["code"], detail["path"]) == ("variable_type", f"steps.1.params.{param}")
+
+
+def _hook_definition(url):
+    return {"trigger": {"key": "chain.hook.received", "version": 1, "params": {"text_vars": ["chemin", "hote"]}},
+            "steps": [{"key": CALL.key, "version": 1, "params": {"url": url}}]}
+
+
+@pytest.mark.parametrize("url", ["{{hook.hote}}", "https://{{hook.hote}}/x", "https://a{{hook.hote}}.test/x",
+                                 "https://a.example.test:{{hook.hote}}/x", "{{hook.hote}}://a.example.test/x",
+                                 "https:/{{hook.hote}}", "https://user@{{hook.hote}}/x"])
+def test_templated_scheme_host_or_port_is_refused_even_as_draft(url):
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition(_hook_definition(url), HOOK_DEFINITION_BRICKS, activating=False)
+    assert (e.value.status_code, e.value.detail["code"], e.value.detail["path"]) == (422, "type", "steps.1.params.url")
+
+
+@pytest.mark.parametrize("url", ["https://a.example.test/{{hook.chemin}}", "https://a.example.test?q={{hook.chemin}}",
+                                 "HTTPS://a.example.test#{{hook.chemin}}", "https://a.example.test:443/x"])
+def test_templated_path_or_query_is_accepted(url):
+    cm_chain.check_definition(_hook_definition(url), HOOK_DEFINITION_BRICKS, activating=True)
