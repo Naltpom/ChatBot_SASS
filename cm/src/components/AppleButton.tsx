@@ -73,9 +73,16 @@ export default function AppleButton({ clientId, onResult, signup = false }:
     if (!request || !auth || busy) return
     const req = request
     setRequest(null); setErr(''); setBusy(true)
-    auth.init(appleInitConfig(clientId, window.location.origin, req))
-    // Sans attente depuis le clic : Safari bloque une fenêtre ouverte plus tard.
-    auth.signIn()
+    // Sans attente depuis le clic : Safari bloque une fenêtre ouverte plus tard. Une exception levée ici passe par la
+    // même suite que les refus, sinon le bouton resterait désactivé sans message.
+    let pending: Promise<unknown>
+    try {
+      auth.init(appleInitConfig(clientId, window.location.origin, req))
+      pending = auth.signIn()
+    } catch (e) {
+      pending = Promise.reject(e)
+    }
+    pending
       .then(async response => {
         const cred = readAppleResponse(response, req.state)
         if (!cred) throw new Error(t('Réponse d’Apple inattendue : réessayez.'))
