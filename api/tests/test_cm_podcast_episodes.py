@@ -1,7 +1,8 @@
 """Épisode d'une cible « podcast » : un seul par cible (relance, redémarrage, envoi rejoué), textes repris des options
 ou du post, préparation interrompue re-préparée, émission déconnectée ou épisode retiré pendant la préparation, émission
-d'un autre tiroir ; nature « audio » (MP3 gardé tel quel, refusée par les autres plateformes) ; épisodes hors
-publication : création refusée, existants modifiables et retirables. Vraie base jetable, vrai ffmpeg."""
+d'un autre tiroir ; nature « audio » (MP3 ou M4A gardé tel quel, son trop court refusé, refusée par les autres
+plateformes) ; épisodes hors publication : création refusée, existants modifiables et retirables. Vraie base jetable,
+vrai ffmpeg."""
 import asyncio
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
+from src.i18n import tr
 from src.main import app
 from src.models.cm import CmPost, CmTarget, InstagramAccount
 from src.models.cm_podcast import CmPodcastEpisode, CmPodcastShow
@@ -26,6 +28,7 @@ from src.services import cm_jobs
 from src.services import cm_podcast as pod
 from src.services import cm_podcast_stats as stats
 from src.services import cm_service as cm
+from src.services.platforms import podcast as podcast_adapter
 
 SERVICE = "svc-podcast-episodes-token"
 APPLE_UA = "AppleCoreMedia/1.0.0.21E236 (iPhone; U; CPU OS 17_4 like Mac OS X; fr_fr)"
@@ -80,12 +83,14 @@ def _client(user: int | None = None, *, token: str | None = None, ua: str | None
 
 
 def _media(tmp: Path, name: str, *, seconds=3, video=False) -> bytes:
-    """Son de test : sinusoïde (et image noire pour une vidéo), généré par ffmpeg."""
+    """Son de test : sinusoïde (et image noire pour une vidéo), généré par ffmpeg ; AAC pour un nom en .m4a."""
     out = tmp / name
     cmd = ["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}"]
     if video:
         cmd += ["-f", "lavfi", "-i", f"color=c=black:s=320x240:d={seconds}", "-c:v", "libx264", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-shortest"]
+    elif name.endswith(".m4a"):
+        cmd += ["-c:a", "aac", "-b:a", "128k"]
     else:
         cmd += ["-c:a", "libmp3lame", "-b:a", "128k"]
     subprocess.run(cmd + [str(out)], check=True)
@@ -438,6 +443,49 @@ async def test_audio_post_publishes_mp3_episode_unchanged(env, tmp_path):
     ch = ET.fromstring((await _client(ua="Podcast Feed Validator").get("/podcast/contes-d-automne.xml")).content)
     enc = ch.find("channel/item/enclosure")
     assert enc.get("type") == "audio/mpeg" and int(enc.get("length")) == Path(row.audio_path).stat().st_size
+
+
+@needs_ffmpeg
+async def test_audio_post_publishes_m4a_episode_unchanged(env, tmp_path):
+    db, _started = env
+    owner = await _user(db, "owner@t.dev")
+    await _client(owner).post("/api/cm/podcasts", json=SHOW)
+    data = _media(tmp_path, "a.m4a", seconds=4)
+    ep = await _publish(db, _client(token=SERVICE), data, "a.m4a")
+    await pod.prepare_audio(db, ep["id"])
+    t = await db.get(CmTarget, ep["target_id"])
+    await cm_jobs.follow_target(db, t)
+    await db.refresh(t)
+    [row] = await _episodes(db)
+    post = await db.get(CmPost, t.post_id)
+    await db.refresh(post)
+    assert post.media_path.endswith(".m4a") and post.mime_type == "audio/x-m4a"
+    assert t.status == "PUBLISHED" and row.audio_mime == "audio/x-m4a" and row.audio_path.endswith(".m4a")
+    assert _audio_md5(row.audio_path) == _audio_md5(str(tmp_path / "a.m4a"))
+    ch = ET.fromstring((await _client(ua="Podcast Feed Validator").get("/podcast/contes-d-automne.xml")).content)
+    enc = ch.find("channel/item/enclosure")
+    assert enc.get("type") == "audio/x-m4a" and enc.get("url").endswith(f"/podcast/contes-d-automne/{row.guid}.m4a")
+    assert int(enc.get("length")) == Path(row.audio_path).stat().st_size == row.audio_size
+
+
+@needs_ffmpeg
+async def test_audio_post_shorter_than_an_episode_refused(env, tmp_path, monkeypatch):
+    db, started = env
+    owner = await _user(db, "owner@t.dev")
+    sid = (await _client(owner).post("/api/cm/podcasts", json=SHOW)).json()["id"]
+    monkeypatch.setattr(podcast_adapter, "MIN_DURATION_SEC", 5)
+    svc = _client(token=SERVICE)
+    data = _media(tmp_path, "a.mp3", seconds=3)
+    r = await svc.post("/api/cm/posts", json={"title": "Épisode", "kind": "audio", "file_name": "a.mp3",
+                                              "video_size": len(data),
+                                              "targets": [{"platform": "podcast", "account_id": sid}]})
+    pid = r.json()["post_id"]
+    for i in range(r.json()["part_count"]):
+        await svc.put(f"/api/cm/posts/{pid}/parts/{i}", content=data[i * cm.PART_SIZE:(i + 1) * cm.PART_SIZE])
+    r = await svc.post(f"/api/cm/posts/{pid}/submit")
+    assert r.status_code == 400 and r.json()["detail"] == "Podcast : son trop court pour un épisode.", r.text
+    assert tr("Podcast : son trop court pour un épisode.", "en") == "Podcast: audio too short for an episode."
+    assert started == [] and (await db.execute(select(CmPodcastEpisode))).scalars().all() == []
 
 
 @needs_ffmpeg

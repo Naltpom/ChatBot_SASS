@@ -3,10 +3,10 @@
 Une app installée ne connaît que les plateformes de sa version : celle qui ne dit pas lesquelles
 (`X-Chapote-App: cm-mobile` sans `X-Chapote-Platforms`) ne reçoit que celles d'ORIGINAL, pour ne jamais tomber sur une
 plateforme inconnue (comptes, publications et cibles, vidéos, chiffres, planning, groupes, partage, notifications).
-Avec l'en-tête : sa liste (noms séparés par des virgules), limitée au registre ; un en-tête vide vaut un en-tête
-absent. Le site, les routines (jeton de service) et les autres clients : tout le registre. Un téléphone garde la liste
-annoncée à l'enregistrement de ses notifications (CmMobileDevice.platforms, services/cm_push.py). À retirer quand la
-version minimale de l'app envoie X-Chapote-Platforms.
+Avec l'en-tête : sa liste (noms séparés par des virgules), limitée au registre ; un en-tête vide, ou sans aucun nom
+du registre, vaut un en-tête absent. Le site, les routines (jeton de service) et les autres clients : tout le registre.
+Un téléphone garde la liste annoncée à l'enregistrement de ses notifications (CmMobileDevice.platforms,
+services/cm_push.py). À retirer quand la version minimale de l'app envoie X-Chapote-Platforms.
 
 `capture` est appelé une fois par requête (dépendance routers/cm.capture_clients des routeurs cm) ; les routes
 lisent ensuite `hidden()`.
@@ -28,12 +28,9 @@ Row = TypeVar("Row")
 
 def announced(headers: Mapping[str, str]) -> Optional[str]:
     """Plateformes annoncées par X-Chapote-Platforms, limitées au registre (« tiktok,podcast ») ; None sans l'en-tête
-    ou avec un en-tête vide (ce que garde un téléphone pour ses notifications : CmMobileDevice.platforms)."""
-    raw = (headers.get("x-chapote-platforms") or "").strip()
-    if not raw:
-        return None
-    named = {p.strip().lower() for p in raw.split(",")}
-    return ",".join(n for n in platforms.NAMES if n in named)
+    ou sans aucun nom du registre (ce que garde un téléphone pour ses notifications : CmMobileDevice.platforms)."""
+    named = {p.strip().lower() for p in (headers.get("x-chapote-platforms") or "").split(",")}
+    return ",".join(n for n in platforms.NAMES if n in named) or None
 
 
 def knows(announced_: Optional[str], platform: str) -> bool:

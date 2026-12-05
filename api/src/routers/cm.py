@@ -107,6 +107,7 @@ from src.services import gdrive_service as gd
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.platforms import PlatformName
+from src.services.platforms import podcast as podcast_adapter
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services import threads_service as th
@@ -2748,6 +2749,8 @@ async def update_post(post_id: int, body: PostPatch, request: Request = None, db
     `references` : valeurs des références de la publication (fusion ; null efface)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     targets = await _editable_post(db, tenant, post)
+    if not cm_clients.targets(targets):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
     if body.ref is None and body.archive is None and body.rights is None and body.rights_note is None \
             and body.references is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
@@ -2976,6 +2979,8 @@ async def _check_file(db: AsyncSession, post: CmPost, path: str, size: int, kind
         mime = pod.kept_mime(info)
         if mime is None:
             await _reject(db, post, "Son refusé : MP3 ou M4A attendu.")
+        if info["duration"] < podcast_adapter.MIN_DURATION_SEC:
+            await _reject(db, post, "Podcast : son trop court pour un épisode.")
         return mime, info["duration"]
     if kind == POST_KIND_STORY:
         with open(path, "rb") as f:
@@ -3127,7 +3132,7 @@ async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: As
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")
     existing = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
     visible = [t for t in existing if cm_access.account_allowed(tenant, t.platform, t.account_id)]
-    if not visible:                    # publication d'un groupe auquel ce membre n'a pas accès
+    if not cm_clients.targets(visible):    # groupe sans accès, ou plateformes que le client ne connaît pas
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
     # Compléter une publication : il faut pouvoir publier sur au moins un de ses comptes (pas seulement la voir).
     if not any(cm_access.can_edit_account(tenant, t.platform, t.account_id) for t in visible):

@@ -8,8 +8,8 @@ Gestion (session du site, ou jeton de service des routines : `Authorization: Bea
   POST   /api/cm/podcasts                              créer une émission (connexion du compte, dans mon tiroir)
   DELETE /api/cm/podcast/accounts/{id}                 déconnecter (cibles à venir annulées, flux toujours servi)
   POST   /api/cm/podcast/accounts/{id}/reconnect       reconnecter une émission déconnectée
-  GET    /api/cm/podcasts/stats                        écoutes de toutes mes émissions (page Stats → Podcasts)
-  GET    /api/cm/podcasts/{id}                         une émission et ses épisodes
+  GET    /api/cm/podcasts/stats                        écoutes de toutes mes émissions
+  GET    /api/cm/podcasts/{id}                         une émission et ses épisodes (`can_edit`, `can_manage`)
   PATCH  /api/cm/podcasts/{id}                         modifier (dont `listings` : adresses sur les plateformes) ;
                                                        propriétaire seulement
   DELETE /api/cm/podcasts/{id}                         déconnecter puis supprimer les données (propriétaire)
@@ -212,7 +212,7 @@ async def create_show(body: ShowIn, db: AsyncSession = Depends(get_db), user: Us
 @router.get("/podcasts/stats")
 async def all_stats(org_id: Optional[int] = Query(None), days: int = Query(30, ge=7, le=365),
                     db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Écoutes de toutes les émissions visibles (page Stats → Podcasts)."""
+    """Écoutes de toutes les émissions visibles."""
     tenant = await _tenant(db, user, org_id)
     shows = await pod.visible_shows(db, tenant)
     out = []
@@ -239,7 +239,8 @@ async def get_show(show_id: int, db: AsyncSession = Depends(get_db), user: User 
     counts = await _counts(db, [show.id])
     return {**pod.show_out(show, counts[show.id], cm_access.space_of(show, user.id)),
             "episodes": [pod.episode_out(show, e, now) for e in eps],
-            "can_edit": cm_access.can_edit_account(tenant, pod.PLATFORM, show.id)}
+            "can_edit": cm_access.can_edit_account(tenant, pod.PLATFORM, show.id),
+            "can_manage": cm_access.owns_account(tenant, pod.PLATFORM, show, user)}
 
 
 @router.patch("/podcasts/{show_id}")

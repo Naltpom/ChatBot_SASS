@@ -10,7 +10,8 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
@@ -343,3 +344,52 @@ async def test_preparation_finished_after_withdrawal_writes_nothing(env, tmp_pat
     await db.refresh(ep)
     assert ep.deleted_at is not None and (ep.audio_path, ep.audio_state) == (None, "processing")
     assert list(pod.show_dir(show["id"]).iterdir()) == []
+
+
+async def _erase_elsewhere(pg_engine, show_id: int) -> None:
+    """Suppression de l'émission par une autre requête (autre connexion) : lignes et dossier effacés."""
+    async with AsyncSession(pg_engine) as other:
+        await other.execute(text("DELETE FROM cm_podcast_shows WHERE id = :id"), {"id": show_id})
+        await other.commit()
+    pod.remove_files(show_id, [])
+
+
+async def test_show_erased_before_encoding_recreates_no_folder(env, pg_engine, tmp_path, monkeypatch):
+    db, started, _launched = env
+    owner = await _user(db, "owner@t.dev")
+    show = await _show(owner)
+    t = await _target(db, (await _post(_client(token=SERVICE), _video(tmp_path, "v.mp4"), [_podcast()]))["id"])
+    await cm_jobs.dispatch_target(db, t.id)
+    ep = (await _episodes(db))[-1]
+    probe = pod.probe_audio
+    erased: list[bool] = []
+
+    async def erased_meanwhile(path):
+        info = await probe(path)
+        if not erased:
+            erased.append(True)
+            await _erase_elsewhere(pg_engine, show["id"])
+        return info
+
+    monkeypatch.setattr(pod, "probe_audio", erased_meanwhile)
+    await pod.prepare_audio(db, ep.id)
+    assert not pod._show_path(show["id"]).exists()
+    assert (await db.execute(select(CmPodcastEpisode.id).where(CmPodcastEpisode.id == ep.id))).first() is None
+
+
+async def test_show_erased_during_failed_encoding_commits_nothing(env, pg_engine, tmp_path, monkeypatch):
+    db, started, _launched = env
+    owner = await _user(db, "owner@t.dev")
+    show = await _show(owner)
+    t = await _target(db, (await _post(_client(token=SERVICE), _video(tmp_path, "v.mp4"), [_podcast()]))["id"])
+    await cm_jobs.dispatch_target(db, t.id)
+    ep = (await _episodes(db))[-1]
+
+    async def erased_then_broken(src, dest, show_, ep_):
+        await _erase_elsewhere(pg_engine, show_.id)
+        raise pod.PodcastError("ffmpeg : encodage impossible.")
+
+    monkeypatch.setattr(pod, "encode_mp3", erased_then_broken)
+    out = await pod.prepare_audio(db, ep.id)
+    assert out.audio_state == "processing"
+    assert (await db.execute(select(CmPodcastEpisode.id).where(CmPodcastEpisode.id == ep.id))).first() is None

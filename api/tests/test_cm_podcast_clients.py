@@ -240,6 +240,8 @@ async def test_empty_platforms_header_is_like_no_header():
     assert cm_clients.hidden_for({**old, "x-chapote-platforms": "  "}) == {"podcast"}
     assert cm_clients.hidden_for({**old, "x-chapote-platforms": ALL}) == frozenset()
     assert cm_clients.announced({"x-chapote-platforms": " "}) is None
+    assert cm_clients.announced({"x-chapote-platforms": "inconnu, autre"}) is None
+    assert cm_clients.hidden_for({**old, "x-chapote-platforms": "inconnu"}) == {"podcast"}
     assert cm_clients.announced({"x-chapote-platforms": "Podcast, instagram, inconnu"}) == "instagram,podcast"
 
 
@@ -330,3 +332,47 @@ async def test_push_of_podcast_target_only_to_apps_that_know_podcast(env, tmp_pa
     assert msgs[0]["body"] == "Le roi grenouille : dans le flux du podcast"
     bell = (await db.execute(select(CmNotification).where(CmNotification.kind == "published"))).scalars().all()
     assert [n.title for n in bell] == ["Épisode publié"]
+
+
+async def test_old_mobile_cannot_write_a_podcast_only_post(env, tmp_path):
+    db, started, _launched = env
+    s = await _setup(db, started, tmp_path)
+    old = _client(s["owner"], app_name="cm-mobile")
+    for pid in s["posts"]:
+        r = await old.patch(f"/api/cm/posts/{pid}", json={"ref": f"contes/khm-{pid}"})
+        assert r.status_code == 404 and r.json()["detail"] == "Publication introuvable", r.text
+        r = await old.post(f"/api/cm/posts/{pid}/targets", json={"targets": [{"platform": "instagram",
+                                                                               "account_id": s["ig"]}]})
+        assert r.status_code == 404 and r.json()["detail"] == "Publication introuvable", r.text
+        targets = (await db.execute(select(CmTarget.platform).where(CmTarget.post_id == pid))).scalars().all()
+        assert targets == ["podcast"]
+        r = await _client(s["owner"]).patch(f"/api/cm/posts/{pid}", json={"ref": f"contes/khm-{pid}"})
+        assert r.status_code == 200, r.text
+
+
+async def test_old_mobile_invitation_counts_known_accounts_only(env, tmp_path):
+    db, started, _launched = env
+    s = await _setup(db, started, tmp_path)
+    member = await _user(db, "member@t.dev")
+    r = await _client(s["owner"]).post(f"/api/cm/groups/{s['group']}/shares",
+                                       json={"email": "member@t.dev", "role": "editor"})
+    assert r.status_code in (200, 201), r.text
+    old = (await _client(member, app_name="cm-mobile").get("/api/cm/invitations")).json()
+    site = (await _client(member).get("/api/cm/invitations")).json()
+    assert [i["accounts"] for i in old] == [1] and [i["accounts"] for i in site] == [2]
+
+
+async def test_old_mobile_assistant_status_hides_podcast(env, tmp_path, monkeypatch):
+    db, started, _launched = env
+    s = await _setup(db, started, tmp_path)
+    monkeypatch.setattr(settings, "CM_MCP_ENABLED", True)
+    monkeypatch.setattr(settings, "CM_ASSISTANT_TOKEN_KEY", "k" * 48)
+    monkeypatch.setattr(settings, "CM_ASSISTANT_BOT_KEY", "pk_assistant_podcast_000000000")
+    old = _client(s["owner"], app_name="cm-mobile")
+    r = await old.get("/api/cm/assistant/status")
+    assert r.status_code == 200 and [a["platform"] for a in r.json()["accounts"]] == ["instagram"], r.text
+    site = (await _client(s["owner"]).get("/api/cm/assistant/status")).json()
+    assert [a["platform"] for a in site["accounts"]] == ["instagram", "podcast"]
+    r = await old.put(f"/api/cm/assistant/accounts/podcast/{s['show']}/permissions",
+                      json={"stats": True, "planning": True, "captions": True})
+    assert r.status_code == 404

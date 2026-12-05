@@ -510,7 +510,7 @@ async def my_invitations(db: AsyncSession = Depends(get_db), user: User = Depend
     out = []
     for s, g in rows:
         by = await db.get(User, s.invited_by_user_id) if s.invited_by_user_id else None
-        n = len(await cm_access._group_accounts(db, g.id))
+        n = len(cm_clients.accounts(await cm_access._group_accounts(db, g.id)))
         out.append({**cm_share.share_out(s), "group_name": g.name, "group_color": g.color, "accounts": n,
                     "org_id": cm_access.space_of(g, user.id),
                     "owner": await cm_share.owner_name(db, g.owner_user_id),

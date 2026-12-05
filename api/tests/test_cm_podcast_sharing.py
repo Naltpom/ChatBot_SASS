@@ -147,7 +147,7 @@ async def test_show_in_shared_group_visible_and_publishable_by_editor(env, tmp_p
     c = _client(editor)
     assert await _podcast_ids(c, drawer) == ({show["id"]}, {show["id"]})
     r = await c.get(f"/api/cm/podcasts/{show['id']}")
-    assert r.status_code == 200 and r.json()["can_edit"] is True
+    assert r.status_code == 200 and (r.json()["can_edit"], r.json()["can_manage"]) == (True, False)
     out = await _post(c, _video(tmp_path, "v.mp4"), [{"platform": "podcast", "account_id": show["id"]}], org_id=drawer)
     t = (await db.execute(select(CmTarget).where(CmTarget.post_id == out["id"]))).scalar_one()
     assert (t.platform, t.account_id) == ("podcast", show["id"])
@@ -170,9 +170,11 @@ async def test_show_settings_are_for_the_owner_only(env):
         assert r.status_code == 403 and "propriétaire" in r.json()["detail"], change
     assert (await c.put(f"/api/cm/podcasts/{show['id']}/image", content=_image())).status_code == 403
     assert (await c.delete(f"/api/cm/podcasts/{show['id']}")).status_code == 403
+    assert (await c.get(f"/api/cm/podcasts/{show['id']}")).json()["can_manage"] is False
     site = _client(owner)
     got = (await site.get(f"/api/cm/podcasts/{show['id']}")).json()
     assert (got["owner_email"], got["slug"], got["title"]) == (SHOW["owner_email"], "contes-d-automne", SHOW["title"])
+    assert (got["can_edit"], got["can_manage"]) == (True, True)
     r = await site.patch(f"/api/cm/podcasts/{show['id']}", json={"owner_email": "contes@chapote.test", "slug": "contes"})
     assert r.status_code == 200 and (r.json()["owner_email"], r.json()["slug"]) == ("contes@chapote.test", "contes")
     assert (await site.put(f"/api/cm/podcasts/{show['id']}/image", content=_image())).status_code == 200
@@ -198,7 +200,7 @@ async def test_viewer_cannot_publish_or_edit(env, tmp_path):
     c = _client(viewer)
     assert await _podcast_ids(c, drawer) == ({show["id"]}, {show["id"]})
     r = await c.get(f"/api/cm/podcasts/{show['id']}")
-    assert r.status_code == 200 and r.json()["can_edit"] is False
+    assert r.status_code == 200 and (r.json()["can_edit"], r.json()["can_manage"]) == (False, False)
     assert (await c.patch(f"/api/cm/podcasts/{show['id']}", json={"description": "x"})).status_code == 403
     assert (await c.put(f"/api/cm/podcasts/{show['id']}/image", content=_image())).status_code == 403
     eid = await _episode(db, show["id"], audio_state=AUDIO_ERROR)

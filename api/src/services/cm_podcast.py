@@ -710,12 +710,17 @@ async def prepare_audio(db: AsyncSession, episode_id: int) -> CmPodcastEpisode:
         return ep
     show = await db.get(CmPodcastShow, ep.show_id)
     await _take_slot(db, ep)
-    src_path, drop, direct, tmp = None, False, False, None
+    src_path, drop, direct, tmp, failure = None, False, False, None, None
     try:
         ep.updated_at = utcnow()                   # début réel de la préparation (voir stale)
         await db.commit()
         src_path, drop, direct = await _source_file(db, ep)
         info = await probe_audio(src_path)
+        if await _withdrawn(db, episode_id):
+            # Émission supprimée entre-temps : son dossier, déjà effacé, n'est pas recréé.
+            if drop:
+                unlink(src_path)
+            return ep
         folder = show_dir(show.id)
         kept = kept_mime(info) if direct else None
         ext = AUDIO_EXT.get(kept or "audio/mpeg", "mp3")
@@ -746,16 +751,22 @@ async def prepare_audio(db: AsyncSession, episode_id: int) -> CmPodcastEpisode:
             if src_path == ep.upload_path:
                 ep.upload_path = None
     except PodcastError as e:
-        ep.audio_state, ep.audio_error = AUDIO_ERROR, e.message
+        failure = e.message
         if drop and not direct:
             unlink(src_path)
     except Exception:      # jamais d'épisode bloqué en « processing »
         logger.exception("podcast : préparation de l'épisode %s", episode_id)
-        ep.audio_state, ep.audio_error = AUDIO_ERROR, "Préparation du son impossible. Relancez-la."
+        failure = "Préparation du son impossible. Relancez-la."
     finally:
         _SLOTS.release()
         if tmp is not None:
             unlink(str(tmp))                       # déjà renommé si tout s'est bien passé
+    if failure is not None:
+        # Une ligne effacée entre-temps (émission supprimée) ferait échouer le commit de l'erreur.
+        with db.no_autoflush:
+            if await _withdrawn(db, episode_id):
+                return ep
+        ep.audio_state, ep.audio_error = AUDIO_ERROR, failure
     ep.updated_at = utcnow()
     await db.commit()
     return ep

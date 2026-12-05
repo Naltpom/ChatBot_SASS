@@ -940,8 +940,9 @@ publication, comme un Reel naît d'une cible Instagram.
   `podcast:guid` = UUID v5 de l'adresse du flux (stable). Image : `PUT /podcasts/{id}/image` (octets bruts, JPEG ou PNG
   carré de 1 400 à 3 000 px, 8 Mo ; transparence posée sur du blanc, RVB). Réglages : `PATCH /podcasts/{id}` (mêmes
   champs, + `listings: {spotify|apple|deezer|amazon|youtube|podcastindex: "https://…" | null}` = adresse de
-  l'émission sur la plateforme une fois acceptée), `GET /podcasts`, `GET /podcasts/{id}` (+ `episodes`, `can_edit`).
-  Réglages et image : **propriétaire seulement** (403 pour un membre d'un groupe partagé, même « Peut publier »).
+  l'émission sur la plateforme une fois acceptée), `GET /podcasts`, `GET /podcasts/{id}` (+ `episodes` ; `can_edit` :
+  publier, modifier ou retirer les épisodes ; `can_manage` : réglages, image, suppression). Réglages, image et
+  suppression : **propriétaire seulement** (403 pour un membre d'un groupe partagé, même « Peut publier »).
   - Dans `GET /accounts` : `platform: "podcast"`, slug `podcast:@<slug>`, `status`, `can_publish` ; dans les groupes
     et le partage comme tout compte (`POST /groups` `{accounts: [{platform: "podcast", account_id}]}`) : un membre du
     groupe la voit, « Peut publier » publie dessus et modifie ou retire ses épisodes (pas les réglages de l'émission),

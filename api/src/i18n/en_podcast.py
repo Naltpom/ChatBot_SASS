@@ -101,6 +101,7 @@ EN = {
     "Podcast : « explicit » vaut true, false ou null.": "Podcast: “explicit” must be true, false or null.",
     "Podcast : format non pris en charge (MP4, MOV ou WebM).": "Podcast: unsupported format (MP4, MOV or WebM).",
     "Podcast : vidéo trop courte pour un épisode.": "Podcast: video too short for an episode.",
+    "Podcast : son trop court pour un épisode.": "Podcast: audio too short for an episode.",
     "Un podcast n'a pas de commentaires : rien à lire ni à répondre dans Chapote.":
         "A podcast has no comments: nothing to read or answer in Chapote.",
 }
