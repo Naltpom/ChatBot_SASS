@@ -31,6 +31,8 @@ HOOK_RECEIVED = "chain.hook.received"
 HOOK_VARS = {"text_vars": "text", "number_vars": "number", "url_vars": "url"}
 HOOK_VAR_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 HOOK_VARS_MAX = 20
+URL_CALL = "webhook.url.call"
+_ORIGIN_RE = re.compile(r"https://([^/?#]*)", re.IGNORECASE)
 
 
 def local(at: datetime) -> datetime:
@@ -93,12 +95,23 @@ def _bad_hook_param(params: dict) -> Optional[str]:
     return None
 
 
+def _templated_origin(url: Any) -> bool:
+    """Adresse dont le schéma, l'hôte ou le port viendrait d'une variable : seuls chemin et requête en acceptent."""
+    if not isinstance(url, str) or not VAR_RE.search(url):
+        return False
+    origin = _ORIGIN_RE.match(url.strip())
+    return origin is None or VAR_RE.search(origin.group(1)) is not None
+
+
 def bad_param(key: str, params: dict) -> Optional[str]:
     """Nom du premier paramètre mal formé : heure (`HH:MM`) ou date d'une brique d'horloge ou de plage horaire,
     variables de `chain.hook.received` (nom hors HOOK_VAR_RE, déclaré deux fois, plus de HOOK_VARS_MAX en tout :
-    la liste qui fait dépasser) ; sinon None. Une heure ou une date en `{{…}}` ou à compléter n'est pas vérifiée ici."""
+    la liste qui fait dépasser), adresse de `webhook.url.call` avec un `{{…}}` avant son chemin ; sinon None. Une
+    heure ou une date en `{{…}}` ou à compléter n'est pas vérifiée ici."""
     if key == HOOK_RECEIVED:
         return _bad_hook_param(params)
+    if key == URL_CALL:
+        return "url" if _templated_origin(params.get("url")) else None
     checks = [(name, _hm) for name in TIMES.get(key, ())]
     if key == "chain.clock.at":
         checks.append(("at", _date))

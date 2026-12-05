@@ -14,8 +14,9 @@ from fastapi import HTTPException
 
 from chain_helpers import block, make_rule, make_user, runs_of, steps_of, use_bricks
 from src.models.cm_chain import CmChainSecret
-from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_chain_secrets, cm_chain_trial, cm_events
-from src.services import cm_tenant, crypto, safe_fetch
+from src.core.time import utcnow
+from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_chain_secrets, cm_chain_trial, cm_chain_vars
+from src.services import cm_events, cm_tenant, crypto, safe_fetch
 from src.services.bricks import webhook
 from src.services.cm_bricks_check import check, check_template
 
@@ -56,9 +57,8 @@ def test_public_https_url_is_accepted(url):
     assert webhook.url_refusal(url) is None
 
 
-def test_attempts_fit_in_thirty_seconds_and_brick_passes_registry():
-    assert webhook.ATTEMPTS == 3 and webhook.BACKOFF_S == (1, 2)
-    assert webhook.ATTEMPTS * webhook.ATTEMPT_S + sum(webhook.BACKOFF_S) < 30 and webhook.TOTAL_S < 30
+def test_one_attempt_per_pass_and_brick_passes_registry():
+    assert webhook.ATTEMPTS == 3 and webhook.BACKOFF_S == (1, 2) and webhook.ATTEMPT_S <= 8
     assert check(CALL) == [] and CALL.effect == "external" and CALL.cost.units == {"http_out": 1}
 
 
@@ -79,7 +79,6 @@ class Recipient:
         self.requests: list[httpx.Request] = []
         self.responses = list(responses) or [httpx.Response(200, text="ok")]
         self.resolved: list[str] = []
-        self.pauses: list[float] = []
         real_client, real_sleep = httpx.AsyncClient, asyncio.sleep
 
         async def handler(request):
@@ -93,15 +92,9 @@ class Recipient:
             self.resolved.append(url)
             return PUBLIC_IP
 
-        async def sleep(delay, *a, **k):
-            if delay:
-                self.pauses.append(delay)
-            return await real_sleep(0)
-
         monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
                             lambda *a, **k: real_client(*a, transport=httpx.MockTransport(handler), **k))
         monkeypatch.setattr(safe_fetch, "resolve_public_ip", resolve)
-        monkeypatch.setattr(webhook.asyncio, "sleep", sleep)
 
     def bodies(self) -> list[dict]:
         return [json.loads(r.content) for r in self.requests]
@@ -120,17 +113,33 @@ def _params(**extra):
     return {"url": URL, "fields": {"titre": "Live"}, "sign_secret": "partenaire", "auth_secret": "acces", **extra}
 
 
+async def _passes(ctx, params) -> list:
+    """Passages de l'étape jusqu'à son issue, chaque reprise avec l'état `again` du précédent, comme le moteur."""
+    outs = []
+    while len(outs) < webhook.ATTEMPTS + 1:
+        outs.append(await CALL.run(ctx, params))
+        ctx.again = outs[-1].again
+        if outs[-1].status != "waiting":
+            break
+    return outs
+
+
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_signed_call_retried_on_5xx_with_the_same_delivery(ctx, monkeypatch):
     rcpt = Recipient(monkeypatch, httpx.Response(503), httpx.Response(503), httpx.Response(200, json={"ok": True}))
-    out = await CALL.run(ctx, _params())
-    assert out.status == "ok" and out.reason is None and out.output["status"] == 200
-    assert len(rcpt.requests) == 3 and rcpt.pauses == [1, 2] and rcpt.resolved == [URL]
+    first, second, out = await _passes(ctx, _params())
+    assert (first.status, first.reason, first.output["status"]) == ("waiting", "http_failed:503", 503)
+    assert first.again == {"delivery": first.output["delivery"], "attempts": 1} and second.again["attempts"] == 2
+    waits = [cm_chain_vars.parse_iso(o.output["until"]) - utcnow() for o in (first, second)]
+    assert 0 < waits[0].total_seconds() <= 1 < waits[1].total_seconds() <= 2
+    assert out.status == "ok" and out.reason is None and out.output["status"] == 200 and out.again is None
+    assert len(rcpt.requests) == 3 and rcpt.resolved == [URL] * 3
     deliveries = {r.headers["x-chapote-delivery"] for r in rcpt.requests}
     assert deliveries == {out.output["delivery"]}
     for r in rcpt.requests:
         assert r.url.host == PUBLIC_IP and r.headers["host"] == "partner.example.test"
+        assert r.extensions["sni_hostname"] == "partner.example.test"
         ts = r.headers["x-chapote-timestamp"]
         expected = hmac.new(SIGN.encode(), ts.encode() + b"." + r.content, hashlib.sha256).hexdigest()
         assert r.headers["x-chapote-signature"] == f"sha256={expected}"
@@ -148,8 +157,9 @@ async def test_signed_call_retried_on_5xx_with_the_same_delivery(ctx, monkeypatc
 ])
 async def test_final_failure_reasons(ctx, monkeypatch, answer, reason, sends):
     rcpt = Recipient(monkeypatch, answer)
-    out = await CALL.run(ctx, _params())
-    assert (out.status, out.reason, len(rcpt.requests)) == ("failed", reason, sends)
+    outs = await _passes(ctx, _params())
+    out = outs[-1]
+    assert (out.status, out.reason, len(rcpt.requests), len(outs)) == ("failed", reason, sends, sends)
     assert out.output["delivery"]
 
 
@@ -160,7 +170,7 @@ async def test_unreachable_host_is_retried_three_times(ctx, monkeypatch):
         raise httpx.ConnectError("refusé", request=request)
 
     rcpt = Recipient(monkeypatch, down)
-    out = await CALL.run(ctx, _params())
+    out = (await _passes(ctx, _params()))[-1]
     assert (out.status, out.reason, len(rcpt.requests)) == ("failed", "http_failed:unreachable", 3)
 
 
@@ -173,17 +183,35 @@ async def test_timeout_is_retried_then_fails(ctx, monkeypatch):
 
     monkeypatch.setattr(webhook, "ATTEMPT_S", 0.05)
     rcpt = Recipient(monkeypatch, slow)
-    out = await CALL.run(ctx, _params())
-    assert (out.status, out.reason, len(rcpt.requests)) == ("failed", "http_failed:timeout", 3)
+    outs = await _passes(ctx, _params())
+    assert [o.reason for o in outs] == ["http_failed:timeout"] * 3 and len(rcpt.requests) == 3
+    assert outs[-1].status == "failed"
 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_total_budget_stops_the_retries(ctx, monkeypatch):
-    monkeypatch.setattr(webhook, "TOTAL_S", 0.5)
-    rcpt = Recipient(monkeypatch, httpx.Response(500))
+async def test_slow_resolution_counts_in_the_attempt_deadline(ctx, monkeypatch):
+    async def slow_503(request, sleep):
+        await sleep(0.2)
+        return httpx.Response(503)
+
+    rcpt = Recipient(monkeypatch, slow_503)
+
+    async def slow_resolve(url):
+        await asyncio.sleep(0.2)
+        return PUBLIC_IP
+
+    monkeypatch.setattr(safe_fetch, "resolve_public_ip", slow_resolve)
+    monkeypatch.setattr(webhook, "ATTEMPT_S", 0.3)
+    loop = asyncio.get_running_loop()
+    started = loop.time()
     out = await CALL.run(ctx, _params())
-    assert (out.reason, len(rcpt.requests), rcpt.pauses) == ("http_failed:500", 1, [])
+    assert loop.time() - started < 0.35 and len(rcpt.requests) == 1
+    assert (out.status, out.reason, out.output["status"]) == ("waiting", "http_failed:timeout", None)
+
+    monkeypatch.setattr(webhook, "ATTEMPT_S", 0.15)
+    out = await CALL.run(ctx, _params())
+    assert (out.status, out.reason, len(rcpt.requests)) == ("waiting", "http_failed:timeout", 1)
 
 
 @pytest.mark.real_db
@@ -229,7 +257,7 @@ async def test_send_errors_are_told_apart_by_their_class(ctx, monkeypatch, error
         raise error("délai dépassé, hôte injoignable")
 
     monkeypatch.setattr(safe_fetch, "signed_post", fail)
-    out = await CALL.run(ctx, _params())
+    out = (await _passes(ctx, _params()))[-1]
     assert (out.status, out.reason, len(tries)) == ("failed", reason, sends)
 
 
@@ -250,6 +278,15 @@ async def test_body_too_large_is_not_sent(ctx, monkeypatch):
     rcpt = Recipient(monkeypatch)
     out = await CALL.run(ctx, _params(fields={"texte": "x" * webhook.BODY_MAX}))
     assert (out.status, out.reason, rcpt.requests) == ("failed", "http_failed:too_large", [])
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+async def test_body_not_strict_json_is_not_sent(ctx, monkeypatch, value):
+    rcpt = Recipient(monkeypatch)
+    out = await CALL.run(ctx, _params(fields={"vues": value}))
+    assert (out.status, out.reason, rcpt.requests, rcpt.resolved) == ("failed", "http_failed:invalid_body", [], [])
 
 
 @pytest.mark.real_db
@@ -327,3 +364,44 @@ async def test_trial_makes_no_call(pg_session, registry, monkeypatch):
     (step,) = result["examples"][0]["steps"]
     assert step["key"] == webhook.KEY and step["status"] == "ok"
     assert rcpt.requests == [] and rcpt.resolved == [] and await runs_of(pg_session) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_secret_across_the_cut_is_masked_before_cutting(ctx, monkeypatch):
+    Recipient(monkeypatch, httpx.Response(200, text="a" * (webhook.RESPONSE_MAX - 5) + SIGN + "b" * 100))
+    out = await CALL.run(ctx, _params())
+    assert out.output["response"] == ("a" * (webhook.RESPONSE_MAX - 5) + "***bb")
+    assert len(out.output["response"]) == webhook.RESPONSE_MAX
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_secret_echoed_as_json_is_masked(ctx, monkeypatch):
+    odd = 'cle"avec/barre\\fin'
+    await cm_chain_secrets.put(ctx.db, ctx.tenant, "bizarre", odd)
+    escaped = json.dumps(odd)[1:-1]
+    echo = f'{{"a":"{escaped}","b":"{escaped.replace("/", chr(92) + "/")}","c":"{odd}"}}'
+    Recipient(monkeypatch, httpx.Response(200, text=echo))
+    out = await CALL.run(ctx, _params(sign_secret="bizarre"))
+    assert out.output["response"] == '{"a":"***","b":"***","c":"***"}'
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_huge_response_is_read_in_part_and_never_leaks_a_secret_start(ctx, monkeypatch):
+    served = []
+
+    async def body():
+        chunk = (SIGN * 2200).encode()
+        for _ in range(10 * 1024 * 1024 // len(chunk) + 1):
+            served.append(len(chunk))
+            yield chunk
+
+    async def huge(request, sleep):
+        return httpx.Response(200, content=body())
+
+    Recipient(monkeypatch, huge)
+    out = await CALL.run(ctx, _params())
+    assert out.status == "ok" and out.output["response"] == "***"
+    assert sum(served) < 1024 * 1024

@@ -7,7 +7,7 @@ import re
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from src.core.time import utcnow
@@ -16,10 +16,13 @@ from src.services import cm_chain, crypto
 from src.services.cm_chain_vars import invalid, iso
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+VALUE_MIN = 8
 VALUE_MAX = 4096
 SECRETS_MAX = 50
+# pg_advisory_xact_lock(classe, id du tiroir) : ajouts d'un tiroir un à la fois (« cSec », organisation ou personne).
+_LOCK_ORG, _LOCK_OWNER = 0x63536563, 0x63536564
 NAME_MESSAGE = "Nom : une lettre minuscule puis lettres minuscules, chiffres ou _, 40 caractères au plus."
-VALUE_MESSAGE = f"Valeur obligatoire : caractères ASCII imprimables, {VALUE_MAX} au plus."
+VALUE_MESSAGE = f"Valeur obligatoire : caractères ASCII imprimables, de {VALUE_MIN} à {VALUE_MAX}."
 
 
 def secret_not_found() -> HTTPException:
@@ -35,10 +38,10 @@ def _name(name: Any) -> str:
 def _value(value: Any) -> str:
     """Valeur gardée sans les blancs des bords. ASCII imprimable seulement : elle peut partir dans un en-tête HTTP
     (`Authorization: Bearer …`)."""
-    text = value.strip() if isinstance(value, str) else ""
-    if not text or len(text) > VALUE_MAX or not (text.isascii() and text.isprintable()):
+    clean = value.strip() if isinstance(value, str) else ""
+    if not VALUE_MIN <= len(clean) <= VALUE_MAX or not (clean.isascii() and clean.isprintable()):
         raise invalid("secret_value", VALUE_MESSAGE, "value")
-    return text
+    return clean
 
 
 async def _row(db, tenant, name: str) -> Optional[CmChainSecret]:
@@ -52,10 +55,13 @@ async def list_names(db, tenant) -> list[CmChainSecret]:
 
 
 async def put(db, tenant, name: Any, value: Any) -> CmChainSecret:
-    """Ajoute le secret `name` du tiroir, ou remplace sa valeur ; SECRETS_MAX par tiroir (422 `secrets_max`)."""
+    """Ajoute le secret `name` du tiroir, ou remplace sa valeur ; SECRETS_MAX par tiroir (422 `secrets_max`), comptés
+    sous le verrou du tiroir."""
     cm_chain.writable(tenant)
     name, encrypted = _name(name), crypto.encrypt_secret(_value(value))
+    lock = (_LOCK_ORG, tenant.org_id) if tenant.org_id else (_LOCK_OWNER, tenant.owner_user_id)
     for _ in range(2):
+        await db.execute(text("SELECT pg_advisory_xact_lock(:k, :id)"), {"k": lock[0], "id": lock[1]})
         row = await _row(db, tenant, name)
         if row is not None:
             row.value_enc, row.updated_at = encrypted, utcnow()
