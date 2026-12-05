@@ -2,7 +2,8 @@
 
 Contrat pour brancher un module (Twitch, podcasts…) sur Chain Maker sans toucher Chain. Code :
 `api/src/services/cm_bricks.py` (registre), `cm_bricks_check.py` (contrôle), `services/bricks/` (déclarations),
-`cm_events.py` (bus), `safe_fetch.signed_post` (appel sortant signé).
+`cm_events.py` (bus), `safe_fetch.signed_post` (appel sortant signé), `safe_fetch.download` (fichier distant,
+[CM_CHAIN_HOOKS.md](CM_CHAIN_HOOKS.md) §2).
 
 ## 1. Briques
 

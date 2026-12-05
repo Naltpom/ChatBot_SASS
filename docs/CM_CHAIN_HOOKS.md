@@ -138,6 +138,37 @@ masqués comme toute clé qui nomme un secret, et aucune valeur de secret n'y fi
 Modèle `webhook.notify_on_publish` (« Prévenir une autre application ») : quand une publication est en ligne
 (`content.target.published`), envoyer titre, plateforme, compte et lien ; l'adresse est à compléter.
 
+### Téléchargement d'un fichier distant : safe_fetch.download
+
+`await safe_fetch.download(url, dest, max_bytes, accept, *, timeout=300, connect_timeout=10, read_timeout=30)` :
+
+- refus avant toute connexion (`UrlRefused`) : schéma autre que `https://` (`scheme`), identifiant dans l'URL
+  (`credentials`), URL sans hôte, port invalide ou port 0 (`url`), `localhost`, IP littérale non publique, lien local,
+  `169.254.169.254` et IPv4 non publique embarquée dans une IPv6 (`not_public`, classe `NotPublic`) ; tout autre port
+  est permis, comme pour `signed_post` ; un nom dont une adresse résolue n'est pas publique est refusé de même, avant
+  la connexion, qui se fait ensuite sur l'IP validée (SNI et `Host` conservés) ; nom sans adresse : `HostNotFound`
+  (`unresolvable`) ;
+- `accept` : suite de types admis (une chaîne seule : `TypeError`), un élément qui finit par `/` est un préfixe
+  (`"video/"`), sinon un type exact (`"application/pdf"`), comparé au `Content-Type` sans ses paramètres, casse
+  indifférente ; type absent ou hors liste : `ResponseRefused` (`content_type`), avant toute écriture ;
+- réponse 3xx : `RedirectRefused` (`redirect`), corps non lu ; statut autre que 200 : `HttpError` (`http_<code>`,
+  `status`) ;
+- `Content-Encoding` présent et autre que `identity` (`gzip`, `br`, enchaînés…) : `ResponseRefused`
+  (`content_encoding`), avant toute écriture ; le corps est lu brut, sans décodage ;
+- `Content-Length` au-delà de `max_bytes` : `ResponseRefused` (`too_large`) avant le corps ; corps qui dépasse
+  `max_bytes` en flux : lecture arrêtée, même raison ;
+- `timeout` borne tout le téléchargement, `connect_timeout` et `read_timeout` chaque connexion et chaque lecture :
+  `FetchTimeout` (`timeout`) ; connexion, TLS ou protocole en échec : `Unreachable` (`unreachable`) ;
+- écrit dans un fichier temporaire du dossier de `dest` (droits 0600), synchronisé sur le disque puis renommé
+  atomiquement en `dest` au succès ; création, écriture ou renommage impossible (dossier absent, droits, disque plein) :
+  `FetchError` (`disk`) ; en cas d'erreur ou d'annulation, aucun fichier temporaire ne reste et un `dest` existant
+  est intact ;
+- rend `Downloaded(size, content_type)`.
+
+Toute `FetchError` porte `reason`, code court et stable (ci-dessus, `error` par défaut), et `retryable` : vrai pour
+`timeout`, `unreachable`, `http_5xx`, `http_408`, `http_429`, `unresolvable` sur un échec DNS temporaire
+(`EAI_AGAIN`) et `disk` sur un disque plein (`ENOSPC`), faux sinon.
+
 ## 3. Secrets du tiroir
 
 Valeurs que les étapes désignent par leur nom (`sign_secret`, `auth_secret`). Table `cm_chain_secrets` : nom unique
