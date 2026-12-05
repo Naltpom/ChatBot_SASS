@@ -1,5 +1,6 @@
-// Règles de l'en-tête et de la barre du bas, sans React (testées : nav-logic.test.ts ; mêmes règles que cm/src/nav.ts).
-import { APPS, homeApp, openingApp, showPortal, type AppId, type AppsConfig, type AppsPrefs, type HomeMode } from '../core/apps.ts'
+// Règles de l'en-tête et de la barre du bas, sans React (testées : nav-logic.test.ts ; mêmes règles que cm/src/nav.ts
+// et cm/src/home-nav.ts).
+import { APPS, homeApp, openingApp, showPortal, type AppId, type AppsConfig, type AppsPrefs } from '../core/apps.ts'
 
 /** Ce qui attend, par ligne de la feuille « Moi » ; `news` : nouveautés de « Quoi de neuf » pas encore vues. */
 export interface Waiting { invitations: number; reconnect: number; drafts: number; news: number }
@@ -63,21 +64,32 @@ const BARS: Record<'content' | 'community' | 'clip', BarEntry[]> = {
  *  Community sans les commentaires dans l'app, et Chain, qui s'ouvre en écran poussé : la barre de Content. */
 export function appBar(app: AppId, opts: { assistant: boolean; comments: boolean }): BarEntry[] {
   const bar = app === 'clip' ? BARS.clip : app === 'community' && opts.comments ? BARS.community : BARS.content
-  return opts.assistant ? [...bar, ASSISTANT] : [...bar]
+  return (opts.assistant ? [...bar, ASSISTANT] : bar).map(e => ({ ...e }))
 }
 
-/** Onglets de la barre du bas selon le mode de la maison. Community seul : Boîte, Messages et Mot-clé à la place
- *  des onglets de Content ; sans les commentaires dans l'app, c'est la barre de Content. `assistant` : l'assistant
- *  remplace la Bibliothèque dans la barre. */
-export function visibleTabs(mode: HomeMode, opts: { comments: boolean; assistant: boolean }): Record<TabName, boolean> {
-  const community = mode === 'community' && opts.comments
-  const content = !community
-  return {
-    index: content, stats: content, publish: content, drafts: false, clip: false,
-    comments: mode === 'both' && opts.comments,
-    inbox: community, messages: community, keyword: community,
-    assistant: content && opts.assistant, library: content && !opts.assistant,
-  }
+/** `/comments` affiche la Boîte : son entrée est celle de la Boîte. */
+const SAME_ENTRY: Partial<Record<string, TabName>> = { comments: 'inbox' }
+
+const ongletOf = (href: string): string | undefined => /[?&]onglet=([^&#]*)/.exec(href)?.[1]
+
+/** Adresse de l'entrée active pour la route affichée : les rubriques de Clip, même route, se distinguent par
+ *  `?onglet=` (absent ou inconnu : la première). null sur une route hors de la barre (Bibliothèque). */
+export function activeHref(bar: readonly BarEntry[], name: string, params?: object | null): string | null {
+  const same = bar.filter(e => e.name === (SAME_ENTRY[name] ?? name))
+  if (!same.length) return null
+  const onglet = (params as { onglet?: unknown } | null | undefined)?.onglet
+  return (same.find(e => ongletOf(e.href) === onglet) ?? same[0]).href
+}
+
+/** Onglets du groupe (tabs) qu'une adresse peut ouvrir : ceux des barres des apps disponibles, la Boîte par
+ *  `/comments`, Planning (route d'arrivée) et la Bibliothèque. Les autres sont masqués par `href: null`, et
+ *  expo-router renvoie alors leur adresse à Planning ; l'app ouverte ne masque rien, la barre ne montre que la
+ *  sienne. */
+export function reachableTabs(apps: readonly AppId[], opts: { assistant: boolean; comments: boolean }): TabName[] {
+  const names = new Set<TabName>(['index', 'library'])
+  for (const id of apps) if (id !== 'chain') for (const e of appBar(id, opts)) names.add(e.name)
+  if (names.has('inbox')) names.add('comments')
+  return [...names]
 }
 
 /** Où s'ouvre une app de cm dans l'app mobile : un onglet de la maison, un écran, ou sa page du site. */

@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Apps de cm : lanceur, portail, Réglages › Apps, Chain Maker, onglets de Community seul.
+// Apps de cm : lanceur, portail, Réglages › Apps, Chain Maker, barres des apps.
 const EN: Record<string, string> = {
   '{app}, nouveau. {usage}': '{app}, new. {usage}',
   '{app}. Changer d’app': '{app}. Switch app',
@@ -10,7 +10,6 @@ const EN: Record<string, string> = {
   'Automatisations': 'Automations',
   'Bientôt': 'Coming soon',
   'Boîte': 'Inbox',
-  'Boîte, {n} non lus': 'Inbox, {n} unread',
   'Choisir à chaque ouverture': 'Choose on every launch',
   'Choisis l’app à ouvrir. Tu passes de l’une à l’autre avec l’icône en haut à gauche.': 'Choose the app to open. Switch between them with the icon at the top left.',
   'Commentaires, messages et mots-clés': 'Comments, messages and keywords',
@@ -27,5 +26,8 @@ const EN: Record<string, string> = {
   'Tes apps': 'Your apps',
   'Un déclencheur : une publication sort, un commentaire arrive, un compte est à reconnecter…': 'A trigger: a post goes live, a comment comes in, an account needs reconnecting…',
   'Une action : répondre, prévenir quelqu’un, programmer une publication…': 'An action: reply, notify someone, schedule a post…',
+  'Mots‑clés': 'Keywords',
+  '{onglet}, {n} non lus': '{onglet}, {n} unread',
+  '{onglet}, {n} à valider': '{onglet}, {n} to review',
 }
 export default EN

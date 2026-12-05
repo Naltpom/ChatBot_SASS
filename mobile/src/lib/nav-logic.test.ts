@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appBar, appTarget, avatarBadge, BADGE_KEYS, drivePromptHere, launchHome, launchNeutral, openingTarget, SCOPED_TABS, visibleTabs } from './nav-logic.ts'
-import { DEFAULT_APPS_PREFS, type AppsPrefs } from '../core/apps.ts'
+import {
+  activeHref, appBar, appTarget, avatarBadge, BADGE_KEYS, drivePromptHere, launchHome, launchNeutral, openingTarget, reachableTabs, SCOPED_TABS,
+} from './nav-logic.ts'
+import { DEFAULT_APPS_PREFS, launcherApps, type AppsPrefs } from '../core/apps.ts'
 
 test('pastille de l’avatar : seulement un point pour les nouveautés, jamais ce que la cloche montre déjà', () => {
   assert.deepEqual(avatarBadge({ invitations: 2, reconnect: 3, drafts: 7, news: 1 }), { kind: 'dot' })
@@ -61,28 +63,65 @@ test('barre de Clip : Nouveau · Projets · Réglages · Assistant, rubriques da
   assert.equal(appBar('clip', noWebView).some(e => e.name === 'library'), false)
 })
 
-test('barre : chaque appel rend une liste neuve', () => {
+test('Chain, écran poussé : la barre de Content', () => {
+  assert.deepEqual(appBar('chain', on), appBar('content', on))
+  assert.deepEqual(appBar('chain', noWebView), appBar('content', noWebView))
+})
+
+test('barre : chaque appel rend une liste et des entrées neuves', () => {
   const a = appBar('content', noWebView)
   a.push(a[0])
+  a[0].label = 'changé'
+  const b = appBar('content', on)
+  b[b.length - 1].href = '/ailleurs'
   assert.equal(appBar('content', noWebView).length, 4)
+  assert.equal(appBar('content', noWebView)[0].label, 'Planning')
+  assert.equal(appBar('community', on).at(-1)?.href, '/assistant')
+})
+
+test('entrée active : la route affichée, les rubriques de Clip par `?onglet=`, la Boîte pour /comments', () => {
+  const content = appBar('content', on)
+  assert.equal(activeHref(content, 'index'), '/')
+  assert.equal(activeHref(content, 'drafts', {}), '/drafts')
+  assert.equal(activeHref(content, 'assistant'), '/assistant')
+  assert.equal(activeHref(content, 'library'), null)
+  assert.equal(activeHref(content, 'inbox'), null)
+  const clip = appBar('clip', on)
+  assert.equal(activeHref(clip, 'clip'), '/clip')
+  assert.equal(activeHref(clip, 'clip', { onglet: 'nouveau' }), '/clip')
+  assert.equal(activeHref(clip, 'clip', { onglet: 'projets' }), '/clip?onglet=projets')
+  assert.equal(activeHref(clip, 'clip', { onglet: 'reglages' }), '/clip?onglet=reglages')
+  assert.equal(activeHref(clip, 'clip', { onglet: 'inconnu' }), '/clip')
+  const community = appBar('community', on)
+  assert.equal(activeHref(community, 'comments'), '/inbox')
+  assert.equal(activeHref(community, 'keyword'), '/keyword')
 })
 
 const MEMBER = { content: true, community: true, clip: false, chain: false }
 const ADMIN = { content: true, community: true, clip: true, chain: true }
 const prefs = (p: Partial<AppsPrefs>): AppsPrefs => ({ ...DEFAULT_APPS_PREFS, seen: [], ...p })
-const shownTabs = (r: Record<string, boolean>) => Object.keys(r).filter(k => r[k])
+const sorted = (names: string[]) => [...names].sort()
 
-test('barre du bas : la maison complète, Content seul, Community seul', () => {
-  const opts = { comments: true, assistant: true }
-  assert.deepEqual(shownTabs(visibleTabs('both', opts)), ['index', 'stats', 'publish', 'comments', 'assistant'])
-  assert.deepEqual(shownTabs(visibleTabs('both', { comments: true, assistant: false })), ['index', 'stats', 'publish', 'comments', 'library'])
-  assert.deepEqual(shownTabs(visibleTabs('content', opts)), ['index', 'stats', 'publish', 'assistant'])
-  assert.deepEqual(shownTabs(visibleTabs('community', opts)), ['inbox', 'messages', 'keyword'])
-  assert.deepEqual(shownTabs(visibleTabs('community', { comments: false, assistant: false })), ['index', 'stats', 'publish', 'library'])
+test('onglets joignables : ceux des apps disponibles, jamais masqués par l’app ouverte', () => {
+  assert.deepEqual(sorted(reachableTabs(launcherApps(MEMBER), on)),
+    sorted(['index', 'stats', 'publish', 'drafts', 'assistant', 'inbox', 'keyword', 'messages', 'comments', 'library']))
+  assert.deepEqual(sorted(reachableTabs(launcherApps(ADMIN), on)),
+    sorted(['index', 'stats', 'publish', 'drafts', 'assistant', 'inbox', 'keyword', 'messages', 'comments', 'library', 'clip']))
+  assert.equal(reachableTabs(launcherApps(ADMIN), noWebView).includes('assistant'), false)
+  assert.equal(reachableTabs(launcherApps(ADMIN), noWebView).includes('library'), true)
+  const community = { content: false, community: true, clip: false, chain: false }
+  assert.deepEqual(sorted(reachableTabs(launcherApps(community), on)),
+    sorted(['index', 'inbox', 'keyword', 'messages', 'comments', 'assistant', 'library']))
+  assert.deepEqual(sorted(reachableTabs(launcherApps(community), { assistant: false, comments: false })),
+    sorted(['index', 'stats', 'publish', 'drafts', 'library']))
+  const content = { content: true, community: false, clip: false, chain: false }
+  assert.deepEqual(sorted(reachableTabs(launcherApps(content), on)), sorted(['index', 'stats', 'publish', 'drafts', 'assistant', 'library']))
+  assert.equal(reachableTabs(launcherApps({ content: true, community: false, clip: false, chain: true }), on).includes('clip'), false)
 })
 
 test('ouvrir une app : onglets de Content, Community (Boîte) et Clip, écran Chain', () => {
   assert.deepEqual(appTarget('content', ADMIN), { tab: '/' })
+  assert.deepEqual(appTarget('content', MEMBER), { tab: '/' })
   assert.deepEqual(appTarget('community', ADMIN), { tab: '/inbox' })
   assert.deepEqual(appTarget('community', MEMBER), { tab: '/inbox' })
   assert.deepEqual(appTarget('community', { ...ADMIN, content: false }), { tab: '/inbox' })

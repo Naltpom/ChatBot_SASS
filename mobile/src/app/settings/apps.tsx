@@ -1,5 +1,5 @@
 // Réglages › Apps (mêmes choix que sur le site, enregistrés sur le compte) : l'app ouverte au lancement et le
-// portail des nouvelles apps. Seulement à partir de 2 espaces ; sinon retour aux Réglages.
+// portail des nouvelles apps. Seulement à partir de deux apps ; sinon retour aux Réglages.
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
