@@ -200,6 +200,11 @@ et formes libres (ci-dessous). Sous-titres et accroche toujours au-dessus.
 - **Montage par l'IA** : `montage.py` (5 images du moment, visages, transcription → Claude, modèle `model_montage`,
   Sonnet par défaut) ; `POST /jobs/{id}/clips/{cid}/montage` (bouton « Proposer un montage » de l'éditeur) et, avec
   `montage_auto` (réglage), chaque moment arrive déjà monté après la sélection. Coût relevé sous l'outil « montage ».
+  Un calque qui montre une personne est cadré sur son nez. La consigne cite la bande des sous-titres du moment
+  (`sub_bottom` − 12 % à `sub_bottom`) ; après les suivis, `montage.clear_faces` remonte, même taille, la place d'un
+  calque dont le visage touche cette bande ou passe sous 80 % ; s'il ne peut pas monter assez ou recouvrirait un
+  autre calque, elle propose un `sub_bottom` qui dégage les visages (posé sur le moment en montage automatique, rendu dans `composition.sub_bottom`
+  par la route).
 - **Éditeur** (`cm/src/protocut/Compose.tsx`) : zone prise réglée sur l'image source, place réglée sur l'aperçu 9:16
   (dessiné en direct comme le rendu), « Ajouter une zone » se trace sur l'image ; calques réordonnés par ↑/↓.
 - Le brouillon s'enregistre même incomplet ; « Créer les clips » refuse un cadrage « cible » sans cible ou « calques » sans calque.
