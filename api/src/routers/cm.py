@@ -78,7 +78,6 @@ from src.models.cm import (
     CmGroupAccount,
     CmGroupShare,
     CmPost,
-    CmSource,
     CmTarget,
     CmVideo,
     IgDeletionRequest,
@@ -88,7 +87,6 @@ from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_account_data
-from src.services import cm_features
 from src.services import memberships
 from src.services import cm_debug
 from src.services import cm_diffusion
@@ -105,15 +103,14 @@ from src.services import cm_clients
 from src.services import cm_oauth
 from src.services import cm_podcast as pod
 from src.services import cm_post_create
+from src.services import cm_post_ready
 from src.services import cm_posts
 from src.services.cm_post_files import _check_carousel, _check_file, _final_path, _reject
 from src.services.cm_posts import (
     CAROUSEL_MIN,
     MAX_TARGETS,
     _account_by_slug,  # noqa: F401  importé d'ici par routers/cm_references et routers/cm_predictions
-    _check_daily_posts,
-    _check_variant,
-    _plan_targets,
+    _plan_targets,  # noqa: F401  appelé par ce module depuis routers/cm_journeys
     _rights_refused,
 )
 from src.services import gdrive_service as gd
@@ -2366,53 +2363,24 @@ async def _targets_of(db: AsyncSession, post_ids: list[int]) -> dict[int, list[C
     return out
 
 
-async def _get_asset(db: AsyncSession, tenant: Tenant, asset_id: int) -> CmAsset:
-    row = (await db.execute(select(CmAsset, CmSource).join(CmSource, CmSource.id == CmAsset.source_id)
-                            .where(CmAsset.id == asset_id))).first()
-    if row is None or row[1].revoked_at is not None or not _same(row[1], tenant) \
-            or not cm_access.group_allowed(tenant, row[1].group_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo introuvable dans la bibliothèque.")
-    return row[0]
+async def _ready_out(db: AsyncSession, tenant: Tenant, user: User, post: CmPost, targets: list[CmTarget]) -> dict:
+    _, names = await _tenant_index(db, tenant)
+    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names, user.id)}
 
 
 async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset: CmAsset, title: str,
                              caption: str, planned: list, ref: Optional[str] = None, rights: Optional[dict] = None,
                              variant_of: Optional[int] = None, draft: bool = False) -> dict:
-    """Publication d'une vidéo de la bibliothèque : rien à envoyer, prête tout de suite. Le
-    fichier sera téléchargé depuis le Drive à l'heure de la 1re publication."""
-    await _check_daily_posts(db, tenant)
-    post = CmPost(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id, user_id=user.id,
-                  title=title, caption=caption or None, file_name=asset.name[:255], video_size=asset.size or 0,
-                  received_bytes=asset.size or 0, mime_type=asset.mime_type, duration_sec=asset.duration_sec,
-                  media_path=None, asset_id=asset.id, status=POST_READY, ref=ref, variant_of=variant_of, **(rights or {}))
-    now = utcnow()
-    if draft:
-        post.draft_at = now
-    db.add(post)
-    await db.flush()
-    targets, due = [], []
-    for t, options, when in planned:
-        row = CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id, scheduled_at=max(when, now),
-                       options=options, status=T_DRAFT if draft else T_SCHEDULED)
-        db.add(row)
-        targets.append(row)
-        if not draft:
-            cm_events.emit_target(row, "scheduled")
-    # Brouillon automatique de cette vidéo : utilisé.
-    from sqlalchemy import update as sa_update
-    from src.models.cm import CmProposal
-    await db.execute(sa_update(CmProposal).where(CmProposal.asset_id == asset.id, CmProposal.status == "open")
-                     .values(status="used"))
-    await db.commit()
-    if not draft:
-        await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
-    for row in targets:
-        if row.scheduled_at <= now and not draft:
-            due.append(row.id)
-    for target_id in due:
-        cm_jobs.launch(target_id)
-    _, names = await _tenant_index(db, tenant)
-    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names, user.id)}
+    post, targets = await cm_post_ready.create_from_library(db, tenant, user, asset, title, caption, planned, ref=ref,
+                                                            rights=rights, variant_of=variant_of, draft=draft)
+    return await _ready_out(db, tenant, user, post, targets)
+
+
+async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str, caption: str, planned: list,
+                       ref: Optional[str], rights: dict, draft: bool = False) -> dict:
+    post, targets = await cm_post_ready.create_text(db, tenant, user, title, caption, planned, ref=ref, rights=rights,
+                                                    draft=draft)
+    return await _ready_out(db, tenant, user, post, targets)
 
 
 def _refusal(e: cm_post_create.PostCreateError) -> HTTPException:
@@ -2426,9 +2394,7 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
     cm_access.require(tenant, "edit")
     asset = None
     if body.asset_id is not None:
-        asset = await _get_asset(db, tenant, body.asset_id)
-        if asset.removed_at is not None:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Cette vidéo n'est plus dans le dossier Drive.")
+        asset = await cm_post_ready.library_asset(db, tenant, body.asset_id)
     elif body.kind == POST_KIND_CAROUSEL:
         # Bornes larges ici (la plus grande des plateformes) ; celles de chaque plateforme dans _plan_targets.
         if not (CAROUSEL_MIN <= len(body.items) <= carousel_max()):
@@ -2439,30 +2405,11 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             {POST_KIND_IMAGE: "Choisissez une image.", POST_KIND_STORY: "Choisissez une photo ou une vidéo.",
                              POST_KIND_AUDIO: "Choisissez un son (MP3 ou M4A)."}.get(body.kind, "Choisissez une vidéo."))
-    if asset is not None and body.kind != POST_KIND_VIDEO:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Une vidéo de la bibliothèque se publie en vidéo.")
-    if body.kind == POST_KIND_TEXT:
-        body.video_size = 0
-    size = (asset.size or 0) if asset else body.video_size
-    if size > cm.max_upload_bytes():
-        raise HTTPException(413, f"Vidéo trop volumineuse ({settings.CM_MAX_UPLOAD_MB} Mo maximum).")
-    title = body.title.strip()
-    if not title:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Donnez un titre à la publication.")
-    ref = (body.ref or "").strip() or None
-    if ref:
-        await _check_ref_free(db, tenant, ref)
-    planned = await _plan_targets(db, tenant, body.targets, title, body.caption,
-                                  asset.mime_type if asset else None, asset.duration_sec if asset else None, size,
-                                  body.rights, body.kind, len(body.items) if body.kind == POST_KIND_CAROUSEL else None)
-    if body.variant_of is not None:
-        await _check_variant(db, tenant, body.variant_of, planned, illimite=await cm_features.has(db, user, "ig_trials_unlimited"))
-    # Stockage : un Drive relié obligatoire ; la vidéo envoyée doit tenir dans le stockage choisi pour ses comptes.
-    owner_id = tenant.owner_user_id                                    # le Drive est celui du propriétaire du tiroir
-    owner = await db.get(User, owner_id) if owner_id and owner_id != user.id else None
-    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, 0 if asset else size,
-                                  [(t.platform, t.account_id) for t, _, _ in planned],
-                                  owner_name=(owner.name or owner.email) if owner else None)
+    ready = await cm_post_ready.plan(db, tenant, user, title=body.title, caption=body.caption, targets=body.targets,
+                                     kind=body.kind, asset=asset, size=body.video_size, ref=body.ref,
+                                     rights=body.rights, variant_of=body.variant_of,
+                                     item_count=len(body.items) if body.kind == POST_KIND_CAROUSEL else None)
+    title, ref, planned = ready.title, ready.ref, ready.planned
     rights = {"rights": body.rights, "rights_note": (body.rights_note or "").strip() or None}
     from src.services import cm_references
     drawer = cm_references.drawer_of(tenant)
@@ -2528,36 +2475,6 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
         return await _refs_on({"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": 0,
                                "items": [{"index": i, "part_count": -(-it["size"] // cm.PART_SIZE)} for i, it in enumerate(items)]})
     return await _refs_on({"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": -(-body.video_size // cm.PART_SIZE)})
-
-
-async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str, caption: str, planned: list,
-                       ref: Optional[str], rights: dict, draft: bool = False) -> dict:
-    """Publication texte (Threads, Facebook) : rien à envoyer, prête tout de suite (comme une vidéo de la bibliothèque)."""
-    await _check_daily_posts(db, tenant)
-    post = CmPost(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id, user_id=user.id,
-                  title=title, caption=caption or None, kind=POST_KIND_TEXT, video_size=0, received_bytes=0,
-                  media_path=None, status=POST_READY, ref=ref, **rights)
-    now = utcnow()
-    if draft:
-        post.draft_at = now
-    db.add(post)
-    await db.flush()
-    targets = []
-    for t, options, when in planned:
-        row = CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id, scheduled_at=max(when, now),
-                       options=options, status=T_DRAFT if draft else T_SCHEDULED)
-        db.add(row)
-        targets.append(row)
-        if not draft:
-            cm_events.emit_target(row, "scheduled")
-    await db.commit()
-    if not draft:
-        await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
-        for row in targets:
-            if row.scheduled_at <= now:
-                cm_jobs.launch(row.id)
-    _, names = await _tenant_index(db, tenant)
-    return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names, user.id)}
 
 
 @router.put("/posts/{post_id}/items/{item}/parts/{index}")
