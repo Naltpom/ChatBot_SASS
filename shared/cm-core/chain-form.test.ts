@@ -422,3 +422,52 @@ test('x-var : un champ entier accepte une variable du type marqué ou un entier 
   assert.deepEqual(publishErrors({ ...base, post: '{{steps.1.target.id}}' }, vars), ['post:variable_type'])
   assert.deepEqual(publishErrors({ ...base, post: '{{trigger.n}}' }, vars), ['post:variable_type'])
 })
+
+test('x-filter : une plateforme sans compte ne laisse passer aucun compte d’une autre plateforme', () => {
+  const choices: Catalog['choices'] = { accounts: [{ value: 'instagram:3', label: '@kiwi.signal' }] }
+  const errors = (params: Record<string, unknown>) =>
+    validateParams(PUBLISH, params, { choices, vars: [] }).map(e => `${e.name}:${e.code}`)
+  assert.deepEqual(errors({ platform: 'tiktok', kind: 'video', tiktok_mode: 'draft', account: 'instagram:3' }), ['account:enum'])
+  assert.deepEqual(errors({ platform: 'instagram', kind: 'video', account: 'instagram:3' }), [])
+  assert.deepEqual(validateParams(PUBLISH, { platform: 'tiktok', account: 'instagram:3', tiktok_mode: 'draft' },
+    { choices: {}, vars: [] }), [])
+})
+
+test('changeParam : la plateforme qui change retire les comptes et la nature qu’elle ne permet plus', () => {
+  const s: ParamSchema = {
+    type: 'object',
+    properties: {
+      ...PUBLISH.properties,
+      accounts: { type: 'array', items: { type: 'string', 'x-source': 'accounts', 'x-filter': 'platform' } },
+    },
+  }
+  const from = { platform: 'instagram', kind: 'video', account: 'instagram:3', accounts: ['instagram:3', 'tiktok:4'] }
+  const p = changeParam(s, from, 'platform', 'tiktok')
+  assert.equal('account' in p, false)
+  assert.deepEqual(p.accounts, ['tiktok:4'])
+  assert.deepEqual(Object.keys(p), ['platform', 'kind', 'accounts', 'tiktok_mode'])
+  const kept = changeParam(s, { ...from, account: '{{trigger.account}}', accounts: { 'x-fill': true } }, 'platform', 'tiktok')
+  assert.equal(kept.account, '{{trigger.account}}')
+  assert.deepEqual(kept.accounts, { 'x-fill': true })
+  assert.deepEqual(changeParam(s, from, 'platform', '{{trigger.platform}}').account, 'instagram:3')
+  assert.equal('kind' in changeParam(s, { platform: 'instagram', kind: 'story' }, 'platform', 'tiktok'), false)
+  assert.equal(changeParam(s, { platform: 'instagram', kind: 'video' }, 'platform', 'tiktok').kind, 'video')
+  assert.equal(changeParam(s, { platform: 'instagram', kind: '{{trigger.kind}}' }, 'platform', 'tiktok').kind, '{{trigger.kind}}')
+})
+
+test('changeParam : un x-show-if cyclique se termine et ne remet aucun défaut', () => {
+  const s: ParamSchema = {
+    type: 'object',
+    properties: {
+      a: { type: 'string', default: 'x', 'x-show-if': { b: 'y' } },
+      b: { type: 'string', default: 'y', 'x-show-if': { a: 'x' } },
+      on: { type: 'boolean' },
+    },
+  }
+  assert.deepEqual(changeParam(s, {}, 'on', true), { on: true })
+})
+
+test('x-kinds vide : le champ n’est pas un pilote', () => {
+  const s: ParamSchema = { type: 'object', properties: { platform: { type: 'string', 'x-kinds': {} } } }
+  assert.deepEqual(fieldsOf(s, {}, {})[0].varTypes, ['text', 'number', 'integer', 'bool', 'datetime', 'duration', 'url', 'platform'])
+})

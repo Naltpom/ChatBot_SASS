@@ -174,7 +174,8 @@ export type ReasonCode =
   | 'already_present' | 'removed' | 'access_removed' | 'brick_cut' | 'brick_missing' | 'brick_outdated' | 'quota'
   | 'timeout' | 'depth_max' | 'hourly_cap' | 'plan_limit' | 'condition_false' | 'internal' | 'url_refused' | 'http_failed'
   | 'secret_missing' | 'storage_required' | 'options_refused' | 'options_missing' | 'cannot_publish' | 'target_refused'
-  | 'no_free_slot' | 'not_found' | 'no_post'
+  | 'no_free_slot' | 'not_found' | 'no_post' | 'no_target' | 'not_draft' | 'nothing_to_schedule' | 'schedule_passed'
+  | 'not_failed' | 'already_retried' | 'invalid' | 'unknown_reference'
 const TEXT = {
   unknownReason: 'raison inconnue ({code})',
   reasonDetail: '{reason} ({detail})',
@@ -222,6 +223,14 @@ const REASON_TEXT: Record<ReasonCode, string> = {
   no_free_slot: 'aucun créneau libre',
   not_found: 'introuvable',
   no_post: 'aucune publication',
+  no_target: 'aucune cible de publication',
+  not_draft: 'publication pas en brouillon',
+  nothing_to_schedule: 'rien à programmer',
+  schedule_passed: 'heure de publication passée',
+  not_failed: 'publication pas en échec',
+  already_retried: 'déjà relancée',
+  invalid: 'paramètres invalides',
+  unknown_reference: 'référence inconnue',
 }
 /** Détail d'une raison d'échec de l'action « Appeler une URL » (`url_refused:<détail>`, `http_failed:<détail>`,
  *  `secret_missing:<détail>`) ; un `http_failed:<statut>` numérique donne STATUS_DETAIL. */

@@ -24,6 +24,8 @@ export interface Field {
   /** Valeur encore à compléter (modèle) : obligatoire avant d'activer. */
   toFill: boolean
   options: Choice[]
+  /** La source d'un choix a des valeurs : une liste vide après le filtre `x-filter` ne laisse alors rien passer. */
+  choicesLoaded: boolean
   source?: string
   min?: number
   max?: number
@@ -62,7 +64,7 @@ function kindOf(s: ParamSchema): { kind: FieldKind; multiple: boolean; itemKind?
 function pilotNames(props: Record<string, ParamSchema>): Set<string> {
   const named = new Set(Object.values(props).flatMap(s => Object.keys(s['x-show-if'] ?? {})))
   return new Set(Object.entries(props).filter(([name, s]) =>
-    name === KINDS_PARAM || s['x-kinds'] || named.has(name) || s.enum?.length === 1).map(([name]) => name))
+    name === KINDS_PARAM || Object.keys(s['x-kinds'] ?? {}).length > 0 || named.has(name) || s.enum?.length === 1).map(([name]) => name))
 }
 
 const isVarType = (v: unknown): v is VarType => (VAR_TYPES as readonly unknown[]).includes(v)
@@ -121,10 +123,11 @@ export function fieldsOf(schema: ParamSchema, params: Record<string, unknown>, c
     const { kind, multiple, itemKind } = kindOf(s)
     const one = (s.type === 'array' ? s.items : s) ?? {}
     const source = s['x-source'] ?? one['x-source']
-    const options = kind === 'choice' ? choiceOptions(s, one, choices[source ?? ''] ?? [], params)
+    const all = kind === 'choice' ? choices[source ?? ''] ?? [] : []
+    const options = kind === 'choice' ? choiceOptions(s, one, all, params)
       : kind === 'enum' ? enumOptions(name, one, props, params) : []
     return {
-      name, label: s.title || name, kind, multiple, itemKind, source, options,
+      name, label: s.title || name, kind, multiple, itemKind, source, options, choicesLoaded: all.length > 0,
       required: (schema.required ?? []).includes(name),
       toFill: isToFill(params[name]),
       min: one.minimum, max: one.maximum, maxLength: one.maxLength,
@@ -282,7 +285,7 @@ function checkOne(field: Field, v: unknown, vars: readonly Variable[]): Check {
     case 'enum': return field.options.some(o => o.value === v) ? null : { code: 'enum' }
     case 'choice':
       if (typeof v !== 'string' && typeof v !== 'number') return { code: 'type' }
-      return !field.options.length || field.options.some(o => o.value === v) ? null : { code: 'enum' }
+      return !field.choicesLoaded || field.options.some(o => o.value === v) ? null : { code: 'enum' }
     default: return null
   }
 }
@@ -361,13 +364,34 @@ export function paramsToSend(schema: ParamSchema, params: Record<string, unknown
   return Object.fromEntries(Object.entries(params).filter(([k]) => k in props && shown(k, props, params, new Set())))
 }
 
-/** Paramètres après la saisie de `value` dans `name` (`undefined` retire la valeur) : chaque champ qui redevient visible
+// Une valeur saisie dans un pilote retire ce qu'elle ne permet plus : les comptes d'une autre plateforme dans les champs
+// dont `x-filter` la nomme, et une nature absente de son `x-kinds`. Une variable ou une valeur à compléter reste. Rend
+// les clés à retirer ; les listes sont filtrées dans `next`.
+function dropStale(props: Record<string, ParamSchema>, next: Record<string, unknown>, name: string, value: string): Set<string> {
+  const gone = new Set<string>()
+  const keep = (v: unknown) => typeof v !== 'string' || WHOLE_VAR_RE.test(v) || v.startsWith(`${value}:`)
+  for (const [k, s] of Object.entries(props)) {
+    if ((s['x-filter'] ?? s.items?.['x-filter']) !== name) continue
+    const v = next[k]
+    if (Array.isArray(v)) next[k] = v.filter(keep)
+    else if (!keep(v)) gone.add(k)
+  }
+  const kinds = props[name]?.['x-kinds']?.[value]
+  const kind = next[KINDS_PARAM]
+  if (Array.isArray(kinds) && typeof kind === 'string' && !isVariable(kind) && !kinds.includes(kind)) gone.add(KINDS_PARAM)
+  return gone
+}
+
+/** Paramètres après la saisie de `value` dans `name` (`undefined` retire la valeur), chaque clé gardée à sa place : ce
+ *  que la nouvelle valeur d'un pilote ne permet plus est retiré (`dropStale`), puis chaque champ qui redevient visible
  *  sans valeur reprend son défaut, jusqu'aux champs que ce défaut fait apparaître à leur tour. */
 export function changeParam(schema: ParamSchema, params: Record<string, unknown>, name: string,
   value: unknown): Record<string, unknown> {
   const props = schema.properties ?? {}
-  const next = Object.fromEntries(Object.entries(params).filter(([k]) => k !== name))
-  if (value !== undefined) next[name] = value
+  let next: Record<string, unknown> = { ...params, [name]: value }
+  const gone = typeof value === 'string' && !isVariable(value) ? dropStale(props, next, name, value) : new Set<string>()
+  if (value === undefined) gone.add(name)
+  next = Object.fromEntries(Object.entries(next).filter(([k]) => !gone.has(k)))
   const hidden = new Set(Object.keys(props).filter(k => !shown(k, props, params, new Set())))
   for (let changed = true; changed;) {
     changed = false

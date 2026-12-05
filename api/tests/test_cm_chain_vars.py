@@ -303,3 +303,24 @@ def test_x_var_refuses_another_type(asset, code):
         check_params(SOURCED, {"source": "asset", "asset": asset, "post": 3}, PILOT_KNOWN, activating=False,
                      path="steps.1.params")
     assert (e.value.detail["code"], e.value.detail["path"]) == (code, "steps.1.params.asset")
+
+
+@pytest.mark.parametrize("params, code", [
+    ({"source": "{{inconnue}}", "post": 3}, "unknown_variable"),
+    ({"source": "a {{trigger.post.title}}", "post": 3}, "type"),
+])
+def test_unknown_or_embedded_variable_in_a_pilot_is_refused(params, code):
+    with pytest.raises(HTTPException) as e:
+        check_params(SOURCED, params, PILOT_KNOWN, activating=False, path="steps.1.params")
+    assert (e.value.detail["code"], e.value.detail["path"]) == (code, "steps.1.params.source")
+
+
+UNMARKED = dataclasses.replace(SOURCED, params={"type": "object", "properties": {
+    "post": {"type": "integer", "x-var": "publication"}}})
+
+
+def test_x_var_outside_var_types_falls_back_to_the_field_kind():
+    check_params(UNMARKED, {"post": "{{trigger.hook.id}}"}, PILOT_KNOWN, activating=False, path="steps.1.params")
+    with pytest.raises(HTTPException) as e:
+        check_params(UNMARKED, {"post": "{{steps.1.post.id}}"}, PILOT_KNOWN, activating=False, path="steps.1.params")
+    assert (e.value.detail["code"], e.value.detail["path"]) == ("variable_type", "steps.1.params.post")
