@@ -215,6 +215,7 @@ export function DriveArchiveCard() {
     { text: t('Annuler'), style: 'cancel' },
     { text: t('Déconnecter'), style: 'destructive', onPress: async () => { try { setA(await disconnectDriveArchive(org)) } catch (e) { setErr((e as Error).message) } } },
   ])
+  const folderUrl = a.folder_url
   return (
     <Card>
       <Row gap={space.md}>
@@ -230,7 +231,7 @@ export function DriveArchiveCard() {
       </Row>
       {a.connected ? (
         <Row gap={space.sm} wrap>
-          {a.folder_url ? <Button small icon="external" title={t('Ouvrir le dossier')} onPress={() => open(a.folder_url!)} /> : null}
+          {folderUrl ? <Button small icon="external" title={t('Ouvrir le dossier')} onPress={() => open(folderUrl)} /> : null}
           <Button small kind="ghost" title={t('Déconnecter')} onPress={off} />
         </Row>
       ) : a.oauth_enabled ? <Button small kind="primary" title={t('Connecter Google Drive')} loading={busy} onPress={connect} style={{ alignSelf: 'flex-start' }} />

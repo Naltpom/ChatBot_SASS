@@ -85,6 +85,7 @@ export default function AssetScreen() {
   const links = Object.entries(a.links || {}) as [Platform, string][]
   const info = [fmtDuration(a.duration_sec), a.height && a.width ? `${a.width}×${a.height}` : '', a.size ? fmtSize(a.size) : '',
     a.drive_created_at ? t('déposée le {date}', { date: fmtDate(a.drive_created_at) }) : ''].filter(Boolean).join(' · ')
+  const folderUrl = a.folder_url
 
   return (
     <Screen onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} refreshing={refreshing}
@@ -112,7 +113,7 @@ export default function AssetScreen() {
           <Txt small muted style={{ flex: 1 }} numberOfLines={2}>{a.source_name}{a.folder ? ` / ${a.folder}` : ''}</Txt>
         </Row>
         <Row gap={space.sm} wrap>
-          {a.folder_url ? <Button small icon="layers" title={t('Dossier Drive')} onPress={() => open(a.folder_url!)} /> : null}
+          {folderUrl ? <Button small icon="layers" title={t('Dossier Drive')} onPress={() => open(folderUrl)} /> : null}
           {a.drive_url ? <Button small icon="external" title={t('Fichier Drive')} onPress={() => open(a.drive_url)} /> : null}
         </Row>
       </Card>

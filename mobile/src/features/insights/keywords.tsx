@@ -172,8 +172,8 @@ export function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, 
   const [hist, setHist] = useState(false)
   const [err, setErr] = useState('')
   const where = [
-    ...rule.groups.map(id => groups.find(g => g.id === id)).filter(Boolean).map(g => t('Groupe « {g} »', { g: g!.name })),
-    ...rule.accounts.map(k => igAccounts.find(a => `${a.platform}:${a.id}` === k)).filter(Boolean).map(a => a!.name || a!.username || ''),
+    ...rule.groups.map(id => groups.find(g => g.id === id)).filter(g => g !== undefined).map(g => t('Groupe « {g} »', { g: g.name })),
+    ...rule.accounts.map(k => igAccounts.find(a => `${a.platform}:${a.id}` === k)).filter(a => a !== undefined).map(a => a.name || a.username || ''),
   ]
   const setAuto = async (v: boolean) => { setErr(''); try { onChanged(await updateKeywordRule(org, rule.id, { auto: v })) } catch (e) { setErr(errText(e)) } }
   const remove = () => showDialog(t('Supprimer ce mot-clé ?'), ruleName(rule), [
