@@ -19,11 +19,13 @@ export const DEFAULT_PLACEMENT = { sub_bottom: 0.71, sub_side: 0.14, hook_top: 0
 export const SERVER_FIELDS = ['status', 'error', 'rendered_at', 'size', 'shots', 'validated_at', 'scheduled', 'scores', 'advice', 'kpis',
   'montage_kpi', 'score', 'reason', 'publication'] as const
 
-/** Champs d'un clip envoyés au serveur (brouillon, validation, finalisation). */
+/** Champs d'un clip envoyés au serveur (brouillon, validation, finalisation). `derush` et `cuts` absents : le serveur
+ *  garde les siens. */
 export const payload = (c: Clip): DraftClip => ({
   id: c.id, start: c.start, end: c.end, title: c.title, hook: c.hook, caption: c.caption, hashtags: c.hashtags,
   style: c.style, layout: c.layout, crop_x: c.crop_x, target: c.target, sub_bottom: c.sub_bottom, hook_top: c.hook_top,
   composition: c.composition ?? null, reason: c.reason, score: c.score ?? null,
+  ...(c.derush ? { derush: c.derush } : {}), ...(c.cuts ? { cuts: c.cuts } : {}),
 })
 
 /** Brouillons locaux après une réponse du serveur : un clip qu'il tient (en file, en création) revient tel quel ; les

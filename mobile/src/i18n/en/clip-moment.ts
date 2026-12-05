@@ -1,4 +1,4 @@
-// Clip Maker : onglet Moment du studio (frise de la vidéo, détail du clip).
+// Clip Maker : onglet Moment du studio (frise de la vidéo, détail du clip, dérush).
 const en: Record<string, string> = {
   'Glissez le clip choisi pour le déplacer, ses poignées pour l’étirer.': 'Drag the selected clip to move it, its handles to stretch it.',
   'Touchez la frise pour aller à un instant.': 'Tap the timeline to jump to a moment.',
@@ -7,5 +7,19 @@ const en: Record<string, string> = {
   'Début une seconde plus tard': 'Start one second later',
   'Fin une seconde plus tôt': 'End one second earlier',
   'Fin une seconde plus tard': 'End one second later',
+  'Rythme du dérush': 'Auto-trim pace',
+  'Réglages choisis à la main.': 'Settings chosen by hand.',
+  'Réglages fins': 'Fine settings',
+  'Calculer les coupes': 'Compute the cuts',
+  'Recalculer les coupes': 'Recompute the cuts',
+  'Calcul des coupes…': 'Computing the cuts…',
+  'Réglages ou bornes changés : recalculez les coupes.': 'Settings or bounds changed: recompute the cuts.',
+  'Coût du dérush : {cost}': 'Auto-trim cost: {cost}',
+  'Rythme « Aucun » : les coupes sont gardées mais pas appliquées.': 'Pace “None”: the cuts are kept but not applied.',
+  'Coupes sur le moment': 'Cuts on the moment',
+  'Touchez une coupe pour l’appliquer ou non.': 'Tap a cut to apply it or not.',
+  'Aller à {t} dans la vidéo': 'Go to {t} in the video',
+  'Hors sujet proposé par l’IA': 'Off-topic parts suggested by the AI',
+  'Appliquer la coupe : {what}': 'Apply the cut: {what}',
 }
 export default en

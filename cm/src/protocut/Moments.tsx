@@ -1,9 +1,11 @@
 // Proto Cut : frises de l'éditeur. Timeline : toute la vidéo (courbe d'audience, moments en bandes : un clic choisit,
-// glisser déplace ou étire le moment choisi). Detail : ±20 s autour du moment, mots visibles, bornes au dixième.
+// glisser déplace ou étire le moment choisi). Detail : ±20 s autour du moment, mots visibles, coupes du dérush, bornes au
+// dixième.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import type { Clip } from './api'
 import { fmtTime, heatmapPath, snapTime, type Word } from '../core/clip.ts'
 import { DETAIL_PAD, dragBounds, pxToTime, visibleWords } from '../core/clip-editor.ts'
+import { isDerushOn } from '../core/clip-derush.ts'
 
 type Draft = Clip
 
@@ -58,7 +60,8 @@ export function Timeline({ duration, clips, sel, t, heatmap, words, onSelect, on
   )
 }
 
-/** Détail du moment choisi : ±20 s autour, mots visibles, bornes au dixième (glisser ou boutons). */
+/** Détail du moment choisi : ±20 s autour, mots visibles, coupes du dérush (appliquées en plein, les autres en clair),
+ *  bornes au dixième (glisser ou boutons). */
 export function Detail({ clip, words, t, onBounds, onSeek }: {
   clip: Draft; words: Word[]; t: number; onBounds: (id: string, s: number, e: number) => void; onSeek: (t: number) => void
 }) {
@@ -76,6 +79,7 @@ export function Detail({ clip, words, t, onBounds, onSeek }: {
   const shown = useMemo(() => visibleWords(words, from, to, width), [words, from, to, width])
   const drag = useRef<{ kind: 'start' | 'end'; x0: number; v0: number } | null>(null)
   const pct = (v: number) => `${((v - from) / span) * 100}%`
+  const on = isDerushOn(clip)
   const move = (e: RPointerEvent) => {
     const d = drag.current
     if (!d) return
@@ -93,6 +97,9 @@ export function Detail({ clip, words, t, onBounds, onSeek }: {
            onPointerDown={e => { const el = box.current; if (!el) return; const r = el.getBoundingClientRect(); onSeek(from + (e.clientX - r.left) / r.width * span) }}>
         {shown.map(([w, s], i) => <span key={i} className="pc-dt-w" style={{ left: pct(s) }}>{w}</span>)}
         <span className="pc-dt-sel" style={{ left: pct(clip.start), width: pct(clip.end - clip.start + from) }} />
+        {(clip.cuts || []).map((c, i) => (
+          <span key={`cut${i}`} className={`pc-dt-cut${c.active && on ? ' on' : ''}`} style={{ left: pct(c.start), width: pct(c.end - c.start + from) }} />
+        ))}
         <i className="pc-dt-h" style={{ left: pct(clip.start) }}
            onPointerDown={e => { e.stopPropagation(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); drag.current = { kind: 'start', x0: e.clientX, v0: clip.start } }} />
         <i className="pc-dt-h" style={{ left: pct(clip.end) }}

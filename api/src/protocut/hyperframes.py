@@ -92,19 +92,25 @@ Projet HyperFrames exporté par Proto Cut (cm.chapote.fr).
 
 - `index.html` : la composition (vidéo recadrée 9:16, accroche, sous-titres mot à mot animés par GSAP) ;
 - `assets/video.mp4` : le clip recadré, sans texte ;
-- `clip.json` : début et fin dans la vidéo d'origine, mots horodatés.
+- `clip.json` : début et fin dans la vidéo d'origine, mots horodatés (temps du clip), passages gardés si le clip est
+  dérushé (`kept`).
 
 Aperçu : `npx hyperframes preview` — rendu MP4 : `npx hyperframes render` (Node 22+, FFmpeg, Chrome).
 """
 
 
 def export_zip(dest: Path, base_video: Path, words: list[dict], clip: dict, style: str, source: dict,
-               place: dict | None = None) -> Path:
-    html_doc = composition(words, clip, style, place)
+               place: dict | None = None, kept: list | None = None) -> Path:
+    """`kept` : passages gardés (s de la source) d'un clip dérushé ; `words` est alors en temps du clip final et la
+    composition dure la somme des passages."""
+    timeline = clip if kept is None else {**clip, "start": 0.0, "end": round(sum(b - a for a, b in kept), 3)}
+    html_doc = composition(words, timeline, style, place)
     meta = {"source": {k: source.get(k) for k in ("url", "title", "channel", "license")},
             "clip": {k: clip.get(k) for k in ("start", "end", "title", "hook", "caption", "hashtags")},
-            "style": style, "words": [{"text": w["w"], "start": round(w["s"] - clip["start"], 3),
-                                       "end": round(w["e"] - clip["start"], 3)} for w in words]}
+            "style": style, "words": [{"text": w["w"], "start": round(w["s"] - timeline["start"], 3),
+                                       "end": round(w["e"] - timeline["start"], 3)} for w in words]}
+    if kept is not None:
+        meta["kept"] = [[round(a, 3), round(b, 3)] for a, b in kept]
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("index.html", html_doc)
         z.writestr("clip.json", json.dumps(meta, ensure_ascii=False, indent=1))

@@ -22,7 +22,7 @@ from src.services import instagram_service as ig
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
 
-from . import costs, montage, render, store
+from . import costs, cuts, montage, render, store
 from .analyze import claude_json
 from .transcribe import words_between
 
@@ -231,7 +231,7 @@ def cover(job: dict, clip: dict, src: Optional[Path]) -> Optional[dict]:
     """Construit `cover.jpg` dans le dossier du clip ; rend `{t, text, position}` (t : instant dans le clip, en s), ou
     None si aucune image du clip n'est lisible."""
     clip_dir = store.job_dir(job["id"]) / "clips" / clip["id"]
-    dur = float(clip["end"]) - float(clip["start"])
+    dur = cuts.final_duration(clip)
     images = montage.frames(clip_dir / "clip.mp4", 0.0, dur, COVER_FRAMES)
     if not images:
         return None

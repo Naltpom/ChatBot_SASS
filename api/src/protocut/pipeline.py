@@ -5,6 +5,8 @@ reprend là où le projet s'était arrêté. Modes :
 - « full »        : toutes les étapes qui restent ;
 - « analyze »     : nouvelle sélection (autre consigne, autre nombre de clips…) puis rendu ;
 - « render:<id> » : nouveau rendu d'un seul clip (bornes, accroche, style ou cadrage changés), sans relecture.
+Dérush (option `derush` du lancement) : chaque moment trouvé reçoit ses coupes après la sélection et le montage
+(`step_derush`).
 Réglages choisis par l'IA (option `auto_settings`) : réglages décidés à la sélection, puis chaque clip rendu est relu
 (`step_review`). Programmation automatique (option `auto_schedule`) : clips relus et bons programmés à la fin du rendu
 du projet, ou un par un après leur validation dans l'éditeur (`step_publish`).
@@ -23,7 +25,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import analyze, config, costs, notify, render, source as src_mod, store, transcribe
+from . import analyze, config, costs, cuts, derush, notify, render, source as src_mod, store, transcribe
 
 
 def launch(job_id: str, mode: str = "full", message: str = "Démarrage…") -> None:
@@ -262,6 +264,7 @@ def run(job_id: str, mode: str = "full") -> None:
                 step_transcribe(job)
                 step_analyze(job)
                 step_montage(job)
+                step_derush(job)
                 from . import kpis
                 job.update(lambda j: kpis.attach(j, j.get("baselines")))   # notes, réseaux, vues estimées
                 review = bool(job.get()["options"].get("review"))
@@ -520,6 +523,39 @@ def step_montage(job: Job) -> None:
     job.step("analyze", "done", 1.0, f"{len(j['clips'])} moments montés")
 
 
+def step_derush(job: Job) -> None:
+    """Dérush des moments trouvés au rythme choisi au lancement (option `derush`). Un moment qui a déjà ses coupes
+    n'est pas repris ; la réponse de Claude gardée pour sa plage sert à une reprise après une coupure. Coupes qui
+    laisseraient moins de cuts.MIN_FINAL : gardées inactives."""
+    j = job.get()
+    rhythm = j["options"].get("derush") or "none"
+    todo = [c for c in j.get("clips") or [] if "derush" not in c]
+    if rhythm not in cuts.RHYTHMS or not todo:
+        return
+    src = source_file(job.dir) or (job.dir / "proxy.mp4" if (job.dir / "proxy.mp4").exists() else None)
+    words = (store.read_json(job.id, "transcript.json", {}) or {}).get("words") or []
+    for n, clip in enumerate(todo):
+        job.step("analyze", "running", None, f"Dérush : moment {n + 1}/{len(todo)}")
+        context = {k: clip.get(k) for k in ("title", "hook", "reason")}
+        try:
+            res = derush.compute(job.id, j, words, src, clip["start"], clip["end"], {"rhythm": rhythm}, None, context)
+        except Exception as e:  # noqa: BLE001  un moment sans dérush garde ses bornes : le projet continue
+            print(f"[dérush] {clip['id']} : {e}", flush=True)
+            continue
+        if res["usage"]:
+            costs.record("derush", res["usage"], job.id)
+        found = res["cuts"]
+        if res["duration"] < cuts.MIN_FINAL:
+            found = [{**c, "active": False} for c in found]
+
+        def put(jj: dict, cid: str = clip["id"], s: dict = res["derush"], found: list = found) -> None:
+            for c in jj["clips"]:
+                if c["id"] == cid:
+                    c.update(derush=s, cuts=found)
+        job.update(put)
+    job.step("analyze", "done", 1.0, f"{len(j['clips'])} moments dérushés")
+
+
 def step_review(job: Job, only: str | None = None) -> None:
     """Relecture par l'IA de chaque clip rendu (réglages choisis par l'IA, avec une clé Anthropic) : une correction au
     plus (réglages changés, nouveau rendu de ce clip), puis une seconde relecture. Reprise après une coupure : un clip
@@ -556,7 +592,7 @@ def step_review(job: Job, only: str | None = None) -> None:
 
 def _clip_images(job: Job, clip: dict) -> list[tuple[float, bytes]]:
     from . import montage
-    images = montage.frames(job.dir / "clips" / clip["id"] / "clip.mp4", 0.0, clip["end"] - clip["start"], 4)
+    images = montage.frames(job.dir / "clips" / clip["id"] / "clip.mp4", 0.0, cuts.final_duration(clip), 4)
     if not images:
         raise analyze.AnalyzeError("Images du clip illisibles.")
     return images

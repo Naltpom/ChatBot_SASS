@@ -70,6 +70,7 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
   const [safe, setSafeRaw] = useState<Platform9x16[]>(['tiktok'])
   const [ai, setAi] = useState<{ busy: boolean; note: string | null } | null>(null)
   const [schedule, setSchedule] = useState<Clip[] | null>(null)
+  const [derushKeys, setDerushKeys] = useState<Record<string, string>>({})
 
   useEffect(() => { getWords(job.id).then(r => setWords(r.words)).catch(() => {}) }, [job.id])
   useEffect(() => { loadPref('clip.safe', parseSafe).then(setSafeRaw) }, [])
@@ -239,7 +240,7 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
         {locked ? <Msg kind="info">{t('Clip validé : il se crée. Il redevient modifiable une fois créé.')}</Msg> : null}
         {readOnly ? <Msg kind="info">{t('Projet terminé : « Modifier » rouvre le studio pour retoucher un clip.')}</Msg> : null}
         {tab === 'montage' ? <MontageTab {...montage} /> : null}
-        {tab === 'moment' ? <MomentTab {...tabProps} /> : null}
+        {tab === 'moment' ? <MomentTab {...tabProps} computed={derushKeys} setComputed={(id, key) => setDerushKeys(m => ({ ...m, [id]: key }))} /> : null}
         {tab === 'texte' ? <TextTab key={clip.id} {...tabProps} safe={safe} setSafe={setSafe} editAll={drafts.edit} texts={srv?.texts} /> : null}
         {tab === 'analyse' ? <AnalysisTab clip={clip} aiSettings={srv?.ai_settings} /> : null}
         {footer ? <View style={{ height: 1, backgroundColor: c.border, marginVertical: space.xs }} /> : null}

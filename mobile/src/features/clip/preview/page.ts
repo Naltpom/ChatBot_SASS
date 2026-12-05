@@ -1,7 +1,8 @@
 // Page de l'aperçu 9:16 du studio, chargée dans une WebView : une <video> cachée (proxy.mp4) redessinée à chaque image
 // sur un <canvas>, comme l'aperçu du site. Hermes compile le JS de l'app en bytecode, `Function.toString` ne rend donc
-// pas le source de shared : le calcul du plan d'image (`screenFrame` de core/clip-compose.ts) est réécrit ici à la
-// main, et page.test.ts compare les deux sur des cas fixes. Aucun script distant (CSP), aucune requête hors des médias.
+// pas le source de shared : le calcul du plan d'image (`screenFrame` de core/clip-compose.ts) et les plages coupées par
+// le dérush (`activeSpans`, `skipTarget` de core/clip-derush.ts) sont réécrits ici à la main, et page.test.ts compare
+// les deux sur des cas fixes. Pendant la lecture d'un moment, les plages coupées sont sautées. Aucun script distant (CSP), aucune requête hors des médias.
 // Messages reçus par `window.__cm` : {type:'load', src} | {type:'state', clip, mode, t?} | {type:'play'|'pause'} |
 // {type:'seek', t} ; envoyés : {t, duration, playing, ready, error, fps?, image?}, 10 par seconde au plus.
 
@@ -12,8 +13,9 @@ const SCRIPT = `
   const OUT_W = 1080, OUT_H = 1920, EFFECT_S = 0.3, SLIDE_FRAC = 0.15, BORDER_PX = 6;
   const BG_BLUR = { blur: 10, brightness: 0.93 }, SCREEN_BLUR = { blur: 12, brightness: 0.8 }, NO_BLUR = { blur: 0, brightness: 1 };
   const REPORT_MS = 100, FPS_MS = 1000, MAX_STEP_MS = 1000;
+  const MIN_CUT = 0.02, SKIP_EPS = 0.02;
   const cv = document.getElementById('c'), ctx = cv.getContext('2d'), v = document.getElementById('v');
-  let clip = null, mode = 'clip', loopTo = null, error = null, src = null, resume = null, image = null;
+  let clip = null, mode = 'clip', loopTo = null, error = null, src = null, resume = null, image = null, spans = [];
   let dirty = true, frames = 0, playMs = 0, fps = null, prev = null, lastReport = -Infinity, lastText = '';
 
   function clamp(x, lo, hi) { return Math.min(Math.max(x, lo), hi); }
@@ -124,6 +126,29 @@ const SCRIPT = `
     return { background: null, video: { src: [x * vw, 0, frac * vw, vh], dst: [0, 0, W, H] }, layers: [] };
   }
 
+  function cutSpans(c) {
+    if (!c || !c.derush || c.derush.rhythm === 'none' || !Array.isArray(c.cuts)) return [];
+    const list = [];
+    for (let i = 0; i < c.cuts.length; i++) {
+      const x = c.cuts[i];
+      if (!x || !x.active) continue;
+      const a = Math.max(x.start, c.start), b = Math.min(x.end, c.end);
+      if (b - a >= MIN_CUT) list.push([a, b]);
+    }
+    list.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const last = out[out.length - 1];
+      if (last && list[i][0] <= last[1]) last[1] = Math.max(last[1], list[i][1]);
+      else out.push([list[i][0], list[i][1]]);
+    }
+    return out;
+  }
+  function skipTo(t) {
+    for (let i = 0; i < spans.length; i++) if (t >= spans[i][0] && t < spans[i][1] - SKIP_EPS) return spans[i][1];
+    return null;
+  }
+
   function filterOf(b) {
     const parts = [];
     if (b.blur > 0) parts.push('blur(' + b.blur + 'px)');
@@ -217,6 +242,8 @@ const SCRIPT = `
     const now = performance.now(), step = prev == null ? 0 : Math.min(now - prev, MAX_STEP_MS);
     prev = now;
     let playing = !v.paused && !v.ended;
+    const skip = playing && loopTo != null ? skipTo(v.currentTime) : null;
+    if (skip != null) { v.currentTime = skip; dirty = true; }
     if (loopTo != null && v.currentTime >= loopTo) { v.pause(); loopTo = null; playing = false; }
     if (v.readyState >= 2 && v.videoWidth > 0 && (dirty || playing)) {
       draw();
@@ -265,11 +292,13 @@ const SCRIPT = `
   window.addEventListener('resize', resize);
 
   window.__frame = screenFrame;
+  window.__spans = cutSpans;
   window.__cm = m => {
     if (!m || typeof m !== 'object') return;
     if (m.type === 'load') load(m.src);
     else if (m.type === 'state') {
       clip = m.clip && typeof m.clip === 'object' ? m.clip : null;
+      spans = cutSpans(clip);
       if ((m.mode === 'clip' || m.mode === 'source') && m.mode !== mode) { mode = m.mode; resize(); }
       if (typeof m.t === 'number') seek(m.t);
       dirty = true;

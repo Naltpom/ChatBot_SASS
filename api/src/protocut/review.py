@@ -14,7 +14,7 @@ from __future__ import annotations
 import base64
 from typing import Optional
 
-from . import kpis
+from . import cuts, kpis
 from .analyze import FRAMINGS, HOOK_TOP_RANGE, STYLES, SUB_BOTTOM_RANGE, claude_json
 
 KINDS = ("face_cut", "sub_on_face", "sub_on_text", "app_zone", "empty_band", "subject_lost", "other")
@@ -73,7 +73,7 @@ def facts(clip: dict, job: dict) -> tuple[list[str], list[dict]]:
     """Réglages du clip à donner à Claude, et problèmes sûrs sans regarder les images (suivi perdu d'un calque)."""
     place = kpis._placement(clip, job)
     layout = clip.get("layout") or "auto"
-    lines = [f"Durée : {clip['end'] - clip['start']:.1f} s. Style des sous-titres : {clip.get('style') or 'karaoke'}.",
+    lines = [f"Durée : {cuts.final_duration(clip):.1f} s. Style des sous-titres : {clip.get('style') or 'karaoke'}.",
              f"Sous-titres entre {place['sub_bottom'] - kpis.SUB_BAND:.2f} et {place['sub_bottom']:.2f} de la hauteur ; "
              f"accroche « {clip.get('hook') or ''} » à {place['hook_top']:.2f} du haut.",
              f"Cadrage : {layout}."]

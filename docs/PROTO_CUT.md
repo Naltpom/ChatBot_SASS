@@ -77,9 +77,9 @@ Reels et Shorts (approximations) ; réglable aussi par moment dans l'éditeur.
 Un modèle par outil (Réglages) : **sélection des moments** (Opus 5.5 par défaut : lit toute la transcription), **idées
 de consignes** (Haiku 5.5 par défaut : petite tâche), **montage par calques** (`model_montage`) et **réglages choisis par
 l'IA, relecture et miniature** (`model_review`, Sonnet 5.5 par défaut : regardent des images) ; les **textes par
-plateforme** passent par le modèle des idées (`model_suggest`) ; le modèle de la sélection se change aussi au lancement
-d'un projet. Outils des coûts (`costs.TOOLS`) : `selection`, `idees`, `montage`, `reglages`, `relecture`, `textes`,
-`miniature`.
+plateforme** passent par le modèle des idées (`model_suggest`) ; le **dérush** (faux départs, hors sujet) par le modèle
+du montage (`model_montage`) ; le modèle de la sélection se change aussi au lancement d'un projet. Outils des coûts
+(`costs.TOOLS`) : `selection`, `idees`, `montage`, `reglages`, `relecture`, `textes`, `miniature`, `derush` (« Dérush »).
 Chaque appel est relevé (`costs.jsonl` : modèle, jetons d'entrée / sortie / cache, coût en $ aux prix publics) et rattaché à
 son projet : coût par projet (page du projet) et total par modèle, par outil et par jour (Réglages → Dépenses IA).
 
@@ -164,6 +164,77 @@ automatiquement » ; seulement avec `auto_settings` (sinon 422). Absente : aucun
   sélection…). Un clip `scheduled` ou `already` n'est jamais repris ; `failed` est retenté à la relance du projet.
   `clip.scheduled` rempli comme « Programmer les clips » (`{post_id, at, accounts, by, saved_at, auto: true}`).
 
+## Dérush des clips
+
+Coupe dans chaque clip les silences, les hésitations, les faux départs et répétitions, et propose ce qui sort du sujet.
+Par clip dans le studio, et au lancement d'un projet (même rythme pour chaque moment trouvé). La vidéo longue n'est
+jamais coupée : transcription, courbe d'audience, chapitres et copie légère gardent leur base de temps. Code :
+`api/src/protocut/derush.py` (détection), `cuts.py` (table, coupes, ligne de temps du clip final), `render.py` (rendu).
+
+- **Table des rythmes** (`cuts.RHYTHMS`, recopiée telle quelle dans `shared/cm-core`, mêmes clés) :
+
+  | clé | `light` (Léger) | `normal` (Normal) | `nervous` (Nerveux) |
+  |---|---|---|---|
+  | `silence_min` : silence coupé à partir de (s) | 1.0 | 0.6 | 0.35 |
+  | `breath` : respiration gardée à la place (s) | 0.30 | 0.20 | 0.10 |
+  | `fillers` : euh / hum / bah | true | true | true |
+  | `false_starts` : faux départs et répétitions (IA) | false | true | true |
+  | `off_topic` : hors sujet proposé (IA, à valider) | false | false | true |
+  | `keep_reactions` : rires et réactions gardés | true | true | false |
+
+  `silence_min` de 0,3 à 2 s, `breath` de 0 à 0,5 s.
+- **`clip.derush`** : `{rhythm, silence_min, breath, fillers, false_starts, off_topic, keep_reactions}` ; `rhythm` ∈
+  `none` (aucune coupe appliquée ; seul champ) | `light` | `normal` | `nervous` | `custom`. Le serveur recalcule `rhythm` :
+  valeurs d'une ligne de la table → son nom, sinon `custom` (« Personnalisé »). Les valeurs envoyées priment sur celles du
+  rythme envoyé.
+- **`clip.cuts`** : `[{start, end, kind, reason, active}]`, secondes de la source, triées, dans les bornes du clip ;
+  `kind` ∈ `silence` | `filler` | `false_start` | `off_topic` ; `reason` en français (« Silence de 1,5 s »,
+  « Hésitation : « euh » », « Répétition : « on va » », raison de Claude) ; seules les coupes `active` d'un clip dont le
+  rythme n'est pas `none` sont appliquées. Durée finale = bornes moins la réunion des coupes actives
+  (`cuts.final_duration`) : indice de durée et notes par réseau (`kpis.py`), relecture, miniature.
+- **Détection** :
+  - silence = trou d'au moins `silence_min` entre deux mots (ou entre un bord du clip et le mot le plus proche), coupé de
+    `breath`/2 après le dernier mot à `breath`/2 avant le suivant ; niveau sonore mesuré par ffmpeg sur la plage (tranches
+    de 50 ms) : avec `keep_reactions`, un trou dont au moins 20 % des tranches dépassent le seuil (20 dB sous le niveau
+    médian des mots, borné à -55 / -35 dB) est gardé (rire, réaction) ; sans, tout trou au-delà du seuil est coupé
+    (« Passage sans parole ») ;
+  - hésitations : euh, heu, hum, hmm, mmh, uh, um, erm (lettres répétées comprises) ; « bah » et « ben » seulement avec
+    une pause d'au moins 0,25 s avant et après, ou signalés par Claude ;
+  - faux départs, répétitions et hors sujet : un appel à Claude (modèle `model_montage`) avec les mots numérotés et le
+    sujet du clip, qui rend des plages de mots ; réponse gardée par plage (`derush_ai.json` du projet) et réutilisée pour
+    toute plage contenue dedans (± 0,05 s) : changer le rythme, le seuil ou resserrer les bornes ne rappelle pas Claude.
+    Sans clé : répétitions immédiates de 1 à 3 mots, la première occurrence coupée (« nous nous », « vous vous », « non
+    non », « oui oui », « très très », « si si », « bye bye » gardés) ; hors sujet indisponible (`notice`). Échec de
+    l'appel : même repli, `ai` = `error` ;
+  - bords d'une coupe de mots : au moins 0,04 s gardées autour des mots gardés, au plus `breath`/2 de la pause d'origine
+    de chaque côté ; une coupe `off_topic` arrive toujours inactive (jamais appliquée sans acceptation, donc jamais en
+    rendu direct).
+- **Calcul pour le studio** : `POST /jobs/{id}/derush` `{start, end, derush, cuts?, title?, hook?}` (le clip n'a pas
+  besoin d'exister ; `cuts` = coupes actuelles, `title` et `hook` = sujet pour le hors sujet) → `{derush, cuts, duration,
+  ai, notice, cost}` ; `duration` = durée finale ; `ai` ∈ `off` (aucun appel utile) | `cache` | `claude` | `local` (sans
+  clé) | `error` ; `notice` = message à afficher ou `null` ; `cost` = `{id, usd, model}` d'un appel à Claude ou `null`.
+  Une coupe recalculée reprend l'état `active` d'une coupe actuelle de même sorte qui recouvre au moins la moitié de la
+  plus courte des deux (choix de la personne gardés dans les bornes). Refus 409 sans transcription, 422 hors des bornes
+  d'un clip (3 s à 3 min) ou si le clip coupé durerait moins de 3 s. Rien n'est enregistré : le studio envoie `derush` et
+  `cuts` avec le brouillon.
+- **Enregistrement** (`PUT /draft`, `POST /finalize`, `POST /clips/{cid}/validate`, `PATCH /clips/{cid}`) : `derush` et
+  `cuts` absents → ceux du serveur gardés (application sans dérush) ; `cuts: []` → effacées ; coupes hors des bornes
+  ignorées, à cheval ramenées dans les bornes ; clip coupé de moins de 3 s → 422 « Après les coupes, le clip durerait
+  moins de 3 secondes… ». `derush` et `cuts` sont des champs visuels : les changer sur un clip créé le remet « à valider »
+  et refait son rendu à la validation.
+- **Lancement** : option `derush` ∈ `none` | `light` | `normal` | `nervous` (`POST /jobs`, `POST /jobs/{id}/analyze`),
+  défaut `settings.derush` (`none` par défaut, `PUT /settings`). Après la sélection et le montage, chaque moment reçoit
+  `derush` et `cuts` (`pipeline.step_derush`, coût sous `derush`) ; un moment qui a déjà `derush` n'est pas repris, et la
+  réponse gardée évite un second appel après une reprise. Coupes qui laisseraient moins de 3 s : gardées inactives.
+- **Rendu** : cadrage (visage, cible, fixe, flou) et calques (`compose` : fenêtres `start`/`end`, effets, suivi) calculés
+  sur le temps de la source comme sans dérush, puis passages gardés pris dans l'image et le son et mis bout à bout
+  (`cuts.concat_graph` : `trim`/`atrim` puis `concat`), bords des coupes calés sur les images de la source (début arrondi à
+  l'image suivante, fin à la précédente), fondu du son de 10 ms de chaque côté d'un raccord ; sous-titres et accroche posés
+  ensuite sur le temps du clip final (mots recalés, mots coupés absents ; accroche de 0,15 à 3,2 s du clip final).
+  Projet HyperFrames : même vidéo coupée, mots recalés, `clip.json` → `kept` (passages gardés, s de la source).
+  Miniature : l'instant choisi dans le clip est ramené à celui de la source pour le cadrage. Sans coupe active (pas de
+  `derush`, rythme `none`, coupes vides ou toutes inactives) : commande ffmpeg et sous-titres inchangés.
+
 ## Reprise après un redémarrage
 
 Un déploiement redémarre l'API et tue le processus d'un projet en cours. Chaque worker de l'API regarde toutes les minutes les
@@ -233,7 +304,8 @@ Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence
 `api/tests/test_protocut.py` (sans base ni réseau), `api/tests/test_protocut_publications.py` (état de publication :
 règle sans base, routes sur une vraie base), `api/tests/test_protocut_ai_settings.py` et `api/tests/test_protocut_review.py`
 (réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_protocut_autoschedule.py` (programmation
-automatique : placement, contrôle de l'option, publications sur une vraie base, vraie vidéo, Claude simulé) et
+automatique : placement, contrôle de l'option, publications sur une vraie base, vraie vidéo, Claude simulé),
+`api/tests/test_protocut_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé) et
 `cm/src/protocut/logic.test.ts`.
 
 ## Mise en page par calques (cadrage « compose », 02/12/2026)
