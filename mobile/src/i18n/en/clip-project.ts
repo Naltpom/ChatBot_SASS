@@ -32,6 +32,15 @@ const en: Record<string, string> = {
   'Copié': 'Copied',
   'Retoucher': 'Edit',
 
+  'Planifié': 'Scheduled',
+  'En échec': 'Failed',
+  'Non programmé': 'Not scheduled',
+  'Publié {n}/{total}': 'Posted {n}/{total}',
+  'Publié le {date}': 'Posted on {date}',
+  'Programmé le {date} · {platforms}': 'Scheduled on {date} · {platforms}',
+  'Échec de la publication : à revoir dans le planning': 'Publishing failed: check it in the planner',
+  'À terminer à la main dans le planning': 'To finish by hand in the planner',
+
   'Retoucher le clip': 'Edit clip',
   'Début': 'Start',
   '{label} : 2 s plus tôt': '{label}: 2 s earlier',
