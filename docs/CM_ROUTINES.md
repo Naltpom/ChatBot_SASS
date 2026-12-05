@@ -903,3 +903,66 @@ noter les prévisions). Effacée seulement avec sa publication ou sa vidéo.
   n'est complet qu'à la fin de J : un modèle « à l'instant T » ne lit que les jours d'avant).
 - Côté claude-cloud : `scripts/predictions.py` (modèle statistique, backtest sans fuite, prévisions des vidéos
   programmées, révision après la sortie).
+
+## 13. Podcasts par flux RSS (user story 57, 04/12/2026)
+Sonde : `GET /config` → `features.podcasts` ; `post_kinds.podcast` = `["podcast"]` (nature « podcast » sous une
+plateforme « podcast » : **pas** un réseau connecté, aucun compte OAuth, jamais dans `POST /posts`). Code :
+`models/cm_podcast.py`, `services/cm_podcast.py` (règles, son), `services/cm_podcast_feed.py` (flux),
+`services/cm_podcast_stats.py` (écoutes), `routers/cm_podcast.py` ; point d'extension `services/cm_sources.py`
+(nature, drapeau, cartes du planning) ; tests `api/tests/test_cm_podcast.py`. Écran du site : `/podcasts`.
+
+**Principe.** Une **émission** = un flux RSS public servi par cm : `https://cm.chapote.fr/podcast/<slug>.xml` (RSS 2.0 +
+`itunes` + `podcast` (Podcasting 2.0) + `content`). On l'inscrit **une fois, à la main**, sur Spotify for Creators,
+Apple Podcasts Connect, Deezer for Podcasters, Amazon Music for Podcasters, YouTube Studio (Créer → Nouveau podcast →
+flux RSS) et Podcast Index (fiche « Inscrire mon podcast » de l'écran, liens et étapes dans `shared/cm-core/podcast.ts`) ;
+elles relèvent ensuite d'elles-mêmes chaque épisode qui entre dans le flux. Pas de tâche de fond : un épisode est dans
+le flux dès que son son est prêt **et** que `publish_at` est passé (programmé comme un post).
+
+- **Émission** : `POST /podcasts` `{org_id?, title, description, author, owner_email, categories, language?="fr",
+  subtitle?, owner_name?, show_type?=episodic|serial, explicit?=false, website?, copyright?, locked?=true, slug?}`.
+  `owner_email` obligatoire (code de vérification de Spotify, Apple, Amazon, YouTube) : une **adresse dédiée à
+  l'émission**, jamais une adresse personnelle (elle est publique dans le flux). `categories` : 1 à 3 `[catégorie,
+  sous-catégorie|null]` de la liste officielle d'Apple (`APPLE_CATEGORIES`). `slug` : tiré du titre par défaut (3 à 60
+  lettres minuscules, chiffres, tirets ; 409 `slug_taken`) ; **figé dès qu'un épisode est publié** (409 `slug_locked`).
+  `podcast:guid` = UUID v5 de l'adresse du flux (stable). Image : `PUT /podcasts/{id}/image` (octets bruts, JPEG ou PNG
+  carré de 1 400 à 3 000 px, 8 Mo ; transparence posée sur du blanc, RVB). `PATCH /podcasts/{id}` (mêmes champs, +
+  `listings: {spotify|apple|deezer|amazon|youtube|podcastindex: "https://…" | null}` = adresse de l'émission sur la
+  plateforme une fois acceptée). `GET /podcasts`, `GET /podcasts/{id}` (+ `episodes`), `DELETE /podcasts/{id}` (admin).
+  Visible dans un tiroir où l'on voit tout (le sien) ; pas par un partage limité à des groupes.
+- **Épisode** : `POST /podcasts/{id}/episodes` `{title, description, source, publish_at? | publish_now?, ref?,
+  episode_number?, season_number?, episode_type?=full|trailer|bonus, explicit?, description_html?}` ; `source` :
+  `{kind: "upload", file_name, size}` (MP3, M4A, ou vidéo MP4/MOV), `{kind: "asset", id}` (vidéo de la bibliothèque) ou
+  `{kind: "post", id}` (vidéo d'une publication cm). `ref` (« compte/id », ex. `contes/khm-027-1`) : unique par émission
+  parmi les épisodes non retirés → 409 `{code: "duplicate_ref", episode_id}` (réutiliser l'existant, jamais un 2ᵉ).
+  `publish_at` absent ou `null` = brouillon ; un an à l'avance au plus. `description_html` : HTML court nettoyé (`p`,
+  `br`, `b`, `strong`, `i`, `em`, `ul`, `ol`, `li`, `a` http/https), sinon la description texte.
+  - Fichier : la réponse porte `upload: {part_size, part_count, received_bytes, size}` ; `PUT
+    /podcasts/episodes/{eid}/parts/{n}` (octets bruts, dans l'ordre, taille exacte ; un morceau déjà reçu est accepté
+    sans effet), puis `POST /podcasts/episodes/{eid}/complete`.
+  - Son : MP3 envoyé gardé tel quel (tags ID3 posés) ; M4A (AAC) gardé ; sinon (vidéo, autre format) extrait par ffmpeg
+    en **MP3 128 kb/s, 44,1 kHz, stéréo, −16 LUFS**, tags ID3 v2.3 (titre, émission, auteur, n°, image). `state` :
+    `receiving` → `processing` → `draft` | `scheduled` | `published`, ou `error` (`audio_error`) ;
+    `POST /podcasts/episodes/{eid}/retry-audio` relance une préparation en échec ou interrompue (`stale: true`).
+  - `GET /podcasts/{id}/episodes?ref=<ref>` (retrouver celui d'une routine), `GET|PATCH|DELETE
+    /podcasts/episodes/{eid}` (`publish_at`, `publish_now`, textes, numéros ; le son ne change pas ; `DELETE` = retiré
+    du flux, guid jamais réutilisé). Image d'épisode : `PUT|DELETE /podcasts/episodes/{eid}/image` (mêmes règles).
+    Transcription : `PUT /podcasts/episodes/{eid}/transcript?format=vtt|srt|txt|json` (2 Mo ; `podcast:transcript`),
+    `DELETE …/transcript`. Écoute avant publication : `GET /podcasts/episodes/{eid}/audio`.
+- **Flux et fichiers** (publics, sans connexion, relayés par le nginx de cm) : `GET|HEAD /podcast/<slug>.xml`
+  (`Cache-Control: public, max-age=300`, `ETag`, `Last-Modified`, 304) ; `/podcast/<slug>/<guid>.mp3|m4a` (épisode
+  publié seulement ; `HEAD`, `Range` une plage, 206 + `Content-Range`, 416, `Content-Length` exact = `enclosure length`),
+  `/podcast/<slug>/cover-<n>.jpg|png`, `/podcast/<slug>/<guid>-<n>.jpg|png`, `/podcast/<slug>/<guid>.vtt|srt|txt|json`.
+  `GET /podcasts/{id}/feed-preview` → `{feed_url, xml, missing, published, scheduled}` (`missing` : ce qui empêche
+  l'inscription : image, aucun épisode publié).
+- **Écoutes** : comptées par cm au téléchargement du son (`GET`, fichier demandé jusqu'au bout ou ≥ ~1 min ; la sonde
+  `bytes=0-1` et `HEAD` ne comptent pas) ; une par personne (empreinte SHA-256 de l'IP + user-agent avec un sel aléatoire
+  du jour, jamais l'IP en clair ; empreinte effacée au bout de 48 h) et par épisode sur 24 h glissantes ; robots,
+  validateurs et outils exclus. `GET /podcasts/{id}/stats?days=30` → `{by_day, episodes: [{id, title, publish_at,
+  total, last_7d, period}], clients: {spotify, apple, deezer, amazon, youtube, …, browser, other}, total, period}` ;
+  `GET /podcasts/stats?days=30` : toutes les émissions (page Stats → Podcasts).
+- **Planning** : `GET /calendar` → `extras` (cartes génériques `{source: "podcast", id, at, title, subtitle, state:
+  planned|done|failed, kind_label, icon, href, detail}`), absentes d'un planning filtré sur un groupe ou un compte.
+- **Côté claude-cloud (contes)** : une émission par compte (ex. `contes`, créée une fois à la main dans cm), puis pour
+  chaque conte : `GET /podcasts/{id}/episodes?ref=contes/<id>` (déjà là : rien), sinon `POST …/episodes` avec
+  `source: upload` (version longue du conte, MP4 ou MP3), `ref`, `publish_at`, `episode_number`, puis les morceaux et
+  `complete` ; vérifier ensuite `state` (`scheduled` ou `published`, sinon `retry-audio` une fois).

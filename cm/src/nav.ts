@@ -7,7 +7,7 @@ const TITLES: [string, string][] = [
   ...SECTIONS.map(s => [`/reglages/${s.id}`, s.short ?? s.label] as [string, string]),
   ['/reglages', 'Réglages'], ['/planning', 'Planning'], ['/stats', 'Stats'], ['/videos', 'Stats'],
   ['/commentaires/etiquettes', 'Étiquettes'], ['/commentaires', 'Commentaires'], ['/brouillons', 'Brouillons'], ['/a-valider', 'Brouillons'], ['/comptes', 'Mes réseaux'], ['/partage', 'Partage'],
-  ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
+  ['/bibliotheque', 'Bibliothèque'], ['/podcasts', 'Podcasts'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
   ['/apps', 'Tes apps'], ['/chain', 'Chain Maker'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
   ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'], ['/admin/proto-cut', 'Proto Cut'],
@@ -30,6 +30,7 @@ export function backTo(path: string, superadmin = true): string | null {
   if (path === '/nouvelle') return '/planning'
   if (path.startsWith('/reglages/')) return '/reglages'
   if (under(path, '/commentaires/etiquettes')) return '/commentaires'
+  if (path.startsWith('/podcasts/')) return '/podcasts'
   if (path.startsWith('/admin/')) {
     if (!superadmin) return null
     // Éditeur d'un élément (/admin/user-stories/12) : retour à sa liste ; rubrique : retour au tableau de bord.

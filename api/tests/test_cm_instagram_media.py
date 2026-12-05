@@ -120,7 +120,8 @@ async def test_config_announces_instagram_kinds(pg_session, cmenv):
     async with Client(pg_session) as c:
         cfg = (await c.as_(u).get("/api/cm/config")).json()
     kinds = cfg["post_kinds"]
-    assert list(kinds) == ["video", "image", "text", "carousel", "story"]
+    # « podcast » : source hors réseaux (services/cm_sources.py), sous sa propre plateforme « podcast ».
+    assert list(kinds) == ["video", "image", "text", "carousel", "story", "podcast"] and kinds["podcast"] == ["podcast"]
     assert "instagram" in kinds["image"] and "instagram" in kinds["carousel"] and kinds["story"] == ["instagram", "facebook"]
     assert "instagram" not in kinds["text"]
     assert cfg["instagram_carousel_max"] == 10 and cfg["instagram_image_max_bytes"] == 8 * 1024 * 1024

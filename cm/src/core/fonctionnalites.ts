@@ -355,6 +355,10 @@ export const TRANSVERSES: readonly Transverse[] = [
   { id: 'equipe', label: 'Groupes de comptes et partage en équipe (administrateur, éditeur, lecteur)', ...OUI },
   { id: 'lien_bio', label: 'Lien en bio et liens suivis', ticket: 52,
     aujourdhui: v('bientot', ['dev']), finalisation: v('oui', ['dev']) },
+  // Podcasts : un flux RSS par émission servi par cm, inscrit une fois sur chaque plateforme. En
+  // développement jusqu'au déploiement ; puis ...OUI.
+  { id: 'podcasts', label: 'Podcasts : un flux RSS pour Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music', ticket: 57,
+    aujourdhui: v('bientot', ['dev']), finalisation: v('oui', ['dev']) },
   { id: 'assistant', label: 'Assistant IA relié à vos comptes (MCP)', note: 'Développé, pas encore ouvert', ...PAS_PREVU },
 ]
 

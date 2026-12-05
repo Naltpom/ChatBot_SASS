@@ -9,7 +9,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react()],
   define: { __CM_BUILD__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
-  server: { port: 3003, proxy: { '/api': 'http://localhost:8001' } },
+  server: { port: 3003, proxy: { '/api': 'http://localhost:8001', '/podcast/': 'http://localhost:8001' } },
   build: isSsrBuild
     ? { target: 'node18', outDir: 'dist-ssr', emptyOutDir: true }
     : {
