@@ -6,6 +6,7 @@ import {
   VAR_TYPES, enumLabel, isBlock, isToFill, type Block, type Brick, type Catalog, type Choice, type ConditionNode, type Definition,
   type ParamSchema, type VarType,
 } from './chain.ts'
+import { HOOK_TRIGGER } from './chain-hooks.ts'
 import { isPlatform } from './platforms.ts'
 import type { Translate } from './planning-actions.ts'
 
@@ -125,12 +126,29 @@ export function compatibleVars(field: Field, vars: readonly Variable[]): Variabl
   return vars.filter(v => (field.varTypes as string[]).includes(typeOfVar(v)))
 }
 
-/** Variables offertes à l'étape `before` (indice dans `steps`) : sorties du déclencheur (`trigger.<sortie>`) et des
- *  étapes précédentes (`steps.<n>.<sortie>`, n compté à partir de 1). */
+const HOOK_VAR_LISTS: Record<string, VarType> = { text_vars: 'text', number_vars: 'number', url_vars: 'url' }
+
+/** Variables `hook.<nom>` déclarées par un déclencheur « webhook reçu », comme l'API : un nom déclaré deux fois garde
+ *  le type de sa première liste. */
+export function hookVariables(trigger: Block | null): Variable[] {
+  if (trigger?.key !== HOOK_TRIGGER) return []
+  const types = new Map<string, VarType>()
+  for (const [list, type] of Object.entries(HOOK_VAR_LISTS)) {
+    const names = trigger.params?.[list]
+    for (const name of Array.isArray(names) ? names : []) {
+      if (typeof name === 'string' && !types.has(name)) types.set(name, type)
+    }
+  }
+  return [...types].map(([name, type]) => ({ name: `hook.${name}`, type }))
+}
+
+/** Variables offertes à l'étape `before` (indice dans `steps`) : sorties du déclencheur (`trigger.<sortie>`), variables
+ *  du webhook (`hook.<nom>`) et sorties des étapes précédentes (`steps.<n>.<sortie>`, n compté à partir de 1). */
 export function ruleVariables(def: Definition, catalog: Catalog, before = def.steps.length): Variable[] {
   const outputs = (b: Block | null) => Object.entries(catalog.bricks.find(x => x.key === b?.key)?.outputs ?? {})
   return [
     ...outputs(def.trigger).map(([name, type]) => ({ name: `trigger.${name}`, type })),
+    ...hookVariables(def.trigger),
     ...def.steps.slice(0, before).flatMap((s, i) => outputs(s).map(([name, type]) => ({ name: `steps.${i + 1}.${name}`, type }))),
   ]
 }

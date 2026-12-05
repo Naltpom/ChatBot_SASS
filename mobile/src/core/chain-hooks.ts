@@ -1,11 +1,14 @@
 // FICHIER COPIÉ depuis shared/cm-core/chain-hooks.ts : ne le modifiez pas ici (node shared/sync.mjs).
 // Chain Maker, webhooks : types de l'API des webhooks entrants et des secrets du tiroir, chemins, adresses à coller dans
 // une autre application et contrôle du nom d'un secret, communs au site (cm/) et à l'app (mobile/). Contrat :
-// docs/CM_CHAIN.md. Les textes rendus sont des clés françaises passées au `t` du projet ; CHAIN_HOOK_TEXTS les liste.
+// docs/CM_CHAIN_HOOKS.md. Les textes rendus sont des clés françaises passées au `t` du projet ; CHAIN_HOOK_TEXTS les liste.
 import { chainRulePath } from './chain.ts'
 
 /** `token` : jeton en `Authorization: Bearer` ou `?token=` ; `signed` : signature HMAC horodatée. */
 export type HookMode = 'token' | 'signed'
+/** Déclencheur des automatisations qui ont un webhook ; ses listes `text_vars`, `number_vars`, `url_vars` déclarent les
+ *  variables `hook.<nom>`. */
+export const HOOK_TRIGGER = 'chain.hook.received'
 
 export interface Hook {
   public_id: string
