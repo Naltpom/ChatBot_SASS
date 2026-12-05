@@ -36,6 +36,7 @@ SECRET_PARAMS = ("sign_secret", "auth_secret")
 # Lu au-delà de RESPONSE_MAX : un secret à cheval sur la coupure est masqué en entier.
 _READ_MARGIN = 2 * cm_chain_secrets.VALUE_MAX
 _URL_CHARS = re.compile(r"[!-~]+")
+_pause = asyncio.sleep
 
 
 def _hooks_path(path: str) -> bool:
@@ -219,7 +220,7 @@ async def _call(ctx: b.RunContext, params: dict) -> b.Outcome:
             until = utcnow() + timedelta(seconds=pause)
             return b.Outcome("waiting", reason, {**output, "until": iso(until)},
                              again={"delivery": delivery, "attempts": attempt}, attempts=attempt - before)
-        await asyncio.sleep(pause)
+        await _pause(pause)
         attempt += 1
 
 

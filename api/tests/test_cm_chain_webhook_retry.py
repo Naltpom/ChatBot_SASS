@@ -60,6 +60,18 @@ async def _loop_rule(db):
     return rule
 
 
+async def _warm(db, monkeypatch):
+    """Premier tick à froid (connexions, imports) joué hors du budget mesuré, par le même chemin."""
+    SlowRecipient(monkeypatch, [0])
+    u = await make_user(db, "chaud@example.test")
+    rule = await make_rule(db, u, block("chain.hook.received"),
+                           [block(webhook.KEY, url=URL, fields={"i": 0})])
+    await cm_events.emit(db, "chain.hook.received", drawer=(None, u.id), subject=("chain_hook", 7),
+                         data={"rule_id": rule.id, "hook_id": 7, "vars": {}})
+    await db.commit()
+    await cm_chain_engine.tick(db)
+
+
 async def _timed_tick(db) -> float:
     started = time.monotonic()
     await cm_chain_engine.tick(db)
@@ -74,6 +86,7 @@ async def _due_now(db, run_id):
 
 async def test_slow_recipient_in_a_loop_never_holds_the_tick(pg_session, monkeypatch):
     use_bricks(monkeypatch, [*CHAIN, CALL])
+    await _warm(pg_session, monkeypatch)
     monkeypatch.setattr(cm_chain_engine, "BUDGET", timedelta(seconds=BUDGET_S))
     monkeypatch.setattr(webhook, "ATTEMPT_S", ATTEMPT_S)
     rcpt = SlowRecipient(monkeypatch, [1.0])
@@ -111,6 +124,7 @@ async def test_slow_recipient_in_a_loop_never_holds_the_tick(pg_session, monkeyp
 
 async def test_third_failed_attempt_ends_the_step(pg_session, monkeypatch):
     use_bricks(monkeypatch, [*CHAIN, CALL])
+    await _warm(pg_session, monkeypatch)
     monkeypatch.setattr(cm_chain_engine, "BUDGET", timedelta(seconds=SHORT_BUDGET_S))
     monkeypatch.setattr(webhook, "ATTEMPT_S", 0.05)
     rcpt = SlowRecipient(monkeypatch, [1.0] * 10)
@@ -144,6 +158,7 @@ async def _one_call_rule(db):
 
 async def test_retry_deferred_by_the_deadline_keeps_one_line_and_its_delivery(pg_session, monkeypatch):
     use_bricks(monkeypatch, [*CHAIN, CALL])
+    await _warm(pg_session, monkeypatch)
     monkeypatch.setattr(webhook, "ATTEMPT_S", 0.05)
     rcpt = SlowRecipient(monkeypatch, [1.0, 0])
     u, rule = await _one_call_rule(pg_session)
@@ -228,9 +243,10 @@ async def test_webhook_received_leaves_external_steps_to_the_tick(pg_session, pg
 
 
 class Answers:
-    """Destinataire immédiat : rend les statuts dans l'ordre, le dernier ensuite ; une classe d'erreur est levée."""
+    """Destinataire qui répond après `delay` : rend les statuts dans l'ordre, le dernier ensuite ; une classe d'erreur
+    est levée."""
 
-    def __init__(self, monkeypatch, *answers):
+    def __init__(self, monkeypatch, *answers, delay=0.0):
         self.deliveries: list[str] = []
         self.answers = list(answers)
 
@@ -239,6 +255,7 @@ class Answers:
 
         async def post(url, body, secret, *, delivery, **kw):
             self.deliveries.append(delivery)
+            await asyncio.sleep(delay)
             answer = self.answers[min(len(self.deliveries), len(self.answers)) - 1]
             if isinstance(answer, type):
                 raise answer("injoignable")
@@ -250,13 +267,13 @@ class Answers:
 
 @pytest.fixture
 def sleeps(monkeypatch):
-    waited, real_sleep = [], asyncio.sleep
+    waited = []
 
-    async def recorded(delay, *a, **k):
+    async def recorded(delay):
         waited.append(delay)
-        await real_sleep(0)
+        await asyncio.sleep(0)
 
-    monkeypatch.setattr(asyncio, "sleep", recorded)
+    monkeypatch.setattr(webhook, "_pause", recorded)
     return waited
 
 
@@ -293,6 +310,17 @@ async def test_three_transient_failures_in_the_same_tick_fail_on_one_line(pg_ses
     assert (step.status, step.reason_code, step.attempts, step.output["status"]) == ("failed", "http_failed:503", 3, 503)
 
 
+async def test_last_attempt_without_answer_keeps_no_earlier_status(pg_session, monkeypatch, sleeps):
+    use_bricks(monkeypatch, [*CHAIN, CALL])
+    rcpt = Answers(monkeypatch, 503, 503, safe_fetch.Unreachable)
+    rule = await _received(pg_session)
+    await cm_chain_engine.tick(pg_session)
+    (run,) = await runs_of(pg_session, rule.id)
+    assert (run.status, run.error, sleeps, len(rcpt.deliveries)) == ("failed", "http_failed:unreachable", [1, 2], 3)
+    (step,) = await steps_of(pg_session, run.id)
+    assert step.attempts == 3 and step.output["status"] is None and step.output["response"] is None
+
+
 async def test_client_error_is_not_retried(pg_session, monkeypatch, sleeps):
     use_bricks(monkeypatch, [*CHAIN, CALL])
     rcpt = Answers(monkeypatch, 422, 200)
@@ -306,6 +334,7 @@ async def test_client_error_is_not_retried(pg_session, monkeypatch, sleeps):
 
 async def test_retry_without_budget_left_waits_for_the_next_tick(pg_session, monkeypatch, sleeps):
     use_bricks(monkeypatch, [*CHAIN, CALL])
+    await _warm(pg_session, monkeypatch)
     monkeypatch.setattr(cm_chain_engine, "BUDGET", timedelta(seconds=SHORT_BUDGET_S))
     rcpt = Answers(monkeypatch, 503, 503, 200)
     rule = await _received(pg_session)
@@ -328,8 +357,9 @@ async def test_retry_without_budget_left_waits_for_the_next_tick(pg_session, mon
 
 async def test_in_place_retry_needs_its_pause_and_a_whole_attempt_before_the_deadline(pg_session, monkeypatch, sleeps):
     use_bricks(monkeypatch, [*CHAIN, CALL])
-    monkeypatch.setattr(webhook, "ATTEMPT_S", 0.1)
-    monkeypatch.setattr(cm_chain_engine, "BUDGET", timedelta(seconds=webhook.BACKOFF_S[0] + 0.1 + 0.9))
+    await _warm(pg_session, monkeypatch)
+    monkeypatch.setattr(webhook, "ATTEMPT_S", 2.0)
+    monkeypatch.setattr(cm_chain_engine, "BUDGET", timedelta(seconds=webhook.BACKOFF_S[0] + webhook.ATTEMPT_S + 0.9))
     rcpt = Answers(monkeypatch, 503)
     rule = await _received(pg_session)
     await cm_chain_engine.tick(pg_session)
@@ -350,3 +380,28 @@ async def test_without_deadline_attempts_stay_bounded(pg_session, monkeypatch, s
     assert (out.status, out.reason, out.attempts, out.again) == ("failed", "http_failed:timeout", 3, None)
     assert sleeps == list(webhook.BACKOFF_S) and len(rcpt.deliveries) == webhook.ATTEMPTS
     assert len(set(rcpt.deliveries)) == 1
+
+
+async def test_budget_used_by_a_first_run_defers_the_retry_of_the_second(pg_session, monkeypatch, sleeps):
+    use_bricks(monkeypatch, [*CHAIN, CALL])
+    await _warm(pg_session, monkeypatch)
+    attempt_s, answer_s, budget_s = 0.6, 0.4, 2.4
+    monkeypatch.setattr(webhook, "ATTEMPT_S", attempt_s)
+    monkeypatch.setattr(cm_chain_engine, "BUDGET", timedelta(seconds=budget_s))
+    rcpt = Answers(monkeypatch, 503, delay=answer_s)
+    u = await make_user(pg_session, "a@example.test")
+    rules = [await make_rule(pg_session, u, block("chain.hook.received"),
+                             [block(webhook.KEY, url=URL, fields={"i": i})]) for i in range(2)]
+    for rule in rules:
+        await cm_events.emit(pg_session, "chain.hook.received", drawer=(None, u.id), subject=("chain_hook", 7),
+                             data={"rule_id": rule.id, "hook_id": 7, "vars": {}})
+    await pg_session.commit()
+
+    assert await _timed_tick(pg_session) <= budget_s + attempt_s
+    first, second = rcpt.deliveries[0], rcpt.deliveries[-1]
+    assert rcpt.deliveries == [first, first, second] and first != second and sleeps == [webhook.BACKOFF_S[0]]
+    for rule, delivery, attempts in ((rules[0], first, 2), (rules[1], second, 1)):
+        (run,) = await runs_of(pg_session, rule.id)
+        assert run.status == "waiting" and run.resume_on["again"] == {"delivery": delivery, "attempts": attempts}
+        (step,) = await steps_of(pg_session, run.id)
+        assert (step.status, step.reason_code, step.attempts) == ("waiting", "http_failed:503", attempts)
