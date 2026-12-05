@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native'
 import { LAYOUT_LABEL, STYLE_LABEL, fmtSize, fmtTime, postText, scoreTone, type Clip, type Job } from '../../../core/clip.ts'
 import { publicationLine, publicationPill, publicationShown } from '../../../core/clip-jobs.ts'
 import { locale, t } from '../../../lib/i18n'
+import { openHref } from '../../../lib/nav-logic'
 import { Button, Card, Icon, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
 import { Pill } from '../../admin/ui'
@@ -82,7 +83,7 @@ export function ClipCard({ job, clip, rank, locked, onEdit, onDelete, onSchedule
             </Txt>
           ) : null}
           {clip.publication?.state !== 'none' ? (
-            <Pressable onPress={() => router.push('/')} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+            <Pressable onPress={() => openHref(router, '/', false)} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
               <Row gap={4}>
                 <Icon name="calendar" size={13} color={c.primary} />
                 <Txt size={12} color={c.primary}>{t('Planning')}</Txt>

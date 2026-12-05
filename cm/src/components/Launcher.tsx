@@ -1,18 +1,20 @@
-// Lanceur des apps (Content, Community, Clip, Chain) : affiché seulement à partir de 2 espaces (core/apps.ts).
-// Ordinateur : l'app ouverte en haut de la barre latérale, qui ouvre le menu des apps. Téléphone : le logo de l'en-tête
-// avec une flèche, qui ouvre la feuille « Tes apps ».
+// Lanceur des apps (Content, Community, Clip, Chain) : affiché seulement à partir de 2 apps (core/apps.ts).
+// Ordinateur : l'app ouverte en haut de la barre latérale, qui ouvre le menu des apps. Téléphone : la pastille de l'app
+// ouverte dans l'en-tête, avec une flèche, qui ouvre la feuille « Tes apps ».
+// Commentaires non lus : un point sur la pastille hors de Community (sa Boîte a déjà la pastille), et leur nombre sur
+// la ligne de Community.
 // Préférences d'ouverture (GET/PATCH /api/cm/profile/apps) : lues seulement quand le lanceur existe, pour qu'un compte
-// avec la maison seule ne fasse aucune requête de plus.
+// avec une seule app ne fasse aucune requête de plus.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { getAppsPrefs, patchAppsPrefs } from '../api'
 import {
-  APPS, homeCount, launcherApps, launcherCurrentApp, launcherPrunedSeen, launcherRecheckSeen, showLauncher,
+  APPS, homeCount, launcherApps, launcherHas, launcherPrunedSeen, launcherRecheckSeen, showLauncher,
   type AppId, type AppsPrefs,
 } from '../core/apps.ts'
 import { useSession } from '../session'
 import { t } from '../i18n'
-import { BrandMark, Icon, Sheet } from './ui'
+import { Icon, Sheet } from './ui'
 
 type PrefsState = { user: number; prefs: AppsPrefs | null; failed: boolean }
 let state: PrefsState | null = null
@@ -105,8 +107,23 @@ export function AppMark({ id, size = 34 }: { id: AppId; size?: number }) {
 }
 
 const ROW_RESET = { width: '100%', border: 0, background: 'none', font: 'inherit', textAlign: 'left', cursor: 'pointer' } as const
+const badgeText = (n: number) => (n > 99 ? '99+' : String(n))
+const unreadText = (n: number) =>
+  n > 1 ? t('{n} commentaires ou messages non lus', { n }) : t('{n} commentaire ou message non lu', { n })
 
-function AppList({ ids, current, onPick, onClose }: { ids: AppId[]; current: AppId; onPick: (id: AppId) => void; onClose: () => void }) {
+/** Pastille de l'app ouverte, avec le point des non lus. */
+function Tile({ id, size, dot }: { id: AppId; size?: number; dot: boolean }) {
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex', flex: 'none' }}>
+      <AppMark id={id} size={size} />
+      {dot && <span className="me-dot me-badge" aria-hidden="true" style={{ top: -3, right: -3 }} />}
+    </span>
+  )
+}
+
+function AppList({ ids, current, unread, onPick, onClose }: {
+  ids: AppId[]; current: AppId; unread: number; onPick: (id: AppId) => void; onClose: () => void
+}) {
   return (
     <nav className="gearmenu" aria-label={t('Tes apps')}>
       {ids.map(id => (
@@ -114,6 +131,7 @@ function AppList({ ids, current, onPick, onClose }: { ids: AppId[]; current: App
                 onClick={() => onPick(id)}>
           <AppMark id={id} />
           <span className="grow strong ellipsis">{APPS[id].name}</span>
+          {id === 'community' && unread > 0 && <span className="nav-badge" aria-label={unreadText(unread)}>{badgeText(unread)}</span>}
           {id === current && <><Icon name="check" /><span className="sr-only">{t('(ouverte)')}</span></>}
         </button>
       ))}
@@ -125,8 +143,9 @@ function AppList({ ids, current, onPick, onClose }: { ids: AppId[]; current: App
   )
 }
 
-/** `side` : haut de la barre latérale (ordinateur) ; `header` : logo de l'en-tête (téléphone). Rien sous 2 espaces. */
-export function Launcher({ variant }: { variant: 'side' | 'header' }) {
+/** `side` : haut de la barre latérale (ordinateur) ; `header` : en-tête (téléphone). Rien sous 2 apps. `current` :
+ *  l'app ouverte, choisie par la coque ; `unread` : commentaires et messages non lus. */
+export function Launcher({ variant, current, unread }: { variant: 'side' | 'header'; current: AppId; unread: number }) {
   const { config } = useSession()
   const apps = config?.apps
   const { pathname } = useLocation()
@@ -144,21 +163,25 @@ export function Launcher({ variant }: { variant: 'side' | 'header' }) {
   }, [open, variant])
   if (!showLauncher(apps)) return null
 
-  const current = launcherCurrentApp(pathname, apps, 'site')
   const pick = (id: AppId) => {
     setOpen(false)
     go(APPS[id].siteHome)
     save({ last: id }).catch(() => {})
   }
-  const list = <AppList ids={launcherApps(apps)} current={current} onPick={pick} onClose={() => setOpen(false)} />
-  const label = t('Changer d’app (ouverte : {app})', { app: APPS[current].name })
+  const shown = launcherHas(apps, 'community') ? unread : 0
+  const dot = shown > 0 && current !== 'community'
+  const list = <AppList ids={launcherApps(apps)} current={current} unread={shown} onPick={pick} onClose={() => setOpen(false)} />
+  const app = APPS[current].name
+  const label = !dot ? t('Changer d’app (ouverte : {app})', { app })
+    : shown > 1 ? t('Changer d’app (ouverte : {app}, {n} commentaires ou messages non lus)', { app, n: shown })
+    : t('Changer d’app (ouverte : {app}, {n} commentaire ou message non lu)', { app, n: shown })
 
   if (variant === 'header') {
     return (
       <>
         <button type="button" className="btn btn-ghost row-nw" style={{ gap: 2, padding: '4px 6px', minHeight: 44 }}
                 aria-haspopup="dialog" aria-expanded={open} aria-label={label} onClick={() => setOpen(true)}>
-          <BrandMark size={28} /><Icon name="down" size={14} />
+          <Tile id={current} size={28} dot={dot} /><Icon name="down" size={14} />
         </button>
         {open && <Sheet title={t('Tes apps')} onClose={() => setOpen(false)}>{list}</Sheet>}
       </>
@@ -168,7 +191,7 @@ export function Launcher({ variant }: { variant: 'side' | 'header' }) {
     <div ref={box} style={{ position: 'relative', marginBottom: 6 }}>
       <button type="button" className="gearmenu-item" style={ROW_RESET} aria-haspopup="menu" aria-expanded={open}
               aria-label={label} onClick={() => setOpen(o => !o)}>
-        <AppMark id={current} />
+        <Tile id={current} dot={dot} />
         <span className="grow strong ellipsis">{APPS[current].name}</span>
         <Icon name="down" size={14} />
       </button>

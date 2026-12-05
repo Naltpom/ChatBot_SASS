@@ -1,8 +1,8 @@
 // Commentaires et messages de tous les comptes, au même endroit (filtrés par l'en-tête : espace,
-// groupe ou compte). Comme cm/src/pages/Comments.tsx :
-// - À traiter : regroupés par vidéo ; répondre, réponse privée (Instagram, Facebook), masquer, traiter ;
-//   recherche et tri par l'API, pages au défilement.
-// - Mot-clé : réponses automatiques par mot-clé (features/insights/keywords.tsx), et ceux qui ont écrit le mot,
+// groupe ou compte). Comme cm/src/pages/Comments.tsx, une vue par onglet de Community :
+// - Boîte : regroupés par vidéo ; répondre, réponse privée (Instagram, Facebook), masquer, traiter ;
+//   recherche et tri par l'API, pages au défilement. `/comments` ouvre aussi la Boîte.
+// - Mots‑clés : réponses automatiques par mot-clé (features/insights/keywords.tsx), et ceux qui ont écrit le mot,
 //   pour les contacter à la main.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (réponse possible 24 h après le dernier
 //   message reçu).
@@ -17,7 +17,7 @@ import { fmtAgo } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { useLegalBannerInset } from '../../features/LegalBanner'
 import {
-  Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Seg, Skeleton, Txt,
+  Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt,
 } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { useNoAccount } from '../../features/steps'
@@ -402,18 +402,15 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
 }
 
 export default function Comments() {
-  return <CommentsScreen />
+  return <CommentsScreen view="todo" />
 }
 
-const VIEW_TITLE: Record<Tab, string> = { todo: 'Boîte', keyword: 'Mot-clé', messages: 'Messages' }
+const VIEW_TITLE: Record<Tab, string> = { todo: 'Boîte', keyword: 'Mots‑clés', messages: 'Messages' }
 
-/** `view` : vue fixée (onglets de Community seul), sans le choix « Vue ». */
-export function CommentsScreen({ view }: { view?: CommentsView }) {
+export function CommentsScreen({ view: tab }: { view: CommentsView }) {
   const { c } = useTheme()
   const { org, orgOf } = useSession()
   const { canEdit } = useRole()
-  const [chosen, setTab] = useState<Tab>('todo')
-  const tab = view ?? chosen
   const accounts = useLoad(s => getInboxAccounts(s), [], 'inbox-accounts')
   const [syncMsg, setSyncMsg] = useState<{ kind: 'info' | 'err'; text: string } | null>(null)
   const sync = async () => {
@@ -433,7 +430,7 @@ export function CommentsScreen({ view }: { view?: CommentsView }) {
     <View style={{ gap: space.md }}>
       <Row style={{ justifyContent: 'space-between' }}>
         <View style={{ flex: 1 }}>
-          <Txt size={26} bold accessibilityRole="header">{view ? t(VIEW_TITLE[view]) : t('Commentaires')}</Txt>
+          <Txt size={26} bold accessibilityRole="header">{t(VIEW_TITLE[tab])}</Txt>
           {fresh ? <Txt small muted>{fresh > 1 ? t('{n} nouveaux', { n: fresh }) : t('{n} nouveau', { n: fresh })}</Txt> : null}
         </View>
         <Button small icon="refresh" title={t('Relire')} onPress={sync} accessibilityLabel={t('Relire les commentaires')} />
@@ -441,8 +438,6 @@ export function CommentsScreen({ view }: { view?: CommentsView }) {
       {syncMsg ? <Msg kind={syncMsg.kind}>{syncMsg.text}</Msg> : null}
       {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
       {accounts.data ? <Notices accounts={accounts.data} /> : null}
-      {view ? null : <Seg<Tab> value={tab} onChange={setTab} label={t('Vue')} options={[['todo', t('À traiter')], ['keyword', t('Mot-clé')], ['messages', t('Messages')]]} />}
-
     </View>
   )
   return (

@@ -1,11 +1,8 @@
-// Clip Maker : onglets Nouveau, Projets et Réglages. L'onglet vit dans le paramètre `onglet` : un lien ou le retour
-// d'un projet rouvre le bon.
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+// Clip Maker : rubriques Nouveau, Projets et Réglages. La rubrique vit dans le paramètre `onglet` : un lien ou le retour
+// d'un projet rouvre la bonne.
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { View } from 'react-native'
-import { t } from '../../lib/i18n'
-import { Seg } from '../../ui/kit'
-import { space, useTheme } from '../../ui/theme'
-import { APPS } from '../../core/apps.ts'
+import { useTheme } from '../../ui/theme'
 import { useClipAccess } from '../../features/clip/guard'
 import { NewTab } from '../../features/clip/new/NewTab'
 import { JobsTab } from '../../features/clip/jobs/JobsTab'
@@ -25,11 +22,6 @@ export default function Clip() {
   const onOpenJob = (id: string) => router.push(`/clip/${encodeURIComponent(id)}`)
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Stack.Screen options={{ title: APPS.clip.name }} />
-      <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, width: '100%', maxWidth: 820, alignSelf: 'center' }}>
-        <Seg<Tab> label={t('Rubriques de Clip Maker')} value={tab} onChange={v => router.setParams({ onglet: v })}
-          options={[['nouveau', t('Nouveau')], ['projets', t('Projets')], ['reglages', t('Réglages')]]} />
-      </View>
       {tab === 'nouveau' ? <NewTab onOpenJob={onOpenJob} /> : null}
       {tab === 'projets' ? <JobsTab onOpenJob={onOpenJob} /> : null}
       {tab === 'reglages' ? <SettingsTab onOpenJob={onOpenJob} /> : null}

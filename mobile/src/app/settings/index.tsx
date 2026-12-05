@@ -1,9 +1,10 @@
 import { t, locale } from '../../lib/i18n'
 // Réglages : un sommaire de rubriques, comme sur le site (/reglages). Chaque ligne dit l'état en une ligne et
-// ouvre sa rubrique : Mon compte, Préférences, Apps (à partir de 2 espaces), Notifications, Sécurité et connexion,
-// Stockage Google Drive, Assistant IA (si proposé), Aide et avis ; « Se déconnecter » en bas, bouton neutre. Comptes,
-// Partage et À valider n'y sont pas : ils sont dans la feuille « Moi » de l'avatar. Admins de CM : « Administration »
-// (app/admin/*). Les adresses /settings?section=… et ?passkey=1 mènent à la bonne rubrique.
+// ouvre sa rubrique : Mon compte, Préférences, Apps (à partir de deux apps), Notifications, Sécurité et connexion,
+// Stockage Google Drive, Assistant IA (si proposé), Aide et avis ; « Se déconnecter » en bas, bouton neutre. Comptes
+// et Partage n'y sont pas : ils sont dans la feuille « Moi » de l'avatar ; les brouillons, dans la barre de Content.
+// Admins de CM : « Administration » (app/admin/*). Les adresses /settings?section=… et ?passkey=1 mènent à la bonne
+// rubrique.
 import { myDrawer } from '../../core/spaces.ts'
 import Constants from 'expo-constants'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
