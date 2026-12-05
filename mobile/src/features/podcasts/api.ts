@@ -81,7 +81,7 @@ export async function uploadEpisodeFile(ep: PodcastEpisode, uri: string, onProgr
   const current = await getEpisode(ep.id)
   const plan = resumePlan(current)
   if (plan.kind === 'nothing') return current
-  if (plan.kind === 'unknown') throw new ApiError(409, t('Cet épisode n’attend plus de fichier.'))
+  if (plan.kind === 'refused') throw new ApiError(409, t(plan.error))
   const up = plan.upload
   onProgress?.(plan.share)
   if (plan.parts.length) {

@@ -1,11 +1,13 @@
 // Podcasts dans l'app : corps d'un épisode selon sa sortie, fichier son accepté, morceaux encore à envoyer, image de
-// l'émission, épisodes en préparation. Les règles partagées avec le site sont dans core/podcast.ts ; les textes
-// rendus sont des clés françaises, traduites par l'écran (t()).
+// l'émission, relecture des épisodes en préparation, adresse sur une plateforme, écoutes. Les règles partagées avec le
+// site sont dans core/podcast.ts ; les textes rendus sont des clés françaises, traduites par l'écran (t()).
 import {
-  CATEGORIES_MAX, DIRECTORIES, EPISODE_PROBLEM_TEXT, IMAGE_MAX_BYTES, SHOW_PROBLEM_TEXT, audioFileKind, episodeProblems,
-  imageSideOk, showProblems,
+  CATEGORIES_MAX, CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, IMAGE_MAX_BYTES, SHOW_PROBLEM_TEXT, audioFileKind,
+  episodeProblems, imageSideOk, listingUrlOk, showProblems,
 } from '../../core/podcast.ts'
-import type { Category, Directory, DirectoryId, EpisodeType, PodcastEpisode, PodcastShow, ShowType } from '../../core/podcast.ts'
+import type {
+  Category, Directory, DirectoryId, EpisodeType, PodcastEpisode, PodcastShow, PodcastStats, ShowType,
+} from '../../core/podcast.ts'
 import { partPlan, type Part } from '../../lib/upload-logic.ts'
 
 /** Corps de POST et PATCH /api/cm/podcasts : champs de l'émission, tous facultatifs en modification. */
@@ -101,17 +103,18 @@ export const partsToSend = (up: UploadState): Part[] =>
 /** Part du fichier envoyée une fois le morceau `p` reçu (0 à 1). */
 export const sentShare = (p: Part, size: number) => (size > 0 ? Math.min(1, (p.start + p.length) / size) : 1)
 
-/** Suite d'un envoi d'après l'épisode relu au serveur : `nothing`, il n'attend plus de fichier ; `unknown`, il en attend
- *  un sans dire où en est l'envoi ; `send`, les morceaux manquants (aucun : seulement /complete) et la part déjà reçue. */
+/** Suite d'un envoi d'après l'épisode relu au serveur : `nothing`, il n'attend plus de fichier ; `refused`, il en attend
+ *  un sans taille (le serveur ne donne `upload` que pour un fichier déclaré non vide) ; `send`, les morceaux manquants
+ *  (aucun : seulement /complete) et la part déjà reçue. */
 export type ResumePlan =
   | { kind: 'nothing' }
-  | { kind: 'unknown' }
+  | { kind: 'refused'; error: string }
   | { kind: 'send'; upload: UploadState; parts: Part[]; share: number }
 
 export function resumePlan(ep: Pick<PodcastEpisode, 'audio_state' | 'upload'>): ResumePlan {
   if (ep.audio_state !== 'receiving') return { kind: 'nothing' }
   const up = ep.upload
-  if (!up) return { kind: 'unknown' }
+  if (!up) return { kind: 'refused', error: EMPTY_FILE }
   return { kind: 'send', upload: up, parts: partsToSend(up), share: up.size > 0 ? Math.min(1, up.received_bytes / up.size) : 1 }
 }
 
@@ -201,6 +204,26 @@ export const REFRESH_MS = 5000
 
 export const isPreparing = (e: Pick<PodcastEpisode, 'state'>) => e.state === 'receiving' || e.state === 'processing'
 
+/** Relectures de suite sans progrès d'un envoi après lesquelles la fiche cesse de se relire : un envoi abandonné laisse
+ *  son épisode « receiving » sans fin. Tirer pour actualiser relit quand même. */
+export const STALLED_REFRESHES_MAX = 6
+
+/** Suivi de la relecture : octets reçus de chaque envoi en cours à la dernière lecture, lectures de suite sans
+ *  progrès, et s'il faut relire encore. */
+export interface RefreshWatch { received: string; stalled: number; refresh: boolean }
+export const REFRESH_IDLE: RefreshWatch = { received: '', stalled: 0, refresh: false }
+
+/** Suite de la relecture d'après les épisodes qui viennent d'être lus : un son en préparation chez cm finit toujours,
+ *  on relit ; un envoi relu sans aucun octet de plus `STALLED_REFRESHES_MAX` fois de suite n'est plus attendu. */
+export function nextRefresh(prev: RefreshWatch, episodes: Pick<PodcastEpisode, 'id' | 'state' | 'upload'>[]): RefreshWatch {
+  const preparing = episodes.filter(isPreparing)
+  if (!preparing.length) return REFRESH_IDLE
+  const received = preparing.filter(e => e.state === 'receiving').map(e => `${e.id}:${e.upload?.received_bytes ?? '-'}`).join(',')
+  if (preparing.some(e => e.state === 'processing')) return { received, stalled: 0, refresh: true }
+  const stalled = received === prev.received ? prev.stalled + 1 : 0
+  return { received, stalled, refresh: stalled < STALLED_REFRESHES_MAX }
+}
+
 // Affichage
 
 /** Identifiant tiré d'un paramètre de route (« 12 ») ; null s'il n'est pas un entier positif. */
@@ -218,3 +241,33 @@ export function episodeNumberLabel(e: Pick<PodcastEpisode, 'episode_number' | 's
 /** Plateformes où l'émission est déjà inscrite (adresse notée), dans l'ordre de DIRECTORIES. */
 export const listedDirectories = (show: Pick<PodcastShow, 'listings'>): Directory[] =>
   DIRECTORIES.filter(d => !!show.listings?.[d.id])
+
+// Inscription sur les plateformes
+
+export const LISTING_URL_INVALID = 'Adresse de l’émission : https:// obligatoire.'
+
+/** Adresse de l'émission saisie pour une plateforme : à enregistrer (null : l'effacer), ou le message du refus. */
+export function listingInput(text: string): { url: string | null; error?: undefined } | { error: string } {
+  const url = text.trim()
+  if (!url) return { url: null }
+  return listingUrlOk(url) ? { url } : { error: LISTING_URL_INVALID }
+}
+
+// Écoutes
+
+/** Hauteur de chaque barre des écoutes par jour, en part de la plus haute (0 à 1 ; tout à 0 sans écoute). */
+export function barShares(days: Pick<PodcastStats['by_day'][number], 'downloads'>[]): number[] {
+  const max = Math.max(0, ...days.map(d => d.downloads))
+  return days.map(d => (max > 0 ? d.downloads / max : 0))
+}
+
+/** Applis d'écoute, de la plus écoutée à la moins écoutée ; les applis que cm ne nomme pas sont réunies dans « Autres
+ *  applis ». `label` : clé française de CLIENT_LABEL. */
+export function clientRows(clients: Record<string, number>): { key: string; label: string; n: number }[] {
+  const rows = new Map<string, number>()
+  for (const [k, n] of Object.entries(clients)) {
+    const key = k in CLIENT_LABEL ? k : 'other'
+    rows.set(key, (rows.get(key) || 0) + n)
+  }
+  return [...rows].map(([key, n]) => ({ key, label: CLIENT_LABEL[key], n })).sort((a, b) => b.n - a.n)
+}

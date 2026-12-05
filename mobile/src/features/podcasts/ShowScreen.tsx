@@ -1,16 +1,19 @@
-// Fiche d'une émission : en-tête, adresse du flux à copier, épisodes (numéro, état, date, durée, taille, erreur).
-// Relue toutes les 5 s tant qu'un son est en préparation ; `episodeId` déroule cet épisode et le fait venir à l'écran.
-// « Modifier » et « Nouvel épisode » seulement si l'émission est modifiable (`can_edit`).
+// Fiche d'une émission : en-tête, adresse du flux à copier, inscription sur les plateformes, écoutes, épisodes (numéro,
+// état, date, durée, taille, erreur). Relue toutes les 5 s tant qu'un son est en préparation et qu'un envoi avance ;
+// `episodeId` déroule cet épisode et le fait venir à l'écran. « Modifier » et « Nouvel épisode » seulement si l'émission
+// est modifiable (`can_edit`).
+import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { AppState, View, type ScrollViewInstance } from 'react-native'
+import { AppState, Pressable, View, type ScrollViewInstance } from 'react-native'
 import {
   EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL, categoryLabel, formatDuration, type EpisodeState,
 } from '../../core/podcast.ts'
 import { getShow, type PodcastEpisode, type ShowWithEpisodes } from './api'
 import { CopyFeed } from './CopyFeed'
+import { DirectoriesSheet } from './DirectoriesSheet'
 import { EpisodeSheet } from './EpisodeSheet'
-import { REFRESH_MS, episodeNumberLabel, isPreparing } from './logic.ts'
-import { ShowCover } from './ShowsScreen'
+import { REFRESH_IDLE, REFRESH_MS, episodeNumberLabel, nextRefresh, type RefreshWatch } from './logic.ts'
+import { ShowCover } from './ShowCover'
 import { ShowSheet } from './ShowSheet'
 import { fmtDateTime, fmtSize } from '../../lib/format'
 import { getLang, t } from '../../lib/i18n'
@@ -25,6 +28,18 @@ const STATE_TONE: Record<EpisodeState, Tone> = {
 const toneColors = (c: Colors, tone: Tone) => ({
   ok: { fg: c.ok, bg: c.okBg }, info: { fg: c.text, bg: c.infoBg }, muted: { fg: c.muted, bg: c.surface2 }, err: { fg: c.danger, bg: c.dangerBg },
 }[tone])
+
+/** Relire encore après ces épisodes ? Décidé à chaque nouvelle lecture de l'émission (nextRefresh). */
+function useRefreshDecision(episodes: PodcastEpisode[] | null): boolean {
+  const watch = useRef<RefreshWatch>(REFRESH_IDLE)
+  const [refresh, setRefresh] = useState(false)
+  useEffect(() => {
+    if (!episodes) return
+    watch.current = nextRefresh(watch.current, episodes)
+    setRefresh(watch.current.refresh)
+  }, [episodes])
+  return refresh
+}
 
 /** Relit l'émission tant que `active` (app au premier plan seulement, et tout de suite au retour au premier plan). */
 function useRefreshWhile(active: boolean, reload: () => void) {
@@ -67,21 +82,25 @@ function EpisodeRow({ ep, open, onToggle }: { ep: PodcastEpisode; open: boolean;
   const number = episodeNumberLabel(ep)
   const state = t(EPISODE_STATE_LABEL[ep.state])
   return (
-    <Card onPress={onToggle} accessibilityLabel={`${number ? `${number} ` : ''}${ep.title}. ${state}`}>
-      {number ? <Txt small muted numberOfLines={1}>{number}</Txt> : null}
-      <Txt bold numberOfLines={open ? undefined : 2}>{ep.title}</Txt>
-      <Row gap={space.sm} wrap>
-        <StateChip state={ep.state} />
-        {ep.publish_at ? (
-          <Row gap={4}>
-            <Icon name="clock" size={14} color={c.muted} />
-            <Txt small muted>{fmtDateTime(ep.publish_at)}</Txt>
-          </Row>
-        ) : null}
-        {ep.duration_sec ? <Txt small muted>{formatDuration(ep.duration_sec)}</Txt> : null}
-        {ep.audio_size ? <Txt small muted>{fmtSize(ep.audio_size)}</Txt> : null}
-        {ep.episode_type !== 'full' ? <Txt small muted>{t(EPISODE_TYPE_LABEL[ep.episode_type])}</Txt> : null}
-      </Row>
+    <Card>
+      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${number ? `${number} ` : ''}${ep.title}. ${state}`}
+        style={({ pressed }) => ({ gap: space.sm, opacity: pressed ? 0.75 : 1 })}>
+        {number ? <Txt small muted numberOfLines={1}>{number}</Txt> : null}
+        <Txt bold numberOfLines={open ? undefined : 2}>{ep.title}</Txt>
+        <Row gap={space.sm} wrap>
+          <StateChip state={ep.state} />
+          {ep.publish_at ? (
+            <Row gap={4}>
+              <Icon name="clock" size={14} color={c.muted} />
+              <Txt small muted>{fmtDateTime(ep.publish_at)}</Txt>
+            </Row>
+          ) : null}
+          {ep.duration_sec ? <Txt small muted>{formatDuration(ep.duration_sec)}</Txt> : null}
+          {ep.audio_size ? <Txt small muted>{fmtSize(ep.audio_size)}</Txt> : null}
+          {ep.episode_type !== 'full' ? <Txt small muted>{t(EPISODE_TYPE_LABEL[ep.episode_type])}</Txt> : null}
+        </Row>
+      </Pressable>
       {ep.state === 'error' && ep.audio_error ? <Msg kind="err">{ep.audio_error}</Msg> : null}
       {open && ep.description ? <Txt small selectable>{ep.description}</Txt> : null}
     </Card>
@@ -108,17 +127,18 @@ function useScrollToEpisode(target: number | null) {
 }
 
 function ShowBody({ id, episodeId }: { id: number; episodeId: number | null }) {
+  const router = useRouter()
   const data = useLoad(() => getShow(id), [id], 'podcasts.show')
   const [openId, setOpenId] = useState<number | null>(episodeId)
   const [pulling, setPulling] = useState(false)
-  const [sheet, setSheet] = useState<null | 'edit' | 'add'>(null)
+  const [sheet, setSheet] = useState<null | 'edit' | 'add' | 'directories'>(null)
   const [note, setNote] = useState('')
   useEffect(() => { if (!data.loading) setPulling(false) }, [data.loading])
   const show = data.data
   const canEdit = !!show?.can_edit
   const done = (msg: string) => { setSheet(null); setNote(msg); data.reload() }
   const episodes = show?.episodes || []
-  useRefreshWhile(episodes.some(isPreparing), data.reload)
+  useRefreshWhile(useRefreshDecision(show?.episodes ?? null), data.reload)
   const scroll = useScrollToEpisode(episodeId)
   const refresh = () => { setPulling(true); data.reload() }
   return (
@@ -129,11 +149,11 @@ function ShowBody({ id, episodeId }: { id: number; episodeId: number | null }) {
         <>
           <ShowHeader show={show} />
           <CopyFeed show={show} />
-          {canEdit ? (
-            <Row gap={space.sm} wrap>
-              <Button small icon="edit" title={t('Modifier')} onPress={() => setSheet('edit')} />
-            </Row>
-          ) : null}
+          <Row gap={space.sm} wrap>
+            <Button small icon="link" title={t('Inscrire mon podcast')} onPress={() => setSheet('directories')} />
+            <Button small icon="chart" title={t('Écoutes')} onPress={() => router.push('/podcasts/stats')} />
+            {canEdit ? <Button small icon="edit" title={t('Modifier')} onPress={() => setSheet('edit')} /> : null}
+          </Row>
           {note ? <Msg kind="ok">{note}</Msg> : null}
           {!show.image_url ? <Msg kind="info">{t('Ajoutez l’image de l’émission (Modifier) : Apple et Spotify la demandent.')}</Msg> : null}
           <Row gap={space.sm}>
@@ -153,6 +173,9 @@ function ShowBody({ id, episodeId }: { id: number; episodeId: number | null }) {
               ))}
             </View>
           )}
+          {sheet === 'directories' ? (
+            <DirectoriesSheet show={show} canEdit={canEdit} onClose={() => setSheet(null)} onSaved={() => data.reload()} />
+          ) : null}
           {sheet === 'edit' ? <ShowSheet show={show} onClose={() => setSheet(null)} onDone={() => done(t('Émission enregistrée.'))} /> : null}
           {sheet === 'add' ? (
             <EpisodeSheet show={show} onDone={done} onClose={changed => { setSheet(null); if (changed) data.reload() }} />

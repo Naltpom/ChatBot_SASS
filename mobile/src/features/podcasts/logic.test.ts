@@ -2,10 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EPISODE_PROBLEM_TEXT, SHOW_PROBLEM_TEXT, type PodcastEpisode, type PodcastShow } from '../../core/podcast.ts'
 import {
-  ASSET_MISSING, AUDIO_PICKER_TYPES, EMPTY_FILE, FILE_MISSING, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, UNSUPPORTED_FILE,
-  addCategory, chooseFile, episodeBody, episodeFormProblem, episodeNumberLabel, imageUploadMime, isPreparing, listedDirectories,
-  numberOrNull, partsToSend, pickedName, resumePlan, routeId, sentShare, showBody, showForm, showFormProblem, showImageProblem,
-  slugFrozen, suggestedEpisodeNumber,
+  ASSET_MISSING, AUDIO_PICKER_TYPES, EMPTY_FILE, FILE_MISSING, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE,
+  LISTING_URL_INVALID, REFRESH_IDLE, STALLED_REFRESHES_MAX, UNSUPPORTED_FILE, addCategory, barShares, chooseFile, clientRows,
+  episodeBody, episodeFormProblem, episodeNumberLabel, imageUploadMime, isPreparing, listedDirectories, listingInput,
+  nextRefresh, numberOrNull, partsToSend, pickedName, resumePlan, routeId, sentShare, showBody, showForm, showFormProblem,
+  showImageProblem, slugFrozen, suggestedEpisodeNumber, type RefreshWatch,
 } from './logic.ts'
 
 const MB = 1024 * 1024
@@ -75,7 +76,7 @@ test('reprise d’un envoi d’après l’épisode relu', () => {
   for (const audio_state of ['processing', 'ready', 'error'] as const) {
     assert.deepEqual(resumePlan({ audio_state, upload: up }), { kind: 'nothing' }, audio_state)
   }
-  assert.deepEqual(resumePlan({ audio_state: 'receiving' }), { kind: 'unknown' })
+  assert.deepEqual(resumePlan({ audio_state: 'receiving' }), { kind: 'refused', error: EMPTY_FILE })
   const full = resumePlan({ audio_state: 'receiving', upload: { ...up, received_bytes: 30 * MB } })
   assert.deepEqual(full, { kind: 'send', upload: { ...up, received_bytes: 30 * MB }, parts: [], share: 1 })
   const middle = resumePlan({ audio_state: 'receiving', upload: { ...up, received_bytes: 16 * MB } })
@@ -103,6 +104,34 @@ test('image de l’émission', () => {
 test('épisode en préparation', () => {
   const states: PodcastEpisode['state'][] = ['draft', 'scheduled', 'published', 'receiving', 'processing', 'error', 'deleted']
   assert.deepEqual(states.filter(state => isPreparing({ state })), ['receiving', 'processing'])
+})
+
+test('relecture : arrêtée quand un envoi ne progresse plus, reprise s’il repart', () => {
+  const up = (received_bytes: number) => ({ part_size: 8 * MB, part_count: 4, received_bytes, size: 30 * MB })
+  const receiving = (received: number) => [{ id: 5, state: 'receiving' as const, upload: up(received) }, { id: 6, state: 'published' as const }]
+  let w: RefreshWatch = REFRESH_IDLE
+  w = nextRefresh(w, receiving(8 * MB))
+  assert.equal(w.refresh, true)
+  for (let i = 1; i < STALLED_REFRESHES_MAX; i++) {
+    w = nextRefresh(w, receiving(8 * MB))
+    assert.equal(w.refresh, true, `relecture ${i}`)
+  }
+  w = nextRefresh(w, receiving(8 * MB))
+  assert.equal(w.refresh, false)
+  assert.equal(nextRefresh(w, receiving(8 * MB)).refresh, false)
+  w = nextRefresh(w, receiving(16 * MB))
+  assert.deepEqual([w.refresh, w.stalled], [true, 0])
+})
+
+test('relecture : toujours pendant une préparation, jamais sans épisode en cours', () => {
+  const stalled: RefreshWatch = { received: '5:-', stalled: STALLED_REFRESHES_MAX, refresh: false }
+  const processing = { id: 7, state: 'processing' as const }
+  const emptyUpload = { id: 5, state: 'receiving' as const }
+  assert.equal(nextRefresh(stalled, [emptyUpload, processing]).refresh, true)
+  assert.equal(nextRefresh(stalled, [emptyUpload]).refresh, false)
+  assert.equal(nextRefresh(REFRESH_IDLE, [emptyUpload]).refresh, true)
+  assert.deepEqual(nextRefresh(stalled, [{ id: 1, state: 'published' }, { id: 2, state: 'error' }]), REFRESH_IDLE)
+  assert.deepEqual(nextRefresh(REFRESH_IDLE, []), REFRESH_IDLE)
 })
 
 test('identifiant d’une route : entier positif seulement', () => {
@@ -190,4 +219,25 @@ test('catégories : 3 au plus, sans doublon', () => {
   assert.equal(two.length, 2)
   const three = addCategory(two, ['History', null])
   assert.equal(addCategory(three, ['Technology', null]), three)
+})
+
+test('adresse de l’émission sur une plateforme : https seulement, vide = effacer', () => {
+  assert.deepEqual(listingInput('  https://open.spotify.com/show/abc  '), { url: 'https://open.spotify.com/show/abc' })
+  assert.deepEqual(listingInput('   '), { url: null })
+  assert.deepEqual(listingInput('http://open.spotify.com/show/abc'), { error: LISTING_URL_INVALID })
+  assert.deepEqual(listingInput('open.spotify.com/show/abc'), { error: LISTING_URL_INVALID })
+  assert.deepEqual(listingInput(`https://x.fr/${'a'.repeat(500)}`), { error: LISTING_URL_INVALID })
+})
+
+test('écoutes : hauteur des barres et applis', () => {
+  assert.deepEqual(barShares([{ downloads: 0 }, { downloads: 5 }, { downloads: 10 }]), [0, 0.5, 1])
+  assert.deepEqual(barShares([{ downloads: 0 }, { downloads: 0 }]), [0, 0])
+  assert.deepEqual(barShares([]), [])
+  assert.deepEqual(clientRows({ spotify: 3, apple: 9, inconnue: 2, other: 1, browser: 4 }), [
+    { key: 'apple', label: 'Apple Podcasts', n: 9 },
+    { key: 'browser', label: 'Navigateur', n: 4 },
+    { key: 'spotify', label: 'Spotify', n: 3 },
+    { key: 'other', label: 'Autres applis', n: 3 },
+  ])
+  assert.deepEqual(clientRows({}), [])
 })

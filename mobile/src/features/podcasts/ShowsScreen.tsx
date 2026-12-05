@@ -1,30 +1,18 @@
 // Podcasts : émissions de l'espace affiché (image, titre, épisodes publiés et programmés, plateformes où l'émission est
-// inscrite, adresse du flux à copier) ; toucher une émission ouvre sa fiche. « Nouvelle émission » seulement pour qui peut
-// publier dans l'espace.
-import { Image } from 'expo-image'
+// inscrite, adresse du flux à copier) ; toucher une émission ouvre sa fiche ; « Écoutes » dès qu'il y a une émission.
+// « Nouvelle émission » seulement pour qui peut publier dans l'espace.
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { getShows, type PodcastShow } from './api'
 import { CopyFeed } from './CopyFeed'
+import { ShowCover } from './ShowCover'
 import { listedDirectories } from './logic.ts'
 import { ShowSheet } from './ShowSheet'
 import { t } from '../../lib/i18n'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { Button, Card, Empty, Icon, Msg, Row, Screen, Skeleton, Txt } from '../../ui/kit'
-import { radius, space, useTheme } from '../../ui/theme'
-
-/** Image de l'émission, ou un micro sur fond neutre tant qu'elle manque. */
-export function ShowCover({ url, size = 64 }: { url: string | null; size?: number }) {
-  const { c } = useTheme()
-  const box = { width: size, height: size, borderRadius: radius.sm, backgroundColor: c.surface2 }
-  if (url) return <Image source={{ uri: url }} style={box} contentFit="cover" accessibilityIgnoresInvertColors />
-  return (
-    <View style={[box, { alignItems: 'center', justifyContent: 'center' }]}>
-      <Icon name="mic" size={Math.round(size / 3)} color={c.muted} />
-    </View>
-  )
-}
+import { space, useTheme } from '../../ui/theme'
 
 function DirectoryTag({ name }: { name: string }) {
   const { c } = useTheme()
@@ -72,10 +60,11 @@ export function ShowsScreen() {
   const newShow = canEdit
     ? <Button kind="primary" small icon="plus" title={t('Nouvelle émission')} onPress={() => setCreating(true)} style={{ alignSelf: 'flex-start' }} />
     : null
+  const listens = <Button small icon="chart" title={t('Écoutes')} onPress={() => router.push('/podcasts/stats')} />
   return (
     <Screen onRefresh={refresh} refreshing={pulling}>
       <Txt small muted>{t('Un flux RSS par émission, pour Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music.')}</Txt>
-      {shows.data?.length ? newShow : null}
+      {shows.data?.length ? <Row gap={space.sm} wrap>{newShow}{listens}</Row> : null}
       {shows.error ? <Msg kind="err">{shows.error}</Msg> : null}
       {!shows.data && !shows.error ? <Skeleton h={150} n={2} /> : null}
       {shows.data && !shows.data.length ? (
