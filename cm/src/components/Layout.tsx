@@ -86,9 +86,10 @@ function ScopeBar() {
     const a = accounts.find(x => accKey(x) === k.slice(2)); return a ? { k, a } : null
   }
   const current: PinKey[] = account ? [`a:${account}`] : picked.map(id => `g:${id}` as PinKey)
-  const shown: PinKey[] = []
+  const shown: Item[] = []
   for (const k of [...pins, ...recent.filter(r => !pins.includes(r)).slice(0, 3), ...current]) {
-    if (!shown.includes(k) && resolve(k)) shown.push(k)
+    const r = shown.some(s => s.k === k) ? null : resolve(k)
+    if (r) shown.push(r)
   }
   const pick = (v: { group: number | null; account: string | null }) => {
     if (v.account) { setAccount(account === v.account ? null : v.account); touch(`a:${v.account}`); setOpen(false) }
@@ -129,10 +130,10 @@ function ScopeBar() {
                 title={t('Mes comptes et les groupes partagés avec moi')}>
           {t('Tous')} <span className="fchip-n">{accounts.length}</span>
         </button>
-        {shown.map(k => {
-          const r = resolve(k)!
+        {shown.map(r => {
+          const k = r.k
           const on = isOn(k)
-          const owner = ownerOf(r.g || r.a!)
+          const owner = ownerOf(r.g ? r.g : r.a)
           return r.g ? (
             <button key={k} type="button" className="fchip" aria-pressed={on} onClick={() => pick({ group: r.g.id, account: null })}
                     title={`${r.g.accounts.length > 1 ? t('Groupe · {n} comptes', { n: r.g.accounts.length }) : t('Groupe · {n} compte', { n: r.g.accounts.length })}${owner ? t(' · partagé par {owner}', { owner }) : ''}`}>

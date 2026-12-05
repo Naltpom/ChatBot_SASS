@@ -17,7 +17,7 @@ import {
 } from '../../api'
 import {
   abandonJourney, claimJourneyAccount, claimJourneyGoogle, createJourneyVideo, finaliseJourney, getIdentity, getJourney, scheduleJourney,
-  startJourney, type Identity, type JourneyState,
+  startJourney, type Identity, type JourneyState, type JourneyVideo,
 } from '../../api/parcours'
 import { Avatar, Icon, Loading, Msg } from '../../components/ui'
 import { PlatformLogo } from '../../components/PlatformLogo'
@@ -106,8 +106,8 @@ export default function Planifier() {
     <JourneyFrame wide={!!v?.scheduled}>
       {err && <Msg kind="err">{err}</Msg>}
       {!uploaded || !v ? <VideoStep st={st} provisional={provisional} refresh={refresh} onDone={load} />
-        : !v.scheduled ? <AccountsStep st={st!} onState={setSt} />
-        : <PlanningStep st={st!} skew={skew} onState={setSt} reload={load} onExpired={onExpired} onRestart={restart} />}
+        : !v.scheduled ? <AccountsStep st={st} video={v} onState={setSt} />
+        : <PlanningStep st={st} video={v} skew={skew} onState={setSt} reload={load} onExpired={onExpired} onRestart={restart} />}
     </JourneyFrame>
   )
 }
@@ -206,8 +206,7 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
 
 // -------------------------------------------------------- 2. Où publier ---
 
-function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyState) => void }) {
-  const v = st.video!
+function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: JourneyVideo; onState: (s: JourneyState) => void }) {
   const lead = st.limits.min_lead_minutes
   const [picked, setPicked] = useState<string[]>(() => st.accounts.filter(a => a.can_publish).map(keyOf))
   const [opts, setOpts] = useState<Record<string, Opts>>({})
@@ -343,10 +342,9 @@ function Countdown({ st, skew, onExpired }: { st: JourneyState; skew: number; on
   )
 }
 
-function PlanningStep({ st, skew, onState, reload, onExpired, onRestart }: {
-  st: JourneyState; skew: number; onState: (s: JourneyState) => void; reload: () => Promise<void>; onExpired: () => void; onRestart: () => void
+function PlanningStep({ st, video: v, skew, onState, reload, onExpired, onRestart }: {
+  st: JourneyState; video: JourneyVideo; skew: number; onState: (s: JourneyState) => void; reload: () => Promise<void>; onExpired: () => void; onRestart: () => void
 }) {
-  const v = st.video!
   const when = v.targets[0]?.scheduled_at || st.planned_at
   return (
     <div className="col" style={{ gap: 18 }}>

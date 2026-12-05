@@ -12,6 +12,7 @@ import { NavRow } from '../features/settings'
 import { showDialog } from '../ui/dialog'
 import { t } from '../lib/i18n'
 import { errorInfo } from '../lib/session-logic'
+import { passwordSection } from '../core/sso.ts'
 
 const PRIVACY_EMAIL = 'nathan.provost78990@gmail.com'
 const send = <T,>(method: string, path: string, body?: unknown) => call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -52,6 +53,8 @@ export default function Account() {
       } },
     ])
 
+  const pwSection = passwordSection(me?.auth_source)
+
   if (only2fa) return <Redirect href="/settings/security" />
   return (
     <Screen>
@@ -63,13 +66,18 @@ export default function Account() {
         <Button title={t('Enregistrer le nom')} onPress={saveName} disabled={!name.trim() || name.trim() === me?.name} />
       </Card>
 
-      {me?.auth_source === 'google' && !pwSent ? (
+      {pwSection === 'google' && !pwSent ? (
         <Card>
           <Label>{t('Mot de passe')}</Label>
           <Txt small muted>{t('Votre compte a été créé avec Google : il n’a pas de mot de passe. Créez-en un pour pouvoir aussi vous connecter avec votre e-mail.')}</Txt>
           <Button kind="primary" title={t('Créer un mot de passe')} onPress={() => run(async () => { await forgotCall(); setPwSent(true); return t('Un e-mail a été envoyé à {email} : touchez le lien pour choisir votre mot de passe.', { email: me?.email ?? '' }) })} />
         </Card>
-      ) : me?.auth_source === 'google' ? null : (
+      ) : pwSection === 'google' ? null : pwSection === 'apple' ? (
+        <Card>
+          <Label>{t('Mot de passe')}</Label>
+          <Txt small muted>{t('Compte créé avec Apple : la connexion passe par Apple, sans mot de passe.')}</Txt>
+        </Card>
+      ) : (
       <Card>
         <Label>{t('Mot de passe')}</Label>
         <Field label={t('Mot de passe actuel')} value={pw.current} onChangeText={v => setPw({ ...pw, current: v })} secureTextEntry autoComplete="current-password" />

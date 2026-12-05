@@ -280,6 +280,13 @@ EN = {
     "Nom requis": "Name required",
     "Compte géré par Google : la connexion passe par Google, sans mot de passe local":
         "Account managed by Google: sign in with Google, there's no local password",
+    "Compte géré par Apple : la connexion passe par Apple, sans mot de passe local":
+        "Account managed by Apple: sign in with Apple, there's no local password",
+    "Connexion avec Apple non configurée": "Sign in with Apple isn't set up",
+    "Jeton Apple déjà utilisé": "Apple token already used",
+    "Connexion déjà en cours : réessayez.": "Sign-in already in progress. Please try again.",
+    "Apple n'a pas transmis d'adresse e-mail vérifiée : connectez-vous avec votre e-mail.":
+        "Apple didn't share a verified email address. Sign in with your email.",
     "Mot de passe actuel incorrect": "Current password is incorrect",
     "Lien de confirmation invalide ou expiré": "Confirmation link is invalid or expired",
     "Si un compte existe pour cette adresse, un e-mail vient d'être envoyé.":

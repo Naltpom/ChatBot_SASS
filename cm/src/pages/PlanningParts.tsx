@@ -71,7 +71,7 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
   const card = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
   const withMenu = !!menu && hasMenu(menu.actionsOf(g))
-  const expanded = withMenu && menu!.openKey === cardKey(g)
+  const expanded = withMenu && menu.openKey === cardKey(g)
   const moreId = `prow-more${useId()}`     // unique dans la page (la clé de groupe ne l'est pas d'un jour à l'autre)
   const openFromButton = (initial: 'first' | 'last') => {
     if (!menu || !more.current) return
@@ -112,7 +112,7 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
       </button>
       {withMenu && (
         <button ref={more} id={moreId} type="button" className="prow-more" aria-haspopup="menu" aria-expanded={expanded}
-                aria-controls={expanded ? menu!.menuId : undefined}
+                aria-controls={expanded ? menu.menuId : undefined}
                 aria-label={t('Actions sur « {title} »', { title })} title={t('Plus d’actions')}
                 onClick={() => openFromButton('first')}
                 onKeyDown={e => { const k = opensMenu(e.key); if (k) { e.preventDefault(); if (!expanded) openFromButton(k) } }}>
@@ -485,7 +485,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
       const assetId = (p as Post & { asset_id?: number | null }).asset_id
       if (assetId) getAsset(p.org_id ?? null, assetId).then(setAsset).catch(() => {})
     }).catch(() => {})
-  }, [postId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [postId])
   const video = g.items.find(i => i.kind === 'video') as Extract<CalendarItem, { kind: 'video' }> | undefined
   // Reels d'essai Instagram : version 1 = la publication d'origine, puis ses variantes (chacune sa vidéo/miniature).
   const trials = g.items.filter(isTrialItem)
