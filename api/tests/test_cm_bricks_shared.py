@@ -47,7 +47,8 @@ def test_invalid_x_var_or_x_filter_is_reported(props, expected):
 
 def test_every_reason_has_a_text_on_the_site_and_the_app():
     src = CHAIN_TS.read_text(encoding="utf-8")
-    block = re.search(r"const REASON_TEXT: Record<ReasonCode, string> = \{(.*?)\n\}", src, re.S)
+    block = re.search(r"^(?:export )?const REASON_TEXT: (?:Readonly<)?Record<ReasonCode, string>>? = \{(.*?)\n\}",
+                      src, re.S | re.M)
     assert block, "REASON_TEXT introuvable dans shared/cm-core/chain.ts"
     texts = set(re.findall(r"^\s+(\w+): '", block.group(1), re.M))
     assert {r.value for r in cm_bricks.Reason} - texts == set()
