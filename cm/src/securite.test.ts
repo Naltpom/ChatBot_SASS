@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { qrMatrix, qrPath } from './qr.ts'
 import { b64urlToBytes, bytesToB64url, creationOptions, credentialJSON, deviceName, requestOptions } from './webauthn.ts'
-import { isAuthFlow, needsStepUp } from './securite-logic.ts'
+import { isAuthFlow, needsStepUp, sessionExpired } from './securite-logic.ts'
 
 // Référence : le même texte encodé par la bibliothèque `qrcode` (niveau M, masque 3).
 const CHAPOTE_CM = [
@@ -76,6 +76,13 @@ test('session perdue : seulement hors des étapes de connexion', () => {
     assert.equal(isAuthFlow(p), true, p)
   for (const p of ['/api/cm/posts?x=1', '/api/auth/sessions', '/api/auth/2fa/status', '/api/auth/password', '/api/auth/me/extra', '/api/auth/apple-x'])
     assert.equal(isAuthFlow(p), false, p)
+})
+
+test('session expirée : jamais pendant un départ voulu (déconnexion, compte supprimé)', () => {
+  assert.equal(sessionExpired(true, false), true)
+  assert.equal(sessionExpired(true, true), false)
+  assert.equal(sessionExpired(false, false), false)
+  assert.equal(sessionExpired(false, true), false)
 })
 
 test('re-vérification demandée par l’API', () => {

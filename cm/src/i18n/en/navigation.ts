@@ -30,7 +30,7 @@ const EN: Record<string, string> = {
   'Connexion Google': 'Google sign-in',
   'Vous vous connectez avec Google ({email}).': 'You sign in with Google ({email}).',
   'Confidentialité et données': 'Privacy and data',
-  'Toutes vos données sont supprimées sous 7 jours. Pour un réseau seulement : Comptes → Déconnecter.': 'All your data is deleted within 7 days. For a single network only: Accounts → Disconnect.',
+  'Toutes vos données sont supprimées sous {jours} jours. Pour un réseau seulement : Comptes → Déconnecter.': 'All your data is deleted within {jours} days. For a single network only: Accounts → Disconnect.',
   'Aussi pour les notifications et les e-mails. Automatique : celle de votre navigateur.': 'Also used for notifications and emails. Automatic: your browser’s language.',
   'Sur cet appareil seulement. Automatique : clair ou sombre comme l’appareil.': 'On this device only. Automatic: light or dark like the device.',
   'La même sur le site et dans l’app. Sur Android, l’app propose l’icône assortie.': 'The same on the website and in the app. On Android, the app offers the matching icon.',

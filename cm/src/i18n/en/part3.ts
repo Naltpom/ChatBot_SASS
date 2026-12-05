@@ -297,7 +297,6 @@ const EN: Record<string, string> = {
   'Clé d’accès': 'Passkey',
   'Retirer la clé « {name} » ?': 'Remove the passkey “{name}”?',
   'Clé retirée.': 'Passkey removed.',
-  'Toutes vos données Chapote seront supprimées sous 7 jours (comptes connectés, planning, bibliothèque, commentaires). Un e-mail de demande va s’ouvrir. Continuer ?': 'All your Chapote data will be deleted within 7 days (connected accounts, schedule, library, comments). A request email will open. Continue?',
   'Retour aux réglages': 'Back to settings',
   'Profil': 'Profile',
   'Enregistrer le nom': 'Save name',
@@ -332,6 +331,12 @@ const EN: Record<string, string> = {
   'Si votre dernière connexion date de plus de {minutes} minutes, déconnectez-vous puis reconnectez-vous d’abord.': 'If you last signed in more than {minutes} minutes ago, sign out and sign back in first.',
   'Votre compte est fermé. Vos données seront supprimées sous {jours} jours.': 'Your account is closed. Your data will be deleted within {jours} days.',
   'Écrivez à {destinataire} depuis {email}.': 'Write to {destinataire} from {email}.',
+  'Compte fermé': 'Account closed',
+  'OK': 'OK',
+  'Suppression…': 'Deleting…',
+  'La suppression n’a pas abouti.': 'The deletion did not go through.',
+  'Écrire l’e-mail': 'Write the email',
+  'Votre session a expiré : reconnectez-vous puis recommencez.': 'Your session has expired: sign in again, then try again.',
 
   // Assistant IA
   'Vues, j’aime, partages, enregistrements, abonnés.': 'Views, likes, shares, saves, followers.',
