@@ -3,7 +3,8 @@
 garde-fous de la règle et notifications.
 
 `ctx.vars` : `{"trigger": {sortie: valeur}, "steps": [sorties de l'étape 1, …, de l'étape N]}` (étapes de premier
-niveau) ; les gabarits sont rendus sur les noms complets à plat (`trigger.video.id`, `steps.1.post.id`). Une
+niveau), plus `"hook": {nom: valeur}` pour un webhook reçu ; les gabarits sont rendus sur les noms complets à plat
+(`trigger.video.id`, `steps.1.post.id`, `hook.titre`). Une
 exécution en attente garde dans `resume_on` le chemin du bloc qui attend (`[2, "then", 0]`, `[1, "steps", 3, 0]`
 pour le 4ᵉ élément d'une boucle), l'événement déclencheur et les listes des boucles ; seules ces listes et les données
 de l'événement sont bornées, le chemin jamais. Contrat : docs/CM_CHAIN.md."""
@@ -21,6 +22,7 @@ from src.i18n import tr, trf
 from src.models.cm_chain import CmChainProduced, CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep
 from src.models.user import User
 from src.services import cm_bricks, cm_chain, cm_push, cm_tenant, memberships
+from src.services.bricks import chain as chain_bricks
 from src.services.cm_bricks import Emitted, Outcome, Reason, RunContext
 from src.services.cm_chain_vars import parse_iso, render
 
@@ -260,6 +262,10 @@ class _Play:
         tvars = dict(await trigger.run(self.ctx, params, self.event)) if trigger.run else dict(self.event.data)
         self.ctx.vars["trigger"] = tvars
         self.values.update({f"trigger.{k}": v for k, v in tvars.items()})
+        hook = chain_bricks.hook_values(trigger.key, params, self.event)
+        if hook:
+            self.ctx.vars["hook"] = hook
+        self.values.update({f"hook.{k}": v for k, v in hook.items()})
 
     def output(self, n: int, output: dict) -> None:
         self.ctx.vars["steps"][n:n + 1] = [dict(output)]
@@ -431,6 +437,8 @@ async def resume(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, woke
     rule, definition, ctx, opened = ready
     ctx.vars = {"trigger": dict((run.vars or {}).get("trigger") or {}),
                 "steps": list((run.vars or {}).get("steps") or [])}
+    if (run.vars or {}).get("hook"):
+        ctx.vars["hook"] = dict(run.vars["hook"])
     if state.get("wait") and woke is None:
         if waiting is not None:
             waiting.reason_code = Reason.TIMEOUT
@@ -448,6 +456,7 @@ async def resume(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, woke
     try:
         if event.get("data") == TRUNCATED:
             play.values.update({f"trigger.{k}": v for k, v in ctx.vars["trigger"].items()})
+            play.values.update({f"hook.{k}": v for k, v in (ctx.vars.get("hook") or {}).items()})
         else:
             await play.trigger_vars(definition)
         for n, out in enumerate(ctx.vars["steps"]):

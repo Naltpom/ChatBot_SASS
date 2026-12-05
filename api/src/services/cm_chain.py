@@ -188,10 +188,10 @@ def _condition(node: Any, bricks: Bricks, known: dict[str, str], activating: boo
     return _block(node, "condition", bricks, known, activating, path)[0]
 
 
-def check_definition(definition: Any, bricks: Bricks, *, activating: bool, hook: Optional[dict[str, str]] = None
-                     ) -> dict:
+def check_definition(definition: Any, bricks: Bricks, *, activating: bool) -> dict:
     """Définition vérifiée contre les briques `bricks`, blocs mis à la version de leur brique ; 422 au premier écart.
-    `activating` : aucun champ à compléter, un déclencheur et au moins une étape."""
+    `activating` : aucun champ à compléter, un déclencheur et au moins une étape. Les variables `hook.<nom>` sont
+    celles que déclare un déclencheur `chain.hook.received`."""
     if not isinstance(definition, dict):
         raise invalid("definition", "Définition invalide.")
     extra = set(definition) - {"schema_version", "trigger", "conditions", "steps"}
@@ -207,6 +207,9 @@ def check_definition(definition: Any, bricks: Bricks, *, activating: bool, hook:
         raise invalid("trigger_missing", "Choisissez un déclencheur avant d'activer.", "trigger")
     if activating and not steps:
         raise invalid("steps_missing", "Ajoutez au moins une action avant d'activer.", "steps")
+    hook = None
+    if trigger and trigger["key"] == chain_bricks.HOOK_RECEIVED:
+        hook = chain_bricks.hook_vars(trigger["params"])
     known = variables(trigger_brick, [], hook)
     out_conditions = [_condition(c, bricks, known, activating, f"conditions.{i}") for i, c in enumerate(conditions)]
     out_steps, played = [], []
