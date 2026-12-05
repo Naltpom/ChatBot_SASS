@@ -173,3 +173,15 @@ export function commentUrl(c: { platform: string; media_id?: string | null; exte
   }
   return c.video_url || null
 }
+
+/** Longueur d'un texte comptée par Threads, même règle que l'API : un caractère au-delà de U+FFFF compte 4 (sa
+ *  longueur en UTF-8), un symbole de U+2600 à U+27BF compte 3, tout autre caractère compte 1. Parcours par point de
+ *  code : une séquence d'emojis jointe (ZWJ) ou suivie d'un sélecteur de variante compte chacun de ses points. */
+export function threadsLength(text: string): number {
+  let n = 0
+  for (const ch of text || '') {
+    const c = ch.codePointAt(0) ?? 0
+    n += c > 0xffff ? 4 : c >= 0x2600 && c <= 0x27bf ? 3 : 1
+  }
+  return n
+}

@@ -187,3 +187,25 @@ async def test_proposal_count_follows_the_filter(pg_session, cmenv, drive, tikto
         assert (await h.get(f"/api/cm/proposals/count?account=tiktok:{a2.id}")).json()["open"] == 1
         assert len((await h.get(f"/api/cm/proposals?group_id={g.id}")).json()) == 1
         assert len((await h.get("/api/cm/proposals")).json()) == 2
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_propose_emits_proposal_created(pg_session):
+    from src.models.cm_events import CmEvent
+    u = await _user(pg_session, "a@t.dev")
+    recipe = {"account": {"from": "same", "map": {}}, "when": {"pattern": "none", "timezone": "Europe/Paris",
+                                                               "default_time": "19:00"},
+              "title": {"from": "file"}, "caption": {"from": "none"}}
+    src = CmSource(owner_user_id=u.id, folder_id="f1", provider="gdrive", auto_drafts=True, recipe=recipe)
+    pg_session.add(src)
+    await pg_session.flush()
+    asset = CmAsset(source_id=src.id, file_id="v1", name="Nocturne.mp4")
+    pg_session.add(asset)
+    await pg_session.commit()
+    assert await cm_recipe.propose(pg_session, src) == 1
+    assert await cm_recipe.propose(pg_session, src) == 0
+    proposal = (await pg_session.execute(select(CmProposal))).scalar_one()
+    events = (await pg_session.execute(select(CmEvent))).scalars().all()
+    assert [(e.key, e.subject_kind, e.subject_id, e.owner_user_id, e.data) for e in events] == \
+        [("library.proposal.created", "proposal", proposal.id, u.id, {"source_id": src.id, "asset_id": asset.id})]

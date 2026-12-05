@@ -29,7 +29,7 @@ from src.routers.widget_helpers import _HEX_COLOR_RE
 from src.routers.external import account as ext_account
 from src.routers.external import oauth as ext_oauth
 from src.routers.external import onboarding as ext_onboarding
-from src.services import cm_jobs, tiktok_jobs, youtube_jobs
+from src.services import cm_bricks, cm_jobs, tiktok_jobs, youtube_jobs
 from src.routers import cm_mobile
 from src.routers import cm_flags as cm_flags_router
 from src.routers import cm_journeys as cm_journeys_router
@@ -97,6 +97,7 @@ async def lifespan(app: FastAPI):
     async with AsyncSessionLocal() as session:
         await ensure_dev_admin(session)
     logger.info("API prête (DB supposée déjà migrée — voir deploy.sh / make migrate)")
+    cm_bricks.discover()
     # Module TikTok : refresh des jetons, suivi des publications, nettoyage
     # (un seul worker par tick, cf. services/tiktok_jobs). No-op si désactivé.
     tiktok_jobs.start_scheduler()
