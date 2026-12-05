@@ -323,6 +323,11 @@ class PlatformAdapter(ABC):
         """Options validées d'une cible ; lève HTTPException 400 (messages français actuels, même ordre de
         contrôle). `options` peut être None."""
 
+    def options_schema(self, kind: str) -> dict:
+        if kind not in self.kinds:
+            raise ValueError(f"{self.name} : nature {kind!r} hors de {self.kinds}")
+        return {"type": "object", "properties": {}, "required": []}
+
     @abstractmethod
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         """Message d'erreur pour une vidéo refusée, sinon None (contrôles : format, durée, taille)."""
