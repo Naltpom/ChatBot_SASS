@@ -6,7 +6,7 @@
 //   application d'authentification (QR code à scanner, ou la clé en texte), codes de secours (affichés une fois) ;
 // - Appareils de confiance (« C'est mon appareil » coché à la connexion : la vérification n'y est redemandée que
 //   toutes les 2 semaines), s'il y en a ;
-// - Mot de passe : dans Mon compte (lien).
+// - Mot de passe : dans Mon compte (lien) ; un compte Apple n'en a pas, une phrase le dit.
 // Ajouter une méthode depuis une session ouverte par un appareil de confiance demande de re-vérifier (StepUp).
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -18,6 +18,7 @@ import {
 import { stepUpCancelled, useStepUp } from '../../components/StepUp'
 import { Icon, Msg, Sheet, Skeleton } from '../../components/ui'
 import { confirmDialog } from '../../components/confirm'
+import { passwordSection } from '../../core/sso.ts'
 import { fmtAgo } from '../../format'
 import { locale, t } from '../../i18n'
 import { qrMatrix, qrPath } from '../../qr'
@@ -192,7 +193,8 @@ export default function Security() {
   const shown = sessions.slice(0, shownCount(sessions.length, all))
   const trusted = devs?.trusted_devices || []
   const enabled = !!tf?.enabled
-  const google = me?.auth_source === 'google'
+  const pwSection = passwordSection(me?.auth_source)
+  const google = pwSection === 'google'
   const until = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')
 
   const totpSetupForm = setup && (
@@ -352,10 +354,14 @@ export default function Security() {
 
       <section id="mot-de-passe" className="card col set-card" aria-labelledby="t-pw">
         <h2 id="t-pw">{t('Mot de passe')}</h2>
-        <div className="row" style={{ gap: 8, justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-          <span className="small muted">{google ? t('Compte créé avec Google : pas de mot de passe. Vous pouvez en créer un.') : t('Le changer déconnecte vos autres appareils.')}</span>
-          <Link className="btn btn-sm" to="/reglages/compte#mot-de-passe">{google ? t('Créer un mot de passe') : t('Changer')}</Link>
-        </div>
+        {pwSection === 'apple' ? (
+          <p className="small muted" style={{ margin: 0 }}>{t('Compte créé avec Apple : la connexion passe par Apple, sans mot de passe.')}</p>
+        ) : (
+          <div className="row" style={{ gap: 8, justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+            <span className="small muted">{google ? t('Compte créé avec Google : pas de mot de passe. Vous pouvez en créer un.') : t('Le changer déconnecte vos autres appareils.')}</span>
+            <Link className="btn btn-sm" to="/reglages/compte#mot-de-passe">{google ? t('Créer un mot de passe') : t('Changer')}</Link>
+          </div>
+        )}
       </section>
 
       {codes && <Codes codes={codes} onClose={() => setCodes(null)} />}
