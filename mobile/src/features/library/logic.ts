@@ -126,7 +126,7 @@ export const editRecipe = (r: Recipe, fn: (x: Recipe) => void): Recipe => {
 }
 /** Associe (ou retire, avec '') un compte / groupe à un dossier, ou à tous (« * »). */
 export const setMapping = (r: Recipe, folder: string, key: string) =>
-  editRecipe(r, x => { if (key) x.account.map[folder] = [key]; else delete x.account.map[folder] })
+  editRecipe(r, x => { if (key) x.account.map[folder] = [key]; else x.account.map = Object.fromEntries(Object.entries(x.account.map).filter(([k]) => k !== folder)) })
 
 /** « 9:5 » → « 09:05 » ; null si l'heure n'est pas valable. */
 export function normalizeTime(v: string): string | null {

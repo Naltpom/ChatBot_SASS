@@ -1,8 +1,8 @@
 // Calculs sans interface des écrans Commentaires, Stats, Vidéos et Fiche vidéo (testés avec Node) :
 // regroupement des commentaires par vidéo, échelle et tracés de la courbe, carte des créneaux,
-// état d'un compte, totaux. Jamais d'import de react-native ici.
+// état d'un compte, totaux, nom des chiffres selon la plateforme. Jamais d'import de react-native ici.
 import type { Account, Comment, CommentStatus, DetailedStats, KeywordRule, Platform, SeriesPoint } from '../../lib/api'
-import { appPlatform, PLATFORM_IDS, can } from '../../lib/platforms.ts'
+import { appPlatform, isPlatform, platformDef, PLATFORM_IDS, can, type StatMetric } from '../../lib/platforms.ts'
 import { agentActionLabel, agentBy } from '../../core/references.ts'
 
 // ——— Commentaires ———
@@ -193,6 +193,46 @@ export const share = (v: number | null | undefined, total: number | null | undef
 export const absoluteUrl = (base: string, path: string) => (/^https?:\/\//.test(path) ? path : base.replace(/\/$/, '') + (path.startsWith('/') ? path : `/${path}`))
 /** La source est-elle servie par notre API (il faut alors la session) ? */
 export const isOwnUrl = (base: string, url: string) => url.startsWith(base.replace(/\/$/, '') + '/')
+
+// ——— Chiffres selon la plateforme (registre) ———
+
+const VIEWS_TITLE: Record<string, string> = { vues: 'Vues', 'écoutes': 'Écoutes' }
+const VIEWS_COUNT: Record<string, string> = { vues: '{n} vues', 'écoutes': '{n} écoutes' }
+/** Clés i18n rendues par viewsWord, viewsTitle, viewsCount et postsKey (passées à t() par variable). */
+export const VIEWS_KEYS = [...Object.keys(VIEWS_TITLE), ...Object.values(VIEWS_TITLE), ...Object.values(VIEWS_COUNT),
+  '{n} épisodes', '{n} épisode', '{n} vidéos', '{n} vidéo']
+
+/** Nom court du chiffre des vues (« écoutes » pour un podcast), clé i18n. */
+export const viewsWord = (p: string): string => (isPlatform(p) && platformDef(p).metricShort?.views) || 'vues'
+/** Titre de ce chiffre (tuile, colonne), clé i18n. */
+export const viewsTitle = (p: string) => VIEWS_TITLE[viewsWord(p)] ?? 'Vues'
+/** « {n} vues » ou « {n} écoutes », clé i18n. */
+export const viewsCount = (p: string) => VIEWS_COUNT[viewsWord(p)] ?? '{n} vues'
+/** Publications comptées en épisodes (plateforme qui accepte un son : podcast) plutôt qu'en vidéos ; clé i18n. */
+export const postsKey = (p: string, n: number) => (isPlatform(p) && platformDef(p).kinds.includes('audio')
+  ? (n > 1 ? '{n} épisodes' : '{n} épisode') : (n > 1 ? '{n} vidéos' : '{n} vidéo'))
+/** La plateforme fournit-elle ce chiffre ? Plateforme inconnue : oui (rien n'est caché faute de registre). */
+export const providesMetric = (p: string, m: StatMetric) => !isPlatform(p) || platformDef(p).metrics.includes(m)
+
+/** Tris d'une liste de vidéos quand une plateforme est choisie ('' : toutes, rien ne change) : sans les chiffres
+ *  qu'elle ne donne pas, vues nommées comme chez elle. `metricOf` : chiffre derrière chaque tri. */
+export function videoSorts<S extends string>(options: [S, string][], platform: string, metricOf: Partial<Record<S, StatMetric>>): [S, string][] {
+  if (!platform) return options
+  return options
+    .filter(([s]) => { const m = metricOf[s]; return !m || providesMetric(platform, m) })
+    .map(([s, l]): [S, string] => (metricOf[s] === 'views' ? [s, viewsTitle(platform)] : [s, l]))
+}
+
+export type VideoField = 'views' | 'likes' | 'comments' | 'shares'
+const VIDEO_FIELDS: [VideoField, string][] = [['views', 'Vues'], ['likes', 'J’aime'], ['comments', 'Commentaires'], ['shares', 'Partages']]
+/** Chiffres de la fiche d'une vidéo publiée sur ces plateformes : ceux qu'au moins l'une fournit ; les vues prennent le
+ *  nom commun à toutes (« Écoutes » pour des podcasts seuls), sinon « Vues ». */
+export function videoFields(platforms: string[]): [VideoField, string][] {
+  const titles = new Set(platforms.map(viewsTitle))
+  return VIDEO_FIELDS
+    .filter(([f]) => !platforms.length || platforms.some(p => providesMetric(p, f)))
+    .map(([f, l]): [VideoField, string] => (f === 'views' && titles.size === 1 ? [f, [...titles][0]] : [f, l]))
+}
 
 /** Tri : libellé avec flèche du sens. */
 export const sortLabel = (label: string, active: boolean, order: 'asc' | 'desc') => (active ? `${label} ${order === 'asc' ? '↑' : '↓'}` : label)

@@ -30,7 +30,7 @@ test('feuille « Moi » : Bibliothèque dès que Content est disponible, jamais 
   assert.deepEqual(content.filter(i => i.wait).map(i => [i.to, i.wait]),
     [['/accounts', 'reconnect'], ['/people', 'invitations'], ['/whats-new', 'news']])
   assert.equal(meTo(meItems(true, false)).includes('/whats-new'), false)
-  assert.deepEqual(meTo(meItems(false, false)), ['/accounts', '/people', '/podcasts', '/settings', '/settings/help'])
+  assert.deepEqual(meTo(meItems(false, false)), ['/accounts', '/people', '/settings', '/settings/help'])
 })
 
 test('écran « Connecter votre Google Drive » : seulement là où le Drive compte', () => {

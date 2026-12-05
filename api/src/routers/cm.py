@@ -51,6 +51,7 @@ from src.models.cm import (
     IG_MODE_API,
     IG_MODE_ROUTINE,
     POST_CANCELLED,
+    POST_KIND_AUDIO,
     POST_KIND_CAROUSEL,
     POST_KIND_IMAGE,
     POST_KIND_STORY,
@@ -86,7 +87,6 @@ from src.models.cm import (
 from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
-from src.services import cm_sources
 from src.services import cm_account_data
 from src.services import cm_features
 from src.services import memberships
@@ -101,20 +101,19 @@ from src.services import cm_journeys
 from src.services import cm_library
 from src.services import cm_user_stories
 from src.services import cm_remove
+from src.services import cm_clients
 from src.services import cm_oauth
+from src.services import cm_podcast as pod
 from src.services import cm_post_create
 from src.services import cm_posts
+from src.services.cm_post_files import _check_carousel, _check_file, _final_path, _reject
 from src.services.cm_posts import (
     CAROUSEL_MIN,
     MAX_TARGETS,
     _account_by_slug,  # noqa: F401  importé d'ici par routers/cm_references et routers/cm_predictions
-    _check_carousel,
     _check_daily_posts,
-    _check_file,
     _check_variant,
-    _final_path,
     _plan_targets,
-    _reject,
     _rights_refused,
 )
 from src.services import gdrive_service as gd
@@ -136,10 +135,18 @@ logger = logging.getLogger(__name__)
 _ACCOUNT_SCOPE: ContextVar[Optional[tuple]] = ContextVar("cm_account_scope", default=None)
 
 
-async def _capture_account_scope(account: Optional[str] = Query(None, max_length=40),
+async def capture_clients(request: Request) -> None:
+    """Plateformes que le client sait afficher (services/cm_clients.py), pour les routeurs qui ne lisent ni `account`
+    ni `scope`. Asynchrone : la valeur posée doit rester visible de la route."""
+    cm_clients.capture(request.headers, service=_bearer(request) is not None)
+
+
+async def _capture_account_scope(request: Request, account: Optional[str] = Query(None, max_length=40),
                                  scope_: Optional[str] = Query(None, alias="scope", max_length=2000)):
     """`account` : un seul compte (dans l'espace demandé). `scope` : périmètre combiné multi-espaces en lecture
-    (services/cm_access.resolve_scope), utilisé quand org_id est absent."""
+    (services/cm_access.resolve_scope), utilisé quand org_id est absent. Plateformes que le client sait afficher :
+    services/cm_clients.py."""
+    await capture_clients(request)
     cm_access.SCOPE.set(scope_.strip() if scope_ and scope_.strip() else None)
     scope = None
     if account:
@@ -327,12 +334,13 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "facebook_description_max": fb.DESCRIPTION_MAX,
         "facebook_reel_max_sec": fb.REEL_MAX_SEC,
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
-        # Nature de publication -> plateformes qui l'acceptent (video, image, text, carousel, story). Une app qui ne
-        # connaît pas une nature (story) l'ignore : elle ne la propose pas.
-        # Les sources hors réseaux (services/cm_sources.py : podcasts) y ajoutent leur nature.
-        "post_kinds": {**{k: list(v) for k, v in platforms.kind_platforms().items()}, **cm_sources.post_kinds()},
+        # Émissions de podcast (plateforme « podcast » : cm sert lui-même les flux, docs/CM_ROUTINES.md §13).
+        **({"podcast": pod.is_enabled()} if cm_clients.shows("podcast") else {}),
+        # Nature de publication -> plateformes qui l'acceptent (video, image, text, carousel, story, audio). Une app
+        # qui ne connaît pas une nature (story, audio) l'ignore : elle ne la propose pas.
+        "post_kinds": _post_kinds(),
         # Chiffres relevés par plateforme (les mêmes que GET /stats → metrics) : cartes du planning du site et de l'app.
-        "stats_metrics": METRICS,
+        "stats_metrics": _metrics(),
         "tiktok_stats": bool({tt.SCOPE_STATS, tt.SCOPE_VIDEO_LIST} & set(tt.scopes().split(","))),
         "google_client_id": settings.GOOGLE_CLIENT_ID or None,
         "app_url": settings.APP_URL,
@@ -350,9 +358,7 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # predictions : KPI prédictifs (GET/POST /predictions, calendar?predictions=1, relevés datés
                      # GET /videos/snapshots ; docs/CM_ROUTINES.md §12).
                      "predictions": True,
-                     "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
-                     # Drapeaux des sources hors réseaux (podcasts : docs/CM_ROUTINES.md §13).
-                     **cm_sources.features()},
+                     "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"]},
         # Apps du lanceur (services/cm_features.py, clés app_*). clip et chain exigent aussi d'être admin de CM : ce
         # sont des apps d'admins de CM (l'API de Proto Cut leur est réservée), la fonctionnalité donnée à quelqu'un
         # d'autre n'ouvre rien.
@@ -366,6 +372,17 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
     }
 
 
+def _post_kinds() -> dict[str, list[str]]:
+    """Natures et plateformes qui les acceptent, parmi celles que le client sait afficher (une nature sans plateforme
+    n'est pas annoncée)."""
+    out = {k: [p for p in v if cm_clients.shows(p)] for k, v in platforms.kind_platforms().items()}
+    return {k: v for k, v in out.items() if v}
+
+
+def _metrics() -> dict[str, list[str]]:
+    return {p: m for p, m in METRICS.items() if cm_clients.shows(p)}
+
+
 @router.get("/spaces")
 async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Tiroirs que je vois : le mien (`org_id: null`), puis un élément par personne qui m'a partagé des groupes
@@ -375,7 +392,7 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
 
     async def count(owner_id) -> int:
         n = 0
-        for model in (a.model for a in platforms.ALL):
+        for model in (a.model for a in platforms.ALL if cm_clients.shows(a.name)):
             n += (await db.execute(select(func.count()).select_from(model).where(
                 model.owner_user_id == owner_id, model.revoked_at.is_(None)))).scalar() or 0
         return n
@@ -391,7 +408,7 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         name = cm_share_display_name(owner)
         out.append({"org_id": t.space_id, "name": f"Comptes de {name}", "role": None, "cm_role": t.cm_role,
                     "group_ids": t.group_ids, "owner": False, "owner_name": name,
-                    "accounts": len(await cm.tenant_accounts(db, t))})
+                    "accounts": len(cm_clients.accounts(await cm.tenant_accounts(db, t)))})
     # Stockage Drive de chaque tiroir (valeurs connues, sans appel à Google ici) : celui de son propriétaire.
     for sp in out:
         st = await cm_storage.status_of(db, None, -sp["org_id"] if sp["org_id"] else user.id)
@@ -493,13 +510,20 @@ async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) 
             tenants[k] = await _tenant_of(db, user, a)
         t = tenants[k]
         # can_manage : droits réservés au propriétaire du compte (déconnecter, changer de propriétaire, réglages).
-        # can_reconnect : même règle que POST …/oauth/start (connect_group sans groupe) dans le tiroir du compte :
-        # son administrateur.
+        # can_reconnect : même règle que la route de reconnexion. OAuth (POST …/oauth/start, connect_group sans
+        # groupe) : l'administrateur du tiroir du compte ; sans OAuth (podcast, …/reconnect) : son propriétaire.
         v.update({"org_id": cm_access.space_of(a, user.id), "owner": owners[k]["name"], "mine": owners[k]["you"],
                   "groups": sorted(g for g in groups.get((p, a.id), []) if t is not None and cm_access.group_allowed(t, g)),
                   "role": cm_access.role_for(t, p, a.id) if t is not None else "viewer",
                   "can_manage": t is not None and cm_access.owns_account(t, p, a, user),
-                  "can_reconnect": t is not None and getattr(t, "cm_role", "admin") == "admin"})
+                  "can_reconnect": t is not None and _can_reconnect(t, p, a, user)})
+
+
+def _can_reconnect(tenant, platform: str, acc, user) -> bool:
+    adapter = platforms.find(platform)
+    if adapter is not None and not adapter.oauth_state_scope:
+        return cm_access.owns_account(tenant, platform, acc, user)
+    return getattr(tenant, "cm_role", "admin") == "admin"
 
 
 def _sort_rows(rows: list, sort: str, order: str, value) -> list:
@@ -524,7 +548,7 @@ async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7
     stats = await _latest_stats_bulk(db, accounts, days)
     out = [cm.account_view(p, a, *stats.get((p, a.id), (None, None))) for p, a in accounts]
     if disconnected:
-        gone = await cm_account_data.disconnected_accounts(db, tenant)
+        gone = cm_clients.accounts(await cm_account_data.disconnected_accounts(db, tenant))
         if group_id is not None:
             gone = await _in_group(db, tenant, group_id, gone)
         gone = _only_account(gone)
@@ -803,8 +827,8 @@ async def _video_refs(db: AsyncSession, tenant: Tenant, videos) -> dict:
 
 
 async def _tenant_index(db: AsyncSession, tenant: Tenant, group_id: Optional[int] = None):
-    """(comptes du périmètre, noms de TOUS les comptes du tenant)."""
-    accounts = await cm.tenant_accounts(db, tenant)
+    """(comptes du périmètre, noms de TOUS les comptes du tenant), plateformes que le client sait afficher."""
+    accounts = cm_clients.accounts(await cm.tenant_accounts(db, tenant))
     names = {(p, a.id): cm.account_name(p, a) for p, a in accounts}
     if group_id is not None:
         accounts = await _in_group(db, tenant, group_id, accounts)
@@ -836,7 +860,7 @@ async def _in_group(db: AsyncSession, tenant: Tenant, group_id: int, accounts):
 
 async def _scoped(db: AsyncSession, tenant: Tenant, group_id: Optional[int]):
     """Comptes actifs du tenant, restreints au groupe s'il est donné."""
-    accounts = await cm.tenant_accounts(db, tenant)
+    accounts = cm_clients.accounts(await cm.tenant_accounts(db, tenant))
     return _only_account(accounts if group_id is None else await _in_group(db, tenant, group_id, accounts))
 
 
@@ -1226,8 +1250,8 @@ class GroupPatch(BaseModel):
 
 
 async def _groups_out(db: AsyncSession, tenant: Tenant, groups: list[CmGroup]) -> list[dict]:
-    active = {(p, a.id) for p, a in await cm.tenant_accounts(db, tenant)}
-    gone = {(p, a.id) for p, a in await cm_account_data.disconnected_accounts(db, tenant)}
+    active = {(p, a.id) for p, a in cm_clients.accounts(await cm.tenant_accounts(db, tenant))}
+    gone = {(p, a.id) for p, a in cm_clients.accounts(await cm_account_data.disconnected_accounts(db, tenant))}
     members: dict[int, list[dict]] = {}
     asleep: dict[int, list[dict]] = {}
     if groups:
@@ -1675,11 +1699,7 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
                 "followers_delta": cm._delta(pt["followers"], prev["followers"]),
                 "views_delta": cm._delta(pt["views"], prev["views"]),
             })
-    # Publications des sources hors réseaux (services/cm_sources.py : épisodes de podcast), cartes génériques ;
-    # absentes d'un planning filtré sur un groupe ou un compte (elles n'en font pas partie).
-    extras = await cm_sources.calendar_items(db, tenant, start, end, pattern,
-                                             scoped=group_id is not None or _ACCOUNT_SCOPE.get() is not None)
-    return {"start": cm.iso(start), "end": cm.iso(end), "items": items, "days": days, "extras": extras}
+    return {"start": cm.iso(start), "end": cm.iso(end), "items": items, "days": days}
 
 
 async def _attach_forecasts(db: AsyncSession, items: list[dict], videos, targets) -> None:
@@ -1820,7 +1840,7 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
         # Une ligne par vidéo pour la carte « meilleurs moments » (heure locale côté navigateur).
         "posts": [{"platform": r[0], "published_at": cm.iso(r[1]), "views": r[2],
                    "interactions": sum(x or 0 for x in r[3:7])} for r in reversed(recent)],
-        "metrics": METRICS,
+        "metrics": _metrics(),
     }
 
 
@@ -2239,8 +2259,9 @@ class PostIn(BaseModel):
     caption: str = Field(default="", max_length=5000)
     file_name: str = Field(default="", max_length=255)
     # video (défaut) | image (Instagram, Threads, Facebook) | text (Threads, Facebook : sans fichier) | carousel
-    # (Instagram : 2 à 10, Threads : 2 à 20 éléments) | story (Instagram : une photo, ou une vidéo de 3 à 60 s).
-    kind: Literal["video", "image", "text", "carousel", "story"] = "video"
+    # (Instagram : 2 à 10, Threads : 2 à 20 éléments) | story (Instagram : une photo, ou une vidéo de 3 à 60 s) |
+    # audio (podcast : un MP3 ou un M4A).
+    kind: Literal["video", "image", "text", "carousel", "story", "audio"] = "video"
     items: list[ItemIn] = Field(default_factory=list, max_length=20)
     # Vidéo envoyée depuis l'appareil (video_size) OU vidéo de la bibliothèque Drive (asset_id).
     video_size: int = Field(default=0, ge=0)
@@ -2289,7 +2310,8 @@ def _post_out(post: CmPost, targets: list[CmTarget], names: dict, uid: Optional[
         "draft_at": cm.iso(post.draft_at) if post.draft_at else None,
         "archive": cm_archive.archive_out(post),
         "references": {},          # rempli par _with_refs (une requête par page)
-        "targets": [_target_out(t, names) for t in sorted(targets, key=lambda x: (x.scheduled_at, x.id))],
+        "targets": [_target_out(t, names)
+                    for t in sorted(cm_clients.targets(targets), key=lambda x: (x.scheduled_at, x.id))],
     }
 
 
@@ -2415,8 +2437,8 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
         body.video_size = sum(i.size for i in body.items)
     elif body.kind != POST_KIND_TEXT and body.video_size <= 0:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            {POST_KIND_IMAGE: "Choisissez une image.",
-                             POST_KIND_STORY: "Choisissez une photo ou une vidéo."}.get(body.kind, "Choisissez une vidéo."))
+                            {POST_KIND_IMAGE: "Choisissez une image.", POST_KIND_STORY: "Choisissez une photo ou une vidéo.",
+                             POST_KIND_AUDIO: "Choisissez un son (MP3 ou M4A)."}.get(body.kind, "Choisissez une vidéo."))
     if asset is not None and body.kind != POST_KIND_VIDEO:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Une vidéo de la bibliothèque se publie en vidéo.")
     if body.kind == POST_KIND_TEXT:
@@ -2624,6 +2646,8 @@ async def update_post(post_id: int, body: PostPatch, request: Request = None, db
     `references` : valeurs des références de la publication (fusion ; null efface)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     targets = await _editable_post(db, tenant, post)
+    if not cm_clients.targets(targets):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
     if body.ref is None and body.archive is None and body.rights is None and body.rights_note is None \
             and body.references is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
@@ -2917,6 +2941,8 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
         from sqlalchemy import and_
         conds[0] = or_(*[t.where(CmPost) if t.allowed is None else and_(t.where(CmPost), _account_filter(CmTarget, accs))
                          for t, accs in per])
+    if cm_clients.hidden():
+        conds.append(CmTarget.platform.not_in(cm_clients.hidden()))
     if status_ == "upcoming":
         conds.append(CmTarget.status.not_in(T_FINAL))
     elif status_ == "published":
@@ -2937,7 +2963,7 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     page = paging.page(response, list((await db.execute(stmt)).all()), limit, lambda r: r[1], lambda r: r[0], cursor)
     ids = [r[0] for r in page]
     posts = {p.id: p for p in (await db.execute(select(CmPost).where(CmPost.id.in_(ids)))).scalars()} if ids else {}
-    targets = await _targets_of(db, ids)
+    targets = {pid: cm_clients.targets(ts) for pid, ts in (await _targets_of(db, ids)).items()}
     if narrowed:
         keep = {(p, a.id) for p, a in accounts}
         targets = {pid: [t for t in ts if (t.platform, t.account_id) in keep] for pid, ts in targets.items()}
@@ -3145,11 +3171,14 @@ async def post_cover(post_id: int, db: AsyncSession = Depends(get_db), user: Use
 @router.get("/posts/{post_id}")
 async def get_post(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     post, tenant = await _get_post(db, user, post_id)
-    targets = await _visible_targets(db, tenant, post)
+    targets = cm_clients.targets(await _visible_targets(db, tenant, post))
+    if not targets:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
     _, names = await _tenant_index(db, tenant)
     total = (await db.execute(select(func.count()).select_from(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
-    # `hidden_targets` : cibles sur des comptes que cette personne ne voit pas (tiroir partagé) ; le menu du planning
-    # ne propose alors jamais de supprimer la publication (elle n'en connaît pas tout).
+    # `hidden_targets` : cibles sur des comptes que cette personne ne voit pas (tiroir partagé), ou sur une plateforme
+    # que son client ne sait pas afficher ; le menu du planning ne propose alors jamais de supprimer la publication
+    # (elle n'en connaît pas tout).
     return {**(await _with_refs(db, [_post_out(post, targets, names, user.id)]))[0], "hidden_targets": total - len(targets)}
 
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accountAccepts, availableKinds, facebookFormat, isImageFile, isWebpFile, kindAccepts, linkOk, mediaProblems, storyDurationOk, topicOk } from './compose-kinds.ts'
+import { accountAccepts, availableKinds, facebookFormat, isAudioFile, isImageFile, isWebpFile, kindAccepts, linkOk, mediaProblems, storyDurationOk, topicOk } from './compose-kinds.ts'
 
 const KINDS = { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] }
 const LIMITS = { imageMax: 10 * 2 ** 20, carouselMax: 20, carouselImageMax: 8 * 2 ** 20 }
@@ -19,6 +19,40 @@ test('natures proposées : celles de mes plateformes, la vidéo toujours', () =>
   assert.deepEqual(availableKinds(KINDS, ['tiktok', 'facebook']), ['video', 'image', 'text'])
   assert.deepEqual(availableKinds(KINDS, ['threads']), ['video', 'image', 'text', 'carousel'])
   assert.deepEqual(availableKinds(KINDS, []), ['video'])
+})
+
+test('son : proposé seulement quand /config.post_kinds.audio le dit, pour ses plateformes', () => {
+  const withAudio = { ...KINDS, video: [...KINDS.video, 'podcast'], audio: ['podcast'] }
+  assert.deepEqual(availableKinds(withAudio, ['tiktok', 'podcast']), ['video', 'audio'])
+  assert.deepEqual(availableKinds(withAudio, ['tiktok', 'facebook']), ['video', 'image', 'text'])
+  assert.deepEqual(availableKinds(KINDS, ['podcast']), ['video'])
+  assert.deepEqual(availableKinds(undefined, ['podcast']), ['video'])
+  assert.equal(kindAccepts(withAudio, 'audio', 'instagram'), false)
+  assert.equal(kindAccepts(withAudio, 'video', 'podcast'), true)
+})
+
+test('podcast : avec une vidéo, l’émission est proposée ; en nature son, seules les émissions', () => {
+  const withAudio = { ...KINDS, video: [...KINDS.video, 'podcast'], audio: ['podcast'] }
+  const mine = [{ platform: 'tiktok' }, { platform: 'instagram', mode: 'api' }, { platform: 'facebook' }, { platform: 'podcast' }]
+  assert.deepEqual(mine.filter(a => accountAccepts(withAudio, 'video', a)).map(a => a.platform), ['tiktok', 'instagram', 'facebook', 'podcast'])
+  assert.deepEqual(mine.filter(a => accountAccepts(withAudio, 'audio', a)).map(a => a.platform), ['podcast'])
+  assert.equal(accountAccepts(withAudio, 'image', { platform: 'podcast' }), false)
+})
+
+test('son : un MP3 ou un M4A en nature son ; un son refusé hors de la nature son', () => {
+  assert.deepEqual(mediaProblems('audio', null, [], LIMITS), ['need_audio'])
+  assert.deepEqual(mediaProblems('audio', f('episode.mp3', 10, 'audio/mpeg'), [], LIMITS), [])
+  assert.deepEqual(mediaProblems('audio', f('episode.m4a', 10, 'audio/x-m4a'), [], LIMITS), [])
+  assert.deepEqual(mediaProblems('audio', f('episode.M4A', 10), [], LIMITS), [])
+  assert.deepEqual(mediaProblems('audio', f('episode.wav', 10, 'audio/wav'), [], LIMITS), ['audio_type'])
+  assert.deepEqual(mediaProblems('audio', f('clip.mp4', 10, 'video/mp4'), [], LIMITS), ['audio_type'])
+  assert.deepEqual(mediaProblems('video', f('episode.mp3', 10, 'audio/mpeg'), [], LIMITS), ['audio_kind'])
+  assert.deepEqual(mediaProblems('video', f('episode.ogg', 10, 'audio/ogg'), [], LIMITS), ['audio_kind'])
+  assert.deepEqual(mediaProblems('video', f('clip.mp4', 10, 'video/mp4'), [], LIMITS), [])
+  assert.deepEqual(mediaProblems('image', f('episode.mp3', 10, 'audio/mpeg'), [], LIMITS), ['image_type'])
+  assert.deepEqual(mediaProblems('story', f('episode.mp3', 10, 'audio/mpeg'), [], LIMITS), ['story_type'])
+  assert.equal(isAudioFile(f('a.mp3')), true)
+  assert.equal(isAudioFile(f('a.mp4', 1, 'video/mp4')), false)
 })
 
 test('image : une seule, JPEG ou PNG, taille limitée', () => {

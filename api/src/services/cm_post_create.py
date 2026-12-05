@@ -37,7 +37,8 @@ from src.services import cm_service as cm
 from src.services import cm_storage
 from src.services import cm_tenant
 from src.services import platforms
-from src.services.cm_posts import MAX_TARGETS, _check_daily_posts, _final_path, _plan_targets
+from src.services.cm_post_files import _final_path
+from src.services.cm_posts import MAX_TARGETS, _check_daily_posts, _plan_targets
 from src.services.video_probe import ProbeError, probe
 
 if TYPE_CHECKING:

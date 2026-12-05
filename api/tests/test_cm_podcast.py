@@ -1,7 +1,8 @@
-"""Podcasts par flux RSS : émission et épisodes (site et jeton de service), préparation du son par
-ffmpeg (MP3 128 kb/s, 44,1 kHz, −16 LUFS, tags ID3), flux RSS validé (champs obligatoires d'Apple et de Spotify,
-espaces de noms itunes / podcast / content), service des fichiers (HEAD, Range, Content-Length exact), écoutes
-comptées sans IP en clair, planning (GET /calendar → extras) et GET /config. Vraie base jetable, vrai ffmpeg."""
+"""Podcasts par flux RSS : émission (site et jeton de service), épisodes publiés par une publication (son MP3 gardé
+tel quel, ou son tiré d'une vidéo par ffmpeg : MP3 128 kb/s, 44,1 kHz, −16 LUFS, tags ID3), flux RSS validé (champs
+obligatoires d'Apple et de Spotify, espaces de noms itunes / podcast / content), service des fichiers (HEAD, Range,
+Content-Length exact), écoutes comptées sans IP en clair, épisodes existants modifiables et retirables. Vraie base
+jetable, vrai ffmpeg."""
 import json
 import re
 import shutil
@@ -25,6 +26,7 @@ from src.main import app
 from src.models.cm_podcast import CmPodcastDownload, CmPodcastEpisode, CmPodcastSalt
 from src.models.user import User, UserApp
 from src.routers import cm_podcast as routes
+from src.services import cm_jobs
 from src.services import cm_podcast as pod
 from src.services import cm_podcast_feed as feed
 from src.services import cm_podcast_stats as stats
@@ -54,6 +56,7 @@ def env(pg_session, monkeypatch, tmp_path):
     monkeypatch.setattr(cm, "PART_SIZE", 256 * 1024)
     started: list[int] = []
     monkeypatch.setattr(pod, "start_processing", lambda eid: started.append(eid))
+    monkeypatch.setattr(cm_jobs, "launch", lambda tid: None)
     yield pg_session, started
     app.dependency_overrides.pop(get_db, None)
 
@@ -105,21 +108,26 @@ SHOW = {"title": "Contes d'automne", "description": "Les contes de Grimm, lus en
         "categories": [["Kids & Family", "Stories for Kids"], ["Fiction", None]]}
 
 
-async def _send(c: httpx.AsyncClient, show_id: int, data: bytes, name: str, **fields) -> dict:
-    """Crée un épisode depuis un fichier et l'envoie par morceaux (comme le site)."""
-    r = await c.post(f"/api/cm/podcasts/{show_id}/episodes",
-                     json={"title": "Épisode", "description": "Un conte.",
-                           "source": {"kind": "upload", "file_name": name, "size": len(data)}, **fields})
-    assert r.status_code == 201, r.text
-    ep = r.json()
-    assert ep["state"] == "receiving" and ep["upload"]["part_count"] == -(-len(data) // cm.PART_SIZE)
-    for i in range(ep["upload"]["part_count"]):
-        part = data[i * cm.PART_SIZE:(i + 1) * cm.PART_SIZE]
-        r = await c.put(f"/api/cm/podcasts/episodes/{ep['id']}/parts/{i}", content=part)
+async def _publish(db, c: httpx.AsyncClient, data: bytes, name: str, *, kind: str = "audio", **options) -> dict:
+    """Publication avec l'émission pour seule cible (son ou vidéo envoyé par morceaux, comme le site), puis envoi à
+    l'heure : l'épisode de la cible, son en préparation (rend l'épisode tel que l'API le montre)."""
+    target = {"platform": "podcast", "account": "podcast:@contes-d-automne",
+              "options": {"title": "Épisode", "description": "Un conte.", **options}}
+    r = await c.post("/api/cm/posts", json={"title": "Épisode", "kind": kind, "file_name": name,
+                                            "video_size": len(data), "targets": [target]})
+    assert r.status_code == 200, r.text
+    pid = r.json()["post_id"]
+    for i in range(r.json()["part_count"]):
+        r = await c.put(f"/api/cm/posts/{pid}/parts/{i}", content=data[i * cm.PART_SIZE:(i + 1) * cm.PART_SIZE])
         assert r.status_code == 200, r.text
-    r = await c.post(f"/api/cm/podcasts/episodes/{ep['id']}/complete")
-    assert r.status_code == 200 and r.json()["state"] == "processing"
-    return r.json()
+    r = await c.post(f"/api/cm/posts/{pid}/submit")
+    assert r.status_code == 200, r.text
+    tid = r.json()["targets"][0]["id"]
+    await cm_jobs.dispatch_target(db, tid)
+    eid = (await db.execute(select(CmPodcastEpisode.id).where(CmPodcastEpisode.target_id == tid))).scalar_one()
+    ep = (await c.get(f"/api/cm/podcasts/episodes/{eid}")).json()
+    assert ep["state"] == "processing" and ep["source"]["kind"] == "post", ep
+    return ep
 
 
 def validate_feed(xml: bytes, *, feed_url: str) -> ET.Element:
@@ -249,21 +257,24 @@ async def test_show_episodes_feed_files_and_listens(env, tmp_path):
     prev = (await site.get(f"/api/cm/podcasts/{sid}/feed-preview")).json()
     assert prev["missing"] and "Aucun épisode publié" in prev["missing"][0]
 
-    # Épisode 1 (jeton de service) : MP3 envoyé, publié tout de suite. Épisode 2 : vidéo, programmé demain.
+    # Épisode 1 (jeton de service) : publication d'un MP3, publié à son heure. Épisode 2 : publication d'une vidéo,
+    # reprogrammé à demain dans les réglages de l'émission.
     mp3 = _media(tmp_path, "a.mp3")
-    ep1 = await _send(svc, sid, mp3, "a.mp3", publish_now=True, ref="contes/khm-001", episode_number=1)
+    ep1 = await _publish(db, svc, mp3, "a.mp3", episode_number=1)
     mp4 = _media(tmp_path, "b.mp4", seconds=20, video=True)
-    later = (utcnow() + timedelta(days=1)).replace(microsecond=0)
-    ep2 = await _send(svc, sid, mp4, "b.mp4", publish_at=later.isoformat() + "Z", ref="contes/khm-002",
-                      episode_number=2, description_html='<p>Un <b>conte</b><script>x()</script> <a href="javascript:1">lien</a></p>')
+    ep2 = await _publish(db, svc, mp4, "b.mp4", kind="video", episode_number=2)
     assert started == [ep1["id"], ep2["id"]]
     for eid in started:
         await pod.prepare_audio(db, eid)
-    r = await svc.post(f"/api/cm/podcasts/{sid}/episodes",
-                       json={"title": "Doublon", "description": "x", "ref": "contes/khm-001",
-                             "source": {"kind": "upload", "file_name": "c.mp3", "size": 10}})
+    later = (utcnow() + timedelta(days=1)).replace(microsecond=0)
+    assert (await svc.patch(f"/api/cm/podcasts/episodes/{ep1['id']}", json={"ref": "contes/khm-001"})).status_code == 200
+    r = await svc.patch(f"/api/cm/podcasts/episodes/{ep2['id']}", json={"ref": "contes/khm-001"})
     assert r.status_code == 409 and r.json()["detail"] == {**r.json()["detail"], "code": "duplicate_ref",
                                                            "episode_id": ep1["id"]}
+    r = await svc.patch(f"/api/cm/podcasts/episodes/{ep2['id']}", json={
+        "publish_at": later.isoformat() + "Z", "ref": "contes/khm-002",
+        "description_html": '<p>Un <b>conte</b><script>x()</script> <a href="javascript:1">lien</a></p>'})
+    assert r.status_code == 200, r.text
     found = (await svc.get(f"/api/cm/podcasts/{sid}/episodes?ref=contes/khm-002")).json()
     assert [e["id"] for e in found] == [ep2["id"]] and found[0]["state"] == "scheduled"
     assert found[0]["description_html"] == "<p>Un <b>conte</b>x() <a>lien</a></p>".replace("<a>lien</a>", "lien")
@@ -273,8 +284,8 @@ async def test_show_episodes_feed_files_and_listens(env, tmp_path):
     await db.refresh(e1)
     await db.refresh(e2)
     assert e1.audio_state == "ready" and e1.audio_mime == "audio/mpeg" and 69 < e1.duration_sec < 71
-    assert e2.audio_state == "ready" and e2.audio_mime == "audio/mpeg" and e2.source["kind"] == "upload"
-    assert e1.upload_path is None and e2.upload_path is None                     # envois effacés une fois prêts
+    assert e2.audio_state == "ready" and e2.audio_mime == "audio/mpeg" and e2.source["kind"] == "post"
+    assert e1.upload_path is None and e2.upload_path is None
     # Son extrait de la vidéo : MP3 128 kb/s, 44,1 kHz, stéréo, −16 LUFS, tags ID3 (titre, émission, image).
     info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format",
                                       "-show_streams", e2.audio_path], capture_output=True, check=True).stdout)
@@ -353,15 +364,6 @@ async def test_show_episodes_feed_files_and_listens(env, tmp_path):
     every = (await site.get("/api/cm/podcasts/stats?days=7")).json()
     assert [s["show"]["id"] for s in every["shows"]] == [sid] and every["shows"][0]["total"] == 2
 
-    # Planning : épisodes en cartes génériques (GET /calendar → extras), absentes d'un planning filtré sur un groupe.
-    cal = (await site.get("/api/cm/calendar")).json()
-    ex = {e["id"]: e for e in cal["extras"]}
-    assert ex[ep1["id"]]["state"] == "done" and ex[ep2["id"]]["state"] == "planned"
-    assert ex[ep1["id"]]["source"] == "podcast" and ex[ep1["id"]]["href"] == f"/podcasts/{sid}?episode={ep1['id']}"
-    assert ex[ep1["id"]]["subtitle"] == "Contes d'automne" and ex[ep1["id"]]["kind_label"] == "Podcast"
-    assert (await site.get("/api/cm/calendar?group_id=999999")).status_code in (200, 404)
-    cfg = (await site.get("/api/cm/config")).json()
-    assert cfg["post_kinds"]["podcast"] == ["podcast"] and cfg["features"]["podcasts"] is True
 
     # Une autre personne ne voit pas l'émission (le flux reste public).
     o = _client(other)
@@ -398,30 +400,6 @@ async def test_show_episodes_feed_files_and_listens(env, tmp_path):
 
 def mp3_head(ep: CmPodcastEpisode) -> bytes:
     return Path(ep.audio_path).read_bytes()[:2]
-
-
-@needs_ffmpeg
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_bad_audio_goes_to_error_and_can_be_retried(env, tmp_path):
-    db, started = env
-    owner = await _user(db, "owner@t.dev")
-    svc = _client(token=SERVICE)
-    sid = (await _client(owner).post("/api/cm/podcasts", json=SHOW)).json()["id"]
-    ep = await _send(svc, sid, b"pas du son" * 100, "x.mp3", publish_now=True)
-    await pod.prepare_audio(db, ep["id"])
-    got = (await svc.get(f"/api/cm/podcasts/episodes/{ep['id']}")).json()
-    assert got["state"] == "error" and "illisible" in got["audio_error"]
-    # Le fichier envoyé est gardé : la relance est possible, et repasse en préparation.
-    r = await svc.post(f"/api/cm/podcasts/episodes/{ep['id']}/retry-audio")
-    assert r.status_code == 200 and r.json()["state"] == "processing" and started[-1] == ep["id"]
-    # Morceaux : taille exacte et dans l'ordre.
-    r = await svc.post(f"/api/cm/podcasts/{sid}/episodes", json={"title": "b", "description": "b", "source": {
-        "kind": "upload", "file_name": "b.mp3", "size": cm.PART_SIZE + 10}})
-    eid = r.json()["id"]
-    assert (await svc.put(f"/api/cm/podcasts/episodes/{eid}/parts/1", content=b"x" * 10)).status_code == 409
-    assert (await svc.put(f"/api/cm/podcasts/episodes/{eid}/parts/0", content=b"x" * 5)).status_code == 400
-    assert (await svc.post(f"/api/cm/podcasts/episodes/{eid}/complete")).status_code == 409
 
 
 @pytest.mark.real_db
@@ -514,3 +492,4 @@ def test_server_messages_are_translated():
     msgs = sorted({m for m in found if m and " " in m})
     assert len(msgs) > 50
     assert [m for m in msgs if tr(m, "en") == m] == []
+

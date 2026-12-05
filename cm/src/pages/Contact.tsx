@@ -35,7 +35,7 @@ export default function Contact() {
   const [captchaErr, setCaptchaErr] = useState(false)
   const [err, setErr] = useState('')
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle')
-  const started = useRef(Date.now())
+  const [started] = useState(() => Date.now())
   const box = useRef<HTMLDivElement>(null)
   const widget = useRef<string | null>(null)
 
@@ -65,7 +65,7 @@ export default function Contact() {
     if (needCaptcha && !token) { setErr(t('Cochez la vérification « Je suis humain » juste au-dessus.')); return }
     setState('busy')
     try {
-      await sendContact({ name: name.trim(), email: email.trim(), message: message.trim(), website, elapsed_ms: Date.now() - started.current, turnstile_token: token })
+      await sendContact({ name: name.trim(), email: email.trim(), message: message.trim(), website, elapsed_ms: Date.now() - started, turnstile_token: token })
       setState('done')
     } catch (e) {
       setErr((e as ApiError).message || t('L’envoi n’a pas marché. Réessayez.'))

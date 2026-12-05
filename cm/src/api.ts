@@ -6,8 +6,11 @@ import { webClient } from './version'
 // (compte partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, CalendarExtra, GroupColor, Platform } from './core/types.ts'
-import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, platformsWhere, type PlatformWith, type PostKind } from './core/platforms.ts'
+import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
+import {
+  oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, platformsWhere, type PlatformWith,
+  type PostKind,
+} from './core/platforms.ts'
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
@@ -138,8 +141,7 @@ export type CalendarItem =
 /** KPI prédictif d'une publication (GET /calendar?predictions=1 → `forecast`) : types communs du site et de l'app. */
 export type { Forecast, ForecastKpi, ForecastMetric } from './core/forecast'
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
-export type { CalendarExtra } from './core/types.ts'
-export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[]; extras?: CalendarExtra[] }
+export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[] }
 
 export type Metric = 'followers' | 'views' | 'likes' | 'comments' | 'shares' | 'saves'
 export interface StatRow {
@@ -168,6 +170,8 @@ export interface Config {
   // Photos, carrousels et stories Instagram (absents d'une API plus ancienne : replis 8 Mo, 10 éléments, 60 s).
   instagram_image_max_bytes?: number; instagram_carousel_max?: number; instagram_story_max_sec?: number
   facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
+  /** Émissions de podcast (absent : serveur sans la plateforme podcast, connexion indisponible). */
+  podcast?: boolean
   /** Nature de publication → plateformes qui l'acceptent. */
   post_kinds?: Partial<Record<PostKind, Platform[]>>
   /** Chiffres relevés par plateforme (miroir de GET /stats → metrics), s'il est donné ; sinon le registre commun. */
@@ -203,6 +207,9 @@ export class ApiError extends Error {
 let sessionLost: (() => void) | null = null
 export const onSessionLost = (fn: (() => void) | null) => { sessionLost = fn }
 
+/** Identité du site pour l'API : langue, et plateformes que le site sait afficher. */
+const appHeaders = () => ({ 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang(), [PLATFORMS_HEADER]: PLATFORMS_HEADER_VALUE })
+
 export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (await callRaw<T>(path, init)).body
 }
@@ -214,7 +221,7 @@ export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ bo
       ...init,
       credentials: 'same-origin',
       // Fichiers (FormData) : le navigateur pose lui-même l'en-tête multipart et sa limite.
-      headers: { ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang(), ...(init?.headers || {}) },
+      headers: { ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...appHeaders(), ...(init?.headers || {}) },
     })
   } catch {
     track('erreur_api', { chemin: cleanPath(path), statut: 0 })
@@ -333,7 +340,7 @@ export const saveBetaForm = (f: BetaSave) => send<LaunchMe>('PUT', '/api/cm/laun
 export const sendTiming = (tm: BetaTiming, keepalive = false) =>
   fetch('/api/cm/launch/me/timing', {
     method: 'POST', keepalive, credentials: 'same-origin', body: JSON.stringify(tm),
-    headers: { 'Content-Type': 'application/json', 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang() },
+    headers: { 'Content-Type': 'application/json', ...appHeaders() },
   }).then(() => undefined, () => undefined)
 export const leaveWaitlist = () => send<LaunchMe>('DELETE', '/api/cm/launch/me')
 export const getBetaAdmin = (p: { q?: string; only?: 'android' | 'waiting' | 'beta' } = {}) => {
@@ -474,7 +481,7 @@ export const resendDraft = (id: number) => send<Target>('POST', `/api/cm/targets
 export async function putCover(postId: number, image: File): Promise<void> {
   const res = await fetch(`/api/cm/posts/${postId}/cover`, {
     method: 'PUT', body: image, credentials: 'same-origin',
-    headers: { 'Content-Type': image.type || 'application/octet-stream', 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang() },
+    headers: { 'Content-Type': image.type || 'application/octet-stream', ...appHeaders() },
   })
   if (!res.ok) {
     let msg = t('Couverture refusée ({status})', { status: res.status })
@@ -491,7 +498,7 @@ export async function putPart(postId: number, index: number, bytes: Blob, item?:
     try {
       res = await fetch(path, {
         method: 'PUT', body: bytes, credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang() },
+        headers: { 'Content-Type': 'application/octet-stream', ...appHeaders() },
       })
     } catch {
       if (attempt < 3) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue }

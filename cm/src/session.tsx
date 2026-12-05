@@ -221,7 +221,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const account = sel.account
   const pickedGroups = groups.filter(g => sel.groups.includes(g.id))
-  const group = !account && pickedGroups.length === 1 ? pickedGroups[0] : null
+  const group = !account && pickedGroups.length === 1 ? groups.find(g => sel.groups.includes(g.id)) ?? null : null
   // Tiroir où agir : celui du compte ou du groupe choisi, sinon le mien.
   const org = useMemo(() => {
     const picked = account ? byKey.get(account) : undefined
@@ -250,6 +250,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } finally { cache.clear(); setMe(null); setLaunch(null) }
   }
 
+  const pickedKey = pickedGroups.map(g => g.id).join(',')
   const scope = useMemo<Scope>(() => {
     if (account) {
       const a = byKey.get(account)
@@ -258,7 +259,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     if (pickedGroups.length) return { org: null, group: null, scope: pickedGroups.map(g => `group:${g.id}`).join(',') }
     return ALL
-  }, [account, byKey, pickedGroups.map(g => g.id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- pickedGroups comparé par ses id (tableau neuf à chaque rendu) : le périmètre garde son identité
+  }, [account, byKey, pickedKey]) // eslint-disable-line react-hooks/exhaustive-deps -- pickedGroups comparé par ses id (tableau neuf à chaque rendu) : le périmètre garde son identité
 
   return (
     <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appUrl, config, spaces, org, groups,

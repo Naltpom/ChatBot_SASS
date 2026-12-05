@@ -1,8 +1,6 @@
-/* Écran « Podcasts » et Stats → Podcasts. Variables et composants du site (styles.css). */
-.pod-cover { border-radius: 12px; object-fit: cover; flex: none; background: var(--surface-3); }
-.pod-cover-empty { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+/* Fiche d'une émission de podcast (Mes réseaux) : formulaire, réglages, épisodes.
+   Variables et composants du site (styles.css). */
 .pod-cover-sm { width: 96px; height: 96px; border-radius: 10px; object-fit: cover; }
-.pod-show { display: flex; flex-direction: column; gap: 12px; }
 .pod-feed { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .pod-feed code { flex: 1 1 220px; min-width: 0; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .pod-chip { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-3); color: var(--text); }
@@ -11,7 +9,6 @@
 .pod-err { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 .pod-muted { color: var(--muted); }
 .pod-ep { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
-.pod-ep-open { outline: 2px solid var(--primary); outline-offset: -2px; }
 .pod-grid2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
 .pod-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 640px) { .pod-grid2 { grid-template-columns: 1fr 1fr; } }
@@ -19,8 +16,6 @@
 .pod-cats select { flex: 1 1 160px; min-width: 0; }
 .pod-slug { display: flex; align-items: center; gap: 6px; font-weight: 400; }
 .pod-slug .input { flex: 1; min-width: 0; }
-.pod-progress { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
-.pod-progress span { display: block; height: 100%; background: var(--primary); transition: width .2s; }
 .pod-dir { display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
 .pod-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .pod-missing { margin: 6px 0 0; padding-left: 18px; }
@@ -29,8 +24,3 @@
 .pod-bars { display: flex; align-items: flex-end; gap: 2px; height: 120px; padding-top: 6px; }
 .pod-bars span { flex: 1; min-width: 2px; border-radius: 3px 3px 0 0; background: var(--primary); }
 .pod-bars .pod-bar-zero { background: var(--surface-3); }
-.pod-table-wrap { overflow-x: auto; }
-.pod-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-.pod-table th, .pod-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--surface-3); white-space: nowrap; }
-.pod-table td:first-child { white-space: normal; min-width: 180px; }
-.pod-table th { font-weight: 600; color: var(--muted); font-size: 12.5px; }

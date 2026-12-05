@@ -40,16 +40,17 @@ test('pages Proto Cut du site vers les écrans Clip de l’app', () => {
   assert.equal(appRoute('https://cm.chapote.fr/admin/proto-cut/12'), '/clip/12')
 })
 
-test('pages Podcasts du site vers les écrans Podcasts de l’app', () => {
-  assert.equal(appPathFor('/podcasts'), '/podcasts')
-  assert.equal(appPathFor('/podcasts/'), '/podcasts')
-  assert.equal(appPathFor('/podcasts/12'), '/podcasts/12')
-  assert.equal(appPathFor('/podcasts/12?episode=34'), '/podcasts/12?episode=34')
-  assert.equal(appPathFor('/podcasts/12?episode=abc'), '/podcasts/12')
-  assert.equal(appPathFor('/stats/podcasts'), '/podcasts/stats')
+test('pages Podcasts du site : Mes réseaux, fiche de l’émission, Stats', () => {
+  assert.equal(appPathFor('/podcasts'), '/accounts')
+  assert.equal(appPathFor('/podcasts/'), '/accounts')
+  assert.equal(appPathFor('/podcasts/12'), '/account-sheet/podcast:12')
+  assert.equal(appPathFor('/podcasts/12?episode=34'), '/account-sheet/podcast:12')
+  assert.equal(appPathFor('/stats/podcasts'), '/stats')
   assert.equal(appPathFor('/podcasts/abc'), null)
+  assert.equal(appPathFor('/podcasts/12345678901'), null)
   assert.equal(appPathFor('/podcasts/12/episodes'), null)
-  assert.equal(appRoute('https://cm.chapote.fr/podcasts/12?episode=34'), '/podcasts/12?episode=34')
+  assert.equal(appPathFor('/comptes?compte=podcast:12'), '/account-sheet/podcast:12')
+  assert.equal(appRoute('https://cm.chapote.fr/podcasts/12?episode=34'), '/account-sheet/podcast:12')
 })
 
 test('notification Clip Maker : projet, lien, sinon la liste', () => {

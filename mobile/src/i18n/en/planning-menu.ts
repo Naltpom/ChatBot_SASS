@@ -1,7 +1,9 @@
-// Traductions anglaises (clé = texte français exact passé à t()) : menu d'actions des cartes du planning et
-// affichage par nature, textes de shared/cm-core/planning-actions.ts (PLANNING_TEXTS ; ceux déjà traduits ailleurs
-// ne sont pas répétés ici).
+// Traductions anglaises (clé = texte français exact passé à t()) : menu d'actions des cartes du planning (dont
+// « Relancer », propre à l'app) et affichage par nature, textes de shared/cm-core/planning-actions.ts (PLANNING_TEXTS ;
+// ceux déjà traduits ailleurs ne sont pas répétés ici).
 const EN: Record<string, string> = {
+  'Relancer': 'Retry',
+  'Relance lancée : {platforms}.': 'Retry started: {platforms}.',
   'Ouvrir': 'Open',
   'Marquer comme publiée': 'Mark as published',
   'La vidéo ne partira pas sur {platforms}.': 'The video won’t go out on {platforms}.',

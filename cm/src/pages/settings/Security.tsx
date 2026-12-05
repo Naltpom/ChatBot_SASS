@@ -114,9 +114,9 @@ export default function Security() {
   }, [hash, !devs]) // eslint-disable-line react-hooks/exhaustive-deps -- devs compte par sa présence (!devs) : défile une fois la liste chargée, pas à chaque relecture
 
   /** Action avec re-vérification si l'API la demande ; message d'erreur sinon (annulation : rien). */
-  const run = async (fn: () => Promise<string | void>) => {
+  const run = async (fn: () => Promise<unknown>) => {
     setNote(null); setBusy(true)
-    try { const msg = await guard(fn); if (msg) setNote({ kind: 'ok', text: msg }) }
+    try { const msg = await guard(fn); if (typeof msg === 'string' && msg) setNote({ kind: 'ok', text: msg }) }
     catch (e) { if (!stepUpCancelled(e)) setNote({ kind: 'err', text: (e as Error).message }) }
     finally { setBusy(false) }
   }

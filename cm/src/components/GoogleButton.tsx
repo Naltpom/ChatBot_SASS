@@ -11,8 +11,22 @@ import { googleLogin } from '../api'
 import { Msg } from './ui'
 import { getLang, t } from '../i18n'
 
+type GsiId = {
+  initialize: (config: {
+    client_id: string; ux_mode: 'popup'; cancel_on_tap_outside: boolean; itp_support: boolean; auto_select: boolean
+    use_fedcm_for_prompt: boolean; callback: (r: { credential: string }) => void
+  }) => void
+  renderButton: (parent: HTMLElement, options: {
+    type: 'standard'; theme: 'outline' | 'filled_black'; size: 'large'; text: string; shape: 'pill'
+    logo_alignment: 'center'; width: number; locale: string
+  }) => void
+  prompt: () => void
+  cancel: () => void
+  disableAutoSelect: () => void
+}
+
 declare global {
-  interface Window { google?: any; __gsiLoading?: Promise<void> }
+  interface Window { google?: { accounts?: { id?: GsiId } }; __gsiLoading?: Promise<void> }
 }
 
 function loadGsi(): Promise<void> {
@@ -77,7 +91,9 @@ export default function GoogleButton({ clientId, onResult, onCredential, text = 
     }
     loadGsi().then(() => {
       if (!alive) return
-      window.google.accounts.id.initialize({
+      const id = window.google?.accounts?.id
+      if (!id) throw new Error('gsi')
+      id.initialize({
         client_id: clientId,
         ux_mode: 'popup',
         cancel_on_tap_outside: true,
@@ -93,7 +109,7 @@ export default function GoogleButton({ clientId, onResult, onCredential, text = 
         },
       })
       render()
-      if (oneTap) window.google.accounts.id.prompt()
+      if (oneTap) id.prompt()
     }).catch(() => alive && setErr(t('Connexion Google indisponible pour le moment : utilisez votre e-mail.')))
     const ro = new ResizeObserver(() => render())
     if (wrap.current) ro.observe(wrap.current)

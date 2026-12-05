@@ -114,7 +114,8 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
     return () => window.clearInterval(timer)
   }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps -- convs, objet neuf à chaque rendu, ne sert que pour reload, qui relit toujours le compte affiché ; open compte par son id
   // Onglet Messages ouvert sur ce compte : ses messages privés ne comptent plus comme non lus.
-  useEffect(() => { if (current?.messages) markMessagesSeen(current.id).catch(() => {}) }, [current?.id, current?.messages, thread?.messages?.[0]?.id])
+  const lastMessageId = thread?.messages?.[0]?.id
+  useEffect(() => { if (current?.messages) markMessagesSeen(current.id).catch(() => {}) }, [current?.id, current?.messages, lastMessageId])
   // En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; la page relit aussitôt.
   const live = useRef<() => void>(() => {})
   live.current = () => {

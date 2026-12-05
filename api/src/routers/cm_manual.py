@@ -41,6 +41,14 @@ EXAMPLE = {a.name: a.manual_link_example for a in platforms.ALL if a.manual_link
 YT_ID = platforms.youtube.YT_ID
 
 
+def _require_by_hand(platform: str) -> None:
+    """Une plateforme que cm publie lui-même (sans bascule à la main) n'a pas de publication faite à la main."""
+    adapter = platforms.find(platform)
+    if adapter is not None and not adapter.manual_switch:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "Podcast : l'épisode est publié par cm, il ne se marque pas à la main.")
+
+
 def video_id(platform: str, url: Optional[str]) -> Optional[str]:
     """Identifiant de la vidéo lu dans le lien (TikTok, YouTube). Instagram : le lien ne le donne pas."""
     if not url:
@@ -55,6 +63,7 @@ async def published_by_hand(target_id: int, body: PublishedIn = PublishedIn(), d
     t, post, tenant = await _get_target(db, user, target_id)      # ligne verrouillée jusqu'au commit
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    _require_by_hand(t.platform)
     if t.status not in BY_HAND:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie ou en cours d'envoi.")
     url = await _checked_url(t.platform, body.url)   # lien court TikTok (vm.tiktok.com/…) : lien complet
@@ -90,6 +99,7 @@ async def fix_link(target_id: int, body: LinkIn, db: AsyncSession = Depends(get_
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    _require_by_hand(t.platform)
     if t.status != T_PUBLISHED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Seule une publication publiée a un lien à corriger.")
     url = await _checked_url(t.platform, body.url)

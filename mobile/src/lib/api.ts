@@ -9,14 +9,14 @@ export { ApiError, type Page }
 
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, CalendarExtra, GroupColor, Platform } from '../core/types.ts'
+import type { AccountStatus, GroupColor, Platform } from '../core/types.ts'
 import { REF_VALUES_PATH, refSlotsPath, type CommentAgent, type RefSlots, type RefSlotsQuery, type RefValueItem, type RefValueResult } from '../core/references.ts'
 import type { Forecast } from '../core/forecast.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
 import { profileAppsPath } from '../core/api-paths.ts'
 import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
 import type { NotifLink, NotifState } from '../core/notifications.ts'
-export type { AccountStatus, CalendarExtra, GroupColor, Platform }
+export type { AccountStatus, GroupColor, Platform }
 // Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
 /** Les plateformes, dans l'ordre du registre. */
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
@@ -133,7 +133,7 @@ export type CalendarItem =
   | (Video & CalendarKind & { kind: 'video'; at: string; group?: string })
   | (Target & CalendarKind & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null })
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
-export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[]; extras?: CalendarExtra[] }
+export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[] }
 
 export type Metric = 'followers' | 'views' | 'likes' | 'comments' | 'shares' | 'saves'
 export interface StatRow {
@@ -160,6 +160,8 @@ export interface Config {
   threads?: boolean; facebook?: boolean; threads_text_max?: number; threads_max_duration_sec?: number
   threads_image_max_bytes?: number; threads_carousel_max?: number; facebook_description_max?: number
   facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
+  /** Émissions de podcast (absent : serveur sans la plateforme podcast, connexion indisponible). */
+  podcast?: boolean
   /** Nature de publication → plateformes qui l'acceptent. */
   post_kinds?: Partial<Record<PostKind, Platform[]>>
   /** Chiffres que l'API relève pour chaque plateforme (comme GET /stats → metrics) ; absent : ceux du registre. */

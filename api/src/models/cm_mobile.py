@@ -30,6 +30,9 @@ class CmMobileDevice(Base):
     push_prefs = Column(JSON, nullable=True)
     enabled = Column(Boolean, nullable=False, default=True, server_default=true())   # « Recevoir ici »
     locale = Column(String(10), nullable=True)           # langue signalée par l'app : fr | en
+    # Plateformes du registre que l'app sait afficher (X-Chapote-Platforms à l'enregistrement des notifications,
+    # « tiktok,…,podcast ») ; null : app qui n'en annonce pas, seulement les réseaux d'origine (services/cm_clients.py).
+    platforms = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     last_used_at = Column(DateTime, nullable=True)
     revoked_at = Column(DateTime, nullable=True)

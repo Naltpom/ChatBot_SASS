@@ -259,7 +259,7 @@ export function InboxOneByOne({ canEdit, onRead, agent }: { canEdit: boolean; on
     const c = cur
     setFate(f => ({ ...f, [c.id]: 'read' })); next()
     commentAction(orgOf(c.platform, c.account_id), c.id, 'ignore').then(() => { refreshUnread(); onRead?.() })
-      .catch(e => { setErr(errText(e)); setFate(f => { const { [c.id]: _, ...rest } = f; return rest }) })
+      .catch(e => { setErr(errText(e)); setFate(f => Object.fromEntries(Object.entries(f).filter(([k]) => k !== String(c.id)))) })
   }
   const skip = () => { if (cur) { setFate(f => ({ ...f, [cur.id]: 'skipped' })); next() } }
   const back = () => { setDx(0); setPos(p => Math.max(0, p - 1)) }

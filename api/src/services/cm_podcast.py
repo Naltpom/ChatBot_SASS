@@ -1,15 +1,17 @@
 """Podcasts par flux RSS : règles des émissions et des épisodes, audio, images, transcriptions.
 
-Pas un réseau connecté : aucun compte OAuth, rien dans services/platforms/. Une émission vit dans un tiroir comme les
-autres données de cm ; cm héberge l'audio et sert un flux RSS par émission (services/cm_podcast_feed.py) que la
+Une émission est le compte de la plateforme « podcast » du registre (services/platforms/podcast.py, qui prend ce
+module comme module client : is_enabled, PodcastError, ReconnectRequired, clear_tokens). Elle vit dans un tiroir comme
+les autres comptes ; cm héberge l'audio et sert un flux RSS par émission (services/cm_podcast_feed.py) que la
 personne inscrit une fois à la main sur chaque plateforme (Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube
 Music, Podcast Index). Un épisode paraît dans le flux dès que son audio est prêt et que sa date de publication est
-passée : rien à envoyer à l'heure, pas de tâche de fond. Écoutes : services/cm_podcast_stats.py.
+passée. Un épisode naît d'une cible « podcast » d'une publication, à son heure (episode_for_target) ; les épisodes
+existants se modifient ou se retirent du flux dans les réglages de l'émission. Écoutes : services/cm_podcast_stats.py.
 
 Audio d'un épisode (`audio_state`) :
-- envoi d'un MP3 ou M4A (par morceaux, comme les vidéos) : gardé tel quel (le MP3 reçoit les tags ID3) ;
-- envoi d'une vidéo, ou vidéo de la bibliothèque (Drive) ou d'une publication de cm : son extrait par ffmpeg en MP3
-  128 kb/s, 44,1 kHz, stéréo, loudness −16 LUFS (loudnorm), tags ID3 titre / émission / auteur / image ;
+- publication de nature « audio » (MP3 ou M4A) : gardé tel quel (le MP3 reçoit les tags ID3) ;
+- publication vidéo : son extrait par ffmpeg en MP3 128 kb/s, 44,1 kHz, stéréo, loudness −16 LUFS (loudnorm), tags
+  ID3 titre / émission / auteur / image ; un épisode existant venu d'un envoi direct ou du Drive se re-prépare de même ;
 - rangé dans CM_MEDIA_DIR/podcasts/<émission>/<guid>.mp3|m4a, gardé tant que l'épisode existe.
 
 Les règles partagées avec le site (catégories Apple, limites, plateformes d'inscription) sont aussi dans
@@ -30,14 +32,18 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import false, or_, select
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
+from src.models.cm import POST_KIND_AUDIO, T_FAILED, T_PUBLISHED, T_PUBLISHING, CmTarget
 from src.models.cm_podcast import (AUDIO_ERROR, AUDIO_PROCESSING, AUDIO_READY, AUDIO_RECEIVING, CmPodcastEpisode,
                                    CmPodcastShow)
-from src.services import cm_sources
+from src.services import cm_remove
+from src.services.background import spawn_background
 
 logger = logging.getLogger("cm.podcast")
 
@@ -87,6 +93,8 @@ APPLE_CATEGORIES: dict[str, list[str]] = {
     "TV & Film": ["After Shows", "Film History", "Film Interviews", "Film Reviews", "TV Reviews"],
 }
 
+PLATFORM = "podcast"
+
 # Plateformes où l'émission s'inscrit (fiche « Inscrire mon podcast ») : clés du champ `listings`.
 DIRECTORIES = ("spotify", "apple", "deezer", "amazon", "youtube", "podcastindex")
 
@@ -102,6 +110,24 @@ class PodcastError(Exception):
     def __init__(self, message: str, code: str = "invalid", http: int = 400):
         super().__init__(message)
         self.message, self.code, self.http = message, code, http
+
+    def describe(self) -> str:
+        return self.message
+
+
+class ReconnectRequired(PodcastError):
+    """Jamais levée : une émission n'a pas d'autorisation qui expire. Le code commun des comptes attend cette classe
+    du module client de chaque plateforme."""
+
+
+def is_enabled() -> bool:
+    """Toujours vrai : cm sert lui-même les flux, aucun service extérieur à attendre."""
+    return True
+
+
+def clear_tokens(show: CmPodcastShow) -> None:
+    """Une émission n'a pas de jeton : rien à effacer à la déconnexion."""
+    return None
 
 
 def base_url() -> str:
@@ -379,7 +405,7 @@ def show_out(show: CmPodcastShow, counts: Optional[dict] = None, space_id=None) 
 def episode_out(show: CmPodcastShow, ep: CmPodcastEpisode, now: Optional[datetime] = None) -> dict:
     now = now or utcnow()
     state = episode_state(ep, now)
-    out = {
+    return {
         "id": ep.id, "show_id": ep.show_id, "guid": ep.guid, "ref": ep.ref, "title": ep.title,
         "description": ep.description, "description_html": ep.description_html, "publish_at": _iso(ep.publish_at),
         "episode_number": ep.episode_number, "season_number": ep.season_number, "episode_type": ep.episode_type,
@@ -387,34 +413,30 @@ def episode_out(show: CmPodcastShow, ep: CmPodcastEpisode, now: Optional[datetim
         "audio_mime": ep.audio_mime, "audio_size": ep.audio_size, "duration_sec": ep.duration_sec,
         "source": ep.source, "image_url": episode_image_url(show, ep), "transcript_url": episode_transcript_url(show, ep),
         "audio_url": episode_audio_url(show, ep) if ep.audio_state == AUDIO_READY else None,
-        "in_feed": state == "published", "created_at": _iso(ep.created_at), "updated_at": _iso(ep.updated_at),
+        "in_feed": state == "published", "target_id": ep.target_id, "created_at": _iso(ep.created_at),
+        "updated_at": _iso(ep.updated_at),
     }
-    if ep.audio_state == AUDIO_RECEIVING and ep.upload_size:
-        from src.services import cm_service as cm
-        out["upload"] = {"part_size": cm.PART_SIZE, "part_count": -(-ep.upload_size // cm.PART_SIZE),
-                         "received_bytes": ep.received_bytes or 0, "size": ep.upload_size}
-    return out
 
 
-# Visibilité : une émission n'appartient à aucun groupe de comptes. On la voit dans un tiroir où l'on voit tout
-# (le sien, ou une équipe dont on est membre), jamais par un partage limité à des groupes.
+# Accès : une émission suit la règle des comptes (son tiroir, restreint aux groupes partagés par `tenant.allowed`).
 
-def full_tenants(tenant) -> list:
-    ts = tenant.tenants if getattr(tenant, "multi", False) else [tenant]
-    return [t for t in ts if getattr(t, "allowed", None) is None and not getattr(t, "no_access", False)]
-
-
-def visible(tenant):
-    """Condition SQL : émissions visibles dans ce tiroir (ou périmètre combiné)."""
-    conds = [t.where(CmPodcastShow) for t in full_tenants(tenant)]
-    return or_(*conds) if conds else false()
+async def visible_shows(db: AsyncSession, tenant) -> list[CmPodcastShow]:
+    """Émissions du périmètre, déconnectées comprises (leur flux reste servi), dans l'ordre de création."""
+    from src.services import cm_access
+    rows = (await db.execute(select(CmPodcastShow).where(tenant.where(CmPodcastShow))
+                             .order_by(CmPodcastShow.created_at))).scalars().all()
+    return [s for s in rows if cm_access.account_allowed(tenant, PLATFORM, s.id)]
 
 
 # Fichiers
 
-def show_dir(show_id: int) -> Path:
+def _show_path(show_id: int) -> Path:
     from src.services import cm_service as cm
-    p = cm.media_dir() / "podcasts" / str(show_id)
+    return cm.media_dir() / "podcasts" / str(show_id)
+
+
+def show_dir(show_id: int) -> Path:
+    p = _show_path(show_id)
     p.mkdir(parents=True, exist_ok=True, mode=0o700)
     return p
 
@@ -425,6 +447,57 @@ def unlink(path: Optional[str]) -> None:
             os.unlink(path)
         except OSError:
             pass
+
+
+async def show_files(db: AsyncSession, show: CmPodcastShow) -> list[str]:
+    """Fichiers de l'émission sur le serveur : son image, et le son, l'envoi, l'image et la transcription de chaque
+    épisode (retirés du flux compris)."""
+    paths = [show.image_path]
+    for ep in (await db.execute(select(CmPodcastEpisode).where(CmPodcastEpisode.show_id == show.id))).scalars():
+        paths += [ep.audio_path, ep.upload_path, ep.image_path, ep.transcript_path]
+    return [p for p in paths if p]
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    try:
+        return path.resolve().is_relative_to(folder.resolve())
+    except OSError:
+        return False
+
+
+def remove_files(show_id: int, paths: list[str]) -> None:
+    """Efface les fichiers d'une émission supprimée, puis tout son dossier (fichiers temporaires d'une préparation
+    interrompue compris), après le commit de la suppression. Rien hors du dossier des podcasts n'est jamais effacé."""
+    from src.services import cm_service as cm
+    root = cm.media_dir() / "podcasts"
+    folder = _show_path(show_id)
+    for p in paths:
+        if _inside(Path(p), folder):
+            unlink(p)
+        else:
+            logger.warning("podcast : fichier hors du dossier de l'émission %s gardé", show_id)
+    if not folder.exists():
+        return
+    if folder.is_symlink() or not _inside(folder, root) or folder.resolve() == root.resolve():
+        logger.warning("podcast : dossier de l'émission %s hors des podcasts, gardé", show_id)
+        return
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+async def withdraw_episode(db: AsyncSession, show: CmPodcastShow, ep: CmPodcastEpisode,
+                           user_id: Optional[int]) -> list[str]:
+    """Retire un épisode du flux ; sa ligne reste (`deleted_at`) pour que son guid ne serve jamais deux fois. Un épisode
+    publié sort aussi du planning et des chiffres, comme une vidéo retirée (services/cm_remove.py). Pas de commit ;
+    rend les fichiers à effacer après le commit."""
+    now = utcnow()
+    if in_feed(ep, now):
+        target = await db.get(CmTarget, ep.target_id) if ep.target_id else None
+        await cm_remove.remove_online(db, user_id, PLATFORM, show.id, ep.guid, target=target)
+    paths = [p for p in (ep.audio_path, ep.upload_path, ep.image_path, ep.transcript_path) if p]
+    ep.deleted_at = ep.updated_at = now
+    ep.audio_path = ep.upload_path = ep.image_path = ep.transcript_path = None
+    show.updated_at = now                          # le flux change (lastBuildDate)
+    return paths
 
 
 def check_disk(size: int) -> None:
@@ -501,6 +574,7 @@ def save_transcript(data: bytes, fmt: str, dest_base: Path) -> tuple[str, str]:
 
 _SLOTS = asyncio.Semaphore(2)          # préparations simultanées au plus
 FFMPEG_TIMEOUT = 1800
+SLOT_WAIT_TOUCH = 60                   # secondes : l'attente d'une place rafraîchit l'épisode à ce rythme
 
 
 async def _run(*cmd: str, timeout: int = FFMPEG_TIMEOUT) -> tuple[int, str]:
@@ -584,7 +658,7 @@ async def tag_mp3(src: str, dest: str, show: CmPodcastShow, ep: CmPodcastEpisode
         shutil.copyfile(src, dest)
 
 
-def _kept_mime(info: dict) -> Optional[str]:
+def kept_mime(info: dict) -> Optional[str]:
     """Type gardé sans réencodage : MP3, ou AAC dans un M4A sans image vidéo."""
     if info["has_video"]:
         return None
@@ -596,7 +670,7 @@ def _kept_mime(info: dict) -> Optional[str]:
 
 
 async def _source_file(db: AsyncSession, ep: CmPodcastEpisode) -> tuple[str, bool, bool]:
-    """(chemin du fichier source, à effacer après, est un envoi direct)."""
+    """(chemin du fichier source, à effacer après, son gardé tel quel s'il est MP3 ou M4A)."""
     src = ep.source or {}
     kind = src.get("kind")
     if kind == "upload":
@@ -609,7 +683,7 @@ async def _source_file(db: AsyncSession, ep: CmPodcastEpisode) -> tuple[str, boo
             post = await cm_library.ensure_media(db, int(src["id"]))
         except cm_library.MediaError as e:
             raise PodcastError(e.message, e.code)
-        return post.media_path, False, False
+        return post.media_path, False, post.kind == POST_KIND_AUDIO
     if kind == "asset":
         from src.models.cm import CmAsset
         from src.services import cm_service as cm
@@ -635,62 +709,100 @@ async def prepare_audio(db: AsyncSession, episode_id: int) -> CmPodcastEpisode:
     if ep is None or ep.audio_state != AUDIO_PROCESSING:
         return ep
     show = await db.get(CmPodcastShow, ep.show_id)
-    async with _SLOTS:
-        src_path, drop, direct = None, False, False
-        try:
-            src_path, drop, direct = await _source_file(db, ep)
-            info = await probe_audio(src_path)
-            folder = show_dir(show.id)
-            kept = _kept_mime(info) if direct else None
-            ext = AUDIO_EXT.get(kept or "audio/mpeg", "mp3")
-            final = folder / f"{ep.guid}.{ext}"
-            tmp = folder / f".{ep.guid}.{uuid.uuid4().hex}.{ext}"
-            if kept == "audio/mpeg":
-                await tag_mp3(src_path, str(tmp), show, ep)
-            elif kept == "audio/x-m4a":
-                shutil.copyfile(src_path, tmp)
-            else:
-                await encode_mp3(src_path, str(tmp), show, ep)
-            done = await probe_audio(str(tmp))
-            os.chmod(tmp, 0o600)
-            os.replace(tmp, final)
-            if ep.audio_path and ep.audio_path != str(final):
-                unlink(ep.audio_path)
-            ep.audio_path, ep.audio_mime = str(final), kept or "audio/mpeg"
-            ep.audio_size = final.stat().st_size
-            ep.duration_sec = round(done["duration"], 2)
-            ep.audio_state, ep.audio_error = AUDIO_READY, None
+    await _take_slot(db, ep)
+    src_path, drop, direct, tmp, failure = None, False, False, None, None
+    try:
+        ep.updated_at = utcnow()                   # début réel de la préparation (voir stale)
+        await db.commit()
+        src_path, drop, direct = await _source_file(db, ep)
+        info = await probe_audio(src_path)
+        if await _withdrawn(db, episode_id):
+            # Émission supprimée entre-temps : son dossier, déjà effacé, n'est pas recréé.
             if drop:
                 unlink(src_path)
-                if src_path == ep.upload_path:
-                    ep.upload_path = None
-        except PodcastError as e:
-            ep.audio_state, ep.audio_error = AUDIO_ERROR, e.message
-            if drop and not direct:
+            return ep
+        folder = show_dir(show.id)
+        kept = kept_mime(info) if direct else None
+        ext = AUDIO_EXT.get(kept or "audio/mpeg", "mp3")
+        final = folder / f"{ep.guid}.{ext}"
+        tmp = folder / f".{ep.guid}.{uuid.uuid4().hex}.{ext}"
+        if kept == "audio/mpeg":
+            await tag_mp3(src_path, str(tmp), show, ep)
+        elif kept == "audio/x-m4a":
+            shutil.copyfile(src_path, tmp)
+        else:
+            await encode_mp3(src_path, str(tmp), show, ep)
+        done = await probe_audio(str(tmp))
+        if await _withdrawn(db, ep.id):
+            # Retiré du flux pendant la préparation : le retrait a déjà effacé ses fichiers, rien n'est écrit.
+            if drop:
                 unlink(src_path)
-        except Exception:      # jamais d'épisode bloqué en « processing »
-            logger.exception("podcast : préparation de l'épisode %s", episode_id)
-            ep.audio_state, ep.audio_error = AUDIO_ERROR, "Préparation du son impossible. Relancez-la."
-        ep.updated_at = utcnow()
-        await db.commit()
-        return ep
+            return ep
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, final)
+        if ep.audio_path and ep.audio_path != str(final):
+            unlink(ep.audio_path)
+        ep.audio_path, ep.audio_mime = str(final), kept or "audio/mpeg"
+        ep.audio_size = final.stat().st_size
+        ep.duration_sec = round(done["duration"], 2)
+        ep.audio_state, ep.audio_error = AUDIO_READY, None
+        if drop:
+            unlink(src_path)
+            if src_path == ep.upload_path:
+                ep.upload_path = None
+    except PodcastError as e:
+        failure = e.message
+        if drop and not direct:
+            unlink(src_path)
+    except Exception:      # jamais d'épisode bloqué en « processing »
+        logger.exception("podcast : préparation de l'épisode %s", episode_id)
+        failure = "Préparation du son impossible. Relancez-la."
+    finally:
+        _SLOTS.release()
+        if tmp is not None:
+            unlink(str(tmp))                       # déjà renommé si tout s'est bien passé
+    if failure is not None:
+        # Une ligne effacée entre-temps (émission supprimée) ferait échouer le commit de l'erreur.
+        with db.no_autoflush:
+            if await _withdrawn(db, episode_id):
+                return ep
+        ep.audio_state, ep.audio_error = AUDIO_ERROR, failure
+    ep.updated_at = utcnow()
+    await db.commit()
+    return ep
 
 
-_TASKS: set = set()
+async def _withdrawn(db: AsyncSession, episode_id: int) -> bool:
+    """Épisode retiré du flux (ou son émission supprimée) depuis le début de la préparation, relu en base."""
+    row = (await db.execute(select(CmPodcastEpisode.deleted_at).where(CmPodcastEpisode.id == episode_id))).first()
+    return row is None or row[0] is not None
+
+
+async def _take_slot(db: AsyncSession, ep: CmPodcastEpisode) -> None:
+    """Attend une place de préparation en rafraîchissant `updated_at` : une file longue ne passe pas pour une
+    préparation interrompue (stale)."""
+    while True:
+        try:
+            await asyncio.wait_for(_SLOTS.acquire(), SLOT_WAIT_TOUCH)
+            return
+        except asyncio.TimeoutError:
+            ep.updated_at = utcnow()
+            await db.commit()
+
+
+async def _prepare_in_own_session(episode_id: int) -> None:
+    async with AsyncSessionLocal() as db:
+        await prepare_audio(db, episode_id)
 
 
 def start_processing(episode_id: int) -> None:
     """Lance la préparation en tâche de fond, avec sa propre session (la requête a déjà répondu)."""
-    async def _go():
-        from src.core.database import AsyncSessionLocal
-        async with AsyncSessionLocal() as db:
-            await prepare_audio(db, episode_id)
-    task = asyncio.get_running_loop().create_task(_go())
-    _TASKS.add(task)
-    task.add_done_callback(_TASKS.discard)
+    spawn_background(_prepare_in_own_session(episode_id),
+                     error_label=f"podcast : préparation de l'épisode {episode_id} en échec")
 
 
 STALE_PROCESSING_MIN = 45
+INTERRUPTED = "audio_interrupted"
 
 
 def stale(ep: CmPodcastEpisode, now: datetime) -> bool:
@@ -698,37 +810,72 @@ def stale(ep: CmPodcastEpisode, now: datetime) -> bool:
     return ep.audio_state == AUDIO_PROCESSING and (now - (ep.updated_at or now)).total_seconds() > STALE_PROCESSING_MIN * 60
 
 
-# Planning : source « podcast » (services/cm_sources.py)
+# Épisode d'une cible de publication (plateforme « podcast » du registre : services/platforms/podcast.py)
 
-async def _calendar(db: AsyncSession, tenant, start: datetime, end: datetime, pattern: Optional[str]) -> list[dict]:
-    rows = (await db.execute(
-        select(CmPodcastEpisode, CmPodcastShow).join(CmPodcastShow, CmPodcastShow.id == CmPodcastEpisode.show_id)
-        .where(visible(tenant), CmPodcastEpisode.deleted_at.is_(None), CmPodcastEpisode.publish_at >= start,
-               CmPodcastEpisode.publish_at < end,
-               *([or_(CmPodcastEpisode.title.ilike(pattern, escape="\\"),
-                      CmPodcastEpisode.description.ilike(pattern, escape="\\"))] if pattern else []))
-        .order_by(CmPodcastEpisode.publish_at).limit(500))).all()
-    now = utcnow()
-    out = []
-    for ep, show in rows:
-        st = episode_state(ep, now)
-        state, detail = "planned", None
-        if st == "published":
-            state = "done"
-        elif st == "error":
-            state, detail = "failed", ep.audio_error
-        elif st in ("receiving", "processing"):
-            detail = "Audio en préparation : l'épisode entre dans le flux dès qu'il est prêt."
-        out.append(cm_sources.extra_item(source="podcast", id=ep.id, at=_iso(ep.publish_at), title=ep.title,
-                                         subtitle=show.title, state=state, kind_label="Podcast", icon="mic",
-                                         href=f"/podcasts/{show.id}?episode={ep.id}", detail=detail))
-    return out
+def _clip(text: Optional[str], maximum: int) -> str:
+    return (text or "").strip()[:maximum].strip()
 
 
-SOURCE = cm_sources.register(cm_sources.Source(
-    name="podcast",
-    # Nature « podcast » sous une plateforme « podcast » (GET /config → post_kinds) : pas un réseau connecté.
-    post_kinds={"podcast": ("podcast",)},
-    features={"podcasts": True},
-    calendar=_calendar,
-))
+def episode_fields(options: Optional[dict], post_title: str, post_caption: Optional[str]) -> dict:
+    """Textes et numéros d'un épisode d'après les options de sa cible. Titre absent : celui du post ; description
+    absente : la légende du post, sinon son titre (le flux exige une description), coupés aux limites d'Apple."""
+    o = options or {}
+    title = (o.get("title") or "").strip() or _clip(post_title, TITLE_MAX)
+    description = (o.get("description") or "").strip() or _clip(post_caption or post_title, DESCRIPTION_MAX)
+    explicit = o.get("explicit")
+    return {"title": title, "description": description, "episode_number": o.get("episode_number"),
+            "season_number": o.get("season_number"), "episode_type": o.get("episode_type") or "full",
+            "explicit": None if explicit is None else bool(explicit)}
+
+
+async def episode_of_target(db: AsyncSession, target_id: int) -> Optional[CmPodcastEpisode]:
+    return (await db.execute(select(CmPodcastEpisode).where(CmPodcastEpisode.target_id == target_id))
+            ).scalar_one_or_none()
+
+
+async def episode_for_target(db: AsyncSession, target, post, show: CmPodcastShow,
+                             now: Optional[datetime] = None) -> tuple[CmPodcastEpisode, bool]:
+    """(épisode de la cible, préparation à lancer). L'épisode est retrouvé par `target_id`, sinon créé une seule fois
+    avec un guid neuf : une relance re-prépare le même épisode, jamais un deuxième. Son prêt, préparation en cours, ou
+    épisode retiré du flux par la personne : rien ne change. Sinon (nouveau, en échec, préparation interrompue) : textes
+    repris des options de la cible, son tiré du fichier du post, date de publication à maintenant, état
+    « processing » ; l'appelant lance alors start_processing après son commit. Pas de commit."""
+    now = now or utcnow()
+    fields = episode_fields(target.options, post.title, post.caption)
+    ep = await episode_of_target(db, target.id)
+    if ep is None:
+        ep = CmPodcastEpisode(show_id=show.id, user_id=post.user_id, target_id=target.id, guid=str(uuid.uuid4()),
+                              received_bytes=0, audio_state=AUDIO_RECEIVING, **fields)
+        try:
+            async with db.begin_nested():
+                db.add(ep)
+        except IntegrityError:          # envoi simultané de la même cible : l'autre a créé l'épisode
+            ep = await episode_of_target(db, target.id)
+    if ep.deleted_at is not None or ep.audio_state == AUDIO_READY \
+            or (ep.audio_state == AUDIO_PROCESSING and not stale(ep, now)):
+        return ep, False
+    for key, value in fields.items():
+        setattr(ep, key, value)
+    ep.source = {"kind": "post", "id": post.id, "file_name": post.title}
+    ep.publish_at = now.replace(microsecond=0)
+    ep.audio_state, ep.audio_error = AUDIO_PROCESSING, None
+    ep.updated_at = now
+    return ep, True
+
+
+def target_state(ep: Optional[CmPodcastEpisode],
+                 now: Optional[datetime] = None) -> tuple[str, Optional[str], Optional[str]]:
+    """État de la cible d'après celui de son épisode : (statut, code d'échec, message d'échec)."""
+    now = now or utcnow()
+    if ep is None:
+        return T_FAILED, "lost", "Épisode introuvable."
+    if ep.deleted_at is not None:
+        return T_FAILED, "episode_removed", "L'épisode a été retiré du flux."
+    if ep.audio_state == AUDIO_ERROR:
+        return T_FAILED, "audio_error", ep.audio_error or "Préparation du son impossible. Relancez-la."
+    if ep.audio_state == AUDIO_READY:
+        return T_PUBLISHED, None, None
+    if stale(ep, now):
+        return T_FAILED, INTERRUPTED, "Préparation du son interrompue : relancez la publication."
+    return T_PUBLISHING, None, None
+

@@ -264,7 +264,7 @@ export function GroupEditor({ group, initialAccounts, onClose, onSaved }: { grou
   const [name, setName] = useState(group?.name || defaultGroupName(firstPicked(shareable, start)))
   const [proposed, setProposed] = useState(group ? '' : defaultGroupName(firstPicked(shareable, start)))
   const [description, setDescription] = useState(group?.description || '')
-  const [color, setColor] = useState<GroupColor>(group?.color || GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)])
+  const [color, setColor] = useState<GroupColor>(() => group?.color || GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)])
   const [photo, setPhoto] = useState<PhotoChoice>({ kind: 'keep' })
   const [picked, setPicked] = useState<string[]>(start)
   const [err, setErr] = useState('')

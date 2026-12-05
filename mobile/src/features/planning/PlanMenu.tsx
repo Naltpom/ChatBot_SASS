@@ -1,11 +1,12 @@
 // Menu d'actions d'une carte du planning (appui long, ou action d'accessibilité « Actions ») : feuille d'actions,
 // confirmation qui dit la conséquence, appels d'API existants, message dans le planning. Les actions portent sur les
 // cibles DE LA CARTE (withPost), la publication est relue au choix d'une action. Même déroulé que le site
-// (cm/src/pages/Planning.tsx) : logique commune dans ../../core/planning-actions.ts, propre à l'app dans ./menu.ts.
+// (cm/src/pages/Planning.tsx) : logique commune dans ../../core/planning-actions.ts, propre à l'app dans ./menu.ts
+// (dont « Relancer » une cible en échec).
 import * as Haptics from 'expo-haptics'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, ActivityIndicator, Pressable, View } from 'react-native'
-import { cancelTarget, deletePost, getPost, holdPost, publishNow, publishedByHand, removePublished, removeVideo } from '../../lib/api'
+import { cancelTarget, deletePost, getPost, holdPost, publishNow, publishedByHand, removePublished, removeVideo, retryTarget } from '../../lib/api'
 import { t } from '../../lib/i18n'
 import { useRole, useSession } from '../../lib/session'
 import { Divider, Icon, Sheet, Txt } from '../../ui/kit'
@@ -15,7 +16,7 @@ import {
   type PlanningAction, type PlanningSubject,
 } from '../../core/planning-actions.ts'
 import { openTarget, shortTitle, type PlanGroup } from './calendar'
-import { execWith, hasMore, MENU_ICON, rightsOf, rowMenu } from './menu'
+import { execWith, hasMore, MENU_ICON, RETRY_LABEL, retryAll, retryTargets, rightsOf, rowMenu } from './menu'
 import { confirm } from './PlatformCard'
 
 /** Message après une action (déjà traduit : ne pas le repasser dans t()). */
@@ -27,7 +28,7 @@ const exec = execWith({ cancelTarget, publishNow, publishedByHand: id => publish
  *  l'affiche pas. */
 const afterSheet = () => new Promise<void>(r => setTimeout(r, 380))
 
-interface Current { g: PlanGroup; subject: PlanningSubject; actions: PlanningAction[] }
+interface Current { g: PlanGroup; subject: PlanningSubject; actions: PlanningAction[]; retry: ReturnType<typeof retryTargets> }
 
 /** Menu des cartes du planning. `onOpen` : ouvrir la carte (comme un appui) ; `onNotice` : message à afficher ;
  *  `onChanged` : relire le planning. Renvoie `menuFor(g)` (undefined : rien d'autre qu'« Ouvrir », pas de menu) et
@@ -48,12 +49,14 @@ export function usePlanMenu({ onOpen, onNotice, onChanged }: {
 
   const show = (g: PlanGroup) => {
     const { subject, actions } = rowMenu(g, rights, openTarget(g) != null)
-    if (!hasMore(actions)) { if (actions.length) onOpen(g); return }
+    const retry = retryTargets(g, rights)
+    if (!hasMore(actions) && !retry.length) { if (actions.length) onOpen(g); return }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
     run.current++
-    setBusy(null); setCur({ g, subject, actions }); setVisible(true)
+    setBusy(null); setCur({ g, subject, actions, retry }); setVisible(true)
   }
-  const menuFor = (g: PlanGroup) => (hasMore(rowMenu(g, rights, openTarget(g) != null).actions) ? () => show(g) : undefined)
+  const menuFor = (g: PlanGroup) =>
+    (hasMore(rowMenu(g, rights, openTarget(g) != null).actions) || retryTargets(g, rights).length ? () => show(g) : undefined)
   const close = () => { run.current++; setBusy(null); setVisible(false) }
 
   const finish = (n: Notice) => {
@@ -90,16 +93,27 @@ export function usePlanMenu({ onOpen, onNotice, onChanged }: {
     finish(resultMessage(a2, r, t))
   }
 
+  const relaunch = async () => {
+    if (!cur || busy) return
+    const list = cur.retry
+    close()
+    const r = await retryAll(list, retryTarget)
+    const platforms = listNames(namesOf(list.filter(x => r.done.includes(x.platform))), t)
+    finish(r.error ? { kind: 'err', text: r.error } : { kind: 'ok', text: t('Relance lancée : {platforms}.', { platforms }) })
+  }
+
   const title = cur ? t('Actions sur « {title} »', { title: shortTitle(cur.g.title) || t('Sans titre') }) : ''
   const sheet = (
     <Sheet visible={visible} title={title} onClose={close} scroll={false}>
       <View style={{ paddingBottom: space.sm }}>
         {cur?.actions.map(a => (
           <Fragment key={a.id}>
+            {a.danger && cur.retry.length ? <RetryRow cur={cur} disabled={!!busy} onPress={() => { relaunch() }} /> : null}
             {a.danger ? <Divider /> : null}
             <ActionRow action={a} busy={busy === a.id} disabled={!!busy && busy !== a.id} onPress={() => { choose(a) }} />
           </Fragment>
         ))}
+        {cur?.retry.length && !cur.actions.some(a => a.danger) ? <RetryRow cur={cur} disabled={!!busy} onPress={() => { relaunch() }} /> : null}
       </View>
     </Sheet>
   )
@@ -121,6 +135,25 @@ function ActionRow({ action: a, busy, disabled, onPress }: { action: PlanningAct
       {busy ? <ActivityIndicator size="small" color={color} style={{ width: 20 }} /> : <Icon name={MENU_ICON[a.id]} size={20} color={color} />}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Txt bold color={color}>{label}</Txt>
+        {sub ? <Txt small muted numberOfLines={2}>{sub}</Txt> : null}
+      </View>
+    </Pressable>
+  )
+}
+
+/** « Relancer » : cibles en échec de la carte, renvoyées par le serveur. */
+function RetryRow({ cur, disabled, onPress }: { cur: Current; disabled: boolean; onPress: () => void }) {
+  const { c } = useTheme()
+  const label = t(RETRY_LABEL)
+  const sub = listNames(namesOf(cur.retry), t)
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={sub ? `${label}, ${sub}` : label}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: space.sm,
+        paddingHorizontal: space.sm, borderRadius: radius.md, backgroundColor: pressed ? c.surface2 : 'transparent', opacity: disabled ? 0.45 : 1 })}>
+      <Icon name="refresh" size={20} color={c.text} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Txt bold>{label}</Txt>
         {sub ? <Txt small muted numberOfLines={2}>{sub}</Txt> : null}
       </View>
     </Pressable>
