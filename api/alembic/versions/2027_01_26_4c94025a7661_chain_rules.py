@@ -1,7 +1,7 @@
 """chain : règles, versions, exécutions, étapes, objets produits et curseurs
 
 Revision ID: 4c94025a7661
-Revises: e7b2c9d41a35
+Revises: a4f9d2e6b813
 Create Date: 2027-01-25 10:00:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = '4c94025a7661'
-down_revision: Union[str, None] = 'e7b2c9d41a35'
+down_revision: Union[str, None] = 'a4f9d2e6b813'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
