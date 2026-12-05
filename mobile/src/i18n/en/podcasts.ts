@@ -5,6 +5,7 @@
 // manque » du serveur (api/src/services/cm_podcast_feed.py).
 const EN: Record<string, string> = {
   'Podcast': 'Podcast',
+  'Émission introuvable.': 'Show not found.',
   'Écoutes des podcasts': 'Podcast listens',
   'Un flux RSS par émission, pour Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music.': 'One RSS feed per show, for Spotify, Apple Podcasts, Deezer, Amazon Music and YouTube Music.',
   'Aucun podcast': 'No podcast',
@@ -64,6 +65,7 @@ const EN: Record<string, string> = {
   'Épisode ajouté : le son est en préparation, il entre dans le flux à son heure dès qu’il est prêt.': 'Episode added: the audio is being prepared; it enters the feed on time as soon as it is ready.',
   'Sur :': 'On:',
   'Cet épisode n’attend plus de fichier.': 'This episode is no longer waiting for a file.',
+  'Fichier illisible : choisissez-le à nouveau.': 'Unreadable file: choose it again.',
   'Inscrire mon podcast': 'Submit my podcast',
   'Une seule fois par plateforme : collez l’adresse du flux, elles relèvent ensuite chaque nouvel épisode toutes seules.': 'Once per platform: paste the feed URL, then they pick up every new episode on their own.',
   'Publiez d’abord au moins un épisode : les plateformes refusent un flux vide.': 'Publish at least one episode first: platforms reject an empty feed.',

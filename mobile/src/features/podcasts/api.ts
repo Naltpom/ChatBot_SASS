@@ -1,11 +1,11 @@
 // Podcasts par flux RSS : appels à /api/cm/podcasts (contrat : api/src/routers/cm_podcast.py, docs/CM_ROUTINES.md §13).
 // Le son d'un épisode part par morceaux lus un par un dans le fichier (jamais tout le fichier en mémoire).
-import { File } from 'expo-file-system'
+import { File, Paths, type FileHandle } from 'expo-file-system'
 import { ApiError, call } from '../../lib/http'
 import { putBytes } from '../../lib/upload'
 import { t } from '../../lib/i18n'
 import type { DirectoryId, PodcastEpisode, PodcastShow, PodcastStats } from '../../core/podcast.ts'
-import { partsToSend, sentShare, type EpisodeInput, type ShowInput } from './logic.ts'
+import { resumePlan, sentShare, type EpisodeInput, type ShowInput } from './logic.ts'
 
 export type { PodcastEpisode, PodcastShow, PodcastStats } from '../../core/podcast.ts'
 export type { EpisodeInput, ShowInput } from './logic.ts'
@@ -44,25 +44,74 @@ export async function putShowImage(id: number, uri: string, mime: string): Promi
 
 export const createEpisode = (showId: number, body: EpisodeInput) =>
   send<PodcastEpisode>('POST', `/api/cm/podcasts/${showId}/episodes`, body)
+export const getEpisode = (id: number) => call<PodcastEpisode>(`/api/cm/podcasts/episodes/${id}`)
 export const completeEpisode = (id: number) => send<PodcastEpisode>('POST', `/api/cm/podcasts/episodes/${id}/complete`)
 
-/** Envoie le fichier `uri` d'un épisode créé avec `source.kind = upload`, en reprenant où le serveur en est
- *  (`ep.upload.received_bytes`), puis lance sa préparation. `onProgress` : part envoyée (0 à 1). */
+/** Erreur d'un envoi arrêté par l'utilisateur (`data.code`), à ne pas présenter comme une coupure. */
+export const UPLOAD_CANCELLED = 'cancelled'
+
+const unreadable = () => new ApiError(0, t('Fichier illisible : choisissez-le à nouveau.'))
+
+/** Ouvre le fichier choisi ; un fournisseur Android qui refuse l'accès direct est lu depuis une copie dans le cache
+ *  (`temp`, à effacer après l'envoi). */
+async function openPicked(uri: string): Promise<{ file: File; handle: FileHandle; temp: File | null }> {
+  try {
+    const file = new File(uri)
+    return { file, handle: file.open(), temp: null }
+  } catch { /* copie ci-dessous */ }
+  const temp = new File(Paths.cache, `podcast-envoi-${Date.now()}`)
+  try {
+    await new File(uri).copy(temp)
+    return { file: temp, handle: temp.open(), temp }
+  } catch {
+    removeQuietly(temp)
+    throw unreadable()
+  }
+}
+
+function removeQuietly(f: File) {
+  try { if (f.exists) f.delete() } catch { /* cache vidé par le système */ }
+}
+
+/** Envoie le fichier `uri` d'un épisode créé avec `source.kind = upload`, en reprenant où le serveur en est (épisode
+ *  relu avant d'envoyer), puis lance sa préparation. `onProgress` : part envoyée (0 à 1). Un épisode qui n'attend plus
+ *  de fichier revient tel quel. */
 export async function uploadEpisodeFile(ep: PodcastEpisode, uri: string, onProgress?: (share: number) => void,
   isCancelled: () => boolean = () => false): Promise<PodcastEpisode> {
-  const up = ep.upload
-  if (!up) throw new ApiError(409, t('Cet épisode n’attend plus de fichier.'))
-  const handle = new File(uri).open()
-  try {
-    for (const p of partsToSend(up)) {
-      if (isCancelled()) throw new ApiError(0, t('Envoi annulé.'))
-      handle.offset = p.start
-      const bytes = await handle.readBytes(p.length)
-      await putBytes(`/api/cm/podcasts/episodes/${ep.id}/parts/${p.index}`, bytes)
-      onProgress?.(sentShare(p, up.size))
+  const current = await getEpisode(ep.id)
+  const plan = resumePlan(current)
+  if (plan.kind === 'nothing') return current
+  if (plan.kind === 'unknown') throw new ApiError(409, t('Cet épisode n’attend plus de fichier.'))
+  const up = plan.upload
+  onProgress?.(plan.share)
+  if (plan.parts.length) {
+    const { file, handle, temp } = await openPicked(uri)
+    try {
+      if (file.size !== up.size) throw unreadable()
+      for (const p of plan.parts) {
+        if (isCancelled()) throw new ApiError(0, t('Envoi annulé.'), { code: UPLOAD_CANCELLED })
+        let bytes: Uint8Array
+        try {
+          handle.offset = p.start
+          bytes = await handle.readBytes(p.length)
+        } catch {
+          throw unreadable()
+        }
+        await putBytes(`/api/cm/podcasts/episodes/${ep.id}/parts/${p.index}`, bytes)
+        onProgress?.(sentShare(p, up.size))
+      }
+    } finally {
+      try { handle.close() } catch { /* déjà fermé */ }
+      if (temp) removeQuietly(temp)
     }
-  } finally {
-    handle.close()
   }
-  return completeEpisode(ep.id)
+  try {
+    return await completeEpisode(ep.id)
+  } catch (e) {
+    // Une réponse perdue après un /complete reçu laisse l'épisode en préparation : l'envoi a abouti.
+    if (!(e instanceof ApiError) || e.status !== 409) throw e
+    const after = await getEpisode(ep.id).catch(() => null)
+    if (after && after.audio_state !== 'receiving') return after
+    throw e
+  }
 }
