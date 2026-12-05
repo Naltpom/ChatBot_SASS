@@ -283,6 +283,7 @@ export default function Stats() {
   const notes = d ? insights(tr, short, num, { days, top: best.data?.[0], slots, gains, gainedTotal, accounts: d.accounts,
     platformLabel: p => PLATFORM_LABEL[p] }, locale()) : []
   const o = ov.data
+  const failedRecent = o?.totals.failed_recent || 0
   const reconnect = (o?.accounts || []).filter(a => a.needs_reconnect).length
   const summary = d ? periodText(tr, short, days, { posts: d.totals.posts, views: viewsNow ?? d.totals.views, followers_delta: d.totals.followers_delta },
     d.platforms.filter(p => p.posts > 0).length, viewsWord(d.platforms.map(p => p.platform))) : ''
@@ -316,8 +317,8 @@ export default function Stats() {
       {d && d.totals.accounts > 0 && (
         <>
           <p className="stats-summary">{summary}</p>
-          {(ov.data?.totals.failed_recent || 0) > 0 && (
-            <Msg kind="err">{ov.data!.totals.failed_recent > 1 ? t('{n} publications en échec ces 7 derniers jours.', { n: ov.data!.totals.failed_recent }) : t('{n} publication en échec ces 7 derniers jours.', { n: ov.data!.totals.failed_recent })} <Link to="/planning">{t('Voir le planning')}</Link></Msg>
+          {failedRecent > 0 && (
+            <Msg kind="err">{failedRecent > 1 ? t('{n} publications en échec ces 7 derniers jours.', { n: failedRecent }) : t('{n} publication en échec ces 7 derniers jours.', { n: failedRecent })} <Link to="/planning">{t('Voir le planning')}</Link></Msg>
           )}
 
           {reconnect > 0 && (

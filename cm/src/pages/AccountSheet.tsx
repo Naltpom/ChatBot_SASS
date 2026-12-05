@@ -95,6 +95,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   }
   const goTo = (path: string) => { setAccount(key); nav(path) }
 
+  const profile = profileUrl(a)
   const stats = a.stats_available && a.stats ? a.stats : null
   const kpis = (stats ? [
     { label: t('Abonnés'), value: stats.followers, delta: stats.delta_followers },
@@ -115,8 +116,8 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           </div>
           <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={onClose}><Icon name="close" /></button>
         </div>
-        {profileUrl(a) && (
-          <a href={profileUrl(a)!} target="_blank" rel="noopener noreferrer" className="small" style={{ alignSelf: 'flex-start' }}>
+        {profile && (
+          <a href={profile} target="_blank" rel="noopener noreferrer" className="small" style={{ alignSelf: 'flex-start' }}>
             {t('Voir sur {platform}', { platform: PLATFORM_LABEL[a.platform] })} ↗
           </a>
         )}
