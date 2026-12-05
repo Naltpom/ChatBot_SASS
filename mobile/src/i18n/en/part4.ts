@@ -104,7 +104,10 @@ const EN: Record<string, string> = {
     'Your account will be closed right away and all your Chapote data deleted within {jours} days (connected accounts, schedule, library, comments). It is the same account as on chapote.fr and music: it will be closed there too. This cannot be undone.',
   'Si votre dernière connexion date de plus de {minutes} minutes, déconnectez-vous puis reconnectez-vous d’abord.': 'If you last signed in more than {minutes} minutes ago, sign out and sign back in first.',
   'Votre compte est fermé. Vos données seront supprimées sous {jours} jours.': 'Your account is closed. Your data will be deleted within {jours} days.',
-  'Toutes vos données Chapote seront supprimées sous 7 jours (comptes connectés, planning, bibliothèque, commentaires). Un e-mail de demande va s’ouvrir.': 'All your Chapote data will be deleted within 7 days (connected accounts, schedule, library, comments). A request email will open.',
+  'Compte fermé': 'Account closed',
+  'Confirmer la suppression': 'Confirm deletion',
+  'Envoyer la demande par e-mail': 'Send the request by email',
+  'Vérification en deux étapes demandée : supprimez votre compte depuis le site cm.chapote.fr, Réglages → Mon compte.': 'Two-step verification required: delete your account from the cm.chapote.fr website, Settings → My account.',
   'Continuer': 'Continue',
   'Écrivez à {destinataire} depuis {email}.': 'Write to {destinataire} from {email}.',
   'Profil': 'Profile',
@@ -139,7 +142,7 @@ const EN: Record<string, string> = {
   'Confidentialité': 'Privacy',
   'Politique de confidentialité': 'Privacy policy',
   'Conditions d’utilisation': 'Terms of use',
-  'Toutes vos données sont supprimées sous 7 jours. Pour un réseau seulement : Comptes → Déconnecter.': 'All your data is deleted within 7 days. For just one network: Accounts → Disconnect.',
+  'Toutes vos données sont supprimées sous {jours} jours. Pour un réseau seulement : Comptes → Déconnecter.': 'All your data is deleted within {jours} days. For just one network: Accounts → Disconnect.',
   'Modifier le groupe': 'Edit group',
   'Nouveau groupe': 'New group',
   'Enregistrer': 'Save',
@@ -499,7 +502,5 @@ const EN: Record<string, string> = {
   'Gardez-les en lieu sûr : chacun sert une fois si vous perdez votre téléphone.': 'Keep them somewhere safe: each one works once if you lose your phone.',
   'Terminé': 'Done',
   'Ouvrir dans l’application d’authentification': 'Open in authenticator app',
-  'Suppression de mon compte Chapote': 'Deleting my Chapote account',
-  'Bonjour,\n\nJe demande la suppression de mon compte Chapote et de toutes mes données.\nCompte : {email}\n\nMerci.': 'Hello,\n\nI am requesting the deletion of my Chapote account and all my data.\nAccount: {email}\n\nThank you.',
 }
 export default EN
