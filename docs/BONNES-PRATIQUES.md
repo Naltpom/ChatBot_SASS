@@ -396,7 +396,8 @@ Gelés exprès dans le stock (6), tous dans `cm/src/styles.css`, à traiter en l
 
 Ces corrections ne changent pas le rendu des navigateurs cibles et n'ajoutent aucun repli pour un navigateur sans la
 fonction. Même forme que `backdrop-filter` pour `background-clip: text` et `field-sizing` ; `:fullscreen` : règles
-enveloppées telles quelles dans `@supports selector(:fullscreen)` ; `word-break: break-word` → `overflow-wrap: anywhere`.
+enveloppées telles quelles dans `@supports selector(:fullscreen)` ; `word-break: break-word` →
+`overflow-wrap: anywhere`.
 
 Formes de `@supports` acceptées par la règle : une condition par fonction utilisée, par exemple
 `@supports (anchor-name: --a) and (position-anchor: --a) and (top: anchor(bottom))`, `@supports selector(:popover-open)`,
