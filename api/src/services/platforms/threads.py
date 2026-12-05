@@ -29,6 +29,7 @@ from sqlalchemy import select
 
 from src.models.cm import POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_TEXT, T_PUBLISHING, ThreadsAccount
 from src.services import threads_service as th
+from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, PlatformAdapter, _bool, _link, _slugify, _with_hashtags, bad, meta_fail
 
 # Même logger que l'ancien code d'envoi et de suivi (cm_jobs) : mêmes lignes de journal, même filtrage.
@@ -160,6 +161,22 @@ class Adapter(PlatformAdapter):
         alt = str(o.get("alt_text") or "").strip()[:1000] or None
         return {"text": text, "reply_control": reply_control, "topic_tag": topic or None, "link": link, "alt_text": alt,
                 "crossreshare_to_ig": _bool(o.get("crossreshare_to_ig"))}
+
+    def options_schema(self, kind: str) -> dict:
+        return opt.assemble(kind, self.kinds, {
+            "text": opt.text("Texte Threads", "Threads text", th.TEXT_MAX),
+            "reply_control": opt.choice("Qui peut répondre", "Who can reply", opt.labelled(th.REPLY_CONTROL, {
+                "everyone": ("Tout le monde", "Everyone"),
+                "accounts_you_follow": ("Les profils que vous suivez", "Profiles you follow"),
+                "mentioned_only": ("Les profils mentionnés", "Mentioned profiles"),
+                "parent_post_author_only": ("Personne (vous seul)", "Nobody (only you)"),
+                "followers_only": ("Vos abonnés", "Your followers")}), "everyone"),
+            "topic_tag": opt.text("Sujet", "Topic", 50),
+            "link": opt.text("Lien", "Link"),
+            "alt_text": opt.text("Texte alternatif", "Alt text", 1000),
+            "crossreshare_to_ig": opt.flag("Partager aussi en story Instagram", "Also share as an Instagram story",
+                                           False),
+        })
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in th.ALLOWED_MIME:

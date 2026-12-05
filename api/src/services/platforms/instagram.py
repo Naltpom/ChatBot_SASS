@@ -61,6 +61,7 @@ from src.models.cm import (
     InstagramAccount,
 )
 from src.services import instagram_service as ig
+from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, PlatformAdapter, Retry, _bool, _cover_ms, _slugify, _with_hashtags, bad
 
 # Journaux sous les noms d'origine (mêmes messages, mêmes loggers qu'avant le déplacement).
@@ -353,6 +354,17 @@ class Adapter(PlatformAdapter):
                 raise bad("Instagram : les Reels d'essai demandent un compte connecté officiellement (pas la routine).")
             out["trial"] = trial
         return out
+
+    def options_schema(self, kind: str) -> dict:
+        return opt.assemble(kind, self.kinds, {
+            "caption": opt.text("Légende Instagram", "Instagram caption", ig.CAPTION_MAX),
+            "share_to_feed": opt.flag("Afficher aussi le Reel dans le fil", "Also show the Reel in the feed", True),
+            "thumb_offset_ms": opt.integer("Couverture (ms dans la vidéo)", "Cover (ms into the video)"),
+            "collaborators": opt.texts("Collaborateurs (3 au plus)", "Collaborators (3 at most)"),
+            "trial": opt.choice("Reel d'essai", "Trial Reel", (
+                ("auto", "Partagé aux abonnés s'il marche", "Shared with followers if it performs well"),
+                ("manual", "Partage décidé dans l'app Instagram", "Shared from the Instagram app"))),
+        }, only={"collaborators": (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_CAROUSEL), "trial": (POST_KIND_VIDEO,)})
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in ig.ALLOWED_MIME:

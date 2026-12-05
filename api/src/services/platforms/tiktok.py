@@ -17,6 +17,7 @@ from src.models.cm import T_INBOX, T_PUBLISHING, T_SCHEDULED
 from src.models.tiktok import TikTokAccount, TikTokPost
 from src.services import tiktok_jobs
 from src.services import tiktok_service as tt
+from src.services.platforms import options as opt
 from src.services.platforms.base import (
     Fail,
     Later,
@@ -147,6 +148,30 @@ class Adapter(PlatformAdapter):
             if _utf16_len(title) > tt.TITLE_MAX:
                 raise bad(f"TikTok : légende trop longue ({tt.TITLE_MAX} caractères maximum).")
         return out
+
+    def options_schema(self, kind: str) -> dict:
+        direct = {"mode": "direct"}
+        return opt.assemble(kind, self.kinds, {
+            "mode": opt.choice("Mode", "Mode", (("direct", "Publication directe", "Direct post"),
+                                                ("draft", "Brouillon dans l'app TikTok", "Draft in the TikTok app")),
+                               "direct"),
+            "title": opt.text("Légende TikTok", "TikTok caption", tt.TITLE_MAX),
+            # Ni visibilité par défaut ni case précochée : consignes de partage de contenu de TikTok.
+            **opt.when(direct, privacy_level=opt.choice("Qui peut voir cette vidéo", "Who can view this video", (
+                ("PUBLIC_TO_EVERYONE", "Tout le monde", "Everyone"), ("MUTUAL_FOLLOW_FRIENDS", "Amis", "Friends"),
+                ("FOLLOWER_OF_CREATOR", "Abonnés", "Followers"), ("SELF_ONLY", "Moi uniquement", "Only me")))),
+            "allow_comment": opt.flag("Autoriser les commentaires", "Allow comments", False),
+            "allow_duet": opt.flag("Autoriser les duos", "Allow duets", False),
+            "allow_stitch": opt.flag("Autoriser les collages", "Allow stitches", False),
+            **opt.when(direct,
+                       brand_organic=opt.flag("Votre marque", "Your brand", False),
+                       brand_content=opt.flag("Contenu de marque", "Branded content", False),
+                       fallback_draft=opt.flag("Brouillon si la publication directe est refusée",
+                                               "Draft if the direct post is refused", False),
+                       is_aigc=opt.flag("Contenu généré par IA", "AI-generated content", False),
+                       cover_timestamp_ms=opt.integer("Miniature (ms dans la vidéo)",
+                                                      "Thumbnail (ms into the video)")),
+        }, required=("privacy_level",))
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in tt.ALLOWED_MIME:
