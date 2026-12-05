@@ -40,7 +40,7 @@ from src.core.time import utcnow
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmMobileDevice
 from src.services import auth_sessions, cm_journeys, cm_provisional, memberships
-from src.services.auth_service import AuthenticationError, authenticate
+from src.services.auth_service import AuthenticationError, adopt_sso_account, authenticate
 from src.services.avatar import fetch_and_store_avatar
 from src.services.email_service import (
     HELLO_EMAIL,
@@ -295,6 +295,7 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
     await cm_provisional.release_unproven_claim(db, email)
     user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
     created = user is None
+    unproven = False
     if user is None:
         # Création perso : aucune org, aucun membership (cf. register perso). Pas
         # de mot de passe utilisable -> on hash un secret aléatoire (la colonne
@@ -315,14 +316,10 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
         raise HTTPException(status.HTTP_403_FORBIDDEN, cm_provisional.LOGIN_REFUSED)
     else:
         if user.auth_source != "google":
-            # Anti pre-hijacking : un attaquant a pu créer ce compte avec l'email
-            # de la victime + SON mot de passe avant qu'elle ne se connecte.
-            # Google vient de prouver que l'appelant contrôle la boîte mail ->
-            # on adopte le compte en SSO Google et on invalide la connexion par
-            # mot de passe (remplacé par un secret aléatoire : l'éventuel mot de
-            # passe posé par l'attaquant cesse de fonctionner).
-            user.auth_source = "google"
-            user.hashed_password = hash_password(secrets.token_urlsafe(32))
+            # Google vient de prouver que l'appelant contrôle l'adresse d'un compte à mot de passe qu'un autre a pu
+            # créer avant lui : le compte passe en SSO Google et, si l'adresse n'avait jamais été prouvée, perd les
+            # accès posés par son auteur.
+            unproven = await adopt_sso_account(db, user, "google")
         if not user.avatar_url:
             # Backfill ponctuel : on récupère la photo une seule fois (compte créé
             # avant cette feature, ou avatar vide). Pas à chaque login -> évite
@@ -331,7 +328,13 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
             user.avatar_url = await fetch_and_store_avatar(claims.get("picture"))
 
     user.last_login = utcnow()
-    await db.commit()
+    # Adoption et fermeture des sessions partent dans le même commit (revoke_others commite tout ce qui est en
+    # attente), avant _login : sinon défi 2FA au titulaire, ou sessions de l'auteur gardées si la fermeture échouait
+    # seule sans jamais être retentée. request=None : même une session portée par cette requête est fermée.
+    if unproven:
+        await auth_sessions.revoke_others(db, user.id, None)
+    else:
+        await db.commit()
     await db.refresh(user)
     if created:
         await cm_journeys.apply_signup_marker(db, user, request, response)

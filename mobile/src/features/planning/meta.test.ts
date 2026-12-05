@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   accountProblems, buildBody, buildTarget, carouselRange, defaults, fromApiOptions, imageNameOf, kindAllows, kindProblem, offeredKinds,
-  recapOf, stepProblems, type ComposeState, type FacebookOpts, type ThreadsOpts,
+  recapOf, stepProblems, threadsLength, type ComposeState, type FacebookOpts, type ThreadsOpts,
 } from './compose.ts'
 import { diffsOf, editableText, isVideoPost, kindLabel, linkOk, manualTexts } from './sheet.ts'
 
@@ -59,6 +59,11 @@ test('problèmes : nature, carrousel, texte Threads, publication texte Facebook'
   const long = 'x'.repeat(501)
   assert.deepEqual(accountProblems(th, { ...state({ caption: long }), opts: { 'threads:1': defaults(th) } }, config), ['texte trop long pour Threads (500 caractères au plus).'])
   assert.deepEqual(accountProblems(th, { ...state({ caption: long }), opts: { 'threads:1': { ...defaults(th), text: 'court' } as ThreadsOpts } }, config), [])
+  // Un emoji compte pour plusieurs caractères : 497 lettres + 🎹 font 501 pour Threads.
+  const emoji = 'x'.repeat(497) + '🎹'
+  assert.equal(threadsLength(emoji), 501)
+  assert.deepEqual(accountProblems(th, { ...state({ caption: emoji }), opts: { 'threads:1': defaults(th) } }, config), ['texte trop long pour Threads (500 caractères au plus).'])
+  assert.deepEqual(accountProblems(th, { ...state({ caption: 'x'.repeat(496) + '🎹' }), opts: { 'threads:1': defaults(th) } }, config), [])
   assert.deepEqual(accountProblems(th, { ...state({ duration: 400 }), opts: { 'threads:1': defaults(th) } }, config), ['vidéo trop longue pour Threads (300 s au plus).'])
   assert.deepEqual(accountProblems(th, { ...state(), opts: { 'threads:1': { ...defaults(th), topicTag: 'a.b' } as ThreadsOpts } }, config),
     ['sujet : 50 caractères au plus, sans « . » ni « & ».'])

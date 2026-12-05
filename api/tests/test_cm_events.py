@@ -1,17 +1,101 @@
 """Bus d'événements (services/cm_events.py), sur une vraie base."""
+import struct
+from contextlib import asynccontextmanager
 from datetime import timedelta
 
+import httpx
 import pytest
 from sqlalchemy import func, select
 
+from src.core.config import settings
+from src.core.database import get_db
+from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
-from src.models.cm import POST_READY, T_SCHEDULED, CmPost, CmTarget
+from src.main import app
+from src.models.cm import POST_READY, T_SCHEDULED, CmPost, CmTarget, InstagramAccount
 from src.models.cm_events import CmEvent
+from src.models.tiktok import TikTokAccount
 from src.models.user import User
-from src.services import cm_events
+from src.services import cm_events, cm_jobs
+from src.services import cm_service as cm
+from src.services import tiktok_service as tt
+from src.services.crypto import encrypt_secret
 
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_tiktok import tiktok  # noqa: F401  (fixture)
+SERVICE = "svc-cm-token"
+
+
+@pytest.fixture
+def cmenv(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
+    monkeypatch.setattr(settings, "CM_SERVICE_TOKEN", SERVICE)
+    monkeypatch.setattr(settings, "CM_SERVICE_USER_EMAIL", "a@t.dev")
+    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
+    monkeypatch.setattr(cm, "PART_SIZE", 1024)
+    monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
+
+
+@pytest.fixture
+def tiktok_keys(monkeypatch):
+    monkeypatch.setattr(tt.settings, "TIKTOK_CLIENT_KEY", "ck_test")
+    monkeypatch.setattr(tt.settings, "TIKTOK_CLIENT_SECRET", "cs_test")
+
+
+async def _user(db, email) -> User:
+    u = User(email=email, name=email.split("@")[0], hashed_password="x", is_active=True, email_verified=True)
+    db.add(u)
+    await db.flush()
+    return u
+
+
+async def _account(db, owner, open_id="oid-1") -> TikTokAccount:
+    now = utcnow()
+    acc = TikTokAccount(owner_user_id=owner.id, connected_by_user_id=owner.id, open_id=open_id,
+                        display_name="studio.demo", scopes=tt.SCOPES,
+                        access_token_enc=encrypt_secret("act.1"), refresh_token_enc=encrypt_secret("rft.1"),
+                        access_token_expires_at=now + timedelta(hours=10),
+                        refresh_token_expires_at=now + timedelta(days=300))
+    db.add(acc)
+    await db.flush()
+    return acc
+
+
+async def _ig_routine(db, owner) -> InstagramAccount:
+    acc = InstagramAccount(owner_user_id=owner.id, mode="routine", username="ghosthands.music")
+    db.add(acc)
+    await db.flush()
+    return acc
+
+
+@asynccontextmanager
+async def _client(db, user=None):
+    async def _get_db():
+        yield db
+    app.dependency_overrides[get_db] = _get_db
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as h:
+            if user:
+                h.cookies.set(AUTH_COOKIE_NAME, create_dashboard_token(user.id))
+            yield h
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def _mp4(duration_ms: int) -> bytes:
+    def box(kind: bytes, payload: bytes) -> bytes:
+        return struct.pack(">I4s", 8 + len(payload), kind) + payload
+    mvhd = bytes(4) + struct.pack(">IIII", 0, 0, 1000, duration_ms) + bytes(80)
+    return box(b"ftyp", b"isom" + bytes(4) + b"isom") + box(b"moov", box(b"mvhd", mvhd)) + box(b"mdat", bytes(3000))
+
+
+def _tt_target(acc_id, scheduled_at):
+    return {"platform": "tiktok", "account_id": acc_id, "scheduled_at": scheduled_at,
+            "options": {"mode": "direct", "privacy_level": "PUBLIC_TO_EVERYONE", "allow_comment": True}}
+
+
+async def _send(h, post_id: int, data: bytes):
+    for i in range(0, len(data), cm.PART_SIZE):
+        r = await h.put(f"/api/cm/posts/{post_id}/parts/{i // cm.PART_SIZE}", content=data[i:i + cm.PART_SIZE])
+        assert r.status_code == 200, r.text
 
 
 async def _post(db, ref="kiwi/1") -> CmPost:
@@ -192,10 +276,10 @@ async def _events(db, key=None) -> list[CmEvent]:
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_fail_target_emits_failed_once_per_failure_and_retry_emits_scheduled(pg_session, monkeypatch):
-    from src.services import cm_jobs, cm_posts
+async def test_fail_target_emits_failed_once_per_failure_and_retry_emits_scheduled(pg_session, monkeypatch,
+                                                                                    tiktok_keys):
+    from src.services import cm_posts
     from src.services.cm_tenant import Tenant
-    from test_tiktok import _account
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
     db = pg_session
     p = await _post(db)
@@ -282,16 +366,19 @@ def _later(hours=2) -> str:
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_hold_then_schedule_and_resend_draft_emit_scheduled(pg_session, cmenv, tiktok):
+async def test_hold_then_schedule_and_resend_draft_emit_scheduled(pg_session, cmenv, tiktok_keys):
     from src.models.cm import T_INBOX
-    from test_cm import _publish, _tt_target
-    from test_tiktok import Client, _account, _user, mp4_bytes
     u = await _user(pg_session, "a@t.dev")
     acc = await _account(pg_session, owner=u)
     await pg_session.commit()
-    async with Client(pg_session) as c:
-        h = c.as_(u)
-        post_id, r = await _publish(h, [_tt_target(acc.id, scheduled_at=_later())], mp4_bytes(10_000))
+    data = _mp4(10_000)
+    async with _client(pg_session, u) as h:
+        r = await h.post("/api/cm/posts", json={"title": "Clair de lune", "file_name": "clip.mp4",
+                                                "video_size": len(data), "targets": [_tt_target(acc.id, _later())]})
+        assert r.status_code == 200, r.text
+        post_id = r.json()["post_id"]
+        await _send(h, post_id, data)
+        r = await h.post(f"/api/cm/posts/{post_id}/submit")
         tid = r.json()["targets"][0]["id"]
         assert await _scheduled(pg_session) == [tid]
         assert (await h.post(f"/api/cm/posts/{post_id}/hold")).status_code == 200
@@ -312,8 +399,6 @@ async def test_hold_then_schedule_and_resend_draft_emit_scheduled(pg_session, cm
 @pytest.mark.asyncio
 async def test_routine_done_emits_published(pg_session, cmenv):
     from src.models.cm import T_ROUTINE_CLAIMED
-    from test_cm import _ig_routine, _service
-    from test_tiktok import Client, _user
     u = await _user(pg_session, "a@t.dev")
     ig = await _ig_routine(pg_session, owner=u)
     p = CmPost(owner_user_id=u.id, user_id=u.id, title="routine", video_size=1, status=POST_READY, ref="kiwi/9")
@@ -323,9 +408,9 @@ async def test_routine_done_emits_published(pg_session, cmenv):
     pg_session.add(t)
     await pg_session.commit()
     tid, ig_id = t.id, ig.id
-    async with Client(pg_session) as c:
-        r = await _service(c.http).post(f"/api/cm/routine/targets/{tid}/done",
-                                        json={"url": "https://www.instagram.com/reel/XYZ/"})
+    async with _client(pg_session) as h:
+        r = await h.post(f"/api/cm/routine/targets/{tid}/done", json={"url": "https://www.instagram.com/reel/XYZ/"},
+                         headers={"Authorization": f"Bearer {SERVICE}"})
         assert r.status_code == 200, r.text
     events = await _events(pg_session)
     assert [(e.key, e.subject_id, e.owner_user_id, e.dedup) for e in events] == \
@@ -336,22 +421,19 @@ async def test_routine_done_emits_published(pg_session, cmenv):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_add_targets_emits_scheduled_only_when_ready(pg_session, cmenv, tiktok):
-    from test_cm import _ig_routine, _send, _tt_target
-    from test_tiktok import Client, _account, _user, mp4_bytes
+async def test_add_targets_emits_scheduled_only_when_ready(pg_session, cmenv, tiktok_keys):
     u = await _user(pg_session, "a@t.dev")
     ig = await _ig_routine(pg_session, owner=u)
     tk = await _account(pg_session, owner=u)
     await pg_session.commit()
-    data = mp4_bytes(10_000)
-    async with Client(pg_session) as c:
-        h = c.as_(u)
+    data = _mp4(10_000)
+    async with _client(pg_session, u) as h:
         r = await h.post("/api/cm/posts", json={
             "title": "Clair de lune", "caption": "Debussy", "file_name": "a.mp4", "video_size": len(data),
             "targets": [{"platform": "instagram", "account": f"instagram:@{ig.username}", "scheduled_at": _later(),
                          "options": {}}]})
         pid = r.json()["post_id"]
-        r = await h.post(f"/api/cm/posts/{pid}/targets", json={"targets": [_tt_target(tk.id, scheduled_at=_later())]})
+        r = await h.post(f"/api/cm/posts/{pid}/targets", json={"targets": [_tt_target(tk.id, _later())]})
         assert [t["status"] for t in r.json()["added"]] == ["DRAFT"]
         assert await _events(pg_session) == []
         await _send(h, pid, data)
@@ -360,7 +442,7 @@ async def test_add_targets_emits_scheduled_only_when_ready(pg_session, cmenv, ti
         assert len(first) == 2
         tt_id = r.json()["added"][0]["id"]
         assert (await h.post(f"/api/cm/targets/{tt_id}/cancel")).status_code == 200
-        r = await h.post(f"/api/cm/posts/{pid}/targets", json={"targets": [_tt_target(tk.id, scheduled_at=_later())]})
+        r = await h.post(f"/api/cm/posts/{pid}/targets", json={"targets": [_tt_target(tk.id, _later())]})
         assert [t["status"] for t in r.json()["added"]] == ["SCHEDULED"]
         assert sorted(await _scheduled(pg_session)) == sorted(first + [r.json()["added"][0]["id"]])
 
@@ -372,7 +454,6 @@ async def test_create_from_asset_and_text_emit_scheduled_except_drafts(pg_sessio
     from src.models.cm import CmAsset, CmSource
     from src.routers import cm as cm_router
     from src.services.cm_tenant import Tenant
-    from test_tiktok import _account, _user
     u = await _user(pg_session, "a@t.dev")
     acc = await _account(pg_session, owner=u)
     src = CmSource(owner_user_id=u.id, folder_id="f1", provider="gdrive")
