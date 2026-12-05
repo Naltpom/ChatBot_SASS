@@ -78,6 +78,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   const name = PLATFORM_LABEL[item.platform]
   const sub = t(inbox ? '{account} · brouillon envoyé {date}' : byHand ? '{account} · à publier depuis {date}' : st === 'planned' ? '{account} · prévue {date}' : '{account} · publiée {date}',
     { account: item.account_name || name, date: fmtDateTime(when) })
+  const url = item.url
   const stateText = inbox ? t('À publier dans l’app') : byHand ? t('À publier à la main') : t(STATE_LABEL[st])
   return (
     <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: st === 'failed' ? 1.5 : StyleSheet.hairlineWidth * 2,
@@ -104,8 +105,8 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
       {open ? (
         <View style={{ paddingHorizontal: space.md, paddingBottom: space.md, gap: space.md }}>
           {item.kind === 'target' && item.notice ? <Msg>{item.notice}</Msg> : null}
-          {item.url ? (
-            <Pressable onPress={() => openLink(item.url!)} accessibilityRole="link" accessibilityLabel={t('Voir sur {name}', { name })}
+          {url ? (
+            <Pressable onPress={() => openLink(url)} accessibilityRole="link" accessibilityLabel={t('Voir sur {name}', { name })}
               style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
               <Txt bold color={c.accent}>{t('Voir sur {name}', { name })}</Txt><Icon name="external" size={16} color={c.accent} />
             </Pressable>

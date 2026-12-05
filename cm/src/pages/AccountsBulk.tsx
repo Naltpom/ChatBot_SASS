@@ -47,9 +47,11 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr('')
     if (!ready) return
+    const dest = mode !== 'existing' ? { group_name: name.trim() } : target ? { group_id: target.id } : null
+    if (!dest) return
     setBusy(true)
     try {
-      const r = await addAccountsToGroup(org ?? null, mode === 'existing' ? { group_id: target!.id } : { group_name: name.trim() },
+      const r = await addAccountsToGroup(org ?? null, dest,
         split.send.map(a => ({ platform: a.platform, account_id: a.id })))
       const rep = groupAddReport(r.counts, split.otherOwner.length)
       const parts = [rep.added > 1 ? t('{n} comptes ajoutés à « {group} »', { n: rep.added, group: r.group.name })

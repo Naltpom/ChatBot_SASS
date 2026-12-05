@@ -143,8 +143,8 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
 
   // Étiquettes de fin : à la hauteur du dernier point, écartées pour ne pas se chevaucher.
   const tags = endLabels
-    ? lines.filter(l => l.last).map(l => ({ p: l.p, x: l.last!.pt.x, y: l.last!.pt.y, ty: l.last!.pt.y,
-      v: get(series[l.last!.i], l.p) as number }))
+    ? lines.flatMap(({ p, last }) => (last ? [{ p, x: last.pt.x, y: last.pt.y, ty: last.pt.y,
+      v: get(series[last.i], p) as number }] : []))
       .sort((a, b) => a.y - b.y)
     : []
   for (let k = 1; k < tags.length; k++) tags[k].ty = Math.max(tags[k].ty, tags[k - 1].ty + 16)
