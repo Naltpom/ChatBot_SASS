@@ -109,6 +109,7 @@ const AdminVision = lazyPage(() => import('./pages/admin/Vision'))
 // Proto Cut : prototype à part (src/protocut/), superadmins seulement.
 const AdminProtoCut = lazyPage(() => import('./protocut/ProtoCut'))
 const AdminProtoCutJob = lazyPage(() => import('./protocut/ProtoCutJob'))
+const ChainTemplatesCatalog = lazyPage(() => import('./pages/chain/TemplatesCatalogPage'))
 const JourneyClassique = lazyPage(() => import('./pages/parcours/Classique'))
 const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
@@ -132,7 +133,7 @@ const TITLES: Record<string, string> = {
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
-  '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision',
+  '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision', '/admin/automates': 'Catalogue des automates',
   '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation',
 }
 
@@ -387,6 +388,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="vision" element={<AdminVision />} />
           <Route path="proto-cut" element={<AdminProtoCut />} />
           <Route path="proto-cut/:id" element={<AdminProtoCutJob />} />
+          <Route path="automates" element={<ChainTemplatesCatalog />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
         <Route path="/videos/:id" element={<VideoSheet />} />
