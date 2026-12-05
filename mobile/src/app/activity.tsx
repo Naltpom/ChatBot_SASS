@@ -56,6 +56,7 @@ export default function Activity() {
   // stockage, compte à reconnecter, nouvelles permissions), lues ou non.
   const [notifs, setNotifs] = useState<Notif[] | null>(null)
   const [unread, setUnread] = useState(0)
+  const [err, setErr] = useState<string | null>(null)
   const loadNotifs = useCallback(() => {
     getNotifications().then(r => { setNotifs(r.items); setUnread(r.unread) }).catch(e => setErr(e?.message || t('Chargement impossible')))
   }, [])
@@ -94,7 +95,6 @@ export default function Activity() {
   // Système : ce qui ne vient pas d'une publication (Drive, comptes à reconnecter, invitations).
   const system: { key: string; icon: 'folder' | 'refresh' | 'users'; tone: string; title: string; text: string; cta: string; go: () => void }[] = []
   const [items, setItems] = useState<Ev[] | null>(null)
-  const [err, setErr] = useState<string | null>(null)
   const [filter, setFilterState] = useState<Filter>('all')
   useEffect(() => {
     AsyncStorage.getItem(FILTER_KEY).then(v => { if (v && (FILTERS as string[]).includes(v)) setFilterState(v as Filter) }).catch(() => {})

@@ -441,7 +441,7 @@ function EditInline({ item, onDone, onCancel }: { item: Extract<CalendarItem, { 
   // Texte modifiable (clé `editKey` du registre commun) ; libellé, champ et texte figé : registre du site.
   const key = isPlatform(item.platform) ? platformDef(item.platform).editKey : 'title'
   const edit = cmPlatform(item.platform)?.sheet.edit
-  const [text, setText] = useState<string>(item.options[key] ?? '')
+  const [text, setText] = useState(String(item.options[key] ?? ''))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const editText = !edit?.locked?.(item.options)

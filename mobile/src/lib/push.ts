@@ -10,6 +10,7 @@ import { useRouter, useSegments } from 'expo-router'
 import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import { API_URL, ApiError, currentDevice } from './http'
+import { errorInfo } from './session-logic'
 import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/platforms.ts'
 import { FEATURES } from './features'
 import { getLang, t } from './i18n'
@@ -72,12 +73,13 @@ export async function enablePush(): Promise<PushState | string> {
   let { status } = await Notifications.getPermissionsAsync()
   if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status
   if (status !== 'granted') return t('Notifications refusées : autorisez-les dans les réglages du téléphone.')
-  const projectId = (Constants.expoConfig?.extra as any)?.eas?.projectId ?? Constants.easConfig?.projectId
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId
   try {
     const token = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data
     return await api<PushState>('PUT', { push_token: token, receive: true })
-  } catch (e: any) {
-    return t('Impossible d’obtenir le jeton de notifications pour ce téléphone{detail}.', { detail: e?.message ? ` (${String(e.message).slice(0, 160)})` : '' })
+  } catch (e) {
+    const { message } = errorInfo(e)
+    return t('Impossible d’obtenir le jeton de notifications pour ce téléphone{detail}.', { detail: message ? ` (${message.slice(0, 160)})` : '' })
   }
 }
 
@@ -103,7 +105,7 @@ export function usePushRouting() {
   useEffect(() => { shown.current = segments }, [segments])
   useEffect(() => {
     const open = (path: string) => router[notifMove(path, shown.current)](path as never)
-    const data = last?.notification.request.content.data as Record<string, any> | undefined
+    const data = last?.notification.request.content.data as Record<string, unknown> | undefined
     if (!data) return
     // Mesure d'audience : type de la notification touchée (une fois par notification), jamais son texte.
     notificationOuverte(`${last?.notification.request.identifier}:${last?.actionIdentifier}`,

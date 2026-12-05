@@ -18,7 +18,9 @@ import { youtubeComposer, type YouTubeOpts } from './youtube'
 /** Réglages de l'écran d'un compte, toutes plateformes. */
 export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts | PodcastOpts
 
-const REGISTRY: { [P in Platform]: ComposerDef<any> } = {
+type OptsOf = { tiktok: TikTokOpts; youtube: YouTubeOpts; instagram: InstaOpts; threads: ThreadsOpts; facebook: FacebookOpts; podcast: PodcastOpts }
+
+const REGISTRY: { [P in Platform]: ComposerDef<OptsOf[P]> } = {
   tiktok: tiktokComposer,
   youtube: youtubeComposer,
   instagram: instagramComposer,

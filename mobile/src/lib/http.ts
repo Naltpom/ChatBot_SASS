@@ -20,9 +20,11 @@ const DEVICE_KEY = 'cm.device'
 /** Identité de l'app pour l'API, avec les plateformes que cette version sait afficher : l'API lui cache les autres. */
 const APP_HEADERS = { 'X-Chapote-App': 'cm-mobile', [PLATFORMS_HEADER]: PLATFORMS_HEADER_VALUE }
 
+export type ApiErrorData = { code?: string; message?: string; claim_token?: string; [key: string]: unknown }
+
 export class ApiError extends Error {
   /** `data` : détail structuré renvoyé par l'API (ex. { code: 'account_taken', claim_token }). */
-  constructor(public status: number, message: string, public data?: Record<string, any>) { super(message) }
+  constructor(public status: number, message: string, public data?: ApiErrorData) { super(message) }
 }
 
 let deviceToken: string | null = (globalThis as { __CM_DEMO__?: { signedIn: boolean } }).__CM_DEMO__?.signedIn ? 'demo' : null

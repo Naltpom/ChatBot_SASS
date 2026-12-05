@@ -50,6 +50,7 @@ export interface FacebookOpts { description: string; title: string; format: 'aut
  *  l'émission. */
 export interface PodcastOpts { title: string; description: string; episode: string; season: string; type: EpisodeType; explicit: '' | 'yes' | 'no' }
 export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts | PodcastOpts
+type OptsOf = { tiktok: TikTokOpts; youtube: YouTubeOpts; instagram: InstaOpts; threads: ThreadsOpts; facebook: FacebookOpts; podcast: PodcastOpts }
 export type CreatorState = CreatorInfo | 'loading' | { error: string }
 
 export const THREADS_REPLY_CONTROLS = ['everyone', 'accounts_you_follow', 'mentioned_only', 'parent_post_author_only', 'followers_only'] as const
@@ -125,7 +126,7 @@ export interface LogoArt {
   parts: ['rect' | 'circle' | 'path', Record<string, string>][]
 }
 
-export interface AppPlatform {
+export interface AppPlatform<O = Opts> {
   /** Couleur de la plateforme dans le thème (c.tiktok…), clair et sombre (≠ teintes du site). */
   color: { light: string; dark: string }
   logo: LogoArt
@@ -182,7 +183,7 @@ export interface AppPlatform {
     /** Textes à copier pour publier soi-même. */
     manualTexts: (o: ApiOptions, common: string, withTags: (s: string) => string) => Row[]
   }
-  composer: Composer<any>   // eslint-disable-line @typescript-eslint/no-explicit-any
+  composer: Composer<O>
 }
 
 // ——— Textes partagés par plusieurs entrées ———
@@ -215,7 +216,7 @@ const TIKTOK_NOTE = 'M13.4 5.5h2.2c.2 1.6 1.3 2.8 2.9 3v2.2c-1.1 0-2.1-.3-2.9-.9
 
 // ——— Le registre ———
 
-export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
+export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
   tiktok: {
     color: { light: '#1d1d1f', dark: '#f5f5f7' },
     logo: {
@@ -592,6 +593,7 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
 /** Entrée d'une plateforme reçue du serveur ; undefined si cette version de l'app ne la connaît pas. */
 export const appPlatform = (p: string | null | undefined): AppPlatform | undefined =>
   (p && isPlatform(p) ? APP_PLATFORMS[p] : undefined)
+export const appComposer = (p: Platform): Composer<Opts> => APP_PLATFORMS[p].composer
 
 // Capacité d'une plateforme reçue du serveur, tolérante aux valeurs inconnues : can(p, cap, unknown) du registre
 // partagé (ré-exporté ci-dessus) ; plateforme d'une clé « p:id » : platformOfKey.

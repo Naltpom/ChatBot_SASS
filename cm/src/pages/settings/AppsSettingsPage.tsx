@@ -10,7 +10,7 @@ import { t } from '../../i18n'
 import { SetHead, useSaved } from './shared'
 import './notifications.css'
 
-const ACCESS_LABEL = { members: 'Inclus', cm_admins: 'Admins de CM' } as const
+const ACCESS_LABEL = { members: 'Inclus', invited: 'Sur invitation', cm_admins: 'Admins de CM' } as const
 
 export default function AppsSettingsPage() {
   const { config } = useSession()

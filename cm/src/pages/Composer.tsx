@@ -124,68 +124,8 @@ export default function Composer() {
   const textCard = useRef<HTMLElement>(null)
   const [pickQ, setPickQ] = useState('')
   const robot = useLoad(() => getRobot(), [])
-  const useAsset = (a: Asset) => {
-    setAsset(a); setPicking(false); setErr('')
-    setFile(null); if (preview) URL.revokeObjectURL(preview); setPreview(null)
-    setDuration(a.duration_sec); forgetCovers()
-    setTitle(a.title.slice(0, 200))
-    setCaption(a.caption || '')
-    if (a.group_id) add(groupAccounts(a.group_id))
-  }
-  useEffect(() => {
-    const id = Number(params.get('video'))
-    if (!id || asset) return
-    getAsset(baseOrg, id).then(a => { if (accounts.data) useAsset(a); else setPendingAsset(a) }).catch(e => setErr((e as Error).message))
-  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?video= lu quand l'adresse change ; asset (une vidéo déjà choisie reste), baseOrg, accounts.data et useAsset sont lus à ce moment
-  // Vidéo passée par une autre page (Proto Cut, « Programmer » : ?depuis=proto-cut) : fichier, titre et légende pré-remplis.
-  // Sa référence ne vaut que pour ce fichier-là : une autre vidéo choisie ensuite part sans référence.
-  const [handoff, setHandoff] = useState<{ file: File; ref: string } | null>(null)
-  useEffect(() => {
-    if (!params.get('depuis')) return
-    const h = takeFromHandoff()
-    if (!h) return
-    onFile(h.file)
-    setHandoff(h.ref ? { file: h.file, ref: h.ref } : null)
-    setTitle(h.title.slice(0, 200))
-    setCaption(h.caption)
-  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?depuis= lu quand l'adresse change ; onFile, recréée à chaque rendu, est lue à ce moment
-  // Brouillon automatique (« À valider ») : vidéo, comptes, heure, titre et légende pré-remplis.
   const [draft, setDraft] = useState<Proposal | null>(null)
-  useEffect(() => {
-    const id = Number(params.get('brouillon'))
-    if (!id) return
-    // Lien de l'assistant : le brouillon peut être d'un autre espace que celui affiché, le serveur retrouve le sien.
-    getProposal(baseOrg, id).catch(() => getProposal(null, id)).then(setDraft).catch(e => setErr((e as Error).message))
-  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?brouillon= lu quand l'adresse change ; baseOrg est lu à ce moment
-  useEffect(() => {
-    if (!draft || !accounts.data || !draft.asset) return
-    const a = draft.asset
-    setAsset(a); setFile(null); setDuration(a.duration_sec)
-    setTitle((draft.title || a.title).slice(0, 200))
-    setCaption(draft.caption ?? a.caption ?? '')
-    add(accounts.data.filter(x => draft.accounts.some(k => k.key === key(x))))
-    if (draft.scheduled_at) { setWhen('at'); setAt(toLocalInput(new Date(draft.scheduled_at))) }
-    // Réglages par compte préparés (assistant) : repris dans les réglages de chaque réseau.
-    const o = draft.options || {}
-    // Limite d'âge : lue dans les options du premier compte d'un réseau qui la demande (YouTube).
-    const kidsOf = (k: string) => { const p = platformOfKey(k); return p ? COMPOSER[p].kidsFromApi : undefined }
-    const withKids = Object.entries(o).find(([k]) => kidsOf(k))
-    const fromApi = withKids ? kidsOf(withKids[0]) : undefined
-    const draftKids = withKids && fromApi?.(withKids[1])
-    if (draftKids) setKids(draftKids)
-    const anyAi = Object.values(o).some(v => v.is_aigc === true || v.synthetic_media === true)
-    if (anyAi) setAi(true)
-    setTimeout(() => setOpts(cur => {
-      const next = { ...cur }
-      for (const [k, v] of Object.entries(o)) { const p = platformOfKey(k); if (next[k] && p) next[k] = COMPOSER[p].fromApi(v, next[k]) }
-      return next
-    }), 0)
-  }, [draft, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- brouillon appliqué à son arrivée et à chaque lecture des comptes ; add, recréée à chaque rendu, est lue à ce moment
   const [pendingAsset, setPendingAsset] = useState<Asset | null>(null)
-  useEffect(() => { if (pendingAsset && accounts.data) { useAsset(pendingAsset); setPendingAsset(null) } }, [pendingAsset, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- useAsset, recréée à chaque rendu, est lue à ce moment
-
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
-
   const all = accounts.data || []
   const chosen = all.filter(a => picked.includes(key(a)))
   // Tiroir de la publication (une publication = les comptes d'une seule personne) : celui des comptes choisis, sinon
@@ -241,6 +181,72 @@ export default function Composer() {
     const g = groups.find(x => x.id === gid)
     return g ? all.filter(a => g.accounts.some(x => x.platform === a.platform && x.id === a.id)) : []
   }
+  const onFile = (f: File | null) => {
+    setFile(f); setDuration(null); setErr(''); setAsset(null); forgetCovers()
+    if (preview) URL.revokeObjectURL(preview)
+    setPreview(f ? URL.createObjectURL(f) : null)
+    if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, '').slice(0, 100))
+  }
+  const applyAsset = (a: Asset) => {
+    setAsset(a); setPicking(false); setErr('')
+    setFile(null); if (preview) URL.revokeObjectURL(preview); setPreview(null)
+    setDuration(a.duration_sec); forgetCovers()
+    setTitle(a.title.slice(0, 200))
+    setCaption(a.caption || '')
+    if (a.group_id) add(groupAccounts(a.group_id))
+  }
+  useEffect(() => {
+    const id = Number(params.get('video'))
+    if (!id || asset) return
+    getAsset(baseOrg, id).then(a => { if (accounts.data) applyAsset(a); else setPendingAsset(a) }).catch(e => setErr((e as Error).message))
+  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?video= lu quand l'adresse change ; asset (une vidéo déjà choisie reste), baseOrg, accounts.data et applyAsset sont lus à ce moment
+  // Vidéo passée par une autre page (Proto Cut, « Programmer » : ?depuis=proto-cut) : fichier, titre et légende pré-remplis.
+  // Sa référence ne vaut que pour ce fichier-là : une autre vidéo choisie ensuite part sans référence.
+  const [handoff, setHandoff] = useState<{ file: File; ref: string } | null>(null)
+  useEffect(() => {
+    if (!params.get('depuis')) return
+    const h = takeFromHandoff()
+    if (!h) return
+    onFile(h.file)
+    setHandoff(h.ref ? { file: h.file, ref: h.ref } : null)
+    setTitle(h.title.slice(0, 200))
+    setCaption(h.caption)
+  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?depuis= lu quand l'adresse change ; onFile, recréée à chaque rendu, est lue à ce moment
+  // Brouillon automatique (« À valider ») : vidéo, comptes, heure, titre et légende pré-remplis.
+  useEffect(() => {
+    const id = Number(params.get('brouillon'))
+    if (!id) return
+    // Lien de l'assistant : le brouillon peut être d'un autre espace que celui affiché, le serveur retrouve le sien.
+    getProposal(baseOrg, id).catch(() => getProposal(null, id)).then(setDraft).catch(e => setErr((e as Error).message))
+  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?brouillon= lu quand l'adresse change ; baseOrg est lu à ce moment
+  useEffect(() => {
+    if (!draft || !accounts.data || !draft.asset) return
+    const a = draft.asset
+    setAsset(a); setFile(null); setDuration(a.duration_sec)
+    setTitle((draft.title || a.title).slice(0, 200))
+    setCaption(draft.caption ?? a.caption ?? '')
+    add(accounts.data.filter(x => draft.accounts.some(k => k.key === key(x))))
+    if (draft.scheduled_at) { setWhen('at'); setAt(toLocalInput(new Date(draft.scheduled_at))) }
+    // Réglages par compte préparés (assistant) : repris dans les réglages de chaque réseau.
+    const o = draft.options || {}
+    // Limite d'âge : lue dans les options du premier compte d'un réseau qui la demande (YouTube).
+    const kidsOf = (k: string) => { const p = platformOfKey(k); return p ? COMPOSER[p].kidsFromApi : undefined }
+    const withKids = Object.entries(o).find(([k]) => kidsOf(k))
+    const fromApi = withKids ? kidsOf(withKids[0]) : undefined
+    const draftKids = withKids && fromApi?.(withKids[1])
+    if (draftKids) setKids(draftKids)
+    const anyAi = Object.values(o).some(v => v.is_aigc === true || v.synthetic_media === true)
+    if (anyAi) setAi(true)
+    setTimeout(() => setOpts(cur => {
+      const next = { ...cur }
+      for (const [k, v] of Object.entries(o)) { const p = platformOfKey(k); if (next[k] && p) next[k] = COMPOSER[p].fromApi(v, next[k]) }
+      return next
+    }), 0)
+  }, [draft, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- brouillon appliqué à son arrivée et à chaque lecture des comptes ; add, recréée à chaque rendu, est lue à ce moment
+  useEffect(() => { if (pendingAsset && accounts.data) { applyAsset(pendingAsset); setPendingAsset(null) } }, [pendingAsset, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- applyAsset, recréée à chaque rendu, est lue à ce moment
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
+
   // Filtre choisi sur l'accueil / le planning (un compte ou un groupe) : proposé d'office (une fois).
   const [preset, setPreset] = useState(false)
   useEffect(() => {
@@ -250,12 +256,6 @@ export default function Composer() {
   }, [accounts.data, currentGroup, currentAccount]) // eslint-disable-line react-hooks/exhaustive-deps -- add, groupAccounts et preset lus à ce moment : preset borne le préremplissage à une fois
   const set = <T extends Opts>(k: string, patch: Partial<T>) => setOpts(o => ({ ...o, [k]: { ...(o[k] as T), ...patch } }))
 
-  const onFile = (f: File | null) => {
-    setFile(f); setDuration(null); setErr(''); setAsset(null); forgetCovers()
-    if (preview) URL.revokeObjectURL(preview)
-    setPreview(f ? URL.createObjectURL(f) : null)
-    if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, '').slice(0, 100))
-  }
   // Natures proposées : celles qu'acceptent les plateformes de mes comptes (Threads, Facebook : image, texte…).
   const kinds = availableKinds(config?.post_kinds, all.filter(a => a.can_publish && a.role !== 'viewer'))
   // Autre nature : le contenu choisi ne vaut plus, et les comptes qui ne l'acceptent pas sont retirés.
@@ -708,7 +708,7 @@ export default function Composer() {
           <div className="col" style={{ gap: 12 }}>
             <input className="input" type="search" placeholder={t('Rechercher (nom, légende, dossier)')} aria-label={t('Rechercher une vidéo')}
                    value={pickQ} onChange={e => setPickQ(e.target.value)} />
-            <AssetGrid state="all" q={pickQ.trim()} onOpen={useAsset} />
+            <AssetGrid state="all" q={pickQ.trim()} onOpen={applyAsset} />
             <Link className="small" to="/bibliotheque">{t('Gérer les dossiers Drive')}</Link>
           </div>
         </Sheet>

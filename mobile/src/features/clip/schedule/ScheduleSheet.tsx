@@ -14,7 +14,7 @@ import { creatorInfo, getAccounts, getPosts, PLATFORM_LABEL, type Account } from
 import { fmtDuration, fmtSize } from '../../../lib/format'
 import { locale, t } from '../../../lib/i18n'
 import { openHref } from '../../../lib/nav-logic'
-import { APP_PLATFORMS, type CreatorState, type Opts } from '../../../lib/platforms'
+import { APP_PLATFORMS, appComposer, type CreatorState, type Opts } from '../../../lib/platforms'
 import { composerUi } from '../../../lib/platforms-ui'
 import { useSession } from '../../../lib/session'
 import { Avatar, Button, Card, Icon, Msg, Row, Seg, Sheet, Txt } from '../../../ui/kit'
@@ -121,7 +121,7 @@ export function ScheduleSheet({ visible, job, clips, onClose, onJob }: ScheduleS
   const network = networkProblems(chosen, rows.map(r => r.clip), (a, clip) => {
     const o = opts[accountKey(a)]
     if (!o) return [t('réglages en cours de lecture…')]
-    return APP_PLATFORMS[a.platform].composer.problems(o, {
+    return appComposer(a.platform).problems(o, {
       kind: 'video', caption: clip.caption || '', title: clip.title || 'Clip', size: clip.size ?? null, duration: clip.end - clip.start,
       creator: creators[accountKey(a)], config, fmtDuration, fmtSize,
     })

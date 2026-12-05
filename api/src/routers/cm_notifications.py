@@ -40,7 +40,7 @@ from src.services import cm_notif_catalog as catalog
 from src.services import auth_sessions, cm_clients, cm_notif_prefs, platforms, web_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
-from src.services import cm_access, memberships
+from src.services import cm_access, cm_features, memberships
 
 router = APIRouter(prefix="/api/cm", tags=["cm-notifications"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
@@ -183,12 +183,14 @@ async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Op
                          "org_id": cm_access.space_of(acc, user.id), "needs_reconnect": bool(acc.needs_reconnect),
                          "mode": exc["mode"], "off": exc["off"],
                          "types": cm_notif_prefs.account_types(platform, ig_mode)})
-    types = []
+    types, features = [], {}
     for entry in catalog.catalog_out(lang, levels):
         t = catalog.TYPES[entry["key"]]
         if t.platforms is not None and not any(t.applies(p, m) for p, m in present):
             continue
         if t.staff_only and not memberships.is_admin(user, "cm"):
+            continue
+        if t.feature and not await cm_features.has(db, user, t.feature, features):
             continue
         entry["channels"] = {c: {"on": prefs.channel_on(t.key, c), "locked": c in t.always}
                              for c in catalog.CHANNELS if c != "email" or entry["email_offered"]}
@@ -200,10 +202,12 @@ async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Op
         .order_by(CmMobileDevice.last_used_at.desc().nullslast(), CmMobileDevice.id.desc()))).scalars().all()
     browsers = (await db.execute(select(CmWebPushSubscription).where(CmWebPushSubscription.user_id == user.id)
                                  .order_by(CmWebPushSubscription.id))).scalars().all()
+    shown = {e["category"] for e in types}
+    reserved = catalog.reserved_categories()
     return {
         "types": types,
         "categories": [{"key": k, "label": v[1] if lang == "en" else v[0]} for k, v in catalog.CATEGORY_LABEL.items()
-                       if k != "admin" or memberships.is_admin(user, "cm")],
+                       if k not in reserved or k in shown],
         "accounts": accounts,
         "devices": {
             "phones": [{"id": d.id, "name": d.name, "platform": d.platform, "enabled": d.enabled,

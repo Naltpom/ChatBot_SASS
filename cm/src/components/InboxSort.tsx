@@ -27,7 +27,7 @@ const stored = (k: string) => { try { return localStorage.getItem(k) === '1' } c
 const store = (k: string, v: boolean) => { try { localStorage.setItem(k, v ? '1' : '0') } catch { /* stockage indisponible */ } }
 const isFeatureOff = (e: unknown) => {
   const d = (e as ApiError)?.data
-  return d?.code === 'feature_off' || d?.detail?.code === 'feature_off'
+  return d?.code === 'feature_off' || (typeof d?.detail === 'string' ? undefined : d?.detail?.code) === 'feature_off'
 }
 
 /** Pourquoi un compte n'a pas d'étiquettes, en clair, avec ce qu'il faut pour les ouvrir. */

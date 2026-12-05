@@ -77,7 +77,7 @@ export type TargetStatus = 'DRAFT' | 'SCHEDULED' | 'DISPATCHING' | 'PUBLISHING' 
   | 'PUBLISHED' | 'INBOX' | 'FAILED' | 'CANCELLED' | 'MANUAL'
 export interface Target {
   id: number; post_id: number; platform: Platform; account_id: number; account_name: string | null
-  scheduled_at: string; options: Record<string, any>; status: TargetStatus; external_id: string | null
+  scheduled_at: string; options: Record<string, unknown>; status: TargetStatus; external_id: string | null
   url: string | null; fail_reason: string | null; error_message: string | null; notice: string | null
   published_at: string | null; can_edit: boolean; can_retry: boolean; can_cancel?: boolean; is_draft?: boolean
   /** À publier à la main : publication programmée coupée pour la plateforme (Administration → Diffusion). */
@@ -197,9 +197,11 @@ export interface Creator {
 }
 export interface CreatorInfo { can_post: boolean; reason_code?: string; message?: string; creator: Creator | null }
 
+export type ApiErrorData = { code?: string; message?: string; claim_token?: string; detail?: string | { code?: string; message?: string }; [key: string]: unknown }
+
 export class ApiError extends Error {
   /** `data` : détail structuré renvoyé par l'API (ex. { code: 'account_taken', claim_token }). */
-  constructor(public status: number, message: string, public data?: Record<string, any>) { super(message) }
+  constructor(public status: number, message: string, public data?: ApiErrorData) { super(message) }
 }
 
 // Session perdue en cours d'usage (expirée, ou déconnectée depuis un autre appareil) : tout appel répond 401.
@@ -235,7 +237,7 @@ export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ bo
     const access = res.headers.get('X-Cm-Access')
     if (access && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cm-access', { detail: access }))
     let message = t('Erreur {status}', { status: res.status })
-    let data: Record<string, any> | undefined
+    let data: ApiErrorData | undefined
     try {
       const body = await res.json()
       const d = body?.detail
