@@ -15,7 +15,7 @@ import { fmtAgo, fmtDateTime } from '../../format'
 import { t } from '../../i18n'
 import {
   FEED_PAGE, FOLLOW_MAX_PAGES, FOLLOW_PAGE, LIVE_POLL_MS, MEDIA_ACCEPT, excerpt, fileProblem, firstEventId, followFrom,
-  lastEventId, mergeEvents, previewable, sizeParts, timeline, touchedStories, unseen,
+  lastEventId, mergeEvents, previewable, sizeParts, timeline, unseen,
 } from '../../stories-live'
 import { NewsBody } from '../WhatsNew'
 import { Pill, errorText, useAdmin } from './shared'

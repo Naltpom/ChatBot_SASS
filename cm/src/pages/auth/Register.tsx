@@ -32,7 +32,7 @@ export default function Register() {
   const [err, setErr] = useState<React.ReactNode>('')
   const [busy, setBusy] = useState(false)
   const [emailErr, setEmailErr] = useState('')
-  const demo = useMemo(readDemoChoice, [])
+  const demo = useMemo(() => readDemoChoice(), [])
   // Accord IA : case SÉPARÉE, facultative, non cochée (docs/CM_MCP.md §3). Seulement si la fonction est proposée,
   // et jamais pendant la bêta privée : sur la liste d'attente, l'assistant n'est pas utilisable (demandé plus tard,
   // dans Réglages ou dans le chat).

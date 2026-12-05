@@ -28,7 +28,7 @@ export default function Account() {
     if (id) setTimeout(() => document.querySelector('#' + CSS.escape(id))?.scrollIntoView({ block: 'start' }), 50)
   }, [hash])
 
-  const run = async (fn: () => Promise<string | void>) => {
+  const run = async (fn: () => Promise<string | undefined> | Promise<void>) => {
     setNote(null); setBusy(true)
     try { const msg = await fn(); if (msg) setNote({ kind: 'ok', text: msg }) }
     catch (e) { setNote({ kind: 'err', text: (e as Error).message }) }

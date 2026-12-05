@@ -7,7 +7,7 @@
 // Partager = ajouter quelqu'un à un groupe (fusion du 01/12/2026) : plus d'accès « tous les comptes » ni de compte seul.
 // ?groupe=<id> ouvre la fiche du groupe, ?personne=<e-mail> celle de la personne, ?vue= choisit la vue.
 // Sans session, /partage?… passe par la connexion ou l'inscription (?suite=) puis revient ici.
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { getInvitations, removeGroupShare } from '../api'
 import { Invitations } from '../components/Invitations'
@@ -332,7 +332,7 @@ export default function People() {
 
   const patch = (changes: Record<string, string | null>) => setParams(prev => {
     const n = new URLSearchParams(prev)
-    for (const [k, val] of Object.entries(changes)) (val ? n.set(k, val) : n.delete(k))
+    for (const [k, val] of Object.entries(changes)) if (val) n.set(k, val); else n.delete(k)
     return n
   }, { replace: true })
   const reloadAll = () => { people.reload(); withMe.reload(); inv.reload() }
