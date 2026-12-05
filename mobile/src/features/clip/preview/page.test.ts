@@ -283,12 +283,12 @@ test('mode source : image entière, sa place est renvoyée', () => {
   assert.equal(img.length, 1)
   assert.deepEqual(diff(img[0].args, [0, 0, 1920, 1080, 0, 60, 640, 360], 1e-9), [])
   page.step(200)
-  const m = page.sent[page.sent.length - 1]
+  const m = page.sent.at(-1)
   assert.deepEqual(diff(m.image, { x: 0, y: 0.125, w: 1, h: 0.75 }, 1e-9), [])
   page.send({ type: 'state', clip: base('s', {}), mode: 'clip' })
   assert.deepEqual([page.canvas.width, page.canvas.height], [W, H])
   page.step(200)
-  assert.equal('image' in page.sent[page.sent.length - 1], false)
+  assert.equal('image' in page.sent.at(-1), false)
 })
 
 test('chargement : adresse posée, rechargée au même instant après une nouvelle session, erreur renvoyée', () => {
@@ -300,7 +300,7 @@ test('chargement : adresse posée, rechargée au même instant après une nouvel
   page.video.error = { code: 4 }
   page.fire('error')
   page.step(200)
-  assert.equal(page.sent[page.sent.length - 1].error, 'media:4')
+  assert.equal(page.sent.at(-1).error, 'media:4')
   page.video.readyState = 4
   page.video.error = null
   page.video.currentTime = 21
@@ -313,7 +313,7 @@ test('chargement : adresse posée, rechargée au même instant après une nouvel
   assert.equal(page.video.currentTime, 21)
   assert.equal(page.video.paused, false)
   page.step(200)
-  assert.equal(page.sent[page.sent.length - 1].error, null)
+  assert.equal(page.sent.at(-1).error, null)
   page.send({ type: 'load', src: '' })
   assert.equal(page.video.loads, 2)
 })

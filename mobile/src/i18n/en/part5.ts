@@ -251,7 +251,6 @@ const EN: Record<string, string> = {
   "TikTok, Instagram, YouTube, groupes": "TikTok, Instagram, YouTube, groups",
   "Équipe, invitations, accès": "Team, invitations, access",
   "Notifications, apparence, langue, sécurité": "Notifications, appearance, language, security",
-  "Commentaires, {n} non lus": "Comments, {n} unread",
   "Nouvelles permissions disponibles : reconnectez le compte pour lire et répondre aux commentaires et messages depuis Chapote.": "New permissions available: reconnect the account to read and reply to comments and messages from Chapote.",
   "Activer commentaires et messages": "Enable comments and messages",
   "Actualiser {nom}": "Refresh {nom}",
@@ -277,7 +276,7 @@ const EN: Record<string, string> = {
   "Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.": "Google can now give Chapote access to this channel’s comments. Reconnect it and accept the new permission: nothing else changes.",
   "YouTube : nouvelle permission": "YouTube: new permission",
   "commentaires depuis Chapote": "comments from Chapote",
-  // Commentaires → Mot-clé (réponses automatiques) et permission « mots-clés » du partage
+  // Mots‑clés de Community Manager (réponses automatiques) et permission « mots-clés » du partage
   "Les réponses par mot-clé concernent Instagram.": "Keyword replies are for Instagram.",
   "Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé, puis une réponse publique sous son commentaire. Une seule fois par personne.": "When someone writes one of the words in a comment, they get your message privately, then a public reply under their comment. Once per person.",
   "Ajouter un mot-clé": "Add a keyword",
@@ -330,7 +329,7 @@ const EN: Record<string, string> = {
   "Historique": "History",
   "Peut modifier les mots-clés": "Can edit keywords",
   "inclus en Admin": "included with Admin",
-  "Réponses automatiques de l’onglet Commentaires → Mot-clé, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.": "Automatic replies from Comments → Keyword, on these accounts. Without this box, the person sees them but cannot change them.",
+  "Réponses automatiques de l’onglet Mots‑clés de Community Manager, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.": "Automatic replies from the Keywords tab of Community Manager, on these accounts. Without this box, the person sees them but cannot change them.",
   "{email} peut modifier les mots-clés.": "{email} can edit keywords.",
   "{email} ne peut plus modifier les mots-clés.": "{email} can no longer edit keywords.",
   "Peut modifier les mots-clés de « {group} ».": "Can edit the keywords of “{group}”.",

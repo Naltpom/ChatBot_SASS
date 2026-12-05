@@ -40,7 +40,7 @@ export function ManualSheet({ visible, job, onClose, onJob }: ProjectSheetProps)
     if (!visible) return
     setPick([null, null]); setTitle(''); setErr('')
     if (!segs) load()
-  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- load et segs lus à l'ouverture : choix remis à zéro à chaque ouverture, transcription chargée une fois
 
   const hi = b ?? a
   const span = segs ? segmentSpan(segs, a, hi) : null

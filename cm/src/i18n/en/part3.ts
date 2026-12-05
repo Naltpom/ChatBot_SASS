@@ -457,7 +457,7 @@ const EN: Record<string, string> = {
   // Commentaires → Mot-clé : réponses automatiques
   'Peut modifier les mots-clés': 'Can edit keywords',
   'inclus en Admin': 'included with Admin',
-  'Réponses automatiques de l’onglet Commentaires → Mot-clé, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.': 'Automatic replies from Comments → Keyword, on these accounts. Without this box, the person sees them but cannot change them.',
+  'Réponses automatiques de l’onglet Mots‑clés de Community Manager, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.': 'Automatic replies from the Keywords tab of Community Manager, on these accounts. Without this box, the person sees them but cannot change them.',
   '{email} peut modifier les mots-clés.': '{email} can edit keywords.',
   '{email} ne peut plus modifier les mots-clés.': '{email} can no longer edit keywords.',
   'Peut modifier les mots-clés de « {group} ».': 'Can edit the keywords of “{group}”.',

@@ -31,7 +31,6 @@ import { useNoAccount } from '../features/steps'
 import { driveAlert, myDrawer } from '../core/spaces.ts'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
-import { PageTitle } from '../ui/ScopeBar'
 import { LegalBanner } from '../features/LegalBanner'
 import { useLaunchWatch } from '../features/apps/prefs'
 import { APPS } from '../core/apps.ts'
@@ -150,7 +149,6 @@ function Gate() {
         <Stack.Screen name="asset/[id]" options={{ title: t('Vidéo de la bibliothèque') }} />
         <Stack.Screen name="accounts" options={{ title: t('Mes réseaux') }} />
         <Stack.Screen name="people" options={{ title: t('Partage') }} />
-        <Stack.Screen name="drafts" options={{ title: t('Brouillons'), headerTitle: ({ children }) => <PageTitle title={children} scoped /> }} />
         <Stack.Screen name="videos" options={{ title: t('Vidéos') }} />
         <Stack.Screen name="settings/index" options={{ title: t('Réglages') }} />
         <Stack.Screen name="settings/preferences" options={{ title: t('Préférences') }} />
@@ -159,7 +157,9 @@ function Gate() {
         <Stack.Screen name="settings/help" options={{ title: t('Aide et avis') }} />
         <Stack.Screen name="settings/apps" options={{ title: t('Apps') }} />
         <Stack.Screen name="portal" options={{ title: '' }} />
-        <Stack.Screen name="chain" options={{ title: APPS.chain.name }} />
+        <Stack.Screen name="chain/index" options={{ title: APPS.chain.name }} />
+        <Stack.Screen name="chain/[id]" options={{ title: t('Automatisation') }} />
+        <Stack.Screen name="chain/edit" options={{ title: t('Automatisation') }} />
         <Stack.Screen name="assistant-settings" options={{ title: t('Assistant IA') }} />
         <Stack.Screen name="activity" options={{ title: t('Activité') }} />
         <Stack.Screen name="account" options={{ title: t('Mon compte') }} />

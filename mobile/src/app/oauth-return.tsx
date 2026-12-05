@@ -23,7 +23,7 @@ const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
 /** Contenu du state (JWT signé par le serveur : lu ici seulement pour savoir à qui il appartient). */
 function stateClaims(state: string): { sub?: string; app?: string } {
   try {
-    const b64 = state.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const b64 = state.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')
     return JSON.parse(globalThis.atob(b64 + '==='.slice((b64.length + 3) % 4)))
   } catch { return {} }
 }
@@ -83,11 +83,11 @@ export default function OAuthReturn() {
       .catch(e => {
         failed()
         if (p !== 'drive') connexionEchec(p, e)
-        const ae = e as ApiError & { data?: any }
+        const ae = e as ApiError
         setErr(ae.message || t('Connexion impossible'))
         if (ae.data?.code === 'account_taken' && ae.data.claim_token) setClaim(ae.data.claim_token)
       })
-  }, [me]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [me]) // eslint-disable-line react-hooks/exhaustive-deps -- q, p et les fonctions lus dès que la personne est connue : once limite le traitement du retour d'autorisation à une fois
 
   // Compte déjà géré par quelqu'un d'autre : une demande, pas une reprise immédiate.
   const [asked, setAsked] = useState<string | null>(null)

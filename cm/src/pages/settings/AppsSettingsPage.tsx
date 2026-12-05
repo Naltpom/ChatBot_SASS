@@ -1,5 +1,5 @@
 // Réglages → Apps : l'app ouverte au lancement et le portail des nouvelles apps, enregistrés sur le compte (les mêmes
-// dans l'app mobile). Rubrique présente seulement avec le lanceur (au moins 2 espaces).
+// dans l'app mobile). Rubrique présente seulement avec le lanceur (au moins 2 apps).
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { APPS, launcherApps, showLauncher, type AppId, type AppsOpen, type AppsPrefs } from '../../core/apps.ts'

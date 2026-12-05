@@ -1,16 +1,21 @@
 // Notifications : la cloche (centre de notifications), les notifications du navigateur (Web Push) et les réglages
 // d'une personne (les mêmes sur tous ses appareils). Contrats : api/src/routers/cm_notifications.py.
 import { call, type Platform } from '../api'
+import type { NotifLink, NotifState } from '../core/notifications'
 
 // ---- Cloche
 /** `kind` : ligne de la cloche (stable, lu par les apps déjà installées) ; le type exact est dans `data.pref`. */
 export type NotifKind = 'published' | 'failed' | 'draft' | 'manual' | 'comments' | 'messages' | 'storage' | 'reconnect'
-  | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup' | 'protocut'
+  | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup' | 'protocut' | 'chain' | 'keyword_blocked'
 export interface Notif {
   id: number; kind: NotifKind; title: string; body: string | null; read: boolean; created_at: string
   /** Type coupé partout pour ce compte : reste dans l'historique, ne compte pas dans la pastille. */
   muted?: boolean
-  data: { link?: string; platform?: Platform; post_id?: number; comment_id?: number; account_id?: number; type?: string; pref?: string }
+  state?: NotifState
+  closed_at?: string | null
+  /** `links` : brut du serveur, à lire par `notifLinks` (filtre des adresses). */
+  data: { link?: string; platform?: Platform; post_id?: number; comment_id?: number; account_id?: number; type?: string; pref?: string
+    links?: Pick<NotifLink, 'label' | 'url'>[] }
 }
 export const getNotifications = () => call<{ items: Notif[]; unread: number }>('/api/cm/notifications')
 /** Sans `ids` : toutes. */

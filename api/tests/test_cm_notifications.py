@@ -1,5 +1,6 @@
 """cm.chapote.fr — cloche du site (cm_notifications) et notifications du navigateur (Web Push).
 Vraie base jetable (`real_db`). Aucun appel réseau : l'envoi Web Push est simulé."""
+import asyncio
 import base64
 import json
 import secrets
@@ -10,10 +11,11 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import CmComment, CmPost, CmTarget, CmVideo
+from src.models.cm import CmComment, CmPost, CmProfile, CmTarget, CmVideo
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.services import cm_push, web_push
@@ -414,3 +416,109 @@ async def test_new_instagram_permissions_notified_once(pg_session, cmenv, monkey
     assert [r.kind for r in rows] == ["reconnect"]
     assert rows[0].data["link"].startswith("/comptes?reconnect=instagram:")    # la page ouvre la fenêtre du compte
     assert await cm_push.collect(db) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_group_key_one_open_row_per_person_and_close_for_everyone(pg_session, cmenv):
+    """Une clé de groupe : une seule ligne ouverte par personne ; fermée pour tous, hors pastille ; une nouvelle
+    émission après fermeture rouvre une ligne."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    b = await _user(db, "b@t.dev")
+    db.add(CmNotification(user_id=a.id, kind="published", title="sans clé", created_at=utcnow()))
+    await db.commit()
+    key, other = "keyword_blocked:post:1:missing", "keyword_blocked:post:2:refused"
+
+    a_id = a.id
+
+    async def emit(user_id, group_key):
+        await cm_push.notify_person(db, user_id, "keyword_blocked", title="SHEET", body="Lien manquant",
+                                    data={"platform": "instagram", "account_id": 9}, group_key=group_key)
+    for user_id in (a_id, b.id, a_id):
+        await emit(user_id, key)
+    await emit(a_id, other)
+    rows = (await db.execute(select(CmNotification).where(CmNotification.group_key == key))).scalars().all()
+    assert sorted(r.user_id for r in rows) == sorted([a_id, b.id])
+    async with Client(db) as c:
+        r = (await c.as_(a).get("/api/cm/notifications")).json()
+        assert r["unread"] == 3 and {x["state"] for x in r["items"]} == {"open"}
+        assert all(x["closed_at"] is None for x in r["items"])
+
+        assert await cm_push.close_group(db, key, "resolved") == 2
+        await db.commit()
+        r = (await c.as_(a).get("/api/cm/notifications")).json()
+        by_title = {(x["title"], x["state"]): x for x in r["items"]}
+        assert r["unread"] == 2 and set(by_title) == {("SHEET", "resolved"), ("SHEET", "open"), ("sans clé", "open")}
+        closed_at = by_title[("SHEET", "resolved")]["closed_at"]
+        assert closed_at.endswith("Z") and by_title[("SHEET", "open")]["closed_at"] is None
+        assert (await c.as_(b).get("/api/cm/notifications")).json()["unread"] == 0
+
+        assert await cm_push.close_group(db, key, "resolved") == 0
+        assert await cm_push.close_group(db, key, "expired") == 0
+        await db.commit()
+        r = (await c.as_(a).get("/api/cm/notifications")).json()
+        assert next(x for x in r["items"] if x["state"] == "resolved")["closed_at"] == closed_at
+
+        assert await cm_push.close_group(db, other, "expired") == 1
+        await db.commit()
+        for bad_state in ("done", "open", None):
+            with pytest.raises(ValueError):
+                await cm_push.close_group(db, other, bad_state)
+        for empty in ("", None):
+            with pytest.raises(ValueError):
+                await cm_push.close_group(db, empty, "resolved")
+        # Pastille par balayage (une personne qui a coupé un type) : les lignes fermées n'y comptent pas non plus.
+        db.add(CmProfile(user_id=a_id, notif_prefs={"published": {"phone": False}}))
+        await db.commit()
+        r = (await c.as_(a).get("/api/cm/notifications")).json()
+        assert r["unread"] == 1 and sorted(x["state"] for x in r["items"]) == ["expired", "open", "resolved"]
+
+    db.expire_all()
+    keyless = (await db.execute(select(CmNotification).where(CmNotification.group_key.is_(None)))).scalar_one()
+    assert keyless.closed_at is None and keyless.closed_state is None
+    await emit(a_id, key)
+    db.expire_all()
+    mine = (await db.execute(select(CmNotification).where(CmNotification.group_key == key,
+                                                          CmNotification.user_id == a_id))).scalars().all()
+    assert sorted(r.closed_state or "open" for r in mine) == ["open", "resolved"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_group_key_simultaneous_emissions_one_open_row(pg_session, pg_engine, cmenv, monkeypatch):
+    """Deux émissions simultanées de la même clé pour la même personne, sur deux connexions : une ligne ouverte,
+    un seul push."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    db.add(CmMobileDevice(user_id=a.id, token_hash=secrets.token_hex(32), push_token="ExponentPushToken[cccccccccccc]"))
+    await db.commit()
+    a_id, key = a.id, "keyword_blocked:post:7:missing"
+    pushes: list[dict] = []
+
+    def handler(request):
+        batch = json.loads(request.content)
+        pushes.extend(batch)
+        return httpx.Response(200, json={"data": [{"status": "ok"} for _ in batch]})
+    monkeypatch.setattr(cm_push, "_transport", httpx.MockTransport(handler))
+
+    # Pause après la lecture des groupes ouverts : sans verrou, les deux émissions liraient avant toute écriture.
+    read = cm_push._Fanout._open_groups
+
+    async def slow_read(self, uids):
+        found = await read(self, uids)
+        await asyncio.sleep(0.3)
+        return found
+    monkeypatch.setattr(cm_push._Fanout, "_open_groups", slow_read)
+
+    Session = async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def emit():
+        async with Session() as s:
+            return await cm_push.notify_person(s, a_id, "keyword_blocked", title="SHEET", body="Lien manquant",
+                                               data={"platform": "instagram", "account_id": 9}, group_key=key)
+    sent = await asyncio.gather(emit(), emit())
+    rows = (await db.execute(select(CmNotification).where(CmNotification.user_id == a_id,
+                                                          CmNotification.group_key == key))).scalars().all()
+    assert len(rows) == 1 and rows[0].closed_at is None
+    assert sorted(sent) == [0, 1] and len(pushes) == 1

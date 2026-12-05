@@ -7,7 +7,7 @@ export const nativeGoogleAvailable = Constants.executionEnvironment !== Executio
 
 /** Jeton d'identité Google (audience : Client ID web du site, déjà accepté par /api/auth/google), ou null si annulé. */
 export async function googleIdToken(): Promise<string | null> {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- module absent d'Expo Go : chargé seulement à l'appel, un import statique planterait au chargement
   const { GoogleSignin, isSuccessResponse } = require('@react-native-google-signin/google-signin') as typeof import('@react-native-google-signin/google-signin')
   GoogleSignin.configure({ webClientId: extra.googleWebClientId, iosClientId: extra.googleIosClientId })
   await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true })

@@ -5,14 +5,14 @@ import { t } from '../../lib/i18n'
 import { STEPS } from '../../lib/onboarding'
 import { StepHeader, StickyFooter, useOwnAccounts } from '../../features/steps'
 import { StepProgress } from '../../ui/Progress'
-import { Button, Card, H1, Icon, PlatformLogo, Row, Screen, Txt } from '../../ui/kit'
+import { Button, Card, H1, Icon, PlatformLogo, Row, Screen, Txt, type IconName } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 
 export default function FirstVideo() {
   const router = useRouter()
   const { c } = useTheme()
   const own = useOwnAccounts()
-  const steps: [string, string][] = [
+  const steps: [IconName, string][] = [
     ['upload', t('Choisissez une vidéo dans votre galerie (ou votre Bibliothèque Drive).')],
     ['edit', t('Écrivez la légende une fois : elle part sur chaque compte.')],
     ['clock', t('Choisissez l’heure. Chapote publie, même téléphone éteint.')],
@@ -34,7 +34,7 @@ export default function FirstVideo() {
         {steps.map(([icon, text], i) => (
           <Row key={i} gap={space.md} style={{ alignItems: 'flex-start' }}>
             <View style={{ width: 32, height: 32, borderRadius: radius.md, backgroundColor: c.infoBg, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name={icon as any} size={18} color={c.primary} />
+              <Icon name={icon} size={18} color={c.primary} />
             </View>
             <Txt style={{ flex: 1, paddingTop: 5 }}>{text}</Txt>
           </Row>

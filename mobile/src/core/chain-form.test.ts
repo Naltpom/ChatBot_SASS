@@ -1,0 +1,213 @@
+// FICHIER COPIÉ depuis shared/cm-core/chain-form.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { hasToFill, type Brick, type Catalog, type Definition, type ParamSchema } from './chain.ts'
+import {
+  CHAIN_FORM_TEXTS, blockPaths, blockVariables, compatibleVars, fieldErrorText, fieldsOf, isVariable, newBlock, paramsToSend,
+  parseJson, ruleVariables, slotsOf, splitDuration, validateParams, varTypeLabel, type Variable,
+} from './chain-form.ts'
+import type { Translate } from './planning-actions.ts'
+
+const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
+const CHOICES: Catalog['choices'] = { accounts: [{ value: 12, label: '@ghosthands.music' }, { value: 13, label: '@kiwi' }] }
+
+const SCHEMA: ParamSchema = {
+  type: 'object',
+  required: ['title', 'count'],
+  properties: {
+    title: { type: 'string', maxLength: 5, title: 'Titre' },
+    ratio: { type: 'number', minimum: 0, maximum: 1 },
+    count: { type: 'integer', minimum: 1, default: 2 },
+    on: { type: 'boolean', default: true },
+    mode: { type: 'string', enum: ['a', 'b'] },
+    tags: { type: 'array', items: { type: 'string' } },
+    account: { type: 'integer', 'x-source': 'accounts' },
+    accounts: { type: 'array', items: { type: 'integer' }, 'x-source': 'accounts' },
+    at: { type: 'string', format: 'date-time' },
+    delay: { type: 'integer', format: 'duration', maximum: 86400 },
+    extra: { type: 'object', properties: { a: { type: 'string' } } },
+    weird: { type: 'tuple' },
+  },
+}
+const fields = (params: Record<string, unknown> = {}) => fieldsOf(SCHEMA, params, CHOICES)
+const errors = (params: Record<string, unknown>, vars: Variable[] = [], activating = false) =>
+  validateParams(SCHEMA, params, { choices: CHOICES, vars, activating }).map(e => `${e.name}:${e.code}`)
+
+test('chaque mot-clé du sous-ensemble devient un champ', () => {
+  const byName = Object.fromEntries(fields().map(f => [f.name, f]))
+  assert.deepEqual(Object.values(byName).map(f => [f.name, f.kind, f.multiple]), [
+    ['title', 'text', false], ['ratio', 'number', false], ['count', 'integer', false], ['on', 'boolean', false],
+    ['mode', 'enum', false], ['tags', 'list', true], ['account', 'choice', false], ['accounts', 'choice', true],
+    ['at', 'date', false], ['delay', 'duration', false], ['extra', 'json', false], ['weird', 'json', false],
+  ])
+  assert.equal(byName.title.label, 'Titre')
+  assert.equal(byName.ratio.label, 'ratio')
+  assert.deepEqual([byName.title.required, byName.ratio.required], [true, false])
+  assert.deepEqual(byName.mode.options.map(o => o.value), ['a', 'b'])
+  assert.deepEqual(byName.accounts.options, CHOICES.accounts)
+  assert.equal(byName.tags.itemKind, 'text')
+  assert.deepEqual(newBlock({ key: 'x.y.z', version: 3, params: SCHEMA } as Brick), { key: 'x.y.z', version: 3, params: { count: 2, on: true } })
+})
+
+test('validation : type, enum, bornes, longueur, obligatoire, choix, date, durée, liste', () => {
+  assert.deepEqual(errors({ title: 'abc', count: 2 }), [])
+  assert.deepEqual(errors({}), ['title:required', 'count:required'])
+  assert.deepEqual(errors({ title: 'abcdef', count: 0, ratio: 2, on: 'oui', mode: 'c' }),
+    ['title:max_length', 'ratio:maximum', 'count:minimum', 'on:type', 'mode:enum'])
+  assert.deepEqual(errors({ title: 'a', count: 1.5, tags: ['x', 3], account: 99, accounts: [12, 13] }),
+    ['count:type', 'tags:type', 'account:enum'])
+  assert.deepEqual(errors({ title: 'a', count: 1, at: 'demain', delay: -60 }), ['at:type', 'delay:type'])
+  assert.deepEqual(errors({ title: 'a', count: 1, at: '2026-12-05T10:00:00Z', delay: 172800 }), ['delay:maximum'])
+  assert.deepEqual(errors({ title: 'a', count: 1, extra: { a: 1 }, weird: [1, 2] }), [])
+  assert.equal(fieldErrorText({ name: 'count', code: 'minimum', params: { min: 1 } }, t), 'Au moins 1.')
+})
+
+test('type inconnu : champ JSON, texte relu', () => {
+  assert.equal(fieldsOf({ type: 'object', properties: { x: { type: 'array', items: { type: 'array' } } } }, {}, {})[0].kind, 'json')
+  assert.equal(fieldsOf({ type: 'object', properties: { x: { type: 'string', format: 'email' } } }, {}, {})[0].kind, 'json')
+  assert.deepEqual(parseJson('{"a": 1}'), { value: { a: 1 } })
+  assert.deepEqual(parseJson('{a'), { error: 'json' })
+})
+
+test('variables : number refusé dans un champ account, inconnue refusée, texte libre', () => {
+  const vars: Variable[] = [
+    { name: 'trigger.video.views', type: 'number' }, { name: 'trigger.target.account', type: 'account' },
+    { name: 'trigger.post.title', type: 'text' }, { name: 'trigger.post.id', type: 'post' },
+  ]
+  const base = { title: 'a', count: 1 }
+  assert.deepEqual(errors({ ...base, account: '{{trigger.video.views}}' }, vars), ['account:variable_type'])
+  assert.deepEqual(errors({ ...base, account: '{{ trigger.target.account }}' }, vars), [])
+  assert.deepEqual(errors({ ...base, accounts: '{{trigger.target.account}}' }, vars), [])
+  assert.deepEqual(errors({ ...base, account: '{{trigger.nope}}' }, vars), ['account:unknown_variable'])
+  assert.deepEqual(errors({ ...base, title: 'Vu {{trigger.video.views}} fois' }, vars), [])
+  assert.deepEqual(errors({ ...base, title: '{{trigger.post.id}} !' }, vars), ['title:variable_type'])
+  assert.deepEqual(errors({ ...base, count: '{{trigger.video.views}}0' }, vars), ['count:type'])
+  const account = fields().find(f => f.name === 'account') ?? assert.fail('account')
+  assert.deepEqual(compatibleVars(account, vars).map(v => v.name), ['trigger.target.account'])
+  const count = fields().find(f => f.name === 'count') ?? assert.fail('count')
+  assert.deepEqual(compatibleVars(count, [...vars, { name: 'x', type: 'integer' }]).map(v => v.name), ['x'])
+})
+
+test('x-show-if : champ caché ni validé ni envoyé, en cascade', () => {
+  const s: ParamSchema = {
+    type: 'object',
+    required: ['minutes'],
+    properties: {
+      when: { type: 'string', enum: ['next_free', 'delay'] },
+      minutes: { type: 'integer', 'x-show-if': { when: 'delay' } },
+      note: { type: 'string', 'x-show-if': { minutes: [30, 60] } },
+    },
+  }
+  const opts = { choices: {}, vars: [] }
+  assert.deepEqual(fieldsOf(s, { when: 'next_free' }, {}).map(f => f.name), ['when'])
+  assert.deepEqual(validateParams(s, { when: 'next_free' }, opts), [])
+  assert.deepEqual(validateParams(s, { when: 'delay' }, opts).map(e => e.code), ['required'])
+  assert.deepEqual(fieldsOf(s, { when: 'delay', minutes: 30 }, {}).map(f => f.name), ['when', 'minutes', 'note'])
+  assert.deepEqual(paramsToSend(s, { when: 'next_free', minutes: 30, note: 'x', other: 1 }), { when: 'next_free' })
+})
+
+test('x-kinds : les natures suivent la plateforme choisie', () => {
+  const s: ParamSchema = {
+    type: 'object',
+    properties: {
+      platform: { type: 'string', enum: ['instagram', 'threads'], 'x-kinds': { instagram: ['video', 'story'], threads: ['text'] } },
+      kind: { type: 'string', enum: ['video', 'text', 'story'] },
+    },
+  }
+  const kind = (platform?: string) => fieldsOf(s, { platform }, {})[1].options.map(o => o.value)
+  assert.deepEqual(kind('threads'), ['text'])
+  assert.deepEqual(kind('instagram'), ['video', 'story'])
+  assert.deepEqual(kind(), ['video', 'text', 'story'])
+  assert.deepEqual(fieldsOf(s, {}, {})[0].options.map(o => o.label), ['Instagram', 'Threads'])
+  assert.deepEqual(fieldsOf(s, {}, {})[0].varTypes, ['platform', 'text'])
+})
+
+test('x-labels : texte des choix d’une énumération, filtrée ou en liste, repli sur la valeur', () => {
+  const s: ParamSchema = {
+    type: 'object',
+    properties: {
+      platform: { type: 'string', enum: ['instagram', 'threads'], 'x-kinds': { instagram: ['video', 'story'], threads: ['text'] } },
+      kind: { type: 'string', enum: ['video', 'text', 'story'], title: 'Format', 'x-labels': ['vidéo', 'texte', 'story'] },
+      days: { type: 'array', items: { type: 'string', enum: ['mon', 'tue'], 'x-labels': ['lundi', 'mardi'] } },
+      op: { type: 'string', enum: ['=', '>='], 'x-labels': ['='] },
+    },
+  }
+  const byName = (params: Record<string, unknown>) => Object.fromEntries(fieldsOf(s, params, {}).map(f => [f.name, f]))
+  assert.equal(byName({}).kind.label, 'Format')
+  assert.deepEqual(byName({ platform: 'instagram' }).kind.options, [{ value: 'video', label: 'vidéo' }, { value: 'story', label: 'story' }])
+  assert.deepEqual(byName({}).days.options.map(o => o.label), ['lundi', 'mardi'])
+  assert.deepEqual(byName({}).op.options.map(o => o.label), ['=', '>='])
+})
+
+test('x-fill : permis à l’enregistrement, obligatoire avant activation', () => {
+  const params = { title: 'a', count: 1, accounts: { 'x-fill': true } }
+  assert.equal(fields(params).find(f => f.name === 'accounts')?.toFill, true)
+  assert.deepEqual(errors(params), [])
+  assert.deepEqual(errors(params, [], true), ['accounts:to_fill'])
+  const def: Definition = { trigger: { key: 'a.b.c', version: 1, params: {} }, conditions: [], steps: [{ key: 'd.e.f', version: 1, params: params }] }
+  assert.equal(hasToFill(def), true)
+  assert.equal(hasToFill({ ...def, steps: [] }), false)
+})
+
+test('variables offertes : déclencheur puis étapes précédentes, numérotées à partir de 1', () => {
+  const catalog: Catalog = {
+    bricks: [
+      { key: 'a.b.c', kind: 'trigger', version: 1, provider: 'a', label: '', summary: '', params: { type: 'object' }, outputs: { 'video.views': 'number' } },
+      { key: 'd.e.f', kind: 'action', version: 1, provider: 'd', label: '', summary: '', params: { type: 'object' }, outputs: { post_id: 'post' } },
+    ],
+    templates: [],
+    choices: {},
+  }
+  const step = { key: 'd.e.f', version: 1, params: {} }
+  const def: Definition = { trigger: { key: 'a.b.c', version: 1, params: {} }, conditions: [], steps: [step, step, step] }
+  assert.deepEqual(ruleVariables(def, catalog, 2).map(v => v.name), ['trigger.video.views', 'steps.1.post_id', 'steps.2.post_id'])
+})
+
+test('variables d’un bloc : sous-étapes d’une boucle ou d’un « si » avec les sorties de leur bloc', () => {
+  const brick = (key: string, kind: Brick['kind'], outputs: Record<string, string>): Brick =>
+    ({ key, kind, version: 1, provider: 'x', label: '', summary: '', params: { type: 'object' }, outputs })
+  const catalog: Catalog = {
+    bricks: [
+      brick('a.b.c', 'trigger', { video: 'video' }), brick('d.e.f', 'action', { post: 'post' }),
+      brick('chain.flow.for_each', 'action', { item: 'json', index: 'integer' }), brick('chain.flow.if', 'action', { result: 'bool' }),
+    ],
+    templates: [],
+    choices: {},
+  }
+  const leaf = { key: 'd.e.f', version: 1, params: {} }
+  const def: Definition = {
+    trigger: { key: 'a.b.c', version: 1, params: {} },
+    conditions: [],
+    steps: [
+      leaf,
+      { key: 'chain.flow.for_each', version: 1, params: {}, steps: [{ ...leaf, then: [leaf] }] },
+      { key: 'chain.flow.if', version: 1, params: {}, then: [leaf], else: [] },
+    ],
+  }
+  const names = (path: (string | number)[]) => blockVariables(def, catalog, path).map(v => v.name)
+  assert.deepEqual(names(['trigger']), [])
+  assert.deepEqual(names(['conditions', 0, 'not']), ['trigger.video'])
+  assert.deepEqual(names(['steps', 1]), ['trigger.video', 'steps.1.post'])
+  assert.deepEqual(names(['steps', 1, 'steps', 0]), ['trigger.video', 'steps.1.post', 'steps.2.item', 'steps.2.index'])
+  assert.deepEqual(names(['steps', 1, 'steps', 0, 'then', 0]), names(['steps', 1, 'steps', 0]))
+  assert.deepEqual(names(['steps', 2, 'then', 0]), ['trigger.video', 'steps.1.post', 'steps.2.item', 'steps.2.index', 'steps.3.result'])
+  assert.deepEqual(blockPaths(def).map(p => p.path.join('.')), [
+    'trigger', 'steps.0', 'steps.1', 'steps.1.steps.0', 'steps.1.steps.0.then.0', 'steps.2', 'steps.2.then.0',
+  ])
+  assert.deepEqual(slotsOf(def.steps[2]), ['then', 'else'])
+  assert.deepEqual(slotsOf({ key: 'chain.flow.for_each', version: 1, params: {} }), ['steps'])
+  assert.deepEqual(slotsOf(leaf), [])
+})
+
+test('variable : valeur entière reconnue, type lisible', () => {
+  assert.deepEqual([isVariable('{{ trigger.video }}'), isVariable('vu {{trigger.video}}'), isVariable(3)], [true, false, false])
+  assert.equal(varTypeLabel({ name: 'steps.1.post', type: 'post' }, t), 'publication')
+  assert.equal(varTypeLabel({ name: 'x', type: 'inconnu' }, t), 'données')
+})
+
+test('durée découpée et textes à traduire', () => {
+  assert.deepEqual(splitDuration(7200), { n: 2, unit: 3600 })
+  assert.deepEqual(splitDuration(90 * 60), { n: 90, unit: 60 })
+  assert.deepEqual(splitDuration(0), { n: 0, unit: 60 })
+  assert.equal(new Set(CHAIN_FORM_TEXTS).size, CHAIN_FORM_TEXTS.length)
+})

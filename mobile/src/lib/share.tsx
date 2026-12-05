@@ -9,7 +9,7 @@ interface ShareCtx { file: SharedFile | null; reset: () => void }
 const Ctx = createContext<ShareCtx>({ file: null, reset: () => {} })
 export const shareAvailable = Constants.executionEnvironment !== ExecutionEnvironment.StoreClient
 
-function Inner({ children, mod }: { children: ReactNode; mod: any }) {
+function Inner({ children, mod }: { children: ReactNode; mod: typeof import('expo-share-intent') }) {
   const { shareIntent, resetShareIntent } = mod.useShareIntentContext()
   const files = (shareIntent?.files || []) as SharedFile[]
   const file = files.find(f => (f.mimeType || '').startsWith('video/')) || null
@@ -20,7 +20,7 @@ function Inner({ children, mod }: { children: ReactNode; mod: any }) {
 
 export function ShareProvider({ children }: { children: ReactNode }) {
   if (!shareAvailable) return <>{children}</>
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- expo-share-intent absent d'Expo Go : chargé seulement quand shareAvailable le permet, un import statique planterait au chargement
   const mod = require('expo-share-intent')
   return <mod.ShareIntentProvider options={{ resetOnBackground: false }}><Inner mod={mod}>{children}</Inner></mod.ShareIntentProvider>
 }

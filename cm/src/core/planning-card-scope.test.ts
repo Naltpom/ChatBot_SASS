@@ -9,7 +9,7 @@ import {
   subjectFromItems, withPost, type ActionTarget, type Translate,
 } from './planning-actions.ts'
 
-const t: Translate = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
+const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 const editor = { canEdit: true }
 const tg = (id: number, platform: string, status: string, post_id = 123, account_id = id): ActionTarget =>
   ({ id, platform, account_id, account_name: `Compte ${id}`, status, post_id })

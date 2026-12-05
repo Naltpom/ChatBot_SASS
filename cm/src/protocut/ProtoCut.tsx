@@ -19,7 +19,7 @@ import '../pages/settings/notifications.css'   // interrupteur .nt-switch
 
 type Tab = 'nouveau' | 'projets' | 'reglages'
 
-const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
+const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 
 export default function ProtoCut() {
   const [params, setParams] = useSearchParams()
@@ -210,14 +210,13 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
     if (!opts) return
     setErr('')
     try {
-      let job
       let uploadId: string | undefined
       if (file) {
         abort.current = new AbortController()
         setSending(0)
         uploadId = await run(() => api.upload(file, (d, t) => setSending(d / t), abort.current!.signal, setWaiting))
       } else setSending(1)
-      job = pick.kind === 'file'
+      const job = pick.kind === 'file'
         ? await run(() => api.createJob({ ...opts, upload_id: uploadId }))
         : await run(() => api.createJob({ ...opts, url: source?.url || pick.url, source: source || undefined, cost_ids: costIds, upload_id: uploadId }))
       nav(`/admin/proto-cut/${job.id}`)
@@ -283,7 +282,7 @@ function JobsTab() {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null)
   const [err, setErr] = useState('')
   const load = () => run(api.listJobs).then(r => setJobs(r.items)).catch(e => setErr(errorText(e)))
-  useEffect(() => { load() }, [run]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [run]) // eslint-disable-line react-hooks/exhaustive-deps -- load, recréée à chaque rendu, ne lit que run, déjà dans le tableau
   usePoll(load, listPollActive(jobs), 3000)
   if (err) return <Msg kind="err">{err}</Msg>
   if (!jobs) return <Skeleton h={88} n={4} />

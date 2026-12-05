@@ -141,7 +141,7 @@ export function addableAccounts<A extends AccountPhotoLike>(accounts: A[], g: Pi
 
 /** Groupes dans lesquels je peux partager (j'en suis admin), les miens d'abord, puis par nom. */
 export function shareableGroups<G extends GroupPhotoLike>(groups: G[]): G[] {
-  const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  const fold = (s: string) => s.normalize('NFD').replaceAll(/[̀-ͯ]/g, '').toLowerCase()
   return groups.filter(g => g.can_share)
     .sort((x, y) => Number((x.org_id ?? null) !== null) - Number((y.org_id ?? null) !== null) || fold(x.name).localeCompare(fold(y.name)) || x.id - y.id)
 }

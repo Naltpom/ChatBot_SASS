@@ -4,9 +4,11 @@
 //   /partage?groupe=&personne=&invitation=&vue=  → /people?group=&person=&invitation=&view=
 //   /comptes?compte=<clé>                          → /account-sheet/<clé> ; ?reconnect= gardé ; /accounts d'avant
 //   /reglages/notifications?compte=<clé>           → /settings/notifications?account=<clé>
+//   /commentaires?vue=keyword                      → /keyword ; autre vue ou sans vue → /comments
 //   /reglages/securite#appareils                   → /settings/security?bloc=appareils
 //   /admin/proto-cut?onglet=projets                → /clip?onglet=projets ; /admin/proto-cut/<id> → /clip/<id>
 //   /podcasts/<id>?episode=<id>                    → /podcasts/<id>?episode=<id> ; /stats/podcasts → /podcasts/stats
+//   /chain/<id>                                    → /chain/<id> (journal de l'automatisation)
 
 import { ACCOUNT_KEY_RE } from '../core/platforms.ts'
 
@@ -18,7 +20,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/reglages\/preferences\/?$/, '/settings/preferences'], [/^\/reglages\/notifications\/?$/, '/settings/notifications'],
   [/^\/reglages\/securite\/?$/, '/settings/security'], [/^\/reglages\/aide\/?$/, '/settings/help'], [/^\/reglages\/stockage\/?$/, '/storage'],
   [/^\/quoi-de-neuf\/?$/, '/whats-new'], [/^\/admin\/proto-cut\/?$/, '/clip'],
-  [/^\/podcasts\/?$/, '/podcasts'], [/^\/stats\/podcasts\/?$/, '/podcasts/stats'],
+  [/^\/podcasts\/?$/, '/podcasts'], [/^\/stats\/podcasts\/?$/, '/podcasts/stats'], [/^\/chain\/?$/, '/chain'],
 ]
 
 /** Identifiant d'un projet Clip Maker (api/src/protocut/store.py : lettres, chiffres et tirets). */
@@ -36,14 +38,23 @@ const PARAMS: Record<string, Record<string, string>> = {
   '/settings/notifications': { compte: 'account' },
 }
 
+/** Un `%` mal formé (« %E0 », « % ») vaut null : la paire est ignorée au lieu de lever une URIError. */
+function decode(s: string): string | null {
+  try {
+    return decodeURIComponent(s.replaceAll('+', ' '))
+  } catch {
+    return null
+  }
+}
+
 function parseQuery(q: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const part of q.split('&')) {
     if (!part) continue
     const i = part.indexOf('=')
-    const k = decodeURIComponent((i < 0 ? part : part.slice(0, i)).replace(/\+/g, ' '))
-    const v = i < 0 ? '' : decodeURIComponent(part.slice(i + 1).replace(/\+/g, ' '))
-    if (k && !(k in out)) out[k] = v
+    const k = decode(i < 0 ? part : part.slice(0, i))
+    const v = i < 0 ? '' : decode(part.slice(i + 1))
+    if (k && v !== null && !(k in out)) out[k] = v
   }
   return out
 }
@@ -59,6 +70,8 @@ export function appPathFor(path: string): string | null {
   if (v) return `/video/${v[1]}`
   const job = /^\/admin\/proto-cut\/([^/]+)\/?$/.exec(p)
   if (job) return CLIP_JOB.test(job[1]) ? `/clip/${job[1]}` : null
+  const rule = /^\/chain\/([^/]+)\/?$/.exec(p)
+  if (rule) return /^[1-9]\d*$/.test(rule[1]) ? `/chain/${rule[1]}` : null
   const podcast = /^\/podcasts\/([^/]+)\/?$/.exec(p)
   if (podcast) {
     if (!/^\d+$/.test(podcast[1])) return null
@@ -67,6 +80,7 @@ export function appPathFor(path: string): string | null {
   const base = ROUTES.find(([re]) => re.test(p))?.[1] ?? null
   if (!base) return null
   if (base === '/accounts' && ACCOUNT_KEY.test(query.compte || '')) return `/account-sheet/${query.compte}`
+  if (base === '/comments' && query.vue === 'keyword') return '/keyword'
   if (base === '/settings/security' && hash === 'appareils') return '/settings/security?bloc=appareils'
   if (base === '/clip') return CLIP_TABS.has(query.onglet) ? `/clip?onglet=${query.onglet}` : '/clip'
   const names = PARAMS[base]
@@ -93,4 +107,40 @@ export function clipNotifPath(data: { job_id?: unknown; link?: unknown }): strin
   if (typeof id === 'string' && CLIP_JOB.test(id)) return `/clip/${id}`
   const linked = typeof data.link === 'string' && /^\/admin\/proto-cut([/?#]|$)/.test(data.link) ? appPathFor(data.link) : null
   return linked || '/clip'
+}
+
+/** Écran ouvert par une notification Chain Maker : le journal de sa règle (`rule_id`), sinon la page de son lien,
+ *  sinon la liste. */
+export function chainNotifPath(data: { rule_id?: unknown; link?: unknown }): string {
+  const id = data.rule_id
+  if (typeof id === 'number' && Number.isInteger(id) && id > 0) return `/chain/${id}`
+  if (typeof id === 'string' && /^[1-9]\d*$/.test(id)) return `/chain/${id}`
+  const linked = typeof data.link === 'string' && /^\/chain([/?#]|$)/.test(data.link) ? appPathFor(data.link) : null
+  return linked || '/chain'
+}
+
+/**
+ * Écran ouvert par une notification : la page de son `link` (chemin interne du site), sinon null. `//…` et `/\…` sont
+ * refusés : un navigateur les lit comme une adresse vers un autre site.
+ */
+export function notifLinkPath(data: unknown): string | null {
+  const raw = data && typeof data === 'object' ? (data as { link?: unknown }).link : undefined
+  if (typeof raw !== 'string') return null
+  const link = raw.trim()
+  if (/\s/.test(link) || !link.startsWith('/') || link[1] === '/' || link[1] === '\\') return null
+  return appPathFor(link)
+}
+
+/** Types d'une publication : leur publication ou leur vidéo est plus précise que leur lien (« /planning »). */
+const POST_KINDS: ReadonlySet<string> = new Set(['published', 'failed', 'draft', 'manual'])
+
+/**
+ * Écran d'une notification touchée hors des types qui ont leur propre écran : la page de son lien, sinon l'écran
+ * Mot-clé pour `keyword_blocked`, sinon null (l'appelant ouvre sa vidéo ou sa publication). Null pour un type de
+ * publication.
+ * `kind` : `kind` d'une ligne de la cloche ou `type` des données d'un push.
+ */
+export function notifTarget(kind: unknown, data: unknown): string | null {
+  if (typeof kind === 'string' && POST_KINDS.has(kind)) return null
+  return notifLinkPath(data) ?? (kind === 'keyword_blocked' ? '/keyword' : null)
 }

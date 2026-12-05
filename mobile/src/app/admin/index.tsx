@@ -9,6 +9,7 @@ import { PLATFORM_LABEL, type Platform } from '../../lib/api'
 import { locale, t } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { isSuperadmin } from '../../lib/api-comptes'
+import { openHref } from '../../lib/nav-logic'
 import { Button, Empty, Icon, Msg, Row, Screen, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { STORY_STATUSES, STORY_STATUS_LABEL, STORY_STATUS_TONE, storiesActive } from '../../features/admin/logic'
@@ -19,7 +20,7 @@ function Tile({ k, metric, unit, children }: { k: string; metric?: ReactNode; un
   const router = useRouter()
   const s = SECTIONS.find(x => x.key === k)!
   return (
-    <Pressable onPress={() => (s.web ? openOnSite(s.to) : router.push(s.to as never))} accessibilityRole="button" accessibilityLabel={t(s.label)}
+    <Pressable onPress={() => (s.web ? openOnSite(s.to) : openHref(router, s.to, false))} accessibilityRole="button" accessibilityLabel={t(s.label)}
       style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.lg,
         gap: space.sm, opacity: pressed ? 0.75 : 1 })}>
       <Row gap={space.md}>

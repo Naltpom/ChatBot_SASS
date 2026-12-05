@@ -1,5 +1,5 @@
 // Réglages › Apps (mêmes choix que sur le site, enregistrés sur le compte) : l'app ouverte au lancement et le
-// portail des nouvelles apps. Seulement à partir de 2 espaces ; sinon retour aux Réglages.
+// portail des nouvelles apps. Seulement à partir de deux apps ; sinon retour aux Réglages.
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
@@ -28,7 +28,7 @@ export default function AppsSettings() {
       return
     }
     reload().catch(() => {})
-  }, [ready, enabled]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, enabled]) // eslint-disable-line react-hooks/exhaustive-deps -- reload et router omis : relu ou quitté seulement quand ready ou enabled change
 
   const set = (patch: Partial<AppsPrefs>) => {
     setErr('')

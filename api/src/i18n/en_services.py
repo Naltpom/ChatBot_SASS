@@ -261,6 +261,15 @@ EN = {
     "(et {} autre)": "(and {} more)",
     "(et {} autres)": "(and {} more)",
 
+    # ---- cm_chain_runner.py et bricks/chain.py : notifications des automatisations
+    "Automatisation bloquée : « {} »": "Automation blocked: “{}”",
+    "Une brique de cette automatisation n'est plus disponible. Ouvrez-la pour la réactiver.":
+        "A block of this automation is no longer available. Open it to reactivate it.",
+    "Automatisation arrêtée : « {} »": "Automation stopped: “{}”",
+    "Elle a échoué plusieurs fois de suite. Ouvrez son journal pour voir ce qui s'est passé.":
+        "It failed several times in a row. Open its log to see what happened.",
+    "Automatisation « {} »": "Automation “{}”",
+
     # ---- tiktok_service.py (messages internes) et tiktok_jobs.py
     "Lien d'envoi TikTok expiré": "TikTok upload link expired",
     "Échec de l'envoi d'un segment vidéo": "Failed to upload a video chunk",

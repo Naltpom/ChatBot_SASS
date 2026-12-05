@@ -27,7 +27,7 @@ function Example({ x }: { x: RecipeExample }) {
     <View style={{ borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, padding: space.md, gap: space.sm }}>
       <Row gap={6} style={{ alignItems: 'flex-start' }}>
         <Icon name="folder" size={16} color={c.muted} />
-        <Txt small muted style={{ flex: 1 }}>{x.path.split('/').join(' / ')}</Txt>
+        <Txt small muted style={{ flex: 1 }}>{x.path.replaceAll('/', ' / ')}</Txt>
       </Row>
       <Txt small faint>{t('devient')}</Txt>
       {rows.map(([k, v]) => (
@@ -77,14 +77,14 @@ export function RecipeSheet({ s, visible, onClose, onSaved }: { s: Source; visib
       setAn(a); setRecipe(r); setTime(r.when.default_time); setExamples(a.examples); first.current = !s.recipe
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
-  useEffect(() => { if (visible && !an) analyze() }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (visible && !an) analyze() }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- analyze recréé à chaque rendu : l'analyse se lance à la première ouverture, an garde ensuite le résultat
   // Exemples recalculés par l'API après chaque changement (petite pause).
   useEffect(() => {
     if (!recipe || !an) return
     if (first.current) { first.current = false; return }
     const t = setTimeout(() => previewRecipe(org, s.id, recipe).then(r => setExamples(r.examples)).catch(() => {}), 350)
     return () => clearTimeout(t)
-  }, [recipe]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [recipe]) // eslint-disable-line react-hooks/exhaustive-deps -- org, s et an omis, fixes pendant l'édition : seule une modification de la recette relance l'aperçu des exemples
 
   const set = (fn: (r: Recipe) => void) => setRecipe(r => (r ? editRecipe(r, fn) : r))
   const save = async (active: boolean) => {

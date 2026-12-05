@@ -33,7 +33,7 @@ b.trigger("twitch.stream.online", version=1, provider="twitch",
 | `kind` | `trigger`, `condition` ou `action` |
 | `version` | entier ≥ 1 ; au-delà de 1, `migrate` obligatoire |
 | `label`, `label_en`, `summary`, `summary_en` | non vides ; chaque `{x}` d'un résumé est un paramètre |
-| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `title` (libellé du champ), `format` (`date-time` : date ISO ; `duration` : entier en secondes), `x-source`, `x-show-if`, `x-kinds` ; noms de paramètres en `snake_case` ; `x-source` = source enregistrée par `b.source()` ou clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
+| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `title` et `title_en` (libellé du champ en français et en anglais, textes non vides, l'un ne va pas sans l'autre), `format` (`date-time` : date ISO ; `duration` : entier en secondes), `x-source`, `x-show-if`, `x-kinds`, `x-labels` et `x-labels_en` (texte de chaque valeur d'`enum`, dans son ordre et de même longueur, textes non vides, l'un ne va pas sans l'autre) ; noms de paramètres en `snake_case` ; `x-source` = source enregistrée par `b.source()` ou clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
 | `outputs` | `{nom.pointé: type}`, type parmi `text`, `number`, `integer`, `bool`, `datetime`, `duration`, `url`, `platform`, `account`, `group`, `post`, `target`, `video`, `comment`, `clip_job`, `clip`, `file`, `json` |
 | `cost` | `Cost({ressource: unités ≥ 0})`, ressources `youtube_upload`, `ig_publish`, `reply`, `dm`, `http_out`, `claude_eur`, `clip_job` |
 | `effect` | `none`, `notify`, `write`, `publish`, `external` |
@@ -80,9 +80,9 @@ Toutes les fonctions d'exécution sont des coroutines.
 - `Poll.fn(db, since, until)` et `history(db, since, until)` rendent la liste des `Emitted` de la fenêtre
   `since < t <= until` ; `history` sert à l'essai.
 - **Fenêtres qui se chevauchent** : une ligne horodatée avant son commit peut être validée après le passage qui
-  couvrait son instant. Le moteur relit donc `since - marge` à chaque passage, et `Poll.fn` doit rester idempotente :
-  chaque `Emitted` d'un `Poll` porte un `dedup` stable (même occurrence, même `dedup`), que l'unicité de `cm_events`
-  écarte à la relecture.
+  couvrait son instant. Le moteur relit donc chaque fenêtre de `Poll.fn` à partir de `POLL_MARGIN` (10 min) avant le
+  passage précédent, et `Poll.fn` doit rester idempotente : chaque `Emitted` d'un `Poll` porte un `dedup` stable (même
+  occurrence, même `dedup`), que l'unicité de `cm_events` écarte à la relecture.
 
 ### Sources de choix
 
@@ -190,8 +190,8 @@ anglais, `group` = fournisseur, règle `auto` de la brique ; la description est 
 
 ```python
 b.announce("content.video.trending", "trigger", "content", "tendance à brancher")
-b.template("content.catch_up", provider="content", jobs=("video_creator",),
-    title="Rattrapage", title_en="Catch-up", description="…", description_en="…", gain="…", gain_en="…",
+b.template("content.trend_repost", provider="content", jobs=("video_creator",),
+    title="Reprise des tendances", title_en="Trend repost", description="…", description_en="…", gain="…", gain_en="…",
     definition={
         "trigger": {"key": "content.video.trending", "version": 1, "params": {}},
         "steps": [{"key": "content.post.publish", "version": 1, "params": {"platform": b.to_fill()}}]})
@@ -204,6 +204,10 @@ b.template("content.catch_up", provider="content", jobs=("video_creator",),
 - `check_template` : clé `<fournisseur>.<nom>` unique, métiers parmi `video_creator`, `streamer`, `podcaster`,
   `community_manager`, `social_media_manager`, `clipper`, `agency`, textes FR et EN non vides, chaque bloc d'une
   brique déclarée ou annoncée, version ≤ celle de la brique, paramètres connus de la brique.
+- Modèles déclarés : `content.catch_up` (« Rattrapage », métier `video_creator`) : `content.video.age` à 48 h sur
+  Instagram, comptes à compléter ; si `content.video.metric` `likes` ≥ 100, `content.post.on_platform` `tiktok`
+  absent et `chain.runs.daily_max` 2 ; alors `content.post.add_platforms` au prochain créneau libre, comptes TikTok et
+  YouTube à compléter.
 - `announce(key, kind, provider, reason)` : brique prévue que les modèles peuvent citer ; `check_announcement` refuse
   une clé déjà déclarée.
 - `template_missing(t, keys_open)` : briques qui manquent à une personne, raison `cut` (utilisable mais pas ouverte
@@ -280,3 +284,178 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
   `Content-Type`, `Content-Length`, `Transfer-Encoding`, `X-Chapote-Timestamp`, `X-Chapote-Signature` ou `X-Chapote-Delivery` (casse indifférente) sont
   ignorés, jamais remplacés ; sans `headers`, seuls les en-têtes ci-dessus partent ;
 - rend `SignedResponse(status, text coupé à max_chars, is_json, data)`.
+
+## 5. Moteur
+
+Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `cm_chain_runner.py` (exécution),
+`services/bricks/chain.py` (horloge, conditions générales, blocs de contrôle, notifications).
+
+### Tick
+
+1. Exécutions `running` depuis plus de `STALE` (1 h ; pour une reprise, depuis son début) : `failed`, `internal`
+   (processus arrêté en route).
+2. Sources `Poll` des déclencheurs utilisés, chacune toutes les `every` (curseur `poll:<clé>`), fenêtre ouverte
+   `POLL_MARGIN` avant le passage précédent : leurs événements sont émis dans `cm_events`.
+3. Horloge : la dernière occurrence d'un déclencheur `Clock` d'une règle active depuis le tick précédent (curseur
+   `clock`), jamais avant la dernière modification de la règle, est émise dans `cm_events` (dedup
+   `clock:<règle>:<instant>`, `data.rule_id` : seule cette règle la prend, `data.at` : l'instant). Après une panne,
+   une seule exécution rattrape les occurrences manquées.
+4. Événements : fenêtre glissante d'`occurred_at`, relue à partir de `LAG` (10 min) avant la borne du tick précédent
+   (curseur `events`), car un événement peut être validé après un plus récent ; seules les clés d'un déclencheur
+   actif ou d'une attente sont lues. Lots de `BATCH` (500), budget `BUDGET` (40 s) ; budget atteint, le tick suivant
+   reprend juste après le dernier événement lu (curseur `events:after`).
+5. Reprise des exécutions en attente : événement attendu trouvé dans les lots, ou `resume_at` passé.
+
+### Exécution unique et garde-fous
+
+- Une exécution par (règle, `event:<id>`) : réservée par `INSERT … ON CONFLICT DO NOTHING`. Une reprise est réservée
+  par `UPDATE … WHERE status = 'waiting'`. Deux ticks ou deux workers ne jouent jamais deux fois la même chose.
+- `HOURLY_CAP` (60) exécutions jouées (`running`, `waiting`, `succeeded`, `failed`) par heure et par règle ; les
+  exécutions `skipped` (conditions non remplies…) ne comptent pas ; au-delà : `skipped`, `hourly_cap`.
+- Anti-boucle : un événement sur un objet produit par une règle (`cm_chain_produced`) ne la redéclenche pas ;
+  profondeur = celle de l'exécution qui a produit l'objet + 1, refusée à `MAX_DEPTH` (3) : `depth_max`.
+- `MAX_FAILURES` (5) échecs de suite : règle `stopped`, une notification ; une réussite remet le compte à zéro.
+- Brique manquante ou changée sans `migrate` (y compris dans les sous-étapes) : règle `blocked`, une notification
+  par blocage ; « Réactiver » seulement quand toutes ses briques sont revenues.
+- Déclencheur coupé pour la personne : rien ne part, `muted_count` compte les événements. Action coupée : étape
+  `skipped`, `brick_cut`, la suite n'est pas jouée.
+- `MAX_FAILURES` compte aussi les exécutions interrompues (`internal`).
+- Droits relus à chaque exécution et à chaque reprise : tiroir (`cm_tenant`), admin de CM et droit `app_chain` de la
+  personne de la règle. Tiroir perdu : `access_removed`. Personne qui n'a plus Chain Maker : aucun déclenchement, et
+  une exécution en attente reprend en `skipped`, `access_removed`.
+
+### Statuts et raisons
+
+| | statuts |
+|---|---|
+| règle | `active`, `paused`, `blocked`, `stopped` |
+| exécution | `running`, `waiting`, `succeeded`, `failed`, `skipped`, `cancelled` (règle désactivée ou arrêtée avant de jouer ou de reprendre) |
+| étape | `ok`, `skipped`, `failed`, `waiting` |
+
+La raison d'une exécution est dans `error`, celle d'une étape dans `reason_code` : un code de `Reason`, plus
+`condition_false` (conditions non remplies), `internal` (exécution interrompue), `state_lost` (état d'attente coupé,
+voir « Attente et reprise »), le nom de l'exception d'une brique
+qui lève, ou le texte rendu par la brique. Pour une brique en cause, l'exécution porte `<code>:<clé>`
+(`brick_missing:chain.clock.daily`).
+
+### Variables
+
+`ctx.vars = {"trigger": {sortie: valeur}, "steps": [sorties de l'étape 1, …, de l'étape N]}`, à plat
+(`{"trigger": {"post.id": 3}, "steps": [{"result": true}]}`). `steps` ne compte que les étapes de premier niveau ;
+un bloc de contrôle y met ses propres sorties. Gabarits : `{{trigger.post.id}}`, `{{steps.1.result}}`. Pendant une
+boucle, `steps.<n>.item` et `steps.<n>.index` (n : étape de premier niveau qui la contient) portent l'élément en
+cours. Une sous-étape (`then`, `else`, `steps`) peut citer les sorties de son bloc de premier niveau, `item` et
+`index` compris. `run.vars` garde `ctx.vars` borné à 20 000 caractères (textes et listes coupés, sinon
+`{"truncated": true}`). Une variable `datetime` rendue par une brique `chain` est en ISO UTC avec « Z »
+(`2026-07-14T20:00:00Z`).
+
+### Attente et reprise
+
+- Une brique qui rend `Outcome("waiting", output={"until": <ISO>})` met l'exécution en `waiting`, `resume_at` = `until`.
+- `resume_on` garde le chemin du bloc qui attend (`[2]`, `[1, "then", 0]`, `[0, "steps", <élément>, 1]`), le numéro
+  de la dernière étape du journal, les listes des boucles, l'événement déclencheur et, pour `chain.flow.wait_event`,
+  l'attente : `{"key", "since", "subjects"}`. Seules les listes des boucles et les données de l'événement sont
+  bornées à 20 000 caractères ; le chemin, le numéro et l'attente jamais.
+- Reprise : définition de la version qui a commencé (`rule_version`), variables du déclencheur relues par son `run`
+  (une cible « toujours en échec » se lit après l'attente ; données de l'événement coupées : celles gardées dans
+  `run.vars`), puis le bloc qui suit celui qui attendait.
+- État inutilisable (chemin absent, `run.vars` coupé, ou liste coupée de la boucle où l'on attend) : exécution
+  `failed`, `state_lost`, sans rien rejouer.
+- `chain.flow.wait_event` reprend au premier événement de la clé attendue, du même tiroir, postérieur au début de
+  l'attente et dont le sujet est accepté ; sa sortie porte `subject.id` et `data`. Délai passé : exécution `skipped`,
+  `timeout`.
+
+### Blocs et briques `chain`
+
+Heures et jours à l'heure de Paris, `HH:MM`. Une heure (`time`, `start`, `end`) ou une date (`at`) mal formée est
+refusée à l'enregistrement : 422 `type`, `path` sur le paramètre (une variable `{{…}}` n'est vérifiée qu'à
+l'exécution).
+
+| clé | type | paramètres | effet |
+|---|---|---|---|
+| `chain.clock.at` | déclencheur `Clock` | `at` (`AAAA-MM-JJTHH:MM`) | une fois ; sortie `at` |
+| `chain.clock.daily` | déclencheur `Clock` | `time` | chaque jour |
+| `chain.clock.weekly` | déclencheur `Clock` | `days` (`mon` … `sun`), `time` | jours choisis |
+| `chain.time.window` | condition | `start`, `end`, `days` | maintenant dans la plage (elle peut passer minuit) |
+| `chain.runs.daily_max` | condition | `max` | moins de `max` exécutions jouées aujourd'hui (`running`, `waiting`, `succeeded`, `failed`) |
+| `chain.value.compare` | condition | `value`, `op` (`=`, `!=`, `>`, `>=`, `<`, `<=`), `than` | seuil d'un chiffre |
+| `chain.value.in` | condition | `of` (`account`, `group`, `platform`) ; selon `of` (`x-show-if`) : `account` et `accounts` (source `accounts`), `group` et `groups` (source `groups`), `platform` et `platforms` (source `platforms`) | valeur testée (choix ou variable `{{…}}` du même type), comparée comme texte, parmi la liste |
+| `chain.flow.wait` | contrôle | `minutes` | attendre |
+| `chain.flow.wait_event` | contrôle | `event` (source `chain.events` : déclencheurs `Outbox` ou `Poll` ouverts à la personne, libellés dans sa langue), `same` (`subject` : même sujet que le déclencheur, `produced` : un objet produit par l'exécution, `none`), `minutes` (délai maximal) | attendre un événement |
+| `chain.flow.if` | contrôle | `value`, `op`, `than` | sous-étapes `then` si vrai, `else` sinon ; sortie `result` |
+| `chain.flow.stop` | contrôle | aucun | fin de l'exécution, `succeeded` |
+| `chain.flow.for_each` | contrôle | `items` (liste, 50 éléments au plus) | sous-étapes `steps` pour chaque élément ; sorties `count`, `items` |
+| `chain.notify.me` | action | `text`, `title` | prévient la personne de la règle |
+| `chain.notify.member` | action | `member` (source `members`), `text`, `title` | prévient une personne du tiroir ; sinon `skipped`, `access_removed` |
+
+Comparaison : deux nombres se comparent comme nombres ; sinon comme textes, `=` et `!=` seulement. Les
+notifications passent par `cm_push.notify_person(…, "chain", data={"rule_id", "run_id"}, group="chain:<règle>")` :
+cloche, téléphone, navigateur selon les réglages de la personne, et un e-mail par règle dans la fenêtre du type
+si elle l'a gardé. Chaque brique a son `dry_run` ; pendant un essai, une attente ne suspend rien.
+
+### Journal
+
+Chaque étape jouée est notée dans `cm_chain_steps` avec son entrée (paramètres rendus) et sa sortie, bornées à 20 000
+caractères et expurgées : la valeur de toute clé dont le nom contient `token`, `secret`, `password`, `passwd`,
+`authorization`, `bearer`, `api_key`, `signature`, `cookie`, `credential` ou `private_key` (sans tenir compte de la
+casse, à toute profondeur) devient `"***"`.
+
+### Essai sur 7 jours
+
+Code : `cm_chain_trial.py`. L'essai rejoue la version enregistrée de la règle sur les 7 derniers jours, sans effet :
+
+- événements : lignes `cm_events` du tiroir de la règle (déclencheur `Outbox`, `Hook`, ou `Poll` sans `history`),
+  `history(db, since, until)` d'un déclencheur `Poll` (événements du tiroir seulement ; l'instant d'un événement est
+  lu dans `data.at`, ISO, s'il y est), occurrences d'un déclencheur `Clock` ; 10 000 au plus ;
+- pour chacun : filtre (`evaluate`) et variables (`run`) du déclencheur, puis conditions. `chain.runs.daily_max`
+  compte les passages de l'essai du même jour (heure de Paris) et `chain.time.window` regarde l'heure de l'événement,
+  quand elle est connue ;
+- un passage est un événement dont les conditions sont remplies ; les étapes des 10 derniers passages sont jouées par
+  `dry_run` (`ctx.dry` vrai ; une action d'effet `none` sans `dry_run` par son `run`) ;
+- seule écriture : `rule.last_trial = {version, count, examples, at}` (`updated_at` inchangé). Un exemple :
+  `{at, trigger: {variables}, steps: [{key, status, reason, input, output}]}`, du plus récent au plus ancien ;
+  variables du déclencheur, entrées et sorties expurgées comme le journal (« Journal »).
+- La définition doit pouvoir être activée (briques ouvertes, aucun champ à compléter) : sinon 422, comme à
+  l'activation.
+
+## 6. API
+
+Routeur `api/src/routers/cm_chain.py`, préfixe `/api/cm`. Toutes les routes passent par `cm_launch.gate`, puis
+`cm_chain.require_access` : admin de CM et droit `app_chain`, sinon 403 `{code: "chain_forbidden"}`. Le tiroir est
+celui de `org_id` (paramètre de requête facultatif, comme les autres routes de cm), et seulement le tiroir entier de
+la personne : un tiroir partagé avec elle (`org_id=-N`, restreint à des groupes) n'ouvre aucune automatisation,
+puisqu'une automatisation et son journal couvrent tout le tiroir. Un autre tiroir rend 403 `chain_forbidden` au
+catalogue, à la liste et à la création, et 404 `rule_not_found` (ou `run_not_found`) aux routes d'une
+automatisation ou d'une exécution. Les dates des réponses (`created_at`, `started_at`, `at`…) sont en ISO UTC avec
+« Z ». Types des réponses :
+`shared/cm-core/chain.ts` (`Catalog`, `Rule`, `RuleVersion`, `Trial`, `Run`, `Step`).
+
+| méthode et chemin | corps | réponse |
+|---|---|---|
+| `GET /chain/catalog` | — | `Catalog` : `{bricks, templates, choices}`, dans la langue de `X-Chapote-Lang` ; dans `params`, `title` et `x-labels` sont dans cette langue, sans `title_en` ni `x-labels_en` |
+| `GET /chain/rules` | — | `Rule[]`, par id croissant |
+| `POST /chain/rules` | `{title, definition, enabled?}` | 201, `Rule` |
+| `GET /chain/rules/{id}` | — | `Rule` |
+| `PATCH /chain/rules/{id}` | `{title?, definition?}` | `Rule` ; une définition changée passe à la version suivante |
+| `DELETE /chain/rules/{id}` | — | `{ok: true}` |
+| `POST /chain/rules/{id}/enabled` | `{enabled}` | `Rule` ; activer vérifie la définition |
+| `POST /chain/rules/{id}/reactivate` | — | `Rule` ; seulement si toutes ses briques sont revenues |
+| `POST /chain/rules/{id}/trial` | — | `Trial` (essai sur 7 jours) |
+| `GET /chain/rules/{id}/versions` | — | `RuleVersion[]`, la plus récente d'abord |
+| `GET /chain/rules/{id}/runs?before=` | — | `Run[]` sans `steps`, 50 par page, la plus récente d'abord ; `before` : id de la dernière reçue ; `[]` à la fin |
+| `GET /chain/runs/{id}` | — | `Run` avec `steps` (journal, par `idx`) |
+
+- `Rule` : `{id, title, enabled, status, blocked_reason, definition, version, failures_in_row, muted_count, muted_at,
+  last_trial, created_via, created_at, updated_at}`. `created_via` : `routine` avec le jeton de service, `app` avec
+  `X-Chapote-App: cm-mobile`, sinon `site`. Créée par la routine, une règle est toujours inactive ; une définition
+  changée par la routine (`PATCH` avec le jeton de service) la repasse inactive.
+- Activer ou désactiver, réactiver, essayer et supprimer restent aux personnes : avec le jeton de service, 403
+  `chain_forbidden`.
+- `Run` : `{id, rule_id, rule_version, trigger_key, parent_run_id, depth, status, reason_code, resume_at, error,
+  started_at, finished_at}` ; `reason_code` est le code de `error`, avant « : ». `Step` : `{idx, brick_key,
+  brick_version, status, reason_code, input, output, attempts, started_at, finished_at}`.
+- Erreurs : 404 `rule_not_found` ou `run_not_found` (hors du tiroir compris) ; 422 de la validation
+  `{code, message, path}` en français, `path` désignant le champ (`steps.1.params.account`) : `variable_type`,
+  `unknown_variable`, `to_fill`, `brick_unavailable`, `brick_outdated`… ; 403 `chain_forbidden` aussi pour une
+  écriture ou un essai quand le rôle de la personne dans le tiroir n'est pas admin.
+- Routine : mêmes données par `/routine/automations` (docs/CM_ROUTINES.md, « Automatisations (routine) »).

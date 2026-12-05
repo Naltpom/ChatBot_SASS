@@ -4,6 +4,8 @@ const EN: Record<string, string> = {
   'Régler les notifications': 'Notification settings',
   'À terminer dans TikTok': 'Finish in TikTok',
   'Les vidéos publiées, les échecs et les vidéos à terminer dans TikTok apparaîtront ici.': 'Posted videos, failures and videos to finish in TikTok will show up here.',
+  'Résolue': 'Resolved',
+  'Expirée': 'Expired',
   // Écran Notifications
   'Les mêmes réglages sur tous vos appareils.': 'The same settings on all your devices.',
   'Ce compte ne fait pas partie de vos comptes : rien à régler pour lui ici.': 'This account is not one of your accounts: there is nothing to set for it here.',

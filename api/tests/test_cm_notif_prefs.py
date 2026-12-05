@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
+from src.i18n import EN
 from src.models.cm import CmAsset, CmPost, CmProfile, CmProposal, CmSource, CmTarget
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
@@ -21,9 +22,9 @@ from src.services import cm_notif_catalog as catalog
 from src.services import cm_notif_email, cm_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError, account_types, resolve_lang
 
-from test_cm import _ig_routine, cmenv  # noqa: F401  (fixture)
+from test_cm import _ig_api, _ig_routine, cmenv  # noqa: F401  (fixture)
 from test_cm_notifications import FCM, _browser_keys, vapid  # noqa: F401  (fixture)
-from test_tiktok import Client, _org, _user
+from test_tiktok import Client, _org, _shared_group, _user
 from test_tiktok import _account as _tt_account
 
 PHONE = "ExponentPushToken[aaaaaaaaaaaa]"
@@ -39,11 +40,16 @@ def test_catalog_platforms_and_channels():
     assert {"comments", "permissions"} <= set(account_types("youtube")) and "messages" not in account_types("youtube")
     assert {"comments", "messages", "permissions"} <= set(account_types("instagram", "api"))
     assert not {"messages", "permissions"} & set(account_types("instagram", "routine"))
+    # La règle de mot-clé n'envoie que depuis un compte Instagram connecté par l'API officielle.
+    assert "keyword_blocked" in account_types("instagram", "api")
+    assert "keyword_blocked" not in account_types("instagram", "routine")
+    assert not any("keyword_blocked" in account_types(p) for p in ("tiktok", "youtube", "threads", "facebook"))
+    assert catalog.BELL_KINDS["keyword_blocked"] == "keyword_blocked"
     assert "storage" not in account_types("tiktok") and "new_login" not in account_types("youtube")
     t = catalog.TYPES
     # E-mail : seulement les alertes qui demandent une action, jamais commentaires ni messages.
-    assert [k for k in t if catalog.email_offered(t[k], t[k].level)] == ["failed", "reconnect", "permissions", "storage", "invitation",
-                                                                          "new_login", "chain"]
+    assert [k for k in t if catalog.email_offered(t[k], t[k].level)] == [
+        "failed", "reconnect", "permissions", "storage", "keyword_blocked", "invitation", "new_login", "chain"]
     assert catalog.defaults(t["comments"], "critique")["email"] is False
     assert t["reconnect"].always == ("bell", "email") and t["reconnect"].key != t["failed"].key
     assert t["new_login"].always == ("bell", "email")             # alerte de sécurité : jamais coupée
@@ -51,6 +57,10 @@ def test_catalog_platforms_and_channels():
     assert catalog.LEGACY_KEYS["draft"] == "tiktok_inbox" and "reconnect" not in catalog.LEGACY_KEYS.values()
     out = {e["key"]: e for e in catalog.catalog_out("en", {k: v.level for k, v in t.items()})}
     assert out["tiktok_inbox"]["label"] == "Finish in TikTok" and out["comments"]["platforms"] == ["youtube", "instagram", "threads", "facebook"]
+    kw = out["keyword_blocked"]
+    assert kw["label"] == "Keyword: message not sent" and kw["category"] == "communaute" and kw["level"] == "important"
+    assert kw["platforms"] == ["instagram"] and kw["email_offered"] and kw["defaults"]["email"] is True
+    assert {e["key"]: e for e in catalog.catalog_out(None, {})}["keyword_blocked"]["label"] == "Mot-clé : message non envoyé"
     assert catalog.catalog_out(None, {})[0]["label"] == "Une publication a échoué"
 
 
@@ -69,6 +79,11 @@ def test_chain_type_for_cm_admins_with_email():
     assert cm_notif_email.INTRO["chain"] in fr and "A Chain Maker automation needs your attention." in en
     assert cm_notif_email.INTRO["chain"] not in en
     assert cm_push._email_link("chain", None, None) == "/chain"
+    assert cm_push._email_link("chain", None, None, "/chain/7") == "/chain/7"
+    assert cm_push._link("chain", {"rule_id": 7, "run_id": 31}) == "/chain/7"
+    assert cm_push._link("chain", {"rule_id": "7"}) == "/chain/7"
+    for bad in ({}, {"rule_id": 0}, {"rule_id": -3}, {"rule_id": "7/x"}, {"rule_id": True}):
+        assert cm_push._link("chain", bad) == "/chain", bad
     assert cm_push._link("chain", {}) == "/chain"
 
 
@@ -318,6 +333,17 @@ async def test_settings_page_filtered_by_accounts(pg_session, cmenv, vapid):
             assert (await h.patch("/api/cm/notifications/settings", json=bad)).status_code == code, bad
         r = await h.patch("/api/cm/notifications/settings", json={"accounts": {f"tiktok:{tt.id}": None}})
         assert {x["key"]: x for x in r.json()["accounts"]}[f"tiktok:{tt.id}"]["mode"] == "default"
+        assert "keyword_blocked" not in [t["key"] for t in r.json()["types"]]
+        # Un compte Instagram connecté par l'API : « Mot-clé : message non envoyé » apparaît, avec son e-mail.
+        api = await _ig_api(db, owner=a)
+        await db.commit()
+        s = (await h.get("/api/cm/notifications/settings")).json()
+        kw = next(t for t in s["types"] if t["key"] == "keyword_blocked")
+        assert kw["category"] == "communaute" and set(kw["channels"]) == {"phone", "web", "email"}
+        accs = {x["key"]: x for x in s["accounts"]}
+        assert "keyword_blocked" in accs[f"instagram:{api.id}"]["types"]
+        assert "keyword_blocked" not in accs[f"instagram:{ig.id}"]["types"]
+        assert "keyword_blocked" not in accs[f"tiktok:{tt.id}"]["types"]
     await db.refresh(bdev)
     assert bdev.enabled is True
 
@@ -476,6 +502,20 @@ async def test_alert_emails_deduplicated_and_localised(pg_session, cmenv, mails)
     assert len((await db.execute(select(CmNotification).where(CmNotification.user_id == a.id))).scalars().all()) == 4
 
 
+def test_keyword_blocked_email_text_in_both_languages():
+    assert cm_notif_email.WINDOW["keyword_blocked"] == cm_notif_email.WINDOW["failed"] == timedelta(hours=3)
+    assert all(v in EN for v in cm_notif_email.INTRO.values())    # jamais de repli silencieux sur le français
+    intro = cm_notif_email.INTRO["keyword_blocked"]
+    alert = cm_notif_email.Alert(user_id=1, key="keyword_blocked", group="instagram:9", title="SHEET", body="url_music",
+                                 link="/planning")
+    subject, text = cm_notif_email.build("keyword_blocked", [alert], "Ana", "en")
+    assert subject == "SHEET" and text.startswith("Hi Ana,")
+    assert EN[intro] in text and intro not in text and "règle de mot-clé" not in text
+    assert "• SHEET — url_music" in text
+    _, fr = cm_notif_email.build("keyword_blocked", [alert], "Ana", None)
+    assert fr.startswith("Bonjour Ana,") and intro in fr
+
+
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_drafts_ready_for_reviewers_only(pg_session, cmenv):
@@ -551,6 +591,127 @@ async def test_notify_person_failure_keeps_caller_changes(pg_session, cmenv, mai
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_explicit_link_goes_to_the_email(pg_session, cmenv, mails):
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    await db.commit()
+    await cm_push.notify_person(db, a.id, "keyword_blocked", title="SHEET", body="Lien manquant",
+                                data={"link": "/videos/12"}, ref="kw-12")
+    await cm_push.notify_person(db, a.id, "keyword_blocked", title="AUTRE", body="Refus", link="/videos/13", ref="kw-13")
+    base = settings.CM_URL.rstrip("/")
+    assert [m["subject"] for m in mails] == ["SHEET", "AUTRE"]
+    assert f"{base}/videos/12" in mails[0]["text"] and f"{base}/videos/13" in mails[1]["text"]
+    rows = (await db.execute(select(CmNotification).order_by(CmNotification.id))).scalars().all()
+    assert [r.data["link"] for r in rows] == ["/videos/12", "/videos/13"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_push_carries_explicit_link(pg_session, cmenv, mails):
+    """Le téléphone reçoit le `link` donné, sans remplacer un `data.link` ; sans lien, ses données n'en ont pas."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    db.add(CmMobileDevice(user_id=a.id, token_hash=secrets.token_hex(32), push_token=PHONE))
+    await db.commit()
+    expo = []
+
+    def handler(request: httpx.Request):
+        body = json.loads(request.content)
+        expo.extend(body)
+        return httpx.Response(200, json={"data": [{"status": "ok"} for _ in body]})
+    cm_push._transport = httpx.MockTransport(handler)
+    try:
+        await cm_push.notify_person(db, a.id, "keyword_blocked", title="AVEC", body="x", data={"post_id": 4},
+                                    link="/commentaires?vue=keyword", ref="kw-a")
+        await cm_push.notify_person(db, a.id, "keyword_blocked", title="LES DEUX", body="x",
+                                    data={"link": "/videos/12"}, link="/videos/13", ref="kw-b")
+        await cm_push.notify_person(db, a.id, "keyword_blocked", title="SANS", body="x", data={"post_id": 6},
+                                    ref="kw-c")
+    finally:
+        cm_push._transport = None
+    by_title = {m["title"]: m["data"] for m in expo}
+    assert by_title == {"AVEC": {"type": "keyword_blocked", "post_id": 4, "link": "/commentaires?vue=keyword"},
+                        "LES DEUX": {"type": "keyword_blocked", "link": "/videos/12"},
+                        "SANS": {"type": "keyword_blocked", "post_id": 6}}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_failed_and_reconnect_email_links_unchanged(pg_session, cmenv, mails):
+    """Sans lien donné par l'appelant, l'e-mail garde sa page, différente de celle de la cloche."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    acc = await _tt_account(db, owner=a, open_id="oid-1")
+    broken = await _tt_account(db, owner=a, open_id="oid-2")
+    await _post(db, a, acc, "FAILED", error_message="Refusée.")
+    broken.needs_reconnect = True
+    await db.commit()
+    await cm_push.collect(db)
+    base = settings.CM_URL.rstrip("/")
+    by_subject = {m["subject"]: m["text"] for m in mails}
+    assert set(by_subject) == {"Échec sur TikTok", "TikTok à reconnecter"}
+    assert f"{base}/planning" in by_subject["Échec sur TikTok"]
+    assert f"{base}/comptes?compte=tiktok:{broken.id}" in by_subject["TikTok à reconnecter"]
+    assert "reconnect=" not in by_subject["TikTok à reconnecter"]
+    rows = {r.kind: r for r in (await db.execute(select(CmNotification))).scalars()}
+    assert rows["failed"].data["link"] == "/planning"
+    assert rows["reconnect"].data["link"].startswith(f"/comptes?reconnect=tiktok:{broken.id}")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_notify_account_follows_audience_prefs_and_account_mode(pg_session, cmenv, vapid, mails):
+    """Les personnes qui voient le compte, chacune selon ses réglages ; une seule fois par groupe ouvert ; rien pour
+    un compte Instagram en mode routine (le type n'en vient pas)."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    b = await _user(db, "b@t.dev")
+    outsider = await _user(db, "o@t.dev")
+    acc = await _ig_api(db, a)
+    routine = await _ig_routine(db, owner=a, username="routine")
+    await _shared_group(db, a, b, acc, routine)
+    db.add(CmProfile(user_id=b.id, notif_accounts={f"instagram:{acc.id}": {"mode": "custom", "off": ["keyword_blocked"]}}))
+    other_phone = "ExponentPushToken[bbbbbbbbbbbb]"
+    for user, token, name in ((a, PHONE, "a"), (b, other_phone, "b"), (outsider, "ExponentPushToken[cccccccccccc]", "o")):
+        db.add(CmMobileDevice(user_id=user.id, token_hash=secrets.token_hex(32), push_token=token))
+        _, keys, _ = _browser_keys()
+        db.add(CmWebPushSubscription(user_id=user.id, endpoint=FCM + name, p256dh=keys["p256dh"], auth=keys["auth"],
+                                     created_at=utcnow()))
+    await db.commit()
+    expo = []
+
+    def handler(request: httpx.Request):
+        body = json.loads(request.content)
+        expo.extend(body)
+        return httpx.Response(200, json={"data": [{"status": "ok"} for _ in body]})
+    cm_push._transport = httpx.MockTransport(handler)
+    try:
+        sent = []
+        for _ in range(2):
+            sent.append(await cm_push.notify_account(
+                db, "instagram", acc, "keyword_blocked", title="SHEET", body="Lien manquant",
+                data={"post_id": 5}, link="/videos/5", group_key="keyword_blocked:post:5:missing"))
+        assert await cm_push.notify_account(db, "instagram", routine, "keyword_blocked", title="SHEET", body="x",
+                                            group_key="keyword_blocked:post:6:missing") == 0
+    finally:
+        cm_push._transport = None
+    assert sent == [1, 0] and [(m["to"], m["title"]) for m in expo] == [(PHONE, "SHEET")]
+    assert expo[0]["data"] == {"type": "keyword_blocked", "post_id": 5, "link": "/videos/5"}
+    assert [(m["endpoint"], m["payload"]["url"], m["payload"]["tag"]) for m in vapid.sent] == [
+        (FCM + "a", "/videos/5", "keyword_blocked:post:5:missing")]
+    assert [m["to"] for m in mails] == [["a@t.dev"]] and f"{settings.CM_URL.rstrip('/')}/videos/5" in mails[0]["text"]
+    rows = (await db.execute(select(CmNotification).order_by(CmNotification.user_id))).scalars().all()
+    # La cloche garde tout (b : hors pastille) ; jamais l'inconnu, jamais le compte en mode routine.
+    assert [(r.user_id, r.group_key) for r in rows] == [(a.id, "keyword_blocked:post:5:missing"),
+                                                       (b.id, "keyword_blocked:post:5:missing")]
+    assert rows[0].data["platform"] == "instagram" and rows[0].data["account_id"] == acc.id
+    async with Client(db) as c:
+        r = (await c.as_(b).get("/api/cm/notifications")).json()
+    assert r["unread"] == 0 and r["items"][0]["muted"] is True
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_storage_emails_almost_full_then_full(pg_session, cmenv, mails):
     from src.models.cm import CmDriveLink
     db = pg_session
@@ -568,3 +729,27 @@ async def test_storage_emails_almost_full_then_full(pg_session, cmenv, mails):
     assert all("/reglages/stockage" in m["text"] for m in mails)
     rows = (await db.execute(select(CmNotification).order_by(CmNotification.id))).scalars().all()
     assert [r.data["link"] for r in rows] == ["/reglages/stockage", "/reglages/stockage"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_notify_person_chain_email_grouped_by_rule(pg_session, cmenv, mails):
+    """Automatisation : un e-mail par règle (`group`) dans la fenêtre, quel que soit l'événement (`ref`) ; la cloche
+    reçoit chaque alerte et ouvre le journal de sa règle."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    await db.commit()
+
+    async def alert(rule: int, run: int):
+        await cm_push.notify_person(db, a.id, "chain", title="Automatisation en échec", body=f"Exécution {run}",
+                                    data={"rule_id": rule, "run_id": run}, ref=f"chain:{rule}:run:{run}",
+                                    group=f"chain:{rule}")
+    await alert(7, 1)
+    await alert(7, 2)
+    assert len(mails) == 1 and "Exécution 1" in mails[0]["text"]
+    assert f"{settings.CM_URL.rstrip('/')}/chain/7" in mails[0]["text"]
+    await alert(8, 3)
+    assert len(mails) == 2 and "Exécution 3" in mails[1]["text"] and "/chain/8" in mails[1]["text"]
+    rows = (await db.execute(select(CmNotification).order_by(CmNotification.id))).scalars().all()
+    assert [(r.kind, r.data["link"], r.data["run_id"]) for r in rows] == [
+        ("chain", "/chain/7", 1), ("chain", "/chain/7", 2), ("chain", "/chain/8", 3)]

@@ -21,7 +21,7 @@ export function waitlistFirstName(me: { name?: string | null; email?: string | n
                                   identityFirstName?: string | null): string {
   const first = (identityFirstName || '').trim()
   if (first) return first
-  const name = (me?.name || '').trim().replace(/\s+/g, ' ')
+  const name = (me?.name || '').trim().replaceAll(/\s+/g, ' ')
   return name && !nameFromEmail(name, me?.email) ? name : ''
 }
 

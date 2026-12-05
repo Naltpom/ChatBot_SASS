@@ -49,7 +49,7 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
     try { setData(await getBetaAdmin({ q: q.trim() || undefined, only: only || undefined })); setErr('') }
     catch (e) { setErr((e as ApiError).message) }
   }
-  useEffect(() => { const h = window.setTimeout(load, q ? 250 : 0); return () => window.clearTimeout(h) }, [only, q]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const h = window.setTimeout(load, q ? 250 : 0); return () => window.clearTimeout(h) }, [only, q]) // eslint-disable-line react-hooks/exhaustive-deps -- load, recréée à chaque rendu : relue (avec délai à la frappe) quand only ou q change
 
   if (!me?.is_superadmin) return <Empty title={t('Réservé à l’administration')} icon="shield" />
 

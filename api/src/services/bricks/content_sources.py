@@ -1,6 +1,6 @@
 """Sources de choix `x-source` de Content, servies à toutes les briques : `platforms`, `accounts`, `groups`,
 `ref_keys`. Un compte est désigné par « <plateforme>:<id> » (`account_value`). Aussi les filtres communs des
-déclencheurs (`FILTERS`, `matches`)."""
+déclencheurs (`FILTERS`, `matches`) et les paramètres de paliers (`count_param`)."""
 from __future__ import annotations
 
 from typing import Optional
@@ -13,10 +13,24 @@ from src.services import cm_bricks as b
 from src.services import cm_service as cm
 
 FILTERS = {
-    "platforms": {"type": "array", "items": {"type": "string"}, "x-source": "platforms"},
-    "accounts": {"type": "array", "items": {"type": "string"}, "x-source": "accounts"},
-    "groups": {"type": "array", "items": {"type": "integer"}, "x-source": "groups"},
+    "platforms": {"type": "array", "items": {"type": "string"}, "x-source": "platforms",
+                  "title": "Plateformes", "title_en": "Platforms"},
+    "accounts": {"type": "array", "items": {"type": "string"}, "x-source": "accounts",
+                 "title": "Comptes", "title_en": "Accounts"},
+    "groups": {"type": "array", "items": {"type": "integer"}, "x-source": "groups",
+               "title": "Groupes", "title_en": "Groups"},
 }
+
+
+def _count(n: int, en: bool) -> str:
+    text = f"{n:,}"
+    return text if en else text.replace(",", "\u202f")
+
+
+def count_param(values: tuple[int, ...], title: str, title_en: str) -> dict:
+    """Paramètre enum de paliers, chaque palier écrit avec le séparateur de milliers de la langue."""
+    return {"type": "integer", "enum": list(values), "title": title, "title_en": title_en,
+            "x-labels": [_count(n, False) for n in values], "x-labels_en": [_count(n, True) for n in values]}
 
 
 def account_value(platform: str, account_id: int) -> str:
