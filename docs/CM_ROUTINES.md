@@ -966,3 +966,24 @@ le flux dès que son son est prêt **et** que `publish_at` est passé (programm�
   chaque conte : `GET /podcasts/{id}/episodes?ref=contes/<id>` (déjà là : rien), sinon `POST …/episodes` avec
   `source: upload` (version longue du conte, MP4 ou MP3), `ref`, `publish_at`, `episode_number`, puis les morceaux et
   `complete` ; vérifier ensuite `state` (`scheduled` ou `published`, sinon `retry-audio` une fois).
+
+## 14. Automatisations (routine)
+
+Les automatisations de Chain Maker (docs/CM_CHAIN.md, « API ») avec `Authorization: Bearer <CM_SERVICE_TOKEN>` : 401
+sans jeton ou s'il est faux ; 403 `chain_forbidden` si le compte du jeton (`CM_SERVICE_USER_EMAIL`) n'est pas admin de
+CM avec le droit `app_chain`. Mêmes réponses que le site (`Rule`, `Run`, `Catalog` de `shared/cm-core/chain.ts`),
+tiroir choisi par `org_id` comme ailleurs.
+
+| méthode et chemin | corps | réponse |
+|---|---|---|
+| `GET /routine/automations/catalog` | — | briques ouvertes au compte du jeton, choix, modèles |
+| `GET /routine/automations` | — | automatisations du tiroir |
+| `POST /routine/automations` | `{title, definition}` | 201, l'automatisation, **toujours inactive** (`enabled: false`, `created_via: "routine"`) ; la personne l'active sur le site ou l'app |
+| `GET /routine/automations/{id}` | — | l'automatisation |
+| `PATCH /routine/automations/{id}` | `{title?, definition?}` | l'automatisation ; une définition changée passe à la version suivante |
+| `GET /routine/automations/{id}/runs?before=` | — | exécutions, 50 par page, la plus récente d'abord ; `before` : id de la dernière reçue |
+
+- Une définition est vérifiée contre le catalogue du compte du jeton : 422 `{code, message, path}` en français
+  (`variable_type`, `unknown_variable`, `brick_unavailable`…).
+- La routine n'active, ne désactive, ne supprime ni n'essaie une automatisation : ces gestes restent au site et à l'app.
+

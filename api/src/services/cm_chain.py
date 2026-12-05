@@ -6,13 +6,13 @@ Une règle n'enregistre que des briques ouvertes à la personne : utilisables (`
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 
 from src.core.time import utcnow
-from src.models.cm_chain import CmChainRule, CmChainRuleVersion
+from src.models.cm_chain import CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep
 from src.services import cm_bricks, cm_features
 from src.services.cm_chain_vars import check_params, invalid, variables
 
@@ -25,6 +25,8 @@ BLOCK_FIELDS = ("key", "version", "params", "then", "else", "steps")
 CHILD_LISTS = ("then", "else", "steps")
 FORBIDDEN = "Chain Maker est réservé aux admins de CM."
 NOT_FOUND = "Automatisation introuvable."
+RUN_NOT_FOUND = "Exécution introuvable."
+RUNS_PAGE = 50
 
 Bricks = dict[str, cm_bricks.Brick]
 
@@ -96,9 +98,10 @@ async def catalog_for(db, user, tenant, lang: str = "fr") -> dict:
     }
 
 
-def _block(node: Any, kind: str, bricks: Bricks, known: dict[str, str], activating: bool, path: str
-           ) -> tuple[dict, cm_bricks.Brick]:
-    """Bloc vérifié et mis à la version de sa brique (`migrate`), avec ses sous-étapes."""
+def _block(node: Any, kind: str, bricks: Bricks, known: dict[str, str], activating: bool, path: str,
+           inner: Optional[Callable[[cm_bricks.Brick], dict[str, str]]] = None) -> tuple[dict, cm_bricks.Brick]:
+    """Bloc vérifié et mis à la version de sa brique (`migrate`), avec ses sous-étapes. `inner(brique)` : variables
+    des sous-étapes, qui voient les sorties du bloc parent (`item` et `index` d'une boucle) ; sinon `known`."""
     if not isinstance(node, dict) or not isinstance(node.get("key"), str):
         raise invalid("block", f"Bloc invalide : {path}.", path)
     extra = set(node) - set(BLOCK_FIELDS)
@@ -121,11 +124,12 @@ def _block(node: Any, kind: str, bricks: Bricks, known: dict[str, str], activati
         params = brick.migrate(dict(params), version)
     check_params(brick, params, known, activating=activating, path=f"{path}.params")
     out = {"key": key, "version": brick.version, "params": params}
+    children = inner(brick) if inner else known
     for name in CHILD_LISTS:
         if name in node:
             if not isinstance(node[name], list):
                 raise invalid("block", f"Liste attendue : {path}.{name}.", f"{path}.{name}")
-            out[name] = [_block(child, "action", bricks, known, activating, f"{path}.{name}.{i}")[0]
+            out[name] = [_block(child, "action", bricks, children, activating, f"{path}.{name}.{i}")[0]
                          for i, child in enumerate(node[name])]
     return out, brick
 
@@ -165,7 +169,7 @@ def check_definition(definition: Any, bricks: Bricks, *, activating: bool, hook:
     out_steps, played = [], []
     for i, node in enumerate(steps):
         block, brick = _block(node, "action", bricks, variables(trigger_brick, played, hook), activating,
-                              f"steps.{i + 1}")
+                              f"steps.{i + 1}", lambda parent: variables(trigger_brick, played + [parent], hook))
         out_steps.append(block)
         played.append(brick)
     return {"schema_version": SCHEMA_VERSION, "trigger": trigger, "conditions": out_conditions, "steps": out_steps}
@@ -270,16 +274,54 @@ async def versions(db, tenant, rule_id: int) -> list[CmChainRuleVersion]:
                                   .order_by(CmChainRuleVersion.version.desc()))).scalars())
 
 
+async def runs(db, tenant, rule_id: int, before: Optional[int] = None) -> list[CmChainRun]:
+    """Exécutions de la règle, des plus récentes aux plus anciennes, par pages de RUNS_PAGE ; `before` : id de la
+    dernière reçue."""
+    await get_rule(db, tenant, rule_id)
+    query = select(CmChainRun).where(CmChainRun.rule_id == rule_id)
+    if before is not None:
+        query = query.where(CmChainRun.id < before)
+    return list((await db.execute(query.order_by(CmChainRun.id.desc()).limit(RUNS_PAGE))).scalars())
+
+
+async def get_run(db, tenant, run_id: int) -> tuple[CmChainRun, list[CmChainStep]]:
+    run = await db.get(CmChainRun, run_id)
+    if run is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, {"code": "run_not_found", "message": RUN_NOT_FOUND})
+    await get_rule(db, tenant, run.rule_id)
+    steps = (await db.execute(select(CmChainStep).where(CmChainStep.run_id == run_id)
+                              .order_by(CmChainStep.idx, CmChainStep.id))).scalars()
+    return run, list(steps)
+
+
+def _iso(d) -> Optional[str]:
+    return d.isoformat() if d else None
+
+
+def run_out(run: CmChainRun, steps: Optional[list[CmChainStep]] = None) -> dict:
+    """Exécution ; `reason_code` est le code de `error` (« brick_missing:content.video.age » → « brick_missing »)."""
+    out = {"id": run.id, "rule_id": run.rule_id, "rule_version": run.rule_version, "trigger_key": run.trigger_key,
+           "parent_run_id": run.parent_run_id, "depth": run.depth, "status": run.status,
+           "reason_code": run.error.split(":")[0] if run.error else None, "resume_at": _iso(run.resume_at),
+           "error": run.error, "started_at": _iso(run.started_at), "finished_at": _iso(run.finished_at)}
+    if steps is not None:
+        out["steps"] = [step_out(s) for s in steps]
+    return out
+
+
+def step_out(step: CmChainStep) -> dict:
+    return {"idx": step.idx, "brick_key": step.brick_key, "brick_version": step.brick_version, "status": step.status,
+            "reason_code": step.reason_code, "input": step.input, "output": step.output, "attempts": step.attempts,
+            "started_at": _iso(step.started_at), "finished_at": _iso(step.finished_at)}
+
+
 def rule_out(rule: CmChainRule) -> dict:
-    def iso(d):
-        return d.isoformat() if d else None
     return {"id": rule.id, "title": rule.title, "enabled": rule.enabled, "status": rule.status,
             "blocked_reason": rule.blocked_reason, "definition": rule.definition, "version": rule.version,
-            "failures_in_row": rule.failures_in_row, "muted_count": rule.muted_count, "muted_at": iso(rule.muted_at),
-            "last_trial": rule.last_trial, "created_via": rule.created_via, "created_at": iso(rule.created_at),
-            "updated_at": iso(rule.updated_at)}
+            "failures_in_row": rule.failures_in_row, "muted_count": rule.muted_count, "muted_at": _iso(rule.muted_at),
+            "last_trial": rule.last_trial, "created_via": rule.created_via, "created_at": _iso(rule.created_at),
+            "updated_at": _iso(rule.updated_at)}
 
 
 def version_out(v: CmChainRuleVersion) -> dict:
-    return {"version": v.version, "definition": v.definition, "by_user_id": v.by_user_id,
-            "at": v.at.isoformat() if v.at else None}
+    return {"version": v.version, "definition": v.definition, "by_user_id": v.by_user_id, "at": _iso(v.at)}

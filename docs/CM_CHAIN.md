@@ -283,7 +283,8 @@ qui lève, ou le texte rendu par la brique. Pour une brique en cause, l'exécuti
 (`{"trigger": {"post.id": 3}, "steps": [{"result": true}]}`). `steps` ne compte que les étapes de premier niveau ;
 un bloc de contrôle y met ses propres sorties. Gabarits : `{{trigger.post.id}}`, `{{steps.1.result}}`. Pendant une
 boucle, `steps.<n>.item` et `steps.<n>.index` (n : étape de premier niveau qui la contient) portent l'élément en
-cours. `run.vars` garde `ctx.vars` borné à 20 000 caractères.
+cours. Une sous-étape (`then`, `else`, `steps`) peut citer les sorties de son bloc de premier niveau, `item` et
+`index` compris. `run.vars` garde `ctx.vars` borné à 20 000 caractères.
 
 ### Attente et reprise
 
@@ -322,3 +323,54 @@ Comparaison : deux nombres se comparent comme nombres ; sinon comme textes, `=` 
 notifications passent par `cm_push.notify_person(…, "chain", data={"rule_id", "run_id"}, group="chain:<règle>")` :
 cloche, téléphone, navigateur selon les réglages de la personne, et un e-mail par règle dans la fenêtre du type
 si elle l'a gardé. Chaque brique a son `dry_run` ; pendant un essai, une attente ne suspend rien.
+
+### Essai sur 7 jours
+
+Code : `cm_chain_trial.py`. L'essai rejoue la version enregistrée de la règle sur les 7 derniers jours, sans effet :
+
+- événements : lignes `cm_events` du tiroir de la règle (déclencheur `Outbox`, `Hook`, ou `Poll` sans `history`),
+  `history(db, since, until)` d'un déclencheur `Poll` (événements du tiroir seulement ; l'instant d'un événement est
+  lu dans `data.at`, ISO, s'il y est), occurrences d'un déclencheur `Clock` ; 10 000 au plus ;
+- pour chacun : filtre (`evaluate`) et variables (`run`) du déclencheur, puis conditions. `chain.runs.daily_max`
+  compte les passages de l'essai du même jour (heure de Paris) et `chain.time.window` regarde l'heure de l'événement,
+  quand elle est connue ;
+- un passage est un événement dont les conditions sont remplies ; les étapes des 10 derniers passages sont jouées par
+  `dry_run` (`ctx.dry` vrai ; une action d'effet `none` sans `dry_run` par son `run`) ;
+- seule écriture : `rule.last_trial = {version, count, examples, at}` (`updated_at` inchangé). Un exemple :
+  `{at, trigger: {variables}, steps: [{key, status, reason, input, output}]}`, du plus récent au plus ancien.
+- La définition doit pouvoir être activée (briques ouvertes, aucun champ à compléter) : sinon 422, comme à
+  l'activation.
+
+## 6. API
+
+Routeur `api/src/routers/cm_chain.py`, préfixe `/api/cm`. Toutes les routes passent par `cm_launch.gate`, puis
+`cm_chain.require_access` : admin de CM et droit `app_chain`, sinon 403 `{code: "chain_forbidden"}`. Le tiroir est
+celui de `org_id` (paramètre de requête facultatif, comme les autres routes de cm). Types des réponses :
+`shared/cm-core/chain.ts` (`Catalog`, `Rule`, `RuleVersion`, `Trial`, `Run`, `Step`).
+
+| méthode et chemin | corps | réponse |
+|---|---|---|
+| `GET /chain/catalog` | — | `Catalog` : `{bricks, templates, choices}`, dans la langue de `X-Chapote-Lang` |
+| `GET /chain/rules` | — | `Rule[]`, par id croissant |
+| `POST /chain/rules` | `{title, definition, enabled?}` | 201, `Rule` |
+| `GET /chain/rules/{id}` | — | `Rule` |
+| `PATCH /chain/rules/{id}` | `{title?, definition?}` | `Rule` ; une définition changée passe à la version suivante |
+| `DELETE /chain/rules/{id}` | — | `{ok: true}` |
+| `POST /chain/rules/{id}/enabled` | `{enabled}` | `Rule` ; activer vérifie la définition |
+| `POST /chain/rules/{id}/reactivate` | — | `Rule` ; seulement si toutes ses briques sont revenues |
+| `POST /chain/rules/{id}/trial` | — | `Trial` (essai sur 7 jours) |
+| `GET /chain/rules/{id}/versions` | — | `RuleVersion[]`, la plus récente d'abord |
+| `GET /chain/rules/{id}/runs?before=` | — | `Run[]` sans `steps`, 50 par page, la plus récente d'abord ; `before` : id de la dernière reçue ; `[]` à la fin |
+| `GET /chain/runs/{id}` | — | `Run` avec `steps` (journal, par `idx`) |
+
+- `Rule` : `{id, title, enabled, status, blocked_reason, definition, version, failures_in_row, muted_count, muted_at,
+  last_trial, created_via, created_at, updated_at}`. `created_via` : `routine` avec le jeton de service, `app` avec
+  `X-Chapote-App: cm-mobile`, sinon `site`. Créée par la routine, une règle est toujours inactive.
+- `Run` : `{id, rule_id, rule_version, trigger_key, parent_run_id, depth, status, reason_code, resume_at, error,
+  started_at, finished_at}` ; `reason_code` est le code de `error`, avant « : ». `Step` : `{idx, brick_key,
+  brick_version, status, reason_code, input, output, attempts, started_at, finished_at}`.
+- Erreurs : 404 `rule_not_found` ou `run_not_found` (hors du tiroir compris) ; 422 de la validation
+  `{code, message, path}` en français, `path` désignant le champ (`steps.1.params.account`) : `variable_type`,
+  `unknown_variable`, `to_fill`, `brick_unavailable`, `brick_outdated`… ; 403 `chain_forbidden` aussi pour une
+  écriture ou un essai quand le rôle de la personne dans le tiroir n'est pas admin.
+- Routine : mêmes données par `/routine/automations` (docs/CM_ROUTINES.md, « Automatisations (routine) »).

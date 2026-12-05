@@ -176,3 +176,22 @@ async def test_rules_stay_in_their_drawer(pg_session, registry):
     assert e.value.status_code == 404
     await cm_chain.delete_rule(pg_session, t, rule.id)
     assert await cm_chain.list_rules(pg_session, t) == []
+
+
+async def test_loop_children_see_item_and_index():
+    loop = dataclasses.replace(ACTION, key="test.loop", params={"type": "object", "properties": {}},
+                               outputs={"items": "json", "item": "json", "index": "integer"})
+    note = dataclasses.replace(ACTION, key="test.note", params={"type": "object", "properties": {
+        "text": {"type": "string"}, "n": {"type": "integer"}, "data": {"type": "object"}}}, outputs={})
+    bricks = {b.key: b for b in (TRIGGER, loop, note)}
+
+    def definition(params):
+        return {**DEFINITION, "steps": [{"key": "test.loop", "version": 1, "params": {},
+                                         "steps": [{"key": "test.note", "version": 1, "params": params}]}]}
+    checked = cm_chain.check_definition(
+        definition({"text": "n° {{steps.1.index}}", "n": "{{steps.1.index}}", "data": "{{steps.1.item}}"}), bricks,
+        activating=True)
+    assert checked["steps"][0]["steps"][0]["params"]["n"] == "{{steps.1.index}}"
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition(definition({"n": "{{steps.2.index}}"}), bricks, activating=True)
+    assert e.value.detail["code"] == "unknown_variable" and e.value.detail["path"] == "steps.1.steps.0.params.n"
