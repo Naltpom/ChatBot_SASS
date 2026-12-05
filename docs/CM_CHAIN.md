@@ -157,9 +157,8 @@ une énumération du registre. Options et réglages repris : [CM_CHAIN_PLATFORMS
 | `content.post.set_reference`, `content.post.clear_reference` | action `write` | | `post` | pose ou efface une référence |
 
 Les actions `publish` déclarent le majorant `Cost({"ig_publish": 1, "youtube_upload": 1})`. Sujet `post` : `post.id`
-de la dernière action qui en rend un, même vide, à tout niveau (`last_post` ; essai sur 7 jours : premier niveau
-seulement), sinon du déclencheur. Compte : `<plateforme>:<id>` (sorties `account`). Filtres communs des
-déclencheurs : `platforms`, `accounts`, `groups`.
+de la dernière action qui en rend un, même vide, à tout niveau (`last_post`), sinon du déclencheur. Compte :
+`<plateforme>:<id>` (sorties `account`). Filtres communs des déclencheurs : `platforms`, `accounts`, `groups`.
 
 Sources enregistrées (`services/bricks/content_sources.py`) : `platforms`, `accounts` (comptes du tiroir), `groups`
 (groupes visibles par la personne), `ref_keys` (clés de référence du tiroir) ; `library_sources` dans `library.py`.

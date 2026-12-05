@@ -79,9 +79,9 @@ Formulaire commun (`shared/cm-core/chain-form.ts`, site et app) :
 `platform_options` lève `ValueError` quand deux noms à plat sont identiques une fois les `_` retirés, entre deux
 plateformes ou avec un nom réservé aux paramètres communs de la brique (`COMMON_PARAMS` : `platform`, `kind`,
 `account`, `source`, `asset`, `post`, `media_url`, `title`, `caption`, `when`, `delay_minutes`, `scheduled_at`) : une
-plateforme `you` avec l'option `tube_title` se lirait comme `youtube_title`. Une collision retire `content.post.publish` du catalogue ; l'erreur est
-journalisée à chaque lecture du catalogue (`cm_bricks.catalog`), et le test du registre réel
-(`test_real_registry_names_are_unique`) la bloque en CI.
+plateforme `you` avec l'option `tube_title` se lirait comme `youtube_title`. Une collision retire
+`content.post.publish` du catalogue ; l'erreur est journalisée à chaque lecture du catalogue (`cm_bricks.catalog`), et
+le test du registre réel (`test_real_registry_names_are_unique`) la bloque en CI.
 
 ### `options_from_params(platform, params) -> dict`
 
@@ -230,9 +230,10 @@ qui n'est pas un brouillon (`draft_at` vide, quel que soit son statut, réceptio
   `access_removed`.
 - `source` = `post` : la publication garde sa référence ; la cible ajoutée est notée dans les objets produits de
   l'exécution par `add_targets` (`on_added`), dans la transaction de l'ajout. Une étape rejouée ne reprend que la
-  cible de sa plateforme et de son compte notée pour l'exécution et rendue par aucune autre étape de son journal ;
-  annulée entre temps : `failed`, `no_target`. Une cible ajoutée par une personne pendant l'exécution (attente de
-  plusieurs jours) n'est jamais reprise : `skipped`, `already_present`, rien n'est noté.
+  cible de sa plateforme et de son compte notée pour l'exécution et rendue par aucune étape de son journal, quelle
+  que soit sa brique (`target.id`, `added[].target_id` de `content.post.add_platforms`) ; annulée entre temps :
+  `failed`, `no_target`. Une cible ajoutée par une personne pendant l'exécution (attente de plusieurs jours) ou rendue
+  par une autre étape n'est jamais reprise : `skipped`, `already_present`, rien n'est noté.
 - La publication est verrouillée juste avant `add_targets` et relue : ce qui a changé depuis les contrôles est refusé
   comme dans « Raisons ».
 - Les objets produits d'une publication créée (`post`, `target`) sont rendus tant qu'ils ne sont pas notés pour

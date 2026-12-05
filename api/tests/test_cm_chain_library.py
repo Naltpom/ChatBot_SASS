@@ -1,7 +1,7 @@
 """Déclencheur `library.asset.added` (services/bricks/library.py) et modèle `content.library_autopost` : vidéo nouvelle
 trouvée par la relecture d'un dossier, vidéo déjà connue, dossier d'un autre espace ou non choisi, vidéo déjà gérée
-par l'outil, dossier d'archives d'un Drive, règle « vidéo ajoutée → publication » de bout en bout, source de choix `library_sources`, dossier sans
-variable. Google Drive simulé ; vraie base jetable ; catalogue réel."""
+par l'outil, dossier d'archives d'un Drive, règle « vidéo ajoutée → publication » de bout en bout, source de choix
+`library_sources`, dossier sans variable. Google Drive simulé ; vraie base jetable ; catalogue réel."""
 from datetime import timedelta
 
 import pytest

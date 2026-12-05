@@ -52,8 +52,7 @@ def _made(adapters: Adapters) -> tuple[Optional[b.Brick], ...]:
 
 def subject(ctx: b.RunContext, name: str) -> Optional[int]:
     """Une étape qui rend `post.id` sans valeur (essai d'une publication qui n'est pas créée) le garde vide : il ne
-    revient pas à la publication du déclencheur. Sans `last_post` (essai sur 7 jours), les étapes de premier
-    niveau."""
+    revient pas à la publication du déclencheur. Sans `last_post`, les étapes de premier niveau."""
     if name == "post.id" and "last_post" in ctx.vars:
         return ctx.vars["last_post"]
     if name == "post.id":

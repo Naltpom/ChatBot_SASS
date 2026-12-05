@@ -1,8 +1,9 @@
 """Publication par une automatisation, `source=post` de `content.post.publish` : une cible ajoutée à une publication
 existante par `cm_posts.add_targets` (blocs chaînés dans une vraie exécution, Reel puis TikTok en brouillon et YouTube,
 refus de l'adaptateur sans toucher à la publication, étape rejouée, cible ajoutée par une personne pendant
-l'exécution, publication hors d'atteinte, annulée ou pas en brouillon, plateforme déjà présente, essai à blanc,
-anti-boucle), et le sujet `post.id` repris de la dernière action jouée, même dans un `if` et après une attente. Vraie
+l'exécution ou par `content.post.add_platforms`, trace d'`add_targets` qui lève, publication hors d'atteinte, annulée
+ou pas en brouillon, plateforme déjà présente, essai à blanc, anti-boucle), et le sujet `post.id` repris de la dernière
+action jouée, même dans un `if`, après une attente, à la reprise sans `last_post` et dans l'essai sur 7 jours. Vraie
 base jetable ; catalogue réel."""
 from datetime import timedelta
 
@@ -20,8 +21,8 @@ from src.models.cm_events import CmEvent
 from src.models.tiktok import TikTokAccount
 from src.models.youtube import YouTubeAccount
 from src.services import (
-    cm_bricks, cm_chain, cm_chain_engine, cm_events, cm_jobs, cm_posts, cm_tenant, facebook_service, threads_service,
-    tiktok_service, youtube_service,
+    cm_bricks, cm_chain, cm_chain_engine, cm_chain_trial, cm_events, cm_jobs, cm_posts, cm_tenant, facebook_service,
+    threads_service, tiktok_service, youtube_service,
 )
 from src.services.bricks import content, content_publish
 from src.services.bricks._platform_made import options_from_params
@@ -231,11 +232,45 @@ async def test_two_steps_of_one_run_on_the_same_platform(env):
     ids = {"rule_id": run.rule_id, "run_id": run.id}
     first = await _run(space, space.facebook(post_id), path=(1,), **ids)
     env.add(CmChainStep(run_id=run.id, idx=2, brick_key=KEY, brick_version=1, status="ok",
-                                 output=dict(first.output), attempts=1, started_at=utcnow()))
+                        output=dict(first.output), attempts=1, started_at=utcnow()))
     await env.commit()
     second = await _run(space, space.facebook(post_id), path=(2,), **ids)
     assert (second.status, second.reason, second.output["target.id"]) == \
         ("skipped", "already_present", first.output["target.id"])
+
+
+async def test_target_added_by_add_platforms_is_not_taken_by_a_later_step(env):
+    space = await _Space().make(env)
+    run = await _tick(space, [block(KEY, **space.text()),
+                              block("content.post.add_platforms", accounts=[f"facebook:{space.fb.id}"]),
+                              block(KEY, **space.facebook("{{steps.1.post.id}}"))])
+    (post,) = (await env.execute(select(CmPost))).scalars()
+    threads, facebook = await _targets(env, post.id)
+    _, added, publish = await steps_of(env, run.id)
+    assert [a["target_id"] for a in added.output["added"]] == [facebook.id]
+    assert (publish.status, publish.reason_code, publish.output["target.id"]) == \
+        ("skipped", "already_present", facebook.id)
+    assert await _noted(env, run.id) == {("post", post.id), ("target", threads.id), ("target", facebook.id)}
+
+
+async def test_add_targets_commits_nothing_when_on_added_raises(env):
+    space = await _Space().make(env)
+    post_id = (await _run(space, space.text())).output["post.id"]
+    run = await _run_row(space)
+    run_id, rule_id = run.id, run.rule_id
+    post = await env.get(CmPost, post_id)
+    spec = TargetSpec(platform="facebook", account_id=space.fb.id, scheduled_at=utcnow() + timedelta(hours=2),
+                      options=options_from_params("facebook", space.facebook(post_id)))
+
+    def note(added):
+        env.add_all([CmChainProduced(object_kind="target", object_id=t.id, run_id=run_id, rule_id=rule_id)
+                     for t in added])
+        raise RuntimeError("trace refusée")
+    with pytest.raises(RuntimeError):
+        await cm_posts.add_targets(env, space.tenant, post, [spec], skip_removed=True, on_added=note)
+    await env.rollback()
+    assert [t.platform for t in await _targets(env, post_id)] == ["threads"]
+    assert await _noted(env, run_id) == set()
 
 
 async def test_post_of_another_person_unknown_or_out_of_reach(env):
@@ -342,6 +377,41 @@ async def test_schedule_draft_in_a_then_after_a_wait_aims_at_the_post_made_there
     await env.refresh(post)
     assert run.status == "succeeded", run.error
     assert post.draft_at is None and [t.status for t in await _targets(env, post.id)] == ["SCHEDULED"]
+
+
+async def test_resumed_run_without_last_post_aims_at_the_top_level_post(env):
+    space = await _Space().make(env)
+    run = await _tick(space, [block(KEY, **space.text()), block("chain.flow.wait", minutes=5),
+                              block("content.post.schedule_draft")])
+    assert run.status == "waiting", run.error
+    (post,) = (await env.execute(select(CmPost))).scalars()
+    run.vars = {k: v for k, v in run.vars.items() if k != "last_post"}
+    run.resume_at = utcnow() - timedelta(minutes=1)
+    await env.commit()
+    await cm_chain_engine.tick(env)
+    await env.refresh(run)
+    await env.refresh(post)
+    assert run.status == "succeeded", run.error
+    assert post.draft_at is None and [t.status for t in await _targets(env, post.id)] == ["SCHEDULED"]
+
+
+async def test_trial_action_in_a_then_aims_at_the_post_of_the_trial(env):
+    space = await _Space().make(env)
+    drafted = (await _run(space, space.text())).output
+    rule = await cm_chain.create_rule(env, space.user, space.tenant, title="r", definition={
+        "trigger": block("content.target.scheduled"), "conditions": [], "steps": [
+            {**block("chain.flow.if", value="3", op=">=", than="2"), "then": [
+                block(KEY, **space.text()), block("content.post.schedule_draft")]}]})
+    await cm_events.emit(env, "content.target.scheduled", drawer=(None, space.user.id),
+                         subject=("target", drafted["target.id"]),
+                         data={"platform": "threads", "account_id": space.thr.id, "post_id": drafted["post.id"]})
+    await env.commit()
+    result = await cm_chain_trial.trial(env, space.user, space.tenant, rule.id)
+    _, made, schedule = result["examples"][0]["steps"]
+    assert result["examples"][0]["trigger"]["post.id"] == drafted["post.id"]
+    assert (made["status"], made["output"]["post.id"]) == ("ok", None)
+    assert (schedule["key"], schedule["status"], schedule["reason"]) == \
+        ("content.post.schedule_draft", "skipped", "no_post")
 
 
 async def test_ca4_reel_then_tiktok_and_youtube_at_the_next_slot_make_one_post(env):

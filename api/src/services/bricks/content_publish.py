@@ -11,7 +11,8 @@ depuis une vidéo de la bibliothèque (`source=asset`) ou un texte (`source=text
   `duplicate_ref` du service) au lieu d'en créer une 2ᵉ ; sans cible non annulée sur la plateforme : `no_target` ;
   créée par une autre personne ou sur un compte qu'elle ne peut plus modifier : `access_removed`.
 - `source=post` : la publication garde sa référence ; la cible ajoutée est notée dans les objets produits de
-  l'exécution dans la transaction de l'ajout, et une étape rejouée ne retrouve que celle-là. Publication introuvable,
+  l'exécution dans la transaction de l'ajout, et une étape rejouée ne retrouve que celle-là, rendue par aucune étape
+  du journal (`content.post.add_platforms` compris). Publication introuvable,
   d'un autre tiroir ou sans cible que la personne voit : `not_found`, comme la route ; annulée : le message de la
   route ; plateforme déjà présente (`already_present`) ou retirée du planning par une personne (`removed`) : skipped ;
   format différent de celui de la publication : `invalid`.
@@ -352,11 +353,18 @@ def _note(ctx: b.RunContext) -> Optional[Callable[[list[CmTarget]], None]]:
     return note
 
 
+def _target_ids(output: dict) -> list:
+    added = output.get("added")
+    return [output.get("target.id"),
+            *(a.get("target_id") for a in (added if isinstance(added, list) else []) if isinstance(a, dict))]
+
+
 async def _added_here(ctx: b.RunContext, targets: list[CmTarget], platform: str,
                       account_id: int) -> Optional[CmTarget]:
     """Cible de la plateforme et du compte du bloc que cette étape a déjà ajoutée : notée dans les objets produits de
-    l'exécution et rendue par aucune autre étape de son journal (une étape journalisée n'est pas rejouée). Une cible
-    ajoutée par une personne n'y est jamais, même pendant une longue attente de l'exécution."""
+    l'exécution et rendue par aucune étape de son journal, quelle que soit sa brique (`target.id`, `added[].target_id`
+    de `content.post.add_platforms` ; une étape journalisée n'est pas rejouée). Une cible ajoutée par une personne n'y
+    est jamais, même pendant une longue attente de l'exécution."""
     mine = [t for t in targets if t.platform == platform and t.account_id == account_id]
     if not _noting(ctx) or not mine:
         return None
@@ -365,8 +373,8 @@ async def _added_here(ctx: b.RunContext, targets: list[CmTarget], platform: str,
         CmChainProduced.object_id.in_([t.id for t in mine])))).scalars())
     if not noted:
         return None
-    claimed = {out.get("target.id") for out in (await ctx.db.execute(select(CmChainStep.output).where(
-        CmChainStep.run_id == ctx.run_id, CmChainStep.brick_key == KEY))).scalars() if isinstance(out, dict)}
+    outputs = (await ctx.db.execute(select(CmChainStep.output).where(CmChainStep.run_id == ctx.run_id))).scalars()
+    claimed = {target_id for out in outputs if isinstance(out, dict) for target_id in _target_ids(out)}
     return next((t for t in reversed(mine) if t.id in noted and t.id not in claimed), None)
 
 
