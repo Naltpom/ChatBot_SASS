@@ -104,6 +104,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
                                      existing: lists.length ? lists : [[]], notBefore: notBefore(new Date()) })
   }, [todo.length, startDay, from, to, prefs.perDay, prefs.mode, existing]) // eslint-disable-line react-hooks/exhaustive-deps
   const rows = todo.map((c, i) => ({ clip: c, at: moved[c.id] ? new Date(moved[c.id]) : plan[i] }))
+  const lastRow = rows.at(-1)
   const startDate = useMemo(() => { const [y, m, d] = startDay.split('-').map(Number); return new Date(y, m - 1, d) }, [startDay])
   const cov = coverage(lists.length ? lists : [[]], prefs.perDay, startDate)
   const maxDur = Math.max(0, ...ready.map(c => c.end - c.start))
@@ -256,7 +257,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
               ))}
             </ol>
             {skip.size > 0 && <button type="button" className="linkbtn tiny" style={{ alignSelf: 'flex-start' }} onClick={() => setSkip(new Set())}>Remettre les {skip.size} clip{skip.size > 1 ? 's' : ''} retirés</button>}
-            {rows[0]?.at && <span className="tiny muted">Du {fmtDay(rows[0].at)} {fmtHour(rows[0].at)} au {fmtDay(rows[rows.length - 1].at!)} {fmtHour(rows[rows.length - 1].at!)} · heures de votre appareil.</span>}
+            {rows[0]?.at && lastRow && <span className="tiny muted">Du {fmtDay(rows[0].at)} {fmtHour(rows[0].at)} au {fmtDay(lastRow.at!)} {fmtHour(lastRow.at!)} · heures de votre appareil.</span>}
           </section>
         )}
 

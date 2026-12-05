@@ -151,7 +151,7 @@ export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLay
   }
   const useTemplate = (name: string) => call(name, async () => {
     const r = await run(() => api.clipTemplate(jobId, clip.id, name))
-    onChange(r.composition); onLayerSel(r.composition.layers[r.composition.layers.length - 1]?.id || null)
+    onChange(r.composition); onLayerSel(r.composition.layers.at(-1)?.id || null)
   })
   const track = (l: Layer) => call('track', async () => {
     const at = clamp(t, clip.start, clip.end)

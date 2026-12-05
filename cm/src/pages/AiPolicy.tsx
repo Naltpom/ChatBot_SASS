@@ -24,7 +24,7 @@ export default function AiPolicy() {
   const provider = info?.provider || t('notre prestataire d’IA')
   const md = (getLang() === 'en' ? policyEn : policy)
     .replace('{version}', info?.policy_version || '—')
-    .replace(/\{provider\}/g, provider)
+    .replaceAll('{provider}', provider)
     .replace('{provider_details}', DETAILS[provider] ? t(DETAILS[provider]) : '')
     .replace('{retention}', String(info?.retention_days ?? 30))
     .replace('{min_age}', String(info?.min_age ?? 15))

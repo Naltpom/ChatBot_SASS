@@ -57,7 +57,8 @@ export default function WhatsNew() {
   const groups: { label: string; items: NewsItem[] }[] = []
   for (const e of items || []) {
     const label = items!.length >= GROUP_FROM ? month(e.date) : ''
-    if (groups.length && groups[groups.length - 1].label === label) groups[groups.length - 1].items.push(e)
+    const prev = groups.at(-1)
+    if (prev && prev.label === label) prev.items.push(e)
     else groups.push({ label, items: [e] })
   }
   return (

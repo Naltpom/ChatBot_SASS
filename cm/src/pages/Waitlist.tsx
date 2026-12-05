@@ -546,7 +546,7 @@ export default function Waitlist() {
   // Nouvelle ligne : le curseur y va dès qu'elle est affichée.
   useEffect(() => {
     if (focusRow == null) return
-    document.getElementById(`wz-net-${focusRow}`)?.focus()
+    document.querySelector<HTMLElement>(`#wz-net-${focusRow}`)?.focus()
     setFocusRow(null)
   }, [focusRow])
   const checkNets = () => {
@@ -554,7 +554,7 @@ export default function Waitlist() {
     for (const n of d.nets) if (!validHandle(n.p, n.h)) bad[n.id] = n.p === 'youtube' ? t('@chaîne ou lien de la chaîne YouTube.') : t('Pseudo sans espace ni accent (lettres, chiffres, point, tiret bas).')
     setRowErr(bad)
     const first = Object.keys(bad)[0]
-    if (first) { document.getElementById(`wz-net-${first}`)?.focus(); return false }
+    if (first) { document.querySelector<HTMLElement>(`#wz-net-${first}`)?.focus(); return false }
     return true
   }
 

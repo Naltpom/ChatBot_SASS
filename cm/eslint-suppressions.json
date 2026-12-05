@@ -7,12 +7,6 @@
   "src/analytics.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
-    },
-    "unicorn/prefer-dom-node-append": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 2
     }
   },
   "src/api.ts": {
@@ -31,9 +25,6 @@
   "src/components/AccountPicker.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/components/ActionMenu.tsx": {
@@ -47,12 +38,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    },
-    "unicorn/prefer-add-event-listener": {
-      "count": 1
-    },
-    "unicorn/prefer-dom-node-append": {
-      "count": 1
     }
   },
   "src/components/CommentCard.tsx": {
@@ -64,9 +49,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/components/DateParts.tsx": {
@@ -74,9 +56,6 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
@@ -91,12 +70,6 @@
     },
     "react-hooks/refs": {
       "count": 2
-    },
-    "unicorn/prefer-add-event-listener": {
-      "count": 2
-    },
-    "unicorn/prefer-dom-node-append": {
-      "count": 1
     }
   },
   "src/components/InboxSort.tsx": {
@@ -166,11 +139,6 @@
       "count": 1
     }
   },
-  "src/components/PlatformLogo.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
   "src/components/RecipeSheet.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 2
@@ -179,9 +147,6 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
@@ -192,11 +157,6 @@
   },
   "src/components/StepUp.tsx": {
     "preserve-caught-error": {
-      "count": 1
-    }
-  },
-  "src/components/TikTokExport.tsx": {
-    "unicorn/prefer-at": {
       "count": 1
     }
   },
@@ -216,19 +176,11 @@
       "count": 1
     }
   },
-  "src/components/groups-logic.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
   "src/components/groups.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
     },
     "react-hooks/purity": {
-      "count": 1
-    },
-    "unicorn/prefer-at": {
       "count": 1
     }
   },
@@ -254,18 +206,10 @@
     },
     "react-hooks/refs": {
       "count": 1
-    },
-    "unicorn/prefer-at": {
-      "count": 2
     }
   },
   "src/composer/platforms.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/core/accounts.ts": {
-    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
@@ -282,12 +226,6 @@
   "src/core/clip-compose.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
-    },
-    "unicorn/prefer-at": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/core/clip-editor.test.ts": {
@@ -295,36 +233,18 @@
       "count": 1
     }
   },
-  "src/core/clip-jobs.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 2
-    }
-  },
   "src/core/clip.test.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
     }
   },
-  "src/core/clip.ts": {
-    "unicorn/prefer-at": {
-      "count": 1
-    }
-  },
   "src/core/flags.ts": {
     "@typescript-eslint/no-dynamic-delete": {
       "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 6
     }
   },
   "src/core/fonctionnalites.test.ts": {
     "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/core/groups.ts": {
-    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
@@ -353,9 +273,6 @@
   "src/core/planning-card-scope.test.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 8
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/core/platforms.test.ts": {
@@ -376,24 +293,11 @@
   "src/core/stats.test.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/fonctionnalites-i18n.test.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/home-nav.test.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
-    }
-  },
-  "src/i18n/index.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 3
     }
   },
   "src/landing.css": {
@@ -406,9 +310,6 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    },
-    "unicorn/prefer-at": {
       "count": 1
     }
   },
@@ -496,11 +397,6 @@
       "count": 2
     }
   },
-  "src/pages/AiPolicy.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
   "src/pages/AppsPortalPage.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
@@ -570,12 +466,6 @@
   "src/pages/Contact.tsx": {
     "react-hooks/purity": {
       "count": 1
-    },
-    "unicorn/prefer-dom-node-append": {
-      "count": 1
-    },
-    "unicorn/prefer-query-selector": {
-      "count": 1
     }
   },
   "src/pages/Drafts.tsx": {
@@ -621,12 +511,6 @@
   "src/pages/Legal.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
-    },
-    "unicorn/prefer-query-selector": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 3
     }
   },
   "src/pages/Library.tsx": {
@@ -695,9 +579,6 @@
   "src/pages/Promo.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    },
-    "unicorn/prefer-dom-node-append": {
-      "count": 1
     }
   },
   "src/pages/Settings.tsx": {
@@ -739,9 +620,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 3
-    },
-    "unicorn/prefer-query-selector": {
-      "count": 2
     }
   },
   "src/pages/Welcome.tsx": {
@@ -758,9 +636,6 @@
   "src/pages/WhatsNew.tsx": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
-    },
-    "unicorn/prefer-at": {
-      "count": 2
     }
   },
   "src/pages/admin/Admin.tsx": {
@@ -781,16 +656,10 @@
   "src/pages/admin/News.tsx": {
     "react-hooks/purity": {
       "count": 2
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 4
     }
   },
   "src/pages/admin/Stories.tsx": {
     "react-hooks/refs": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
@@ -803,9 +672,6 @@
     },
     "react-hooks/refs": {
       "count": 2
-    },
-    "unicorn/prefer-dom-node-append": {
-      "count": 1
     }
   },
   "src/pages/admin/Users.tsx": {
@@ -815,14 +681,6 @@
   },
   "src/pages/auth/Register.tsx": {
     "react-hooks/use-memo": {
-      "count": 1
-    },
-    "unicorn/prefer-query-selector": {
-      "count": 1
-    }
-  },
-  "src/pages/auth/TwoFactor.tsx": {
-    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
@@ -883,9 +741,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    },
-    "unicorn/prefer-dom-node-append": {
-      "count": 1
     }
   },
   "src/pages/planning-menu.test.ts": {
@@ -918,9 +773,6 @@
   "src/pages/reconnect-logic.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/pages/settings/Account.tsx": {
@@ -929,9 +781,6 @@
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
-    },
-    "unicorn/prefer-query-selector": {
-      "count": 1
     }
   },
   "src/pages/settings/Notifications.tsx": {
@@ -951,22 +800,6 @@
     },
     "preserve-caught-error": {
       "count": 1
-    },
-    "unicorn/prefer-query-selector": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 5
-    }
-  },
-  "src/pages/settings/notif-logic.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/pages/waitlist-wizard.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/palette.ts": {
@@ -976,11 +809,6 @@
   },
   "src/parcours-discussion.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/parcours-discussion.ts": {
-    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
@@ -1005,12 +833,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    },
-    "unicorn/prefer-query-selector": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 5
     }
   },
   "src/promo/promo.css": {
@@ -1029,9 +851,6 @@
     },
     "react-hooks/rules-of-hooks": {
       "count": 1
-    },
-    "unicorn/prefer-at": {
-      "count": 1
     }
   },
   "src/protocut/Editor.tsx": {
@@ -1046,12 +865,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
-    },
-    "unicorn/prefer-at": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/protocut/Moments.tsx": {
@@ -1066,22 +879,8 @@
     "@typescript-eslint/no-non-null-assertion": {
       "count": 3
     },
-    "prefer-const": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/protocut/ProtoCutJob.tsx": {
-    "unicorn/prefer-query-selector": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/protocut/Schedule.tsx": {
@@ -1093,9 +892,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
-    },
-    "unicorn/prefer-at": {
-      "count": 2
     }
   },
   "src/protocut/parts.tsx": {
@@ -1106,9 +902,6 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    },
-    "unicorn/prefer-at": {
       "count": 1
     }
   },
@@ -1150,39 +943,11 @@
   "src/stories-live.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 3
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/styles.css": {
     "css/use-baseline": {
       "count": 6
-    }
-  },
-  "src/vision-i18n.test.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/waitlist-logic.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/webauthn.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 4
-    }
-  },
-  "src/webpush.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 2
-    }
-  },
-  "src/youtube-analytics.ts": {
-    "unicorn/prefer-at": {
-      "count": 1
     }
   }
 }

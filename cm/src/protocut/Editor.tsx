@@ -31,7 +31,7 @@ type Draft = Clip
 type Tab = 'montage' | 'moment' | 'texte' | 'analyse'
 const SAFE_KEY = 'pc.safe'
 const clipState = (c: Clip): { label: string; tone: Tone } => CLIP_STATE[c.status] ?? { label: c.status, tone: 'muted' }
-const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
+const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 export default function Editor({ job, onJob, defaults }: {
@@ -110,7 +110,7 @@ export default function Editor({ job, onJob, defaults }: {
     if (v) { v.pause(); v.currentTime = c.start }
     setT(c.start); loopTo.current = null
   }, [])
-  useEffect(() => { setDrawing(false); setCandidates(null); setShowRender(true); const ls = clip?.composition?.layers || []; setLayerSel(ls[ls.length - 1]?.id || null) }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setDrawing(false); setCandidates(null); setShowRender(true); const ls = clip?.composition?.layers || []; setLayerSel(ls.at(-1)?.id || null) }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
