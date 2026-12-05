@@ -62,7 +62,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur 4b78b48c |
+| grille | adoptés | partiels | absents | score sur 92be9cb3 |
 |---|---|---|---|---|
 | site (31) | 19 | 4 | 8 | 68 % |
 | app (10) | 6 | 4 | 0 | 80 % |
@@ -241,7 +241,7 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur 4b78b48c ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur 92be9cb3 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
