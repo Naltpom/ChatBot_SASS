@@ -1,13 +1,17 @@
 """services/safe_fetch.py : download, fichier distant écrit en flux sur le disque. Résolution DNS et serveur simulés
 (getaddrinfo et httpx.MockTransport), aucun réseau réel."""
 import asyncio
+import errno
+import gzip
 import os
 import socket
+import time
 
 import httpx
 import pytest
 
 from src.services import safe_fetch
+from src.services.bricks import webhook
 
 PUBLIC_IP = "93.184.216.34"
 URL = "https://media.example.test/clip.mp4"
@@ -18,8 +22,9 @@ _REAL_ASYNC_CLIENT = httpx.AsyncClient
 class Server:
     """Serveur simulé : compte les résolutions DNS, les requêtes et les morceaux de corps servis."""
 
-    def __init__(self, monkeypatch, status=200, headers=None, chunks=(b"abc",), ips=(PUBLIC_IP,), delay=0.0):
-        self.status, self.chunks, self.ips, self.delay = status, chunks, ips, delay
+    def __init__(self, monkeypatch, status=200, headers=None, chunks=(b"abc",), ips=(PUBLIC_IP,), delay=0.0,
+                 dns_error=None):
+        self.status, self.chunks, self.ips, self.delay, self.dns_error = status, chunks, ips, delay, dns_error
         self.headers = {"content-type": "video/mp4"} if headers is None else headers
         self.lookups, self.requests, self.served = [], [], 0
         monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
@@ -28,6 +33,8 @@ class Server:
 
     async def getaddrinfo(self, host, port, *a, **k):
         self.lookups.append(host)
+        if self.dns_error is not None:
+            raise self.dns_error
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0)) for ip in self.ips]
 
     async def body(self):
@@ -155,11 +162,19 @@ async def test_credentials_in_url_are_refused_before_any_connection(monkeypatch,
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("url", ["https:///clip.mp4", "https://media.example.test:99999/clip.mp4"])
+@pytest.mark.parametrize("url", ["https:///clip.mp4", "https://media.example.test:99999/clip.mp4",
+                                 "https://media.example.test:0/clip.mp4"])
 async def test_malformed_url_is_refused(monkeypatch, tmp_path, url):
     server = Server(monkeypatch)
     await _refused(tmp_path, url, safe_fetch.UrlRefused, "url")
-    assert server.requests == []
+    assert server.lookups == [] and server.requests == []
+
+
+@pytest.mark.asyncio
+async def test_port_other_than_443_and_0_is_allowed(monkeypatch, tmp_path):
+    server = Server(monkeypatch)
+    await safe_fetch.download("https://media.example.test:8443/clip.mp4", tmp_path / "clip.mp4", 1000, ACCEPT)
+    assert server.requests[0].url.port == 8443 and server.requests[0].headers["host"] == "media.example.test:8443"
 
 
 @pytest.mark.asyncio
@@ -255,3 +270,139 @@ def test_existing_errors_keep_their_classes_and_messages():
     assert str(safe_fetch.FetchError("réponse HTTP 500")) == "réponse HTTP 500"
     assert safe_fetch.FetchError("x").reason == "error" and not safe_fetch.FetchError("x").retryable
     assert safe_fetch.HostNotFound("Hôte introuvable").reason == "unresolvable"
+
+
+def _spy_mkstemp(monkeypatch):
+    created = []
+    real_mkstemp = safe_fetch.tempfile.mkstemp
+
+    def spy(*a, **k):
+        created.append(k)
+        return real_mkstemp(*a, **k)
+
+    monkeypatch.setattr(safe_fetch.tempfile, "mkstemp", spy)
+    return created
+
+
+@pytest.mark.asyncio
+async def test_gzip_encoding_is_refused_before_any_write(monkeypatch, tmp_path):
+    created = _spy_mkstemp(monkeypatch)
+    server = Server(monkeypatch, headers={"content-type": "video/mp4", "content-encoding": "gzip"},
+                    chunks=(gzip.compress(b"\0" * 100_000),))
+    error = await _refused(tmp_path, URL, safe_fetch.ResponseRefused, "content_encoding")
+    assert not error.retryable and created == [] and server.served == 0
+
+
+@pytest.mark.asyncio
+async def test_chained_encoding_is_refused_without_running_a_decoder(monkeypatch, tmp_path):
+    created = _spy_mkstemp(monkeypatch)
+    server = Server(monkeypatch, headers={"content-type": "video/mp4", "content-encoding": "gzip, gzip"},
+                    chunks=(b"pas du gzip",))
+    await _refused(tmp_path, URL, safe_fetch.ResponseRefused, "content_encoding")
+    assert created == [] and server.served == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("encoding", ["identity", " Identity ", None])
+async def test_identity_encoding_is_accepted_and_read_raw(monkeypatch, tmp_path, encoding):
+    def no_decoding(self, *a, **k):
+        raise AssertionError("corps décodé")
+
+    monkeypatch.setattr(httpx.Response, "aiter_bytes", no_decoding)
+    headers = {"content-type": "video/mp4"} | ({"content-encoding": encoding} if encoding else {})
+    Server(monkeypatch, headers=headers, chunks=(b"\x1f\x8b raw",))
+    out = await safe_fetch.download(URL, tmp_path / "clip.mp4", 1000, ACCEPT)
+    assert out.size == 6 and (tmp_path / "clip.mp4").read_bytes() == b"\x1f\x8b raw"
+
+
+@pytest.mark.asyncio
+async def test_final_file_is_private_and_synced_before_rename(monkeypatch, tmp_path):
+    Server(monkeypatch)
+    calls = []
+    real_fsync, real_replace = os.fsync, os.replace
+    monkeypatch.setattr(safe_fetch.os, "fsync", lambda fd: (calls.append("fsync"), real_fsync(fd))[1])
+    monkeypatch.setattr(safe_fetch.os, "replace", lambda a, b: (calls.append("replace"), real_replace(a, b))[1])
+    await safe_fetch.download(URL, tmp_path / "clip.mp4", 1000, ACCEPT)
+    assert calls == ["fsync", "replace"]
+    assert os.stat(tmp_path / "clip.mp4").st_mode & 0o777 == 0o600
+
+
+@pytest.mark.asyncio
+async def test_missing_destination_folder_is_a_disk_error(monkeypatch, tmp_path):
+    Server(monkeypatch)
+    with pytest.raises(safe_fetch.FetchError) as e:
+        await safe_fetch.download(URL, tmp_path / "absent" / "clip.mp4", 1000, ACCEPT)
+    assert e.value.reason == "disk" and not e.value.retryable
+    assert _files(tmp_path) == []
+
+
+@pytest.mark.asyncio
+async def test_full_disk_is_a_retryable_disk_error_and_removes_the_partial_file(monkeypatch, tmp_path):
+    Server(monkeypatch)
+
+    def full(fd):
+        raise OSError(errno.ENOSPC, "plus de place")
+
+    monkeypatch.setattr(safe_fetch.os, "fsync", full)
+    error = await _refused(tmp_path, URL, safe_fetch.FetchError, "disk")
+    assert error.retryable
+
+
+@pytest.mark.asyncio
+async def test_failed_rename_is_a_disk_error_and_removes_the_partial_file(monkeypatch, tmp_path):
+    Server(monkeypatch)
+
+    def refuse(src, dst):
+        raise PermissionError(errno.EACCES, "refusé")
+
+    monkeypatch.setattr(safe_fetch.os, "replace", refuse)
+    error = await _refused(tmp_path, URL, safe_fetch.FetchError, "disk")
+    assert not error.retryable
+
+
+@pytest.mark.asyncio
+async def test_accept_given_as_a_string_is_a_type_error(monkeypatch, tmp_path):
+    server = Server(monkeypatch)
+    with pytest.raises(TypeError):
+        await safe_fetch.download(URL, tmp_path / "clip.mp4", 1000, "video/")
+    assert server.lookups == [] and _files(tmp_path) == []
+
+
+@pytest.mark.asyncio
+async def test_external_cancel_propagates_and_removes_the_partial_file(monkeypatch, tmp_path):
+    server = Server(monkeypatch, chunks=[b"x" * 10] * 50, delay=0.02)
+    task = asyncio.create_task(safe_fetch.download(URL, tmp_path / "clip.mp4", 1000, ACCEPT))
+    while server.served < 3:
+        await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert _files(tmp_path) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dns_error, retryable", [
+    (OSError("nxdomain"), False),
+    (socket.gaierror(socket.EAI_NONAME, "inconnu"), False),
+    (socket.gaierror(socket.EAI_AGAIN, "réessayer"), True),
+])
+async def test_resolution_failure_is_host_not_found(monkeypatch, tmp_path, dns_error, retryable):
+    server = Server(monkeypatch, dns_error=dns_error)
+    error = await _refused(tmp_path, URL, safe_fetch.HostNotFound, "unresolvable")
+    assert error.retryable is retryable and server.requests == []
+
+
+@pytest.mark.asyncio
+async def test_webhook_keeps_temporary_dns_failure_as_unresolvable_without_retry(monkeypatch):
+    server = Server(monkeypatch, dns_error=socket.gaierror(socket.EAI_AGAIN, "réessayer"))
+    resp, reason, retry = await webhook._attempt("https://partner.example.test/x", b"{}", {"sign_secret": None}, {},
+                                                 "d", time.monotonic() + 5)
+    assert (resp, reason, retry) == (None, "url_refused:unresolvable", False) and server.requests == []
+
+
+@pytest.mark.asyncio
+async def test_encoded_at_sign_never_connects_to_the_embedded_address(monkeypatch, tmp_path):
+    server = Server(monkeypatch)
+    await safe_fetch.download("https://a.test%40169.254.169.254/clip.mp4", tmp_path / "clip.mp4", 1000, ACCEPT)
+    assert server.lookups == ["a.test%40169.254.169.254"]
+    assert [r.url.host for r in server.requests] == [PUBLIC_IP]

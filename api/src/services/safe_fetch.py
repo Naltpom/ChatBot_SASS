@@ -1,22 +1,24 @@
-"""Fetch HTTP sortant SECURISE (anti-SSRF) : ingestion KB + notifications.
+"""Fetch HTTP sortant SECURISE (anti-SSRF) : ingestion KB, sondes, client MCP, notifications, appels signes et
+telechargement de fichiers distants.
 
-Pattern repris d'action_executor : https uniquement, resolution DNS UNIQUE
-avec rejet des IP non publiques, connexion EPINGLEE sur l'IP validee (anti
-DNS-rebinding TOCTOU : httpx ne re-resout pas l'hote, le Host HTTP et le SNI
-TLS — verification du certificat comprise — restent le hostname d'origine),
-aucun redirect suivi, timeout 10 s, lecture bornee en stream.
+https uniquement, resolution DNS UNIQUE avec rejet des IP non publiques, connexion EPINGLEE sur l'IP validee (anti
+DNS-rebinding TOCTOU : httpx ne re-resout pas l'hote, le Host HTTP et le SNI TLS — verification du certificat
+comprise — restent le hostname d'origine), aucun redirect suivi sauf par safe_get_follow qui revalide chaque saut,
+timeout 10 s par defaut (remplacable par l'appelant), lecture bornee en stream.
 """
 import asyncio
 import codecs
+import errno
 import hashlib
 import hmac
 import ipaddress
 import json
 import os
 import re
+import socket
 import tempfile
 import time
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, AsyncIterator, Optional, Sequence, Union
@@ -31,10 +33,12 @@ class FetchError(Exception):
     reason = "error"
     retryable = False
 
-    def __init__(self, message: str = "", *, reason: Optional[str] = None):
+    def __init__(self, message: str = "", *, reason: Optional[str] = None, retryable: Optional[bool] = None):
         super().__init__(message)
         if reason is not None:
             self.reason = reason
+        if retryable is not None:
+            self.retryable = retryable
 
 
 class UrlRefused(FetchError):
@@ -48,7 +52,7 @@ class RedirectRefused(FetchError):
 
 
 class HostNotFound(FetchError):
-    """Nom d'hote sans adresse."""
+    """Nom d'hote sans adresse ; reessayable sur un echec DNS temporaire (EAI_AGAIN)."""
     reason = "unresolvable"
 
 
@@ -79,7 +83,7 @@ class HttpError(FetchError):
 
 
 class ResponseRefused(FetchError):
-    """Reponse refusee avant ou pendant sa lecture : `content_type` ou `too_large`."""
+    """Reponse refusee avant ou pendant sa lecture : `content_type`, `content_encoding` ou `too_large`."""
 
 
 _NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
@@ -115,8 +119,9 @@ async def resolve_public_ip(url: str) -> str:
         raise FetchError("URL invalide (https:// requis)")
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(parsed.hostname, None)
-    except OSError:
-        raise HostNotFound("Hôte introuvable")
+    except OSError as exc:
+        temporary = isinstance(exc, socket.gaierror) and exc.errno == socket.EAI_AGAIN
+        raise HostNotFound("Hôte introuvable", retryable=temporary)
     ips: list = []
     for info in infos:
         try:
@@ -158,8 +163,9 @@ async def _pinned_stream(method: str, url: str, *, headers: Optional[dict] = Non
     """Ouvre un stream httpx EPINGLE (anti DNS-rebinding), helper PARTAGE des
     fetch sortants : resolution DNS unique avec rejet des IP non publiques,
     connexion sur l'IP validee mais Host HTTP + SNI TLS = hostname d'origine,
-    aucun redirect, timeout 10 s. Le `Host` est toujours impose (ecrase tout
-    Host fourni dans `headers`), `extensions={"sni_hostname": ...}` ajoute.
+    aucun redirect, timeout 10 s sauf `timeout` passe dans `stream_kwargs`. Le
+    `Host` est toujours impose (ecrase tout Host fourni dans `headers`),
+    `extensions={"sni_hostname": ...}` ajoute.
 
     L'appelant lit le corps (borne) DANS le `async with` ; un delai httpx depasse
     devient FetchTimeout, toute autre httpx.HTTPError Unreachable. NE filtre PAS
@@ -394,6 +400,8 @@ def _check_download_url(url: str) -> None:
         parsed.port  # leve ValueError sur un port invalide
     except ValueError:
         raise UrlRefused("URL invalide", reason="url")
+    if parsed.port == 0:
+        raise UrlRefused("URL invalide", reason="url")
     if parsed.scheme != "https":
         raise UrlRefused("URL invalide (https:// requis)", reason="scheme")
     if "@" in parsed.netloc:
@@ -421,6 +429,8 @@ def _checked_download(resp: httpx.Response, max_bytes: int, accept: Sequence[str
         raise RedirectRefused("Redirection refusée par sécurité")
     if resp.status_code != 200:
         raise HttpError(resp.status_code)
+    if resp.headers.get("content-encoding", "").strip().lower() not in ("", "identity"):
+        raise ResponseRefused("Encodage de contenu refusé", reason="content_encoding")
     content_type = resp.headers.get("content-type", "").split(";")[0].strip().lower()
     if not _accepted(content_type, accept):
         raise ResponseRefused("Type de fichier refusé", reason="content_type")
@@ -428,6 +438,15 @@ def _checked_download(resp: httpx.Response, max_bytes: int, accept: Sequence[str
     if length.isdigit() and int(length) > max_bytes:
         raise ResponseRefused("Fichier trop volumineux", reason="too_large")
     return content_type
+
+
+@contextmanager
+def _disk_errors():
+    try:
+        yield
+    except OSError as exc:
+        raise FetchError("Écriture du fichier impossible", reason="disk",
+                         retryable=exc.errno == errno.ENOSPC) from exc
 
 
 async def download(url: str, dest: Union[str, os.PathLike], max_bytes: int, accept: Sequence[str], *,
@@ -438,10 +457,14 @@ async def download(url: str, dest: Union[str, os.PathLike], max_bytes: int, acce
     `accept` : types admis, un element finissant par `/` est un prefixe (`"video/"`), sinon un type exact
     (`"application/pdf"`), compare au `Content-Type` sans ses parametres. `timeout` borne tout le
     telechargement, `connect_timeout` et `read_timeout` chaque connexion et chaque lecture.
-    Ecrit dans un fichier temporaire (0600) du dossier de `dest`, renomme en `dest` seulement en cas de succes :
-    en cas d'erreur, rien ne reste sur le disque. Leve UrlRefused (`scheme`, `credentials`, `url`,
-    `not_public` avant toute connexion), HostNotFound, RedirectRefused (3xx, corps non lu), HttpError,
-    ResponseRefused (`content_type`, `too_large`), FetchTimeout ou Unreachable."""
+    Un `Content-Encoding` autre que `identity` est refuse et le corps est lu brut : aucun decodeur ne tourne.
+    Ecrit dans un fichier temporaire (0600) du dossier de `dest`, synchronise sur le disque puis renomme en `dest`
+    seulement en cas de succes : en cas d'erreur, rien ne reste sur le disque. Leve TypeError si `accept` est une
+    chaine, UrlRefused (`scheme`, `credentials`, `url`, `not_public` avant toute connexion), HostNotFound,
+    RedirectRefused (3xx, corps non lu), HttpError, ResponseRefused (`content_type`, `content_encoding`,
+    `too_large`), FetchTimeout, Unreachable ou FetchError `disk` (ecriture impossible, reessayable si disque plein)."""
+    if isinstance(accept, str):
+        raise TypeError("accept doit être une suite de types, pas une chaîne")
     _check_download_url(url)
     target = Path(dest)
     tmp: Optional[str] = None
@@ -452,15 +475,19 @@ async def download(url: str, dest: Union[str, os.PathLike], max_bytes: int, acce
                 timeout=httpx.Timeout(read_timeout, connect=connect_timeout),
             ) as resp:
                 content_type = _checked_download(resp, max_bytes, accept)
-                fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".part")
                 size = 0
-                with os.fdopen(fd, "wb") as out:
-                    async for chunk in resp.aiter_bytes():
-                        size += len(chunk)
-                        if size > max_bytes:
-                            raise ResponseRefused("Fichier trop volumineux", reason="too_large")
-                        out.write(chunk)
-        os.replace(tmp, target)
+                with _disk_errors():
+                    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".part")
+                    with os.fdopen(fd, "wb") as out:
+                        async for chunk in resp.aiter_raw():
+                            size += len(chunk)
+                            if size > max_bytes:
+                                raise ResponseRefused("Fichier trop volumineux", reason="too_large")
+                            out.write(chunk)
+                        out.flush()
+                        os.fsync(out.fileno())
+        with _disk_errors():
+            os.replace(tmp, target)
         tmp = None
     except TimeoutError:
         raise FetchTimeout("délai dépassé")

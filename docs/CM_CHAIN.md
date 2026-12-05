@@ -2,7 +2,8 @@
 
 Contrat pour brancher un module (Twitch, podcasts…) sur Chain Maker sans toucher Chain. Code :
 `api/src/services/cm_bricks.py` (registre), `cm_bricks_check.py` (contrôle), `services/bricks/` (déclarations),
-`cm_events.py` (bus), `safe_fetch.signed_post` (appel sortant signé), `safe_fetch.download` (fichier distant).
+`cm_events.py` (bus), `safe_fetch.signed_post` (appel sortant signé), `safe_fetch.download` (fichier distant,
+[CM_CHAIN_HOOKS.md](CM_CHAIN_HOOKS.md) §2).
 
 ## 1. Briques
 
@@ -295,31 +296,6 @@ max_bytes=None)` :
   ignorés, jamais remplacés ; sans `headers`, seuls les en-têtes ci-dessus partent ;
 - `max_bytes` : réponse lue en flux, arrêtée à `max_bytes` octets ; texte et JSON ne portent que sur ce début ;
 - rend `SignedResponse(status, text coupé à max_chars, is_json, data)`.
-
-### Téléchargement d'un fichier distant
-
-`await safe_fetch.download(url, dest, max_bytes, accept, *, timeout=300, connect_timeout=10, read_timeout=30)` :
-
-- refus avant toute connexion (`UrlRefused`) : schéma autre que `https://` (`scheme`), identifiant dans l'URL
-  (`credentials`), URL sans hôte ou port invalide (`url`), `localhost`, IP littérale non publique, lien local,
-  `169.254.169.254` et IPv4 non publique embarquée dans une IPv6 (`not_public`, classe `NotPublic`) ; un nom dont une
-  adresse résolue n'est pas publique est refusé de même, avant la connexion, qui se fait ensuite sur l'IP validée
-  (SNI et `Host` conservés) ; nom sans adresse : `HostNotFound` (`unresolvable`) ;
-- réponse 3xx : `RedirectRefused` (`redirect`), corps non lu ; statut autre que 200 : `HttpError` (`http_<code>`,
-  `status`) ;
-- `accept` : types admis, un élément qui finit par `/` est un préfixe (`"video/"`), sinon un type exact
-  (`"application/pdf"`), comparé au `Content-Type` sans ses paramètres, casse indifférente ; type absent ou hors liste :
-  `ResponseRefused` (`content_type`), avant toute écriture ;
-- `Content-Length` au-delà de `max_bytes` : `ResponseRefused` (`too_large`) avant le corps ; corps qui dépasse
-  `max_bytes` en flux : lecture arrêtée, même raison ;
-- `timeout` borne tout le téléchargement, `connect_timeout` et `read_timeout` chaque connexion et chaque lecture :
-  `FetchTimeout` (`timeout`) ; connexion, TLS ou protocole en échec : `Unreachable` (`unreachable`) ;
-- écrit dans un fichier temporaire du dossier de `dest` (droits 0600), renommé atomiquement en `dest` au succès ; en
-  cas d'erreur, aucun fichier temporaire ne reste et un `dest` existant est intact ;
-- rend `Downloaded(size, content_type)`.
-
-Toute `FetchError` porte `reason`, code court et stable (ci-dessus, `error` par défaut), et `retryable` : vrai pour
-`timeout`, `unreachable`, `http_5xx`, `http_408` et `http_429`, faux sinon.
 
 ## 5. Moteur
 
